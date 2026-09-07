@@ -1722,7 +1722,7 @@ describe("Purchase Order draft lifecycle", () => {
             "po-svc-missing-term",
             { expected_version: created.version },
             ACTOR,
-        )).rejects.toMatchObject({ statusCode: 422, message: "Purchase Order DRAFT belum dapat dibayar" });
+        )).rejects.toMatchObject({ statusCode: 422, message: "Termin Purchase Order DRAFT tidak dapat dibayar" });
     });
 
     test.each([
@@ -1742,7 +1742,7 @@ describe("Purchase Order draft lifecycle", () => {
             termSlug,
             { expected_version },
             ACTOR,
-        )).rejects.toMatchObject({ statusCode: 422, message: "Purchase Order DRAFT belum dapat dibayar" });
+        )).rejects.toMatchObject({ statusCode: 422, message: "Termin Purchase Order DRAFT tidak dapat dibayar" });
 
         expect(await snapshotPurchaseOrder(po.id)).toEqual(before);
     });

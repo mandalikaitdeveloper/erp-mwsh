@@ -601,7 +601,7 @@ describe("purchase PO HTTP lifecycle", () => {
                 body: JSON.stringify({ expected_version }),
             });
             expect(res.status).toBe(422);
-            expect(await res.json()).toMatchObject({ message: "Purchase Order DRAFT belum dapat dibayar" });
+            expect(await res.json()).toMatchObject({ message: "Termin Purchase Order DRAFT tidak dapat dibayar" });
         }
 
         const after = await prisma.purchaseOrder.findUniqueOrThrow({

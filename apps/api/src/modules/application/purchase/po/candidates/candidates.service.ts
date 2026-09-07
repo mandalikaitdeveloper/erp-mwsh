@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import prisma, { advisoryLockPrisma } from "../../../../../config/prisma.js";
-import { ForbiddenError } from "../../../../../lib/errors.js";
+import { ConflictError, ForbiddenError } from "../../../../../lib/errors.js";
 import { RequestPurchaseOrderSchema, ResponsePurchaseOrderSchema, type ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { z } from "zod";
 import type {
@@ -20,6 +20,15 @@ const forbiddenMessage = "Candidate access is not permitted";
 
 type CandidateCategory = "FRAGRANCE" | "LOCAL" | "IMPORT";
 
+const assertCategoryPermission = (
+  category: CandidateCategory,
+  action: "read" | "write",
+  actor: RequestUser,
+): void => poService.assertPurchaseOrderPermission(actor, {
+  is_fragrance: category === "FRAGRANCE",
+  source: category === "IMPORT" ? "IMPORT" : "LOCAL",
+}, action);
+
 const supplierWhereFor = (category: CandidateCategory): { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" } => {
   switch (category) {
     case "FRAGRANCE": return { is_fragrance: true };
@@ -28,23 +37,38 @@ const supplierWhereFor = (category: CandidateCategory): { is_fragrance: boolean;
   }
 };
 
-export const listCandidates = (category: CandidateCategory, query: QueryPurchaseRmCandidateDTO) =>
-  listCandidatesForSupplierWhere(query, supplierWhereFor(category));
+export const listCandidates = async (
+  category: CandidateCategory,
+  query: QueryPurchaseRmCandidateDTO,
+  actor: RequestUser,
+): Promise<ResponsePurchaseRmCandidateBucketDTO[]> => {
+  assertCategoryPermission(category, "read", actor);
+  return listCandidatesForSupplierWhere(query, supplierWhereFor(category));
+};
 
-export const listSuppliers = (category: CandidateCategory, rmSlug: string): Promise<ResponsePurchaseRmSupplierCompareDTO> =>
-  prisma.$transaction(async (tx) => {
+export const listSuppliers = async (
+  category: CandidateCategory,
+  rmSlug: string,
+  actor: RequestUser,
+): Promise<ResponsePurchaseRmSupplierCompareDTO> => {
+  assertCategoryPermission(category, "read", actor);
+  return prisma.$transaction(async (tx) => {
     const supplierWhere = supplierWhereFor(category);
     await assertCandidateScope(tx, rmSlug, supplierWhere);
     return listSuppliersForRmWithClient(tx, rmSlug, supplierWhere);
   });
+};
 
-export const addToDraft = (
+export const addToDraft = async (
   category: CandidateCategory,
   rmSlug: string,
   body: RequestPurchaseRmCandidateDraftActionDTO,
   actor: RequestUser,
   actorEmail: string,
-): Promise<ResponsePurchaseOrderDTO> => addCandidateToDraft(rmSlug, body, actorEmail, actor, supplierWhereFor(category));
+): Promise<ResponsePurchaseOrderDTO> => {
+  assertCategoryPermission(category, "write", actor);
+  return addCandidateToDraft(rmSlug, body, actorEmail, actor, supplierWhereFor(category));
+};
 
 export const listCandidatesForSupplierWhere = async (
   query: QueryPurchaseRmCandidateDTO,
@@ -104,19 +128,40 @@ export const listCandidatesForSupplierWhere = async (
   }));
 };
 
-const withSupplierDraftLock = <T>(supplierSlug: string, action: () => Promise<T>): Promise<T> =>
-  advisoryLockPrisma.$transaction(async (lockTx) => {
-    await lockTx.$queryRaw<Array<{ lock_acquired: string }>>(Prisma.sql`
-      SELECT pg_advisory_xact_lock(
-        hashtext(${DRAFT_LOCK_NAMESPACE}),
-        hashtext(${supplierSlug})
-      )::text AS lock_acquired
-    `);
-    // ponytail: The locked outer transaction deliberately delegates PO writes to their existing
-    // transactions. They acquire no advisory locks, so lock ordering cannot cycle; the dedicated,
-    // capped lock pool also cannot starve the main pool needed by nested PO transactions.
-    return action();
-  }, { timeout: 30_000 });
+export const mapCandidateAdvisoryLockError = (error: unknown): never => {
+  if (
+    error instanceof Prisma.PrismaClientKnownRequestError
+    && error.code === "P2028"
+    && typeof error.meta?.timeout === "number"
+    && typeof error.meta?.timeTaken === "number"
+    && error.meta.timeTaken > error.meta.timeout
+  ) {
+    throw new ConflictError(
+      "Candidate draft sedang diproses; coba lagi",
+      "PURCHASE_PO_CANDIDATE_LOCK_TIMEOUT",
+    );
+  }
+  throw error;
+};
+
+const withSupplierDraftLock = async <T>(supplierSlug: string, action: () => Promise<T>): Promise<T> => {
+  try {
+    return await advisoryLockPrisma.$transaction(async (lockTx) => {
+      await lockTx.$queryRaw<Array<{ lock_acquired: string }>>(Prisma.sql`
+        SELECT pg_advisory_xact_lock(
+          hashtext(${DRAFT_LOCK_NAMESPACE}),
+          hashtext(${supplierSlug})
+        )::text AS lock_acquired
+      `);
+      // ponytail: The locked outer transaction deliberately delegates PO writes to their existing
+      // transactions. They acquire no advisory locks, so lock ordering cannot cycle; the dedicated,
+      // capped lock pool also cannot starve the main pool needed by nested PO transactions.
+      return action();
+    }, { timeout: 30_000 });
+  } catch (error) {
+    return mapCandidateAdvisoryLockError(error);
+  }
+};
 
 export const assertCandidateScope = async (
   tx: Prisma.TransactionClient,

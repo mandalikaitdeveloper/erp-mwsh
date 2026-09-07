@@ -970,8 +970,6 @@ export function mapPurchaseOrderTimeline(
 
 type Currency = "IDR" | "USD" | "CNY" | "EUR" | "JPY";
 
-export type DraftCandidateScopeAssertion = (tx: Prisma.TransactionClient) => Promise<void>;
-
 const assertDraftPaymentTermsMutable = async (
     tx: Prisma.TransactionClient,
     poId: string,
@@ -1906,7 +1904,7 @@ export const createDraft = async (
     body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items">>
         & Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">,
     actor: RequestUser,
-    candidateScopeAssertion: DraftCandidateScopeAssertion | undefined,
+    candidateScopeAssertion: ((tx: Prisma.TransactionClient) => Promise<void>) | undefined,
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
     assertPoDateIsNotInClosedMonth(new Date(body.po_date));
@@ -2312,7 +2310,7 @@ export const payPurchaseOrderPaymentTerm = async (
     await prisma.$transaction(async (tx) => {
         const po = await lockPurchaseOrder(tx, slug);
         assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "pay");
-        if (po.status === "DRAFT") throw new ValidationError("Purchase Order DRAFT belum dapat dibayar");
+        if (po.status === "DRAFT") throw new ValidationError("Termin Purchase Order DRAFT tidak dapat dibayar");
         if (po.version !== body.expected_version) throw new ConflictError("Purchase Order telah berubah; muat ulang data terbaru", "STALE_PURCHASE_ORDER_VERSION");
         const term = await lockPurchaseOrderPaymentTerm(tx, po.id, termSlug);
         if (!term) throw new NotFoundError("Termin pembayaran tidak ditemukan");
@@ -2550,7 +2548,7 @@ export const replaceDraft = async (
     body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items" | "expected_version">>
         & Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">,
     actor: RequestUser,
-    candidateScopeAssertion: DraftCandidateScopeAssertion | undefined,
+    candidateScopeAssertion: ((tx: Prisma.TransactionClient) => Promise<void>) | undefined,
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
     assertPoDateIsNotInClosedMonth(new Date(body.po_date));

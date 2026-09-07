@@ -14,22 +14,22 @@ type PurchaseContext = Context<{ Variables: { user: RequestUser } }>;
 
 export const listFragranceHandler = async (c: PurchaseContext) => {
   const query = getValidated<QueryPurchaseRmCandidateDTO>(c, "query");
-  return sendSuccess(c, await candidatesService.listCandidates("FRAGRANCE", query), 200);
+  return sendSuccess(c, await candidatesService.listCandidates("FRAGRANCE", query, c.get("user")), 200);
 };
 
 export const listLocalHandler = async (c: PurchaseContext) => {
   const query = getValidated<QueryPurchaseRmCandidateDTO>(c, "query");
-  return sendSuccess(c, await candidatesService.listCandidates("LOCAL", query), 200);
+  return sendSuccess(c, await candidatesService.listCandidates("LOCAL", query, c.get("user")), 200);
 };
 
 export const listImportHandler = async (c: PurchaseContext) => {
   const query = getValidated<QueryPurchaseRmCandidateDTO>(c, "query");
-  return sendSuccess(c, await candidatesService.listCandidates("IMPORT", query), 200);
+  return sendSuccess(c, await candidatesService.listCandidates("IMPORT", query, c.get("user")), 200);
 };
 
 const supplierHandler = (category: "FRAGRANCE" | "LOCAL" | "IMPORT") => async (c: PurchaseContext) => {
   const { rm_slug } = getValidated<ParamPurchaseRmCandidateDTO>(c, "param");
-  return sendSuccess(c, await candidatesService.listSuppliers(category, rm_slug), 200);
+  return sendSuccess(c, await candidatesService.listSuppliers(category, rm_slug, c.get("user")), 200);
 };
 
 const addToDraftHandler = (category: "FRAGRANCE" | "LOCAL" | "IMPORT") => async (c: PurchaseContext) => {
