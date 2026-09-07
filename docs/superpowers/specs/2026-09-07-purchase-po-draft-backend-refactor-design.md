@@ -302,7 +302,7 @@ Base path: `/api/app/purchase/po`.
 | POST | `/candidates/general/import/:rm_slug/add-to-draft` | param+JSON; import `write` | lock supplier + create/replace | 201 |
 | GET | `/candidates` | tombstone route-only | selalu not-found | 404 |
 | GET | `/open-lines` | tombstone route-only, tanpa Open schema/service/controller | selalu not-found | 404 |
-| GET | `/open/by/rm/:rm_slug` | tombstone route-only, tanpa Open schema/service/controller | selalu not-found | 404 |
+| GET | `/open/by-rm/:rm_slug` | tombstone route-only, tanpa Open schema/service/controller | selalu not-found | 404 |
 | POST | `/` | create schema; any category `write` | exact category setelah supplier lock | 201 |
 | PATCH | `/:slug/order` | slug+version; any category `order` | exact order/status/version | 200 |
 | PATCH | `/:slug/payment-terms/:term_slug/pay` | params+pay JSON; any category `pay` | exact pay; DRAFT 422 | 200 |
@@ -317,7 +317,7 @@ Receipt/reversal routes tetap mounted sebelum dynamic `/:slug` dan tidak berubah
 
 ### 8.3 Ordering
 
-Urutan registrasi wajib: `/supplier-options` → receipt specific routes → seluruh `/candidates/**` → tombstone `/candidates`, `/open-lines`, `/open/by/rm/:rm_slug` → POST `/` → seluruh `/:slug/<action>` → GET/PUT/PATCH/DELETE `/:slug`. Tombstone harus berada sebelum `/:slug` agar URL lama tidak dianggap slug PO dan tidak berubah menjadi 403/400.
+Urutan registrasi wajib: `/supplier-options` → receipt specific routes → seluruh `/candidates/**` → tombstone `/candidates`, `/open-lines`, `/open/by-rm/:rm_slug` → POST `/` → seluruh `/:slug/<action>` → GET/PUT/PATCH/DELETE `/:slug`. Tombstone harus berada sebelum `/:slug` agar URL lama tidak dianggap slug PO dan tidak berubah menjadi 403/400.
 
 PO kategori frontend `/purchase/po/fragrance|import|local` tetap dapat memakai **GET PO generik** dengan query kategori/status; tidak ada endpoint Open pengganti.
 
@@ -329,7 +329,7 @@ PO kategori frontend `/purchase/po/fragrance|import|local` tetap dapat memakai *
 | Tidak ada/invalid token atau akun tidak aktif | 401 | kontrak auth global |
 | Permission route/exact kategori tidak dimiliki | 403 | `Permission required: <key>`; candidate scope memakai pesan forbidden stabil |
 | PO/supplier/RM/term target tidak ada atau tidak terlihat menurut kebijakan existing | 404 | existing not-found error (`PURCHASE_PO_NOT_FOUND` untuk PO) |
-| Tombstone `/candidates`, `/open-lines`, `/open/by/rm/:rm_slug` | 404 | route `notFound`; tanpa service lookup |
+| Tombstone `/candidates`, `/open-lines`, `/open/by-rm/:rm_slug` | 404 | route `notFound`; tanpa service lookup |
 | `expected_version` basi | 409 | `STALE_PURCHASE_ORDER_VERSION` |
 | Advisory lock candidate timeout/conflict | 409 | lock conflict project standard |
 | Alokasi WO lintas PO melebihi approved qty | 409 | `WORK_ORDER_ALLOCATION_OVERFLOW` |
@@ -381,7 +381,7 @@ TDD: tulis/ubah test agar gagal terhadap source sekarang, lalu implementasi mini
 - Pay DRAFT gagal 422 tanpa perubahan term/payment status/version/timeline; pay non-DRAFT tetap 200; already paid tetap 422.
 - Stale mutation 409 dan exact code tunggal.
 - Route mutasi: tanpa token 401; non-system tanpa permission 403; `is_system` bypass; status success 200/201 tepat.
-- GET `/open-lines` dan GET `/open/by/rm/:rm_slug` selalu 404, termasuk token tanpa read permission, membuktikan tombstone tidak jatuh ke `/:slug` atau Open authorization.
+- GET `/open-lines` dan GET `/open/by-rm/:rm_slug` selalu 404, termasuk token tanpa read permission, membuktikan tombstone tidak jatuh ke `/:slug` atau Open authorization.
 - GET `/` generic tetap dapat memfilter category/status dan tidak kehilangan behavior list PO.
 
 ## 12. Security
