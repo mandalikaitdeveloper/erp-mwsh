@@ -11,7 +11,16 @@ import {
   PurchaseOrderPaymentStatusEnumSchema,
   PurchaseOrderPaymentTermStatusEnumSchema,
 } from "../../enums.js";
-import { PurchaseExchangeRateSchema, PurchasePercentSchema, PurchaseQuantitySchema } from "./po.helpers.js";
+const hasPrecision = (scale: number) => (value: number): boolean =>
+  Math.abs(value * scale - Math.round(value * scale)) < 1e-8;
+export const PurchaseQuantitySchema = z.number().finite().min(0.01).max(1_000_000_000)
+  .refine(hasPrecision(100), "Maksimal 2 angka desimal");
+export type PurchaseQuantityDTO = z.infer<typeof PurchaseQuantitySchema>;
+export const PurchaseExchangeRateSchema = z.number().finite().min(0.000001).max(1_000_000)
+  .refine(hasPrecision(1_000_000), "Maksimal 6 angka desimal");
+export type PurchaseExchangeRateDTO = z.infer<typeof PurchaseExchangeRateSchema>;
+const PurchasePercentSchema = z.number().finite().min(0.01, "Persentase minimal 0.01").max(100, "Persentase maksimal 100")
+  .refine(hasPrecision(100), "Maksimal 2 angka di belakang koma");
 const PurchaseOrderPaymentTermAuditSchema = z.object({
   slug: z.string().nullable(), percent_of_total: z.number(), due_date: zDate,
   amount: z.number().nonnegative(), amount_idr: z.number().nonnegative(),

@@ -36,6 +36,24 @@ const manualDraft = {
 };
 
 describe("Purchase Order shared contract", () => {
+  test.each([0.01, 33.33, 100])("public PO percentage consumers accept %p", (value) => {
+    expect(PurchaseOrderChargeInputSchema.safeParse({
+      label: "Diskon", charge_type: "PERCENT", percent_value: value,
+    }).success).toBe(true);
+    expect(PurchaseOrderPaymentTermInputSchema.safeParse({
+      percent_of_total: value, due_date: "2026-09-30T00:00:00.000Z",
+    }).success).toBe(true);
+  });
+
+  test.each([0.001, 33.333, 99.999])("public PO percentage consumers reject %p", (value) => {
+    expect(PurchaseOrderChargeInputSchema.safeParse({
+      label: "Diskon", charge_type: "PERCENT", percent_value: value,
+    }).success).toBe(false);
+    expect(PurchaseOrderPaymentTermInputSchema.safeParse({
+      percent_of_total: value, due_date: "2026-09-30T00:00:00.000Z",
+    }).success).toBe(false);
+  });
+
   test("accepts and retains an existing payment-term slug", () => {
     const result = PurchaseOrderPaymentTermInputSchema.safeParse({
       slug: "pot-existing-paid",
