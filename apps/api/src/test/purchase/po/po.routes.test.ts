@@ -240,6 +240,28 @@ describe("purchase PO HTTP lifecycle", () => {
         });
     }
 
+    test("generic PO list filters fragrance drafts and echoes the validated query", async () => {
+        const created = await createFragranceDraft();
+        expect(created.status).toBe(201);
+
+        const response = await app.request(
+            "/api/app/purchase/po?category=FRAGRANCE&status=DRAFT&page=1&take=25",
+            { headers: auth(fragranceCreateToken) },
+        );
+        expect(response.status).toBe(200);
+
+        const body = PurchaseOrderListEnvelopeSchema.parse(await response.json()).data;
+        expect(body.items.every((item) => item.category === "FRAGRANCE" && item.status === "DRAFT")).toBe(true);
+        expect(body.query).toEqual({
+            category: "FRAGRANCE",
+            status: "DRAFT",
+            page: 1,
+            take: 25,
+            sort_by: "created_at",
+            sort_order: "desc",
+        });
+    });
+
     test("fragrance candidate create permission can create and replace fragrance drafts", async () => {
         const create = await createFragranceDraft();
         expect(create.status).toBe(201);
