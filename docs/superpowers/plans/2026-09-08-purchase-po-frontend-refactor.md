@@ -17,7 +17,7 @@
 - Backend remediation telah selesai; endpoint Open tetap tombstone 404 dan **tidak** dibuat kembali.
 - `QueryPurchaseOrderSchema` aktual memakai `status`, `category`, `supplier_slug`, `rm_slug`, `po_month`, `po_year`, `page`, `take`, `sort_by`, `sort_order`, `payment_status`.
 - Nilai `sort_by` canonical aktual: `created_at | po_date | po_number | total_amount`; default route target: `po_date`.
-- `PurchaseOrderCategory` frontend canonical diturunkan dari `ResponsePurchaseOrderDTO["category"]`: `FRAGRANCE | IMPORT | LOCAL`.
+- Category frontend memakai `PurchaseOrderCategoryDTO` dan values `PurchaseOrderCategory` dari `@erp/shared`: `FRAGRANCE | IMPORT | LOCAL`; tidak ada alias category response-derived/local.
 - Status route lifecycle hanya scalar `ORDERED | PARTIALLY_RECEIVED | RECEIVED | CANCELLED`; default `ORDERED`; `DRAFT` tidak valid sebagai lifecycle selection.
 - `ResponsePurchaseOrderDTO` sudah memuat enam field CANCELLED yang dibutuhkan: `po_number`, `supplier`, `category`, `po_date`, `status`, `cancelled_at`.
 - Candidate canonical berada di `@erp/shared/purchase/po/candidates/candidates.schema`; export aktual meliputi `QueryPurchaseRmCandidateSchema/DTO`, `ResponsePurchaseRmCandidateSchema/DTO`, `ResponsePurchaseRmCandidateBucketSchema/DTO`, `ResponsePurchaseRmSupplierCompareSchema/DTO`, dan `RequestPurchaseRmCandidateDraftActionSchema/DTO`.
@@ -33,14 +33,19 @@
   - `/(application)/purchase/po/local/`
   - detail `/(application)/purchase/po/$slug/`
   - edit `/(application)/purchase/po/$slug/edit`
+  - legacy candidate `/(application)/purchase/candidates/fragrance/`
+  - legacy candidate `/(application)/purchase/candidates/general-import/`
+  - legacy candidate `/(application)/purchase/candidates/general-local/`
+- Enam route kategori tidak mendefinisikan pending/error boundary. Router hanya mewariskan `defaultErrorComponent` (`RouteError`) dengan copy generik dan tidak memiliki `defaultPendingComponent`; target perlu satu pair pending/error PO yang direuse enam route.
+- `firstReadablePurchaseOrderCategory` saat ini client-only (`if (isServer) return null`). Target helper harus pure terhadap resolved auth snapshot agar dapat dipakai konsisten oleh route client dan diuji di environment server tanpa membaca singleton store.
 
 ## Global Constraints
 
 1. **Dokumentasi ini bukan izin improvisasi scope.** Implementasikan hanya requirement spec; tidak ada visual companion, framework list baru, feature flag, endpoint pengganti Open, status-array, atau redesign receipt/payment/lifecycle.
-2. **Backend API/DB tidak berubah.** Dilarang mengubah Prisma schema/migration/seed, endpoint, route tombstone, controller, service behavior, permission registry, request/response shape, atau business rule. Perubahan `apps/api` hanya re-export/import path canonical yang diperlukan untuk menghapus shared shim.
-3. **Contract-first fork point.** Shared PO/candidate canonical sudah ada dan backend track selesai. Task frontend tidak menunggu pekerjaan backend baru. Cleanup shared Task 8 bergantung pada seluruh consumer frontend lama sudah hilang; task number bukan alasan membuat dependensi backend baru.
-4. **Setiap commit hijau.** Jangan commit RED. Dalam setiap task: tulis test, saksikan FAIL yang tepat, implementasikan minimum, saksikan PASS, jalankan package check relevan, baru commit. Shared schema/shim tidak dihapus sebelum semua frontend/backend/test import dialihkan dalam task atomik yang sama.
-5. **Canonical contract only.** PO import langsung dari `@erp/shared/purchase/po/po.schema`; candidate import langsung dari `@erp/shared/purchase/po/candidates/candidates.schema`; enum dari `@erp/shared`. Jangan membuat local wire mirror atau compatibility re-export baru.
+2. **Backend behavior/API/service/route/DB tidak berubah.** Dilarang mengubah Prisma schema/migration/seed, endpoint, route tombstone, controller, service behavior, permission registry, request/response shape, atau business rule. Perubahan `apps/api` hanya import/re-export schema dan test import/expected architecture string yang diperlukan untuk menghapus shared shim.
+3. **Contract-first fork point.** Shared PO/candidate canonical sudah ada dan backend track selesai. Task frontend tidak menunggu pekerjaan backend baru. Cleanup shared Task 9 bergantung pada Task 8 yang menghapus seluruh sisa boundary Open frontend; task number bukan alasan membuat dependensi backend baru.
+4. **Setiap commit hijau.** Jangan commit RED. Capability canonical ditambah saat export Open masih tersedia; lifecycle route/list dan Forecast dimigrasikan sebelum export Open dihapus; shared schema/shim dihapus terakhir. Dalam setiap task: tulis test, saksikan FAIL yang tepat, implementasikan minimum, saksikan PASS, jalankan package check relevan, baru commit. Tidak boleh ada route/component yang merujuk export yang sudah dihapus pada commit antara.
+5. **Canonical contract only.** PO import langsung dari `@erp/shared/purchase/po/po.schema`; candidate import langsung dari `@erp/shared/purchase/po/candidates/candidates.schema`; category memakai `PurchaseOrderCategoryDTO`/`PurchaseOrderCategory` dari `@erp/shared`. Jangan membuat local wire mirror, response-derived category alias, atau compatibility re-export baru. `SupplierCurrency` hanya diimpor bila values-nya benar-benar dipakai.
 6. **Field aktual, bukan invented API.** Gunakan `sort_by`/`sort_order`, bukan `sortBy`/`sortOrder`. Gunakan export schema/DTO yang tercantum di audit. Jangan menciptakan `PurchaseOrderLifecycleStatusDTO`, `RequestCancelDTO`, `RequestAmendDTO`, atau named derivative baru.
 7. **Route-owned normalization.** Draft menimpa raw `category/status` sebelum parse. Lifecycle hanya membaca `status` jika scalar string allowlisted; nilai `DRAFT`, array, object, atau string asing menjadi `ORDERED`. Field lain tetap divalidasi ketat oleh `QueryPurchaseOrderSchema` dan boleh masuk route error boundary.
 8. **No unsafe route typing.** Tidak ada `useSearch({ strict: false })`, `as QueryPurchaseOrderDTO`, `as any`, atau double cast. Route adapter menerima normalized `search` dari exact `Route.useSearch()` atau typed props dari route component.
@@ -50,11 +55,11 @@
    - `["purchase-po", "supplier-options", query]`
    - `["purchase-po-candidates", "list", category, query]`
    - `["purchase-po-candidates", "suppliers", category, rmSlug]`
-10. **Five-way hooks.** Pertahankan READ, `useFormPurchaseOrder`, `useActionPurchaseOrder`/pay action, `usePurchaseOrderTableState`, dan `usePurchaseOrderQuery`. Nullable detail/supplier memakai `skipToken`, bukan `enabled`.
+10. **Read hooks terpisah.** `usePurchaseOrder` tetap list-only dan `usePurchaseOrderDetail` tetap detail-only; keduanya memakai `poQueries`, dan detail nullable memakai `skipToken`. Jangan membuat dual-query combined hook tanpa consumer. Pertahankan write/action/table-state/query-wrapper split; supplier nullable juga memakai `skipToken`.
 11. **Transport boundary.** Semua service exported memiliki explicit return seperti `Promise<ResponsePurchaseOrderDTO>`. `apiFetch` tetap dipakai; response berdata diparse schema canonical; slug di-`encodeURIComponent`; error bubble sebagai `ApiClientError`; tidak ada per-service `try/catch` atau auth-client change.
 12. **Mutation typing/error.** Semua `useMutation` eksplisit `<ResponseDTO, ApiClientError, Variables>`. `handleApiFormError` berada di component. Status 409 invalidasi dan fetch detail terbaru tanpa auto-resubmit/retry mutation.
-13. **Form boundary.** Form menyimpan numeric edit fields sebagai string, termasuk empty/intermediate decimal. Submit melakukan konversi eksplisit, lalu `RequestPurchaseOrderSchema.parse(body)` sebelum service. Tidak ada `z.coerce`, `z.preprocess` numeric tersembunyi, local charge/term/cancel/amend wire mirror, atau named form output derivative.
-14. **Accessibility/UI.** Gunakan native `<fieldset>` + `<legend className="sr-only">Status Purchase Order</legend>` + radio inputs dengan `name` sama, label terasosiasi, native keyboard behavior, focus ring, target minimal 44px, mobile horizontal overflow, dan semantic token saja. Jangan menambah package atau custom keyboard handler. Tidak ada named Tailwind palette/hex/theme baru.
+13. **Form boundary.** Root diturunkan dengan `RequestPurchaseOrderSchema.extend`, item dari `RequestPurchaseOrderSchema.shape.items.unwrap().element.extend`, charge dari `PurchaseOrderChargeInputSchema.extend`, dan term dari `PurchaseOrderPaymentTermInputSchema.extend`; override hanya representasi numeric/date input string. Tidak ada full local `z.object` wire mirror, `z.coerce`, atau numeric preprocess. Submit melakukan full-root `PurchaseOrderSubmitFormSchema.safeParse`, memetakan issue nested ke RHF tanpa unhandled `ZodError`, berhenti tanpa service call bila invalid, mengonversi eksplisit, lalu final `RequestPurchaseOrderSchema.parse(body)`.
+14. **Accessibility/UI.** Gunakan native `<fieldset>` + `<legend className="sr-only">Status Purchase Order</legend>` + radio inputs dengan `name` sama, label terasosiasi, native keyboard behavior, focus ring, target minimal 44px, mobile horizontal overflow, dan semantic token saja. Jangan memakai shadcn/Radix radio, menambah package, atau membuat custom keyboard handler. Test memakai role/name/checked/text dan `fireEvent`, bukan class Tailwind atau algoritme Arrow-key browser.
 15. **CANCELLED tepat enam field.** Selain link kembali, detail CANCELLED hanya nomor PO, supplier, kategori, tanggal PO, status, tanggal dibatalkan. Sembunyikan summary lain, lines, charges, terms, receipt, timeline, action, dialog, dan print. `cancelled_at: null` tampil `-`.
 16. **Forecast tetap menghitung.** Hanya dialog/callback/interaktivitas Open PO yang hilang. Field `open_po_quantity`, teks “Open PO”, dan formula `Available Stock = Net Stock + Open PO Quantity` tetap ada.
 17. **RBAC tidak berubah.** Enam leaf route memakai exact category read permission. Detail memakai any read; edit any write; component memakai exact category + status. `is_system` hanya lewat helper/atom resmi. FE adalah UX; backend tetap security boundary.
@@ -63,6 +68,8 @@
 20. **Komponen ≤400 baris (F003 advisory).** Task 6 melakukan extraction sempit karena `po-editor.tsx` 388 baris dan benar-benar terdampak. Jangan memecah komponen lain secara spekulatif.
 21. **Review/gate wajib.** Security review → focused/full tests → frontend code review → independent whole-branch review → full verification. Tidak boleh push/PR sebagai bagian plan execution kecuali user meminta terpisah.
 22. **Tidak ada package baru.** Manifest dependency dan lockfile tetap tidak berubah; radio lifecycle hanya memakai HTML native dan utility yang sudah tersedia.
+23. **Atomic cleanup sempit.** Commit deletion hanya wajib menggabungkan penghapusan file dengan semua import/export tersisa yang bergantung pada file itu. Commit migrasi FE sebelumnya boleh terpisah selama shim Open masih tersedia.
+24. **Zero-import, bukan zero-string.** Scan statement import/export production dengan exclusion tests/fixtures/generated; tombstone endpoint dan test backend boleh tetap menyebut Open. Test physical absence memakai `import.meta.dir`/URL file-relative, tidak bergantung cwd.
 
 ## SOP Compliance — Frontend
 
@@ -75,8 +82,8 @@
 | Mutation hook naming (F002, blocking) | Ya | Mutation tetap hanya pada `useFormPurchaseOrder`, `useActionPurchaseOrder`, `useActionPurchaseOrderPayTerm`, `useActionAddRmCandidateToPo`. |
 | Component ≤400 lines (F003, advisory) | Ya—advisory | `po-editor.tsx` 388 saat audit; payload mapper diekstrak di Task 6 agar tidak melewati 400. Komponen lain tidak di-split tanpa kebutuhan. |
 | Explicit `useMutation` generic (F004, blocking) | Ya | Setiap mutation mempertahankan/menambah `<ResponseDTO, ApiClientError, Variables>`; tests dan typecheck memverifikasi. |
-| No local wire schema mirror/re-export (F005, blocking) | Ya | PO/candidate langsung canonical; local form schema hanya representation string/UX; compatibility shim shared dihapus Task 8. |
-| Enum dari `@erp/shared` (F005) | Ya | Category diturunkan dari response DTO; status values memakai canonical literal subset yang `satisfies` tipe status response. |
+| No local wire schema mirror/re-export (F005, blocking) | Ya | Root/item/charge/term meng-extend shared shape dan hanya override representasi form; compatibility shim shared dihapus Task 9. |
+| Enum dari `@erp/shared` (F005) | Ya | Category memakai canonical `PurchaseOrderCategoryDTO`/values; status subset typed canonical. `SupplierCurrency` hanya diimpor bila values dipakai. |
 | Form-only file naming (F005) | Ya | Existing `po.form.schema.ts` tetap; tidak dibuat generic local `po.schema.ts`. |
 | No `z.coerce.*`; explicit form conversion (F007, blocking) | Ya | Numeric strings dipertahankan hingga mapper submit; shared request parse sesudah explicit `Number(value)`; F007/R009 gates dijalankan. |
 | URL numeric/bool boundary canonical (F007) | Ya | `QueryPurchaseOrderSchema` memakai `zQueryNumber`; route tidak menulis transform numeric sendiri. |
@@ -91,18 +98,20 @@
 
 ### Create
 
-- `apps/web/src/features/purchase/po/components/lifecycle-route.tsx` — normalization/helper lifecycle dan typed page adapter; menggantikan `open-route.tsx`.
+- `apps/web/src/features/purchase/po/components/lifecycle-route.tsx` — normalization/helper lifecycle dan typed page adapter; menggantikan `open-route.tsx` setelah route migration.
+- `apps/web/src/features/purchase/po/components/po-route-boundary.tsx` — shared PO pending/error UI dan initial-loader retry untuk enam route.
 - `apps/web/src/features/purchase/po/components/po-status-radio.tsx` — empat pilihan status lifecycle horizontal.
 - `apps/web/src/features/purchase/po/components/form/po-form-payload.ts` — mapper form-string → canonical request DTO + shared parse; extraction sempit untuk menjaga editor ≤400.
-- `apps/web/src/test/purchase/po/components/po-status-radio.test.tsx` — role/keyboard/label/status/page-reset/mobile contract.
+- `apps/web/src/test/purchase/po/components/po-status-radio.test.tsx` — role/name/checked/label/status/page-reset behavior; tidak menguji class/arrow algorithm.
+- `apps/web/src/test/purchase/po/routes.server.test.ts` — Node-environment auth-snapshot redirect priority/fallback dan tiga legacy candidate redirects.
 - `apps/web/src/test/arch/purchase-po-contract-boundary.test.ts` — zero legacy frontend import/path/files.
 - `packages/shared/src/test/purchase/po-compatibility-cleanup.test.ts` — physical absence shim/Open dan canonical importability.
 
 ### Modify — Frontend Data/Contract
 
-- `apps/web/src/features/purchase/po/po.service.ts:1-140` — hapus Open transport; pertahankan canonical parse/returns; narrow amend/cancel body inline.
-- `apps/web/src/features/purchase/po/po.queries.ts:1-62` — hapus Open keys/factories/types; satu list canonical.
-- `apps/web/src/features/purchase/po/use.po.ts:1-348` — hapus Open reads/types, gabungkan READ via skipToken, discriminated Draft/lifecycle table state.
+- `apps/web/src/features/purchase/po/po.service.ts:1-140` — tahap awal mempertahankan Open transport sambil memastikan canonical parse/returns; Open dihapus setelah semua consumer migrasi.
+- `apps/web/src/features/purchase/po/po.queries.ts:1-62` — tambah/rapikan factory canonical sambil mempertahankan Open sementara; akhirnya hapus Open dan empat alias `PurchasePo*Data`.
+- `apps/web/src/features/purchase/po/use.po.ts:1-348` — tambah table state Draft/lifecycle sambil mempertahankan Open hook sementara; akhirnya hapus Open reads/types; list/detail tetap hook terpisah.
 - `apps/web/src/features/purchase/po/candidates/candidates.service.ts:1-84` — canonical imports, hapus `listCandidates`, scoped category map, parse response.
 - `apps/web/src/features/purchase/po/candidates/candidates.queries.ts:1-37` — satu `list(category, query)` + `suppliers`.
 - `apps/web/src/features/purchase/po/candidates/use.candidates.ts:1-30` — canonical types, read/action responsibility, supplier skipToken.
@@ -114,6 +123,7 @@
 - `apps/web/src/app/(application)/purchase/draft/index.tsx` — first-readable Draft priority, fallback `/purchase/po`.
 - `apps/web/src/app/(application)/purchase/po/create.tsx` — legacy create redirect dengan priority yang sama.
 - `apps/web/src/app/(application)/purchase/po/index.tsx` — lifecycle first-readable priority, fallback `/`.
+- Tiga route legacy `apps/web/src/app/(application)/purchase/candidates/{fragrance,general-import,general-local}/index.tsx` — preserve literal redirect ke Draft target.
 - `apps/web/src/features/purchase/po/po-permissions.ts:59-80` — rename `purchaseOrderOpenRoute` menjadi lifecycle route map; helper priority tetap FRAGRANCE→IMPORT→LOCAL.
 - `apps/web/src/features/purchase/po/components/draft-route.tsx:1-15` — helper normalization + exact typed route adapter tanpa strict:false/cast.
 - `apps/web/src/features/purchase/po/components/index.tsx:1-290` — generic document list kedua mode, status radio lifecycle, candidates Draft saja.
@@ -136,7 +146,7 @@
 - `apps/web/src/test/purchase/po/components/po-open-lines-eta.test.ts`
 - `apps/web/src/test/forecast/rm/components/open-po-dialog.test.tsx`
 
-### Delete — Shared (Task 8 saja)
+### Delete — Shared (Task 9 saja)
 
 - `packages/shared/src/purchase/po/open-lines.schema.ts`
 - `packages/shared/src/purchase/po/open-lines.schema.test.ts`
@@ -154,31 +164,31 @@
 
 - **KEEP behavior:** fixtures; seluruh receipt tests; `po-payment-terms`, `po-actions`, `po-charges-editor`, `po-print`; tiga candidate component tests. Canonical imports/fixture types boleh diedit.
 - **EDIT:** `po.service.test.ts`, `po.queries.test.ts`, `use.po.test.tsx`, `routes.test.ts`, `rbac.test.tsx`, `components/index.test.tsx`, `po-list.test.tsx`, `po-filters.test.tsx`, `po-detail.test.tsx`, `po-edit.test.tsx`, `po-editor.test.tsx`, candidate service/routes/hooks tests, Forecast `index.test.tsx`, `columns.test.tsx`, dan existing `planning-columns.test.tsx`.
-- **ADD:** status-radio test, frontend architecture boundary test, shared compatibility cleanup test.
+- **ADD:** status-radio test, server-environment route test, frontend architecture boundary test, shared compatibility cleanup test.
 - **DELETE:** tiga Open frontend tests dan dua Open shared schema tests sebagaimana file map.
 
 ## Dependency dan Urutan Eksekusi
 
 ```text
-Task 1 candidate canonical migration ─┐
-Task 2 PO data layer ─────────────────┼─> Task 3 routes ─> Task 4 list/radio ─> Task 5 detail
-                                     │                         │
-                                     │                         ├─> Task 6 form
-                                     │                         └─> Task 7 Forecast/Open file deletion
-                                     └───────────────────────────────────────> Task 8 shared cleanup
-Task 8 ─> Task 9 regression matrix/gates ─> Task 10 security review ─> Task 11 code reviews ─> Task 12 full verification/docs decision
+Task 1 candidate canonical migration ───────────────────────────────────────────────┐
+Task 2 additive PO lifecycle capability ─> Task 3 route migration ─> Task 4 list/UI ─┼─> Task 8 remove Open exports
+Task 5 detail preservation ─────────────────────────────────────────────────────────┤
+Task 6 form boundary (independent file track) ──────────────────────────────────────┤
+Task 7 Forecast migration ──────────────────────────────────────────────────────────┘
+Task 8 remove Open exports ─> Task 9 shared cleanup ─> Task 10 regression matrix ─> Task 11 security ─> Task 12 reviews ─> Task 13 verification
 ```
 
-- Task 1 dan Task 2 menyentuh file berbeda dan dapat dikerjakan paralel bila worker berbeda; commit keduanya tetap harus hijau dengan shim shared masih tersedia.
-- Task 3 harus setelah Task 2 karena route memerlukan factory/hook lifecycle baru.
-- Task 4 setelah Task 3 agar exact typed route search dapat diteruskan ke component tanpa `strict:false`.
-- Task 5, 6, dan 7 dapat paralel setelah Task 4 bila file tests tidak bertabrakan.
-- Task 8 **harus terakhir di antara code migration**: jalankan zero-import scan sebelum delete, ubah import backend/test compatibility dalam commit sama, lalu gate shared+api+web.
-- Task 9–12 sequential karena merupakan regression, security, review, dan completion gates.
+- Task 1 (candidate) dan Task 6 (form) adalah track file-disjoint dan boleh paralel dengan Task 2–4; keduanya tetap satu logical plan, bukan plan terpisah.
+- Task 2 bersifat additive: generic lifecycle capability ditambah sementara seluruh export/hook/Open UI lama tetap tersedia, sehingga commit hijau.
+- Task 3 menunggu Task 2; Task 4 menunggu Task 3. Tidak ada route/component yang mengimpor export yang dihapus pada tahap ini.
+- Task 5 menunggu Task 3 karena memakai route map lifecycle, tetapi file-disjoint dari Task 4/6. Task 7 Forecast file-disjoint dan dapat berjalan paralel dengan Task 3–6.
+- Task 8 menunggu **semua** consumer Open: Task 3, 4, dan 7 selesai; baru service/query/hooks/Open UI tersisa dihapus bersama seluruh dependent import dalam commit hijau.
+- Task 9 adalah shared deletion terakhir: scan import/export production, ubah import-only backend/test dalam commit yang sama, lalu gate shared+api+web. Tombstone strings/tests tetap.
+- Task 10–13 sequential karena merupakan regression, security, review, dan completion gates.
 
 ### Task 1: Canonical Candidate Service, Factory, dan Hooks
 
-**REQUIRED SKILL:** `frontend-schema-dto`, `frontend-service`, `frontend-query-hooks`, `frontend-type-safety`, `frontend-testing`
+**REQUIRED SKILL:** `frontend-schema-dto`, `frontend-service`, `frontend-query-hooks`, `frontend-ui-design`, `frontend-type-safety`, `frontend-testing`
 
 **Files:**
 - Modify: `apps/web/src/features/purchase/po/candidates/candidates.service.ts:1-84`
@@ -223,11 +233,11 @@ import {
   type ResponsePurchaseRmSupplierCompareDTO,
 } from "@erp/shared/purchase/po/candidates/candidates.schema";
 
-const categoryPath = (category: PurchaseOrderCategory): string =>
+const categoryPath = (category: PurchaseOrderCategoryDTO): string =>
   category === "FRAGRANCE" ? "fragrance" : `general/${category.toLowerCase()}`;
 
 export const listCandidateByCategory = (
-  category: PurchaseOrderCategory,
+  category: PurchaseOrderCategoryDTO,
   query: QueryPurchaseRmCandidateDTO,
 ): Promise<ResponsePurchaseRmCandidateBucketDTO[]> => {
   const parsed = QueryPurchaseRmCandidateSchema.parse(query);
@@ -266,19 +276,19 @@ Expected: FAIL pada factory `list` yang belum ada dan consumer masih memilih tig
 ```ts
 export const candidatesKeys = {
   all: ["purchase-po-candidates"] as const,
-  list: (category: PurchaseOrderCategory, query: QueryPurchaseRmCandidateDTO) =>
+  list: (category: PurchaseOrderCategoryDTO, query: QueryPurchaseRmCandidateDTO) =>
     [...candidatesKeys.all, "list", category, query] as const,
-  suppliers: (category: PurchaseOrderCategory, rmSlug: string) =>
+  suppliers: (category: PurchaseOrderCategoryDTO, rmSlug: string) =>
     [...candidatesKeys.all, "suppliers", category, rmSlug] as const,
 };
 
 export const candidatesQueries = {
-  list: (category: PurchaseOrderCategory, query: QueryPurchaseRmCandidateDTO) =>
+  list: (category: PurchaseOrderCategoryDTO, query: QueryPurchaseRmCandidateDTO) =>
     queryOptions({
       queryKey: candidatesKeys.list(category, query),
       queryFn: () => candidatesService.listCandidateByCategory(category, query),
     }),
-  suppliers: (category: PurchaseOrderCategory, rmSlug: string) =>
+  suppliers: (category: PurchaseOrderCategoryDTO, rmSlug: string) =>
     queryOptions({
       queryKey: candidatesKeys.suppliers(category, rmSlug),
       queryFn: () => candidatesService.listCandidateSuppliers(category, rmSlug),
@@ -305,9 +315,9 @@ git add apps/web/src/features/purchase/po/candidates apps/web/src/test/purchase/
 git commit -m "refactor(purchase): canonicalize PO candidate frontend"
 ```
 
-### Task 2: Canonical PO Service, Query Factory, dan Five-Way Hooks
+### Task 2: Additive Canonical PO Lifecycle Capability (Open Tetap Tersedia)
 
-**REQUIRED SKILL:** `frontend-service`, `frontend-query-hooks`, `frontend-type-safety`, `frontend-testing`
+**REQUIRED SKILL:** `frontend-schema-dto`, `frontend-service`, `frontend-query-hooks`, `frontend-type-safety`, `frontend-testing`
 
 **Files:**
 - Modify: `apps/web/src/features/purchase/po/po.service.ts:1-140`
@@ -317,12 +327,9 @@ git commit -m "refactor(purchase): canonicalize PO candidate frontend"
 - Test: `apps/web/src/test/purchase/po/po.queries.test.ts`
 - Test: `apps/web/src/test/purchase/po/use.po.test.tsx`
 
-- [ ] **Step 1: Tulis RED service untuk zero Open exports dan canonical list mapping**
+- [ ] **Step 1: Tulis RED canonical list mapping tanpa menuntut Open hilang**
 
 ```ts
-expect("openByRm" in poService).toBe(false);
-expect("listOpenLines" in poService).toBe(false);
-
 await poService.list({
   category: "FRAGRANCE",
   status: "ORDERED",
@@ -344,9 +351,9 @@ Tambahkan invalid response test agar `ResponsePurchaseOrderSchema.array().parse(
 
 Run: `bunx vitest run --config apps/web/vitest.config.ts apps/web/src/test/purchase/po/po.service.test.ts`
 
-Expected: FAIL karena dua Open export masih ada.
+Expected: FAIL hanya bila canonical mapping/parse/encoding belum memenuhi kontrak; Open export masih boleh ada dan test lama tetap hijau.
 
-- [ ] **Step 3: Hapus Open service dan sempitkan lifecycle signature inline**
+- [ ] **Step 3: Pertahankan Open service sementara dan sempitkan lifecycle signature inline**
 
 ```ts
 export const amendPurchaseOrder = (
@@ -367,24 +374,22 @@ export const cancelPurchaseOrder = (
   }).then((response) => ResponsePurchaseOrderSchema.parse(response));
 ```
 
-Hapus import Open dan `toOpenLineParams`; jangan ubah `toParams`, parse list/detail/supplier option, atau auth client.
+Jangan hapus import Open, `openByRm`, `listOpenLines`, atau `toOpenLineParams` pada task ini karena route/Forecast lama masih menggunakannya. Jangan ubah `toParams`, parse list/detail/supplier option, atau auth client.
 
-- [ ] **Step 4: Tulis RED canonical keys/factory dan inactive detail skipToken**
+- [ ] **Step 4: Tulis RED canonical keys/factory dan detail-only skipToken**
 
 ```ts
 expect(purchasePoKeys.list(query)).toEqual(["purchase-po", "list", query]);
 expect(purchasePoKeys.detail("po-a")).toEqual(["purchase-po", "detail", "po-a"]);
-expect("openLines" in purchasePoKeys).toBe(false);
-expect("openByRm" in poQueries).toBe(false);
 ```
 
-Hook test harus membuktikan list dan detail memakai `poQueries` factory, list/detail inactive tidak fetch, dan exposed refetch tidak memanggil inactive branch.
+Hook test harus membuktikan `usePurchaseOrder(query)` memakai `poQueries.list` dan `usePurchaseOrderDetail(slug)` memakai `poQueries.detail`; `slug: null` tidak fetch bahkan setelah `refetch()`. Jangan membuat hook dual-query list+detail.
 
 - [ ] **Step 5: Jalankan RED query/hooks**
 
 Run: `bunx vitest run --config apps/web/vitest.config.ts apps/web/src/test/purchase/po/po.queries.test.ts apps/web/src/test/purchase/po/use.po.test.tsx`
 
-Expected: FAIL pada Open keys yang masih ada dan table mode belum lifecycle.
+Expected: FAIL pada capability table lifecycle/canonical assertion yang belum ada; existing Open tests tetap PASS.
 
 - [ ] **Step 6: Implementasikan satu canonical read factory dan hook READ**
 
@@ -406,7 +411,7 @@ export const poQueries = {
 };
 ```
 
-`usePurchaseOrder(query?, slug?)` membuat list/detail options lalu memasang `skipToken` pada branch inactive. `usePurchaseOrderQuery(query)` flatten list dari hook READ; `usePurchaseOrderDetail(slug)` boleh tetap wrapper typed yang memakai detail factory + skipToken.
+`usePurchaseOrder(query)` tetap list-only dan memakai `poQueries.list`. `usePurchaseOrderQuery(query)` flatten list dari hook tersebut. `usePurchaseOrderDetail(slug)` tetap detail-only, memakai `poQueries.detail` + `skipToken` untuk nullable slug. Tidak ada combined refetch.
 
 - [ ] **Step 7: Ubah table state menjadi discriminated Draft/lifecycle tanpa intersection Open**
 
@@ -433,7 +438,7 @@ Pastikan `replace`, financial, order, amend, cancel, dan pay term menggunakan `A
 
 Run: `bunx vitest run --config apps/web/vitest.config.ts apps/web/src/test/purchase/po/po.service.test.ts apps/web/src/test/purchase/po/po.queries.test.ts apps/web/src/test/purchase/po/use.po.test.tsx`
 
-Expected: PASS; query keys hanya list/detail/supplier-options; hook table state hanya draft/lifecycle.
+Expected: PASS; canonical list/detail/supplier-options dan existing Open factories sama-sama tersedia sementara; table state baru mendukung draft/lifecycle tanpa memutus consumer Open lama.
 
 Run: `bun run --cwd apps/web typecheck`
 
@@ -443,15 +448,16 @@ Expected: exit 0.
 
 ```bash
 git add apps/web/src/features/purchase/po/po.service.ts apps/web/src/features/purchase/po/po.queries.ts apps/web/src/features/purchase/po/use.po.ts apps/web/src/test/purchase/po/po.service.test.ts apps/web/src/test/purchase/po/po.queries.test.ts apps/web/src/test/purchase/po/use.po.test.tsx
-git commit -m "refactor(purchase): unify PO frontend data layer"
+git commit -m "refactor(purchase): add canonical PO lifecycle data"
 ```
 
 ### Task 3: Enam Thin Routes, Search Normalization, dan Redirect Priority
 
-**REQUIRED SKILL:** `frontend-query-hooks`, `frontend-type-safety`, `rbac-permissions`, `frontend-testing`
+**REQUIRED SKILL:** `frontend-query-hooks`, `frontend-ui-design`, `frontend-type-safety`, `rbac-permissions`, `frontend-testing`
 
 **Files:**
 - Create: `apps/web/src/features/purchase/po/components/lifecycle-route.tsx`
+- Create: `apps/web/src/features/purchase/po/components/po-route-boundary.tsx`
 - Modify: `apps/web/src/features/purchase/po/components/draft-route.tsx:1-15`
 - Modify: six category route files listed in File Map
 - Modify: `apps/web/src/app/(application)/purchase/draft/index.tsx:1-7`
@@ -460,6 +466,7 @@ git commit -m "refactor(purchase): unify PO frontend data layer"
 - Modify: `apps/web/src/features/purchase/po/po-permissions.ts:59-80`
 - Test: `apps/web/src/test/purchase/po/routes.test.ts`
 - Test: `apps/web/src/test/purchase/po/rbac.test.tsx`
+- Create test: `apps/web/src/test/purchase/po/routes.server.test.ts`
 
 - [ ] **Step 1: Tulis RED normalization malicious search untuk enam routes**
 
@@ -478,19 +485,23 @@ expect(lifecycleValidate({ status: "CANCELLED" })).toMatchObject({ status: "CANC
 expect(() => lifecycleValidate({ page: "0" })).toThrow();
 ```
 
-- [ ] **Step 2: Tulis RED loader/factory equality dan redirect matrix**
+- [ ] **Step 2: Tulis RED loader/boundary equality dan redirect matrix**
 
-Assert setiap loader memanggil `poQueries.list(deps.search)` dengan object hasil `validateSearch`, bukan Open factory. Assert `/purchase/draft` dan `/purchase/po/create`: FRAGRANCE→IMPORT→LOCAL berdasarkan **read** permission, fallback `/purchase/po`; `/purchase/po` fallback `/`.
+Assert setiap loader memanggil `poQueries.list(deps.search)` dengan object hasil `validateSearch`, bukan Open factory, dan keenam route memakai `PurchaseOrderRoutePending`/`PurchaseOrderRouteError` yang sama. Error initial loader harus mereset exact list query, memanggil `router.invalidate()`, lalu boundary `reset()` saat tombol `Coba lagi` diklik. Assert `/purchase/draft` dan `/purchase/po/create`: FRAGRANCE→IMPORT→LOCAL berdasarkan **read** permission, fallback `/purchase/po`; `/purchase/po` fallback `/`.
+
+Tambahkan `routes.server.test.ts` dengan `// @vitest-environment node`: panggil pure `firstReadablePurchaseOrderCategory({ permissions, isSuperAdmin })`, assert prioritas/fallback, dan assert ketiga route candidate legacy tetap redirect literal ke Draft category masing-masing. Test ini tidak mengakses `window`, Jotai singleton, atau jsdom.
 
 - [ ] **Step 3: Jalankan RED route tests**
 
-Run: `bunx vitest run --config apps/web/vitest.config.ts apps/web/src/test/purchase/po/routes.test.ts apps/web/src/test/purchase/po/rbac.test.tsx`
+Run: `bunx vitest run --config apps/web/vitest.config.ts apps/web/src/test/purchase/po/routes.test.ts apps/web/src/test/purchase/po/routes.server.test.ts apps/web/src/test/purchase/po/rbac.test.tsx`
 
 Expected: FAIL karena lifecycle routes masih Open dan legacy redirect belum permission-aware.
 
 - [ ] **Step 4: Implementasikan normalization helpers tanpa cast**
 
 ```ts
+import type { PurchaseOrderCategoryDTO } from "@erp/shared";
+
 const DEFAULT_QUERY = { page: 1, take: 25, sort_by: "po_date", sort_order: "desc" } as const;
 const LIFECYCLE_STATUSES = ["ORDERED", "PARTIALLY_RECEIVED", "RECEIVED", "CANCELLED"] as const;
 type LifecycleStatus = (typeof LIFECYCLE_STATUSES)[number];
@@ -502,7 +513,7 @@ const lifecycleStatus = (value: unknown): LifecycleStatus => {
 };
 
 export const normalizePurchaseOrderLifecycleSearch = (
-  category: PurchaseOrderCategory,
+  category: PurchaseOrderCategoryDTO,
   search: Record<string, unknown>,
 ): QueryPurchaseOrderDTO => QueryPurchaseOrderSchema.parse({
   ...DEFAULT_QUERY,
@@ -542,7 +553,7 @@ Ulangi eksplisit untuk IMPORT dan LOCAL dengan route ID/category/permission masi
 - [ ] **Step 7: Rename route map Open menjadi lifecycle dan perbaiki detail/edit consumer**
 
 ```ts
-export const purchaseOrderLifecycleRoute: Record<PurchaseOrderCategory, string> = {
+export const purchaseOrderLifecycleRoute: Record<PurchaseOrderCategoryDTO, string> = {
   FRAGRANCE: "/purchase/po/fragrance",
   IMPORT: "/purchase/po/import",
   LOCAL: "/purchase/po/local",
@@ -551,13 +562,34 @@ export const purchaseOrderLifecycleRoute: Record<PurchaseOrderCategory, string> 
 
 Jangan mempertahankan alias `purchaseOrderOpenRoute`.
 
-- [ ] **Step 8: Implementasikan literal internal redirects**
+- [ ] **Step 8: Implementasikan auth snapshot pure, literal redirects, dan shared route boundaries**
 
-Gunakan `firstReadablePurchaseOrderCategory(context.store)` dan map Draft/lifecycle. Tidak menerima destination query. Draft/create fallback `/purchase/po`; lifecycle index fallback `/`.
+Ubah helper menjadi pure dan environment-agnostic:
+
+```ts
+import { PurchaseOrderCategory, type PurchaseOrderCategoryDTO } from "@erp/shared";
+
+type PurchaseOrderAuthSnapshot = {
+  permissions: readonly string[];
+  isSuperAdmin: boolean;
+};
+
+export function firstReadablePurchaseOrderCategory(
+  auth: PurchaseOrderAuthSnapshot,
+): PurchaseOrderCategoryDTO | null {
+  if (auth.isSuperAdmin) return PurchaseOrderCategory[0];
+  return PurchaseOrderCategory.find((category) =>
+    auth.permissions.includes(poPermission(category, "read"))) ?? null;
+}
+```
+
+Route caller mengambil snapshot dari `context.store` **setelah** parent `/(application)` menyelesaikan `/me` dan mengisi `currentUserAtom`; parent tetap `ssr:false`, jadi tidak ada server singleton mutation. Helper menerima snapshot resolved dan tetap dapat dijalankan server/test. Tidak menerima destination query. Draft/create fallback `/purchase/po`; lifecycle index fallback `/`. Pertahankan tiga legacy candidate route dan target literalnya.
+
+`PurchaseOrderRoutePending` menampilkan skeleton/copy loading PO. `PurchaseOrderRouteError` menerima normalized query, `error`, dan `reset`; tombol `Coba lagi` melakukan exact `queryClient.resetQueries`, `await router.invalidate()`, lalu `reset()`. Pasang pair yang sama pada keenam route agar initial loader error tidak hanya mereset visual boundary dengan cached loader error tetap aktif.
 
 - [ ] **Step 9: Jalankan GREEN routes/RBAC dan generator check**
 
-Run: `bunx vitest run --config apps/web/vitest.config.ts apps/web/src/test/purchase/po/routes.test.ts apps/web/src/test/purchase/po/rbac.test.tsx`
+Run: `bunx vitest run --config apps/web/vitest.config.ts apps/web/src/test/purchase/po/routes.test.ts apps/web/src/test/purchase/po/routes.server.test.ts apps/web/src/test/purchase/po/rbac.test.tsx`
 
 Expected: PASS untuk enam route, malicious normalization, loader equality, priority/fallback.
 
@@ -568,7 +600,7 @@ Expected: build exit 0 dan route tree diff kosong karena route paths tidak berub
 - [ ] **Step 10: Commit atomik Task 3**
 
 ```bash
-git add apps/web/src/app/'(application)'/purchase apps/web/src/features/purchase/po/components/draft-route.tsx apps/web/src/features/purchase/po/components/lifecycle-route.tsx apps/web/src/features/purchase/po/po-permissions.ts apps/web/src/features/purchase/po/components/po-edit.tsx apps/web/src/test/purchase/po/routes.test.ts apps/web/src/test/purchase/po/rbac.test.tsx
+git add apps/web/src/app/'(application)'/purchase apps/web/src/features/purchase/po/components/draft-route.tsx apps/web/src/features/purchase/po/components/lifecycle-route.tsx apps/web/src/features/purchase/po/components/po-route-boundary.tsx apps/web/src/features/purchase/po/po-permissions.ts apps/web/src/features/purchase/po/components/po-edit.tsx apps/web/src/test/purchase/po/routes.test.ts apps/web/src/test/purchase/po/routes.server.test.ts apps/web/src/test/purchase/po/rbac.test.tsx
 git commit -m "refactor(purchase): normalize PO category routes"
 ```
 
@@ -581,16 +613,12 @@ git commit -m "refactor(purchase): normalize PO category routes"
 - Modify: `apps/web/src/features/purchase/po/components/index.tsx:1-290`
 - Modify: `apps/web/src/features/purchase/po/components/po-filters.tsx:1-35`
 - Modify: `apps/web/src/features/purchase/po/components/po-filter-dialog.tsx`
-- Delete: `apps/web/src/features/purchase/po/components/po-open-lines-{table,card}.tsx`
-- Delete: `apps/web/src/features/purchase/po/components/po-open-lines-eta.ts`
-- Delete: `apps/web/src/features/purchase/po/components/open-route.tsx`
 - Test: `apps/web/src/test/purchase/po/components/index.test.tsx`
 - Test: `apps/web/src/test/purchase/po/components/po-list.test.tsx`
 - Test: `apps/web/src/test/purchase/po/components/po-filters.test.tsx`
 - Create test: `apps/web/src/test/purchase/po/components/po-status-radio.test.tsx`
-- Delete tests: `po-open-lines.test.tsx`, `po-open-lines-eta.test.ts`
 
-- [ ] **Step 1: Tulis RED status radio semantic/grouping/keyboard/page reset**
+- [ ] **Step 1: Tulis RED status radio semantic/grouping/page reset**
 
 ```tsx
 import { useState } from "react";
@@ -602,7 +630,7 @@ function StatusHarness() {
 }
 
 render(<StatusHarness />);
-expect(screen.getByText("Status Purchase Order")).toHaveClass("sr-only");
+expect(screen.getByText("Status Purchase Order")).toBeInTheDocument();
 const ordered = screen.getByRole("radio", { name: "Ordered" });
 const partial = screen.getByRole("radio", { name: "Sebagian Diterima" });
 expect(ordered).toBeChecked();
@@ -613,7 +641,7 @@ expect(partial).toBeChecked();
 expect(ordered).not.toBeChecked();
 ```
 
-Assert legend + empat radio bernama tanpa memaksakan `role="radiogroup"` buatan; native `fieldset`/`legend` sudah memberi pengelompokan semantik. Assert semua radio memakai `type="radio"` dan `name="purchase-order-status"`, tepat satu checked, setiap label `min-h-11` (44px), wrapper mobile `overflow-x-auto`, dan callback table-state menghasilkan patch `{ status, page: 1 }` melalui behavior navigation. Gunakan `fireEvent` yang sudah tersedia: jsdom tidak menjalankan seluruh default browser action Arrow-key secara andal; shared native `name` dan ketiadaan custom `onKeyDown` menjaga keyboard behavior milik browser.
+Assert legend + empat radio bernama tanpa memaksakan `role="radiogroup"` buatan; native `fieldset`/`legend` sudah memberi pengelompokan semantik. Assert semua radio memakai `type="radio"` dan `name="purchase-order-status"`, tepat satu checked, dan callback table-state menghasilkan URL `{ status, page: 1 }` melalui behavior navigation. Gunakan `fireEvent`. Jangan assert class Tailwind dan jangan menguji algoritme Arrow-key browser di jsdom; role/name/checked dan label association menjadi kontrak accessibility.
 
 - [ ] **Step 2: Jalankan RED radio/list**
 
@@ -705,9 +733,9 @@ Gunakan renderer ini untuk kedua mode; jangan menulis cabang renderer kedua.
 
 Satu row/card = satu `ResponsePurchaseOrderDTO`. Draft tetap Candidates + Buat Draft; lifecycle tidak merender keduanya. Heading/subheading/filter tidak menyebut endpoint Open atau satu baris `(RM, PO)`.
 
-- [ ] **Step 5: Hapus Open UI files/tests setelah imports nol**
+- [ ] **Step 5: Verifikasi generic lifecycle UI tidak lagi mengimpor Open UI**
 
-Delete empat feature files dan dua Open UI tests yang tercantum. Jangan menghapus `open_po_quantity` Forecast pada task ini.
+Scan import production list/route dan pastikan tidak ada import ke `open-route`, `po-open-lines-table`, `po-open-lines-card`, atau `po-open-lines-eta`. File dan test Open belum dihapus di task ini; penghapusan fisik dilakukan Task 8 setelah semua consumer selesai. Jangan menghapus `open_po_quantity` Forecast.
 
 - [ ] **Step 6: Jalankan GREEN component suite, palette, typecheck**
 
@@ -843,52 +871,88 @@ Run: `bunx vitest run --config apps/web/vitest.config.ts apps/web/src/test/purch
 
 Expected: FAIL karena preprocess saat ini mengubah string ke number selama resolver.
 
-- [ ] **Step 3: Ganti numeric preprocess dengan form-only string schema**
+- [ ] **Step 3: Derive form schema dari shared dan override hanya representasi input**
 
 ```ts
-const numericText = z.string().trim();
+import {
+  PurchaseOrderChargeInputSchema,
+  PurchaseOrderPaymentTermInputSchema,
+  RequestPurchaseOrderSchema,
+} from "@erp/shared/purchase/po/po.schema";
 
-export const PurchaseOrderFormSchema = z.object({
-  supplier_slug: z.string().trim().min(1, "Supplier wajib dipilih"),
+const numericText = z.string().trim();
+const completeNumericText = /^(?:\d+(?:\.\d+)?|\.\d+)$/;
+const SharedItemSchema = RequestPurchaseOrderSchema.shape.items.unwrap().element;
+
+export const PurchaseOrderFormItemSchema = SharedItemSchema.extend({
+  ordered_qty: numericText,
+  manual_qty: numericText,
+  unit_price: numericText,
+  expected_delivery_date: z.string().nullable().optional(),
+  allocations: SharedItemSchema.shape.allocations.element.extend({ allocated_qty: numericText }).array().max(100),
+});
+export const PurchaseOrderFormChargeSchema = PurchaseOrderChargeInputSchema.extend({
+  percent_value: numericText.optional(),
+  fixed_amount: numericText.optional(),
+});
+export const PurchaseOrderFormPaymentTermSchema = PurchaseOrderPaymentTermInputSchema.extend({
+  percent_of_total: numericText,
+  due_date: z.string().min(1, "Tanggal jatuh tempo wajib diisi"),
+});
+export const PurchaseOrderFormSchema = RequestPurchaseOrderSchema.extend({
   po_date: z.string().min(1, "Tanggal PO wajib diisi"),
   expected_delivery_date: z.string().nullable().optional(),
-  currency: z.enum(SupplierCurrency),
   exchange_rate: numericText.optional(),
   exchange_rate_date: z.string().nullable().optional(),
-  notes: z.string().max(2_000).nullable().optional(),
-  items: z.array(PurchaseOrderFormItemSchema).min(1).max(100),
-  charges: z.array(PurchaseOrderFormChargeSchema).max(20).optional(),
-  payment_terms: z.array(PurchaseOrderFormPaymentTermSchema).max(20).optional(),
+  items: PurchaseOrderFormItemSchema.array().min(1).max(100),
+  charges: PurchaseOrderFormChargeSchema.array().max(20).optional(),
+  payment_terms: PurchaseOrderFormPaymentTermSchema.array().max(20).optional(),
 });
 export type PurchaseOrderFormValues = z.input<typeof PurchaseOrderFormSchema>;
+
+export const PurchaseOrderSubmitFormSchema = PurchaseOrderFormSchema.superRefine((values, ctx) => {
+  const check = (value: string, path: PropertyKey[]): void => {
+    if (!completeNumericText.test(value)) ctx.addIssue({ code: "custom", path, message: "Masukkan angka valid" });
+  };
+  values.items.forEach((item, itemIndex) => {
+    check(item.ordered_qty, ["items", itemIndex, "ordered_qty"]);
+    check(item.manual_qty, ["items", itemIndex, "manual_qty"]);
+    check(item.unit_price, ["items", itemIndex, "unit_price"]);
+    item.allocations.forEach((allocation, allocationIndex) =>
+      check(allocation.allocated_qty, ["items", itemIndex, "allocations", allocationIndex, "allocated_qty"]));
+  });
+  values.charges?.forEach((charge, index) => {
+    if (charge.percent_value !== undefined) check(charge.percent_value, ["charges", index, "percent_value"]);
+    if (charge.fixed_amount !== undefined) check(charge.fixed_amount, ["charges", index, "fixed_amount"]);
+  });
+  values.payment_terms?.forEach((term, index) =>
+    check(term.percent_of_total, ["payment_terms", index, "percent_of_total"]));
+  if (values.exchange_rate !== undefined) check(values.exchange_rate, ["exchange_rate"]);
+});
 ```
 
-Ini local form representation, bukan wire mirror: jangan mengekspor nama `Request/Response/Query/Param`; canonical enum diimpor dari `@erp/shared`. UX refinement boleh memastikan required string tidak kosong, tetapi tidak mengubah type.
+Ini local form representation, bukan wire mirror: root/item/charge/term selalu berasal dari shared `.extend()`. Jangan mengimpor `SupplierCurrency` kecuali array nilainya benar-benar dipakai; field currency yang tidak dioverride diwarisi dari `RequestPurchaseOrderSchema`. UX refinement boleh ditambahkan lewat `superRefine` dengan nested path form, tetapi wire fields lain tidak disalin.
 
 - [ ] **Step 4: Tulis RED mapper explicit conversion/shared parse**
 
 ```ts
-const payload = toPurchaseOrderRequest(validStringForm);
+const payload = toPurchaseOrderRequest(PurchaseOrderSubmitFormSchema.parse(validStringForm));
 expect(payload.items?.[0]).toMatchObject({ ordered_qty: 12.5, unit_price: 1000 });
-expect(() => toPurchaseOrderRequest(formValues({ items: [{ ...line, ordered_qty: "12." }] }))).toThrow();
 expect(RequestPurchaseOrderSchema.parse(payload)).toEqual(payload);
 ```
+
+Tambahkan component submit test untuk input invalid nested `items.0.allocations.1.allocated_qty = "12."`: `fireEvent.submit`, assert pesan error melalui label/text, assert service mutation **tidak dipanggil**, dan assert tidak ada unhandled `ZodError`. Tambahkan nested API error test (`items.0.allocations.1.allocated_qty`) yang membuktikan `handleApiFormError` menulis error pada field RHF yang sama.
 
 - [ ] **Step 5: Implementasikan extracted mapper minimum**
 
 ```ts
-import { z } from "zod";
 import {
   RequestPurchaseOrderSchema,
   type RequestPurchaseOrderDTO,
 } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
 
-const NumericSubmitTextSchema = z.string().trim().regex(
-  /^(?:\d+(?:\.\d+)?|\.\d+)$/,
-  "Masukkan angka valid",
-);
-const numeric = (value: string): number => Number(NumericSubmitTextSchema.parse(value));
+const numeric = (value: string): number => Number(value);
 
 export function toPurchaseOrderRequest(
   values: PurchaseOrderFormValues,
@@ -935,7 +999,7 @@ export function toPurchaseOrderRequest(
 }
 ```
 
-Form representation tetap menerima empty/intermediate decimal selama pengguna mengetik. Saat submit, `numeric` menerima decimal lengkap termasuk `.5`, tetapi menolak `""`, `"12."`, exponent, dan karakter nonangka sebelum konversi; canonical quantity/percent schemas kemudian memvalidasi range/precision. Helper yang sama wajib dipakai untuk exchange rate, item/allocation quantity, unit price, charge, dan payment-term percent. Shared parse tetap menjadi boundary final dan issue dipetakan ke form fields.
+Form representation tetap menerima empty/intermediate decimal selama pengguna mengetik. Submit handler memanggil `PurchaseOrderSubmitFormSchema.safeParse(values)` atas seluruh root; bila gagal, loop issue dan panggil `form.setError(issue.path.join("."), { message: issue.message })`, lalu `return` sebelum mapper/service. Hanya hasil sukses masuk mapper, sehingga `Number()` tidak dapat mengubah empty/incomplete/exponent text diam-diam. Mapper tetap memanggil `RequestPurchaseOrderSchema.parse(body)` sebagai boundary final di dalam `try/catch`; bila final parse gagal karena rule lintas-field/range, map setiap Zod issue ke RHF dan return tanpa service call—jangan biarkan `ZodError` keluar dari event handler.
 
 - [ ] **Step 6: Migrasikan editor/defaults/line/subforms ke string values**
 
@@ -949,9 +1013,9 @@ Hapus `PurchaseOrderFormOutput`, `PurchaseOrderChargesFormOutput`, `PurchaseOrde
 
 Amend form hanya `reason`, date string, dan local editable terms; submit membentuk body yang memenuhi inline `Required<Pick<RequestPurchaseOrderDTO, "expected_version" | "reason">> & Pick<RequestPurchaseOrderDTO, "expected_delivery_date" | "payment_terms">`. Jangan mengekspor schema derivative—gunakan `RequestPurchaseOrderSchema.parse(body)` dan ambil fields yang dikirim. Cancel UI local schema boleh merepresentasikan unchecked zero rows, tetapi filtered positive payload harus masuk `RequestPurchaseOrderSchema.parse({ expected_version, reason, cancellations })` sebelum mutation. Tidak ada `RequestCancelDTO`/`RequestAmendDTO`.
 
-- [ ] **Step 9: Verifikasi 400/422 dan 409 behavior**
+- [ ] **Step 9: Verifikasi nested local/API errors, 400/422, dan 409 behavior**
 
-Test `ApiClientError(400/422)` memanggil `handleApiFormError` dan field error terlihat dengan semantic query. Test 409 menampilkan `PoConflictNotice`, fetch latest detail, memperbarui version, dan tidak memanggil mutation kedua otomatis.
+Test local nested invalid path dan `ApiClientError(400/422)` dengan path `items.0.allocations.1.allocated_qty` memanggil mapping RHF dan field error terlihat dengan semantic query; local invalid dan final shared-parse invalid membuktikan service tidak dipanggil serta tidak ada unhandled rejection. Test 409 menampilkan `PoConflictNotice`, fetch latest detail, memperbarui version, dan tidak memanggil mutation kedua otomatis.
 
 - [ ] **Step 10: Jalankan GREEN form suite dan line-count gate**
 
@@ -1037,9 +1101,73 @@ git add apps/web/src/features/forecast/rm/components apps/web/src/test/forecast/
 git commit -m "refactor(forecast): retire PO detail dialog"
 ```
 
-### Task 8: Atomic Shared Compatibility Cleanup dan Backend Import Boundary
+### Task 8: Remove Remaining Open Exports, UI, dan Tests setelah Semua Consumer Migrasi
 
-**REQUIRED SKILL:** `backend-schema-dto`, `frontend-schema-dto`, `frontend-type-safety`, `frontend-testing`
+**REQUIRED SKILL:** `frontend-service`, `frontend-query-hooks`, `frontend-type-safety`, `frontend-testing`
+
+**Files:**
+- Modify: `apps/web/src/features/purchase/po/po.service.ts`
+- Modify: `apps/web/src/features/purchase/po/po.queries.ts`
+- Modify: `apps/web/src/features/purchase/po/use.po.ts`
+- Delete: `apps/web/src/features/purchase/po/components/open-route.tsx`
+- Delete: `apps/web/src/features/purchase/po/components/po-open-lines-table.tsx`
+- Delete: `apps/web/src/features/purchase/po/components/po-open-lines-card.tsx`
+- Delete: `apps/web/src/features/purchase/po/components/po-open-lines-eta.ts`
+- Delete tests: `apps/web/src/test/purchase/po/components/po-open-lines.test.tsx`, `apps/web/src/test/purchase/po/components/po-open-lines-eta.test.ts`
+- Modify tests: `apps/web/src/test/purchase/po/po.service.test.ts`, `apps/web/src/test/purchase/po/po.queries.test.ts`, `apps/web/src/test/purchase/po/use.po.test.tsx`
+
+- [ ] **Step 1: Tulis RED absence assertions setelah consumer route/list/Forecast telah migrasi**
+
+```ts
+expect("openByRm" in poService).toBe(false);
+expect("listOpenLines" in poService).toBe(false);
+expect("openByRm" in poQueries).toBe(false);
+expect("openLines" in poQueries).toBe(false);
+const queryModuleSource = await Bun.file(
+  new URL("../../../features/purchase/po/po.queries.ts", import.meta.url),
+).text();
+for (const alias of [
+  "PurchasePoListData",
+  "PurchasePoDetailData",
+  "PurchasePoOpenByRmData",
+  "PurchasePoOpenLinesData",
+]) expect(queryModuleSource).not.toContain(`export type ${alias}`);
+```
+
+Test source alias diperlukan karena type exports tidak ada saat runtime. Pastikan test lifecycle/Forecast dari Task 3, 4, dan 7 sudah hijau sebelum RED ini ditulis.
+
+- [ ] **Step 2: Jalankan RED Open-removal focused**
+
+Run: `bunx vitest run --config apps/web/vitest.config.ts apps/web/src/test/purchase/po/po.service.test.ts apps/web/src/test/purchase/po/po.queries.test.ts apps/web/src/test/purchase/po/use.po.test.tsx`
+
+Expected: FAIL karena Open exports dan empat alias data masih ada; lifecycle/Forecast consumer tests tetap PASS.
+
+- [ ] **Step 3: Hapus seluruh remaining Open dependencies dalam satu commit unit**
+
+Hapus service `openByRm`/`listOpenLines`, query keys/factories Open, hooks `usePurchaseOrderOpenLinesQuery`/`usePurchaseOpenByRm`, Open DTO imports, mode/intersection Open, keempat alias `PurchasePoListData`/`PurchasePoDetailData`/`PurchasePoOpenByRmData`/`PurchasePoOpenLinesData`, empat Open UI files, serta dua Open UI tests. Scan semua production import yang bergantung pada file ini sebelum delete; bila ada match selain file yang diubah pada task ini, migrasikan match tersebut dalam commit yang sama. Jangan mengubah Forecast `open_po_quantity` atau backend tombstone.
+
+- [ ] **Step 4: Jalankan GREEN Open-removal dan frontend check**
+
+Run:
+
+```bash
+bunx vitest run --config apps/web/vitest.config.ts apps/web/src/test/purchase/po apps/web/src/test/forecast/rm/components
+bun run --cwd apps/web typecheck
+bun run --cwd apps/web check
+```
+
+Expected: exit 0; tidak ada route/component reference ke export/file Open yang telah dihapus.
+
+- [ ] **Step 5: Commit atomic remaining Open removal**
+
+```bash
+git add apps/web/src/features/purchase/po apps/web/src/test/purchase/po
+git commit -m "refactor(purchase): remove retired PO Open frontend"
+```
+
+### Task 9: Atomic Shared Compatibility Cleanup dan Backend Import Boundary
+
+**REQUIRED SKILL:** `backend-schema-dto`, `backend-type-safety`, `backend-testing`, `frontend-schema-dto`, `frontend-type-safety`, `frontend-testing`
 
 **Files:**
 - Delete: seluruh 11 shared compatibility/Open files pada File Map
@@ -1051,37 +1179,42 @@ git commit -m "refactor(forecast): retire PO detail dialog"
 - Modify: remaining KEEP frontend tests/components only if scan reports compatibility imports
 - Create: `apps/web/src/test/arch/purchase-po-contract-boundary.test.ts`
 
-- [ ] **Step 1: Jalankan pre-delete zero-consumer scan**
+- [ ] **Step 1: Jalankan pre-delete zero-import/export production scan**
 
 Run:
 
 ```bash
-rg -n 'purchase/po/(open-lines|open-by-rm|candidates\.schema|suppliers\.schema|candidates/(bucket|action|fragrance|general-local|general-import)\.schema)' apps/web apps/api packages/shared --glob '*.{ts,tsx}'
+rg -n '^\s*(import|export).*purchase/po/(open-lines|open-by-rm|candidates\.schema|suppliers\.schema|candidates/(bucket|action|fragrance|general-local|general-import)\.schema)' apps/web/src apps/api/src packages/shared/src --glob '*.{ts,tsx}' --glob '!**/*.{test,spec}.{ts,tsx}' --glob '!**/test/**' --glob '!**/fixtures/**' --glob '!**/*.gen.ts' --glob '!packages/shared/src/purchase/po/open-*.schema.ts' --glob '!packages/shared/src/purchase/po/candidates.schema.ts' --glob '!packages/shared/src/purchase/po/suppliers.schema.ts' --glob '!packages/shared/src/purchase/po/candidates/{bucket,action,fragrance,general-local,general-import}.schema.ts'
 ```
 
-Expected: hanya shared files yang akan dihapus, `rm-forecast.schema.test.ts`, API suppliers re-export/test imports, dan architecture assertions yang akan diedit. Jika ada frontend production import, STOP dan migrasikan pada task pemilik sebelum delete.
+Expected: no matches. Tests, fixtures, generated source, dan file compatibility yang akan dihapus sengaja dikecualikan. Jika ada production import/export consumer, STOP dan migrasikan pada task pemilik sebelum delete.
 
 - [ ] **Step 2: Tulis RED shared physical-absence/canonical-import test**
 
 ```ts
 import { expect, test } from "bun:test";
+import { resolve } from "node:path";
 import { QueryPurchaseOrderSchema } from "../../purchase/po/po.schema.ts";
 import { QueryPurchaseRmCandidateSchema } from "../../purchase/po/candidates/candidates.schema.ts";
 
 test("retired PO compatibility files are physically absent", async () => {
-  for (const path of retiredPaths) expect(await Bun.file(path).exists()).toBe(false);
+  for (const path of retiredPaths) {
+    expect(await Bun.file(resolve(import.meta.dir, "../../purchase/po", path)).exists()).toBe(false);
+  }
   expect(QueryPurchaseOrderSchema.parse({ status: "ORDERED" }).status).toBe("ORDERED");
   expect(QueryPurchaseRmCandidateSchema.parse({ month: "9", year: "2026" })).toEqual({ month: 9, year: 2026 });
 });
 ```
 
-`retiredPaths` berisi sebelas path exact relatif package shared. Jangan memakai glob di assertion agar file compatibility baru tidak lolos diam-diam.
+`retiredPaths` berisi sebelas path exact relatif `packages/shared/src/purchase/po`; resolusi memakai `import.meta.dir`, bukan cwd. Jangan memakai glob di assertion agar file compatibility baru tidak lolos diam-diam.
 
 - [ ] **Step 3: Tulis RED frontend architecture boundary test**
 
 ```ts
 test("Purchase PO frontend has no retired Open or compatibility boundary", async () => {
-  for (const path of retiredFrontendFiles) expect(await Bun.file(path).exists()).toBe(false);
+  for (const path of retiredFrontendFiles) {
+    expect(await Bun.file(new URL(path, import.meta.url)).exists()).toBe(false);
+  }
   for (const source of purchaseAndForecastSources) {
     expect(source).not.toMatch(/open-lines|open\/by-rm|OpenPoDialog|purchaseOrderOpenRoute/);
     expect(source).not.toMatch(/purchase\/po\/(candidates\.schema|suppliers\.schema|candidates\/(bucket|action|fragrance|general-local|general-import)\.schema)/);
@@ -1089,7 +1222,7 @@ test("Purchase PO frontend has no retired Open or compatibility boundary", async
 });
 ```
 
-Gunakan Bun file traversal/helper yang sudah ada di `src/test/arch`; test harus membaca production source, bukan daftar import hasil mock.
+Gunakan Bun file traversal/helper yang sudah ada di `src/test/arch`; semua path berakar pada `import.meta.dir`/`import.meta.url`, bukan process cwd. Test membaca production source dan memeriksa import/export legacy serta physical frontend files; jangan melarang globally semua string Open karena field Forecast dan backend tombstone valid.
 
 - [ ] **Step 4: Jalankan RED cleanup tests**
 
@@ -1123,7 +1256,7 @@ Delete exact paths dari File Map. Jangan membuat barrel pengganti. Canonical `po
 
 Run command Step 1 lagi.
 
-Expected: exit 1/no matches untuk import path compatibility/Open. Tombstone route string `/open-lines` dan `/open/by-rm` di backend route/test boleh muncul pada scan endpoint terpisah dan **harus tetap ada**; scan import path tidak boleh memaksa tombstone dihapus.
+Expected: exit 1/no matches untuk import/export production compatibility/Open. Tombstone route string `/open-lines` dan `/open/by-rm`, architecture literals, dan 404 tests boleh muncul pada scan string terpisah dan **harus tetap ada**; scan import path tidak boleh memaksa tombstone dihapus.
 
 - [ ] **Step 9: Jalankan GREEN shared/frontend/API focused gates**
 
@@ -1149,14 +1282,14 @@ bun run --cwd apps/api check
 
 Expected: ketiganya exit 0. Jangan commit bila salah satu unresolved import.
 
-- [ ] **Step 11: Commit atomik Task 8**
+- [ ] **Step 11: Commit atomik Task 9**
 
 ```bash
 git add packages/shared/src apps/web/src/test/arch/purchase-po-contract-boundary.test.ts apps/api/src/modules/application/purchase/po/suppliers/suppliers.schema.ts apps/api/src/test/arch/purchase-po-contract-boundary.test.ts apps/api/src/test/purchase/po/candidates/buckets.routes.test.ts
 git commit -m "refactor(purchase): remove PO compatibility schemas"
 ```
 
-### Task 9: Complete Regression Matrix dan Full Test Classification
+### Task 10: Complete Regression Matrix dan Full Test Classification
 
 **REQUIRED SKILL:** `frontend-testing`, `frontend-type-safety`
 
@@ -1164,7 +1297,7 @@ git commit -m "refactor(purchase): remove PO compatibility schemas"
 - Edit: seluruh test berstatus EDIT pada File Map
 - Keep: seluruh test berstatus KEEP; hanya import/fixture canonical bila perlu
 - Verify deleted: seluruh test berstatus DELETE
-- Verify created: tiga test berstatus ADD
+- Verify created: empat test berstatus ADD
 
 - [ ] **Step 1: Audit KEEP/EDIT/DELETE/ADD secara mekanis**
 
@@ -1193,9 +1326,9 @@ Gunakan provider ini pada hook/component yang menyentuh Query. Jangan global fak
 
 Untuk keenam exact routes, panggil `validateSearch`, pakai hasil itu sebagai `deps.search`, panggil loader, dan assert `listQueryMock` menerima reference/value normalized yang sama. Test category/status malicious array/object dan invalid non-owned `page/take/sort_by` rejection.
 
-- [ ] **Step 4: Lengkapi radio semantic/keyboard assertions**
+- [ ] **Step 4: Lengkapi radio semantic assertions**
 
-Gunakan `userEvent.keyboard("{ArrowRight}")`, `getAllByRole("radio")`, accessible group/name, satu checked state, URL scalar, page reset, filter preservation, dan mobile class. Jangan assert internal state hook.
+Gunakan `fireEvent.click`, `getAllByRole("radio")`, accessible legend/name, satu checked state, URL scalar, page reset, dan filter preservation. Jangan menguji browser Arrow-key algorithm, assert class Tailwind, atau assert internal state hook.
 
 - [ ] **Step 5: Lengkapi detail/action/RBAC assertions**
 
@@ -1203,7 +1336,7 @@ Test exact category permissions untuk six leaves; create/edit/delete/order/amend
 
 - [ ] **Step 6: Lengkapi form/error/conflict assertions**
 
-Test numeric intermediate strings, explicit conversion, canonical parse failure blocks service, 400/422 field mapping, 409 fetch latest detail, no automatic resubmit. Test memakai `ApiClientError`, bukan legacy `ResponseError`.
+Test numeric intermediate strings, full-form `safeParse`, invalid nested `items.0.allocations.1.allocated_qty` menampilkan RHF field error dan memblokir service tanpa unhandled `ZodError`, explicit conversion, final canonical parse, nested API field-error mapping, 400/422 field mapping, 409 fetch latest detail, dan no automatic resubmit. Test memakai `ApiClientError`, bukan legacy `ResponseError`.
 
 - [ ] **Step 7: Lengkapi Forecast no-dialog assertions**
 
@@ -1221,7 +1354,7 @@ bun test packages/shared/src/purchase/po/po.schema.test.ts packages/shared/src/p
 
 Expected: semua suites PASS, zero unhandled rejection/warning.
 
-- [ ] **Step 9: Commit test-only deltas bila Task 1–8 belum menyertakan semua matrix**
+- [ ] **Step 9: Commit test-only deltas bila Task 1–9 belum menyertakan semua matrix**
 
 ```bash
 git add apps/web/src/test packages/shared/src/test packages/shared/src/forecast/rm/rm-forecast.schema.test.ts
@@ -1230,7 +1363,7 @@ git commit -m "test(purchase): cover PO frontend remediation"
 
 Jika tidak ada diff test tersisa karena sudah committed bersama implementation task, jangan membuat empty commit.
 
-### Task 10: Frontend Security Review Gate
+### Task 11: Frontend Security Review Gate
 
 **REQUIRED SKILL:** `frontend-security-review`, `rbac-permissions`, `frontend-type-safety`
 
@@ -1269,7 +1402,7 @@ git diff --check
 
 Expected: stage hanya exact file finding dan regression test yang terlihat pada status, lalu commit `fix(purchase): address frontend security review`; tidak ada commit bila review bersih.
 
-### Task 11: Frontend Code Review dan Independent Whole-Branch Review
+### Task 12: Frontend Code Review dan Independent Whole-Branch Review
 
 **REQUIRED SKILL:** `frontend-code-review`, `requesting-code-review`
 
@@ -1311,7 +1444,7 @@ git diff --check
 
 Expected: stage hanya exact reviewed fix + test yang terlihat pada status, lalu commit `fix(purchase): address PO frontend review`; skip bila tidak ada diff.
 
-### Task 12: Full Verification, Documentation Decision, dan Handoff
+### Task 13: Full Verification, Documentation Decision, dan Handoff
 
 **REQUIRED SKILL:** `verification-before-completion`, `frontend-testing`
 
@@ -1324,12 +1457,12 @@ Expected: stage hanya exact reviewed fix + test yang terlihat pada status, lalu 
 Run:
 
 ```bash
-rg -n 'purchase/po/(open-lines|open-by-rm|candidates\.schema|suppliers\.schema|candidates/(bucket|action|fragrance|general-local|general-import)\.schema)' apps/web apps/api packages/shared --glob '*.{ts,tsx}'
+rg -n '^\s*(import|export).*purchase/po/(open-lines|open-by-rm|candidates\.schema|suppliers\.schema|candidates/(bucket|action|fragrance|general-local|general-import)\.schema)' apps/web/src apps/api/src packages/shared/src --glob '*.{ts,tsx}' --glob '!**/*.{test,spec}.{ts,tsx}' --glob '!**/test/**' --glob '!**/fixtures/**' --glob '!**/*.gen.ts'
 rg -n 'OpenPoDialog|openPoRow|onOpenPo|purchaseOrderOpenRoute|usePurchaseOrderOpenLinesQuery|usePurchaseOpenByRm|listOpenLines|openByRm' apps/web/src --glob '*.{ts,tsx}'
 rg -n 'useSearch\(\{\s*strict:\s*false|as any|z\.coerce' apps/web/src/features/purchase/po apps/web/src/app/'(application)'/purchase --glob '*.{ts,tsx}'
 ```
 
-Expected: no frontend/shared compatibility matches; tombstone route strings hanya boleh berada di backend route/tests; no strict:false/as-any/coerce in production scope.
+Expected: no production compatibility imports/exports and no frontend Open symbol matches; backend tombstone/test/architecture literals are permitted; no strict:false/as-any/coerce in production scope.
 
 - [ ] **Step 2: Fresh shared gate**
 
@@ -1413,23 +1546,23 @@ Laporkan task/commit, commands dengan pass counts, security/code/independent rev
 | Pemeriksaan | Hasil |
 |---|---|
 | Canonical candidate imports/service cleanup | Task 1: hapus generic list, canonical schema, scoped endpoint, narrow body, parse response. |
-| Satu PO list/key + no Open factories | Task 2: exact canonical keys, one list, five-way hooks, skipToken. |
+| Satu PO list/key + no Open factories | Task 2 menambah canonical list/detail hooks terpisah; Task 8 menghapus Open factories setelah semua consumer migrasi. |
 | Enam routes + malicious normalization | Task 3: exact IDs, Draft forced, lifecycle scalar/default, loader same factory, no strict:false/cast. |
 | Redirect priority/fallback | Task 3: Draft/create FRAGRANCE→IMPORT→LOCAL fallback `/purchase/po`; lifecycle fallback `/`. |
-| Generic list + accessible radio/mobile | Task 4: document list reuse, native fieldset/legend/radio, semantic grouping, 44px target, native keyboard, dan page reset. |
+| Generic list + accessible radio/mobile | Task 4: document list reuse, native fieldset/legend/radio, semantic grouping/checked state, 44px target, dan page reset; tidak mengetes algoritme arrow browser. |
 | Draft Candidates retained | Task 1 + 4: candidate category factory dan hanya mounted Draft. |
 | CANCELLED six fields/no operations | Task 5: exact positive/negative RTL assertions dan early return. |
 | Existing detail lifecycle preserved | Task 5 regression tests untuk non-CANCELLED/actions/edit/back route. |
-| Form no wire mirrors/numeric string/shared parse | Task 6: form-only strings, extracted mapper, explicit conversion, canonical parse, no coerce/output derivative. |
+| Form no wire mirrors/numeric string/shared parse | Task 6: shared-derived root/item/charge/term, full submit safeParse, nested errors, extracted mapper, explicit conversion, final canonical parse, no coerce/output derivative. |
 | ApiClientError/400/422/409 | Task 2 + 6: explicit mutation type, component mapping, conflict refresh/no resubmit. |
-| Remove PO Open UI/Forecast dialog | Task 4 + 7: source/test deletion, no callback/button, quantity/formula retained. |
-| Atomic shared cleanup | Task 8: pre/post scan, backend import-only migration, shared/API/web gates in same commit. |
-| Backend API/DB unchanged | Global Constraints + Task 8/12 regression: only supplier schema re-export/test import. Tombstones remain. |
-| KEEP/EDIT/DELETE/ADD precise | File Map + Task 9. Corrected existing `planning-columns.test.tsx` to EDIT. |
-| Query provider retry false/semantic RTL | Task 1/4/9. |
-| Architecture no legacy imports | Task 8 creates FE/shared architecture tests and exact physical absence assertions. |
-| Security/frontend/independent review | Tasks 10–11. |
-| Full verification/docs | Task 12. |
+| Remove PO Open UI/Forecast dialog | Task 4 migrates list, Task 7 migrates Forecast, Task 8 deletes remaining Open source/tests; quantity/formula retained. |
+| Atomic shared cleanup | Task 9: pre/post production import scan, backend import-only migration, shared/API/web gates in same commit. |
+| Backend API/DB unchanged | Global Constraints + Task 9/13 regression: only supplier schema re-export/test import. Tombstones remain. |
+| KEEP/EDIT/DELETE/ADD precise | File Map + Task 10. Corrected existing `planning-columns.test.tsx` to EDIT. |
+| Query provider retry false/semantic RTL | Tasks 1, 3, 4, 6, dan 10. |
+| Architecture no legacy imports | Task 9 creates FE/shared architecture tests with production-import exclusions and file-relative physical-absence assertions. |
+| Security/frontend/independent review | Tasks 11–12. |
+| Full verification/docs | Task 13. |
 | Component size | Audit 388 lines; Task 6 mandatory narrow extraction and line-count gate. |
 | SOP advisory statuses | Global Constraints and SOP table explicitly preserve F003/F006 advisory/warning status. |
 | Placeholder scan | Lulus: tidak ada penanda pekerjaan tertunda; setiap code-writing step menunjuk exact code atau exact current line range yang dipertahankan. |
