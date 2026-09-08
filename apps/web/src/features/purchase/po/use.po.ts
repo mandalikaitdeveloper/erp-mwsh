@@ -87,7 +87,7 @@ export function usePurchaseOpenByRm(rmSlug: string | null) {
 }
 
 /** Scope halaman daftar PO. UI-only — bukan bagian wire contract. */
-export type PurchaseOrderListMode = "open" | "draft";
+export type PurchaseOrderListMode = "open" | "draft" | "lifecycle";
 
 type LifecycleStatus = Extract<
     QueryPurchaseOrderDTO["status"],

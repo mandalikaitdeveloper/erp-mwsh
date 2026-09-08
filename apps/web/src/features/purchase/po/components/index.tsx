@@ -19,10 +19,7 @@ import { PurchaseOrderOpenLinesCard } from "./po-open-lines-card";
 import { PurchaseOrderFilters } from "./po-filters";
 import { PurchaseOrderDrawerButton } from "./form/po-editor-drawer";
 import { PurchaseOrderCandidatesCard } from "../candidates/components/candidates-card";
-import {
-    QueryPurchaseOrderSchema,
-    type QueryPurchaseOrderDTO,
-} from "@erp/shared/purchase/po/po.schema";
+import type { QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import {
     QueryPurchaseOrderOpenLinesSchema,
     type QueryPurchaseOrderOpenLinesDTO,
@@ -42,6 +39,11 @@ const LIST_COPY = {
         pageTitle: "Purchase Draft",
         heading: "Purchase Draft",
         subheading: "Susun draft PO sebelum dikirim ke supplier.",
+    },
+    lifecycle: {
+        pageTitle: "Purchase Order",
+        heading: "Purchase Order",
+        subheading: "Pantau Purchase Order berdasarkan status lifecycle.",
     },
 } as const satisfies Record<PurchaseOrderListMode, {
     pageTitle: string;
@@ -91,6 +93,13 @@ type PurchaseOrderListPageProps =
     | {
         mode: "draft";
         category: PurchaseOrderCategory;
+        search?: QueryPurchaseOrderDTO;
+        onPatchSearch: (next: Partial<QueryPurchaseOrderDTO>) => void;
+    }
+    | {
+        mode: "lifecycle";
+        category: PurchaseOrderCategory;
+        search?: QueryPurchaseOrderDTO;
         onPatchSearch: (next: Partial<QueryPurchaseOrderDTO>) => void;
     };
 
@@ -107,11 +116,11 @@ export function PurchaseOrderListPage(props: PurchaseOrderListPageProps) {
             />
         );
     }
+    if (props.mode === "lifecycle") {
+        return <PurchaseOrderDocumentListPage mode="lifecycle" category={props.category} search={props.search} onPatchSearch={props.onPatchSearch} />;
+    }
     return (
-        <PurchaseOrderDraftListPage
-            category={props.category}
-            onPatchSearch={props.onPatchSearch}
-        />
+        <PurchaseOrderDocumentListPage mode="draft" category={props.category} search={props.search} onPatchSearch={props.onPatchSearch} />
     );
 }
 
@@ -196,24 +205,36 @@ function PurchaseOrderOpenListPage({
     );
 }
 
-function PurchaseOrderDraftListPage({
+function PurchaseOrderDocumentListPage({
+    mode,
     category,
+    search,
     onPatchSearch,
 }: {
+    mode: "draft" | "lifecycle";
     category: PurchaseOrderCategory;
+    search?: QueryPurchaseOrderDTO;
     onPatchSearch: (next: Partial<QueryPurchaseOrderDTO>) => void;
 }) {
-    const searchValues = QueryPurchaseOrderSchema.parse({
-        ...useSearch({ strict: false }),
-        category,
-        status: "DRAFT",
-    });
-    const table = usePurchaseOrderTableState({ mode: "draft", searchValues, onPatch: onPatchSearch });
-    return (
-        <PurchaseOrderListLayout mode="draft" category={category} table={table}>
+    if (mode === "draft") {
+        const table = usePurchaseOrderTableState({ mode, searchValues: search ?? { category, status: "DRAFT", page: 1, take: 25 }, onPatch: onPatchSearch });
+        return <PurchaseOrderListLayout mode={mode} category={category} table={table}>
             <PurchaseOrderDocumentList query={table.queryParams} table={table} />
-        </PurchaseOrderListLayout>
-    );
+        </PurchaseOrderListLayout>;
+    }
+    const lifecycleSearch: QueryPurchaseOrderDTO & { status: "ORDERED" | "PARTIALLY_RECEIVED" | "RECEIVED" | "CANCELLED" } = {
+        ...search,
+        category,
+        status: search?.status === "PARTIALLY_RECEIVED" || search?.status === "RECEIVED" || search?.status === "CANCELLED" || search?.status === "ORDERED"
+            ? search.status
+            : "ORDERED",
+        page: search?.page ?? 1,
+        take: search?.take ?? 25,
+    };
+    const table = usePurchaseOrderTableState({ mode: "lifecycle", searchValues: lifecycleSearch, onPatch: onPatchSearch });
+    return <PurchaseOrderListLayout mode={mode} category={category} table={table}>
+        <PurchaseOrderDocumentList query={table.queryParams} table={table} />
+    </PurchaseOrderListLayout>;
 }
 
 /** Draft rows, unchanged: one PO document per row with an item_count. */

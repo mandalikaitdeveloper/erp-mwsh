@@ -223,33 +223,22 @@ describe("Purchase PO routes — beforeLoad guard", () => {
 
 describe("firstReadablePurchaseOrderCategory", () => {
     test("returns null for an unauthenticated store", () => {
-        const store = createStore();
-        expect(firstReadablePurchaseOrderCategory(store)).toBeNull();
+        expect(firstReadablePurchaseOrderCategory({ permissions: [], isSuperAdmin: false })).toBeNull();
     });
 
     test("returns null for a user with no PO category read permission", () => {
-        const store = createStore();
-        store.set(currentUserAtom, makeUser());
-        expect(firstReadablePurchaseOrderCategory(store)).toBeNull();
+        expect(firstReadablePurchaseOrderCategory({ permissions: [], isSuperAdmin: false })).toBeNull();
     });
 
     test("prefers FRAGRANCE over IMPORT and LOCAL when the user holds all three", () => {
-        const store = createStore();
-        store.set(currentUserAtom, makeUser({
-            permissions: [PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.importRead],
-        }));
-        expect(firstReadablePurchaseOrderCategory(store)).toBe("FRAGRANCE");
+        expect(firstReadablePurchaseOrderCategory({ permissions: [PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.importRead], isSuperAdmin: false })).toBe("FRAGRANCE");
     });
 
     test("falls back to the only category the user holds", () => {
-        const store = createStore();
-        store.set(currentUserAtom, makeUser({ permissions: [PERMISSIONS.purchase.localRead] }));
-        expect(firstReadablePurchaseOrderCategory(store)).toBe("LOCAL");
+        expect(firstReadablePurchaseOrderCategory({ permissions: [PERMISSIONS.purchase.localRead], isSuperAdmin: false })).toBe("LOCAL");
     });
 
     test("bypasses to FRAGRANCE for a super-admin (is_system) user", () => {
-        const store = createStore();
-        store.set(currentUserAtom, makeUser({ is_system: true }));
-        expect(firstReadablePurchaseOrderCategory(store)).toBe("FRAGRANCE");
+        expect(firstReadablePurchaseOrderCategory({ permissions: [], isSuperAdmin: true })).toBe("FRAGRANCE");
     });
 });
