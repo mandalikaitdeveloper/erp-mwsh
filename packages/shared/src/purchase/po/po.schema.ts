@@ -48,12 +48,13 @@ export const PurchaseOrderChargeInputSchema = z.object({
   percent_value: PurchasePercentSchema.optional(),
   fixed_amount: PurchaseNonnegativeDecimalSchema.optional(),
 }).superRefine((value, ctx) => {
+  const isPresent = (field: unknown): boolean => field !== undefined && field !== "";
   if (value.charge_type === "PERCENT") {
-    if (value.percent_value === undefined) ctx.addIssue({ code: "custom", path: ["percent_value"], message: "Persentase wajib diisi" });
-    if (value.fixed_amount !== undefined) ctx.addIssue({ code: "custom", path: ["fixed_amount"], message: "Nominal tetap tidak boleh diisi untuk biaya persentase" });
+    if (!isPresent(value.percent_value)) ctx.addIssue({ code: "custom", path: ["percent_value"], message: "Persentase wajib diisi" });
+    if (isPresent(value.fixed_amount)) ctx.addIssue({ code: "custom", path: ["fixed_amount"], message: "Nominal tetap tidak boleh diisi untuk biaya persentase" });
   } else {
-    if (value.fixed_amount === undefined || value.fixed_amount <= 0) ctx.addIssue({ code: "custom", path: ["fixed_amount"], message: "Nominal tetap wajib lebih dari 0" });
-    if (value.percent_value !== undefined) ctx.addIssue({ code: "custom", path: ["percent_value"], message: "Persentase tidak boleh diisi untuk biaya nominal tetap" });
+    if (!isPresent(value.fixed_amount) || Number(value.fixed_amount) <= 0) ctx.addIssue({ code: "custom", path: ["fixed_amount"], message: "Nominal tetap wajib lebih dari 0" });
+    if (isPresent(value.percent_value)) ctx.addIssue({ code: "custom", path: ["percent_value"], message: "Persentase tidak boleh diisi untuk biaya nominal tetap" });
   }
 });
 export type PurchaseOrderChargeInputDTO = z.input<typeof PurchaseOrderChargeInputSchema>;

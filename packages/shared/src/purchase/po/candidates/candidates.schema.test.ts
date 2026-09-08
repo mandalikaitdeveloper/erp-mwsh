@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
   ParamPurchaseRmCandidateSchema,
-  ParamPurchaseRmSupplierCompareSchema,
   QueryPurchaseRmCandidateSchema,
   RequestPurchaseRmCandidateDraftActionSchema,
   ResponsePurchaseRmCandidateBucketSchema,
@@ -13,7 +12,6 @@ describe("canonical purchase RM candidate contract", () => {
   test("candidate contract is available from one canonical module", () => {
     expect(QueryPurchaseRmCandidateSchema.parse({ month: "9", year: "2026" })).toEqual({ month: 9, year: 2026 });
     expect(ParamPurchaseRmCandidateSchema.parse({ rm_slug: "rm-a" })).toEqual({ rm_slug: "rm-a" });
-    expect(ParamPurchaseRmSupplierCompareSchema.parse({ rm_slug: "rm-a" })).toEqual({ rm_slug: "rm-a" });
     expect(ResponsePurchaseRmCandidateSchema.safeParse({
       rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
       month: 9, year: 2026, approved_qty: 10,

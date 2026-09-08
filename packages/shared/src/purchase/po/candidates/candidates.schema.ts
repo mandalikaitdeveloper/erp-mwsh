@@ -10,14 +10,14 @@ export const QueryPurchaseRmCandidateSchema = z.object({
 export type QueryPurchaseRmCandidateDTO = z.infer<typeof QueryPurchaseRmCandidateSchema>;
 export const ParamPurchaseRmCandidateSchema = z.object({ rm_slug: z.string().trim().min(1).max(255) });
 export type ParamPurchaseRmCandidateDTO = z.infer<typeof ParamPurchaseRmCandidateSchema>;
-export const ParamPurchaseRmSupplierCompareSchema = ParamPurchaseRmCandidateSchema;
-export type ParamPurchaseRmSupplierCompareDTO = ParamPurchaseRmCandidateDTO;
 export const ResponsePurchaseRmCandidateSchema = z.object({
   rm_slug: z.string(), rm_code: z.string().nullable(), rm_name: z.string(), uom: z.string().nullable(),
   month: z.number().int(), year: z.number().int(), approved_qty: z.number(),
 });
 export type ResponsePurchaseRmCandidateDTO = z.infer<typeof ResponsePurchaseRmCandidateSchema>;
-export const ResponsePurchaseRmCandidateBucketSchema = ResponsePurchaseRmCandidateSchema.extend({
+export const ResponsePurchaseRmCandidateBucketSchema = z.object({
+  rm_slug: z.string(), rm_code: z.string().nullable(), rm_name: z.string(), uom: z.string().nullable(),
+  month: z.number().int(), year: z.number().int(), approved_qty: z.number(),
   supplier_slug: z.string(), supplier_name: z.string(), source: z.enum(SupplierSource),
 });
 export type ResponsePurchaseRmCandidateBucketDTO = z.infer<typeof ResponsePurchaseRmCandidateBucketSchema>;

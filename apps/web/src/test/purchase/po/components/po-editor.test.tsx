@@ -250,6 +250,16 @@ describe("PurchaseOrderEditor", () => {
         expect(result.success).toBe(true);
     });
 
+    test("accepts a percentage charge with an empty inactive fixed amount", () => {
+        const result = PurchaseOrderFormSchema.safeParse({
+            po_date: "2026-08-11",
+            items: [{ rm_slug: "rm-a", ordered_qty: "1", manual_qty: "1", unit_price: "100", allocations: [] }],
+            charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: "2.5", fixed_amount: "" }],
+        });
+
+        expect(result.success).toBe(true);
+    });
+
     beforeEach(() => {
         createDraftMock.mockReset();
         replaceDraftMock.mockReset();
