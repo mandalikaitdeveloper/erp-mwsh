@@ -84,11 +84,11 @@ describe("PurchaseOrderFilters", () => {
         heldPermissions.clear();
     });
 
-    test("keeps search inline and describes the open RM-line scope", () => {
+    test("keeps search inline and describes the document scope", () => {
         render(<PurchaseOrderFilters table={buildTable()} />, { wrapper });
         expect(screen.getByRole("textbox", { name: /cari purchase order/i })).toBeDefined();
         expect(screen.getByRole("button", { name: /filter/i })).toBeDefined();
-        expect(screen.getByText(/rm dengan po open/i)).toBeDefined();
+        expect(screen.getByText(/purchase order/i)).toBeDefined();
     });
 
     test("applying deferred filters never touches a status control in open mode", () => {
@@ -210,11 +210,11 @@ describe("PurchaseOrderFilters", () => {
 
     test("scope label follows the list mode", () => {
         const { unmount } = render(<PurchaseOrderFilters table={buildTable()} />, { wrapper });
-        expect(screen.getByText(/rm dengan po open/i)).toBeDefined();
+        expect(screen.getByText(/purchase order/i)).toBeDefined();
         unmount();
 
         render(<PurchaseOrderFilters table={buildTable({ mode: "draft" })} />, { wrapper });
         expect(screen.getByText(/hanya draft/i)).toBeDefined();
-        expect(screen.queryByText(/rm dengan po open/i)).toBeNull();
+        expect(screen.queryByText(/purchase order/i)).toBeNull();
     });
 });

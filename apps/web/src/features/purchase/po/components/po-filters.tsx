@@ -13,7 +13,7 @@ export function PurchaseOrderFilters({ table }: { table: PurchaseOrderTableState
                         <Search className="h-4 w-4" aria-hidden />
                     </InputGroupAddon>
                     <InputGroupInput
-                        placeholder={table.mode === "draft" ? "Cari draft / RM..." : "Cari nomor / RM..."}
+                        placeholder={table.mode === "draft" ? "Cari draft / RM..." : "Cari nomor PO / RM..."}
                         value={table.search}
                         onChange={(e) => table.setSearch(e.target.value)}
                         aria-label={table.mode === "draft" ? "Cari Draft Purchase Order" : "Cari Purchase Order"}
@@ -28,7 +28,7 @@ export function PurchaseOrderFilters({ table }: { table: PurchaseOrderTableState
                 <POFilterDialog table={table} />
             </div>
             <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
-                {table.mode === "draft" ? "Hanya draft" : "RM dengan PO open"}
+                {table.mode === "draft" ? "Hanya draft" : table.mode === "open" ? "Purchase Order" : `Status: ${table.status === "ORDERED" ? "Ordered" : table.status === "PARTIALLY_RECEIVED" ? "Sebagian Diterima" : table.status === "RECEIVED" ? "Diterima" : "Dibatalkan"}`}
             </p>
         </div>
     );
