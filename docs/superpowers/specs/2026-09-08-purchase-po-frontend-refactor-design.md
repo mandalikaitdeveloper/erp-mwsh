@@ -181,8 +181,9 @@ Urutan aman lintas commit:
 
 1. tambah capability list/lifecycle canonical tanpa menghapus export Open;
 2. migrasikan route/list lifecycle dan Forecast dari export Open, masing-masing dalam commit hijau sementara shim masih tersedia;
-3. setelah semua consumer hilang, dalam satu commit FE Open-removal hapus export/service/query/hook/UI Open dan semua import frontend yang bergantung padanya;
-4. setelah commit FE tersebut hijau, dalam commit shared-cleanup terpisah pindahkan semua import/re-export backend/test yang masih bergantung pada shared compatibility file, lalu hapus fisik:
+3. setelah lifecycle routes pindah, commit list/UI menghapus `open-route.tsx` dan Open table/card/ETA bersama migrasi generic list; data-layer Open compatibility tetap sampai Forecast dan detail consumers selesai;
+4. setelah semua consumer data/alias hilang, commit FE Open-removal menghapus service/query/hook/table-state Open, temporary route alias, dan semua import frontend yang bergantung padanya;
+5. setelah commit FE tersebut hijau, dalam commit shared-cleanup terpisah pindahkan semua import/re-export backend/test yang masih bergantung pada shared compatibility file, lalu hapus fisik:
    - `packages/shared/src/purchase/po/open-lines.schema.ts`
    - `packages/shared/src/purchase/po/open-lines.schema.test.ts`
    - `packages/shared/src/purchase/po/open-by-rm.schema.ts`
@@ -194,7 +195,7 @@ Urutan aman lintas commit:
    - `packages/shared/src/purchase/po/candidates/fragrance.schema.ts`
    - `packages/shared/src/purchase/po/candidates/general-local.schema.ts`
    - `packages/shared/src/purchase/po/candidates/general-import.schema.ts`;
-5. perbarui test/import shared/backend tersisa yang bergantung pada file tersebut dalam shared-cleanup commit yang sama. Tombstone route/string backend dan test 404-nya tetap dipertahankan.
+6. perbarui test/import shared/backend tersisa yang bergantung pada file tersebut dalam shared-cleanup commit yang sama. Tombstone route/string backend dan test 404-nya tetap dipertahankan.
 
 Tidak ada compatibility re-export baru. Backend telah tidak memakai kontrak Open dan canonical candidate backend tetap menunjuk file canonical; cleanup shared ini adalah kewajiban integrasi frontend yang ditunda oleh plan backend.
 
@@ -210,10 +211,10 @@ Tidak ada compatibility re-export baru. Backend telah tidak memakai kontrak Open
 - submit melakukan konversi string → number/date secara eksplisit;
 - root wajib `RequestPurchaseOrderSchema.extend(...)`;
 - item wajib memakai shape shared `RequestPurchaseOrderSchema.shape.items.unwrap().element.extend(...)`;
-- charge wajib `PurchaseOrderChargeInputSchema.safeExtend(...)` karena schema canonical memiliki `superRefine`; `safeExtend` mempertahankan refinement canonical dan tidak melempar saat field dioverride. Payment term tetap legal memakai `PurchaseOrderPaymentTermInputSchema.extend(...)`;
+- charge wajib disusun sebagai `z.object({ ...PurchaseOrderChargeInputSchema.shape, percent_value: optionalNumericText, fixed_amount: optionalNumericText }).superRefine(formChargeInvariant)`. Field `label` dan `charge_type` berasal langsung dari canonical shape; hanya dua field representasi angka yang dioverride. Ini komposisi form dari shared shape, bukan salinan wire object. Payment term tetap legal memakai `PurchaseOrderPaymentTermInputSchema.extend(...)`;
 - hanya field yang representasi form-nya berbeda (numeric/date input string) yang dioverride; tidak ada full local `z.object` mirror untuk wire object;
-- charge form menormalisasi hanya blank optional numeric (`""`) menjadi `undefined`, bukan number. Berdasarkan `charge_type`, full-form submit memvalidasi hanya numeric string aktif; inactive blank/absent diterima, sedangkan inactive nonblank ditolak pada path tepat `charges.<index>.fixed_amount` atau `charges.<index>.percent_value`. Final shared parse setelah konversi menegakkan kembali invariant wire canonical;
-- submit memvalidasi **seluruh** `PurchaseOrderFormSchema` dengan `safeParse`; satu helper typed memvalidasi segment path lalu melakukan satu narrowing terdokumentasi ke `Path<PurchaseOrderFormValues>`. Local Zod issue dan API issue memakai helper yang sama, sehingga tidak ada arbitrary string/cast tersebar. Path seperti `items.0.allocations.1.allocated_qty`, `charges.0.percent_value`, atau `payment_terms.1.percent_of_total` dipetakan tanpa `ZodError` tidak tertangani;
+- charge form menerima optional numeric text sebagai `z.string().trim().optional()` tanpa `z.preprocess`/unknown transform. Berdasarkan `charge_type`, `formChargeInvariant` memvalidasi field aktif sebagai angka lengkap dan wajib; inactive `""`/absent diterima, sedangkan inactive nonblank ditolak pada path relatif tepat `fixed_amount` atau `percent_value`, yang menjadi `charges.<index>.<field>` pada full-root parse. Mapper menghapus inactive blank sebelum final shared parse, yang menegakkan kembali invariant wire canonical;
+- submit memvalidasi seluruh root dengan `PurchaseOrderSubmitFormSchema.safeParse`; helper khusus PO memeriksa root terhadap allowlist explicit field form canonical, lalu memeriksa segment nested sebagai identifier atau index nonnegatif. Hanya setelah itu terdapat satu narrowing terdokumentasi ke `Path<PurchaseOrderFormValues>`. Local Zod issue dan API issue memakai helper yang sama; helper ini bukan validator generic runtime `T`. Path `items.0.ordered_qty`, `items.0.allocations.1.allocated_qty`, `charges.0.percent_value`, dan `payment_terms.1.percent_of_total` diterima, sedangkan unknown root ditolak;
 - hanya setelah validasi form sukses, mapper mengonversi string → number/date, lalu `RequestPurchaseOrderSchema.parse` menjadi boundary final sebelum service dipanggil; response tetap diparse di service.
 
 File lokal tidak mendefinisikan ulang wire object. Ia hanya meng-extend/menyusun representasi form dari schema shared dan validasi UX yang tidak menggantikan validasi backend.
@@ -344,7 +345,7 @@ Helper `firstReadablePurchaseOrderCategory` saat ini client-only karena mengemba
 
 Kedua mode memakai `PurchaseOrderListTable`, `PurchaseOrderListCard`, filter, skeleton, error, empty state, pagination, dan satu generic document-list composition. Halaman lifecycle tidak lagi satu baris per `(RM, PO)`; satu row/card mewakili satu dokumen PO dari canonical response.
 
-Audit route menunjukkan enam route kategori tidak memiliki `pendingComponent`/`errorComponent`; inherited router hanya menyediakan `defaultErrorComponent` dengan copy generik dan tidak menyediakan pending boundary. Karena copy/retry wajib PO-specific, buat satu `PurchaseOrderRoutePending` dan satu `PurchaseOrderRouteError(props: ErrorComponentProps)` di feature PO dan pasang langsung sebagai `pendingComponent`/`errorComponent` pada keenam route—bukan enam copy. Boundary tidak membaca search yang mungkin gagal divalidasi. Error initial loader maupun `validateSearch` menampilkan `Gagal memuat daftar PO`; tombol `Coba lagi` mereset prefix `purchasePoKeys.all`, lalu memanggil `router.invalidate()`, yang menjalankan ulang validation/loader dan mereset boundary. Tidak ada `strict:false` atau cast route.
+Audit route menunjukkan enam route kategori tidak memiliki `pendingComponent`/`errorComponent`; inherited router hanya menyediakan `defaultErrorComponent` dengan copy generik dan tidak menyediakan pending boundary. Karena copy/retry wajib PO-specific, buat satu `PurchaseOrderRoutePending` dan satu `PurchaseOrderRouteError(props: ErrorComponentProps)` di feature PO dan pasang langsung sebagai `pendingComponent`/`errorComponent` pada keenam route—bukan enam copy. Boundary tidak membaca search yang mungkin gagal divalidasi dan tidak merender `error.message`; copy selalu statis `Gagal memuat daftar PO` agar detail internal tidak bocor. Tombol `Coba lagi` mereset prefix `purchasePoKeys.all`, lalu memanggil `router.invalidate()`, yang menjalankan ulang validation/loader dan mereset boundary. Prop `error` diterima sebagai kontrak standard dan sengaja tidak digunakan tanpa lint suppression. Tidak ada `strict:false` atau cast route.
 
 Draft tetap merender `PurchaseOrderCandidatesCard` dan tombol `Buat Draft`. Lifecycle tidak merender candidates/create.
 

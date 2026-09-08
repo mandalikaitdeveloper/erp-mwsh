@@ -58,7 +58,7 @@
 10. **Read hooks terpisah.** `usePurchaseOrder` tetap list-only dan `usePurchaseOrderDetail` tetap detail-only; keduanya memakai `poQueries`, dan detail nullable memakai `skipToken`. Jangan membuat dual-query combined hook tanpa consumer. Pertahankan write/action/table-state/query-wrapper split; supplier nullable juga memakai `skipToken`.
 11. **Transport boundary.** Semua service exported memiliki explicit return seperti `Promise<ResponsePurchaseOrderDTO>`. `apiFetch` tetap dipakai; response berdata diparse schema canonical; slug di-`encodeURIComponent`; error bubble sebagai `ApiClientError`; tidak ada per-service `try/catch` atau auth-client change.
 12. **Mutation typing/error.** Semua `useMutation` eksplisit `<ResponseDTO, ApiClientError, Variables>`. `handleApiFormError` berada di component. Status 409 invalidasi dan fetch detail terbaru tanpa auto-resubmit/retry mutation.
-13. **Form boundary.** Root diturunkan dengan `RequestPurchaseOrderSchema.extend`, item dari `RequestPurchaseOrderSchema.shape.items.unwrap().element.extend`, charge dari `PurchaseOrderChargeInputSchema.safeExtend` (Zod 4 schema canonical memiliki `superRefine`), dan term dari `PurchaseOrderPaymentTermInputSchema.extend`; override hanya representasi numeric/date input string dan refinement canonical charge tetap terpelihara. Tidak ada full local `z.object` wire mirror, `z.coerce`, atau numeric conversion preprocess. Submit melakukan full-root `PurchaseOrderSubmitFormSchema.safeParse`, memetakan issue nested ke RHF lewat satu typed narrowing helper tanpa unhandled `ZodError`, berhenti tanpa service call bila invalid, mengonversi eksplisit, lalu final `RequestPurchaseOrderSchema.parse(body)`.
+13. **Form boundary.** Root diturunkan dengan `RequestPurchaseOrderSchema.extend`, item dari `RequestPurchaseOrderSchema.shape.items.unwrap().element.extend`, dan term dari `PurchaseOrderPaymentTermInputSchema.extend`. Charge memakai legal Zod 4 shared-shape composition `z.object({ ...PurchaseOrderChargeInputSchema.shape, ...representationOverrides }).superRefine(formChargeInvariant)`; field unchanged tetap canonical dan hanya representasi angka dioverride. Tidak ada full local wire mirror, `z.coerce`, `z.preprocess`, atau unknown transform. Submit melakukan full-root `PurchaseOrderSubmitFormSchema.safeParse`, memetakan issue nested lewat mapper path khusus PO dengan allowlisted root dan satu narrowing `Path<PurchaseOrderFormValues>`, berhenti tanpa service call bila invalid, mengonversi eksplisit, lalu final `RequestPurchaseOrderSchema.parse(body)`.
 14. **Accessibility/UI.** Gunakan native `<fieldset>` + `<legend className="sr-only">Status Purchase Order</legend>` + radio inputs dengan `name` sama, label terasosiasi, native keyboard behavior, focus ring, target minimal 44px, mobile horizontal overflow, dan semantic token saja. Jangan memakai shadcn/Radix radio, menambah package, atau membuat custom keyboard handler. Test memakai role/name/checked/text dan `fireEvent`, bukan class Tailwind atau algoritme Arrow-key browser.
 15. **CANCELLED tepat enam field.** Selain link kembali, detail CANCELLED hanya nomor PO, supplier, kategori, tanggal PO, status, tanggal dibatalkan. Sembunyikan summary lain, lines, charges, terms, receipt, timeline, action, dialog, dan print. `cancelled_at: null` tampil `-`.
 16. **Forecast tetap menghitung.** Hanya dialog/callback/interaktivitas Open PO yang hilang. Field `open_po_quantity`, teks “Open PO”, dan formula `Available Stock = Net Stock + Open PO Quantity` tetap ada.
@@ -82,7 +82,7 @@
 | Mutation hook naming (F002, blocking) | Ya | Mutation tetap hanya pada `useFormPurchaseOrder`, `useActionPurchaseOrder`, `useActionPurchaseOrderPayTerm`, `useActionAddRmCandidateToPo`. |
 | Component ≤400 lines (F003, advisory) | Ya—advisory | `po-editor.tsx` 388 saat audit; payload mapper diekstrak di Task 6 agar tidak melewati 400. Komponen lain tidak di-split tanpa kebutuhan. |
 | Explicit `useMutation` generic (F004, blocking) | Ya | Setiap mutation mempertahankan/menambah `<ResponseDTO, ApiClientError, Variables>`; tests dan typecheck memverifikasi. |
-| No local wire schema mirror/re-export (F005, blocking) | Ya | Root/item/term memakai legal `.extend`; charge memakai Zod 4 `.safeExtend` agar canonical `superRefine` terpelihara; hanya representasi form dioverride; compatibility shim shared dihapus Task 9. |
+| No local wire schema mirror/re-export (F005, blocking) | Ya | Root/item/term memakai legal shared `.extend`; charge menyebarkan canonical `.shape` ke form composition dan override hanya numeric representation, lalu menambah form-only invariant. Compatibility shim shared dihapus Task 9. |
 | Enum dari `@erp/shared` (F005) | Ya | Category memakai canonical `PurchaseOrderCategoryDTO`/values; status subset typed canonical. `SupplierCurrency` hanya diimpor bila values dipakai. |
 | Form-only file naming (F005) | Ya | Existing `po.form.schema.ts` tetap; tidak dibuat generic local `po.schema.ts`. |
 | No `z.coerce.*`; explicit form conversion (F007, blocking) | Ya | Numeric strings dipertahankan hingga mapper submit; shared request parse sesudah explicit `Number(value)`; F007/R009 gates dijalankan. |
@@ -124,7 +124,7 @@
 - `apps/web/src/app/(application)/purchase/po/create.tsx` — legacy create redirect dengan priority yang sama.
 - `apps/web/src/app/(application)/purchase/po/index.tsx` — lifecycle first-readable priority, fallback `/`.
 - Tiga route legacy `apps/web/src/app/(application)/purchase/candidates/{fragrance,general-import,general-local}/index.tsx` — preserve literal redirect ke Draft target.
-- `apps/web/src/features/purchase/po/po-permissions.ts:59-80` — tambah lifecycle route map, pertahankan temporary alias `purchaseOrderOpenRoute` sampai `open-route.tsx` dihapus Task 8; helper priority tetap FRAGRANCE→IMPORT→LOCAL.
+- `apps/web/src/features/purchase/po/po-permissions.ts:59-80` — tambah lifecycle route map; setelah `open-route.tsx` dihapus Task 4, pertahankan temporary alias `purchaseOrderOpenRoute` hanya untuk `po-detail.tsx` sampai detail bermigrasi Task 5, lalu hapus alias Task 8; helper priority tetap FRAGRANCE→IMPORT→LOCAL.
 - `apps/web/src/features/purchase/po/components/po-detail.tsx` dan `po-edit.tsx` — migrasikan consumer route map ke `purchaseOrderLifecycleRoute` sebelum alias compatibility dihapus.
 - `apps/web/src/features/purchase/po/components/draft-route.tsx:1-15` — helper normalization + exact typed route adapter tanpa strict:false/cast.
 - `apps/web/src/features/purchase/po/components/index.tsx:1-290` — generic document list kedua mode, status radio lifecycle, candidates Draft saja.
@@ -172,7 +172,7 @@
 
 ```text
 Task 1 candidate canonical migration ───────────────────────────────────────────────┐
-Task 2 additive PO lifecycle capability ─> Task 3 route migration ─> Task 4 list/UI ─┼─> Task 8 remove Open exports
+Task 2 additive PO lifecycle capability ─> Task 3 route migration ─> Task 4 list/UI + delete open-route ─┼─> Task 8 remove Open exports
 Task 5 detail preservation ─────────────────────────────────────────────────────────┤
 Task 6 form boundary (independent file track) ──────────────────────────────────────┤
 Task 7 Forecast migration ──────────────────────────────────────────────────────────┘
@@ -183,7 +183,7 @@ Task 8 remove Open exports ─> Task 9 shared cleanup ─> Task 10 regression ma
 - Task 2 bersifat additive: generic lifecycle capability ditambah sementara seluruh factory/service/hook/type/Open UI dan `mode: "open"` overload/branch lama tetap tersedia, sehingga commit hijau.
 - Task 3 menunggu Task 2; Task 4 menunggu Task 3. Tidak ada route/component yang mengimpor export yang dihapus pada tahap ini.
 - Task 5 menunggu Task 3 karena memakai route map lifecycle, tetapi file-disjoint dari Task 4/6. Task 7 Forecast file-disjoint dan dapat berjalan paralel dengan Task 3–6.
-- Task 8 menunggu **semua** consumer Open: Task 3, 4, dan 7 selesai; baru service/query/hooks/Open UI, Open table-state mode/types, empat aliases, dan temporary `purchaseOrderOpenRoute` alias dihapus bersama seluruh dependent import dalam commit hijau.
+- Task 8 menunggu **semua** consumer Open: Task 3, 4, 5, dan 7 selesai; baru service/query/hooks, Open table-state mode/types, empat aliases, dan temporary `purchaseOrderOpenRoute` alias dihapus bersama seluruh dependent import dalam commit hijau.
 - Task 9 adalah shared deletion terakhir: scan import/export production, ubah import-only backend/test dalam commit yang sama, lalu gate shared+api+web. Tombstone strings/tests tetap.
 - Task 10–13 sequential karena merupakan regression, security, review, dan completion gates.
 
@@ -223,6 +223,7 @@ Expected: FAIL karena `listCandidateByCategory` belum ada dan `listCandidates` m
 - [ ] **Step 3: Implementasikan service minimum dengan canonical import dan mapper category private**
 
 ```ts
+import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import {
   QueryPurchaseRmCandidateSchema,
   RequestPurchaseRmCandidateDraftActionSchema,
@@ -275,6 +276,8 @@ Expected: FAIL pada factory `list` yang belum ada dan consumer masih memilih tig
 - [ ] **Step 6: Implementasikan factory/list hook dan migrasikan candidate components**
 
 ```ts
+import type { PurchaseOrderCategoryDTO } from "@erp/shared";
+
 export const candidatesKeys = {
   all: ["purchase-po-candidates"] as const,
   list: (category: PurchaseOrderCategoryDTO, query: QueryPurchaseRmCandidateDTO) =>
@@ -324,6 +327,7 @@ git commit -m "refactor(purchase): canonicalize PO candidate frontend"
 - Modify: `apps/web/src/features/purchase/po/po.service.ts:1-140`
 - Modify: `apps/web/src/features/purchase/po/po.queries.ts:1-62`
 - Modify: `apps/web/src/features/purchase/po/use.po.ts:1-348`
+- Modify: amend/cancel mutation variable bodies in `apps/web/src/features/purchase/po/use.po.ts:303-324` in the same commit as service signatures
 - Test: `apps/web/src/test/purchase/po/po.service.test.ts`
 - Test: `apps/web/src/test/purchase/po/po.queries.test.ts`
 - Test: `apps/web/src/test/purchase/po/use.po.test.tsx`
@@ -374,6 +378,37 @@ export const cancelPurchaseOrder = (
     method: "PATCH", json: body,
   }).then((response) => ResponsePurchaseOrderSchema.parse(response));
 ```
+
+Narrow hook variables in the same commit—no named derivative:
+
+```ts
+const amend = useMutation<
+  ResponsePurchaseOrderDTO,
+  ApiClientError,
+  { slug: string; body: Required<Pick<RequestPurchaseOrderDTO, "expected_version" | "reason">> &
+      Pick<RequestPurchaseOrderDTO, "expected_delivery_date" | "payment_terms"> }
+>({
+  mutationFn: ({ slug, body }) => poService.amendPurchaseOrder(slug, body),
+  onSuccess: () => void invalidate(),
+  onError: (error, { slug }) => {
+    if (error.status === 409) void refreshAfterConflict(slug).catch(() => undefined);
+  },
+});
+
+const cancel = useMutation<
+  ResponsePurchaseOrderDTO,
+  ApiClientError,
+  { slug: string; body: Required<Pick<RequestPurchaseOrderDTO, "expected_version" | "reason" | "cancellations">> }
+>({
+  mutationFn: ({ slug, body }) => poService.cancelPurchaseOrder(slug, body),
+  onSuccess: () => void invalidate(),
+  onError: (error, { slug }) => {
+    if (error.status === 409) void refreshAfterConflict(slug).catch(() => undefined);
+  },
+});
+```
+
+Update `use.po.test.tsx` compile/runtime fixtures to pass only these exact fields; add source/type assertion that neither hook variable uses broad `RequestPurchaseOrderDTO` and no `RequestAmendDTO`/`RequestCancelDTO` is exported. Stage `po.service.ts`, `use.po.ts`, `po.service.test.ts`, dan `use.po.test.tsx` bersama file Task 2 lain di Step 10.
 
 Jangan hapus import Open, `openByRm`, `listOpenLines`, atau `toOpenLineParams` pada task ini karena route/Forecast lama masih menggunakannya. Jangan ubah `toParams`, parse list/detail/supplier option, atau auth client.
 
@@ -601,11 +636,11 @@ export const purchaseOrderLifecycleRoute: Record<PurchaseOrderCategoryDTO, strin
   LOCAL: "/purchase/po/local",
 };
 
-// Temporary compatibility for open-route.tsx; remove with that file in Task 8.
+// Temporary compatibility for po-detail.tsx; remove after Task 5 migration, in Task 8.
 export const purchaseOrderOpenRoute = purchaseOrderLifecycleRoute;
 ```
 
-Dalam Task 3, migrasikan landing `purchase/po/index.tsx` dan `po-edit.tsx` ke `purchaseOrderLifecycleRoute`; Task 5 memigrasikan `po-detail.tsx`. `open-route.tsx` masih mengimpor temporary alias sampai file itu dihapus Task 8, sehingga commit Task 3 tetap compile. Jangan hapus alias pada task ini.
+Dalam Task 3, migrasikan landing `purchase/po/index.tsx` dan `po-edit.tsx` ke `purchaseOrderLifecycleRoute`. `open-route.tsx` masih memakai alias hingga dihapus Task 4; sesudah itu `po-detail.tsx` tetap menjadi satu-satunya consumer sampai dimigrasikan Task 5. Alias baru dihapus Task 8 setelah semua consumer nol, sehingga setiap commit compile. Jangan hapus alias pada Task 3/4/5.
 
 - [ ] **Step 8: Implementasikan auth snapshot pure, literal redirects, dan shared route boundaries**
 
@@ -642,13 +677,13 @@ export function PurchaseOrderRoutePending() {
   return <div role="status">Memuat daftar Purchase Order...</div>;
 }
 
-export function PurchaseOrderRouteError({ error }: ErrorComponentProps) {
+export function PurchaseOrderRouteError(_props: ErrorComponentProps) {
   const queryClient = useQueryClient();
   const router = useRouter();
   return (
     <div role="alert">
       <p>Gagal memuat daftar PO</p>
-      <p>{error instanceof Error ? error.message : "Terjadi kesalahan tak terduga."}</p>
+      <p>Silakan coba lagi. Jika masalah berlanjut, hubungi administrator.</p>
       <Button
         type="button"
         onClick={() => void (async () => {
@@ -663,7 +698,7 @@ export function PurchaseOrderRouteError({ error }: ErrorComponentProps) {
 }
 ```
 
-`ErrorComponentProps` menyediakan `error/info/reset`, tetapi TanStack Router mendokumentasikan `router.invalidate()` sebagai retry yang menjalankan ulang validation/loader sekaligus mereset error boundary; jangan hanya memanggil `reset()`. Reset prefix list aman tanpa search tervalidasi. Pasang component yang sama langsung pada enam route. Test initial loader rejection dan `validateSearch` rejection, klik `Coba lagi`, assert prefix reset + `router.invalidate`, dan pastikan tidak ada `strict:false`/cast maupun pembacaan typed search dari error boundary.
+Parameter `_props: ErrorComponentProps` menjaga signature standard dan sengaja tidak dibaca. Jangan merender raw `error.message`; copy selalu statis agar detail loader/validation/backend tidak bocor. TanStack Router mendokumentasikan `router.invalidate()` sebagai retry yang menjalankan ulang validation/loader sekaligus mereset error boundary; jangan hanya memanggil `reset()`. Reset prefix list aman tanpa search tervalidasi. Pasang component yang sama langsung pada enam route. Test initial loader rejection dan `validateSearch` rejection, klik `Coba lagi`, assert prefix reset + `router.invalidate`, dan pastikan tidak ada `strict:false`/cast maupun pembacaan typed search/raw error dari boundary.
 
 - [ ] **Step 9: Jalankan GREEN routes/RBAC dan generator check**
 
@@ -691,10 +726,15 @@ git commit -m "refactor(purchase): normalize PO category routes"
 - Modify: `apps/web/src/features/purchase/po/components/index.tsx:1-290`
 - Modify: `apps/web/src/features/purchase/po/components/po-filters.tsx:1-35`
 - Modify: `apps/web/src/features/purchase/po/components/po-filter-dialog.tsx`
+- Delete: `apps/web/src/features/purchase/po/components/open-route.tsx`
+- Delete: `apps/web/src/features/purchase/po/components/po-open-lines-table.tsx`
+- Delete: `apps/web/src/features/purchase/po/components/po-open-lines-card.tsx`
+- Delete: `apps/web/src/features/purchase/po/components/po-open-lines-eta.ts`
 - Test: `apps/web/src/test/purchase/po/components/index.test.tsx`
 - Test: `apps/web/src/test/purchase/po/components/po-list.test.tsx`
 - Test: `apps/web/src/test/purchase/po/components/po-filters.test.tsx`
 - Create test: `apps/web/src/test/purchase/po/components/po-status-radio.test.tsx`
+- Delete tests: `apps/web/src/test/purchase/po/components/po-open-lines.test.tsx`, `apps/web/src/test/purchase/po/components/po-open-lines-eta.test.ts`
 
 - [ ] **Step 1: Tulis RED status radio semantic/grouping/page reset**
 
@@ -811,9 +851,9 @@ Gunakan renderer ini untuk kedua mode; jangan menulis cabang renderer kedua.
 
 Satu row/card = satu `ResponsePurchaseOrderDTO`. Draft tetap Candidates + Buat Draft; lifecycle tidak merender keduanya. Heading/subheading/filter tidak menyebut endpoint Open atau satu baris `(RM, PO)`.
 
-- [ ] **Step 5: Verifikasi generic lifecycle UI tidak lagi mengimpor Open UI**
+- [ ] **Step 5: Hapus retired Open route/list UI setelah lifecycle routes telah migrasi**
 
-Scan import production list/route dan pastikan tidak ada import ke `open-route`, `po-open-lines-table`, `po-open-lines-card`, atau `po-open-lines-eta`. File dan test Open belum dihapus di task ini; penghapusan fisik dilakukan Task 8 setelah semua consumer selesai. Jangan menghapus `open_po_quantity` Forecast.
+Task 3 sudah memindahkan ketiga lifecycle route dari `open-route.tsx` ke `lifecycle-route.tsx`; Task 4 sudah memindahkan generic list dari Open table/card/ETA. Scan production imports, lalu delete empat source files tersebut dan dua dedicated Open UI tests dalam commit Task 4. Pertahankan `poQueries.openLines/openByRm`, service/hook Open, `mode: "open"` table-state compatibility, Open DTO/type aliases, dan temporary route-map alias sampai Task 8 karena Forecast/detail tracks belum seluruhnya selesai. Jangan menghapus `open_po_quantity` Forecast.
 
 - [ ] **Step 6: Jalankan GREEN component suite, palette, typecheck**
 
@@ -920,6 +960,7 @@ git commit -m "feat(purchase): compact cancelled PO detail"
 
 **Files:**
 - Create: `apps/web/src/features/purchase/po/components/form/po-form-payload.ts`
+- Create: `apps/web/src/features/purchase/po/components/form/po-form-path.ts` — PO-root allowlist + sole RHF Path narrowing
 - Modify: `apps/web/src/features/purchase/po/components/form/po.form.schema.ts:1-155`
 - Modify: `apps/web/src/features/purchase/po/components/form/po-editor.tsx:1-388`
 - Modify: `apps/web/src/features/purchase/po/components/form/po-editor-defaults.ts`
@@ -927,7 +968,7 @@ git commit -m "feat(purchase): compact cancelled PO detail"
 - Modify: `apps/web/src/features/purchase/po/components/form/po-charges-editor.tsx`
 - Modify: `apps/web/src/features/purchase/po/components/form/po-subform-drawer.tsx`
 - Modify: `apps/web/src/features/purchase/po/components/form/use-supplier-rm-submit-guard.ts`
-- Modify: `apps/web/src/lib/utils/error.ts` — satu reusable validated-path narrowing untuk local Zod dan API details
+- Modify: `apps/web/src/lib/utils/error.ts` — optional validated `mapPath` callback; no generic runtime-path claim
 - Modify: `apps/web/src/features/purchase/po/components/actions/amend-dialog.tsx:18-82`
 - Modify: `apps/web/src/features/purchase/po/components/actions/cancel-dialog.tsx:20-179`
 - Test: `apps/web/src/test/purchase/po/components/po-editor.test.tsx`
@@ -962,10 +1003,7 @@ import {
 const numericText = z.string().trim();
 const completeNumericText = /^(?:\d+(?:\.\d+)?|\.\d+)$/;
 const SharedItemSchema = RequestPurchaseOrderSchema.shape.items.unwrap().element;
-const optionalChargeNumericText = z.preprocess(
-  (value) => value === "" ? undefined : value,
-  numericText.optional(),
-);
+const optionalNumericText = z.string().trim().optional();
 
 export const PurchaseOrderFormItemSchema = SharedItemSchema.extend({
   ordered_qty: numericText,
@@ -974,10 +1012,30 @@ export const PurchaseOrderFormItemSchema = SharedItemSchema.extend({
   expected_delivery_date: z.string().nullable().optional(),
   allocations: SharedItemSchema.shape.allocations.element.extend({ allocated_qty: numericText }).array().max(100),
 });
-export const PurchaseOrderFormChargeSchema = PurchaseOrderChargeInputSchema.safeExtend({
-  percent_value: optionalChargeNumericText,
-  fixed_amount: optionalChargeNumericText,
+export const PurchaseOrderFormChargeSchema = z.object({
+  ...PurchaseOrderChargeInputSchema.shape,
+  percent_value: optionalNumericText,
+  fixed_amount: optionalNumericText,
 });
+const formChargeInvariant = (
+  charge: z.infer<typeof PurchaseOrderFormChargeSchema>,
+  ctx: z.RefinementCtx,
+): void => {
+  const active = charge.charge_type === "PERCENT" ? "percent_value" : "fixed_amount";
+  const inactive = charge.charge_type === "PERCENT" ? "fixed_amount" : "percent_value";
+  const activeValue = charge[active];
+  if (!activeValue || !completeNumericText.test(activeValue)) {
+    ctx.addIssue({ code: "custom", path: [active], message: "Masukkan angka valid" });
+  }
+  if ((charge[inactive] ?? "") !== "") {
+    ctx.addIssue({ code: "custom", path: [inactive], message: "Field biaya tidak aktif harus kosong" });
+  }
+};
+export const PurchaseOrderSubmitChargeSchema = z.object({
+  ...PurchaseOrderChargeInputSchema.shape,
+  percent_value: optionalNumericText,
+  fixed_amount: optionalNumericText,
+}).superRefine(formChargeInvariant);
 export const PurchaseOrderFormPaymentTermSchema = PurchaseOrderPaymentTermInputSchema.extend({
   percent_of_total: numericText,
   due_date: z.string().min(1, "Tanggal jatuh tempo wajib diisi"),
@@ -993,7 +1051,9 @@ export const PurchaseOrderFormSchema = RequestPurchaseOrderSchema.extend({
 });
 export type PurchaseOrderFormValues = z.input<typeof PurchaseOrderFormSchema>;
 
-export const PurchaseOrderSubmitFormSchema = PurchaseOrderFormSchema.superRefine((values, ctx) => {
+export const PurchaseOrderSubmitFormSchema = PurchaseOrderFormSchema.extend({
+  charges: PurchaseOrderSubmitChargeSchema.array().max(20).optional(),
+}).superRefine((values, ctx) => {
   const check = (value: string, path: PropertyKey[]): void => {
     if (!completeNumericText.test(value)) ctx.addIssue({ code: "custom", path, message: "Masukkan angka valid" });
   };
@@ -1004,22 +1064,14 @@ export const PurchaseOrderSubmitFormSchema = PurchaseOrderFormSchema.superRefine
     item.allocations.forEach((allocation, allocationIndex) =>
       check(allocation.allocated_qty, ["items", itemIndex, "allocations", allocationIndex, "allocated_qty"]));
   });
-  values.charges?.forEach((charge, index) => {
-    if (charge.charge_type === "PERCENT") {
-      if (charge.percent_value !== undefined) check(charge.percent_value, ["charges", index, "percent_value"]);
-      if (charge.fixed_amount !== undefined) ctx.addIssue({ code: "custom", path: ["charges", index, "fixed_amount"], message: "Nominal tetap tidak boleh diisi untuk biaya persentase" });
-    } else {
-      if (charge.fixed_amount !== undefined) check(charge.fixed_amount, ["charges", index, "fixed_amount"]);
-      if (charge.percent_value !== undefined) ctx.addIssue({ code: "custom", path: ["charges", index, "percent_value"], message: "Persentase tidak boleh diisi untuk biaya nominal tetap" });
-    }
-  });
+  // Charge active/inactive validation runs in PurchaseOrderSubmitChargeSchema.
   values.payment_terms?.forEach((term, index) =>
     check(term.percent_of_total, ["payment_terms", index, "percent_of_total"]));
   if (values.exchange_rate !== undefined) check(values.exchange_rate, ["exchange_rate"]);
 });
 ```
 
-Ini local form representation, bukan wire mirror: root/item/term berasal dari shared `.extend()`, sedangkan charge memakai Zod 4 `.safeExtend()` karena canonical `PurchaseOrderChargeInputSchema` memiliki `superRefine`. `safeExtend` mempertahankan refinement canonical dan menghindari runtime throw saat field dioverride. `z.preprocess` di charge hanya menormalisasi blank `""` menjadi absent; tidak mengonversi numeric string. Jangan mengimpor `SupplierCurrency` kecuali array nilainya benar-benar dipakai; field currency yang tidak dioverride diwarisi dari `RequestPurchaseOrderSchema`.
+Ini local form representation, bukan wire mirror: root/item/term berasal dari shared `.extend()`. Kedua charge schema dibangun dari spread `PurchaseOrderChargeInputSchema.shape`, sehingga `label`/`charge_type` tetap canonical dan hanya `percent_value`/`fixed_amount` menjadi form text. `PurchaseOrderFormChargeSchema` membiarkan intermediate input; `PurchaseOrderSubmitChargeSchema` menambahkan `formChargeInvariant` saat full submit. Tidak ada `z.preprocess`, coerce, atau unknown transform. Jangan mengimpor `SupplierCurrency` kecuali array nilainya benar-benar dipakai.
 
 Tambahkan construction/refinement tests: module import tidak melempar; PERCENT dengan `percent_value: "10"` + inactive `fixed_amount: ""` valid; FIXED dengan `fixed_amount: "1000"` + inactive `percent_value: ""` valid; PERCENT dengan inactive `fixed_amount: "1"` gagal pada `charges.0.fixed_amount`; FIXED dengan inactive `percent_value: "1"` gagal pada `charges.0.percent_value`. Final mapper menghapus inactive field dan `RequestPurchaseOrderSchema.parse` menegakkan invariant numeric wire.
 
@@ -1089,22 +1141,35 @@ export function toPurchaseOrderRequest(
 }
 ```
 
-Form representation tetap menerima empty/intermediate decimal selama pengguna mengetik. Tambahkan satu helper reusable di `@/lib/utils/error`:
+Form representation tetap menerima empty/intermediate decimal selama pengguna mengetik. Tambahkan helper khusus PO di `components/form/po-form-path.ts`; jangan membuat validator generic palsu di shared utility:
 
 ```ts
-export function validatedFormPath<T extends FieldValues>(
-  path: string | readonly PropertyKey[],
-): Path<T> | null {
+import type { Path } from "react-hook-form";
+import type { PurchaseOrderFormValues } from "./po.form.schema";
+
+const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const INDEX = /^(0|[1-9]\d*)$/;
+
+const isPurchaseOrderFormRoot = (root: string): boolean =>
+  root === "supplier_slug" || root === "po_date" || root === "expected_delivery_date" ||
+  root === "currency" || root === "exchange_rate" || root === "exchange_rate_date" ||
+  root === "notes" || root === "expected_version" || root === "reason" ||
+  root === "items" || root === "cancellations" || root === "charges" || root === "payment_terms";
+
+export function purchaseOrderFormPath(
+  path: string | readonly (string | number)[],
+): Path<PurchaseOrderFormValues> | null {
   const segments = typeof path === "string" ? path.split(".") : path;
-  if (segments.length === 0 || !segments.every((segment) =>
-    (typeof segment === "string" && segment.length > 0) ||
-    (typeof segment === "number" && Number.isInteger(segment) && segment >= 0))) return null;
-  // reason: Zod/API path segments were runtime-validated above; RHF has no constructor for Path<T>.
-  return segments.join(".") as Path<T>;
+  const [root, ...nested] = segments.map(String);
+  if (!root || !isPurchaseOrderFormRoot(root)) return null;
+  if (!nested.every((segment) => IDENTIFIER.test(segment) || INDEX.test(segment))) return null;
+  // reason: root is PO-form allowlisted and every nested segment is normalized;
+  // RHF Path has no runtime constructor. This is the sole narrowing point.
+  return segments.join(".") as Path<PurchaseOrderFormValues>;
 }
 ```
 
-`handleApiFormError` wajib memakai helper ini, menggantikan cast internalnya. Submit handler memakai helper yang sama untuk local/final Zod issues sebelum `form.setError`; itulah satu-satunya narrowing point, tidak ada `issue.path.join(".") as Path<...>` lain. Handler memanggil `PurchaseOrderSubmitFormSchema.safeParse(values)` atas seluruh root; bila gagal, map issue dan return sebelum mapper/service. Mapper tetap memanggil `RequestPurchaseOrderSchema.parse(body)` sebagai boundary final di dalam `try/catch`; bila final parse gagal, map issue melalui helper yang sama dan return tanpa service call.
+Extend options `handleApiFormError<T>` secara backward-compatible dengan `mapPath?: (path: string | Array<string | number>) => Path<T> | null`; PO caller memberi `purchaseOrderFormPath`, sedangkan behavior default existing tetap untuk consumer lain. Submit handler memakai mapper yang sama untuk local/final Zod issues sebelum `form.setError`. Tests menerima `items.0.ordered_qty`, `items.0.allocations.1.allocated_qty`, `charges.0.fixed_amount`, `charges.0.percent_value`, dan `payment_terms.1.percent_of_total`; menolak `unknown_root.0.value` serta malformed/negative segments. Handler memanggil `PurchaseOrderSubmitFormSchema.safeParse(values)` atas seluruh root; bila gagal, map issue dan return sebelum mapper/service. Final `RequestPurchaseOrderSchema.parse(body)` tetap di `try/catch`; issue dipetakan dan service tidak dipanggil.
 
 - [ ] **Step 6: Migrasikan editor/defaults/line/subforms ke string values**
 
@@ -1206,7 +1271,7 @@ git add apps/web/src/features/forecast/rm/components apps/web/src/test/forecast/
 git commit -m "refactor(forecast): retire PO detail dialog"
 ```
 
-### Task 8: Remove Remaining Open Exports, UI, dan Tests setelah Semua Consumer Migrasi
+### Task 8: Remove Remaining Open Data Exports, Hooks, Modes, dan Aliases
 
 **REQUIRED SKILL:** `frontend-service`, `frontend-query-hooks`, `frontend-type-safety`, `frontend-testing`
 
@@ -1215,11 +1280,6 @@ git commit -m "refactor(forecast): retire PO detail dialog"
 - Modify: `apps/web/src/features/purchase/po/po.queries.ts`
 - Modify: `apps/web/src/features/purchase/po/use.po.ts`
 - Modify: `apps/web/src/features/purchase/po/po-permissions.ts` — hapus temporary route-map alias setelah `open-route.tsx` hilang
-- Delete: `apps/web/src/features/purchase/po/components/open-route.tsx`
-- Delete: `apps/web/src/features/purchase/po/components/po-open-lines-table.tsx`
-- Delete: `apps/web/src/features/purchase/po/components/po-open-lines-card.tsx`
-- Delete: `apps/web/src/features/purchase/po/components/po-open-lines-eta.ts`
-- Delete tests: `apps/web/src/test/purchase/po/components/po-open-lines.test.tsx`, `apps/web/src/test/purchase/po/components/po-open-lines-eta.test.ts`
 - Modify tests: `apps/web/src/test/purchase/po/po.service.test.ts`, `apps/web/src/test/purchase/po/po.queries.test.ts`, `apps/web/src/test/purchase/po/use.po.test.tsx`
 
 - [ ] **Step 1: Tulis RED absence assertions setelah consumer route/list/Forecast telah migrasi**
@@ -1242,7 +1302,7 @@ expect(usePoSource).not.toMatch(/mode:\s*["']open["']|PurchaseOrderListMode|Quer
 expect(permissionSource).not.toContain("purchaseOrderOpenRoute");
 ```
 
-Test source alias diperlukan karena type exports tidak ada saat runtime. Pastikan test lifecycle/Forecast dari Task 3, 4, dan 7 sudah hijau sebelum RED ini ditulis.
+Test source alias diperlukan karena type exports tidak ada saat runtime. Pastikan test lifecycle/detail/Forecast dari Task 3, 4, 5, dan 7 sudah hijau sebelum RED ini ditulis.
 
 - [ ] **Step 2: Jalankan RED Open-removal focused**
 
@@ -1252,7 +1312,7 @@ Expected: FAIL karena Open exports dan empat alias data masih ada; lifecycle/For
 
 - [ ] **Step 3: Hapus seluruh remaining Open dependencies dalam satu commit unit**
 
-Hapus service `openByRm`/`listOpenLines`, query keys/factories Open, hooks `usePurchaseOrderOpenLinesQuery`/`usePurchaseOpenByRm`, Open DTO imports, `PurchaseOrderListMode`/mode-overload/branch/intersection Open, keempat alias `PurchasePoListData`/`PurchasePoDetailData`/`PurchasePoOpenByRmData`/`PurchasePoOpenLinesData`, temporary alias `purchaseOrderOpenRoute`, empat Open UI files, serta dua Open UI tests. Pada titik ini landing/po-edit sudah memakai lifecycle map dari Task 3 dan po-detail dari Task 5; scan semua production import yang bergantung pada file ini sebelum delete. Bila ada match lain, migrasikan dalam commit yang sama. Jangan mengubah Forecast `open_po_quantity` atau backend tombstone.
+Hapus service `openByRm`/`listOpenLines`, query keys/factories Open, hooks `usePurchaseOrderOpenLinesQuery`/`usePurchaseOpenByRm`, Open DTO imports, `PurchaseOrderListMode`/mode-overload/branch/intersection Open, keempat alias `PurchasePoListData`/`PurchasePoDetailData`/`PurchasePoOpenByRmData`/`PurchasePoOpenLinesData`, dan temporary alias `purchaseOrderOpenRoute`. Open route/table/card/ETA source serta dedicated tests sudah dihapus Task 4. Pada titik ini landing/po-edit sudah memakai lifecycle map dari Task 3 dan po-detail dari Task 5; scan semua production import yang bergantung pada data-layer symbols sebelum delete. Bila ada match lain, migrasikan dalam commit yang sama. Jangan mengubah Forecast `open_po_quantity` atau backend tombstone.
 
 - [ ] **Step 4: Jalankan GREEN Open-removal dan frontend check**
 
@@ -1329,10 +1389,13 @@ test("Purchase PO frontend has no retired Open or compatibility boundary", async
   }
   expect(usePoSource).not.toMatch(/mode:\s*["']open["']|PurchaseOrderListMode|QueryPurchaseOrderOpenLinesDTO/);
   expect(querySource).not.toMatch(/PurchasePo(List|Detail|OpenByRm|OpenLines)Data/);
+  expect(permissionSource).toContain('import type { PurchaseOrderCategoryDTO } from "@erp/shared"');
+  expect(permissionSource).not.toMatch(/export type PurchaseOrderCategory\b|ResponsePurchaseOrderDTO\["category"\]/);
+  expect(candidateSources).toContain('import type { PurchaseOrderCategoryDTO } from "@erp/shared"');
 });
 ```
 
-Gunakan Bun file traversal/helper yang sudah ada di `src/test/arch`; semua path berakar pada `import.meta.dir`/`import.meta.url`, bukan process cwd. Test membaca production source dan memeriksa import/export legacy serta physical frontend files; jangan melarang globally semua string Open karena field Forecast dan backend tombstone valid.
+Gunakan Bun file traversal/helper yang sudah ada di `src/test/arch`; semua path berakar pada `import.meta.dir`/`import.meta.url`, bukan process cwd. Test membaca production source dan memeriksa import/export legacy, physical frontend files, canonical category imports, serta ketiadaan local/response-derived category alias dan empat dead data aliases. Jangan melarang globally semua string Open karena field Forecast dan backend tombstone valid.
 
 - [ ] **Step 4: Jalankan RED cleanup tests**
 
@@ -1568,11 +1631,11 @@ Run:
 
 ```bash
 rg -n '^\s*(import|export).*purchase/po/(open-lines|open-by-rm|candidates\.schema|suppliers\.schema|candidates/(bucket|action|fragrance|general-local|general-import)\.schema)' apps/web/src apps/api/src packages/shared/src --glob '*.{ts,tsx}' --glob '!**/*.{test,spec}.{ts,tsx}' --glob '!**/test/**' --glob '!**/fixtures/**' --glob '!**/*.gen.ts'
-rg -n 'OpenPoDialog|openPoRow|onOpenPo|purchaseOrderOpenRoute|usePurchaseOrderOpenLinesQuery|usePurchaseOpenByRm|listOpenLines|openByRm' apps/web/src --glob '*.{ts,tsx}'
+rg -n 'OpenPoDialog|openPoRow|onOpenPo|purchaseOrderOpenRoute|usePurchaseOrderOpenLinesQuery|usePurchaseOpenByRm|listOpenLines|openByRm|PurchaseOrderListMode|PurchasePo(List|Detail|OpenByRm|OpenLines)Data' apps/web/src --glob '*.{ts,tsx}' --glob '!**/*.{test,spec}.{ts,tsx}' --glob '!**/test/**' --glob '!**/fixtures/**' --glob '!**/*.gen.ts'
 rg -n 'useSearch\(\{\s*strict:\s*false|as any|z\.coerce' apps/web/src/features/purchase/po apps/web/src/app/'(application)'/purchase --glob '*.{ts,tsx}'
 ```
 
-Expected: no production compatibility imports/exports and no frontend Open symbol matches; backend tombstone/test/architecture literals are permitted; no strict:false/as-any/coerce in production scope.
+Expected: no production compatibility imports/exports and no production frontend Open symbol matches; test/spec/fixture/generated/architecture negative literals are excluded and permitted; canonical category import remains, local/response-derived category aliases and dead `PurchasePo*Data` aliases are absent; backend tombstones remain; no strict:false/as-any/coerce in production scope.
 
 - [ ] **Step 2: Fresh shared gate**
 
@@ -1665,7 +1728,7 @@ Laporkan task/commit, commands dengan pass counts, security/code/independent rev
 | Existing detail lifecycle preserved | Task 5 regression tests untuk non-CANCELLED/actions/edit/back route. |
 | Form no wire mirrors/numeric string/shared parse | Task 6: shared-derived root/item/charge/term, full submit safeParse, nested errors, extracted mapper, explicit conversion, final canonical parse, no coerce/output derivative. |
 | ApiClientError/400/422/409 | Task 2 + 6: explicit mutation type, component mapping, conflict refresh/no resubmit. |
-| Remove PO Open UI/Forecast dialog | Task 4 migrates list, Task 7 migrates Forecast, Task 8 deletes remaining Open source/tests; quantity/formula retained. |
+| Remove PO Open UI/Forecast dialog | Task 4 migrates list dan deletes Open route/table/card/ETA source/tests; Task 7 removes Forecast dialog; Task 8 deletes remaining Open data symbols. Quantity/formula retained. |
 | Atomic shared cleanup | Task 9: pre/post production import scan, backend import-only migration, shared/API/web gates in same commit. |
 | Backend API/DB unchanged | Global Constraints + Task 9/13 regression: only supplier schema re-export/test import. Tombstones remain. |
 | KEEP/EDIT/DELETE/ADD precise | File Map + Task 10. Corrected existing `planning-columns.test.tsx` to EDIT. |
