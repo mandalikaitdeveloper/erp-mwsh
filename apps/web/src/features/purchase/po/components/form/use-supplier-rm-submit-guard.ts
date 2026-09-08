@@ -1,9 +1,9 @@
 import { useCallback, useRef } from "react";
 import type { FieldArrayWithId, UseFormReturn } from "react-hook-form";
-import type { PurchaseOrderFormOutput, PurchaseOrderFormValues } from "./po.form.schema";
+import type { PurchaseOrderFormValues } from "./po.form.schema";
 
 export function useSupplierRmSubmitGuard(
-    form: UseFormReturn<PurchaseOrderFormValues, undefined, PurchaseOrderFormOutput>,
+    form: UseFormReturn<PurchaseOrderFormValues>,
     fields: FieldArrayWithId<PurchaseOrderFormValues, "items", "id">[],
 ) {
     const transitionLines = useRef(new Set<string>());

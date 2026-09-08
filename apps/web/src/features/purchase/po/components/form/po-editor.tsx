@@ -18,11 +18,9 @@ import { poQueries } from "../../po.queries";
 import { supplierQueries } from "@/features/suppliers/supplier.queries";
 import { useExchangeRates } from "@/features/master/exchange-rate/use.exchange-rate";
 import { useDebounce } from "@/shared/hooks";
-import {
-    PurchaseOrderFormSchema,
-    type PurchaseOrderFormOutput,
-    type PurchaseOrderFormValues,
-} from "./po.form.schema";
+import { PurchaseOrderFormSchema, type PurchaseOrderFormValues } from "./po.form.schema";
+import { toPurchaseOrderRequest } from "./po-form-payload";
+import { purchaseOrderFormPath } from "./po-form-path";
 import { buildDefaultValues, defaultLine } from "./po-editor-defaults";
 import { PoLineEditor } from "./po-line-editor";
 import { PoConflictNotice } from "./po-conflict-notice";
@@ -39,7 +37,7 @@ type SupplierOption = {
 };
 
 function useSupplierCurrencySync(
-    form: UseFormReturn<PurchaseOrderFormValues, undefined, PurchaseOrderFormOutput>,
+    form: UseFormReturn<PurchaseOrderFormValues>,
     category?: PurchaseOrderCategory,
 ) {
     const [supplierSearch, setSupplierSearch] = useState("");
@@ -84,8 +82,8 @@ function useSupplierCurrencySync(
 
     useEffect(() => {
         if (isForeignCurrency && hasMasterRate && rates) {
-            form.setValue("exchange_rate", masterRate);
-            form.setValue("exchange_rate_date", rates.fetched_at);
+            form.setValue("exchange_rate", String(masterRate));
+            form.setValue("exchange_rate_date", new Date(rates.fetched_at).toISOString().slice(0, 10));
         }
     }, [form, hasMasterRate, isForeignCurrency, masterRate, rates]);
 
@@ -129,7 +127,7 @@ export function PurchaseOrderEditor({
     const [knownVersion, setKnownVersion] = useState<number | undefined>(initial?.version);
     const defaultValues = useMemo<PurchaseOrderFormValues>(() => buildDefaultValues(initial), [initial]);
 
-    const form = useForm<PurchaseOrderFormValues, undefined, PurchaseOrderFormOutput>({
+    const form = useForm<PurchaseOrderFormValues>({
         resolver: zodResolver(PurchaseOrderFormSchema),
         defaultValues,
     });
@@ -158,8 +156,10 @@ export function PurchaseOrderEditor({
     const calculatedGrandTotal = items.reduce((total, item) => {
         const quantity = item.ordered_qty;
         const price = item.unit_price;
-        const lineTotal = typeof quantity === "number" && typeof price === "number" && Number.isFinite(quantity) && Number.isFinite(price)
-            ? quantity * price
+        const numericQuantity = Number(quantity);
+        const numericPrice = Number(price);
+        const lineTotal = Number.isFinite(numericQuantity) && Number.isFinite(numericPrice)
+            ? numericQuantity * numericPrice
             : 0;
         const nextTotal = total + lineTotal;
         return Number.isFinite(lineTotal) && Number.isFinite(nextTotal) ? nextTotal : Number.NaN;
@@ -183,57 +183,32 @@ export function PurchaseOrderEditor({
     const removeLine = (index: number) => {
         if (fields.length > 1) remove(index);
     };
-    const onSubmit = async (values: PurchaseOrderFormOutput) => {
+    const onSubmit = async (values: PurchaseOrderFormValues) => {
         if (blockSubmitWhileTransitioning()) return;
         if (foreignRateUnavailable) {
             form.setError("exchange_rate", { message: `Kurs master untuk ${currency} tidak tersedia. Tidak dapat menyimpan PO.` });
             return;
         }
-        const payload = {
-            ...values,
-            // BE distinguishes absent=keep from explicit null=clear for the header
-            // expected_delivery_date (po.service.ts replaceDraft), so a freshly
-            // emptied picker must round-trip as null — spreading undefined would
-            // drop the key and the old date would survive the edit.
-            expected_delivery_date: values.expected_delivery_date ?? null,
-            charges: values.charges?.map((charge) => ({
-                label: charge.label,
-                charge_type: charge.charge_type,
-                ...(charge.charge_type === "PERCENT"
-                    ? { percent_value: Number(charge.percent_value ?? 0) }
-                    : { fixed_amount: Number(charge.fixed_amount ?? 0) }),
-            })),
-            payment_terms: values.payment_terms?.map(({ slug: _slug, ...term }) => ({
-                ...term,
-                percent_of_total: Number(term.percent_of_total),
-            })),
-            items: values.items.map((item) => {
-                const allocatedQty = (item.allocations ?? []).reduce(
-                    (sum, allocation) => sum + Number(allocation.allocated_qty ?? 0),
-                    0,
-                );
-                return {
-                    item_slug: item.item_slug,
-                    rm_slug: item.rm_slug,
-                    ordered_qty: item.ordered_qty,
-                    // Backend invariant: ordered_qty = manual_qty + sum(allocations).
-                    // Reconcile here so a manual (no allocation) line passes without
-                    // forcing the buyer to hand-juggle two qty fields.
-                    manual_qty: Number(item.ordered_qty) - allocatedQty,
-                    unit_price: item.unit_price,
-                    expected_delivery_date: item.expected_delivery_date ?? null,
-                    notes: item.notes ?? null,
-                    override_reason: item.override_reason ?? null,
-                    sync_master_price: item.sync_master_price,
-                    allocations: item.allocations,
-                };
-            }),
-        };
+        const parsed = PurchaseOrderFormSchema.safeParse(values);
+        if (!parsed.success) {
+            for (const issue of parsed.error.issues) {
+                const path = purchaseOrderFormPath(issue.path.map(String));
+                if (path) form.setError(path, { type: "validation", message: issue.message });
+            }
+            return;
+        }
+        let payload;
+        try {
+            payload = toPurchaseOrderRequest(parsed.data, knownVersion ?? initial?.version);
+        } catch (error) {
+            if (error instanceof Error) setError({ message: error.message });
+            return;
+        }
         try {
             const saved = initial
                 ? await replace.mutateAsync({
                     slug: initial.slug,
-                    body: { ...payload, expected_version: knownVersion ?? initial.version },
+                    body: payload,
                 })
                 : await create.mutateAsync(payload);
             setNotification({ title: "Purchase Order", message: "Draft PO berhasil disimpan" });
@@ -245,6 +220,7 @@ export function PurchaseOrderEditor({
             }
             const handled = handleApiFormError(error, form.setError, {
                 onUnmappedIssue: (message) => setError({ message }),
+                mapPath: purchaseOrderFormPath,
             });
             if (!handled) {
                 const message = error instanceof Error && error.message

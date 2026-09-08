@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom } from "@/shared/store";
 import { useActionPurchaseOrder } from "../../use.po";
+import { RequestPurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 import { PoConflictNotice } from "../form/po-conflict-notice";
 import { useConflictReload } from "./use-conflict-reload";
 
@@ -59,16 +60,23 @@ export function AmendDialog({
     }, [open, slug, version, form]);
 
     const submit = form.handleSubmit((values) => {
-        amend.mutate(
-            {
-                slug,
-                body: {
+        let body;
+        try {
+            body = RequestPurchaseOrderSchema.parse({
                     expected_version: currentVersion,
                     reason: values.reason.trim(),
                     expected_delivery_date: values.expected_delivery_date || null,
                     ...(terms.length > 0 ? { payment_terms: terms.map((term) => ({ slug: term.slug, percent_of_total: term.percent_of_total, due_date: term.due_date })) } : {}),
-                },
-            },
+                });
+        } catch (error) {
+            form.setError("root", { type: "validation", message: error instanceof Error ? error.message : "Periksa data amend" });
+            return;
+        }
+        if (body.expected_version === undefined || body.reason === undefined) {
+            form.setError("root", { type: "validation", message: "Data amend tidak lengkap" });
+            return;
+        }
+        amend.mutate({ slug, body: { expected_version: body.expected_version, reason: body.reason, expected_delivery_date: body.expected_delivery_date, payment_terms: body.payment_terms } },
             {
                 onSuccess: () => onOpenChange(false),
                 onError: (error) => {

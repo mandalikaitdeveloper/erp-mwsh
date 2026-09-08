@@ -54,7 +54,9 @@ function buildTable(overrides: Partial<PurchaseOrderTableState> = {}): PurchaseO
     const poMonth = overrides.poMonth ?? undefined;
     const poYear = overrides.poYear ?? undefined;
     return {
-        mode: "open",
+        mode: "lifecycle",
+        status: "ORDERED",
+        setStatus: vi.fn(),
         search: "",
         setSearch: vi.fn(),
         supplierSlug: undefined,
@@ -160,7 +162,7 @@ describe("PurchaseOrderFilters", () => {
         vi.useFakeTimers();
         const onPatch = vi.fn();
         const { result } = renderHook(
-            () => usePurchaseOrderTableState({ mode: "open", searchValues: { category: "LOCAL", page: 3 }, onPatch }),
+            () => usePurchaseOrderTableState({ mode: "lifecycle", searchValues: { category: "LOCAL", status: "ORDERED", page: 3 }, onPatch }),
         );
 
         act(() => {
@@ -199,7 +201,7 @@ describe("PurchaseOrderFilters", () => {
     });
 
     test("status control is only available in Draft mode", () => {
-        const { unmount } = render(<PurchaseOrderFilters table={buildTable({ mode: "open" })} />, { wrapper });
+        const { unmount } = render(<PurchaseOrderFilters table={buildTable({ mode: "lifecycle" })} />, { wrapper });
         openFilterDialog();
         expect(screen.queryByRole("combobox", { name: /status pembayaran/i })).toBeNull();
         unmount();

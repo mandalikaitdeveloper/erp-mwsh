@@ -38,20 +38,10 @@ const row: ResponseForecastRmDTO = {
     work_order_quantity: null,
 };
 
-function PlanningTable({
-    canReadPurchasePo,
-    openPoQuantity,
-    onOpenPo = vi.fn(),
-}: {
-    canReadPurchasePo: boolean;
-    openPoQuantity: number;
-    onOpenPo?: (row: ResponseForecastRmDTO) => void;
-}) {
+function PlanningTable({ openPoQuantity }: { openPoQuantity: number }) {
     const columns = getPlanningColumns({
         periodsLength: 1,
         onWorkOrder: vi.fn(),
-        onOpenPo,
-        canReadPurchasePo,
     });
     const table = useReactTable({
         data: [{ ...row, open_po_quantity: openPoQuantity, available_stock: 40 + openPoQuantity }],
@@ -75,36 +65,21 @@ function PlanningTable({
 }
 
 describe("getPlanningColumns Open PO cell", () => {
-    test("renders positive Open PO as an interactive button for Purchase read holders", () => {
-        const onOpenPo = vi.fn();
-        render(
-            <QueryClientProvider client={new QueryClient()}>
-                <PlanningTable canReadPurchasePo openPoQuantity={15} onOpenPo={onOpenPo} />
-            </QueryClientProvider>,
-        );
-
-        screen.getByRole("button", { name: "Lihat rincian Open PO RM Open" }).click();
-
-        expect(onOpenPo).toHaveBeenCalledWith(expect.objectContaining({ rm_slug: "rm-open" }));
+    test("renders positive Open PO as static text", () => {
+        render(<QueryClientProvider client={new QueryClient()}><PlanningTable openPoQuantity={15} /></QueryClientProvider>);
+        expect(screen.queryByRole("button", { name: /Lihat rincian Open PO/ })).toBeNull();
+        expect(screen.getByLabelText("Open PO RM Open: 15")).toBeTruthy();
     });
 
     test("renders zero Open PO as static text even for Purchase read holders", () => {
-        render(
-            <QueryClientProvider client={new QueryClient()}>
-                <PlanningTable canReadPurchasePo openPoQuantity={0} />
-            </QueryClientProvider>,
-        );
+        render(<QueryClientProvider client={new QueryClient()}><PlanningTable openPoQuantity={0} /></QueryClientProvider>);
 
         expect(screen.queryByRole("button", { name: /Lihat rincian Open PO/ })).toBeNull();
         expect(screen.getByLabelText("Open PO RM Open: 0")).toBeTruthy();
     });
 
     test("renders positive Open PO as static text when Purchase read is missing", () => {
-        render(
-            <QueryClientProvider client={new QueryClient()}>
-                <PlanningTable canReadPurchasePo={false} openPoQuantity={15} />
-            </QueryClientProvider>,
-        );
+        render(<QueryClientProvider client={new QueryClient()}><PlanningTable openPoQuantity={15} /></QueryClientProvider>);
 
         expect(screen.queryByRole("button", { name: /Lihat rincian Open PO/ })).toBeNull();
         expect(screen.getByLabelText("Open PO RM Open: 15")).toBeTruthy();

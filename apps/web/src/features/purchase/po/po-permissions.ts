@@ -1,9 +1,8 @@
-import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 
 export type PurchaseOrderPermissionAction = "read" | "write" | "delete" | "order" | "receive" | "reverse" | "pay";
-export type PurchaseOrderCategory = ResponsePurchaseOrderDTO["category"];
+export type PurchaseOrderCategory = PurchaseOrderCategoryDTO;
 
 const permissions: Record<PurchaseOrderCategory, Record<PurchaseOrderPermissionAction, PermissionKey>> = {
     FRAGRANCE: {
@@ -63,9 +62,6 @@ export const purchaseOrderLifecycleRoute: Record<PurchaseOrderCategory, string> 
     IMPORT: "/purchase/po/import",
     LOCAL: "/purchase/po/local",
 };
-
-/** Temporary compatibility alias for Open consumers until the Open track is removed. */
-export const purchaseOrderOpenRoute = purchaseOrderLifecycleRoute;
 
 const CATEGORY_PRIORITY = ["FRAGRANCE", "IMPORT", "LOCAL"] as const satisfies PurchaseOrderCategory[];
 

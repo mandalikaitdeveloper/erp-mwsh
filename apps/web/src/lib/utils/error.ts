@@ -67,7 +67,10 @@ export function FetchError(
 export function handleApiFormError<T extends FieldValues>(
     error: unknown,
     setError: UseFormSetError<T>,
-    options?: { onUnmappedIssue?: (message: string) => void },
+    options?: {
+        onUnmappedIssue?: (message: string) => void;
+        mapPath?: (path: string | Array<string | number>) => Path<T> | null;
+    },
 ): boolean {
     const isValidationStatus =
         error instanceof ApiClientError && (error.status === 400 || error.status === 422);
@@ -79,8 +82,9 @@ export function handleApiFormError<T extends FieldValues>(
     for (const issue of error.body.details) {
         if (!isValidationIssue(issue)) continue;
         const path = Array.isArray(issue.path) ? issue.path.join(".") : issue.path;
-        if (path && path.split(".").every(Boolean)) {
-            setError(path as Path<T>, { type: "server", message: issue.message });
+        const mappedPath = options?.mapPath?.(issue.path) ?? (path && path.split(".").every(Boolean) ? path as Path<T> : null);
+        if (mappedPath) {
+            setError(mappedPath, { type: "server", message: issue.message });
             handled = true;
         } else if (options?.onUnmappedIssue) {
             options.onUnmappedIssue(issue.message);

@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
-import type { QueryPurchaseRmCandidateDTO } from "@erp/shared/purchase/po/candidates.schema";
+import type { QueryPurchaseRmCandidateDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import * as candidatesService from "./candidates.service";
 
 export const candidatesKeys = {

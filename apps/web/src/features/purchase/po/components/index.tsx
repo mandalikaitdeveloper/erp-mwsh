@@ -34,7 +34,7 @@ const LIST_COPY = {
         heading: "Purchase Order",
         subheading: "Pantau Purchase Order berdasarkan status lifecycle.",
     },
-} as const satisfies Record<Exclude<PurchaseOrderListMode, "open">, {
+} as const satisfies Record<PurchaseOrderListMode, {
     pageTitle: string;
     heading: string;
     subheading: string;
@@ -105,7 +105,7 @@ function PurchaseOrderListLayout({
     table,
     children,
 }: {
-    mode: Exclude<PurchaseOrderListMode, "open">;
+    mode: PurchaseOrderListMode;
     category: PurchaseOrderCategory;
     table: Exclude<PurchaseOrderTableState, { mode: "open" }>;
     children: ReactNode;

@@ -19,8 +19,6 @@ export function getForecastRmColumns({
   onRunRow,
   onResetRow,
   onWorkOrder,
-  onOpenPo,
-  canReadPurchasePo = false,
   sortBy,
   sortOrder,
   onSort,
@@ -33,8 +31,6 @@ export function getForecastRmColumns({
   onRunRow: (row: ResponseForecastRmDTO) => void;
   onResetRow: (row: ResponseForecastRmDTO) => void;
   onWorkOrder: (row: ResponseForecastRmDTO) => void;
-  onOpenPo?: (row: ResponseForecastRmDTO) => void;
-  canReadPurchasePo?: boolean;
   sortBy?: string;
   sortOrder?: "asc" | "desc";
   onSort?: (key: string) => void;
@@ -218,7 +214,7 @@ export function getForecastRmColumns({
         </span>
       ),
     },
-    ...getPlanningColumns({ periodsLength: periods.length, onWorkOrder, onOpenPo, canReadPurchasePo }),
+    ...getPlanningColumns({ periodsLength: periods.length, onWorkOrder }),
     {
       id: "need_produce",
       header: () => (

@@ -10,11 +10,6 @@ import {
   ResponseForecastRmWorkOrderListItemSchema,
   ForecastRmWorkOrderQuerySchema,
 } from "./index.ts";
-import {
-  ResponsePurchaseOrderOpenByRmSchema,
-  type ResponsePurchaseOrderOpenByRmDTO,
-} from "../../purchase/po/open-by-rm.schema.ts";
-
 describe("Forecast RM contracts", () => {
   test("RequestForecastRmSchema accepts a full run payload", () => {
     const parsed = RequestForecastRmSchema.safeParse({
@@ -302,21 +297,4 @@ describe("Forecast RM contracts", () => {
     expect(ForecastRmWorkOrderQuerySchema.safeParse({ coverage: "INVALID" }).success).toBe(false);
   });
 
-  test("Open-by-RM uses the canonical quantity names", () => {
-    const line = ResponsePurchaseOrderOpenByRmSchema.shape.lines.element.parse({
-      po_slug: "po-a", po_number: "PO-202608-0001", po_date: new Date("2026-08-11T00:00:00.000Z"),
-      status: "PARTIALLY_RECEIVED", supplier: { slug: "supplier-a", name: "Supplier A" },
-      ordered_qty: 100, net_received_qty: 30, cancelled_qty: 10, open_qty: 60, uom: "L",
-    });
-    const parsed: ResponsePurchaseOrderOpenByRmDTO = ResponsePurchaseOrderOpenByRmSchema.parse({
-      rm: { slug: "alcohol-denatured-96p", code: "RM00001", name: "Alcohol Denatured 96%", uom: "L" },
-      ordered_qty: 100,
-      net_received_qty: 30,
-      cancelled_qty: 10,
-      open_qty: 60,
-      lines: [line],
-    });
-    expect(line.net_received_qty).toBe(30);
-    expect(parsed.open_qty).toBe(60);
-  });
 });

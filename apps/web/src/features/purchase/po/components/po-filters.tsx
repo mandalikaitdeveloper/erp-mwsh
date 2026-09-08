@@ -28,7 +28,7 @@ export function PurchaseOrderFilters({ table }: { table: PurchaseOrderTableState
                 <POFilterDialog table={table} />
             </div>
             <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
-                {table.mode === "draft" ? "Hanya draft" : table.mode === "open" ? "Purchase Order" : `Status: ${table.status === "ORDERED" ? "Ordered" : table.status === "PARTIALLY_RECEIVED" ? "Sebagian Diterima" : table.status === "RECEIVED" ? "Diterima" : "Dibatalkan"}`}
+                {table.mode === "draft" ? "Hanya draft" : `Status: ${table.status === "ORDERED" ? "Ordered" : table.status === "PARTIALLY_RECEIVED" ? "Sebagian Diterima" : table.status === "RECEIVED" ? "Diterima" : "Dibatalkan"}`}
             </p>
         </div>
     );
