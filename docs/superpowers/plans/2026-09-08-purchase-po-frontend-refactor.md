@@ -58,7 +58,7 @@
 10. **Read hooks terpisah.** `usePurchaseOrder` tetap list-only dan `usePurchaseOrderDetail` tetap detail-only; keduanya memakai `poQueries`, dan detail nullable memakai `skipToken`. Jangan membuat dual-query combined hook tanpa consumer. Pertahankan write/action/table-state/query-wrapper split; supplier nullable juga memakai `skipToken`.
 11. **Transport boundary.** Semua service exported memiliki explicit return seperti `Promise<ResponsePurchaseOrderDTO>`. `apiFetch` tetap dipakai; response berdata diparse schema canonical; slug di-`encodeURIComponent`; error bubble sebagai `ApiClientError`; tidak ada per-service `try/catch` atau auth-client change.
 12. **Mutation typing/error.** Semua `useMutation` eksplisit `<ResponseDTO, ApiClientError, Variables>`. `handleApiFormError` berada di component. Status 409 invalidasi dan fetch detail terbaru tanpa auto-resubmit/retry mutation.
-13. **Form boundary.** Root diturunkan dengan `RequestPurchaseOrderSchema.extend`, item dari `RequestPurchaseOrderSchema.shape.items.unwrap().element.extend`, dan term dari `PurchaseOrderPaymentTermInputSchema.extend`. Charge memakai legal Zod 4 shared-shape composition `z.object({ ...PurchaseOrderChargeInputSchema.shape, ...representationOverrides }).superRefine(formChargeInvariant)`; field unchanged tetap canonical dan hanya representasi angka dioverride. Tidak ada full local wire mirror, `z.coerce`, `z.preprocess`, atau unknown transform. Submit melakukan full-root `PurchaseOrderSubmitFormSchema.safeParse`, memetakan issue nested lewat mapper path khusus PO dengan allowlisted root dan satu narrowing `Path<PurchaseOrderFormValues>`, berhenti tanpa service call bila invalid, mengonversi eksplisit, lalu final `RequestPurchaseOrderSchema.parse(body)`.
+13. **Form boundary.** Root diturunkan dengan `RequestPurchaseOrderSchema.extend`, item dari `RequestPurchaseOrderSchema.shape.items.unwrap().element.extend`, dan term dari `PurchaseOrderPaymentTermInputSchema.extend`. Charge memakai legal Zod 4 shared-shape composition `z.object({ ...PurchaseOrderChargeInputSchema.shape, ...representationOverrides }).superRefine(formChargeInvariant)`; field unchanged tetap canonical dan hanya representasi angka dioverride. Tidak ada full local wire mirror, `z.coerce`, `z.preprocess`, atau unknown transform. Submit melakukan full-root `PurchaseOrderSubmitFormSchema.safeParse`, memetakan issue nested lewat mapper path khusus PO yang memvalidasi grammar root/item/allocation/charge/term exact sebelum satu narrowing `Path<PurchaseOrderFormValues>`, berhenti tanpa service call bila invalid, mengonversi eksplisit, lalu final `RequestPurchaseOrderSchema.parse(body)`.
 14. **Accessibility/UI.** Gunakan native `<fieldset>` + `<legend className="sr-only">Status Purchase Order</legend>` + radio inputs dengan `name` sama, label terasosiasi, native keyboard behavior, focus ring, target minimal 44px, mobile horizontal overflow, dan semantic token saja. Jangan memakai shadcn/Radix radio, menambah package, atau membuat custom keyboard handler. Test memakai role/name/checked/text dan `fireEvent`, bukan class Tailwind atau algoritme Arrow-key browser.
 15. **CANCELLED tepat enam field.** Selain link kembali, detail CANCELLED hanya nomor PO, supplier, kategori, tanggal PO, status, tanggal dibatalkan. Sembunyikan summary lain, lines, charges, terms, receipt, timeline, action, dialog, dan print. `cancelled_at: null` tampil `-`.
 16. **Forecast tetap menghitung.** Hanya dialog/callback/interaktivitas Open PO yang hilang. Field `open_po_quantity`, teks “Open PO”, dan formula `Available Stock = Net Stock + Open PO Quantity` tetap ada.
@@ -138,10 +138,10 @@
 
 ### Delete — Frontend
 
-- `apps/web/src/features/purchase/po/components/open-route.tsx`
-- `apps/web/src/features/purchase/po/components/po-open-lines-table.tsx`
-- `apps/web/src/features/purchase/po/components/po-open-lines-card.tsx`
-- `apps/web/src/features/purchase/po/components/po-open-lines-eta.ts`
+- `apps/web/src/features/purchase/po/components/open-route.tsx` — Task 4
+- `apps/web/src/features/purchase/po/components/po-open-lines-table.tsx` — Task 4
+- `apps/web/src/features/purchase/po/components/po-open-lines-card.tsx` — Task 4
+- `apps/web/src/features/purchase/po/components/po-open-lines-eta.ts` — Task 4
 - `apps/web/src/features/forecast/rm/components/open-po-dialog.tsx`
 - `apps/web/src/test/purchase/po/components/po-open-lines.test.tsx`
 - `apps/web/src/test/purchase/po/components/po-open-lines-eta.test.ts`
@@ -315,7 +315,7 @@ Expected: exit 0, tanpa unresolved compatibility import baru.
 - [ ] **Step 8: Commit atomik Task 1**
 
 ```bash
-git add apps/web/src/features/purchase/po/candidates apps/web/src/test/purchase/po/candidates
+git add apps/web/src/features/purchase/po/candidates/candidates.service.ts apps/web/src/features/purchase/po/candidates/candidates.queries.ts apps/web/src/features/purchase/po/candidates/use.candidates.ts apps/web/src/features/purchase/po/candidates/components/candidates-card.tsx apps/web/src/features/purchase/po/candidates/components/candidates-list.tsx apps/web/src/features/purchase/po/candidates/components/rm-supplier-compare-dialog.tsx apps/web/src/test/purchase/po/candidates/candidates.service.test.ts apps/web/src/test/purchase/po/candidates/use.candidates.test.tsx apps/web/src/test/purchase/po/candidates/routes.test.ts
 git commit -m "refactor(purchase): canonicalize PO candidate frontend"
 ```
 
@@ -713,7 +713,7 @@ Expected: build exit 0 dan route tree diff kosong karena route paths tidak berub
 - [ ] **Step 10: Commit atomik Task 3**
 
 ```bash
-git add apps/web/src/app/'(application)'/purchase apps/web/src/features/purchase/po/components/draft-route.tsx apps/web/src/features/purchase/po/components/lifecycle-route.tsx apps/web/src/features/purchase/po/components/po-route-boundary.tsx apps/web/src/features/purchase/po/po-permissions.ts apps/web/src/features/purchase/po/components/po-edit.tsx apps/web/src/test/purchase/po/routes.test.ts apps/web/src/test/purchase/po/routes.server.test.ts apps/web/src/test/purchase/po/rbac.test.tsx
+git add "apps/web/src/app/(application)/purchase/draft/index.tsx" "apps/web/src/app/(application)/purchase/draft/fragrance/index.tsx" "apps/web/src/app/(application)/purchase/draft/import/index.tsx" "apps/web/src/app/(application)/purchase/draft/local/index.tsx" "apps/web/src/app/(application)/purchase/po/index.tsx" "apps/web/src/app/(application)/purchase/po/create.tsx" "apps/web/src/app/(application)/purchase/po/fragrance/index.tsx" "apps/web/src/app/(application)/purchase/po/import/index.tsx" "apps/web/src/app/(application)/purchase/po/local/index.tsx" "apps/web/src/app/(application)/purchase/candidates/fragrance/index.tsx" "apps/web/src/app/(application)/purchase/candidates/general-import/index.tsx" "apps/web/src/app/(application)/purchase/candidates/general-local/index.tsx" apps/web/src/features/purchase/po/components/draft-route.tsx apps/web/src/features/purchase/po/components/lifecycle-route.tsx apps/web/src/features/purchase/po/components/po-route-boundary.tsx apps/web/src/features/purchase/po/po-permissions.ts apps/web/src/features/purchase/po/components/po-edit.tsx apps/web/src/test/purchase/po/routes.test.ts apps/web/src/test/purchase/po/routes.server.test.ts apps/web/src/test/purchase/po/rbac.test.tsx
 git commit -m "refactor(purchase): normalize PO category routes"
 ```
 
@@ -868,7 +868,7 @@ Expected: exit 0; palette/accessibility architecture tests hijau.
 - [ ] **Step 7: Commit atomik Task 4**
 
 ```bash
-git add apps/web/src/features/purchase/po/components apps/web/src/test/purchase/po/components
+git add apps/web/src/features/purchase/po/components/po-status-radio.tsx apps/web/src/features/purchase/po/components/index.tsx apps/web/src/features/purchase/po/components/po-filters.tsx apps/web/src/features/purchase/po/components/po-filter-dialog.tsx apps/web/src/features/purchase/po/components/open-route.tsx apps/web/src/features/purchase/po/components/po-open-lines-table.tsx apps/web/src/features/purchase/po/components/po-open-lines-card.tsx apps/web/src/features/purchase/po/components/po-open-lines-eta.ts apps/web/src/test/purchase/po/components/index.test.tsx apps/web/src/test/purchase/po/components/po-list.test.tsx apps/web/src/test/purchase/po/components/po-filters.test.tsx apps/web/src/test/purchase/po/components/po-status-radio.test.tsx apps/web/src/test/purchase/po/components/po-open-lines.test.tsx apps/web/src/test/purchase/po/components/po-open-lines-eta.test.ts
 git commit -m "refactor(purchase): reuse canonical PO document list"
 ```
 
@@ -1147,29 +1147,54 @@ Form representation tetap menerima empty/intermediate decimal selama pengguna me
 import type { Path } from "react-hook-form";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
 
-const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const INDEX = /^(0|[1-9]\d*)$/;
 
-const isPurchaseOrderFormRoot = (root: string): boolean =>
-  root === "supplier_slug" || root === "po_date" || root === "expected_delivery_date" ||
-  root === "currency" || root === "exchange_rate" || root === "exchange_rate_date" ||
-  root === "notes" || root === "expected_version" || root === "reason" ||
-  root === "items" || root === "cancellations" || root === "charges" || root === "payment_terms";
+const scalarRoot = (field: string): boolean =>
+  field === "supplier_slug" || field === "po_date" || field === "expected_delivery_date" ||
+  field === "currency" || field === "exchange_rate" || field === "exchange_rate_date" ||
+  field === "notes" || field === "expected_version" || field === "reason";
+const itemField = (field: string): boolean =>
+  field === "item_slug" || field === "rm_slug" || field === "ordered_qty" ||
+  field === "manual_qty" || field === "unit_price" || field === "expected_delivery_date" ||
+  field === "notes" || field === "override_reason" || field === "sync_master_price" ||
+  field === "allocations";
+const allocationField = (field: string): boolean =>
+  field === "work_order_id" || field === "allocated_qty";
+const cancellationField = (field: string): boolean =>
+  field === "item_slug" || field === "cancel_qty" || field === "manual_cancel_qty" ||
+  field === "allocation_cancellations";
+const cancellationAllocationField = (field: string): boolean =>
+  field === "work_order_id" || field === "cancel_qty";
+const chargeField = (field: string): boolean =>
+  field === "label" || field === "charge_type" ||
+  field === "percent_value" || field === "fixed_amount";
+const termField = (field: string): boolean =>
+  field === "slug" || field === "percent_of_total" || field === "due_date";
 
 export function purchaseOrderFormPath(
   path: string | readonly (string | number)[],
 ): Path<PurchaseOrderFormValues> | null {
-  const segments = typeof path === "string" ? path.split(".") : path;
-  const [root, ...nested] = segments.map(String);
-  if (!root || !isPurchaseOrderFormRoot(root)) return null;
-  if (!nested.every((segment) => IDENTIFIER.test(segment) || INDEX.test(segment))) return null;
-  // reason: root is PO-form allowlisted and every nested segment is normalized;
+  const segments = (typeof path === "string" ? path.split(".") : path).map(String);
+  const [root, first, second, third, fourth, ...extra] = segments;
+  if (!root || extra.length > 0) return null;
+  const valid =
+    (segments.length === 1 && (scalarRoot(root) || root === "items" || root === "cancellations" || root === "charges" || root === "payment_terms")) ||
+    (root === "items" && INDEX.test(first ?? "") && segments.length === 3 && itemField(second ?? "")) ||
+    (root === "items" && INDEX.test(first ?? "") && second === "allocations" &&
+      INDEX.test(third ?? "") && segments.length === 5 && allocationField(fourth ?? "")) ||
+    (root === "cancellations" && INDEX.test(first ?? "") && segments.length === 3 && cancellationField(second ?? "")) ||
+    (root === "cancellations" && INDEX.test(first ?? "") && second === "allocation_cancellations" &&
+      INDEX.test(third ?? "") && segments.length === 5 && cancellationAllocationField(fourth ?? "")) ||
+    (root === "charges" && INDEX.test(first ?? "") && segments.length === 3 && chargeField(second ?? "")) ||
+    (root === "payment_terms" && INDEX.test(first ?? "") && segments.length === 3 && termField(second ?? ""));
+  if (!valid) return null;
+  // reason: the complete PO form path grammar is runtime-allowlisted above;
   // RHF Path has no runtime constructor. This is the sole narrowing point.
   return segments.join(".") as Path<PurchaseOrderFormValues>;
 }
 ```
 
-Extend options `handleApiFormError<T>` secara backward-compatible dengan `mapPath?: (path: string | Array<string | number>) => Path<T> | null`; PO caller memberi `purchaseOrderFormPath`, sedangkan behavior default existing tetap untuk consumer lain. Submit handler memakai mapper yang sama untuk local/final Zod issues sebelum `form.setError`. Tests menerima `items.0.ordered_qty`, `items.0.allocations.1.allocated_qty`, `charges.0.fixed_amount`, `charges.0.percent_value`, dan `payment_terms.1.percent_of_total`; menolak `unknown_root.0.value` serta malformed/negative segments. Handler memanggil `PurchaseOrderSubmitFormSchema.safeParse(values)` atas seluruh root; bila gagal, map issue dan return sebelum mapper/service. Final `RequestPurchaseOrderSchema.parse(body)` tetap di `try/catch`; issue dipetakan dan service tidak dipanggil.
+Extend options `handleApiFormError<T>` secara backward-compatible dengan `mapPath?: (path: string | Array<string | number>) => Path<T> | null`; PO caller memberi `purchaseOrderFormPath`, sedangkan behavior default existing tetap untuk consumer lain. Submit handler memakai mapper yang sama untuk local/final Zod issues sebelum `form.setError`. Tests menerima scalar root `supplier_slug`, aggregate root `items`, `items.0.ordered_qty`, `items.0.allocations.1.allocated_qty`, `cancellations.0.cancel_qty`, `cancellations.0.allocation_cancellations.1.cancel_qty`, `charges.0.fixed_amount`, `charges.0.percent_value`, dan `payment_terms.1.percent_of_total`; menolak `items.foo.bar`, `items.0.unknown`, `items.0.allocations.foo.allocated_qty`, `items.0.allocations.1.unknown`, `cancellations.0.unknown`, `charges.0.unknown`, `payment_terms.0.unknown`, `supplier_slug.arbitrary`, negative index, dan trailing extra segment. Local Zod dan API detail tests menjalankan daftar yang sama. Handler memanggil `PurchaseOrderSubmitFormSchema.safeParse(values)` atas seluruh root; bila gagal, map issue dan return sebelum mapper/service. Final `RequestPurchaseOrderSchema.parse(body)` tetap di `try/catch`; issue dipetakan dan service tidak dipanggil.
 
 - [ ] **Step 6: Migrasikan editor/defaults/line/subforms ke string values**
 
@@ -1200,7 +1225,7 @@ Expected: editor ≤400 lines; typecheck exit 0. Jika masih >400, pindahkan hany
 - [ ] **Step 11: Commit atomik Task 6**
 
 ```bash
-git add apps/web/src/features/purchase/po/components/form apps/web/src/features/purchase/po/components/actions/amend-dialog.tsx apps/web/src/features/purchase/po/components/actions/cancel-dialog.tsx apps/web/src/lib/utils/error.ts apps/web/src/test/purchase/po/components/po-editor.test.tsx apps/web/src/test/purchase/po/components/po-charges-editor.test.tsx apps/web/src/test/purchase/po/components/po-payment-terms.test.tsx
+git add apps/web/src/features/purchase/po/components/form/po-form-payload.ts apps/web/src/features/purchase/po/components/form/po-form-path.ts apps/web/src/features/purchase/po/components/form/po.form.schema.ts apps/web/src/features/purchase/po/components/form/po-editor.tsx apps/web/src/features/purchase/po/components/form/po-editor-defaults.ts apps/web/src/features/purchase/po/components/form/po-line-editor.tsx apps/web/src/features/purchase/po/components/form/po-charges-editor.tsx apps/web/src/features/purchase/po/components/form/po-payment-terms-editor.tsx apps/web/src/features/purchase/po/components/form/po-subform-drawer.tsx apps/web/src/features/purchase/po/components/form/use-supplier-rm-submit-guard.ts apps/web/src/features/purchase/po/components/actions/amend-dialog.tsx apps/web/src/features/purchase/po/components/actions/cancel-dialog.tsx apps/web/src/lib/utils/error.ts apps/web/src/test/purchase/po/components/po-editor.test.tsx apps/web/src/test/purchase/po/components/po-charges-editor.test.tsx apps/web/src/test/purchase/po/components/po-payment-terms.test.tsx
 git commit -m "refactor(purchase): enforce canonical PO form boundary"
 ```
 
@@ -1267,7 +1292,7 @@ Expected: exit 0.
 - [ ] **Step 6: Commit atomik Task 7**
 
 ```bash
-git add apps/web/src/features/forecast/rm/components apps/web/src/test/forecast/rm/components
+git add apps/web/src/features/forecast/rm/components/index.tsx apps/web/src/features/forecast/rm/components/columns.tsx apps/web/src/features/forecast/rm/components/planning-columns.tsx apps/web/src/features/forecast/rm/components/open-po-dialog.tsx apps/web/src/test/forecast/rm/components/planning-columns.test.tsx apps/web/src/test/forecast/rm/components/columns.test.tsx apps/web/src/test/forecast/rm/components/index.test.tsx apps/web/src/test/forecast/rm/components/open-po-dialog.test.tsx
 git commit -m "refactor(forecast): retire PO detail dialog"
 ```
 
@@ -1329,7 +1354,7 @@ Expected: exit 0; tidak ada route/component reference ke export/file Open yang t
 - [ ] **Step 5: Commit atomic remaining Open removal**
 
 ```bash
-git add apps/web/src/features/purchase/po apps/web/src/test/purchase/po
+git add apps/web/src/features/purchase/po/po.service.ts apps/web/src/features/purchase/po/po.queries.ts apps/web/src/features/purchase/po/use.po.ts apps/web/src/features/purchase/po/po-permissions.ts apps/web/src/test/purchase/po/po.service.test.ts apps/web/src/test/purchase/po/po.queries.test.ts apps/web/src/test/purchase/po/use.po.test.tsx
 git commit -m "refactor(purchase): remove retired PO Open frontend"
 ```
 
@@ -1458,7 +1483,7 @@ Expected: ketiganya exit 0. Jangan commit bila salah satu unresolved import.
 - [ ] **Step 11: Commit atomik Task 9**
 
 ```bash
-git add packages/shared/src apps/web/src/test/arch/purchase-po-contract-boundary.test.ts apps/api/src/modules/application/purchase/po/suppliers/suppliers.schema.ts apps/api/src/test/arch/purchase-po-contract-boundary.test.ts apps/api/src/test/purchase/po/candidates/buckets.routes.test.ts
+git add packages/shared/src/purchase/po/open-lines.schema.ts packages/shared/src/purchase/po/open-lines.schema.test.ts packages/shared/src/purchase/po/open-by-rm.schema.ts packages/shared/src/purchase/po/open-by-rm.schema.test.ts packages/shared/src/purchase/po/candidates.schema.ts packages/shared/src/purchase/po/suppliers.schema.ts packages/shared/src/purchase/po/candidates/bucket.schema.ts packages/shared/src/purchase/po/candidates/action.schema.ts packages/shared/src/purchase/po/candidates/fragrance.schema.ts packages/shared/src/purchase/po/candidates/general-local.schema.ts packages/shared/src/purchase/po/candidates/general-import.schema.ts packages/shared/src/test/purchase/po-compatibility-cleanup.test.ts packages/shared/src/forecast/rm/rm-forecast.schema.test.ts apps/web/src/test/arch/purchase-po-contract-boundary.test.ts apps/api/src/modules/application/purchase/po/suppliers/suppliers.schema.ts apps/api/src/test/arch/purchase-po-contract-boundary.test.ts apps/api/src/test/purchase/po/candidates/buckets.routes.test.ts
 git commit -m "refactor(purchase): remove PO compatibility schemas"
 ```
 
@@ -1530,7 +1555,7 @@ Expected: semua suites PASS, zero unhandled rejection/warning.
 - [ ] **Step 9: Commit test-only deltas bila Task 1–9 belum menyertakan semua matrix**
 
 ```bash
-git add apps/web/src/test packages/shared/src/test packages/shared/src/forecast/rm/rm-forecast.schema.test.ts
+git add apps/web/src/test/purchase/po/po.service.test.ts apps/web/src/test/purchase/po/po.queries.test.ts apps/web/src/test/purchase/po/use.po.test.tsx apps/web/src/test/purchase/po/routes.test.ts apps/web/src/test/purchase/po/routes.server.test.ts apps/web/src/test/purchase/po/rbac.test.tsx apps/web/src/test/purchase/po/components/index.test.tsx apps/web/src/test/purchase/po/components/po-list.test.tsx apps/web/src/test/purchase/po/components/po-filters.test.tsx apps/web/src/test/purchase/po/components/po-status-radio.test.tsx apps/web/src/test/purchase/po/components/po-detail.test.tsx apps/web/src/test/purchase/po/components/po-actions.test.tsx apps/web/src/test/purchase/po/components/po-edit.test.tsx apps/web/src/test/purchase/po/components/po-editor.test.tsx apps/web/src/test/purchase/po/components/po-charges-editor.test.tsx apps/web/src/test/purchase/po/components/po-payment-terms.test.tsx apps/web/src/test/purchase/po/candidates/candidates.service.test.ts apps/web/src/test/purchase/po/candidates/use.candidates.test.tsx apps/web/src/test/purchase/po/candidates/routes.test.ts apps/web/src/test/forecast/rm/components/planning-columns.test.tsx apps/web/src/test/forecast/rm/components/columns.test.tsx apps/web/src/test/forecast/rm/components/index.test.tsx apps/web/src/test/arch/purchase-po-contract-boundary.test.ts packages/shared/src/test/purchase/po-compatibility-cleanup.test.ts packages/shared/src/forecast/rm/rm-forecast.schema.test.ts
 git commit -m "test(purchase): cover PO frontend remediation"
 ```
 
