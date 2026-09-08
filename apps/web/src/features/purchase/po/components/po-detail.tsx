@@ -22,13 +22,42 @@ import { printPurchaseOrder } from "./po-print";
 import { useActionPurchaseOrderPayTerm, useFormPurchaseOrder } from "../use.po";
 import { errorAtom } from "@/shared/store";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { poPermission, purchaseOrderDraftRoute, purchaseOrderOpenRoute } from "../po-permissions";
+import { poPermission, purchaseOrderDraftRoute, purchaseOrderLifecycleRoute } from "../po-permissions";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 
 type Receipt = NonNullable<ResponsePurchaseOrderDTO["receipts"]>[number];
 type ReceiptItem = Receipt["items"][number];
 
-export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
+function PurchaseOrderCancelledSummary({ po }: { po: ResponsePurchaseOrderDTO }) {
+  const fields = [
+    ["PO Number", po.po_number ?? `Draft ${po.slug}`],
+    ["PO Date", new Date(po.po_date).toLocaleDateString("id-ID")],
+    ["Supplier", po.supplier.name],
+    ["Category", po.category],
+    ["Status", po.status],
+    ["Cancelled At", po.cancelled_at ? new Date(po.cancelled_at).toLocaleDateString("id-ID") : "-"],
+  ] as const;
+
+  return (
+    <div className="flex flex-col gap-5">
+      <Card className="rounded-md border-border shadow-none">
+        <CardHeader>
+          <CardTitle className="text-lg font-bold uppercase">Purchase Order</CardTitle>
+        </CardHeader>
+        <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {fields.map(([label, value]) => (
+            <div key={label}>
+              <p className="text-[10px] font-extrabold uppercase text-muted-foreground">{label}</p>
+              <p className="text-sm font-bold text-foreground">{value}</p>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const navigate = useNavigate();
   const [orderOpen, setOrderOpen] = useState(false);
   const [amendOpen, setAmendOpen] = useState(false);
@@ -55,7 +84,7 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const canReverse = has(poPermission(po.category, "reverse"));
   const canPay = has(poPermission(po.category, "pay"));
   const editable = po.status === "DRAFT";
-  const listRoute = po.status === "DRAFT" ? purchaseOrderDraftRoute[po.category] : purchaseOrderOpenRoute[po.category];
+  const listRoute = po.status === "DRAFT" ? purchaseOrderDraftRoute[po.category] : purchaseOrderLifecycleRoute[po.category];
   const receivable =
     (po.status === "ORDERED" || po.status === "PARTIALLY_RECEIVED") &&
     (po.items ?? []).some((item) => item.open_qty > 0);
@@ -356,4 +385,8 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
       )}
     </div>
   );
+}
+
+export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
+  return po.status === "CANCELLED" ? <PurchaseOrderCancelledSummary po={po} /> : <PurchaseOrderActiveDetail po={po} />;
 }

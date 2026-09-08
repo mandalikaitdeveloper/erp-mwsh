@@ -74,6 +74,16 @@ describe("PurchaseOrderEditPage", () => {
         expect(screen.queryByRole("button", { name: /simpan draft/i })).toBeNull();
     });
 
+    test("shows a cancelled PO as read-only and keeps the lifecycle list route", () => {
+        detailMock.mockReturnValue({ data: po("CANCELLED"), isLoading: false, isError: false });
+
+        render(<PurchaseOrderEditPage />);
+
+        expect(screen.getByText(/hanya draft yang dapat diedit/i)).toBeDefined();
+        expect(screen.getByRole("link", { name: /kembali ke daftar/i }).getAttribute("href")).toBe("/purchase/po/local");
+        expect(screen.queryByTestId("po-editor")).toBeNull();
+    });
+
     test("Kembali ke Daftar targets the PO's own category open list for a non-draft PO", () => {
         detailMock.mockReturnValue({ data: po("ORDERED"), isLoading: false, isError: false });
 
