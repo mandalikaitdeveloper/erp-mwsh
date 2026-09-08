@@ -5,18 +5,19 @@ import {
     RequestPurchaseOrderSchema,
 } from "@erp/shared/purchase/po/po.schema";
 
-const numericText = z.string().trim();
+const numericText = (requiredMessage: string) => z.string().trim().min(1, requiredMessage).refine((value) => !value.includes(".") || value.split(".")[1]!.length <= 2, "Maksimal 2 angka desimal");
 const optionalNumericText = z.string().trim().optional();
 const completeNumericText = /^(?:\d+(?:\.\d+)?|\.\d+)$/;
 const sharedItem = RequestPurchaseOrderSchema.shape.items.unwrap().element;
 const sharedAllocation = sharedItem.shape.allocations.element;
 
 export const PurchaseOrderFormItemSchema = sharedItem.extend({
-    ordered_qty: numericText,
-    manual_qty: numericText,
-    unit_price: numericText,
+    ordered_qty: numericText("Qty Order wajib diisi"),
+    manual_qty: numericText("Manual Qty wajib diisi"),
+    unit_price: numericText("Harga Satuan wajib diisi"),
+    override_reason: z.string().trim().max(500).nullable().optional(),
     expected_delivery_date: z.string().nullable().optional(),
-    allocations: z.array(sharedAllocation.extend({ allocated_qty: numericText })).max(100),
+    allocations: z.array(sharedAllocation.extend({ allocated_qty: numericText("Alokasi wajib diisi") })).max(100),
 });
 
 export const PurchaseOrderFormChargeSchema = z.object({
@@ -26,7 +27,7 @@ export const PurchaseOrderFormChargeSchema = z.object({
 });
 
 export const PurchaseOrderFormPaymentTermSchema = PurchaseOrderPaymentTermInputSchema.extend({
-    percent_of_total: numericText,
+    percent_of_total: numericText("Persentase wajib diisi"),
     due_date: z.string().min(1, "Tanggal jatuh tempo wajib diisi"),
 });
 

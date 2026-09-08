@@ -237,8 +237,8 @@ describe("PO lifecycle dialogs", () => {
         await waitFor(() => expect(amendMock).toHaveBeenCalled());
         const [, body] = amendMock.mock.calls[0] as [string, AmendPurchaseOrderPayload];
         expect(body.payment_terms).toEqual([
-            { slug: "term-unpaid", percent_of_total: 60, due_date: "2026-09-15" },
-            { slug: "term-paid", percent_of_total: 40, due_date: "2026-10-15" },
+            { slug: "term-unpaid", percent_of_total: 60, due_date: new Date("2026-09-15") },
+            { slug: "term-paid", percent_of_total: 40, due_date: new Date("2026-10-15") },
         ]);
     });
 

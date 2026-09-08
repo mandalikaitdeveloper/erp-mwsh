@@ -186,6 +186,7 @@ export function PoLineEditor({
                     step="any"
                     min="0.01"
                     blankNumberValue={null}
+                    numberAsString
                     suffix={selectedRm?.unit}
                     error={errors?.ordered_qty}
                 />
@@ -197,6 +198,7 @@ export function PoLineEditor({
                     step="any"
                     min="0"
                     blankNumberValue={null}
+                    numberAsString
                     suffix={CURRENCY_SYMBOL[currency]}
                     error={errors?.unit_price}
                 />

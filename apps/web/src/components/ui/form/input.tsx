@@ -15,6 +15,7 @@ type PropsInputForm = {
     isVisible?: boolean;
     suffix?: React.ReactNode;
     blankNumberValue?: null;
+    numberAsString?: boolean;
 };
 
 export function InputForm({
@@ -28,6 +29,7 @@ export function InputForm({
     isVisible,
     suffix,
     blankNumberValue,
+    numberAsString = false,
     ...props
 }: React.ComponentProps<"input"> & PropsInputForm) {
     return (
@@ -61,7 +63,7 @@ export function InputForm({
                                         val = normalized;
                                     }
                                 }
-                                const parsedValue = props.type === "number"
+                                const parsedValue = props.type === "number" && !numberAsString
                                     ? (val === "" ? (blankNumberValue === null ? null : 0) : Number(val))
                                     : val;
                                 onChange(parsedValue);

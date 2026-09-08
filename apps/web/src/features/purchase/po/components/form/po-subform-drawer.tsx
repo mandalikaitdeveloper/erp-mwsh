@@ -53,7 +53,7 @@ function ChargesFields({ currency, subtotal, errors }: { currency: Currency; sub
             return <Card key={field.id} className="rounded-md border-border shadow-none"><CardContent className="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_140px_120px_auto] sm:items-end">
                 <InputForm name={`charges.${index}.label`} control={control} label="Label biaya" error={errors.charges?.[index]?.label} />
                 <SelectForm name={`charges.${index}.charge_type`} control={control} label="Tipe biaya" error={errors.charges?.[index]?.charge_type} options={[{ value: "PERCENT", label: "Persentase" }, { value: "FIXED", label: "Nominal" }]} onValueChange={(type) => { setValue(`charges.${index}.percent_value`, type === "PERCENT" ? row?.percent_value ?? "" : ""); setValue(`charges.${index}.fixed_amount`, type === "FIXED" ? row?.fixed_amount ?? "" : ""); }} />
-                <InputForm name={`charges.${index}.${valueName}`} control={control} label={row?.charge_type === "FIXED" ? "Nominal" : "Persentase"} error={errors.charges?.[index]?.[valueName]} inputMode="decimal" />
+                <InputForm name={`charges.${index}.${valueName}`} control={control} label={row?.charge_type === "FIXED" ? "Nominal" : "Persentase"} error={errors.charges?.[index]?.[valueName]} inputMode="decimal" numberAsString />
                 <div className="flex items-center justify-between gap-2 sm:justify-end"><span className="text-xs font-black tabular-nums">{formatCurrencyAmount(amount, currency)}</span><Button type="button" variant="ghost" size="icon" aria-label={`Hapus biaya ${index + 1}`} onClick={() => remove(index)}><Trash2 className="size-4" /></Button></div>
             </CardContent></Card>;
         })}
@@ -67,7 +67,7 @@ function TermsFields({ currency, grandTotal, errors }: { currency: Currency; gra
     const terms = useWatch({ control, name: "payment_terms" }) ?? [];
     return <div className="flex flex-col gap-3">
         {fields.map((field, index) => <Card key={field.id} className="rounded-md border-border shadow-none"><CardContent className="grid gap-3 p-4 sm:grid-cols-[120px_minmax(0,1fr)_auto] sm:items-end">
-            <InputForm name={`payment_terms.${index}.percent_of_total`} control={control} label="Persentase" error={errors.payment_terms?.[index]?.percent_of_total} inputMode="decimal" />
+            <InputForm name={`payment_terms.${index}.percent_of_total`} control={control} label="Persentase" error={errors.payment_terms?.[index]?.percent_of_total} inputMode="decimal" numberAsString />
             <DatePickerForm name={`payment_terms.${index}.due_date`} control={control} label={`Jatuh tempo termin ${index + 1}`} error={errors.payment_terms?.[index]?.due_date} placeholder="Pilih tanggal" />
             <div className="flex items-center justify-between gap-2 sm:justify-end"><span className="text-xs font-black tabular-nums">{formatCurrencyAmount(grandTotal * numeric(terms[index]?.percent_of_total) / 100, currency)}</span><Button type="button" variant="ghost" size="icon" aria-label={`Hapus termin ${index + 1}`} onClick={() => remove(index)}><Trash2 className="size-4" /></Button></div>
         </CardContent></Card>)}

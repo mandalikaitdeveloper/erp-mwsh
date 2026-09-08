@@ -90,10 +90,10 @@ describe("PurchaseOrderFilters", () => {
         render(<PurchaseOrderFilters table={buildTable()} />, { wrapper });
         expect(screen.getByRole("textbox", { name: /cari purchase order/i })).toBeDefined();
         expect(screen.getByRole("button", { name: /filter/i })).toBeDefined();
-        expect(screen.getByText(/purchase order/i)).toBeDefined();
+        expect(screen.getByText(/status: ordered/i)).toBeDefined();
     });
 
-    test("applying deferred filters never touches a status control in open mode", () => {
+    test("applying deferred filters never touches a status control in lifecycle mode", () => {
         const table = buildTable();
         render(<PurchaseOrderFilters table={table} />, { wrapper });
         openFilterDialog();
@@ -212,11 +212,11 @@ describe("PurchaseOrderFilters", () => {
 
     test("scope label follows the list mode", () => {
         const { unmount } = render(<PurchaseOrderFilters table={buildTable()} />, { wrapper });
-        expect(screen.getByText(/purchase order/i)).toBeDefined();
+        expect(screen.getByText(/status: ordered/i)).toBeDefined();
         unmount();
 
         render(<PurchaseOrderFilters table={buildTable({ mode: "draft" })} />, { wrapper });
         expect(screen.getByText(/hanya draft/i)).toBeDefined();
-        expect(screen.queryByText(/purchase order/i)).toBeNull();
+        expect(screen.queryByText(/status: ordered/i)).toBeNull();
     });
 });
