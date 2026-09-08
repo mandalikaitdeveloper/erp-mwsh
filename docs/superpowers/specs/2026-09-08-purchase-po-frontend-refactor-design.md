@@ -61,7 +61,7 @@ Pendekatan ini dipilih karena paling kecil yang menutup mismatch nyata. Tidak di
 - Tidak membuat kembali Open-lines/Open-by-RM dalam bentuk lain.
 - Tidak membuat visual companion atau mockup terpisah.
 - Tidak melakukan full component decomposition. `po-editor.tsx` hanya dipecah bila setelah perubahan tetap melebihi 400 baris.
-- Tidak menulis implementation plan dalam tahap ini.
+- Dokumen ini tetap artefak desain dan bukan izin implementasi; implementation plan adalah artefak terpisah yang sudah committed dan mengikuti desain ini.
 
 ## 3. Arsitektur current dan target
 
@@ -181,8 +181,8 @@ Urutan aman lintas commit:
 
 1. tambah capability list/lifecycle canonical tanpa menghapus export Open;
 2. migrasikan route/list lifecycle dan Forecast dari export Open, masing-masing dalam commit hijau sementara shim masih tersedia;
-3. setelah semua consumer hilang, dalam satu cleanup commit pindahkan **semua import tersisa yang bergantung pada file yang akan dihapus**, lalu hapus export/service/query/hook/UI Open yang tersisa;
-4. dalam cleanup commit yang sama hapus fisik:
+3. setelah semua consumer hilang, dalam satu commit FE Open-removal hapus export/service/query/hook/UI Open dan semua import frontend yang bergantung padanya;
+4. setelah commit FE tersebut hijau, dalam commit shared-cleanup terpisah pindahkan semua import/re-export backend/test yang masih bergantung pada shared compatibility file, lalu hapus fisik:
    - `packages/shared/src/purchase/po/open-lines.schema.ts`
    - `packages/shared/src/purchase/po/open-lines.schema.test.ts`
    - `packages/shared/src/purchase/po/open-by-rm.schema.ts`
@@ -194,7 +194,7 @@ Urutan aman lintas commit:
    - `packages/shared/src/purchase/po/candidates/fragrance.schema.ts`
    - `packages/shared/src/purchase/po/candidates/general-local.schema.ts`
    - `packages/shared/src/purchase/po/candidates/general-import.schema.ts`;
-5. perbarui test/import tersisa yang bergantung pada file tersebut dalam cleanup commit yang sama. Tombstone route/string backend dan test 404-nya tetap dipertahankan.
+5. perbarui test/import shared/backend tersisa yang bergantung pada file tersebut dalam shared-cleanup commit yang sama. Tombstone route/string backend dan test 404-nya tetap dipertahankan.
 
 Tidak ada compatibility re-export baru. Backend telah tidak memakai kontrak Open dan canonical candidate backend tetap menunjuk file canonical; cleanup shared ini adalah kewajiban integrasi frontend yang ditunda oleh plan backend.
 
@@ -210,9 +210,10 @@ Tidak ada compatibility re-export baru. Backend telah tidak memakai kontrak Open
 - submit melakukan konversi string → number/date secara eksplisit;
 - root wajib `RequestPurchaseOrderSchema.extend(...)`;
 - item wajib memakai shape shared `RequestPurchaseOrderSchema.shape.items.unwrap().element.extend(...)`;
-- charge wajib `PurchaseOrderChargeInputSchema.extend(...)` dan payment term wajib `PurchaseOrderPaymentTermInputSchema.extend(...)`;
+- charge wajib `PurchaseOrderChargeInputSchema.safeExtend(...)` karena schema canonical memiliki `superRefine`; `safeExtend` mempertahankan refinement canonical dan tidak melempar saat field dioverride. Payment term tetap legal memakai `PurchaseOrderPaymentTermInputSchema.extend(...)`;
 - hanya field yang representasi form-nya berbeda (numeric/date input string) yang dioverride; tidak ada full local `z.object` mirror untuk wire object;
-- submit memvalidasi **seluruh** `PurchaseOrderFormSchema` dengan `safeParse`; issue dipetakan ke React Hook Form memakai path asli seperti `items.0.allocations.1.allocated_qty`, `charges.0.percent_value`, atau `payment_terms.1.percent_of_total`, tanpa melempar `ZodError` yang tidak tertangani;
+- charge form menormalisasi hanya blank optional numeric (`""`) menjadi `undefined`, bukan number. Berdasarkan `charge_type`, full-form submit memvalidasi hanya numeric string aktif; inactive blank/absent diterima, sedangkan inactive nonblank ditolak pada path tepat `charges.<index>.fixed_amount` atau `charges.<index>.percent_value`. Final shared parse setelah konversi menegakkan kembali invariant wire canonical;
+- submit memvalidasi **seluruh** `PurchaseOrderFormSchema` dengan `safeParse`; satu helper typed memvalidasi segment path lalu melakukan satu narrowing terdokumentasi ke `Path<PurchaseOrderFormValues>`. Local Zod issue dan API issue memakai helper yang sama, sehingga tidak ada arbitrary string/cast tersebar. Path seperti `items.0.allocations.1.allocated_qty`, `charges.0.percent_value`, atau `payment_terms.1.percent_of_total` dipetakan tanpa `ZodError` tidak tertangani;
 - hanya setelah validasi form sukses, mapper mengonversi string → number/date, lalu `RequestPurchaseOrderSchema.parse` menjadi boundary final sebelum service dipanggil; response tetap diparse di service.
 
 File lokal tidak mendefinisikan ulang wire object. Ia hanya meng-extend/menyusun representasi form dari schema shared dan validasi UX yang tidak menggantikan validasi backend.
@@ -343,7 +344,7 @@ Helper `firstReadablePurchaseOrderCategory` saat ini client-only karena mengemba
 
 Kedua mode memakai `PurchaseOrderListTable`, `PurchaseOrderListCard`, filter, skeleton, error, empty state, pagination, dan satu generic document-list composition. Halaman lifecycle tidak lagi satu baris per `(RM, PO)`; satu row/card mewakili satu dokumen PO dari canonical response.
 
-Audit route menunjukkan enam route kategori tidak memiliki `pendingComponent`/`errorComponent`; inherited router hanya menyediakan `defaultErrorComponent` dengan copy generik dan tidak menyediakan pending boundary. Karena copy/retry wajib PO-specific, buat satu `PurchaseOrderRoutePending` dan satu `PurchaseOrderRouteError` di feature PO dan reuse pada keenam route—bukan enam copy. Error initial loader menampilkan `Gagal memuat daftar PO`; tombol `Coba lagi` menjalankan `queryClient.resetQueries({ queryKey: poQueries.list(query).queryKey, exact: true })`, lalu `router.invalidate()` dan boundary `reset()` agar cached loader error benar-benar dicoba ulang.
+Audit route menunjukkan enam route kategori tidak memiliki `pendingComponent`/`errorComponent`; inherited router hanya menyediakan `defaultErrorComponent` dengan copy generik dan tidak menyediakan pending boundary. Karena copy/retry wajib PO-specific, buat satu `PurchaseOrderRoutePending` dan satu `PurchaseOrderRouteError(props: ErrorComponentProps)` di feature PO dan pasang langsung sebagai `pendingComponent`/`errorComponent` pada keenam route—bukan enam copy. Boundary tidak membaca search yang mungkin gagal divalidasi. Error initial loader maupun `validateSearch` menampilkan `Gagal memuat daftar PO`; tombol `Coba lagi` mereset prefix `purchasePoKeys.all`, lalu memanggil `router.invalidate()`, yang menjalankan ulang validation/loader dan mereset boundary. Tidak ada `strict:false` atau cast route.
 
 Draft tetap merender `PurchaseOrderCandidatesCard` dan tombol `Buat Draft`. Lifecycle tidak merender candidates/create.
 
@@ -429,7 +430,7 @@ Frontend gate adalah UX; backend `requirePerm`/exact-category service authorizat
 |---|---|
 | Initial list/detail load | skeleton/teks loading existing; tidak menampilkan stale empty state |
 | Pagination/filter refetch | data lama boleh bertahan via `keepPreviousData`; tampilkan fetching state non-blocking |
-| Initial loader/list error | shared PO route error menampilkan `Gagal memuat daftar PO`; `Coba lagi` mereset exact list query, menginvalidasi router, lalu mereset boundary |
+| Initial loader/validateSearch/list error | shared PO route error menampilkan `Gagal memuat daftar PO`; `Coba lagi` mereset prefix `purchasePoKeys.all` lalu `router.invalidate()` menjalankan ulang validation/loader dan mereset boundary tanpa membutuhkan search tervalidasi |
 | Detail error/403/404 | generic safe error + retry; backend message tidak dipakai untuk menyimpulkan keberadaan lintas kategori |
 | Empty Draft | candidates tetap terlihat; document panel menampilkan `Belum ada draft` |
 | Empty lifecycle | label empty mengikuti satu status radio aktif |
@@ -475,7 +476,7 @@ KEEP berarti behavior tetap, tetapi canonical import path atau fixture type bole
 | `apps/web/src/test/purchase/po/components/po-filters.test.tsx` | fieldset/legend/radio native semantic, scalar URL status, page reset |
 | `apps/web/src/test/purchase/po/components/po-detail.test.tsx` | detail normal reuse + CANCELLED enam field, tanpa sections/actions/print |
 | `apps/web/src/test/purchase/po/components/po-edit.test.tsx` | hanya DRAFT+write dapat editor; return route canonical |
-| `apps/web/src/test/purchase/po/components/po-editor.test.tsx` | numeric strings saat edit, full-form validation, nested path, no service call on invalid, explicit conversion, final shared parse, 400/422/nested API field-error mapping |
+| `apps/web/src/test/purchase/po/components/po-editor.test.tsx` | Zod 4 import/construction tidak melempar dan charge refinement terpelihara; numeric strings saat edit, active/inactive charge fields, full-form validation, nested path, no service call on invalid, explicit conversion, final shared parse, 400/422/nested API field-error mapping |
 | `apps/web/src/test/purchase/po/candidates/candidates.service.test.ts` | canonical imports, hapus generic list, scoped response parse/raw slug |
 | `apps/web/src/test/purchase/po/candidates/routes.test.ts` | candidates hanya di tiga Draft category pages |
 | `apps/web/src/test/purchase/po/candidates/use.candidates.test.tsx` | category factory, supplier `skipToken`, explicit mutation generic behavior/invalidation |
@@ -515,7 +516,7 @@ Assertion Open di service/query/hook/route/index tests dihapus, bukan dipindahka
 
 Penghapusan shared belum dianggap selesai sampai scan **statement import/export production** membuktikan nol path lama di `apps/web/src`, `apps/api/src/modules`, dan production `packages/shared/src`, dengan exclusion file test/fixture/generated dan file compatibility yang memang akan dihapus. Scan tidak menuntut nol string global: tombstone endpoint, test 404, migration/history, dan assertion cleanup boleh menyebut nama retired. Test physical absence memakai path yang dibentuk dari `import.meta.dir`/URL file-relative, bukan cwd. Backend source/test yang masih memakai `suppliers.schema` compatibility path harus diarahkan ke canonical candidate schema dalam cleanup commit; ini import-only cleanup, bukan perubahan backend behavior.
 
-### 11.7 Command verifikasi implementation nanti
+### 11.7 Command verifikasi saat implementation plan dieksekusi
 
 ```bash
 # RED/GREEN focused, dari root
@@ -539,7 +540,7 @@ Command focused boleh disesuaikan ke script/config aktual saat plan ditulis, tet
 ## 12. Migration, rollout, dan compatibility
 
 1. Tidak ada perubahan DB atau API. Frontend berpindah ke `GET /purchase/po` yang sudah tersedia dengan scalar `category` dan `status`.
-2. Fase implementasi harus menghasilkan urutan commit hijau: capability generic ditambah sambil export Open tetap ada; route/list lifecycle dan Forecast dimigrasikan; setelah seluruh consumer hilang, cleanup commit menghapus semua export/import/file Open dan shared shim secara atomik. Tidak boleh ada commit yang meninggalkan route/component merujuk export yang sudah dihapus atau unresolved import.
+2. Fase implementasi harus menghasilkan urutan commit hijau: capability generic ditambah sambil seluruh Open factory/hook/table-state overload/route-map alias tetap ada; route/list lifecycle dan Forecast dimigrasikan; commit FE Open-removal kemudian menghapus boundary Open frontend; commit shared-cleanup terakhir menghapus shared shim dan dependent import backend/test. Tidak boleh ada commit yang meninggalkan route/component merujuk export yang sudah dihapus atau unresolved import.
 3. Tombstone backend tetap selama compatibility release yang ditetapkan spec backend; frontend tidak lagi memanggilnya.
 4. Tidak ada data migration, feature flag, dual-read, atau fallback endpoint.
 5. Rollback aplikasi mengembalikan frontend+shared integration commits bersama; rollback tidak menyentuh data.
@@ -607,7 +608,7 @@ Command focused boleh disesuaikan ke script/config aktual saat plan ditulis, tet
 - Detail CANCELLED tepat enam field dan tanpa operasi/print.
 - Shared Open deletion dan semua compatibility shim/category barrel deletion termasuk dalam fase integrasi FE.
 - Tidak ada placeholder, keputusan terbuka, atau route/file yang ambigu.
-- Target dapat diturunkan menjadi satu implementation plan terpisah setelah user menyetujui dokumen tertulis ini.
+- Implementation plan terpisah telah committed dan tetap harus dieksekusi hanya setelah user memilih metode eksekusi; spec ini sendiri tetap documentation-only.
 
 ## 15. Self-review desain
 
