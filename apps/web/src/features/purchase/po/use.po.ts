@@ -89,6 +89,11 @@ export function usePurchaseOpenByRm(rmSlug: string | null) {
 /** Scope halaman daftar PO. UI-only — bukan bagian wire contract. */
 export type PurchaseOrderListMode = "open" | "draft";
 
+type LifecycleStatus = Extract<
+    QueryPurchaseOrderDTO["status"],
+    "ORDERED" | "PARTIALLY_RECEIVED" | "RECEIVED" | "CANCELLED"
+>;
+
 type PurchaseOrderTableStateBase = {
     search: string;
     setSearch: (value: string) => void;
@@ -118,6 +123,12 @@ type PurchaseOrderTableStateBase = {
 export type PurchaseOrderTableState = PurchaseOrderTableStateBase & (
     | { mode: "open"; queryParams: QueryPurchaseOrderOpenLinesDTO }
     | { mode: "draft"; queryParams: QueryPurchaseOrderDTO }
+    | {
+        mode: "lifecycle";
+        status: LifecycleStatus;
+        setStatus: (status: LifecycleStatus) => void;
+        queryParams: QueryPurchaseOrderDTO & { status: LifecycleStatus };
+    }
 );
 
 type PurchaseOrderTableStateParams =
@@ -130,6 +141,11 @@ type PurchaseOrderTableStateParams =
         mode: "draft";
         searchValues: Partial<QueryPurchaseOrderDTO>;
         onPatch: (next: Partial<QueryPurchaseOrderDTO>) => void;
+    }
+    | {
+        mode: "lifecycle";
+        searchValues: QueryPurchaseOrderDTO & { status: LifecycleStatus };
+        onPatch: (next: Partial<QueryPurchaseOrderDTO>) => void;
     };
 
 // Every patchable field overlaps between the Open-line and PO-document query
@@ -138,6 +154,7 @@ type PurchaseOrderTablePatch = Partial<QueryPurchaseOrderOpenLinesDTO> & Partial
 
 type PurchaseOrderTableStateOpen = Extract<PurchaseOrderTableState, { mode: "open" }>;
 type PurchaseOrderTableStateDraft = Extract<PurchaseOrderTableState, { mode: "draft" }>;
+type PurchaseOrderTableStateLifecycle = Extract<PurchaseOrderTableState, { mode: "lifecycle" }>;
 
 /**
  * URL-backed table state for the PO list. Callers bind `queryParams` to the
@@ -146,6 +163,7 @@ type PurchaseOrderTableStateDraft = Extract<PurchaseOrderTableState, { mode: "dr
  */
 export function usePurchaseOrderTableState(params: PurchaseOrderTableStateParams & { mode: "open" }): PurchaseOrderTableStateOpen;
 export function usePurchaseOrderTableState(params: PurchaseOrderTableStateParams & { mode: "draft" }): PurchaseOrderTableStateDraft;
+export function usePurchaseOrderTableState(params: PurchaseOrderTableStateParams & { mode: "lifecycle" }): PurchaseOrderTableStateLifecycle;
 export function usePurchaseOrderTableState(params: PurchaseOrderTableStateParams): PurchaseOrderTableState {
     const { searchValues, onPatch } = params;
     const page: number = Number(searchValues.page ?? 1);
@@ -219,6 +237,26 @@ export function usePurchaseOrderTableState(params: PurchaseOrderTableStateParams
                 po_year: periodYear,
                 page,
                 take,
+                sort_by: params.searchValues.sort_by ?? "po_date",
+                sort_order: params.searchValues.sort_order ?? "desc",
+            },
+        };
+    }
+
+    if (params.mode === "lifecycle") {
+        const status = params.searchValues.status;
+        return {
+            ...commonState,
+            mode: "lifecycle",
+            status,
+            setStatus: (nextStatus: LifecycleStatus) => onPatch({ status: nextStatus, page: 1 }),
+            queryParams: {
+                ...params.searchValues,
+                page,
+                take,
+                status,
+                po_month: periodMonth,
+                po_year: periodYear,
                 sort_by: params.searchValues.sort_by ?? "po_date",
                 sort_order: params.searchValues.sort_order ?? "desc",
             },
@@ -303,7 +341,11 @@ export function useActionPurchaseOrder() {
     const amend = useMutation<
         ResponsePurchaseOrderDTO,
         ApiClientError,
-        { slug: string; body: RequestPurchaseOrderDTO }
+        {
+            slug: string;
+            body: Required<Pick<RequestPurchaseOrderDTO, "expected_version" | "reason">> &
+                Pick<RequestPurchaseOrderDTO, "expected_delivery_date" | "payment_terms">;
+        }
     >({
         mutationFn: ({ slug, body }) => poService.amendPurchaseOrder(slug, body),
         onSuccess: () => void invalidate(),
@@ -314,7 +356,10 @@ export function useActionPurchaseOrder() {
     const cancel = useMutation<
         ResponsePurchaseOrderDTO,
         ApiClientError,
-        { slug: string; body: RequestPurchaseOrderDTO }
+        {
+            slug: string;
+            body: Required<Pick<RequestPurchaseOrderDTO, "expected_version" | "reason" | "cancellations">>;
+        }
     >({
         mutationFn: ({ slug, body }) => poService.cancelPurchaseOrder(slug, body),
         onSuccess: () => void invalidate(),

@@ -257,11 +257,24 @@ describe("purchasePoService", () => {
         await poService.amendPurchaseOrder("po-a", {
             expected_version: 2,
             reason: "Tambah",
-            items: [{ item_slug: "item-1", rm_slug: "rm-a", ordered_qty: 15, manual_qty: 5, unit_price: 1000, allocations: [] }],
         });
         expect(apiFetchMock).toHaveBeenCalledWith(
             "/purchase/po/po-a/amend",
             expect.objectContaining({ method: "PATCH", json: expect.any(Object) }),
+        );
+    });
+
+    test("amendPurchaseOrder() encodes the slug and preserves the narrow lifecycle body", async () => {
+        apiFetchMock.mockResolvedValue(po() as never);
+        await poService.amendPurchaseOrder("po/a", {
+            expected_version: 2,
+            reason: "Tambah",
+            expected_delivery_date: null,
+            payment_terms: [],
+        });
+        expect(apiFetchMock).toHaveBeenCalledWith(
+            "/purchase/po/po%2Fa/amend",
+            expect.objectContaining({ json: expect.objectContaining({ expected_version: 2, reason: "Tambah" }) }),
         );
     });
 

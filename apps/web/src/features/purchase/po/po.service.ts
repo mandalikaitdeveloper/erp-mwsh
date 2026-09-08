@@ -121,11 +121,18 @@ export const orderPurchaseOrder = (
     apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/order`, { method: "PATCH", json: body })
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
 
-export const amendPurchaseOrder = (slug: string, body: RequestPurchaseOrderDTO): Promise<ResponsePurchaseOrderDTO> =>
+export const amendPurchaseOrder = (
+    slug: string,
+    body: Required<Pick<RequestPurchaseOrderDTO, "expected_version" | "reason">> &
+        Pick<RequestPurchaseOrderDTO, "expected_delivery_date" | "payment_terms">,
+): Promise<ResponsePurchaseOrderDTO> =>
     apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/amend`, { method: "PATCH", json: body })
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
 
-export const cancelPurchaseOrder = (slug: string, body: RequestPurchaseOrderDTO): Promise<ResponsePurchaseOrderDTO> =>
+export const cancelPurchaseOrder = (
+    slug: string,
+    body: Required<Pick<RequestPurchaseOrderDTO, "expected_version" | "reason" | "cancellations">>,
+): Promise<ResponsePurchaseOrderDTO> =>
     apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/cancel`, { method: "PATCH", json: body })
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
 

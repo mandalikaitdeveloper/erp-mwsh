@@ -30,6 +30,14 @@ describe("purchasePoKeys", () => {
         expect(purchasePoKeys.detail("po-a")).toEqual(["purchase-po", "detail", "po-a"]);
         expect(purchasePoKeys.openByRm("rm-a")).toEqual(["purchase-po", "open-by-rm", "rm-a"]);
     });
+
+    it("keeps canonical list and detail factories alongside Open compatibility keys", () => {
+        const query = { category: "LOCAL" as const, status: "ORDERED" as const, page: 1, take: 25 };
+        expect(poQueries.list(query).queryKey).toEqual(purchasePoKeys.list(query));
+        expect(poQueries.detail("po-a").queryKey).toEqual(purchasePoKeys.detail("po-a"));
+        expect(poQueries.openLines({ category: "LOCAL", page: 1, take: 25 }).queryKey[1]).toBe("open-lines");
+        expect(poQueries.openByRm("rm-a").queryKey[1]).toBe("open-by-rm");
+    });
 });
 
 describe("poQueries", () => {

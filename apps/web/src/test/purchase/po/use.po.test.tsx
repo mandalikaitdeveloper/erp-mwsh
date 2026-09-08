@@ -325,6 +325,24 @@ describe("usePurchaseOrderTableState scope", () => {
         expect(result.current.queryParams.status).toBe("DRAFT");
     });
 
+    test("mode lifecycle scopes the canonical query to its lifecycle status", () => {
+        const onPatch = vi.fn();
+        const { result } = renderHook(
+            () => usePurchaseOrderTableState({
+                mode: "lifecycle",
+                searchValues: { status: "RECEIVED", page: 2, take: 25 },
+                onPatch,
+            }),
+            { wrapper },
+        );
+
+        expect(result.current.mode).toBe("lifecycle");
+        expect(result.current.status).toBe("RECEIVED");
+        expect(result.current.queryParams).toMatchObject({ status: "RECEIVED", page: 2, take: 25 });
+        act(() => result.current.setStatus("CANCELLED"));
+        expect(onPatch).toHaveBeenCalledWith({ status: "CANCELLED", page: 1 });
+    });
+
     test.each([
         { po_month: 8 },
         { po_year: 2026 },
