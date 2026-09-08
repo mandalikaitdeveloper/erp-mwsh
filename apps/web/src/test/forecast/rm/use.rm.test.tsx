@@ -54,7 +54,7 @@ describe("useActionForecastRmWorkOrder", () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     // Populate both caches so an invalidation is observable as isInvalidated.
     qc.setQueryData(forecastRmKeys.workOrders({ page: 1, take: 25 } as never), { items: [] });
-    const candidatesKey = candidatesKeys.bucket("LOCAL", { month: 8, year: 2026 });
+    const candidatesKey = candidatesKeys.list("LOCAL", { month: 8, year: 2026 });
     qc.setQueryData(candidatesKey, []);
     const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
 

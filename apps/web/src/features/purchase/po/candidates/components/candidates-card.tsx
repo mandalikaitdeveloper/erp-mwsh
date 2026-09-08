@@ -1,29 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
+import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import { candidatesQueries } from "../candidates.queries";
 import { RmCandidatesList } from "./candidates-list";
 import { MonthPicker } from "@/components/ui/form/month-picker";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { poPermission, type PurchaseOrderCategory } from "../../po-permissions";
-
-const config: Record<PurchaseOrderCategory, {
-    query: typeof candidatesQueries.fragrance;
-}> = {
-    FRAGRANCE: { query: candidatesQueries.fragrance },
-    IMPORT: { query: candidatesQueries.generalImport },
-    LOCAL: { query: candidatesQueries.generalLocal },
-};
+import { poPermission } from "../../po-permissions";
 
 export function PurchaseOrderCandidatesCard({
     category,
     period,
     onPeriodChange,
 }: {
-    category: PurchaseOrderCategory;
+    category: PurchaseOrderCategoryDTO;
     period: { month: number; year: number } | undefined;
     onPeriodChange: (month: number, year: number) => void;
 }) {
-    const item = config[category];
-    const query = useQuery(item.query(period ?? {}));
+    const query = useQuery(candidatesQueries.list(category, period ?? {}));
     const readPermission = poPermission(category, "read");
     const { has } = usePermissions();
 

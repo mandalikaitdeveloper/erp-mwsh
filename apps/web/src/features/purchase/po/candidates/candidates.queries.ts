@@ -1,37 +1,24 @@
 import { queryOptions } from "@tanstack/react-query";
+import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { QueryPurchaseRmCandidateDTO } from "@erp/shared/purchase/po/candidates.schema";
 import * as candidatesService from "./candidates.service";
-import type { PurchaseOrderCategory } from "../po-permissions";
-
-/** Bucket identifiers; also the cache-key discriminator between the three lists. */
-export type CandidateBucket = PurchaseOrderCategory;
 
 export const candidatesKeys = {
     all: ["purchase-po-candidates"] as const,
-    suppliers: (scope: CandidateBucket, rmSlug: string) => [...candidatesKeys.all, "suppliers", scope, rmSlug] as const,
-    bucket: (bucket: CandidateBucket, query: QueryPurchaseRmCandidateDTO) =>
-        [...candidatesKeys.all, "bucket", bucket, query] as const,
+    list: (category: PurchaseOrderCategoryDTO, query: QueryPurchaseRmCandidateDTO) =>
+        [...candidatesKeys.all, "list", category, query] as const,
+    suppliers: (category: PurchaseOrderCategoryDTO, rmSlug: string) => [...candidatesKeys.all, "suppliers", category, rmSlug] as const,
 };
 
 export const candidatesQueries = {
-    suppliers: (scope: CandidateBucket, rmSlug: string) =>
+    list: (category: PurchaseOrderCategoryDTO, query: QueryPurchaseRmCandidateDTO) =>
         queryOptions({
-            queryKey: candidatesKeys.suppliers(scope, rmSlug),
-            queryFn: () => candidatesService.listCandidateSuppliers(scope, rmSlug),
+            queryKey: candidatesKeys.list(category, query),
+            queryFn: () => candidatesService.listCandidateByCategory(category, query),
         }),
-    fragrance: (query: QueryPurchaseRmCandidateDTO) =>
+    suppliers: (category: PurchaseOrderCategoryDTO, rmSlug: string) =>
         queryOptions({
-            queryKey: candidatesKeys.bucket("FRAGRANCE", query),
-            queryFn: () => candidatesService.listFragranceCandidates(query),
-        }),
-    generalLocal: (query: QueryPurchaseRmCandidateDTO) =>
-        queryOptions({
-            queryKey: candidatesKeys.bucket("LOCAL", query),
-            queryFn: () => candidatesService.listGeneralLocalCandidates(query),
-        }),
-    generalImport: (query: QueryPurchaseRmCandidateDTO) =>
-        queryOptions({
-            queryKey: candidatesKeys.bucket("IMPORT", query),
-            queryFn: () => candidatesService.listGeneralImportCandidates(query),
+            queryKey: candidatesKeys.suppliers(category, rmSlug),
+            queryFn: () => candidatesService.listCandidateSuppliers(category, rmSlug),
         }),
 };

@@ -27,14 +27,14 @@ import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-ra
 import { ApiClientError } from "@/lib/api";
 import { errorAtom, setNotificationAtom } from "@/shared/store";
 import type { PermissionKey } from "@/shared/permissions";
+import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import { formatCurrencyAmount, formatIdr } from "@/lib/utils";
 import type { ResponseExchangeRateDTO } from "@erp/shared/master/exchange-rate/exchange-rate.schema";
 import {
     useActionAddRmCandidateToPo,
     useRmCandidateSuppliers,
 } from "../use.candidates";
-import type { CandidateScope } from "../candidates.service";
-import type { RequestPurchaseRmCandidateDraftActionDTO } from "@erp/shared/purchase/po/candidates/action.schema";
+import type { RequestPurchaseRmCandidateDraftActionDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { poPermission } from "../../po-permissions";
 
 type SupplierCurrency = "IDR" | "USD" | "CNY" | "EUR" | "JPY";
@@ -51,7 +51,7 @@ function resolveRate(rateSnapshot: ResponseExchangeRateDTO | undefined, currency
 }
 
 export type RmSupplierCompareDialogProps = {
-    scope?: CandidateScope;
+    scope?: PurchaseOrderCategoryDTO;
     rmSlug: string | null;
     defaultQty: number;
     open: boolean;
