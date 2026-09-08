@@ -6,7 +6,7 @@
 
 **Architecture:** Route kategori tetap tipis dan menormalisasi search melalui `QueryPurchaseOrderSchema` sebelum loader serta hook memakai satu `poQueries.list`. Feature PO memakai service `apiFetch` dengan parse response canonical, query factory tunggal, hooks five-way, dan satu document-list composition untuk Draft/lifecycle; cleanup shared dilakukan terakhir setelah semua import lama hilang. Backend hanya boleh mengalami penggantian import/re-export compatibility ke path canonical—tidak ada perubahan route, controller, service behavior, Prisma, permission, atau endpoint.
 
-**Tech Stack:** Bun, TypeScript 6, React 19, TanStack Start/Router/Query, Zod 4, React Hook Form, Vitest 4, React Testing Library, jsdom, Tailwind CSS, shadcn/Radix UI, `@erp/shared`.
+**Tech Stack:** Bun, TypeScript 6, React 19, TanStack Start/Router/Query, Zod 4, React Hook Form, Vitest 4, React Testing Library, jsdom, Tailwind CSS, shadcn UI, native HTML radio controls, `@erp/shared`.
 
 ---
 
@@ -23,7 +23,7 @@
 - Candidate canonical berada di `@erp/shared/purchase/po/candidates/candidates.schema`; export aktual meliputi `QueryPurchaseRmCandidateSchema/DTO`, `ResponsePurchaseRmCandidateSchema/DTO`, `ResponsePurchaseRmCandidateBucketSchema/DTO`, `ResponsePurchaseRmSupplierCompareSchema/DTO`, dan `RequestPurchaseRmCandidateDraftActionSchema/DTO`.
 - `po-editor.tsx` saat audit adalah 388 baris. Karena perubahan submit/form type diperkirakan menambah kode, Task 6 wajib mengekstrak mapper payload yang kohesif agar file akhir tetap ≤400; tidak ada broad decomposition.
 - `planning-columns.test.tsx` sudah ada. Ia adalah **EDIT**, bukan ADD seperti asumsi awal spec audit.
-- Tidak ada `RadioGroup` shadcn saat ini dan `@radix-ui/react-radio-group` belum terpasang. Task 4 menambah primitive canonical + dependency secara atomik; jangan membuat custom keyboard implementation.
+- Tidak ada primitive radio existing yang perlu ditambah untuk scope ini. Task 4 memakai native `<fieldset>`, `<legend>`, dan `<input type="radio">`; browser menyediakan grouping, checked state, fokus, dan keyboard arrow tanpa package atau custom keyboard handler.
 - Route ID aktual yang harus dipakai tanpa cast:
   - `/(application)/purchase/draft/fragrance/`
   - `/(application)/purchase/draft/import/`
@@ -54,7 +54,7 @@
 11. **Transport boundary.** Semua service exported memiliki explicit return seperti `Promise<ResponsePurchaseOrderDTO>`. `apiFetch` tetap dipakai; response berdata diparse schema canonical; slug di-`encodeURIComponent`; error bubble sebagai `ApiClientError`; tidak ada per-service `try/catch` atau auth-client change.
 12. **Mutation typing/error.** Semua `useMutation` eksplisit `<ResponseDTO, ApiClientError, Variables>`. `handleApiFormError` berada di component. Status 409 invalidasi dan fetch detail terbaru tanpa auto-resubmit/retry mutation.
 13. **Form boundary.** Form menyimpan numeric edit fields sebagai string, termasuk empty/intermediate decimal. Submit melakukan konversi eksplisit, lalu `RequestPurchaseOrderSchema.parse(body)` sebelum service. Tidak ada `z.coerce`, `z.preprocess` numeric tersembunyi, local charge/term/cancel/amend wire mirror, atau named form output derivative.
-14. **Accessibility/UI.** Gunakan shadcn/Radix `RadioGroup`, semantic roles/labels, native keyboard behavior, focus ring, target sentuh layak, mobile wrap/overflow, semantic token saja. Tidak ada named Tailwind palette/hex/theme baru.
+14. **Accessibility/UI.** Gunakan native `<fieldset>` + `<legend className="sr-only">Status Purchase Order</legend>` + radio inputs dengan `name` sama, label terasosiasi, native keyboard behavior, focus ring, target minimal 44px, mobile horizontal overflow, dan semantic token saja. Jangan menambah package atau custom keyboard handler. Tidak ada named Tailwind palette/hex/theme baru.
 15. **CANCELLED tepat enam field.** Selain link kembali, detail CANCELLED hanya nomor PO, supplier, kategori, tanggal PO, status, tanggal dibatalkan. Sembunyikan summary lain, lines, charges, terms, receipt, timeline, action, dialog, dan print. `cancelled_at: null` tampil `-`.
 16. **Forecast tetap menghitung.** Hanya dialog/callback/interaktivitas Open PO yang hilang. Field `open_po_quantity`, teks “Open PO”, dan formula `Available Stock = Net Stock + Open PO Quantity` tetap ada.
 17. **RBAC tidak berubah.** Enam leaf route memakai exact category read permission. Detail memakai any read; edit any write; component memakai exact category + status. `is_system` hanya lewat helper/atom resmi. FE adalah UX; backend tetap security boundary.
@@ -62,6 +62,7 @@
 19. **Production type safety.** Tidak ada `any`, lazy final `unknown`, `Record<string, any>`, bare `Function`, unchecked deserialization cast, lint disable, atau inferred mutation generic. Test boleh memakai cast hanya untuk friction mock Vitest dan harus lokal.
 20. **Komponen ≤400 baris (F003 advisory).** Task 6 melakukan extraction sempit karena `po-editor.tsx` 388 baris dan benar-benar terdampak. Jangan memecah komponen lain secara spekulatif.
 21. **Review/gate wajib.** Security review → focused/full tests → frontend code review → independent whole-branch review → full verification. Tidak boleh push/PR sebagai bagian plan execution kecuali user meminta terpisah.
+22. **Tidak ada package baru.** Manifest dependency dan lockfile tetap tidak berubah; radio lifecycle hanya memakai HTML native dan utility yang sudah tersedia.
 
 ## SOP Compliance — Frontend
 
@@ -83,14 +84,13 @@
 | No cross-feature `.service.ts` import (FS1) | Ya | Forecast tidak mengimpor PO service; PO hook hanya mengimpor forecast query keys untuk invalidasi. |
 | Layer direction (FL1–FL3) | Ya | shared/form → service → query factory → hooks → component → thin route; tidak ada lower-layer import component. |
 | Leaf-prefix naming (FN1) | Ya | Existing `candidates.service.ts`, `candidates.queries.ts`, `use.candidates.ts`, receipt naming dipertahankan. |
-| Palette/accessibility UI skill gate | Ya | Semantic tokens, Radix RadioGroup, visible states, semantic RTL queries, palette arch test. |
+| Palette/accessibility UI skill gate | Ya | Semantic tokens, native fieldset/radio yang accessible, target minimal 44px, visible checked/focus states, semantic RTL queries, dan palette arch test. |
 | Security gate | Ya | Literal internal redirects, no token/env/auth changes, no HTML injection, exact category RBAC tetap. |
 
 ## File Map
 
 ### Create
 
-- `apps/web/src/components/ui/radio-group.tsx` — shadcn/Radix accessible radio primitive; satu primitive generik, tanpa business logic.
 - `apps/web/src/features/purchase/po/components/lifecycle-route.tsx` — normalization/helper lifecycle dan typed page adapter; menggantikan `open-route.tsx`.
 - `apps/web/src/features/purchase/po/components/po-status-radio.tsx` — empat pilihan status lifecycle horizontal.
 - `apps/web/src/features/purchase/po/components/form/po-form-payload.ts` — mapper form-string → canonical request DTO + shared parse; extraction sempit untuk menjaga editor ≤400.
@@ -100,14 +100,13 @@
 
 ### Modify — Frontend Data/Contract
 
-- `apps/web/package.json` dan `bun.lock` — tambah `@radix-ui/react-radio-group` melalui Bun, tanpa package manager lain.
 - `apps/web/src/features/purchase/po/po.service.ts:1-140` — hapus Open transport; pertahankan canonical parse/returns; narrow amend/cancel body inline.
 - `apps/web/src/features/purchase/po/po.queries.ts:1-62` — hapus Open keys/factories/types; satu list canonical.
 - `apps/web/src/features/purchase/po/use.po.ts:1-348` — hapus Open reads/types, gabungkan READ via skipToken, discriminated Draft/lifecycle table state.
 - `apps/web/src/features/purchase/po/candidates/candidates.service.ts:1-84` — canonical imports, hapus `listCandidates`, scoped category map, parse response.
 - `apps/web/src/features/purchase/po/candidates/candidates.queries.ts:1-37` — satu `list(category, query)` + `suppliers`.
 - `apps/web/src/features/purchase/po/candidates/use.candidates.ts:1-30` — canonical types, read/action responsibility, supplier skipToken.
-- Candidate components under `apps/web/src/features/purchase/po/candidates/components/**` — canonical import paths dan generic candidate factory consumer; behavior Candidates Draft tetap.
+- `apps/web/src/features/purchase/po/candidates/components/candidates-card.tsx`, `candidates-list.tsx`, dan `rm-supplier-compare-dialog.tsx` — canonical import paths dan generic candidate factory consumer; behavior Candidates Draft tetap.
 
 ### Modify — Routes/UI
 
@@ -573,15 +572,12 @@ git add apps/web/src/app/'(application)'/purchase apps/web/src/features/purchase
 git commit -m "refactor(purchase): normalize PO category routes"
 ```
 
-### Task 4: Generic Document List dan Accessible Lifecycle RadioGroup
+### Task 4: Generic Document List dan Accessible Native Lifecycle Radios
 
 **REQUIRED SKILL:** `frontend-ui-design`, `frontend-query-hooks`, `frontend-type-safety`, `frontend-testing`
 
 **Files:**
-- Create: `apps/web/src/components/ui/radio-group.tsx`
 - Create: `apps/web/src/features/purchase/po/components/po-status-radio.tsx`
-- Modify: `apps/web/package.json`
-- Modify: `bun.lock`
 - Modify: `apps/web/src/features/purchase/po/components/index.tsx:1-290`
 - Modify: `apps/web/src/features/purchase/po/components/po-filters.tsx:1-35`
 - Modify: `apps/web/src/features/purchase/po/components/po-filter-dialog.tsx`
@@ -594,72 +590,85 @@ git commit -m "refactor(purchase): normalize PO category routes"
 - Create test: `apps/web/src/test/purchase/po/components/po-status-radio.test.tsx`
 - Delete tests: `po-open-lines.test.tsx`, `po-open-lines-eta.test.ts`
 
-- [ ] **Step 1: Pasang Radix RadioGroup dengan Bun**
-
-Run: `bun add --cwd apps/web @radix-ui/react-radio-group`
-
-Expected: `apps/web/package.json` dan root `bun.lock` berubah; install exit 0. Jangan pakai npm/npx/pnpm/yarn.
-
-- [ ] **Step 2: Tambah shadcn-style primitive tipis**
+- [ ] **Step 1: Tulis RED status radio semantic/grouping/keyboard/page reset**
 
 ```tsx
-import type { ComponentProps } from "react";
-import * as RadioGroupPrimitive from "@radix-ui/react-radio-group";
-import { CircleIcon } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { useState } from "react";
+import { fireEvent, render, screen } from "@testing-library/react";
 
-export function RadioGroup({ className, ...props }: ComponentProps<typeof RadioGroupPrimitive.Root>) {
-  return <RadioGroupPrimitive.Root className={cn("grid gap-3", className)} {...props} />;
+function StatusHarness() {
+  const [status, setStatus] = useState<"ORDERED" | "PARTIALLY_RECEIVED" | "RECEIVED" | "CANCELLED">("ORDERED");
+  return <PurchaseOrderStatusRadio status={status} onStatusChange={setStatus} />;
 }
 
-export function RadioGroupItem({ className, ...props }: ComponentProps<typeof RadioGroupPrimitive.Item>) {
-  return (
-    <RadioGroupPrimitive.Item
-      className={cn("aspect-square size-4 rounded-full border border-input text-primary outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50", className)}
-      {...props}
-    >
-      <RadioGroupPrimitive.Indicator className="flex items-center justify-center">
-        <CircleIcon className="size-2 fill-current" aria-hidden />
-      </RadioGroupPrimitive.Indicator>
-    </RadioGroupPrimitive.Item>
-  );
-}
-```
-
-- [ ] **Step 3: Tulis RED status radio semantic/keyboard/page reset**
-
-```tsx
+render(<StatusHarness />);
+expect(screen.getByText("Status Purchase Order")).toHaveClass("sr-only");
 const ordered = screen.getByRole("radio", { name: "Ordered" });
 const partial = screen.getByRole("radio", { name: "Sebagian Diterima" });
-expect(ordered).toHaveAttribute("aria-checked", "true");
-ordered.focus();
-await user.keyboard("{ArrowRight}");
-expect(partial).toHaveAttribute("aria-checked", "true");
-expect(onStatusChange).toHaveBeenCalledWith("PARTIALLY_RECEIVED");
+expect(ordered).toBeChecked();
+expect(ordered).toHaveAttribute("name", "purchase-order-status");
+expect(partial).toHaveAttribute("name", "purchase-order-status");
+fireEvent.click(partial);
+expect(partial).toBeChecked();
+expect(ordered).not.toBeChecked();
 ```
 
-Assert group accessible name “Status Purchase Order”, empat radio tepat, class container mobile `overflow-x-auto` atau `flex-wrap`, dan callback table-state menghasilkan patch `{ status, page: 1 }` melalui behavior navigation.
+Assert legend + empat radio bernama tanpa memaksakan `role="radiogroup"` buatan; native `fieldset`/`legend` sudah memberi pengelompokan semantik. Assert semua radio memakai `type="radio"` dan `name="purchase-order-status"`, tepat satu checked, setiap label `min-h-11` (44px), wrapper mobile `overflow-x-auto`, dan callback table-state menghasilkan patch `{ status, page: 1 }` melalui behavior navigation. Gunakan `fireEvent` yang sudah tersedia: jsdom tidak menjalankan seluruh default browser action Arrow-key secara andal; shared native `name` dan ketiadaan custom `onKeyDown` menjaga keyboard behavior milik browser.
 
-- [ ] **Step 4: Jalankan RED radio/list**
+- [ ] **Step 2: Jalankan RED radio/list**
 
 Run: `bunx vitest run --config apps/web/vitest.config.ts apps/web/src/test/purchase/po/components/po-status-radio.test.tsx apps/web/src/test/purchase/po/components/index.test.tsx apps/web/src/test/purchase/po/components/po-list.test.tsx`
 
 Expected: FAIL karena component radio belum ada dan lifecycle masih Open-line list.
 
-- [ ] **Step 5: Implementasikan status radio empat pilihan**
+- [ ] **Step 3: Implementasikan empat native radio dalam fieldset**
 
 ```tsx
+import { cn } from "@/lib/utils";
+import type { PurchaseOrderTableState } from "../use.po";
+
+type LifecycleStatus = Extract<PurchaseOrderTableState, { mode: "lifecycle" }>["status"];
+type Props = { status: LifecycleStatus; onStatusChange: (status: LifecycleStatus) => void };
+
 const OPTIONS = [
-  { value: "ORDERED", label: "Ordered", tone: "data-[state=checked]:border-primary data-[state=checked]:text-primary" },
-  { value: "PARTIALLY_RECEIVED", label: "Sebagian Diterima", tone: "data-[state=checked]:border-warning data-[state=checked]:text-warning" },
-  { value: "RECEIVED", label: "Diterima", tone: "data-[state=checked]:border-success data-[state=checked]:text-success" },
-  { value: "CANCELLED", label: "Dibatalkan", tone: "data-[state=checked]:border-destructive data-[state=checked]:text-destructive" },
+  { value: "ORDERED", label: "Ordered", tone: "border-primary text-primary" },
+  { value: "PARTIALLY_RECEIVED", label: "Sebagian Diterima", tone: "border-warning text-warning" },
+  { value: "RECEIVED", label: "Diterima", tone: "border-success text-success" },
+  { value: "CANCELLED", label: "Dibatalkan", tone: "border-destructive text-destructive" },
 ] as const;
+
+export function PurchaseOrderStatusRadio({ status, onStatusChange }: Props) {
+  return (
+    <fieldset className="min-w-0">
+      <legend className="sr-only">Status Purchase Order</legend>
+      <div className="flex overflow-x-auto pb-1">
+        <div className="flex min-w-max gap-2">
+          {OPTIONS.map((option) => (
+            <label key={option.value} className={cn(
+              "flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-border bg-card px-3 text-xs font-bold focus-within:ring-2 focus-within:ring-ring",
+              status === option.value && option.tone,
+            )}>
+              <input
+                type="radio"
+                name="purchase-order-status"
+                value={option.value}
+                checked={status === option.value}
+                onChange={() => onStatusChange(option.value)}
+                className="size-4 accent-primary"
+              />
+              {option.label}
+            </label>
+          ))}
+        </div>
+      </div>
+    </fieldset>
+  );
+}
 ```
 
-Render `<RadioGroup aria-label="Status Purchase Order" value={status} onValueChange={narrowLifecycleStatus}>` horizontal di atas filter. Label terhubung `htmlFor`; wrapper mobile boleh `overflow-x-auto` dan child `min-w-max`, desktop satu baris.
+`Props.status` dan `Props.onStatusChange` memakai lifecycle status union yang sama dengan table state. Radio berada horizontal di atas filter; wrapper `overflow-x-auto`, inner `min-w-max`, dan label `min-h-11` menjaga mobile touch target. Native input dengan `name` sama menyediakan ArrowLeft/ArrowRight, checked state, dan focus semantics; jangan menambah `onKeyDown`.
 
-- [ ] **Step 6: Satukan Draft/lifecycle ke satu generic document composition**
+- [ ] **Step 4: Satukan Draft/lifecycle ke satu generic document composition**
 
 ```tsx
 function PurchaseOrderDocumentList({ query, table }: {
@@ -672,18 +681,35 @@ function PurchaseOrderDocumentList({ query, table }: {
   if (data.length === 0) return <PurchaseOrderEmptyState
     title={table.mode === "draft" ? "Belum ada draft" : `Belum ada Purchase Order berstatus ${statusLabel(table.status)}`}
   />;
+  return (
+    <>
+      <div className="hidden lg:block">
+        <PurchaseOrderListTable
+          rows={data}
+          total={meta?.total ?? 0}
+          page={table.page}
+          pageSize={table.take}
+          onPageChange={table.setPage}
+          onPageSizeChange={table.setTake}
+        />
+      </div>
+      <div className="grid gap-3 lg:hidden">
+        {data.map((po) => <PurchaseOrderListCard key={po.slug} po={po} />)}
+      </div>
+    </>
+  );
 }
 ```
 
-Setelah tiga early return, gunakan JSX table/card existing verbatim dari `PurchaseOrderDocumentList` saat ini (baris 236–253): desktop `PurchaseOrderListTable` dan mobile map `PurchaseOrderListCard`; jangan menulis cabang renderer kedua.
+Gunakan renderer ini untuk kedua mode; jangan menulis cabang renderer kedua.
 
 Satu row/card = satu `ResponsePurchaseOrderDTO`. Draft tetap Candidates + Buat Draft; lifecycle tidak merender keduanya. Heading/subheading/filter tidak menyebut endpoint Open atau satu baris `(RM, PO)`.
 
-- [ ] **Step 7: Hapus Open UI files/tests setelah imports nol**
+- [ ] **Step 5: Hapus Open UI files/tests setelah imports nol**
 
 Delete empat feature files dan dua Open UI tests yang tercantum. Jangan menghapus `open_po_quantity` Forecast pada task ini.
 
-- [ ] **Step 8: Jalankan GREEN component suite, palette, typecheck**
+- [ ] **Step 6: Jalankan GREEN component suite, palette, typecheck**
 
 Run: `bunx vitest run --config apps/web/vitest.config.ts apps/web/src/test/purchase/po/components/index.test.tsx apps/web/src/test/purchase/po/components/po-list.test.tsx apps/web/src/test/purchase/po/components/po-filters.test.tsx apps/web/src/test/purchase/po/components/po-status-radio.test.tsx`
 
@@ -693,10 +719,10 @@ Run: `bun run --cwd apps/web check:arch && bun run --cwd apps/web typecheck`
 
 Expected: exit 0; palette/accessibility architecture tests hijau.
 
-- [ ] **Step 9: Commit atomik Task 4**
+- [ ] **Step 7: Commit atomik Task 4**
 
 ```bash
-git add apps/web/package.json bun.lock apps/web/src/components/ui/radio-group.tsx apps/web/src/features/purchase/po/components apps/web/src/test/purchase/po/components
+git add apps/web/src/features/purchase/po/components apps/web/src/test/purchase/po/components
 git commit -m "refactor(purchase): reuse canonical PO document list"
 ```
 
@@ -790,7 +816,11 @@ git commit -m "feat(purchase): compact cancelled PO detail"
 - Create: `apps/web/src/features/purchase/po/components/form/po-form-payload.ts`
 - Modify: `apps/web/src/features/purchase/po/components/form/po.form.schema.ts:1-155`
 - Modify: `apps/web/src/features/purchase/po/components/form/po-editor.tsx:1-388`
-- Modify: form neighbor files listed in File Map
+- Modify: `apps/web/src/features/purchase/po/components/form/po-editor-defaults.ts`
+- Modify: `apps/web/src/features/purchase/po/components/form/po-line-editor.tsx`
+- Modify: `apps/web/src/features/purchase/po/components/form/po-charges-editor.tsx`
+- Modify: `apps/web/src/features/purchase/po/components/form/po-subform-drawer.tsx`
+- Modify: `apps/web/src/features/purchase/po/components/form/use-supplier-rm-submit-guard.ts`
 - Modify: `apps/web/src/features/purchase/po/components/actions/amend-dialog.tsx:18-82`
 - Modify: `apps/web/src/features/purchase/po/components/actions/cancel-dialog.tsx:20-179`
 - Test: `apps/web/src/test/purchase/po/components/po-editor.test.tsx`
@@ -847,7 +877,18 @@ expect(RequestPurchaseOrderSchema.parse(payload)).toEqual(payload);
 - [ ] **Step 5: Implementasikan extracted mapper minimum**
 
 ```ts
-const numeric = (value: string): number => Number(value);
+import { z } from "zod";
+import {
+  RequestPurchaseOrderSchema,
+  type RequestPurchaseOrderDTO,
+} from "@erp/shared/purchase/po/po.schema";
+import type { PurchaseOrderFormValues } from "./po.form.schema";
+
+const NumericSubmitTextSchema = z.string().trim().regex(
+  /^(?:\d+(?:\.\d+)?|\.\d+)$/,
+  "Masukkan angka valid",
+);
+const numeric = (value: string): number => Number(NumericSubmitTextSchema.parse(value));
 
 export function toPurchaseOrderRequest(
   values: PurchaseOrderFormValues,
@@ -859,7 +900,7 @@ export function toPurchaseOrderRequest(
     expected_delivery_date: values.expected_delivery_date ? new Date(values.expected_delivery_date) : null,
     currency: values.currency,
     exchange_rate: values.exchange_rate === undefined || values.exchange_rate === ""
-      ? undefined : Number(values.exchange_rate),
+      ? undefined : numeric(values.exchange_rate),
     exchange_rate_date: values.exchange_rate_date ? new Date(values.exchange_rate_date) : null,
     notes: values.notes ?? null,
     expected_version: expectedVersion,
@@ -887,14 +928,14 @@ export function toPurchaseOrderRequest(
       ? { label: charge.label, charge_type: "PERCENT" as const, percent_value: numeric(charge.percent_value ?? "") }
       : { label: charge.label, charge_type: "FIXED" as const, fixed_amount: numeric(charge.fixed_amount ?? "") }),
     payment_terms: values.payment_terms?.map(({ slug: _slug, ...term }) => ({
-      percent_of_total: Number(term.percent_of_total), due_date: new Date(term.due_date),
+      percent_of_total: numeric(term.percent_of_total), due_date: new Date(term.due_date),
     })),
   };
   return RequestPurchaseOrderSchema.parse(body);
 }
 ```
 
-`Number("")` dapat menghasilkan 0, tetapi canonical quantity/percent schemas menolaknya; string intermediate seperti `"12."` harus diblokir lebih awal oleh form refinement regex sebelum mapper. Shared parse tetap menjadi boundary final dan issue dipetakan ke form fields.
+Form representation tetap menerima empty/intermediate decimal selama pengguna mengetik. Saat submit, `numeric` menerima decimal lengkap termasuk `.5`, tetapi menolak `""`, `"12."`, exponent, dan karakter nonangka sebelum konversi; canonical quantity/percent schemas kemudian memvalidasi range/precision. Helper yang sama wajib dipakai untuk exchange rate, item/allocation quantity, unit price, charge, dan payment-term percent. Shared parse tetap menjadi boundary final dan issue dipetakan ke form fields.
 
 - [ ] **Step 6: Migrasikan editor/defaults/line/subforms ke string values**
 
@@ -1240,9 +1281,9 @@ Expected: stage hanya exact file finding dan regression test yang terlihat pada 
 
 Audit thin routes, direct canonical imports, no Open dead code, explicit service returns/parses, query factory reuse, skipToken, mutation generic, hydration, semantic palette, accessibility, line count, dan tidak ada marker pekerjaan tertunda/dead imports.
 
-- [ ] **Step 2: Audit dependency dan type consistency plan-vs-code**
+- [ ] **Step 2: Audit urutan dan type consistency plan-vs-code**
 
-Pastikan status union sama di route/table/radio/back-link; `sort_by` konsisten; candidate key memakai `list`; response parse memakai schema aktual; tidak ada export invented; setiap commit pada log hijau secara dependency.
+Pastikan status union sama di route/table/radio/back-link; `sort_by` konsisten; candidate key memakai `list`; response parse memakai schema aktual; tidak ada export invented; setiap commit pada log hijau sesuai urutan prasyarat.
 
 - [ ] **Step 3: Minta independent review dengan range exact**
 
@@ -1375,7 +1416,7 @@ Laporkan task/commit, commands dengan pass counts, security/code/independent rev
 | Satu PO list/key + no Open factories | Task 2: exact canonical keys, one list, five-way hooks, skipToken. |
 | Enam routes + malicious normalization | Task 3: exact IDs, Draft forced, lifecycle scalar/default, loader same factory, no strict:false/cast. |
 | Redirect priority/fallback | Task 3: Draft/create FRAGRANCE→IMPORT→LOCAL fallback `/purchase/po`; lifecycle fallback `/`. |
-| Generic list + accessible radio/mobile | Task 4: document list reuse, Radix/shadcn RadioGroup, semantic role/keyboard/page reset. |
+| Generic list + accessible radio/mobile | Task 4: document list reuse, native fieldset/legend/radio, semantic grouping, 44px target, native keyboard, dan page reset. |
 | Draft Candidates retained | Task 1 + 4: candidate category factory dan hanya mounted Draft. |
 | CANCELLED six fields/no operations | Task 5: exact positive/negative RTL assertions dan early return. |
 | Existing detail lifecycle preserved | Task 5 regression tests untuk non-CANCELLED/actions/edit/back route. |
