@@ -43,6 +43,11 @@ export const QueryForecastRmSchema = z.object({
   start_year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)).optional(),
   month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
   year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)).optional(),
+  // Jumlah kolom bulan Open PO yang dirender, inklusif bulan anchor. Murni state UI:
+  // `QueryForecastRmSchema` juga dipakai sebagai `validateSearch` route FE, jadi field ini
+  // hidup di URL. Backend sengaja MENGABAIKANNYA — window bulanan ditentukan cap 24 bulan
+  // historis di SQL, bukan oleh nilai ini. Default 3 diterapkan di FE `normalizeForecastRmQuery`.
+  po_months: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
 });
 export type QueryForecastRmDTO = z.infer<typeof QueryForecastRmSchema>;
 
@@ -81,6 +86,12 @@ const forecastRmSafetyStockSummarySchema = z.object({
   last_updated: zDate.nullable(),
 });
 
+const forecastRmOpenPoMonthSchema = z.object({
+  month: z.number().int().min(1).max(12),
+  year: z.number().int().min(2000).max(2100),
+  quantity: z.number().nonnegative(),
+});
+
 export const ResponseForecastRmWorkOrderSchema = z.object({
   status: z.enum(["DRAFT", "APPROVED"]),
   quantity: z.number().min(0),
@@ -112,6 +123,8 @@ export const ResponseForecastRmSchema = z.object({
   total_need_horizon_effective: z.number().int().min(1).max(12),
   net_stock: z.number(),
   open_po_quantity: z.number().nonnegative(),
+  // Sparse: hanya bulan dengan quantity > 0, dibatasi 24 bulan historis + 12 horizon.
+  open_po_monthly: z.array(forecastRmOpenPoMonthSchema).max(36),
   available_stock: z.number(),
   recommendation_quantity: z.number().nonnegative(),
   total_need_horizon: z.number().int().min(1).max(12).nullable(),
@@ -119,6 +132,35 @@ export const ResponseForecastRmSchema = z.object({
   work_order_quantity: z.number().nullable(),
 });
 export type ResponseForecastRmDTO = z.infer<typeof ResponseForecastRmSchema>;
+
+export const QueryForecastRmOpenPoSchema = z.object({
+  month: zQueryNumber.pipe(z.number().int().min(1).max(12)),
+  year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)),
+  page: zQueryNumber.pipe(z.number().int().positive()).optional(),
+  take: zQueryNumber.pipe(z.number().int().positive().max(100)).optional(),
+});
+export type QueryForecastRmOpenPoDTO = z.infer<typeof QueryForecastRmOpenPoSchema>;
+
+export const ParamForecastRmOpenPoSchema = z.object({
+  rm_slug: z.string().trim().min(1).max(150),
+});
+export type ParamForecastRmOpenPoDTO = z.infer<typeof ParamForecastRmOpenPoSchema>;
+
+export const ResponseForecastRmOpenPoSchema = z.object({
+  po_slug: z.string(),
+  po_number: z.string().nullable(),
+  po_status: z.enum(["ORDERED", "PARTIALLY_RECEIVED"]),
+  po_date: zDate,
+  expected_delivery_date: zDate.nullable(),
+  supplier_name: z.string(),
+  // ordered_qty sudah net dari cancelled_qty. open_qty adalah angka otoritatif;
+  // selisih (ordered - received - open) adalah missing_qty yang tidak diekspos.
+  ordered_qty: z.number().nonnegative(),
+  received_qty: z.number().nonnegative(),
+  open_qty: z.number().nonnegative(),
+  uom: z.string().nullable(),
+});
+export type ResponseForecastRmOpenPoDTO = z.infer<typeof ResponseForecastRmOpenPoSchema>;
 
 export const ResponseForecastRmRunSchema = z.object({
   message: z.string(),
