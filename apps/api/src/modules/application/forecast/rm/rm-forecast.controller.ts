@@ -8,6 +8,8 @@ import type {
     QueryForecastRmDTO,
     ParamForecastRmDTO,
     ForecastRmWorkOrderQueryDTO,
+    ParamForecastRmOpenPoDTO,
+    QueryForecastRmOpenPoDTO,
 } from "./rm-forecast.schema.js";
 import type { RequestUser } from "../../../../types/index.js";
 
@@ -31,6 +33,12 @@ export const detailHandler = async (c: Context) => {
         q.horizon !== undefined ? Number(q.horizon) : undefined,
     );
     return sendSuccess(c, result, 200);
+};
+
+export const listOpenPoHandler = async (c: Context) => {
+    const { rm_slug } = getValidated<ParamForecastRmOpenPoDTO>(c, "param");
+    const query = getValidated<QueryForecastRmOpenPoDTO>(c, "query");
+    return sendSuccess(c, await rmForecastService.listOpenPo(rm_slug, query), 200);
 };
 
 export const manualUpdateHandler = async (c: Context) => {

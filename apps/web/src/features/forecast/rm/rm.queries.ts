@@ -1,12 +1,18 @@
 import { queryOptions } from "@tanstack/react-query";
 import * as forecastRmService from "./rm.service";
-import type { ForecastRmWorkOrderQueryDTO, QueryForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import type {
+    ForecastRmWorkOrderQueryDTO,
+    QueryForecastRmDTO,
+    QueryForecastRmOpenPoDTO,
+} from "@erp/shared/forecast/rm/rm-forecast.schema";
 
 export const forecastRmKeys = {
     all: ["forecast-rm"] as const,
     list: (params: QueryForecastRmDTO) => [...forecastRmKeys.all, "list", params] as const,
     runStatus: (jobId: string) => [...forecastRmKeys.all, "run", jobId] as const,
     workOrders: (params: ForecastRmWorkOrderQueryDTO) => [...forecastRmKeys.all, "workorders", params] as const,
+    openPo: (rm_slug: string, params: QueryForecastRmOpenPoDTO) =>
+        [...forecastRmKeys.all, "open-po", rm_slug, params] as const,
 };
 
 export function getCurrentPeriod(now: Date = new Date()): { month: number; year: number } {
@@ -27,6 +33,7 @@ export function normalizeForecastRmQuery(
         horizon: params.horizon ?? 4,
         start_month: params.start_month ?? current.month,
         start_year: params.start_year ?? current.year,
+        po_months: params.po_months ?? 3,
     };
 }
 
@@ -40,6 +47,11 @@ export const forecastRmQueries = {
         queryOptions({
             queryKey: forecastRmKeys.workOrders(params),
             queryFn: () => forecastRmService.listWorkOrders(params),
+        }),
+    openPo: (rm_slug: string, params: QueryForecastRmOpenPoDTO) =>
+        queryOptions({
+            queryKey: forecastRmKeys.openPo(rm_slug, params),
+            queryFn: () => forecastRmService.listOpenPo(rm_slug, params),
         }),
     runStatus: (jobId: string) =>
         queryOptions({

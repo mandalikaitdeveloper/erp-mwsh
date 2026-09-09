@@ -5,6 +5,7 @@ import {
     buildRMSearchWhere,
     getForecastRm,
     getForecastRmDetail,
+    getForecastRmOpenPo,
 } from "../../../modules/application/forecast/rm/internal/rm-forecast.read.shared.js";
 import type { ForecastRmReadDb } from "../../../modules/application/forecast/rm/internal/rm-forecast.db.shared.js";
 
@@ -283,7 +284,7 @@ export const seedOpenForecast = async (
 };
 
 describe("Forecast RM Open PO batched read", () => {
-    test("feeds page-wide Open PO aggregate into list rows with one aggregate query", async () => {
+    test("feeds page-wide Open PO aggregates into list rows with two batched queries", async () => {
         const { rmA } = await seedOpenForecast();
         let rawCalls = 0;
         const db = new Proxy(prisma, {
@@ -308,8 +309,74 @@ describe("Forecast RM Open PO batched read", () => {
         const bySlug = new Map(result.items.map((row) => [row.rm_slug, row]));
         expect(bySlug.get("rm-open-a")?.open_po_quantity).toBe(90);
         expect(bySlug.get("rm-open-b")?.open_po_quantity).toBe(35);
-        expect(rawCalls).toBe(1);
+        // 1 = agregat Open PO total, 1 = agregat Open PO per bulan. Keduanya batched per halaman.
+        expect(rawCalls).toBe(2);
         void rmA;
+    });
+
+    test("breaks Open PO down by po_date month and reconciles with the total", async () => {
+        await seedOpenForecast();
+        const result = await getForecastRm(prisma, {
+            page: 1,
+            take: 25,
+            start_year: ANCHOR.year,
+            start_month: ANCHOR.month,
+        });
+        const bySlug = new Map(result.items.map((row) => [row.rm_slug, row]));
+
+        const rowA = bySlug.get("rm-open-a");
+        expect(rowA?.open_po_monthly).toEqual([
+            { month: 5, year: 2026, quantity: 20 },
+            { month: 7, year: 2026, quantity: 70 },
+        ]);
+        expect(rowA?.open_po_monthly.reduce((sum, m) => sum + m.quantity, 0)).toBe(
+            rowA?.open_po_quantity,
+        );
+
+        const rowB = bySlug.get("rm-open-b");
+        expect(rowB?.open_po_monthly).toEqual([
+            { month: 7, year: 2026, quantity: 35 },
+        ]);
+        expect(rowB?.open_po_monthly.reduce((sum, m) => sum + m.quantity, 0)).toBe(
+            rowB?.open_po_quantity,
+        );
+    });
+
+    test("keeps monthly buckets aligned with the total after missing and reversal netting", async () => {
+        await seedOpenForecast({ withMissingReversal: true });
+        const result = await getForecastRmDetail(
+            prisma,
+            "rm-open-a",
+            ANCHOR.month,
+            ANCHOR.year,
+        );
+        expect(result.open_po_monthly).toEqual([
+            { month: 5, year: 2026, quantity: 20 },
+            { month: 7, year: 2026, quantity: 55 },
+        ]);
+        expect(
+            result.open_po_monthly.reduce((sum, m) => sum + m.quantity, 0),
+        ).toBe(result.open_po_quantity);
+    });
+
+    test("drops PO older than the 24 month history cap from the breakdown but not from the total", async () => {
+        const { rmA } = await seedOpenForecast();
+        await prisma.purchaseOrder.update({
+            where: { slug: "po-open-a-old" },
+            data: { po_date: new Date("2023-05-01T00:00:00.000Z") },
+        });
+        expect(rmA).toBe("rm-open-a");
+
+        const result = await getForecastRmDetail(
+            prisma,
+            "rm-open-a",
+            ANCHOR.month,
+            ANCHOR.year,
+        );
+        expect(result.open_po_quantity).toBe(90);
+        expect(result.open_po_monthly).toEqual([
+            { month: 7, year: 2026, quantity: 70 },
+        ]);
     });
 
     test("feeds Open PO aggregate into detail for a single RM", async () => {
@@ -347,5 +414,49 @@ describe("Forecast RM Open PO batched read", () => {
         expect(result.open_po_quantity).toBe(75);
         expect(result.available_stock).toBe(75);
         expect(result.recommendation_quantity).toBe(25);
+    });
+});
+
+describe("getForecastRmOpenPo drill-down", () => {
+    test("lists only open PO lines inside the requested month", async () => {
+        await seedOpenForecast();
+        const result = await getForecastRmOpenPo(prisma, "rm-open-a", {
+            month: 7,
+            year: 2026,
+            page: 1,
+            take: 25,
+        });
+
+        expect(result.total).toBe(1);
+        expect(result.items).toHaveLength(1);
+        const line = result.items[0]!;
+        expect(line.po_slug).toBe("po-open-a");
+        expect(line.po_status).toBe("PARTIALLY_RECEIVED");
+        expect(line.supplier_name).toBe("Open Supplier");
+        expect(line.ordered_qty).toBe(90);
+        expect(line.received_qty).toBe(20);
+        expect(line.open_qty).toBe(70);
+        expect(line.po_date).toBeInstanceOf(Date);
+        expect(line).not.toHaveProperty("unit_price");
+        expect(line).not.toHaveProperty("currency");
+    });
+
+    test("returns an empty page for a month without open PO", async () => {
+        await seedOpenForecast();
+        const result = await getForecastRmOpenPo(prisma, "rm-open-a", {
+            month: 6,
+            year: 2026,
+            page: 1,
+            take: 25,
+        });
+        expect(result.total).toBe(0);
+        expect(result.items).toEqual([]);
+    });
+
+    test("throws NotFoundError for an unknown RM slug", async () => {
+        await seedOpenForecast();
+        await expect(
+            getForecastRmOpenPo(prisma, "rm-tidak-ada", { month: 7, year: 2026 }),
+        ).rejects.toThrow("RM tidak ditemukan / tidak eligible forecast");
     });
 });

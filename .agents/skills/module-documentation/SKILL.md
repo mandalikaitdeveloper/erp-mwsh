@@ -69,7 +69,7 @@ apps/api/docs/postman/erp-flamboyan.postman_collection.json  # single global col
 | 5 | Database / Index | Prisma model snippet + `@@index` + special migrations |
 | 6 | Error catalog | HTTP code → message → trigger, verbatim from `ApiError(...)` |
 | 7 | Testing | Test location, suite names, `bun test <path>` command |
-| 8 | Add-feature checklist | Schema, TDD, index/migration, doc update, `rtk tsc --noEmit`, run tests |
+| 8 | Add-feature checklist | Schema, TDD, index/migration, doc update, `bun run typecheck`, run tests |
 | 9 | Cross-references | Links to global docs + related modules |
 
 ### Per-scope `frontend-integration.md` — BE→FE contract
@@ -96,7 +96,7 @@ Never fabricate. Unknown field → write `TBD <!-- verify -->`.
 |---|---|
 | `packages/shared/src/<path>/*.schema.ts` (source; BE `apps/api/.../*.schema.ts` re-exports) | Verbatim Zod → §B #3 |
 | `*.service.ts` | Business logic, error catalog, limits → #6 |
-| `*.controller.ts` | Status codes from `ApiResponse.sendSuccess(c, data, <code>)` → #4 |
+| `*.controller.ts` | Status codes from `sendSuccess(c, data, <code>)` → #4 |
 | `*.route.ts` | Endpoint list + middleware → #4 |
 | `apps/api/prisma/schema.prisma` | Fields, indexes, relations, enums → #5 |
 | `apps/web/src/features/<module>/**` | Diff FE schema vs BE → §C #2 |

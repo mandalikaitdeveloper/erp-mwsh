@@ -22,6 +22,8 @@ import { SafetyRatioDialog } from "./safety-ratio-dialog";
 import { BulkResetConfirmDialog } from "./bulk-reset-confirm-dialog";
 import { ResetConfirmDialog } from "./reset-confirm-dialog";
 import { WorkOrderDialog } from "./work-order-dialog";
+import { OpenPoDialog, type OpenPoTarget } from "./open-po-dialog";
+import { deriveOpenPoPeriods } from "./open-po-columns";
 import { getForecastRmColumns } from "./columns";
 import { FORECAST_MONTH_NAMES, YEAR_OPTIONS } from "@/features/forecast/components/period-label";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
@@ -68,6 +70,7 @@ export function ForecastRmList() {
         workOrderRow, setWorkOrderRow,
     } = useForecastRmDialogs();
     const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+    const [openPoTarget, setOpenPoTarget] = useState<OpenPoTarget | null>(null);
     const selectedIds = getSelectedIds(rowSelection);
     const selectedRows = (forecasts ?? []).filter((r) => selectedIds.includes(r.rm_slug));
 
@@ -81,6 +84,14 @@ export function ForecastRmList() {
             return { month: d.getMonth() + 1, year: d.getFullYear() };
         }),
         [table.horizon, table.start_month, table.start_year],
+    );
+    const openPoPeriods = useMemo(
+        () => deriveOpenPoPeriods(
+            (forecasts ?? []).map((row) => row.open_po_monthly),
+            { month: table.start_month, year: table.start_year },
+            table.po_months,
+        ),
+        [forecasts, table.start_month, table.start_year, table.po_months],
     );
 
     const columns = useMemo(
@@ -96,8 +107,10 @@ export function ForecastRmList() {
             fgForecastActive,
             safetyWindowMonths,
             salesHistoryMonths,
+            openPoPeriods,
+            onOpenPoCell: (row, period) => setOpenPoTarget({ rm_slug: row.rm_slug, rm_name: row.rm_name, month: period.month, year: period.year }),
         }),
-        [periods, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, safetyWindowMonths, salesHistoryMonths],
+        [periods, openPoPeriods, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, safetyWindowMonths, salesHistoryMonths],
     );
 
     return (
@@ -155,6 +168,13 @@ export function ForecastRmList() {
                                     <SelectContent>{Array.from({ length: 12 }, (_, i) => i + 1).map((h) => <SelectItem key={h} value={String(h)}>{h} Bulan</SelectItem>)}</SelectContent>
                                 </Select>
                             </div>
+                            <div className="w-full sm:w-36">
+                                <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Horizon Open PO</Label>
+                                <Select value={String(table.po_months)} onValueChange={(v) => table.setPoMonths(Number(v))}>
+                                    <SelectTrigger aria-label="Horizon Open PO" className="h-9 w-full bg-card text-xs font-bold"><SelectValue /></SelectTrigger>
+                                    <SelectContent>{Array.from({ length: 12 }, (_, i) => i + 1).map((m) => <SelectItem key={m} value={String(m)}>{m} Bulan</SelectItem>)}</SelectContent>
+                                </Select>
+                            </div>
                         </div>
                     </div>
                 </CardHeader>
@@ -202,6 +222,7 @@ export function ForecastRmList() {
             <ResetConfirmDialog open={!!resetRow} onOpenChange={(o) => !o && setResetRow(null)} rm_slug={resetRow?.rm_slug ?? ""} rm_name={resetRow?.rm_name ?? ""} month={table.start_month} year={table.start_year} />
             <BulkResetConfirmDialog open={bulkResetOpen} onOpenChange={setBulkResetOpen} rows={selectedRows.map((r) => ({ rm_slug: r.rm_slug, rm_code: r.rm_code }))} month={table.start_month} year={table.start_year} onSuccess={() => setRowSelection({})} />
             <WorkOrderDialog row={workOrderRow} month={table.start_month} year={table.start_year} onOpenChange={(open) => !open && setWorkOrderRow(null)} />
+            <OpenPoDialog target={openPoTarget} onOpenChange={(open) => !open && setOpenPoTarget(null)} />
         </div>
     );
 }

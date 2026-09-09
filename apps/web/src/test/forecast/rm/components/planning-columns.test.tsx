@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, test, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
@@ -31,6 +31,7 @@ const row: ResponseForecastRmDTO = {
     total_need_horizon_effective: 1,
     net_stock: 40,
     open_po_quantity: 15,
+    open_po_monthly: [],
     available_stock: 55,
     recommendation_quantity: 45,
     total_need_horizon: null,
@@ -38,13 +39,20 @@ const row: ResponseForecastRmDTO = {
     work_order_quantity: null,
 };
 
-function PlanningTable({ openPoQuantity }: { openPoQuantity: number }) {
+function PlanningTable({ openPoQuantity, openPoMonthly = [], openPoPeriods = [], onOpenPoCell }: {
+    openPoQuantity: number;
+    openPoMonthly?: ResponseForecastRmDTO["open_po_monthly"];
+    openPoPeriods?: { month: number; year: number }[];
+    onOpenPoCell?: (row: ResponseForecastRmDTO, period: { month: number; year: number }) => void;
+}) {
     const columns = getPlanningColumns({
         periodsLength: 1,
         onWorkOrder: vi.fn(),
+        openPoPeriods,
+        onOpenPoCell,
     });
     const table = useReactTable({
-        data: [{ ...row, open_po_quantity: openPoQuantity, available_stock: 40 + openPoQuantity }],
+        data: [{ ...row, open_po_quantity: openPoQuantity, open_po_monthly: openPoMonthly, available_stock: 40 + openPoQuantity }],
         columns,
         getCoreRowModel: getCoreRowModel(),
     });
@@ -64,24 +72,24 @@ function PlanningTable({ openPoQuantity }: { openPoQuantity: number }) {
     );
 }
 
-describe("getPlanningColumns Open PO cell", () => {
-    test("renders positive Open PO as static text", () => {
+describe("getPlanningColumns Open PO grid", () => {
+    test("renders Total PO and no longer duplicates it inside the Stok + Open PO cell", () => {
         render(<QueryClientProvider client={new QueryClient()}><PlanningTable openPoQuantity={15} /></QueryClientProvider>);
-        expect(screen.queryByRole("button", { name: /Lihat rincian Open PO/ })).toBeNull();
-        expect(screen.getByLabelText("Open PO RM Open: 15")).toBeTruthy();
+        expect(screen.getByLabelText("Total PO RM Open: 15")).toBeTruthy();
+        expect(screen.queryByText(/^Open PO:/)).toBeNull();
     });
-
-    test("renders zero Open PO as static text even for Purchase read holders", () => {
-        render(<QueryClientProvider client={new QueryClient()}><PlanningTable openPoQuantity={0} /></QueryClientProvider>);
-
-        expect(screen.queryByRole("button", { name: /Lihat rincian Open PO/ })).toBeNull();
-        expect(screen.getByLabelText("Open PO RM Open: 0")).toBeTruthy();
+    test("renders every derived period, using 0 for months without an entry", () => {
+        render(<QueryClientProvider client={new QueryClient()}><PlanningTable openPoQuantity={15} openPoMonthly={[{ month: 7, year: 2026, quantity: 15 }]} openPoPeriods={[{ month: 7, year: 2026 }, { month: 9, year: 2026 }]} /></QueryClientProvider>);
+        expect(screen.getByLabelText("Open PO RM Open Jul 2026: 15")).toBeTruthy();
+        expect(screen.getByLabelText("Open PO RM Open Sep 2026: 0")).toBeTruthy();
     });
-
-    test("renders positive Open PO as static text when Purchase read is missing", () => {
-        render(<QueryClientProvider client={new QueryClient()}><PlanningTable openPoQuantity={15} /></QueryClientProvider>);
-
-        expect(screen.queryByRole("button", { name: /Lihat rincian Open PO/ })).toBeNull();
-        expect(screen.getByLabelText("Open PO RM Open: 15")).toBeTruthy();
+    test("opens the drill-down only for months with a positive quantity", () => {
+        const onOpenPoCell = vi.fn();
+        render(<QueryClientProvider client={new QueryClient()}><PlanningTable openPoQuantity={15} openPoMonthly={[{ month: 7, year: 2026, quantity: 15 }]} openPoPeriods={[{ month: 7, year: 2026 }, { month: 9, year: 2026 }]} onOpenPoCell={onOpenPoCell} /></QueryClientProvider>);
+        const positive = screen.getByLabelText("Open PO RM Open Jul 2026: 15");
+        expect(positive.tagName).toBe("BUTTON");
+        fireEvent.click(positive);
+        expect(onOpenPoCell).toHaveBeenCalledWith(expect.objectContaining({ rm_slug: "rm-open" }), { month: 7, year: 2026 });
+        expect(screen.getByLabelText("Open PO RM Open Sep 2026: 0").tagName).not.toBe("BUTTON");
     });
 });

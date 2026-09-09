@@ -56,6 +56,7 @@ export function buildForecastRmResponse(
     workOrder: { status: "DRAFT" | "APPROVED"; quantity: Prisma.Decimal } | null = null,
     fgForecastActive = false,
     openPoQuantity = 0,
+    openPoMonthly: ResponseForecastRmDTO["open_po_monthly"] = [],
 ): ResponseForecastRmDTO {
     const effectiveHorizon = Math.min(
         rm.forecast_param?.total_need_horizon ?? monthsWindow.length,
@@ -149,6 +150,7 @@ export function buildForecastRmResponse(
         total_need_horizon_effective: effectiveHorizon,
         net_stock: netStock,
         open_po_quantity: openPoQuantity,
+        open_po_monthly: openPoMonthly,
         available_stock: availableStock,
         recommendation_quantity: Math.max(0, totalNeed - availableStock),
         total_need_horizon: rm.forecast_param?.total_need_horizon ?? null,

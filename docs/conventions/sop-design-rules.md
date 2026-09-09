@@ -68,7 +68,7 @@ manual review (not yet machine-gated); the spec must still address them.
 ## Controller (backend-controller-routes)
 - Thin — no business logic.
 - Every POST/PUT/PATCH/DELETE handler calls `logActivity` / `logActivityFor`. **(R002)**
-- Return `ApiResponse.sendSuccess(c, data, status)`, never raw `c.json`. **(R004)**
+- Return named export `sendSuccess(c, data, status)`, never raw `c.json`. **(R004)**
 - Explicit status codes: 200 read / 201 create / 202 async; 4xx matrix
   (P2002 dup → 400 project standard; lock conflict / FK RESTRICT → 409); never
   throw 500 manually.

@@ -5,7 +5,7 @@ description: "Use when starting a new backend feature or adding endpoints in ERP
 
 # Backend Dev Flow (SOP Orchestrator)
 
-Stack: Hono + Prisma v6 (PostgreSQL) + Bun. Auth: PASETO Bearer + httpOnly refresh cookie. Async: BullMQ + Redis. Tests: `bun test`.
+Stack: Hono + Prisma 7 (PostgreSQL) + Bun. Auth: PASETO Bearer + httpOnly refresh cookie. Async: BullMQ + Redis. Tests: `bun test`.
 
 Build order is **contract-first, then parallel**: do Layer A (Database) → Layer B (Schema, authored in `packages/shared`) in order — they decide the shape. **Once Layer B is committed, `frontend-dev-flow` can start in parallel** (it imports the same `@erp/shared` schema) while the backend continues Layer C (Service) → D/E (Controller/Routes) → F (Testing).
 
@@ -65,7 +65,7 @@ apps/api/src/test/[feature]/       # tests — separate from module
 - [ ] `logActivity` on every POST/PATCH/PUT/DELETE handler
 - [ ] Import pipeline: BullMQ, Redis lock released in `finally`, worker registered in `worker.ts`
 - [ ] Export: CSV default, headers match import schema, `text/csv`
-- [ ] `rtk tsc --noEmit` green; no `any`/lazy `unknown`
+- [ ] `bun run typecheck` green; no `any`/lazy `unknown`
 - [ ] `requirePerm` explicit on every route; raw SQL via `Prisma.sql`
 - [ ] Unit service tests + integration route tests; `bun test` green
 - [ ] Self code-review (`backend-code-review`)

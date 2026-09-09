@@ -9,6 +9,8 @@ import {
     ResponseForecastRmRunEnqueueSchema,
     ForecastRmWorkOrderQuerySchema,
     ResponseForecastRmWorkOrderListItemSchema,
+    QueryForecastRmOpenPoSchema,
+    ResponseForecastRmOpenPoSchema,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { z } from "zod";
 import { GLOBAL_FORECAST_RM_RUN_LOCK_KEY, getForecastRmRunQueue } from "../../../modules/application/forecast/rm/run/queue/run.queue.js";
@@ -58,6 +60,7 @@ const endpointAuthCases = [
     { name: "approve workorder", path: "/api/app/forecast/rm/workorder/approve", method: "PATCH" as const, body: { rm_slug: "kain-katun-route", month: 1, year: 2026 }, deniedToken: () => adjustToken },
     { name: "reset workorder", path: "/api/app/forecast/rm/workorder/kain-katun-route?month=1&year=2026", method: "DELETE" as const, deniedToken: () => readToken },
     { name: "work orders", path: "/api/app/forecast/rm/workorders?status=APPROVED&page=1&take=25", method: "GET" as const, deniedToken: () => noPermToken },
+    { name: "open po drill-down", path: "/api/app/forecast/rm/kain-katun-route/open-po?month=1&year=2026", method: "GET" as const, deniedToken: () => noPermToken },
 ] as const;
 
 async function cleanupRouteFixtures() {
@@ -268,6 +271,80 @@ describe("GET /api/app/forecast/rm", () => {
         expect(parsed.data.recommendation_quantity).toBe(
             Math.max(0, parsed.data.total_need - parsed.data.available_stock),
         );
+    });
+});
+
+describe("GET /api/app/forecast/rm/:rm_slug/open-po", () => {
+    test("200 with a canonical paginated envelope and no price fields", async () => {
+        const suffix = "OPODRIL";
+        const rm = await seedRmWithHistory(suffix);
+        const supplier = await prisma.supplier.findUnique({
+            where: { code: `${SUPPLIER_PREFIX}${suffix}` },
+        });
+        if (!supplier) throw new Error("Open PO drill-down fixture supplier was not seeded");
+
+        await prisma.purchaseOrder.create({
+            data: {
+                slug: `${PO_PREFIX}${suffix}`,
+                po_number: "PO-FRM-DRILL",
+                supplier_id: supplier.id,
+                source: "MANUAL",
+                status: "ORDERED",
+                currency: "IDR",
+                exchange_rate: 1,
+                po_date: new Date("2026-01-02T00:00:00.000Z"),
+                total_amount: 40_000,
+                total_amount_idr: 40_000,
+                created_by: ROUTE_ACTOR_EMAIL,
+                updated_by: ROUTE_ACTOR_EMAIL,
+                items: {
+                    create: [{
+                        slug: `${PO_PREFIX}${suffix}-ITEM`,
+                        rm_id: rm.id,
+                        rm_code_snapshot: rm.barcode,
+                        rm_name_snapshot: rm.name,
+                        rm_uom_snapshot: "KG",
+                        ordered_qty: 40,
+                        cancelled_qty: 0,
+                        manual_qty: 40,
+                        unit_price: 1000,
+                    }],
+                },
+            },
+        });
+
+        const res = await app.request(
+            `/api/app/forecast/rm/${rm.slug}/open-po?month=1&year=2026&page=1&take=25`,
+            { headers: auth(readToken) },
+        );
+        expect(res.status).toBe(200);
+
+        const body = await res.json();
+        expect(body.data.total).toBe(1);
+        expect(body.data.page).toBe(1);
+        expect(ResponseForecastRmOpenPoSchema.array().safeParse(body.data.items).success).toBe(true);
+        expect(QueryForecastRmOpenPoSchema.safeParse(body.data.query).success).toBe(true);
+
+        const serialized = JSON.stringify(body.data.items);
+        expect(serialized).not.toContain("unit_price");
+        expect(serialized).not.toContain("total_amount");
+        expect(serialized).not.toContain("currency");
+    });
+
+    test("400 when month or year is missing", async () => {
+        const res = await app.request(
+            "/api/app/forecast/rm/kain-katun-route/open-po?month=1",
+            { headers: auth(readToken) },
+        );
+        expect(res.status).toBe(400);
+    });
+
+    test("404 for an unknown RM slug — the route is not swallowed by GET /:rm_slug", async () => {
+        const res = await app.request(
+            "/api/app/forecast/rm/rm-yang-tidak-ada/open-po?month=1&year=2026",
+            { headers: auth(readToken) },
+        );
+        expect(res.status).toBe(404);
     });
 });
 

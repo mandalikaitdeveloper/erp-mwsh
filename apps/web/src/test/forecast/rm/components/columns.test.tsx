@@ -27,6 +27,7 @@ const rowData: ResponseForecastRmDTO = {
     total_need_horizon_effective: 1,
     net_stock: 40,
     open_po_quantity: 15,
+    open_po_monthly: [],
     available_stock: 55,
     recommendation_quantity: 45,
     total_need_horizon: null,

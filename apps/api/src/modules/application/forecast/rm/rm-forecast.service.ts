@@ -11,12 +11,15 @@ import type {
     ResponseForecastRmWorkOrderDTO,
     ForecastRmWorkOrderQueryDTO,
     ResponseForecastRmWorkOrderListItemDTO,
+    QueryForecastRmOpenPoDTO,
+    ResponseForecastRmOpenPoDTO,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import { runRmForecast } from "./internal/rm-forecast.run.shared.js";
 import {
     getForecastRm,
     getForecastRmDetail,
+    getForecastRmOpenPo,
 } from "./internal/rm-forecast.read.shared.js";
 import {
     updateManualRmForecast,
@@ -52,6 +55,12 @@ export const detail = async (
     horizon = DEFAULT_FORECAST_HORIZON,
 ): Promise<ResponseForecastRmDTO> =>
     getForecastRmDetail(prisma, rm_slug, month, year, horizon);
+
+export const listOpenPo = async (
+    rm_slug: string,
+    query: QueryForecastRmOpenPoDTO,
+): Promise<PaginatedResponse<ResponseForecastRmOpenPoDTO, QueryForecastRmOpenPoDTO>> =>
+    getForecastRmOpenPo(prisma, rm_slug, query);
 
 export const updateManual = async (
     body: Required<Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year">> &

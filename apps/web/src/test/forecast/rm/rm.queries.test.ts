@@ -4,6 +4,7 @@ import { QueryClient } from "@tanstack/react-query";
 vi.mock("@/features/forecast/rm/rm.service", () => ({
     list: vi.fn(),
     listWorkOrders: vi.fn(),
+    listOpenPo: vi.fn(),
 }));
 
 import * as forecastRmService from "@/features/forecast/rm/rm.service";
@@ -50,6 +51,7 @@ describe("normalizeForecastRmQuery", () => {
             horizon: 4,
             start_month: 7,
             start_year: 2026,
+            po_months: 3,
         });
         expect(input).toEqual({});
     });
@@ -63,6 +65,7 @@ describe("normalizeForecastRmQuery", () => {
             horizon: 6,
             start_month: 1,
             start_year: 2026,
+            po_months: 3,
         });
     });
 
@@ -70,6 +73,28 @@ describe("normalizeForecastRmQuery", () => {
         const normalized = normalizeForecastRmQuery({}, new Date("2026-07-15T00:00:00Z"));
         expect(normalized).not.toHaveProperty("recipe_sales_months");
         expect(normalized).not.toHaveProperty("recipe_horizon_months");
+    });
+
+    it("defaults po_months to 3", () => {
+        const normalized = normalizeForecastRmQuery({}, new Date("2026-09-01T00:00:00.000Z"));
+        expect(normalized.po_months).toBe(3);
+    });
+
+    it("keeps an explicit po_months", () => {
+        const normalized = normalizeForecastRmQuery({ po_months: 6 }, new Date("2026-09-01T00:00:00.000Z"));
+        expect(normalized.po_months).toBe(6);
+    });
+});
+
+describe("forecastRmQueries.openPo", () => {
+    it("scopes the query key by RM slug and period", () => {
+        const options = forecastRmQueries.openPo("kain-katun", { month: 7, year: 2026, page: 1, take: 25 });
+        expect(options.queryKey).toEqual([
+            "forecast-rm",
+            "open-po",
+            "kain-katun",
+            { month: 7, year: 2026, page: 1, take: 25 },
+        ]);
     });
 });
 
