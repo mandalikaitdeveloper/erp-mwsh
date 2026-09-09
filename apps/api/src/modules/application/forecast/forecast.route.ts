@@ -7,7 +7,7 @@ import {
     ParamForecastSchema,
 } from "@erp/shared/forecast/forecast.schema";
 import {
-    listHandler, detailHandler, manualUpdateHandler, safetyRatioHandler,
+    listHandler, exportCsvHandler, detailHandler, manualUpdateHandler, safetyRatioHandler,
     finalizeHandler, deleteByPeriodHandler, resetHandler, bulkResetHandler,
 } from "./forecast.controller.js";
 import type { RequestUser } from "../../../types/index.js";
@@ -90,6 +90,7 @@ forecastRoute.delete(
 );
 
 forecastRoute.get("/", requirePerm("forecast:read"), validate("query", QueryForecastSchema), listHandler);
+forecastRoute.get("/export", requirePerm("forecast:read"), validate("query", QueryForecastSchema), exportCsvHandler);
 
 // Parameterized routes last
 forecastRoute.get(

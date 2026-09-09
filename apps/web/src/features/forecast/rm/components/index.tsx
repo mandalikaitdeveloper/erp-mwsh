@@ -1,6 +1,6 @@
 // apps/web/src/features/forecast/rm/components/index.tsx
 import { useEffect, useMemo, useState } from "react";
-import { Search, Play, Lock } from "lucide-react";
+import { Search, Play, Lock, Download, Printer } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,8 @@ import { deriveOpenPoPeriods } from "./open-po-columns";
 import { getForecastRmColumns } from "./columns";
 import { FORECAST_MONTH_NAMES, YEAR_OPTIONS } from "@/features/forecast/components/period-label";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import * as forecastRmService from "../rm.service";
+import { downloadCsv, printForecastRm } from "../../components/forecast-print";
 
 const STATUS_OPTIONS = [
     { label: "Draft", value: "DRAFT" },
@@ -121,6 +123,12 @@ export function ForecastRmList() {
                     <p className="text-sm text-muted-foreground font-medium">Demand forecasting engine + safety stock + manual override untuk Raw Material.</p>
                 </div>
                 <div className="flex items-center gap-2">
+                    <Button size="sm" variant="outline" className="font-bold" onClick={() => void forecastRmService.exportCsv(table.queryParams).then((blob) => downloadCsv(blob, `forecast-rm-${new Date().toISOString().slice(0, 10)}.csv`))}>
+                        <Download className="h-4 w-4 mr-2" /> CSV
+                    </Button>
+                    <Button size="sm" variant="outline" className="font-bold" onClick={() => printForecastRm(forecasts ?? [])}>
+                        <Printer className="h-4 w-4 mr-2" /> Print PDF
+                    </Button>
                     <Can perm={PERMISSIONS.forecastRm.finalize}>
                         <Button size="sm" variant="outline" className="font-bold text-warning hover:bg-warning/10 border-warning/25" onClick={() => setFinalizeOpen(true)}>
                             <Lock className="h-4 w-4 mr-2" /> Finalize Periode

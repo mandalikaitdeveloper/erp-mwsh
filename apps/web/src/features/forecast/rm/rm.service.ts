@@ -1,4 +1,4 @@
-import { apiFetch } from "@/lib/api";
+import { apiFetch, apiFetchBlob } from "@/lib/api";
 import type { PaginatedResponse } from "@erp/shared";
 import {
     ForecastRmWorkOrderQuerySchema,
@@ -52,6 +52,9 @@ const toParams = (query: QueryForecastRmDTO): QueryParams => {
 export const list = (params: QueryForecastRmDTO): Promise<PaginatedResponse<ResponseForecastRmDTO, QueryForecastRmDTO>> =>
     apiFetch<PaginatedResponse<ResponseForecastRmDTO, QueryForecastRmDTO>>(BASE, { searchParams: toParams(params) })
         .then((response) => ({ ...response, items: ResponseForecastRmSchema.array().parse(response.items) }));
+
+export const exportCsv = (params: QueryForecastRmDTO): Promise<Blob> =>
+    apiFetchBlob(`${BASE}/export`, { searchParams: toParams(params), headers: { Accept: "text/csv" } });
 
 export const run = (
     body: Pick<RequestForecastRmDTO, "rm_slug" | "horizon" | "model_used"> &

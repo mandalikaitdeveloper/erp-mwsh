@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { sendSuccess } from "../../../../lib/api.response.js";
+import { sendSuccess, csvResponse } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import * as rmForecastService from "./rm-forecast.service.js";
@@ -16,6 +16,11 @@ import type { RequestUser } from "../../../../types/index.js";
 export const listHandler = async (c: Context) => {
     const query = getValidated<QueryForecastRmDTO>(c, "query");
     return sendSuccess(c, await rmForecastService.get(query), 200);
+};
+
+export const exportCsvHandler = async (c: Context) => {
+    const query = getValidated<QueryForecastRmDTO>(c, "query");
+    return csvResponse(await rmForecastService.exportCsv(query), `forecast-rm-${Date.now()}.csv`);
 };
 
 export const detailHandler = async (c: Context) => {

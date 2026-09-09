@@ -11,6 +11,7 @@ import {
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import {
     listHandler,
+    exportCsvHandler,
     detailHandler,
     manualUpdateHandler,
     safetyRatioHandler,
@@ -144,6 +145,7 @@ rmForecastRoute.patch(
 );
 
 rmForecastRoute.get("/", requirePerm("forecast:rm:read"), validate("query", QueryForecastRmSchema), listHandler);
+rmForecastRoute.get("/export", requirePerm("forecast:rm:read"), validate("query", QueryForecastRmSchema), exportCsvHandler);
 
 rmForecastRoute.get(
     "/workorders",
