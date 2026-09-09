@@ -90,6 +90,7 @@ const fetchOpenPoQuantityMap = async (
 };
 
 const OPEN_PO_HISTORY_MONTHS = 24;
+const OPEN_PO_HORIZON_MONTHS = 12;
 
 type OpenPoMonthlyRow = {
     rm_id: string;
@@ -110,6 +111,8 @@ const fetchOpenPoMonthlyMap = async (
 
     const floor = shiftMonth(anchorYear, anchorMonth, -OPEN_PO_HISTORY_MONTHS);
     const historyFloor = monthDate(floor.year, floor.month);
+    const ceiling = shiftMonth(anchorYear, anchorMonth, OPEN_PO_HORIZON_MONTHS);
+    const horizonCeiling = monthDate(ceiling.year, ceiling.month);
 
     const rows = await db.$queryRaw<OpenPoMonthlyRow[]>(Prisma.sql`
         WITH scoped_items AS (
@@ -125,6 +128,7 @@ const fetchOpenPoMonthlyMap = async (
             WHERE poi.rm_id IN (${Prisma.join(rmIds)})
               AND ${OPEN_PO_STATUS}
               AND po.po_date >= ${historyFloor}
+              AND po.po_date < ${horizonCeiling}
         ),
         receipt_totals AS (
             SELECT
@@ -647,5 +651,34 @@ export const getForecastRmOpenPo = async (
         uom: row.uom,
     }));
 
-    return { items, total: rows[0]?.total_count ?? 0, page, take, query };
+    const firstRow = rows[0];
+    if (firstRow) {
+        return { items, total: firstRow.total_count, page, take, query };
+    }
+
+    const countRows = await db.$queryRaw<Array<{ total_count: number }>>(Prisma.sql`
+        WITH scoped_items AS (
+            SELECT poi.id, poi.ordered_qty, poi.cancelled_qty
+            FROM purchase_order_items poi
+            JOIN purchase_orders po ON po.id = poi.po_id
+            WHERE poi.rm_id = ${rm.id}
+              AND ${OPEN_PO_STATUS}
+              AND po.po_date >= ${monthStart}
+              AND po.po_date < ${monthEnd}
+        ),
+        receipt_totals AS (
+            SELECT
+                pri.po_item_id,
+                ${RECEIPT_NET_TOTALS}
+            FROM purchase_receipt_items pri
+            JOIN scoped_items si ON si.id = pri.po_item_id
+            GROUP BY pri.po_item_id
+        )
+        SELECT COUNT(*)::int AS total_count
+        FROM scoped_items si
+        LEFT JOIN receipt_totals rt ON rt.po_item_id = si.id
+        WHERE ${OPEN_QTY_EXPR} > 0
+    `);
+
+    return { items, total: countRows[0]?.total_count ?? 0, page, take, query };
 };

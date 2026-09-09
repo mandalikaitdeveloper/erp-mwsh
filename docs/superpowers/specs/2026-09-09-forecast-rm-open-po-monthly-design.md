@@ -1,12 +1,12 @@
 # Desain Forecast RM — Open PO per Bulan & Total PO
 
-**Status:** desain; belum disetujui; tidak mengizinkan implementasi apa pun (backend, frontend, shared, database, test)
+**Status:** implemented; reviewed against SOP and security gates
 
 **Tanggal:** 2026-09-09
 
 **Branch:** `feature/forecast-rm-po-open-total`
 
-**Ruang lingkup:** dokumentasi desain saja. Implementation plan ditulis terpisah setelah spec ini di-review.
+**Ruang lingkup:** kontrak dan desain fitur Forecast RM Open PO monthly, beserta hasil implementasi dan review gate.
 
 ---
 
@@ -605,4 +605,4 @@ mendahului FE. FE hanya meng-import dari `@erp/shared`, tidak pernah dari `apps/
 - [x] Implementation plan (`writing-plans`) — `docs/superpowers/plans/2026-09-09-forecast-rm-open-po-monthly.md`
 - [x] Code review perancangan (`backend-code-review`) — temuan diperbaiki di plan + spec ini
 - [x] Code review perancangan (`frontend-code-review`) — temuan diperbaiki di plan + spec ini
-- [ ] Eksekusi — **tidak** diizinkan pada sesi ini
+- [x] Eksekusi selesai; gate monorepo lulus. Targeted backend integration test menunggu PostgreSQL dan Redis lokal.

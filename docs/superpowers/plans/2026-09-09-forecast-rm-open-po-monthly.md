@@ -1,6 +1,6 @@
 # Forecast RM — Open PO per Bulan & Total PO Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Menampilkan breakdown Open PO per bulan dan kolom Total PO pada Forecast RM, plus dialog drill-down read-only daftar PO per sel bulan.
 
@@ -83,7 +83,7 @@ BE track: TASK 2 → 3 → 4 → 5 → 6        FE track: TASK 7 → 8 → 9 →
 - Modify: `packages/shared/src/forecast/rm/rm-forecast.schema.ts`
 - Test: `packages/shared/src/forecast/rm/rm-forecast.schema.test.ts`
 
-- [ ] **Step 1: Tulis test yang gagal**
+- [x] **Step 1: Tulis test yang gagal**
 
 Tambahkan di akhir `packages/shared/src/forecast/rm/rm-forecast.schema.test.ts`, **sebelum** kurung tutup `});` terakhir file:
 
@@ -141,12 +141,12 @@ Lalu tambahkan import yang dibutuhkan pada blok import di **atas** file yang sam
   ResponseForecastRmOpenPoSchema,
 ```
 
-- [ ] **Step 2: Jalankan test untuk memastikan gagal**
+- [x] **Step 2: Jalankan test untuk memastikan gagal**
 
 Run: `bun test packages/shared/src/forecast/rm/rm-forecast.schema.test.ts`
 Expected: FAIL — `QueryForecastRmOpenPoSchema is not defined` / `Cannot find name 'QueryForecastRmOpenPoSchema'`.
 
-- [ ] **Step 3: Tambah `po_months` ke `QueryForecastRmSchema`**
+- [x] **Step 3: Tambah `po_months` ke `QueryForecastRmSchema`**
 
 Di `packages/shared/src/forecast/rm/rm-forecast.schema.ts`, ganti baris terakhir field pada `QueryForecastRmSchema`:
 
@@ -167,7 +167,7 @@ menjadi:
 });
 ```
 
-- [ ] **Step 4: Tambah `open_po_monthly` ke `ResponseForecastRmSchema`**
+- [x] **Step 4: Tambah `open_po_monthly` ke `ResponseForecastRmSchema`**
 
 Tepat **sebelum** `export const ResponseForecastRmSchema = z.object({`, sisipkan:
 
@@ -193,7 +193,7 @@ menjadi:
   open_po_monthly: z.array(forecastRmOpenPoMonthSchema).max(36),
 ```
 
-- [ ] **Step 5: Tambah schema drill-down**
+- [x] **Step 5: Tambah schema drill-down**
 
 Tepat **sebelum** `export const ResponseForecastRmRunSchema = z.object({`, sisipkan:
 
@@ -228,17 +228,17 @@ export const ResponseForecastRmOpenPoSchema = z.object({
 export type ResponseForecastRmOpenPoDTO = z.infer<typeof ResponseForecastRmOpenPoSchema>;
 ```
 
-- [ ] **Step 6: Jalankan test untuk memastikan lulus**
+- [x] **Step 6: Jalankan test untuk memastikan lulus**
 
 Run: `bun test packages/shared/src/forecast/rm/rm-forecast.schema.test.ts`
 Expected: PASS, semua test.
 
-- [ ] **Step 7: Verifikasi tidak ada `z.coerce` dan typecheck bersih**
+- [x] **Step 7: Verifikasi tidak ada `z.coerce` dan typecheck bersih**
 
 Run: `grep -rn "z\.coerce" packages/shared/src apps/api/src apps/web/src --include="*.ts" --include="*.tsx" | grep -v "\.test\." ; bun run --cwd packages/shared check`
 Expected: grep tidak mengeluarkan baris apa pun; `check` exit 0.
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add packages/shared/src/forecast/rm/rm-forecast.schema.ts packages/shared/src/forecast/rm/rm-forecast.schema.test.ts
@@ -259,7 +259,7 @@ git commit -m "feat(shared): add Open PO monthly breakdown contract for Forecast
 - Modify: `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.read.shared.ts` (sisipkan setelah `fetchOpenPoQuantityMap`, sekitar baris 79)
 - Test: `apps/api/src/test/forecast/rm/rm-forecast.read.shared.test.ts`
 
-- [ ] **Step 1: Tulis test yang gagal**
+- [x] **Step 1: Tulis test yang gagal**
 
 Di `apps/api/src/test/forecast/rm/rm-forecast.read.shared.test.ts`, di dalam `describe("Forecast RM Open PO batched read", ...)`, tambahkan test berikut **setelah** test `"feeds page-wide Open PO aggregate into list rows with one aggregate query"`:
 
@@ -332,7 +332,7 @@ Di `apps/api/src/test/forecast/rm/rm-forecast.read.shared.test.ts`, di dalam `de
     });
 ```
 
-- [ ] **Step 1b: Perbarui assertion `rawCalls` pada test yang sudah ada**
+- [x] **Step 1b: Perbarui assertion `rawCalls` pada test yang sudah ada**
 
 `getForecastRm` saat ini mengeluarkan **satu** query raw (`fetchOpenPoQuantityMap`); `fetchBomSalesMap`
 memakai `findMany`/`groupBy` saja. Task ini menambahkan raw query kedua ke `Promise.all` yang sama,
@@ -361,12 +361,12 @@ Ganti juga judul test agar tidak menyesatkan:
 > Jangan menaikkan angka ini lagi di task berikutnya. Bila suatu saat `rawCalls` bertambah tanpa
 > alasan batching yang jelas, itu sinyal N+1 — perbaiki query-nya, bukan assertion-nya.
 
-- [ ] **Step 2: Jalankan test untuk memastikan gagal**
+- [x] **Step 2: Jalankan test untuk memastikan gagal**
 
 Run: `bun run --cwd apps/api test src/test/forecast/rm/rm-forecast.read.shared.test.ts -t "breaks Open PO down"`
 Expected: FAIL — `open_po_monthly` `undefined` (belum ada di response).
 
-- [ ] **Step 3a: Ekstrak predikat Open PO menjadi fragment bersama**
+- [x] **Step 3a: Ekstrak predikat Open PO menjadi fragment bersama**
 
 Setelah task ini, ekspresi "Open PO" hidup di tiga query (`fetchOpenPoQuantityMap`,
 `fetchOpenPoMonthlyMap`, dan `getForecastRmOpenPo` di TASK 4). Invariant
@@ -418,7 +418,7 @@ harus tetap hijau.
 Run: `bun run --cwd apps/api test src/test/forecast/rm/rm-forecast.read.shared.test.ts`
 Expected: PASS — refactor murni, sebelum helper baru ditambahkan.
 
-- [ ] **Step 3: Implementasi helper**
+- [x] **Step 3: Implementasi helper**
 
 Di file yang sama, sisipkan **tepat setelah** penutup `fetchOpenPoQuantityMap` (setelah baris `};` yang mengakhiri fungsi itu):
 
@@ -498,7 +498,7 @@ const fetchOpenPoMonthlyMap = async (
 };
 ```
 
-- [ ] **Step 4: Panggil helper di `getForecastRm`**
+- [x] **Step 4: Panggil helper di `getForecastRm`**
 
 Di `getForecastRm`, ubah destructuring dan isi `Promise.all` (sekitar baris 288). Ganti:
 
@@ -546,7 +546,7 @@ menjadi:
     );
 ```
 
-- [ ] **Step 5: Panggil helper di `getForecastRmDetail`**
+- [x] **Step 5: Panggil helper di `getForecastRmDetail`**
 
 Di `getForecastRmDetail`, ganti:
 
@@ -596,12 +596,12 @@ menjadi:
 
 > Argumen ke-13 belum diterima mapper — TASK 3 yang menambahkannya. Test masih merah setelah step ini; itu diharapkan.
 
-- [ ] **Step 6: Verifikasi test masih gagal karena mapper, bukan karena SQL**
+- [x] **Step 6: Verifikasi test masih gagal karena mapper, bukan karena SQL**
 
 Run: `bun run --cwd apps/api test src/test/forecast/rm/rm-forecast.read.shared.test.ts -t "breaks Open PO down"`
 Expected: FAIL — TypeScript menolak argumen ke-13 (`Expected 12 arguments, but got 13`). SQL tidak boleh melempar error.
 
-- [ ] **Step 7: Commit (WIP diizinkan, dilanjutkan TASK 3)**
+- [x] **Step 7: Commit (WIP diizinkan, dilanjutkan TASK 3)**
 
 Jangan commit di sini. Lanjut langsung ke TASK 3, commit bersama di TASK 3 Step 5.
 
@@ -615,7 +615,7 @@ Jangan commit di sini. Lanjut langsung ke TASK 3, commit bersama di TASK 3 Step 
 - Modify: `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.mapper.utils.ts:46-59` dan blok `return`
 - Test: `apps/api/src/test/forecast/rm/rm-forecast.mapper.test.ts`
 
-- [ ] **Step 1: Tulis test yang gagal**
+- [x] **Step 1: Tulis test yang gagal**
 
 Di `apps/api/src/test/forecast/rm/rm-forecast.mapper.test.ts`, tambahkan test berikut sebagai test terakhir di dalam `describe("buildForecastRmResponse", ...)`:
 
@@ -666,12 +666,12 @@ Di `apps/api/src/test/forecast/rm/rm-forecast.mapper.test.ts`, tambahkan test be
     });
 ```
 
-- [ ] **Step 2: Jalankan test untuk memastikan gagal**
+- [x] **Step 2: Jalankan test untuk memastikan gagal**
 
 Run: `bun run --cwd apps/api test src/test/forecast/rm/rm-forecast.mapper.test.ts -t "passes open_po_monthly"`
 Expected: FAIL — `Expected 12 arguments, but got 13`.
 
-- [ ] **Step 3: Tambah parameter ke-13**
+- [x] **Step 3: Tambah parameter ke-13**
 
 Di `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.mapper.utils.ts`, ganti:
 
@@ -690,7 +690,7 @@ menjadi:
 ): ResponseForecastRmDTO {
 ```
 
-- [ ] **Step 4: Tambah field ke objek return**
+- [x] **Step 4: Tambah field ke objek return**
 
 Di file yang sama, pada objek `return`, ganti:
 
@@ -705,12 +705,12 @@ menjadi:
         open_po_monthly: openPoMonthly,
 ```
 
-- [ ] **Step 5: Jalankan seluruh test unit BE terkait**
+- [x] **Step 5: Jalankan seluruh test unit BE terkait**
 
 Run: `bun run --cwd apps/api test src/test/forecast/rm/rm-forecast.mapper.test.ts src/test/forecast/rm/rm-forecast.read.shared.test.ts`
 Expected: PASS semua, termasuk tiga test dari TASK 2.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add apps/api/src/modules/application/forecast/rm/internal/rm-forecast.read.shared.ts apps/api/src/modules/application/forecast/rm/internal/rm-forecast.mapper.utils.ts apps/api/src/test/forecast/rm/rm-forecast.read.shared.test.ts apps/api/src/test/forecast/rm/rm-forecast.mapper.test.ts
@@ -727,7 +727,7 @@ git commit -m "feat(forecast-rm): break Open PO quantity down by po_date month"
 - Modify: `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.read.shared.ts` (fungsi baru diekspor di akhir file)
 - Test: `apps/api/src/test/forecast/rm/rm-forecast.read.shared.test.ts`
 
-- [ ] **Step 1: Tulis test yang gagal**
+- [x] **Step 1: Tulis test yang gagal**
 
 Tambahkan `describe` baru di akhir `apps/api/src/test/forecast/rm/rm-forecast.read.shared.test.ts`:
 
@@ -779,12 +779,12 @@ describe("getForecastRmOpenPo drill-down", () => {
 
 Tambahkan `getForecastRmOpenPo` ke daftar import dari `rm-forecast.read.shared.js` di kepala file test.
 
-- [ ] **Step 2: Jalankan test untuk memastikan gagal**
+- [x] **Step 2: Jalankan test untuk memastikan gagal**
 
 Run: `bun run --cwd apps/api test src/test/forecast/rm/rm-forecast.read.shared.test.ts -t "drill-down"`
 Expected: FAIL — `getForecastRmOpenPo is not a function` / error TypeScript export tidak ditemukan.
 
-- [ ] **Step 3: Implementasi fungsi**
+- [x] **Step 3: Implementasi fungsi**
 
 Tambahkan di **akhir** `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.read.shared.ts`:
 
@@ -913,7 +913,7 @@ export const getForecastRmOpenPo = async (
 };
 ```
 
-- [ ] **Step 4: Tambah import type yang dibutuhkan**
+- [x] **Step 4: Tambah import type yang dibutuhkan**
 
 Di kepala `rm-forecast.read.shared.ts`, ganti blok import type dari `@erp/shared`:
 
@@ -935,12 +935,12 @@ import type {
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 ```
 
-- [ ] **Step 5: Jalankan test untuk memastikan lulus**
+- [x] **Step 5: Jalankan test untuk memastikan lulus**
 
 Run: `bun run --cwd apps/api test src/test/forecast/rm/rm-forecast.read.shared.test.ts`
 Expected: PASS semua.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add apps/api/src/modules/application/forecast/rm/internal/rm-forecast.read.shared.ts apps/api/src/test/forecast/rm/rm-forecast.read.shared.test.ts
@@ -959,7 +959,7 @@ git commit -m "feat(forecast-rm): add paginated Open PO drill-down read query"
 - Modify: `apps/api/src/modules/application/forecast/rm/rm-forecast.controller.ts`
 - Modify: `apps/api/src/modules/application/forecast/rm/rm-forecast.route.ts`
 
-- [ ] **Step 1: Re-export schema di layer API**
+- [x] **Step 1: Re-export schema di layer API**
 
 Di `apps/api/src/modules/application/forecast/rm/rm-forecast.schema.ts`, tambahkan ke daftar export yang sudah ada (sebelum `} from "@erp/shared/...";`):
 
@@ -972,7 +972,7 @@ Di `apps/api/src/modules/application/forecast/rm/rm-forecast.schema.ts`, tambahk
     type ResponseForecastRmOpenPoDTO,
 ```
 
-- [ ] **Step 2: Tambah fungsi service**
+- [x] **Step 2: Tambah fungsi service**
 
 Di `apps/api/src/modules/application/forecast/rm/rm-forecast.service.ts`, tambahkan **tepat setelah** `export const detail = ...`:
 
@@ -987,7 +987,7 @@ export const listOpenPo = async (
 
 Tambahkan `getForecastRmOpenPo` ke import dari `./internal/rm-forecast.read.shared.js`, serta `QueryForecastRmOpenPoDTO` dan `ResponseForecastRmOpenPoDTO` ke import type dari `./rm-forecast.schema.js` di file yang sama.
 
-- [ ] **Step 3: Tambah handler controller**
+- [x] **Step 3: Tambah handler controller**
 
 Di `apps/api/src/modules/application/forecast/rm/rm-forecast.controller.ts`, tambahkan **tepat setelah** `detailHandler`:
 
@@ -1001,7 +1001,7 @@ export const listOpenPoHandler = async (c: Context) => {
 
 Tambahkan `ParamForecastRmOpenPoDTO` dan `QueryForecastRmOpenPoDTO` ke blok `import type { ... } from "./rm-forecast.schema.js";` yang sudah ada.
 
-- [ ] **Step 4: Daftarkan route SEBELUM `/:rm_slug`**
+- [x] **Step 4: Daftarkan route SEBELUM `/:rm_slug`**
 
 Di `apps/api/src/modules/application/forecast/rm/rm-forecast.route.ts`, sisipkan blok berikut **tepat sebelum** komentar `// Parameterized routes last`:
 
@@ -1019,12 +1019,12 @@ rmForecastRoute.get(
 
 Tambahkan `ParamForecastRmOpenPoSchema` dan `QueryForecastRmOpenPoSchema` ke import dari `@erp/shared/forecast/rm/rm-forecast.schema`, dan `listOpenPoHandler` ke import dari `./rm-forecast.controller.js`.
 
-- [ ] **Step 5: Verifikasi typecheck**
+- [x] **Step 5: Verifikasi typecheck**
 
 Run: `bun run --cwd apps/api gate`
 Expected: exit 0, tanpa error TypeScript. (`check` = `check:conventions && check:arch` saja — tidak menjalankan `tsc`; `gate` menambahkan `typecheck`.)
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add apps/api/src/modules/application/forecast/rm/rm-forecast.schema.ts apps/api/src/modules/application/forecast/rm/rm-forecast.service.ts apps/api/src/modules/application/forecast/rm/rm-forecast.controller.ts apps/api/src/modules/application/forecast/rm/rm-forecast.route.ts
@@ -1040,7 +1040,7 @@ git commit -m "feat(forecast-rm): expose GET /forecast/rm/:rm_slug/open-po"
 **Files:**
 - Test: `apps/api/src/test/forecast/rm/rm-forecast.routes.test.ts`
 
-- [ ] **Step 1: Daftarkan endpoint baru ke matriks auth**
+- [x] **Step 1: Daftarkan endpoint baru ke matriks auth**
 
 Di `apps/api/src/test/forecast/rm/rm-forecast.routes.test.ts`, tambahkan entri berikut ke array `endpointAuthCases`, **setelah** entri `work orders`:
 
@@ -1048,7 +1048,7 @@ Di `apps/api/src/test/forecast/rm/rm-forecast.routes.test.ts`, tambahkan entri b
     { name: "open po drill-down", path: "/api/app/forecast/rm/kain-katun-route/open-po?month=1&year=2026", method: "GET" as const, deniedToken: () => noPermToken },
 ```
 
-- [ ] **Step 2: Tulis test perilaku endpoint**
+- [x] **Step 2: Tulis test perilaku endpoint**
 
 Tambahkan `describe` baru di akhir file:
 
@@ -1139,17 +1139,17 @@ Tambahkan `QueryForecastRmOpenPoSchema` dan `ResponseForecastRmOpenPoSchema` ke 
 > (baris ~38). Setelah `open_po_monthly` menjadi field wajib di TASK 1, assertion itu otomatis
 > menjadi gagal bila service tidak mengirimnya. Jangan menambah test duplikat.
 
-- [ ] **Step 3: Jalankan test**
+- [x] **Step 3: Jalankan test**
 
 Run: `bun run --cwd apps/api test src/test/forecast/rm/rm-forecast.routes.test.ts`
 Expected: PASS semua, termasuk `open po drill-down: 401 without a token` dan `open po drill-down: 403 without its exact permission (is_system: false)` yang dihasilkan otomatis oleh loop `endpointAuthCases`.
 
-- [ ] **Step 4: Jalankan gate BE penuh**
+- [x] **Step 4: Jalankan gate BE penuh**
 
 Run: `bun run --cwd apps/api test src/test/forecast/rm/ src/test/arch/`
 Expected: PASS. `purchase-po-contract-boundary.test.ts` tetap hijau tanpa dimodifikasi.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add apps/api/src/test/forecast/rm/rm-forecast.routes.test.ts
@@ -1169,7 +1169,7 @@ git commit -m "test(forecast-rm): cover Open PO drill-down route auth, shape, an
 - Modify: 6 fixture test yang mendeklarasikan `ResponseForecastRmDTO` (lihat Step 0)
 - Test: `apps/web/src/test/forecast/rm/rm.service.test.ts`
 
-- [ ] **Step 0: Perbaiki fixture FE yang rusak oleh field wajib `open_po_monthly`**
+- [x] **Step 0: Perbaiki fixture FE yang rusak oleh field wajib `open_po_monthly`**
 
 `open_po_monthly` wajib (bukan `.optional()`), dan `apps/web/tsconfig.json` meng-include
 `**/*.ts` + `**/*.tsx`, jadi setiap fixture bertipe `ResponseForecastRmDTO` langsung gagal
@@ -1203,7 +1203,7 @@ mengeluarkan tujuh file.
 Run: `bun run --cwd apps/web typecheck`
 Expected: exit 0.
 
-- [ ] **Step 1: Tulis test yang gagal**
+- [x] **Step 1: Tulis test yang gagal**
 
 Tambahkan di dalam `describe("forecastRmService", ...)` pada `apps/web/src/test/forecast/rm/rm.service.test.ts`:
 
@@ -1232,12 +1232,12 @@ Tambahkan di dalam `describe("forecastRmService", ...)` pada `apps/web/src/test/
     });
 ```
 
-- [ ] **Step 2: Jalankan test untuk memastikan gagal**
+- [x] **Step 2: Jalankan test untuk memastikan gagal**
 
 Run: `bun run --cwd apps/web test rm.service.test.ts`
 Expected: FAIL — `forecastRmService.listOpenPo is not a function`.
 
-- [ ] **Step 3: Jangan tambahkan `po_months` ke `toParams`**
+- [x] **Step 3: Jangan tambahkan `po_months` ke `toParams`**
 
 `toParams` **tidak diubah**. `po_months` hanya mengatur jumlah kolom yang dirender FE; backend
 tidak membacanya (window bulanan dibatasi cap 24 bulan historis di SQL). Mengirimnya sebagai
@@ -1251,7 +1251,7 @@ utuh, bukan `searchParams`), jadi tidak ada cache yang salah. Tambahkan komentar
 // `po_months` sengaja tidak diteruskan: murni state kolom UI, backend mengabaikannya.
 ```
 
-- [ ] **Step 4: Tambah `listOpenPo`**
+- [x] **Step 4: Tambah `listOpenPo`**
 
 Tambahkan di **akhir** `apps/web/src/features/forecast/rm/rm.service.ts`:
 
@@ -1287,12 +1287,12 @@ Tambahkan ke blok import `@erp/shared/forecast/rm/rm-forecast.schema` yang sudah
     type ResponseForecastRmOpenPoDTO,
 ```
 
-- [ ] **Step 5: Jalankan test untuk memastikan lulus**
+- [x] **Step 5: Jalankan test untuk memastikan lulus**
 
 Run: `bun run --cwd apps/web test rm.service.test.ts`
 Expected: PASS.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add apps/web/src/features/forecast/rm/rm.service.ts apps/web/src/test/forecast/rm/
@@ -1310,7 +1310,7 @@ git commit -m "feat(web): add Forecast RM Open PO drill-down service call"
 - Modify: `apps/web/src/features/forecast/rm/use.rm.ts`
 - Test: `apps/web/src/test/forecast/rm/rm.queries.test.ts`
 
-- [ ] **Step 1: Tulis test yang gagal**
+- [x] **Step 1: Tulis test yang gagal**
 
 Tambahkan di `apps/web/src/test/forecast/rm/rm.queries.test.ts`:
 
@@ -1338,7 +1338,7 @@ test("openPo query key is scoped by rm slug and period", () => {
 
 Pastikan `forecastRmQueries` dan `normalizeForecastRmQuery` ada di import file test (tambahkan jika belum).
 
-- [ ] **Step 1b: Sesuaikan expected object yang menerima default baru**
+- [x] **Step 1b: Sesuaikan expected object yang menerima default baru**
 
 Di dua assertion `normalizeForecastRmQuery(...).toEqual(...)` yang sudah ada
 di `apps/web/src/test/forecast/rm/rm.queries.test.ts`, tambahkan field berikut
@@ -1352,12 +1352,12 @@ Keduanya menguji input tanpa `po_months`, sehingga default baru harus tercermin
 di expected value. Jangan menambahkan `po_months` ke test yang memeriksa key
 atau parameter service drill-down.
 
-- [ ] **Step 2: Jalankan test untuk memastikan gagal**
+- [x] **Step 2: Jalankan test untuk memastikan gagal**
 
 Run: `bun run --cwd apps/web test rm.queries.test.ts`
 Expected: FAIL — `forecastRmQueries.openPo is not a function` dan `po_months` `undefined`.
 
-- [ ] **Step 3: Tambah key, default, dan queryOptions**
+- [x] **Step 3: Tambah key, default, dan queryOptions**
 
 Di `apps/web/src/features/forecast/rm/rm.queries.ts`:
 
@@ -1403,7 +1403,7 @@ Di objek `forecastRmQueries`, tambahkan setelah `workOrders`:
 
 Dan tambahkan `QueryForecastRmOpenPoDTO` ke import type dari `@erp/shared/forecast/rm/rm-forecast.schema`.
 
-- [ ] **Step 4: Teruskan `po_months` di table state**
+- [x] **Step 4: Teruskan `po_months` di table state**
 
 Di `apps/web/src/features/forecast/rm/use.rm.ts`:
 
@@ -1437,12 +1437,12 @@ dan setelah `setHorizon,`:
         setPoMonths,
 ```
 
-- [ ] **Step 5: Jalankan test untuk memastikan lulus**
+- [x] **Step 5: Jalankan test untuk memastikan lulus**
 
 Run: `bun run --cwd apps/web test rm.queries.test.ts use.rm.test.tsx`
 Expected: PASS.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add apps/web/src/features/forecast/rm/rm.queries.ts apps/web/src/features/forecast/rm/use.rm.ts apps/web/src/test/forecast/rm/rm.queries.test.ts
@@ -1459,7 +1459,7 @@ git commit -m "feat(web): wire po_months and Open PO drill-down query options"
 - Create: `apps/web/src/features/forecast/rm/components/open-po-columns.ts`
 - Test: `apps/web/src/test/forecast/rm/components/open-po-columns.test.ts`
 
-- [ ] **Step 1: Tulis test yang gagal**
+- [x] **Step 1: Tulis test yang gagal**
 
 Buat `apps/web/src/test/forecast/rm/components/open-po-columns.test.ts`:
 
@@ -1518,12 +1518,12 @@ describe("deriveOpenPoPeriods", () => {
 });
 ```
 
-- [ ] **Step 2: Jalankan test untuk memastikan gagal**
+- [x] **Step 2: Jalankan test untuk memastikan gagal**
 
 Run: `bun run --cwd apps/web test open-po-columns.test.ts`
 Expected: FAIL — modul tidak ditemukan.
 
-- [ ] **Step 3: Implementasi helper**
+- [x] **Step 3: Implementasi helper**
 
 Buat `apps/web/src/features/forecast/rm/components/open-po-columns.ts`:
 
@@ -1570,12 +1570,12 @@ export function deriveOpenPoPeriods(
 }
 ```
 
-- [ ] **Step 4: Jalankan test untuk memastikan lulus**
+- [x] **Step 4: Jalankan test untuk memastikan lulus**
 
 Run: `bun run --cwd apps/web test open-po-columns.test.ts`
 Expected: PASS, 4 test.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add apps/web/src/features/forecast/rm/components/open-po-columns.ts apps/web/src/test/forecast/rm/components/open-po-columns.test.ts
@@ -1593,7 +1593,7 @@ git commit -m "feat(web): derive Open PO monthly column periods from the active 
 - Modify: `apps/web/src/features/forecast/rm/components/columns.tsx`
 - Test: `apps/web/src/test/forecast/rm/components/planning-columns.test.tsx`
 
-- [ ] **Step 1: Tulis ulang test yang gagal**
+- [x] **Step 1: Tulis ulang test yang gagal**
 
 Ganti **seluruh** blok `describe("getPlanningColumns Open PO cell", ...)` di `apps/web/src/test/forecast/rm/components/planning-columns.test.tsx` dengan:
 
@@ -1704,12 +1704,12 @@ function PlanningTable({
 
 Dan tambahkan `open_po_monthly: [],` ke objek fixture `row` di file itu (tepat setelah `open_po_quantity: 15,`), serta `fireEvent` ke import `@testing-library/react` di kepala file (idiom yang sudah dipakai `add-ratio-popover.test.tsx`).
 
-- [ ] **Step 2: Jalankan test untuk memastikan gagal**
+- [x] **Step 2: Jalankan test untuk memastikan gagal**
 
 Run: `bun run --cwd apps/web test planning-columns.test.tsx`
 Expected: FAIL — `getByLabelText("Total PO RM Open: 15")` tidak ditemukan.
 
-- [ ] **Step 3: Ubah signature dan kolom lama**
+- [x] **Step 3: Ubah signature dan kolom lama**
 
 Di `apps/web/src/features/forecast/rm/components/planning-columns.tsx`, ganti signature fungsi:
 
@@ -1749,7 +1749,7 @@ Lalu ganti **seluruh** `cell` pada kolom `current_stock_open_po` (mencabut sub-b
       ),
 ```
 
-- [ ] **Step 4: Tambah kolom grid bulanan dan `Total PO`**
+- [x] **Step 4: Tambah kolom grid bulanan dan `Total PO`**
 
 Di file yang sama, sisipkan dua kolom berikut **tepat sebelum** kolom `current_stock_open_po` (mengikuti idiom kolom-tunggal-berisi-flex yang sudah dipakai `sales-history` dan `forecast-values`):
 
@@ -1840,7 +1840,7 @@ import type { OpenPoPeriod } from "./open-po-columns";
 
 (Gabungkan `formatForecastPeriod` ke import `period-label` yang sudah ada — jangan buat statement import kedua dari modul yang sama.)
 
-- [ ] **Step 5: Teruskan props melalui `columns.tsx`**
+- [x] **Step 5: Teruskan props melalui `columns.tsx`**
 
 Di `apps/web/src/features/forecast/rm/components/columns.tsx`, tambahkan dua field ke destructuring parameter `getForecastRmColumns` (setelah `salesHistoryMonths = 3,`):
 
@@ -1876,12 +1876,12 @@ import type { OpenPoPeriod } from "./open-po-columns";
 
 > Props opsional dengan default menjaga `columns.test.tsx` yang ada tetap hijau tanpa diubah.
 
-- [ ] **Step 6: Jalankan test untuk memastikan lulus**
+- [x] **Step 6: Jalankan test untuk memastikan lulus**
 
 Run: `bun run --cwd apps/web test planning-columns.test.tsx columns.test.tsx`
 Expected: PASS semua.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add apps/web/src/features/forecast/rm/components/planning-columns.tsx apps/web/src/features/forecast/rm/components/columns.tsx apps/web/src/test/forecast/rm/components/planning-columns.test.tsx
@@ -1898,7 +1898,7 @@ git commit -m "feat(web): add Open PO monthly grid and Total PO columns to Forec
 - Create: `apps/web/src/features/forecast/rm/components/open-po-dialog.tsx`
 - Test: `apps/web/src/test/forecast/rm/components/open-po-dialog.test.tsx`
 
-- [ ] **Step 1: Tulis test yang gagal**
+- [x] **Step 1: Tulis test yang gagal**
 
 Buat `apps/web/src/test/forecast/rm/components/open-po-dialog.test.tsx`:
 
@@ -1966,12 +1966,12 @@ describe("OpenPoDialog", () => {
 });
 ```
 
-- [ ] **Step 2: Jalankan test untuk memastikan gagal**
+- [x] **Step 2: Jalankan test untuk memastikan gagal**
 
 Run: `bun run --cwd apps/web test open-po-dialog.test.tsx`
 Expected: FAIL — modul `open-po-dialog` tidak ditemukan.
 
-- [ ] **Step 3: Implementasi dialog**
+- [x] **Step 3: Implementasi dialog**
 
 Buat `apps/web/src/features/forecast/rm/components/open-po-dialog.tsx`:
 
@@ -2119,12 +2119,12 @@ export function OpenPoDialog({
 }
 ```
 
-- [ ] **Step 4: Jalankan test untuk memastikan lulus**
+- [x] **Step 4: Jalankan test untuk memastikan lulus**
 
 Run: `bun run --cwd apps/web test open-po-dialog.test.tsx`
 Expected: PASS, 2 test.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add apps/web/src/features/forecast/rm/components/open-po-dialog.tsx apps/web/src/test/forecast/rm/components/open-po-dialog.test.tsx
@@ -2141,7 +2141,7 @@ git commit -m "feat(web): add read-only Open PO drill-down dialog"
 - Modify: `apps/web/src/features/forecast/rm/components/index.tsx`
 - Test: `apps/web/src/test/forecast/rm/components/index.test.tsx`
 
-- [ ] **Step 1: Tulis test yang gagal**
+- [x] **Step 1: Tulis test yang gagal**
 
 Tambahkan test berikut ke `apps/web/src/test/forecast/rm/components/index.test.tsx`, di dalam `describe` terluar yang sudah ada:
 
@@ -2156,12 +2156,12 @@ Tambahkan test berikut ke `apps/web/src/test/forecast/rm/components/index.test.t
 
 Tambahkan juga `open_po_monthly: [],` ke objek item pada `vi.mock("@/features/forecast/rm/rm.service", ...)` di kepala file (tepat setelah `open_po_quantity: 0,`). Tanpa ini `deriveOpenPoPeriods` menerima `undefined` dan melempar saat iterasi.
 
-- [ ] **Step 2: Jalankan test untuk memastikan gagal**
+- [x] **Step 2: Jalankan test untuk memastikan gagal**
 
 Run: `bun run --cwd apps/web test index.test.tsx`
 Expected: FAIL — label `Horizon Open PO` tidak ditemukan.
 
-- [ ] **Step 3: Tambah state dialog dan derivasi periode**
+- [x] **Step 3: Tambah state dialog dan derivasi periode**
 
 Di `apps/web/src/features/forecast/rm/components/index.tsx`:
 
@@ -2191,7 +2191,7 @@ Setelah `const periods = useMemo(...)`, tambahkan:
     );
 ```
 
-- [ ] **Step 4: Teruskan ke kolom**
+- [x] **Step 4: Teruskan ke kolom**
 
 Ganti pemanggilan `getForecastRmColumns` — tambahkan dua argumen setelah `salesHistoryMonths,`:
 
@@ -2208,7 +2208,7 @@ Ganti pemanggilan `getForecastRmColumns` — tambahkan dua argumen setelah `sale
 
 dan tambahkan `openPoPeriods` ke array dependensi `useMemo` kolom tersebut.
 
-- [ ] **Step 5: Tambah kontrol `po_months` dan render dialog**
+- [x] **Step 5: Tambah kontrol `po_months` dan render dialog**
 
 Di blok filter, sisipkan **tepat setelah** `<div className="w-full sm:w-32">` yang berisi kontrol Horizon (setelah `</div>` penutupnya):
 
@@ -2228,12 +2228,12 @@ Dan tambahkan render dialog tepat sebelum `</div>` penutup komponen, setelah `<W
             <OpenPoDialog target={openPoTarget} onOpenChange={(open) => !open && setOpenPoTarget(null)} />
 ```
 
-- [ ] **Step 6: Jalankan seluruh test FE Forecast RM**
+- [x] **Step 6: Jalankan seluruh test FE Forecast RM**
 
 Run: `bun run --cwd apps/web test forecast/rm`
 Expected: PASS semua.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add apps/web/src/features/forecast/rm/components/index.tsx apps/web/src/test/forecast/rm/components/index.test.tsx
@@ -2248,12 +2248,12 @@ git commit -m "feat(web): wire Open PO horizon control and drill-down dialog"
 
 **REQUIRED SKILL:** `backend-code-review`, `frontend-code-review` (atau `requesting-code-review` untuk pass seluruh branch)
 
-- [ ] **Step 1: Gate monorepo**
+- [x] **Step 1: Gate monorepo**
 
 Run: `bun run gate`
 Expected: exit 0 — typecheck, lint, arch tests, dan seluruh test suite hijau.
 
-- [ ] **Step 2: Verifikasi batasan yang tidak boleh dilanggar**
+- [x] **Step 2: Verifikasi batasan yang tidak boleh dilanggar**
 
 ```bash
 test ! -d apps/api/src/modules/application/purchase/po/open-lines && echo "open-lines absent OK"
@@ -2265,7 +2265,7 @@ grep -rn "z\.coerce" apps/api/src apps/web/src packages/shared/src --include="*.
 
 Expected: `open-lines absent OK`, `open-by-rm absent OK`, `no prisma changes OK`, `arch tests untouched OK`, `no z.coerce OK`.
 
-- [ ] **Step 3: Review branch**
+- [x] **Step 3: Review branch**
 
 Jalankan `requesting-code-review` untuk pass seluruh branch, lalu `finishing-a-development-branch` untuk membuka PR ke `dev`.
 

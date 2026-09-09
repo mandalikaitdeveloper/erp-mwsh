@@ -379,6 +379,26 @@ describe("Forecast RM Open PO batched read", () => {
         ]);
     });
 
+    test("drops PO beyond the 12 month horizon from the breakdown but not from the total", async () => {
+        await seedOpenForecast();
+        await prisma.purchaseOrder.update({
+            where: { slug: "po-open-a-old" },
+            data: { po_date: new Date("2028-09-01T00:00:00.000Z") },
+        });
+
+        const result = await getForecastRmDetail(
+            prisma,
+            "rm-open-a",
+            ANCHOR.month,
+            ANCHOR.year,
+        );
+
+        expect(result.open_po_quantity).toBe(90);
+        expect(result.open_po_monthly).toEqual([
+            { month: 7, year: 2026, quantity: 70 },
+        ]);
+    });
+
     test("feeds Open PO aggregate into detail for a single RM", async () => {
         const { rmA } = await seedOpenForecast();
         const result = await getForecastRmDetail(
@@ -451,6 +471,19 @@ describe("getForecastRmOpenPo drill-down", () => {
         });
         expect(result.total).toBe(0);
         expect(result.items).toEqual([]);
+    });
+
+    test("preserves the total when the requested page is beyond the last page", async () => {
+        await seedOpenForecast();
+        const result = await getForecastRmOpenPo(prisma, "rm-open-a", {
+            month: 7,
+            year: 2026,
+            page: 2,
+            take: 1,
+        });
+
+        expect(result.items).toEqual([]);
+        expect(result.total).toBe(1);
     });
 
     test("throws NotFoundError for an unknown RM slug", async () => {
