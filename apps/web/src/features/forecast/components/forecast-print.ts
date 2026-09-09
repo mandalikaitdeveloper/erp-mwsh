@@ -1,43 +1,30 @@
-import { renderCanonicalPrintHtml } from "@/lib/utils/print-report";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 
-const openPrint = (title: string, columns: string[], rows: Record<string, unknown>[]): boolean => {
-    const win = window.open("", "_blank", "width=1200,height=800");
-    if (!win) return false;
-    win.document.write(renderCanonicalPrintHtml({
-        title,
-        subtitle: "Laporan Forecast",
-        columns: columns.map((key) => ({ key, label: key.replaceAll("_", " ") })),
-        rows,
-    }));
-    win.document.close();
-    return true;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+const number = (value: number | null | undefined): string => value == null ? "—" : new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(value);
+const escape = (value: unknown): string => String(value ?? "—").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+const style = `*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff;color:#0f172a;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:9px}body{padding:20px}.header{display:flex;justify-content:space-between;border-bottom:2px solid #0f172a;padding-bottom:10px;margin-bottom:12px}.header h1{font-size:18px;margin:0 0 3px;text-transform:uppercase}.muted{color:#64748b}.kpis{display:flex;gap:8px;margin:0 0 12px}.kpi{border:1px solid #cbd5e1;border-radius:4px;padding:5px 8px;min-width:115px}.kpi b{display:block;font-size:12px}.kpi span{font-size:8px;color:#64748b;text-transform:uppercase;font-weight:700}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{border:1px solid #cbd5e1;padding:4px 5px;white-space:nowrap;vertical-align:middle}th{font-weight:900;text-transform:uppercase;text-align:center}td.num{text-align:right;font-variant-numeric:tabular-nums}td.name{text-align:left;font-weight:700;white-space:normal}.sales{background:#f8fafc;color:#475569}.forecast{background:#eef2ff;color:#4338ca}.safety{background:#fffbeb;color:#a16207}.stock{background:#f8fafc;color:#475569}.openpo{background:#ecfdf5;color:#047857}.need{background:#fff7ed;color:#c2410c}.recommendation{background:#fff1f2;color:#be123c}.status-draft{background:#fff7ed;color:#9a3412}.status-adjusted{background:#eef2ff;color:#3730a3}.status-finalized{background:#ecfdf5;color:#047857}@media print{@page{size:landscape;margin:8mm}body{padding:0}thead{display:table-header-group}tr{break-inside:avoid}}`;
+type Cell = { value: unknown; className?: string };
+const render = (title: string, subtitle: string, headers: Cell[], rows: Cell[][], kpis: string[]): string => `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${escape(title)}</title><style>${style}</style></head><body><div class="header"><div><h1>${escape(title)}</h1><div class="muted">${escape(subtitle)}</div></div><div style="text-align:right"><b>Tanggal Cetak</b><br>${escape(new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeStyle: "short" }).format(new Date()))}<br><span class="muted">ERP SYSTEM - AUTO GENERATED</span></div></div><div class="kpis">${kpis.map((kpi) => `<div class="kpi">${kpi}</div>`).join("")}</div><table><thead><tr><th style="width:26px">#</th>${headers.map((cell) => `<th class="${cell.className ?? ""}">${escape(cell.value)}</th>`).join("")}</tr></thead><tbody>${rows.map((row, index) => `<tr><td class="num">${index + 1}</td>${row.map((cell) => `<td class="${cell.className ?? ""}">${escape(cell.value)}</td>`).join("")}</tr>`).join("")}</tbody></table><script>window.addEventListener("load",()=>setTimeout(()=>window.print(),200));</script></body></html>`;
+const openPrint = (html: string): boolean => { const win = window.open("", "_blank", "width=1400,height=900"); if (!win) return false; win.document.open(); win.document.write(html); win.document.close(); return true; };
+
+export const printForecast = (items: ResponseForecastDTO[]): boolean => {
+    if (items.length === 0) return false;
+    const history = items[0]?.sales_history ?? [];
+    const periods = items[0]?.monthly_data ?? [];
+    const headers: Cell[] = [{ value: "FG / CODE" }, ...history.map((p) => ({ value: `${MONTHS[p.month - 1]} ${p.year}`, className: "sales" })), ...periods.map((p) => ({ value: `${MONTHS[p.month - 1]} ${p.year}`, className: "forecast" })), { value: "TOTAL FORECAST", className: "forecast" }, { value: "SAFETY STOCK", className: "safety" }, { value: "CURRENT STOCK", className: "stock" }, { value: "NEED PRODUCE", className: "need" }, { value: "STATUS", className: "status-finalized" }];
+    const rows = items.map((item) => { const total = periods.reduce((sum, p) => sum + (p.final_forecast ?? p.base_forecast), 0); return [{ value: `${item.fg_name} / ${item.fg_code ?? "—"}`, className: "name" }, ...history.map((p) => ({ value: number(item.sales_history.find((h) => h.month === p.month && h.year === p.year)?.actual_sales), className: "num sales" })), ...periods.map((p) => ({ value: number(p.final_forecast ?? p.base_forecast), className: "num forecast" })), { value: number(total), className: "num forecast" }, { value: number(item.safety_stock), className: "num safety" }, { value: number(item.current_stock), className: "num stock" }, { value: number(item.need_produce), className: "num need" }, { value: item.monthly_data[0]?.status ?? "—", className: `status-${(item.monthly_data[0]?.status ?? "draft").toLowerCase()}` }]; });
+    return openPrint(render("Forecast FG", "Laporan hasil perhitungan forecast Finished Goods", headers, rows, [`<b>${items.length}</b><span>FG</span>`, `<b>${number(items.reduce((sum, item) => sum + item.need_produce, 0))}</b><span>Total Need Produce</span>`]));
 };
 
-export const printForecast = (items: ResponseForecastDTO[]): boolean => openPrint(
-    "Forecast FG",
-    ["FG", "CODE", "MONTH", "YEAR", "BASE", "FINAL", "STATUS", "NEED_PRODUCE"],
-    items.flatMap((row) => row.monthly_data.map((month) => ({
-        FG: row.fg_name, CODE: row.fg_code ?? "—", MONTH: month.month, YEAR: month.year,
-        BASE: month.base_forecast, FINAL: month.final_forecast ?? "—", STATUS: month.status ?? "—", NEED_PRODUCE: row.need_produce,
-    }))),
-);
-
-export const printForecastRm = (items: ResponseForecastRmDTO[]): boolean => openPrint(
-    "Forecast RM",
-    ["RM", "CODE", "MONTH", "YEAR", "BASE", "FINAL", "STATUS", "NEED_BUY"],
-    items.flatMap((row) => row.monthly_data.map((month) => ({
-        RM: row.rm_name, CODE: row.rm_code ?? "—", MONTH: month.month, YEAR: month.year,
-        BASE: month.base_forecast, FINAL: month.final_forecast ?? "—", STATUS: month.status ?? "—", NEED_BUY: month.need_buy,
-    }))),
-);
-
-export const downloadCsv = (blob: Blob, filename: string): void => {
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    link.click();
-    URL.revokeObjectURL(url);
+export const printForecastRm = (items: ResponseForecastRmDTO[]): boolean => {
+    if (items.length === 0) return false;
+    const history = items[0]?.sales_history ?? [];
+    const periods = items[0]?.monthly_data ?? [];
+    const headers: Cell[] = [{ value: "RM / CODE" }, ...history.map((p) => ({ value: `${MONTHS[p.month - 1]} ${p.year}`, className: "sales" })), ...periods.map((p) => ({ value: `${MONTHS[p.month - 1]} ${p.year}`, className: "forecast" })), { value: "TOTAL FORECAST", className: "forecast" }, { value: "SAFETY STOCK", className: "safety" }, { value: "CURRENT STOCK", className: "stock" }, { value: "OPEN PO", className: "openpo" }, { value: "RECOMMENDATION", className: "recommendation" }, { value: "STATUS", className: "status-finalized" }];
+    const rows = items.map((item) => { const total = periods.reduce((sum, p) => sum + (p.final_forecast ?? p.base_forecast), 0); return [{ value: `${item.rm_name} / ${item.rm_code ?? "—"}`, className: "name" }, ...history.map((p) => ({ value: number(item.sales_history.find((h) => h.month === p.month && h.year === p.year)?.actual_sales), className: "num sales" })), ...periods.map((p) => ({ value: number(p.final_forecast ?? p.base_forecast), className: "num forecast" })), { value: number(total), className: "num forecast" }, { value: number(item.effective_safety_stock), className: "num safety" }, { value: number(item.current_stock), className: "num stock" }, { value: number(item.open_po_quantity), className: "num openpo" }, { value: number(item.recommendation_quantity), className: "num recommendation" }, { value: item.monthly_data[0]?.status ?? "—", className: `status-${(item.monthly_data[0]?.status ?? "draft").toLowerCase()}` }]; });
+    return openPrint(render("Forecast RM", "Laporan hasil perhitungan forecast Raw Material dan Open PO", headers, rows, [`<b>${items.length}</b><span>RM</span>`, `<b>${number(items.reduce((sum, item) => sum + item.recommendation_quantity, 0))}</b><span>Total Recommendation</span>`, `<b>${number(items.reduce((sum, item) => sum + item.open_po_quantity, 0))}</b><span>Total Open PO</span>`]));
 };
+
+export const downloadCsv = (blob: Blob, filename: string): void => { const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = filename; link.click(); URL.revokeObjectURL(url); };
