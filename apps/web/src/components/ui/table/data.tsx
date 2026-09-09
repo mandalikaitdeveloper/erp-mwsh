@@ -465,7 +465,7 @@ export function DataTable<TData, TValue>({
                                             drag={enableReorder && header.column.id !== "select" ? "x" : false}
                                             as="th"
                                             className={cn(
-                                                "sticky top-0 px-4 py-3 text-left text-[10px] font-black uppercase tracking-wider",
+                                                "sticky top-0 whitespace-nowrap px-4 py-3 text-left text-[10px] font-black uppercase tracking-wider",
                                                 "border-b border-r border-border bg-muted text-muted-foreground",
                                                 "transition-colors duration-200",
                                                 enableReorder && "cursor-grab active:cursor-grabbing",
