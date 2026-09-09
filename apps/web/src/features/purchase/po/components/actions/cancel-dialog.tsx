@@ -13,7 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom } from "@/shared/store";
 import { useActionPurchaseOrder } from "../../use.po";
-import { type ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { RequestPurchaseOrderSchema, type ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { PoConflictNotice } from "../form/po-conflict-notice";
 import { useConflictReload } from "./use-conflict-reload";
 
@@ -164,8 +164,15 @@ export function CancelDialog({
             form.setError("root", { message: "Pilih minimal satu baris untuk dibatalkan" });
             return;
         }
+        let body;
+        try {
+            body = RequestPurchaseOrderSchema.parse({ expected_version: currentVersion, reason: values.reason, cancellations });
+        } catch (error) {
+            form.setError("root", { type: "validation", message: error instanceof Error ? error.message : "Periksa data pembatalan" });
+            return;
+        }
         cancel.mutate(
-            { slug: currentPo.slug, body: { expected_version: currentVersion, reason: values.reason, cancellations } },
+            { slug: currentPo.slug, body: { expected_version: body.expected_version ?? currentVersion, reason: body.reason ?? values.reason, cancellations: body.cancellations ?? cancellations } },
             {
                 onSuccess: () => onOpenChange(false),
                 onError: (error) => {

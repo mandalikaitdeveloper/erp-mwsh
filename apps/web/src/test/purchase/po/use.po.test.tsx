@@ -13,8 +13,6 @@ const amendPurchaseOrderMock = vi.fn();
 const cancelPurchaseOrderMock = vi.fn();
 const listMock = vi.fn();
 const detailMock = vi.fn();
-const openByRmMock = vi.fn();
-const listOpenLinesMock = vi.fn();
 
 vi.mock("@/features/purchase/po/po.service", () => ({
     list: (...args: unknown[]) => listMock(...args),
@@ -25,8 +23,6 @@ vi.mock("@/features/purchase/po/po.service", () => ({
     orderPurchaseOrder: (...args: unknown[]) => orderPurchaseOrderMock(...args),
     amendPurchaseOrder: (...args: unknown[]) => amendPurchaseOrderMock(...args),
     cancelPurchaseOrder: (...args: unknown[]) => cancelPurchaseOrderMock(...args),
-    openByRm: (...args: unknown[]) => openByRmMock(...args),
-    listOpenLines: (...args: unknown[]) => listOpenLinesMock(...args),
 }));
 vi.mock("jotai", async (importOriginal) => {
     const actual = await importOriginal<typeof import("jotai")>();
@@ -37,8 +33,6 @@ import { poQueries, purchasePoKeys } from "@/features/purchase/po/po.queries";
 import {
     useActionPurchaseOrder,
     useFormPurchaseOrder,
-    usePurchaseOpenByRm,
-    usePurchaseOrderOpenLinesQuery,
     usePurchaseOrder,
     usePurchaseOrderDetail,
     usePurchaseOrderTableState,
@@ -65,7 +59,6 @@ describe("usePurchaseOrder", () => {
 describe("conditional PO reads", () => {
     beforeEach(() => {
         detailMock.mockReset();
-        openByRmMock.mockReset();
     });
 
     test("detail read uses skipToken so manual refetch does not call service without a slug", async () => {
@@ -74,29 +67,6 @@ describe("conditional PO reads", () => {
         expect(detailMock).not.toHaveBeenCalled();
     });
 
-    test("open-by-RM read uses skipToken so manual refetch does not call service without an RM slug", async () => {
-        const { result } = renderHook(() => usePurchaseOpenByRm(null), { wrapper });
-        await result.current.refetch();
-        expect(openByRmMock).not.toHaveBeenCalled();
-    });
-});
-
-describe("usePurchaseOrderOpenLinesQuery", () => {
-    beforeEach(() => listOpenLinesMock.mockReset());
-
-    test("exposes rows and pagination through the shared option", async () => {
-        listOpenLinesMock.mockResolvedValue({
-            items: [{ po_slug: "po-a", rm: { slug: "rm-a" } }],
-            total: 1, page: 1, take: 25, query: { category: "LOCAL" },
-        });
-        const { result } = renderHook(
-            () => usePurchaseOrderOpenLinesQuery({ category: "LOCAL", page: 1, take: 25 }),
-            { wrapper },
-        );
-        await waitFor(() => expect(result.current.data).toHaveLength(1));
-        expect(result.current.meta?.total).toBe(1);
-        expect(listOpenLinesMock).toHaveBeenCalledWith({ category: "LOCAL", page: 1, take: 25 });
-    });
 });
 
 describe("useFormPurchaseOrder", () => {
@@ -248,7 +218,7 @@ describe("usePurchaseOrderTableState scope", () => {
         const onPatch = vi.fn();
         const { result, rerender } = renderHook(
             ({ searchValues }: { searchValues: { category: "LOCAL" | "IMPORT" | "FRAGRANCE"; search: string } }) =>
-                usePurchaseOrderTableState({ mode: "open", searchValues, onPatch }),
+                usePurchaseOrderTableState({ mode: "draft", searchValues, onPatch }),
             {
                 initialProps: { searchValues: { category: "LOCAL", search: "local" } },
                 wrapper,
@@ -267,7 +237,7 @@ describe("usePurchaseOrderTableState scope", () => {
         try {
             const onPatch = vi.fn();
             const { result } = renderHook(
-                () => usePurchaseOrderTableState({ mode: "open", searchValues: { category: "LOCAL" }, onPatch }),
+                () => usePurchaseOrderTableState({ mode: "draft", searchValues: { category: "LOCAL" }, onPatch }),
                 { wrapper },
             );
 
@@ -278,16 +248,6 @@ describe("usePurchaseOrderTableState scope", () => {
         } finally {
             vi.useRealTimers();
         }
-    });
-
-    test("open mode builds the Open-line query without a status field", () => {
-        const { result } = renderHook(
-            () => usePurchaseOrderTableState({ mode: "open", searchValues: { category: "LOCAL", page: 2 }, onPatch: vi.fn() }),
-            { wrapper },
-        );
-        expect(result.current.mode).toBe("open");
-        expect(result.current.queryParams).toMatchObject({ category: "LOCAL", page: 2, take: 25 });
-        expect("status" in result.current.queryParams).toBe(false);
     });
 
     test("mode draft scopes the query to DRAFT", () => {
@@ -323,6 +283,24 @@ describe("usePurchaseOrderTableState scope", () => {
             { wrapper },
         );
         expect(result.current.queryParams.status).toBe("DRAFT");
+    });
+
+    test("mode lifecycle scopes the canonical query to its lifecycle status", () => {
+        const onPatch = vi.fn();
+        const { result } = renderHook(
+            () => usePurchaseOrderTableState({
+                mode: "lifecycle",
+                searchValues: { status: "RECEIVED", page: 2, take: 25 },
+                onPatch,
+            }),
+            { wrapper },
+        );
+
+        expect(result.current.mode).toBe("lifecycle");
+        expect(result.current.status).toBe("RECEIVED");
+        expect(result.current.queryParams).toMatchObject({ status: "RECEIVED", page: 2, take: 25 });
+        act(() => result.current.setStatus("CANCELLED"));
+        expect(onPatch).toHaveBeenCalledWith({ status: "CANCELLED", page: 1 });
     });
 
     test.each([

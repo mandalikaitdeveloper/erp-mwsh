@@ -10,6 +10,7 @@ import {
     SheetTrigger,
 } from "@/components/ui/sheet";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import { PurchaseOrderEditor } from "./po-editor";
 
 export function PurchaseOrderEditorDrawer({
@@ -24,7 +25,7 @@ export function PurchaseOrderEditorDrawer({
     open: boolean;
     onOpenChange: (open: boolean) => void;
     initial?: ResponsePurchaseOrderDTO;
-    category?: ResponsePurchaseOrderDTO["category"];
+    category?: PurchaseOrderCategoryDTO;
     onSaved?: (po: ResponsePurchaseOrderDTO) => void;
 }) {
     const editing = Boolean(initial);
@@ -71,7 +72,7 @@ export function PurchaseOrderDrawerButton({
     open: boolean;
     onOpenChange: (open: boolean) => void;
     initial?: ResponsePurchaseOrderDTO;
-    category?: ResponsePurchaseOrderDTO["category"];
+    category?: PurchaseOrderCategoryDTO;
     onSaved?: (po: ResponsePurchaseOrderDTO) => void;
 }) {
     return (

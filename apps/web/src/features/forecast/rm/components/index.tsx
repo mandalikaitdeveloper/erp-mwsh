@@ -12,7 +12,6 @@ import { DataTable } from "@/components/ui/table/data";
 import { getSelectedIds } from "@/components/ui/table/export";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { Can } from "@/components/auth/can";
-import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { RowSelectionState } from "@tanstack/react-table";
 import { useForecastRmQuery, useForecastRmTableState } from "../use.rm";
@@ -23,7 +22,6 @@ import { SafetyRatioDialog } from "./safety-ratio-dialog";
 import { BulkResetConfirmDialog } from "./bulk-reset-confirm-dialog";
 import { ResetConfirmDialog } from "./reset-confirm-dialog";
 import { WorkOrderDialog } from "./work-order-dialog";
-import { OpenPoDialog } from "./open-po-dialog";
 import { getForecastRmColumns } from "./columns";
 import { FORECAST_MONTH_NAMES, YEAR_OPTIONS } from "@/features/forecast/components/period-label";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
@@ -42,7 +40,6 @@ function useForecastRmDialogs() {
     const [resetRow, setResetRow] = useState<ResponseForecastRmDTO | null>(null);
     const [bulkResetOpen, setBulkResetOpen] = useState(false);
     const [workOrderRow, setWorkOrderRow] = useState<ResponseForecastRmDTO | null>(null);
-    const [openPoRow, setOpenPoRow] = useState<ResponseForecastRmDTO | null>(null);
 
     return {
         runOpen, setRunOpen, runRow, setRunRow,
@@ -51,7 +48,6 @@ function useForecastRmDialogs() {
         resetRow, setResetRow,
         bulkResetOpen, setBulkResetOpen,
         workOrderRow, setWorkOrderRow,
-        openPoRow, setOpenPoRow,
     };
 }
 
@@ -59,12 +55,6 @@ export function ForecastRmList() {
     usePageTitle("Forecast RM");
     const table = useForecastRmTableState();
     const { data: forecasts, meta, isLoading, isError } = useForecastRmQuery(table.queryParams);
-    const { hasAny } = usePermissions();
-    const canReadPurchasePo = hasAny([
-        PERMISSIONS.purchase.fragranceRead,
-        PERMISSIONS.purchase.importRead,
-        PERMISSIONS.purchase.localRead,
-    ]);
     const { data: settings } = useGlobalSettings();
     const fgForecastActive = settings?.fg_forecast_active ?? true;
     const safetyWindowMonths = settings?.safety_window_months ?? 4;
@@ -76,7 +66,6 @@ export function ForecastRmList() {
         resetRow, setResetRow,
         bulkResetOpen, setBulkResetOpen,
         workOrderRow, setWorkOrderRow,
-        openPoRow, setOpenPoRow,
     } = useForecastRmDialogs();
     const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
     const selectedIds = getSelectedIds(rowSelection);
@@ -101,8 +90,6 @@ export function ForecastRmList() {
             onRunRow: (row) => { setRunRow(row); setRunOpen(true); },
             onResetRow: setResetRow,
             onWorkOrder: setWorkOrderRow,
-            onOpenPo: setOpenPoRow,
-            canReadPurchasePo,
             sortBy: table.sortBy,
             sortOrder: table.sortOrder,
             onSort: table.onSort,
@@ -110,7 +97,7 @@ export function ForecastRmList() {
             safetyWindowMonths,
             salesHistoryMonths,
         }),
-        [periods, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, safetyWindowMonths, salesHistoryMonths, canReadPurchasePo],
+        [periods, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, safetyWindowMonths, salesHistoryMonths],
     );
 
     return (
@@ -215,7 +202,6 @@ export function ForecastRmList() {
             <ResetConfirmDialog open={!!resetRow} onOpenChange={(o) => !o && setResetRow(null)} rm_slug={resetRow?.rm_slug ?? ""} rm_name={resetRow?.rm_name ?? ""} month={table.start_month} year={table.start_year} />
             <BulkResetConfirmDialog open={bulkResetOpen} onOpenChange={setBulkResetOpen} rows={selectedRows.map((r) => ({ rm_slug: r.rm_slug, rm_code: r.rm_code }))} month={table.start_month} year={table.start_year} onSuccess={() => setRowSelection({})} />
             <WorkOrderDialog row={workOrderRow} month={table.start_month} year={table.start_year} onOpenChange={(open) => !open && setWorkOrderRow(null)} />
-            <OpenPoDialog row={openPoRow} canReadPurchasePo={canReadPurchasePo} onOpenChange={(open) => !open && setOpenPoRow(null)} />
         </div>
     );
 }

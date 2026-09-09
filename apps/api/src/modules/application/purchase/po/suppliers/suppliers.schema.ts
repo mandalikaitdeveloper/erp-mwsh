@@ -1,1 +1,1 @@
-export * from "@erp/shared/purchase/po/suppliers.schema";
+export * from "@erp/shared/purchase/po/candidates/candidates.schema";

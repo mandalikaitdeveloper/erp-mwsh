@@ -54,7 +54,9 @@ function buildTable(overrides: Partial<PurchaseOrderTableState> = {}): PurchaseO
     const poMonth = overrides.poMonth ?? undefined;
     const poYear = overrides.poYear ?? undefined;
     return {
-        mode: "open",
+        mode: "lifecycle",
+        status: "ORDERED",
+        setStatus: vi.fn(),
         search: "",
         setSearch: vi.fn(),
         supplierSlug: undefined,
@@ -84,14 +86,14 @@ describe("PurchaseOrderFilters", () => {
         heldPermissions.clear();
     });
 
-    test("keeps search inline and describes the open RM-line scope", () => {
+    test("keeps search inline and describes the document scope", () => {
         render(<PurchaseOrderFilters table={buildTable()} />, { wrapper });
         expect(screen.getByRole("textbox", { name: /cari purchase order/i })).toBeDefined();
         expect(screen.getByRole("button", { name: /filter/i })).toBeDefined();
-        expect(screen.getByText(/rm dengan po open/i)).toBeDefined();
+        expect(screen.getByText(/status: ordered/i)).toBeDefined();
     });
 
-    test("applying deferred filters never touches a status control in open mode", () => {
+    test("applying deferred filters never touches a status control in lifecycle mode", () => {
         const table = buildTable();
         render(<PurchaseOrderFilters table={table} />, { wrapper });
         openFilterDialog();
@@ -160,7 +162,7 @@ describe("PurchaseOrderFilters", () => {
         vi.useFakeTimers();
         const onPatch = vi.fn();
         const { result } = renderHook(
-            () => usePurchaseOrderTableState({ mode: "open", searchValues: { category: "LOCAL", page: 3 }, onPatch }),
+            () => usePurchaseOrderTableState({ mode: "lifecycle", searchValues: { category: "LOCAL", status: "ORDERED", page: 3 }, onPatch }),
         );
 
         act(() => {
@@ -199,7 +201,7 @@ describe("PurchaseOrderFilters", () => {
     });
 
     test("status control is only available in Draft mode", () => {
-        const { unmount } = render(<PurchaseOrderFilters table={buildTable({ mode: "open" })} />, { wrapper });
+        const { unmount } = render(<PurchaseOrderFilters table={buildTable({ mode: "lifecycle" })} />, { wrapper });
         openFilterDialog();
         expect(screen.queryByRole("combobox", { name: /status pembayaran/i })).toBeNull();
         unmount();
@@ -210,11 +212,11 @@ describe("PurchaseOrderFilters", () => {
 
     test("scope label follows the list mode", () => {
         const { unmount } = render(<PurchaseOrderFilters table={buildTable()} />, { wrapper });
-        expect(screen.getByText(/rm dengan po open/i)).toBeDefined();
+        expect(screen.getByText(/status: ordered/i)).toBeDefined();
         unmount();
 
         render(<PurchaseOrderFilters table={buildTable({ mode: "draft" })} />, { wrapper });
         expect(screen.getByText(/hanya draft/i)).toBeDefined();
-        expect(screen.queryByText(/rm dengan po open/i)).toBeNull();
+        expect(screen.queryByText(/status: ordered/i)).toBeNull();
     });
 });

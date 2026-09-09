@@ -29,9 +29,15 @@ describe("RequestSupplierSchema", () => {
         expect(() => RequestSupplierSchema.parse({ name: "" })).toThrow();
     });
 
-    it("rejects JPY currency (dropped from the flamboyan enum)", () => {
+    it("accepts JPY currency (supported since rm-suppliers JPY work)", () => {
+        expect(
+            RequestSupplierSchema.parse({ name: "PT Kimia", currency: "JPY" }).currency,
+        ).toBe("JPY");
+    });
+
+    it("rejects an unsupported currency", () => {
         expect(() =>
-            RequestSupplierSchema.parse({ name: "PT Kimia", currency: "JPY" }),
+            RequestSupplierSchema.parse({ name: "PT Kimia", currency: "AUD" }),
         ).toThrow();
     });
 

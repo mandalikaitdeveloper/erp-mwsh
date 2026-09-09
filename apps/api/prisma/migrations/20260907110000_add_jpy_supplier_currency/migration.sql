@@ -1,0 +1,1 @@
+ALTER TYPE "SupplierCurrency" ADD VALUE IF NOT EXISTS 'JPY';

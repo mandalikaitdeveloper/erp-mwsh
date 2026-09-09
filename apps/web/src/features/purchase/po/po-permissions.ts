@@ -1,13 +1,8 @@
-import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
-import { isServer } from "@/lib/ssr";
-import type { jotaiStore } from "@/lib/store";
-import { currentUserAtom, isSuperAdminAtom } from "@/features/auth/auth.store";
-
-type Store = typeof jotaiStore;
+import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 
 export type PurchaseOrderPermissionAction = "read" | "write" | "delete" | "order" | "receive" | "reverse" | "pay";
-export type PurchaseOrderCategory = ResponsePurchaseOrderDTO["category"];
+export type PurchaseOrderCategory = PurchaseOrderCategoryDTO;
 
 const permissions: Record<PurchaseOrderCategory, Record<PurchaseOrderPermissionAction, PermissionKey>> = {
     FRAGRANCE: {
@@ -62,7 +57,7 @@ export const purchaseOrderDraftRoute: Record<PurchaseOrderCategory, string> = {
     LOCAL: "/purchase/draft/local",
 };
 
-export const purchaseOrderOpenRoute: Record<PurchaseOrderCategory, string> = {
+export const purchaseOrderLifecycleRoute: Record<PurchaseOrderCategory, string> = {
     FRAGRANCE: "/purchase/po/fragrance",
     IMPORT: "/purchase/po/import",
     LOCAL: "/purchase/po/local",
@@ -70,14 +65,15 @@ export const purchaseOrderOpenRoute: Record<PurchaseOrderCategory, string> = {
 
 const CATEGORY_PRIORITY = ["FRAGRANCE", "IMPORT", "LOCAL"] as const satisfies PurchaseOrderCategory[];
 
+export type PurchaseOrderAuthSnapshot = {
+    permissions: readonly string[];
+    isSuperAdmin: boolean;
+};
+
 /** First PO category the current user can read, in sidebar priority order. */
-export function firstReadablePurchaseOrderCategory(store: Store): PurchaseOrderCategory | null {
-    if (isServer) return null;
-    const user = store.get(currentUserAtom);
-    if (!user) return null;
-    if (store.get(isSuperAdminAtom)) return CATEGORY_PRIORITY[0];
-    const perms = user.permissions ?? [];
-    return CATEGORY_PRIORITY.find((category) => perms.includes(poPermission(category, "read"))) ?? null;
+export function firstReadablePurchaseOrderCategory(auth: PurchaseOrderAuthSnapshot): PurchaseOrderCategoryDTO | null {
+    if (auth.isSuperAdmin) return CATEGORY_PRIORITY[0];
+    return CATEGORY_PRIORITY.find((category) => auth.permissions.includes(poPermission(category, "read"))) ?? null;
 }
 
 export const supplierMatchesPurchaseOrderCategory = (

@@ -84,6 +84,26 @@ const po = (overrides: Partial<typeof listRow> = {}) => ({
 describe("purchasePoService", () => {
     beforeEach(() => apiFetchMock.mockReset());
 
+    test("list() forwards canonical lifecycle scope and sort parameters", async () => {
+        apiFetchMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} } as never);
+        await poService.list({
+            category: "FRAGRANCE",
+            status: "ORDERED",
+            page: 1,
+            take: 25,
+            sort_by: "po_date",
+            sort_order: "desc",
+        });
+        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po", {
+            searchParams: expect.objectContaining({
+                category: "FRAGRANCE",
+                status: "ORDERED",
+                sort_by: "po_date",
+                sort_order: "desc",
+            }),
+        });
+    });
+
     test("list() calls GET /purchase/po with serialized query", async () => {
         apiFetchMock.mockResolvedValue({
             items: [listRow], total: 1, page: 1, take: 25,
@@ -166,44 +186,15 @@ describe("purchasePoService", () => {
         expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/po-a");
     });
 
+    test("detail() encodes a raw slug containing a slash", async () => {
+        apiFetchMock.mockResolvedValue(po() as never);
+        await poService.detail("po/a");
+        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/po%2Fa");
+    });
+
     test("detail() rejects a malformed success payload", async () => {
         apiFetchMock.mockResolvedValue({ slug: "x" } as never);
         await expect(poService.detail("po-a")).rejects.toThrow();
-    });
-
-    test("openByRm() calls GET /purchase/po/open/by-rm/:rm_slug and parses aggregate", async () => {
-        apiFetchMock.mockResolvedValue({
-            rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "L" },
-            ordered_qty: 175, net_received_qty: 50, cancelled_qty: 10, open_qty: 115,
-            lines: [],
-        } as never);
-        const result = await poService.openByRm("rm-a");
-        expect(result.open_qty).toBe(115);
-        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/open/by-rm/rm-a");
-    });
-
-    test("openByRm() rejects a malformed aggregate", async () => {
-        apiFetchMock.mockResolvedValue({ rm: {}, lines: [] } as never);
-        await expect(poService.openByRm("rm-a")).rejects.toThrow();
-    });
-
-    test("listOpenLines() calls the category-scoped endpoint and parses rows", async () => {
-        apiFetchMock.mockResolvedValue({
-            items: [{
-                po_slug: "po-a", po_number: "PO-A", po_date: "2026-08-11T00:00:00.000Z",
-                estimated_arrival_date: "2026-08-25T00:00:00.000Z",
-                status: "ORDERED", supplier: { slug: "sup-a", name: "Supplier A" },
-                rm: { slug: "rm-a", code: "RM-A", name: "RM A" }, uom: "KG",
-                ordered_qty: 120, net_received_qty: 40, open_qty: 80,
-            }],
-            total: 1, page: 1, take: 25, query: { category: "LOCAL", page: 1, take: 25 },
-        } as never);
-        const result = await poService.listOpenLines({ category: "LOCAL", page: 1, take: 25 });
-        expect(result.items[0]?.po_date).toBeInstanceOf(Date);
-        expect(result.items[0]?.estimated_arrival_date).toBeInstanceOf(Date);
-        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/open-lines", {
-            searchParams: expect.objectContaining({ category: "LOCAL", page: 1, take: 25 }),
-        });
     });
 
     test("createDraft() POSTs to /purchase/po", async () => {
@@ -257,11 +248,24 @@ describe("purchasePoService", () => {
         await poService.amendPurchaseOrder("po-a", {
             expected_version: 2,
             reason: "Tambah",
-            items: [{ item_slug: "item-1", rm_slug: "rm-a", ordered_qty: 15, manual_qty: 5, unit_price: 1000, allocations: [] }],
         });
         expect(apiFetchMock).toHaveBeenCalledWith(
             "/purchase/po/po-a/amend",
             expect.objectContaining({ method: "PATCH", json: expect.any(Object) }),
+        );
+    });
+
+    test("amendPurchaseOrder() encodes the slug and preserves the narrow lifecycle body", async () => {
+        apiFetchMock.mockResolvedValue(po() as never);
+        await poService.amendPurchaseOrder("po/a", {
+            expected_version: 2,
+            reason: "Tambah",
+            expected_delivery_date: null,
+            payment_terms: [],
+        });
+        expect(apiFetchMock).toHaveBeenCalledWith(
+            "/purchase/po/po%2Fa/amend",
+            expect.objectContaining({ json: expect.objectContaining({ expected_version: 2, reason: "Tambah" }) }),
         );
     });
 

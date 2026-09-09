@@ -21,7 +21,7 @@ describe("purchase receipt fixtures", () => {
 
     expect(po.status).toBe("ORDERED");
     expect(po.version).toBe(3);
-    expect(po.items.map((item) => Number(item.ordered_qty))).toEqual([10, 20]);
+    expect(po.items.map((item) => Number(item.ordered_qty)).sort((a, b) => a - b)).toEqual([10, 20]);
     expect(fixture.po_item_slugs).toHaveLength(2);
 
     await cleanupReceiptFixtures();

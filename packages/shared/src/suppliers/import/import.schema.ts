@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SupplierCurrency } from "../../enums.js";
 
 // ── Header map ─────────────────────────────────────────────────────────────────
 export const SUPPLIER_IMPORT_HEADERS = {
@@ -28,7 +29,7 @@ export const SupplierImportRowSchema = z.object({
   [SUPPLIER_IMPORT_HEADERS.country]: z.string().max(100).optional(),
   [SUPPLIER_IMPORT_HEADERS.phone]: z.string().max(20).optional(),
   [SUPPLIER_IMPORT_HEADERS.currency]: z
-    .enum(["IDR", "USD", "CNY", "EUR"])
+    .enum(SupplierCurrency)
     .optional()
     .default("IDR"),
   [SUPPLIER_IMPORT_HEADERS.source]: z
@@ -94,7 +95,7 @@ export type SupplierImportPreviewRow = {
   name: string;
   country: string | null;
   phone: string | null;
-  currency: "IDR" | "USD" | "CNY" | "EUR";
+  currency: (typeof SupplierCurrency)[number];
   source: "LOCAL" | "IMPORT";
   addresses: string | null;
   errors: string[];

@@ -11,16 +11,6 @@ import {
     ResponsePurchaseOrderSupplierOptionSchema,
     type ResponsePurchaseOrderSupplierOptionDTO,
 } from "@erp/shared/purchase/po/po.schema";
-import {
-    ResponsePurchaseOrderOpenByRmSchema,
-    type ResponsePurchaseOrderOpenByRmDTO,
-} from "@erp/shared/purchase/po/open-by-rm.schema";
-import {
-    QueryPurchaseOrderOpenLinesSchema,
-    ResponsePurchaseOrderOpenLineSchema,
-    type QueryPurchaseOrderOpenLinesDTO,
-    type ResponsePurchaseOrderOpenLineDTO,
-} from "@erp/shared/purchase/po/open-lines.schema";
 
 const BASE = "/purchase/po";
 
@@ -64,35 +54,6 @@ export const detail = (slug: string): Promise<ResponsePurchaseOrderDTO> =>
     apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}`)
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
 
-export const openByRm = (rmSlug: string): Promise<ResponsePurchaseOrderOpenByRmDTO> =>
-    apiFetch<ResponsePurchaseOrderOpenByRmDTO>(`${BASE}/open/by-rm/${encodeURIComponent(rmSlug)}`)
-        .then((response) => ResponsePurchaseOrderOpenByRmSchema.parse(response));
-
-const toOpenLineParams = (query: QueryPurchaseOrderOpenLinesDTO): QueryParams => {
-    const parsed = QueryPurchaseOrderOpenLinesSchema.parse(query);
-    return {
-        category: parsed.category,
-        search: parsed.search,
-        supplier_slug: parsed.supplier_slug,
-        po_month: parsed.po_month,
-        po_year: parsed.po_year,
-        page: parsed.page,
-        take: parsed.take,
-        sort_by: parsed.sort_by,
-        sort_order: parsed.sort_order,
-    };
-};
-
-export const listOpenLines = (
-    query: QueryPurchaseOrderOpenLinesDTO,
-): Promise<PaginatedResponse<ResponsePurchaseOrderOpenLineDTO, QueryPurchaseOrderOpenLinesDTO>> =>
-    apiFetch<PaginatedResponse<ResponsePurchaseOrderOpenLineDTO, QueryPurchaseOrderOpenLinesDTO>>(`${BASE}/open-lines`, {
-        searchParams: toOpenLineParams(query),
-    }).then((response) => ({
-        ...response,
-        items: ResponsePurchaseOrderOpenLineSchema.array().parse(response.items),
-    }));
-
 export const createDraft = (body: RequestPurchaseOrderDTO): Promise<ResponsePurchaseOrderDTO> =>
     apiFetch<ResponsePurchaseOrderDTO>(BASE, { method: "POST", json: body })
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
@@ -121,11 +82,18 @@ export const orderPurchaseOrder = (
     apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/order`, { method: "PATCH", json: body })
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
 
-export const amendPurchaseOrder = (slug: string, body: RequestPurchaseOrderDTO): Promise<ResponsePurchaseOrderDTO> =>
+export const amendPurchaseOrder = (
+    slug: string,
+    body: Required<Pick<RequestPurchaseOrderDTO, "expected_version" | "reason">> &
+        Pick<RequestPurchaseOrderDTO, "expected_delivery_date" | "payment_terms">,
+): Promise<ResponsePurchaseOrderDTO> =>
     apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/amend`, { method: "PATCH", json: body })
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
 
-export const cancelPurchaseOrder = (slug: string, body: RequestPurchaseOrderDTO): Promise<ResponsePurchaseOrderDTO> =>
+export const cancelPurchaseOrder = (
+    slug: string,
+    body: Required<Pick<RequestPurchaseOrderDTO, "expected_version" | "reason" | "cancellations">>,
+): Promise<ResponsePurchaseOrderDTO> =>
     apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/cancel`, { method: "PATCH", json: body })
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
 

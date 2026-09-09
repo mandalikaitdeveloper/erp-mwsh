@@ -76,7 +76,7 @@ export function PoLineEditor({
         const priceKey = `${supplierSlug}:${selectedRm.slug}`;
         if (appliedMasterPriceRef.current === priceKey) return;
         appliedMasterPriceRef.current = priceKey;
-        setValue(`items.${index}.unit_price`, masterPrice, { shouldDirty: false });
+        setValue(`items.${index}.unit_price`, String(masterPrice), { shouldDirty: false });
     }, [formState.dirtyFields, index, isEditing, selectedRm, setValue, supplierSlug]);
     useEffect(() => {
         const selected = rms.find((item) => item.slug === rm);
@@ -114,8 +114,10 @@ export function PoLineEditor({
         setSelectedRmOption(undefined);
         setSettledSupplierSlug(supplierSlug);
     }, [clearErrors, errors?.rm_slug?.type, index, rm, rms, setError, setValue, supplierQuerySettled, supplierSlug, supplierTransitioning]);
-    const calculatedSubtotal = typeof orderedQty === "number" && typeof unitPrice === "number" && Number.isFinite(orderedQty) && Number.isFinite(unitPrice)
-        ? orderedQty * unitPrice
+    const numericOrderedQty = Number(orderedQty);
+    const numericUnitPrice = Number(unitPrice);
+    const calculatedSubtotal = Number.isFinite(numericOrderedQty) && Number.isFinite(numericUnitPrice)
+        ? numericOrderedQty * numericUnitPrice
         : 0;
     const subtotal = Number.isFinite(calculatedSubtotal) ? calculatedSubtotal : 0;
     const subtotalDisplay = new Intl.NumberFormat("id-ID", {
@@ -184,6 +186,7 @@ export function PoLineEditor({
                     step="any"
                     min="0.01"
                     blankNumberValue={null}
+                    numberAsString
                     suffix={selectedRm?.unit}
                     error={errors?.ordered_qty}
                 />
@@ -195,6 +198,7 @@ export function PoLineEditor({
                     step="any"
                     min="0"
                     blankNumberValue={null}
+                    numberAsString
                     suffix={CURRENCY_SYMBOL[currency]}
                     error={errors?.unit_price}
                 />

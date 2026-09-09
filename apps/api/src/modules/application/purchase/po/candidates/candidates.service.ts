@@ -1,0 +1,268 @@
+import { Prisma } from "@prisma/client";
+import prisma, { advisoryLockPrisma } from "../../../../../config/prisma.js";
+import { ConflictError, ForbiddenError } from "../../../../../lib/errors.js";
+import { RequestPurchaseOrderSchema, ResponsePurchaseOrderSchema, type ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { z } from "zod";
+import type {
+  QueryPurchaseRmCandidateDTO,
+  RequestPurchaseRmCandidateDraftActionDTO,
+  ResponsePurchaseRmCandidateBucketDTO,
+} from "./candidates.schema.js";
+import { ResponsePurchaseRmCandidateBucketSchema } from "./candidates.schema.js";
+import * as poService from "../po.service.js";
+import type { RequestUser } from "../../../../../types/index.js";
+import { listSuppliersForRmWithClient } from "../suppliers/suppliers.service.js";
+import type { ResponsePurchaseRmSupplierCompareDTO } from "../suppliers/suppliers.schema.js";
+
+const MAX_CANDIDATES = 500; // ponytail: fixed capacity; add pagination when a single bucket can exceed one selection view.
+const DRAFT_LOCK_NAMESPACE = "purchase:po:candidate-draft";
+const forbiddenMessage = "Candidate access is not permitted";
+
+type CandidateCategory = "FRAGRANCE" | "LOCAL" | "IMPORT";
+
+const assertCategoryPermission = (
+  category: CandidateCategory,
+  action: "read" | "write",
+  actor: RequestUser,
+): void => poService.assertPurchaseOrderPermission(actor, {
+  is_fragrance: category === "FRAGRANCE",
+  source: category === "IMPORT" ? "IMPORT" : "LOCAL",
+}, action);
+
+const supplierWhereFor = (category: CandidateCategory): { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" } => {
+  switch (category) {
+    case "FRAGRANCE": return { is_fragrance: true };
+    case "LOCAL": return { is_fragrance: false, source: "LOCAL" };
+    case "IMPORT": return { is_fragrance: false, source: "IMPORT" };
+  }
+};
+
+export const listCandidates = async (
+  category: CandidateCategory,
+  query: QueryPurchaseRmCandidateDTO,
+  actor: RequestUser,
+): Promise<ResponsePurchaseRmCandidateBucketDTO[]> => {
+  assertCategoryPermission(category, "read", actor);
+  return listCandidatesForSupplierWhere(query, supplierWhereFor(category));
+};
+
+export const listSuppliers = async (
+  category: CandidateCategory,
+  rmSlug: string,
+  actor: RequestUser,
+): Promise<ResponsePurchaseRmSupplierCompareDTO> => {
+  assertCategoryPermission(category, "read", actor);
+  return prisma.$transaction(async (tx) => {
+    const supplierWhere = supplierWhereFor(category);
+    await assertCandidateScope(tx, rmSlug, supplierWhere);
+    return listSuppliersForRmWithClient(tx, rmSlug, supplierWhere);
+  });
+};
+
+export const addToDraft = async (
+  category: CandidateCategory,
+  rmSlug: string,
+  body: RequestPurchaseRmCandidateDraftActionDTO,
+  actor: RequestUser,
+  actorEmail: string,
+): Promise<ResponsePurchaseOrderDTO> => {
+  assertCategoryPermission(category, "write", actor);
+  const supplierWhere = supplierWhereFor(category);
+  return withSupplierDraftLock(body.supplier_slug, async () => {
+    await prisma.$transaction((tx) => assertCandidateSupplierScope(tx, rmSlug, body.supplier_slug, supplierWhere));
+    return addCandidateToDraft(rmSlug, body, actorEmail, actor, supplierWhere);
+  });
+};
+
+const listCandidatesForSupplierWhere = async (
+  query: QueryPurchaseRmCandidateDTO,
+  supplierWhere: Prisma.SupplierWhereInput,
+): Promise<ResponsePurchaseRmCandidateBucketDTO[]> => {
+  const now = new Date();
+  const month = query.month ?? now.getMonth() + 1;
+  const year = query.year ?? now.getFullYear();
+
+  const rows = await prisma.rMWorkOrder.findMany({
+    where: {
+      status: "APPROVED",
+      month,
+      year,
+      rm: {
+        deleted_at: null,
+        purchase_order_items: {
+          none: { po: { status: { in: ["DRAFT", "ORDERED", "PARTIALLY_RECEIVED"] } } },
+        },
+        supplier_materials: {
+          some: { is_preferred: true, supplier: { deleted_at: null, ...supplierWhere } },
+        },
+      },
+    },
+    include: {
+      rm: {
+        include: {
+          unit: true,
+          supplier_materials: {
+            where: { is_preferred: true, supplier: { ...supplierWhere, deleted_at: null } },
+            orderBy: { id: "asc" },
+            // DB invariant: supplier_materials_one_preferred_per_rm is a partial unique index.
+            take: 1,
+            select: { supplier: { select: { slug: true, name: true, source: true } } },
+          },
+        },
+      },
+    },
+    orderBy: [{ rm: { name: "asc" } }, { rm: { slug: "asc" } }, { id: "asc" }],
+    take: MAX_CANDIDATES,
+  });
+
+  return ResponsePurchaseRmCandidateBucketSchema.array().parse(rows.flatMap((row) => {
+    const preferred = row.rm.supplier_materials[0];
+    if (!preferred) return [];
+    return [{
+      rm_slug: row.rm.slug,
+      rm_code: row.rm.barcode,
+      rm_name: row.rm.name,
+      uom: row.rm.unit?.name ?? null,
+      month: row.month,
+      year: row.year,
+      approved_qty: row.quantity.toNumber(),
+      supplier_slug: preferred.supplier.slug,
+      supplier_name: preferred.supplier.name,
+      source: preferred.supplier.source,
+    }];
+  }));
+};
+
+const mapCandidateAdvisoryLockError = (error: unknown): never => {
+  if (
+    error instanceof Prisma.PrismaClientKnownRequestError
+    && error.code === "P2028"
+    && typeof error.meta?.timeout === "number"
+    && typeof error.meta?.timeTaken === "number"
+    && error.meta.timeTaken > error.meta.timeout
+  ) {
+    throw new ConflictError(
+      "Candidate draft sedang diproses; coba lagi",
+      "PURCHASE_PO_CANDIDATE_LOCK_TIMEOUT",
+    );
+  }
+  throw error;
+};
+
+const withSupplierDraftLock = async <T>(supplierSlug: string, action: () => Promise<T>): Promise<T> => {
+  try {
+    return await advisoryLockPrisma.$transaction(async (lockTx) => {
+      await lockTx.$queryRaw<Array<{ lock_acquired: string }>>(Prisma.sql`
+        SELECT pg_advisory_xact_lock(
+          hashtext(${DRAFT_LOCK_NAMESPACE}),
+          hashtext(${supplierSlug})
+        )::text AS lock_acquired
+      `);
+      // ponytail: The locked outer transaction deliberately delegates PO writes to their existing
+      // transactions. They acquire no advisory locks, so lock ordering cannot cycle; the dedicated,
+      // capped lock pool also cannot starve the main pool needed by nested PO transactions.
+      return action();
+    }, { timeout: 30_000 });
+  } catch (error) {
+    return mapCandidateAdvisoryLockError(error);
+  }
+};
+
+const assertCandidateScope = async (
+  tx: Prisma.TransactionClient,
+  rmSlug: string,
+  supplierWhere: { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" },
+): Promise<{ rmId: string }> => {
+  const rms = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+    SELECT id FROM "raw_materials"
+    WHERE slug = ${rmSlug} AND deleted_at IS NULL
+    FOR SHARE
+  `);
+  const rm = rms[0];
+  if (!rm) throw new ForbiddenError(forbiddenMessage);
+
+  const preferred = await tx.supplierMaterial.findMany({
+    where: { raw_material_id: rm.id, is_preferred: true, supplier: { deleted_at: null } },
+    select: { supplier: { select: { is_fragrance: true, source: true } } },
+  });
+  if (preferred.length !== 1 || preferred[0]?.supplier.is_fragrance !== supplierWhere.is_fragrance
+    || (supplierWhere.source !== undefined && preferred[0].supplier.source !== supplierWhere.source)) {
+    throw new ForbiddenError(forbiddenMessage);
+  }
+  return { rmId: rm.id };
+};
+
+const assertCandidateSupplierScope = async (
+  tx: Prisma.TransactionClient,
+  rmSlug: string,
+  supplierSlug: string,
+  supplierWhere: { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" },
+): Promise<void> => {
+  const { rmId } = await assertCandidateScope(tx, rmSlug, supplierWhere);
+  const selected = await tx.supplierMaterial.findFirst({
+    where: { raw_material_id: rmId, supplier: { slug: supplierSlug, deleted_at: null, ...supplierWhere } },
+    select: { id: true },
+  });
+  if (!selected) throw new ForbiddenError(forbiddenMessage);
+};
+
+const addCandidateToDraft = async (
+  rmSlug: string,
+  body: RequestPurchaseRmCandidateDraftActionDTO,
+  actorEmail: string,
+  actor: RequestUser,
+  supplierWhere: { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" },
+): Promise<ResponsePurchaseOrderDTO> => {
+    const draft = await prisma.purchaseOrder.findFirst({
+      where: { status: "DRAFT", supplier: { slug: body.supplier_slug } },
+      orderBy: [{ created_at: "desc" }, { id: "asc" }],
+      select: { slug: true },
+    });
+    const exchangeFields = body.currency === "IDR"
+      ? {}
+      : { exchange_rate: body.exchange_rate, exchange_rate_date: new Date(body.exchange_rate_date) };
+
+    if (!draft) {
+      const createBody = RequestPurchaseOrderSchema.pick({ supplier_slug: true, po_date: true, expected_delivery_date: true, exchange_rate: true, exchange_rate_date: true, notes: true, items: true, charges: true, payment_terms: true })
+        .required({ supplier_slug: true, po_date: true, items: true }).parse({
+          supplier_slug: body.supplier_slug,
+          po_date: new Date(),
+          ...exchangeFields,
+          items: [{ rm_slug: rmSlug, ordered_qty: body.qty, manual_qty: body.qty, unit_price: body.unit_price, allocations: [] }],
+        });
+      return ResponsePurchaseOrderSchema.parse(await poService.createDraft(createBody, actor, (tx) => assertCandidateSupplierScope(tx, rmSlug, body.supplier_slug, supplierWhere), actorEmail));
+    }
+
+    const detail = await poService.detailForWrite(draft.slug, actor);
+    const currentItems = detail.items ?? [];
+    const existing = currentItems.find((item) => item.rm.slug === rmSlug);
+    const items: NonNullable<z.output<typeof RequestPurchaseOrderSchema>["items"]> = currentItems.map((item) => ({
+      item_slug: item.slug,
+      rm_slug: item.rm.slug,
+      ordered_qty: item.ordered_qty + (item.rm.slug === rmSlug ? body.qty : 0),
+      manual_qty: item.manual_qty + (item.rm.slug === rmSlug ? body.qty : 0),
+      unit_price: item.unit_price,
+      expected_delivery_date: item.expected_delivery_date,
+      notes: item.notes,
+      override_reason: item.override_reason,
+      allocations: item.allocations.map((allocation) => ({ work_order_id: allocation.work_order_id, allocated_qty: allocation.allocated_qty })),
+    }));
+    if (!existing) items.push({ rm_slug: rmSlug, ordered_qty: body.qty, manual_qty: body.qty, unit_price: body.unit_price, expected_delivery_date: null, notes: null, override_reason: null, allocations: [] });
+
+    const replaceBody = RequestPurchaseOrderSchema.pick({ supplier_slug: true, po_date: true, expected_delivery_date: true, exchange_rate: true, exchange_rate_date: true, notes: true, expected_version: true, charges: true, payment_terms: true, items: true })
+      .required({ supplier_slug: true, po_date: true, expected_version: true, items: true }).parse({
+        supplier_slug: detail.supplier.slug,
+        po_date: detail.po_date,
+        expected_delivery_date: detail.expected_delivery_date,
+        exchange_rate: detail.exchange_rate,
+        exchange_rate_date: detail.exchange_rate_date,
+        notes: detail.notes,
+        expected_version: detail.version,
+        charges: (detail.charges ?? []).map((charge) => charge.percent_value === null
+          ? { label: charge.label, charge_type: "FIXED" as const, fixed_amount: charge.amount }
+          : { label: charge.label, charge_type: "PERCENT" as const, percent_value: charge.percent_value }),
+        payment_terms: (detail.payment_terms ?? []).map((term) => ({ percent_of_total: term.percent_of_total, due_date: term.due_date })),
+        items,
+      });
+    return ResponsePurchaseOrderSchema.parse(await poService.replaceDraft(draft.slug, replaceBody, actor, (tx) => assertCandidateSupplierScope(tx, rmSlug, body.supplier_slug, supplierWhere), actorEmail));
+};

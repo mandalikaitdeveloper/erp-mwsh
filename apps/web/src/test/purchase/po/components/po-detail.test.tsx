@@ -163,6 +163,31 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.getByText(/v1 → v2/i)).toBeDefined();
     });
 
+    test("renders exactly the compact six-field summary for a cancelled PO", () => {
+        const cancelledPo: ResponsePurchaseOrderDTO = {
+            ...po,
+            status: "CANCELLED",
+            cancelled_at: null,
+            items: [],
+            receipts: [],
+            timeline: [],
+        };
+
+        render(<PurchaseOrderDetail po={cancelledPo} />, { wrapper });
+
+        expect(screen.getByText("PO Number")).toBeDefined();
+        expect(screen.getByText("PO Date")).toBeDefined();
+        expect(screen.getByText("Supplier")).toBeDefined();
+        expect(screen.getByText("Category")).toBeDefined();
+        expect(screen.getByText("Status")).toBeDefined();
+        expect(screen.getByText("Cancelled At")).toBeDefined();
+        expect(screen.getAllByText("-")).toHaveLength(1);
+        expect(screen.queryByText("Baris PO")).toBeNull();
+        expect(screen.queryByText("Receipt History")).toBeNull();
+        expect(screen.queryByText("Riwayat")).toBeNull();
+        expect(screen.queryByRole("button", { name: /cetak pdf/i })).toBeNull();
+    });
+
     test("shows receipt-history missing quantity in the PO lines table", () => {
         const coveredPo = {
             ...po,

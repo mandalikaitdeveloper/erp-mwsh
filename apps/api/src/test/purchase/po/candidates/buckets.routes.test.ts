@@ -4,8 +4,8 @@ import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
 import { z } from "zod";
-import { ResponsePurchaseRmCandidateBucketSchema } from "@erp/shared/purchase/po/candidates/bucket.schema";
-import { ResponsePurchaseRmSupplierCompareSchema } from "@erp/shared/purchase/po/suppliers.schema";
+import { ResponsePurchaseRmCandidateBucketSchema } from "@erp/shared/purchase/po/candidates/candidates.schema";
+import { ResponsePurchaseRmSupplierCompareSchema } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 
 const prefix = "rm-buckets-route-";
@@ -172,6 +172,57 @@ describe("fragrance candidate scoped workflow", () => {
       { percent_of_total: 50, due_date: new Date(dueDate), amount: 6.5 },
       { percent_of_total: 50, due_date: new Date("2026-10-30T00:00:00.000Z"), amount: 6.5 },
     ]);
+  });
+
+  test("add-to-draft rejects a legacy PAID Draft without changing its snapshot", async () => {
+    const created = await add(fragranceRm, body(fragranceSupplier, 2));
+    expect(created.status).toBe(201);
+    const first = PoEnvelopeSchema.parse(await created.json()).data;
+    const financials = await app.request(`/api/app/purchase/po/${first.slug}/financials`, {
+      method: "PATCH",
+      headers: { ...auth(fragranceCreateToken), "Content-Type": "application/json" },
+      body: JSON.stringify({ expected_version: first.version, payment_terms: [{ percent_of_total: 100, due_date: "2026-09-30T00:00:00.000Z" }] }),
+    });
+    expect(financials.status).toBe(200);
+    const term = await prisma.purchaseOrderPaymentTerm.findFirstOrThrow({ where: { po: { slug: first.slug } } });
+    await prisma.purchaseOrderPaymentTerm.update({ where: { id: term.id }, data: { status: "PAID", paid_at: new Date(), paid_by: actor } });
+    const before = await prisma.purchaseOrder.findUniqueOrThrow({
+      where: { slug: first.slug },
+      include: { items: { include: { allocations: true } }, charges: true, payment_terms: true, changes: true },
+    });
+
+    const merged = await add(fragranceRm, body(fragranceSupplier, 3));
+    expect(merged.status).toBe(422);
+    const after = await prisma.purchaseOrder.findUniqueOrThrow({
+      where: { slug: first.slug },
+      include: { items: { include: { allocations: true } }, charges: true, payment_terms: true, changes: true },
+    });
+    expect(JSON.parse(JSON.stringify(after))).toEqual(JSON.parse(JSON.stringify(before)));
+  });
+
+  test("cross-bucket RM targeting a supplier with a legacy PAID Draft returns stable 403 without mutation", async () => {
+    const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: generalSupplier } });
+    const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: generalRm } });
+    const draft = await prisma.purchaseOrder.create({
+      data: {
+        slug: `${prefix}cross-bucket-paid`, supplier_id: supplier.id, source: "MANUAL", status: "DRAFT",
+        currency: "IDR", exchange_rate: 1, version: 1, po_date: new Date("2026-08-01"),
+        total_amount: 1, total_amount_idr: 1, created_by: actor, updated_by: actor,
+        items: { create: { slug: `${prefix}cross-bucket-paid-item`, rm_id: rm.id, rm_name_snapshot: rm.name, ordered_qty: 1, manual_qty: 1, unit_price: 1 } },
+        payment_terms: { create: { slug: `${prefix}cross-bucket-paid-term`, percent_of_total: 100, due_date: new Date("2026-08-31"), amount: 1, amount_idr: 1, status: "PAID", paid_at: new Date(), paid_by: actor, sort_order: 0 } },
+      },
+    });
+    const snapshot = () => prisma.purchaseOrder.findUniqueOrThrow({
+      where: { id: draft.id },
+      include: { items: { include: { allocations: true } }, charges: true, payment_terms: true, changes: true },
+    });
+    const before = await snapshot();
+
+    const response = await add(generalRm, body(generalSupplier));
+
+    expect(response.status).toBe(403);
+    expect((await response.json()).message).toBe(forbiddenMessage);
+    expect(JSON.parse(JSON.stringify(await snapshot()))).toEqual(JSON.parse(JSON.stringify(before)));
   });
 
   test("add-to-draft rejects general RM, general supplier, and missing create permission", async () => {

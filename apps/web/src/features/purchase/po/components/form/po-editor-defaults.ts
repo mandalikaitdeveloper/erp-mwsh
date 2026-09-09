@@ -3,9 +3,9 @@ import type { PurchaseOrderFormValues } from "./po.form.schema";
 
 export const defaultLine = (): PurchaseOrderFormValues["items"][number] => ({
     rm_slug: "",
-    ordered_qty: 0.01,
-    manual_qty: 0,
-    unit_price: 0.01,
+    ordered_qty: "0.01",
+    manual_qty: "0",
+    unit_price: "0.01",
     override_reason: null,
     sync_master_price: false,
     allocations: [],
@@ -17,32 +17,32 @@ export const buildDefaultValues = (initial?: ResponsePurchaseOrderDTO): Purchase
     if (initial) {
         return {
             supplier_slug: initial.supplier.slug,
-            po_date: new Date(initial.po_date).toISOString(),
+            po_date: new Date(initial.po_date).toISOString().slice(0, 10),
             expected_delivery_date: initial.expected_delivery_date
-                ? new Date(initial.expected_delivery_date).toISOString()
+                ? new Date(initial.expected_delivery_date).toISOString().slice(0, 10)
                 : undefined,
             expected_version: initial.version,
             notes: initial.notes,
             currency: initial.currency,
-            exchange_rate: initial.currency === "IDR" ? undefined : initial.exchange_rate,
+                exchange_rate: initial.currency === "IDR" ? undefined : String(initial.exchange_rate),
             exchange_rate_date: initial.exchange_rate_date
-                ? new Date(initial.exchange_rate_date).toISOString()
+                    ? new Date(initial.exchange_rate_date).toISOString().slice(0, 10)
                 : null,
             items: (initial.items ?? []).map((item) => ({
                 item_slug: item.slug,
                 rm_slug: item.rm.slug,
-                ordered_qty: item.ordered_qty,
-                manual_qty: item.manual_qty,
-                unit_price: item.unit_price,
+                ordered_qty: String(item.ordered_qty),
+                manual_qty: String(item.manual_qty),
+                unit_price: String(item.unit_price),
                 expected_delivery_date: item.expected_delivery_date
-                    ? new Date(item.expected_delivery_date).toISOString()
+                    ? new Date(item.expected_delivery_date).toISOString().slice(0, 10)
                     : null,
                 notes: item.notes,
                 override_reason: item.override_reason,
                 sync_master_price: false,
                 allocations: item.allocations.map((a) => ({
                     work_order_id: a.work_order_id,
-                    allocated_qty: a.allocated_qty,
+                    allocated_qty: String(a.allocated_qty),
                 })),
             })),
             charges: (initial.charges ?? []).map((charge) => ({ label: charge.label, charge_type: charge.charge_type, percent_value: charge.percent_value === null ? "" : String(charge.percent_value), fixed_amount: charge.percent_value === null ? String(charge.amount) : "" })),
@@ -51,7 +51,7 @@ export const buildDefaultValues = (initial?: ResponsePurchaseOrderDTO): Purchase
     }
     return {
         supplier_slug: "",
-        po_date: new Date().toISOString(),
+        po_date: new Date().toISOString().slice(0, 10),
         notes: null,
         items: [defaultLine()],
         charges: [],

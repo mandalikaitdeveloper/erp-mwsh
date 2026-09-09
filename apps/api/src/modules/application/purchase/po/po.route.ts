@@ -22,11 +22,7 @@ import {
     payHandler,
 } from "./po.controller.js";
 import receiptRoute from "./receipt/receipt.route.js";
-import openByRmRoute from "./open-by-rm/open-by-rm.route.js";
-import openLinesRoute from "./open-lines/open-lines.route.js";
-import fragranceCandidatesRoute from "./candidates/fragrance/fragrance.route.js";
-import generalLocalCandidatesRoute from "./candidates/general-local/general-local.route.js";
-import generalImportCandidatesRoute from "./candidates/general-import/general-import.route.js";
+import candidatesRoute from "./candidates/candidates.route.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { requireAnyPerm } from "../../../../middleware/permission.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
@@ -97,14 +93,11 @@ const cancelSchema = RequestPurchaseOrderSchema.pick({
 poRoute.get("/", requireAnyPerm(...readPermissions), validate("query", QueryPurchaseOrderSchema, 400), listHandler);
 poRoute.get("/supplier-options", requireAnyPerm(...writePermissions), validate("query", QueryPurchaseOrderSupplierOptionSchema, 400), listSupplierOptionsHandler);
 poRoute.route("/", receiptRoute);
-poRoute.route("/candidates/fragrance", fragranceCandidatesRoute);
-poRoute.route("/candidates/general/local", generalLocalCandidatesRoute);
-poRoute.route("/candidates/general/import", generalImportCandidatesRoute);
-// Explicit 404: without this, "/candidates" falls through to GET "/:slug" below,
-// which requires PO-read permission and leaks a 403 instead of a clean 404.
+poRoute.route("/candidates", candidatesRoute);
+// Deprecated collection endpoints must not fall through to the dynamic PO route.
 poRoute.get("/candidates", (c) => c.notFound());
-poRoute.route("/", openLinesRoute);
-poRoute.route("/", openByRmRoute);
+poRoute.get("/open-lines", (c) => c.notFound());
+poRoute.get("/open/by-rm/:rm_slug", (c) => c.notFound());
 poRoute.post("/", requireAnyPerm(...writePermissions), validate("json", createDraftSchema, 400), createDraftHandler);
 poRoute.patch("/:slug/order", requireAnyPerm(...orderPermissions), validate("param", slugSchema, 400), validate("json", versionSchema, 400), orderHandler);
 poRoute.patch("/:slug/payment-terms/:term_slug/pay", requireAnyPerm(...payPermissions), validate("param", ParamPurchaseOrderPaymentTermSchema, 400), validate("json", RequestPurchaseOrderPaymentTermPaySchema, 400), payHandler);

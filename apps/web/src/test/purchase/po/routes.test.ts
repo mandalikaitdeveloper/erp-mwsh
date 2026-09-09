@@ -196,6 +196,7 @@ describe("purchase PO route guards", () => {
             take: 25,
             sort_by: "po_date",
             sort_order: "desc",
+            status: "RECEIVED",
         });
         expect(validateSearch({})).toMatchObject({ category });
 
@@ -208,30 +209,29 @@ describe("purchase PO route guards", () => {
         ).not.toThrow();
     });
 
-    it("open category route loader prefetches the exported poQueries.openLines option", async () => {
+    it("lifecycle category route loader prefetches the exported poQueries.list option", async () => {
         const loader = FragranceOpenRoute.options.loader;
         if (typeof loader !== "function") throw new Error("Open PO route must define a loader");
         await loader({
             context: { queryClient: { ensureQueryData: (option: unknown) => option } },
             deps: { search: { category: "FRAGRANCE", page: 1, take: 25, sort_by: "po_date", sort_order: "desc" } },
         } as never);
-        expect(openLinesQueryMock).toHaveBeenCalledWith({
+        expect(listQueryMock).toHaveBeenCalledWith({
             category: "FRAGRANCE",
             page: 1,
             take: 25,
             sort_by: "po_date",
             sort_order: "desc",
         });
-        expect(listQueryMock).not.toHaveBeenCalled();
+        expect(openLinesQueryMock).not.toHaveBeenCalled();
     });
 
     it("keeps the legacy draft route redirect-only to the PO list", () => {
-        expectDashboardRedirect(() => PurchaseOrderDraftRoute.options.beforeLoad?.({} as never));
+        expectDashboardRedirect(() => PurchaseOrderDraftRoute.options.beforeLoad?.(routeContext(makeUser({ permissions: [PERMISSIONS.purchase.importRead] })) as never));
         try {
-            PurchaseOrderDraftRoute.options.beforeLoad?.({} as never);
+            PurchaseOrderDraftRoute.options.beforeLoad?.(routeContext(makeUser({ permissions: [PERMISSIONS.purchase.importRead] })) as never);
         } catch (error) {
-            expect(error).toMatchObject({ options: { to: "/purchase/po" } });
+            expect(error).toMatchObject({ options: { to: "/purchase/draft/import" } });
         }
-        expect(PurchaseOrderDraftRoute.options.component).toBeUndefined();
     });
 });

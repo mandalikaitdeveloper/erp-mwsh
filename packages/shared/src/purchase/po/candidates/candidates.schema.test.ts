@@ -1,0 +1,83 @@
+import { describe, expect, test } from "bun:test";
+import {
+  ParamPurchaseRmCandidateSchema,
+  QueryPurchaseRmCandidateSchema,
+  RequestPurchaseRmCandidateDraftActionSchema,
+  ResponsePurchaseRmCandidateBucketSchema,
+  ResponsePurchaseRmCandidateSchema,
+  ResponsePurchaseRmSupplierCompareSchema,
+} from "./candidates.schema.js";
+
+describe("canonical purchase RM candidate contract", () => {
+  test("candidate contract is available from one canonical module", () => {
+    expect(QueryPurchaseRmCandidateSchema.parse({ month: "9", year: "2026" })).toEqual({ month: 9, year: 2026 });
+    expect(ParamPurchaseRmCandidateSchema.parse({ rm_slug: "rm-a" })).toEqual({ rm_slug: "rm-a" });
+    expect(ResponsePurchaseRmCandidateSchema.safeParse({
+      rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
+      month: 9, year: 2026, approved_qty: 10,
+    }).success).toBe(true);
+    expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({
+      rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
+      month: 9, year: 2026, approved_qty: 10,
+      supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL",
+    }).success).toBe(true);
+    expect(ResponsePurchaseRmSupplierCompareSchema.safeParse({
+      rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [],
+    }).success).toBe(true);
+  });
+
+  test("candidate add-to-draft remains discriminated by currency", () => {
+    expect(RequestPurchaseRmCandidateDraftActionSchema.safeParse({
+      supplier_slug: "sup-a", qty: 1, unit_price: 10, currency: "USD",
+    }).success).toBe(false);
+    expect(RequestPurchaseRmCandidateDraftActionSchema.safeParse({
+      supplier_slug: "sup-a", qty: 1, unit_price: 10, currency: "IDR",
+      exchange_rate: 1,
+    }).success).toBe(false);
+  });
+
+  test("accepts IDR and requires exchange snapshots for foreign currencies", () => {
+    expect(RequestPurchaseRmCandidateDraftActionSchema.parse({
+      supplier_slug: "supplier-a", qty: 12.5, unit_price: 1_000, currency: "IDR",
+    })).toEqual({ supplier_slug: "supplier-a", qty: 12.5, unit_price: 1_000, currency: "IDR" });
+    expect(RequestPurchaseRmCandidateDraftActionSchema.safeParse({
+      supplier_slug: "supplier-usd", qty: 10, unit_price: 5, currency: "USD",
+    }).success).toBe(false);
+    expect(RequestPurchaseRmCandidateDraftActionSchema.safeParse({
+      supplier_slug: "supplier-usd", qty: 10, unit_price: 5, currency: "USD",
+      exchange_rate: 16_000, exchange_rate_date: "2026-08-31T00:00:00.000Z",
+    }).success).toBe(true);
+  });
+
+  test("rejects coercion, IDR exchange fields, and unknown fields", () => {
+    for (const input of [
+      { supplier_slug: "supplier-a", qty: "10", unit_price: 1_000, currency: "IDR" },
+      { supplier_slug: "supplier-a", qty: 10, unit_price: 1_000, currency: "IDR", exchange_rate: 1 },
+      { supplier_slug: "supplier-a", qty: 10, unit_price: 1_000, currency: "IDR", extra: true },
+    ]) expect(RequestPurchaseRmCandidateDraftActionSchema.safeParse(input).success).toBe(false);
+  });
+
+  test("parses a supplier comparison payload and rejects nullable supplier codes", () => {
+    const supplier = {
+      supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR" as const,
+      unit_price: 1000, min_buy: 10, lead_time: 7, is_preferred: true,
+    };
+    expect(ResponsePurchaseRmSupplierCompareSchema.parse({
+      rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [supplier],
+    })).toEqual({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [supplier] });
+    expect(ResponsePurchaseRmSupplierCompareSchema.safeParse({
+      rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
+      suppliers: [{ ...supplier, supplier_code: null }],
+    }).success).toBe(false);
+  });
+
+  test("validates bucket supplier fields and source", () => {
+    const base = {
+      rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", month: 8, year: 2026, approved_qty: 100,
+      supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL" as const,
+    };
+    expect(ResponsePurchaseRmCandidateBucketSchema.parse(base)).toEqual(base);
+    expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...base, supplier_slug: 123 }).success).toBe(false);
+    expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...base, source: "OFFSHORE" }).success).toBe(false);
+  });
+});

@@ -5,16 +5,14 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePermissions } from "@/features/auth/use.permissions";
 import type { PermissionKey } from "@/shared/permissions";
-import type { ResponsePurchaseRmCandidateDTO } from "@erp/shared/purchase/po/candidates.schema";
-import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/bucket.schema";
+import type { PurchaseOrderCategoryDTO } from "@erp/shared";
+import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { RmSupplierCompareDialog } from "./rm-supplier-compare-dialog";
-import type { PurchaseOrderCategory } from "../../po-permissions";
 
-export type RmCandidateRow = ResponsePurchaseRmCandidateDTO &
-    Partial<Pick<ResponsePurchaseRmCandidateBucketDTO, "supplier_slug" | "supplier_name" | "source">>;
+export type RmCandidateRow = ResponsePurchaseRmCandidateBucketDTO;
 
 export type RmCandidatesListProps = {
-    scope?: PurchaseOrderCategory;
+    scope?: PurchaseOrderCategoryDTO;
     title: string;
     subtitle: string;
     data: RmCandidateRow[] | undefined;

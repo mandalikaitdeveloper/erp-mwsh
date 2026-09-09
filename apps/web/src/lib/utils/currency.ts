@@ -5,10 +5,11 @@ export const CURRENCY_SYMBOL: Record<SupplierCurrencyDTO, string> = {
     USD: "$",
     EUR: "€",
     CNY: "¥",
+    JPY: "¥",
 };
 
 // Currency-aware amount with the symbol prefixed directly (no space):
-// IDR → "Rp1.000", USD → "$1.000", EUR → "€1.000", CNY → "¥1.000".
+// IDR → "Rp1.000", USD → "$1.000", EUR → "€1.000", CNY/JPY → "¥1.000".
 // Foreign currencies keep up to 2 fraction digits; IDR stays whole.
 export const formatCurrencyAmount = (
     amount: number,

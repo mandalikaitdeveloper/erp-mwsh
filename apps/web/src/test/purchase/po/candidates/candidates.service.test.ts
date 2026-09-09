@@ -12,12 +12,12 @@ beforeEach(() => {
 });
 
 describe("candidates.service", () => {
-    test("listCandidates calls GET /purchase/po/candidates with query params", async () => {
+    test("listCandidateByCategory calls the scoped endpoint and parses bucket rows", async () => {
         apiFetchMock.mockResolvedValueOnce([
-            { rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", month: 8, year: 2026, approved_qty: 100 },
+            { rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", month: 8, year: 2026, approved_qty: 100, supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL" },
         ]);
-        const result = await candidatesService.listCandidates({ month: 8, year: 2026 });
-        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates", {
+        const result = await candidatesService.listCandidateByCategory("LOCAL", { month: 8, year: 2026 });
+        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/general/local", {
             searchParams: { month: 8, year: 2026 },
         });
         expect(result).toHaveLength(1);
@@ -86,10 +86,10 @@ describe("bucket candidate services", () => {
         source: "LOCAL",
     };
 
-    test("listFragranceCandidates calls the fragrance endpoint and parses bucket rows", async () => {
+    test("listCandidateByCategory calls the fragrance endpoint and parses bucket rows", async () => {
         apiFetchMock.mockResolvedValueOnce([bucketRow]);
 
-        const result = await candidatesService.listFragranceCandidates({ month: 8, year: 2026 });
+        const result = await candidatesService.listCandidateByCategory("FRAGRANCE", { month: 8, year: 2026 });
 
         expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/fragrance", {
             searchParams: { month: 8, year: 2026 },
@@ -97,10 +97,10 @@ describe("bucket candidate services", () => {
         expect(result).toEqual([bucketRow]);
     });
 
-    test("listGeneralLocalCandidates calls the general/local endpoint and parses bucket rows", async () => {
+    test("listCandidateByCategory calls the general/local endpoint and parses bucket rows", async () => {
         apiFetchMock.mockResolvedValueOnce([bucketRow]);
 
-        const result = await candidatesService.listGeneralLocalCandidates({ month: 8, year: 2026 });
+        const result = await candidatesService.listCandidateByCategory("LOCAL", { month: 8, year: 2026 });
 
         expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/general/local", {
             searchParams: { month: 8, year: 2026 },
@@ -108,11 +108,11 @@ describe("bucket candidate services", () => {
         expect(result).toEqual([bucketRow]);
     });
 
-    test("listGeneralImportCandidates calls the general/import endpoint and parses bucket rows", async () => {
+    test("listCandidateByCategory calls the general/import endpoint and parses bucket rows", async () => {
         const importRow = { ...bucketRow, source: "IMPORT" };
         apiFetchMock.mockResolvedValueOnce([importRow]);
 
-        const result = await candidatesService.listGeneralImportCandidates({ month: 8, year: 2026 });
+        const result = await candidatesService.listCandidateByCategory("IMPORT", { month: 8, year: 2026 });
 
         expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/general/import", {
             searchParams: { month: 8, year: 2026 },
@@ -131,12 +131,12 @@ describe("bucket candidate services", () => {
             approved_qty: 10,
         }]);
 
-        await expect(candidatesService.listFragranceCandidates({ month: 8, year: 2026 })).rejects.toThrow();
+        await expect(candidatesService.listCandidateByCategory("FRAGRANCE", { month: 8, year: 2026 })).rejects.toThrow();
     });
 
     test("bucket services reject rows with an invalid supplier source", async () => {
         apiFetchMock.mockResolvedValueOnce([{ ...bucketRow, source: "OTHER" }]);
 
-        await expect(candidatesService.listGeneralLocalCandidates({ month: 8, year: 2026 })).rejects.toThrow();
+        await expect(candidatesService.listCandidateByCategory("LOCAL", { month: 8, year: 2026 })).rejects.toThrow();
     });
 });

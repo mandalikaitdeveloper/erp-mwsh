@@ -2,7 +2,7 @@ import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { usePurchaseOrderDetail } from "../use.po";
 import { PurchaseOrderEditor } from "./form/po-editor";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { poPermission, purchaseOrderDraftRoute, purchaseOrderOpenRoute } from "../po-permissions";
+import { poPermission, purchaseOrderDraftRoute, purchaseOrderLifecycleRoute } from "../po-permissions";
 
 export function PurchaseOrderEditPage() {
     const { slug } = useParams({ from: "/(application)/purchase/po/$slug/edit" });
@@ -15,7 +15,7 @@ export function PurchaseOrderEditPage() {
 
     return (
         <div className="flex w-full flex-col gap-5">
-            <Link to={data.status === "DRAFT" ? purchaseOrderDraftRoute[data.category] : purchaseOrderOpenRoute[data.category]}>
+            <Link to={data.status === "DRAFT" ? purchaseOrderDraftRoute[data.category] : purchaseOrderLifecycleRoute[data.category]}>
                 Kembali ke Daftar
             </Link>
             <h1 className="text-2xl font-bold tracking-tight uppercase">Edit Purchase Order</h1>

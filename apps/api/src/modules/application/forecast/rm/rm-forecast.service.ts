@@ -298,7 +298,7 @@ async function mapWorkOrderCoverage(
                     slug: string;
                     code: string;
                     name: string;
-                    currency: "IDR" | "USD" | "CNY" | "EUR";
+                    currency: "IDR" | "USD" | "CNY" | "EUR" | "JPY";
                 };
             }>;
         };

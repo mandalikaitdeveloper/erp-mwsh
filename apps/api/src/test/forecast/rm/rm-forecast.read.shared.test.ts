@@ -182,9 +182,10 @@ export const seedOpenForecast = async (
         });
         return prisma.purchaseReceiptItem.create({
             data: {
-                slug: `${OPEN_PREFIX}rcv-item-${crypto.randomUUID()}`,
-                receipt_id: receipt.id,
-                po_item_id: poItemId,
+                 slug: `${OPEN_PREFIX}rcv-item-${crypto.randomUUID()}`,
+                 receipt_id: receipt.id,
+                 po_id: poId,
+                 po_item_id: poItemId,
                 type,
                 qty: new Prisma.Decimal(qty),
                 missing_qty: new Prisma.Decimal(input.missingQty ?? 0),

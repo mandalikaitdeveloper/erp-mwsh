@@ -186,19 +186,20 @@ describe("PurchaseOrderEditor", () => {
     });
     test("rejects duplicate raw materials at the second form line", () => {
         const result = PurchaseOrderFormSchema.safeParse({
+            po_date: "2026-08-11",
             items: [
                 {
                     rm_slug: "rm-a",
-                    ordered_qty: 10,
-                    manual_qty: 10,
-                    unit_price: 1000,
+                    ordered_qty: "10",
+                    manual_qty: "10",
+                    unit_price: "1000",
                     allocations: [],
                 },
                 {
                     rm_slug: "rm-a",
-                    ordered_qty: 10,
-                    manual_qty: 10,
-                    unit_price: 1000,
+                    ordered_qty: "10",
+                    manual_qty: "10",
+                    unit_price: "1000",
                     allocations: [],
                 },
             ],
@@ -215,12 +216,13 @@ describe("PurchaseOrderEditor", () => {
 
     test("requires an override reason when Work Order allocations do not equal the order quantity", () => {
         const result = PurchaseOrderFormSchema.safeParse({
+            po_date: "2026-08-11",
             items: [{
                 rm_slug: "rm-a",
-                ordered_qty: 12,
-                manual_qty: 0,
-                unit_price: 1000,
-                allocations: [{ work_order_id: 501, allocated_qty: 10 }],
+                ordered_qty: "12",
+                manual_qty: "0",
+                unit_price: "1000",
+                allocations: [{ work_order_id: 501, allocated_qty: "10" }],
             }],
         });
 
@@ -235,13 +237,24 @@ describe("PurchaseOrderEditor", () => {
 
     test("accepts equal Work Order allocations without an override reason", () => {
         const result = PurchaseOrderFormSchema.safeParse({
+            po_date: "2026-08-11",
             items: [{
                 rm_slug: "rm-a",
-                ordered_qty: 10,
-                manual_qty: 0,
-                unit_price: 1000,
-                allocations: [{ work_order_id: 501, allocated_qty: 10 }],
+                ordered_qty: "10",
+                manual_qty: "0",
+                unit_price: "1000",
+                allocations: [{ work_order_id: 501, allocated_qty: "10" }],
             }],
+        });
+
+        expect(result.success).toBe(true);
+    });
+
+    test("accepts a percentage charge with an empty inactive fixed amount", () => {
+        const result = PurchaseOrderFormSchema.safeParse({
+            po_date: "2026-08-11",
+            items: [{ rm_slug: "rm-a", ordered_qty: "1", manual_qty: "1", unit_price: "100", allocations: [] }],
+            charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: "2.5", fixed_amount: "" }],
         });
 
         expect(result.success).toBe(true);

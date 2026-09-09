@@ -103,6 +103,7 @@ export const RMStockImportJobPayloadSchema = z.object({
     .string()
     .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Format YYYY-MM"),
 });
+export type RMStockImportJobPayloadDTO = z.infer<typeof RMStockImportJobPayloadSchema>;
 export type RMStockImportJobPayload = z.infer<
   typeof RMStockImportJobPayloadSchema
 >;

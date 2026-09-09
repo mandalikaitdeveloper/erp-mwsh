@@ -158,7 +158,7 @@ const getOrCreateSupplier = async (
             name: ref.name, slug,
             country:   ref.country,
             source:    (ref.source   as "LOCAL" | "IMPORT") ?? "LOCAL",
-            currency:  (ref.currency as "IDR" | "USD" | "CNY" | "EUR") ?? "IDR",
+            currency:  (ref.currency as "IDR" | "USD" | "CNY" | "EUR" | "JPY") ?? "IDR",
             addresses: ref.addresses ?? null,
             phone:     ref.phone     ?? null,
         },

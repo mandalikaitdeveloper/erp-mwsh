@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { Calculator, CalendarClock, Plus, Trash2 } from "lucide-react";
 import { useMemo } from "react";
 import { useFieldArray, useForm, useFormContext, useWatch, type FieldErrors, type SubmitErrorHandler } from "react-hook-form";
@@ -14,15 +15,11 @@ import { ApiClientError } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
 import { formatCurrencyAmount } from "@/lib/utils";
 import { notificationAtom } from "@/shared/store";
-import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { RequestPurchaseOrderSchema, type ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { useFormPurchaseOrder } from "../../use.po";
 import {
-    PurchaseOrderChargesFormSchema,
-    PurchaseOrderPaymentTermsFormSchema,
-    type PurchaseOrderChargesFormOutput,
-    type PurchaseOrderChargesFormValues,
-    type PurchaseOrderPaymentTermsFormOutput,
-    type PurchaseOrderPaymentTermsFormValues,
+    PurchaseOrderFormChargeSchema,
+    PurchaseOrderFormPaymentTermSchema,
 } from "./po.form.schema";
 import { buildDefaultValues, defaultCharge, defaultPaymentTerm } from "./po-editor-defaults";
 
@@ -31,7 +28,7 @@ type Currency = ResponsePurchaseOrderDTO["currency"];
 
 const numeric = (value: unknown): number => Number.isFinite(Number(value ?? "")) ? Number(value) : 0;
 
-const toChargesPayload = (values: PurchaseOrderChargesFormOutput) => values.charges.map((charge) => ({
+const toChargesPayload = (values: { charges: Array<z.input<typeof PurchaseOrderFormChargeSchema>> }) => values.charges.map((charge) => ({
     label: charge.label,
     charge_type: charge.charge_type,
     ...(charge.charge_type === "PERCENT"
@@ -39,13 +36,13 @@ const toChargesPayload = (values: PurchaseOrderChargesFormOutput) => values.char
         : { fixed_amount: Number(charge.fixed_amount ?? 0) }),
 }));
 
-const toPaymentTermsPayload = (values: PurchaseOrderPaymentTermsFormOutput) => values.payment_terms.map(({ slug: _slug, ...term }) => ({
+const toPaymentTermsPayload = (values: { payment_terms: Array<z.input<typeof PurchaseOrderFormPaymentTermSchema>> }) => values.payment_terms.map(({ slug: _slug, ...term }) => ({
     ...term,
     percent_of_total: Number(term.percent_of_total),
 }));
 
-function ChargesFields({ currency, subtotal, errors }: { currency: Currency; subtotal: number; errors: FieldErrors<PurchaseOrderChargesFormValues> }) {
-    const { control, setValue } = useFormContext<PurchaseOrderChargesFormValues>();
+function ChargesFields({ currency, subtotal, errors }: { currency: Currency; subtotal: number; errors: FieldErrors<{ charges: Array<z.input<typeof PurchaseOrderFormChargeSchema>> }> }) {
+    const { control, setValue } = useFormContext<{ charges: Array<z.input<typeof PurchaseOrderFormChargeSchema>> }>();
     const { fields, append, remove } = useFieldArray({ control, name: "charges" });
     const charges = useWatch({ control, name: "charges" }) ?? [];
     return <div className="flex flex-col gap-3">
@@ -56,7 +53,7 @@ function ChargesFields({ currency, subtotal, errors }: { currency: Currency; sub
             return <Card key={field.id} className="rounded-md border-border shadow-none"><CardContent className="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_140px_120px_auto] sm:items-end">
                 <InputForm name={`charges.${index}.label`} control={control} label="Label biaya" error={errors.charges?.[index]?.label} />
                 <SelectForm name={`charges.${index}.charge_type`} control={control} label="Tipe biaya" error={errors.charges?.[index]?.charge_type} options={[{ value: "PERCENT", label: "Persentase" }, { value: "FIXED", label: "Nominal" }]} onValueChange={(type) => { setValue(`charges.${index}.percent_value`, type === "PERCENT" ? row?.percent_value ?? "" : ""); setValue(`charges.${index}.fixed_amount`, type === "FIXED" ? row?.fixed_amount ?? "" : ""); }} />
-                <InputForm name={`charges.${index}.${valueName}`} control={control} label={row?.charge_type === "FIXED" ? "Nominal" : "Persentase"} error={errors.charges?.[index]?.[valueName]} inputMode="decimal" />
+                <InputForm name={`charges.${index}.${valueName}`} control={control} label={row?.charge_type === "FIXED" ? "Nominal" : "Persentase"} error={errors.charges?.[index]?.[valueName]} inputMode="decimal" numberAsString />
                 <div className="flex items-center justify-between gap-2 sm:justify-end"><span className="text-xs font-black tabular-nums">{formatCurrencyAmount(amount, currency)}</span><Button type="button" variant="ghost" size="icon" aria-label={`Hapus biaya ${index + 1}`} onClick={() => remove(index)}><Trash2 className="size-4" /></Button></div>
             </CardContent></Card>;
         })}
@@ -64,13 +61,13 @@ function ChargesFields({ currency, subtotal, errors }: { currency: Currency; sub
     </div>;
 }
 
-function TermsFields({ currency, grandTotal, errors }: { currency: Currency; grandTotal: number; errors: FieldErrors<PurchaseOrderPaymentTermsFormValues> }) {
-    const { control } = useFormContext<PurchaseOrderPaymentTermsFormValues>();
+function TermsFields({ currency, grandTotal, errors }: { currency: Currency; grandTotal: number; errors: FieldErrors<{ payment_terms: Array<z.input<typeof PurchaseOrderFormPaymentTermSchema>> }> }) {
+    const { control } = useFormContext<{ payment_terms: Array<z.input<typeof PurchaseOrderFormPaymentTermSchema>> }>();
     const { fields, append, remove } = useFieldArray({ control, name: "payment_terms" });
     const terms = useWatch({ control, name: "payment_terms" }) ?? [];
     return <div className="flex flex-col gap-3">
         {fields.map((field, index) => <Card key={field.id} className="rounded-md border-border shadow-none"><CardContent className="grid gap-3 p-4 sm:grid-cols-[120px_minmax(0,1fr)_auto] sm:items-end">
-            <InputForm name={`payment_terms.${index}.percent_of_total`} control={control} label="Persentase" error={errors.payment_terms?.[index]?.percent_of_total} inputMode="decimal" />
+            <InputForm name={`payment_terms.${index}.percent_of_total`} control={control} label="Persentase" error={errors.payment_terms?.[index]?.percent_of_total} inputMode="decimal" numberAsString />
             <DatePickerForm name={`payment_terms.${index}.due_date`} control={control} label={`Jatuh tempo termin ${index + 1}`} error={errors.payment_terms?.[index]?.due_date} placeholder="Pilih tanggal" />
             <div className="flex items-center justify-between gap-2 sm:justify-end"><span className="text-xs font-black tabular-nums">{formatCurrencyAmount(grandTotal * numeric(terms[index]?.percent_of_total) / 100, currency)}</span><Button type="button" variant="ghost" size="icon" aria-label={`Hapus termin ${index + 1}`} onClick={() => remove(index)}><Trash2 className="size-4" /></Button></div>
         </CardContent></Card>)}
@@ -83,8 +80,8 @@ function ChargesDrawerForm({ po, subtotal, currency, onOpenChange }: { po: Respo
     const { updateFinancials } = useFormPurchaseOrder();
     const setNotification = useSetAtom(notificationAtom);
     const defaults = useMemo(() => ({ charges: buildDefaultValues(po).charges ?? [] }), [po]);
-    const form = useForm<PurchaseOrderChargesFormValues, undefined, PurchaseOrderChargesFormOutput>({ resolver: zodResolver(PurchaseOrderChargesFormSchema), defaultValues: defaults });
-    const onInvalid: SubmitErrorHandler<PurchaseOrderChargesFormValues> = (errors) => {
+    const form = useForm<{ charges: Array<z.input<typeof PurchaseOrderFormChargeSchema>> }>({ resolver: zodResolver(z.object({ charges: z.array(PurchaseOrderFormChargeSchema).max(20) })), defaultValues: defaults });
+    const onInvalid: SubmitErrorHandler<{ charges: Array<z.input<typeof PurchaseOrderFormChargeSchema>> }> = (errors) => {
         const chargeErrors = Array.isArray(errors.charges) ? errors.charges : [];
         const firstError = chargeErrors.find((charge) => charge && Object.keys(charge).length > 0);
         const message = firstError?.label?.message
@@ -95,9 +92,10 @@ function ChargesDrawerForm({ po, subtotal, currency, onOpenChange }: { po: Respo
         const visibleMessage = String(message);
         form.setError("root.serverError", { type: "validation", message: visibleMessage });
     };
-    const onSubmit = async (values: PurchaseOrderChargesFormOutput) => {
+    const onSubmit = async (values: { charges: Array<z.input<typeof PurchaseOrderFormChargeSchema>> }) => {
         try {
-            await updateFinancials.mutateAsync({ slug: po.slug, body: { expected_version: po.version, charges: toChargesPayload(values) } });
+            const parsed = RequestPurchaseOrderSchema.parse({ charges: toChargesPayload(values) });
+            await updateFinancials.mutateAsync({ slug: po.slug, body: { expected_version: po.version, charges: parsed.charges } });
             setNotification({ title: "Purchase Order", message: "Biaya berhasil disimpan" });
             onOpenChange(false);
         } catch (error) {
@@ -114,8 +112,8 @@ function TermsDrawerForm({ po, grandTotal, currency, onOpenChange }: { po: Respo
     const { updateFinancials } = useFormPurchaseOrder();
     const setNotification = useSetAtom(notificationAtom);
     const defaults = useMemo(() => ({ payment_terms: buildDefaultValues(po).payment_terms ?? [] }), [po]);
-    const form = useForm<PurchaseOrderPaymentTermsFormValues, undefined, PurchaseOrderPaymentTermsFormOutput>({ resolver: zodResolver(PurchaseOrderPaymentTermsFormSchema), defaultValues: defaults });
-    const onInvalid: SubmitErrorHandler<PurchaseOrderPaymentTermsFormValues> = (errors) => {
+    const form = useForm<{ payment_terms: Array<z.input<typeof PurchaseOrderFormPaymentTermSchema>> }>({ resolver: zodResolver(z.object({ payment_terms: z.array(PurchaseOrderFormPaymentTermSchema).max(20) })), defaultValues: defaults });
+    const onInvalid: SubmitErrorHandler<{ payment_terms: Array<z.input<typeof PurchaseOrderFormPaymentTermSchema>> }> = (errors) => {
         const termErrors = Array.isArray(errors.payment_terms) ? errors.payment_terms : [];
         const firstError = termErrors.find((term) => term && Object.keys(term).length > 0);
         const message = firstError?.percent_of_total?.message
@@ -125,9 +123,10 @@ function TermsDrawerForm({ po, grandTotal, currency, onOpenChange }: { po: Respo
         const visibleMessage = String(message);
         form.setError("root.serverError", { type: "validation", message: visibleMessage });
     };
-    const onSubmit = async (values: PurchaseOrderPaymentTermsFormOutput) => {
+    const onSubmit = async (values: { payment_terms: Array<z.input<typeof PurchaseOrderFormPaymentTermSchema>> }) => {
         try {
-            await updateFinancials.mutateAsync({ slug: po.slug, body: { expected_version: po.version, payment_terms: toPaymentTermsPayload(values) } });
+            const parsed = RequestPurchaseOrderSchema.parse({ payment_terms: toPaymentTermsPayload(values) });
+            await updateFinancials.mutateAsync({ slug: po.slug, body: { expected_version: po.version, payment_terms: parsed.payment_terms } });
             setNotification({ title: "Purchase Order", message: "Termin berhasil disimpan" });
             onOpenChange(false);
         } catch (error) {

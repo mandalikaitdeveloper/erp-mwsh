@@ -139,16 +139,29 @@ const actorWith = (...perms: string[]): RequestUser => ({
     id: "po-service-actor", role: "staff", perms, email: ACTOR, is_system: false,
 });
 const systemActor = { ...actorWith(), is_system: true };
-const createDraft = (data: Parameters<typeof createDraftService>[0], email: string, actor: RequestUser = systemActor) => createDraftService(data, email, actor);
+const createDraft = (data: Parameters<typeof createDraftService>[0], email: string, actor: RequestUser = systemActor) => createDraftService(data, actor, undefined, email);
 const detail = (slug: string, actor: RequestUser = systemActor) => detailService(slug, actor);
 const list = (query: Parameters<typeof listService>[0], actor: RequestUser = systemActor) => listService(query, actor);
-const orderPurchaseOrder = (slug: string, data: Parameters<typeof orderPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => orderPurchaseOrderService(slug, data, email, actor);
-const amendPurchaseOrder = (slug: string, data: Parameters<typeof amendPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => amendPurchaseOrderService(slug, data, email, actor);
-const cancelPurchaseOrder = (slug: string, data: Parameters<typeof cancelPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => cancelPurchaseOrderService(slug, data, email, actor);
-const replaceDraft = (slug: string, data: Parameters<typeof replaceDraftService>[1], email: string, actor: RequestUser = systemActor) => replaceDraftService(slug, data, email, actor);
-const deleteDraft = (slug: string, data: Parameters<typeof deleteDraftService>[1], email: string, actor: RequestUser = systemActor) => deleteDraftService(slug, data, email, actor);
-const updateDraftFinancials = (slug: string, data: Parameters<typeof updateDraftFinancialsService>[1], email: string, actor: RequestUser = systemActor) => updateDraftFinancialsService(slug, data, email, actor);
-const payPurchaseOrderPaymentTerm = (slug: string, termSlug: string, data: Parameters<typeof payPurchaseOrderPaymentTermService>[2], email: string, actor: RequestUser = systemActor) => payPurchaseOrderPaymentTermService(slug, termSlug, data, email, actor);
+const orderPurchaseOrder = (slug: string, data: Parameters<typeof orderPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => orderPurchaseOrderService(slug, data, actor, email);
+const amendPurchaseOrder = (slug: string, data: Parameters<typeof amendPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => amendPurchaseOrderService(slug, data, actor, email);
+const cancelPurchaseOrder = (slug: string, data: Parameters<typeof cancelPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => cancelPurchaseOrderService(slug, data, actor, email);
+const replaceDraft = (slug: string, data: Parameters<typeof replaceDraftService>[1], email: string, actor: RequestUser = systemActor) => replaceDraftService(slug, data, actor, undefined, email);
+const deleteDraft = (slug: string, data: Parameters<typeof deleteDraftService>[1], email: string, actor: RequestUser = systemActor) => deleteDraftService(slug, data, actor, email);
+const updateDraftFinancials = (slug: string, data: Parameters<typeof updateDraftFinancialsService>[1], email: string, actor: RequestUser = systemActor) => updateDraftFinancialsService(slug, data, actor, email);
+const payPurchaseOrderPaymentTerm = (slug: string, termSlug: string, data: Parameters<typeof payPurchaseOrderPaymentTermService>[2], email: string, actor: RequestUser = systemActor) => payPurchaseOrderPaymentTermService(slug, termSlug, data, actor, email);
+const PAID_DRAFT_MESSAGE = "Termin PAID pada Purchase Order DRAFT harus diselesaikan sebelum draft diubah";
+const snapshotPurchaseOrder = async (poId: string): Promise<unknown> => {
+    const snapshot = await prisma.purchaseOrder.findUniqueOrThrow({
+        where: { id: poId },
+        include: {
+            items: { orderBy: { id: "asc" }, include: { allocations: { orderBy: { id: "asc" } } } },
+            charges: { orderBy: { sort_order: "asc" } },
+            payment_terms: { orderBy: { sort_order: "asc" } },
+            changes: { orderBy: { created_at: "asc" } },
+        },
+    });
+    return JSON.parse(JSON.stringify(snapshot));
+};
 const receiptService = {
     createReceipt: (slug: string, data: Parameters<typeof receiptServiceModule.createReceipt>[1], email: string, actor: RequestUser = systemActor) => receiptServiceModule.createReceipt(slug, data, email, actor),
     reverseReceipt: (slug: string, data: Parameters<typeof receiptServiceModule.reverseReceipt>[1], email: string, actor: RequestUser = systemActor) => receiptServiceModule.reverseReceipt(slug, data, email, actor),
@@ -298,6 +311,47 @@ beforeEach(async () => {
 afterEach(cleanupPurchaseFixtures);
 
 describe("Purchase Order draft lifecycle", () => {
+    const seedLegacyPaidDraft = async (suffix: string) => {
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+            payment_terms: [
+                { percent_of_total: 100, due_date: inMonth(1, 1) },
+            ],
+            notes: suffix,
+        }, ACTOR);
+        const persisted = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug }, select: { id: true } });
+        await prisma.purchaseOrderPaymentTerm.updateMany({
+            where: { po_id: persisted.id },
+            data: { status: "PAID", paid_at: new Date(), paid_by: ACTOR },
+        });
+        return { ...created, id: persisted.id };
+    };
+
+    test.each(["replace", "financials", "delete"] as const)(
+        "%s menolak legacy PAID Draft tanpa perubahan apa pun",
+        async (operation) => {
+            const fixture = await seedLegacyPaidDraft(operation);
+            const before = await snapshotPurchaseOrder(fixture.id);
+            const action = operation === "replace"
+                ? replaceDraft(fixture.slug, {
+                    supplier_slug: "po-svc-supplier", po_date: inMonth(0, 11),
+                    expected_version: fixture.version,
+                    items: [{ rm_slug: RM_SLUG, ordered_qty: 41, manual_qty: 41, unit_price: 1000, allocations: [] }],
+                }, ACTOR)
+                : operation === "financials"
+                    ? updateDraftFinancials(fixture.slug, {
+                        expected_version: fixture.version,
+                        charges: [{ label: "Handling", charge_type: "FIXED", fixed_amount: 1 }],
+                    }, ACTOR)
+                    : deleteDraft(fixture.slug, { expected_version: fixture.version }, ACTOR);
+
+            await expect(action).rejects.toThrow(PAID_DRAFT_MESSAGE);
+            expect(await snapshotPurchaseOrder(fixture.id)).toEqual(before);
+        },
+    );
+
     test("Supplier changes dynamically reclassify an existing PO", async () => {
         const po = await createDraft({
             supplier_slug: "po-svc-supplier",
@@ -1332,7 +1386,7 @@ describe("Purchase Order draft lifecycle", () => {
             },
         });
         const receiptItem = await prisma.purchaseReceiptItem.create({
-            data: { slug: "po-svc-list-receipt-item", receipt_id: receipt.id, po_item_id: po.items[0]!.id, type: "RECEIPT", qty: 30, created_by: ACTOR },
+             data: { slug: "po-svc-list-receipt-item", receipt_id: receipt.id, po_id: po.id, po_item_id: po.items[0]!.id, type: "RECEIPT", qty: 30, created_by: ACTOR },
         });
         const reversal = await prisma.purchaseReceipt.create({
             data: {
@@ -1349,7 +1403,7 @@ describe("Purchase Order draft lifecycle", () => {
             },
         });
         await prisma.purchaseReceiptItem.create({
-            data: { slug: "po-svc-list-reversal-item", receipt_id: reversal.id, po_item_id: po.items[0]!.id, type: "REVERSAL", qty: 5, reversal_of_item_id: receiptItem.id, created_by: ACTOR },
+             data: { slug: "po-svc-list-reversal-item", receipt_id: reversal.id, po_id: po.id, po_item_id: po.items[0]!.id, type: "REVERSAL", qty: 5, reversal_of_item_id: receiptItem.id, created_by: ACTOR },
         });
         await cancelPurchaseOrder(ordered.slug, {
             expected_version: ordered.version,
@@ -1571,6 +1625,69 @@ describe("Purchase Order draft lifecycle", () => {
         expect(cleared.expected_delivery_date).toBeNull();
     });
 
+    test("accepts a total amount of exactly 90 trillion", async () => {
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 900_000_000, manual_qty: 900_000_000, unit_price: 100_000, override_reason: "Large approved order", allocations: [] }],
+        }, ACTOR);
+
+        expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug } }))
+            .toMatchObject({ total_amount: new Prisma.Decimal("90000000000000.00"), total_amount_idr: new Prisma.Decimal("90000000000000.00") });
+    });
+
+    test.each(["create", "replace", "financials"] as const)(
+        "rejects a total amount overflow on %s without persisting it",
+        async (operation) => {
+            const base = {
+                supplier_slug: "po-svc-supplier",
+                po_date: inMonth(0, 11),
+                items: [{ rm_slug: RM_SLUG, ordered_qty: 900_000_000, manual_qty: 900_000_000, unit_price: 100_000, override_reason: "Large approved order", allocations: [] }],
+            };
+            if (operation === "create") {
+                await expect(createDraft({ ...base, items: [{ ...base.items[0]!, unit_price: 100_001 }] }, ACTOR))
+                    .rejects.toThrow("Total Purchase Order melebihi batas yang diizinkan");
+                expect(await prisma.purchaseOrder.count({ where: { supplier_id: supplierId } })).toBe(0);
+                return;
+            }
+
+            const created = await createDraft(base, ACTOR);
+            const before = await snapshotPurchaseOrder((await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug }, select: { id: true } })).id);
+            const action = operation === "replace"
+                ? replaceDraft(created.slug, { ...base, expected_version: created.version, items: [{ ...base.items[0]!, unit_price: 100_001 }] }, ACTOR)
+                : updateDraftFinancials(created.slug, { expected_version: created.version, charges: [{ label: "Overflow", charge_type: "FIXED", fixed_amount: 1_000_000_000 }] }, ACTOR);
+            await expect(action).rejects.toThrow("Total Purchase Order melebihi batas yang diizinkan");
+            const persisted = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug }, select: { id: true } });
+            expect(await snapshotPurchaseOrder(persisted.id)).toEqual(before);
+        },
+    );
+
+    test.each(["create", "replace", "financials"] as const)(
+        "rejects an IDR-converted total overflow on %s",
+        async (operation) => {
+            await prisma.supplier.update({ where: { id: supplierId }, data: { currency: "USD" } });
+            const base = {
+                supplier_slug: "po-svc-supplier",
+                po_date: inMonth(0, 11),
+                exchange_rate: 2.1,
+                items: [{ rm_slug: RM_SLUG, ordered_qty: 430_000_000, manual_qty: 430_000_000, unit_price: 100_000, override_reason: "Large converted order", allocations: [] }],
+            };
+            if (operation === "create") {
+                await expect(createDraft(base, ACTOR)).rejects.toThrow("Total Purchase Order melebihi batas yang diizinkan");
+                return;
+            }
+
+            const created = await createDraft({ ...base, exchange_rate: 2.1, items: [{ ...base.items[0]!, ordered_qty: 428_000_000, manual_qty: 428_000_000 }] }, ACTOR);
+            const before = await snapshotPurchaseOrder((await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug }, select: { id: true } })).id);
+            const action = operation === "replace"
+                ? replaceDraft(created.slug, { ...base, expected_version: created.version }, ACTOR)
+                : updateDraftFinancials(created.slug, { expected_version: created.version, charges: [{ label: "IDR overflow", charge_type: "PERCENT", percent_value: 1 }] }, ACTOR);
+            await expect(action).rejects.toThrow("Total Purchase Order melebihi batas yang diizinkan");
+            const persisted = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug }, select: { id: true } });
+            expect(await snapshotPurchaseOrder(persisted.id)).toEqual(before);
+        },
+    );
+
     test("rejects deleting a non-draft and rejects deleting a draft at a stale version", async () => {
         const created = await createDraft({
             supplier_slug: "po-svc-supplier",
@@ -1593,7 +1710,7 @@ describe("Purchase Order draft lifecycle", () => {
             .rejects.toMatchObject({ statusCode: 404 });
     });
 
-    test("maps a missing payment term to the service not-found error before update", async () => {
+    test("rejects payment on a DRAFT before checking whether the term exists", async () => {
         const created = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
@@ -1605,7 +1722,45 @@ describe("Purchase Order draft lifecycle", () => {
             "po-svc-missing-term",
             { expected_version: created.version },
             ACTOR,
-        )).rejects.toMatchObject({ statusCode: 404 });
+        )).rejects.toMatchObject({ statusCode: 422, message: "Termin Purchase Order DRAFT tidak dapat dibayar" });
+    });
+
+    test.each([
+        { name: "the current version and a missing term", expected_version: 1, termSlug: "po-svc-missing-term" },
+        { name: "a stale version and a missing term", expected_version: 99, termSlug: "po-svc-missing-term" },
+    ])("rejects payment on a DRAFT before %s lookup or mutation", async ({ expected_version, termSlug }) => {
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug }, select: { id: true } });
+        const before = await snapshotPurchaseOrder(po.id);
+
+        await expect(payPurchaseOrderPaymentTerm(
+            created.slug,
+            termSlug,
+            { expected_version },
+            ACTOR,
+        )).rejects.toMatchObject({ statusCode: 422, message: "Termin Purchase Order DRAFT tidak dapat dibayar" });
+
+        expect(await snapshotPurchaseOrder(po.id)).toEqual(before);
+    });
+
+    test("records the payment actor email in the payment-term audit field", async () => {
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+            payment_terms: [{ percent_of_total: 100, due_date: inMonth(1, 1) }],
+        }, ACTOR);
+        const ordered = await orderPurchaseOrder(created.slug, { expected_version: created.version }, ACTOR);
+        const term = await prisma.purchaseOrderPaymentTerm.findFirstOrThrow({ where: { po_id: (await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug }, select: { id: true } })).id } });
+
+        await payPurchaseOrderPaymentTerm(ordered.slug, term.slug, { expected_version: ordered.version }, ACTOR);
+
+        const paid = await prisma.purchaseOrderPaymentTerm.findUniqueOrThrow({ where: { id: term.id }, select: { paid_by: true } });
+        expect(paid.paid_by).toBe(ACTOR);
     });
 });
 
