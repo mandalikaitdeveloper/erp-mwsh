@@ -14,7 +14,7 @@ Exit code 1 if any `error`-severity violation; `warn` never fails.
 | R001 | error | No explicit `any` in `src/modules/**/*.ts` and `src/lib/**/*.ts` |
 | R002 | error | mutation handlers (POST/PUT/PATCH/DELETE) must call logActivity |
 | R003 | error | >=2 prisma/tx mutations in one service fn require $transaction |
-| R004 | error | controllers use ApiResponse.sendSuccess, not c.json |
+| R004 | error | controllers use named `sendSuccess`, not raw c.json |
 | R005 | error | each XSchema has XDTO; no RequestCreate*/RequestUpdate* exports |
 | R006 | error | *.route.ts has a default export |
 | R007 | warn  | single update/delete/upsert needs try/catch (P2025/P2002) |

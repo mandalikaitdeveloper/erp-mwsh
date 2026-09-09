@@ -72,7 +72,9 @@ Kolom yang boleh di-sort di-whitelist via `z.enum` di schema — tidak menerima 
 ## Tanggal & Waktu
 
 - Server simpan dan kembalikan **UTC ISO 8601** (contoh: `"2026-06-17T07:00:00.000Z"`).
-- FE gunakan `z.coerce.date()` saat parse response tanggal.
+- FE dan shared schema gunakan `zDate` dari `@erp/shared/lib/boundary` saat parse
+  response tanggal. `z.coerce.*` dilarang di production TS/TSX; helper boundary
+  ini menerima ISO string tervalidasi atau `Date` native dan menghasilkan `Date`.
 - Tampilkan ke user dalam **WIB (UTC+7)** — transformasi di UI layer.
 
 ---
@@ -119,3 +121,17 @@ Ringkasan:
 - [`docs/ERROR_HANDLING.md`](ERROR_HANDLING.md) — error shape & catalog
 - [`docs/auth/README.md`](auth/README.md) — auth & PASETO flow detail
 - [`docs/lib/storage/README.md`](lib/storage/README.md) — storage lib API
+
+## Verification Gates
+
+Backend semantic and structural rules run from `apps/api`:
+
+```bash
+bun run check:conventions
+bun run check:arch
+bun run gate
+```
+
+`check:conventions` enforces R001–R009; `check:arch` enforces the structural
+rules. `gate` runs both checks plus TypeScript. The repository-wide gate is
+`bunx turbo run gate`, which also runs the frontend and shared-package gates.

@@ -4,7 +4,9 @@ import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../../types/index.js";
 import type {
     QueryForecastRmDTO,
+    QueryForecastRmOpenPoDTO,
     ResponseForecastRmDTO,
+    ResponseForecastRmOpenPoDTO,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
 import {
@@ -28,6 +30,30 @@ type OpenPoAggregateRow = {
     open_po_quantity: Prisma.Decimal;
 };
 
+const OPEN_PO_STATUS = Prisma.sql`po.status IN ('ORDERED', 'PARTIALLY_RECEIVED')`;
+
+const RECEIPT_NET_TOTALS = Prisma.sql`
+    COALESCE(SUM(
+        CASE
+            WHEN pri.type = 'RECEIPT' THEN pri.qty
+            WHEN pri.type = 'REVERSAL' THEN -pri.qty
+            ELSE 0
+        END
+    ), 0) AS net_received_qty,
+    COALESCE(SUM(
+        CASE
+            WHEN pri.type = 'RECEIPT' THEN pri.missing_qty
+            WHEN pri.type = 'REVERSAL' THEN -pri.missing_qty
+            ELSE 0
+        END
+    ), 0) AS net_missing_qty`;
+
+const OPEN_QTY_EXPR = Prisma.sql`GREATEST(
+    si.ordered_qty - si.cancelled_qty - COALESCE(rt.net_received_qty, 0)
+    - COALESCE(rt.net_missing_qty, 0),
+    0
+)`;
+
 const fetchOpenPoQuantityMap = async (
     db: ForecastRmReadDb,
     rmIds: string[],
@@ -40,36 +66,19 @@ const fetchOpenPoQuantityMap = async (
             FROM purchase_order_items poi
             JOIN purchase_orders po ON po.id = poi.po_id
             WHERE poi.rm_id IN (${Prisma.join(rmIds)})
-              AND po.status IN ('ORDERED', 'PARTIALLY_RECEIVED')
+              AND ${OPEN_PO_STATUS}
         ),
         receipt_totals AS (
             SELECT
                 pri.po_item_id,
-                COALESCE(SUM(
-                    CASE
-                        WHEN pri.type = 'RECEIPT' THEN pri.qty
-                        WHEN pri.type = 'REVERSAL' THEN -pri.qty
-                        ELSE 0
-                    END
-                ), 0) AS net_received_qty,
-                COALESCE(SUM(
-                    CASE
-                        WHEN pri.type = 'RECEIPT' THEN pri.missing_qty
-                        WHEN pri.type = 'REVERSAL' THEN -pri.missing_qty
-                        ELSE 0
-                    END
-                ), 0) AS net_missing_qty
+                ${RECEIPT_NET_TOTALS}
             FROM purchase_receipt_items pri
             JOIN scoped_items si ON si.id = pri.po_item_id
             GROUP BY pri.po_item_id
         )
         SELECT
             si.rm_id,
-            COALESCE(SUM(GREATEST(
-                si.ordered_qty - si.cancelled_qty - COALESCE(rt.net_received_qty, 0)
-                - COALESCE(rt.net_missing_qty, 0),
-                0
-            )), 0) AS open_po_quantity
+            COALESCE(SUM(${OPEN_QTY_EXPR}), 0) AS open_po_quantity
         FROM scoped_items si
         LEFT JOIN receipt_totals rt ON rt.po_item_id = si.id
         GROUP BY si.rm_id
@@ -78,6 +87,84 @@ const fetchOpenPoQuantityMap = async (
     return new Map(
         rows.map((row) => [row.rm_id, Number(row.open_po_quantity)]),
     );
+};
+
+const OPEN_PO_HISTORY_MONTHS = 24;
+const OPEN_PO_HORIZON_MONTHS = 12;
+
+type OpenPoMonthlyRow = {
+    rm_id: string;
+    year: number;
+    month: number;
+    open_po_quantity: Prisma.Decimal;
+};
+
+type OpenPoMonthly = ResponseForecastRmDTO["open_po_monthly"];
+
+const fetchOpenPoMonthlyMap = async (
+    db: ForecastRmReadDb,
+    rmIds: string[],
+    anchorYear: number,
+    anchorMonth: number,
+): Promise<Map<string, OpenPoMonthly>> => {
+    if (rmIds.length === 0) return new Map();
+
+    const floor = shiftMonth(anchorYear, anchorMonth, -OPEN_PO_HISTORY_MONTHS);
+    const historyFloor = monthDate(floor.year, floor.month);
+    const ceiling = shiftMonth(anchorYear, anchorMonth, OPEN_PO_HORIZON_MONTHS);
+    const horizonCeiling = monthDate(ceiling.year, ceiling.month);
+
+    const rows = await db.$queryRaw<OpenPoMonthlyRow[]>(Prisma.sql`
+        WITH scoped_items AS (
+            SELECT
+                poi.id,
+                poi.rm_id,
+                poi.ordered_qty,
+                poi.cancelled_qty,
+                EXTRACT(YEAR FROM po.po_date)::int AS po_year,
+                EXTRACT(MONTH FROM po.po_date)::int AS po_month
+            FROM purchase_order_items poi
+            JOIN purchase_orders po ON po.id = poi.po_id
+            WHERE poi.rm_id IN (${Prisma.join(rmIds)})
+              AND ${OPEN_PO_STATUS}
+              AND po.po_date >= ${historyFloor}
+              AND po.po_date < ${horizonCeiling}
+        ),
+        receipt_totals AS (
+            SELECT
+                pri.po_item_id,
+                ${RECEIPT_NET_TOTALS}
+            FROM purchase_receipt_items pri
+            JOIN scoped_items si ON si.id = pri.po_item_id
+            GROUP BY pri.po_item_id
+        ),
+        monthly AS (
+            SELECT
+                si.rm_id,
+                si.po_year AS year,
+                si.po_month AS month,
+                COALESCE(SUM(${OPEN_QTY_EXPR}), 0) AS open_po_quantity
+            FROM scoped_items si
+            LEFT JOIN receipt_totals rt ON rt.po_item_id = si.id
+            GROUP BY si.rm_id, si.po_year, si.po_month
+        )
+        SELECT monthly.rm_id, monthly.year, monthly.month, monthly.open_po_quantity
+        FROM monthly
+        WHERE monthly.open_po_quantity > 0
+        ORDER BY monthly.rm_id, monthly.year, monthly.month
+    `);
+
+    const result = new Map<string, OpenPoMonthly>();
+    for (const row of rows) {
+        const bucket = result.get(row.rm_id) ?? [];
+        bucket.push({
+            month: Number(row.month),
+            year: Number(row.year),
+            quantity: Number(row.open_po_quantity),
+        });
+        result.set(row.rm_id, bucket);
+    }
+    return result;
 };
 
 export const buildRMSearchWhere = (
@@ -285,7 +372,7 @@ export const getForecastRm = async (
         fetchFgForecastActive(db),
     ]);
 
-    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, preferredMap, recipeAvgMap, workOrders, openPoByRm] =
+    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, preferredMap, recipeAvgMap, workOrders, openPoByRm, openPoMonthlyByRm] =
         await Promise.all([
             db.rMForecast.findMany({
                 where: {
@@ -321,6 +408,7 @@ export const getForecastRm = async (
                 select: { rm_id: true, status: true, quantity: true },
             }),
             fetchOpenPoQuantityMap(db, rmIds),
+            fetchOpenPoMonthlyMap(db, rmIds, anchorYear, anchorMonth),
         ]);
 
     const forecastsByRm = new Map<string, typeof forecasts>();
@@ -356,6 +444,7 @@ export const getForecastRm = async (
             workOrderByRm.get(rm.id) ?? null,
             fgForecastActive,
             openPoByRm.get(rm.id) ?? 0,
+            openPoMonthlyByRm.get(rm.id) ?? [],
         ),
     );
 
@@ -396,7 +485,7 @@ export const getForecastRmDetail = async (
         fetchFgForecastActive(db),
     ]);
 
-    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, preferredMap, recipeAvgMap, workOrder, openPoByRm] =
+    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, preferredMap, recipeAvgMap, workOrder, openPoByRm, openPoMonthlyByRm] =
         await Promise.all([
             db.rMForecast.findMany({
                 where: {
@@ -429,6 +518,7 @@ export const getForecastRmDetail = async (
                 select: { status: true, quantity: true },
             }),
             fetchOpenPoQuantityMap(db, [rm_id]),
+            fetchOpenPoMonthlyMap(db, [rm_id], year, month),
         ]);
 
     const ssByPeriod = new Map<string, RMSafetyStockRow>();
@@ -449,5 +539,146 @@ export const getForecastRmDetail = async (
         workOrder,
         fgForecastActive,
         openPoByRm.get(rm_id) ?? 0,
+        openPoMonthlyByRm.get(rm_id) ?? [],
     );
+};
+
+type OpenPoLineRow = {
+    po_slug: string;
+    po_number: string | null;
+    po_status: "ORDERED" | "PARTIALLY_RECEIVED";
+    po_date: Date;
+    expected_delivery_date: Date | null;
+    supplier_name: string;
+    ordered_qty: Prisma.Decimal;
+    received_qty: Prisma.Decimal;
+    open_qty: Prisma.Decimal;
+    uom: string | null;
+    total_count: number;
+};
+
+export const getForecastRmOpenPo = async (
+    db: ForecastRmReadDb,
+    rmSlug: string,
+    query: QueryForecastRmOpenPoDTO,
+): Promise<PaginatedResponse<ResponseForecastRmOpenPoDTO, QueryForecastRmOpenPoDTO>> => {
+    const rm = await db.rawMaterial.findFirst({
+        where: { slug: rmSlug, deleted_at: null, is_others: false },
+        select: { id: true },
+    });
+    if (!rm) throw new NotFoundError("RM tidak ditemukan / tidak eligible forecast");
+
+    const page = Number(query.page ?? 1);
+    const { skip, take } = GetPagination(page, Number(query.take ?? 25));
+    const monthStart = monthDate(query.year, query.month);
+    const next = shiftMonth(query.year, query.month, 1);
+    const monthEnd = monthDate(next.year, next.month);
+
+    const rows = await db.$queryRaw<OpenPoLineRow[]>(Prisma.sql`
+        WITH scoped_items AS (
+            SELECT
+                poi.id,
+                poi.ordered_qty,
+                poi.cancelled_qty,
+                poi.rm_uom_snapshot,
+                po.slug AS po_slug,
+                po.po_number,
+                po.status::text AS po_status,
+                po.po_date,
+                COALESCE(poi.expected_delivery_date, po.expected_delivery_date)
+                    AS expected_delivery_date,
+                s.name AS supplier_name
+            FROM purchase_order_items poi
+            JOIN purchase_orders po ON po.id = poi.po_id
+            JOIN suppliers s ON s.id = po.supplier_id
+            WHERE poi.rm_id = ${rm.id}
+              AND ${OPEN_PO_STATUS}
+              AND po.po_date >= ${monthStart}
+              AND po.po_date < ${monthEnd}
+        ),
+        receipt_totals AS (
+            SELECT
+                pri.po_item_id,
+                ${RECEIPT_NET_TOTALS}
+            FROM purchase_receipt_items pri
+            JOIN scoped_items si ON si.id = pri.po_item_id
+            GROUP BY pri.po_item_id
+        ),
+        lines AS (
+            SELECT
+                si.id AS po_item_id,
+                si.po_slug,
+                si.po_number,
+                si.po_status,
+                si.po_date,
+                si.expected_delivery_date,
+                si.supplier_name,
+                si.rm_uom_snapshot AS uom,
+                si.ordered_qty - si.cancelled_qty AS ordered_qty,
+                COALESCE(rt.net_received_qty, 0) AS received_qty,
+                ${OPEN_QTY_EXPR} AS open_qty
+            FROM scoped_items si
+            LEFT JOIN receipt_totals rt ON rt.po_item_id = si.id
+        )
+        SELECT
+            lines.po_slug,
+            lines.po_number,
+            lines.po_status,
+            lines.po_date,
+            lines.expected_delivery_date,
+            lines.supplier_name,
+            lines.uom,
+            lines.ordered_qty,
+            lines.received_qty,
+            lines.open_qty,
+            COUNT(*) OVER()::int AS total_count
+        FROM lines
+        WHERE lines.open_qty > 0
+        ORDER BY lines.po_date ASC, lines.po_number ASC NULLS LAST, lines.po_item_id ASC
+        LIMIT ${take} OFFSET ${skip}
+    `);
+
+    const items: ResponseForecastRmOpenPoDTO[] = rows.map((row) => ({
+        po_slug: row.po_slug,
+        po_number: row.po_number,
+        po_status: row.po_status,
+        po_date: row.po_date,
+        expected_delivery_date: row.expected_delivery_date,
+        supplier_name: row.supplier_name,
+        ordered_qty: Number(row.ordered_qty),
+        received_qty: Number(row.received_qty),
+        open_qty: Number(row.open_qty),
+        uom: row.uom,
+    }));
+
+    const firstRow = rows[0];
+    if (firstRow) {
+        return { items, total: firstRow.total_count, page, take, query };
+    }
+
+    const countRows = await db.$queryRaw<Array<{ total_count: number }>>(Prisma.sql`
+        WITH scoped_items AS (
+            SELECT poi.id, poi.ordered_qty, poi.cancelled_qty
+            FROM purchase_order_items poi
+            JOIN purchase_orders po ON po.id = poi.po_id
+            WHERE poi.rm_id = ${rm.id}
+              AND ${OPEN_PO_STATUS}
+              AND po.po_date >= ${monthStart}
+              AND po.po_date < ${monthEnd}
+        ),
+        receipt_totals AS (
+            SELECT
+                pri.po_item_id,
+                ${RECEIPT_NET_TOTALS}
+            FROM purchase_receipt_items pri
+            JOIN scoped_items si ON si.id = pri.po_item_id
+            GROUP BY pri.po_item_id
+        )
+        SELECT COUNT(*)::int AS total_count
+        FROM scoped_items si
+        LEFT JOIN receipt_totals rt ON rt.po_item_id = si.id
+        WHERE ${OPEN_QTY_EXPR} > 0
+    `);
+
+    return { items, total: countRows[0]?.total_count ?? 0, page, take, query };
 };

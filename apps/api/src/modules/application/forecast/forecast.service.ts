@@ -26,10 +26,24 @@ import {
     resetForecastByFg,
     bulkResetForecast,
 } from "./internal/forecast.reset.shared.js";
+import { BadRequestError } from "../../../lib/errors.js";
 
 export { buildSafetyStockResetWhere } from "./internal/forecast.period.utils.js";
 
 const DEFAULT_FORECAST_HORIZON = 4;
+const EXPORT_MAX_ROWS = 50_000;
+const EXPORT_PAGE_SIZE = 500;
+
+const csvEscape = (value: unknown): string => {
+    const text = value == null ? "" : String(value);
+    return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+};
+
+const toCsv = (headers: string[], rows: Record<string, unknown>[]): Buffer => {
+    const lines = [headers.map(csvEscape).join(",")];
+    for (const row of rows) lines.push(headers.map((header) => csvEscape(row[header])).join(","));
+    return Buffer.from(`\uFEFF${lines.join("\r\n")}\r\n`, "utf8");
+};
 
 
 
@@ -45,6 +59,27 @@ export const get = async (
     query: QueryForecastDTO,
 ): Promise<PaginatedResponse<ResponseForecastDTO, QueryForecastDTO>> =>
     getForecast(prisma, query);
+
+export const exportCsv = async (query: QueryForecastDTO): Promise<Buffer> => {
+    const rows: ResponseForecastDTO[] = [];
+    let page = 1;
+    let total = 0;
+    do {
+        const result = await getForecast(prisma, { ...query, page, take: EXPORT_PAGE_SIZE });
+        total = result.total;
+        if (total > EXPORT_MAX_ROWS) throw new BadRequestError("Export melebihi batas 50.000 baris");
+        rows.push(...result.items);
+        page += 1;
+        if (result.items.length === 0) break;
+    } while (rows.length < total);
+    const headers = ["FG_SLUG", "FG_CODE", "FG_NAME", "MONTH", "YEAR", "BASE_FORECAST", "FINAL_FORECAST", "STATUS", "NEED_PRODUCE", "CURRENT_STOCK", "RECOMMENDATION_QUANTITY"];
+    return toCsv(headers, rows.flatMap((row) => row.monthly_data.map((month) => ({
+        FG_SLUG: row.fg_slug, FG_CODE: row.fg_code, FG_NAME: row.fg_name,
+        MONTH: month.month, YEAR: month.year, BASE_FORECAST: month.base_forecast,
+        FINAL_FORECAST: month.final_forecast, STATUS: month.status, NEED_PRODUCE: row.need_produce,
+        CURRENT_STOCK: row.current_stock, RECOMMENDATION_QUANTITY: row.need_produce,
+    }))));
+};
 
 export const detail = async (
     fg_slug: string,

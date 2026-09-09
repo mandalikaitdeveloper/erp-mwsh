@@ -5,6 +5,7 @@ import {
     buildForecastRmResponse,
 } from "../../../modules/application/forecast/rm/internal/rm-forecast.mapper.utils.js";
 import type { SelectedRM } from "../../../modules/application/forecast/rm/internal/rm-forecast.types.shared.js";
+import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 
 describe("buildSalesHistoryMap", () => {
     test("fills zeros for periods with no issuance row", () => {
@@ -231,5 +232,46 @@ describe("buildForecastRmResponse", () => {
         expect(withOpen.recommendation_quantity).toBe(
             Math.max(0, withOpen.total_need - withOpen.net_stock - 35),
         );
+    });
+
+    test("passes open_po_monthly through and defaults it to an empty array", () => {
+        const rm: SelectedRM = {
+            id: "rm-monthly",
+            slug: "rm-monthly",
+            barcode: null,
+            name: "RM Monthly",
+            forecast_param: null,
+        };
+        const build = (
+            openPoQuantity: number,
+            openPoMonthly?: ResponseForecastRmDTO["open_po_monthly"],
+        ) =>
+            buildForecastRmResponse(
+                rm,
+                [{ month: 8, year: 2026 }],
+                [],
+                new Map(),
+                [{ month: 7, year: 2026, actual_sales: 0 }],
+                50,
+                null,
+                0,
+                0,
+                null,
+                false,
+                openPoQuantity,
+                ...(openPoMonthly === undefined ? [] : [openPoMonthly] as const),
+            );
+
+        const withoutMonthly = build(35);
+        expect(withoutMonthly.open_po_monthly).toEqual([]);
+        expect(withoutMonthly.open_po_quantity).toBe(35);
+
+        const monthly = [
+            { month: 5, year: 2026, quantity: 20 },
+            { month: 7, year: 2026, quantity: 15 },
+        ];
+        const withMonthly = build(35, monthly);
+        expect(withMonthly.open_po_monthly).toEqual(monthly);
+        expect(withMonthly.available_stock).toBe(withMonthly.net_stock + 35);
     });
 });

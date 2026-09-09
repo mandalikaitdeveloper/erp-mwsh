@@ -9,6 +9,8 @@ import {
   ResponseForecastRmWorkOrderSchema,
   ResponseForecastRmWorkOrderListItemSchema,
   ForecastRmWorkOrderQuerySchema,
+  QueryForecastRmOpenPoSchema,
+  ResponseForecastRmOpenPoSchema,
 } from "./index.ts";
 describe("Forecast RM contracts", () => {
   test("RequestForecastRmSchema accepts a full run payload", () => {
@@ -87,6 +89,7 @@ describe("Forecast RM contracts", () => {
       net_stock: 100,
       recommendation_quantity: 0,
       open_po_quantity: 0,
+      open_po_monthly: [],
       available_stock: 100,
       total_need_horizon: null,
       work_order_status: null,
@@ -174,6 +177,7 @@ describe("Forecast RM contracts", () => {
         net_stock: 44.5,
         recommendation_quantity: 0,
         open_po_quantity: 0,
+        open_po_monthly: [],
         available_stock: 44.5,
         total_need_horizon: null,
         work_order_status: null,
@@ -206,6 +210,7 @@ describe("Forecast RM contracts", () => {
       net_stock: 100,
       recommendation_quantity: 0,
       open_po_quantity: 0,
+      open_po_monthly: [],
       available_stock: 100,
       total_need_horizon: null,
       work_order_status: null,
@@ -295,6 +300,51 @@ describe("Forecast RM contracts", () => {
       month: 8, year: 2026, coverage: "OPEN",
     }).success).toBe(true);
     expect(ForecastRmWorkOrderQuerySchema.safeParse({ coverage: "INVALID" }).success).toBe(false);
+  });
+
+  test("QueryForecastRm menerima po_months 1..12 dan menolak di luar rentang", () => {
+    expect(QueryForecastRmSchema.safeParse({ po_months: 3 }).success).toBe(true);
+    expect(QueryForecastRmSchema.safeParse({ po_months: "3" }).success).toBe(true);
+    expect(QueryForecastRmSchema.safeParse({ po_months: 0 }).success).toBe(false);
+    expect(QueryForecastRmSchema.safeParse({ po_months: 13 }).success).toBe(false);
+    expect(QueryForecastRmSchema.safeParse({ po_months: "abc" }).success).toBe(false);
+  });
+
+  test("open_po_monthly menolak kuantitas negatif, bulan invalid, dan array > 36", () => {
+    const entry = { month: 7, year: 2026, quantity: 100 };
+    const shape = ResponseForecastRmSchema.shape.open_po_monthly;
+    expect(shape.safeParse([entry]).success).toBe(true);
+    expect(shape.safeParse([]).success).toBe(true);
+    expect(shape.safeParse([{ ...entry, quantity: -1 }]).success).toBe(false);
+    expect(shape.safeParse([{ ...entry, month: 13 }]).success).toBe(false);
+    expect(shape.safeParse(Array.from({ length: 37 }, () => entry)).success).toBe(false);
+  });
+
+  test("QueryForecastRmOpenPo mewajibkan month dan year, take maksimal 100", () => {
+    expect(QueryForecastRmOpenPoSchema.safeParse({ month: 7, year: 2026 }).success).toBe(true);
+    expect(QueryForecastRmOpenPoSchema.safeParse({ month: "7", year: "2026", page: "2", take: "50" }).success).toBe(true);
+    expect(QueryForecastRmOpenPoSchema.safeParse({ month: 7 }).success).toBe(false);
+    expect(QueryForecastRmOpenPoSchema.safeParse({ month: 7, year: 2026, take: 101 }).success).toBe(false);
+  });
+
+  test("ResponseForecastRmOpenPo tidak mengizinkan status di luar Open PO", () => {
+    const base = {
+      po_slug: "po-2026-07-001",
+      po_number: "PO-2607001",
+      po_status: "ORDERED" as const,
+      po_date: "2026-07-04",
+      expected_delivery_date: null,
+      supplier_name: "PT Contoh",
+      ordered_qty: 100,
+      received_qty: 20,
+      open_qty: 80,
+      uom: "KG",
+    };
+    const parsed = ResponseForecastRmOpenPoSchema.safeParse(base);
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data.po_date).toBeInstanceOf(Date);
+    expect(ResponseForecastRmOpenPoSchema.safeParse({ ...base, po_status: "DRAFT" }).success).toBe(false);
+    expect(ResponseForecastRmOpenPoSchema.safeParse({ ...base, po_number: null }).success).toBe(true);
   });
 
 });

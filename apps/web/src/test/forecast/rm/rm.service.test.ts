@@ -112,4 +112,27 @@ describe("forecastRmService", () => {
         } as never);
         await expect(forecastRmService.listWorkOrders({ page: 1, take: 25 })).rejects.toThrow();
     });
+
+    test("list() does not send po_months over the wire — it is UI-only state", async () => {
+        apiFetchMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} } as never);
+        await forecastRmService.list({ page: 1, take: 25, po_months: 3 });
+        const [, options] = apiFetchMock.mock.calls.at(-1)!;
+        expect(options?.searchParams).not.toHaveProperty("po_months");
+    });
+
+    test("listOpenPo() GETs the drill-down endpoint with the period", async () => {
+        apiFetchMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} } as never);
+        await forecastRmService.listOpenPo("kain-katun", { month: 7, year: 2026, page: 1, take: 25 });
+        expect(apiFetchMock).toHaveBeenCalledWith(
+            "/forecast/rm/kain-katun/open-po",
+            expect.objectContaining({ searchParams: expect.objectContaining({ month: 7, year: 2026 }) }),
+        );
+    });
+
+    test("listOpenPo() rejects items that violate the shared response schema", async () => {
+        apiFetchMock.mockResolvedValue({ items: [{ po_slug: "x" }], total: 1, page: 1, take: 25, query: {} } as never);
+        await expect(
+            forecastRmService.listOpenPo("kain-katun", { month: 7, year: 2026 }),
+        ).rejects.toThrow();
+    });
 });

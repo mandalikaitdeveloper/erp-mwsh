@@ -6,9 +6,12 @@ import {
     QueryForecastRmSchema,
     ParamForecastRmSchema,
     ForecastRmWorkOrderQuerySchema,
+    ParamForecastRmOpenPoSchema,
+    QueryForecastRmOpenPoSchema,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import {
     listHandler,
+    exportCsvHandler,
     detailHandler,
     manualUpdateHandler,
     safetyRatioHandler,
@@ -21,6 +24,7 @@ import {
     approveWorkOrderHandler,
     resetWorkOrderHandler,
     listWorkOrdersHandler,
+    listOpenPoHandler,
 } from "./rm-forecast.controller.js";
 import type { RequestUser } from "../../../../types/index.js";
 import runRmRoute from "./run/run.route.js";
@@ -141,12 +145,21 @@ rmForecastRoute.patch(
 );
 
 rmForecastRoute.get("/", requirePerm("forecast:rm:read"), validate("query", QueryForecastRmSchema), listHandler);
+rmForecastRoute.get("/export", requirePerm("forecast:rm:read"), validate("query", QueryForecastRmSchema), exportCsvHandler);
 
 rmForecastRoute.get(
     "/workorders",
     requirePerm("forecast:rm:read"),
     validate("query", ForecastRmWorkOrderQuerySchema, 400),
     listWorkOrdersHandler,
+);
+
+rmForecastRoute.get(
+    "/:rm_slug/open-po",
+    requirePerm("forecast:rm:read"),
+    validate("param", ParamForecastRmOpenPoSchema, 400),
+    validate("query", QueryForecastRmOpenPoSchema, 400),
+    listOpenPoHandler,
 );
 
 // Parameterized routes last

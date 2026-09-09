@@ -10,6 +10,7 @@ import {
   formatQty,
 } from "@/features/forecast/components/period-label";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import type { OpenPoPeriod } from "./open-po-columns";
 
 type Period = { month: number; year: number };
 
@@ -25,6 +26,8 @@ export function getForecastRmColumns({
   fgForecastActive,
   safetyWindowMonths = 4,
   salesHistoryMonths = 3,
+  openPoPeriods = [],
+  onOpenPoCell,
 }: {
   periods: Period[];
   onEditSafetyRatio: (row: ResponseForecastRmDTO) => void;
@@ -37,6 +40,8 @@ export function getForecastRmColumns({
   fgForecastActive: boolean;
   safetyWindowMonths?: number;
   salesHistoryMonths?: number;
+  openPoPeriods?: OpenPoPeriod[];
+  onOpenPoCell?: (row: ResponseForecastRmDTO, period: OpenPoPeriod) => void;
 }): ColumnDef<ResponseForecastRmDTO>[] {
   const sortProps = {
     activeSortBy: sortBy,
@@ -214,7 +219,7 @@ export function getForecastRmColumns({
         </span>
       ),
     },
-    ...getPlanningColumns({ periodsLength: periods.length, onWorkOrder }),
+    ...getPlanningColumns({ periodsLength: periods.length, onWorkOrder, openPoPeriods, onOpenPoCell }),
     {
       id: "need_produce",
       header: () => (

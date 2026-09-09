@@ -34,7 +34,7 @@ Applies to all layers: schema, service, controller, routes, lib, worker.
 ## Verify before commit
 
 ```bash
-rtk tsc --noEmit
+bun run typecheck
 ```
 
 No new errors allowed. Never disable `noImplicitAny`.

@@ -1,4 +1,4 @@
-import { apiFetch } from "@/lib/api";
+import { apiFetch, apiFetchBlob } from "@/lib/api";
 import type { PaginatedResponse } from "@erp/shared";
 import {
     ForecastRmWorkOrderQuerySchema,
@@ -11,6 +11,8 @@ import {
     ResponseForecastRmResetSchema,
     ResponseForecastRmWorkOrderSchema,
     ResponseForecastRmWorkOrderListItemSchema,
+    QueryForecastRmOpenPoSchema,
+    ResponseForecastRmOpenPoSchema,
     type ForecastRmWorkOrderQueryDTO,
     type RequestForecastRmDTO,
     type QueryForecastRmDTO,
@@ -22,12 +24,15 @@ import {
     type ResponseForecastRmResetDTO,
     type ResponseForecastRmWorkOrderDTO,
     type ResponseForecastRmWorkOrderListItemDTO,
+    type QueryForecastRmOpenPoDTO,
+    type ResponseForecastRmOpenPoDTO,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 
 const BASE = "/forecast/rm";
 
 type QueryParams = Record<string, string | number | boolean | null | undefined>;
 const toParams = (query: QueryForecastRmDTO): QueryParams => {
+    // `po_months` sengaja tidak diteruskan: murni state kolom UI, backend mengabaikannya.
     const parsed = QueryForecastRmSchema.parse(query);
     return {
         search: parsed.search,
@@ -47,6 +52,9 @@ const toParams = (query: QueryForecastRmDTO): QueryParams => {
 export const list = (params: QueryForecastRmDTO): Promise<PaginatedResponse<ResponseForecastRmDTO, QueryForecastRmDTO>> =>
     apiFetch<PaginatedResponse<ResponseForecastRmDTO, QueryForecastRmDTO>>(BASE, { searchParams: toParams(params) })
         .then((response) => ({ ...response, items: ResponseForecastRmSchema.array().parse(response.items) }));
+
+export const exportCsv = (params: QueryForecastRmDTO): Promise<Blob> =>
+    apiFetchBlob(`${BASE}/export`, { searchParams: toParams(params), headers: { Accept: "text/csv" } });
 
 export const run = (
     body: Pick<RequestForecastRmDTO, "rm_slug" | "horizon" | "model_used"> &
@@ -144,5 +152,26 @@ export const listWorkOrders = (
     ).then((response) => ({
         ...response,
         items: ResponseForecastRmWorkOrderListItemSchema.array().parse(response.items),
+    }));
+};
+
+export const listOpenPo = (
+    rm_slug: string,
+    params: QueryForecastRmOpenPoDTO,
+): Promise<PaginatedResponse<ResponseForecastRmOpenPoDTO, QueryForecastRmOpenPoDTO>> => {
+    const parsed = QueryForecastRmOpenPoSchema.parse(params);
+    return apiFetch<PaginatedResponse<ResponseForecastRmOpenPoDTO, QueryForecastRmOpenPoDTO>>(
+        `${BASE}/${encodeURIComponent(rm_slug)}/open-po`,
+        {
+            searchParams: {
+                month: parsed.month,
+                year: parsed.year,
+                page: parsed.page,
+                take: parsed.take,
+            },
+        },
+    ).then((response) => ({
+        ...response,
+        items: ResponseForecastRmOpenPoSchema.array().parse(response.items),
     }));
 };

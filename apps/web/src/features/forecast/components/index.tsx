@@ -1,6 +1,6 @@
 // apps/web/src/features/forecast/components/index.tsx
 import { useEffect, useMemo, useState } from "react";
-import { Search, Play, Lock } from "lucide-react";
+import { Search, Play, Lock, Download, Printer } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -25,6 +25,8 @@ import { getForecastColumns } from "./columns";
 import { useGlobalSettings } from "../settings/use.settings";
 import { FORECAST_MONTH_NAMES, YEAR_OPTIONS } from "./period-label";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
+import * as forecastService from "../forecast.service";
+import { downloadCsv, printForecast } from "./forecast-print";
 
 const STATUS_OPTIONS = [
     { label: "Draft", value: "DRAFT" },
@@ -118,6 +120,12 @@ export function ForecastList() {
                     </p>
                 </div>
                 <div className="flex items-center gap-2">
+                    <Button size="sm" variant="outline" className="font-bold" onClick={() => void forecastService.exportCsv(table.queryParams).then((blob) => downloadCsv(blob, `forecast-fg-${new Date().toISOString().slice(0, 10)}.csv`))}>
+                        <Download className="h-4 w-4 mr-2" /> CSV
+                    </Button>
+                    <Button size="sm" variant="outline" className="font-bold" onClick={() => printForecast(forecasts ?? [])}>
+                        <Printer className="h-4 w-4 mr-2" /> Print PDF
+                    </Button>
                     {fgForecastActive && <Can perm={PERMISSIONS.forecast.finalize}>
                         <Button size="sm" variant="outline" className="font-bold text-warning hover:bg-warning/10 border-warning/25" onClick={() => setFinalizeOpen(true)}>
                             <Lock className="h-4 w-4 mr-2" /> Finalize Periode

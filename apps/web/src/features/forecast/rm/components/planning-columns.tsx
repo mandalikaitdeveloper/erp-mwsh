@@ -1,19 +1,24 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
-import { formatQty } from "@/features/forecast/components/period-label";
+import { formatForecastPeriod, formatQty } from "@/features/forecast/components/period-label";
 import { cn } from "@/lib/utils";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { FormulaHint } from "./column-cells";
 import { TotalNeedDialog } from "./total-need-dialog";
+import type { OpenPoPeriod } from "./open-po-columns";
 
 export function getPlanningColumns({
   periodsLength,
   onWorkOrder,
+  openPoPeriods = [],
+  onOpenPoCell,
 }: {
   periodsLength: number;
   onWorkOrder: (row: ResponseForecastRmDTO) => void;
+  openPoPeriods?: OpenPoPeriod[];
+  onOpenPoCell?: (row: ResponseForecastRmDTO, period: OpenPoPeriod) => void;
 }): ColumnDef<ResponseForecastRmDTO>[] {
   return [
     {
@@ -155,23 +160,31 @@ export function getPlanningColumns({
           />
         </span>
       ),
+      cell: ({ row }) => (
+        <span className="font-mono text-sm font-bold tabular-nums text-info">
+          {formatQty(row.original.available_stock)}
+        </span>
+      ),
+    },
+    {
+      id: "open_po_monthly",
+      header: () => <span className="flex items-center gap-1 text-[9px] uppercase">Open PO / Bulan</span>,
       cell: ({ row }) => {
-        const quantity = row.original.open_po_quantity;
-        const formatted = formatQty(quantity);
-        return (
-          <div className="flex min-w-24 flex-col">
-            <span className="font-mono text-sm font-bold tabular-nums text-info">
-              {formatQty(row.original.available_stock)}
-            </span>
-            <span className="border-t border-border/70 pt-0.5 text-[9px] font-semibold uppercase tracking-tight text-muted-foreground">
-              Open PO:{" "}
-              <span className="font-mono text-[10px] normal-case tabular-nums" aria-label={`Open PO ${row.original.rm_name}: ${formatted}`}>
-                {formatted}
-              </span>
-            </span>
-          </div>
-        );
+        if (openPoPeriods.length === 0) return null;
+        return <div className="flex items-center gap-2">{openPoPeriods.map((period) => {
+          const quantity = row.original.open_po_monthly.find((entry) => entry.month === period.month && entry.year === period.year)?.quantity ?? 0;
+          const label = `Open PO ${row.original.rm_name} ${formatForecastPeriod(period.month, period.year)}: ${formatQty(quantity)}`;
+          return <div key={`${period.year}-${period.month}`} className="flex min-w-[64px] flex-col items-center gap-1">
+            <span className="text-[9px] font-medium text-muted-foreground">{formatForecastPeriod(period.month, period.year)}</span>
+            {quantity > 0 && onOpenPoCell ? <button type="button" aria-label={label} onClick={() => onOpenPoCell(row.original, period)} className="flex h-9 w-full items-center justify-center rounded-md border border-primary/25 bg-primary/10 text-[10px] font-bold tabular-nums text-primary hover:bg-primary/20">{formatQty(quantity)}</button> : <span aria-label={label} className="flex h-9 w-full items-center justify-center rounded-md border border-border bg-muted/40 text-[10px] font-bold tabular-nums text-muted-foreground">{formatQty(quantity)}</span>}
+          </div>;
+        })}</div>;
       },
+    },
+    {
+      id: "total_po",
+      header: () => <span className="text-[9px] uppercase">Total PO</span>,
+      cell: ({ row }) => <span className="font-mono text-sm font-bold tabular-nums text-primary" aria-label={`Total PO ${row.original.rm_name}: ${formatQty(row.original.open_po_quantity)}`}>{formatQty(row.original.open_po_quantity)}</span>,
     },
   ];
 }

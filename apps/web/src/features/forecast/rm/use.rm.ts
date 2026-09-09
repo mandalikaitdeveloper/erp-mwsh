@@ -118,6 +118,7 @@ export function useForecastRmTableState() {
     );
 
     const horizon = search.horizon ?? 4;
+    const po_months = search.po_months ?? 3;
     const currentPeriod = getCurrentPeriod();
     const start_month = search.start_month ?? currentPeriod.month;
     const start_year = search.start_year ?? currentPeriod.year;
@@ -128,6 +129,7 @@ export function useForecastRmTableState() {
     );
     const setPageSize = useCallback((take: number) => patch({ take, page: 1 }), [patch]);
     const setHorizon = useCallback((horizon: number) => patch({ horizon, page: 1 }), [patch]);
+    const setPoMonths = useCallback((po_months: number) => patch({ po_months, page: 1 }), [patch]);
     const setStartPeriod = useCallback(
         (start_month: number, start_year: number) =>
             patch({ start_month, start_year, page: 1 }),
@@ -147,6 +149,7 @@ export function useForecastRmTableState() {
             status: search.status,
             month: search.month,
             year: search.year,
+            po_months: search.po_months ?? 3,
         }),
         [search, sortBy, sortOrder],
     );
@@ -161,11 +164,13 @@ export function useForecastRmTableState() {
         setStatus,
         queryParams,
         horizon,
+        po_months,
         start_month,
         start_year,
         setPage: (p: number) => patch({ page: p }),
         setPageSize,
         setHorizon,
+        setPoMonths,
         setStartPeriod,
     };
 }

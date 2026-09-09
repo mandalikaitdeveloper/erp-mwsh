@@ -42,6 +42,7 @@ vi.mock("@/features/forecast/rm/rm.service", () => ({
             total_need_horizon_effective: 1,
             net_stock: 40,
             open_po_quantity: 0,
+            open_po_monthly: [],
             available_stock: 40,
             recommendation_quantity: 60,
             total_need_horizon: null,
@@ -75,5 +76,10 @@ describe("ForecastRmList", () => {
     test("renders the page heading", async () => {
         renderList();
         expect(await screen.findByText("Forecast RM")).toBeTruthy();
+    });
+
+    test("renders the Open PO horizon control", async () => {
+        renderList();
+        expect(await screen.findByLabelText("Horizon Open PO")).toBeTruthy();
     });
 });
