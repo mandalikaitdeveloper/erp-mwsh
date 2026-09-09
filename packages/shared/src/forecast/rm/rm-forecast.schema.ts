@@ -206,11 +206,20 @@ export const RMWorkOrderStatusSchema = z.enum(["DRAFT", "APPROVED"]);
 export type RMWorkOrderStatusDTO = z.infer<typeof RMWorkOrderStatusSchema>;
 export const RMWorkOrderCoverageSchema = z.enum(["OPEN", "RESERVED", "COVERED"]);
 export type RMWorkOrderCoverageDTO = z.infer<typeof RMWorkOrderCoverageSchema>;
-export const ForecastRmWorkOrderQuerySchema = QueryForecastRmSchema.omit({ status: true, sortBy: true }).extend({
+export const ForecastRmWorkOrderQuerySchema = z.object({
+  search: z.string().trim().max(100).transform((value) => value || undefined).optional(),
   status: RMWorkOrderStatusSchema.optional(),
   coverage: RMWorkOrderCoverageSchema.optional(),
   rm_slug: z.string().trim().min(1).max(150).optional(),
+  sortOrder: z.enum(["asc", "desc"]).optional(),
+  page: zQueryNumber.pipe(z.number().int().positive()).optional(),
   take: zQueryNumber.pipe(z.number().int().positive().max(100)).default(25).optional(),
+  horizon: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
+  start_month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
+  start_year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)).optional(),
+  month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
+  year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)).optional(),
+  po_months: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
 });
 export type ForecastRmWorkOrderQueryDTO = z.infer<typeof ForecastRmWorkOrderQuerySchema>;
 export const ResponseForecastRmWorkOrderListItemSchema = z.object({
