@@ -1,14 +1,29 @@
 import { describe, test, expect, vi, beforeEach } from "vitest";
 
-vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
+vi.mock("@/lib/api", () => ({ apiFetch: vi.fn(), apiFetchBlob: vi.fn() }));
 
-import { apiFetch } from "@/lib/api";
+import { apiFetch, apiFetchBlob } from "@/lib/api";
 import * as forecastRmService from "@/features/forecast/rm/rm.service";
 
 const apiFetchMock = vi.mocked(apiFetch);
+const apiFetchBlobMock = vi.mocked(apiFetchBlob);
 
 describe("forecastRmService", () => {
-    beforeEach(() => apiFetchMock.mockReset());
+    beforeEach(() => {
+        apiFetchMock.mockReset();
+        apiFetchBlobMock.mockReset();
+    });
+
+    test("exportCsv() calls the forecast export endpoint with query filters", async () => {
+        apiFetchBlobMock.mockResolvedValue(new Blob(["RM_SLUG\r\n"]));
+        await forecastRmService.exportCsv({ is_others: true, horizon: 4 });
+        expect(apiFetchBlobMock).toHaveBeenCalledWith(
+            "/forecast/rm/export",
+            expect.objectContaining({
+                searchParams: expect.objectContaining({ is_others: true, horizon: 4 }),
+            }),
+        );
+    });
 
     test("list() calls GET /forecast/rm with normalized params", async () => {
         apiFetchMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} } as never);

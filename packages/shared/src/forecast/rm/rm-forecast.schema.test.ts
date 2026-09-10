@@ -51,9 +51,13 @@ describe("Forecast RM contracts", () => {
       "additional_ratio",
       "add_ss_ratio",
       "work_order_quantity",
+      "safety_percentage",
     ] as const) {
       expect(RequestForecastRmSchema.safeParse({ [field]: "1" }).success).toBe(false);
     }
+    expect(RequestForecastRmSchema.safeParse({ safety_percentage: 25 }).success).toBe(true);
+    expect(RequestForecastRmSchema.safeParse({ safety_percentage: -1 }).success).toBe(false);
+    expect(RequestForecastRmSchema.safeParse({ safety_percentage: 1000 }).success).toBe(false);
     expect(QueryForecastRmSchema.parse({ month: "1", year: "2026" })).toMatchObject({
       month: 1,
       year: 2026,
@@ -79,6 +83,7 @@ describe("Forecast RM contracts", () => {
       safety_stock: 0,
       total_demand: 0,
       add_ss_ratio: 0,
+      safety_percentage: 0,
       mape: null,
       monthly_data: [],
       safety_stock_summary: null,
@@ -143,6 +148,16 @@ describe("Forecast RM contracts", () => {
     expect(QueryForecastRmSchema.safeParse({ page: 1, take: 25, sortBy: "code" }).success).toBe(true);
   });
 
+  test("QueryForecastRmSchema parses the optional Others filter", () => {
+    expect(QueryForecastRmSchema.parse({ is_others: "true" }).is_others).toBe(true);
+    expect(QueryForecastRmSchema.parse({ is_others: "false" }).is_others).toBe(false);
+  });
+
+  test("ResponseForecastRmSchema requires safety_percentage", () => {
+    expect(ResponseForecastRmSchema.shape.safety_percentage.safeParse(25).success).toBe(true);
+    expect(ResponseForecastRmSchema.shape.safety_percentage.safeParse("25").success).toBe(false);
+  });
+
   test("ResponseForecastRmSchema requires the recipe_safety_stock_avg field", () => {
     const base = {
       rm_slug: "kain-katun",
@@ -157,6 +172,7 @@ describe("Forecast RM contracts", () => {
       safety_stock: 0,
       total_demand: 0,
       add_ss_ratio: 0,
+      safety_percentage: 0,
       mape: null,
       sales_history: [
         { month: 11, year: 2025, actual_sales: 0 },
@@ -200,6 +216,7 @@ describe("Forecast RM contracts", () => {
       safety_stock: 0,
       total_demand: 0,
       add_ss_ratio: 0,
+      safety_percentage: 0,
       sales_history: [{ month: 1, year: 2026, actual_sales: 0 }],
       monthly_data: [],
       safety_stock_summary: null,

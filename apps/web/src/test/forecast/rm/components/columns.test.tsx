@@ -11,7 +11,7 @@ vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has
 const rowData: ResponseForecastRmDTO = {
     rm_slug: "kain-katun", rm_code: "RM-001", rm_name: "Kain Katun",
     z_value: 1.65, lead_time: 14, moq: 0, current_stock: 50, need_produce: 20,
-    total_forecast: 100, safety_stock: 10, total_demand: 110, add_ss_ratio: 0, mape: 12.3456,
+    total_forecast: 100, safety_stock: 10, total_demand: 110, add_ss_ratio: 0, safety_percentage: 0, mape: 12.3456,
     sales_history: [
         { month: 11, year: 2025, actual_sales: 80 },
         { month: 12, year: 2025, actual_sales: 90 },

@@ -46,6 +46,7 @@ const toParams = (query: QueryForecastRmDTO): QueryParams => {
         start_year: parsed.start_year,
         month: parsed.month,
         year: parsed.year,
+        is_others: parsed.is_others,
     };
 };
 
@@ -112,6 +113,11 @@ export const upsertTotalNeedHorizon = (
     body: Required<Pick<RequestForecastRmDTO, "rm_slug" | "total_need_horizon">>,
 ): Promise<ResponseForecastRmMutationDTO> =>
     apiFetch<ResponseForecastRmMutationDTO>(`${BASE}/total-need-horizon`, { method: "PATCH", json: body }).then((response) => ResponseForecastRmMutationSchema.parse(response));
+
+export const upsertSafetyPercentage = (
+    body: Required<Pick<RequestForecastRmDTO, "rm_slug" | "safety_percentage">>,
+): Promise<ResponseForecastRmMutationDTO> =>
+    apiFetch<ResponseForecastRmMutationDTO>(`${BASE}/safety-percentage`, { method: "PATCH", json: body }).then((response) => ResponseForecastRmMutationSchema.parse(response));
 
 export const saveWorkOrder = (
     body: Required<Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year" | "work_order_quantity">>,

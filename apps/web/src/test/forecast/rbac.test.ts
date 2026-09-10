@@ -4,6 +4,7 @@ import { isRedirect } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
 import { Route as ForecastListRoute } from "@/app/(application)/forecast/index";
 import { Route as ForecastSettingsRoute } from "@/app/(application)/forecast/settings";
+import { Route as ForecastOthersRoute } from "@/app/(application)/forecast/others";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { PERMISSIONS, isValidPermissionKey } from "@erp/shared/rbac/permissions";
 import type { AuthUser } from "@/features/auth/auth.schema";
@@ -111,5 +112,30 @@ describe("forecast RBAC — route beforeLoad guards", () => {
         expect(() =>
             ForecastSettingsRoute.options.beforeLoad?.(context as SettingsBeforeLoadContext),
         ).not.toThrow();
+    });
+});
+
+type OthersBeforeLoadContext = Parameters<
+    NonNullable<typeof ForecastOthersRoute.options.beforeLoad>
+>[0];
+
+describe("forecast RBAC — Forecast Others route guard", () => {
+    it("allows a holder of forecast:rm:read", () => {
+        const context = routeContext(
+            makeUser({ permissions: [PERMISSIONS.forecastRm.read] }),
+        ) as OthersBeforeLoadContext;
+
+        expect(() => ForecastOthersRoute.options.beforeLoad?.(context)).not.toThrow();
+    });
+
+    it("redirects a user lacking forecast:rm:read", () => {
+        const context = routeContext(makeUser({ permissions: [] })) as OthersBeforeLoadContext;
+
+        expectDashboardRedirect(() => ForecastOthersRoute.options.beforeLoad?.(context));
+    });
+
+    it("guards on a key that is registered in the shared catalog", () => {
+        expect(PERMISSIONS.forecastRm.read).toBe("forecast:rm:read");
+        expect(isValidPermissionKey(PERMISSIONS.forecastRm.read)).toBe(true);
     });
 });

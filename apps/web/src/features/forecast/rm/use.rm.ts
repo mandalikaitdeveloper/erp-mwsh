@@ -20,6 +20,7 @@ import type { z } from "zod";
 import { forecastRmQueries, forecastRmKeys, getCurrentPeriod } from "./rm.queries";
 import * as forecastRmService from "./rm.service";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
+import { forecastOthersKeys } from "@/features/forecast/others/others.queries";
 
 const ROUTE_ID = "/(application)/forecast/rm";
 const ROUTE_PATH = "/forecast/rm";
@@ -181,8 +182,14 @@ function useInvalidateForecastRm() {
     const qc = useQueryClient();
     return useCallback(
         () => qc.invalidateQueries({
+            // Halaman RM dan halaman Others membaca tabel yang sama lewat dua
+            // namespace cache berbeda. Dialog seperti ResetConfirmDialog dipakai
+            // ulang di kedua halaman, jadi invalidasi harus mengenai keduanya.
             predicate: (query) =>
-                query.queryKey[0] === forecastRmKeys.all[0] && query.queryKey[1] !== "run",
+                (query.queryKey[0] === forecastRmKeys.all[0] ||
+                    query.queryKey[0] === forecastOthersKeys.all[0]) &&
+                query.queryKey[1] !== "run",
+            type: "all",
         }),
         [qc],
     );
@@ -270,9 +277,11 @@ export function useActionResetForecastRm() {
         onSuccess: (data) => {
             setNotif({
                 title: "Reset Forecast RM",
-                message: data.skipped_count > 0
-                    ? "Periode ini sudah finalized, tidak ada yang direset"
-                    : "Data forecast RM ini direset",
+                message: data.forecast > 0
+                    ? `${data.forecast} forecast dan ${data.safety_stock} safety stock dihapus. Master RM dan Work Order tetap tersimpan.`
+                    : data.skipped_count > 0
+                        ? "Forecast sudah finalized, tidak ada yang direset"
+                        : "Tidak ada forecast yang dapat direset pada periode pilihan dan setelahnya.",
             });
             invalidate();
         },

@@ -62,9 +62,12 @@ export function buildForecastRmResponse(
         rm.forecast_param?.total_need_horizon ?? monthsWindow.length,
         Math.max(monthsWindow.length, 1),
     );
-    const effectiveSafetyStock = fgForecastActive
-        ? Number(ssByPeriod.get(`${monthsWindow[0]!.month}|${monthsWindow[0]!.year}`)?.safety_stock_quantity ?? 0)
-        : recipeSafetyStockAvg;
+    const safetyPercentage = Number(rm.forecast_param?.safety_percentage ?? 0);
+    const effectiveSafetyStock = rm.is_others
+        ? (recipeSafetyStockAvg * safetyPercentage) / 100
+        : fgForecastActive
+          ? Number(ssByPeriod.get(`${monthsWindow[0]!.month}|${monthsWindow[0]!.year}`)?.safety_stock_quantity ?? 0)
+          : recipeSafetyStockAvg;
     const netStock = currentStock - effectiveSafetyStock;
     let cumulativeNeed = 0;
     const monthly_data: ResponseForecastRmDTO["monthly_data"] = monthsWindow.map((m) => {
@@ -154,6 +157,7 @@ export function buildForecastRmResponse(
         available_stock: availableStock,
         recommendation_quantity: Math.max(0, totalNeed - availableStock),
         total_need_horizon: rm.forecast_param?.total_need_horizon ?? null,
+        safety_percentage: safetyPercentage,
         work_order_status: workOrder?.status ?? null,
         work_order_quantity: workOrder ? Number(workOrder.quantity) : null,
     };

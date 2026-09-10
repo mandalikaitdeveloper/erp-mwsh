@@ -30,7 +30,7 @@ type OutletSeed = {
 };
 type RMSeed = {
     slug: string; barcode: string; name: string; category: string;
-    unit: string; min_stock: number;
+    unit: string; min_stock: number; is_others?: boolean;
 };
 type SMSeed = {
     supplierIdx: number; materialIdx: number; unit_price: number;
@@ -103,6 +103,11 @@ const FINISH_GOODS: FGSeed[] = [
     { code: "FG-MND-023", name: "Hibiscus Bloom EDP 100ML", size: 100, category: "Eau De Parfum", unit: "PCS", gender: "WOMEN", z_value: 1.96, lead_time: 21, dist: 17, safety: 13 },
     { code: "FG-MND-024", name: "Dark Vetiver Cologne 100ML", size: 100, category: "Men's Cologne", unit: "PCS", gender: "MEN", z_value: 1.96, lead_time: 21, dist: 12, safety: 18 },
     { code: "FG-MND-025", name: "Vanilla Caramel EDT 50ML", size: 50, category: "Eau De Toilette", unit: "PCS", gender: "WOMEN", z_value: 1.65, lead_time: 10, dist: 22, safety: 8 },
+    { code: "FG-MND-026", name: "Citrus Neroli EDP 50ML", size: 50, category: "Eau De Parfum", unit: "PCS", gender: "UNISEX", z_value: 1.65, lead_time: 14, dist: 24, safety: 8 },
+    { code: "FG-MND-027", name: "Amber Santal EDP 100ML", size: 100, category: "Eau De Parfum", unit: "PCS", gender: "MEN", z_value: 1.96, lead_time: 21, dist: 13, safety: 15 },
+    { code: "FG-MND-028", name: "Floral Tea EDT 30ML", size: 30, category: "Eau De Toilette", unit: "PCS", gender: "WOMEN", z_value: 1.65, lead_time: 10, dist: 27, safety: 6 },
+    { code: "FG-MND-029", name: "Rainforest Mist 150ML", size: 150, category: "Body Mist", unit: "PCS", gender: "UNISEX", z_value: 1.28, lead_time: 7, dist: 42, safety: 0 },
+    { code: "FG-MND-030", name: "Leather Oud Extrait 50ML", size: 50, category: "Extrait De Parfum", unit: "PCS", gender: "MEN", z_value: 2.33, lead_time: 30, dist: 9, safety: 20 },
 ];
 
 const RAW_MATERIALS: RMSeed[] = [
@@ -131,39 +136,69 @@ const RAW_MATERIALS: RMSeed[] = [
     { slug: "tonka-bean-absolute", barcode: "RM00023", name: "Tonka Bean Absolute", category: "Essential Oils", unit: "KG", min_stock: 3 },
     { slug: "vetiver-oil-java", barcode: "RM00024", name: "Vetiver Oil Java", category: "Essential Oils", unit: "KG", min_stock: 8 },
     { slug: "cedarwood-oil-virginia", barcode: "RM00025", name: "Cedarwood Oil Virginia", category: "Essential Oils", unit: "KG", min_stock: 8 },
+    { slug: "purified-water", barcode: "RM00026", name: "Purified Water", category: "Solvents & Alcohol", unit: "L", min_stock: 80 },
+    { slug: "vegetable-glycerin", barcode: "RM00027", name: "Vegetable Glycerin", category: "Solvents & Alcohol", unit: "KG", min_stock: 20 },
+    { slug: "propylene-glycol", barcode: "RM00028", name: "Propylene Glycol", category: "Solvents & Alcohol", unit: "L", min_stock: 25 },
+    { slug: "tocopherol-vitamin-e", barcode: "RM00029", name: "Tocopherol Vitamin E", category: "Functional Additives", unit: "KG", min_stock: 5 },
+    { slug: "uv-filter", barcode: "RM00030", name: "UV Filter Cosmetic Grade", category: "Functional Additives", unit: "KG", min_stock: 5 },
+    { slug: "glass-bottle-30ml", barcode: "RM00031", name: "Glass Bottle 30ML", category: "Packaging", unit: "PCS", min_stock: 500, is_others: true },
+    { slug: "glass-bottle-50ml", barcode: "RM00032", name: "Glass Bottle 50ML", category: "Packaging", unit: "PCS", min_stock: 500, is_others: true },
+    { slug: "glass-bottle-100ml", barcode: "RM00033", name: "Glass Bottle 100ML", category: "Packaging", unit: "PCS", min_stock: 500, is_others: true },
+    { slug: "fine-mist-sprayer", barcode: "RM00034", name: "Fine Mist Sprayer", category: "Packaging", unit: "PCS", min_stock: 500, is_others: true },
+    { slug: "aluminium-cap", barcode: "RM00035", name: "Aluminium Cap", category: "Packaging", unit: "PCS", min_stock: 500, is_others: true },
+    { slug: "printed-label", barcode: "RM00036", name: "Printed Product Label", category: "Packaging", unit: "PCS", min_stock: 1000, is_others: true },
+    { slug: "folding-carton", barcode: "RM00037", name: "Folding Carton Box", category: "Packaging", unit: "PCS", min_stock: 500, is_others: true },
+    { slug: "shrink-film", barcode: "RM00038", name: "Shrink Film", category: "Packaging", unit: "KG", min_stock: 20, is_others: true },
+    { slug: "tester-vial-5ml", barcode: "RM00039", name: "Tester Vial 5ML", category: "Packaging", unit: "PCS", min_stock: 500, is_others: true },
+    { slug: "gift-box-premium", barcode: "RM00040", name: "Premium Gift Box", category: "Packaging", unit: "PCS", min_stock: 300, is_others: true },
 ];
 
 const SUPPLIER_MATERIALS: SMSeed[] = [
     { supplierIdx: 0, materialIdx: 2, unit_price: 250000, min_buy: 5, lead_time: 14, is_preferred: true },
     { supplierIdx: 0, materialIdx: 3, unit_price: 180000, min_buy: 5, lead_time: 14, is_preferred: false },
     { supplierIdx: 0, materialIdx: 4, unit_price: 320000, min_buy: 3, lead_time: 14, is_preferred: true },
-    { supplierIdx: 1, materialIdx: 5, unit_price: 280000, min_buy: 2, lead_time: 21, is_preferred: false },
-    { supplierIdx: 1, materialIdx: 6, unit_price: 220000, min_buy: 2, lead_time: 21, is_preferred: true },
-    { supplierIdx: 2, materialIdx: 13, unit_price: 850000, min_buy: 1, lead_time: 30, is_preferred: true },
-    { supplierIdx: 2, materialIdx: 14, unit_price: 450000, min_buy: 1, lead_time: 30, is_preferred: false },
+    { supplierIdx: 1, materialIdx: 5, unit_price: 28, min_buy: 2, lead_time: 21, is_preferred: false },
+    { supplierIdx: 1, materialIdx: 6, unit_price: 22, min_buy: 2, lead_time: 21, is_preferred: true },
+    { supplierIdx: 2, materialIdx: 13, unit_price: 85, min_buy: 1, lead_time: 30, is_preferred: true },
+    { supplierIdx: 2, materialIdx: 14, unit_price: 45, min_buy: 1, lead_time: 30, is_preferred: false },
     { supplierIdx: 3, materialIdx: 7, unit_price: 180000, min_buy: 5, lead_time: 14, is_preferred: false },
     { supplierIdx: 3, materialIdx: 8, unit_price: 95000, min_buy: 10, lead_time: 14, is_preferred: true },
     { supplierIdx: 4, materialIdx: 9, unit_price: 125000, min_buy: 5, lead_time: 14, is_preferred: true },
     { supplierIdx: 4, materialIdx: 10, unit_price: 160000, min_buy: 5, lead_time: 14, is_preferred: false },
-    { supplierIdx: 5, materialIdx: 11, unit_price: 380000, min_buy: 2, lead_time: 28, is_preferred: false },
-    { supplierIdx: 5, materialIdx: 16, unit_price: 550000, min_buy: 2, lead_time: 28, is_preferred: true },
-    { supplierIdx: 6, materialIdx: 12, unit_price: 450000, min_buy: 2, lead_time: 21, is_preferred: true },
-    { supplierIdx: 6, materialIdx: 18, unit_price: 520000, min_buy: 1, lead_time: 21, is_preferred: false },
+    { supplierIdx: 5, materialIdx: 11, unit_price: 38, min_buy: 2, lead_time: 28, is_preferred: false },
+    { supplierIdx: 5, materialIdx: 16, unit_price: 55, min_buy: 2, lead_time: 28, is_preferred: true },
+    { supplierIdx: 6, materialIdx: 12, unit_price: 45, min_buy: 2, lead_time: 21, is_preferred: true },
+    { supplierIdx: 6, materialIdx: 18, unit_price: 52, min_buy: 1, lead_time: 21, is_preferred: false },
     { supplierIdx: 7, materialIdx: 15, unit_price: 350000, min_buy: 2, lead_time: 14, is_preferred: true },
-    { supplierIdx: 8, materialIdx: 17, unit_price: 700000, min_buy: 1, lead_time: 28, is_preferred: false },
-    { supplierIdx: 8, materialIdx: 19, unit_price: 950000, min_buy: 1, lead_time: 28, is_preferred: true },
+    { supplierIdx: 8, materialIdx: 17, unit_price: 70, min_buy: 1, lead_time: 28, is_preferred: false },
+    { supplierIdx: 8, materialIdx: 19, unit_price: 95, min_buy: 1, lead_time: 28, is_preferred: true },
     { supplierIdx: 9, materialIdx: 0, unit_price: 45000, min_buy: 100, lead_time: 7, is_preferred: true },
     { supplierIdx: 9, materialIdx: 1, unit_price: 38000, min_buy: 50, lead_time: 7, is_preferred: false },
-    { supplierIdx: 17, materialIdx: 20, unit_price: 7500000, min_buy: 1, lead_time: 30, is_preferred: true },
-    { supplierIdx: 17, materialIdx: 21, unit_price: 220000, min_buy: 3, lead_time: 21, is_preferred: false },
-    { supplierIdx: 19, materialIdx: 22, unit_price: 950000, min_buy: 1, lead_time: 28, is_preferred: true },
-    { supplierIdx: 19, materialIdx: 23, unit_price: 2800000, min_buy: 1, lead_time: 28, is_preferred: false },
+    { supplierIdx: 17, materialIdx: 20, unit_price: 75, min_buy: 1, lead_time: 30, is_preferred: true },
+    { supplierIdx: 17, materialIdx: 21, unit_price: 22, min_buy: 3, lead_time: 21, is_preferred: false },
+    { supplierIdx: 19, materialIdx: 22, unit_price: 95, min_buy: 1, lead_time: 28, is_preferred: true },
+    { supplierIdx: 19, materialIdx: 23, unit_price: 28, min_buy: 1, lead_time: 28, is_preferred: false },
     { supplierIdx: 21, materialIdx: 24, unit_price: 190000, min_buy: 5, lead_time: 10, is_preferred: true },
     { supplierIdx: 21, materialIdx: 2, unit_price: 260000, min_buy: 5, lead_time: 10, is_preferred: false },
     { supplierIdx: 21, materialIdx: 3, unit_price: 175000, min_buy: 5, lead_time: 10, is_preferred: false },
-    { supplierIdx: 24, materialIdx: 4, unit_price: 450000, min_buy: 1, lead_time: 30, is_preferred: false },
-    { supplierIdx: 24, materialIdx: 14, unit_price: 480000, min_buy: 1, lead_time: 30, is_preferred: false },
-    { supplierIdx: 2, materialIdx: 18, unit_price: 920000, min_buy: 1, lead_time: 28, is_preferred: true },
+    { supplierIdx: 24, materialIdx: 4, unit_price: 45, min_buy: 1, lead_time: 30, is_preferred: false },
+    { supplierIdx: 24, materialIdx: 14, unit_price: 48, min_buy: 1, lead_time: 30, is_preferred: false },
+    { supplierIdx: 2, materialIdx: 18, unit_price: 92, min_buy: 1, lead_time: 28, is_preferred: true },
+    { supplierIdx: 10, materialIdx: 25, unit_price: 18000, min_buy: 50, lead_time: 7, is_preferred: true },
+    { supplierIdx: 11, materialIdx: 26, unit_price: 12500, min_buy: 100, lead_time: 14, is_preferred: true },
+    { supplierIdx: 12, materialIdx: 27, unit_price: 38, min_buy: 100, lead_time: 28, is_preferred: true },
+    { supplierIdx: 9, materialIdx: 28, unit_price: 85000, min_buy: 5, lead_time: 10, is_preferred: true },
+    { supplierIdx: 21, materialIdx: 29, unit_price: 120000, min_buy: 2, lead_time: 10, is_preferred: true },
+    { supplierIdx: 11, materialIdx: 30, unit_price: 4200, min_buy: 500, lead_time: 14, is_preferred: true },
+    { supplierIdx: 15, materialIdx: 31, unit_price: 5.8, min_buy: 500, lead_time: 30, is_preferred: true },
+    { supplierIdx: 12, materialIdx: 32, unit_price: 6.5, min_buy: 500, lead_time: 30, is_preferred: true },
+    { supplierIdx: 22, materialIdx: 33, unit_price: 2.4, min_buy: 500, lead_time: 21, is_preferred: true },
+    { supplierIdx: 20, materialIdx: 34, unit_price: 1800, min_buy: 500, lead_time: 10, is_preferred: true },
+    { supplierIdx: 14, materialIdx: 35, unit_price: 850, min_buy: 1000, lead_time: 10, is_preferred: true },
+    { supplierIdx: 13, materialIdx: 36, unit_price: 2800, min_buy: 500, lead_time: 14, is_preferred: true },
+    { supplierIdx: 14, materialIdx: 37, unit_price: 42000, min_buy: 10, lead_time: 14, is_preferred: true },
+    { supplierIdx: 12, materialIdx: 38, unit_price: 1.8, min_buy: 500, lead_time: 30, is_preferred: true },
+    { supplierIdx: 13, materialIdx: 39, unit_price: 18500, min_buy: 100, lead_time: 21, is_preferred: true },
 ];
 
 const FG_RECIPES: RecipeSeed[] = [
@@ -418,6 +453,56 @@ const FG_RECIPES: RecipeSeed[] = [
             { rmSlug: "tonka-bean-absolute", quantity: 0.8 },
         ],
     },
+    {
+        fgIdx: 25,
+        description: "EDP 50ml — citrus neroli clean floral",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 42, use_size_calc: false },
+            { rmSlug: "bergamot-oil-italy", quantity: 2 },
+            { rmSlug: "linalool-natural", quantity: 1.5 },
+            { rmSlug: "hedione", quantity: 1.5 },
+        ],
+    },
+    {
+        fgIdx: 26,
+        description: "EDP 100ml — amber sandalwood warm woody",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 84, use_size_calc: false },
+            { rmSlug: "sandalwood-base", quantity: 2.5 },
+            { rmSlug: "ambroxan-crystals", quantity: 0.6 },
+            { rmSlug: "benzoin-resin-sumatra", quantity: 1 },
+        ],
+    },
+    {
+        fgIdx: 27,
+        description: "EDT 30ml — floral tea soft musk",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 25, use_size_calc: false },
+            { rmSlug: "geraniol-fine", quantity: 1.2 },
+            { rmSlug: "hedione", quantity: 0.8 },
+            { rmSlug: "galaxolide-50p", quantity: 1.2 },
+        ],
+    },
+    {
+        fgIdx: 28,
+        description: "Body mist 150ml — rainforest green fresh",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 55, use_size_calc: false },
+            { rmSlug: "purified-water", quantity: 70 },
+            { rmSlug: "linalool-natural", quantity: 1 },
+            { rmSlug: "dipropylene-glycol", quantity: 6 },
+        ],
+    },
+    {
+        fgIdx: 29,
+        description: "Extrait 50ml — leather oud intense",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 43, use_size_calc: false },
+            { rmSlug: "oud-oil-indonesia", quantity: 2 },
+            { rmSlug: "vetiver-oil-java", quantity: 1.5 },
+            { rmSlug: "sandalwood-base", quantity: 1.5 },
+        ],
+    },
 ];
 
 const WAREHOUSES: WarehouseSeed[] = [
@@ -600,12 +685,14 @@ async function main() {
                 update: {
                     barcode: item.barcode, name: item.name, min_stock: item.min_stock,
                     raw_mat_categories_id: catRec.id, unit_id: unitRec.id,
+                    is_others: item.is_others ?? false,
                     updated_by: "system@flamboyan.local",
                 },
                 create: {
                     slug: item.slug, barcode: item.barcode, name: item.name,
                     min_stock: item.min_stock,
                     raw_mat_categories_id: catRec.id, unit_id: unitRec.id,
+                    is_others: item.is_others ?? false,
                     updated_by: "system@flamboyan.local",
                 },
             });
@@ -898,8 +985,7 @@ async function main() {
         });
     }
 
-    // ─── FG & RM Issuance (Jul 2025 - Jul 2026, random) ───
-    console.log("Seeding FG & RM Issuance (Jul 2025 - Jul 2026, random)...");
+    // ─── FG & RM Issuance (14 monthly points) ───
 
     function randInt(min: number, max: number): number {
         return Math.floor(Math.random() * (max - min + 1)) + min;
@@ -910,6 +996,7 @@ async function main() {
     }
 
     const ISSUANCE_MONTHS = STOCK_MONTHS;
+    console.log("Seeding FG & RM Issuance (%d monthly points)...", ISSUANCE_MONTHS.length);
 
     const issuanceChannels = await prisma.issuanceChannel.findMany({
         where: { code: { in: CHANNELS.filter((c) => c.code !== "ALL").map((c) => c.code) } },
@@ -941,7 +1028,20 @@ async function main() {
     await prisma.fGIssuance.createMany({ data: fgIssuanceRows, skipDuplicates: true });
     console.log("  FG Issuance rows: %d", fgIssuanceRows.length);
 
-    // RM Issuance skipped: seeded RM have is_others=false, no issuance needed.
+    await prisma.rMIssuance.deleteMany({ where: { rm_id: { in: seededRms.map((rm) => rm.id) } } });
+    const rmIssuanceRows = seededRms.flatMap((rm, rmIndex) =>
+        ISSUANCE_MONTHS.map((period, periodIndex) => ({
+            rm_id: rm.id,
+            channel_id: issuanceChannels[rmIndex % issuanceChannels.length]!.id,
+            year: period.year,
+            month: period.month,
+            qty: 20 + ((rmIndex * 17 + periodIndex * 11) % 180),
+            created_by: "system@flamboyan.local",
+            updated_by: "system@flamboyan.local",
+        })),
+    );
+    await prisma.rMIssuance.createMany({ data: rmIssuanceRows, skipDuplicates: true });
+    console.log("  RM Issuance rows: %d", rmIssuanceRows.length);
 
     console.log("Seed complete.");
 }

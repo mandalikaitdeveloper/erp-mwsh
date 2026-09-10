@@ -171,7 +171,7 @@ export const buildRMSearchWhere = (
     query: QueryForecastRmDTO,
 ): Prisma.RawMaterialWhereInput => ({
     deleted_at: null,
-    is_others: false,
+    is_others: query.is_others ?? false,
     ...(query.search && {
         OR: [
             { name: { contains: query.search, mode: "insensitive" as const } },
@@ -224,20 +224,48 @@ const fetchFgForecastActive = async (db: ForecastRmReadDb): Promise<boolean> => 
     return setting?.fg_forecast_active ?? true;
 };
 
+export const fetchDirectIssuanceMap = async (
+    db: ForecastRmReadDb,
+    rmIds: string[],
+    periods: ForecastRmPeriod[],
+): Promise<Map<string, number>> => {
+    const map = new Map<string, number>();
+    if (rmIds.length === 0 || periods.length === 0) return map;
+
+    const rows = await db.rMIssuance.groupBy({
+        by: ["rm_id", "year", "month"] as ["rm_id", "year", "month"],
+        _sum: { qty: true },
+        where: {
+            rm_id: { in: rmIds },
+            OR: periods.map((period) => ({
+                year: period.year,
+                month: period.month,
+            })),
+        },
+    });
+    for (const row of rows) {
+        map.set(`${row.rm_id}|${row.year}|${row.month}`, Number(row._sum.qty ?? 0));
+    }
+    return map;
+};
+
 const fetchRmAvgSales = async (
     db: ForecastRmReadDb,
     rmIds: string[],
     anchorYear: number,
     anchorMonth: number,
     months: number,
+    useDirectIssuance: boolean,
 ): Promise<Map<string, number>> => {
     if (rmIds.length === 0) return new Map();
     const periods = Array.from({ length: months }, (_, i) => shiftMonth(anchorYear, anchorMonth, -(i + 1)));
-    const bomMap = await fetchBomSalesMap(db, rmIds, periods);
+    const sourceMap = useDirectIssuance
+        ? await fetchDirectIssuanceMap(db, rmIds, periods)
+        : await fetchBomSalesMap(db, rmIds, periods);
     const result = new Map<string, number>();
     for (const rmId of rmIds) {
         const total = periods.reduce(
-            (acc, p) => acc + (bomMap.get(`${rmId}|${p.year}|${p.month}`) ?? 0),
+            (acc, p) => acc + (sourceMap.get(`${rmId}|${p.year}|${p.month}`) ?? 0),
             0,
         );
         result.set(rmId, total / months);
@@ -251,13 +279,16 @@ const fetchSalesHistory = async (
     startYear: number,
     startMonth: number,
     months: number,
+    useDirectIssuance: boolean,
 ): Promise<Map<string, SalesHistory>> => {
     const periods: ForecastRmPeriod[] = Array.from(
         { length: months },
         (_, i) => shiftMonth(startYear, startMonth, -(months - i)),
     );
     if (rmIds.length === 0) return new Map();
-    const bomMap = await fetchBomSalesMap(db, rmIds, periods);
+    const sourceMap = useDirectIssuance
+        ? await fetchDirectIssuanceMap(db, rmIds, periods)
+        : await fetchBomSalesMap(db, rmIds, periods);
     const result = new Map<string, SalesHistory>();
     for (const rmId of rmIds) {
         result.set(
@@ -265,7 +296,7 @@ const fetchSalesHistory = async (
             periods.map((period) => ({
                 month: period.month,
                 year: period.year,
-                actual_sales: bomMap.get(`${rmId}|${period.year}|${period.month}`) ?? 0,
+                actual_sales: sourceMap.get(`${rmId}|${period.year}|${period.month}`) ?? 0,
             })),
         );
     }
@@ -295,6 +326,7 @@ export const getForecastRm = async (
     );
     const page = Number(query.page ?? 1);
     const rmWhere = buildRMSearchWhere(query);
+    const useDirectIssuance = query.is_others === true;
 
     let rmIds: string[];
     let total: number;
@@ -400,9 +432,9 @@ export const getForecastRm = async (
                     period_month: monthDate(anchorYear, anchorMonth),
                 },
             }),
-            fetchSalesHistory(db, rmIds, anchorYear, anchorMonth, salesHistoryMonths),
+            fetchSalesHistory(db, rmIds, anchorYear, anchorMonth, salesHistoryMonths, useDirectIssuance),
             fetchPreferredSupplierMap(db, rmIds),
-            fetchRmAvgSales(db, rmIds, anchorYear, anchorMonth, safetyWindowMonths),
+            fetchRmAvgSales(db, rmIds, anchorYear, anchorMonth, safetyWindowMonths, useDirectIssuance),
             db.rMWorkOrder.findMany({
                 where: { rm_id: { in: rmIds }, month: anchorMonth, year: anchorYear },
                 select: { rm_id: true, status: true, quantity: true },
@@ -510,9 +542,9 @@ export const getForecastRmDetail = async (
                 _sum: { qty: true },
                 where: { rm_id, period_month: monthDate(year, month) },
             }),
-            fetchSalesHistory(db, [rm_id], year, month, salesHistoryMonths),
+            fetchSalesHistory(db, [rm_id], year, month, salesHistoryMonths, false),
             fetchPreferredSupplierMap(db, [rm_id]),
-            fetchRmAvgSales(db, [rm_id], year, month, safetyWindowMonths),
+            fetchRmAvgSales(db, [rm_id], year, month, safetyWindowMonths, false),
             db.rMWorkOrder.findUnique({
                 where: { rm_id_month_year: { rm_id, month, year } },
                 select: { status: true, quantity: true },

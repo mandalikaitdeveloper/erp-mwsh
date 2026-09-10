@@ -94,7 +94,7 @@ export function RowActions({
         className="h-7 text-[10px] py-0 px-2 font-bold text-destructive hover:bg-destructive/10 border-destructive/25"
         onClick={() => onReset(row)}
       >
-        Reset
+        Reset Forecast
       </Button>
     </Can>
   );

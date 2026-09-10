@@ -3385,3 +3385,12 @@ Jalankan `superpowers:requesting-code-review` untuk review whole-branch sebelum 
 | §12.2 Test FE | Task 10, 11, 12, 13, 15 |
 | §13 Urutan eksekusi | Global Constraints → Fork point |
 | §10.1 Follow-up penamaan file | **Di luar ruang lingkup** — PR terpisah `refactor/forecast-rm-file-naming` |
+
+### Follow-up pengguna: proteksi Reset terhadap PO (10 September 2026)
+**REQUIRED SKILL:** `backend-service`, `backend-testing`, `frontend-ui-design`
+
+- Pertahankan guard allocation PO pada reset periode, per-RM, bulk, dan Work Order sesuai tambahan spec §6.4.
+- Verifikasi HTTP 409 untuk DRAFT/ORDERED/PARTIALLY_RECEIVED/RECEIVED dan data tetap utuh.
+- Verifikasi exact-period tidak memblokir bulan lain; forward melindungi bulan berikutnya namun tidak bulan sebelumnya; bulk hanya memeriksa RM pilihan; tanpa allocation reset tetap berhasil.
+- Perjelas label Reset Forecast / Hapus Work Order dan pesan hasil kosong.
+- SOP: transaksi dan lock Work Order berurutan, SQL berparameter, tipe hasil eksplisit, permission endpoint existing tetap berlaku; database operasional hanya dibaca.

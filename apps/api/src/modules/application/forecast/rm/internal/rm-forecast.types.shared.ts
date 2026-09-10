@@ -5,7 +5,14 @@ export const RM_SELECT = {
     slug: true,
     barcode: true,
     name: true,
-    forecast_param: { select: { z_value: true, total_need_horizon: true } },
+    is_others: true,
+    forecast_param: {
+        select: {
+            z_value: true,
+            total_need_horizon: true,
+            safety_percentage: true,
+        },
+    },
 } as const;
 
 export type SelectedRM = Prisma.RawMaterialGetPayload<{

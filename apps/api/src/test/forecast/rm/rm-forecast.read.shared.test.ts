@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import {
     buildRMSearchWhere,
+    fetchDirectIssuanceMap,
     getForecastRm,
     getForecastRmDetail,
     getForecastRmOpenPo,
@@ -21,6 +22,47 @@ describe("buildRMSearchWhere", () => {
         const where = buildRMSearchWhere({ search: "katun" });
         expect(where.OR).toBeDefined();
         expect(where.OR).toHaveLength(2);
+    });
+
+    test("keeps is_others:false when the query does not ask for Others", () => {
+        expect(buildRMSearchWhere({})).toHaveProperty("is_others", false);
+        expect(buildRMSearchWhere({ is_others: false })).toHaveProperty("is_others", false);
+    });
+
+    test("filters is_others:true when the query asks for Others", () => {
+        const where = buildRMSearchWhere({ is_others: true });
+        expect(where).toHaveProperty("is_others", true);
+        expect(where.deleted_at).toBeNull();
+    });
+});
+
+describe("fetchDirectIssuanceMap", () => {
+    test("sums rm_issuances per rm/period across all channels", async () => {
+        const db = {
+            rMIssuance: {
+                groupBy: async () => [
+                    { rm_id: "rm-1", year: 2026, month: 8, _sum: { qty: new Prisma.Decimal(40) } },
+                    { rm_id: "rm-1", year: 2026, month: 7, _sum: { qty: new Prisma.Decimal(60) } },
+                ],
+            },
+        } as unknown as ForecastRmReadDb;
+
+        const map = await fetchDirectIssuanceMap(db, ["rm-1"], [
+            { month: 7, year: 2026 },
+            { month: 8, year: 2026 },
+        ]);
+
+        expect(map.get("rm-1|2026|8")).toBe(40);
+        expect(map.get("rm-1|2026|7")).toBe(60);
+    });
+
+    test("returns an empty map when there are no rm ids", async () => {
+        const db = {
+            rMIssuance: { groupBy: async () => { throw new Error("must not query"); } },
+        } as unknown as ForecastRmReadDb;
+
+        const map = await fetchDirectIssuanceMap(db, [], [{ month: 8, year: 2026 }]);
+        expect(map.size).toBe(0);
     });
 });
 

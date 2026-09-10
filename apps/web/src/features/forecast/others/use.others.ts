@@ -1,0 +1,192 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useSetAtom } from "jotai";
+import { useDebounce } from "@/shared/hooks";
+import { notificationAtom, errorAtom } from "@/shared/store";
+import { ApiClientError } from "@/lib/api";
+import {
+    type QueryForecastRmDTO,
+    type RequestForecastRmDTO,
+    type ResponseForecastRmMutationDTO,
+} from "@erp/shared/forecast/rm/rm-forecast.schema";
+import { forecastOthersQueries, forecastOthersKeys } from "./others.queries";
+import { forecastRmKeys, getCurrentPeriod } from "@/features/forecast/rm/rm.queries";
+import * as forecastRmService from "@/features/forecast/rm/rm.service";
+
+const ROUTE_ID = "/(application)/forecast/others";
+const ROUTE_PATH = "/forecast/others";
+
+/* ─── READ ──────────────────────────────────────────────────────────────── */
+
+export function useForecastOthers(params: QueryForecastRmDTO) {
+    const list = useQuery(forecastOthersQueries.list(params));
+    return {
+        forecasts: list.data,
+        isLoading: list.isLoading,
+        isError: list.isError,
+        isFetching: list.isFetching,
+        refetch: list.refetch,
+    };
+}
+
+export function useForecastOthersQuery(params: QueryForecastRmDTO) {
+    const query = useForecastOthers(params);
+    return {
+        data: query.forecasts?.items ?? [],
+        meta: query.forecasts,
+        ...query,
+    };
+}
+
+/* ─── TABLE STATE ─────────────────────────────────────────────────────────── */
+
+export function useForecastOthersTableState() {
+    const navigate = useNavigate({ from: ROUTE_PATH });
+    const search = useSearch({ from: ROUTE_ID });
+
+    const patch = useCallback(
+        (next: Partial<QueryForecastRmDTO>) =>
+            navigate({ search: (prev) => ({ ...prev, ...next }) }),
+        [navigate],
+    );
+
+    const urlSearch = search.search ?? "";
+    const [searchInput, setSearchInput] = useState(urlSearch);
+    const observedUrlSearch = useRef(urlSearch);
+    const debouncedSearch = useDebounce(searchInput, 500);
+    const setSearch = useCallback((value: string) => setSearchInput(value), []);
+
+    useEffect(() => {
+        if (urlSearch === observedUrlSearch.current) return;
+        observedUrlSearch.current = urlSearch;
+        setSearchInput(urlSearch);
+    }, [urlSearch]);
+
+    useEffect(() => {
+        if (debouncedSearch === urlSearch) return;
+        patch({ search: debouncedSearch || undefined, page: 1 });
+    }, [debouncedSearch, urlSearch, patch]);
+
+    const sortBy = search.sortBy ?? "code";
+    const sortOrder = search.sortOrder ?? "asc";
+    const onSort = useCallback(
+        (key: string) => {
+            const nextSortBy = (["code", "need_produce"] as const).find((option) => option === key);
+            if (!nextSortBy) return;
+            const nextSortOrder = sortBy === key && sortOrder === "asc" ? "desc" : "asc";
+            patch({ sortBy: nextSortBy, sortOrder: nextSortOrder, page: 1 });
+        },
+        [sortBy, sortOrder, patch],
+    );
+
+    const horizon = search.horizon ?? 4;
+    const currentPeriod = getCurrentPeriod();
+    const start_month = search.start_month ?? currentPeriod.month;
+    const start_year = search.start_year ?? currentPeriod.year;
+
+    const setStatus = useCallback(
+        (status: QueryForecastRmDTO["status"] | null) => patch({ status: status ?? undefined, page: 1 }),
+        [patch],
+    );
+    const setPageSize = useCallback((take: number) => patch({ take, page: 1 }), [patch]);
+    const setHorizon = useCallback((h: number) => patch({ horizon: h, page: 1 }), [patch]);
+    const setStartPeriod = useCallback(
+        (m: number, y: number) => patch({ start_month: m, start_year: y, page: 1 }),
+        [patch],
+    );
+
+    const queryParams = useMemo<QueryForecastRmDTO>(
+        () => ({
+            is_others: true,
+            page: search.page ?? 1,
+            take: search.take ?? 25,
+            search: search.search ?? undefined,
+            sortBy,
+            sortOrder,
+            horizon,
+            start_month,
+            start_year,
+            status: search.status,
+        }),
+        [search, sortBy, sortOrder, horizon, start_month, start_year],
+    );
+
+    return {
+        search: searchInput,
+        setSearch,
+        sortBy,
+        sortOrder,
+        onSort,
+        status: search.status,
+        setStatus,
+        queryParams,
+        horizon,
+        start_month,
+        start_year,
+        setPage: (p: number) => patch({ page: p }),
+        setPageSize,
+        setHorizon,
+        setStartPeriod,
+    };
+}
+
+/* ─── CACHE INVALIDATION ──────────────────────────────────────────────────── */
+
+// Halaman Others dan halaman RM membaca tabel yang sama tapi memakai namespace
+// cache berbeda, jadi setiap mutasi harus meng-invalidate keduanya.
+function useInvalidateForecastOthers() {
+    const qc = useQueryClient();
+    return useCallback(() => {
+        void qc.invalidateQueries({ queryKey: forecastOthersKeys.all, type: "all" });
+        void qc.invalidateQueries({ queryKey: forecastRmKeys.all, type: "all" });
+    }, [qc]);
+}
+
+/* ─── WRITE ───────────────────────────────────────────────────────────────── */
+
+export function useFormForecastOthersManualUpdate() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const invalidate = useInvalidateForecastOthers();
+    return useMutation<
+        ResponseForecastRmMutationDTO,
+        ApiClientError,
+        Required<Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year">> &
+            (
+                | {
+                      final_forecast: NonNullable<RequestForecastRmDTO["final_forecast"]>;
+                      additional_ratio?: never;
+                  }
+                | {
+                      final_forecast?: never;
+                      additional_ratio: NonNullable<RequestForecastRmDTO["additional_ratio"]>;
+                  }
+            )
+    >({
+        mutationFn: (body) => forecastRmService.manualUpdate(body),
+        onSuccess: () => {
+            setNotif({ title: "Forecast Others", message: "Forecast Others diperbarui" });
+            invalidate();
+        },
+        onError: (err) => setError({ message: err.message || "Gagal memperbarui forecast Others" }),
+    });
+}
+
+export function useFormForecastOthersSafetyPercentage() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const invalidate = useInvalidateForecastOthers();
+    return useMutation<
+        ResponseForecastRmMutationDTO,
+        ApiClientError,
+        Required<Pick<RequestForecastRmDTO, "rm_slug" | "safety_percentage">>
+    >({
+        mutationFn: (body) => forecastRmService.upsertSafetyPercentage(body),
+        onSuccess: () => {
+            setNotif({ title: "% Safety", message: "% Safety disimpan" });
+            invalidate();
+        },
+        onError: (err) => setError({ message: err.message || "Gagal menyimpan % Safety" }),
+    });
+}

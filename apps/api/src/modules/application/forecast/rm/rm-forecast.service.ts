@@ -26,6 +26,7 @@ import {
     updateSafetyRatioRm,
     finalizeForecastRmPeriod,
     upsertTotalNeedHorizonRm,
+    upsertSafetyPercentageRm,
 } from "./internal/rm-forecast.mutation.shared.js";
 import {
     deleteForecastRmByPeriod,
@@ -63,12 +64,16 @@ export const get = async (
 
 export const exportCsv = async (query: QueryForecastRmDTO): Promise<Buffer> => {
     const rows: ResponseForecastRmDTO[] = [];
+    const horizon = query.horizon ?? DEFAULT_FORECAST_HORIZON;
     let page = 1;
     let total = 0;
     do {
         const result = await getForecastRm(prisma, { ...query, page, take: EXPORT_PAGE_SIZE });
         total = result.total;
-        if (total > EXPORT_MAX_ROWS) throw new BadRequestError("Export melebihi batas 50.000 baris");
+        // One exported line represents one RM-period, not one RM card.
+        if (total * horizon > EXPORT_MAX_ROWS) {
+            throw new BadRequestError("Export melebihi batas 50.000 baris");
+        }
         rows.push(...result.items);
         page += 1;
         if (result.items.length === 0) break;
@@ -145,6 +150,12 @@ export const upsertTotalNeedHorizon = async (
     actorEmail: string,
 ): Promise<ResponseForecastRmMutationDTO> =>
     upsertTotalNeedHorizonRm(prisma, body, actorEmail);
+
+export const upsertSafetyPercentage = async (
+    body: Required<Pick<RequestForecastRmDTO, "rm_slug" | "safety_percentage">>,
+    actorEmail: string,
+): Promise<ResponseForecastRmMutationDTO> =>
+    upsertSafetyPercentageRm(prisma, body, actorEmail);
 
 type WorkOrderKey = { rm_slug: string; month: number; year: number };
 type WorkOrderSaveInput = WorkOrderKey & { work_order_quantity: number };

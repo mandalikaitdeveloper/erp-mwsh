@@ -23,7 +23,8 @@ export function ResetConfirmDialog({ open, onOpenChange, rm_slug, rm_name, month
                 </DialogHeader>
                 <p className="text-sm text-muted-foreground">
                     Hapus data forecast &amp; safety stock periode berjalan ke depan untuk <strong>{rm_name}</strong>?
-                    Periode lama dan yang sudah finalized tidak akan terhapus. Tindakan ini tidak bisa dibatalkan.
+                    Periode lama dan yang sudah finalized tidak akan terhapus. Master RM dan Work Order tetap tersimpan.
+                    Reset ditolak jika Work Order pada periode tersebut digunakan PO. Tindakan ini tidak bisa dibatalkan.
                 </p>
                 <div className="flex gap-2 pt-2">
                     <Button type="button" variant="ghost" size="sm" className="w-1/4 font-bold text-muted-foreground" onClick={() => onOpenChange(false)}>

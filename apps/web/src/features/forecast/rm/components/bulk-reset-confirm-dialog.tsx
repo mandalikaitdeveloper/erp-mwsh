@@ -29,7 +29,8 @@ export function BulkResetConfirmDialog({ open, onOpenChange, rows, month, year, 
                 <div className="text-sm text-muted-foreground">
                     <p>
                         Hapus data forecast &amp; safety stock untuk periode berjalan ke depan pada RM berikut.
-                        Periode lama dan yang sudah <strong>finalized</strong> tidak akan terhapus. Tindakan ini tidak bisa dibatalkan.
+                        Periode lama dan yang sudah <strong>finalized</strong> tidak akan terhapus. Master RM dan Work Order tetap tersimpan.
+                        Seluruh reset ditolak jika ada Work Order dalam pilihan ini yang digunakan PO. Tindakan ini tidak bisa dibatalkan.
                     </p>
                     <div className="mt-3 max-h-32 overflow-y-auto rounded-md border border-border bg-muted/50 p-2">
                         <div className="flex flex-wrap gap-1.5">

@@ -20,6 +20,7 @@ import {
     resetHandler,
     bulkResetHandler,
     totalNeedHorizonHandler,
+    safetyPercentageHandler,
     saveWorkOrderHandler,
     approveWorkOrderHandler,
     resetWorkOrderHandler,
@@ -142,6 +143,18 @@ rmForecastRoute.patch(
             .required({ rm_slug: true, total_need_horizon: true }),
     ),
     totalNeedHorizonHandler,
+);
+
+rmForecastRoute.patch(
+    "/safety-percentage",
+    requirePerm("forecast:rm:adjust"),
+    validate(
+        "json",
+        RequestForecastRmSchema
+            .pick({ rm_slug: true, safety_percentage: true })
+            .required({ rm_slug: true, safety_percentage: true }),
+    ),
+    safetyPercentageHandler,
 );
 
 rmForecastRoute.get("/", requirePerm("forecast:rm:read"), validate("query", QueryForecastRmSchema), listHandler);

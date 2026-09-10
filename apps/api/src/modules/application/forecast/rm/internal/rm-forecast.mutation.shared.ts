@@ -12,8 +12,9 @@ import {
     calculateNeedProduce,
     getTrend,
     resolveFinalForecast,
+    type ForecastTrend,
 } from "../../internal/forecast.formula.utils.js";
-import { monthDate } from "../../internal/forecast.period.utils.js";
+import { monthDate, shiftMonth } from "../../internal/forecast.period.utils.js";
 
 export type ManualForecastRmRequest = Required<
     Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year">
@@ -29,6 +30,20 @@ type LockedForecastRmRow = {
     additional_ratio: Prisma.Decimal | null;
     is_actionable: boolean;
     status: "DRAFT" | "ADJUSTED" | "FINALIZED";
+};
+
+type OthersForecastRowInput = {
+    rm_id: string;
+    month: number;
+    year: number;
+    base: number;
+    final: number;
+    additionalRatio: number;
+    isActionable: boolean;
+    needProduce: number;
+    status: "DRAFT" | "ADJUSTED";
+    trend: ForecastTrend;
+    actorEmail: string;
 };
 
 const lockRmForecast = async (
@@ -48,6 +63,108 @@ const lockRmForecast = async (
     return forecast ?? null;
 };
 
+const upsertOthersForecastRow = async (
+    tx: Prisma.TransactionClient,
+    input: OthersForecastRowInput,
+): Promise<boolean> => {
+    const forecastFor = monthDate(input.year, input.month);
+    const updated = await tx.rMForecast.updateMany({
+        where: {
+            rm_id: input.rm_id,
+            month: input.month,
+            year: input.year,
+            status: { not: "FINALIZED" },
+        },
+        data: {
+            base_forecast: input.base,
+            final_forecast: input.final,
+            additional_ratio: input.additionalRatio,
+            trend: input.trend,
+            status: input.status,
+            is_actionable: input.isActionable,
+            need_produce: input.needProduce,
+            adjusted_at: new Date(),
+            updated_by: input.actorEmail,
+        },
+    });
+    if (updated.count > 0) return true;
+
+    const existing = await tx.rMForecast.findUnique({
+        where: {
+            rm_id_month_year: {
+                rm_id: input.rm_id,
+                month: input.month,
+                year: input.year,
+            },
+        },
+        select: { status: true },
+    });
+    if (existing) return false;
+
+    await tx.rMForecast.create({
+        data: {
+            rm_id: input.rm_id,
+            month: input.month,
+            year: input.year,
+            base_forecast: input.base,
+            final_forecast: input.final,
+            additional_ratio: input.additionalRatio,
+            trend: input.trend,
+            status: input.status,
+            system_ratio: 0,
+            absolute_error: null,
+            mape: null,
+            is_actionable: input.isActionable,
+            need_produce: input.needProduce,
+            forecast_for: forecastFor,
+            generated_in: forecastFor,
+            updated_by: input.actorEmail,
+        },
+    });
+    return true;
+};
+
+const propagateOthersBaseForward = async (
+    tx: Prisma.TransactionClient,
+    rm_id: string,
+    anchorMonth: number,
+    anchorYear: number,
+    base: number,
+    actorEmail: string,
+): Promise<void> => {
+    const periods = Array.from({ length: 11 }, (_, i) =>
+        shiftMonth(anchorYear, anchorMonth, i + 1),
+    );
+    const existing = await tx.rMForecast.findMany({
+        where: {
+            rm_id,
+            OR: periods.map((period) => ({ month: period.month, year: period.year })),
+        },
+        select: { month: true, year: true, status: true },
+    });
+    const blocked = new Set(
+        existing
+            .filter((row) => row.status !== "DRAFT")
+            .map((row) => `${row.year}|${row.month}`),
+    );
+    for (const period of periods) {
+        if (blocked.has(`${period.year}|${period.month}`)) continue;
+        await upsertOthersForecastRow(tx, {
+            rm_id,
+            month: period.month,
+            year: period.year,
+            base,
+            final: base,
+            additionalRatio: 0,
+            isActionable: false,
+            needProduce: 0,
+            status: "DRAFT",
+            trend: "STABLE",
+            actorEmail,
+        });
+    }
+};
+
 export const updateManualRmForecast = async (
     db: ForecastRmMutationDb,
     body: ManualForecastRmRequest,
@@ -55,10 +172,11 @@ export const updateManualRmForecast = async (
 ): Promise<ResponseForecastRmMutationDTO> => {
     const rm = await db.rawMaterial.findFirst({
         where: { slug: body.rm_slug, deleted_at: null },
-        select: { id: true },
+        select: { id: true, is_others: true },
     });
     if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
     const rm_id = rm.id;
+    const isOthers = rm.is_others;
     const month = Number(body.month);
     const year = Number(body.year);
     const final_forecast =
@@ -73,9 +191,9 @@ export const updateManualRmForecast = async (
     try {
         await db.$transaction(async (tx) => {
             const existing = await lockRmForecast(tx, rm_id, month, year);
-            if (!existing)
+            if (!existing && !isOthers)
                 throw new NotFoundError("Forecast RM untuk periode ini belum di-run");
-            if (existing.status === "FINALIZED") {
+            if (existing?.status === "FINALIZED") {
                 throw new ConflictError(
                     `Periode ${month}/${year} sudah di-finalize, reopen dulu`,
                 );
@@ -83,28 +201,64 @@ export const updateManualRmForecast = async (
             const ss = await tx.rMSafetyStock.findFirst({
                 where: { rm_id, month, year },
             });
-            const resolvedBase = Number(existing.base_forecast);
-            const resolvedRatio =
-                additional_ratio ?? Number(existing.additional_ratio ?? 0);
             const ssRatio = ss ? Number(ss.safety_stock_ratio) : 0;
             const addSsRatio = ss ? Number(ss.additional_ratio) : 0;
-            const resolvedFinal =
-                final_forecast !== undefined
-                    ? final_forecast
-                    : resolveFinalForecast(
-                          existing.is_actionable,
-                          resolvedBase,
-                          ssRatio,
-                          addSsRatio,
-                          resolvedRatio,
-                      );
             const stockAgg = await tx.rMStock.aggregate({
                 where: { rm_id, period_month: monthDate(year, month) },
                 _sum: { qty: true },
             });
             const currentStock = Number(stockAgg._sum.qty ?? 0);
+
+            if (isOthers) {
+                const resolvedBase = final_forecast ?? Number(existing?.base_forecast ?? 0);
+                const resolvedRatio = additional_ratio ?? Number(existing?.additional_ratio ?? 0);
+                const resolvedFinal = resolveFinalForecast(
+                    true, resolvedBase, ssRatio, addSsRatio, resolvedRatio,
+                );
+                const needProduce = calculateNeedProduce(true, resolvedFinal, currentStock);
+                const written = await upsertOthersForecastRow(tx, {
+                    rm_id,
+                    month,
+                    year,
+                    base: resolvedBase,
+                    final: resolvedFinal,
+                    additionalRatio: resolvedRatio,
+                    isActionable: true,
+                    needProduce,
+                    status: "ADJUSTED",
+                    trend: getTrend(resolvedFinal, resolvedBase),
+                    actorEmail,
+                });
+                if (!written) {
+                    throw new ConflictError(
+                        `Periode ${month}/${year} sudah di-finalize, reopen dulu`,
+                    );
+                }
+                if (final_forecast !== undefined) {
+                    await propagateOthersBaseForward(tx, rm_id, month, year, resolvedBase, actorEmail);
+                }
+                await tx.rMSafetyStock.updateMany({
+                    where: { rm_id, month, year },
+                    data: { need_produce: needProduce },
+                });
+                return;
+            }
+
+            const resolvedBase = Number(existing!.base_forecast);
+            const resolvedRatio =
+                additional_ratio ?? Number(existing!.additional_ratio ?? 0);
+            const resolvedFinal =
+                final_forecast !== undefined
+                    ? final_forecast
+                    : resolveFinalForecast(
+                          existing!.is_actionable,
+                          resolvedBase,
+                          ssRatio,
+                          addSsRatio,
+                          resolvedRatio,
+                      );
             const needProduce = calculateNeedProduce(
-                existing.is_actionable,
+                existing!.is_actionable,
                 resolvedFinal,
                 currentStock,
             );
@@ -144,7 +298,7 @@ export const updateManualRmForecast = async (
         if (err instanceof ConflictError) throw err;
         if (isPrismaUniqueError(err))
             throw new ConflictError(
-                "Safety stock periode ini sedang diproses request lain, coba lagi",
+                "Forecast periode ini sedang diproses request lain, coba lagi",
             );
         throw err;
     }
@@ -159,10 +313,11 @@ export const updateSafetyRatioRm = async (
 ): Promise<ResponseForecastRmMutationDTO> => {
     const rm = await db.rawMaterial.findFirst({
         where: { slug: body.rm_slug, deleted_at: null },
-        select: { id: true },
+        select: { id: true, is_others: true },
     });
     if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
     const rm_id = rm.id;
+    const isOthers = rm.is_others;
     const month = Number(body.month);
     const year = Number(body.year);
     const add_ss_ratio = Number(body.add_ss_ratio);
@@ -170,23 +325,23 @@ export const updateSafetyRatioRm = async (
     try {
         await db.$transaction(async (tx) => {
             const existing = await lockRmForecast(tx, rm_id, month, year);
-            if (!existing)
+            if (!existing && !isOthers)
                 throw new NotFoundError("Forecast RM untuk periode ini belum di-run");
-            if (existing.status === "FINALIZED") {
+            if (existing?.status === "FINALIZED") {
                 throw new ConflictError(
                     `Periode ${month}/${year} sudah di-finalize, reopen dulu`,
                 );
             }
-            const resolvedBase = Number(existing.base_forecast);
+            const resolvedBase = Number(existing?.base_forecast ?? 0);
             const existingSs = await tx.rMSafetyStock.findUnique({
                 where: { rm_id_month_year: { rm_id, month, year } },
             });
             const ssRatio = existingSs
                 ? Number(existingSs.safety_stock_ratio)
                 : 0;
-            const manualRatio = Number(existing.additional_ratio ?? 0);
+            const manualRatio = Number(existing?.additional_ratio ?? 0);
             const resolvedFinal = resolveFinalForecast(
-                existing.is_actionable,
+                existing?.is_actionable ?? true,
                 resolvedBase,
                 ssRatio,
                 add_ss_ratio,
@@ -198,10 +353,41 @@ export const updateSafetyRatioRm = async (
             });
             const currentStock = Number(stockAgg._sum.qty ?? 0);
             const needProduce = calculateNeedProduce(
-                existing.is_actionable,
+                existing?.is_actionable ?? true,
                 resolvedFinal,
                 currentStock,
             );
+            let written: boolean;
+            if (isOthers && !existing) {
+                written = await upsertOthersForecastRow(tx, {
+                    rm_id,
+                    month,
+                    year,
+                    base: resolvedBase,
+                    final: resolvedFinal,
+                    additionalRatio: manualRatio,
+                    isActionable: true,
+                    needProduce,
+                    status: "ADJUSTED",
+                    trend: getTrend(resolvedFinal, resolvedBase),
+                    actorEmail,
+                });
+            } else {
+                written = (await tx.rMForecast.updateMany({
+                    where: { rm_id, month, year, status: { not: "FINALIZED" } },
+                    data: {
+                        final_forecast: resolvedFinal,
+                        need_produce: needProduce,
+                        status: "ADJUSTED",
+                        adjusted_at: new Date(),
+                        updated_by: actorEmail,
+                    },
+                })).count > 0;
+            }
+            if (!written)
+                throw new ConflictError(
+                    `Periode ${month}/${year} sudah di-finalize, reopen dulu`,
+                );
             await tx.rMSafetyStock.upsert({
                 where: { rm_id_month_year: { rm_id, month, year } },
                 create: {
@@ -220,26 +406,12 @@ export const updateSafetyRatioRm = async (
                     need_produce: needProduce,
                 },
             });
-            const result = await tx.rMForecast.updateMany({
-                where: { rm_id, month, year, status: { not: "FINALIZED" } },
-                data: {
-                    final_forecast: resolvedFinal,
-                    need_produce: needProduce,
-                    status: "ADJUSTED",
-                    adjusted_at: new Date(),
-                    updated_by: actorEmail,
-                },
-            });
-            if (result.count === 0)
-                throw new ConflictError(
-                    `Periode ${month}/${year} sudah di-finalize, reopen dulu`,
-                );
         });
     } catch (err) {
         if (err instanceof ConflictError) throw err;
         if (isPrismaUniqueError(err))
             throw new ConflictError(
-                "Safety stock periode ini sedang diproses request lain, coba lagi",
+                "Forecast periode ini sedang diproses request lain, coba lagi",
             );
         throw err;
     }
@@ -294,4 +466,28 @@ export const upsertTotalNeedHorizonRm = async (
         update: { total_need_horizon: horizon },
     });
     return { message: "Horizon Total Need berhasil disimpan." };
+};
+
+export type SafetyPercentageRmRequest = Required<
+    Pick<RequestForecastRmDTO, "rm_slug" | "safety_percentage">
+>;
+
+export const upsertSafetyPercentageRm = async (
+    db: ForecastRmMutationDb,
+    body: SafetyPercentageRmRequest,
+    _actorEmail: string,
+): Promise<ResponseForecastRmMutationDTO> => {
+    // raw_material_forecast_params tidak punya updated_by; audit dicatat logActivity di controller.
+    const rm = await db.rawMaterial.findFirst({
+        where: { slug: body.rm_slug, deleted_at: null },
+        select: { id: true },
+    });
+    if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
+    const safetyPercentage = Number(body.safety_percentage);
+    await db.rawMaterialForecastParam.upsert({
+        where: { rm_id: rm.id },
+        create: { rm_id: rm.id, safety_percentage: safetyPercentage },
+        update: { safety_percentage: safetyPercentage },
+    });
+    return { message: "% Safety berhasil disimpan." };
 };

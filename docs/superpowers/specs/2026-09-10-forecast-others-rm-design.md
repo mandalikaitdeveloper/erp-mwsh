@@ -1,6 +1,6 @@
 # Desain Forecast Others (RM)
 
-**Status:** design — belum diimplementasikan
+**Status:** implemented; reviewed against SOP and security gates
 
 **Tanggal:** 2026-09-10
 
@@ -560,6 +560,19 @@ RM Others tidak punya resep FG→RM. `recipe_safety_stock_avg` akan 0 secara ala
 perubahan.
 
 ### 6.4 Finalize dan reset periode
+
+**Tambahan requirement pengguna 10 September 2026 — proteksi PO:** seluruh jalur reset
+menolak dengan HTTP 409 (`WORK_ORDER_HAS_PURCHASE_ALLOCATIONS`) jika Work Order
+dalam cakupan memiliki allocation PO. Ini melengkapi K10; tidak menambah filter `is_others`.
+Proteksi mencakup PO draft, ordered/open, partially received, received, dan setiap
+referensi allocation yang masih tersimpan, sesuai guard Hapus Work Order yang sudah ada.
+DELETE `/period` memeriksa tepat bulan/tahun pilihan untuk semua RM; reset per-RM
+dan bulk memeriksa periode pilihan dan sesudahnya hanya pada RM yang diminta.
+Bulk ditolak seluruhnya jika satu RM dalam cakupan terikat PO. Work Order dikunci
+berurutan sebelum membaca allocation, menggunakan lock yang sama dengan penulis PO.
+Reset Forecast menghapus forecast/safety stock yang belum FINALIZED; master RM dan
+Work Order tetap ada. Hapus Work Order hanya menghapus Work Order satu periode.
+Tanpa allocation, perilaku reset Others di bawah tetap berlaku.
 
 **Perilaku existing yang sengaja dipertahankan** (K10), diverifikasi di kode:
 

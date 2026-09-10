@@ -270,6 +270,12 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             perm: PERMISSIONS.forecast.read,
           },
           {
+            title: "Forecast Others",
+            url: "/forecast/others",
+            icon: Boxes,
+            perm: PERMISSIONS.forecastRm.read,
+          },
+          {
             title: "Forecast RM",
             url: "/forecast/rm",
             icon: TrendingUpDown,
@@ -462,6 +468,9 @@ const BLOCKED_SUBMODULES = new Set([
   // "Forecast FG" (/forecast) inside the Forecast group must not stay
   // active on its /recipe child — that child has its own "Resep (BOM)" nav item.
   "recipe",
+  // "Forecast FG" (/forecast) inside the Forecast group must not stay
+  // active on its /others child — that child has its own "Forecast Others" nav item.
+  "others",
 ]);
 
 export function isPathActive(pathname: string, target: string) {
