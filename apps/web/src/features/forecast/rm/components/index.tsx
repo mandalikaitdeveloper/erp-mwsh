@@ -134,11 +134,11 @@ export function ForecastRmList() {
                             <Lock className="h-4 w-4 mr-2" /> Finalize Periode
                         </Button>
                     </Can>
-                    <Can perm={PERMISSIONS.forecastRm.run}>
+                    {!fgForecastActive && <Can perm={PERMISSIONS.forecastRm.run}>
                         <Button size="sm" className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none" onClick={() => { setRunRow(null); setRunOpen(true); }}>
                             <Play className="h-4 w-4 mr-2" /> Run Forecast
                         </Button>
-                    </Can>
+                    </Can>}
                 </div>
             </div>
 
@@ -224,7 +224,7 @@ export function ForecastRmList() {
                 </CardContent>
             </Card>
 
-            <RunForecastRmDialog open={runOpen} onOpenChange={setRunOpen} rm_slug={runRow?.rm_slug} rm_name={runRow?.rm_name} />
+            {!fgForecastActive && <RunForecastRmDialog open={runOpen} onOpenChange={setRunOpen} rm_slug={runRow?.rm_slug} rm_name={runRow?.rm_name} />}
             <FinalizeForecastRmDialog open={finalizeOpen} onOpenChange={setFinalizeOpen} defaultMonth={table.start_month} defaultYear={table.start_year} />
             <SafetyRatioDialog open={!!safetyRatioRow} onOpenChange={(o) => !o && setSafetyRatioRow(null)} row={safetyRatioRow} month={table.start_month} year={table.start_year} />
             <ResetConfirmDialog open={!!resetRow} onOpenChange={(o) => !o && setResetRow(null)} rm_slug={resetRow?.rm_slug ?? ""} rm_name={resetRow?.rm_name ?? ""} month={table.start_month} year={table.start_year} />

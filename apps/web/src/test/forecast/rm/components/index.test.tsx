@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -56,6 +56,7 @@ vi.mock("@/features/forecast/rm/rm.service", () => ({
 }));
 
 import { ForecastRmList } from "@/features/forecast/rm/components";
+import { getGlobalSettings } from "@/features/forecast/settings/settings.service";
 
 function renderList() {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -67,6 +68,22 @@ function renderList() {
 }
 
 describe("ForecastRmList", () => {
+    test("hides header and row run buttons when FG forecast is active", async () => {
+        renderList();
+        const code = await screen.findByText("RM-001");
+        expect(screen.queryByRole("button", { name: "Run Forecast" })).toBeNull();
+        expect(within(code.parentElement!).queryByRole("button")).toBeNull();
+    });
+
+    test("shows header and row run buttons when FG forecast is inactive", async () => {
+        const settings = await getGlobalSettings();
+        vi.mocked(getGlobalSettings).mockResolvedValueOnce({ ...settings, fg_forecast_active: false });
+        renderList();
+        const code = await screen.findByText("RM-001");
+        expect(screen.getByRole("button", { name: "Run Forecast" })).toBeTruthy();
+        expect(within(code.parentElement!).getByRole("button")).toBeTruthy();
+    });
+
     test("renders the RM row from the list query", async () => {
         renderList();
         expect(await screen.findByText("Kain Katun")).toBeTruthy();
