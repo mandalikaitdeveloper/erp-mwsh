@@ -32,7 +32,7 @@ lama secara arsitektur berbeda:
 |---|---|
 | Deteksi Others via substring slug `product_types.slug` (Known Issue I-2, "Tinggi") | `RawMaterial.is_others` sudah kolom boolean nyata + terindeks. Masalah ini **tidak ada di sini** |
 | Engine FG atom-based (aroma group, anchor size, `distribution_percentage`) | Engine RM di sini statistik per-RM (`ForecastModel`, seleksi model via MAE/MAPE) — konsep atom tidak ada |
-| Safety stock `avg_actual × safety_percentage`, default `0.25` | RM di sini: `safetyStockQty = zValue × mae × leadTimeFactor` dari model yang ter-fit. Tidak ada field `safety_percentage` di RM |
+| Safety stock `avg_actual × safety_percentage`, default tersembunyi `0.25` | **Konsepnya diadopsi** untuk Others (K11), karena rumus RM di sini (`zValue × MAE × √(LT/30)`) butuh model ter-fit yang Others tidak punya. Yang **tidak** dibawa: default tersembunyi `0.25` (Known Issue I-4, diduplikasi di 8 titik) dan `N` yang dipatok 3 — di sini `N` = `safety_window_months` yang diatur user. Butuh kolom baru `safety_percentage` di RM (§5.6) |
 | Kolom `net_forecast` = gross (penamaan legacy) | `RMForecast.base_forecast` / `final_forecast` — penamaan sudah benar, tidak dibawa |
 | `ratio` per-bulan khusus Others | `RMForecast.additional_ratio` sudah ada dan sudah dipakai jalur manual reguler |
 | Alokasi stok FG greedy kronologis (§4.5) | **Tidak dibawa.** Repo ini menghitung `need_produce = max(0, final − stok)` per baris actionable, bukan alokasi berantai. Mengubahnya berarti mengubah RM reguler juga — di luar ruang lingkup |
@@ -61,16 +61,21 @@ Temuan verifikasi kode, semua **[Pasti]**:
 | Targeted run ke Others ditolak | ✅ ada | `rm-forecast.run.shared.ts` `processRmRunChunk` — re-lock RM, filter `!rm.is_others`, `throw NotFoundError` bila `isTargetedRun` |
 | Rasio safety manual per bulan | ✅ ada | `RMSafetyStock.additional_ratio` + `updateSafetyRatioRm` + `PATCH /forecast/rm/safety-ratio` |
 | Rumus final forecast & need produce | ✅ ada | `forecast.formula.utils.ts` `resolveFinalForecast`, `calculateNeedProduce`, `effectiveRatio` |
+| **Horizon N untuk rata-rata pemakaian, diatur user** | ✅ ada | `ForecastSetting.safety_window_months` (default 4, range 1–12) — UI "Window Safety Stock (bulan)" di `operational-settings-section.tsx:40` |
+| **Rata-rata pemakaian N bulan** | ✅ ada (tapi lewat BOM) | `fetchRmAvgSales` (`read.shared.ts:227`) → `Σ M-1..M-N / N`. Sumbernya `fetchBomSalesMap`, bukan `rm_issuances` — masalah untuk Others (§5.5) |
 | Guard periode FINALIZED | ✅ ada | `rm-forecast.mutation.shared.ts:78,175` → `ConflictError` |
 | Endpoint + `requirePerm` + `logActivity` | ✅ ada | `rm-forecast.route.ts`, `rm-forecast.controller.ts` |
 | Permission key RM forecast | ✅ ada | `permissions.ts:73-78` `forecast:rm:{read,run,adjust,finalize}` |
+| Index `rm_issuances (rm_id, year, month)` | ✅ ada | `schema.prisma` model `RMIssuance` |
 | **Others muncul di GET list** | ❌ | `buildRMSearchWhere` hardcode `is_others: false` |
 | **Mutasi untuk RM tanpa baris forecast** | ❌ | `lockRmForecast` → `NotFoundError` bila baris belum ada |
 | **Propagasi base ke bulan berikutnya** | ❌ | jalur manual sekarang hanya menyentuh 1 bulan |
+| **Kolom `% Safety` untuk RM** | ❌ | `RawMaterialForecastParam` hanya punya `z_value` + `total_need_horizon`. `safety_percentage` hanya ada di FG (`FinishGoodForecastParam`) |
+| **Pemakaian aktual Others (non-BOM)** | ❌ | `fetchRmAvgSales` & `fetchSalesHistory` keduanya lewat BOM → selalu 0 untuk Others (§5.5) |
 | **Halaman Forecast Others** | ❌ | — |
 
-**Konsekuensi: tidak ada migrasi database pada desain ini.** Seluruh kolom dan index yang
-dibutuhkan sudah terpasang.
+**Konsekuensi: ada 1 migrasi database** — satu kolom `safety_percentage` di
+`raw_material_forecast_params` (§5.6). Tidak ada tabel baru, tidak ada index baru.
 
 ---
 
@@ -81,8 +86,12 @@ dibutuhkan sudah terpasang.
 | K1 | Others RM **tidak pernah** diforecast otomatis | Sudah terimplementasi (§2). Nol baris kode baru |
 | K2 | `base_forecast` awal = **0**, tanpa fallback rata-rata issuance | Deviasi sadar dari OTHERS.md §4.1. Planner mengisi eksplisit; angka yang tidak diisi tidak boleh terlihat "sudah ada isinya" |
 | K3 | Edit `base_forecast` **dipropagasi maju**, melewati baris `ADJUSTED`/`FINALIZED` | Sejalan OTHERS.md §4.4 |
-| K4 | Safety ratio manual pakai `RMSafetyStock.additional_ratio` yang sudah ada, **tanpa kolom baru** | Komponen sistem (`safety_stock_ratio` dari `zValue × mae`) otomatis 0 karena Others tidak punya model ter-fit |
-| K5 | Safety ratio **tidak** ikut propagasi — hanya berlaku di bulan yang diedit | OTHERS.md §4.4 hanya mempropagasi base |
+| K4 | Rasio tambahan per-bulan pakai `RMSafetyStock.additional_ratio` yang sudah ada, **tanpa kolom baru** | Komponen sistem (`safety_stock_ratio` dari `zValue × mae`) otomatis 0 karena Others tidak punya model ter-fit |
+| K5 | `additional_ratio` **tidak** ikut propagasi — hanya berlaku di bulan yang diedit | OTHERS.md §4.4 hanya mempropagasi base |
+| K11 | **Safety stock Others** = `(Σ pemakaian aktual N bulan / N) × % Safety`, dengan `N` = `ForecastSetting.safety_window_months` | Menggantikan rumus `zValue × MAE × √(LT/30)` **khusus Others** — rumus itu butuh model ter-fit yang Others tidak punya (§5.6) |
+| K12 | Rumus K11 berlaku **hanya untuk Others**; RM reguler tidak berubah | Dikonfirmasi user. Mengubah RM reguler berarti menganggurkan `z_value`, `use_lead_time`, dan MAE di seluruh engine — itu redesain engine, bukan fitur Others; bila diinginkan, jadi spec/branch sendiri |
+| K13 | `% Safety` disimpan **per-RM** di kolom baru `RawMaterialForecastParam.safety_percentage` | Dikonfirmasi user. Meniru pola FG yang sudah ada (`FinishGoodForecastParam.safety_percentage`) dan sejalan OTHERS.md §4.6 (persentase per-produk). Satu-satunya migrasi pada desain ini |
+| K14 | Pemakaian aktual Others diambil **langsung dari `rm_issuances`**, bukan lewat BOM | Others tidak punya resep FG→RM, jadi jalur BOM selalu menghasilkan 0. Berlaku untuk safety stock **dan** kolom Riwayat Pemakaian (§5.5) |
 | K6 | `is_actionable = true` untuk baris yang **langsung diedit planner**; baris hasil propagasi `false` | Deviasi sadar dari RM reguler (`i === 0` saja). Satu Others RM bisa punya beberapa bulan actionable. Rasional bisnis: tiap bulan yang di-commit planner = kebutuhan beli riil |
 | K7 | Backend **tidak** bikin modul baru — perluas `forecast/rm` | Others memakai tabel, DTO, dan endpoint yang identik. Modul paralel = duplikasi controller/route/schema tanpa perbedaan data (§10.1) |
 | K8 | Frontend **modul & halaman baru** `/forecast/others` | "Tidak tercampur" adalah kebutuhan UX. UX Others berbeda jauh: tanpa Run, tanpa kolom model/trend, semua sel selalu editable |
@@ -98,14 +107,19 @@ dibutuhkan sudah terpasang.
 | **C — Tabel draft terpisah lalu sinkron** | Ditolak. Tabel baru, kompleksitas naik, tidak ada kebutuhan yang memaksa |
 | **D — Filter/tab `is_others` di halaman `/forecast/rm`** | Ditolak user. Alasan: tidak boleh tercampur |
 | **E — Modul backend `forecast/rm-others/` paralel** | Ditolak (§10.1). Duplikasi tanpa perbedaan data |
+| **F — `% Safety` global di `ForecastSetting`** | Ditolak. Satu nilai untuk semua RM: yang volatil dan yang stabil dapat buffer sama. FG sudah membuktikan per-item adalah kebutuhan nyata |
+| **G — `% Safety` numpang `RMSafetyStock.additional_ratio`** | Ditolak meski nol migrasi. Semantiknya bentrok: `additional_ratio` mengalikan **forecast** lewat `resolveFinalForecast`, sedangkan `% Safety` mengalikan **rata-rata pemakaian**. Satu field dua arti = sulit di-review dan rawan salah pakai |
+| **H — Rumus K11 untuk semua RM** | Ditolak user (K12). Akan menganggurkan `z_value`, `use_lead_time`, dan MAE di seluruh engine — redesain, bukan fitur Others |
 
 ---
 
 ## 4. Kontrak (`@erp/shared`)
 
-Satu-satunya perubahan kontrak: menambah field filter di query schema RM forecast.
+Semua perubahan di satu file: `packages/shared/src/forecast/rm/rm-forecast.schema.ts`.
+Tidak ada schema baru, tidak ada derived export baru (Iron Law R005) — hanya tiga field
+ditambahkan ke schema yang sudah ada.
 
-**File:** `packages/shared/src/forecast/rm/rm-forecast.schema.ts`
+### 4.1 Query — filter Others
 
 ```ts
 export const QueryForecastRmSchema = z.object({
@@ -115,12 +129,7 @@ export const QueryForecastRmSchema = z.object({
 ```
 
 - `zQueryBool` dari `@erp/shared/lib/boundary` — **wajib**, bukan `z.coerce.boolean()` (R009/F007).
-- `QueryForecastRmDTO` tetap `z.infer` (output tervalidasi) — tidak berubah.
-- **Tidak ada** schema Response baru. Others memakai `ResponseForecastRmSchema` yang sama persis;
-  field yang tidak relevan (`mape`, `model_used`, `system_ratio`) bernilai `null`/`0` secara alami.
-- **Tidak ada** derived export baru (Iron Law R005). Route memakai `.pick()` seperti sekarang.
-
-**Semantik `is_others`:**
+- `QueryForecastRmDTO` tetap `z.infer` (output tervalidasi).
 
 | Nilai | Perilaku `getForecastRm` |
 |---|---|
@@ -131,12 +140,51 @@ export const QueryForecastRmSchema = z.object({
 Default `undefined → false` dipilih agar konsumen lama (`/forecast/rm`, export CSV, semua test yang
 ada) tidak berubah perilaku sama sekali.
 
+### 4.2 Request — input `% Safety` per-RM
+
+```ts
+export const RequestForecastRmSchema = z.object({
+  // … field existing tidak berubah …
+  safety_percentage: z.number().min(0).max(999.99).optional(),
+});
+```
+
+- Strict `z.number()` (bukan `z.coerce`) — FE mengonversi di form boundary (F007).
+- Batas `0..999.99` mengikuti `@db.Decimal(5, 2)` pada kolom.
+- Route baru `PATCH /forecast/rm/safety-percentage` memakai
+  `.pick({ rm_slug: true, safety_percentage: true }).required(...)` — tanpa derived export.
+
+### 4.3 Response — memaparkan `% Safety` yang tersimpan
+
+```ts
+export const ResponseForecastRmSchema = z.object({
+  // … field existing tidak berubah …
+  safety_percentage: z.number(),   // 0 bila belum diatur
+});
+```
+
+Dibutuhkan agar UI bisa menampilkan nilai tersimpan di kolom `%SAFETY` dan mengisi form saat
+dibuka. Diisi dari `rm.forecast_param?.safety_percentage ?? 0` untuk **semua** RM (reguler dan
+Others) — untuk RM reguler nilainya ada tapi tidak dipakai perhitungan (K12), dan UI RM reguler
+tidak merender kolom itu.
+
+Field yang tidak relevan untuk Others (`mape`, `model_used`, `system_ratio`) tetap ada di response
+dan bernilai `null`/`0` secara alami — tidak ada perubahan.
+
 ---
 
 ## 5. Backend — perubahan
 
-Empat file disentuh, semuanya sudah ada. Nol file baru, nol migrasi, nol route baru, nol
-permission baru.
+Satu migrasi (1 kolom), satu route baru, nol file modul baru, nol permission key baru.
+
+| Berkas | Perubahan |
+|---|---|
+| `prisma/schema.prisma` + migrasi | Kolom `safety_percentage` di `RawMaterialForecastParam` (§5.6) |
+| `internal/rm-forecast.types.shared.ts` | `RM_SELECT` ikut mengambil `safety_percentage` (§5.6) |
+| `internal/rm-forecast.read.shared.ts` | Filter `is_others` (§5.1); sumber pemakaian Others non-BOM (§5.5) |
+| `internal/rm-forecast.mapper.utils.ts` | Cabang safety stock Others (§5.6); paparkan `safety_percentage` |
+| `internal/rm-forecast.mutation.shared.ts` | Cabang upsert + propagasi Others (§5.2, §5.3); setter `% Safety` (§5.6) |
+| `rm-forecast.service.ts` / `.controller.ts` / `.route.ts` | Satu endpoint baru `PATCH /safety-percentage` (§5.6) |
 
 ### 5.1 Read layer — `internal/rm-forecast.read.shared.ts`
 
@@ -157,7 +205,8 @@ Semua konsumen `buildRMSearchWhere` (tiga cabang di `getForecastRm`: `sortBy=nee
 
 **Index:** query memfilter `raw_materials` pada `(is_others, deleted_at)` — index
 `@@index([is_others, deleted_at])` (`schema.prisma:697`) sudah menutupinya persis. Tidak ada
-kolom baru, tidak ada index baru.
+index baru (kolom baru di §5.6 tidak pernah dipakai di `where`/`orderBy`/join, hanya dibaca
+lewat relasi `forecast_param` yang sudah ter-join via primary key).
 
 `getForecastRmDetail` (baris 462) juga hardcode `is_others: false`. **Tidak diubah** — halaman
 Others tidak memakai endpoint detail (`GET /forecast/rm/:rm_slug`), yang lagi pula mensyaratkan
@@ -318,9 +367,177 @@ dan bukan fungsi dari jumlah baris data.
 
 ### 5.4 Service / controller / route
 
-**Nol perubahan.** `get`, `updateManual`, `upsertSafetyRatio` sudah meneruskan query/body apa
-adanya. `logActivity` sudah terpasang di `manualUpdateHandler` dan `safetyRatioHandler` (R002).
-`requirePerm` sudah terpasang di semua route (§7).
+Jalur existing (`get`, `updateManual`, `upsertSafetyRatio`) **nol perubahan** — sudah meneruskan
+query/body apa adanya, `logActivity` sudah terpasang (R002), `requirePerm` sudah terpasang (§7).
+
+Satu endpoint baru untuk menyimpan `% Safety` per-RM — detail di §5.6.
+
+### 5.5 Sumber pemakaian aktual untuk Others (K14)
+
+**Masalah [Pasti].** Dua fungsi read menghitung pemakaian RM lewat **ledakan BOM**, bukan dari
+`rm_issuances`:
+
+- `fetchRmAvgSales` (`read.shared.ts:227`) → rata-rata N bulan, dipakai `recipe_safety_stock_avg`.
+- `fetchSalesHistory` (`read.shared.ts:248`) → kolom "Riwayat Pemakaian" di UI.
+
+Keduanya memanggil `fetchBomSalesMap`, yang menurunkan pemakaian RM dari issuance FG dikali resep
+(`bom.shared.ts:19-31`). RM Others **tidak punya resep FG→RM**, jadi kedua fungsi itu selalu
+mengembalikan **0** untuk Others.
+
+Konsekuensi bila dibiarkan: rumus K11 selalu menghasilkan `0 × %Safety = 0`, dan kolom Riwayat
+Pemakaian di halaman Others kosong semua — fitur terlihat rusak meski datanya ada.
+
+**Perbaikan.** Tambah jalur non-BOM yang membaca langsung dari `rm_issuances`:
+
+```ts
+// read.shared.ts — baru
+const fetchDirectIssuanceMap = async (
+    db: ForecastRmReadDb,
+    rmIds: string[],
+    periods: ForecastRmPeriod[],
+): Promise<Map<string, number>> => {
+    // db.rMIssuance.groupBy({ by: ["rm_id", "year", "month"], _sum: { qty: true }, … })
+    // key: `${rm_id}|${year}|${month}` — bentuk identik dengan fetchBomSalesMap
+};
+```
+
+Kunci map sengaja dibuat **identik** dengan `fetchBomSalesMap`, sehingga `fetchRmAvgSales` dan
+`fetchSalesHistory` cukup memilih sumbernya:
+
+```
+sumber = query.is_others ? fetchDirectIssuanceMap : fetchBomSalesMap
+```
+
+Pemilihan di level query (bukan per-RM) sudah cukup karena `getForecastRm` selalu memuat satu
+kelompok saja — `is_others` adalah filter, bukan campuran.
+
+- `rMIssuance` **sudah** ada di tipe `ForecastRmReadDb` (`db.shared.ts:9`) — tidak ada perubahan tipe.
+- Index `@@index([rm_id, year, month])` pada `rm_issuances` **sudah** ada — tidak ada index baru.
+- Jalur RM reguler **tidak berubah** sama sekali (tetap BOM).
+
+`rm_issuances` diagregasi **lintas semua channel** (`_sum` tanpa filter `channel_id`) — konsisten
+dengan makna "Total Pengeluaran Aktual".
+
+### 5.6 Safety stock Others (K11, K12, K13)
+
+**Rumus RM reguler (tidak berubah):**
+
+```
+SS = zValue × MAE × leadTimeFactor          # butuh model ter-fit
+```
+
+**Rumus Others (baru):**
+
+```
+N          = ForecastSetting.safety_window_months        # 1..12, diatur user
+avgUsage   = Σ pemakaian aktual M-1..M-N / N             # dari rm_issuances (§5.5)
+safetyPct  = RawMaterialForecastParam.safety_percentage  # per-RM, default 0
+SS         = avgUsage × safetyPct / 100
+```
+
+`safetyPct` dalam persen (`25` = 25%), konsisten dengan `additional_ratio` dan
+`FinishGoodForecastParam.safety_percentage` yang sudah ada. Tidak ada default tersembunyi:
+`% Safety` yang belum diisi = `0` → SS = 0. Ini sejalan K2 (tanpa fallback diam-diam) dan
+**berbeda** dari OTHERS.md §4.6 yang memakai default `0.25` tersembunyi — default itu tercatat di
+sistem lama sebagai Known Issue I-4 (diduplikasi di 8 titik). Tidak dibawa.
+
+#### Migrasi
+
+```prisma
+model RawMaterialForecastParam {
+  rm_id              String   @id
+  z_value            Decimal? @default(1.65) @db.Decimal(5, 2)
+  total_need_horizon Int?     @db.SmallInt
+  safety_percentage  Decimal  @default(0) @db.Decimal(5, 2)   // ← baru
+  // … tidak berubah …
+}
+```
+
+```sql
+ALTER TABLE "raw_material_forecast_params"
+  ADD COLUMN "safety_percentage" DECIMAL(5,2) NOT NULL DEFAULT 0;
+```
+
+Non-nullable dengan default `0`, meniru `FinishGoodForecastParam.safety_percentage`. Aman untuk
+baris existing. **Tanpa index** — kolom ini tidak pernah muncul di `where`/`orderBy`/join; dibaca
+lewat relasi `forecast_param` yang sudah ter-join via primary key.
+
+`RM_SELECT` (`types.shared.ts:3-9`) ikut mengambil dua field — `safety_percentage` dari relasi
+`forecast_param`, dan `is_others` dari `RawMaterial` sendiri (dibutuhkan mapper untuk memilih
+cabang rumus):
+
+```ts
+export const RM_SELECT = {
+    id: true,
+    slug: true,
+    barcode: true,
+    name: true,
+    is_others: true,                                          // ← baru
+    forecast_param: {
+        select: { z_value: true, total_need_horizon: true, safety_percentage: true },  // ← +1
+    },
+} as const;
+```
+
+`SelectedRM` diturunkan dari `RM_SELECT` via `Prisma.RawMaterialGetPayload`, jadi tipenya ikut
+otomatis — tidak ada tipe yang perlu ditulis manual.
+
+#### Titik hitung — `rm-forecast.mapper.utils.ts`
+
+`buildForecastRmResponse` sekarang (baris 63-66):
+
+```ts
+const effectiveSafetyStock = fgForecastActive
+    ? Number(ssByPeriod.get(anchorKey)?.safety_stock_quantity ?? 0)
+    : recipeSafetyStockAvg;
+```
+
+Cabang Others ditambahkan **di depan**, tanpa mengubah dua cabang yang ada:
+
+```ts
+const effectiveSafetyStock = rm.is_others
+    ? avgUsage * safetyPct / 100          // K11
+    : fgForecastActive
+      ? Number(ssByPeriod.get(anchorKey)?.safety_stock_quantity ?? 0)
+      : recipeSafetyStockAvg;             // RM reguler — tidak berubah
+```
+
+`rm.is_others` perlu ikut di `RM_SELECT`. `avgUsage` adalah nilai yang sudah dihitung
+`fetchRmAvgSales` (kini bersumber non-BOM untuk Others, §5.5) dan sudah diteruskan ke mapper
+sebagai `recipeSafetyStockAvg` — jadi tidak ada parameter baru, hanya makna sumbernya yang
+berbeda untuk Others.
+
+`effective_safety_stock` mengalir ke `net_stock = current_stock − effective_safety_stock`, lalu ke
+`available_stock` dan `recommendation_quantity` — semuanya otomatis ikut benar tanpa perubahan
+tambahan.
+
+`safety_stock_summary` (dari `rm_safety_stocks`) untuk Others akan berisi
+`mean_absolute_error: 0`, `safety_stock_quantity: 0` — nilai yang di-upsert `updateSafetyRatioRm`
+untuk baris tanpa model. UI Others **tidak** merender blok ini; yang ditampilkan adalah
+`effective_safety_stock`.
+
+#### Endpoint penyimpan `% Safety`
+
+Meniru persis pola `PATCH /forecast/rm/total-need-horizon` yang sudah ada
+(`upsertTotalNeedHorizonRm`, `mutation.shared.ts:280`) — sama-sama menulis satu field per-RM ke
+`raw_material_forecast_params` tanpa periode.
+
+```
+PATCH /forecast/rm/safety-percentage
+body: { rm_slug, safety_percentage }
+perm: forecast:rm:adjust          ← key existing, tidak ada key baru
+```
+
+Implementasi `upsertSafetyPercentageRm` menyalin bentuk `upsertTotalNeedHorizonRm`:
+`findFirst` RM (404 bila tidak ada) → `rawMaterialForecastParam.upsert`. Handler memanggil
+`logActivity` (R002), `sendSuccess` 200 (R004), route memakai
+`validate("json", RequestForecastRmSchema.pick({...}).required({...}))`.
+
+**Tidak dibatasi hanya Others.** Kolomnya generik dan endpoint-nya tidak memeriksa `is_others`,
+persis seperti `total-need-horizon`. Yang membedakan hanyalah siapa yang **memakai** nilainya:
+`buildForecastRmResponse` hanya membacanya di cabang `rm.is_others` (K12). Menambah guard
+`is_others` di endpoint akan menduplikasi kebijakan yang sudah dipegang mapper, dan menyimpang dari
+pola endpoint sejenis.
 
 ---
 
@@ -376,16 +593,22 @@ tidak ada key baru.
 
 ### 7.1 Backend
 
-Nol route baru → nol `requirePerm` baru. Gating existing yang menutupi jalur Others:
+Satu route baru, yang **wajib** memakai `requirePerm` eksplisit (route tidak mewarisi auth dari
+parent router):
 
-| Jalur | Route | Perm |
-|---|---|---|
-| List Others | `GET /forecast/rm?is_others=true` | `forecast:rm:read` |
-| Export Others | `GET /forecast/rm/export?is_others=true` | `forecast:rm:read` |
-| Isi base forecast | `PATCH /forecast/rm/manual-update` | `forecast:rm:adjust` |
-| Isi safety ratio | `PATCH /forecast/rm/safety-ratio` | `forecast:rm:adjust` |
+| Jalur | Route | Perm | Status |
+|---|---|---|---|
+| List Others | `GET /forecast/rm?is_others=true` | `forecast:rm:read` | existing |
+| Export Others | `GET /forecast/rm/export?is_others=true` | `forecast:rm:read` | existing |
+| Isi base forecast | `PATCH /forecast/rm/manual-update` | `forecast:rm:adjust` | existing |
+| Isi growth ratio | `PATCH /forecast/rm/manual-update` | `forecast:rm:adjust` | existing |
+| Isi rasio tambahan per-bulan | `PATCH /forecast/rm/safety-ratio` | `forecast:rm:adjust` | existing |
+| **Isi `% Safety` per-RM** | `PATCH /forecast/rm/safety-percentage` | `forecast:rm:adjust` | **baru** (§5.6) |
 
 `forecast:rm:run` tidak dipakai sama sekali di halaman Others (tidak ada tombol Run).
+
+Route baru diletakkan **sebelum** `/:rm_slug` di `rm-forecast.route.ts` (static path harus
+mendahului parameterized — konvensi yang sudah ditegakkan di file itu, baris 34).
 
 **Verifikasi wajib saat implementasi:** cabang `is_others` di service tidak boleh memperkenalkan
 jalur yang melewati gating existing. Karena reuse endpoint, ini otomatis terpenuhi — tetap masuk
@@ -402,8 +625,9 @@ orang. Others RM ditangani planner yang sama → reuse adalah pilihan yang benar
 ### 7.3 Frontend (tiga lapis, wajib semua)
 
 1. Route guard: `beforeLoad: requirePermission(context.store, PERMISSIONS.forecastRm.read)`
-2. `<Can perm={PERMISSIONS.forecastRm.adjust}>` membungkus sel `base_forecast` dan `add_ss_ratio`
-   (di halaman Others ini menutupi **seluruh** interaksi tulis)
+2. `<Can perm={PERMISSIONS.forecastRm.adjust}>` membungkus **seluruh** kontrol tulis di halaman
+   Others: sel bulan (base forecast), popover growth ratio, input `%SAFETY`, dan input
+   rasio tambahan per-bulan
 3. Entry sidebar `perm: PERMISSIONS.forecastRm.read`
 
 ---
@@ -420,8 +644,9 @@ apps/web/src/features/forecast/others/                    # feature folder (baru
 └── components/
     ├── index.tsx            # ForecastOthersList
     ├── columns.tsx          # definisi kolom (tanpa model/trend/work-order)
-    └── base-forecast-dialog.tsx     # input base SAJA — growth ratio & safety
-                                     # ratio lewat interaksi terpisah (§5.2.1a)
+    ├── base-forecast-dialog.tsx     # input base SAJA — growth ratio & safety
+    │                                # ratio lewat interaksi terpisah (§5.2.1a)
+    └── safety-percentage-popover.tsx # input % Safety per-RM (§5.6)
 ```
 
 **Tidak ada `others.service.ts`.** Halaman Others memanggil
@@ -478,6 +703,9 @@ Ini eksplisit di hook mutasi, bukan efek samping.
 | Sel bulan | klik → popover growth ratio; butuh baris hasil run | klik → dialog base; **selalu** aktif, termasuk saat belum ada baris |
 | Growth ratio per bulan | popover `add-ratio-popover` | popover yang sama, dipakai ulang |
 | `add_ss_ratio` | editable | editable |
+| **Kolom `%SAFETY` per-RM** | tidak dirender | **ada**, editable (§5.6) |
+| **Kolom Safety Stock** | `zValue × MAE × √(LT/30)` | `(Σ pemakaian N bln / N) × %Safety` (K11) |
+| **Kolom Riwayat Pemakaian** | dari ledakan BOM | dari `rm_issuances` langsung (K14) |
 | Filter status DRAFT/ADJUSTED/FINALIZED | ada | ada |
 | Tombol Finalize periode | ada | **tidak ada** — finalize dilakukan dari halaman RM, berlaku global (§6.4) |
 | Reset per-baris | ada | ada |
@@ -492,6 +720,19 @@ Dan di popover growth ratio: "Growth (%) hanya berlaku di bulan ini".
 
 Teks-teks ini harus mencerminkan §5.3 persis. Bila implementasi propagasi berubah, teks ini ikut
 berubah.
+
+Di popover `%SAFETY`, tampilkan rumusnya agar planner paham dari mana angkanya —
+meniru pola panel Forecast Settings yang sudah menampilkan `SS = Z × σ × √LT`
+(`operational-settings-section.tsx:60`):
+
+```
+SS = (Total Pemakaian N bulan / N) × %Safety
+N = 4 bulan (dari Pengaturan Forecast)
+```
+
+`N` diambil dari `useGlobalSettings().safety_window_months` — hook yang sudah dipakai
+`ForecastRmList` (`components/index.tsx:63`), bukan angka hardcoded. Bila user mengubah Window
+Safety Stock di Pengaturan, teks ini ikut berubah.
 
 ### 8.5 Sidebar
 
@@ -538,7 +779,20 @@ OTHERS.md §4.5 (`applyOpeningStockToForecastBatch`, greedy kronologis) tidak di
 Repo ini memakai `need_produce = max(0, final − stok)` per baris actionable. Membawa alokasi
 berantai berarti mengubah semantik seluruh modul RM forecast, jauh di luar ruang lingkup.
 
-### 9.4 Others tanpa preseden di codebase ini
+### 9.4 `% Safety` tersimpan untuk semua RM, tapi hanya dipakai Others
+
+Kolom `RawMaterialForecastParam.safety_percentage` dan endpoint `PATCH /safety-percentage` bersifat
+generik — tidak memeriksa `is_others`, sama seperti `total-need-horizon` yang sudah ada. Yang
+membatasi pemakaiannya adalah `buildForecastRmResponse`, yang hanya membaca field itu di cabang
+`rm.is_others` (K12).
+
+Konsekuensi: nilai `% Safety` **bisa** tersimpan untuk RM reguler dan diam-diam tidak berpengaruh.
+Diterima karena: (a) UI RM reguler tidak merender kolomnya, jadi jalur untuk mengisinya tidak
+terekspos; (b) menambah guard `is_others` di endpoint akan menduplikasi kebijakan yang sudah
+dipegang mapper dan menyimpang dari pola endpoint sejenis. Bila kelak rumus K11 diperluas ke RM
+reguler (opsi H, ditolak di §3.1), data yang sudah ada langsung terpakai tanpa migrasi.
+
+### 9.5 Others tanpa preseden di codebase ini
 
 Diverifikasi: `OTHERS_CATEGORY_SLUGS` / `isOthersCategorySlug` di
 `forecast/settings/settings.bootstrap.engine.ts` adalah bagian dari **engine saran grup FG**
@@ -587,20 +841,20 @@ Tanpa N3, rename hari ini akan menyimpang lagi nanti.
 
 | Rule (ID) | Applies? | How the design satisfies it |
 |-----------|----------|-----------------------------|
-| Schema in `@erp/shared` only — BE re-exports (R005 / CS1) | yes | Satu-satunya perubahan kontrak (`is_others` di `QueryForecastRmSchema`) ditulis di `packages/shared/src/forecast/rm/rm-forecast.schema.ts`. `apps/api/.../rm-forecast.schema.ts` sudah murni re-export dan tidak berubah |
-| Schema 4-pair + Iron Law (R005) | yes | Tidak ada schema baru dan tidak ada derived export baru. Route tetap memakai `.pick()`/`.required()` pada `RequestForecastRmSchema`/`QueryForecastRmSchema` |
-| Mutation handler logActivity (R002) | yes | Tidak ada handler baru. `manualUpdateHandler` dan `safetyRatioHandler` sudah memanggil `logActivity` (controller baris 56, 70) |
-| ≥2 mutations → $transaction (R003) | yes | Cabang Others (upsert baris target + propagasi + upsert safety stock) berjalan di dalam `db.$transaction` yang sudah membungkus kedua fungsi mutation |
-| Single mutation try/catch (R007) | yes | `try/catch` existing di kedua fungsi (memetakan P2002 → `ConflictError`) dipertahankan; cabang baru berada di dalamnya |
-| ApiResponse not c.json (R004) | yes | Tidak ada handler baru; yang ada sudah memakai `sendSuccess` |
-| Route default export (R006) | yes | `rm-forecast.route.ts` tidak berubah, sudah `export default` |
-| DB-isolation — only service touches prisma (D1) | yes | Semua perubahan berada di `internal/*.shared.ts` yang dipanggil service; controller/route/schema tidak menyentuh prisma |
-| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | yes | Tidak ada file baru, tidak ada import baru lintas layer atau lintas feature. Penyimpangan penamaan yang sudah ada dicatat sebagai follow-up (§10.1), bukan diperluas |
-| Index design (backend-database) | yes | Tidak ada kolom baru. Filter `is_others` pada `raw_materials` ditutupi `@@index([is_others, deleted_at])` (`schema.prisma:697`) yang sudah ada. Nol migrasi |
-| Raw SQL safety (backend-service §B) | yes | Propagasi memakai tagged template parametrized dengan tipe baris eksplisit, di dalam `$transaction`, meniru pola `jsonb_to_recordset` di `processRmRunChunk`. Tidak ada `$queryRawUnsafe` |
-| HTTP status codes (backend-controller-routes) | yes | Tidak ada status baru. 200 untuk read/patch existing; 404 `NotFoundError` untuk RM tidak ditemukan; 409 `ConflictError` untuk periode FINALIZED |
-| Type safety — no any, Record<string, any>, bare Function (R001) | yes | Cabang baru memakai tipe Prisma generated (`Prisma.RMForecastCreateManyInput`, `Prisma.TransactionClient`) dan DTO dari `@erp/shared`. Baris `$queryRaw` bertipe eksplisit |
-| No z.coerce.* — strict contract + shared validated boundary helpers (R009/F007) | yes | `is_others` memakai `zQueryBool` dari `@erp/shared/lib/boundary`, bukan `z.coerce.boolean()` |
+| Schema in `@erp/shared` only — BE re-exports (R005 / CS1) | yes | Ketiga field baru (`is_others`, `safety_percentage` di Request dan Response) ditulis di `packages/shared/src/forecast/rm/rm-forecast.schema.ts`. `apps/api/.../rm-forecast.schema.ts` sudah murni re-export; hanya perlu menambah nama yang di-re-export bila dipakai route |
+| Schema 4-pair + Iron Law (R005) | yes | Tidak ada schema baru dan tidak ada derived export baru — hanya field ditambahkan ke `Request`/`Query`/`Response` yang sudah ada. Route baru memakai `.pick().required()` pada `RequestForecastRmSchema`, bukan export turunan |
+| Mutation handler logActivity (R002) | yes | Handler existing sudah memanggil `logActivity` (controller baris 56, 70). Handler baru `safetyPercentageHandler` **wajib** memanggilnya juga, meniru `totalNeedHorizonHandler` |
+| ≥2 mutations → $transaction (R003) | yes | Cabang Others (upsert baris target + propagasi + upsert safety stock) berjalan di dalam `db.$transaction` yang sudah membungkus kedua fungsi mutation. `upsertSafetyPercentageRm` hanya 1 mutasi → tidak butuh transaction, sama seperti `upsertTotalNeedHorizonRm` |
+| Single mutation try/catch (R007) | yes | `try/catch` existing (memetakan P2002 → `ConflictError`) dipertahankan; cabang baru di dalamnya. `upsertSafetyPercentageRm` memakai `upsert` (bukan `update`) sehingga P2025 tidak berlaku — persis pola `upsertTotalNeedHorizonRm`; RM tidak ditemukan ditangani `findFirst` → `NotFoundError` |
+| ApiResponse not c.json (R004) | yes | Handler existing sudah `sendSuccess`. Handler baru wajib memakai `sendSuccess(c, result, 200)` |
+| Route default export (R006) | yes | `rm-forecast.route.ts` tetap `export default`; route baru didaftarkan di instance yang sama |
+| DB-isolation — only service touches prisma (D1) | yes | Semua perubahan data berada di `internal/*.shared.ts` yang dipanggil service; controller/route/schema tidak menyentuh prisma |
+| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | yes | Tidak ada file BE baru, tidak ada import baru lintas layer atau lintas feature. Penyimpangan penamaan yang sudah ada dicatat sebagai follow-up (§10.1), bukan diperluas |
+| Index design (backend-database) | yes | Satu kolom baru `safety_percentage` (§5.6) **tidak** dipakai di `where`/`orderBy`/join — dibaca lewat relasi `forecast_param` yang ter-join via primary key → tidak butuh index. Filter `is_others` ditutupi `@@index([is_others, deleted_at])`; agregasi `rm_issuances` ditutupi `@@index([rm_id, year, month])`. Keduanya sudah ada |
+| Raw SQL safety (backend-service §B) | yes | Propagasi memakai tagged template parametrized dengan tipe baris eksplisit, di dalam `$transaction`, meniru pola `jsonb_to_recordset` di `processRmRunChunk`. Agregasi `rm_issuances` memakai `groupBy` Prisma, bukan raw SQL. Tidak ada `$queryRawUnsafe` |
+| HTTP status codes (backend-controller-routes) | yes | 200 untuk read/patch (termasuk route baru); 404 `NotFoundError` untuk RM tidak ditemukan; 409 `ConflictError` untuk periode FINALIZED; 400 untuk pelanggaran XOR (§5.2.1a). Tidak ada 500 yang dilempar manual |
+| Type safety — no any, Record<string, any>, bare Function (R001) | yes | Cabang baru memakai tipe Prisma generated (`Prisma.RMForecastCreateManyInput`, `Prisma.TransactionClient`) dan DTO dari `@erp/shared`. Baris `$queryRaw` bertipe eksplisit. `Decimal` dikonversi lewat `Number()` seperti kode sekitarnya |
+| No z.coerce.* — strict contract + shared validated boundary helpers (R009/F007) | yes | `is_others` memakai `zQueryBool` dari `@erp/shared/lib/boundary`. `safety_percentage` di Request memakai strict `z.number()` (body JSON, bukan URL string) |
 | Testing — unit + integration (backend-testing) | yes | §12.1 |
 | Import pipeline (backend-import-pipeline) | N/A | Tidak ada import file pada fitur ini |
 | Export CSV (backend-export-csv) | yes | Export existing meneruskan `is_others` otomatis (§6.2). Header tidak berubah, round-trip tidak terpengaruh, cap `EXPORT_MAX_ROWS` tetap berlaku |
@@ -611,11 +865,11 @@ Tanpa N3, rename hari ini akan menyimpang lagi nanti.
 |-----------|----------|-----------------------------|
 | Type safety — no any, as any, Record<string, any>, bare Function (F001) | yes | Semua tipe berasal dari `@erp/shared` (`QueryForecastRmDTO`, `ResponseForecastRmDTO`). Kolom tabel memakai generic TanStack Table yang sudah dipakai `columns.tsx` RM |
 | Return type `unknown` — use specific DTO (F006) | yes | Hook dan queries mengembalikan DTO spesifik; tidak ada `Promise<unknown>` |
-| Mutation-hook naming (F002) | yes | Hook tulis dinamai `useFormForecastOthersManualUpdate` / `useFormForecastOthersSafetyRatio`; hook aksi `useAction*`. Hook baca `useForecastOthers` tidak memanggil `useMutation` |
+| Mutation-hook naming (F002) | yes | Hook tulis dinamai `useFormForecastOthersManualUpdate` / `useFormForecastOthersSafetyRatio` / `useFormForecastOthersSafetyPercentage`; hook aksi `useAction*`. Hook baca `useForecastOthers` tidak memanggil `useMutation` |
 | Component ≤400 lines (F003, advisory) | yes | Halaman Others lebih kecil dari `ForecastRmList` (236 baris) karena tanpa Run/Finalize/WorkOrder. Bila terlampaui saat implementasi → `component-refactoring` (§8.6) |
 | useMutation explicit generic (F004) | yes | Setiap `useMutation` memakai `<ResponseForecastRmMutationDTO, ApiClientError, RequestDTO>`, mengikuti pola `use.rm.ts` |
 | No schema mirror — import from @erp/shared (F005, BLOCKING) | yes | Tidak ada `z.object` lokal. `others.queries.ts` mengimpor `QueryForecastRmSchema` dari `@erp/shared`; `normalizeForecastOthersQuery` hanya fungsi normalisasi nilai, bukan schema |
-| No z.coerce.* — strict contract, FE converts at form boundary (F007, BLOCKING) | yes | Dialog manual mengonversi string input → number (`valueAsNumber`) sebelum `apiFetch`; body request sudah bertipe ketat |
+| No z.coerce.* — strict contract, FE converts at form boundary (F007, BLOCKING) | yes | Dialog base dan popover `%SAFETY` mengonversi string input → number (`valueAsNumber`) sebelum `apiFetch`; body request sudah bertipe ketat |
 | No cross-feature .service.ts import (FS1) | yes | `features/forecast/others/` mengimpor `features/forecast/rm/rm.service.ts` — keduanya feature `forecast` yang sama menurut regex gate (`/src/features/([^/]+)/`), jadi bukan cross-feature. Diverifikasi di `fs1-no-cross-feature-service-import.ts:4-7` (§8.1) |
 | Layer direction (FL1-FL3) | yes | `others.queries.ts` → `rm.service.ts` (queries boleh impor service); `use.others.ts` → queries; components → hooks. Tidak ada arah terbalik |
 | Leaf-prefix naming (FN1) | yes | `others.queries.ts`, `use.others.ts` — bukan `forecast.others.queries.ts` |
@@ -645,22 +899,43 @@ Lokasi mengikuti yang sudah ada: `apps/api/src/test/forecast/rm/`.
   tidak berubah).
 - Others di periode `FINALIZED` → `ConflictError`.
 
+- `upsertSafetyPercentageRm`: menyimpan nilai untuk RM yang belum punya baris
+  `raw_material_forecast_params` (create) dan yang sudah punya (update); RM tidak ada →
+  `NotFoundError`.
+
 **Unit — `rm-forecast.read.shared.test.ts` (perluas):**
 - `is_others` tidak dikirim → hanya RM reguler (regresi, perilaku lama).
 - `is_others: false` → hanya RM reguler.
 - `is_others: true` → hanya RM Others.
 - Others tanpa baris forecast sama sekali tetap muncul di list dengan `base_forecast = 0` dan
   `final_forecast` preview (jalur `f === undefined` di `buildForecastRmResponse` sudah menanganinya).
+- **Sumber pemakaian (K14):** Others dengan baris `rm_issuances` tapi **tanpa** resep FG→RM →
+  `sales_history` dan rata-rata pemakaian **bukan** nol. Ini test yang gagal bila jalur BOM
+  dipakai untuk Others.
+- **Regresi RM reguler:** RM reguler tetap memakai jalur BOM — RM reguler yang punya resep tapi
+  tanpa baris `rm_issuances` tetap menghasilkan angka dari ledakan BOM.
+
+**Unit — `rm-forecast.mapper.test.ts` (perluas) — rumus safety stock (K11):**
+- Others, `avgUsage = 100`, `safety_percentage = 25` → `effective_safety_stock = 25`.
+- Others, `safety_percentage = 0` (belum diatur) → `effective_safety_stock = 0`, **tanpa** default
+  tersembunyi 25% (kontras dengan OTHERS.md §4.6).
+- Others: `net_stock`, `available_stock`, `recommendation_quantity` ikut memakai SS versi K11.
+- **Regresi RM reguler:** `fgForecastActive = true` tetap memakai `safety_stock_quantity` dari
+  `rm_safety_stocks`; `fgForecastActive = false` tetap memakai `recipeSafetyStockAvg`. Nilai
+  `safety_percentage` yang terisi pada RM reguler **tidak** berpengaruh (K12/§9.4).
 
 **Integration — `rm-forecast.routes.test.ts` (perluas):**
 - `GET /forecast/rm?is_others=true` → 200, isi hanya Others.
 - `PATCH /forecast/rm/manual-update` untuk Others tanpa baris → 200 (bukan 404).
 - Constraint XOR tetap berlaku untuk Others: body dengan `final_forecast` **dan**
   `additional_ratio` sekaligus → 400 (§5.2.1a); body tanpa keduanya → 400.
-- 401: request tanpa token.
+- `PATCH /forecast/rm/safety-percentage` → 200; nilai terbaca kembali di `GET` sebagai
+  `safety_percentage` dan memengaruhi `effective_safety_stock` baris Others.
+- `PATCH /forecast/rm/safety-percentage` dengan nilai di luar `0..999.99` → 400.
+- 401: request tanpa token — termasuk route baru.
 - 403: token dengan `forecast:rm:read` / `forecast:rm:adjust` dicabut **dan `is_system: false`**
   (fixture `is_system: true` akan mem-bypass `requirePerm` dan membuat test ini tidak membuktikan
-  apa pun).
+  apa pun) — termasuk route baru.
 
 **Regresi run engine:** pastikan test `rm-forecast.run.shared.test.ts` yang ada tetap hijau —
 propagasi Others tidak boleh mengubah perilaku run.
@@ -673,29 +948,41 @@ Lokasi: `apps/web/src/test/forecast/others/`.
   dan default lain (page, take, horizon, start period) sama dengan halaman RM.
 - `use.others.test.tsx` — mutasi sukses meng-invalidate **kedua** query key (`forecast-others` dan
   `forecast-rm`).
-- `components/` — kolom Model/Trend/WorkOrder tidak dirender; tidak ada tombol Run; sel
-  `base_forecast` tetap dapat diklik untuk baris yang belum punya data forecast.
+- `components/` — kolom Model/Trend/WorkOrder tidak dirender; kolom `%SAFETY` dirender; tidak ada
+  tombol Run; sel bulan tetap dapat diklik untuk baris yang belum punya data forecast.
+- `components/` — teks rumus di popover `%SAFETY` memakai `N` dari `useGlobalSettings()`, bukan
+  angka hardcoded: mengubah `safety_window_months` mengubah teks yang tampil.
 - `rbac.test.ts` (perluas yang sudah ada) — route `/forecast/others` menolak user tanpa
-  `forecast:rm:read`.
+  `forecast:rm:read`; input `%SAFETY` tidak dirender tanpa `forecast:rm:adjust`.
 
 ---
 
 ## 13. Urutan eksekusi
 
-Fork point kontrak-first: setelah `is_others` di `QueryForecastRmSchema` (`@erp/shared`) di-commit,
-BE dan FE berjalan **paralel**. FE tidak menunggu perubahan mutation/read layer BE — FE hanya
+Fork point kontrak-first: setelah ketiga field di `@erp/shared` (§4) di-commit, BE dan FE berjalan
+**paralel**. FE tidak menunggu migrasi, `prisma generate`, atau perubahan service BE — FE hanya
 mengimpor dari `@erp/shared`.
 
 ```
-Kontrak @erp/shared (is_others di QueryForecastRmSchema)   ← satu-satunya fork point
+Kontrak @erp/shared (§4: is_others, safety_percentage req+res)  ← satu-satunya fork point
         │
-   ┌────┴──────────────────────────────┐
-   ▼                                     ▼
-BE track                               FE track (mulai bersamaan)
-1. read layer (buildRMSearchWhere)     1. others.queries.ts
-2. mutation layer (cabang is_others)   2. use.others.ts
-3. propagasi                           3. components + route + sidebar
-4. test BE                             4. test FE
+   ┌────┴──────────────────────────────────┐
+   ▼                                         ▼
+BE track                                   FE track (mulai bersamaan)
+1. migrasi safety_percentage ← gate BE     1. others.queries.ts
+   + RM_SELECT                             2. use.others.ts
+2. read layer: filter is_others,           3. components + route + sidebar
+   sumber pemakaian non-BOM                4. test FE
+3. mapper: rumus SS Others
+4. mutation: upsert + propagasi
+5. endpoint PATCH /safety-percentage
+6. test BE
 ```
 
-Tidak ada migrasi database, jadi tidak ada gate DB yang menghambat salah satu track.
+Migrasi adalah gate **BE-only** — mendahului langkah BE 2–6 karena `prisma generate` harus
+menghasilkan tipe `safety_percentage` sebelum `RM_SELECT` dan mapper dapat mengompilasinya.
+Migrasi **tidak** menghambat FE track sama sekali (aturan Contract-First di root `CLAUDE.md`).
+
+Di dalam BE track, langkah 2 dan 3 menyentuh file berbeda (`read.shared.ts` vs
+`mapper.utils.ts`) sehingga dapat berjalan paralel setelah migrasi; langkah 4 dan 5 sama-sama di
+`mutation.shared.ts` sehingga harus berurutan (konflik tulis di file yang sama).
