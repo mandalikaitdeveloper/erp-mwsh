@@ -52,7 +52,7 @@ const GATED = [
     "Gudang",
     "Toko / Outlet",
     "Suppliers",
-    "Pengaturan",
+    "Pengaturan Forecast",
     "Divisi & Hak Akses",
     "Manajemen User",
     "Log Aktivitas",
@@ -171,9 +171,18 @@ it("shows inventory + FG list but not stock monitoring for an inventory:fg:read-
         const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.forecast.read]));
         const titles = titlesOf(groups);
 
-        expect(titles.has("Forecast")).toBe(true);
         expect(titles.has("Forecast FG")).toBe(true);
-        expect(titles.has("Pengaturan")).toBe(true);
+        expect(titles.has("Forecast RM")).toBe(false);
+        expect(titles.has("Pengaturan")).toBe(false);
+        expect(titles.has("Pengaturan Forecast")).toBe(true);
+        const rootSettings = groups.at(-1);
+        expect(rootSettings?.label).toBe("Pengaturan");
+        expect(SIDEBAR_GROUPS.at(-1)?.label).toBe("Pengaturan");
+        expect(rootSettings?.items).toEqual([
+            expect.objectContaining({ title: "Pengaturan Forecast", url: "/forecast/settings" }),
+        ]);
+        expect(rootSettings?.items[0]?.items).toBeUndefined();
+        expect(itemsOf(groups, "Forecast FG")[0]?.items?.some((item) => item.url === "/forecast/settings")).toBe(false);
     });
 
     it("hides the Forecast group for a settings-only user (provisioning requires forecast:read)", () => {
@@ -183,6 +192,18 @@ it("shows inventory + FG list but not stock monitoring for an inventory:fg:read-
         expect(titles.has("Forecast")).toBe(false);
         expect(titles.has("Forecast FG")).toBe(false);
         expect(titles.has("Pengaturan")).toBe(false);
+        expect(titles.has("Pengaturan Forecast")).toBe(false);
+        expect(groups.some((group) => group.label === "Pengaturan")).toBe(false);
+    });
+
+    it("shows both RM forecast links without exposing FG settings to an RM reader", () => {
+        const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.forecastRm.read]));
+        expect(itemsOf(groups, "Forecast RM")[0]?.items).toEqual([
+            expect.objectContaining({ title: "Master Forecast", url: "/forecast/rm" }),
+        ]);
+        expect(itemsOf(groups, "Forecast Others")).toHaveLength(1);
+        expect(itemsOf(groups, "Pengaturan")).toHaveLength(0);
+        expect(itemsOf(groups, "Pengaturan Forecast")).toHaveLength(0);
     });
 
     it("shows Suppliers and General only for a holder of supplier:read", () => {

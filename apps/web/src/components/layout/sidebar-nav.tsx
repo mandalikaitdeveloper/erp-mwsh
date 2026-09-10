@@ -3,6 +3,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { usePermissions } from "@/features/auth/use.permissions";
 import {
     type SidebarItemConfig,
@@ -15,16 +16,6 @@ function branchIsActive(item: SidebarItemConfig, pathname: string): boolean {
     if (item.url && isPathActive(pathname, item.url)) return true;
     if (item.match?.some((m) => isPathActive(pathname, m))) return true;
     return item.items?.some((child) => branchIsActive(child, pathname)) ?? false;
-}
-
-/** First reachable URL in a branch (its own `url`, else the first leaf's). */
-function firstUrlOf(item: SidebarItemConfig): string | null {
-    if (item.url) return item.url;
-    for (const child of item.items ?? []) {
-        const url = firstUrlOf(child);
-        if (url) return url;
-    }
-    return null;
 }
 
 const activeItemClass =
@@ -96,6 +87,7 @@ function BranchItem({
 }) {
     const active = branchIsActive(item, pathname);
     const [open, setOpen] = useState(active);
+    const [flyoutOpen, setFlyoutOpen] = useState(false);
     const Icon = item.icon;
 
     useEffect(() => {
@@ -103,21 +95,40 @@ function BranchItem({
     }, [active]);
 
     if (collapsed) {
-        const target = firstUrlOf(item);
-        if (!target) return null;
         return (
-            <Link
-                to={target}
-                onClick={onNavigate}
-                title={item.title}
-                className={cn(
-                    "group relative flex items-center gap-3 rounded-md px-3 py-2 text-[13px] transition-all duration-200",
-                    "justify-center px-0",
-                    active ? activeItemClass : idleItemClass,
-                )}
-            >
-                {Icon && <Icon className={cn("size-4 shrink-0", active && "text-sidebar-accent")} />}
-            </Link>
+            <Popover open={flyoutOpen} onOpenChange={setFlyoutOpen}>
+                <PopoverTrigger asChild>
+                    <button
+                        type="button"
+                        aria-label={item.title}
+                        title={item.title}
+                        className={cn(
+                            "group relative flex w-full items-center justify-center rounded-md py-2 text-[13px] transition-all duration-200",
+                            active ? activeItemClass : idleItemClass,
+                        )}
+                    >
+                        {Icon && <Icon className={cn("size-4 shrink-0", active && "text-sidebar-accent")} />}
+                    </button>
+                </PopoverTrigger>
+                <PopoverContent
+                    side="right"
+                    align="start"
+                    sideOffset={12}
+                    aria-label={item.title}
+                    className="max-h-[var(--radix-popover-content-available-height)] w-64 overflow-y-auto border-sidebar-border bg-sidebar p-2 text-sidebar-foreground"
+                >
+                    <p className="px-3 py-2 text-sm font-semibold">{item.title}</p>
+                    <NavItems
+                        items={item.items ?? []}
+                        pathname={pathname}
+                        depth={0}
+                        onNavigate={() => {
+                            setFlyoutOpen(false);
+                            onNavigate?.();
+                        }}
+                    />
+                </PopoverContent>
+            </Popover>
         );
     }
 
