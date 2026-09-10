@@ -564,10 +564,11 @@ const OUTLETS: OutletSeed[] = [
 const seedMonthDate = (year: number, month: number): Date =>
     new Date(Date.UTC(year, month - 1, 1));
 
-const STOCK_MONTHS: { year: number; month: number }[] = [
-    ...Array.from({ length: 6 }, (_, i) => ({ year: 2025, month: 7 + i })),
-    ...Array.from({ length: 8 }, (_, i) => ({ year: 2026, month: 1 + i })),
-];
+// July 2025–August 2026 history leaves September 2026 ready for a forecast run.
+const STOCK_MONTHS = Array.from({ length: 14 }, (_, index) => {
+    const date = new Date(Date.UTC(2025, 6 + index, 1));
+    return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1 };
+});
 
 const buildRMStockSeeds = (
     rms: RMSeed[],
@@ -875,6 +876,31 @@ async function main() {
         createdWhs.push(rec);
     }
 
+    // ─── FG Stock baseline ───
+    console.log("Seeding FG Stock baseline...");
+    const stockFgs = await prisma.finishGood.findMany({
+        where: { code: { in: FINISH_GOODS.map((fg) => fg.code) } },
+        select: { id: true, code: true },
+        orderBy: { code: "asc" },
+    });
+    const fgWarehouses = createdWhs.filter((warehouse) =>
+        WAREHOUSES.some((seed) => seed.slug === warehouse.slug && seed.type.includes("FINISH_GOODS")),
+    );
+    const fgStockRows = stockFgs.flatMap((fg, fgIndex) =>
+        fgWarehouses.flatMap((warehouse, warehouseIndex) =>
+            STOCK_MONTHS.map((period, periodIndex) => ({
+                fg_id: fg.id,
+                location_id: warehouse.id,
+                period_month: seedMonthDate(period.year, period.month),
+                qty_before: 100 + fgIndex * 5 + warehouseIndex * 20 + periodIndex * 10,
+                qty: 110 + fgIndex * 5 + warehouseIndex * 20 + periodIndex * 10,
+                updated_by: "system@flamboyan.local",
+            })),
+        ),
+    );
+    await prisma.fGStock.createMany({ data: fgStockRows, skipDuplicates: true });
+    console.log("  FG Stock rows: %d", fgStockRows.length);
+
     // ─── RM Stock baseline ───
     console.log("Seeding RM Stock baseline...");
     const rmStockSeeds = buildRMStockSeeds(RAW_MATERIALS, WAREHOUSES);
@@ -985,15 +1011,7 @@ async function main() {
         });
     }
 
-    // ─── FG & RM Issuance (14 monthly points) ───
-
-    function randInt(min: number, max: number): number {
-        return Math.floor(Math.random() * (max - min + 1)) + min;
-    }
-    function pickRandomSubset<T>(items: T[], min: number, max: number): T[] {
-        const shuffled = [...items].sort(() => Math.random() - 0.5);
-        return shuffled.slice(0, randInt(min, Math.min(max, items.length)));
-    }
+    // ─── FG & RM Issuance across every operational channel ───
 
     const ISSUANCE_MONTHS = STOCK_MONTHS;
     console.log("Seeding FG & RM Issuance (%d monthly points)...", ISSUANCE_MONTHS.length);
@@ -1001,25 +1019,27 @@ async function main() {
     const issuanceChannels = await prisma.issuanceChannel.findMany({
         where: { code: { in: CHANNELS.filter((c) => c.code !== "ALL").map((c) => c.code) } },
         select: { id: true },
+        orderBy: { code: "asc" },
     });
     const seededFgs = await prisma.finishGood.findMany({
         where: { code: { in: FINISH_GOODS.map((f) => f.code) } },
         select: { id: true },
+        orderBy: { code: "asc" },
     });
     const seededRms = await prisma.rawMaterial.findMany({
         where: { slug: { in: RAW_MATERIALS.map((r) => r.slug) } },
         select: { id: true },
+        orderBy: { slug: "asc" },
     });
 
-    await prisma.fGIssuance.deleteMany({ where: { fg_id: { in: seededFgs.map((f) => f.id) } } });
-    const fgIssuanceRows = seededFgs.flatMap((fg) =>
-        ISSUANCE_MONTHS.flatMap((period) =>
-            pickRandomSubset(issuanceChannels, 1, 3).map((channel) => ({
+    const fgIssuanceRows = seededFgs.flatMap((fg, fgIndex) =>
+        ISSUANCE_MONTHS.flatMap((period, periodIndex) =>
+            issuanceChannels.map((channel, channelIndex) => ({
                 fg_id: fg.id,
                 channel_id: channel.id,
                 year: period.year,
                 month: period.month,
-                qty: randInt(20, 500),
+                qty: 20 + ((fgIndex * 17 + periodIndex * 11 + channelIndex * 7) % 480),
                 created_by: "system@flamboyan.local",
                 updated_by: "system@flamboyan.local",
             })),
@@ -1028,17 +1048,16 @@ async function main() {
     await prisma.fGIssuance.createMany({ data: fgIssuanceRows, skipDuplicates: true });
     console.log("  FG Issuance rows: %d", fgIssuanceRows.length);
 
-    await prisma.rMIssuance.deleteMany({ where: { rm_id: { in: seededRms.map((rm) => rm.id) } } });
     const rmIssuanceRows = seededRms.flatMap((rm, rmIndex) =>
-        ISSUANCE_MONTHS.map((period, periodIndex) => ({
+        ISSUANCE_MONTHS.flatMap((period, periodIndex) => issuanceChannels.map((channel, channelIndex) => ({
             rm_id: rm.id,
-            channel_id: issuanceChannels[rmIndex % issuanceChannels.length]!.id,
+            channel_id: channel.id,
             year: period.year,
             month: period.month,
-            qty: 20 + ((rmIndex * 17 + periodIndex * 11) % 180),
+            qty: 20 + ((rmIndex * 17 + periodIndex * 11 + channelIndex * 7) % 180),
             created_by: "system@flamboyan.local",
             updated_by: "system@flamboyan.local",
-        })),
+        }))),
     );
     await prisma.rMIssuance.createMany({ data: rmIssuanceRows, skipDuplicates: true });
     console.log("  RM Issuance rows: %d", rmIssuanceRows.length);
