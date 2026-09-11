@@ -1,4 +1,4 @@
-import { describe, test, expect, beforeAll } from "bun:test";
+import { afterAll, describe, test, expect, beforeAll } from "bun:test";
 import app from "../../app.js";
 import prisma from "../../config/prisma.js";
 import { encryptAccess } from "../../lib/paseto.js";
@@ -7,12 +7,19 @@ import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../setup.js";
 
 const ALL_PERMS = getAllPermissions().map((p) => p.key);
 const PREFIX = `rptst-${Date.now()}`;
+const ACTOR_EMAIL = `${PREFIX}@test.local`;
 let superToken: string;
 let noPermToken: string;
 
 beforeAll(async () => {
-    superToken = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: ALL_PERMS, is_system: true, email: "superadmin@test.local" });
+    superToken = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: ALL_PERMS, is_system: true, email: ACTOR_EMAIL });
     noPermToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: [], is_system: false, email: "staff@test.local" });
+});
+
+afterAll(async () => {
+    await prisma.loggingActivity.deleteMany({ where: { email: ACTOR_EMAIL } });
+    await prisma.position.deleteMany({ where: { slug: { startsWith: PREFIX } } });
+    await prisma.division.deleteMany({ where: { slug: { startsWith: PREFIX } } });
 });
 
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
@@ -110,6 +117,73 @@ describe("POST /api/app/rbac/positions", () => {
         expect(res.status).toBe(409);
         await prisma.position.deleteMany({ where: { division_id: div.id } });
         await prisma.division.delete({ where: { id: div.id } });
+    });
+
+    test("404 for a missing Division", async () => {
+        const res = await app.request("/api/app/rbac/positions", {
+            method: "POST",
+            headers: { ...auth(superToken), ...json },
+            body: JSON.stringify({
+                division_id: "11111111-1111-4111-8111-111111111111",
+                name: `${PREFIX} Missing Division`,
+                permissions: [],
+            }),
+        });
+        expect(res.status).toBe(404);
+    });
+
+    test("404 for a hidden Division", async () => {
+        const hidden = await prisma.division.create({
+            data: {
+                name: `${PREFIX} Hidden Division`,
+                slug: `${PREFIX}-hidden-division`,
+                deleted_at: new Date(),
+            },
+        });
+        const res = await app.request("/api/app/rbac/positions", {
+            method: "POST",
+            headers: { ...auth(superToken), ...json },
+            body: JSON.stringify({
+                division_id: hidden.id,
+                name: `${PREFIX} Hidden Target`,
+                permissions: [],
+            }),
+        });
+        expect(res.status).toBe(404);
+    });
+
+    test("strips is_system on create and update", async () => {
+        const div = await prisma.division.create({
+            data: { name: `${PREFIX} System Boundary Division`, slug: `${PREFIX}-system-boundary-div` },
+        });
+        const createRes = await app.request("/api/app/rbac/positions", {
+            method: "POST",
+            headers: { ...auth(superToken), ...json },
+            body: JSON.stringify({
+                division_id: div.id,
+                name: `${PREFIX} System Boundary`,
+                permissions: [],
+                is_system: true,
+            }),
+        });
+        expect(createRes.status).toBe(201);
+        const createdBody = (await createRes.json()) as { data: { id: string; is_system: boolean } };
+        expect(createdBody.data.is_system).toBe(false);
+        expect(
+            (await prisma.position.findUniqueOrThrow({ where: { id: createdBody.data.id } })).is_system,
+        ).toBe(false);
+
+        const updateRes = await app.request(`/api/app/rbac/positions/${createdBody.data.id}`, {
+            method: "PATCH",
+            headers: { ...auth(superToken), ...json },
+            body: JSON.stringify({ is_system: true }),
+        });
+        expect(updateRes.status).toBe(200);
+        const updatedBody = (await updateRes.json()) as { data: { is_system: boolean } };
+        expect(updatedBody.data.is_system).toBe(false);
+        expect(
+            (await prisma.position.findUniqueOrThrow({ where: { id: createdBody.data.id } })).is_system,
+        ).toBe(false);
     });
 });
 

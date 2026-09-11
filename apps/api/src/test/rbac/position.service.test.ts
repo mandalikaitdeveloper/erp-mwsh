@@ -22,8 +22,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-    await prisma.position.deleteMany({ where: { slug: { startsWith: "test-pos-" } } });
-    await prisma.division.deleteMany({ where: { slug: { startsWith: "test-pos-" } } });
+    await prisma.position.deleteMany({ where: { slug: { startsWith: PREFIX } } });
+    await prisma.division.deleteMany({ where: { slug: { startsWith: PREFIX } } });
 });
 
 describe("createPosition", () => {
@@ -57,6 +57,34 @@ describe("createPosition", () => {
         await expect(
             createPosition({ division_id: otherDiv.id, name, permissions: [] }),
         ).rejects.toThrow(ConflictError);
+    });
+
+    test("throws NotFoundError for a missing Division", async () => {
+        await expect(
+            createPosition({
+                division_id: "11111111-1111-4111-8111-111111111111",
+                name: `${PREFIX} Missing Division`,
+                permissions: [],
+            }),
+        ).rejects.toThrow(NotFoundError);
+    });
+
+    test("throws NotFoundError for a hidden Division", async () => {
+        const hidden = await prisma.division.create({
+            data: {
+                name: `${PREFIX} Hidden Division`,
+                slug: `${PREFIX}-hidden-division`,
+                deleted_at: new Date(),
+            },
+        });
+
+        await expect(
+            createPosition({
+                division_id: hidden.id,
+                name: `${PREFIX} Hidden Target`,
+                permissions: [],
+            }),
+        ).rejects.toThrow(NotFoundError);
     });
 });
 
