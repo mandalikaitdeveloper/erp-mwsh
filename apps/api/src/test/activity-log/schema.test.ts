@@ -5,7 +5,7 @@ import {
   ParamActivityLogSchema,
 } from "../../modules/application/activity-log/activity-log.schema.js";
 
-test("Query applies defaults and coerces", () => {
+test("Query applies defaults and parses boundary values", () => {
   const parsed = QueryActivityLogSchema.parse({ page: "2", take: "50", date_from: "2026-01-01" });
   expect(parsed.page).toBe(2);
   expect(parsed.take).toBe(50);

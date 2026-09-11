@@ -62,7 +62,7 @@ describe("GET /api/app/activity-logs", () => {
     expect(Array.isArray(body.data.items)).toBe(true);
     expect(typeof body.data.total).toBe("number");
   });
-  test("422 on take over 100", async () => {
+  test("422 on take over 500", async () => {
     expect((await app.request("/api/app/activity-logs?take=999", { headers: auth(superToken) })).status).toBe(422);
   });
 });
@@ -78,6 +78,11 @@ describe("POST /api/app/activity-logs/clean", () => {
     const body = (await res.json()) as { data: { jobId: string } };
     expect(typeof body.data.jobId).toBe("string");
     expect(addMock).toHaveBeenCalledTimes(1);
+    const audit = await (await import("../../config/prisma.js")).default.loggingActivity.findFirst({
+      where: { email: "superadmin@test.local", activity: "CLEAN" },
+      orderBy: { id: "desc" },
+    });
+    expect(audit?.description).toContain("Memulai pembersihan");
   });
 
   test("409 when a clean is already running (lock held)", async () => {

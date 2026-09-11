@@ -4,6 +4,7 @@ import { sendSuccess } from "../../../lib/api.response.js";
 import { getValidated } from "../../../lib/validator.js";
 import { ConflictError, NotFoundError } from "../../../lib/errors.js";
 import { listActivityLogs } from "./activity-log.service.js";
+import { logActivity } from "../../../lib/activity-logger.js";
 import {
   acquireCleanLock,
   getCleanupQueue,
@@ -35,6 +36,13 @@ export const enqueueCleanHandler = async (c: Context) => {
 
   try {
     await getCleanupQueue().add("clean", { ...body, actorEmail }, { jobId });
+    await logActivity(
+      c,
+      "CLEAN",
+      body.mode === "all"
+        ? "Memulai pembersihan semua log aktivitas"
+        : `Memulai pembersihan log lebih lama dari ${body.days} hari`,
+    );
     return sendSuccess(c, { jobId }, 202);
   } catch (e) {
     await releaseCleanLock(jobId);

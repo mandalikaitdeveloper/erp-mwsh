@@ -7,62 +7,27 @@ import { DataTable } from "@/components/ui/table/data";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
-import { useActivityLogs } from "../use.activity-log";
-import { ACTIVITY_LOG_DEFAULT_PAGE, ACTIVITY_LOG_DEFAULT_TAKE } from "../activity-log.queries";
-import type { QueryActivityLogDTO } from "../activity-log.schema";
+import { useActivityLogTableState, useActivityLogs } from "../use.activity-log";
 import { ActivityLogColumns } from "./table/columns";
-import { ActivityLogFilterBar, type ActivityLogFilters } from "./filter-bar";
+import { ActivityLogFilterBar } from "./filter-bar";
 import { CleanActivityLogDialog } from "./clean-dialog";
 
-const toDate = (s?: string): Date | undefined => {
-    if (!s) return undefined;
-    const d = new Date(`${s}T00:00:00+07:00`);
-    return Number.isNaN(d.getTime()) ? undefined : d;
-};
-
-const toDateTo = (s?: string): Date | undefined => {
-    if (!s) return undefined;
-    const d = new Date(`${s}T00:00:00+07:00`);
-    if (Number.isNaN(d.getTime())) return undefined;
-    d.setDate(d.getDate() + 1);
-    return d;
-};
-
-export const buildActivityLogQueryParams = (
-    filters: ActivityLogFilters,
-    page: number,
-    take: number,
-): QueryActivityLogDTO | null => {
-    if (filters.date_from && filters.date_to && filters.date_from > filters.date_to) {
-        return null;
-    }
-
-    return {
-        page,
-        take,
-        search: filters.search,
-        email: filters.email,
-        activity: filters.activity,
-        date_from: toDate(filters.date_from),
-        date_to: toDateTo(filters.date_to),
-    };
-};
+export { buildActivityLogQueryParams } from "../activity-log.utils";
 
 export function ActivityLogPage() {
     usePageTitle("Log Aktivitas");
 
-    const [page, setPage] = useState(ACTIVITY_LOG_DEFAULT_PAGE);
-    const [take, setTake] = useState(ACTIVITY_LOG_DEFAULT_TAKE);
-    const [filters, setFilters] = useState<ActivityLogFilters>({});
     const [cleanOpen, setCleanOpen] = useState(false);
-
-    const invalidDateRange = !!(
-        filters.date_from &&
-        filters.date_to &&
-        filters.date_from > filters.date_to
-    );
-
-    const queryParams = invalidDateRange ? null : buildActivityLogQueryParams(filters, page, take);
+    const {
+        filters,
+        queryParams,
+        setFilters,
+        setSearch,
+        setEmail,
+        resetFilters,
+        setPage,
+        setPageSize,
+    } = useActivityLogTableState();
 
     const { data, isLoading } = useActivityLogs(queryParams);
     const columns = useMemo(() => ActivityLogColumns(), []);
@@ -93,10 +58,10 @@ export function ActivityLogPage() {
 
             <ActivityLogFilterBar
                 filters={filters}
-                onChange={(next) => {
-                    setFilters(next);
-                    setPage(1);
-                }}
+                onChange={setFilters}
+                onSearchChange={setSearch}
+                onEmailChange={setEmail}
+                onReset={resetFilters}
             />
 
             <Card className="border-border shadow-none">
@@ -108,14 +73,11 @@ export function ActivityLogPage() {
                             tableId="activity-log-list"
                             columns={columns}
                             data={items}
-                            page={page}
-                            pageSize={take}
+                            page={queryParams?.page ?? 1}
+                            pageSize={queryParams?.take ?? 20}
                             total={total}
                             onPageChange={setPage}
-                            onPageSizeChange={(s) => {
-                                setTake(s);
-                                setPage(1);
-                            }}
+                            onPageSizeChange={setPageSize}
                         />
                     )}
                 </CardContent>
