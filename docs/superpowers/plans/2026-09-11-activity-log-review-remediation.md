@@ -187,7 +187,7 @@ git add apps/web/src/features/activity-log/components/clean-dialog.tsx apps/web/
 git commit -m "fix: align activity log controls with form patterns"
 ```
 
-## Task 5: Remove response drift and add retention hardening
+## Task 5: Align pagination contract and add retention hardening
 
 **REQUIRED SKILL:** `backend-service`, `backend-schema-dto`, `backend-type-safety`, `backend-testing`, `frontend-service`, `frontend-schema-dto`
 
@@ -197,9 +197,9 @@ git commit -m "fix: align activity log controls with form patterns"
 - Modify: `apps/web/src/features/activity-log/activity-log.service.ts` only if response/query types change
 - Test: `apps/api/src/test/activity-log/service.test.ts`, `apps/api/src/test/activity-log/route.test.ts`
 
-- [ ] **Step 1: Write a failing response-shape assertion.** Parse the list response data with the shared `ResponseActivityLogListSchema` and assert the serialized data does not contain `query` unless the contract is deliberately expanded.
+- [ ] **Step 1: Write a failing response-shape assertion.** Parse the list response data with the canonical `PaginatedResponse<ResponseActivityLogDTO, QueryActivityLogDTO>` contract (or an equivalent shared Zod envelope) and assert the selected contract is the same one used by the service return type.
 
-- [ ] **Step 2: Remove implicit `query` leakage.** Return only the fields represented by `ResponseActivityLogListSchema`. If the UI requires echoed query state, add it deliberately to the shared schema, update both consumers, and test it; do not rely on an untyped extra property.
+- [ ] **Step 2: Remove the competing list contract.** Align the activity-log list response with the repository-wide `PaginatedResponse` convention, preserving `query` because the canonical type includes it, or deliberately add and validate `query` in the feature schema. Do not leave the service return type and feature schema disagreeing.
 
 - [ ] **Step 3: Decide and enforce the retention policy.** Prefer a documented upper bound for `days` in the shared request schema. If business requirements do not allow a cap, require an explicit near-total deletion confirmation or expose an affected-row preview before enqueueing. Keep `mode: "all"` as the only unconditional purge path.
 

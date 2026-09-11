@@ -25,7 +25,7 @@ export async function listActivityLogs(query: QueryActivityLogDTO): Promise<{
       ? {
           created_at: {
             ...(date_from ? { gte: date_from } : {}),
-            ...(date_to ? { lte: date_to } : {}),
+            ...(date_to ? { lt: date_to } : {}),
           },
         }
       : {}),

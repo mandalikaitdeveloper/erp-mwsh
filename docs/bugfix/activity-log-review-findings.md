@@ -174,25 +174,28 @@ token behavior relative to the rest of the dialog.
 
 ## Suggestions for improvement
 
-### AL-08 — Backend response includes `query` outside the shared contract
+### AL-08 — Activity-log list schema diverges from canonical pagination contract
 
 **Confidence: [Certain]**
 
 Files: `apps/api/src/modules/application/activity-log/activity-log.service.ts:9-15,44`,
-`packages/shared/src/activity-log/activity-log.schema.ts:34-39`
+`packages/shared/src/activity-log/activity-log.schema.ts:34-39`,
+`packages/shared/src/types.ts:1-7`
 
-`listActivityLogs` returns `{ items, total, page, take, query }`, but
+`listActivityLogs` returns `{ items, total, page, take, query }`, which matches
+the repository-wide `PaginatedResponse<T, Q>` type. However,
 `ResponseActivityLogListSchema` defines only `{ items, total, page, take }`.
-The extra field is therefore serialized by the API without being part of the
-canonical response DTO. It currently exposes submitted filter values and
-creates contract drift between BE and FE.
+The activity-log feature therefore has two competing pagination contracts: the
+generic type requires `query`, while the feature schema omits it. This is
+contract drift, not a proven data-exposure vulnerability by itself.
 
 **Suggested fix**
 
-- Remove `query` from the service return value, unless the product explicitly
-  needs it.
-- If it is required, add it deliberately to the shared response schema and
-  document the contract rather than leaking it implicitly.
+- Replace the custom list schema/type with the canonical
+  `PaginatedResponse<ResponseActivityLogDTO, QueryActivityLogDTO>` contract,
+  or deliberately add `query` to the feature schema and validate it.
+- Add a route test that parses the response using the selected canonical
+  schema.
 
 ### AL-09 — Native date inputs diverge from the date-picker visual pattern
 
@@ -320,5 +323,5 @@ hook that already has a nullable input.
 2. Fix AL-03 and AL-04 so asynchronous cleanup has reliable lifecycle and
    error reporting.
 3. Fix AL-05 through AL-07 to restore the FE form/component conventions.
-4. Remove or formalize AL-08, then add AL-10 through AL-14 regression tests and
+4. Align or formalize AL-08, then add AL-10 through AL-14 regression tests and
    hardening.
