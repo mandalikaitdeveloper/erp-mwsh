@@ -6,8 +6,8 @@ import type { CleanJobData } from "../../queues/activity-log.queue.js";
 const DAY = 24 * 60 * 60 * 1000;
 const EMAIL = "proc-actlog@test.local";
 
-type FakeJob = { name: string; data: CleanJobData | Record<string, never>; returnvalue?: unknown };
-const fakeJob = (name: string, data: CleanJobData | Record<string, never>): FakeJob => ({ name, data });
+type FakeJob = { id?: string; name: string; data: CleanJobData | Record<string, never>; returnvalue?: unknown };
+const fakeJob = (name: string, data: CleanJobData | Record<string, never>): FakeJob => ({ id: "processor-job", name, data });
 
 async function seedOld() {
   await prisma.loggingActivity.deleteMany({ where: { email: EMAIL } });
@@ -38,5 +38,11 @@ describe("activityLogProcessor", () => {
     expect(all.length).toBe(1); // only the system CLEAN breadcrumb written after truncate
     expect(all[0]?.email).toBe("system@system.local");
     expect(all[0]?.activity).toBe("CLEAN");
+  });
+
+  test("rejects malformed clean payload before deleting", async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await expect(activityLogProcessor(fakeJob("clean", { mode: "invalid", actorEmail: EMAIL } as any) as any)).rejects.toThrow();
+    expect(await prisma.loggingActivity.count({ where: { email: EMAIL } })).toBe(2);
   });
 });

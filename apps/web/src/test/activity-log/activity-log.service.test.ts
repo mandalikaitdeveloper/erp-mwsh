@@ -6,8 +6,9 @@ vi.mock("@/lib/api", () => ({
 
 import { apiFetch } from "@/lib/api";
 import * as activityLogService from "@/features/activity-log/activity-log.service";
+import type { Mock } from "vitest";
 
-const apiFetchMock = vi.mocked(apiFetch);
+const apiFetchMock = apiFetch as unknown as Mock;
 
 afterEach(() => apiFetchMock.mockReset());
 

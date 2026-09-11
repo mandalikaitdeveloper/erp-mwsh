@@ -2,10 +2,13 @@ import type { Context } from "hono";
 import { randomUUID } from "node:crypto";
 import { sendSuccess } from "../../../lib/api.response.js";
 import { getValidated } from "../../../lib/validator.js";
-import { redisClient } from "../../../config/redis.js";
 import { ConflictError, NotFoundError } from "../../../lib/errors.js";
 import { listActivityLogs } from "./activity-log.service.js";
-import { getCleanupQueue, CLEAN_LOCK_KEY } from "../../../queues/activity-log.queue.js";
+import {
+  acquireCleanLock,
+  getCleanupQueue,
+  releaseCleanLock,
+} from "../../../queues/activity-log.queue.js";
 import type {
   QueryActivityLogDTO,
   RequestActivityLogDTO,
@@ -26,15 +29,15 @@ export const enqueueCleanHandler = async (c: Context) => {
   const user = c.get("user");
   const actorEmail = user?.email ?? "system@system.local";
 
-  const locked = await redisClient.set(CLEAN_LOCK_KEY, "1", "EX", 600, "NX");
+  const jobId = randomUUID();
+  const locked = await acquireCleanLock(jobId);
   if (!locked) throw new ConflictError("Pembersihan log sedang berjalan");
 
   try {
-    const jobId = randomUUID();
     await getCleanupQueue().add("clean", { ...body, actorEmail }, { jobId });
     return sendSuccess(c, { jobId }, 202);
   } catch (e) {
-    await redisClient.del(CLEAN_LOCK_KEY); // release on enqueue failure
+    await releaseCleanLock(jobId);
     throw e;
   }
 };

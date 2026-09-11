@@ -6,7 +6,7 @@ import { exampleProcessor } from './queues/example.processor.js';
 import { exchangeRateProcessor, bootstrapExchangeRate } from './queues/exchange-rate.processor.js';
 import { redisClient } from './config/redis.js';
 import { activityLogProcessor, bootstrapActivityLogCleanup } from './queues/activity-log.processor.js';
-import { ACTIVITY_LOG_QUEUE, CLEAN_LOCK_KEY } from './queues/activity-log.queue.js';
+import { ACTIVITY_LOG_QUEUE, releaseCleanLock } from './queues/activity-log.queue.js';
 import { createFGSheetSyncWorker } from './modules/application/inventory/fg/sheet/sheet.worker.js';
 import { createFGImportWorker } from './modules/application/inventory/fg/import/queue/import.worker.js';
 import { createRMImportWorker } from './modules/application/inventory/rm/import/queue/rm-import.worker.js';
@@ -61,10 +61,10 @@ bootstrapExchangeRate().catch((error: unknown) =>
 
 const activityLogWorker = new Worker(ACTIVITY_LOG_QUEUE, activityLogProcessor, { connection: bullConnection });
 activityLogWorker.on('completed', async (job) => {
-  if (job.name === 'clean') await redisClient.del(CLEAN_LOCK_KEY);
+  if (job.name === 'clean' && job.id) await releaseCleanLock(job.id);
 });
 activityLogWorker.on('failed', async (job) => {
-  if (job?.name === 'clean') await redisClient.del(CLEAN_LOCK_KEY);
+  if (job?.name === 'clean' && job.id) await releaseCleanLock(job.id);
 });
 attachWorkerLogging(ACTIVITY_LOG_QUEUE, activityLogWorker);
 

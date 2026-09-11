@@ -4,7 +4,18 @@ import {
   pruneActivityLogs,
   wipeAllActivityLogs,
 } from "../modules/application/activity-log/activity-log.service.js";
-import { getCleanupQueue, type CleanJobData } from "./activity-log.queue.js";
+import {
+  getCleanupQueue,
+  refreshCleanLock,
+  releaseCleanLock,
+  type CleanJobData,
+} from "./activity-log.queue.js";
+import { z } from "zod";
+
+const CleanJobPayloadSchema = z.discriminatedUnion("mode", [
+  z.object({ mode: z.literal("olderThan"), days: z.number().int().min(1), actorEmail: z.string().email() }),
+  z.object({ mode: z.literal("all"), actorEmail: z.string().email() }),
+]);
 
 export const activityLogProcessor = async (
   job: Job<CleanJobData | Record<string, never>>,
@@ -19,13 +30,26 @@ export const activityLogProcessor = async (
     return;
   }
 
-  const data = job.data as CleanJobData;
-  const { deleted } = await pruneActivityLogs(
-    data.mode === "olderThan" ? { mode: "olderThan", days: data.days } : { mode: "all" },
-  );
-  const scope = data.mode === "olderThan" ? `lebih tua dari ${data.days} hari` : "semua";
-  await logActivityFor(data.actorEmail, "CLEAN", `Bersihkan ${deleted} log aktivitas (${scope})`);
-  return { deleted };
+  if (job.name !== "clean") throw new Error(`Unknown activity log job: ${job.name}`);
+  const data = CleanJobPayloadSchema.parse(job.data);
+  if (!job.id) throw new Error("Activity log clean job tidak memiliki ID");
+
+  const lockToken = job.id;
+  const renewInterval = setInterval(() => {
+    void refreshCleanLock(lockToken).catch(() => {});
+  }, (600 * 1000) / 2);
+
+  try {
+    const { deleted } = await pruneActivityLogs(
+      data.mode === "olderThan" ? { mode: "olderThan", days: data.days } : { mode: "all" },
+    );
+    const scope = data.mode === "olderThan" ? `lebih tua dari ${data.days} hari` : "semua";
+    await logActivityFor(data.actorEmail, "CLEAN", `Bersihkan ${deleted} log aktivitas (${scope})`);
+    return { deleted };
+  } finally {
+    clearInterval(renewInterval);
+    await releaseCleanLock(lockToken);
+  }
 };
 
 export async function bootstrapActivityLogCleanup(): Promise<void> {

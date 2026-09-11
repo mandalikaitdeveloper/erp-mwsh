@@ -1,15 +1,10 @@
 import { Search, RotateCcw } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from "@/components/ui/select";
+import { SelectFilter } from "@/components/ui/form/select";
 import { LOG_ACTIVITIES, type LogActivity } from "../activity-log.schema";
 
 export type ActivityLogFilters = {
@@ -52,24 +47,13 @@ export function ActivityLogFilterBar({ filters, onChange }: Props) {
                             className="h-9 pl-9 text-xs"
                         />
                     </div>
-                    <Select
-                        value={filters.activity ?? "all"}
-                        onValueChange={(v) =>
-                            set({ activity: v === "all" ? undefined : (v as LogActivity) })
-                        }
-                    >
-                        <SelectTrigger className="h-9 text-xs">
-                            <SelectValue placeholder="Aktivitas" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">Semua Aktivitas</SelectItem>
-                            {LOG_ACTIVITIES.map((a) => (
-                                <SelectItem key={a} value={a}>
-                                    {a}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
+                    <SelectFilter
+                        value={filters.activity}
+                        onChange={(v) => set({ activity: v as LogActivity })}
+                        onReset={() => set({ activity: undefined })}
+                        options={LOG_ACTIVITIES.map((a) => ({ value: a, label: a }))}
+                        placeholder="Aktivitas"
+                    />
                 </div>
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                     <div className="flex flex-col gap-1">
@@ -84,7 +68,7 @@ export function ActivityLogFilterBar({ filters, onChange }: Props) {
                             type="date"
                             value={filters.date_from ?? ""}
                             onChange={(e) => set({ date_from: e.target.value || undefined })}
-                            className="h-9 text-xs"
+                            className={cn("h-9 text-xs", (filters.date_from && filters.date_to && filters.date_from > filters.date_to) && "border-destructive focus-visible:ring-destructive")}
                         />
                     </div>
                     <div className="flex flex-col gap-1">
@@ -99,7 +83,7 @@ export function ActivityLogFilterBar({ filters, onChange }: Props) {
                             type="date"
                             value={filters.date_to ?? ""}
                             onChange={(e) => set({ date_to: e.target.value || undefined })}
-                            className="h-9 text-xs"
+                            className={cn("h-9 text-xs", (filters.date_from && filters.date_to && filters.date_from > filters.date_to) && "border-destructive focus-visible:ring-destructive")}
                         />
                     </div>
                     <div className="flex items-end">
@@ -110,6 +94,9 @@ export function ActivityLogFilterBar({ filters, onChange }: Props) {
                         ) : null}
                     </div>
                 </div>
+                {(filters.date_from && filters.date_to && filters.date_from > filters.date_to) && (
+                    <p className="text-[11px] text-destructive">Rentang tanggal tidak valid (Dari harus ≤ Sampai)</p>
+                )}
             </CardContent>
         </Card>
     );

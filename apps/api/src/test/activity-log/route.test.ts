@@ -10,6 +10,19 @@ const getJobMock = mock(async (id: string) =>
 mock.module("../../queues/activity-log.queue.js", () => ({
   ACTIVITY_LOG_QUEUE: "test-activity-log-cleanup",
   CLEAN_LOCK_KEY: "activity-log:clean:lock",
+  acquireCleanLock: async (token: string) => {
+    const { redisClient } = await import("../../config/redis.js");
+    return (await redisClient.set("activity-log:clean:lock", token, "EX", 600, "NX")) === "OK";
+  },
+  releaseCleanLock: async (token: string) => {
+    const { redisClient } = await import("../../config/redis.js");
+    await redisClient.eval(
+      'if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end',
+      1,
+      "activity-log:clean:lock",
+      token,
+    );
+  },
   getCleanupQueue: () => ({ add: addMock, getJob: getJobMock }),
 }));
 

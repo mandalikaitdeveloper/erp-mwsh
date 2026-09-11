@@ -1,4 +1,4 @@
-import { queryOptions } from "@tanstack/react-query";
+import { queryOptions, skipToken } from "@tanstack/react-query";
 import * as activityLogService from "./activity-log.service";
 import type { QueryActivityLogDTO } from "./activity-log.schema";
 
@@ -18,9 +18,9 @@ export const activityLogKeys = {
 };
 
 export const activityLogQueries = {
-    list: (params: QueryActivityLogDTO = {}) =>
+    list: (params: QueryActivityLogDTO = {}, enabled = true) =>
         queryOptions({
             queryKey: activityLogKeys.list(params),
-            queryFn: () => activityLogService.list(params),
+            queryFn: enabled ? () => activityLogService.list(params) : skipToken,
         }),
 };

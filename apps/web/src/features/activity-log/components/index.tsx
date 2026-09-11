@@ -15,8 +15,36 @@ import { CleanActivityLogDialog } from "./clean-dialog";
 
 const toDate = (s?: string): Date | undefined => {
     if (!s) return undefined;
-    const d = new Date(s);
+    const d = new Date(`${s}T00:00:00+07:00`);
     return Number.isNaN(d.getTime()) ? undefined : d;
+};
+
+const toDateTo = (s?: string): Date | undefined => {
+    if (!s) return undefined;
+    const d = new Date(`${s}T00:00:00+07:00`);
+    if (Number.isNaN(d.getTime())) return undefined;
+    d.setDate(d.getDate() + 1);
+    return d;
+};
+
+export const buildActivityLogQueryParams = (
+    filters: ActivityLogFilters,
+    page: number,
+    take: number,
+): QueryActivityLogDTO | null => {
+    if (filters.date_from && filters.date_to && filters.date_from > filters.date_to) {
+        return null;
+    }
+
+    return {
+        page,
+        take,
+        search: filters.search,
+        email: filters.email,
+        activity: filters.activity,
+        date_from: toDate(filters.date_from),
+        date_to: toDateTo(filters.date_to),
+    };
 };
 
 export function ActivityLogPage() {
@@ -27,15 +55,13 @@ export function ActivityLogPage() {
     const [filters, setFilters] = useState<ActivityLogFilters>({});
     const [cleanOpen, setCleanOpen] = useState(false);
 
-    const queryParams: QueryActivityLogDTO = {
-        page,
-        take,
-        search: filters.search,
-        email: filters.email,
-        activity: filters.activity,
-        date_from: toDate(filters.date_from),
-        date_to: toDate(filters.date_to),
-    };
+    const invalidDateRange = !!(
+        filters.date_from &&
+        filters.date_to &&
+        filters.date_from > filters.date_to
+    );
+
+    const queryParams = invalidDateRange ? null : buildActivityLogQueryParams(filters, page, take);
 
     const { data, isLoading } = useActivityLogs(queryParams);
     const columns = useMemo(() => ActivityLogColumns(), []);

@@ -10,7 +10,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const EMAIL = "svc-actlog@test.local";
 
 async function seed() {
-  await prisma.loggingActivity.deleteMany({ where: { email: EMAIL } });
+  await prisma.loggingActivity.deleteMany();
   await prisma.loggingActivity.createMany({
     data: [
       { email: EMAIL, activity: "LOGIN",  description: "recent login",  created_at: new Date(Date.now() - 1 * DAY) },
@@ -35,6 +35,25 @@ describe("listActivityLogs", () => {
     expect(res.total).toBeGreaterThanOrEqual(3);
     expect(res.page).toBe(1);
     expect(res.take).toBe(2);
+  });
+
+  test("date_to is an exclusive next-day boundary", async () => {
+    const boundaryEmail = "svc-actlog-boundary@test.local";
+    await prisma.loggingActivity.deleteMany({ where: { email: boundaryEmail } });
+    await prisma.loggingActivity.createMany({
+      data: [
+        { email: boundaryEmail, activity: "LOGIN", description: "selected day", created_at: new Date("2026-01-01T12:00:00.000Z") },
+        { email: boundaryEmail, activity: "LOGIN", description: "next day boundary", created_at: new Date("2026-01-02T00:00:00.000Z") },
+      ],
+    });
+
+    const result = await listActivityLogs({
+      email: boundaryEmail,
+      date_to: new Date("2026-01-02T00:00:00.000Z"),
+    });
+
+    expect(result.items.map((item) => item.description)).toEqual(["selected day"]);
+    await prisma.loggingActivity.deleteMany({ where: { email: boundaryEmail } });
   });
 });
 
