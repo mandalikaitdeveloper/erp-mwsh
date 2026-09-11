@@ -16,8 +16,9 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Form } from "@/components/ui/form";
 import { InputForm } from "@/components/ui/form/input";
-import { useCleanActivityLogs, useCleanStatus } from "../use.activity-log";
+import { useActionCleanActivityLogs, useCleanStatus } from "../use.activity-log";
 import type { RequestActivityLogDTO } from "../activity-log.schema";
+import { RequestActivityLogSchema } from "@erp/shared/activity-log/activity-log.schema";
 import { z } from "zod";
 
 const PURGE_CONFIRM = "HAPUS SEMUA";
@@ -28,12 +29,13 @@ type Props = {
     onClose: () => void;
 };
 
-// We use a unified schema to avoid RHF type issues with discriminated unions
-const FormSchema = z.object({
-    mode: z.enum(["olderThan", "all"]),
-    days: z.number({ message: "Wajib diisi" }).int().optional(),
-    confirm: z.string().optional(),
-}).superRefine((val, ctx) => {
+const FormSchema = z.discriminatedUnion("mode", [
+    RequestActivityLogSchema.options[0].extend({ confirm: z.string().optional() }),
+    RequestActivityLogSchema.options[1].extend({
+        days: z.number().optional(),
+        confirm: z.string().optional(),
+    }),
+]).superRefine((val, ctx) => {
     if (val.mode === "olderThan") {
         if (typeof val.days !== "number" || val.days < 1) {
             ctx.addIssue({ code: "custom", message: "Minimal 1 hari", path: ["days"] });
@@ -47,7 +49,7 @@ const FormSchema = z.object({
 type FormDTO = z.infer<typeof FormSchema>;
 
 export function CleanActivityLogDialog({ open, onClose }: Props) {
-    const { mutate, isPending, jobId, resetJob } = useCleanActivityLogs();
+    const { mutate, isPending, jobId, resetJob } = useActionCleanActivityLogs();
     const { data: pollData } = useCleanStatus(jobId);
     
     const form = useForm<FormDTO>({

@@ -27,6 +27,26 @@ const toDateTo = (s?: string): Date | undefined => {
     return d;
 };
 
+export const buildActivityLogQueryParams = (
+    filters: ActivityLogFilters,
+    page: number,
+    take: number,
+): QueryActivityLogDTO | null => {
+    if (filters.date_from && filters.date_to && filters.date_from > filters.date_to) {
+        return null;
+    }
+
+    return {
+        page,
+        take,
+        search: filters.search,
+        email: filters.email,
+        activity: filters.activity,
+        date_from: toDate(filters.date_from),
+        date_to: toDateTo(filters.date_to),
+    };
+};
+
 export function ActivityLogPage() {
     usePageTitle("Log Aktivitas");
 
@@ -41,15 +61,7 @@ export function ActivityLogPage() {
         filters.date_from > filters.date_to
     );
 
-    const queryParams: QueryActivityLogDTO = {
-        page,
-        take,
-        search: filters.search,
-        email: filters.email,
-        activity: filters.activity,
-        date_from: invalidDateRange ? undefined : toDate(filters.date_from),
-        date_to: invalidDateRange ? undefined : toDateTo(filters.date_to),
-    };
+    const queryParams = invalidDateRange ? null : buildActivityLogQueryParams(filters, page, take);
 
     const { data, isLoading } = useActivityLogs(queryParams);
     const columns = useMemo(() => ActivityLogColumns(), []);

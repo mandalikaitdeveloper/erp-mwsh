@@ -3,6 +3,7 @@ import {
     QueryActivityLogSchema,
     RequestActivityLogSchema,
     ResponseActivityLogSchema,
+    ResponseActivityLogListSchema,
     LOG_ACTIVITIES,
 } from "@/features/activity-log/activity-log.schema";
 
@@ -55,6 +56,19 @@ describe("ResponseActivityLogSchema", () => {
                 created_at: new Date(),
             }).success,
         ).toBe(false);
+    });
+});
+
+describe("ResponseActivityLogListSchema", () => {
+    it("keeps the canonical pagination query in the response", () => {
+        const parsed = ResponseActivityLogListSchema.parse({
+            items: [],
+            total: 0,
+            page: 1,
+            take: 20,
+            query: { page: 1, take: 20 },
+        });
+        expect(parsed.query.page).toBe(1);
     });
 });
 

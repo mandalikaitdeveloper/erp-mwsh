@@ -36,5 +36,6 @@ export const ResponseActivityLogListSchema = z.object({
   total: z.number().int().nonnegative(),
   page: z.number().int().positive(),
   take: z.number().int().positive(),
+  query: QueryActivityLogSchema,
 });
 export type ResponseActivityLogListDTO = z.infer<typeof ResponseActivityLogListSchema>;

@@ -13,13 +13,13 @@ const isTerminal = (status?: string): boolean =>
     status === "completed" || status === "failed";
 
 // ── READ ── (route loader: ensureQueryData(activityLogQueries.list(params)))
-export function useActivityLogs(params: QueryActivityLogDTO = {}) {
-    return useQuery(activityLogQueries.list(params));
+export function useActivityLogs(params: QueryActivityLogDTO | null = {}) {
+    return useQuery(activityLogQueries.list(params ?? {}, params !== null));
 }
 
 // ── ACTION ── enqueue clean → keep jobId for polling. 409 = a clean is already
 // running (BE lock); surface a clear message instead of the generic error.
-export function useCleanActivityLogs() {
+export function useActionCleanActivityLogs() {
     const setErr = useSetAtom(errorAtom);
     const [jobId, setJobId] = useState<string | null>(null);
 
