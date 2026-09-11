@@ -1,14 +1,31 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DatePickerForm, DateRangePickerFilter } from "@/components/ui/form/date-picker";
 
 vi.mock("@/components/ui/calendar", () => ({
-    Calendar: ({ selected }: { selected?: Date }) => (
-        <output data-testid="selected-date">
-            {selected ? `${selected.getFullYear()}-${selected.getMonth() + 1}-${selected.getDate()}` : "undefined"}
-        </output>
+    Calendar: ({ selected, mode, onSelect }: {
+        selected?: Date;
+        mode?: string;
+        onSelect?: (range: { from?: Date; to?: Date }) => void;
+    }) => (
+        <>
+            <output data-testid="selected-date">
+                {selected instanceof Date
+                    ? `${selected.getFullYear()}-${selected.getMonth() + 1}-${selected.getDate()}`
+                    : "undefined"}
+            </output>
+            {mode === "range" && (
+                <button
+                    type="button"
+                    onClick={() => onSelect?.({ from: new Date(2026, 7, 1), to: new Date(2026, 7, 27) })}
+                >
+                    Select range
+                </button>
+            )}
+        </>
     ),
 }));
 
@@ -44,6 +61,11 @@ function DisabledHarness() {
             />
         </FormProvider>
     );
+}
+
+function RangeHarness() {
+    const [range, setRange] = useState<{ from?: string; to?: string }>({});
+    return <DateRangePickerFilter {...range} autoClose={false} onChange={setRange} />;
 }
 
 describe("DatePickerForm", () => {
@@ -87,6 +109,19 @@ describe("DatePickerForm", () => {
 });
 
 describe("DateRangePickerFilter", () => {
+    it("keeps the popover open until the user finishes applying the range", () => {
+        render(
+            <RangeHarness />,
+        );
+
+        fireEvent.click(screen.getByRole("combobox"));
+        fireEvent.click(screen.getByRole("button", { name: "Select range" }));
+
+        const trigger = screen.getByRole("combobox", { hidden: true });
+        expect(trigger.getAttribute("aria-expanded")).toBe("true");
+        expect(screen.getByRole("button", { name: "Terapkan" })).toBeTruthy();
+    });
+
     it.each(["click", "Enter", " "])("does not clear a disabled range with %s", (interaction) => {
         const onChange = vi.fn();
         render(

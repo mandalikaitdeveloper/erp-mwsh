@@ -1,10 +1,10 @@
 import { Search, RotateCcw } from "lucide-react";
-import { cn } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SelectFilter } from "@/components/ui/form/select";
+import { DateRangePickerFilter } from "@/components/ui/form/date-picker";
 import { LOG_ACTIVITIES, type LogActivity } from "../activity-log.schema";
 
 export type ActivityLogFilters = {
@@ -58,32 +58,18 @@ export function ActivityLogFilterBar({ filters, onChange }: Props) {
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                     <div className="flex flex-col gap-1">
                         <Label
-                            htmlFor="al-date-from"
                             className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground"
                         >
-                            Dari
+                            Rentang tanggal
                         </Label>
-                        <Input
-                            id="al-date-from"
-                            type="date"
-                            value={filters.date_from ?? ""}
-                            onChange={(e) => set({ date_from: e.target.value || undefined })}
-                            className={cn("h-9 text-xs", (filters.date_from && filters.date_to && filters.date_from > filters.date_to) && "border-destructive focus-visible:ring-destructive")}
-                        />
-                    </div>
-                    <div className="flex flex-col gap-1">
-                        <Label
-                            htmlFor="al-date-to"
-                            className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground"
-                        >
-                            Sampai
-                        </Label>
-                        <Input
-                            id="al-date-to"
-                            type="date"
-                            value={filters.date_to ?? ""}
-                            onChange={(e) => set({ date_to: e.target.value || undefined })}
-                            className={cn("h-9 text-xs", (filters.date_from && filters.date_to && filters.date_from > filters.date_to) && "border-destructive focus-visible:ring-destructive")}
+                        <DateRangePickerFilter
+                            from={filters.date_from}
+                            to={filters.date_to}
+                            autoClose={false}
+                            onChange={(range) =>
+                                set({ date_from: range.from, date_to: range.to })
+                            }
+                            placeholder="Pilih rentang tanggal"
                         />
                     </div>
                     <div className="flex items-end">
@@ -94,9 +80,6 @@ export function ActivityLogFilterBar({ filters, onChange }: Props) {
                         ) : null}
                     </div>
                 </div>
-                {(filters.date_from && filters.date_to && filters.date_from > filters.date_to) && (
-                    <p className="text-[11px] text-destructive">Rentang tanggal tidak valid (Dari harus ≤ Sampai)</p>
-                )}
             </CardContent>
         </Card>
     );
