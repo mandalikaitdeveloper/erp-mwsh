@@ -65,6 +65,7 @@ export function ActivityLogFilterBar({ filters, onChange }: Props) {
                         <DateRangePickerFilter
                             from={filters.date_from}
                             to={filters.date_to}
+                            autoClose={false}
                             onChange={(range) =>
                                 set({ date_from: range.from, date_to: range.to })
                             }

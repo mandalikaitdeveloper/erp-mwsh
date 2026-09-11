@@ -146,6 +146,7 @@ type DateRangePickerFilterProps = {
     placeholder?: string;
     className?: string;
     disabled?: boolean;
+    autoClose?: boolean;
 };
 
 export function DateRangePickerFilter({
@@ -155,6 +156,7 @@ export function DateRangePickerFilter({
     placeholder = "Pilih rentang tanggal",
     className,
     disabled,
+    autoClose = true,
 }: DateRangePickerFilterProps) {
     const [open, setOpen] = React.useState(false);
     const fromDate = from ? parseISO(from) : undefined;
@@ -175,7 +177,7 @@ export function DateRangePickerFilter({
             from: range?.from ? format(range.from, "yyyy-MM-dd") : undefined,
             to: range?.to ? format(range.to, "yyyy-MM-dd") : undefined,
         });
-        if (range?.from && range?.to) setOpen(false);
+        if (autoClose && range?.from && range?.to) setOpen(false);
     };
 
     const handleReset = () => {
@@ -253,6 +255,16 @@ export function DateRangePickerFilter({
                                 className="h-7 text-[10px] font-bold text-muted-foreground"
                             >
                                 Reset
+                            </Button>
+                        )}
+                        {!autoClose && fromDate && toDate && (
+                            <Button
+                                type="button"
+                                size="sm"
+                                onClick={() => setOpen(false)}
+                                className="h-7 text-[10px] font-bold"
+                            >
+                                Terapkan
                             </Button>
                         )}
                     </div>
