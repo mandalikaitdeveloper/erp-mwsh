@@ -35,7 +35,7 @@ Modul otentikasi stateless berbasis **PASETO v3.local** dengan refresh-token rot
 - **RBAC / role-based authorization** — Dihandle di modul `rbac` (`Division` + `Position`). Token embed `perms: string[]` dari `position.permissions`; enforcement via `requirePerm()` middleware. Lihat [`docs/application/rbac/README.md`](../application/rbac/README.md).
 - **Email verification & password reset** — belum diimplementasikan.
 - **OAuth / social login** — modul terpisah saat dibutuhkan.
-- **Account lockout / brute-force protection** — saat ini hanya rate limiter global di `app.ts`.
+- **Account lockout / brute-force protection** — login attempts dibatasi dengan key email+IP yang di-hash dan limiter per-IP; limiter global dan `/refresh` memakai namespace Redis terpisah.
 - **Multi-factor (TOTP/SMS)** — belum diimplementasikan.
 - **Device management UI** ("show me my logged-in devices") — data sudah ada di `refresh_tokens` (`user_agent`, `ip`, `family_id`), endpoint listing belum dibuat.
 
@@ -87,12 +87,9 @@ sequenceDiagram
     R->>S: login(input, device)
     S->>DB: findUnique Account by email
     DB-->>S: account | null
-    alt account not found OR password wrong
+    alt account missing OR inactive OR password wrong
         S-->>R: throw UnauthorizedError
         R-->>FE: 401 "Invalid credentials"
-    else status !== ACTIVE
-        S-->>R: throw ForbiddenError
-        R-->>FE: 403 "Account is not active"
     else valid
         S->>S: Bun.password.verify(hash, plain)
         S->>S: newJti(), newFamilyId()
@@ -100,7 +97,7 @@ sequenceDiagram
         S->>S: V3.encrypt access (sub, role, perms, type=access)
         S->>S: V3.encrypt refresh (sub, jti, fid, type=refresh)
         S-->>R: {user, accessToken, refreshToken, ttls}
-        R->>R: setCookie REFRESH-TOKEN (HttpOnly; SameSite=Strict; Path=/auth)
+        R->>R: setCookie REFRESH-TOKEN (HttpOnly; SameSite=Strict; Path=/api/auth)
         R-->>FE: 200 {data:{user, tokens, ttls}}
     end
 ```
@@ -129,7 +126,7 @@ sequenceDiagram
         Note over S,DB: REUSE DETECTED (token theft)
         S->>DB: updateMany refreshToken WHERE family_id=X AND revoked_at IS NULL<br/>SET revoked_at=now()
         S-->>R: throw "Refresh token reuse detected" (401)
-    else record.expires_at < now
+    else record.expires_at <= now
         S-->>R: throw "Refresh token expired" (401)
     else valid
         S->>S: newJti()
@@ -297,10 +294,10 @@ type RefreshClaims = { sub: string; jti: string; fid: string; type: "refresh" };
 
 | #  | Method | Path             | Body / Query                                | Response (status)             | Error utama                                                            |
 | :- | :----- | :--------------- | :------------------------------------------ | :---------------------------- | :--------------------------------------------------------------------- |
-| 1  | POST   | `/api/auth/login`    | `RequestLoginDTO`                           | `200` `{user, tokens, ttls}` + `Set-Cookie REFRESH-TOKEN` | `422` Zod, `401` "Invalid credentials", `403` "Account is not active" |
+| 1  | POST   | `/api/auth/login`    | `RequestLoginDTO`                           | `200` `{user, tokens, ttls}` + `Set-Cookie REFRESH-TOKEN` | `422` Zod, `401` "Invalid credentials" |
 | 2  | POST   | `/api/auth/refresh`  | `RequestRefreshDTO` body **atau** cookie `REFRESH-TOKEN` | `200` `{tokens, ttls}` + `Set-Cookie` | `422` Zod, `401` reuse/unknown/expired/invalid, `403` Origin (prod)    |
 | 3  | POST   | `/api/auth/logout`   | `{refreshToken?}` body **atau** cookie      | `200` `{ok:true}` + `Clear-Cookie` | — (idempotent: invalid/missing token tetap 200)                       |
-| 4  | GET    | `/api/auth/me`       | (none)                                      | `200` `{user}`                | `401` "Bearer token required" / "Invalid or expired access token"      |
+| 4  | GET    | `/api/auth/me`       | (none)                                      | `200` `{user}`                | `401` "Bearer token required" / "Invalid or expired access token" / "Invalid credentials"      |
 
 > `POST /api/auth/register` dihapus 2026-07-15 — request → framework 404.
 
@@ -313,7 +310,8 @@ type RefreshClaims = { sub: string; jti: string; fid: string; type: "refresh" };
 - `Cookie: REFRESH-TOKEN=<token>` opsional di `/api/auth/refresh` dan `/api/auth/logout` (browser auto-attach kalau pakai `withCredentials`/`credentials: "include"`).
 
 **Server set:**
-- `Set-Cookie: REFRESH-TOKEN=<token>; HttpOnly; SameSite=Strict; Path=/auth; Max-Age=<ttl>` di response login & refresh (production juga `Secure` + `Domain` kalau `COOKIE_DOMAIN` di-set).
+- `Set-Cookie: REFRESH-TOKEN=<token>; HttpOnly; SameSite=Strict; Path=/api/auth; Max-Age=<ttl>` di response login & refresh (production juga `Secure` + `Domain` kalau `COOKIE_DOMAIN` di-set).
+- Logout mengirim clear-cookie dengan atribut path/domain yang sama agar cookie production benar-benar terhapus.
 - Cookie hanya dikirim ke path `/api/auth/*`, bukan ke seluruh app — minimalkan attack surface.
 
 **CORS:**
@@ -336,7 +334,7 @@ Detail wiring (queryKey, mutationKey, invalidation, hook split) ada di **[`./fro
 
 ## 5. Database / Indexes
 
-Skema DB menggunakan **pemisahan credentials vs profile**: model `Account` menyimpan email/password/status/role, sedangkan model `User` menyimpan profil (nama, foto, telepon, dll). **RBAC sepenuhnya tabel-based** (configurable) — bukan enum. 5 roles di-seed: `DEVELOPER`, `SUPER_ADMIN`, `ADMIN`, `MANAGER`, `STAFF`. Register otomatis meng-assign role `STAFF`.
+Skema DB menggunakan **pemisahan credentials vs profile**: model `Account` menyimpan email/password/status/position, sedangkan model `User` menyimpan profil (nama, foto, telepon, dll). **RBAC sepenuhnya tabel-based** (configurable) — bukan enum. 5 positions di-seed: `DEVELOPER`, `SUPER_ADMIN`, `ADMIN`, `MANAGER`, `STAFF`.
 
 ### 5.1 Model `Account`
 
@@ -350,21 +348,18 @@ model Account {
   position      Position       @relation(fields: [position_id], references: [id])
   created_at    DateTime       @default(now())
   updated_at    DateTime       @updatedAt
-  deleted_at    DateTime?
   user          User?
   refreshTokens RefreshToken[]
 
   @@index([position_id])
   @@index([email, status])
-  @@index([deleted_at])
   @@map("accounts")
 }
 ```
 
 - `email` unique constraint → P2002 saat duplicate register → service map ke `ConflictError(409)`.
 - `password` bertipe Text (argon2id hash bisa >255 char tergantung parameter).
-- `status` enum `STATUS` (`PENDING`, `ACTIVE`, `SUSPENDED`). Register mengisi `ACTIVE` (email-verify di-skip untuk sementara).
-- `deleted_at` nullable → soft-delete; `login` cek `deleted_at !== null` untuk tampilkan "Invalid credentials".
+- `status` enum `STATUS` (`PENDING`, `ACTIVE`, `SUSPENDED`). Account dibuat oleh management user dan hanya account `ACTIVE` yang dapat login.
 
 ### 5.2 Model `User` (profile)
 
@@ -469,7 +464,7 @@ model RefreshToken {
 
 ### 5.6 Migrations
 
-Saat ini schema di-deploy dengan `prisma db push` (no migrations folder). Saat workflow migrasi dimulai, jalankan `bunx prisma migrate dev --name auth_account_rbac_refresh_token` untuk capture sebagai migrasi pertama.
+Auth schema changes are deployed through Prisma migrations. Routine refresh rotation does not add a logging activity enum or activity row; refresh session state is represented by `refresh_tokens`.
 
 ---
 
@@ -479,18 +474,16 @@ Verbatim dari `auth.service.ts` & middleware:
 
 | HTTP | Class              | Message                              | Trigger                                                                  |
 | :--- | :----------------- | :----------------------------------- | :----------------------------------------------------------------------- |
-| 422  | `ValidationError`  | `"Validation failed"` + `details.issues[]` | Body tidak match Zod schema (email invalid, password < 8, dll).         |
-| 401  | `UnauthorizedError` | `"Invalid credentials"`             | Login dengan email tidak ada **atau** password salah. Pesan sengaja sama untuk hindari enumeration. |
+| 422  | `ValidationError`  | `"Validation failed"` + `details.issues[]` | Body tidak match Zod schema (email invalid, password kosong, dll).         |
+| 401  | `UnauthorizedError` | `"Invalid credentials"`             | Login dengan email tidak ada, account tidak aktif, atau password salah; pesan sengaja sama untuk hindari enumeration. `/api/auth/me` juga memakai kontrak ini jika account hilang atau tidak aktif. |
 | 401  | `UnauthorizedError` | `"Refresh token required"`           | `/api/auth/refresh` tanpa body refreshToken **dan** tanpa cookie.            |
 | 401  | `UnauthorizedError` | `"Invalid refresh token"`            | V3.decrypt gagal (token rusak/forged).                                   |
 | 401  | `UnauthorizedError` | `"Refresh token not recognized"`     | Decrypt sukses tapi `jti` tidak ada di DB (token tidak pernah diissue / sudah ke-purge). |
 | 401  | `UnauthorizedError` | `"Refresh token reuse detected"`     | Token yang sudah `revoked_at` ATAU `replaced_by_id` dipakai lagi → **family seluruhnya di-revoke**. |
-| 401  | `UnauthorizedError` | `"Refresh token expired"`            | `record.expiresAt < now()`.                                              |
+| 401  | `UnauthorizedError` | `"Refresh token expired"`            | `record.expires_at <= now()`.                                             |
 | 401  | `UnauthorizedError` | `"Bearer token required"`            | `/api/auth/me` tanpa header `Authorization` atau bukan scheme `Bearer`.      |
 | 401  | `UnauthorizedError` | `"Empty bearer token"`               | Header `Authorization: Bearer ` (kosong).                                |
 | 401  | `UnauthorizedError` | `"Invalid or expired access token"`  | V3.decrypt access token gagal (rusak/forged/expired/wrong type).         |
-| 401  | `UnauthorizedError` | `"Account not found"`                | `/api/auth/me` dengan access token valid tapi account-nya sudah di-delete atau status bukan `ACTIVE`. |
-| 403  | `ForbiddenError`   | `"Account is not active"`            | Login dengan account yang statusnya bukan `ACTIVE` (mis. `PENDING` atau `SUSPENDED`). Password tetap valid tapi account belum aktif. |
 | 403  | `ForbiddenError`   | `"Origin header required"`           | `/api/auth/refresh` di production tanpa header `Origin`.                     |
 | 403  | `ForbiddenError`   | `"Origin not allowed"`               | `Origin` tidak ada di `CORS_ORIGINS` allowlist.                          |
 
@@ -614,10 +607,10 @@ pm.collectionVariables.set("refresh_token", body.data.refreshToken);
 
 ## 9. Activity log
 
-Saat ini **belum di-wire**. Modul `lib/monitor.ts` (SessionMetrics) sudah dihapus saat migrasi dari session ke PASETO. Untuk audit trail otentikasi:
+Modul `lib/monitor.ts` (SessionMetrics) sudah dihapus saat migrasi dari session ke PASETO. Untuk audit trail otentikasi:
 
 - **Data sudah tersimpan di `refresh_tokens`** — kolom `user_agent`, `ip`, `created_at`, `revoked_at`, `replaced_by_id`, `family_id` membentuk audit trail otomatis.
-- **Tabel `logging_activities` (Prisma model belum dibuat)** — TBD: tambah model + wire `CreateLogger` di `auth.controller` untuk event `auth.register`, `auth.login`, `auth.refresh.reuse_detected`, `auth.logout`. Akan ada di iterasi berikutnya bersamaan dengan RBAC.
+- **Tabel `logging_activities`** mencatat event `LOGIN` dan `LOGOUT` yang berhasil. Rotasi refresh rutin tidak ditulis ke tabel ini karena berfrekuensi tinggi; baris `refresh_tokens` menjadi audit trail sesi. Token invalid/reuse bukan activity event dan tidak menulis token mentah ke log.
 
 Sementara itu, untuk analisa security incident:
 

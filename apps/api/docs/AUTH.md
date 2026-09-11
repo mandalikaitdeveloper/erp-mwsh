@@ -7,7 +7,7 @@ Dokumen global ringkasan auth contract untuk BE↔FE. Detail implementasi ada di
 ## Mekanisme
 
 - **Access token:** PASETO v3.local, Bearer header `Authorization: Bearer <token>`
-- **Refresh token:** httpOnly cookie (`refresh_token`) + `Authorization` header fallback (native mobile)
+- **Refresh token:** httpOnly cookie (`REFRESH-TOKEN` by default, configurable via `REFRESH_COOKIE_NAME`) + body-token fallback (native mobile)
 - **Tidak ada CSRF token** — defense via `SameSite=Strict` + `Origin` allowlist (`middleware/origin.ts`)
 - **Tidak ada session** — access token diverifikasi cukup dengan decrypt + cek `exp`, nol DB hit
 
@@ -45,7 +45,7 @@ GET /api/app/* → 401 Unauthorized
 |---|---|---|
 | POST | `/api/auth/login` | ❌ Public |
 | POST | `/api/auth/refresh` | httpOnly cookie |
-| POST | `/api/auth/logout` | Bearer required |
+| POST | `/api/auth/logout` | Refresh cookie/body token; idempotent |
 | GET | `/api/auth/me` | Bearer required |
 | Semua `/api/app/**` | — | Bearer required + `requireActive` |
 

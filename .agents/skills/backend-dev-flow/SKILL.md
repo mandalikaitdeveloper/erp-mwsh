@@ -9,19 +9,29 @@ Stack: Hono + Prisma 7 (PostgreSQL) + Bun. Auth: PASETO Bearer + httpOnly refres
 
 Build order is **contract-first, then parallel**: do Layer A (Database) → Layer B (Schema, authored in `packages/shared`) in order — they decide the shape. **Once Layer B is committed, `frontend-dev-flow` can start in parallel** (it imports the same `@erp/shared` schema) while the backend continues Layer C (Service) → D/E (Controller/Routes) → F (Testing).
 
+## Execution Mode
+
+Ask once, before Layer A (skip if the user already stated a mode for this session): "Full execution or step-by-step for this feature?" Default to **Full execution** if unanswered — this project defaults to parallel/uninterrupted dispatch (`Parallel by Default`, `.claude/CLAUDE.md`).
+
+- **Full execution** — before starting each row of the table below, state one line: `Invoking <skill> for <Layer>.` (for the two gate rows, `<Layer>` is the Layer-column text exactly as written, e.g. `Invoking backend-security-review for Security review.` — no extra prefix). Then proceed immediately — do not wait for a reply. At the two **fixed gate** rows: run the review, present its findings, then stop and wait for the user's explicit go-ahead before starting the next layer or applying any fix the review surfaced.
+- **Step-by-step** — the same announce line before EVERY row of the table, gates included, with no exception: stop and wait for the user's explicit go-ahead before writing any file for that row — for every row, not just the two fixed-gate rows. Full execution's "proceed immediately" does not apply to any row in this mode. At the two fixed-gate rows this means TWO separate pauses in this mode: one right after the announce line (before running the review), and the fixed-gate pause again after the review presents its findings (before moving to the next row) — both apply, they are not the same pause.
+
+The **Checkpoint** column below marks every layer `announce` (behavior above) or **fixed gate — always pause** (stops in both modes, no exception, with the timing described above).
+
 ## Layer → Skill Map
 
-| Step | Layer | Skill |
-|------|-------|-------|
-| A | Prisma model + index | `backend-database` |
-| B | Zod Schema & DTO (source in `packages/shared`, BE re-exports) | `backend-schema-dto` |
-| C | Service / business logic | `backend-service` |
-| D | Controller (HTTP handler) | `backend-controller-routes` |
-| E | Routes (Hono + validate) | `backend-controller-routes` |
-| opt | Import pipeline (BullMQ) | `backend-import-pipeline` |
-| opt | Export CSV | `backend-export-csv` |
-| gate | Security review | `backend-security-review` |
-| F | Testing | `backend-testing` |
+| Step | Layer | Skill | Checkpoint |
+|------|-------|-------|------------|
+| A | Prisma model + index | `backend-database` | announce |
+| B | Zod Schema & DTO (source in `packages/shared`, BE re-exports) | `backend-schema-dto` | announce |
+| C | Service / business logic | `backend-service` | announce |
+| D | Controller (HTTP handler) | `backend-controller-routes` | announce |
+| E | Routes (Hono + validate) | `backend-controller-routes` | announce |
+| opt | Import pipeline (BullMQ) | `backend-import-pipeline` + `backend-service` | announce |
+| opt | Export CSV | `backend-export-csv` + `backend-controller-routes` | announce |
+| gate | Security review | `backend-security-review` | **fixed gate — always pause** |
+| F | Testing | `backend-testing` | announce |
+| gate | Code review (finishing) | `backend-code-review` | **fixed gate — always pause** |
 
 ## Directory Structure
 
@@ -68,4 +78,4 @@ apps/api/src/test/[feature]/       # tests — separate from module
 - [ ] `bun run typecheck` green; no `any`/lazy `unknown`
 - [ ] `requirePerm` explicit on every route; raw SQL via `Prisma.sql`
 - [ ] Unit service tests + integration route tests; `bun test` green
-- [ ] Self code-review (`backend-code-review`)
+- [ ] Self code-review (`backend-code-review`) — fixed gate, see Layer → Skill Map

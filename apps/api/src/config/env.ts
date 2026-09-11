@@ -24,7 +24,7 @@ const _env = cleanEnv(process.env, {
     REDIS_DB: num({ default: 0 }),
 
     // Auth
-    PASETO_LOCAL_KEY: str({ devDefault: "" }),
+    PASETO_LOCAL_KEY: str(),
     ACCESS_TOKEN_TTL_SEC: num({ default: 900 }),
     REFRESH_TOKEN_TTL_SEC: num({ default: 2592000 }),
     REFRESH_COOKIE_NAME: str({ default: "REFRESH-TOKEN" }),
@@ -72,6 +72,14 @@ const _env = cleanEnv(process.env, {
     GOOGLE_SUPPLIER_FRAGRANCE_SHEET_ID: str({ default: "" }),
     GOOGLE_SUPPLIER_FRAGRANCE_TAB_NAME: str({ default: "FRAGRANCE" }),
 });
+
+if (_env.ACCESS_TOKEN_TTL_SEC <= 0 || _env.REFRESH_TOKEN_TTL_SEC <= 0) {
+    throw new Error("ACCESS_TOKEN_TTL_SEC and REFRESH_TOKEN_TTL_SEC must be positive");
+}
+
+if (!/^[0-9a-fA-F]{64}$/.test(_env.PASETO_LOCAL_KEY)) {
+    throw new Error("PASETO_LOCAL_KEY must be exactly 32 bytes encoded as 64 hexadecimal characters");
+}
 
 const split = (s: string) =>
     s

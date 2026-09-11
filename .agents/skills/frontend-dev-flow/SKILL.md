@@ -1,35 +1,45 @@
 ---
 name: frontend-dev-flow
-description: Use when memulai fitur frontend baru di TanStack Start (`apps/web/src/app/(application)/[module]/` untuk route file + `apps/web/src/features/[module]/` untuk feature logic) — SOP end-to-end ERP Flamboyan untuk directory structure, naming convention (leaf-prefix sub-module), route entry (createFileRoute + loader), dan checklist commit. Orchestrator yang merujuk ke skill per-layer (frontend-schema-dto, frontend-service, frontend-query-hooks, frontend-ui-design, dst).
+description: "Use when starting a new frontend feature in TanStack Start (`apps/web/src/app/(application)/[module]/` for route files + `apps/web/src/features/[module]/` for feature logic) — ERP Flamboyan's end-to-end SOP for directory structure, naming conventions (leaf-prefix sub-modules), route entry (createFileRoute + loader), and the commit checklist. Orchestrator referencing the per-layer skills (frontend-schema-dto, frontend-service, frontend-query-hooks, frontend-ui-design, etc.)."
 ---
 
 # ERP Flamboyan — Frontend Development Flow (SOP)
 
-SOP canonical untuk membangun modul frontend baru di stack **TanStack Start** (TanStack Router file-based routing + TanStack Query + Vite 8 + Bun). Skill ini hanya orchestrator — detail teknis per layer ada di skill terkait.
+Canonical SOP for building new frontend modules on the **TanStack Start** stack (TanStack Router file-based routing + TanStack Query + Vite 8 + Bun). This skill is only an orchestrator; per-layer technical details live in the referenced skills.
 
-**Stack singkat:** routes file-based di `src/app/` (`routesDirectory: 'app'`), data layer hybrid react-query-centric (route `loader` prefetch via `ensureQueryData` + component `useQuery`, share `queryOptions` factory), hidrasi via `@tanstack/react-router-ssr-query`, path alias `@/*` → `./src/*`. Test stack = Vitest 4 + @testing-library/react + jsdom. Backend = Hono API terpisah (`apps/api/`) di atas Bun, PASETO Bearer access token + httpOnly refresh-token cookie (tanpa CSRF).
+**Stack summary:** file-based routes in `src/app/` (`routesDirectory: 'app'`), a hybrid React Query-centric data layer (route `loader` prefetch via `ensureQueryData` + component `useQuery`, sharing a `queryOptions` factory), hydration via `@tanstack/react-router-ssr-query`, and the `@/*` path alias → `./src/*`. Test stack = Vitest 4 + @testing-library/react + jsdom. Backend = a separate Hono API (`apps/api/`) on Bun, with PASETO Bearer access tokens + httpOnly refresh-token cookies (no CSRF).
 
-**Prasyarat:** shared contract sudah ada — `packages/shared/src/<path>/[feature].schema.ts` (Layer A+B `backend-dev-flow` selesai & di-commit). FE **tidak** menunggu backend selesai; FE jalan paralel begitu schema di `@erp/shared` ada, karena kedua sisi impor artefak yang sama.
+**Prerequisite:** the shared contract exists — `packages/shared/src/<path>/[feature].schema.ts` has been committed. The frontend does **not** wait for the database migration, backend service, controller, or route; it starts in parallel as soon as the `@erp/shared` schema is available because both sides import the same artifact.
+
+## Execution Mode
+
+Ask once before the first layer (skip if the user has already stated a mode for this session): "Full execution or step-by-step for this feature?" Default to **Full execution** if unanswered; this project defaults to parallel/uninterrupted dispatch (`Parallel by Default`, `.claude/CLAUDE.md`).
+
+- **Full execution** — before starting each table row below, announce one line: `Invoking <skill> for <Layer>.` (for the two gate rows, `<Layer>` uses the exact text from the Layer column, e.g. `Invoking frontend-security-review for Security gate.`). Proceed immediately without waiting for a reply. At the two **fixed gate** rows, run the review, present its findings, then stop and wait for the user's explicit approval before starting the next layer or applying any review fixes.
+- **Step-by-step** — use the same announcement before EVERY table row, including gates, without exception. Stop and wait for the user's explicit approval before writing any file for that row, for every row rather than only the fixed gates. Full execution's immediate-proceed behavior does not apply in this mode. At each fixed gate, this means TWO separate pauses: immediately after the announcement before running the review, and again after presenting the review findings before continuing.
+
+The **Checkpoint** column below marks each layer as `announce` (the behavior above) or **fixed gate — always pause** (stops in both modes without exception, with the timing described above).
 
 **Per-layer canonical skill:**
 
-| Layer | Canonical skill |
-|---|---|
-| Zod schema/DTO (import langsung dari `@erp/shared`) | `frontend-schema-dto` |
-| Service `apiFetch` SSR-safe + API client + Bearer auth + error handling | `frontend-service` |
-| `queryOptions` factory + query/mutation hooks (5-way split) | `frontend-query-hooks` |
-| Table columns, list layout, form wiring, dialog | `frontend-ui-design` |
-| Refactor komponen kompleks (> 400 lines) | `component-refactoring` |
-| Type safety (any/unknown/cast, semua layer) | `frontend-type-safety` |
-| Security gate (token storage, redirect, XSS, env) | `frontend-security-review` |
-| Test Vitest + RTL | `frontend-testing` |
-| Code review checklist | `frontend-code-review` |
+| Layer | Canonical skill | Checkpoint |
+|---|---|---|
+| Zod schema/DTO (import directly from `@erp/shared`) | `frontend-schema-dto` | announce |
+| Service `apiFetch` SSR-safe + API client + Bearer auth + error handling | `frontend-service` | announce |
+| `queryOptions` factory + query/mutation hooks (5-way split) | `frontend-query-hooks` | announce |
+| Route Entry (createFileRoute + loader ensureQueryData) | see "Step 5 — Route Entry" below | announce |
+| Table columns, list layout, form wiring, dialog | `frontend-ui-design` | announce |
+| Refactor complex components (> 400 lines) | `component-refactoring` | announce (skip if not triggered — component ≤ 400 lines) |
+| Type safety (any/unknown/cast, all layers) | `frontend-type-safety` | announce |
+| Security gate (token storage, redirect, XSS, env) | `frontend-security-review` | **fixed gate — always pause** |
+| Test Vitest + RTL | `frontend-testing` | announce |
+| Code review checklist | `frontend-code-review` | **fixed gate — always pause** |
 
 ---
 
 ## SOP — Module Path & Naming Mirror Backend
 
-**Frontend feature path WAJIB cermin backend module path** supaya kontrak end-to-end konsisten dan navigasi cepat. Route tipis (thin) hidup di `src/app/`; seluruh feature logic (schema, service, queries, hooks, components) hidup di `src/features/[module]/`.
+**The frontend feature path MUST mirror the backend module path** so the end-to-end contract stays consistent and navigation remains predictable. Thin routes live in `src/app/`; all feature logic (schema, service, queries, hooks, components) lives in `src/features/[module]/`.
 
 | Layer    | Backend                                            | Frontend                                                   |
 | -------- | -------------------------------------------------- | ---------------------------------------------------------- |
@@ -40,18 +50,18 @@ SOP canonical untuk membangun modul frontend baru di stack **TanStack Start** (T
 
 **Aturan tambahan:**
 
-- Sub-module yang berdiri sendiri (punya endpoint/CRUD sendiri) WAJIB punya folder `[sub]/` sendiri di dalam `features/[module]/`.
-- Schema, DTO, dan enum di-impor langsung dari `@erp/shared/<path>/[feature].schema` + `@erp/shared` — satu sumber, tidak ada mirror/salin.
-- **FE schema file (`[module].schema.ts`):** hanya untuk FE-only extensions. Jangan buat file hanya untuk re-export shared.
-- **Param schemas stay in shared only** — FE service/hooks pakai raw `string`/`number` untuk ID params. Jangan re-export `ParamFeatureSchema`/`ParamFeatureDTO`.
-- **Derivative DTOs inline in function signature** — `Partial<Omit<RequestDTO, "status">>` di service/hook param, bukan named export di schema/service file.
-- Plural/singular ikut backend.
+- Standalone sub-modules (with their own endpoints/CRUD) MUST have their own `[sub]/` folder inside `features/[module]/`.
+- Import schemas, DTOs, and enums directly from `@erp/shared/<path>/[feature].schema` + `@erp/shared` — one source, no mirror/copy.
+- **FE schema file (`[module].schema.ts`):** only for FE-only extensions. Do not create a file solely to re-export shared definitions.
+- **Param schemas stay in shared only** — FE services/hooks use raw `string`/`number` for ID params. Do not re-export `ParamFeatureSchema`/`ParamFeatureDTO`.
+- **Inline derivative DTOs in function signatures** — `Partial<Omit<RequestDTO, "status">>` in service/hook params, not as named exports in schema/service files.
+- Follow the backend's pluralization and singularization.
 
 ---
 
 ## Arsitektur Direktori
 
-Routes tipis di `src/app/`; feature logic terpusat di `src/features/[module]/`.
+Thin routes live in `src/app/`; feature logic is centralized in `src/features/[module]/`.
 
 ```
 apps/web/src/
@@ -61,23 +71,23 @@ apps/web/src/
 │           ├── index.tsx                  # list route — loader ensureQueryData(queries.list) + <[Module]List/>
 │           ├── $id/index.tsx              # detail route ([id] → $id; params via Route.useParams())
 │           ├── $id/edit.tsx
-│           ├── create.tsx                 # create route (jika tidak pakai dialog)
+│           ├── create.tsx                 # create route (when not using a dialog)
 │           └── [sub]/index.tsx            # sub-module route — mirror backend
 ├── features/[module]/                     # FEATURE LOGIC — mirror apps/api/src/modules/application/[module]
-│   ├── [module].schema.ts                 # optional — FE-only extend (import dari @erp/shared) — lihat frontend-schema-dto
-│   ├── [module].service.ts               # service apiFetch (fungsi terekspor, derivative inlined in signature) — lihat frontend-service
-│   ├── [module].queries.ts                # queryOptions factory (share loader + hook) — lihat frontend-query-hooks
-│   ├── use.[module].ts                    # react-query hooks (5-way split) — lihat frontend-query-hooks
+│   ├── [module].schema.ts                 # optional — FE-only extension (import from @erp/shared) — see frontend-schema-dto
+│   ├── [module].service.ts               # apiFetch service (exported functions, derivative inline in signature) — see frontend-service
+│   ├── [module].queries.ts                # queryOptions factory (shared by loader + hook) — see frontend-query-hooks
+│   ├── use.[module].ts                    # React Query hooks (5-way split) — see frontend-query-hooks
 │   ├── components/
-│   │   ├── index.tsx                      # List component — lihat frontend-ui-design
+│   │   ├── index.tsx                      # List component — see frontend-ui-design
 │   │   ├── detail.tsx
 │   │   ├── form/
-│   │   │   ├── create.tsx                 # Form body — lihat frontend-ui-design
+│   │   │   ├── create.tsx                 # Form body — see frontend-ui-design
 │   │   │   ├── edit.tsx
 │   │   │   └── dialog.tsx
-│   │   └── table/columns.tsx              # ColumnDef — lihat frontend-ui-design
+│   │   └── table/columns.tsx              # ColumnDef — see frontend-ui-design
 │   └── [sub]/                             # Sub-module — mirror backend api/.../[module]/[sub]/
-│       ├── [sub].schema.ts                 # Leaf-prefix naming (lihat aturan)
+│       ├── [sub].schema.ts                 # Leaf-prefix naming (see rules)
 │       ├── [sub].service.ts
 │       ├── [sub].queries.ts
 │       ├── use.[sub].ts
@@ -88,16 +98,18 @@ apps/web/src/
 └── router.tsx, routeTree.gen.ts
 ```
 
-**Aturan naming file sub-module:**
+**Sub-module file-naming rules:**
 
-- Leaf-prefix: nama file diawali **nama folder daun saja** — `[sub].(schema|service|queries).ts`, `use.[sub].ts`. Contoh sub-module `features/inventory/fg/`: `fg.schema.ts`, `fg.service.ts`, `fg.queries.ts`, `use.fg.ts`. **Tidak** mengulang prefix parent.
-- Mirror backend 1:1: file BE `[leaf].schema.ts` ↔ file FE `[leaf].schema.ts` (korespondensi langsung).
-- Service: fungsi terekspor (functional, bukan class) — namespace import `import * as typeService from "./type.service"`.
+- Leaf-prefix: file names start with **the leaf folder name only** — `[sub].(schema|service|queries).ts`, `use.[sub].ts`. Example sub-module `features/inventory/fg/`: `fg.schema.ts`, `fg.service.ts`, `fg.queries.ts`, `use.fg.ts`. **Do not** repeat the parent prefix.
+- Mirror the backend 1:1: BE `[leaf].schema.ts` ↔ FE `[leaf].schema.ts` (direct correspondence).
+- Service: exported functions (functional, not a class) — namespace import `import * as typeService from "./type.service"`.
 - Hook: `use[Entity]`, `use[Entity]Detail`, `useForm[Entity]`, `useAction[Entity]`, `use[Entity]TableState`, `use[Entity]Query`.
 
 ---
 
 ## Step Overview
+
+The technical Steps 1–9 below expand the "Per-layer canonical skill" table above. Each step uses the checkpoint from its corresponding layer row (including Step 5, which has its own "Route Entry" row), rather than relying on the step number.
 
 | Step | Layer | Canonical skill |
 |---|---|---|
@@ -118,21 +130,23 @@ apps/web/src/
 
 ### 1. Strict Typing — Tidak Ada `any` / `unknown`
 
-Full rules, replacement table, dan accepted exceptions: **REQUIRED SKILL:** `frontend-type-safety`. Ringkas: no `any`/unchecked cast di semua layer, `useMutation` generic WAJIB explicit, service method WAJIB explicit return type.
+Full rules, the replacement table, and accepted exceptions: **REQUIRED SKILL:** `frontend-type-safety`. Summary: no `any`/unchecked casts in any layer, `useMutation` generics MUST be explicit, and service methods MUST have explicit return types.
 
 ### 2. DRY — Tidak Ada Redundant Code
 
-- Sebelum nulis fungsi/komponen baru, cari yang sudah ada di `@/lib/utils`, `@/shared/hooks`, `@/components/ui/*`.
-- Pattern yang muncul **≥ 2x** harus jadi shared util/hook/komponen.
-- `queryKey` + `queryFn` jangan diduplikasi di loader dan hook — keduanya WAJIB konsumsi `queryOptions` factory yang sama dari `[module].queries.ts`.
+- Before writing a new function/component, search for existing equivalents in `@/lib/utils`, `@/shared/hooks`, and `@/components/ui/*`.
+- A pattern appearing **≥ 2 times** MUST become a shared utility/hook/component.
+- Do not duplicate `queryKey` + `queryFn` in the loader and hook — both MUST consume the same `queryOptions` factory from `[module].queries.ts`.
 
-### 3. Komentar Minimal — 4. No Dead Code — 5. Komponen ≤ 400 baris
+### 3. Minimal Comments — 4. No Dead Code — 5. Components ≤ 400 Lines
 
-Standar penuh ada di `frontend-code-review`.
+The full standard is in `frontend-code-review`.
 
 ---
 
 ## Step 5 — Route Entry
+
+Checkpoint (from the Execution Mode above): the "Route Entry" row in the "Per-layer canonical skill" table — `announce`.
 
 ```tsx
 import { createFileRoute } from "@tanstack/react-router";
@@ -151,24 +165,24 @@ function [Module]ListPage() {
 }
 ```
 
-- `loader` & component hook **share `queryOptions` factory** yang sama dari `[module].queries.ts`.
-- Detail route: `app/.../[module]/$id/index.tsx`, baca params via `Route.useParams()`.
-- Filter list (page/search/status) lewat `validateSearch` + `Route.useSearch()` — via hook `use[Module]TableState`.
+- The `loader` and component hook **share the same `queryOptions` factory** from `[module].queries.ts`.
+- Detail route: `app/.../[module]/$id/index.tsx`; read params via `Route.useParams()`.
+- List filters (page/search/status) use `validateSearch` + `Route.useSearch()` through `use[Module]TableState`.
 
 ---
 
 ## Checklist Sebelum Commit
 
-- [ ] **Schema dari `@erp/shared`** — FE import langsung, tidak ada mirror (detail: `frontend-schema-dto`)
-- [ ] **No `z.coerce.*`** — kontrak strict; FE form konversi string→number/boolean sebelum `apiFetch`; jangan pakai `z.coerce` di schema FE-only (detail: `backend-schema-dto` "Strict Schemas — NO `z.coerce()`")
-- [ ] **No Param re-export** — FE service/hooks pakai raw `string`/`number`; Param tetap di shared
-- [ ] **No named derivative DTO** — `Partial<Omit<RequestDTO, ...>>` inline di function signature, bukan `export type RequestUpdateDTO`
-- [ ] **FE-only form schema** — `.extend()` hanya pada `RequestSchema` (stricter validation), service import un-extended `RequestDTO` dari shared
-- [ ] Service: fungsi terekspor one-liner `apiFetch` (tanpa try/catch); list return `PaginatedResponse` (`frontend-service`)
-- [ ] `queryOptions` factory: single source `queryKey` + `queryFn`; dipakai loader DAN hook
-- [ ] Hooks: pisah READ / WRITE / ACTION / TableState / Query-wrapper
+- [ ] **Schema from `@erp/shared`** — FE imports directly; no mirror (details: `frontend-schema-dto`)
+- [ ] **No `z.coerce.*`** — strict contract; FE forms convert string→number/boolean before `apiFetch`; do not use `z.coerce` in FE-only schemas (details: `backend-schema-dto`, "Strict Schemas — NO `z.coerce()`")
+- [ ] **No Param re-export** — FE services/hooks use raw `string`/`number`; params remain in shared
+- [ ] **No named derivative DTO** — `Partial<Omit<RequestDTO, ...>>` inline in function signatures, not `export type RequestUpdateDTO`
+- [ ] **FE-only form schema** — `.extend()` only on `RequestSchema` (stricter validation); services import the unextended `RequestDTO` from shared
+- [ ] Service: exported one-line `apiFetch` functions (without try/catch); list returns `PaginatedResponse` (`frontend-service`)
+- [ ] `queryOptions` factory: single source `queryKey` + `queryFn`; used by both loader AND hook
+- [ ] Hooks: separate READ / WRITE / ACTION / TableState / Query-wrapper concerns
 - [ ] Route entry: `createFileRoute` + `loader` `ensureQueryData`, thin
-- [ ] Type safety clean — `frontend-type-safety`, verify `bun run typecheck`
-- [ ] Security gate — `frontend-security-review` (token storage, redirect, XSS, `VITE_*` env) sebelum `frontend-testing`
-- [ ] Test ditulis & lulus — `bun run test`
-- [ ] Self code-review (`frontend-code-review`)
+- [ ] Type safety clean — `frontend-type-safety`; verify with `bun run typecheck`
+- [ ] Security gate — `frontend-security-review` (token storage, redirects, XSS, `VITE_*` env) before `frontend-testing` — fixed gate; see the "Per-layer canonical skill" table
+- [ ] Tests written and passing — `bun run test`
+- [ ] Self code review (`frontend-code-review`) — fixed gate; see the "Per-layer canonical skill" table

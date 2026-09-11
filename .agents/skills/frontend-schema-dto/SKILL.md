@@ -46,7 +46,7 @@ import { z } from "zod";
 // The service file imports RequestUnitDTO from shared for the actual API call.
 export const RequestUnitFormSchema = RequestUnitSchema.extend({
     confirm: z.string(),
-    slug: z.string().regex(/^[a-z0-9-]+$/, "Slug hanya huruf kecil, angka, dan tanda hubung (-)"),
+    slug: z.string().regex(/^[a-z0-9-]+$/, "Slug may contain only lowercase letters, numbers, and hyphens (-)"),
 });
 export type RequestUnitFormDTO = z.input<typeof RequestUnitFormSchema>;
 ```

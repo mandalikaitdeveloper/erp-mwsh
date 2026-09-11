@@ -23,7 +23,7 @@ function getKey() {
 }
 
 function makeExp(ttlSeconds: number): string {
-    return new Date(Date.now() + (ttlSeconds || 3600) * 1000).toISOString();
+    return new Date(Date.now() + ttlSeconds * 1000).toISOString();
 }
 
 export async function encryptAccess(
