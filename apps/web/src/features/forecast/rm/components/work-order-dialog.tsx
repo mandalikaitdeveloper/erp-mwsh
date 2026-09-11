@@ -104,11 +104,12 @@ export function WorkOrderDialog({
                     )}
                 </div>
 
+                <p className="text-xs text-muted-foreground">Hapus Work Order hanya menghapus pesanan kerja periode ini; forecast tetap tersimpan. Work Order yang digunakan PO, termasuk draft, tidak dapat dihapus.</p>
                 <DialogFooter className="sm:justify-between">
                     {row.work_order_status && (
                         <Can perm={PERMISSIONS.forecastRm.adjust}>
                             <Button type="button" variant="destructive" onClick={reset} disabled={actions.reset.isPending}>
-                                <Trash2 className="size-4" /> Reset
+                                <Trash2 className="size-4" /> Hapus Work Order
                             </Button>
                         </Can>
                     )}

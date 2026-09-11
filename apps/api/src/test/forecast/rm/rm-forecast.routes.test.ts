@@ -56,6 +56,7 @@ const endpointAuthCases = [
     { name: "reset RM", path: "/api/app/forecast/rm/reset/kain-katun-route?month=1&year=2026", method: "DELETE" as const, deniedToken: () => readToken },
     { name: "bulk reset", path: "/api/app/forecast/rm/bulk-reset", method: "PATCH" as const, body: { rm_slugs: ["kain-katun-route"], month: 1, year: 2026 }, deniedToken: () => readToken },
     { name: "total need horizon", path: "/api/app/forecast/rm/total-need-horizon", method: "PATCH" as const, body: { rm_slug: "kain-katun-route", total_need_horizon: 3 }, deniedToken: () => readToken },
+    { name: "safety percentage", path: "/api/app/forecast/rm/safety-percentage", method: "PATCH" as const, body: { rm_slug: "kain-katun-route", safety_percentage: 25 }, deniedToken: () => readToken },
     { name: "save workorder", path: "/api/app/forecast/rm/workorder", method: "PUT" as const, body: { rm_slug: "kain-katun-route", month: 1, year: 2026, work_order_quantity: 1250 }, deniedToken: () => readToken },
     { name: "approve workorder", path: "/api/app/forecast/rm/workorder/approve", method: "PATCH" as const, body: { rm_slug: "kain-katun-route", month: 1, year: 2026 }, deniedToken: () => adjustToken },
     { name: "reset workorder", path: "/api/app/forecast/rm/workorder/kain-katun-route?month=1&year=2026", method: "DELETE" as const, deniedToken: () => readToken },
@@ -127,6 +128,39 @@ async function seedRmWithHistory(suffix: string) {
     const channel = await prisma.issuanceChannel.create({ data: { code: `${CH_PREFIX}${suffix}`, name: `RT ${suffix}`, created_by: ROUTE_ACTOR_EMAIL } });
     for (let m = 1; m <= 12; m++) {
         await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: channel.id, year: 2025, month: m, qty: 100 + m, created_by: ROUTE_ACTOR_EMAIL } });
+    }
+    return rm;
+}
+
+async function seedOthersRm(suffix: string) {
+    const rm = await prisma.rawMaterial.create({
+        data: {
+            barcode: `${RM_PREFIX}OTH-${suffix}`,
+            slug: `box-kemasan-${suffix.toLowerCase()}`,
+            name: `Box Kemasan ${suffix}`,
+            is_others: true,
+            updated_by: ROUTE_ACTOR_EMAIL,
+        },
+    });
+    const channel = await prisma.issuanceChannel.create({
+        data: { code: `${CH_PREFIX}OTH${suffix}`, name: `OTH ${suffix}`, created_by: ROUTE_ACTOR_EMAIL },
+    });
+    for (const period of [
+        { year: 2025, month: 11 },
+        { year: 2025, month: 12 },
+        { year: 2026, month: 1 },
+        { year: 2026, month: 2 },
+    ]) {
+        await prisma.rMIssuance.create({
+            data: {
+                rm_id: rm.id,
+                channel_id: channel.id,
+                year: period.year,
+                month: period.month,
+                qty: 100,
+                created_by: ROUTE_ACTOR_EMAIL,
+            },
+        });
     }
     return rm;
 }
@@ -497,6 +531,92 @@ describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", 
     });
 });
 
+describe("Forecast Others RM", () => {
+    test("filters Others from the regular list and returns them with is_others=true", async () => {
+        const rm = await seedOthersRm("LIST");
+        const regular = await app.request(
+            "/api/app/forecast/rm?start_month=3&start_year=2026",
+            { headers: auth(readToken) },
+        );
+        const regularBody = await regular.json();
+        expect(findRow(regularBody.data.items, rm.slug)).toBeUndefined();
+
+        const others = await app.request(
+            "/api/app/forecast/rm?is_others=true&start_month=3&start_year=2026",
+            { headers: auth(readToken) },
+        );
+        const othersBody = await others.json();
+        expect(findRow(othersBody.data.items, rm.slug)).toBeDefined();
+    });
+
+    test("manual update creates and propagates twelve Others forecast rows", async () => {
+        const rm = await seedOthersRm("EDIT");
+        const res = await app.request("/api/app/forecast/rm/manual-update", {
+            method: "PATCH",
+            headers: json(adjustToken),
+            body: JSON.stringify({ rm_slug: rm.slug, month: 3, year: 2026, final_forecast: 250 }),
+        });
+        expect(res.status).toBe(200);
+        const rows = await prisma.rMForecast.findMany({ where: { rm_id: rm.id } });
+        expect(rows).toHaveLength(12);
+        const anchor = rows.find((row) => row.month === 3 && row.year === 2026);
+        expect(anchor).toMatchObject({ status: "ADJUSTED", is_actionable: true });
+        expect(Number(anchor?.base_forecast)).toBe(250);
+    });
+
+    test("saves safety percentage and computes Others safety stock from direct usage", async () => {
+        const rm = await seedOthersRm("SAFETY");
+        const saved = await app.request("/api/app/forecast/rm/safety-percentage", {
+            method: "PATCH",
+            headers: json(adjustToken),
+            body: JSON.stringify({ rm_slug: rm.slug, safety_percentage: 25 }),
+        });
+        expect(saved.status).toBe(200);
+
+        const res = await app.request(
+            `/api/app/forecast/rm?is_others=true&search=${encodeURIComponent(rm.name)}&start_month=3&start_year=2026`,
+            { headers: auth(readToken) },
+        );
+        const body = await res.json();
+        const row = findRow(body.data.items, rm.slug);
+        expect(row?.sales_history.some((entry) => entry.actual_sales > 0)).toBe(true);
+        expect(row?.safety_percentage).toBe(25);
+        expect(row?.effective_safety_stock).toBe(25);
+    });
+
+    test("exports Others rows as a UTF-8 BOM CSV", async () => {
+        const rm = await seedOthersRm("EXPORT");
+        const res = await app.request(
+            `/api/app/forecast/rm/export?is_others=true&search=${encodeURIComponent(rm.name)}&start_month=3&start_year=2026`,
+            { headers: auth(readToken) },
+        );
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        const csv = new TextDecoder().decode(bytes);
+        expect(res.status).toBe(200);
+        expect(res.headers.get("content-type")).toContain("text/csv");
+        expect(Array.from(bytes.slice(0, 3))).toEqual([0xef, 0xbb, 0xbf]);
+        expect(csv).toContain("RM_SLUG,RM_CODE,RM_NAME,MONTH,YEAR");
+        expect(csv).toContain(rm.slug);
+    });
+
+    test("keeps the manual update XOR validation for Others", async () => {
+        const rm = await seedOthersRm("XOR");
+        const both = await app.request("/api/app/forecast/rm/manual-update", {
+            method: "PATCH",
+            headers: json(adjustToken),
+            body: JSON.stringify({ rm_slug: rm.slug, month: 3, year: 2026, final_forecast: 250, additional_ratio: 10 }),
+        });
+        expect(both.status).toBe(422);
+
+        const neither = await app.request("/api/app/forecast/rm/manual-update", {
+            method: "PATCH",
+            headers: json(adjustToken),
+            body: JSON.stringify({ rm_slug: rm.slug, month: 3, year: 2026 }),
+        });
+        expect(neither.status).toBe(422);
+    });
+});
+
 describe("PATCH /api/app/forecast/rm/total-need-horizon", () => {
     test("persists total_need_horizon and returns it on the list response", async () => {
         const rm = await seedRmWithHistory("TNHRZN");
@@ -676,5 +796,63 @@ describe("GET /api/app/forecast/rm/workorders", () => {
         expect(res.status).toBe(409);
         const bodyText = await res.text();
         expect(bodyText).toContain(WOL_PO_PREFIX);
+        await prisma.rMForecast.create({ data: {
+            rm_id: rm.id, month: 8, year: 2026, base_forecast: 100, final_forecast: 100,
+            forecast_for: new Date("2026-08-01"), generated_in: new Date("2026-08-01"),
+        } });
+        for (const status of ["DRAFT", "ORDERED", "PARTIALLY_RECEIVED", "RECEIVED"] as const) {
+            await prisma.purchaseOrder.update({ where: { id: po.id }, data: { status } });
+            for (const request of [
+                { path: `/reset/${rm.slug}?month=8&year=2026`, method: "DELETE" },
+                { path: "/period?month=8&year=2026", method: "DELETE" },
+                { path: `/workorder/${rm.slug}?month=8&year=2026`, method: "DELETE" },
+                { path: "/bulk-reset", method: "PATCH", body: { rm_slugs: [rm.slug], month: 8, year: 2026 } },
+            ]) {
+                const response = await app.request(`/api/app/forecast/rm${request.path}`, {
+                    method: request.method, headers: { ...auth(superToken), "Content-Type": "application/json" },
+                    body: request.body ? JSON.stringify(request.body) : undefined,
+                });
+                expect(response.status).toBe(409);
+            }
+            expect(await prisma.rMForecast.count({ where: { rm_id: rm.id } })).toBe(1);
+            expect(await prisma.rMWorkOrder.count({ where: { id: wo.id } })).toBe(1);
+        }
+        // Without a PO reference, forecast reset succeeds and keeps the Work Order.
+        // A later allocation blocks forward reset but not an exact earlier period.
+        await prisma.rMWorkOrder.update({ where: { id: wo.id }, data: { month: 9 } });
+        const forward = await app.request(`/api/app/forecast/rm/reset/${rm.slug}?month=8&year=2026`, {
+            method: "DELETE", headers: auth(superToken),
+        });
+        expect(forward.status).toBe(409);
+        const exact = await app.request("/api/app/forecast/rm/period?month=8&year=2026", {
+            method: "DELETE", headers: auth(superToken),
+        });
+        expect(exact.status).toBe(200);
+        expect((await exact.json()).data.forecast).toBe(1);
+        // Earlier allocations must not block a later forward reset.
+        const later = await app.request(`/api/app/forecast/rm/reset/${rm.slug}?month=10&year=2026`, {
+            method: "DELETE", headers: auth(superToken),
+        });
+        expect(later.status).toBe(200);
+        const unrelated = await prisma.rawMaterial.create({ data: {
+            slug: "rm-wol-unrelated", barcode: `${WOL_PREFIX}UNRELATED`, name: "Unrelated RM",
+        } });
+        const bulk = await app.request("/api/app/forecast/rm/bulk-reset", {
+            method: "PATCH", headers: { ...auth(superToken), "Content-Type": "application/json" },
+            body: JSON.stringify({ rm_slugs: [unrelated.slug], month: 8, year: 2026 }),
+        });
+        expect(bulk.status).toBe(200);
+        expect(await prisma.rMWorkOrder.count({ where: { id: wo.id } })).toBe(1);
+        await prisma.rMForecast.create({ data: {
+            rm_id: rm.id, month: 8, year: 2026, base_forecast: 100, final_forecast: 100,
+            forecast_for: new Date("2026-08-01"), generated_in: new Date("2026-08-01"),
+        } });
+        await prisma.pOWorkOrderAllocation.deleteMany({ where: { work_order_id: wo.id } });
+        const allowed = await app.request(`/api/app/forecast/rm/reset/${rm.slug}?month=8&year=2026`, {
+            method: "DELETE", headers: auth(superToken),
+        });
+        expect(allowed.status).toBe(200);
+        expect((await allowed.json()).data.forecast).toBe(1);
+        expect(await prisma.rMWorkOrder.count({ where: { id: wo.id } })).toBe(1);
     });
 });

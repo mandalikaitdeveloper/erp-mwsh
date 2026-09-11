@@ -27,6 +27,7 @@ const row: ResponseForecastRmDTO = {
     safety_stock: 10,
     total_demand: 110,
     add_ss_ratio: 0,
+    safety_percentage: 0,
     mape: 12.34,
     sales_history: [
         { month: 11, year: 2025, actual_sales: 80 },

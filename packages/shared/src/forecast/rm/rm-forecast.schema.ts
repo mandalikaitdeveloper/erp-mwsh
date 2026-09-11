@@ -4,7 +4,7 @@ import {
   ForecastStatusEnumSchema,
   ForecastTrendEnumSchema,
 } from "../../enums.js";
-import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryBool, zQueryNumber } from "../../lib/boundary.js";
 
 const Decimal18x2Schema = z.number()
   .finite()
@@ -28,6 +28,7 @@ export const RequestForecastRmSchema = z.object({
   additional_ratio: z.number().min(-100).max(999.99).optional(),
   add_ss_ratio: z.number().min(-100).max(999.99).optional(),
   work_order_quantity: Decimal18x2Schema.optional(),
+  safety_percentage: z.number().min(0).max(999.99).optional(),
 });
 export type RequestForecastRmDTO = z.input<typeof RequestForecastRmSchema>;
 
@@ -48,6 +49,7 @@ export const QueryForecastRmSchema = z.object({
   // hidup di URL. Backend sengaja MENGABAIKANNYA — window bulanan ditentukan cap 24 bulan
   // historis di SQL, bukan oleh nilai ini. Default 3 diterapkan di FE `normalizeForecastRmQuery`.
   po_months: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
+  is_others: zQueryBool.optional(),
 });
 export type QueryForecastRmDTO = z.infer<typeof QueryForecastRmSchema>;
 
@@ -113,6 +115,7 @@ export const ResponseForecastRmSchema = z.object({
   safety_stock: z.number(),
   total_demand: z.number(),
   add_ss_ratio: z.number(),
+  safety_percentage: z.number(),
   mape: z.number().nonnegative().nullable(),
   sales_history: z.array(forecastRmSalesHistorySchema).min(1).max(12),
   monthly_data: z.array(forecastRmMonthlyDataSchema),

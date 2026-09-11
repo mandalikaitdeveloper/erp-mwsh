@@ -51,7 +51,7 @@ const month: ResponseForecastRmDTO["monthly_data"][number] = {
 const row: ResponseForecastRmDTO = {
     rm_slug: "kain-katun", rm_code: "RM-001", rm_name: "Kain Katun",
     z_value: 1.65, lead_time: 30, moq: 0, current_stock: 10, need_produce: 5,
-    total_forecast: 120, safety_stock: 15, total_demand: 135, add_ss_ratio: 3, mape: null,
+    total_forecast: 120, safety_stock: 15, total_demand: 135, add_ss_ratio: 3, safety_percentage: 0, mape: null,
     sales_history: [
         { month: 10, year: 2025, actual_sales: 80 },
         { month: 11, year: 2025, actual_sales: 90 },

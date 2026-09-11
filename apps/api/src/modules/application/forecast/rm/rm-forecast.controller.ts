@@ -123,6 +123,20 @@ export const totalNeedHorizonHandler = async (c: Context) => {
     return sendSuccess(c, result, 200);
 };
 
+export const safetyPercentageHandler = async (c: Context) => {
+    const body = getValidated<
+        Required<Pick<RequestForecastRmDTO, "rm_slug" | "safety_percentage">>
+    >(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const result = await rmForecastService.upsertSafetyPercentage(body, actorEmail);
+    await logActivity(
+        c,
+        "UPDATE",
+        `Forecast RM % Safety: RM ${body.rm_slug} -> ${body.safety_percentage}%`,
+    );
+    return sendSuccess(c, result, 200);
+};
+
 export const bulkResetHandler = async (c: Context) => {
     const body = getValidated<Required<Pick<RequestForecastRmDTO, "rm_slugs" | "month" | "year">>>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;

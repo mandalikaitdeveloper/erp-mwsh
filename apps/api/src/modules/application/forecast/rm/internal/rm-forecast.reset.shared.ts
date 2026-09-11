@@ -1,12 +1,43 @@
 import { Prisma } from "@prisma/client";
 import { logActivityForTransaction } from "../../../../../lib/activity-logger.js";
-import { NotFoundError } from "../../../../../lib/errors.js";
+import { ConflictError, NotFoundError } from "../../../../../lib/errors.js";
 import type {
     QueryForecastRmDTO,
     ResponseForecastRmResetDTO,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { ForecastRmResetDb } from "./rm-forecast.db.shared.js";
 import type { ForecastRmPeriodKey } from "./rm-forecast.types.shared.js";
+
+const assertNoPurchaseAllocations = async (
+    tx: Prisma.TransactionClient,
+    month: number,
+    year: number,
+    rmIds?: string[],
+    exactPeriod = false,
+): Promise<void> => {
+    if (rmIds?.length === 0) return;
+    // Share the Work Order lock with PO allocation writers before checking references.
+    const orders = await tx.$queryRaw<Array<{ id: number }>>(Prisma.sql`
+        SELECT id FROM rm_work_orders
+        WHERE ${exactPeriod
+            ? Prisma.sql`year = ${year} AND month = ${month}`
+            : Prisma.sql`(year > ${year} OR (year = ${year} AND month >= ${month}))`}
+        ${rmIds ? Prisma.sql`AND rm_id IN (${Prisma.join(rmIds)})` : Prisma.empty}
+        ORDER BY id FOR UPDATE
+    `);
+    if (orders.length === 0) return;
+    const allocation = await tx.pOWorkOrderAllocation.findFirst({
+        where: { work_order_id: { in: orders.map((row) => row.id) } },
+        select: { po_item: { select: { po: { select: { slug: true, po_number: true, status: true } } } } },
+    });
+    if (allocation) {
+        const po = allocation.po_item.po;
+        throw new ConflictError(
+            `Forecast tidak dapat direset karena Work Order digunakan PO ${po.po_number ?? po.slug} (${po.status})`,
+            "WORK_ORDER_HAS_PURCHASE_ALLOCATIONS",
+        );
+    }
+};
 
 export const periodForwardRm = (
     month: number,
@@ -91,6 +122,7 @@ export const deleteForecastRmByPeriod = async (
     const year = Number(data.year);
     return db.$transaction(async (tx) => {
         const periodWhere: Prisma.RMForecastWhereInput = { month, year };
+        await assertNoPurchaseAllocations(tx, month, year, undefined, true);
         const where: Prisma.RMForecastWhereInput = {
             ...periodWhere,
             status: { not: "FINALIZED" },
@@ -138,6 +170,7 @@ export const resetForecastRmByRm = async (
     if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
     const rm_id = rm.id;
     return db.$transaction(async (tx) => {
+        await assertNoPurchaseAllocations(tx, month, year, [rm_id]);
         const scopedWhere: Prisma.RMForecastWhereInput = {
             rm_id,
             ...periodForwardRm(month, year),
@@ -190,6 +223,7 @@ export const bulkResetForecastRm = async (
     });
     const requestedRmIds = rms.map((rm) => rm.id);
     return db.$transaction(async (tx) => {
+        await assertNoPurchaseAllocations(tx, month, year, requestedRmIds);
         const where: Prisma.RMForecastWhereInput = {
             rm_id: { in: requestedRmIds },
             ...resettableRmPeriod(month, year),

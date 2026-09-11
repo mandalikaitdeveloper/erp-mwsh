@@ -57,7 +57,7 @@ export function getForecastRmColumns({
           <SortableHeader label="Kode" sortKey="code" {...sortProps} />
         </span>
       ),
-      cell: ({ row }) => <SkuCell row={row.original} onRun={onRunRow} />,
+      cell: ({ row }) => <SkuCell row={row.original} onRun={fgForecastActive ? undefined : onRunRow} />,
     },
     {
       id: "rm_name",

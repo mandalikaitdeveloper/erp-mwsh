@@ -1112,6 +1112,7 @@ model RawMaterialForecastParam {
   rm_id              String   @id
   z_value            Decimal? @default(1.65) @db.Decimal(5, 2)
   total_need_horizon Int?     @db.SmallInt
+  safety_percentage  Decimal  @default(0) @db.Decimal(5, 2)
   created_at         DateTime @default(now())
   updated_at         DateTime @updatedAt
 

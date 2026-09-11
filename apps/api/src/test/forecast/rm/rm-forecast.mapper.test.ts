@@ -34,6 +34,7 @@ describe("buildForecastRmResponse", () => {
             slug: "kain-katun",
             barcode: null,
             name: "Kain Katun",
+            is_others: false,
             forecast_param: null,
         };
         const response = buildForecastRmResponse(
@@ -66,6 +67,7 @@ describe("buildForecastRmResponse", () => {
             slug: "kain-linen",
             barcode: null,
             name: "Kain Linen",
+            is_others: false,
             forecast_param: null,
         };
         const response = buildForecastRmResponse(
@@ -94,6 +96,7 @@ describe("buildForecastRmResponse", () => {
             slug: "kain-mape",
             barcode: "RM-MAPE",
             name: "Kain MAPE",
+            is_others: false,
             forecast_param: null,
         };
         const response = buildForecastRmResponse(
@@ -140,7 +143,8 @@ describe("buildForecastRmResponse", () => {
             slug: "kain-recommendation",
             barcode: "RM-REC",
             name: "Kain Recommendation",
-            forecast_param: { z_value: null, total_need_horizon: 2 },
+            is_others: false,
+            forecast_param: { z_value: null, total_need_horizon: 2, safety_percentage: new Prisma.Decimal(0) },
         };
         const forecast = (month: number, finalForecast: number) => ({
             id: month,
@@ -192,6 +196,7 @@ describe("buildForecastRmResponse", () => {
             slug: "rm-zero-open",
             barcode: null,
             name: "RM Zero Open",
+            is_others: false,
             forecast_param: null,
         };
         const base = buildForecastRmResponse(
@@ -240,6 +245,7 @@ describe("buildForecastRmResponse", () => {
             slug: "rm-monthly",
             barcode: null,
             name: "RM Monthly",
+            is_others: false,
             forecast_param: null,
         };
         const build = (
@@ -273,5 +279,76 @@ describe("buildForecastRmResponse", () => {
         const withMonthly = build(35, monthly);
         expect(withMonthly.open_po_monthly).toEqual(monthly);
         expect(withMonthly.available_stock).toBe(withMonthly.net_stock + 35);
+    });
+});
+
+describe("buildForecastRmResponse — safety stock Others", () => {
+    const othersRm = (safetyPercentage: number | null) => ({
+        id: "rm-others-1",
+        slug: "box-kemasan",
+        barcode: null,
+        name: "Box Kemasan",
+        is_others: true,
+        forecast_param: safetyPercentage === null
+            ? null
+            : {
+                  z_value: null,
+                  total_need_horizon: null,
+                  safety_percentage: new Prisma.Decimal(safetyPercentage),
+              },
+    }) as unknown as SelectedRM;
+
+    const emptyHistory = [
+        { month: 11, year: 2025, actual_sales: 0 },
+        { month: 12, year: 2025, actual_sales: 0 },
+        { month: 1, year: 2026, actual_sales: 0 },
+    ];
+
+    test("computes SS = avgUsage x safety_percentage / 100", () => {
+        const response = buildForecastRmResponse(
+            othersRm(25), [{ month: 1, year: 2026 }], [], new Map(), emptyHistory,
+            0, null, 0, 100,
+        );
+        expect(response.effective_safety_stock).toBe(25);
+        expect(response.safety_percentage).toBe(25);
+    });
+
+    test("yields zero safety stock when safety_percentage is unset", () => {
+        const response = buildForecastRmResponse(
+            othersRm(null), [{ month: 1, year: 2026 }], [], new Map(), emptyHistory,
+            0, null, 0, 100,
+        );
+        expect(response.effective_safety_stock).toBe(0);
+        expect(response.safety_percentage).toBe(0);
+    });
+
+    test("flows Others safety stock into net_stock and available_stock", () => {
+        const response = buildForecastRmResponse(
+            othersRm(25), [{ month: 1, year: 2026 }], [], new Map(), emptyHistory,
+            200, null, 0, 100,
+        );
+        expect(response.net_stock).toBe(175);
+        expect(response.available_stock).toBe(175);
+    });
+
+    test("regular RM ignores safety_percentage in the Others formula", () => {
+        const regularRm = {
+            id: "rm-1",
+            slug: "kain-katun",
+            barcode: null,
+            name: "Kain Katun",
+            is_others: false,
+            forecast_param: {
+                z_value: null,
+                total_need_horizon: null,
+                safety_percentage: new Prisma.Decimal(25),
+            },
+        } as unknown as SelectedRM;
+        const response = buildForecastRmResponse(
+            regularRm, [{ month: 1, year: 2026 }], [], new Map(), emptyHistory,
+            0, null, 0, 30, null, false,
+        );
+        expect(response.effective_safety_stock).toBe(30);
+        expect(response.safety_percentage).toBe(25);
     });
 });

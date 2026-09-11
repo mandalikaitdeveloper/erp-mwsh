@@ -220,11 +220,11 @@ export function GlobalSettingsPanel({
 
           {/* Save Action */}
           <Can perm={PERMISSIONS.forecast.settingsManage}>
-            <div className="flex justify-end border-t border-border pt-4">
+            <div className="sticky -bottom-4 z-10 -mx-6 -mb-6 flex justify-end border-t border-border bg-card px-6 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:-bottom-6">
               <Button
                 type="submit"
                 disabled={updateSettings.isPending}
-                className="bg-success text-success-foreground hover:bg-success/90"
+                className="w-full bg-success text-success-foreground hover:bg-success/90 sm:w-auto"
               >
                 {updateSettings.isPending
                   ? "Menyimpan..."

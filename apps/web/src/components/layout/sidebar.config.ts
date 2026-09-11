@@ -254,38 +254,51 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         ],
       },
       {
-        title: "Forecast",
+        title: "Forecast FG",
         icon: TrendingUp,
         perm: [
           PERMISSIONS.forecast.read,
-          PERMISSIONS.forecast.settingsManage,
           PERMISSIONS.forecastRm.read,
           PERMISSIONS.forecastRecipe.read,
         ],
         items: [
           {
-            title: "Forecast FG",
+            title: "Master Forecast",
             url: "/forecast",
             icon: TrendingUp,
             perm: PERMISSIONS.forecast.read,
           },
           {
-            title: "Forecast RM",
-            url: "/forecast/rm",
-            icon: TrendingUpDown,
+            title: "Forecast Others",
+            url: "/forecast/others",
+            icon: Boxes,
             perm: PERMISSIONS.forecastRm.read,
           },
-          {
-            title: "Pengaturan",
-            url: "/forecast/settings",
-            icon: Settings,
-            perm: PERMISSIONS.forecast.read,
-          },
+          // {
+          //   title: "Forecast RM",
+          //   url: "/forecast/rm",
+          //   icon: TrendingUpDown,
+          //   perm: PERMISSIONS.forecastRm.read,
+          // },
           {
             title: "Resep (BOM)",
             url: "/forecast/recipe",
             icon: FlaskConical,
             perm: PERMISSIONS.forecastRecipe.read,
+          },
+        ],
+      },
+
+      {
+        title: "Forecast RM",
+        icon: TrendingUpDown,
+        perm: PERMISSIONS.forecastRm.read,
+        items: [
+          {
+            title: "Master Forecast",
+            url: "/forecast/rm",
+            icon: TrendingUpDown,
+            perm: PERMISSIONS.forecastRm.read,
           },
         ],
       },
@@ -432,6 +445,17 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       // User (`/user`) and Log Aktivitas (`/activity-log`) above.
     ],
   },
+  {
+    label: "Pengaturan",
+    items: [
+      {
+        title: "Pengaturan Forecast",
+        url: "/forecast/settings",
+        icon: Settings,
+        perm: PERMISSIONS.forecast.read,
+      },
+    ],
+  },
 ];
 
 const BLOCKED_SUBMODULES = new Set([
@@ -462,6 +486,9 @@ const BLOCKED_SUBMODULES = new Set([
   // "Forecast FG" (/forecast) inside the Forecast group must not stay
   // active on its /recipe child — that child has its own "Resep (BOM)" nav item.
   "recipe",
+  // "Forecast FG" (/forecast) inside the Forecast group must not stay
+  // active on its /others child — that child has its own "Forecast Others" nav item.
+  "others",
 ]);
 
 export function isPathActive(pathname: string, target: string) {

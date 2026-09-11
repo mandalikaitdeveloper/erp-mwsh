@@ -53,11 +53,11 @@ export function SkuCell({
   onRun,
 }: {
   row: ResponseForecastRmDTO;
-  onRun: (row: ResponseForecastRmDTO) => void;
+  onRun?: (row: ResponseForecastRmDTO) => void;
 }) {
   return (
     <div className="flex items-center gap-2">
-      <Can perm={PERMISSIONS.forecastRm.run}>
+      {onRun && <Can perm={PERMISSIONS.forecastRm.run}>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -71,7 +71,7 @@ export function SkuCell({
           </TooltipTrigger>
           <TooltipContent side="top">Run Forecast RM ini</TooltipContent>
         </Tooltip>
-      </Can>
+      </Can>}
       <span className="font-mono text-sm font-bold text-foreground">
         {row.rm_code}
       </span>
@@ -94,7 +94,7 @@ export function RowActions({
         className="h-7 text-[10px] py-0 px-2 font-bold text-destructive hover:bg-destructive/10 border-destructive/25"
         onClick={() => onReset(row)}
       >
-        Reset
+        Reset Forecast
       </Button>
     </Can>
   );

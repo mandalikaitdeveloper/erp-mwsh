@@ -1,0 +1,193 @@
+import { useMemo, useState } from "react";
+import { Search, Download, Printer } from "lucide-react";
+import { useSetAtom } from "jotai";
+import { usePageTitle } from "@/components/providers/page-title";
+import { Card, CardHeader, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SelectFilter } from "@/components/ui/form/select";
+import { Label } from "@/components/ui/label";
+import { DataTable } from "@/components/ui/table/data";
+import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { useForecastOthersQuery, useForecastOthersTableState } from "../use.others";
+import { useGlobalSettings } from "@/features/forecast/settings/use.settings";
+import { getForecastOthersColumns } from "./columns";
+import { BaseForecastDialog, type BaseForecastTarget } from "./base-forecast-dialog";
+import { ResetConfirmDialog } from "@/features/forecast/rm/components/reset-confirm-dialog";
+import { FORECAST_MONTH_NAMES, YEAR_OPTIONS } from "@/features/forecast/components/period-label";
+import type { ResponseForecastRmDTO, QueryForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import * as forecastRmService from "@/features/forecast/rm/rm.service";
+import { downloadCsv, printForecastOthers } from "@/features/forecast/components/forecast-print";
+import { ApiClientError } from "@/lib/api";
+import { errorAtom } from "@/shared/store";
+
+const STATUS_OPTIONS: Array<{
+    label: string;
+    value: NonNullable<QueryForecastRmDTO["status"]>;
+}> = [
+    { label: "Draft", value: "DRAFT" },
+    { label: "Adjusted", value: "ADJUSTED" },
+    { label: "Finalized", value: "FINALIZED" },
+];
+
+export function ForecastOthersList() {
+    usePageTitle("Forecast Others");
+    const table = useForecastOthersTableState();
+    const { data: forecasts, meta, isLoading, isError } = useForecastOthersQuery(table.queryParams);
+    const { data: settings } = useGlobalSettings();
+    const setError = useSetAtom(errorAtom);
+    const safetyWindowMonths = settings?.safety_window_months ?? 4;
+    const salesHistoryMonths = settings?.sales_history_months ?? 3;
+
+    const [baseTarget, setBaseTarget] = useState<BaseForecastTarget | null>(null);
+    const [resetRow, setResetRow] = useState<ResponseForecastRmDTO | null>(null);
+
+    const periods = useMemo(
+        () => Array.from({ length: table.horizon }, (_, i) => {
+            const d = new Date(table.start_year, table.start_month - 1 + i, 1);
+            return { month: d.getMonth() + 1, year: d.getFullYear() };
+        }),
+        [table.horizon, table.start_month, table.start_year],
+    );
+
+    const columns = useMemo(
+        () => getForecastOthersColumns({
+            periods,
+            safetyWindowMonths,
+            salesHistoryMonths,
+            onEditBase: (row, period) => setBaseTarget({ row, month: period.month, year: period.year }),
+            onResetRow: setResetRow,
+        }),
+        [periods, safetyWindowMonths, salesHistoryMonths],
+    );
+
+    const handleExport = async () => {
+        try {
+            const blob = await forecastRmService.exportCsv(table.queryParams);
+            downloadCsv(blob, `forecast-others-${new Date().toISOString().slice(0, 10)}.csv`);
+        } catch (err) {
+            setError({
+                message: err instanceof ApiClientError
+                    ? err.message
+                    : "Gagal mengekspor Forecast Others.",
+            });
+        }
+    };
+
+    const handlePrint = () => {
+        if (!printForecastOthers(forecasts ?? [])) {
+            setError({ message: "Tidak ada data Forecast Others untuk dicetak." });
+        }
+    };
+
+    return (
+        <div className="flex flex-col gap-5">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                    <h1 className="text-2xl font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent uppercase">
+                        Forecast Others
+                    </h1>
+                    <p className="text-sm text-muted-foreground font-medium">
+                        Forecast manual untuk Raw Material pendukung — tanpa engine otomatis.
+                    </p>
+                </div>
+                <div className="flex items-center gap-2">
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        className="font-bold"
+                        onClick={() => void handleExport()}
+                    >
+                        <Download className="h-4 w-4 mr-2" /> CSV
+                    </Button>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        className="font-bold"
+                        onClick={handlePrint}
+                        disabled={!forecasts?.length}
+                    >
+                        <Printer className="h-4 w-4 mr-2" /> Print PDF
+                    </Button>
+                </div>
+            </div>
+
+            <Card className="rounded-md border-border shadow-none">
+                <CardHeader className="p-4 md:p-6">
+                    <div role="group" aria-label="Filter Forecast Others" className="flex flex-col gap-4 rounded-md border border-border bg-muted/50 p-4 lg:flex-row lg:items-end">
+                        <div className="flex w-full flex-col gap-3 sm:flex-row lg:w-auto lg:items-end">
+                            <InputGroup className="w-full bg-card sm:min-w-64 lg:w-72">
+                                <InputGroupAddon><Search className="h-4 w-4 text-muted-foreground" /></InputGroupAddon>
+                                <InputGroupInput aria-label="Cari Forecast Others" placeholder="Cari kode atau nama RM..." value={table.search} className="h-9 text-xs font-medium" onChange={(e) => table.setSearch(e.target.value)} />
+                            </InputGroup>
+                            <div className="w-full sm:w-40">
+                                <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Status</Label>
+                                <SelectFilter
+                                    value={table.status}
+                                    options={STATUS_OPTIONS}
+                                    placeholder="Semua Status"
+                                    onChange={(value) => table.setStatus(STATUS_OPTIONS.find((option) => option.value === value)?.value ?? null)}
+                                    onReset={() => table.setStatus(undefined)}
+                                />
+                            </div>
+                        </div>
+                        <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-end lg:ml-auto lg:w-auto">
+                            <div className="w-full sm:w-auto">
+                                <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Periode Mulai</Label>
+                                <div className="flex">
+                                    <Select value={String(table.start_month)} onValueChange={(v) => table.setStartPeriod(Number(v), table.start_year)}>
+                                        <SelectTrigger className="h-9 w-full rounded-r-none bg-card text-xs font-bold sm:w-24"><SelectValue /></SelectTrigger>
+                                        <SelectContent>{FORECAST_MONTH_NAMES.map((name, i) => <SelectItem key={i + 1} value={String(i + 1)}>{name}</SelectItem>)}</SelectContent>
+                                    </Select>
+                                    <Select value={String(table.start_year)} onValueChange={(v) => table.setStartPeriod(table.start_month, Number(v))}>
+                                        <SelectTrigger className="h-9 w-full rounded-l-none border-l-0 bg-card text-xs font-bold sm:w-24"><SelectValue /></SelectTrigger>
+                                        <SelectContent>{YEAR_OPTIONS.map((option) => <SelectItem key={option.value} value={String(option.value)}>{option.label}</SelectItem>)}</SelectContent>
+                                    </Select>
+                                </div>
+                            </div>
+                            <div className="w-full sm:w-32">
+                                <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Horizon</Label>
+                                <Select value={String(table.horizon)} onValueChange={(v) => table.setHorizon(Number(v))}>
+                                    <SelectTrigger className="h-9 w-full bg-card text-xs font-bold"><SelectValue /></SelectTrigger>
+                                    <SelectContent>{Array.from({ length: 12 }, (_, i) => i + 1).map((h) => <SelectItem key={h} value={String(h)}>{h} Bulan</SelectItem>)}</SelectContent>
+                                </Select>
+                            </div>
+                        </div>
+                    </div>
+                </CardHeader>
+                <CardContent className="p-6 border-t border-border">
+                    {isLoading ? (
+                        <div className="p-6"><TableSkeleton /></div>
+                    ) : isError ? (
+                        <p className="text-sm text-destructive">Gagal memuat data Forecast Others.</p>
+                    ) : !forecasts || forecasts.length === 0 ? (
+                        <p className="text-sm text-muted-foreground text-center py-10">Tidak ada RM Others untuk periode ini.</p>
+                    ) : (
+                        <DataTable
+                            tableId="forecast-others-table-v1"
+                            columns={columns}
+                            data={forecasts}
+                            page={table.queryParams.page ?? 1}
+                            pageSize={table.queryParams.take ?? 25}
+                            total={meta?.total ?? 0}
+                            onPageChange={table.setPage}
+                            onPageSizeChange={table.setPageSize}
+                            getRowId={(row: ResponseForecastRmDTO) => row.rm_slug}
+                        />
+                    )}
+                </CardContent>
+            </Card>
+
+            <BaseForecastDialog target={baseTarget} onOpenChange={(open) => !open && setBaseTarget(null)} />
+            <ResetConfirmDialog
+                open={!!resetRow}
+                onOpenChange={(o) => !o && setResetRow(null)}
+                rm_slug={resetRow?.rm_slug ?? ""}
+                rm_name={resetRow?.rm_name ?? ""}
+                month={table.start_month}
+                year={table.start_year}
+            />
+        </div>
+    );
+}

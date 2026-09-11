@@ -6,7 +6,7 @@ function row(monthly: Partial<ResponseForecastRmDTO["monthly_data"][number]>): R
     return {
         rm_slug: "kain-katun", rm_code: null, rm_name: "Kain Katun",
         z_value: 1.65, lead_time: 14, moq: 0, current_stock: 0, need_produce: 0,
-        total_forecast: 0, safety_stock: 0, total_demand: 0, add_ss_ratio: 0, mape: null,
+        total_forecast: 0, safety_stock: 0, total_demand: 0, add_ss_ratio: 0, safety_percentage: 0, mape: null,
         sales_history: [
             { month: 11, year: 2025, actual_sales: 0 },
             { month: 12, year: 2025, actual_sales: 0 },
