@@ -76,6 +76,7 @@ app.use("*", sanitizer);
 app.use(
     "*",
     rateLimiter({
+        namespace: "global",
         maxRequests: env.isDevelopment || env.isTest ? 10000 : 100,
         interval: env.isDevelopment || env.isTest ? 300 : 15,
         temporaryBlockDuration: env.isDevelopment || env.isTest ? 60 : 300,

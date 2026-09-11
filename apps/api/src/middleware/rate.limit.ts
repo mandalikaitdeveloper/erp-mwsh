@@ -6,6 +6,7 @@ import { logger } from "../lib/logger.js";
 import { AppError } from "../lib/errors.js";
 
 interface RateLimiterOptions {
+    namespace: string;
     maxRequests: number;
     interval: number; // seconds
     temporaryBlockDuration: number; // seconds
@@ -13,6 +14,12 @@ interface RateLimiterOptions {
     enableBlocking?: boolean;
     enableLogging?: boolean;
 }
+
+export const rateLimitRequestKey = (namespace: string, ip: string): string =>
+    `ratelimit:req:${namespace}:${ip}`;
+
+export const rateLimitBlockKey = (namespace: string, ip: string): string =>
+    `ratelimit:block:${namespace}:${ip}`;
 
 // Lua script: atomic sliding-window check + increment.
 // Returns 1 = allowed, 0 = exceeded.
@@ -38,6 +45,7 @@ return 1
 
 export function rateLimiter(opts: RateLimiterOptions): MiddlewareHandler {
     const {
+        namespace,
         maxRequests,
         interval,
         temporaryBlockDuration,
@@ -61,7 +69,7 @@ export function rateLimiter(opts: RateLimiterOptions): MiddlewareHandler {
 
         // Block check runs before skipPaths so banned IPs can't bypass via /health
         if (enableBlocking) {
-            const blocked = await redisClient.get(`ratelimit:block:${ip}`);
+            const blocked = await redisClient.get(rateLimitBlockKey(namespace, ip));
             if (blocked) {
                 throw new AppError(
                     "Too many requests — temporarily blocked",
@@ -78,7 +86,7 @@ export function rateLimiter(opts: RateLimiterOptions): MiddlewareHandler {
         const allowed = await redisClient.eval(
             SLIDE_SCRIPT,
             1,
-            `ratelimit:req:${ip}`,
+            rateLimitRequestKey(namespace, ip),
             now,
             windowMs,
             maxRequests,
@@ -88,7 +96,7 @@ export function rateLimiter(opts: RateLimiterOptions): MiddlewareHandler {
 
         if (allowed === 0) {
             if (enableBlocking) {
-                await redisClient.set(`ratelimit:block:${ip}`, "1", "EX", temporaryBlockDuration);
+                await redisClient.set(rateLimitBlockKey(namespace, ip), "1", "EX", temporaryBlockDuration);
             }
             if (enableLogging) {
                 logger.warn("Rate limit exceeded", { ip, maxRequests });

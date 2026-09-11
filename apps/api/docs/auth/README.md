@@ -35,7 +35,7 @@ Modul otentikasi stateless berbasis **PASETO v3.local** dengan refresh-token rot
 - **RBAC / role-based authorization** — Dihandle di modul `rbac` (`Division` + `Position`). Token embed `perms: string[]` dari `position.permissions`; enforcement via `requirePerm()` middleware. Lihat [`docs/application/rbac/README.md`](../application/rbac/README.md).
 - **Email verification & password reset** — belum diimplementasikan.
 - **OAuth / social login** — modul terpisah saat dibutuhkan.
-- **Account lockout / brute-force protection** — saat ini hanya rate limiter global di `app.ts`.
+- **Account lockout / brute-force protection** — login attempts dibatasi dengan key email+IP yang di-hash dan limiter per-IP; limiter global dan `/refresh` memakai namespace Redis terpisah.
 - **Multi-factor (TOTP/SMS)** — belum diimplementasikan.
 - **Device management UI** ("show me my logged-in devices") — data sudah ada di `refresh_tokens` (`user_agent`, `ip`, `family_id`), endpoint listing belum dibuat.
 
@@ -100,7 +100,7 @@ sequenceDiagram
         S->>S: V3.encrypt access (sub, role, perms, type=access)
         S->>S: V3.encrypt refresh (sub, jti, fid, type=refresh)
         S-->>R: {user, accessToken, refreshToken, ttls}
-        R->>R: setCookie REFRESH-TOKEN (HttpOnly; SameSite=Strict; Path=/auth)
+        R->>R: setCookie REFRESH-TOKEN (HttpOnly; SameSite=Strict; Path=/api/auth)
         R-->>FE: 200 {data:{user, tokens, ttls}}
     end
 ```
@@ -129,7 +129,7 @@ sequenceDiagram
         Note over S,DB: REUSE DETECTED (token theft)
         S->>DB: updateMany refreshToken WHERE family_id=X AND revoked_at IS NULL<br/>SET revoked_at=now()
         S-->>R: throw "Refresh token reuse detected" (401)
-    else record.expires_at < now
+    else record.expires_at <= now
         S-->>R: throw "Refresh token expired" (401)
     else valid
         S->>S: newJti()
@@ -313,7 +313,8 @@ type RefreshClaims = { sub: string; jti: string; fid: string; type: "refresh" };
 - `Cookie: REFRESH-TOKEN=<token>` opsional di `/api/auth/refresh` dan `/api/auth/logout` (browser auto-attach kalau pakai `withCredentials`/`credentials: "include"`).
 
 **Server set:**
-- `Set-Cookie: REFRESH-TOKEN=<token>; HttpOnly; SameSite=Strict; Path=/auth; Max-Age=<ttl>` di response login & refresh (production juga `Secure` + `Domain` kalau `COOKIE_DOMAIN` di-set).
+- `Set-Cookie: REFRESH-TOKEN=<token>; HttpOnly; SameSite=Strict; Path=/api/auth; Max-Age=<ttl>` di response login & refresh (production juga `Secure` + `Domain` kalau `COOKIE_DOMAIN` di-set).
+- Logout mengirim clear-cookie dengan atribut path/domain yang sama agar cookie production benar-benar terhapus.
 - Cookie hanya dikirim ke path `/api/auth/*`, bukan ke seluruh app — minimalkan attack surface.
 
 **CORS:**
@@ -469,7 +470,7 @@ model RefreshToken {
 
 ### 5.6 Migrations
 
-Saat ini schema di-deploy dengan `prisma db push` (no migrations folder). Saat workflow migrasi dimulai, jalankan `bunx prisma migrate dev --name auth_account_rbac_refresh_token` untuk capture sebagai migrasi pertama.
+Auth schema changes are deployed through Prisma migrations. The activity enum extension is captured in `20260911000000_add_refresh_activity`.
 
 ---
 
@@ -485,7 +486,7 @@ Verbatim dari `auth.service.ts` & middleware:
 | 401  | `UnauthorizedError` | `"Invalid refresh token"`            | V3.decrypt gagal (token rusak/forged).                                   |
 | 401  | `UnauthorizedError` | `"Refresh token not recognized"`     | Decrypt sukses tapi `jti` tidak ada di DB (token tidak pernah diissue / sudah ke-purge). |
 | 401  | `UnauthorizedError` | `"Refresh token reuse detected"`     | Token yang sudah `revoked_at` ATAU `replaced_by_id` dipakai lagi → **family seluruhnya di-revoke**. |
-| 401  | `UnauthorizedError` | `"Refresh token expired"`            | `record.expiresAt < now()`.                                              |
+| 401  | `UnauthorizedError` | `"Refresh token expired"`            | `record.expires_at <= now()`.                                             |
 | 401  | `UnauthorizedError` | `"Bearer token required"`            | `/api/auth/me` tanpa header `Authorization` atau bukan scheme `Bearer`.      |
 | 401  | `UnauthorizedError` | `"Empty bearer token"`               | Header `Authorization: Bearer ` (kosong).                                |
 | 401  | `UnauthorizedError` | `"Invalid or expired access token"`  | V3.decrypt access token gagal (rusak/forged/expired/wrong type).         |
@@ -614,10 +615,10 @@ pm.collectionVariables.set("refresh_token", body.data.refreshToken);
 
 ## 9. Activity log
 
-Saat ini **belum di-wire**. Modul `lib/monitor.ts` (SessionMetrics) sudah dihapus saat migrasi dari session ke PASETO. Untuk audit trail otentikasi:
+Modul `lib/monitor.ts` (SessionMetrics) sudah dihapus saat migrasi dari session ke PASETO. Untuk audit trail otentikasi:
 
 - **Data sudah tersimpan di `refresh_tokens`** — kolom `user_agent`, `ip`, `created_at`, `revoked_at`, `replaced_by_id`, `family_id` membentuk audit trail otomatis.
-- **Tabel `logging_activities` (Prisma model belum dibuat)** — TBD: tambah model + wire `CreateLogger` di `auth.controller` untuk event `auth.register`, `auth.login`, `auth.refresh.reuse_detected`, `auth.logout`. Akan ada di iterasi berikutnya bersamaan dengan RBAC.
+- **Tabel `logging_activities`** mencatat event `LOGIN` dan `LOGOUT` yang berhasil. Rotasi refresh rutin tidak ditulis ke tabel ini karena berfrekuensi tinggi; baris `refresh_tokens` menjadi audit trail sesi. Token invalid/reuse bukan activity event dan tidak menulis token mentah ke log.
 
 Sementara itu, untuk analisa security incident:
 

@@ -1,18 +1,10 @@
-import { describe, test, expect, beforeAll } from 'bun:test';
+import { describe, test, expect } from 'bun:test';
 import app from '../../app.js';
 import prisma from '../../config/prisma.js';
 import { hashPassword } from '../../lib/password.js';
 
 const BASE = '/api/auth';
 const PASSWORD = 'Password1!';
-
-let staffPosId: string;
-
-beforeAll(async () => {
-  const staff = await prisma.position.findUnique({ where: { slug: 'staff' } });
-  if (!staff) throw new Error('STAFF position not found — run seed first');
-  staffPosId = staff.id;
-});
 
 async function post(path: string, body: unknown, headers: Record<string, string> = {}) {
   return app.request(`${BASE}${path}`, {
@@ -31,12 +23,14 @@ async function get(path: string, token: string) {
 
 /** Register endpoint is gone — seed accounts directly. */
 async function createAccount(email: string) {
+  const staff = await prisma.position.findUnique({ where: { slug: 'staff' } });
+  if (!staff) throw new Error('STAFF position not found — run seed first');
   const acc = await prisma.account.create({
     data: {
       email,
       password: await hashPassword(PASSWORD),
       status: 'ACTIVE',
-      position_id: staffPosId,
+      position_id: staff.id,
     },
   });
   await prisma.user.create({
@@ -71,6 +65,29 @@ describe('POST /api/auth/login', () => {
     expect(cookie).toContain('REFRESH-TOKEN=');
     expect(cookie.toLowerCase()).toContain('httponly');
     expect(cookie.toLowerCase()).toContain('samesite=strict');
+  });
+
+  test('rejects a form-style request instead of accepting cross-site login input', async () => {
+    const res = await app.request(`${BASE}/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'email=login-r@example.com&password=Password1%21',
+    });
+    expect(res.status).toBe(422);
+  });
+
+  test('bounds an oversized User-Agent before persistence', async () => {
+    await createAccount('login-ua@example.com');
+    const res = await post(
+      '/login',
+      { email: 'login-ua@example.com', password: PASSWORD },
+      { 'User-Agent': 'u'.repeat(600) },
+    );
+    expect(res.status).toBe(200);
+
+    const account = await prisma.account.findUnique({ where: { email: 'login-ua@example.com' } });
+    const token = await prisma.refreshToken.findFirst({ where: { account_id: account?.id } });
+    expect(token?.user_agent).toHaveLength(500);
   });
 
   test('401 on wrong password', async () => {

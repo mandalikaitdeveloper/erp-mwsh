@@ -30,7 +30,7 @@ function getDevice(c: Context) {
   } catch {}
   return {
     ip,
-    userAgent: c.req.header('user-agent') ?? 'unknown',
+    userAgent: (c.req.header('user-agent') ?? 'unknown').slice(0, 500),
   };
 }
 
@@ -59,7 +59,7 @@ export async function logoutHandler(c: Context) {
   const rawToken = getRefreshToken(c, body);
   const email = await authService.logout(rawToken);
   if (email) await logActivityFor(email, 'LOGOUT', 'User logged out');
-  deleteCookie(c, env.REFRESH_COOKIE_NAME, { path: '/api/auth' });
+  deleteCookie(c, env.REFRESH_COOKIE_NAME, cookieOptions(0));
   return sendSuccess(c, { ok: true });
 }
 

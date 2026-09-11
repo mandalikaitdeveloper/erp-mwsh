@@ -1,4 +1,4 @@
-import { describe, test, expect, beforeAll } from "bun:test";
+import { describe, test, expect } from "bun:test";
 import prisma from "../../config/prisma.js";
 import { hashPassword } from "../../lib/password.js";
 import { decryptRefresh } from "../../lib/paseto.js";
@@ -6,22 +6,16 @@ import { login, refresh, logout, me } from "../../modules/auth/auth.service.js";
 
 const device = { ip: "127.0.0.1", userAgent: "bun-test/1.0" };
 const PASSWORD = "Password1!";
-let staffRoleId: string;
-
-beforeAll(async () => {
-    const role = await prisma.position.findUnique({ where: { slug: "staff" } });
-    if (!role) throw new Error("STAFF position not found — run seed first");
-    staffRoleId = role.id;
-});
-
 /** Register was removed — seed accounts directly via Prisma. */
 async function createAccount(email: string, firstName = "Svc") {
+    const role = await prisma.position.findUnique({ where: { slug: "staff" } });
+    if (!role) throw new Error("STAFF position not found — run seed first");
     const acc = await prisma.account.create({
         data: {
             email,
             password: await hashPassword(PASSWORD),
             status: "ACTIVE",
-            position_id: staffRoleId,
+            position_id: role.id,
         },
     });
     await prisma.user.create({
@@ -75,6 +69,23 @@ describe("login", () => {
         expect(
             login({ email: "deleted@example.com", password: PASSWORD }, device),
         ).rejects.toThrow("Invalid credentials");
+    });
+
+    test("does not let failed attempts from one IP block the same email from another IP", async () => {
+        await createAccount("login-ip-isolated@example.com");
+        const attackerDevice = { ip: "198.51.100.10", userAgent: device.userAgent };
+        for (let attempt = 0; attempt < 10; attempt += 1) {
+            await expect(
+                login({ email: "login-ip-isolated@example.com", password: "WrongPass2@" }, attackerDevice),
+            ).rejects.toThrow("Invalid credentials");
+        }
+
+        await expect(
+            login(
+                { email: "login-ip-isolated@example.com", password: PASSWORD },
+                { ip: "198.51.100.11", userAgent: device.userAgent },
+            ),
+        ).resolves.toMatchObject({ user: { email: "login-ip-isolated@example.com" } });
     });
 });
 
@@ -186,6 +197,21 @@ describe("logout", () => {
 
     test("is idempotent — garbage token does nothing", async () => {
         await expect(logout("v3.local.garbage")).resolves.toBeUndefined();
+    });
+
+    test("does not revoke the current family when a rotated token is used for logout", async () => {
+        await createAccount("logout-stale@example.com");
+        const { refreshToken: oldToken } = await login(
+            { email: "logout-stale@example.com", password: PASSWORD },
+            device,
+        );
+        const { refreshToken: currentToken } = await refresh(oldToken, device);
+
+        await logout(oldToken);
+
+        await expect(refresh(currentToken, device)).resolves.toMatchObject({
+            accessToken: expect.stringMatching(/^v3\.local\./),
+        });
     });
 });
 

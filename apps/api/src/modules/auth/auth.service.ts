@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import prisma from "../../config/prisma.js";
 import { env } from "../../config/env.js";
 import { verifyPassword } from "../../lib/password.js";
@@ -10,19 +11,35 @@ import {
 } from "../../lib/paseto.js";
 import { UnauthorizedError, TooManyRequestsError } from "../../lib/errors.js";
 import { redisClient } from "../../config/redis.js";
+import { logger } from "../../lib/logger.js";
 import type { RequestLoginDTO, DeviceMeta } from "./auth.schema.js";
 
 const LOGIN_ATTEMPT_MAX = 10;
+const LOGIN_IP_ATTEMPT_MAX = 30;
 const LOGIN_ATTEMPT_WINDOW_SEC = 900; // 15 minutes
+const DUMMY_PASSWORD_HASH = "$argon2id$v=19$m=65536,t=2,p=1$in3ZgqmlC1k7r8E5eaS5cELWSzE3Y9B5AFIDNebF8yA$5ZVSHIuDDJwFObLtppPuPjnKSvLCRvuHkjF7AA5MbR0";
 
-export async function login(input: RequestLoginDTO, device: DeviceMeta) {
-    // H1: Per-email brute-force protection
-    const attemptKey = `login_attempts:${input.email}`;
-    const attempts = await redisClient.incr(attemptKey);
-    if (attempts === 1) await redisClient.expire(attemptKey, LOGIN_ATTEMPT_WINDOW_SEC);
-    if (attempts > LOGIN_ATTEMPT_MAX) {
+const hashKeyPart = (value: string): string =>
+    createHash("sha256").update(value).digest("hex");
+
+const loginAttemptKey = (email: string, ip: string): string =>
+    `login_attempts:${hashKeyPart(`${email}\0${ip}`)}`;
+
+const loginIpAttemptKey = (ip: string): string =>
+    `login_attempts:ip:${hashKeyPart(ip)}`;
+
+async function assertLoginRateLimit(key: string, max: number): Promise<void> {
+    const attempts = await redisClient.incr(key);
+    if (attempts === 1) await redisClient.expire(key, LOGIN_ATTEMPT_WINDOW_SEC);
+    if (attempts > max) {
         throw new TooManyRequestsError("Too many login attempts. Try again later.");
     }
+}
+
+export async function login(input: RequestLoginDTO, device: DeviceMeta) {
+    const attemptKey = loginAttemptKey(input.email, device.ip);
+    await assertLoginRateLimit(attemptKey, LOGIN_ATTEMPT_MAX);
+    await assertLoginRateLimit(loginIpAttemptKey(device.ip), LOGIN_IP_ATTEMPT_MAX);
 
     const account = await prisma.account.findUnique({
         where: { email: input.email },
@@ -32,17 +49,10 @@ export async function login(input: RequestLoginDTO, device: DeviceMeta) {
         },
     });
 
-    if (!account) {
+    const valid = await verifyPassword(account?.password ?? DUMMY_PASSWORD_HASH, input.password);
+    if (!account || account.status !== "ACTIVE" || !valid) {
         throw new UnauthorizedError("Invalid credentials");
     }
-
-    // C1+L1: Check status before password verify — fail fast, no status enumeration
-    if (account.status !== "ACTIVE") {
-        throw new UnauthorizedError("Invalid credentials");
-    }
-
-    const valid = await verifyPassword(account.password, input.password);
-    if (!valid) throw new UnauthorizedError("Invalid credentials");
 
     // Reset attempt counter on successful login
     await redisClient.del(attemptKey);
@@ -57,7 +67,7 @@ export async function login(input: RequestLoginDTO, device: DeviceMeta) {
             family_id: familyId,
             account_id: account.id,
             expires_at: expiresAt,
-            user_agent: device.userAgent,
+            user_agent: device.userAgent.slice(0, 500),
             ip: device.ip,
         },
     });
@@ -96,14 +106,17 @@ export async function refresh(rawToken: string | undefined, device: DeviceMeta) 
     let claims: Awaited<ReturnType<typeof decryptRefresh>>;
     try {
         claims = await decryptRefresh(rawToken);
-    } catch {
+    } catch (error) {
+        logger.debug("Refresh token decryption failed", {
+            error: error instanceof Error ? error.name : "UnknownError",
+        });
         throw new UnauthorizedError("Invalid refresh token");
     }
 
     const record = await prisma.refreshToken.findUnique({ where: { jti: claims.jti } });
     if (!record) throw new UnauthorizedError("Refresh token not recognized");
 
-    // M5: Use <= to avoid rejecting valid tokens at exact expiry boundary (clock skew)
+    // Reject tokens at or before the exact expiry boundary.
     if (record.expires_at <= new Date()) {
         throw new UnauthorizedError("Refresh token expired");
     }
@@ -134,7 +147,7 @@ export async function refresh(rawToken: string | undefined, device: DeviceMeta) 
                 family_id: claims.fid,
                 account_id: record.account_id,
                 expires_at: newExpiresAt,
-                user_agent: device.userAgent,
+                user_agent: device.userAgent.slice(0, 500),
                 ip: device.ip,
             },
         });
@@ -150,12 +163,12 @@ export async function refresh(rawToken: string | undefined, device: DeviceMeta) 
     }
 
     // Fetch current position + permissions for new access token
-    const account = await prisma.account.findUniqueOrThrow({
+    const account = await prisma.account.findUnique({
         where: { id: record.account_id },
         include: { position: { select: { slug: true, permissions: true, is_system: true } } },
     });
 
-    if (account.status !== "ACTIVE") {
+    if (!account || account.status !== "ACTIVE") {
         await prisma.refreshToken.updateMany({
             where: { family_id: claims.fid, revoked_at: null },
             data: { revoked_at: new Date() },
@@ -184,13 +197,28 @@ export async function logout(rawToken: string | undefined): Promise<string | und
     let payload: Awaited<ReturnType<typeof decryptRefresh>>;
     try {
         payload = await decryptRefresh(rawToken);
-    } catch {
+    } catch (error) {
+        logger.debug("Refresh token decryption failed", {
+            error: error instanceof Error ? error.name : "UnknownError",
+        });
         return; // Invalid token — treat as already logged out
     }
-    const account = await prisma.account.findUnique({ where: { id: payload.sub } });
+    const record = await prisma.refreshToken.findUnique({ where: { jti: payload.jti } });
+    if (
+        !record ||
+        record.family_id !== payload.fid ||
+        record.account_id !== payload.sub ||
+        record.revoked_at !== null ||
+        record.replaced_by_id !== null ||
+        record.expires_at <= new Date()
+    ) {
+        return;
+    }
+    const account = await prisma.account.findUnique({ where: { id: record.account_id } });
+    if (!account) return;
     // C3: Revoke (soft-delete) instead of hard-delete — preserves audit trail
     await prisma.refreshToken.updateMany({
-        where: { family_id: payload.fid, revoked_at: null },
+        where: { family_id: record.family_id, account_id: record.account_id, revoked_at: null },
         data: { revoked_at: new Date() },
     });
     return account?.email;
