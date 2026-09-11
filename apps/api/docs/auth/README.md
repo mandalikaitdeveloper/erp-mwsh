@@ -87,12 +87,9 @@ sequenceDiagram
     R->>S: login(input, device)
     S->>DB: findUnique Account by email
     DB-->>S: account | null
-    alt account not found OR password wrong
+    alt account missing OR inactive OR password wrong
         S-->>R: throw UnauthorizedError
         R-->>FE: 401 "Invalid credentials"
-    else status !== ACTIVE
-        S-->>R: throw ForbiddenError
-        R-->>FE: 403 "Account is not active"
     else valid
         S->>S: Bun.password.verify(hash, plain)
         S->>S: newJti(), newFamilyId()
@@ -297,10 +294,10 @@ type RefreshClaims = { sub: string; jti: string; fid: string; type: "refresh" };
 
 | #  | Method | Path             | Body / Query                                | Response (status)             | Error utama                                                            |
 | :- | :----- | :--------------- | :------------------------------------------ | :---------------------------- | :--------------------------------------------------------------------- |
-| 1  | POST   | `/api/auth/login`    | `RequestLoginDTO`                           | `200` `{user, tokens, ttls}` + `Set-Cookie REFRESH-TOKEN` | `422` Zod, `401` "Invalid credentials", `403` "Account is not active" |
+| 1  | POST   | `/api/auth/login`    | `RequestLoginDTO`                           | `200` `{user, tokens, ttls}` + `Set-Cookie REFRESH-TOKEN` | `422` Zod, `401` "Invalid credentials" |
 | 2  | POST   | `/api/auth/refresh`  | `RequestRefreshDTO` body **atau** cookie `REFRESH-TOKEN` | `200` `{tokens, ttls}` + `Set-Cookie` | `422` Zod, `401` reuse/unknown/expired/invalid, `403` Origin (prod)    |
 | 3  | POST   | `/api/auth/logout`   | `{refreshToken?}` body **atau** cookie      | `200` `{ok:true}` + `Clear-Cookie` | — (idempotent: invalid/missing token tetap 200)                       |
-| 4  | GET    | `/api/auth/me`       | (none)                                      | `200` `{user}`                | `401` "Bearer token required" / "Invalid or expired access token"      |
+| 4  | GET    | `/api/auth/me`       | (none)                                      | `200` `{user}`                | `401` "Bearer token required" / "Invalid or expired access token" / "Invalid credentials"      |
 
 > `POST /api/auth/register` dihapus 2026-07-15 — request → framework 404.
 
@@ -337,7 +334,7 @@ Detail wiring (queryKey, mutationKey, invalidation, hook split) ada di **[`./fro
 
 ## 5. Database / Indexes
 
-Skema DB menggunakan **pemisahan credentials vs profile**: model `Account` menyimpan email/password/status/role, sedangkan model `User` menyimpan profil (nama, foto, telepon, dll). **RBAC sepenuhnya tabel-based** (configurable) — bukan enum. 5 roles di-seed: `DEVELOPER`, `SUPER_ADMIN`, `ADMIN`, `MANAGER`, `STAFF`. Register otomatis meng-assign role `STAFF`.
+Skema DB menggunakan **pemisahan credentials vs profile**: model `Account` menyimpan email/password/status/position, sedangkan model `User` menyimpan profil (nama, foto, telepon, dll). **RBAC sepenuhnya tabel-based** (configurable) — bukan enum. 5 positions di-seed: `DEVELOPER`, `SUPER_ADMIN`, `ADMIN`, `MANAGER`, `STAFF`.
 
 ### 5.1 Model `Account`
 
@@ -351,21 +348,18 @@ model Account {
   position      Position       @relation(fields: [position_id], references: [id])
   created_at    DateTime       @default(now())
   updated_at    DateTime       @updatedAt
-  deleted_at    DateTime?
   user          User?
   refreshTokens RefreshToken[]
 
   @@index([position_id])
   @@index([email, status])
-  @@index([deleted_at])
   @@map("accounts")
 }
 ```
 
 - `email` unique constraint → P2002 saat duplicate register → service map ke `ConflictError(409)`.
 - `password` bertipe Text (argon2id hash bisa >255 char tergantung parameter).
-- `status` enum `STATUS` (`PENDING`, `ACTIVE`, `SUSPENDED`). Register mengisi `ACTIVE` (email-verify di-skip untuk sementara).
-- `deleted_at` nullable → soft-delete; `login` cek `deleted_at !== null` untuk tampilkan "Invalid credentials".
+- `status` enum `STATUS` (`PENDING`, `ACTIVE`, `SUSPENDED`). Account dibuat oleh management user dan hanya account `ACTIVE` yang dapat login.
 
 ### 5.2 Model `User` (profile)
 
@@ -470,7 +464,7 @@ model RefreshToken {
 
 ### 5.6 Migrations
 
-Auth schema changes are deployed through Prisma migrations. The activity enum extension is captured in `20260911000000_add_refresh_activity`.
+Auth schema changes are deployed through Prisma migrations. Routine refresh rotation does not add a logging activity enum or activity row; refresh session state is represented by `refresh_tokens`.
 
 ---
 
@@ -480,8 +474,8 @@ Verbatim dari `auth.service.ts` & middleware:
 
 | HTTP | Class              | Message                              | Trigger                                                                  |
 | :--- | :----------------- | :----------------------------------- | :----------------------------------------------------------------------- |
-| 422  | `ValidationError`  | `"Validation failed"` + `details.issues[]` | Body tidak match Zod schema (email invalid, password < 8, dll).         |
-| 401  | `UnauthorizedError` | `"Invalid credentials"`             | Login dengan email tidak ada **atau** password salah. Pesan sengaja sama untuk hindari enumeration. |
+| 422  | `ValidationError`  | `"Validation failed"` + `details.issues[]` | Body tidak match Zod schema (email invalid, password kosong, dll).         |
+| 401  | `UnauthorizedError` | `"Invalid credentials"`             | Login dengan email tidak ada, account tidak aktif, atau password salah; pesan sengaja sama untuk hindari enumeration. `/api/auth/me` juga memakai kontrak ini jika account hilang atau tidak aktif. |
 | 401  | `UnauthorizedError` | `"Refresh token required"`           | `/api/auth/refresh` tanpa body refreshToken **dan** tanpa cookie.            |
 | 401  | `UnauthorizedError` | `"Invalid refresh token"`            | V3.decrypt gagal (token rusak/forged).                                   |
 | 401  | `UnauthorizedError` | `"Refresh token not recognized"`     | Decrypt sukses tapi `jti` tidak ada di DB (token tidak pernah diissue / sudah ke-purge). |
@@ -490,8 +484,6 @@ Verbatim dari `auth.service.ts` & middleware:
 | 401  | `UnauthorizedError` | `"Bearer token required"`            | `/api/auth/me` tanpa header `Authorization` atau bukan scheme `Bearer`.      |
 | 401  | `UnauthorizedError` | `"Empty bearer token"`               | Header `Authorization: Bearer ` (kosong).                                |
 | 401  | `UnauthorizedError` | `"Invalid or expired access token"`  | V3.decrypt access token gagal (rusak/forged/expired/wrong type).         |
-| 401  | `UnauthorizedError` | `"Account not found"`                | `/api/auth/me` dengan access token valid tapi account-nya sudah di-delete atau status bukan `ACTIVE`. |
-| 403  | `ForbiddenError`   | `"Account is not active"`            | Login dengan account yang statusnya bukan `ACTIVE` (mis. `PENDING` atau `SUSPENDED`). Password tetap valid tapi account belum aktif. |
 | 403  | `ForbiddenError`   | `"Origin header required"`           | `/api/auth/refresh` di production tanpa header `Origin`.                     |
 | 403  | `ForbiddenError`   | `"Origin not allowed"`               | `Origin` tidak ada di `CORS_ORIGINS` allowlist.                          |
 

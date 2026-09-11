@@ -49,7 +49,7 @@ describe("login", () => {
         ).rejects.toThrow("Invalid credentials");
     });
 
-    test("throws ForbiddenError when account is SUSPENDED", async () => {
+    test("throws UnauthorizedError when account is SUSPENDED", async () => {
         await createAccount("suspended@example.com");
         await prisma.account.update({
             where: { email: "suspended@example.com" },
@@ -57,17 +57,6 @@ describe("login", () => {
         });
         expect(
             login({ email: "suspended@example.com", password: PASSWORD }, device),
-        ).rejects.toThrow("Invalid credentials");
-    });
-
-    test("throws UnauthorizedError when account is suspended", async () => {
-        await createAccount("deleted@example.com");
-        await prisma.account.update({
-            where: { email: "deleted@example.com" },
-            data: { status: "SUSPENDED" },
-        });
-        expect(
-            login({ email: "deleted@example.com", password: PASSWORD }, device),
         ).rejects.toThrow("Invalid credentials");
     });
 
@@ -159,24 +148,6 @@ describe("refresh", () => {
         expect(tokens.length).toBe(0);
     });
 
-    test("throws UnauthorizedError when account is suspended and revokes family", async () => {
-        await createAccount("ref_del@example.com");
-        const { refreshToken: rt } = await login(
-            { email: "ref_del@example.com", password: PASSWORD },
-            device,
-        );
-        await prisma.account.update({
-            where: { email: "ref_del@example.com" },
-            data: { status: "SUSPENDED" },
-        });
-        await expect(refresh(rt, device)).rejects.toThrow("Invalid credentials");
-        // Verify family is revoked
-        const claims = await decryptRefresh(rt);
-        const tokens = await prisma.refreshToken.findMany({
-            where: { family_id: claims.fid, revoked_at: null }
-        });
-        expect(tokens.length).toBe(0);
-    });
 });
 
 // ── logout ────────────────────────────────────────────────────────────

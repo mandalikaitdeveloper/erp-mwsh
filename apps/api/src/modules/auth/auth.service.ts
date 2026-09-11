@@ -36,6 +36,14 @@ async function assertLoginRateLimit(key: string, max: number): Promise<void> {
     }
 }
 
+function assertActiveAccount<T extends { status: string }>(
+    account: T | null,
+): asserts account is T & { status: "ACTIVE" } {
+    if (!account || account.status !== "ACTIVE") {
+        throw new UnauthorizedError("Invalid credentials");
+    }
+}
+
 export async function login(input: RequestLoginDTO, device: DeviceMeta) {
     const attemptKey = loginAttemptKey(input.email, device.ip);
     await assertLoginRateLimit(attemptKey, LOGIN_ATTEMPT_MAX);
@@ -50,7 +58,8 @@ export async function login(input: RequestLoginDTO, device: DeviceMeta) {
     });
 
     const valid = await verifyPassword(account?.password ?? DUMMY_PASSWORD_HASH, input.password);
-    if (!account || account.status !== "ACTIVE" || !valid) {
+    assertActiveAccount(account);
+    if (!valid) {
         throw new UnauthorizedError("Invalid credentials");
     }
 
@@ -168,12 +177,14 @@ export async function refresh(rawToken: string | undefined, device: DeviceMeta) 
         include: { position: { select: { slug: true, permissions: true, is_system: true } } },
     });
 
-    if (!account || account.status !== "ACTIVE") {
+    try {
+        assertActiveAccount(account);
+    } catch (error) {
         await prisma.refreshToken.updateMany({
             where: { family_id: claims.fid, revoked_at: null },
             data: { revoked_at: new Date() },
         });
-        throw new UnauthorizedError("Invalid credentials");
+        throw error;
     }
 
     const perms = account.position.permissions;
@@ -233,9 +244,7 @@ export async function me(sub: string) {
         },
     });
 
-    if (!account || account.status !== "ACTIVE") {
-        throw new UnauthorizedError("Invalid credentials");
-    }
+    assertActiveAccount(account);
 
     const perms = account.position.permissions;
 

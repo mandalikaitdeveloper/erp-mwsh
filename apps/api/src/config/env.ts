@@ -24,7 +24,7 @@ const _env = cleanEnv(process.env, {
     REDIS_DB: num({ default: 0 }),
 
     // Auth
-    PASETO_LOCAL_KEY: str({ devDefault: "" }),
+    PASETO_LOCAL_KEY: str(),
     ACCESS_TOKEN_TTL_SEC: num({ default: 900 }),
     REFRESH_TOKEN_TTL_SEC: num({ default: 2592000 }),
     REFRESH_COOKIE_NAME: str({ default: "REFRESH-TOKEN" }),
