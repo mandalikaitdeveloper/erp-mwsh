@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { AlertTriangle, Loader2, Trash2 } from "lucide-react";
-import { useSetAtom } from "jotai";
-import { errorAtom, notificationAtom } from "@/shared/store";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { cn } from "@/lib/utils";
+import { handleApiFormError } from "@/lib/utils/error";
 import {
     Dialog,
     DialogContent,
@@ -11,202 +13,216 @@ import {
     DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { cn } from "@/lib/utils";
+import { Form } from "@/components/ui/form";
+import { InputForm } from "@/components/ui/form/input";
 import { useCleanActivityLogs, useCleanStatus } from "../use.activity-log";
 import type { RequestActivityLogDTO } from "../activity-log.schema";
+import { z } from "zod";
 
-type Props = { open: boolean; onClose: () => void };
-
-type Mode = "olderThan" | "all";
 const PURGE_CONFIRM = "HAPUS SEMUA";
-const DAY_PRESETS = [7, 30] as const;
+const DAY_PRESETS = [7, 30, 90, 180, 365];
+
+type Props = {
+    open: boolean;
+    onClose: () => void;
+};
+
+// We use a unified schema to avoid RHF type issues with discriminated unions
+const FormSchema = z.object({
+    mode: z.enum(["olderThan", "all"]),
+    days: z.number({ message: "Wajib diisi" }).int().optional(),
+    confirm: z.string().optional(),
+}).superRefine((val, ctx) => {
+    if (val.mode === "olderThan") {
+        if (typeof val.days !== "number" || val.days < 1) {
+            ctx.addIssue({ code: "custom", message: "Minimal 1 hari", path: ["days"] });
+        }
+    } else {
+        if (val.confirm !== PURGE_CONFIRM) {
+            ctx.addIssue({ code: "custom", message: "Konfirmasi tidak cocok", path: ["confirm"] });
+        }
+    }
+});
+type FormDTO = z.infer<typeof FormSchema>;
 
 export function CleanActivityLogDialog({ open, onClose }: Props) {
-    const setNotif = useSetAtom(notificationAtom);
-    const setErr = useSetAtom(errorAtom);
-
     const { mutate, isPending, jobId, resetJob } = useCleanActivityLogs();
-    const { data: status } = useCleanStatus(jobId);
+    const { data: pollData } = useCleanStatus(jobId);
+    
+    const form = useForm<FormDTO>({
+        resolver: zodResolver(FormSchema),
+        defaultValues: {
+            mode: "olderThan",
+            days: 30,
+            confirm: "",
+        },
+    });
 
-    const [mode, setMode] = useState<Mode>("olderThan");
-    const [days, setDays] = useState<number>(30);
-    const [confirm, setConfirm] = useState("");
+    const mode = form.watch("mode");
+    const days = form.watch("days") ?? 30;
+
+    const jobState = pollData?.status;
+    const deletedCount = pollData?.deleted ?? 0;
+    const isProcessing = jobState === "waiting" || jobState === "active";
     const terminalHandled = useRef(false);
 
-    const jobState = status?.status;
-    const isProcessing = !!jobId && jobState !== "completed" && jobState !== "failed";
-
-    // Surface terminal job states exactly once.
     useEffect(() => {
-        if (!jobId || terminalHandled.current) return;
-        if (jobState === "completed") {
+        if (!jobId || !jobState || terminalHandled.current) return;
+        if (jobState === "completed" || jobState === "failed") {
             terminalHandled.current = true;
-            setNotif({
-                title: "Pembersihan Log",
-                message: `${status?.deleted ?? 0} log aktivitas dihapus`,
-            });
-        } else if (jobState === "failed") {
-            terminalHandled.current = true;
-            setErr({ message: "Pembersihan log gagal diproses" });
         }
-    }, [jobId, jobState, status?.deleted, setNotif, setErr]);
-
-    const reset = () => {
-        setMode("olderThan");
-        setDays(30);
-        setConfirm("");
-        terminalHandled.current = false;
-        resetJob();
-    };
+    }, [jobId, jobState]);
 
     const close = () => {
-        reset();
+        if (isProcessing) return; // Block close while processing
+        form.reset({ mode: "olderThan", days: 30, confirm: "" });
+        terminalHandled.current = false;
+        resetJob();
         onClose();
     };
 
-    const purgeReady = mode === "all" && confirm.trim() === PURGE_CONFIRM;
-    const olderThanReady = mode === "olderThan" && Number.isInteger(days) && days >= 1;
-    const canSubmit = !isPending && !isProcessing && (mode === "all" ? purgeReady : olderThanReady);
-
-    const submit = () => {
-        if (!canSubmit) return;
+    const onSubmit = (data: FormDTO) => {
         terminalHandled.current = false;
-        const body: RequestActivityLogDTO =
-            mode === "all" ? { mode: "all" } : { mode: "olderThan", days };
-        mutate(body);
+        const payload: RequestActivityLogDTO = 
+            data.mode === "all" ? { mode: "all" } : { mode: "olderThan", days: data.days as number };
+        
+        mutate(payload, {
+            onError: (err) => handleApiFormError(err, form.setError),
+        });
     };
+
+    const isCompleted = jobState === "completed";
 
     return (
         <Dialog open={open} onOpenChange={(v) => !v && close()}>
-            <DialogContent className="max-w-md">
-                <DialogHeader>
-                    <DialogTitle className="flex items-center gap-2">
-                        <Trash2 className="size-5 text-destructive" /> Bersihkan Log Aktivitas
-                    </DialogTitle>
-                    <DialogDescription>
-                        Pembersihan berjalan asinkron di latar belakang. Pilih kriteria, lalu pantau
-                        statusnya di sini.
-                    </DialogDescription>
-                </DialogHeader>
+            <DialogContent 
+                className="max-w-md" 
+                onInteractOutside={(e) => isProcessing && e.preventDefault()} 
+                onEscapeKeyDown={(e) => isProcessing && e.preventDefault()}
+            >
+                <Form {...form}>
+                    <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
+                        <DialogHeader>
+                            <DialogTitle className="flex items-center gap-2">
+                                <Trash2 className="size-5 text-destructive" /> Bersihkan Log Aktivitas
+                            </DialogTitle>
+                            <DialogDescription>
+                                Pembersihan berjalan asinkron di latar belakang. Pilih kriteria, lalu pantau
+                                statusnya di sini.
+                            </DialogDescription>
+                        </DialogHeader>
 
-                {jobState === "completed" ? (
-                    <div className="rounded-md border border-success/25 bg-success/10 p-4 text-sm text-success">
-                        Selesai — <strong>{status?.deleted ?? 0}</strong> log dihapus.
-                    </div>
-                ) : isProcessing ? (
-                    <div className="flex items-center gap-3 rounded-md border border-border bg-muted/40 p-4 text-sm">
-                        <Loader2 className="size-4 animate-spin text-primary" />
-                        <span>
-                            Memproses pembersihan… <span className="text-muted-foreground">({jobState ?? "waiting"})</span>
-                        </span>
-                    </div>
-                ) : (
-                    <div className="flex flex-col gap-4">
-                        <div className="grid grid-cols-2 gap-2">
-                            <button
-                                type="button"
-                                onClick={() => setMode("olderThan")}
-                                className={cn(
-                                    "rounded-md border p-3 text-left text-xs transition-colors",
-                                    mode === "olderThan"
-                                        ? "border-primary bg-primary/5"
-                                        : "border-border hover:bg-muted/50",
-                                )}
-                            >
-                                <span className="block font-bold">Lebih lama dari</span>
-                                <span className="text-muted-foreground">Hapus log lawas</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setMode("all")}
-                                className={cn(
-                                    "rounded-md border p-3 text-left text-xs transition-colors",
-                                    mode === "all"
-                                        ? "border-destructive bg-destructive/5"
-                                        : "border-border hover:bg-muted/50",
-                                )}
-                            >
-                                <span className="block font-bold text-destructive">Semua log</span>
-                                <span className="text-muted-foreground">Purge total</span>
-                            </button>
-                        </div>
-
-                        {mode === "olderThan" ? (
-                            <div className="flex flex-col gap-2">
-                                <div className="flex gap-2">
-                                    {DAY_PRESETS.map((d) => (
-                                        <Button
-                                            key={d}
-                                            type="button"
-                                            size="sm"
-                                            variant={days === d ? "default" : "outline"}
-                                            onClick={() => setDays(d)}
-                                            className="text-xs"
-                                        >
-                                            {d} hari
-                                        </Button>
-                                    ))}
-                                </div>
-                                <Label
-                                    htmlFor="clean-days"
-                                    className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground"
-                                >
-                                    Atau jumlah hari kustom
-                                </Label>
-                                <Input
-                                    id="clean-days"
-                                    type="number"
-                                    min={1}
-                                    value={Number.isNaN(days) ? "" : days}
-                                    onChange={(e) => setDays(e.target.valueAsNumber)}
-                                    className="h-9 w-32 text-xs"
-                                />
-                                <p className="text-xs text-muted-foreground">
-                                    Menghapus log lebih lama dari <strong>{olderThanReady ? days : "—"}</strong> hari.
-                                </p>
+                        {isCompleted ? (
+                            <div className="rounded-md border border-success/25 bg-success/10 p-4 text-sm text-success">
+                                Selesai — <strong>{deletedCount}</strong> log dihapus.
+                            </div>
+                        ) : isProcessing ? (
+                            <div className="flex items-center gap-3 rounded-md border border-border bg-muted/40 p-4 text-sm">
+                                <Loader2 className="size-4 animate-spin text-primary" />
+                                <span>
+                                    Memproses pembersihan… <span className="text-muted-foreground">({jobState ?? "waiting"})</span>
+                                </span>
                             </div>
                         ) : (
-                            <div className="flex flex-col gap-2">
-                                <div className="flex items-start gap-2 rounded-md border border-destructive/20 bg-destructive/5 p-3 text-xs">
-                                    <AlertTriangle className="size-4 shrink-0 text-destructive" />
-                                    <span>
-                                        Ini menghapus <strong>SEMUA</strong> log aktivitas secara permanen.
-                                        Ketik <strong className="font-mono">{PURGE_CONFIRM}</strong> untuk
-                                        konfirmasi.
-                                    </span>
+                            <div className="flex flex-col gap-4">
+                                <div className="grid grid-cols-2 gap-2">
+                                    <Button
+                                        type="button"
+                                        variant={mode === "olderThan" ? "default" : "outline"}
+                                        onClick={() => form.setValue("mode", "olderThan")}
+                                        className={cn("h-auto p-3 flex flex-col items-start gap-1", mode === "olderThan" ? "bg-primary/5 border-primary text-foreground hover:bg-primary/10" : "")}
+                                    >
+                                        <span className="block font-bold">Lebih lama dari</span>
+                                        <span className="text-muted-foreground text-xs font-normal">Hapus log lawas</span>
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        variant={mode === "all" ? "destructive" : "outline"}
+                                        onClick={() => form.setValue("mode", "all")}
+                                        className={cn("h-auto p-3 flex flex-col items-start gap-1", mode === "all" ? "bg-destructive/5 border-destructive text-destructive hover:bg-destructive/10" : "")}
+                                    >
+                                        <span className="block font-bold text-destructive">Semua log</span>
+                                        <span className="text-muted-foreground text-xs font-normal">Purge total</span>
+                                    </Button>
                                 </div>
-                                <Input
-                                    value={confirm}
-                                    onChange={(e) => setConfirm(e.target.value)}
-                                    placeholder={PURGE_CONFIRM}
-                                    autoComplete="off"
-                                    className="h-9 text-xs"
-                                />
+
+                                {mode === "olderThan" ? (
+                                    <div className="flex flex-col gap-2">
+                                        <div className="flex gap-2">
+                                            {DAY_PRESETS.map((d) => (
+                                                <Button
+                                                    key={d}
+                                                    type="button"
+                                                    size="sm"
+                                                    variant={days === d ? "default" : "outline"}
+                                                    onClick={() => form.setValue("days", d)}
+                                                    className="text-xs"
+                                                >
+                                                    {d} hari
+                                                </Button>
+                                            ))}
+                                        </div>
+                                        <Label
+                                            htmlFor="clean-days"
+                                            className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mt-2"
+                                        >
+                                            Atau jumlah hari kustom
+                                        </Label>
+                                        <InputForm
+                                            control={form.control}
+                                            name="days"
+                                            type="number"
+                                            min={1}
+                                            className="h-9 w-32 text-xs"
+                                            error={form.formState.errors.days}
+                                        />
+                                        <p className="text-xs text-muted-foreground mt-1">
+                                            Menghapus log lebih lama dari <strong>{days > 0 ? days : "—"}</strong> hari.
+                                        </p>
+                                    </div>
+                                ) : (
+                                    <div className="flex flex-col gap-2">
+                                        <div className="flex items-start gap-2 rounded-md border border-destructive/20 bg-destructive/5 p-3 text-xs">
+                                            <AlertTriangle className="size-4 shrink-0 text-destructive" />
+                                            <span>
+                                                Ini menghapus <strong>SEMUA</strong> log aktivitas secara permanen.
+                                                Ketik <strong className="font-mono">{PURGE_CONFIRM}</strong> untuk
+                                                konfirmasi.
+                                            </span>
+                                        </div>
+                                        <InputForm
+                                            control={form.control}
+                                            name="confirm"
+                                            placeholder={PURGE_CONFIRM}
+                                            autoComplete="off"
+                                            className="h-9 text-xs"
+                                            error={form.formState.errors.confirm}
+                                        />
+                                    </div>
+                                )}
                             </div>
                         )}
-                    </div>
-                )}
 
-                <DialogFooter>
-                    <Button type="button" variant="ghost" onClick={close}>
-                        {jobState === "completed" ? "Tutup" : "Batal"}
-                    </Button>
-                    {jobState !== "completed" ? (
-                        <Button
-                            type="button"
-                            variant={mode === "all" ? "destructive" : "default"}
-                            onClick={submit}
-                            disabled={!canSubmit}
-                        >
-                            {(isPending || isProcessing) && (
-                                <Loader2 className="size-4 animate-spin" />
-                            )}
-                            {mode === "all" ? "Purge Semua" : "Bersihkan"}
-                        </Button>
-                    ) : null}
-                </DialogFooter>
+                        <DialogFooter className="mt-2">
+                            <Button type="button" variant="ghost" onClick={close} disabled={isProcessing}>
+                                {isCompleted ? "Tutup" : "Batal"}
+                            </Button>
+                            {!isCompleted ? (
+                                <Button
+                                    type="submit"
+                                    variant={mode === "all" ? "destructive" : "default"}
+                                    disabled={isPending || isProcessing}
+                                >
+                                    {(isPending || isProcessing) && (
+                                        <Loader2 className="size-4 animate-spin mr-2" />
+                                    )}
+                                    {mode === "all" ? "Purge Semua" : "Bersihkan"}
+                                </Button>
+                            ) : null}
+                        </DialogFooter>
+                    </form>
+                </Form>
             </DialogContent>
         </Dialog>
     );
