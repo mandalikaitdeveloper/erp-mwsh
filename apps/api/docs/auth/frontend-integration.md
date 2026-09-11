@@ -265,7 +265,7 @@ Sumber kebenaran tunggal untuk wiring service FE. Path **tanpa** prefix `/api/ap
 | #  | Method | Path             | Body type        | Cookie         | Response (status)             | Error utama                                                         |
 | :- | :----- | :--------------- | :--------------- | :------------- | :---------------------------- | :------------------------------------------------------------------ |
 | 1  | POST   | `/api/auth/register` | `RegisterInput`  | —              | `201 RegisterData`            | `422` Zod, `409` "Email already registered"                                          |
-| 2  | POST   | `/api/auth/login`    | `LoginInput`     | sets cookie    | `200 LoginData`               | `422` Zod, `401` "Invalid credentials", `403` "Account is not active"               |
+| 2  | POST   | `/api/auth/login`    | `LoginInput`     | sets cookie    | `200 LoginData`               | `422` Zod, `401` "Invalid credentials"                                               |
 | 3  | POST   | `/api/auth/refresh`  | `RefreshInput?`  | reads + sets   | `200 RefreshData`             | `422` Zod, `401` reuse/unknown/expired/invalid, `403` Origin (prod) |
 | 4  | POST   | `/api/auth/logout`   | `RefreshInput?`  | reads + clears | `200 LogoutData`              | (idempotent — selalu 200)                                            |
 | 5  | GET    | `/api/auth/me`       | —                | —              | `200 MeData`                  | `401` "Bearer token required" / "Invalid or expired access token"   |
@@ -691,9 +691,6 @@ sequenceDiagram
     else 401
         BE-->>S: {error,message:"Invalid credentials"}
         H-->>F: onError → toast "Email atau password salah"
-    else 403
-        BE-->>S: {error,message:"Account is not active"}
-        H-->>F: onError → toast "Akun belum aktif atau ditangguhkan"
     end
 ```
 

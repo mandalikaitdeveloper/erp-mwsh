@@ -148,6 +148,17 @@ describe("refresh", () => {
         expect(tokens.length).toBe(0);
     });
 
+    test("throws UnauthorizedError when account is hard-deleted", async () => {
+        const account = await createAccount("ref_deleted@example.com");
+        const { refreshToken: rt } = await login(
+            { email: "ref_deleted@example.com", password: PASSWORD },
+            device,
+        );
+        await prisma.account.delete({ where: { id: account.id } });
+
+        await expect(refresh(rt, device)).rejects.toThrow("Refresh token not recognized");
+    });
+
 });
 
 // ── logout ────────────────────────────────────────────────────────────
