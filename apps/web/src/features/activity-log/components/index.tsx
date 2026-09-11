@@ -100,7 +100,7 @@ export function ActivityLogPage() {
             />
 
             <Card className="border-border shadow-none">
-                <CardContent className="p-0">
+                <CardContent className="p-4 md:p-6">
                     {isLoading ? (
                         <Skeleton className="h-64 w-full rounded-md" />
                     ) : (
