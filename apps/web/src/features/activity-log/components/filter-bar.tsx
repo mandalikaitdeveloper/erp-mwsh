@@ -5,25 +5,33 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SelectFilter } from "@/components/ui/form/select";
 import { DateRangePickerFilter } from "@/components/ui/form/date-picker";
-import { LOG_ACTIVITIES, type LogActivity } from "../activity-log.schema";
-
-export type ActivityLogFilters = {
-    search?: string;
-    email?: string;
-    activity?: LogActivity;
-    date_from?: string;
-    date_to?: string;
-};
+import { LOG_ACTIVITIES, type ActivityLogFilters, type LogActivity } from "../activity-log.schema";
+import { useEffect, useState } from "react";
 
 type Props = {
     filters: ActivityLogFilters;
     onChange: (next: ActivityLogFilters) => void;
+    onSearchChange: (value: string) => void;
+    onEmailChange: (value: string) => void;
+    onReset: () => void;
 };
 
-export function ActivityLogFilterBar({ filters, onChange }: Props) {
+export function ActivityLogFilterBar({
+    filters,
+    onChange,
+    onSearchChange,
+    onEmailChange,
+    onReset,
+}: Props) {
+    const [dateDraft, setDateDraft] = useState<{
+        from?: string;
+        to?: string;
+    }>({ from: filters.date_from, to: filters.date_to });
     const set = (patch: Partial<ActivityLogFilters>) => onChange({ ...filters, ...patch });
     const hasActiveFilters = Object.values(filters).some((v) => v !== undefined && v !== "");
-    const reset = () => onChange({});
+    useEffect(() => {
+        setDateDraft({ from: filters.date_from, to: filters.date_to });
+    }, [filters.date_from, filters.date_to]);
 
     return (
         <Card className="border-border rounded-md shadow-none">
@@ -34,7 +42,7 @@ export function ActivityLogFilterBar({ filters, onChange }: Props) {
                         <Input
                             placeholder="Cari deskripsi..."
                             value={filters.search ?? ""}
-                            onChange={(e) => set({ search: e.target.value || undefined })}
+                            onChange={(e) => onSearchChange(e.target.value)}
                             className="h-9 pl-9 text-xs"
                         />
                     </div>
@@ -43,7 +51,7 @@ export function ActivityLogFilterBar({ filters, onChange }: Props) {
                         <Input
                             placeholder="Email"
                             value={filters.email ?? ""}
-                            onChange={(e) => set({ email: e.target.value || undefined })}
+                            onChange={(e) => onEmailChange(e.target.value)}
                             className="h-9 pl-9 text-xs"
                         />
                     </div>
@@ -63,18 +71,23 @@ export function ActivityLogFilterBar({ filters, onChange }: Props) {
                             Rentang tanggal
                         </Label>
                         <DateRangePickerFilter
-                            from={filters.date_from}
-                            to={filters.date_to}
+                            from={dateDraft.from}
+                            to={dateDraft.to}
                             autoClose={false}
-                            onChange={(range) =>
-                                set({ date_from: range.from, date_to: range.to })
-                            }
+                            onChange={(range) => {
+                                setDateDraft(range);
+                                if (range.from && range.to) {
+                                    set({ date_from: range.from, date_to: range.to });
+                                } else if (!range.from && !range.to) {
+                                    set({ date_from: undefined, date_to: undefined });
+                                }
+                            }}
                             placeholder="Pilih rentang tanggal"
                         />
                     </div>
                     <div className="flex items-end">
                         {hasActiveFilters ? (
-                            <Button variant="ghost" size="sm" onClick={reset} className="text-xs">
+                                <Button variant="ghost" size="sm" onClick={onReset} className="text-xs">
                                 <RotateCcw className="size-3" /> Reset filter
                             </Button>
                         ) : null}

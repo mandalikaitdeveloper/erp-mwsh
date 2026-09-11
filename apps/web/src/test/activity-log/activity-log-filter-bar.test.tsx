@@ -5,7 +5,15 @@ import { ActivityLogFilterBar } from "@/features/activity-log/components/filter-
 
 describe("ActivityLogFilterBar", () => {
     it("uses combobox controls for activity and date-range filters", () => {
-        render(<ActivityLogFilterBar filters={{}} onChange={() => undefined} />);
+        render(
+            <ActivityLogFilterBar
+                filters={{}}
+                onChange={() => undefined}
+                onSearchChange={() => undefined}
+                onEmailChange={() => undefined}
+                onReset={() => undefined}
+            />,
+        );
 
         expect(screen.getAllByRole("combobox")).toHaveLength(2);
     });

@@ -16,6 +16,14 @@ export const LOG_ACTIVITIES = LogActivities;
 export const LogActivitySchema = z.enum(LogActivities);
 export type LogActivity = (typeof LogActivities)[number];
 
+export type ActivityLogFilters = {
+    search?: string;
+    email?: string;
+    activity?: LogActivity;
+    date_from?: string;
+    date_to?: string;
+};
+
 export const CLEAN_JOB_STATES = [
     "waiting",
     "active",

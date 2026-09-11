@@ -1,4 +1,5 @@
 import { describe, test, expect, beforeEach } from "bun:test";
+import type { Job } from "bullmq";
 import prisma from "../../config/prisma.js";
 import { activityLogProcessor } from "../../queues/activity-log.processor.js";
 import type { CleanJobData } from "../../queues/activity-log.queue.js";
@@ -6,8 +7,8 @@ import type { CleanJobData } from "../../queues/activity-log.queue.js";
 const DAY = 24 * 60 * 60 * 1000;
 const EMAIL = "proc-actlog@test.local";
 
-type FakeJob = { id?: string; name: string; data: CleanJobData | Record<string, never>; returnvalue?: unknown };
-const fakeJob = (name: string, data: CleanJobData | Record<string, never>): FakeJob => ({ id: "processor-job", name, data });
+type TestJob = Pick<Job<CleanJobData | Record<string, never>>, "id" | "name" | "data">;
+const fakeJob = (name: string, data: CleanJobData | Record<string, never>): TestJob => ({ id: "processor-job", name, data });
 
 async function seedOld() {
   await prisma.loggingActivity.deleteMany({ where: { email: EMAIL } });
@@ -23,8 +24,7 @@ describe("activityLogProcessor", () => {
   beforeEach(seedOld);
 
   test("clean/olderThan deletes old rows and writes one CLEAN audit log", async () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const result = await activityLogProcessor(fakeJob("clean", { mode: "olderThan", days: 30, actorEmail: EMAIL }) as any);
+    const result = await activityLogProcessor(fakeJob("clean", { mode: "olderThan", days: 30, actorEmail: EMAIL }));
     expect(result).toEqual({ deleted: 1 });
     const cleanLogs = await prisma.loggingActivity.findMany({ where: { email: EMAIL, activity: "CLEAN" } });
     expect(cleanLogs.length).toBe(1);
@@ -32,8 +32,7 @@ describe("activityLogProcessor", () => {
   });
 
   test("wipe truncates everything and writes a system CLEAN log", async () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await activityLogProcessor(fakeJob("wipe", {}) as any);
+    await activityLogProcessor(fakeJob("wipe", {}));
     const all = await prisma.loggingActivity.findMany();
     expect(all.length).toBe(1); // only the system CLEAN breadcrumb written after truncate
     expect(all[0]?.email).toBe("system@system.local");
@@ -41,8 +40,8 @@ describe("activityLogProcessor", () => {
   });
 
   test("rejects malformed clean payload before deleting", async () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await expect(activityLogProcessor(fakeJob("clean", { mode: "invalid", actorEmail: EMAIL } as any) as any)).rejects.toThrow();
+    const malformed = { mode: "invalid", actorEmail: EMAIL } as unknown as CleanJobData;
+    await expect(activityLogProcessor(fakeJob("clean", malformed))).rejects.toThrow();
     expect(await prisma.loggingActivity.count({ where: { email: EMAIL } })).toBe(2);
   });
 });

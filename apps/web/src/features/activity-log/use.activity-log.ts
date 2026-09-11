@@ -1,16 +1,115 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { errorAtom } from "@/shared/store";
 import { ApiClientError } from "@/lib/api";
+import { useDebounce } from "@/shared/hooks";
 import { activityLogKeys, activityLogQueries } from "./activity-log.queries";
 import * as activityLogService from "./activity-log.service";
 import type { CleanEnqueueResult, CleanStatusResult } from "./activity-log.service";
-import type { QueryActivityLogDTO, RequestActivityLogDTO } from "./activity-log.schema";
+import type {
+    ActivityLogFilters,
+    QueryActivityLogDTO,
+    RequestActivityLogDTO,
+} from "./activity-log.schema";
+import { buildActivityLogQueryParams } from "./activity-log.utils";
 
 const POLL_INTERVAL_MS = 2000;
 const isTerminal = (status?: string): boolean =>
     status === "completed" || status === "failed";
+
+const ROUTE_ID = "/(application)/activity-log/" as const;
+const NAV_ROUTE = "/activity-log/" as const;
+
+const toDateInput = (value?: Date): string | undefined =>
+    value ? value.toISOString().slice(0, 10) : undefined;
+
+export function useActivityLogTableState() {
+    const navigate = useNavigate({ from: NAV_ROUTE });
+    const search = useSearch({ from: ROUTE_ID });
+    const patch = useCallback(
+        (next: Partial<QueryActivityLogDTO>) =>
+            navigate({ replace: true, search: (previous) => ({ ...previous, ...next }) }),
+        [navigate],
+    );
+
+    const [searchInput, setSearchInput] = useState(search.search ?? "");
+    const [emailInput, setEmailInput] = useState(search.email ?? "");
+    const debouncedSearch = useDebounce(searchInput, 500);
+    const debouncedEmail = useDebounce(emailInput, 500);
+
+    useEffect(() => {
+        if (search.search !== debouncedSearch) {
+            patch({ search: debouncedSearch || undefined, page: 1 });
+        }
+    }, [debouncedSearch, patch, search.search]);
+
+    useEffect(() => {
+        if (search.email !== debouncedEmail) {
+            patch({ email: debouncedEmail || undefined, page: 1 });
+        }
+    }, [debouncedEmail, patch, search.email]);
+
+    const filters = useMemo<ActivityLogFilters>(
+        () => ({
+            search: searchInput || undefined,
+            email: emailInput || undefined,
+            activity: search.activity,
+            date_from: toDateInput(search.date_from),
+            date_to: toDateInput(search.date_to),
+        }),
+        [emailInput, search.activity, search.date_from, search.date_to, searchInput],
+    );
+
+    const setFilters = useCallback(
+        (next: ActivityLogFilters) => {
+            setSearchInput(next.search ?? "");
+            setEmailInput(next.email ?? "");
+            patch({
+                activity: next.activity,
+                date_from: next.date_from ? new Date(`${next.date_from}T00:00:00+07:00`) : undefined,
+                date_to: next.date_to ? new Date(`${next.date_to}T00:00:00+07:00`) : undefined,
+                page: 1,
+            });
+        },
+        [patch],
+    );
+
+    const setSearch = useCallback((value: string) => setSearchInput(value), []);
+    const setEmail = useCallback((value: string) => setEmailInput(value), []);
+
+    const queryParams = useMemo(
+        () =>
+            buildActivityLogQueryParams(
+                {
+                    ...filters,
+                    search: search.search,
+                    email: search.email,
+                },
+                search.page ?? 1,
+                search.take ?? 20,
+            ),
+        [filters, search.email, search.page, search.search, search.take],
+    );
+
+    const resetFilters = useCallback(() => {
+        setSearchInput("");
+        setEmailInput("");
+        patch({ search: undefined, email: undefined, activity: undefined, date_from: undefined, date_to: undefined, page: 1 });
+    }, [patch]);
+
+    return {
+        filters,
+        queryParams,
+        setFilters,
+        setSearch,
+        setEmail,
+        resetFilters,
+        setPage: (page: number) => patch({ page }),
+        setPageSize: (take: number) => patch({ take, page: 1 }),
+    };
+}
 
 // ── READ ── (route loader: ensureQueryData(activityLogQueries.list(params)))
 export function useActivityLogs(params: QueryActivityLogDTO | null = {}) {

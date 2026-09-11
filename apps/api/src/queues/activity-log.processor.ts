@@ -17,8 +17,10 @@ const CleanJobPayloadSchema = z.discriminatedUnion("mode", [
   z.object({ mode: z.literal("all"), actorEmail: z.string().email() }),
 ]);
 
+type ActivityLogJob = Pick<Job<CleanJobData | Record<string, never>>, "id" | "name" | "data">;
+
 export const activityLogProcessor = async (
-  job: Job<CleanJobData | Record<string, never>>,
+  job: ActivityLogJob,
 ): Promise<{ deleted: number } | void> => {
   if (job.name === "wipe") {
     await wipeAllActivityLogs();
