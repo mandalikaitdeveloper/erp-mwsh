@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/table/data";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Can } from "@/components/auth/can";
@@ -98,23 +99,27 @@ export function ActivityLogPage() {
                 }}
             />
 
-            {isLoading ? (
-                <Skeleton className="h-64 w-full rounded-md" />
-            ) : (
-                <DataTable
-                    tableId="activity-log-list"
-                    columns={columns}
-                    data={items}
-                    page={page}
-                    pageSize={take}
-                    total={total}
-                    onPageChange={setPage}
-                    onPageSizeChange={(s) => {
-                        setTake(s);
-                        setPage(1);
-                    }}
-                />
-            )}
+            <Card className="border-border shadow-none">
+                <CardContent className="p-0">
+                    {isLoading ? (
+                        <Skeleton className="h-64 w-full rounded-md" />
+                    ) : (
+                        <DataTable
+                            tableId="activity-log-list"
+                            columns={columns}
+                            data={items}
+                            page={page}
+                            pageSize={take}
+                            total={total}
+                            onPageChange={setPage}
+                            onPageSizeChange={(s) => {
+                                setTake(s);
+                                setPage(1);
+                            }}
+                        />
+                    )}
+                </CardContent>
+            </Card>
 
             <CleanActivityLogDialog open={cleanOpen} onClose={() => setCleanOpen(false)} />
         </div>
