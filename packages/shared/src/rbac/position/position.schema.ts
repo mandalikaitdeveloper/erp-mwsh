@@ -1,15 +1,12 @@
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { RbacEntityNameSchema } from "../name.schema.js";
 
 export const RequestPositionSchema = z.object({
   division_id: z
     .string({ message: "Division ID wajib diisi" })
     .guid("Division ID tidak valid"),
-  name: z
-    .string({ message: "Nama wajib diisi" })
-    .min(1, "Nama wajib diisi")
-    .max(100, "Nama maksimal 100 karakter"),
-  is_system: z.boolean().default(false),
+  name: RbacEntityNameSchema,
   permissions: z
     .array(z.string({ message: "Permission harus berupa teks" }), {
       message: "Permissions harus berupa array",
