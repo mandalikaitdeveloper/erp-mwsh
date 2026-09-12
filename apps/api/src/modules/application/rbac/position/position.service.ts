@@ -5,7 +5,11 @@ import {
     NotFoundError,
     ValidationError,
 } from "../../../../lib/errors.js";
-import { isPrismaNotFoundError, isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
+import {
+    isPrismaForeignKeyError,
+    isPrismaNotFoundError,
+    isPrismaUniqueError,
+} from "../../../../lib/prisma-errors.js";
 import { isValidPermissionKey } from "../../../../lib/permissions.js";
 import { normalizeSlug } from "../../../../lib/utils/normalize-slug.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
@@ -31,6 +35,12 @@ export async function createPosition(data: RequestPositionDTO) {
     assertValidPermissionKeys(data.permissions ?? []);
     await assertPositionNameAvailable(data.name);
 
+    const division = await prisma.division.findFirst({
+        where: { id: data.division_id, deleted_at: null },
+        select: { id: true },
+    });
+    if (!division) throw new NotFoundError("Division tidak ditemukan");
+
     const slug = normalizeSlug(data.name);
 
     try {
@@ -40,6 +50,7 @@ export async function createPosition(data: RequestPositionDTO) {
         });
     } catch (err: unknown) {
         if (isPrismaUniqueError(err)) throw new ConflictError("Slug sudah digunakan");
+        if (isPrismaForeignKeyError(err)) throw new NotFoundError("Division tidak ditemukan");
         throw err;
     }
 }
@@ -102,11 +113,20 @@ export async function updatePosition(
                 if (existing) throw new ConflictError("Nama Position sudah digunakan");
             }
 
+            if (data.division_id !== undefined) {
+                const division = await tx.division.findFirst({
+                    where: { id: data.division_id, deleted_at: null },
+                    select: { id: true },
+                });
+                if (!division) throw new NotFoundError("Division tidak ditemukan");
+            }
+
             return tx.position.update({ where: { id }, data, include: { division: true } });
         });
     } catch (err) {
         if (err instanceof ConflictError || err instanceof NotFoundError) throw err;
         if (isPrismaUniqueError(err)) throw new ConflictError("Slug sudah digunakan");
+        if (isPrismaForeignKeyError(err)) throw new NotFoundError("Division tidak ditemukan");
         throw err;
     }
 }

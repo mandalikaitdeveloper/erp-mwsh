@@ -152,6 +152,31 @@ describe("updatePosition", () => {
         const b = await createPosition({ division_id: divisionId, name: `${PREFIX} Conf B`, permissions: [] });
         await expect(updatePosition(b.id, { name: a.name })).rejects.toThrow(ConflictError);
     });
+
+    test("rejects moving a Position to a hidden Division without changing its Division", async () => {
+        const pos = await createPosition({
+            division_id: divisionId,
+            name: `${PREFIX} Hidden Move Service`,
+            permissions: [],
+        });
+        const hidden = await prisma.division.create({
+            data: {
+                name: `${PREFIX} Hidden Update Division`,
+                slug: `${PREFIX}-hidden-update-division`,
+                deleted_at: new Date(),
+            },
+        });
+
+        await expect(
+            updatePosition(pos.id, { division_id: hidden.id }),
+        ).rejects.toThrow(NotFoundError);
+
+        const persisted = await prisma.position.findUniqueOrThrow({
+            where: { id: pos.id },
+            select: { division_id: true },
+        });
+        expect(persisted.division_id).toBe(divisionId);
+    });
 });
 
 describe("updatePositionPermissions", () => {

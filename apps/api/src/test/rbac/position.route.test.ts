@@ -187,6 +187,45 @@ describe("POST /api/app/rbac/positions", () => {
     });
 });
 
+describe("PATCH /api/app/rbac/positions/:id", () => {
+    test("404 moving a Position to a hidden Division keeps its original Division", async () => {
+        const originalDivision = await prisma.division.create({
+            data: {
+                name: `${PREFIX} Original Update Division`,
+                slug: `${PREFIX}-original-update-division`,
+            },
+        });
+        const hiddenDivision = await prisma.division.create({
+            data: {
+                name: `${PREFIX} Hidden Route Update Division`,
+                slug: `${PREFIX}-hidden-route-update-division`,
+                deleted_at: new Date(),
+            },
+        });
+        const position = await prisma.position.create({
+            data: {
+                division_id: originalDivision.id,
+                name: `${PREFIX} Hidden Move Route`,
+                slug: `${PREFIX}-hidden-move-route`,
+                permissions: [],
+            },
+        });
+
+        const res = await app.request(`/api/app/rbac/positions/${position.id}`, {
+            method: "PATCH",
+            headers: { ...auth(superToken), ...json },
+            body: JSON.stringify({ division_id: hiddenDivision.id }),
+        });
+        expect(res.status).toBe(404);
+
+        const persisted = await prisma.position.findUniqueOrThrow({
+            where: { id: position.id },
+            select: { division_id: true },
+        });
+        expect(persisted.division_id).toBe(originalDivision.id);
+    });
+});
+
 describe("PUT /api/app/rbac/positions/:id/permissions", () => {
     test("200 replaces permissions", async () => {
         const div = await prisma.division.create({
