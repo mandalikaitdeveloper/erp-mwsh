@@ -2,16 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
 
-import { RequestDivisionSchema, ResponseDivisionSchema } from "@/features/rbac/division/division.schema";
-import { RequestPositionSchema, ResponsePositionSchema } from "@/features/rbac/position/position.schema";
-import { PermissionCatalogSchema } from "@/features/rbac/permission/permission.schema";
+import { ResponseDivisionSchema } from "@erp/shared/rbac/division/division.schema";
+import { RequestPositionSchema, ResponsePositionSchema } from "@erp/shared/rbac/position/position.schema";
+import { ResponsePermissionItemSchema } from "@erp/shared/rbac/permission/permission.schema";
+
+import { z } from "zod";
 
 describe("rbac schemas", () => {
-    it("division slug must be lowercase/hyphen", () => {
-        expect(() => RequestDivisionSchema.parse({ name: "Ops", slug: "Ops Team" })).toThrow();
-        expect(RequestDivisionSchema.parse({ name: "Ops", slug: "ops-team" }).slug).toBe("ops-team");
-    });
-
     it("division response includes deleted_at", () => {
         const r = ResponseDivisionSchema.parse({
             id: "11111111-1111-4111-8111-111111111111",
@@ -23,12 +20,11 @@ describe("rbac schemas", () => {
         expect(r.deleted_at).toBeNull();
     });
 
-    it("position defaults is_system=false and permissions=[]", () => {
+    it("position defaults permissions=[]", () => {
         const p = RequestPositionSchema.parse({
             division_id: "11111111-1111-4111-8111-111111111111",
-            name: "Staff", slug: "staff",
+            name: "Staff",
         });
-        expect(p.is_system).toBe(false);
         expect(p.permissions).toEqual([]);
     });
 
@@ -48,7 +44,7 @@ describe("rbac schemas", () => {
     });
 
     it("permission catalog parses {key,description,module}[]", () => {
-        const c = PermissionCatalogSchema.parse([
+        const c = z.array(ResponsePermissionItemSchema).parse([
             { key: "system:division:manage", description: "Kelola divisi", module: "SYSTEM" },
         ]);
         expect(c[0].module).toBe("SYSTEM");

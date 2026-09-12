@@ -36,4 +36,15 @@ describe("F005: shared contracts stay at @erp/shared", () => {
             "Keep derivative request/query types inline in consumer signatures; do not export named service aliases",
         );
     });
+
+    test("rejects a local wire schema whose name does not use a DTO-pair prefix", () => {
+        const violations = check(
+            "/repo/src/features/rbac/permission/permission.schema.ts",
+            `
+                import { z } from "zod";
+                export const PermissionCatalogSchema = z.array(z.object({ key: z.string() }));
+            `,
+        );
+        expect(violations.map((item) => item.rule)).toContain("F005");
+    });
 });

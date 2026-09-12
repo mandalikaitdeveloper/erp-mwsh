@@ -1,4 +1,3 @@
-import { z } from "zod";
 import { LogActivities } from "@erp/shared";
 
 export {
@@ -13,7 +12,6 @@ export {
 } from "@erp/shared/activity-log/activity-log.schema";
 
 export const LOG_ACTIVITIES = LogActivities;
-export const LogActivitySchema = z.enum(LogActivities);
 export type LogActivity = (typeof LogActivities)[number];
 
 export type ActivityLogFilters = {

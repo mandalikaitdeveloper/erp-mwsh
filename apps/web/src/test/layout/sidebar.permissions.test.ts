@@ -151,6 +151,14 @@ it("shows inventory + FG list but not stock monitoring for an inventory:fg:read-
         expect(titles.has("Log Aktivitas")).toBe(false);
     });
 
+    it("does not expose Settings for account-assignment permission alone", () => {
+        const groups = filterSidebarGroups(
+            SIDEBAR_GROUPS,
+            canFrom([PERMISSIONS.system.accountAssign]),
+        );
+        expect(titlesOf(groups).has("Divisi & Hak Akses")).toBe(false);
+    });
+
     it("shows Manajemen User only for a holder of user:read", () => {
         const can = canFrom([PERMISSIONS.user.read]);
         const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));

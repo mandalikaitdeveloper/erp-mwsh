@@ -21,7 +21,7 @@ import { handleApiFormError } from "@/lib/utils/error";
 import { ParseDate } from "@/lib/utils";
 import { useDivisions, useFormDivision, useActionDivision } from "../use.division";
 import type { ResponseDivisionDTO } from "@erp/shared/rbac/division/division.schema";
-import { RequestDivisionSchema, type RequestDivisionDTO } from "../division.schema";
+import { RequestDivisionSchema, type RequestDivisionDTO } from "@erp/shared/rbac/division/division.schema";
 
 const TAKE = 20;
 
@@ -176,11 +176,7 @@ export function DivisionPanel() {
     );
 }
 
-function divisionSlugify(value: string): string {
-    return value.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-}
-
-function DivisionFormDialog({ open, onOpenChange, title, defaultValues }: {
+export function DivisionFormDialog({ open, onOpenChange, title, defaultValues }: {
     open: boolean;
     onOpenChange: (v: boolean) => void;
     title: string;
@@ -190,21 +186,13 @@ function DivisionFormDialog({ open, onOpenChange, title, defaultValues }: {
     const isEdit = defaultValues !== undefined;
     const form = useForm<z.input<typeof RequestDivisionSchema>, unknown, RequestDivisionDTO>({
         resolver: zodResolver(RequestDivisionSchema),
-        defaultValues: { name: "", slug: "" },
+        defaultValues: { name: "" },
     });
 
     useEffect(() => {
-        if (open) form.reset({ name: defaultValues?.name ?? "", slug: defaultValues?.slug ?? "" });
+        if (open) form.reset({ name: defaultValues?.name ?? "" });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open, defaultValues]);
-
-    const handleName = (value: string) => {
-        if (isEdit) return;
-        const cur = form.getValues("slug");
-        if (cur === "" || cur === divisionSlugify(form.getValues("name"))) {
-            form.setValue("slug", divisionSlugify(value));
-        }
-    };
 
     const onSubmit = async (d: RequestDivisionDTO) => {
         try {
@@ -232,15 +220,6 @@ function DivisionFormDialog({ open, onOpenChange, title, defaultValues }: {
                             label="NAMA DIVISI"
                             placeholder="Contoh: Operasional"
                             error={form.formState.errors.name}
-                            onChange={(e) => handleName(e.target.value)}
-                        />
-                        <InputForm
-                            required
-                            control={form.control}
-                            name="slug"
-                            label="SLUG"
-                            placeholder="huruf-kecil-tanda-hubung"
-                            error={form.formState.errors.slug}
                         />
                     </div>
                     <DialogFooter className="mt-4 gap-2 sm:gap-0">

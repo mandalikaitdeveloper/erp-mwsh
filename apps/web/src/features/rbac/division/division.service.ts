@@ -1,7 +1,7 @@
 import { apiFetch } from "@/lib/api";
 import type { PaginatedResponse } from "@erp/shared";
 import type { ResponseDivisionDTO, RequestDivisionDTO } from "@erp/shared/rbac/division/division.schema";
-import type { QueryDivisionDTO } from "./division.schema";
+import type { QueryDivisionDTO } from "@erp/shared/rbac/division/division.schema";
 
 const BASE = "/rbac/divisions";
 

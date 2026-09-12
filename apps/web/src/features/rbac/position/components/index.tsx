@@ -5,6 +5,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { SelectFilter } from "@/components/ui/form/select";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
@@ -16,7 +17,7 @@ import { divisionQueries } from "@/features/rbac/division/division.queries";
 import { usePositions, useActionPosition } from "../use.position";
 import { PositionFormDialog } from "./position-form";
 import { PermissionsDialog } from "./permissions-dialog";
-import type { ResponsePositionDTO } from "../position.schema";
+import type { ResponsePositionDTO } from "@erp/shared/rbac/position/position.schema";
 
 const TAKE = 20;
 
@@ -114,23 +115,19 @@ export function PositionPanel() {
                         {!row.original.is_system && (
                             <ConfirmDialog
                                 title="Hapus Posisi"
-                                description={`Hapus posisi "${row.original.name}"? Akun yang memakai posisi ini akan kehilangan posisinya.`}
+                                description={`Hapus posisi "${row.original.name}"? Posisi hanya dapat dihapus jika tidak sedang digunakan oleh akun.`}
                                 confirmLabel="Hapus"
                                 variant="destructive"
                                 onConfirm={async () => { await softDelete.mutateAsync(row.original.id); }}
                                 trigger={
-                                    <Tooltip>
-                                        <TooltipTrigger asChild>
-                                            <Button
-                                                variant="outline"
-                                                size="sm"
-                                                className="h-7 w-7 p-0 text-destructive hover:bg-destructive/10 border-destructive/30"
-                                            >
-                                                <Trash2 className="h-3.5 w-3.5" />
-                                            </Button>
-                                        </TooltipTrigger>
-                                        <TooltipContent side="top">Hapus posisi</TooltipContent>
-                                    </Tooltip>
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        aria-label={`Hapus posisi ${row.original.name}`}
+                                        className="h-7 w-7 p-0 text-destructive hover:bg-destructive/10 border-destructive/30"
+                                    >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                    </Button>
                                 }
                             />
                         )}
@@ -157,16 +154,18 @@ export function PositionPanel() {
                             onChange={(e) => setSearchInput(e.target.value)}
                         />
                     </InputGroup>
-                    <select
-                        className="h-9 rounded-md border border-input bg-background px-2 text-sm"
-                        value={divisionId}
-                        onChange={(e) => setDivisionId(e.target.value)}
-                    >
-                        <option value="">Semua Divisi</option>
-                        {divisionOptions.map((d) => (
-                            <option key={d.id} value={d.id}>{d.name}</option>
-                        ))}
-                    </select>
+                    <SelectFilter
+                        aria-label="Filter divisi"
+                        value={divisionId || null}
+                        placeholder="Semua Divisi"
+                        options={divisionOptions.map((division) => ({
+                            value: division.id,
+                            label: division.name,
+                        }))}
+                        onChange={(value) => setDivisionId(String(value))}
+                        onReset={() => setDivisionId("")}
+                        canSearching
+                    />
                 </div>
                 <Can perm={PERMISSIONS.system.positionManage}>
                     <Button size="sm" className="font-bold bg-primary text-primary-foreground w-fit" onClick={() => setCreateOpen(true)}>

@@ -1,15 +1,9 @@
-import { z } from "zod";
-import { SupplierCurrency, SupplierSource } from "@erp/shared";
+import { SupplierCurrency } from "@erp/shared";
 
 export type { QueryRMDTO } from "@erp/shared/inventory/rm/rm.schema";
 
 // ── FE-only enum helpers (not in shared) ──────────────────────────
 export const SUPPLIER_CURRENCY_VALUES = SupplierCurrency;
-export const SupplierCurrencySchema = z.enum(SUPPLIER_CURRENCY_VALUES);
-export type SupplierCurrencyDTO = z.infer<typeof SupplierCurrencySchema>;
-
-export const SupplierSourceSchema = z.enum(SupplierSource);
-export type SupplierSourceDTO = z.infer<typeof SupplierSourceSchema>;
 
 // ── Export column constants (FE-only) ─────────────────────────────
 export const RM_EXPORT_COLUMN_KEYS = [

@@ -24,11 +24,9 @@ import {
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 
-/** Any system-management permission unlocks the admin surfaces (Settings, IAM). */
 export const SYSTEM_ADMIN_PERMS: PermissionKey[] = [
   PERMISSIONS.system.divisionManage,
   PERMISSIONS.system.positionManage,
-  PERMISSIONS.system.accountAssign,
 ];
 
 export type SidebarItemConfig = {

@@ -28,7 +28,7 @@ Status code sukses: `200` (read/update/delete), `201` (create), `202` (enqueue B
 |---|---|
 | Prisma / Postgres | `snake_case` |
 | Response API (JSON) | `snake_case` — sesuai Zod DTO, **tidak di-convert ke camelCase** |
-| FE — mirror Zod 1:1 | `snake_case` — FE mirror persis, tidak auto-transform |
+| FE — shared Zod contract | `snake_case` — import langsung dari `@erp/shared`, tidak membuat mirror atau auto-transform |
 
 > FE yang menggunakan TanStack Query menerima `snake_case` langsung dari API. Tidak ada transform layer.
 
