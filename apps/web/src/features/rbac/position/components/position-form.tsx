@@ -5,21 +5,16 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Form } from "@/components/ui/form/main";
 import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
 import { handleApiFormError } from "@/lib/utils/error";
 import { divisionQueries } from "@/features/rbac/division/division.queries";
 import { useFormPosition } from "../use.position";
-import { RequestPositionSchema, type ResponsePositionDTO } from "../position.schema";
+import { RequestPositionSchema, type ResponsePositionDTO } from "@erp/shared/rbac/position/position.schema";
 
 const FormSchema = RequestPositionSchema.omit({ permissions: true });
 type FormValues = z.infer<typeof FormSchema>;
-
-function positionSlugify(value: string): string {
-    return value.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-}
 
 export function PositionFormDialog({ open, onOpenChange, title, defaultValues }: {
     open: boolean;
@@ -35,7 +30,7 @@ export function PositionFormDialog({ open, onOpenChange, title, defaultValues }:
 
     const form = useForm<z.input<typeof FormSchema>, unknown, FormValues>({
         resolver: zodResolver(FormSchema),
-        defaultValues: { division_id: "", name: "", slug: "", is_system: false },
+        defaultValues: { division_id: "", name: "" },
     });
 
     useEffect(() => {
@@ -43,20 +38,10 @@ export function PositionFormDialog({ open, onOpenChange, title, defaultValues }:
             form.reset({
                 division_id: defaultValues?.division_id ?? "",
                 name: defaultValues?.name ?? "",
-                slug: defaultValues?.slug ?? "",
-                is_system: defaultValues?.is_system ?? false,
             });
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open, defaultValues]);
-
-    const handleName = (value: string) => {
-        if (isEdit) return;
-        const cur = form.getValues("slug");
-        if (cur === "" || cur === positionSlugify(form.getValues("name"))) {
-            form.setValue("slug", positionSlugify(value));
-        }
-    };
 
     const onSubmit = async (d: FormValues) => {
         try {
@@ -94,23 +79,7 @@ export function PositionFormDialog({ open, onOpenChange, title, defaultValues }:
                             label="NAMA POSISI"
                             placeholder="Contoh: Staff Gudang"
                             error={form.formState.errors.name}
-                            onChange={(e) => handleName(e.target.value)}
                         />
-                        <InputForm
-                            required
-                            control={form.control}
-                            name="slug"
-                            label="SLUG"
-                            placeholder="huruf-kecil-tanda-hubung"
-                            error={form.formState.errors.slug}
-                        />
-                        <label className="flex items-center gap-2 text-xs font-medium">
-                            <Checkbox
-                                checked={form.watch("is_system")}
-                                onCheckedChange={(v) => form.setValue("is_system", v === true)}
-                            />
-                            Posisi sistem (is_system) — terlindungi dari penghapusan
-                        </label>
                     </div>
                     <DialogFooter className="mt-4 gap-2 sm:gap-0">
                         <Button variant="outline" size="sm" type="button" onClick={() => { form.reset(); onOpenChange(false); }}>Batal</Button>

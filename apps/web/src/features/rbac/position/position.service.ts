@@ -5,7 +5,7 @@ import type {
     QueryPositionDTO,
     ResponsePositionDTO,
     ResponsePositionListDTO,
-} from "./position.schema";
+} from "@erp/shared/rbac/position/position.schema";
 
 const BASE = "/rbac/positions";
 
@@ -19,7 +19,7 @@ export const detail = (id: string): Promise<ResponsePositionDTO> => apiFetch(`${
 export const create = (body: RequestPositionDTO): Promise<ResponsePositionDTO> =>
     apiFetch(BASE, { method: "POST", json: body });
 
-// PATCH /:id — profile fields only (division_id/name/slug/is_system).
+// PATCH /:id — editable profile fields only (division_id/name).
 export const update = (
     id: string,
     body: Partial<Omit<RequestPositionDTO, "permissions">>,

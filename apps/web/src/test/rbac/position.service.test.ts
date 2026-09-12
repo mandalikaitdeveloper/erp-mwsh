@@ -21,7 +21,7 @@ describe("positionService", () => {
 
     it("create POSTs the full position body", async () => {
         apiFetchMock.mockResolvedValueOnce({} as never);
-        const body = { division_id: "div-1", name: "Staff", slug: "staff", is_system: false, permissions: [] };
+        const body = { division_id: "div-1", name: "Staff", permissions: [] };
         await positionService.create(body);
         expect(apiFetchMock).toHaveBeenCalledWith(BASE, { method: "POST", json: body });
     });

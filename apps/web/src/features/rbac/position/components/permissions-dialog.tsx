@@ -3,13 +3,16 @@ import { useQuery } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 import { AlertTriangle } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissionCatalog } from "@/features/rbac/permission/use.permission";
 import { positionQueries } from "../position.queries";
 import { useFormPosition } from "../use.position";
-import type { ResponsePositionDTO } from "../position.schema";
+import { PERMISSIONS } from "@/shared/permissions";
+import type { ResponsePositionDTO } from "@erp/shared/rbac/position/position.schema";
 
 export function PermissionsDialog({ open, onOpenChange, position }: {
     open: boolean;
@@ -29,9 +32,15 @@ export function PermissionsDialog({ open, onOpenChange, position }: {
         if (open && fresh) setSelected(new Set(fresh.permissions));
     }, [open, fresh]);
 
-    // Self-lockout guard: AuthUser.role is the user's own position slug.
+    // Self-lockout warning/confirmation: AuthUser.role is the user's own position slug.
     const currentUser = useAtomValue(currentUserAtom);
     const isOwnPosition = !!position && currentUser?.role === position.slug;
+    const manageKey = PERMISSIONS.system.positionManage;
+    const isRemovingOwnManage =
+        isOwnPosition &&
+        fresh?.is_system === false &&
+        fresh.permissions.includes(manageKey) &&
+        !selected.has(manageKey);
 
     const toggle = (key: string) =>
         setSelected((prev) => {
@@ -76,7 +85,7 @@ export function PermissionsDialog({ open, onOpenChange, position }: {
                     <div className="flex items-start gap-2 rounded-md border border-warning/25 bg-warning/10 p-2.5 text-xs text-warning">
                         <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
                         <span>
-                            Ini adalah posisi Anda sendiri. Mengurangi hak akses (mis. <span className="font-mono">system:position:manage</span>) dapat mengunci akses Anda ke halaman ini.
+                            Ini adalah posisi Anda sendiri. Menghapus <span className="font-mono">system:position:manage</span> akan menghilangkan akses Anda ke halaman ini setelah token diperbarui atau Anda login kembali.
                         </span>
                     </div>
                 )}
@@ -109,28 +118,37 @@ export function PermissionsDialog({ open, onOpenChange, position }: {
                                         <span className="text-[10px] font-extrabold uppercase tracking-wide text-primary">
                                             {g.module}
                                         </span>
-                                        <button
+                                        <Button
                                             type="button"
-                                            className="text-[10px] font-bold text-muted-foreground hover:text-foreground"
+                                            variant="ghost"
+                                            size="sm"
+                                            className="h-auto p-0 text-[10px] font-bold"
+                                            aria-label={`${groupAllOn ? "Kosongkan" : "Pilih"} semua permission ${g.module}`}
                                             onClick={() => toggleGroup(keys, groupAllOn)}
                                         >
                                             {groupAllOn ? "− semua" : "+ semua"}
-                                        </button>
+                                        </Button>
                                     </div>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                                        {g.items.map((p) => (
-                                            <label key={p.key} className="flex items-start gap-2 text-xs cursor-pointer">
-                                                <Checkbox
-                                                    checked={selected.has(p.key)}
-                                                    onCheckedChange={() => toggle(p.key)}
-                                                    className="mt-0.5"
-                                                />
-                                                <span>
-                                                    <span className="font-medium">{p.description}</span>
-                                                    <span className="block font-mono text-[9px] text-muted-foreground">{p.key}</span>
-                                                </span>
-                                            </label>
-                                        ))}
+                                        {g.items.map((p) => {
+                                            const checkboxId = `permission-${p.key.replaceAll(":", "-")}`;
+                                            return (
+                                                <div key={p.key} className="flex items-start gap-2 text-xs">
+                                                    <Checkbox
+                                                        id={checkboxId}
+                                                        checked={selected.has(p.key)}
+                                                        onCheckedChange={() => toggle(p.key)}
+                                                        className="mt-0.5"
+                                                    />
+                                                    <Label htmlFor={checkboxId} className="cursor-pointer items-start text-xs">
+                                                        <span>
+                                                            <span className="font-medium">{p.description}</span>
+                                                            <span className="block font-mono text-[9px] text-muted-foreground">{p.key}</span>
+                                                        </span>
+                                                    </Label>
+                                                </div>
+                                            );
+                                        })}
                                     </div>
                                 </div>
                             );
@@ -140,14 +158,33 @@ export function PermissionsDialog({ open, onOpenChange, position }: {
 
                 <DialogFooter className="gap-2 sm:gap-0 border-t border-border pt-3">
                     <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>Batal</Button>
-                    <Button
-                        size="sm"
-                        className="font-bold bg-primary text-primary-foreground"
-                        onClick={onSave}
-                        disabled={updatePermissions.isPending}
-                    >
-                        {updatePermissions.isPending ? "Menyimpan..." : "Simpan Hak Akses"}
-                    </Button>
+                    {isRemovingOwnManage ? (
+                        <ConfirmDialog
+                            title="Konfirmasi Kehilangan Akses"
+                            description="Anda akan kehilangan akses ke halaman ini setelah token diperbarui atau login kembali. Tetap simpan perubahan hak akses?"
+                            confirmLabel="Tetap Simpan"
+                            isPending={updatePermissions.isPending}
+                            onConfirm={onSave}
+                            trigger={
+                                <Button
+                                    size="sm"
+                                    className="font-bold bg-primary text-primary-foreground"
+                                    disabled={updatePermissions.isPending || detailLoading || !fresh}
+                                >
+                                    {updatePermissions.isPending ? "Menyimpan..." : "Simpan Hak Akses"}
+                                </Button>
+                            }
+                        />
+                    ) : (
+                        <Button
+                            size="sm"
+                            className="font-bold bg-primary text-primary-foreground"
+                            onClick={onSave}
+                            disabled={updatePermissions.isPending || detailLoading || !fresh}
+                        >
+                            {updatePermissions.isPending ? "Menyimpan..." : "Simpan Hak Akses"}
+                        </Button>
+                    )}
                 </DialogFooter>
             </DialogContent>
         </Dialog>

@@ -1,11 +1,9 @@
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { RbacEntityNameSchema } from "../name.schema.js";
 
 export const RequestDivisionSchema = z.object({
-  name: z
-    .string({ message: "Nama wajib diisi" })
-    .min(1, "Nama wajib diisi")
-    .max(100, "Nama maksimal 100 karakter"),
+  name: RbacEntityNameSchema,
 });
 export type RequestDivisionDTO = z.input<typeof RequestDivisionSchema>;
 

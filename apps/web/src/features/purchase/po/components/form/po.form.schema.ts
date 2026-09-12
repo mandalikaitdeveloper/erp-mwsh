@@ -20,8 +20,11 @@ export const PurchaseOrderFormItemSchema = sharedItem.extend({
     allocations: z.array(sharedAllocation.extend({ allocated_qty: numericText("Alokasi wajib diisi") })).max(100),
 });
 
-export const PurchaseOrderFormChargeSchema = z.object({
-    ...PurchaseOrderChargeInputSchema.shape,
+// Zod refined objects cannot be extended, while these form fields intentionally
+// replace canonical numbers with text inputs. Reuse the canonical shape without
+// copying its fields, then apply the FE-only representation.
+const purchaseOrderChargeFormBase = z.object(PurchaseOrderChargeInputSchema.shape);
+export const PurchaseOrderFormChargeSchema = purchaseOrderChargeFormBase.extend({
     percent_value: optionalNumericText,
     fixed_amount: optionalNumericText,
 });

@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { requirePerm } from "../../../../middleware/permission.js";
+import { requireAnyPerm, requirePerm } from "../../../../middleware/permission.js";
 import { validate } from "../../../../lib/validator.js";
 import { RequestDivisionSchema, QueryDivisionSchema, ChangeVisibilityQuerySchema, ParamDivisionSchema } from "./division.schema.js";
 import {
@@ -16,7 +16,7 @@ const divisionRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
 divisionRoute.get(
     "/",
-    requirePerm("system:division:manage"),
+    requireAnyPerm("system:division:manage", "system:position:manage"),
     validate("query", QueryDivisionSchema),
     listDivisionsHandler,
 );

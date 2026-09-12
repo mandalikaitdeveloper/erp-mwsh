@@ -9,10 +9,18 @@ const ALL_PERMS = getAllPermissions().map((p) => p.key);
 const PREFIX = `rdtst-${Date.now()}`;
 let superToken: string;
 let noPermToken: string;
+let positionManagerToken: string;
 
 beforeAll(async () => {
     superToken = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: ALL_PERMS, is_system: true, email: "superadmin@test.local" });
     noPermToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: [], is_system: false, email: "staff@test.local" });
+    positionManagerToken = await encryptAccess({
+        sub: TEST_STAFF_ID,
+        role: "position-manager",
+        perms: ["system:position:manage"],
+        is_system: false,
+        email: "staff@test.local",
+    });
 });
 
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
@@ -75,6 +83,22 @@ describe("GET /api/app/rbac/divisions", () => {
 
     test("403 without permission", async () => {
         const res = await app.request("/api/app/rbac/divisions", { headers: auth(noPermToken) });
+        expect(res.status).toBe(403);
+    });
+
+    test("200 with Position management permission only", async () => {
+        const res = await app.request("/api/app/rbac/divisions", {
+            headers: auth(positionManagerToken),
+        });
+        expect(res.status).toBe(200);
+    });
+
+    test("403 on Division mutation with Position management permission only", async () => {
+        const res = await app.request("/api/app/rbac/divisions", {
+            method: "POST",
+            headers: { ...auth(positionManagerToken), ...json },
+            body: JSON.stringify({ name: `${PREFIX} Forbidden Mutation` }),
+        });
         expect(res.status).toBe(403);
     });
 });

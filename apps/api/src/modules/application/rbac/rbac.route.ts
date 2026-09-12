@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { ParamUserSchema } from "@erp/shared/user/user.schema";
 import { authenticate } from "../../../middleware/auth.js";
 import { requirePerm } from "../../../middleware/permission.js";
 import { validate } from "../../../lib/validator.js";
@@ -20,6 +21,7 @@ rbacRoute.route("/permissions", permissionRoute);
 rbacRoute.patch(
     "/accounts/:id/position",
     requirePerm("system:account:assign"),
+    validate("param", ParamUserSchema),
     validate("json", RequestPositionAssignSchema),
     assignPositionHandler,
 );

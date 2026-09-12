@@ -22,8 +22,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-    await prisma.position.deleteMany({ where: { slug: { startsWith: "test-pos-" } } });
-    await prisma.division.deleteMany({ where: { slug: { startsWith: "test-pos-" } } });
+    await prisma.position.deleteMany({ where: { slug: { startsWith: PREFIX } } });
+    await prisma.division.deleteMany({ where: { slug: { startsWith: PREFIX } } });
 });
 
 describe("createPosition", () => {
@@ -57,6 +57,34 @@ describe("createPosition", () => {
         await expect(
             createPosition({ division_id: otherDiv.id, name, permissions: [] }),
         ).rejects.toThrow(ConflictError);
+    });
+
+    test("throws NotFoundError for a missing Division", async () => {
+        await expect(
+            createPosition({
+                division_id: "11111111-1111-4111-8111-111111111111",
+                name: `${PREFIX} Missing Division`,
+                permissions: [],
+            }),
+        ).rejects.toThrow(NotFoundError);
+    });
+
+    test("throws NotFoundError for a hidden Division", async () => {
+        const hidden = await prisma.division.create({
+            data: {
+                name: `${PREFIX} Hidden Division`,
+                slug: `${PREFIX}-hidden-division`,
+                deleted_at: new Date(),
+            },
+        });
+
+        await expect(
+            createPosition({
+                division_id: hidden.id,
+                name: `${PREFIX} Hidden Target`,
+                permissions: [],
+            }),
+        ).rejects.toThrow(NotFoundError);
     });
 });
 
@@ -123,6 +151,31 @@ describe("updatePosition", () => {
         const a = await createPosition({ division_id: divisionId, name: `${PREFIX} Conf A`, permissions: [] });
         const b = await createPosition({ division_id: divisionId, name: `${PREFIX} Conf B`, permissions: [] });
         await expect(updatePosition(b.id, { name: a.name })).rejects.toThrow(ConflictError);
+    });
+
+    test("rejects moving a Position to a hidden Division without changing its Division", async () => {
+        const pos = await createPosition({
+            division_id: divisionId,
+            name: `${PREFIX} Hidden Move Service`,
+            permissions: [],
+        });
+        const hidden = await prisma.division.create({
+            data: {
+                name: `${PREFIX} Hidden Update Division`,
+                slug: `${PREFIX}-hidden-update-division`,
+                deleted_at: new Date(),
+            },
+        });
+
+        await expect(
+            updatePosition(pos.id, { division_id: hidden.id }),
+        ).rejects.toThrow(NotFoundError);
+
+        const persisted = await prisma.position.findUniqueOrThrow({
+            where: { id: pos.id },
+            select: { division_id: true },
+        });
+        expect(persisted.division_id).toBe(divisionId);
     });
 });
 

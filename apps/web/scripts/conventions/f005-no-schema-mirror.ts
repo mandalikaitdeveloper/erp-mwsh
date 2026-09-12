@@ -1,7 +1,7 @@
 import { SyntaxKind, type Project, type SourceFile } from "ts-morph";
 import { type ConventionRule, type Violation, schemaFiles, serviceFiles, violation } from "./_shared.js";
 
-const DTO_PAIR_NAME = /^(Request|Response|Query|Param)[A-Z][A-Za-z]*Schema$/;
+const EXPORTED_SCHEMA_NAME = /Schema$/;
 const DERIVATIVE_TYPE = /^(Request|Query)|(?:Body|Query)$/;
 
 const checkServiceContractExports = (sf: SourceFile): Violation[] => {
@@ -45,7 +45,7 @@ export const f005: ConventionRule = {
         const violations: Violation[] = [];
         for (const sf of schemaFiles(project)) {
             for (const d of sf.getVariableDeclarations()) {
-                if (!d.isExported() || !DTO_PAIR_NAME.test(d.getName())) continue;
+                if (!d.isExported() || !EXPORTED_SCHEMA_NAME.test(d.getName())) continue;
                 const init = d.getInitializer();
                 if (!init) continue;
                 const call = init.asKind(SyntaxKind.CallExpression);

@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import * as divisionService from "./division.service";
-import type { QueryDivisionDTO } from "./division.schema";
+import type { QueryDivisionDTO } from "@erp/shared/rbac/division/division.schema";
 
 export const divisionQueries = {
     list: (params: QueryDivisionDTO = {}) =>

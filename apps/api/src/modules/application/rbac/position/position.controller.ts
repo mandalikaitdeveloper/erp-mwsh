@@ -1,4 +1,5 @@
 import type { Context } from "hono";
+import type { ParamUserDTO } from "@erp/shared/user/user.schema";
 import { sendSuccess } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
@@ -69,10 +70,10 @@ export async function hardDeletePositionHandler(c: Context) {
 }
 
 export async function assignPositionHandler(c: Context) {
-    const { id } = c.req.param();
+    const { id } = getValidated<ParamUserDTO>(c, "param");
     const body = getValidated<RequestPositionAssignDTO>(c, "json");
     const result = await positionService.assignPositionToAccount(
-        String(id),
+        id,
         body.position_id,
     );
     await logActivity(

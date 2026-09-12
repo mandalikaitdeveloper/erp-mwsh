@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import * as positionService from "./position.service";
-import type { QueryPositionDTO } from "./position.schema";
+import type { QueryPositionDTO } from "@erp/shared/rbac/position/position.schema";
 
 export const positionQueries = {
     list: (params: QueryPositionDTO = {}) =>

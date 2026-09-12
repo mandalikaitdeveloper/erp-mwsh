@@ -9,7 +9,7 @@ import type {
     RequestPositionDTO,
     QueryPositionDTO,
     ResponsePositionDTO,
-} from "./position.schema";
+} from "@erp/shared/rbac/position/position.schema";
 
 function invalidate(qc: ReturnType<typeof useQueryClient>) {
     qc.invalidateQueries({ queryKey: ["rbac.position"], type: "all" });
