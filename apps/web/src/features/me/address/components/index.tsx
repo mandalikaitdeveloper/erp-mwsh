@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSetAtom } from "jotai";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { MapPin, Plus, Pencil, Trash2, Home, Loader2, Save, Star } from "lucide-react";
@@ -15,6 +16,11 @@ import { useMeAddress, useFormMeAddress } from "../use.address";
 import { RequestAddressSchema as RequestCreateAddressSchema } from "@erp/shared/me/address/address.schema";
 import type { RequestAddressDTO as RequestCreateAddressDTO } from "@erp/shared/me/address/address.schema";
 import type { AddressDTO } from "../address.schema";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ApiClientError } from "@/lib/api";
+import { handleApiFormError } from "@/lib/utils/error";
+import { errorAtom } from "@/shared/store";
+import type { FieldValues, UseFormSetError } from "react-hook-form";
 
 export function MeAddressListPage() {
     usePageTitle("Alamat");
@@ -24,7 +30,13 @@ export function MeAddressListPage() {
     const [editingAddress, setEditingAddress] = useState<AddressDTO | null>(null);
 
     if (isLoading || !data)
-        return <div className="p-8 text-center text-muted-foreground">Loading addresses...</div>;
+        return (
+            <div className="flex w-full flex-col gap-6">
+                <Skeleton className="h-8 w-48" />
+                <Skeleton className="h-28 w-full rounded-md" />
+                <Skeleton className="h-28 w-full rounded-md" />
+            </div>
+        );
 
     return (
         <div className="flex w-full flex-col gap-6">
@@ -156,6 +168,7 @@ function AddressDialog({
     onOpenChange: (open: boolean) => void;
     address: AddressDTO | null;
 }) {
+    const setErr = useSetAtom(errorAtom);
     const { create, update } = useFormMeAddress();
     const isEdit = !!address;
 
@@ -181,12 +194,16 @@ function AddressDialog({
     });
 
     const onSubmit = async (data: RequestCreateAddressDTO) => {
-        if (isEdit && address) {
-            await update.mutateAsync({ id: address.id, body: data });
-        } else {
-            await create.mutateAsync(data);
+        try {
+            if (isEdit && address) {
+                await update.mutateAsync({ id: address.id, body: data });
+            } else {
+                await create.mutateAsync(data);
+            }
+            onOpenChange(false);
+        } catch (error) {
+            reportFormError(error, form.setError, setErr);
         }
-        onOpenChange(false);
     };
 
     return (
@@ -273,4 +290,19 @@ function AddressDialog({
             </DialogContent>
         </Dialog>
     );
+}
+
+function reportFormError<T extends FieldValues>(
+    error: unknown,
+    setError: UseFormSetError<T>,
+    setErr: ReturnType<typeof useSetAtom<typeof errorAtom>>,
+): void {
+    const handled = handleApiFormError(error, setError, {
+        onUnmappedIssue: (message) => setErr({ message }),
+    });
+    if (!handled) {
+        setErr({
+            message: error instanceof ApiClientError ? error.message : "Terjadi kesalahan. Silakan coba lagi.",
+        });
+    }
 }

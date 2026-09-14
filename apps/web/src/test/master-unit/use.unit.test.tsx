@@ -16,21 +16,25 @@ vi.mock("@/features/master/unit/unit.service", () => ({
 }));
 
 import * as unitService from "@/features/master/unit/unit.service";
-import { useInventoryUnit } from "@/features/master/unit/use.unit";
+import { useInventoryUnit, useFormInventoryUnit, useActionInventoryUnit } from "@/features/master/unit/use.unit";
 
 const listMock = vi.mocked(unitService.list);
+const createMock = vi.mocked(unitService.create);
+const updateMock = vi.mocked(unitService.update);
+const deleteMock = vi.mocked(unitService.deleteUnit);
 
 function makeWrapper() {
     const store = createStore();
     const qc = new QueryClient({
         defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
     });
+    vi.spyOn(qc, "invalidateQueries");
     const wrapper = ({ children }: { children: ReactNode }) => (
         <QueryClientProvider client={qc}>
             <JotaiProvider store={store}>{children}</JotaiProvider>
         </QueryClientProvider>
     );
-    return { store, wrapper };
+    return { store, wrapper, qc };
 }
 
 afterEach(() => {
@@ -54,5 +58,57 @@ describe("useInventoryUnit", () => {
             expect(result.current.units?.items).toHaveLength(1);
         });
         expect(listMock).toHaveBeenCalledWith({ take: 25 });
+    });
+});
+
+describe("useFormInventoryUnit", () => {
+    it("create invalidates query with type all", async () => {
+        const { wrapper, qc } = makeWrapper();
+        createMock.mockResolvedValueOnce({ id: 1, name: "Kilogram", slug: "kilogram" });
+
+        const { result } = renderHook(() => useFormInventoryUnit(), { wrapper });
+
+        result.current.create.mutate({ name: "Kilogram" });
+
+        await waitFor(() => {
+            expect(result.current.create.isSuccess).toBe(true);
+        });
+
+        expect(createMock).toHaveBeenCalledWith({ name: "Kilogram" });
+        expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ["inventory.unit"], type: "all" });
+    });
+
+    it("update invalidates query with type all", async () => {
+        const { wrapper, qc } = makeWrapper();
+        updateMock.mockResolvedValueOnce({ id: 1, name: "Gram", slug: "gram" });
+
+        const { result } = renderHook(() => useFormInventoryUnit(), { wrapper });
+
+        result.current.update.mutate({ id: 1, body: { name: "Gram" } });
+
+        await waitFor(() => {
+            expect(result.current.update.isSuccess).toBe(true);
+        });
+
+        expect(updateMock).toHaveBeenCalledWith(1, { name: "Gram" });
+        expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ["inventory.unit"], type: "all" });
+    });
+});
+
+describe("useActionInventoryUnit", () => {
+    it("delete invalidates query with type all", async () => {
+        const { wrapper, qc } = makeWrapper();
+        deleteMock.mockResolvedValueOnce({ deleted: 1 });
+
+        const { result } = renderHook(() => useActionInventoryUnit(), { wrapper });
+
+        result.current.deleteUnit.mutate(1);
+
+        await waitFor(() => {
+            expect(result.current.deleteUnit.isSuccess).toBe(true);
+        });
+
+        expect(deleteMock).toHaveBeenCalledWith(1);
+        expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ["inventory.unit"], type: "all" });
     });
 });

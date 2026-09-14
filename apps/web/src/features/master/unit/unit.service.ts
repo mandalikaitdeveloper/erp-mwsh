@@ -4,7 +4,7 @@ import type {
     QueryUnitDTO,
     RequestUnitDTO,
     ResponseUnitDTO,
-} from "./unit.schema";
+} from "@erp/shared/master/unit/unit.schema";
 
 const BASE = "/master/unit";
 

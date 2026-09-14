@@ -16,7 +16,7 @@ import { handleApiFormError } from "@/lib/utils/error";
 import {
     RequestUnitSchema,
     type RequestUnitDTO,
-} from "../unit.schema";
+} from "@erp/shared/master/unit/unit.schema";
 import { useFormInventoryUnit, useInventoryUnit } from "../use.unit";
 
 interface Props {

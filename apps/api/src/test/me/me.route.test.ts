@@ -134,6 +134,20 @@ describe("POST /api/app/me/photo", () => {
         });
         expect(res.status).toBe(422); // Wait, if we use ValidationError, it throws 422, let's verify what the controller returns later. It returns ValidationError("File required") which is 422.
     });
+
+    test("413 rejects an oversized multipart body before parsing", async () => {
+        const formData = new FormData();
+        formData.append(
+            "file",
+            new File([Buffer.alloc(6 * 1024 * 1024)], "oversized.jpg", { type: "image/jpeg" }),
+        );
+        const res = await app.request("/api/app/me/photo", {
+            method: "POST",
+            headers: auth(activeToken),
+            body: formData,
+        });
+        expect(res.status).toBe(413);
+    });
 });
 
 describe("DELETE /api/app/me/photo", () => {

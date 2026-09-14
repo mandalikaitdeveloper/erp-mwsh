@@ -166,7 +166,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
               },
             ],
           },
-          { title: "Satuan UOM", url: "/master/unit", icon: Database },
+          { title: "Satuan UOM", url: "/master/unit", icon: Database, perm: PERMISSIONS.master.unitRead },
           // { label: "Monitoring" },
           // {
           //   title: "Stok FG",

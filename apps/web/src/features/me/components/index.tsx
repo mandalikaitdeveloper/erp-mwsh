@@ -1,4 +1,6 @@
 import { useForm } from "react-hook-form";
+import type { FieldValues, UseFormSetError } from "react-hook-form";
+import { useSetAtom } from "jotai";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { User, Lock, Camera, Save, Loader2, Trash2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,6 +11,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { usePageTitle } from "@/components/providers/page-title";
 import { useActionAuth } from "@/features/auth/use.auth";
 import { useMe, useFormMe } from "../use.me";
+import { ApiClientError } from "@/lib/api";
+import { handleApiFormError } from "@/lib/utils/error";
+import { errorAtom } from "@/shared/store";
 import {
     RequestMeProfileSchema as RequestUpdateProfileSchema,
     RequestMePasswordSchema as RequestChangePasswordSchema,
@@ -199,13 +204,22 @@ function ProfileForm({
     onSubmit: (data: RequestUpdateProfileDTO) => Promise<void>;
     isPending: boolean;
 }) {
+    const setErr = useSetAtom(errorAtom);
     const form = useForm<RequestUpdateProfileDTO>({
         resolver: zodResolver(RequestUpdateProfileSchema),
         defaultValues,
     });
 
+    const handleSubmit = async (data: RequestUpdateProfileDTO) => {
+        try {
+            await onSubmit(data);
+        } catch (error) {
+            reportFormError(error, form.setError, setErr);
+        }
+    };
+
     return (
-        <Form methods={form} onSubmit={form.handleSubmit(onSubmit)}>
+        <Form methods={form} onSubmit={form.handleSubmit(handleSubmit)}>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <InputForm control={form.control} name="first_name" label="Nama Depan" required />
                 <InputForm control={form.control} name="last_name" label="Nama Belakang" />
@@ -238,14 +252,19 @@ function PasswordForm({
     onSubmit: (data: RequestChangePasswordDTO) => Promise<void>;
     isPending: boolean;
 }) {
+    const setErr = useSetAtom(errorAtom);
     const form = useForm<RequestChangePasswordDTO>({
         resolver: zodResolver(RequestChangePasswordSchema),
         defaultValues: { current_password: "", new_password: "" },
     });
 
     const handleActualSubmit = async (data: RequestChangePasswordDTO) => {
-        await onSubmit(data);
-        form.reset();
+        try {
+            await onSubmit(data);
+            form.reset();
+        } catch (error) {
+            reportFormError(error, form.setError, setErr);
+        }
     };
 
     return (
@@ -276,4 +295,19 @@ function PasswordForm({
             </Button>
         </Form>
     );
+}
+
+function reportFormError<T extends FieldValues>(
+    error: unknown,
+    setError: UseFormSetError<T>,
+    setErr: ReturnType<typeof useSetAtom<typeof errorAtom>>,
+): void {
+    const handled = handleApiFormError(error, setError, {
+        onUnmappedIssue: (message) => setErr({ message }),
+    });
+    if (!handled) {
+        setErr({
+            message: error instanceof ApiClientError ? error.message : "Terjadi kesalahan. Silakan coba lagi.",
+        });
+    }
 }

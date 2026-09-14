@@ -3,7 +3,7 @@ import { useSetAtom } from "jotai";
 import * as meAddressService from "./address.service";
 import { meAddressQueries } from "./address.queries";
 import { errorAtom, notificationAtom } from "@/shared/store";
-import { FetchError, type ResponseError } from "@/lib/utils/error";
+import { ApiClientError } from "@/lib/api";
 import type {
     RequestAddressDTO,
     ResponseAddressItemDTO,
@@ -18,18 +18,17 @@ export function useFormMeAddress() {
     const setNotif = useSetAtom(notificationAtom);
     const queryClient = useQueryClient();
 
-    const create = useMutation<ResponseAddressItemDTO, ResponseError, RequestAddressDTO>({
+    const create = useMutation<ResponseAddressItemDTO, ApiClientError, RequestAddressDTO>({
         mutationFn: (body) => meAddressService.create(body),
         onSuccess: () => {
             setNotif({ title: "Tambah Alamat", message: "Berhasil menambahkan alamat baru" });
             queryClient.invalidateQueries({ queryKey: ["me.address"] });
         },
-        onError: (err) => FetchError(err, setErr),
     });
 
     const update = useMutation<
         ResponseAddressItemDTO,
-        ResponseError,
+        ApiClientError,
         { id: string; body: Partial<RequestAddressDTO> }
     >({
         mutationFn: ({ id, body }) => meAddressService.update(id, body),
@@ -37,25 +36,24 @@ export function useFormMeAddress() {
             setNotif({ title: "Update Alamat", message: "Berhasil memperbarui alamat" });
             queryClient.invalidateQueries({ queryKey: ["me.address"] });
         },
-        onError: (err) => FetchError(err, setErr),
     });
 
-    const remove = useMutation<void, ResponseError, string>({
+    const remove = useMutation<void, ApiClientError, string>({
         mutationFn: (id) => meAddressService.remove(id),
         onSuccess: () => {
             setNotif({ title: "Hapus Alamat", message: "Berhasil menghapus alamat" });
             queryClient.invalidateQueries({ queryKey: ["me.address"] });
         },
-        onError: (err) => FetchError(err, setErr),
+        onError: (err) => setErr({ message: err.message }),
     });
 
-    const setDefault = useMutation<ResponseAddressItemDTO, ResponseError, string>({
+    const setDefault = useMutation<ResponseAddressItemDTO, ApiClientError, string>({
         mutationFn: (id) => meAddressService.setDefault(id),
         onSuccess: () => {
             setNotif({ title: "Alamat Utama", message: "Berhasil mengatur alamat utama" });
             queryClient.invalidateQueries({ queryKey: ["me.address"] });
         },
-        onError: (err) => FetchError(err, setErr),
+        onError: (err) => setErr({ message: err.message }),
     });
 
     return { create, update, remove, setDefault };

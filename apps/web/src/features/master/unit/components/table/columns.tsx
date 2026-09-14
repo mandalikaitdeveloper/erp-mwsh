@@ -1,9 +1,11 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Can } from "@/components/auth/can";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { SortableHeader } from "@/components/ui/table/sortable";
-import type { ResponseUnitDTO } from "../../unit.schema";
+import { PERMISSIONS } from "@/shared/permissions";
+import type { ResponseUnitDTO } from "@erp/shared/master/unit/unit.schema";
 
 interface Props {
     sortBy?: string;
@@ -57,30 +59,34 @@ export const UnitColumns = ({
         header: () => <span className="text-[9px] font-black uppercase">AKSI</span>,
         cell: ({ row }) => (
             <div className="flex items-center gap-1">
-                <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-7 text-[10px] py-0 px-2 font-black uppercase text-info hover:bg-info/10 border-info/25"
-                    onClick={() => onEdit?.(row.original.id)}
-                >
-                    <Pencil className="h-3.5 w-3.5 mr-1" /> Edit
-                </Button>
-                <ConfirmDialog
-                    trigger={
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            className="h-7 text-[10px] py-0 px-2 font-black uppercase text-destructive hover:bg-destructive/10 border-destructive/30"
-                        >
-                            <Trash2 className="h-3.5 w-3.5 mr-1" /> Hapus
-                        </Button>
-                    }
-                    title="Hapus Unit"
-                    description={`Hapus unit "${row.original.name}"? Akan ditolak jika masih dipakai RM atau FG.`}
-                    confirmLabel="Ya, Hapus"
-                    variant="destructive"
-                    onConfirm={() => onDelete?.(row.original.id)}
-                />
+                <Can perm={PERMISSIONS.master.unitUpdate}>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 text-[10px] py-0 px-2 font-black uppercase text-info hover:bg-info/10 border-info/25"
+                        onClick={() => onEdit?.(row.original.id)}
+                    >
+                        <Pencil className="h-3.5 w-3.5 mr-1" /> Edit
+                    </Button>
+                </Can>
+                <Can perm={PERMISSIONS.master.unitDelete}>
+                    <ConfirmDialog
+                        trigger={
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-7 text-[10px] py-0 px-2 font-black uppercase text-destructive hover:bg-destructive/10 border-destructive/30"
+                            >
+                                <Trash2 className="h-3.5 w-3.5 mr-1" /> Hapus
+                            </Button>
+                        }
+                        title="Hapus Unit"
+                        description={`Hapus unit "${row.original.name}"? Akan ditolak jika masih dipakai RM atau FG.`}
+                        confirmLabel="Ya, Hapus"
+                        variant="destructive"
+                        onConfirm={() => onDelete?.(row.original.id)}
+                    />
+                </Can>
             </div>
         ),
     },
