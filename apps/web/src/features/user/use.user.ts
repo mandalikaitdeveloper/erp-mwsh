@@ -61,7 +61,7 @@ export function useFormUser(id?: string) {
         },
         onSuccess: () => {
             setNotif({ title: "Update Profil", message: "Profil berhasil diperbarui" });
-            if (id) qc.invalidateQueries({ queryKey: ["user.detail", id] });
+            if (id) qc.invalidateQueries({ queryKey: ["user.detail", id], type: "all" });
             invalidate();
         },
         onError: (err) => setErr({ message: err.message }),
