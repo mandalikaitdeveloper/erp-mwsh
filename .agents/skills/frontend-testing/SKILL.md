@@ -1,6 +1,6 @@
 ---
 name: frontend-testing
-description: Use when membuat atau memperbaiki test frontend dengan Vitest + React Testing Library — komponen, hooks, atau utilities. Test stack frontend ERP pakai jsdom + RTL. Trigger pada spec files, coverage, Vitest, RTL, unit test, integration test.
+description: Use when membuat, memperbaiki, atau mereview test frontend dengan Vitest untuk schema, service, query, hook, utility, atau perilaku UI yang berisiko. React Testing Library/jsdom tersedia untuk component test bila memang diperlukan.
 ---
 
 # Frontend Testing Skill
@@ -91,6 +91,28 @@ describe('MyComponent', () => {
 2. **Setup**: Mock external services and providers (e.g., TanStack Query providers if testing a component that uses hooks).
 3. **Execute**: Use the AAA pattern (Arrange, Act, Assert).
 4. **Verify**: Ensure the test passes and covers edge cases (loading, error, empty states).
+
+## TDD scope and test priority
+
+TDD untuk feature/bugfix frontend tidak otomatis mewajibkan test component
+UI/UX. Prioritaskan regression test pada kontrak dan perilaku data-layer:
+
+1. shared schema/DTO parsing and validation;
+2. service request/response mapping and error handling;
+3. query options, cache keys, loader prefetch, and mutation hooks;
+4. pure utilities and state transitions.
+
+Component/UI tests dengan RTL bersifat **risk-based**, bukan checklist wajib.
+Tambahkan hanya bila bug atau requirement menyangkut perilaku yang terlihat dan
+interaktif (misalnya permission gate, submit/error state, keyboard/accessibility,
+atau conditional rendering yang kritis). Jangan membuat snapshot atau test
+visual sekadar untuk menaikkan coverage; styling/layout pixel-perfect ditangani
+oleh review UI dan manual/browser verification.
+
+Untuk perubahan yang hanya menyentuh presentasi tanpa perubahan perilaku,
+TDD cukup berupa test pada layer data/logic yang terdampak (atau tidak perlu
+menambah test bila tidak ada kontrak yang bisa diregresikan). Catat alasan bila
+component test sengaja tidak ditambahkan.
 
 ## Best Practices
 
