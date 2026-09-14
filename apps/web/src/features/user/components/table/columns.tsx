@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ParseDate } from "@/lib/utils";
 import type { ResponseUserDTO } from "../../user.schema";
+import type { PermissionKey } from "@/shared/permissions";
 
 /** Row actions surfaced from the kebab menu, dispatched up to the list page. */
 export type UserRowAction =
@@ -38,9 +39,10 @@ const statusVariant = (s: ResponseUserDTO["status"]) =>
 
 type ColumnsOptions = {
     onAction: (user: ResponseUserDTO, action: UserRowAction) => void;
+    can: (permission: PermissionKey) => boolean;
 };
 
-export const UserColumns = ({ onAction }: ColumnsOptions): ColumnDef<ResponseUserDTO>[] => [
+export const UserColumns = ({ onAction, can }: ColumnsOptions): ColumnDef<ResponseUserDTO>[] => [
     {
         id: "email",
         accessorKey: "email",
@@ -94,6 +96,9 @@ export const UserColumns = ({ onAction }: ColumnsOptions): ColumnDef<ResponseUse
         header: "",
         cell: ({ row }) => {
             const user = row.original;
+            const canUpdate = can("user:update");
+            const canDelete = can("user:delete");
+            if (!canUpdate && !canDelete) return null;
             // is_restricted (Developer/is_system) → BE 403s every mutation, so the
             // whole action menu is locked out.
             if (user.is_restricted) {
@@ -117,38 +122,38 @@ export const UserColumns = ({ onAction }: ColumnsOptions): ColumnDef<ResponseUse
                             </DropdownMenuLabel>
                             {user.status === "SUSPENDED" ? (
                                 <>
-                                    <DropdownMenuItem onClick={() => onAction(user, "unsuspend")}>
+                                    {canUpdate && <DropdownMenuItem onClick={() => onAction(user, "unsuspend")}>
                                         <ArchiveRestore className="size-4" /> Aktifkan Kembali
-                                    </DropdownMenuItem>
-                                    <DropdownMenuSeparator />
-                                    <DropdownMenuItem
+                                    </DropdownMenuItem>}
+                                    {canUpdate && canDelete && <DropdownMenuSeparator />}
+                                    {canDelete && <DropdownMenuItem
                                         onClick={() => onAction(user, "hard-delete")}
                                         className="text-destructive focus:text-destructive"
                                     >
                                         <Trash2 className="size-4" /> Hapus Permanen
-                                    </DropdownMenuItem>
+                                    </DropdownMenuItem>}
                                 </>
                             ) : (
                                 <>
-                                    <DropdownMenuItem onClick={() => onAction(user, "edit")}>
+                                    {canUpdate && <DropdownMenuItem onClick={() => onAction(user, "edit")}>
                                         <Pencil className="size-4" /> Edit Profil
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem onClick={() => onAction(user, "position")}>
+                                    </DropdownMenuItem>}
+                                    {canUpdate && <DropdownMenuItem onClick={() => onAction(user, "position")}>
                                         <UserCog className="size-4" /> Ganti Posisi
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem onClick={() => onAction(user, "status")}>
+                                    </DropdownMenuItem>}
+                                    {canUpdate && <DropdownMenuItem onClick={() => onAction(user, "status")}>
                                         <ShieldCheck className="size-4" /> Ubah Status
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem onClick={() => onAction(user, "reset")}>
+                                    </DropdownMenuItem>}
+                                    {canUpdate && <DropdownMenuItem onClick={() => onAction(user, "reset")}>
                                         <KeyRound className="size-4" /> Reset Password
-                                    </DropdownMenuItem>
-                                    <DropdownMenuSeparator />
-                                    <DropdownMenuItem
+                                    </DropdownMenuItem>}
+                                    {canUpdate && <DropdownMenuSeparator />}
+                                    {canUpdate && <DropdownMenuItem
                                         onClick={() => onAction(user, "suspend")}
                                         className="text-warning focus:text-warning"
                                     >
                                         <UserX className="size-4" /> Suspend
-                                    </DropdownMenuItem>
+                                    </DropdownMenuItem>}
                                 </>
                             )}
                         </DropdownMenuContent>

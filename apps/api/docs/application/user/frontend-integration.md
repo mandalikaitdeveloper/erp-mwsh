@@ -13,7 +13,7 @@
 - BE scope doc: [`./README.md`](./README.md) — Zod schema source, error catalog.
 - Auth global: [`docs/auth/README.md`](../../auth/README.md) — PASETO Bearer + 401-refresh (TANPA CSRF).
 
-Modul administrasi akun ERP untuk Developer dan System position: buat, ubah, kelola status, reset password, dan hapus user lain. Seluruh endpoint terproteksi `requirePerm` (token harus punya permission key `user:read`/`user:create`/`user:update`/`user:delete`).
+Modul administrasi akun ERP untuk user lain: buat, ubah, kelola status, reset password, dan hapus. Seluruh endpoint terproteksi `requirePerm`; Position options memakai endpoint minimal `/api/app/users/position-options` dengan `user:read`.
 
 ---
 

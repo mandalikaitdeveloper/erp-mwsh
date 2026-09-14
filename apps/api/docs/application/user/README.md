@@ -29,6 +29,7 @@ Sejak migrasi `requireSystem` → `requirePerm`, setiap endpoint user punya perm
 | -------------------------- | -------------- |
 | `GET /` (list)             | `user:read`    |
 | `GET /:id` (detail)        | `user:read`    |
+| `GET /position-options`    | `user:read`    |
 | `POST /` (create)          | `user:create`  |
 | `PATCH /:id/profile`       | `user:update`  |
 | `PATCH /:id/position`      | `user:update`  |
@@ -37,6 +38,8 @@ Sejak migrasi `requireSystem` → `requirePerm`, setiap endpoint user punya perm
 | `DELETE /:id/hard`         | `user:delete`  |
 
 Permission key didaftarkan di `src/lib/permissions.ts` sebagai `USER.READ`, `USER.CREATE`, `USER.UPDATE`, `USER.DELETE`. Guard di-enforce oleh `requirePerm(key)` middleware — token tanpa permission key akan mendapat 403.
+
+`GET /position-options` mengembalikan hanya Position aktif (`id`, `name`, `slug`, `is_system`) untuk selector User; endpoint ini tidak mengekspos payload permission RBAC.
 
 ---
 
@@ -83,7 +86,9 @@ user.route.ts
 Setiap mutating operation (selain list/detail) wajib:
 
 1. Fetch `target.position` dari DB
-2. Jika `target.position.slug === 'developer' || target.position.is_system` → throw `ForbiddenError`
+2. Jika target protected (`slug === 'developer' || is_system`) → throw `ForbiddenError`
+3. User Management tidak boleh menetapkan Position protected; assignment sensitif tetap melalui RBAC `system:account:assign`.
+4. Mutasi admin menolak target yang sama dengan actor.
 
 ### Mermaid: Create flow
 

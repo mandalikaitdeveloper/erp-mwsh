@@ -8,6 +8,16 @@ import { apiFetch } from "@/lib/api";
 import * as userService from "@/features/user/user.service";
 
 const apiFetchMock = vi.mocked(apiFetch);
+const VALID_USER = {
+    id: "00000000-0000-4000-8000-000000000001",
+    email: "a@b.com",
+    status: "ACTIVE",
+    is_restricted: false,
+    position: { id: "00000000-0000-4000-8000-000000000002", name: "Staff", slug: "staff", is_system: false },
+    profile: { first_name: "A", last_name: null, photo: null, phone: null, whatsapp: null },
+    created_at: "2026-01-01T00:00:00.000Z",
+    updated_at: "2026-01-01T00:00:00.000Z",
+};
 
 afterEach(() => apiFetchMock.mockReset());
 
@@ -29,7 +39,7 @@ describe("userService.list", () => {
 
 describe("userService.detail", () => {
     it("GETs /users/:id", async () => {
-        apiFetchMock.mockResolvedValueOnce({} as never);
+        apiFetchMock.mockResolvedValueOnce(VALID_USER as never);
         await userService.detail("u1");
         expect(apiFetchMock).toHaveBeenCalledWith("/users/u1");
     });
@@ -43,7 +53,7 @@ describe("userService.create", () => {
             position_id: "p1",
             first_name: "A",
         };
-        apiFetchMock.mockResolvedValueOnce({} as never);
+        apiFetchMock.mockResolvedValueOnce(VALID_USER as never);
         await userService.create(body as never);
         expect(apiFetchMock).toHaveBeenCalledWith("/users", { method: "POST", json: body });
     });
@@ -51,7 +61,7 @@ describe("userService.create", () => {
 
 describe("userService.updateProfile", () => {
     it("PATCHes /users/:id/profile", async () => {
-        apiFetchMock.mockResolvedValueOnce({} as never);
+        apiFetchMock.mockResolvedValueOnce(VALID_USER as never);
         await userService.updateProfile("u1", { first_name: "B" });
         expect(apiFetchMock).toHaveBeenCalledWith("/users/u1/profile", {
             method: "PATCH",
@@ -62,7 +72,7 @@ describe("userService.updateProfile", () => {
 
 describe("userService.changePosition", () => {
     it("PATCHes /users/:id/position", async () => {
-        apiFetchMock.mockResolvedValueOnce({} as never);
+        apiFetchMock.mockResolvedValueOnce(VALID_USER as never);
         await userService.changePosition("u1", { position_id: "p2" });
         expect(apiFetchMock).toHaveBeenCalledWith("/users/u1/position", {
             method: "PATCH",
@@ -73,7 +83,7 @@ describe("userService.changePosition", () => {
 
 describe("userService.changeStatus", () => {
     it("PATCHes /users/:id/status", async () => {
-        apiFetchMock.mockResolvedValueOnce({} as never);
+        apiFetchMock.mockResolvedValueOnce(VALID_USER as never);
         await userService.changeStatus("u1", { status: "SUSPENDED" });
         expect(apiFetchMock).toHaveBeenCalledWith("/users/u1/status", {
             method: "PATCH",
@@ -100,4 +110,3 @@ describe("userService.hardDelete", () => {
         expect(apiFetchMock).toHaveBeenCalledWith("/users/u1/hard", { method: "DELETE" });
     });
 });
-
