@@ -15,12 +15,16 @@ export async function listUsersHandler(c: Context<{ Variables: { user: RequestUs
   return sendSuccess(c, await UserService.list(query, c.var.user.id));
 }
 
+export async function listPositionOptionsHandler(c: Context) {
+  return sendSuccess(c, await UserService.listPositionOptions());
+}
+
 export async function getUserHandler(c: Context) {
   const { id } = getValidated<ParamUserDTO>(c, "param");
   return sendSuccess(c, await UserService.getById(id));
 }
 
-export async function createUserHandler(c: Context) {
+export async function createUserHandler(c: Context<{ Variables: { user: RequestUser } }>) {
   const body = getValidated<Omit<RequestUserDTO, 'status'>>(c, "json");
   const result = await UserService.create(body);
   await logActivity(c, "CREATE", `User created: ${result.email}`);
@@ -30,7 +34,7 @@ export async function createUserHandler(c: Context) {
 export async function updateUserProfileHandler(c: Context) {
   const { id } = getValidated<ParamUserDTO>(c, "param");
   const body = getValidated<Partial<Pick<RequestUserDTO, 'first_name' | 'last_name'>>>(c, "json");
-  const result = await UserService.update(id, body);
+  const result = await UserService.update(id, body, c.var.user.id);
   await logActivity(c, "UPDATE", `User profile updated: ${result.id}`);
   return sendSuccess(c, result);
 }
@@ -38,7 +42,7 @@ export async function updateUserProfileHandler(c: Context) {
 export async function changeUserPositionHandler(c: Context) {
   const { id } = getValidated<ParamUserDTO>(c, "param");
   const body = getValidated<Pick<RequestUserDTO, 'position_id'>>(c, "json");
-  const result = await UserService.changePosition(id, body);
+  const result = await UserService.changePosition(id, body, c.var.user.id);
   await logActivity(c, "UPDATE", `User position changed: ${id} → ${result.position.name}`);
   return sendSuccess(c, result);
 }
@@ -46,7 +50,7 @@ export async function changeUserPositionHandler(c: Context) {
 export async function changeUserStatusHandler(c: Context) {
   const { id } = getValidated<ParamUserDTO>(c, "param");
   const body = getValidated<Pick<RequestUserDTO, 'status'>>(c, "json");
-  const result = await UserService.changeStatus(id, body);
+  const result = await UserService.changeStatus(id, body, c.var.user.id);
   await logActivity(c, "UPDATE", `User status changed: ${id} → ${result.status}`);
   return sendSuccess(c, result);
 }
@@ -54,14 +58,14 @@ export async function changeUserStatusHandler(c: Context) {
 export async function resetUserPasswordHandler(c: Context) {
   const { id } = getValidated<ParamUserDTO>(c, "param");
   const { password } = getValidated<Pick<RequestUserDTO, "password">>(c, "json");
-  const result = await UserService.resetPassword(id, password);
+  const result = await UserService.resetPassword(id, password, c.var.user.id);
   await logActivity(c, "UPDATE", `User password reset: ${id}`);
   return sendSuccess(c, result);
 }
 
 export async function hardDeleteUserHandler(c: Context) {
   const { id } = getValidated<ParamUserDTO>(c, "param");
-  const result = await UserService.hardDelete(id);
+  const result = await UserService.hardDelete(id, c.var.user.id);
   await logActivity(c, "CLEAN", `User hard-deleted: ${id}`);
   return sendSuccess(c, result);
 }

@@ -2,6 +2,13 @@
 Communication rules (reply style) and CodeGraph guidance live in root
 `CLAUDE.md` — they apply here too and are not repeated in this file.
 
+## Skill routing
+
+Read `docs/ai-development-flow.md` for the canonical lifecycle, execution
+mode, database/shared-contract gate, Contract-First Fork Point, and per-layer
+skill maps. This file owns only parallel-subagent-dispatch mechanics — each
+`SKILL.md` owns its exact per-layer procedure.
+
 ## Execution Mode: Parallel by Default
 
 When executing any multi-task plan (superpowers `executing-plans`, `subagent-driven-development`, or ad-hoc TaskCreate batches), **default to parallel dispatch**. Spawn independent tasks as concurrent subagents via a single message with multiple `Agent` tool calls.
@@ -27,33 +34,10 @@ If a task touches a shared file but in different sections, ask the user once bef
 
 ### Contract-First Fork Point (BE/FE split)
 
-**Iron rule:** once the shared Zod contract in `@erp/shared` is committed, BE and FE are
-two independent parallel tracks. FE does **not** wait for the DB migration, Prisma
-generate, or any BE service/controller/route file — FE only imports from
-`@erp/shared`, never from `apps/api`. This is stated explicitly in every module's
-design spec (§"Monorepo development flow") and in `start-feature`'s Build-phase table
-("backend-dev-flow and frontend-dev-flow run in parallel once the Contract step... is
-committed — not sequentially").
-
-```
-Shared schema (@erp/shared) committed  ← the ONLY real fork point
-        │
-   ┌────┴─────────────────────────┐
-   ▼                                ▼
-BE track                          FE track (starts immediately)
-DB migration ← gate, BE-only        │
-   │                              split further by sub-domain
-   └─ Service → Controller/Route    (e.g. FE-FG ∥ FE-RM), file-disjoint
-      split further by sub-domain
-      (e.g. BE-FG ∥ BE-RM)
-```
-
-**Do not gate FE tasks behind a DB/migration task in a plan or dispatch.** If a plan's
-task list orders FE after the DB task, that is a documentation ordering artifact, not a
-dependency — verify before treating it as sequential. When writing a new plan (`writing-plans`)
-for a module touching both `apps/api` and `apps/web`, state this fork point explicitly
-(e.g. in Global Constraints) so execution doesn't default to reading task numbers as
-a strict sequential chain.
+Full rule and diagram: `docs/ai-development-flow.md` §6. Summary for dispatch
+purposes: once the shared Zod contract in `@erp/shared` is committed, BE and
+FE are independent parallel tracks — do not gate FE tasks behind a DB/migration
+task in a plan or dispatch unless a real data dependency exists.
 
 ## Backend SOP — design-time
 

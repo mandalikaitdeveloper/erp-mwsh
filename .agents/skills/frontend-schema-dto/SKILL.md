@@ -27,6 +27,7 @@ import { STATUS, type PaginatedResponse } from "@erp/shared";
 - **Do NOT re-declare the schema.** Import `Request/Response/Query/Param[Feature]Schema` + `[Feature]DTO` from `@erp/shared`. The shared file already exports both halves (R005).
 - **Enums from `@erp/shared`** — never `@/shared/types`, never a local copy.
 - **Paginated list response = `PaginatedResponse<ResponseFeatureDTO, QueryFeatureDTO>`** from `@erp/shared`. Never define a local pagination wrapper — the generic is the single source. Available via `import type { PaginatedResponse } from "@erp/shared"`.
+- **Non-paginated option/lookup response = `Response[Feature]OptionDTO[]` from `@erp/shared`.** For a deliberate projection (for example, position selector fields), import the shared `Response[Feature]OptionSchema`/`Response[Feature]OptionDTO`, parse `Response[Feature]OptionSchema.array()` at the service/query boundary, and pass the array to components. Never add a local `Response[Feature]OptionListSchema`, `Response[Feature]OptionListDTO`, `{ items: ... }` wrapper, or use the full response DTO merely to avoid defining the minimal shared projection.
 - DTO helpers come from the shared file: Request JSON DTO = `z.input<>`; Query, Param, and Response DTOs = validated output via `z.infer<>`.
 - Request JSON numbers/booleans are strict `z.number()` / `z.boolean()`; forms convert values before `apiFetch`.
 - URL numeric/boolean conversion stays in shared `zQueryNumber` / `zQueryBool`. Response dates use shared `zDate`, which accepts native `Date` or a validated ISO date/date-time wire string and outputs `Date`.
@@ -88,7 +89,7 @@ export const update = (
 - `.partial()` / `.pick()` / `.omit()` on shared schema inside a `.schema.ts` file → move to consumer (dialog/hook/service function signature).
 - Named `export type RequestUpdateXDTO` in schema or service file → inline `Partial<Omit<...>>` in function param.
 - Re-exporting `ParamFeatureSchema` or `ParamFeatureDTO` → FE never consumes param schemas; delete the re-export.
-- Local `ResponseXListSchema` or pagination wrapper → use `PaginatedResponse<T, Q>` from `@erp/shared`.
+- Local `ResponseXListSchema` or pagination wrapper → use `PaginatedResponse<T, Q>` from `@erp/shared`; for non-paginated options, use the shared item schema array directly.
 
 ## Cross-References
 

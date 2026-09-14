@@ -109,45 +109,22 @@ queries, hooks, components) lives in `apps/web/src/features/[module]/`. See the
 skills it orchestrates (`frontend-schema-dto`, `frontend-service`,
 `frontend-query-hooks`, `frontend-ui-design`, `frontend-testing`).
 
-## Git Workflow — Feature Branch First
+## Development workflow
 
-Before ANY brainstorming, spec, plan, or coding session, you MUST invoke
-the `start-feature` skill. It checks that a `feature/*`, `bugfix/*`, or
-`hotfix/*` branch is active and creates one if not.
+Before feature, bug, spec, plan, or implementation work, read
+`docs/ai-development-flow.md`. It owns lifecycle, branch/base/PR resolution
+(trunk-based, `main` only — `dev`/`staging` are optional future stages, not
+assumed), inherited execution mode (FULL EXECUTION / STEP-BY-STEP),
+database/shared-contract prerequisites, the Contract-First Fork Point for
+parallel BE/FE tracks, per-layer skill loading, reviews, and completion
+evidence. Invoke `using-superpowers` and `start-feature` as directed there;
+design/code belongs on an allowed `feature/*`, `bugfix/*`, or `hotfix/*`
+branch.
 
-**No exceptions.** Design commits on `dev`/`main`/`staging` bypass the PR
-workflow. Branch first, then brainstorm.
-
-## Execution Order — Contract-First Fork Point (BE/FE parallel)
-
-For any module touching both `apps/api` and `apps/web`: once the shared Zod contract
-in `@erp/shared` is committed, **BE and FE are two independent parallel tracks.** FE
-does NOT wait for the DB migration, `prisma generate`, or any BE service/controller/
-route — FE only imports from `@erp/shared`, never from `apps/api`.
-
-```
-Shared schema (@erp/shared) committed  ← the ONLY real fork point
-        │
-   ┌────┴─────────────────────────┐
-   ▼                                ▼
-BE track                          FE track (starts immediately)
-DB migration ← gate, BE-only        │
-   │                              split further by sub-domain,
-   └─ Service → Controller/Route    file-disjoint (e.g. FE-FG ∥ FE-RM)
-      split further by sub-domain,
-      file-disjoint (e.g. BE-FG ∥ BE-RM)
-```
-
-**When writing a plan** (`writing-plans`) for such a module: task numbers are
-sequential *within* a track for readability, not a global chain. State the fork
-point explicitly (e.g. in the plan's Global Constraints or an execution-order note)
-so a plan-executing agent doesn't default to reading task numbers as strict
-sequence and gate FE tasks behind a DB/BE task that has zero dependency relationship.
-
-**When executing a plan:** don't gate FE dispatch behind a DB/migration task unless
-the plan states an actual data dependency (e.g. FE needs a BE-generated value it
-can't get any other way — rare). Verify the dependency is real, not just "listed
-earlier in the file," before treating it as sequential.
+Apply that guide's workflow contract and detailed layer maps; do not use
+older skill examples to bypass its prerequisite gates. Hosting-platform
+instructions, permissions, and available tools take priority. RTK and
+parallel-dispatch constraints remain in `.claude/CLAUDE.md`.
 
 ## Plan Task Skill Annotations
 
@@ -217,3 +194,7 @@ When brainstorming, or writing a spec/plan, for frontend work under
 
 Non-`web/` and non-`api/` work (docs, skills, tooling, monorepo config) is exempt
 from both SOP sections.
+
+## Testing scope
+
+Follow `docs/conventions/testing-policy.md` before applying generic TDD rules. Backend TDD remains mandatory. Frontend TDD targets shared schema contracts, service, hooks, and meaningful logic; presentation components use visual/browser verification without mandatory component unit tests. Existing tests and quality gates remain required. This policy is already authorized; do not ask permission to omit presentation-only TDD.

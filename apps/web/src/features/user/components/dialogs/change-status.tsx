@@ -11,6 +11,7 @@ import {
     DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { handleApiFormError } from "@/lib/utils/error";
 import { Form } from "@/components/ui/form/main";
 import { SelectForm } from "@/components/ui/form/select";
 import { useActionUser } from "../../use.user";
@@ -21,20 +22,18 @@ import {
 } from "../../user.schema";
 
 const ChangeStatusSchema = RequestUserSchema.pick({ status: true });
-type ChangeStatusDTO = z.input<typeof ChangeStatusSchema>;
-
 type Props = { user: ResponseUserDTO; open: boolean; onClose: () => void };
 
 export function ChangeStatusDialog({ user, open, onClose }: Props) {
     const { changeStatus } = useActionUser(user.id);
 
-    const form = useForm<ChangeStatusDTO>({
+    const form = useForm<z.input<typeof ChangeStatusSchema>>({
         resolver: zodResolver(ChangeStatusSchema),
         defaultValues: { status: user.status },
     });
 
-    const onSubmit = (data: ChangeStatusDTO) => {
-        changeStatus.mutate(data, { onSuccess: onClose });
+    const onSubmit = (data: z.input<typeof ChangeStatusSchema>) => {
+        changeStatus.mutate(data, { onSuccess: onClose, onError: (error) => handleApiFormError(error, form.setError) });
     };
 
     return (

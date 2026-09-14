@@ -3,22 +3,16 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { errorAtom, notificationAtom } from "@/shared/store";
-import { FetchError } from "@/lib/utils/error";
 import type { ApiClientError } from "@/lib/api";
+import { FetchError } from "@/lib/utils/error";
 import { useDebounce } from "@/shared/hooks";
 import { userQueries } from "./user.queries";
 import * as userService from "./user.service";
 import type {
     QueryUserDTO,
-    QueryUserOutputDTO,
     ResponseUserDTO,
 } from "./user.schema";
-import type {
-    ChangePositionDTO,
-    ChangeStatusDTO,
-    CreateUserDTO,
-    UpdateProfileDTO,
-} from "./user.service";
+import type { RequestUserDTO } from "./user.schema";
 
 // `useSearch` resolves `from` against the route ID (group included);
 // `useNavigate` resolves `from` against the fullPath (group stripped).
@@ -39,21 +33,21 @@ export function useFormUser(id?: string) {
     const setErr = useSetAtom(errorAtom);
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
-    const invalidate = () => qc.invalidateQueries({ queryKey: ["user.list"] });
+    const invalidate = () => qc.invalidateQueries({ queryKey: ["user.list"], type: "all" });
 
-    const create = useMutation<ResponseUserDTO, ApiClientError, CreateUserDTO>({
+    const create = useMutation<ResponseUserDTO, ApiClientError, Omit<RequestUserDTO, "status">>({
         mutationFn: (body) => userService.create(body),
         onSuccess: () => {
             setNotif({ title: "Tambah User", message: "User berhasil dibuat" });
             invalidate();
         },
-        onError: (err) => FetchError(err, setErr),
+        onError: (err) => setErr({ message: err.message }),
     });
 
     const updateProfile = useMutation<
-        Pick<ResponseUserDTO, "id" | "profile"> & { updated_at: string },
+        ResponseUserDTO,
         ApiClientError,
-        UpdateProfileDTO
+        Partial<Pick<RequestUserDTO, "first_name" | "last_name">>
     >({
         mutationFn: (body) => {
             if (!id) throw new Error("id required");
@@ -61,10 +55,10 @@ export function useFormUser(id?: string) {
         },
         onSuccess: () => {
             setNotif({ title: "Update Profil", message: "Profil berhasil diperbarui" });
-            if (id) qc.invalidateQueries({ queryKey: ["user.detail", id] });
+            if (id) qc.invalidateQueries({ queryKey: ["user.detail", id], type: "all" });
             invalidate();
         },
-        onError: (err) => FetchError(err, setErr),
+        onError: (err) => setErr({ message: err.message }),
     });
 
     return { create, updateProfile };
@@ -76,34 +70,34 @@ export function useActionUser(id: string) {
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
     const invalidate = () => {
-        qc.invalidateQueries({ queryKey: ["user.list"] });
-        qc.invalidateQueries({ queryKey: ["user.detail", id] });
+        qc.invalidateQueries({ queryKey: ["user.list"], type: "all" });
+        qc.invalidateQueries({ queryKey: ["user.detail", id], type: "all" });
     };
 
     const changePosition = useMutation<
-        Pick<ResponseUserDTO, "id" | "position"> & { updated_at: string },
+        ResponseUserDTO,
         ApiClientError,
-        ChangePositionDTO
+        Pick<RequestUserDTO, "position_id">
     >({
         mutationFn: (body) => userService.changePosition(id, body),
         onSuccess: () => {
             setNotif({ title: "Ganti Posisi", message: "Posisi berhasil diubah" });
             invalidate();
         },
-        onError: (err) => FetchError(err, setErr),
+        onError: (err) => setErr({ message: err.message }),
     });
 
     const changeStatus = useMutation<
-        Pick<ResponseUserDTO, "id" | "status"> & { updated_at: string },
+        ResponseUserDTO,
         ApiClientError,
-        ChangeStatusDTO
+        Pick<RequestUserDTO, "status">
     >({
         mutationFn: (body) => userService.changeStatus(id, body),
         onSuccess: () => {
             setNotif({ title: "Ubah Status", message: "Status berhasil diubah" });
             invalidate();
         },
-        onError: (err) => FetchError(err, setErr),
+        onError: (err) => setErr({ message: err.message }),
     });
 
     // Caller generates the temp password, shows it ONCE; intentionally no notif here.
@@ -129,10 +123,10 @@ export function useUserTableState() {
     const navigate = useNavigate({ from: ROUTE_PATH });
     const search = useSearch({ from: ROUTE_ID });
     const patch = useCallback(
-        (next: Partial<QueryUserOutputDTO>) =>
+        (next: Partial<QueryUserDTO>) =>
             navigate({
                 from: ROUTE_PATH,
-                search: (prev: QueryUserOutputDTO) => ({ ...prev, ...next }),
+                search: (prev: QueryUserDTO) => ({ ...prev, ...next }),
             }),
         [navigate],
     );
@@ -164,7 +158,7 @@ export function useUserTableState() {
         queryParams,
         setPage: (p: number) => patch({ page: p }),
         setPageSize: (t: number) => patch({ take: t, page: 1 }),
-        setStatus: (s?: QueryUserOutputDTO["status"]) => patch({ status: s, page: 1 }),
+        setStatus: (s?: QueryUserDTO["status"]) => patch({ status: s, page: 1 }),
         setPosition: (pid?: string) => patch({ position_id: pid, page: 1 }),
     };
 }

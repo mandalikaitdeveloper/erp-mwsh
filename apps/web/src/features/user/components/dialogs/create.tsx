@@ -16,13 +16,12 @@ import { Form } from "@/components/ui/form/main";
 import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
 import { generateStrongPassword } from "@/lib/utils";
+import { handleApiFormError } from "@/lib/utils/error";
 import { useFormUser } from "../../use.user";
 import { usePositionOptions } from "../../user.position";
 import { RequestUserSchema } from "../../user.schema";
 
 const CreateUserSchema = RequestUserSchema.omit({ status: true });
-type CreateUserDTO = z.input<typeof CreateUserSchema>;
-
 type Props = { open: boolean; onClose: () => void };
 
 export function CreateUserDialog({ open, onClose }: Props) {
@@ -30,7 +29,7 @@ export function CreateUserDialog({ open, onClose }: Props) {
     const { options, isLoading } = usePositionOptions();
     const { create } = useFormUser();
 
-    const form = useForm<CreateUserDTO>({
+    const form = useForm<z.input<typeof CreateUserSchema>>({
         resolver: zodResolver(CreateUserSchema),
         defaultValues: {
             email: "",
@@ -47,8 +46,8 @@ export function CreateUserDialog({ open, onClose }: Props) {
         onClose();
     };
 
-    const onSubmit = (data: CreateUserDTO) => {
-        create.mutate(data, { onSuccess: close });
+    const onSubmit = (data: z.input<typeof CreateUserSchema>) => {
+        create.mutate(data, { onSuccess: close, onError: (error) => handleApiFormError(error, form.setError) });
     };
 
     const handleGeneratePassword = () => {
@@ -95,7 +94,7 @@ export function CreateUserDialog({ open, onClose }: Props) {
                     />
                     <div className="md:col-span-2 w-full space-y-2">
                         <div className="flex items-center justify-between">
-                            <label className="block uppercase text-[10px] font-extrabold text-muted-foreground">
+                            <label htmlFor="password" className="block uppercase text-[10px] font-extrabold text-muted-foreground">
                                 Password Awal <span className="text-destructive ml-1">*</span>
                             </label>
                             <Button
@@ -112,6 +111,7 @@ export function CreateUserDialog({ open, onClose }: Props) {
                             control={form.control}
                             error={form.formState.errors.password}
                             name="password"
+                            id="password"
                             type={showPassword ? "text" : "password"}
                             placeholder="Min 8 karakter, ada huruf besar/kecil/angka/simbol"
                             showVisibilityToggle

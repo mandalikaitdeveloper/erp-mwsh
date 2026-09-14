@@ -7,9 +7,9 @@ description: Use when designing a new feature or module in ERP Flamboyan BEFORE 
 
 Lock the data contract before coding starts. The schema itself is a single source in `@erp/shared` (both sides import it); this doc captures the surrounding contract — endpoints, errors, auth, flows — not a schema to mirror.
 
-**This is a monorepo (`apps/api` + `apps/web` + `packages/shared`) — `backend-dev-flow` and `frontend-dev-flow` are NOT sequential steps.** Once §C's contract is locked (schema in `@erp/shared` committed, endpoint table + errors documented), both start **immediately and in parallel**: FE only needs the shared schema to compile against, not a running BE. The only genuine BE-internal sequencing is Database (migration) → Schema → Service → Controller/Routes → Testing (see `backend-dev-flow`) — that ordering is internal to the backend, not a gate FE waits behind.
+**This monorepo shares its contract in `@erp/shared`.** Complete the database/shared prerequisite handoff before parallel BE/FE consumers. Frontend does not require a running backend for consumer implementation.
 
-**Order:** `superpowers:brainstorming` (what & why) → **`module-documentation`** (contract) → `backend-dev-flow` ∥ `frontend-dev-flow` (parallel, both start once §C is locked)
+**Order:** brainstorming → module-documentation → plan → database verification (required migration/generation or recorded no-change) → tested shared contract commit → backend and frontend consumers in parallel. This prerequisite handoff follows `docs/ai-development-flow.md` §5. Remaining endpoint implementation does not delay frontend consumers.
 
 ```dot
 digraph flow {
@@ -82,7 +82,7 @@ Include: the shared Zod schema location (`@erp/shared/<path>/[feature].schema`) 
 
 An endpoint is not ready for frontend until ALL are met:
 
-1. **Documented** — request + response schema in `frontend-integration.md` (verbatim BE Zod + FE mirror)
+1. **Documented** — canonical shared request/response schema and endpoint contract in `frontend-integration.md`; no FE mirror
 2. **Single source** — BE and FE import the same `@erp/shared/<path>/[feature].schema`. There is no mirror to diff (drift is impossible by construction).
 3. **Parse test passes** — a real BE response passes `@erp/shared` `ResponseSchema.safeParse()` in `bun test` (validates the shared schema against actual serialized output)
 4. **Postman entry** — scope folder + endpoint items in the collection

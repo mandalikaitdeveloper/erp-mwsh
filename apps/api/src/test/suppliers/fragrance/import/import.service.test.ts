@@ -154,7 +154,7 @@ describe("fragrance preview — SLUG matrix (DB integration)", () => {
     beforeEach(async () => {
         await cleanupFragMatrix();
         spyOn(csv, "ParseCSV").mockRestore();
-        spyOn(ImportCacheService, "save").mockResolvedValue(undefined);
+        spyOn(ImportCacheService, "save").mockRestore();
     });
     afterAll(cleanupFragMatrix);
 
@@ -224,4 +224,3 @@ describe("fragrance preview — SLUG matrix (DB integration)", () => {
         expect(Array.isArray(res.rows[0]!.warnings)).toBe(true);
     });
 });
-

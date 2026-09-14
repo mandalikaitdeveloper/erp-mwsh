@@ -50,7 +50,9 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await prisma.account.deleteMany({ where: { email: { contains: PREFIX } } });
-  await prisma.position.deleteMany({ where: { slug: { startsWith: PREFIX } } });
+  // Include the developer fixture only when this suite created it in its division.
+  // A pre-existing global developer position belongs to another fixture owner.
+  await prisma.position.deleteMany({ where: { division_id: divId } });
   await prisma.division.deleteMany({ where: { slug: { startsWith: PREFIX } } });
 });
 
@@ -154,14 +156,13 @@ describe("create", () => {
     expect(result.is_restricted).toBe(false);
   });
 
-  test("allows creating user with is_system position", async () => {
-    const result = await UserService.create({
+  test("rejects creating user with is_system position", async () => {
+    await expect(UserService.create({
       email:       `${PREFIX}-create-sys@t.com`,
       password:    "Password123!",
       position_id: protectedPosId,
       first_name:  "System",
-    });
-    expect(result.is_restricted).toBe(true);
+    })).rejects.toThrow(ForbiddenError);
   });
 
   test("throws ConflictError on duplicate email", async () => {
@@ -214,8 +215,8 @@ describe("changePosition", () => {
       data: { jti: `jti-${Date.now()}-chpos`, family_id: `fid-chpos`, account_id: acc.id, expires_at: new Date(Date.now() + 86400_000) },
     });
 
-    const result = await UserService.changePosition(acc.id, { position_id: protectedPosId });
-    expect(result.position.id).toBe(protectedPosId);
+    const result = await UserService.changePosition(acc.id, { position_id: regularPosId });
+    expect(result.position.id).toBe(regularPosId);
 
     const tokens = await prisma.refreshToken.findMany({ where: { account_id: acc.id, revoked_at: null } });
     expect(tokens).toHaveLength(0);

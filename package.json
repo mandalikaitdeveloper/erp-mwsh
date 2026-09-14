@@ -15,9 +15,15 @@
     "check": "turbo run check",
     "gate": "turbo run gate",
     "check:parity": "bun scripts/check-parity.ts",
+    "check:workflow": "bun scripts/check-workflow.ts",
+    "test:scripts": "bun test scripts/__tests__",
+    "typecheck:scripts": "bunx tsc -p scripts/tsconfig.json --noEmit",
     "prepare": "lefthook install"
   },
   "devDependencies": {
+    "@types/bun": "latest",
+    "@types/node": "^25.9.3",
+    "typescript": "^6.0.3",
     "lefthook": "^2.1.9",
     "nitro": "npm:nitro-nightly@3.0.1-20260717-080150-bfc2f5ef",
     "turbo": "^2.10.12"

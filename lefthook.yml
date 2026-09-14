@@ -24,7 +24,9 @@ commit-msg:
 pre-push:
   jobs:
     - name: protect-branches
-      # Block direct push to main/staging/dev — PR-only.
+      # Block direct push to main (trunk-based) — PR-only. Reads git's
+      # pre-push stdin to validate destination refs, not just current branch.
+      use_stdin: true
       run: bun scripts/check-protected-branch.ts
     - name: parity
       run: bun scripts/check-parity.ts --strict

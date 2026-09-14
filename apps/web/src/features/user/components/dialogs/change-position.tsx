@@ -11,6 +11,7 @@ import {
     DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { handleApiFormError } from "@/lib/utils/error";
 import { Form } from "@/components/ui/form/main";
 import { SelectForm } from "@/components/ui/form/select";
 import { useActionUser } from "../../use.user";
@@ -18,21 +19,19 @@ import { usePositionOptions } from "../../user.position";
 import { RequestUserSchema, type ResponseUserDTO } from "../../user.schema";
 
 const ChangePositionSchema = RequestUserSchema.pick({ position_id: true });
-type ChangePositionDTO = z.input<typeof ChangePositionSchema>;
-
 type Props = { user: ResponseUserDTO; open: boolean; onClose: () => void };
 
 export function ChangePositionDialog({ user, open, onClose }: Props) {
     const { options, isLoading } = usePositionOptions();
     const { changePosition } = useActionUser(user.id);
 
-    const form = useForm<ChangePositionDTO>({
+    const form = useForm<z.input<typeof ChangePositionSchema>>({
         resolver: zodResolver(ChangePositionSchema),
         defaultValues: { position_id: user.position.id },
     });
 
-    const onSubmit = (data: ChangePositionDTO) => {
-        changePosition.mutate(data, { onSuccess: onClose });
+    const onSubmit = (data: z.input<typeof ChangePositionSchema>) => {
+        changePosition.mutate(data, { onSuccess: onClose, onError: (error) => handleApiFormError(error, form.setError) });
     };
 
     return (
