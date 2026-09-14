@@ -1,17 +1,21 @@
 name: SOP Gate
 
-# Enforces the monorepo gate automatically on every push / PR to the main lines.
-# Runs the exact same commands as the local pre-push hook (lefthook.yml) — turbo
-# fans `gate` out per package:
-#   BE (apps/api):    conventions + arch + typecheck
-#   FE (apps/web):    conventions + arch + typecheck + full vitest run (arch dir excluded, already covered above)
-#   shared (packages/shared): typecheck + test
+# Enforces the monorepo gate automatically on every push / PR to main
+# (trunk-based — see docs/ai-development-flow.md). Two independent jobs:
+#   sop-gate:            same commands as the local pre-push hook (lefthook.yml) —
+#                         turbo fans `gate` out per package:
+#                           BE (apps/api):    conventions + arch + typecheck
+#                           FE (apps/web):    conventions + arch + typecheck + full vitest run
+#                           shared (packages/shared): typecheck + test
+#   backend-integration:  apps/api's real test suite against a live Postgres + Redis,
+#                         since `gate` above does not run it and no local machine is
+#                         assumed to always have both services up for every push.
 
 on:
   push:
-    branches: [dev, staging, main]
+    branches: [main]
   pull_request:
-    branches: [dev, staging, main]
+    branches: [main]
 
 jobs:
   sop-gate:
@@ -47,3 +51,54 @@ jobs:
 
       - name: BE-FE parity gate
         run: bun scripts/check-parity.ts --strict
+
+  backend-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: Flamboyan
+          POSTGRES_DB: flamboyan_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.14"
+
+      - name: Cache bun install
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('**/bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Apply test migrations
+        run: bun run test:setup
+        working-directory: apps/api
+
+      - name: Backend integration tests
+        run: bun run test
+        working-directory: apps/api

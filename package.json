@@ -15,6 +15,7 @@
     "check": "turbo run check",
     "gate": "turbo run gate",
     "check:parity": "bun scripts/check-parity.ts",
+    "check:workflow": "bun scripts/check-workflow.ts",
     "prepare": "lefthook install"
   },
   "devDependencies": {

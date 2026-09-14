@@ -1,0 +1,22 @@
+{
+    "$schema": "https://antigravity.google/schema/settings.json",
+    "guidelines": [
+        "GEMINI.md",
+        "CLAUDE.md",
+        ".claude/CLAUDE.md"
+    ],
+    "skills": {
+        "paths": [
+            ".agents/skills"
+        ]
+    },
+    "agent": {
+        "name": "Antigravity",
+        "defaultModel": "Gemini 3.1 Pro (High)",
+        "defaultPackageManager": "bun",
+        "capabilities": [
+            "guidelines",
+            "skills"
+        ]
+    }
+}

@@ -1,0 +1,102 @@
+---
+name: frontend-testing
+description: Use when membuat atau memperbaiki test frontend dengan Vitest + React Testing Library — komponen, hooks, atau utilities. Test stack frontend ERP pakai jsdom + RTL. Trigger pada spec files, coverage, Vitest, RTL, unit test, integration test.
+---
+
+# Frontend Testing Skill
+
+This skill enables the generation of high-quality frontend tests using Vitest and React Testing Library (RTL).
+
+## When to Apply This Skill
+
+Apply this skill when the user asks to:
+- **Write tests** for a component, hook, or utility.
+- **Review existing tests** for completeness or bug detection.
+- Improve **test coverage**.
+- Use **Vitest** or **React Testing Library** patterns.
+
+## Quick Reference
+
+### Tech Stack
+
+| Tool | Purpose |
+|------|---------|
+| Vitest | Test runner (Vitest + RTL + jsdom) |
+| React Testing Library | Component and Hook testing |
+| jsdom | Test environment |
+| TypeScript | Type safety |
+
+> Stack: TanStack Start (TanStack Router file-based + TanStack Query + Vite + Bun). Test stack stays Vitest + RTL + jsdom. Alias `@/*` → `./src/*`; feature code lives in `src/features/[module]/`.
+
+### Key Commands
+
+```bash
+# Run all tests (from apps/web/ directory) — underlying script is `vitest run`
+bun run test
+
+# Run a specific file
+bunx vitest run path/to/file.test.tsx
+```
+
+### File Naming & Placement
+
+- **Test files**: `[filename].test.tsx` or `[filename].test.ts`.
+- **Placement**: `apps/web/src/test/` is a global tree that mirrors `apps/web/src/features/` — a file at `features/inventory/rm/rm.service.ts` gets its test at `src/test/inventory/rm/rm.service.test.ts`. This is the canonical path for service, schema, hooks, and data-layer tests. Component UI tests for stock-related features (adjust-dialog, index, table columns) may be co-located in `__tests__/` sibling directories under `features/inventory/{fg,rm}/stock/components/` to stay close to the component source — this is the only exception to the global-tree rule (6 of 66 frontend test files). Shared test utilities live alongside the tests that consume them, inside this same tree (e.g. `src/test/arch/` for architecture tests).
+
+## Test Structure Template
+
+```typescript
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { MyComponent } from '@/features/forecasts/components/my-component'
+
+// ✅ Mock external dependencies (TanStack Router, API Services)
+const navigate = vi.fn()
+vi.mock('@tanstack/react-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@tanstack/react-router')>()
+  return {
+    ...actual,
+    useNavigate: () => navigate,
+    useParams: () => ({ id: 'test-id' }),
+    useSearch: () => ({}),
+  }
+})
+
+// ℹ️ Components/hooks that use TanStack Query must render inside a
+// QueryClientProvider (test client with retry:false). See references/mocking.md.
+
+describe('MyComponent', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('should render correctly with props', () => {
+    render(<MyComponent title="Test Title" />)
+    expect(screen.getByText('Test Title')).toBeInTheDocument()
+  })
+
+  it('should handle user interactions', async () => {
+    const handleClick = vi.fn()
+    render(<MyComponent onClick={handleClick} />)
+    
+    fireEvent.click(screen.getByRole('button'))
+    expect(handleClick).toHaveBeenCalledTimes(1)
+  })
+})
+```
+
+## Testing Workflow
+
+1. **Analyze**: Identify the inputs (props, context) and outputs (rendered text, called functions) of the component.
+2. **Setup**: Mock external services and providers (e.g., TanStack Query providers if testing a component that uses hooks).
+3. **Execute**: Use the AAA pattern (Arrange, Act, Assert).
+4. **Verify**: Ensure the test passes and covers edge cases (loading, error, empty states).
+
+## Best Practices
+
+- **Avoid Testing Implementation**: Test what the user sees (text, roles) rather than internal state.
+- **Use Semantic Queries**: Prefer `getByRole`, `getByLabelText`, and `getByPlaceholderText`.
+- **Mock Selectively**: Only mock external systems (API services, TanStack Router). Do not mock sub-components unless they are extremely complex or slow.
+- **Pattern Matching**: Use regex/case-insensitive matching for text `expect(screen.getByText(/loading/i)).toBeInTheDocument()`.
+
+Treat this skill as the guide for ensuring frontend code reliability and regressions prevention.

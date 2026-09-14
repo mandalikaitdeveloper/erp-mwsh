@@ -12,21 +12,22 @@ dist/
 **/.env.*
 !**/.env.example
 
-# Local AI tooling. Keep only these repository instruction entry points tracked:
-# AGENTS.md, CLAUDE.md, and .claude/CLAUDE.md.
-.agents/
+# External AI tooling not part of the monorepo source — local, vendor/editor-
+# managed config. .agents/, .claude/, .gemini/, and GEMINI.md are tracked (they
+# are the shared skill source and entry points; see docs/ai-development-flow.md).
+# Task-scratch prompt files are the exception — local one-off task input, not
+# shared governance content.
+.agents/prompt.txt
+.claude/prompt.txt
 .aider*
 .anthropic/
 .chatgpt/
-.claude/*
-!.claude/CLAUDE.md
 .cline/
 .codegraph/
 .codex/
 .continue/
 .copilot/
 .cursor/
-.gemini/
 .kilo/
 .kilocode/
 .opencode/
@@ -34,7 +35,6 @@ dist/
 .roo/
 .superpowers/
 .windsurf/
-GEMINI.md
 
 bun.lock
 strix_runs
