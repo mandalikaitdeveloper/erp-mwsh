@@ -24,11 +24,14 @@ export const RequestUserSchema = z.object({
     .guid("ID posisi tidak valid"),
   first_name: z
     .string({ message: "Nama depan harus berupa teks" })
+    .trim()
     .min(1, "Nama depan tidak boleh kosong")
     .max(100, "Nama depan maksimal 100 karakter"),
   last_name: z
     .string({ message: "Nama belakang harus berupa teks" })
+    .trim()
     .max(100, "Nama belakang maksimal 100 karakter")
+    .transform((value) => value === "" ? null : value)
     .nullable()
     .optional(),
   status: z.enum(STATUS, {

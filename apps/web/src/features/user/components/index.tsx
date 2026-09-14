@@ -1,4 +1,7 @@
 import { useMemo, useState } from "react";
+import { Can } from "@/components/auth/can";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { PERMISSIONS } from "@/shared/permissions";
 import { FilterX, Plus, Search } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -26,6 +29,7 @@ export function UserManagementPage() {
     usePageTitle("Manajemen User");
 
     const table = useUserTableState();
+    const { has } = usePermissions();
     const { items, total, isLoading, isFetching } = useUserQuery(table.queryParams);
     const { options: positionOptions, isLoading: positionsLoading } = usePositionOptions();
 
@@ -34,8 +38,8 @@ export function UserManagementPage() {
     const closeAction = () => setActive(null);
 
     const columns = useMemo(
-        () => UserColumns({ onAction: (user, action) => setActive({ user, action }) }),
-        [setActive],
+        () => UserColumns({ onAction: (user, action) => setActive({ user, action }), can: has }),
+        [has],
     );
 
     const hasActiveFilters =
@@ -58,9 +62,11 @@ export function UserManagementPage() {
                         Kelola akun, posisi, status, dan password user ERP.
                     </p>
                 </div>
-                <Button onClick={() => setCreateOpen(true)}>
-                    <Plus className="size-4" /> Tambah User
-                </Button>
+                <Can perm={PERMISSIONS.user.create}>
+                    <Button onClick={() => setCreateOpen(true)}>
+                        <Plus className="size-4" /> Tambah User
+                    </Button>
+                </Can>
             </div>
 
             <Card className="border-border rounded-md shadow-none">

@@ -8,6 +8,7 @@ import {
 } from "./user.schema.js";
 import {
   listUsersHandler,
+  listPositionOptionsHandler,
   getUserHandler,
   createUserHandler,
   updateUserProfileHandler,
@@ -24,6 +25,10 @@ userRoute.get(    "/",
   requirePerm("user:read"),
   validate("query", QueryUserSchema),
   listUsersHandler);
+
+userRoute.get(    "/position-options",
+  requirePerm("user:read"),
+  listPositionOptionsHandler);
 
 userRoute.get(    "/:id",
   requirePerm("user:read"),

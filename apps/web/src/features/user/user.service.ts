@@ -35,20 +35,20 @@ export const create = (body: CreateUserDTO): Promise<ResponseUserDTO> =>
 export const updateProfile = (
     id: string,
     body: UpdateProfileDTO,
-): Promise<Pick<ResponseUserDTO, "id" | "profile"> & { updated_at: string }> =>
-    apiFetch(`${BASE}/${id}/profile`, { method: "PATCH", json: body });
+): Promise<ResponseUserDTO> =>
+    apiFetch<ResponseUserDTO>(`${BASE}/${id}/profile`, { method: "PATCH", json: body });
 
 export const changePosition = (
     id: string,
     body: ChangePositionDTO,
-): Promise<Pick<ResponseUserDTO, "id" | "position"> & { updated_at: string }> =>
-    apiFetch(`${BASE}/${id}/position`, { method: "PATCH", json: body });
+): Promise<ResponseUserDTO> =>
+    apiFetch<ResponseUserDTO>(`${BASE}/${id}/position`, { method: "PATCH", json: body });
 
 export const changeStatus = (
     id: string,
     body: ChangeStatusDTO,
-): Promise<Pick<ResponseUserDTO, "id" | "status"> & { updated_at: string }> =>
-    apiFetch(`${BASE}/${id}/status`, { method: "PATCH", json: body });
+): Promise<ResponseUserDTO> =>
+    apiFetch<ResponseUserDTO>(`${BASE}/${id}/status`, { method: "PATCH", json: body });
 
 export const resetPassword = (id: string, password: string): Promise<{ success: true }> =>
     apiFetch<{ success: true }>(`${BASE}/${id}/reset-password`, {

@@ -4,7 +4,11 @@ import {
     ForbiddenError,
     ConflictError,
 } from "../../../lib/errors.js";
-import { isPrismaUniqueError } from "../../../lib/prisma-errors.js";
+import {
+    isPrismaUniqueError,
+    isPrismaNotFoundError,
+    isPrismaForeignKeyError,
+} from "../../../lib/prisma-errors.js";
 import { hashPassword } from "../../../lib/password.js";
 import { GetPagination } from "../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../types/index.js";
@@ -107,6 +111,14 @@ export async function list(
     };
 }
 
+export async function listPositionOptions() {
+    return prisma.position.findMany({
+        where: { deleted_at: null },
+        select: POSITION_SELECT,
+        orderBy: { name: "asc" },
+    });
+}
+
 export async function getById(id: string): Promise<ResponseUserDTO> {
     const account = await prisma.account.findFirst({
         where: { id },
@@ -147,6 +159,7 @@ export async function create(
         where: { id: data.position_id, deleted_at: null },
     });
     if (!position) throw new NotFoundError("Posisi tidak ditemukan");
+    assertAssignablePosition(position);
 
     const hashedPw = await hashPassword(data.password);
 
@@ -202,15 +215,18 @@ export async function create(
 export async function update(
     id: string,
     data: Partial<RequestUserDTO>,
+    actorId?: string,
 ): Promise<ResponseUserDTO> {
-    await fetchManageable(id);
+    await fetchManageable(id, actorId);
 
     const { first_name, last_name } = data;
 
-    const result = await prisma.$transaction(async (tx) => {
-        await tx.user.update({
+    try {
+      const result = await prisma.$transaction(async (tx) => {
+        await tx.user.upsert({
             where: { account_id: id },
-            data: { first_name, last_name },
+            create: { account_id: id, first_name: first_name ?? "", last_name: last_name ?? null },
+            update: { first_name, last_name },
         });
         const account = await tx.account.update({
             where: { id },
@@ -221,9 +237,9 @@ export async function update(
             },
         });
         return account;
-    });
+      });
 
-    return {
+      return {
         id: result.id,
         email: result.email,
         status: result.status,
@@ -243,20 +259,28 @@ export async function update(
         },
         created_at: result.created_at,
         updated_at: result.updated_at,
-    };
+      };
+    } catch (err) {
+      if (isPrismaNotFoundError(err)) throw new NotFoundError("User tidak ditemukan");
+      if (isPrismaForeignKeyError(err)) throw new ConflictError("User tidak dapat diperbarui");
+      throw err;
+    }
 }
 
 export async function changePosition(
     id: string,
     data: Pick<RequestUserDTO, "position_id">,
+    actorId?: string,
 ): Promise<ResponseUserDTO> {
-    await fetchManageable(id);
+    await fetchManageable(id, actorId);
 
     const newPos = await prisma.position.findFirst({
         where: { id: data.position_id, deleted_at: null },
     });
     if (!newPos) throw new NotFoundError("Posisi tidak ditemukan");
+    assertAssignablePosition(newPos);
 
+    try {
     const result = await prisma.$transaction(async (tx) => {
         const acc = await tx.account.update({
             where: { id },
@@ -291,14 +315,21 @@ export async function changePosition(
         created_at: result.created_at,
         updated_at: result.updated_at,
     };
+    } catch (err) {
+      if (isPrismaNotFoundError(err)) throw new NotFoundError("User tidak ditemukan");
+      if (isPrismaForeignKeyError(err)) throw new ConflictError("Posisi tidak dapat ditetapkan");
+      throw err;
+    }
 }
 
 export async function changeStatus(
     id: string,
     data: Pick<RequestUserDTO, "status">,
+    actorId?: string,
 ): Promise<ResponseUserDTO> {
-    await fetchManageable(id);
+    await fetchManageable(id, actorId);
 
+    try {
     const result = await prisma.$transaction(async (tx) => {
         const current = await tx.account.findUnique({
             where: { id },
@@ -341,22 +372,30 @@ export async function changeStatus(
         created_at: result.created_at,
         updated_at: result.updated_at,
     };
+    } catch (err) {
+      if (isPrismaNotFoundError(err)) throw new NotFoundError("User tidak ditemukan");
+      throw err;
+    }
 }
 
-export async function resetPassword(id: string, newPassword: string): Promise<{ success: true }> {
-    await fetchManageable(id);
+export async function resetPassword(id: string, newPassword: string, actorId?: string): Promise<{ success: true }> {
+    await fetchManageable(id, actorId);
 
     const hashedPw = await hashPassword(newPassword);
 
-    await prisma.$transaction(async (tx) => {
+    try { await prisma.$transaction(async (tx) => {
         await tx.account.update({ where: { id }, data: { password: hashedPw } });
         await revokeAllTokens(tx, id);
-    });
+    }); } catch (err) {
+      if (isPrismaNotFoundError(err)) throw new NotFoundError("User tidak ditemukan");
+      throw err;
+    }
 
     return { success: true };
 }
 
-export async function hardDelete(id: string): Promise<{ message: string }> {
+export async function hardDelete(id: string, actorId?: string): Promise<{ message: string }> {
+    if (actorId && id === actorId) throw new ForbiddenError("Tidak dapat mengelola akun sendiri");
     const account = await prisma.account.findFirst({
         where: { id, status: "SUSPENDED" },
         include: { position: { select: { slug: true, is_system: true } } },
@@ -394,6 +433,12 @@ function isProtected(position: { slug: string; is_system: boolean }): boolean {
     return position.slug === "developer" || position.is_system;
 }
 
+function assertAssignablePosition(position: { slug: string; is_system: boolean }): void {
+    if (isProtected(position)) {
+        throw new ForbiddenError("Posisi Developer atau System hanya dapat ditetapkan melalui RBAC");
+    }
+}
+
 async function revokeAllTokens(
     tx: Prisma.TransactionClient,
     accountId: string,
@@ -404,7 +449,8 @@ async function revokeAllTokens(
     });
 }
 
-async function fetchManageable(id: string) {
+async function fetchManageable(id: string, actorId?: string) {
+    if (actorId && id === actorId) throw new ForbiddenError("Tidak dapat mengelola akun sendiri");
     const account = await prisma.account.findFirst({
         where: { id },
         include: { position: { select: POSITION_SELECT } },
