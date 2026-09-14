@@ -18,6 +18,7 @@ import type {
     RequestUserDTO,
     ResponseUserDTO,
 } from "./user.schema.js";
+import type { ResponsePositionOptionDTO } from "@erp/shared/rbac/position/position-options.schema";
 
 // ── constants ─────────────────────────────────────────────────────────────────
 
@@ -111,7 +112,7 @@ export async function list(
     };
 }
 
-export async function listPositionOptions() {
+export async function listPositionOptions(): Promise<ResponsePositionOptionDTO[]> {
     return prisma.position.findMany({
         where: { deleted_at: null },
         select: POSITION_SELECT,

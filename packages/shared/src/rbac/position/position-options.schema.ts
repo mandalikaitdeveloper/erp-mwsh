@@ -7,8 +7,3 @@ export const ResponsePositionOptionSchema = z.object({
   is_system: z.boolean(),
 });
 export type ResponsePositionOptionDTO = z.infer<typeof ResponsePositionOptionSchema>;
-
-export const ResponsePositionOptionListSchema = z.object({
-  items: z.array(ResponsePositionOptionSchema),
-});
-export type ResponsePositionOptionListDTO = z.infer<typeof ResponsePositionOptionListSchema>;

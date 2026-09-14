@@ -16,7 +16,7 @@ export async function listUsersHandler(c: Context<{ Variables: { user: RequestUs
 }
 
 export async function listPositionOptionsHandler(c: Context) {
-  return sendSuccess(c, { items: await UserService.listPositionOptions() });
+  return sendSuccess(c, await UserService.listPositionOptions());
 }
 
 export async function getUserHandler(c: Context) {

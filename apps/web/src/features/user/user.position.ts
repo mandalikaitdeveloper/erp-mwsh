@@ -1,14 +1,13 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api";
 import {
-  ResponsePositionOptionListSchema,
+  ResponsePositionOptionSchema,
   type ResponsePositionOptionDTO,
 } from "@erp/shared/rbac/position/position-options.schema";
-export type PositionOptionDTO = ResponsePositionOptionDTO;
 
-const listPositions = async (): Promise<{ items: PositionOptionDTO[] }> => {
+const listPositions = async (): Promise<ResponsePositionOptionDTO[]> => {
   const response: unknown = await apiFetch("/users/position-options");
-  return ResponsePositionOptionListSchema.parse(response);
+  return ResponsePositionOptionSchema.array().parse(response);
 };
 
 export const positionQueries = {
@@ -23,7 +22,7 @@ export const positionQueries = {
 /** Position dropdown options `{ value, label }` for `SelectForm` / `SelectFilter`. */
 export function usePositionOptions() {
   const { data, isLoading } = useQuery(positionQueries.options());
-  const options = (data?.items ?? []).map((p) => ({
+  const options = (data ?? []).map((p) => ({
     value: p.id,
     label: `${p.name} (${p.slug})`,
   }));
