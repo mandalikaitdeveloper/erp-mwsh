@@ -11,6 +11,7 @@ import {
     DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { handleApiFormError } from "@/lib/utils/error";
 import { Form } from "@/components/ui/form/main";
 import { InputForm } from "@/components/ui/form/input";
 import { useFormUser } from "../../use.user";
@@ -40,7 +41,7 @@ export function EditProfileDialog({ user, open, onClose }: Props) {
     });
 
     const onSubmit = (data: UpdateProfileDTO) => {
-        updateProfile.mutate(data, { onSuccess: onClose });
+        updateProfile.mutate(data, { onSuccess: onClose, onError: (error) => handleApiFormError(error, form.setError) });
     };
 
     return (

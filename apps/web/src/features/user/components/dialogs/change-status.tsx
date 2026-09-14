@@ -11,6 +11,7 @@ import {
     DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { handleApiFormError } from "@/lib/utils/error";
 import { Form } from "@/components/ui/form/main";
 import { SelectForm } from "@/components/ui/form/select";
 import { useActionUser } from "../../use.user";
@@ -34,7 +35,7 @@ export function ChangeStatusDialog({ user, open, onClose }: Props) {
     });
 
     const onSubmit = (data: ChangeStatusDTO) => {
-        changeStatus.mutate(data, { onSuccess: onClose });
+        changeStatus.mutate(data, { onSuccess: onClose, onError: (error) => handleApiFormError(error, form.setError) });
     };
 
     return (
