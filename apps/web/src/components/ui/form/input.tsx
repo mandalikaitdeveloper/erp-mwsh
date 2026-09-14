@@ -36,8 +36,10 @@ export function InputForm({
         <Controller
             name={name}
             control={control}
-            render={({ field: { onChange, ...field } }) => (
-                <div className="w-full space-y-1.5">
+            render={({ field: { onChange, ...field }, fieldState: { error: fieldError } }) => {
+                const displayError = error || fieldError;
+                return (
+                    <div className="w-full space-y-1.5">
                     {label && (
                         <label htmlFor={name} className="block uppercase text-[10px] font-extrabold text-muted-foreground">
                             {label}
@@ -54,9 +56,6 @@ export function InputForm({
                             onChange={(e) => {
                                 let val = e.target.value;
                                 if (props.type === "number") {
-                                    // ReactDOM membandingkan node.value != props.value secara longgar,
-                                    // jadi "05" vs 5 dianggap sama dan DOM tidak pernah di-update.
-                                    // Buang leading zero manual di sini.
                                     const normalized = val.replace(/^(-?)0+(?=\d)/, "$1");
                                     if (normalized !== val) {
                                         e.target.value = normalized;
@@ -76,7 +75,7 @@ export function InputForm({
                                 "border-border shadow-none h-9 text-sm focus-visible:ring-1 focus-visible:ring-primary/40",
                                 suffix && !showVisibilityToggle && "pr-10",
                                 className,
-                                error && "border-destructive/25"
+                                displayError && "border-destructive/25"
                             )}
                         />
 
@@ -101,9 +100,10 @@ export function InputForm({
                         )}
                     </div>
 
-                    {error?.message && <p role="alert" className="text-destructive text-xs mt-1">{error.message}</p>}
-                </div>
-            )}
+                    {displayError?.message && <p role="alert" className="text-destructive text-xs mt-1">{displayError.message}</p>}
+                    </div>
+                );
+            }}
         />
     );
 }

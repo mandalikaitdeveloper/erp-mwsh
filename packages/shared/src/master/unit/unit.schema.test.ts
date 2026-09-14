@@ -3,6 +3,7 @@ import {
   QueryUnitSchema,
   RequestUnitSchema,
   RequestUnitParamSchema,
+  RequestUnitBulkDeleteSchema,
 } from "./unit.schema.ts";
 
 test("RequestUnitSchema accepts a trimmed name without a client slug", () => {
@@ -25,4 +26,10 @@ test("QueryUnitSchema validates sorting fields", () => {
 test("RequestUnitParamSchema validates positive numeric IDs", () => {
   expect(RequestUnitParamSchema.parse({ id: "7" }).id).toBe(7);
   expect(() => RequestUnitParamSchema.parse({ id: "0" })).toThrow();
+});
+
+test("RequestUnitBulkDeleteSchema validates a bounded list of positive IDs", () => {
+  expect(RequestUnitBulkDeleteSchema.parse({ ids: [1, 2, 2] })).toEqual({ ids: [1, 2, 2] });
+  expect(() => RequestUnitBulkDeleteSchema.parse({ ids: [] })).toThrow();
+  expect(() => RequestUnitBulkDeleteSchema.parse({ ids: [0] })).toThrow();
 });

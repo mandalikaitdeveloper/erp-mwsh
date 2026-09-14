@@ -74,6 +74,26 @@ describe("master unit service", () => {
         await expect(unitService.detail(created.id)).rejects.toThrow("Unit tidak ditemukan");
     });
 
+    test("bulk deletes unreferenced units atomically", async () => {
+        const first = await unitService.create({ name: `${PREFIX} Bulk One` }, ACTOR);
+        const second = await unitService.create({ name: `${PREFIX} Bulk Two` }, ACTOR);
+
+        await expect(unitService.bulkRemove([first.id, second.id], ACTOR)).resolves.toEqual({
+            deleted: 2,
+        });
+        await expect(unitService.detail(first.id)).rejects.toThrow("Unit tidak ditemukan");
+        await expect(unitService.detail(second.id)).rejects.toThrow("Unit tidak ditemukan");
+    });
+
+    test("rejects bulk delete when any unit is missing", async () => {
+        const created = await unitService.create({ name: `${PREFIX} Bulk Missing` }, ACTOR);
+
+        await expect(unitService.bulkRemove([created.id, 999999999], ACTOR)).rejects.toThrow(
+            "Unit #999999999 tidak ditemukan",
+        );
+        await expect(unitService.detail(created.id)).resolves.toEqual(created);
+    });
+
     test("rejects deleting a unit referenced by finish goods", async () => {
         const created = await unitService.create({ name: `${PREFIX} Referenced` }, ACTOR);
         await prisma.finishGood.create({

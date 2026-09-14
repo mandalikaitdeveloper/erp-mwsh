@@ -123,14 +123,15 @@ Completed on `bugfix/me-unit-remediation`:
 
 - `4c6a8ae` — shared Unit name-only request, enum-backed sorting, Unit permissions, and Unit name indexes/migration.
 - `30234b1` — typed Unit service CRUD, generated unique slugs, reference-safe deletion, explicit RBAC routes/controllers, activity logging, and backend tests.
+- Working-tree continuation — atomic authorized Unit bulk delete endpoint, shared bounded ID contract, FE transport/hook tests, and typed `me` error-mapping tests.
 - `0e2e560` — photo multipart body limit, FE `ApiClientError`/field mapping for `me` and `me/address`, no-op catch removal, Unit FE contract/RBAC/UI alignment, sidebar links, and Skeleton loading.
 
 Validation evidence:
 
-- Shared Unit tests: 17 passed; shared typecheck/conventions passed.
-- Unit service tests: 7 passed; Unit route tests: 3 passed; both reached real PostgreSQL/Redis through escalated execution.
+- Shared Unit tests: 5 focused tests passed in the final continuation; the earlier full shared suite passed as recorded in the plan.
+- Unit service tests: 9 passed; Unit route tests: 4 passed; both reached real PostgreSQL/Redis through escalated execution.
 - `me` photo route tests: 12 passed; address route/service tests passed.
-- FE Unit/auth logic tests: 12 passed; FE typecheck/conventions passed.
+- FE Unit transport/hook/form/layout/me logic tests: 11 passed; FE typecheck/conventions passed.
 - Backend security gate found no unguarded Unit route, unsafe dynamic sort, raw SQL, sensitive response exposure, or pre-parse upload-limit gap after the fix.
 
-Remaining verification item: interactive browser verification for dropdown navigation, responsive/loading states, and Unit read-only/write-control visibility. Sandbox-only backend test attempts still cannot reach local PostgreSQL/Redis (`ECONNREFUSED`); the relevant suites were rerun successfully in the escalated terminal.
+Remaining verification item: interactive browser verification for dropdown navigation, responsive/loading states, and Unit read-only/write-control visibility. The browser-control tool is unavailable in this execution environment. Sandbox-only backend test attempts still cannot reach local PostgreSQL/Redis (`ECONNREFUSED`); the relevant suites were rerun successfully in the escalated terminal.

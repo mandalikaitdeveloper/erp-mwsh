@@ -149,3 +149,38 @@ export const remove = async (
         throw error;
     }
 };
+
+export const bulkRemove = async (
+    ids: number[],
+    _actorEmail: string,
+): Promise<{ deleted: number }> => {
+    const uniqueIds = [...new Set(ids)];
+    try {
+        return await prisma.$transaction(async (tx) => {
+            const units = await tx.unit.findMany({
+                where: { id: { in: uniqueIds } },
+                select: {
+                    id: true,
+                    _count: { select: { finishGoods: true, rawMaterials: true } },
+                },
+            });
+            const foundIds = new Set(units.map((unit) => unit.id));
+            const missingId = uniqueIds.find((id) => !foundIds.has(id));
+            if (missingId !== undefined) {
+                throw new NotFoundError(`Unit #${missingId} tidak ditemukan`);
+            }
+            const referenced = units.find(
+                (unit) => unit._count.finishGoods > 0 || unit._count.rawMaterials > 0,
+            );
+            if (referenced) {
+                throw new ConflictError("Salah satu unit masih digunakan oleh Finish Good atau Raw Material");
+            }
+
+            const result = await tx.unit.deleteMany({ where: { id: { in: uniqueIds } } });
+            return { deleted: result.count };
+        });
+    } catch (error) {
+        if (error instanceof NotFoundError || error instanceof ConflictError) throw error;
+        throw error;
+    }
+};

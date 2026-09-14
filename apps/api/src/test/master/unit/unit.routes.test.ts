@@ -88,6 +88,29 @@ describe("master unit routes", () => {
         expect(deleteResponse.status).toBe(200);
     });
 
+    test("supports authorized bulk delete and rejects it without delete permission", async () => {
+        const first = await prisma.unit.create({
+            data: { name: `${PREFIX} Bulk One`, slug: `${PREFIX.toLowerCase()}bulk-one` },
+        });
+        const second = await prisma.unit.create({
+            data: { name: `${PREFIX} Bulk Two`, slug: `${PREFIX.toLowerCase()}bulk-two` },
+        });
+
+        const response = await app.request("/api/app/master/unit/bulk", {
+            method: "DELETE",
+            headers: auth(superToken),
+            body: JSON.stringify({ ids: [first.id, second.id] }),
+        });
+        expect(response.status).toBe(200);
+
+        const forbiddenResponse = await app.request("/api/app/master/unit/bulk", {
+            method: "DELETE",
+            headers: auth(noPermToken),
+            body: JSON.stringify({ ids: [first.id] }),
+        });
+        expect(forbiddenResponse.status).toBe(403);
+    });
+
     test("rejects invalid unit input before the service", async () => {
         const response = await app.request("/api/app/master/unit", {
             method: "POST",

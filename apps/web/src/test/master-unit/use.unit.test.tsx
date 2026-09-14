@@ -22,6 +22,7 @@ const listMock = vi.mocked(unitService.list);
 const createMock = vi.mocked(unitService.create);
 const updateMock = vi.mocked(unitService.update);
 const deleteMock = vi.mocked(unitService.deleteUnit);
+const bulkDeleteMock = vi.mocked(unitService.bulkDelete);
 
 function makeWrapper() {
     const store = createStore();
@@ -109,6 +110,22 @@ describe("useActionInventoryUnit", () => {
         });
 
         expect(deleteMock).toHaveBeenCalledWith(1);
+        expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ["inventory.unit"], type: "all" });
+    });
+
+    it("bulk deletes and invalidates all unit queries", async () => {
+        const { wrapper, qc } = makeWrapper();
+        bulkDeleteMock.mockResolvedValueOnce({ deleted: 2 });
+
+        const { result } = renderHook(() => useActionInventoryUnit(), { wrapper });
+
+        result.current.bulkDelete.mutate([1, 2]);
+
+        await waitFor(() => {
+            expect(result.current.bulkDelete.isSuccess).toBe(true);
+        });
+
+        expect(bulkDeleteMock).toHaveBeenCalledWith([1, 2]);
         expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ["inventory.unit"], type: "all" });
     });
 });

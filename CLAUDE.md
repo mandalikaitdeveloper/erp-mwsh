@@ -114,7 +114,7 @@ skills it orchestrates (`frontend-schema-dto`, `frontend-service`,
 Before feature, bug, spec, plan, or implementation work, read
 `docs/ai-development-flow.md`. It owns lifecycle, branch/base/PR resolution
 (trunk-based, `main` only — `dev`/`staging` are optional future stages, not
-assumed), inherited execution mode (FULL EXECUTION / STEP-BY-STEP),
+assumed), inherited execution mode (1 = FULL EXECUTION / 2 = STEP-BY-STEP),
 database/shared-contract prerequisites, the Contract-First Fork Point for
 parallel BE/FE tracks, per-layer skill loading, reviews, and completion
 evidence. Invoke `using-superpowers` and `start-feature` as directed there;

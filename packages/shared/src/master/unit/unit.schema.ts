@@ -22,6 +22,11 @@ export const RequestUnitParamSchema = z.object({
 });
 export type RequestUnitParamDTO = z.infer<typeof RequestUnitParamSchema>;
 
+export const RequestUnitBulkDeleteSchema = z.object({
+  ids: z.array(z.number().int().positive()).min(1).max(500),
+});
+export type RequestUnitBulkDeleteDTO = z.infer<typeof RequestUnitBulkDeleteSchema>;
+
 export const RequestUnitSchema = z.object({
   name: z.string().trim().min(1).max(100),
 });

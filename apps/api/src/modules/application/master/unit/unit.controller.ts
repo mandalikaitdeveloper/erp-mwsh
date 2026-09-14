@@ -4,6 +4,7 @@ import { getValidated } from "../../../../lib/validator.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import * as unitService from "./unit.service.js";
 import type {
+    RequestUnitBulkDeleteDTO,
     QueryUnitDTO,
     RequestUnitDTO,
     RequestUnitParamDTO,
@@ -43,5 +44,13 @@ export const deleteHandler = async (c: Context) => {
     const actorEmail = (c.get("user") as RequestUser).email;
     const data = await unitService.remove(id, actorEmail);
     await logActivity(c, "DELETE", `Unit #${id}`);
+    return sendSuccess(c, data, 200);
+};
+
+export const bulkDeleteHandler = async (c: Context) => {
+    const { ids } = getValidated<RequestUnitBulkDeleteDTO>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const data = await unitService.bulkRemove(ids, actorEmail);
+    await logActivity(c, "DELETE", `Units: ${ids.join(", ")}`);
     return sendSuccess(c, data, 200);
 };

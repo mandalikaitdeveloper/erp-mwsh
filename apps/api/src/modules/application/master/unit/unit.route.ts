@@ -2,11 +2,17 @@ import { Hono } from "hono";
 import { requirePerm } from "../../../../middleware/permission.js";
 import { validate } from "../../../../lib/validator.js";
 import { PERMISSIONS } from "../../../../lib/permissions.js";
-import { QueryUnitSchema, RequestUnitParamSchema, RequestUnitSchema } from "./unit.schema.js";
+import {
+    QueryUnitSchema,
+    RequestUnitBulkDeleteSchema,
+    RequestUnitParamSchema,
+    RequestUnitSchema,
+} from "./unit.schema.js";
 import {
     createHandler,
     deleteHandler,
     detailHandler,
+    bulkDeleteHandler,
     listUnitsHandler,
     updateHandler,
 } from "./unit.controller.js";
@@ -38,6 +44,12 @@ unitRoute.put(
     validate("param", RequestUnitParamSchema),
     validate("json", RequestUnitSchema.partial()),
     updateHandler,
+);
+unitRoute.delete(
+    "/bulk",
+    requirePerm(PERMISSIONS.master.unitDelete),
+    validate("json", RequestUnitBulkDeleteSchema),
+    bulkDeleteHandler,
 );
 unitRoute.delete(
     "/:id",

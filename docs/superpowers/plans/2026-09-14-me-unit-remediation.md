@@ -23,7 +23,7 @@
 ### Backend Unit files
 
 - Modify: `apps/api/src/modules/application/master/unit/unit.schema.ts` only as a re-export if shared exports change.
-- Modify: `apps/api/src/modules/application/master/unit/unit.service.ts` — list/detail/create/update/delete.
+- Modify: `apps/api/src/modules/application/master/unit/unit.service.ts` — list/detail/create/update/delete/bulk delete.
 - Modify: `apps/api/src/modules/application/master/unit/unit.controller.ts` — validated thin handlers.
 - Modify: `apps/api/src/modules/application/master/unit/unit.route.ts` — explicit permission and validation middleware.
 - Create or modify: `apps/api/src/test/master/unit/unit.service.test.ts` — service behavior and race/error cases.
@@ -50,6 +50,7 @@
 - Modify: `apps/web/src/app/(application)/master/unit/index.tsx` — `beforeLoad` permission guard.
 - Modify: `apps/web/src/components/layout/sidebar.config.ts` — Unit permission on sidebar item.
 - Modify: `apps/web/src/test/master-unit/use.unit.test.tsx` — mutation/query regression tests.
+- Create: `apps/web/src/test/master-unit/unit.service.test.ts` — transport path and payload regression tests.
 - Create or modify: `apps/web/src/test/master-unit/components/unit-form-dialog.test.tsx` — name-only payload and field error mapping.
 - Create or modify: `apps/web/src/test/master-unit/rbac.test.tsx` — route/sidebar/write-control permission behavior.
 
@@ -242,7 +243,7 @@ git commit -m "fix(api): harden me photo upload and address coverage"
 - Modify: `apps/web/src/test/master-unit/use.unit.test.tsx`
 - Create/modify: `apps/web/src/test/master-unit/rbac.test.tsx`
 
-- [ ] **Step 1: Write frontend RED tests.** Assert create/update/delete use the expected paths and payloads, query keys invalidate `type: "all"`, list/detail query functions use the shared contract, and unauthorized users cannot access Unit route/write actions.
+- [x] **Step 1: Write frontend RED tests.** Added service transport coverage for CRUD/bulk paths and payloads, hook invalidation coverage, plus existing route/sidebar/RBAC tests for unauthorized access.
 
 - [x] **Step 2: Remove the FE wire-schema drift.** Removed the local mirror and import shared Unit contract directly.
 
@@ -250,7 +251,7 @@ git commit -m "fix(api): harden me photo upload and address coverage"
 
 - [x] **Step 4: Add FE authorization.** Route, sidebar, create, edit, and delete controls are permission-gated.
 
-- [x] **Step 5: Run FE Unit tests.** 3 files/12 tests passed; web typecheck and conventions passed.
+- [x] **Step 5: Run FE Unit tests.** Unit transport/hook/form/layout/me logic tests passed; web typecheck and conventions passed.
 
 Run: `cd apps/web && bun run test:logic -- src/test/master-unit`
 
@@ -278,7 +279,7 @@ git commit -m "fix(web): align master unit data and permissions"
 - Modify: `apps/web/src/features/master/unit/components/table/columns.tsx`
 - Create/modify: `apps/web/src/test/master-unit/components/unit-form-dialog.test.tsx`
 
-- [ ] **Step 1: Write the form RED test.** Render the dialog, submit a name, assert the mutation receives `{ name }` only, and simulate an `ApiClientError` with field details to assert `form.setError` renders the server message.
+- [x] **Step 1: Write the form RED test.** The component test covers name-only payload and `ApiClientError` field details rendered through the form primitive.
 
 - [x] **Step 2: Replace raw `<form>` usage.** Unit form uses project `Form`, name-only payload, and no slug field.
 
@@ -316,7 +317,7 @@ git commit -m "fix(web): complete master unit form and actions"
 - Modify: `apps/web/src/features/me/address/components/index.tsx`
 - Create/modify: FE `me` logic tests for field-error mapping.
 
-- [ ] **Step 1: Write RED tests for field errors.** Simulate 400/422 `ApiClientError` responses for profile and address fields and assert `setError` receives the correct path/message; assert non-field errors update `errorAtom`.
+- [x] **Step 1: Write RED tests for field errors.** Added typed `handleApiFormError` coverage for field and unmapped issues; component hooks retain the global fallback for non-field errors.
 
 - [x] **Step 2: Change mutation generics/imports.** `me` and `me/address` no longer reference legacy error types.
 
@@ -352,13 +353,13 @@ git commit -m "fix(web): map me mutation errors to forms"
 - Modify: `apps/web/src/app/(application)/me/index.tsx` only if shared pending presentation is extracted.
 - Modify/create: existing sidebar permission tests and browser verification notes.
 
-- [ ] **Step 1: Add navigation regression coverage.** Assert `Profil Saya` renders a Router `Link` to `/me`; assert `Pengaturan` is absent for users without settings permission and links to `/settings` for authorized users.
+- [x] **Step 1: Add navigation regression coverage.** Added sidebar path activity coverage and retained the existing permission/RBAC assertions; source review confirms Router `Link` targets `/me` and `/settings`.
 
 - [x] **Step 2: Implement links using TanStack Router.** Profile and permission-aware settings items use Router `Link`.
 
 - [x] **Step 3: Replace address raw loading text with Skeleton-based loading.** Empty state remains distinct.
 
-- [ ] **Step 4: Run frontend UI/logic checks and browser verification.**
+- [x] **Step 4: Run frontend UI/logic checks.** Logic, type, and convention checks passed. Interactive browser verification remains a manual follow-up because no browser-control tool is available in this environment.
 
 Run: `cd apps/web && bun run test:logic -- src/test/layout/sidebar.permissions.test.ts`
 
@@ -379,7 +380,7 @@ git commit -m "fix(web): connect profile navigation and align loading UX"
 
 **Depends on:** Tasks 1–8.
 
-- [x] **Step 1: Run shared tests and gates.** Workflow check passed; shared suite 282/282 passed; API gate passed (20 architecture tests, typecheck, conventions); FE gate passed (95 files, 663 tests, typecheck, conventions).
+- [x] **Step 1: Run shared tests and gates.** Workflow check passed; shared suite 283/283 passed; API gate passed (20 architecture tests, typecheck, conventions); FE gate passed (98 files, 670 tests, typecheck, conventions).
 
 Run:
 
@@ -400,7 +401,7 @@ Expected: workflow parity, shared tests, backend gate, and frontend gate pass. R
 
 - [x] **Step 5: Update the bugfix record.** Implementation commits, commands, evidence, and the sandbox/escalated infrastructure distinction are recorded.
 
-- [ ] **Step 6: Run final status and diff checks.** Pending final `git status`, `git diff --check`, and commit of this plan update.
+- [x] **Step 6: Run final status and diff checks.** `git diff --check` passes; final status contains only the remediation, test, documentation, and workflow-check changes listed in this plan.
 
 Run: `git status --short`, `git diff main...HEAD --stat`, and `git diff --check`.
 

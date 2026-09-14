@@ -2,7 +2,7 @@
 
 **Date:** 2026-09-14  
 **Branch:** `bugfix/me-unit-remediation`  
-**Status:** Approved design; implementation pending
+**Status:** Implemented on `bugfix/me-unit-remediation`; final interactive browser review remains environment-dependent.
 
 ## Goal and scope
 
@@ -20,6 +20,7 @@ The existing Unit model and module remain the foundation. FG and RM continue to 
 - Create and update use the existing Unit model and preserve database uniqueness.
 - Rename regenerates the slug because the slug is not a public URL identifier.
 - Delete is rejected with a conflict when FG/RM rows still reference the Unit.
+- Bulk delete uses the same permission and reference-safety rules as single delete and is atomic.
 - List sorting uses a shared enum-backed `sortBy`/`sortOrder` contract and a backend whitelist.
 - Every route gets explicit permission middleware, validation, activity logging, and project-standard error mapping.
 - FE adds route guard, sidebar permission, `<Can>` write gates, and field-level API error mapping.
@@ -60,6 +61,8 @@ Unit slug generation and FG/RM `getOrCreateUnit` use the same normalization help
 - Logic tests cover Unit query/mutation keys, invalidation, form payloads, and `ApiClientError` field mapping.
 - RBAC tests cover Unit route visibility, sidebar visibility, and write controls.
 - Browser/manual verification covers dropdown navigation, settings permission behavior, loading/empty/error states, keyboard/focus, and responsive layout.
+
+Automated FE logic, type, convention, shared, and backend Unit integration gates are recorded in the implementation plan and bugfix record. Interactive browser tooling was not available in this execution environment, so that presentation-only gate remains a manual follow-up.
 
 ### Gates
 
