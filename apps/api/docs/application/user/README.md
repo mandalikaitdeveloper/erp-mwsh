@@ -37,7 +37,7 @@ Sejak migrasi `requireSystem` → `requirePerm`, setiap endpoint user punya perm
 | `POST /:id/reset-password` | `user:update`  |
 | `DELETE /:id/hard`         | `user:delete`  |
 
-Permission key didaftarkan di `src/lib/permissions.ts` sebagai `USER.READ`, `USER.CREATE`, `USER.UPDATE`, `USER.DELETE`. Guard di-enforce oleh `requirePerm(key)` middleware — token tanpa permission key akan mendapat 403.
+Permission keys berasal dari `packages/shared/src/rbac/permissions.ts` (`PERMISSIONS.user`). `requirePerm` menolak token tanpa izin dengan 403.
 
 `GET /position-options` mengembalikan hanya Position aktif (`id`, `name`, `slug`, `is_system`) untuk selector User; endpoint ini tidak mengekspos payload permission RBAC.
 
@@ -62,7 +62,7 @@ Permission key didaftarkan di `src/lib/permissions.ts` sebagai `USER.READ`, `USE
 - Upload foto profil user lain — operator mengelola foto melalui modul terpisah (iterasi mendatang).
 - Self-service (ganti password sendiri, update profil sendiri) → [`me` module](../me/README.md).
 - RBAC (kelola posisi & divisi) → [`rbac` module](../rbac/README.md).
-- **Bukan untuk form selector.** `GET /api/app/users` adalah list admin **berat** (`requireSystem` — developer/`is_system` only, payload penuh position+profile). Untuk memilih user di form mana pun, gunakan **thin master/user selector** (`GET /api/app/master/users`, perm `master:user:read`). Lihat [master/user](../master/user/README.md).
+- **Bukan untuk form selector.** `GET /api/app/users` adalah list admin **berat** (`user:read`, payload penuh position+profile). Untuk memilih user di form mana pun, gunakan **thin master/user selector** (`GET /api/app/master/users`, perm `master:user:read`). Lihat [master/user](../master/user/README.md).
 
 ---
 
@@ -102,7 +102,7 @@ sequenceDiagram
     participant DB as Prisma/PG
 
     FE->>R: POST /api/app/users (Bearer)
-    R->>R: requireSystem — cek role/is_system
+    R->>R: requirePerm(user:create)
     R->>R: validate(json, RequestUserSchema.omit({ status: true }))
     R->>C: createUserHandler(c)
     C->>S: UserService.create(data)
@@ -151,37 +151,40 @@ sequenceDiagram
 
 ```ts
 export const RequestUserSchema = z.object({
-    email: z
-        .string({ message: "Email harus berupa teks" })
-        .email("Format email tidak valid")
-        .max(100, "Email maksimal 100 karakter")
-        .transform((v) => v.toLowerCase()),
-    password: z
-        .string({ message: "Password harus berupa teks" })
-        .min(8, "Password minimal 8 karakter")
-        .max(128, "Password maksimal 128 karakter")
-        .regex(/[A-Z]/, "Password harus memiliki setidaknya satu huruf besar")
-        .regex(/[a-z]/, "Password harus memiliki setidaknya satu huruf kecil")
-        .regex(/[0-9]/, "Password harus memiliki setidaknya satu angka")
-        .regex(
-            /[^A-Za-z0-9]/,
-            "Password harus memiliki setidaknya satu karakter spesial",
-        ),
-    position_id: z
-        .string({ message: "Position ID harus berupa teks" })
-        .guid("ID posisi tidak valid"),
-    first_name: z
-        .string({ message: "Nama depan harus berupa teks" })
-        .min(1, "Nama depan tidak boleh kosong")
-        .max(100, "Nama depan maksimal 100 karakter"),
-    last_name: z
-        .string({ message: "Nama belakang harus berupa teks" })
-        .max(100, "Nama belakang maksimal 100 karakter")
-        .nullable()
-        .optional(),
-    status: z.enum(["ACTIVE", "PENDING", "SUSPENDED"], {
-        message: "Status tidak valid",
-    }),
+  email: z
+    .string({ message: "Email harus berupa teks" })
+    .email("Format email tidak valid")
+    .max(100, "Email maksimal 100 karakter")
+    .transform((v) => v.toLowerCase()),
+  password: z
+    .string({ message: "Password harus berupa teks" })
+    .min(8, "Password minimal 8 karakter")
+    .max(128, "Password maksimal 128 karakter")
+    .regex(/[A-Z]/, "Password harus memiliki setidaknya satu huruf besar")
+    .regex(/[a-z]/, "Password harus memiliki setidaknya satu huruf kecil")
+    .regex(/[0-9]/, "Password harus memiliki setidaknya satu angka")
+    .regex(
+      /[^A-Za-z0-9]/,
+      "Password harus memiliki setidaknya satu karakter spesial",
+    ),
+  position_id: z
+    .string({ message: "Position ID harus berupa teks" })
+    .guid("ID posisi tidak valid"),
+  first_name: z
+    .string({ message: "Nama depan harus berupa teks" })
+    .trim()
+    .min(1, "Nama depan tidak boleh kosong")
+    .max(100, "Nama depan maksimal 100 karakter"),
+  last_name: z
+    .string({ message: "Nama belakang harus berupa teks" })
+    .trim()
+    .max(100, "Nama belakang maksimal 100 karakter")
+    .transform((value) => value === "" ? null : value)
+    .nullable()
+    .optional(),
+  status: z.enum(STATUS, {
+    message: "Status tidak valid",
+  }),
 });
 export type RequestUserDTO = z.input<typeof RequestUserSchema>;
 ```
@@ -225,27 +228,27 @@ validate("json", RequestResetPasswordSchema); // = RequestUserSchema.pick({ pass
 
 ```ts
 export const ResponseUserSchema = z.object({
-    id: z.string({ message: "ID harus berupa teks" }).guid(),
-    email: z.string({ message: "Email harus berupa teks" }),
-    status: z.enum(["PENDING", "ACTIVE", "SUSPENDED"], {
-        message: "Status tidak valid",
-    }),
-    is_restricted: z.boolean({ message: "is_restricted harus berupa boolean" }),
-    position: z.object({
-        id: z.string().guid(),
-        name: z.string(),
-        slug: z.string(),
-        is_system: z.boolean(),
-    }),
-    profile: z.object({
-        first_name: z.string(),
-        last_name: z.string().nullable(),
-        photo: z.string().nullable(),
-        phone: z.string().nullable(),
-        whatsapp: z.string().nullable(),
-    }),
-    created_at: z.date(),
-    updated_at: z.date(),
+  id: z.string({ message: "ID harus berupa teks" }).guid(),
+  email: z.string({ message: "Email harus berupa teks" }),
+  status: z.enum(STATUS, {
+    message: "Status tidak valid",
+  }),
+  is_restricted: z.boolean({ message: "is_restricted harus berupa boolean" }),
+  position: z.object({
+    id: z.string().guid(),
+    name: z.string(),
+    slug: z.string(),
+    is_system: z.boolean(),
+  }),
+  profile: z.object({
+    first_name: z.string(),
+    last_name: z.string().nullable(),
+    photo: z.string().nullable(),
+    phone: z.string().nullable(),
+    whatsapp: z.string().nullable(),
+  }),
+  created_at: zDate,
+  updated_at: zDate,
 });
 export type ResponseUserDTO = z.infer<typeof ResponseUserSchema>;
 ```
@@ -254,31 +257,24 @@ export type ResponseUserDTO = z.infer<typeof ResponseUserSchema>;
 
 ```ts
 export const QueryUserSchema = z.object({
-    search: z.string({ message: "Pencarian harus berupa teks" }).optional(),
-    position_id: z
-        .string({ message: "Position ID harus berupa teks" })
-        .guid("ID posisi tidak valid")
-        .optional(),
-    status: z
-        .enum(["ACTIVE", "PENDING", "SUSPENDED"], {
-            message: "Status tidak valid",
-        })
-        .optional(),
-    page: z.coerce
-        .number({ message: "Halaman harus berupa angka" })
-        .int("Halaman harus berupa angka bulat")
-        .min(1, "Halaman minimal 1")
-        .default(1)
-        .optional(),
-    take: z.coerce
-        .number({ message: "Jumlah data harus berupa angka" })
-        .int("Jumlah data harus berupa angka bulat")
-        .min(1, "Jumlah data minimal 1")
-        .max(100, "Jumlah data maksimal 100")
-        .default(20)
-        .optional(),
+  search: z.string({ message: "Pencarian harus berupa teks" }).optional(),
+  position_id: z
+    .string({ message: "Position ID harus berupa teks" })
+    .guid("ID posisi tidak valid")
+    .optional(),
+  status: z
+    .enum(STATUS, { message: "Status tidak valid" })
+    .optional(),
+  page: zQueryNumber
+    .pipe(z.number().int().min(1))
+    .default(1)
+    .optional(),
+  take: zQueryNumber
+    .pipe(z.number().int().min(1).max(500))
+    .default(20)
+    .optional(),
 });
-export type QueryUserDTO = z.input<typeof QueryUserSchema>;
+export type QueryUserDTO = z.infer<typeof QueryUserSchema>;
 ```
 
 | Param         | Type     | Default | Constraint               | Catatan                                       |
@@ -287,7 +283,7 @@ export type QueryUserDTO = z.input<typeof QueryUserSchema>;
 | `position_id` | `string` | —       | UUID                     | Filter eksak                                  |
 | `status`      | `enum`   | —       | ACTIVE/PENDING/SUSPENDED |                                               |
 | `page`        | `number` | `1`     | min 1                    |                                               |
-| `take`        | `number` | `20`    | 1–100                    |                                               |
+| `take`        | `number` | `20`    | 1–500                    |                                               |
 
 ### 3.4 `ParamUserSchema`
 

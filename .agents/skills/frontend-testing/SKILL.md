@@ -34,6 +34,10 @@ Apply this skill when the user asks to:
 # Run all tests (from apps/web/ directory) — underlying script is `vitest run`
 bun run test
 
+# Separate mandatory CI suites; gate also retains conventions/arch/typecheck
+bun run test:logic
+bun run test:ui
+
 # Run a specific file
 bunx vitest run path/to/file.test.tsx
 ```
@@ -86,6 +90,12 @@ describe('MyComponent', () => {
 ```
 
 ## Testing Workflow
+
+Follow `docs/conventions/testing-policy.md`. CI runs logic via SOP Gate and
+existing component tests via the mandatory `frontend-ui` job. The root tooling
+partition test proves exhaustive, disjoint coverage, including colocated stock
+tests and JSX hook tests. Component TDD being risk-based never permits deleting
+existing tests or skipping the UI job.
 
 1. **Analyze**: Identify the inputs (props, context) and outputs (rendered text, called functions) of the component.
 2. **Setup**: Mock external services and providers (e.g., TanStack Query providers if testing a component that uses hooks).

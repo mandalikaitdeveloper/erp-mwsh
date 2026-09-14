@@ -220,7 +220,7 @@ describe("preview — SLUG matrix (DB integration)", () => {
     beforeEach(async () => {
         await cleanupMatrix();
         spyOn(csv, "ParseCSV").mockRestore();
-        spyOn(ImportCacheService, "save").mockResolvedValue(undefined);
+        spyOn(ImportCacheService, "save").mockRestore();
     });
     afterAll(cleanupMatrix);
 

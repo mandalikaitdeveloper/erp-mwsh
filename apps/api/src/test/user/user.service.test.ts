@@ -50,7 +50,9 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await prisma.account.deleteMany({ where: { email: { contains: PREFIX } } });
-  await prisma.position.deleteMany({ where: { slug: { startsWith: PREFIX } } });
+  // Include the developer fixture only when this suite created it in its division.
+  // A pre-existing global developer position belongs to another fixture owner.
+  await prisma.position.deleteMany({ where: { division_id: divId } });
   await prisma.division.deleteMany({ where: { slug: { startsWith: PREFIX } } });
 });
 

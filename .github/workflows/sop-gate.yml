@@ -1,15 +1,17 @@
 name: SOP Gate
 
 # Enforces the monorepo gate automatically on every push / PR to main
-# (trunk-based — see docs/ai-development-flow.md). Two independent jobs:
+# (trunk-based — see docs/ai-development-flow.md). Four required jobs:
 #   sop-gate:            same commands as the local pre-push hook (lefthook.yml) —
 #                         turbo fans `gate` out per package:
 #                           BE (apps/api):    conventions + arch + typecheck
-#                           FE (apps/web):    conventions + arch + typecheck + full vitest run
+#                           FE (apps/web):    conventions + arch + typecheck + logic tests
 #                           shared (packages/shared): typecheck + test
 #   backend-integration:  apps/api's real test suite against a live Postgres + Redis,
 #                         since `gate` above does not run it and no local machine is
 #                         assumed to always have both services up for every push.
+#   frontend-ui:          existing component integration tests, separate from logic.
+#   backend-migration:    migration contracts and query plans on a disposable DB.
 
 on:
   push:
@@ -20,6 +22,7 @@ on:
 jobs:
   sop-gate:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       DATABASE_URL: postgresql://user:pass@localhost:5432/db
     steps:
@@ -44,7 +47,16 @@ jobs:
         run: bunx prisma generate
         working-directory: apps/api
 
-      - name: Monorepo gate (BE conventions+arch+tsc, FE conventions+arch+tsc+test, shared tsc+test)
+      - name: Workflow and skill consistency
+        run: bun run check:workflow
+
+      - name: Root tooling tests
+        run: bun run test:scripts
+
+      - name: Root tooling typecheck
+        run: bun run typecheck:scripts
+
+      - name: Monorepo SOP gate (BE/FE conventions, architecture, types, logic and shared tests)
         run: bunx turbo run gate
         env:
           NODE_OPTIONS: --max-old-space-size=4096
@@ -54,6 +66,7 @@ jobs:
 
   backend-integration:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       NODE_ENV: test
       DATABASE_URL: postgresql://Flamboyan@localhost:5432/flamboyan_test?schema=public
@@ -107,4 +120,64 @@ jobs:
 
       - name: Backend integration tests
         run: bun run test
+        working-directory: apps/api
+
+  frontend-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.14"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Frontend component integration tests
+        run: bun run test:ui
+        working-directory: apps/web
+
+  backend-migration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://purchase_test@127.0.0.1:55439/purchase_hardening_test
+      PASETO_LOCAL_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: purchase_test
+          POSTGRES_DB: purchase_hardening_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 55439:5432
+        options: >-
+          --health-cmd "pg_isready -U purchase_test -d purchase_hardening_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.14"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: bunx prisma generate
+        working-directory: apps/api
+
+      - name: Apply migrations to disposable database
+        run: bunx prisma migrate deploy
+        working-directory: apps/api
+
+      - name: Migration contracts and query plans
+        run: bun run test:migration
         working-directory: apps/api

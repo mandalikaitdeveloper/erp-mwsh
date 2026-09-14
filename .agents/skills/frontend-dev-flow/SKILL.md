@@ -9,7 +9,7 @@ Canonical SOP for building new frontend modules on the **TanStack Start** stack 
 
 **Stack summary:** file-based routes in `src/app/` (`routesDirectory: 'app'`), a hybrid React Query-centric data layer (route `loader` prefetch via `ensureQueryData` + component `useQuery`, sharing a `queryOptions` factory), hydration via `@tanstack/react-router-ssr-query`, and the `@/*` path alias → `./src/*`. Test stack = Vitest 4 + @testing-library/react + jsdom. Backend = a separate Hono API (`apps/api/`) on Bun, with PASETO Bearer access tokens + httpOnly refresh-token cookies (no CSRF).
 
-**Prerequisite:** the shared contract exists — `packages/shared/src/<path>/[feature].schema.ts` has been committed. The frontend does **not** wait for the database migration, backend service, controller, or route; it starts in parallel as soon as the `@erp/shared` schema is available because both sides import the same artifact.
+**Prerequisite:** complete database verification (required migration/generation, or documented no-change result), then commit the tested shared contract in `packages/shared`. After that handoff frontend and backend consumers run in parallel; frontend does not wait for backend service/controller/route implementation or a running API. See `docs/ai-development-flow.md` §5–6.
 
 ## Execution Mode
 
@@ -184,5 +184,6 @@ function [Module]ListPage() {
 - [ ] Route entry: `createFileRoute` + `loader` `ensureQueryData`, thin
 - [ ] Type safety clean — `frontend-type-safety`; verify with `bun run typecheck`
 - [ ] Security gate — `frontend-security-review` (token storage, redirects, XSS, `VITE_*` env) before `frontend-testing` — fixed gate; see the "Per-layer canonical skill" table
-- [ ] Tests written and passing — `bun run test`
+- [ ] Applicable TDD follows `docs/conventions/testing-policy.md`; existing tests remain required
+- [ ] SOP Gate: conventions + architecture + typecheck + `test:logic`; separate CI `frontend-ui` runs `test:ui`; all must pass
 - [ ] Self code review (`frontend-code-review`) — fixed gate; see the "Per-layer canonical skill" table

@@ -21,8 +21,8 @@ test("N1: files in src/modules/** use an approved suffix", async () => {
     );
 }, 60_000);
 
-// N2 — the four canonical layer suffixes only live under src/modules/**
-// (no stray service/controller/schema/route files in lib/config/middleware).
+// N2 — API layer files only live under src/modules/**. The dependency graph
+// also follows @erp/shared; its canonical wire schemas are outside API scope.
 test("N2: canonical layer files reside only under src/modules/**", async () => {
     for (const suffix of [
         "*.service.ts",
@@ -31,7 +31,7 @@ test("N2: canonical layer files reside only under src/modules/**", async () => {
         "*.route.ts",
     ]) {
         await expectNoViolations(
-            projectFiles().withName(suffix).should().beInFolder("src/modules/**"),
+            projectFiles().inFolder("src/**").withName(suffix).should().beInFolder("src/modules/**"),
         );
     }
 });

@@ -158,26 +158,12 @@ registry/schema edits serialize. Contract changes pause affected consumers
 until reverification and a new contract handoff. Integration waits for both
 tracks.
 
-**Contract-First Fork Point:** once the shared Zod contract in `@erp/shared`
-is committed, BE and FE are independent parallel tracks. FE does not wait for
-the DB migration, `prisma generate`, or any BE service/controller/route file
-— FE only imports from `@erp/shared`, never from `apps/api`. Do not gate FE
-tasks behind a DB/migration task in a plan or dispatch unless a real data
-dependency exists (FE needs a BE-generated value it cannot get any other way
-— rare); verify before treating task-number order as a dependency chain.
-
-```
-Shared schema (@erp/shared) committed  ← the ONLY real fork point
-        │
-   ┌────┴─────────────────────────┐
-   ▼                                ▼
-BE track                          FE track (starts immediately)
-DB migration ← gate, BE-only        │
-   │                              split further by sub-domain,
-   └─ Service → Controller/Route    file-disjoint (e.g. FE-FG ∥ FE-RM)
-      split further by sub-domain,
-      file-disjoint (e.g. BE-FG ∥ BE-RM)
-```
+**Contract-First Fork Point:** database verification (including required
+migration/generation) and the tested shared schema commit complete before
+consumer implementation. If no database change is needed, record that result.
+After this handoff BE services/controllers and FE services/hooks/UI run in
+parallel. FE does not wait for backend endpoint implementation or a running API.
+Contract changes reopen the prerequisite checks for affected consumers.
 
 ## 7. Reviews and evidence
 
@@ -207,20 +193,18 @@ subsequent edits.
   currently `refs/heads/main` only, matching the trunk-based model in this
   document's header. Local hooks can be bypassed (`--no-verify`); they are
   not a substitute for server-side branch protection.
-- **CI:** two independent jobs in `.github/workflows/sop-gate.yml`. `sop-gate`
-  runs `bunx turbo run gate` (conventions, architecture, typecheck, and test
-  gates across `apps/api`, `apps/web`, and `packages/shared`) plus
-  `bun scripts/check-parity.ts --strict` for BE-FE parity. `backend-integration`
-  runs `apps/api`'s real `bun run test` suite against live Postgres and Redis
-  services, since `gate` alone does not execute it. Both must pass on a PR.
+- **CI:** SOP Gate runs conventions, architecture, typecheck, shared tests and
+  frontend logic tests, plus root workflow validation, tooling tests/typecheck
+  and BE-FE parity. The independent `frontend-ui` job runs existing component
+  tests. Backend integration and dedicated Purchase migration jobs use isolated
+  PostgreSQL/Redis environments. All jobs must pass before merge.
 - **Workflow/skill consistency:** `bun run check:workflow`
   (`scripts/check-workflow.ts`) verifies canonical (`.agents/skills/`) vs.
   mirror (`.claude/skills/`) byte parity, the six-line workflow-contract block
   in this document, `.gemini/settings.json` guideline validity, and the
   `codex-tools` / `copilot-tools` / `gemini-tools` platform-mapping mirrors.
-  It is not yet wired into `lefthook.yml` or CI — run it manually after
-  editing any skill file, and treat a nonzero exit as a defect to fix, not
-  acceptable drift.
+  CI runs this check. Run it locally after skill edits as well; a nonzero exit
+  is a defect to fix.
 
 CI pass does not independently prove manual security review or human
 acceptance. A successful build does not prove UI behavior — UI changes still
