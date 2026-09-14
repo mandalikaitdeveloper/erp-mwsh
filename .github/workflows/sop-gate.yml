@@ -54,6 +54,12 @@ jobs:
 
   backend-integration:
     runs-on: ubuntu-latest
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://Flamboyan@localhost:5432/flamboyan_test?schema=public
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: 6379
+      PASETO_LOCAL_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
     services:
       postgres:
         image: postgres:16
