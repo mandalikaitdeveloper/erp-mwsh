@@ -13,12 +13,7 @@ import type {
     QueryUserOutputDTO,
     ResponseUserDTO,
 } from "./user.schema";
-import type {
-    ChangePositionDTO,
-    ChangeStatusDTO,
-    CreateUserDTO,
-    UpdateProfileDTO,
-} from "./user.service";
+import type { RequestUserDTO } from "./user.schema";
 
 // `useSearch` resolves `from` against the route ID (group included);
 // `useNavigate` resolves `from` against the fullPath (group stripped).
@@ -41,7 +36,7 @@ export function useFormUser(id?: string) {
     const qc = useQueryClient();
     const invalidate = () => qc.invalidateQueries({ queryKey: ["user.list"], type: "all" });
 
-    const create = useMutation<ResponseUserDTO, ApiClientError, CreateUserDTO>({
+    const create = useMutation<ResponseUserDTO, ApiClientError, Omit<RequestUserDTO, "status">>({
         mutationFn: (body) => userService.create(body),
         onSuccess: () => {
             setNotif({ title: "Tambah User", message: "User berhasil dibuat" });
@@ -53,7 +48,7 @@ export function useFormUser(id?: string) {
     const updateProfile = useMutation<
         ResponseUserDTO,
         ApiClientError,
-        UpdateProfileDTO
+        Partial<Pick<RequestUserDTO, "first_name" | "last_name">>
     >({
         mutationFn: (body) => {
             if (!id) throw new Error("id required");
@@ -83,7 +78,7 @@ export function useActionUser(id: string) {
     const changePosition = useMutation<
         ResponseUserDTO,
         ApiClientError,
-        ChangePositionDTO
+        Pick<RequestUserDTO, "position_id">
     >({
         mutationFn: (body) => userService.changePosition(id, body),
         onSuccess: () => {
@@ -96,7 +91,7 @@ export function useActionUser(id: string) {
     const changeStatus = useMutation<
         ResponseUserDTO,
         ApiClientError,
-        ChangeStatusDTO
+        Pick<RequestUserDTO, "status">
     >({
         mutationFn: (body) => userService.changeStatus(id, body),
         onSuccess: () => {

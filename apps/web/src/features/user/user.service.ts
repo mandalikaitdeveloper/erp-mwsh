@@ -7,11 +7,6 @@ import type {
 import { ResponseUserSchema } from "./user.schema";
 import type { RequestUserDTO } from "./user.schema";
 
-export type CreateUserDTO = Omit<RequestUserDTO, "status">;
-export type UpdateProfileDTO = Partial<Pick<RequestUserDTO, "first_name" | "last_name">>;
-export type ChangePositionDTO = Pick<RequestUserDTO, "position_id">;
-export type ChangeStatusDTO = Pick<RequestUserDTO, "status">;
-
 type ResponseUserListDTO = PaginatedResponse<ResponseUserDTO, QueryUserDTO>;
 
 const BASE = "/users";
@@ -39,24 +34,24 @@ export const list = async (params: QueryUserDTO = {}): Promise<ResponseUserListD
 export const detail = async (id: string): Promise<ResponseUserDTO> =>
     ResponseUserSchema.parse(await apiFetch<unknown>(`${BASE}/${id}`));
 
-export const create = async (body: CreateUserDTO): Promise<ResponseUserDTO> =>
+export const create = async (body: Omit<RequestUserDTO, "status">): Promise<ResponseUserDTO> =>
     ResponseUserSchema.parse(await apiFetch<unknown>(BASE, { method: "POST", json: body }));
 
 export const updateProfile = (
     id: string,
-    body: UpdateProfileDTO,
+    body: Partial<Pick<RequestUserDTO, "first_name" | "last_name">>,
 ): Promise<ResponseUserDTO> =>
     apiFetch<unknown>(`${BASE}/${id}/profile`, { method: "PATCH", json: body }).then((value) => ResponseUserSchema.parse(value));
 
 export const changePosition = (
     id: string,
-    body: ChangePositionDTO,
+    body: Pick<RequestUserDTO, "position_id">,
 ): Promise<ResponseUserDTO> =>
     apiFetch<unknown>(`${BASE}/${id}/position`, { method: "PATCH", json: body }).then((value) => ResponseUserSchema.parse(value));
 
 export const changeStatus = (
     id: string,
-    body: ChangeStatusDTO,
+    body: Pick<RequestUserDTO, "status">,
 ): Promise<ResponseUserDTO> =>
     apiFetch<unknown>(`${BASE}/${id}/status`, { method: "PATCH", json: body }).then((value) => ResponseUserSchema.parse(value));
 
