@@ -10,7 +10,6 @@ import { userQueries } from "./user.queries";
 import * as userService from "./user.service";
 import type {
     QueryUserDTO,
-    QueryUserOutputDTO,
     ResponseUserDTO,
 } from "./user.schema";
 import type { RequestUserDTO } from "./user.schema";
@@ -124,10 +123,10 @@ export function useUserTableState() {
     const navigate = useNavigate({ from: ROUTE_PATH });
     const search = useSearch({ from: ROUTE_ID });
     const patch = useCallback(
-        (next: Partial<QueryUserOutputDTO>) =>
+        (next: Partial<QueryUserDTO>) =>
             navigate({
                 from: ROUTE_PATH,
-                search: (prev: QueryUserOutputDTO) => ({ ...prev, ...next }),
+                search: (prev: QueryUserDTO) => ({ ...prev, ...next }),
             }),
         [navigate],
     );
@@ -159,7 +158,7 @@ export function useUserTableState() {
         queryParams,
         setPage: (p: number) => patch({ page: p }),
         setPageSize: (t: number) => patch({ take: t, page: 1 }),
-        setStatus: (s?: QueryUserOutputDTO["status"]) => patch({ status: s, page: 1 }),
+        setStatus: (s?: QueryUserDTO["status"]) => patch({ status: s, page: 1 }),
         setPosition: (pid?: string) => patch({ position_id: pid, page: 1 }),
     };
 }

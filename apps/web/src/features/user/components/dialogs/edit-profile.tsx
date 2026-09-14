@@ -25,14 +25,12 @@ const UpdateProfileSchema = RequestUserSchema.pick({
     .refine((d) => d.first_name !== undefined || d.last_name !== undefined, {
         message: "Minimal satu field harus diisi",
     });
-type UpdateProfileDTO = z.input<typeof UpdateProfileSchema>;
-
 type Props = { user: ResponseUserDTO; open: boolean; onClose: () => void };
 
 export function EditProfileDialog({ user, open, onClose }: Props) {
     const { updateProfile } = useFormUser(user.id);
 
-    const form = useForm<UpdateProfileDTO>({
+    const form = useForm<z.input<typeof UpdateProfileSchema>>({
         resolver: zodResolver(UpdateProfileSchema),
         defaultValues: {
             first_name: user.profile.first_name,
@@ -40,7 +38,7 @@ export function EditProfileDialog({ user, open, onClose }: Props) {
         },
     });
 
-    const onSubmit = (data: UpdateProfileDTO) => {
+    const onSubmit = (data: z.input<typeof UpdateProfileSchema>) => {
         updateProfile.mutate(data, { onSuccess: onClose, onError: (error) => handleApiFormError(error, form.setError) });
     };
 

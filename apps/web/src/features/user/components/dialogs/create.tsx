@@ -22,8 +22,6 @@ import { usePositionOptions } from "../../user.position";
 import { RequestUserSchema } from "../../user.schema";
 
 const CreateUserSchema = RequestUserSchema.omit({ status: true });
-type CreateUserDTO = z.input<typeof CreateUserSchema>;
-
 type Props = { open: boolean; onClose: () => void };
 
 export function CreateUserDialog({ open, onClose }: Props) {
@@ -31,7 +29,7 @@ export function CreateUserDialog({ open, onClose }: Props) {
     const { options, isLoading } = usePositionOptions();
     const { create } = useFormUser();
 
-    const form = useForm<CreateUserDTO>({
+    const form = useForm<z.input<typeof CreateUserSchema>>({
         resolver: zodResolver(CreateUserSchema),
         defaultValues: {
             email: "",
@@ -48,7 +46,7 @@ export function CreateUserDialog({ open, onClose }: Props) {
         onClose();
     };
 
-    const onSubmit = (data: CreateUserDTO) => {
+    const onSubmit = (data: z.input<typeof CreateUserSchema>) => {
         create.mutate(data, { onSuccess: close, onError: (error) => handleApiFormError(error, form.setError) });
     };
 
