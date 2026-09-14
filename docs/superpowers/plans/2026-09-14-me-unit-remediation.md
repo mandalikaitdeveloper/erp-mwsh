@@ -379,7 +379,7 @@ git commit -m "fix(web): connect profile navigation and align loading UX"
 
 **Depends on:** Tasks 1–8.
 
-- [ ] **Step 1: Run shared tests and gates.**
+- [x] **Step 1: Run shared tests and gates.** Workflow check passed; shared suite 282/282 passed; API gate passed (20 architecture tests, typecheck, conventions); FE gate passed (95 files, 663 tests, typecheck, conventions).
 
 Run:
 
@@ -392,15 +392,15 @@ cd ../web && bun run gate
 
 Expected: workflow parity, shared tests, backend gate, and frontend gate pass. Record unavailable PostgreSQL/Redis services explicitly if integration tests cannot run.
 
-- [ ] **Step 2: Run backend security review.** Confirm every Unit route has explicit permission middleware, raw SQL is absent/parameterized, Unit deletion conflicts are safe, photo body limits precede parsing, and all mutation handlers log activity.
+- [x] **Step 2: Run backend security review.** No findings: explicit Unit permissions, no raw SQL, safe reference conflict, pre-parse photo body limit, and mutation activity logging.
 
-- [ ] **Step 3: Run frontend security review.** Confirm no token storage changes, no unsafe redirects/XSS, Unit route guard/sidebar/`<Can>` layers align, and mutation error handling uses `ApiClientError`.
+- [x] **Step 3: Run frontend security review.** No credential storage/redirect/XSS/env-secret changes; Unit guard/sidebar/`<Can>` layers align and Me mutations use `ApiClientError`.
 
-- [ ] **Step 4: Run backend and frontend code reviews against the full diff.** Recheck R001–R009, F001–F007, layer direction, service return types, schema single-source, tests, and UI verification evidence.
+- [x] **Step 4: Run backend and frontend code reviews against the full diff.** No blocking SOP finding; schema ownership, layering, explicit return types, permissions, tests, and error contract were rechecked.
 
-- [ ] **Step 5: Update the bugfix record.** Append implementation status, commits, commands, and any remaining infrastructure limitation to `docs/bugfix/me-unit-review-findings.md`; do not erase the original evidence.
+- [x] **Step 5: Update the bugfix record.** Implementation commits, commands, evidence, and the sandbox/escalated infrastructure distinction are recorded.
 
-- [ ] **Step 6: Run final status and diff checks.**
+- [ ] **Step 6: Run final status and diff checks.** Pending final `git status`, `git diff --check`, and commit of this plan update.
 
 Run: `git status --short`, `git diff main...HEAD --stat`, and `git diff --check`.
 
