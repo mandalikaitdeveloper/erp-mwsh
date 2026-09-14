@@ -252,6 +252,7 @@ model Unit {
   finishGoods  FinishGood[]
   rawMaterials RawMaterial[]
 
+  @@index([name])
   @@map("units")
 }
 

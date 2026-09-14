@@ -5,6 +5,10 @@ const CATALOG = {
     accountAssign: { key: "system:account:assign", description: "Assign posisi ke akun" },
   },
   master: {
+    unitRead: { key: "master:unit:read", description: "Lihat satuan unit" },
+    unitCreate: { key: "master:unit:create", description: "Tambah satuan unit" },
+    unitUpdate: { key: "master:unit:update", description: "Edit satuan unit" },
+    unitDelete: { key: "master:unit:delete", description: "Hapus satuan unit" },
     exchangeRateRefresh: {
       key: "master:exchange_rate:refresh",
       description: "Force refresh kurs dari Bank Indonesia",
