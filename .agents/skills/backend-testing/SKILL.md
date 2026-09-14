@@ -117,6 +117,34 @@ bun test --test-name-pattern="should throw"           # filter by name
 bun test --coverage                                   # coverage
 ```
 
+## Sandbox and local-service connectivity
+
+The canonical test command must run against the real local test services. Do
+not change `DATABASE_URL`, Redis settings, or replace clients with mocks just
+to work around an execution sandbox.
+
+1. Run the exact command from `apps/api` inside the sandbox.
+2. If it fails with `ECONNREFUSED` for `127.0.0.1:5432` or `127.0.0.1:6379`,
+   treat that as sandbox network isolation when PostgreSQL/Redis are known to
+   be running locally; it is not evidence of an application failure.
+3. Re-run the same command in an escalated terminal with sandbox network
+   restrictions disabled (for example, `sandbox_permissions=require_escalated`)
+   so localhost resolves to the developer's services.
+4. Record both results and the connectivity diagnosis. Never claim the suite
+   passed based on a sandbox run that could not reach its dependencies, and do
+   not silently skip integration tests.
+
+For this repository, the normal backend invocation is:
+
+```bash
+cd apps/api
+NODE_ENV=test bun test --serial [optional test paths]
+```
+
+`bunfig.toml` loads `src/test/preload.ts`; that preload resets the real test
+database and flushes the real Redis database. The escalated rerun is therefore
+still the same test environment, not a different mocked or production setup.
+
 ## Cross-references
 
 `backend-service` — unit test target (business rules, race conditions) | `backend-controller-routes` — integration test target (status codes) | `backend-import-pipeline` — lock/cache/status tests | `backend-export-csv` — round-trip test | `backend-type-safety` — test code also must not use `any`
