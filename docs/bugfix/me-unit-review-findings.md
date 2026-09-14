@@ -2,7 +2,7 @@
 
 **Date:** 2026-09-14  
 **Branch:** `bugfix/me-unit-remediation`  
-**Review mode:** Read-only evidence review; this document records verified issues and approved decisions, not code fixes.
+**Review mode:** Evidence review plus remediation record. Original findings are retained below; implementation status is appended at the end.
 
 ## Executive Summary
 
@@ -116,3 +116,21 @@ Existing profile/photo route and service tests are present, and the FE Unit hook
 4. Frontend Unit service/hooks/form/RBAC and tests.
 5. Frontend `me` error handling, sidebar links, loading UX, and tests.
 6. Security review, code review, full verification, and documentation update.
+
+## Implementation Status — 2026-09-14
+
+Completed on `bugfix/me-unit-remediation`:
+
+- `4c6a8ae` — shared Unit name-only request, enum-backed sorting, Unit permissions, and Unit name indexes/migration.
+- `30234b1` — typed Unit service CRUD, generated unique slugs, reference-safe deletion, explicit RBAC routes/controllers, activity logging, and backend tests.
+- `0e2e560` — photo multipart body limit, FE `ApiClientError`/field mapping for `me` and `me/address`, no-op catch removal, Unit FE contract/RBAC/UI alignment, sidebar links, and Skeleton loading.
+
+Validation evidence:
+
+- Shared Unit tests: 17 passed; shared typecheck/conventions passed.
+- Unit service tests: 7 passed; Unit route tests: 3 passed; both reached real PostgreSQL/Redis through escalated execution.
+- `me` photo route tests: 12 passed; address route/service tests passed.
+- FE Unit/auth logic tests: 12 passed; FE typecheck/conventions passed.
+- Backend security gate found no unguarded Unit route, unsafe dynamic sort, raw SQL, sensitive response exposure, or pre-parse upload-limit gap after the fix.
+
+Remaining verification item: interactive browser verification for dropdown navigation, responsive/loading states, and Unit read-only/write-control visibility. Sandbox-only backend test attempts still cannot reach local PostgreSQL/Redis (`ECONNREFUSED`); the relevant suites were rerun successfully in the escalated terminal.

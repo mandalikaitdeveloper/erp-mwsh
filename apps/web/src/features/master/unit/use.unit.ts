@@ -6,7 +6,12 @@ import { useDebounce } from "@/shared/hooks";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import * as unitService from "./unit.service";
-import type { QueryUnitDTO, RequestUnitDTO, ResponseUnitDTO } from "@erp/shared/master/unit/unit.schema";
+import {
+    QueryUnitSchema,
+    type QueryUnitDTO,
+    type RequestUnitDTO,
+    type ResponseUnitDTO,
+} from "@erp/shared/master/unit/unit.schema";
 
 const ROUTE_ID = "/(application)/master/unit/";
 const ROUTE_PATH = "/master/unit/";
@@ -94,7 +99,7 @@ export function useActionInventoryUnit() {
 
 export function useInventoryUnitTableState() {
     const navigate = useNavigate({ from: ROUTE_PATH });
-    const search = useSearch({ from: ROUTE_ID }) as QueryUnitDTO;
+    const search = QueryUnitSchema.parse(useSearch({ from: ROUTE_ID }));
     const patch = useCallback(
         (next: Partial<QueryUnitDTO>) =>
             navigate({
