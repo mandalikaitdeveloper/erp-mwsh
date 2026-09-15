@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
     RequestFGSchema,
+    RequestFGSchemaForm,
     ResponseFGSchema,
     QueryFGSchema,
 } from "@/features/inventory/fg/fg.schema";
@@ -142,6 +143,16 @@ describe("RequestFGSchema", () => {
                 size: 30,
             }).success,
         ).toBe(true);
+    });
+});
+
+describe("RequestFGSchemaForm", () => {
+    const base = { code: "FG_NEW_01", name: "New Product", size: 30 };
+
+    it("preserves shared CODE rules in the form schema", () => {
+        expect(RequestFGSchemaForm.safeParse({ ...base, code: "" }).success).toBe(false);
+        expect(RequestFGSchemaForm.safeParse({ ...base, code: "=FORMULA" }).success).toBe(false);
+        expect(RequestFGSchemaForm.safeParse({ ...base, code: "FG NEW 01" }).success).toBe(false);
     });
 });
 

@@ -83,15 +83,17 @@ export function FGExportButton({ exportCsv, queryParams }: Props) {
                 <DropdownMenuContent align="end" className="w-56">
                     <DropdownMenuLabel className="flex items-center justify-between">
                         <span>Kolom Ekspor</span>
-                        <button
+                        <Button
                             type="button"
-                            className="text-[10px] font-bold uppercase text-primary hover:underline"
+                            variant="ghost"
+                            size="sm"
+                            className="h-auto px-1 py-0 text-[10px] font-bold uppercase text-primary hover:bg-transparent hover:underline"
                             onClick={() =>
                                 setSelected(allSelected ? new Set() : new Set(ALL_KEYS))
                             }
                         >
                             {allSelected ? "Kosongkan" : "Pilih semua"}
-                        </button>
+                        </Button>
                     </DropdownMenuLabel>
                     <DropdownMenuSeparator />
                     {FG_EXPORT_COLUMN_KEYS.map((key) => (

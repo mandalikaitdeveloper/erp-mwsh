@@ -21,8 +21,8 @@ async function createTestFG(opts: { code: string; deleted_at?: Date | null }) {
     return prisma.finishGood.create({
         data: {
             code: opts.code,
-            slug: normalizeSlug(opts.code),
             name: `Test FG ${opts.code}`,
+            slug: normalizeSlug(`Test FG ${opts.code}`),
             gender: "UNISEX",
             ...(opts.deleted_at !== undefined ? { deleted_at: opts.deleted_at } : {}),
         },
@@ -187,7 +187,7 @@ describe("preview — slug matching matrix", () => {
         expect(res.rows[0]!.errors[0]).toContain("SLUG tidak dikenal");
     });
 
-    test("case 4: slug valid + code berubah → warning CODE berubah", async () => {
+    test("case 4: slug valid + code berubah → error karena CODE immutable", async () => {
         const fg = await createTestFG({ code: `${IMP_CODE_PREFIX}OLD` });
         const mockRows = buildCsv([
             ["SLUG", "CODE", "NAME", "GENDER", "SIZE"],
@@ -198,8 +198,8 @@ describe("preview — slug matching matrix", () => {
 
         const res = await preview(Buffer.from("dummy"), "owner@test.local");
 
-        expect(res.valid).toBe(1);
-        expect(res.rows[0]!.warnings.some((w) => w.includes(`CODE berubah dari ${IMP_CODE_PREFIX}OLD ke ${IMP_CODE_PREFIX}NEW`))).toBe(true);
+        expect(res.invalid).toBe(1);
+        expect(res.rows[0]!.errors[0]).toContain("CODE tidak boleh diubah");
     });
 
     test("case 5: slug valid + code dipakai FG lain → error", async () => {

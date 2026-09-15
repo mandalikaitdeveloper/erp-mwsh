@@ -1,5 +1,5 @@
-import { z } from "zod";
 import {
+    FG_CODE_SCHEMA,
     RequestFGSchema,
     QueryFGSchema,
     ResponseFGSchema,
@@ -7,13 +7,14 @@ import {
     type QueryFGDTO,
     type ResponseFGDTO,
 } from "@erp/shared/inventory/fg/fg.schema";
+import { z } from "zod";
 
 export { RequestFGSchema, QueryFGSchema, ResponseFGSchema };
 export type { RequestFGDTO, QueryFGDTO, ResponseFGDTO };
 
 export const RequestFGSchemaForm = RequestFGSchema.extend({
     name: z.string().trim().min(5, "Nama produk minimal 5 karakter").max(100, "Nama produk tidak boleh melebihi 100 karakter"),
-    code: z.string().trim().max(100, "Kode produk tidak boleh lebih dari 100 karakter").regex(/^\S+$/, "Gunakan '_' (underscore) untuk spasi"),
+    code: FG_CODE_SCHEMA.regex(/^\S+$/, "Gunakan '_' (underscore) untuk spasi"),
 });
 
 export const FG_EXPORT_COLUMN_KEYS = [

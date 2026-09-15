@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { normalizeSlug } from "../../../../../../lib/utils/normalize-slug.js";
+import { generateUniqueFGSlug } from "../../fg.utils.js";
 
 export function chunkArray<T>(arr: T[], size: number): T[][] {
     const chunks: T[][] = [];
@@ -25,7 +25,7 @@ export type BulkFGRow = {
     updated_by: string;
 };
 
-type UpsertedRow = { id: string; code: string };
+type UpsertedRow = { id: string; code: string; slug: string };
 
 export async function bulkUpsertFG(
     tx: Prisma.TransactionClient,
@@ -37,7 +37,7 @@ export async function bulkUpsertFG(
     const now = new Date();
     const slugRows = rows.filter((r) => r.slug != null);
     const codeRows = rows.filter((r) => r.slug == null);
-
+    const reservedSlugs = new Set<string>();
 
     const upserted: UpsertedRow[] = [];
 
@@ -59,7 +59,6 @@ export async function bulkUpsertFG(
         );
         const updatedRows = await tx.$queryRaw<UpsertedRow[]>`
             UPDATE finish_goods SET
-                code        = v.code,
                 name        = v.name,
                 gender      = CAST(v.gender AS "GENDER"),
                 category_id = CAST(v.category_id AS INTEGER),
@@ -72,19 +71,23 @@ export async function bulkUpsertFG(
             FROM (VALUES ${Prisma.join(updateValues)})
                 AS v(slug, code, name, gender, category_id, size_id, unit_id, is_others, updated_by)
             WHERE finish_goods.slug = v.slug
-            RETURNING finish_goods.id, finish_goods.code
+            RETURNING finish_goods.id, finish_goods.code, finish_goods.slug
         `;
         upserted.push(...updatedRows);
     }
 
     // Fase I — jalur CODE (behavior lama, slug generate saat insert saja)
     if (codeRows.length > 0) {
-        const fgValues = codeRows.map(
-            (row) =>
-                Prisma.sql`(
+        const codeRowsWithSlugs: Array<{ row: BulkFGRow; slug: string }> = [];
+        for (const row of codeRows) {
+            codeRowsWithSlugs.push({ row, slug: await generateUniqueFGSlug(tx, row.name, reservedSlugs) });
+        }
+
+        const fgValues = codeRowsWithSlugs.map(({ row, slug }) =>
+            Prisma.sql`(
                 ${crypto.randomUUID()},
                 ${row.code},
-                ${normalizeSlug(row.code)},
+                ${slug},
                 ${row.name},
                 CAST(${row.gender} AS "GENDER"),
                 ${row.category_id},
@@ -96,7 +99,7 @@ export async function bulkUpsertFG(
                 ${now}
             )`,
         );
-        const forecastEligibilityValues = codeRows.map((row) =>
+        const forecastEligibilityValues = codeRowsWithSlugs.map(({ row }) =>
             Prisma.sql`(${row.code}, ${row.is_others ?? null})`,
         );
 
@@ -120,7 +123,7 @@ export async function bulkUpsertFG(
                     updated_by  = EXCLUDED.updated_by,
                     updated_at  = NOW(),
                     deleted_at  = NULL
-                RETURNING id, code
+                RETURNING id, code, slug
             `;
             upserted.push(...res);
         } else {
@@ -129,7 +132,7 @@ export async function bulkUpsertFG(
                     (id, code, slug, name, gender, category_id, size_id, unit_id, is_others, updated_by, created_at, updated_at)
                 VALUES ${Prisma.join(fgValues)}
                 ON CONFLICT (code) DO NOTHING
-                RETURNING id, code
+                RETURNING id, code, slug
             `;
             upserted.push(...res);
         }
@@ -139,8 +142,10 @@ export async function bulkUpsertFG(
 
     // Pass 2: finish_good_forecast_params — rowsByCode memuat SEMUA rows (slug + code path)
     const rowsByCode = new Map(rows.map((r) => [r.code, r]));
-    const forecastValues = upserted.map(({ id: fgId, code }) => {
-        const row = rowsByCode.get(code)!;
+    const rowsBySlug = new Map(rows.filter((r) => r.slug).map((r) => [r.slug!, r]));
+    const forecastValues = upserted.map(({ id: fgId, code, slug }) => {
+        const row = rowsByCode.get(code) ?? rowsBySlug.get(slug);
+        if (!row) throw new Error(`Baris import FG tidak ditemukan untuk ${slug}`);
         return Prisma.sql`(
             ${fgId},
             ${row.safety_percentage},
