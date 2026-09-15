@@ -1,5 +1,7 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { validate } from "../../../lib/validator.js";
+import { PayloadTooLargeError } from "../../../lib/errors.js";
 import {
     getProfileHandler,
     updateProfileHandler,
@@ -22,7 +24,14 @@ meRoute.patch(
     validate("json", RequestMeProfileSchema.partial()),
     updateProfileHandler,
 );
-meRoute.post("/photo", uploadPhotoHandler);
+meRoute.post(
+    "/photo",
+    bodyLimit({
+        maxSize: 6 * 1024 * 1024,
+        onError: () => { throw new PayloadTooLargeError("Ukuran multipart foto melebihi batas"); },
+    }),
+    uploadPhotoHandler,
+);
 meRoute.delete("/photo", deletePhotoHandler);
 meRoute.patch(
     "/password",

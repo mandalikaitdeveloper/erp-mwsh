@@ -166,7 +166,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
               },
             ],
           },
-          { title: "Satuan UOM", url: "/master/unit", icon: Database },
+          { title: "Satuan UOM", url: "/master/unit", icon: Database, perm: PERMISSIONS.master.unitRead },
           // { label: "Monitoring" },
           // {
           //   title: "Stok FG",
@@ -464,7 +464,6 @@ const BLOCKED_SUBMODULES = new Set([
   "import",
   "type",
   "size",
-  "unit",
   // "General" (/suppliers) inside the Suppliers group must not stay active on
   // its /fragrance child — that child has its own "Fragrance" nav item.
   "fragrance",

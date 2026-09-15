@@ -7,54 +7,25 @@ import type {
 } from "@erp/shared/me/me.schema";
 
 export const getProfile = async (): Promise<ResponseMeProfileDTO> => {
-    try {
-        return await apiFetch<ResponseMeProfileDTO>("/me");
-    } catch (error) {
-        throw error;
-    }
+    return apiFetch<ResponseMeProfileDTO>("/me");
 };
 
 export const updateProfile = async (
     body: RequestUpdateProfileDTO,
 ): Promise<ResponseMeProfileDTO> => {
-    try {
-        return await apiFetch<ResponseMeProfileDTO>("/me", {
-            method: "PATCH",
-            json: body,
-        });
-    } catch (error) {
-        throw error;
-    }
+    return apiFetch<ResponseMeProfileDTO>("/me", { method: "PATCH", json: body });
 };
 
 export const changePassword = async (body: RequestChangePasswordDTO): Promise<void> => {
-    try {
-        await apiFetch<void>("/me/password", {
-            method: "PATCH",
-            json: body,
-        });
-    } catch (error) {
-        throw error;
-    }
+    await apiFetch<void>("/me/password", { method: "PATCH", json: body });
 };
 
 export const uploadPhoto = async (file: File): Promise<ResponsePhotoDTO> => {
-    try {
-        const formData = new FormData();
-        formData.append("file", file);
-        return await apiFetch<ResponsePhotoDTO>("/me/photo", {
-            method: "POST",
-            formData,
-        });
-    } catch (error) {
-        throw error;
-    }
+    const formData = new FormData();
+    formData.append("file", file);
+    return apiFetch<ResponsePhotoDTO>("/me/photo", { method: "POST", formData });
 };
 
 export const deletePhoto = async (): Promise<void> => {
-    try {
-        await apiFetch<void>("/me/photo", { method: "DELETE" });
-    } catch (error) {
-        throw error;
-    }
+    await apiFetch<void>("/me/photo", { method: "DELETE" });
 };

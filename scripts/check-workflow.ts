@@ -8,7 +8,7 @@ const required = [
     "Prerequisites: database -> shared-contract -> parallel-consumers",
     "Shared skills: backend-schema-dto, frontend-schema-dto",
     "Layer protocol: load -> implement -> verify -> checkpoint",
-    "Modes: FULL EXECUTION, STEP-BY-STEP",
+    "Modes: 1 = FULL EXECUTION, 2 = STEP-BY-STEP",
     "BE entry: feature-context-load -> backend-dev-flow",
     "FE entry: feature-context-load -> frontend-dev-flow",
 ];

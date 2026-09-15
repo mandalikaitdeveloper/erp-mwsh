@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import * as service from "./unit.service";
-import type { QueryUnitDTO } from "./unit.schema";
+import type { QueryUnitDTO } from "@erp/shared/master/unit/unit.schema";
 
 // Read-only selector hook. Feeds the RM filter dropdown (filter by `unit_slug`)
 // and can seed free-text suggestions in the RM form.

@@ -39,7 +39,7 @@ not maintain a second independent routing registry.
 Prerequisites: database -> shared-contract -> parallel-consumers
 Shared skills: backend-schema-dto, frontend-schema-dto
 Layer protocol: load -> implement -> verify -> checkpoint
-Modes: FULL EXECUTION, STEP-BY-STEP
+Modes: 1 = FULL EXECUTION, 2 = STEP-BY-STEP
 BE entry: feature-context-load -> backend-dev-flow
 FE entry: feature-context-load -> frontend-dev-flow
 <!-- workflow-contract:end -->
@@ -64,8 +64,9 @@ wording; this section states the semantics only, so the two do not drift
 into two competing implementations of the same choice.
 
 Each dev-flow skill asks once, before its first layer (skipped if the user
-already stated a mode for this session): whether this feature runs **Full
-execution** or **Step-by-step**, defaulting to Full execution if unanswered.
+already stated a mode for this session): `Execution mode? 1 = Full execution,
+2 = Step-by-step.` A bare `1` means **Full execution** and a bare `2` means
+**Step-by-step**; default to Full execution if unanswered.
 Mode applies to the current user task, is inherited by every orchestrator and
 sub-skill spawned under it, and lower layers do not ask again. The user can
 change it explicitly at any time.

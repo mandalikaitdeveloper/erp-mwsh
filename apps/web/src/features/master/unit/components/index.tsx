@@ -3,6 +3,8 @@ import { Plus, Search } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Can } from "@/components/auth/can";
+import { PERMISSIONS } from "@/shared/permissions";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
@@ -13,7 +15,7 @@ import {
 } from "../use.unit";
 import { UnitColumns } from "./table/columns";
 import { UnitFormDialog } from "./unit-form-dialog";
-import type { ResponseUnitDTO } from "../unit.schema";
+import type { ResponseUnitDTO } from "@erp/shared/master/unit/unit.schema";
 
 export function UnitList() {
     usePageTitle("Satuan UOM");
@@ -52,6 +54,7 @@ export function UnitList() {
                         Master satuan ukur shared antara FG dan RM.
                     </p>
                 </div>
+                <Can perm={PERMISSIONS.master.unitCreate}>
                 <Button
                     size="sm"
                     className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none"
@@ -62,6 +65,7 @@ export function UnitList() {
                 >
                     <Plus className="h-4 w-4 mr-2" /> Tambah Unit
                 </Button>
+                </Can>
             </div>
 
             <Card className="rounded-md border-border shadow-none">

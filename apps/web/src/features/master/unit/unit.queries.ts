@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import * as unitService from "./unit.service";
-import type { QueryUnitDTO } from "./unit.schema";
+import type { QueryUnitDTO } from "@erp/shared/master/unit/unit.schema";
 
 export const inventoryUnitQueries = {
     list: (params: QueryUnitDTO) =>

@@ -1,9 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { requirePermission } from "@/features/auth/require-permission";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { inventoryUnitQueries } from "@/features/master/unit/unit.queries";
-import { QueryUnitSchema } from "@/features/master/unit/unit.schema";
+import { QueryUnitSchema } from "@erp/shared/master/unit/unit.schema";
 import { UnitList } from "@/features/master/unit/components";
 
 export const Route = createFileRoute("/(application)/master/unit/")({
+    beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.master.unitRead),
     validateSearch: (search) => QueryUnitSchema.parse(search),
     loaderDeps: ({ search }) => ({ search }),
     loader: ({ context, deps }) =>

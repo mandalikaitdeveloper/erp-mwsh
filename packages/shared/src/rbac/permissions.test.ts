@@ -29,6 +29,10 @@ test("PERMISSIONS exposes flat string leaves matching the catalog keys", () => {
   expect(PERMISSIONS.inventory.rmIssuanceExport).toBe("inventory:rm-issuance:export");
   expect(PERMISSIONS.inventory.rmIssuanceImport).toBe("inventory:rm-issuance:import");
   expect(PERMISSIONS.purchase.localDelete).toBe("purchase:po:local:delete");
+  expect(PERMISSIONS.master.unitRead).toBe("master:unit:read");
+  expect(PERMISSIONS.master.unitCreate).toBe("master:unit:create");
+  expect(PERMISSIONS.master.unitUpdate).toBe("master:unit:update");
+  expect(PERMISSIONS.master.unitDelete).toBe("master:unit:delete");
 });
 
 test("registry has only category-scoped PO lifecycle permissions", () => {

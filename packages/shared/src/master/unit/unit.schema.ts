@@ -3,6 +3,8 @@ import { zQueryNumber } from "../../lib/boundary.js";
 
 export const QueryUnitSchema = z.object({
   search: z.string().trim().optional(),
+  sortBy: z.enum(["name", "slug", "id"]).optional(),
+  sortOrder: z.enum(["asc", "desc"]).optional(),
   page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
   take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(20).optional(),
 });
@@ -20,8 +22,12 @@ export const RequestUnitParamSchema = z.object({
 });
 export type RequestUnitParamDTO = z.infer<typeof RequestUnitParamSchema>;
 
+export const RequestUnitBulkDeleteSchema = z.object({
+  ids: z.array(z.number().int().positive()).min(1).max(500),
+});
+export type RequestUnitBulkDeleteDTO = z.infer<typeof RequestUnitBulkDeleteSchema>;
+
 export const RequestUnitSchema = z.object({
   name: z.string().trim().min(1).max(100),
-  slug: z.string().trim().min(1).max(50).regex(/^[a-z0-9-]+$/),
 });
 export type RequestUnitDTO = z.input<typeof RequestUnitSchema>;

@@ -11,12 +11,12 @@ import {
     DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage } from "@/components/ui/form";
 import { handleApiFormError } from "@/lib/utils/error";
 import {
     RequestUnitSchema,
     type RequestUnitDTO,
-} from "../unit.schema";
+} from "@erp/shared/master/unit/unit.schema";
 import { useFormInventoryUnit, useInventoryUnit } from "../use.unit";
 
 interface Props {
@@ -64,27 +64,31 @@ export function UnitFormDialog({ id, open, onOpenChange }: Props) {
                         Master satuan UOM (shared FG + RM).
                     </DialogDescription>
                 </DialogHeader>
-                <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
-                    <div className="flex flex-col gap-1.5">
-                        <Label className="text-[10px] font-extrabold uppercase text-muted-foreground">
-                            Nama Unit
-                        </Label>
-                        <Input {...form.register("name")} placeholder="Kilogram" />
-                        {form.formState.errors.name && (
-                            <span className="text-xs text-destructive">
-                                {form.formState.errors.name.message}
-                            </span>
-                        )}
-                    </div>
-                    <DialogFooter>
-                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                            Batal
-                        </Button>
-                        <Button type="submit" disabled={pending}>
-                            {pending ? "Menyimpan..." : isEdit ? "Simpan" : "Tambah"}
-                        </Button>
-                    </DialogFooter>
-                </form>
+                <Form {...form}>
+                    <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
+                        <FormField
+                            control={form.control}
+                            name="name"
+                            render={({ field }) => (
+                                <FormItem>
+                                    <FormLabel className="text-[10px] font-extrabold uppercase text-muted-foreground">Nama Unit</FormLabel>
+                                    <FormControl>
+                                        <Input {...field} placeholder="Kilogram" />
+                                    </FormControl>
+                                    <FormMessage />
+                                </FormItem>
+                            )}
+                        />
+                        <DialogFooter>
+                            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                                Batal
+                            </Button>
+                            <Button type="submit" disabled={pending}>
+                                {pending ? "Menyimpan..." : isEdit ? "Simpan" : "Tambah"}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </Form>
             </DialogContent>
         </Dialog>
     );

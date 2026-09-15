@@ -1,5 +1,7 @@
 import { LogOut, Shield, User, Settings, ChevronsUpDown } from "lucide-react";
+import { Link } from "@tanstack/react-router";
 import { SidebarNav } from "./sidebar-nav";
+import { SYSTEM_ADMIN_PERMS } from "./sidebar.config";
 import { useActionAuth, useAuthQuery } from "@/features/auth/use.auth";
 import {
   DropdownMenu,
@@ -11,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { Can } from "@/components/auth/can";
 
 /**
  * Sidebar shell — brand, scrollable nav, user footer. Rendered as a fixed column
@@ -105,14 +108,20 @@ export function Sidebar({ onNavigate, collapsed = false }: { onNavigate?: () => 
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuItem>
-                <User />
-                <span>Profil Saya</span>
+              <DropdownMenuItem asChild>
+                <Link to="/me" onClick={onNavigate}>
+                  <User />
+                  <span>Profil Saya</span>
+                </Link>
               </DropdownMenuItem>
-              <DropdownMenuItem>
-                <Settings />
-                <span>Pengaturan</span>
-              </DropdownMenuItem>
+              <Can anyOf={SYSTEM_ADMIN_PERMS}>
+                <DropdownMenuItem asChild>
+                  <Link to="/settings" onClick={onNavigate}>
+                    <Settings />
+                    <span>Pengaturan</span>
+                  </Link>
+                </DropdownMenuItem>
+              </Can>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem

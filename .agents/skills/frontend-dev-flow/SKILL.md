@@ -13,7 +13,7 @@ Canonical SOP for building new frontend modules on the **TanStack Start** stack 
 
 ## Execution Mode
 
-Ask once before the first layer (skip if the user has already stated a mode for this session): "Full execution or step-by-step for this feature?" Default to **Full execution** if unanswered; this project defaults to parallel/uninterrupted dispatch (`Parallel by Default`, `.claude/CLAUDE.md`).
+Ask once before the first layer (skip if the user has already stated a mode for this session): "Execution mode? 1 = Full execution, 2 = Step-by-step." A bare `1` selects **Full execution**; a bare `2` selects **Step-by-step**. Default to **Full execution** if unanswered; this project defaults to parallel/uninterrupted dispatch (`Parallel by Default`, `.claude/CLAUDE.md`).
 
 - **Full execution** — before starting each table row below, announce one line: `Invoking <skill> for <Layer>.` (for the two gate rows, `<Layer>` uses the exact text from the Layer column, e.g. `Invoking frontend-security-review for Security gate.`). Proceed immediately without waiting for a reply. At the two **fixed gate** rows, run the review, present its findings, then stop and wait for the user's explicit approval before starting the next layer or applying any review fixes.
 - **Step-by-step** — use the same announcement before EVERY table row, including gates, without exception. Stop and wait for the user's explicit approval before writing any file for that row, for every row rather than only the fixed gates. Full execution's immediate-proceed behavior does not apply in this mode. At each fixed gate, this means TWO separate pauses: immediately after the announcement before running the review, and again after presenting the review findings before continuing.

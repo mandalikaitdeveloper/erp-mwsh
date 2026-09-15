@@ -3,7 +3,7 @@ import { useSetAtom } from "jotai";
 import * as meService from "./me.service";
 import { meQueries } from "./me.queries";
 import { errorAtom, notificationAtom } from "@/shared/store";
-import { FetchError, type ResponseError } from "@/lib/utils/error";
+import { ApiClientError } from "@/lib/api";
 import type {
     RequestMePasswordDTO as RequestChangePasswordDTO,
     RequestMeProfileDTO as RequestUpdateProfileDTO,
@@ -20,41 +20,39 @@ export function useFormMe() {
     const setNotif = useSetAtom(notificationAtom);
     const queryClient = useQueryClient();
 
-    const updateProfile = useMutation<ResponseMeProfileDTO, ResponseError, RequestUpdateProfileDTO>(
+    const updateProfile = useMutation<ResponseMeProfileDTO, ApiClientError, RequestUpdateProfileDTO>(
         {
             mutationFn: (body) => meService.updateProfile(body),
             onSuccess: () => {
                 setNotif({ title: "Update Profil", message: "Berhasil memperbarui profil" });
                 queryClient.invalidateQueries({ queryKey: ["me"] });
             },
-            onError: (err) => FetchError(err, setErr),
         },
     );
 
-    const changePassword = useMutation<void, ResponseError, RequestChangePasswordDTO>({
+    const changePassword = useMutation<void, ApiClientError, RequestChangePasswordDTO>({
         mutationFn: (body) => meService.changePassword(body),
         onSuccess: () => {
             setNotif({ title: "Ganti Password", message: "Berhasil mengganti password" });
         },
-        onError: (err) => FetchError(err, setErr),
     });
 
-    const uploadPhoto = useMutation<ResponsePhotoDTO, ResponseError, File>({
+    const uploadPhoto = useMutation<ResponsePhotoDTO, ApiClientError, File>({
         mutationFn: (file) => meService.uploadPhoto(file),
         onSuccess: () => {
             setNotif({ title: "Upload Foto", message: "Berhasil mengunggah foto profil" });
             queryClient.invalidateQueries({ queryKey: ["me"] });
         },
-        onError: (err) => FetchError(err, setErr),
+        onError: (err) => setErr({ message: err.message }),
     });
 
-    const deletePhoto = useMutation<void, ResponseError, void>({
+    const deletePhoto = useMutation<void, ApiClientError, void>({
         mutationFn: () => meService.deletePhoto(),
         onSuccess: () => {
             setNotif({ title: "Hapus Foto", message: "Berhasil menghapus foto profil" });
             queryClient.invalidateQueries({ queryKey: ["me"] });
         },
-        onError: (err) => FetchError(err, setErr),
+        onError: (err) => setErr({ message: err.message }),
     });
 
     return { updateProfile, changePassword, uploadPhoto, deletePhoto };
