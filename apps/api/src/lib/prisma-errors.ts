@@ -9,6 +9,26 @@ export function isPrismaUniqueError(err: unknown): boolean {
     return isPrismaError(err) && err.code === "P2002";
 }
 
+export function isPrismaUniqueErrorOn(err: unknown, field: string): boolean {
+    if (!isPrismaError(err) || err.code !== "P2002") return false;
+    const containsField = (value: unknown): boolean => {
+        if (Array.isArray(value)) return value.some((item) => containsField(item));
+        if (typeof value !== "object" || value === null) return false;
+
+        for (const [key, nested] of Object.entries(value)) {
+            if ((key === "target" || key === "fields") && Array.isArray(nested)) {
+                if (nested.some((item) => item === field)) return true;
+            }
+            if (key === "constraint" || key === "cause" || key === "driverAdapterError") {
+                if (containsField(nested)) return true;
+            }
+        }
+        return false;
+    };
+
+    return containsField(err.meta);
+}
+
 export function isPrismaNotFoundError(err: unknown): boolean {
     return isPrismaError(err) && err.code === "P2025";
 }
