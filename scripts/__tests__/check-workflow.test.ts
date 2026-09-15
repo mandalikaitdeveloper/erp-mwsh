@@ -9,7 +9,7 @@ const flow = `<!-- workflow-contract:start -->
 Prerequisites: database -> shared-contract -> parallel-consumers
 Shared skills: backend-schema-dto, frontend-schema-dto
 Layer protocol: load -> implement -> verify -> checkpoint
-Modes: FULL EXECUTION, STEP-BY-STEP
+Modes: 1 = FULL EXECUTION, 2 = STEP-BY-STEP
 BE entry: feature-context-load -> backend-dev-flow
 FE entry: feature-context-load -> frontend-dev-flow
 <!-- workflow-contract:end -->`;
@@ -88,13 +88,13 @@ test("rejects reordered prerequisite and missing mode invariants", async () => {
         "docs/ai-development-flow.md",
         flow
             .replace("database -> shared-contract", "shared-contract -> database")
-            .replace("Modes: FULL EXECUTION, STEP-BY-STEP", "Modes: FULL EXECUTION"),
+            .replace("Modes: 1 = FULL EXECUTION, 2 = STEP-BY-STEP", "Modes: FULL EXECUTION"),
     );
     const errors = await checkWorkflow(root);
     expect(errors).toContain(
         "Missing routing invariant: Prerequisites: database -> shared-contract -> parallel-consumers",
     );
-    expect(errors).toContain("Missing routing invariant: Modes: FULL EXECUTION, STEP-BY-STEP");
+    expect(errors).toContain("Missing routing invariant: Modes: 1 = FULL EXECUTION, 2 = STEP-BY-STEP");
 });
 
 test.each(["missing", "duplicate", "reversed", "extra-line"])(
@@ -111,8 +111,8 @@ test.each(["missing", "duplicate", "reversed", "extra-line"])(
                 "workflow-contract:start",
             ).replace("temporary", "workflow-contract:end")
             : flow.replace(
-                "Modes: FULL EXECUTION, STEP-BY-STEP",
-                "Modes: FULL EXECUTION, STEP-BY-STEP\nModes: skip reviews",
+                "Modes: 1 = FULL EXECUTION, 2 = STEP-BY-STEP",
+                "Modes: 1 = FULL EXECUTION, 2 = STEP-BY-STEP\nModes: skip reviews",
             );
         await put(root, "docs/ai-development-flow.md", content);
         expect(await checkWorkflow(root)).toContain("Invalid workflow contract block");

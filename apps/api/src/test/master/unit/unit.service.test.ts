@@ -6,6 +6,7 @@ const PREFIX = "UNIT-SVC-";
 const ACTOR = "unit-service@test.local";
 
 async function cleanup(): Promise<void> {
+    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
     await prisma.unit.deleteMany({ where: { name: { startsWith: PREFIX } } });
 }
 
