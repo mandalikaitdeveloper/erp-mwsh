@@ -152,9 +152,10 @@ describe("handle — error cases", () => {
             .rejects.toThrow("Sheet header mismatch");
     });
 
-    test("throws when FG not found in DB", async () => {
+    test("ignores an obsolete upsert when FG was deleted before the worker ran", async () => {
         await expect(handle({ action: "upsert", fgId: "00000000-0000-0000-0000-000000000001" }))
-            .rejects.toThrow("not found in DB");
+            .resolves.toBeUndefined();
+        expect(appendRangeSpy).not.toHaveBeenCalled();
+        expect(writeRangeSpy).not.toHaveBeenCalled();
     });
 });
-

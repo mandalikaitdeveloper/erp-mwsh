@@ -74,6 +74,18 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         icon: Store,
         perm: PERMISSIONS.outlet.read,
       },
+      {
+        title: "Daftar Produk",
+        url: "/inventory/fg",
+        icon: ClipboardList,
+        perm: PERMISSIONS.inventory.fgRead,
+      },
+      {
+        title: "Daftar RM",
+        url: "/inventory/rm",
+        icon: Recycle,
+        perm: PERMISSIONS.inventory.rmRead,
+      },
     ],
   },
   {
@@ -104,12 +116,6 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
               PERMISSIONS.inventory.fgStockRead,
             ],
             items: [
-              {
-                title: "Daftar Produk",
-                url: "/inventory/fg",
-                icon: ClipboardList,
-                perm: PERMISSIONS.inventory.fgRead,
-              },
               { label: "Monitoring" },
               {
                 title: "Stok FG",
@@ -139,12 +145,6 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
               PERMISSIONS.inventory.rmStockRead,
             ],
             items: [
-              {
-                title: "Daftar RM",
-                url: "/inventory/rm",
-                icon: Recycle,
-                perm: PERMISSIONS.inventory.rmRead,
-              },
               { label: "BAHAN BAKU" },
               {
                 title: "Stok RM",

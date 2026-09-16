@@ -239,14 +239,16 @@ export const FGColumns = ({
             return (
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                        <button
+                        <Button
                             type="button"
-                            className="inline-flex items-center gap-1 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                            variant="ghost"
+                            size="sm"
+                            className="h-auto gap-1 px-1 py-0.5"
                             aria-label="Ubah status produk"
                         >
                             {pill}
                             <ChevronDown className="h-3 w-3 text-muted-foreground" />
-                        </button>
+                        </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start" className="w-40">
                         {FG_STATUS.map((s) => {

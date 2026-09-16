@@ -138,10 +138,11 @@ export async function processFGImportJob(
             const preCodes = new Set(res.preExisting.map((p) => p.code));
             const preSlugs = new Set(res.preExisting.map((p) => p.slug));
             for (const u of res.upserted) {
-                // fase U mengubah code — cek keanggotaan via slug ATAU code lama/baru
+                // A slug match is authoritative; the returned code can remain the
+                // existing immutable code even when a direct worker payload differs.
                 if (preCodes.has(u.code)) updated++;
                 else {
-                    const row = chunk.find((r) => r.code === u.code);
+                    const row = chunk.find((r) => r.code === u.code || r.slug === u.slug);
                     if (row?.slug && preSlugs.has(row.slug)) updated++;
                     else created++;
                 }

@@ -148,8 +148,9 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
                     pr.errors.push("CODE sudah dipakai produk lain");
                     continue;
                 }
-                // Case 4: code berubah
-                pr.warnings.push(`CODE berubah dari ${target.code} ke ${pr.code}`);
+                // CODE is immutable when the row is matched by its stable SLUG.
+                pr.errors.push(`CODE tidak boleh diubah dari ${target.code} ke ${pr.code}`);
+                continue;
             }
             // Case 3: slug valid + code match — no warning
             if (target.deleted_at) pr.warnings.push("FG di trash — akan di-restore saat mode update");
@@ -171,15 +172,15 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
     // dua baris ber-key beda yang menulis CODE sama → bentrok P2002 saat eksekusi
     const keysByCode = new Map<string, Set<string>>();
     for (const pr of validRows) {
-        if (pr.errors.length > 0) continue;
         const keys = keysByCode.get(pr.code) ?? new Set<string>();
         keys.add(pr.slug ?? pr.code);
         keysByCode.set(pr.code, keys);
     }
     for (const pr of validRows) {
-        if (pr.errors.length > 0) continue;
         if ((keysByCode.get(pr.code)?.size ?? 0) > 1) {
-            pr.errors.push("CODE duplikat di file — baris lain memakai CODE yang sama");
+            if (!pr.errors.includes("CODE duplikat di file — baris lain memakai CODE yang sama")) {
+                pr.errors.push("CODE duplikat di file — baris lain memakai CODE yang sama");
+            }
         }
     }
 

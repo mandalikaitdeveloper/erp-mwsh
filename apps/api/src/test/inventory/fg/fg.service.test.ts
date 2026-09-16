@@ -35,7 +35,7 @@ describe("fgService.create", () => {
         }, ACTOR);
 
         expect(result.code).toBe("TEST-FG-001");
-        expect(result.slug).toBe("test-fg-001");
+        expect(result.slug).toBe("test-fg-one");
         expect(result.size).toBe(99901);
         expect(result.category).toBe("Test Category 999");
         expect(result.unit).toBe("PCS");
@@ -60,14 +60,35 @@ describe("fgService.create", () => {
         expect(fg?.forecast_param?.lead_time).toBeNull();
     });
 
-    test("auto-generates slug from code (normalizeSlug)", async () => {
-        const result = await fgService.create({ ...BASE_FG, code: "TEST-FG ROSE 99" }, ACTOR);
-        expect(result.slug).toBe("test-fg-rose-99");
+    test("auto-generates slug from name (normalizeSlug)", async () => {
+        const result = await fgService.create({ ...BASE_FG, code: "TEST-FG ROSE 99", name: "Rose Product 99" }, ACTOR);
+        expect(result.slug).toBe("rose-product-99");
+    });
+
+    test("adds a suffix when normalized name slug collides", async () => {
+        const first = await fgService.create({ ...BASE_FG, code: "TEST-FG-ROSE-01", name: "Rose/01" }, ACTOR);
+        const second = await fgService.create({ ...BASE_FG, code: "TEST-FG-ROSE-02", name: "Rose01" }, ACTOR);
+
+        expect(first.slug).toBe("rose01");
+        expect(second.slug).toBe("rose01-2");
+
+        const stored = await prisma.finishGood.findMany({
+            where: { code: { in: ["TEST-FG-ROSE-01", "TEST-FG-ROSE-02"] } },
+            orderBy: { code: "asc" },
+            select: { slug: true },
+        });
+        expect(stored.map((row) => row.slug)).toEqual(["rose01", "rose01-2"]);
+    });
+
+    test("rejects a name that normalizes to an empty slug", async () => {
+        await expect(fgService.create({ ...BASE_FG, code: "TEST-FG-SLUG-EMPTY", name: "///" }, ACTOR))
+            .rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining("slug") });
     });
 
     test("throws 400 on duplicate code", async () => {
         await fgService.create(BASE_FG, ACTOR);
-        await expect(fgService.create(BASE_FG, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+        await expect(fgService.create({ ...BASE_FG, name: "A Different Product" }, ACTOR))
+            .rejects.toMatchObject({ statusCode: 400, message: "Kode FG sudah digunakan" });
     });
 
     test("inline-creates new category on first use", async () => {
@@ -91,21 +112,27 @@ describe("fgService.create", () => {
 describe("fgService.update", () => {
     test("updates name and sets updated_by", async () => {
         await fgService.create(BASE_FG, ACTOR);
-        const result = await fgService.update("test-fg-001", { name: "Updated Name" }, "editor@test.local");
+        const result = await fgService.update("test-fg-one", { name: "Updated Name" }, "editor@test.local");
         expect(result.name).toBe("Updated Name");
         expect(result.updated_by).toBe("editor@test.local");
     });
 
     test("never mutates slug", async () => {
         await fgService.create(BASE_FG, ACTOR);
-        const result = await fgService.update("test-fg-001", { code: "TEST-FG-CHANGED", name: "New Name" }, ACTOR);
-        expect(result.slug).toBe("test-fg-001");
+        const result = await fgService.update("test-fg-one", { code: "TEST-FG-CHANGED", name: "New Name" }, ACTOR);
+        expect(result.slug).toBe("test-fg-one");
         expect(result.code).toBe("TEST-FG-001");
+
+        const stored = await prisma.finishGood.findUniqueOrThrow({
+            where: { code: "TEST-FG-001" },
+            select: { code: true, slug: true },
+        });
+        expect(stored).toEqual({ code: "TEST-FG-001", slug: "test-fg-one" });
     });
 
     test("updates forecast_param when forecast fields provided", async () => {
         await fgService.create(BASE_FG, ACTOR);
-        const result = await fgService.update("test-fg-001", { z_value: 2.05, lead_time: 21 }, ACTOR);
+        const result = await fgService.update("test-fg-one", { z_value: 2.05, lead_time: 21 }, ACTOR);
         expect(result.forecast_param?.z_value).toBe(2.05);
         expect(result.forecast_param?.lead_time).toBe(21);
     });
@@ -118,7 +145,7 @@ describe("fgService.update", () => {
         }, ACTOR);
 
         const edarUpdate = await fgService.update(
-            "test-fg-001",
+            "test-fg-one",
             { distribution_percentage: 175 },
             ACTOR,
         );
@@ -126,7 +153,7 @@ describe("fgService.update", () => {
         expect(edarUpdate.forecast_param?.safety_percentage).toBe(150);
 
         const safetyUpdate = await fgService.update(
-            "test-fg-001",
+            "test-fg-one",
             { safety_percentage: 180 },
             ACTOR,
         );
@@ -142,7 +169,7 @@ describe("fgService.update", () => {
         }, ACTOR);
 
         const result = await fgService.update(
-            "test-fg-001",
+            "test-fg-one",
             { distribution_percentage: null },
             ACTOR,
         );
@@ -159,7 +186,7 @@ describe("fgService.update", () => {
         }, ACTOR);
 
         const result = await fgService.update(
-            "test-fg-001",
+            "test-fg-one",
             { safety_percentage: null },
             ACTOR,
         );
@@ -170,7 +197,7 @@ describe("fgService.update", () => {
 
     test("explicit null on z_value/lead_time resets to default (not coerced to 0)", async () => {
         await fgService.create({ ...BASE_FG, z_value: 2.05, lead_time: 21 }, ACTOR);
-        const result = await fgService.update("test-fg-001", { z_value: null, lead_time: null }, ACTOR);
+        const result = await fgService.update("test-fg-one", { z_value: null, lead_time: null }, ACTOR);
         expect(result.forecast_param?.z_value).toBe(1.65);
         expect(result.forecast_param?.lead_time).toBe(30);
     });
@@ -182,7 +209,7 @@ describe("fgService.update", () => {
 
     test("flips is_others on an existing FG", async () => {
         await fgService.create(BASE_FG, ACTOR);
-        const result = await fgService.update("test-fg-001", { is_others: true }, ACTOR);
+        const result = await fgService.update("test-fg-one", { is_others: true }, ACTOR);
         expect(result.is_others).toBe(true);
     });
 });
@@ -194,7 +221,7 @@ describe("fgService.list is_others filter", () => {
 
         const { items } = await fgService.list({ is_others: true, page: 1, take: 20 });
         expect(items).toHaveLength(1);
-        expect(items[0]!.slug).toBe("test-fg-002");
+        expect(items[0]!.slug).toBe("fg-two");
     });
 });
 
@@ -215,7 +242,7 @@ describe("fgService.setForecastEligibility", () => {
         const fg1 = await fgService.create(BASE_FG, ACTOR);
         const fg2 = await fgService.create({ ...BASE_FG, code: "TEST-FG-002", name: "FG Two", size: 99902 }, ACTOR);
         await fgService.create({ ...BASE_FG, code: "TEST-FG-003", name: "FG Three", size: 99903 }, ACTOR);
-        await fgService.softDelete("test-fg-003", ACTOR);
+        await fgService.softDelete("fg-three", ACTOR);
 
         const result = await fgService.setForecastEligibility(
             [fg1.slug, fg2.slug, "test-fg-003"],
@@ -226,14 +253,14 @@ describe("fgService.setForecastEligibility", () => {
         expect(result).toEqual({ affected: 2 });
         expect((await prisma.finishGood.findFirst({ where: { slug: fg1.slug } }))?.is_others).toBe(true);
         expect((await prisma.finishGood.findFirst({ where: { slug: fg2.slug } }))?.is_others).toBe(true);
-        expect((await prisma.finishGood.findFirst({ where: { slug: "test-fg-003" } }))?.is_others).toBe(false);
+        expect((await prisma.finishGood.findFirst({ where: { slug: "fg-three" } }))?.is_others).toBe(false);
     });
 });
 
 describe("fgService.changeStatus", () => {
     test("changes status to FAVOURITE", async () => {
         await fgService.create(BASE_FG, ACTOR);
-        const result = await fgService.changeStatus("test-fg-001", "FAVOURITE", ACTOR);
+        const result = await fgService.changeStatus("test-fg-one", "FAVOURITE", ACTOR);
         expect(result.status).toBe("FAVOURITE");
     });
 
@@ -246,21 +273,21 @@ describe("fgService.changeStatus", () => {
 describe("fgService.softDelete and restore", () => {
     test("softDelete sets deleted_at", async () => {
         await fgService.create(BASE_FG, ACTOR);
-        await fgService.softDelete("test-fg-001", ACTOR);
+        await fgService.softDelete("test-fg-one", ACTOR);
 
-        const fg = await prisma.finishGood.findFirst({ where: { slug: "test-fg-001" } });
+        const fg = await prisma.finishGood.findFirst({ where: { slug: "test-fg-one" } });
         expect(fg?.deleted_at).not.toBeNull();
     });
 
     test("softDeleted FG not returned by detail", async () => {
         await fgService.create(BASE_FG, ACTOR);
-        await fgService.softDelete("test-fg-001", ACTOR);
-        await expect(fgService.detail("test-fg-001")).rejects.toMatchObject({ statusCode: 404 });
+        await fgService.softDelete("test-fg-one", ACTOR);
+        await expect(fgService.detail("test-fg-one")).rejects.toMatchObject({ statusCode: 404 });
     });
 
     test("softDeleted FG appears in trash list", async () => {
         await fgService.create(BASE_FG, ACTOR);
-        await fgService.softDelete("test-fg-001", ACTOR);
+        await fgService.softDelete("test-fg-one", ACTOR);
         const { items } = await fgService.list({
             trash: true,
             page: 1,
@@ -268,13 +295,13 @@ describe("fgService.softDelete and restore", () => {
             sortBy: "updated_at",
             sortOrder: "desc",
         });
-        expect(items.some((i) => i.slug === "test-fg-001")).toBe(true);
+        expect(items.some((i) => i.slug === "test-fg-one")).toBe(true);
     });
 
     test("restore clears deleted_at", async () => {
         await fgService.create(BASE_FG, ACTOR);
-        await fgService.softDelete("test-fg-001", ACTOR);
-        const result = await fgService.restore("test-fg-001", ACTOR);
+        await fgService.softDelete("test-fg-one", ACTOR);
+        const result = await fgService.restore("test-fg-one", ACTOR);
         expect(result.deleted_at).toBeNull();
     });
 });
@@ -283,8 +310,8 @@ describe("fgService.clean", () => {
     test("deletes all trash records and returns count", async () => {
         await fgService.create(BASE_FG, ACTOR);
         await fgService.create({ ...BASE_FG, code: "TEST-FG-002", name: "FG Two", size: 99902 }, ACTOR);
-        await fgService.softDelete("test-fg-001", ACTOR);
-        await fgService.softDelete("test-fg-002", ACTOR);
+        await fgService.softDelete("test-fg-one", ACTOR);
+        await fgService.softDelete("fg-two", ACTOR);
 
         const { count } = await fgService.clean();
         expect(count).toBeGreaterThanOrEqual(2);

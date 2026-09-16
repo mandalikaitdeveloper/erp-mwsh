@@ -9,7 +9,6 @@ import type {
     GENDER,
 } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
-import { normalizeSlug } from "../../../../lib/utils/normalize-slug.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import {
     getOrCreateSize,
@@ -18,6 +17,7 @@ import {
 } from "../../../../lib/get-or-create.js";
 import {
     isPrismaUniqueError,
+    isPrismaUniqueErrorOn,
     isPrismaNotFoundError,
 } from "../../../../lib/prisma-errors.js";
 import { BadRequestError, NotFoundError } from "../../../../lib/errors.js";
@@ -29,6 +29,7 @@ import type {
     ResponseFGExportRowsDTO,
 } from "./fg.schema.js";
 import { enqueueFGSheetSync } from "./sheet/sheet.queue.js";
+import { generateUniqueFGSlug } from "./fg.utils.js";
 
 const FG_SORT_KEYS = new Set(["updated_at", "created_at", "name", "code", "slug", "status", "gender"]);
 import { workbookToCsvBuffer } from "../../../../lib/csv.js";
@@ -143,15 +144,16 @@ export const create = async (
     actorEmail: string,
 ): Promise<ResponseFGDTO> => {
     try {
-        const result = await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
             const sizeRec = await getOrCreateSize(tx, Number(data.size));
             const categoryRec = await getOrCreateCategory(tx, String(data.category));
             const unitRec = await getOrCreateUnit(tx, data.unit ?? "PCS");
+            const slug = await generateUniqueFGSlug(tx, data.name);
 
             const fg = await tx.finishGood.create({
                 data: {
                     code: data.code,
-                    slug: normalizeSlug(data.code),
+                    slug,
                     name: data.name,
                     gender: (data.gender ?? "UNISEX") as GENDER,
                     status: (data.status ?? "ACTIVE") as FGStatus,
@@ -196,8 +198,12 @@ export const create = async (
         void enqueueFGSheetSync({ action: "upsert", fgId: result.id });
         return result.response;
     } catch (err) {
-        if (isPrismaUniqueError(err))
+        if (isPrismaUniqueErrorOn(err, "code"))
             throw new BadRequestError("Kode FG sudah digunakan");
+        if (isPrismaUniqueErrorOn(err, "slug"))
+            throw new BadRequestError("Slug FG sudah digunakan");
+        if (isPrismaUniqueError(err))
+            throw new BadRequestError("Data FG sudah digunakan");
         throw err;
     }
 };
@@ -207,6 +213,7 @@ export const update = async (
     data: Partial<RequestFGDTO>,
     actorEmail: string,
 ): Promise<ResponseFGDTO> => {
+    // Code and slug are stable identifiers used by URLs, imports, and sheet sync.
     const {
         size,
         category,
@@ -219,7 +226,7 @@ export const update = async (
         ...fgFields
     } = data;
 
-    const result = await prisma.$transaction(async (tx) => {
+        const result = await prisma.$transaction(async (tx) => {
         const sizeId =
             size !== undefined
                 ? (await getOrCreateSize(tx, Number(size))).id

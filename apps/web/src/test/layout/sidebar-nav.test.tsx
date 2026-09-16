@@ -10,7 +10,7 @@ vi.mock("@tanstack/react-router", () => ({
     Link: ({ to, onClick, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { to: string }) => <a href={to} {...props} onClick={(event) => { event.preventDefault(); onClick?.(event); }} />,
 }));
 vi.mock("@/features/auth/use.permissions", () => ({
-    usePermissions: () => ({ hasAny: (keys: string[]) => keys.includes(PERMISSIONS.inventory.fgRead) }),
+    usePermissions: () => ({ hasAny: (keys: string[]) => keys.includes(PERMISSIONS.inventory.fgStockRead) }),
 }));
 afterEach(cleanup);
 
@@ -22,8 +22,9 @@ describe("collapsed sidebar navigation", () => {
         expect(screen.getByRole("dialog")).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "Produk Jadi (FG)" }));
         expect(screen.queryByText("Bahan Baku (RM)")).toBeNull();
+        expect(screen.getByText("Stok FG")).toBeTruthy();
         expect(screen.queryByText("Import Stok FG")).toBeNull();
-        fireEvent.click(screen.getByRole("link", { name: "Daftar Produk" }));
+        fireEvent.click(screen.getByRole("link", { name: "Stok FG" }));
         expect(onNavigate).toHaveBeenCalledOnce();
         expect(screen.queryByRole("dialog")).toBeNull();
     });

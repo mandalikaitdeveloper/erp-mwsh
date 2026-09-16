@@ -85,13 +85,14 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
             // response (null), so the form holds only fallback defaults — never
             // send them back or we'd silently overwrite the stored params.
             const {
+                code: _immutableCode,
                 z_value,
                 lead_time,
                 distribution_percentage,
                 safety_percentage,
                 ...rest
             } = data;
-            const body = canEditForecast ? data : rest;
+            const body = canEditForecast ? { ...rest, z_value, lead_time, distribution_percentage, safety_percentage } : rest;
             const res = await update.mutateAsync({ slug, body });
             onSuccess?.(res);
         } catch (error) {
@@ -118,6 +119,7 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
                         name="code"
                         label="KODE PRODUK"
                         placeholder="Contoh: FG_PERFUME_01"
+                        readOnly
                         error={form.formState.errors.code}
                     />
                     <InputForm

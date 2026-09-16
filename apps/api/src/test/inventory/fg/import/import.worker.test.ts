@@ -17,8 +17,8 @@ async function createTestFG(opts: { code: string; slug?: string; deleted_at?: Da
     return prisma.finishGood.create({
         data: {
             code: opts.code,
-            slug: opts.slug ?? normalizeSlug(opts.code),
             name: `Test FG ${opts.code}`,
+            slug: opts.slug ?? normalizeSlug(`Test FG ${opts.code}`),
             gender: "UNISEX",
             ...(opts.deleted_at !== undefined ? { deleted_at: opts.deleted_at } : {}),
         },
@@ -207,13 +207,25 @@ describe("FG Import Worker (Task 4 & 7)", () => {
         expect(after!.deleted_at).toBeNull();
     });
 
-    test("rename code via slug: code berubah, slug tetap", async () => {
+    test("slug row tidak mengubah code existing", async () => {
         const fg = await createTestFG({ code: "IWK-R1" });
         seedCache([row({ code: "IWK-R2", slug: fg.slug })]);
-        await processFGImportJob(fakeJob({ mode: "update" }));
+        const result = await processFGImportJob(fakeJob({ mode: "update" }));
+        expect(result.updated).toBe(1);
+        expect(result.created).toBe(0);
         const after = await prisma.finishGood.findUnique({ where: { id: fg.id } });
-        expect(after!.code).toBe("IWK-R2");
+        expect(after!.code).toBe("IWK-R1");
         expect(after!.slug).toBe(fg.slug); // write-once
+    });
+
+    test("new code row generates slug from name", async () => {
+        const code = `IWK-SLUG-${crypto.randomUUID()}`;
+        seedCache([row({ code, name: "Rose/01", slug: null })]);
+
+        await processFGImportJob(fakeJob({ mode: "update" }));
+
+        const after = await prisma.finishGood.findUnique({ where: { code } });
+        expect(after?.slug).toBe("rose01");
     });
 
     test("row missing Z VALUE/LEAD TIME (null) does not violate NOT NULL constraint on create", async () => {
