@@ -2,13 +2,15 @@
 
 ## Execution status
 
-Completed on `bugfix/inventory-fg-remediation` through commits `4ffa0fe`, `68c71a4`, and `57334ac`.
+Completed on `bugfix/inventory-fg-remediation` through commits `4ffa0fe`, `68c71a4`, `57334ac`, `a00b4ce`, and `7857b11`.
 
 - Backend CRUD now generates immutable, collision-safe slugs from `name`.
 - Import preview and worker preserve existing `code`/`slug` identity and generate new slugs from `name`.
+- `a00b4ce` preserves existing slugs for imports matched by `CODE`.
+- `7857b11` makes stale sheet upserts idempotent when the FG was deleted before worker execution.
 - FE form validation composes the shared code schema; edit code is read-only; FG action controls use Shadcn `Button`.
 - Backend Inventory FG: 223 tests passed; frontend Inventory FG: 56 tests passed; backend and frontend typechecks passed.
-- Browser visual verification remains pending because no local browser-control tool is available in this session.
+- Browser visual verification remains pending because no browser-control tool is available in this session.
 
 > REQUIRED SUB-SKILL: subagent-driven-development (recommended) or executing-plans. Steps use checkbox syntax for tracking.
 
@@ -34,7 +36,7 @@ Tech Stack: Bun, TypeScript, Prisma 7/PostgreSQL, Hono, BullMQ, Zod, React 19, T
 
 Backend:
 
-- Create apps/api/src/modules/application/inventory/fg/fg.slug.ts for transaction-aware name slug allocation.
+- Create apps/api/src/modules/application/inventory/fg/fg.utils.ts for transaction-aware name slug allocation.
 - Modify apps/api/src/modules/application/inventory/fg/fg.service.ts for CRUD identity rules.
 - Modify apps/api/src/modules/application/inventory/fg/import/import.service.ts for slug/code mismatch validation.
 - Modify apps/api/src/modules/application/inventory/fg/import/bulk/bulk.upsert.ts for new-row slug allocation.
@@ -52,7 +54,7 @@ REQUIRED SKILL: backend-database, backend-schema-dto, frontend-schema-dto
 
 Files: Read apps/api/prisma/schema.prisma:276-319, packages/shared/src/inventory/fg/fg.schema.ts:5-32, and apps/api/src/modules/application/inventory/fg/import/import.schema.ts:42-79.
 
-- [ ] Step 1: Validate the existing Prisma contract.
+- [x] Step 1: Validate the existing Prisma contract.
 
 Run:
 
@@ -62,11 +64,11 @@ cd apps/api && bunx prisma validate
 
 Expected: valid schema; both code and slug remain unique; no migration is required.
 
-- [ ] Step 2: Confirm shared schema ownership.
+- [x] Step 2: Confirm shared schema ownership.
 
 Verify RequestFGSchema.code still uses FG_CODE_SCHEMA. Do not add a local wire schema or change the shared request DTO.
 
-- [ ] Step 3: Record the gate result.
+- [x] Step 3: Record the gate result.
 
 The final evidence must state that the existing database and shared contract were sufficient.
 
@@ -76,7 +78,7 @@ REQUIRED SKILL: backend-testing, backend-service, backend-type-safety
 
 Files: Modify apps/api/src/test/inventory/fg/fg.service.test.ts.
 
-- [ ] Step 1: Change the old slug expectation to name-derived behavior.
+- [x] Step 1: Change the old slug expectation to name-derived behavior.
 
 Use a fixture with name "Test FG One" and assert:
 
@@ -85,23 +87,23 @@ const result = await fgService.create({ ...BASE_FG, name: "Test FG One" }, ACTOR
 expect(result.slug).toBe("test-fg-one");
 ~~~
 
-- [ ] Step 2: Add normalized-name collision coverage.
+- [x] Step 2: Add normalized-name collision coverage.
 
 Create two records with distinct codes and names "Rose/01" and "Rose01"; assert slugs rose01 and rose01-2, including the database values.
 
-- [ ] Step 3: Add empty normalized-base coverage.
+- [x] Step 3: Add empty normalized-base coverage.
 
 Create a record with name "///"; assert statusCode: 400 and an error mentioning the invalid name/slug input, not duplicate code.
 
-- [ ] Step 4: Separate duplicate-code coverage.
+- [x] Step 4: Separate duplicate-code coverage.
 
 Create the same code twice with different names; assert the second call remains the existing 400 duplicate-code response.
 
-- [ ] Step 5: Strengthen immutable identity coverage.
+- [x] Step 5: Strengthen immutable identity coverage.
 
 Update with { code: "TEST-FG-CHANGED", name: "New Name" }; assert response and database retain the original code and original name-derived slug.
 
-- [ ] Step 6: Run RED.
+- [x] Step 6: Run RED.
 
 ~~~bash
 cd apps/api && bun test src/test/inventory/fg/fg.service.test.ts
@@ -115,7 +117,7 @@ REQUIRED SKILL: backend-service, backend-type-safety, backend-testing
 
 Files: Create apps/api/src/modules/application/inventory/fg/fg.slug.ts; modify fg.service.ts; modify apps/api/src/lib/prisma-errors.ts only when needed.
 
-- [ ] Step 1: Add a typed FG allocator.
+- [x] Step 1: Add a typed FG allocator.
 
 Implement this contract in fg.slug.ts:
 
@@ -128,7 +130,7 @@ export const generateUniqueFGSlug = async (
 
 Use normalizeSlug(name), reject an empty base with BadRequestError, probe the transaction client, try base, base-2, base-3, and stop after 100 candidates with a controlled 400. Use no any, z.coerce, or unchecked casts.
 
-- [ ] Step 2: Add field-aware unique detection if required.
+- [x] Step 2: Add field-aware unique detection if required.
 
 If the current Prisma helper cannot distinguish fields, add this narrowed helper to prisma-errors.ts:
 
@@ -140,19 +142,19 @@ export function isPrismaUniqueErrorOn(err: unknown, field: string): boolean {
 }
 ~~~
 
-- [ ] Step 3: Use the allocator in create.
+- [x] Step 3: Use the allocator in create.
 
 Call generateUniqueFGSlug(tx, data.name) inside the existing transaction and persist its result as slug. Leave forecast writes and sheet enqueue behavior unchanged.
 
-- [ ] Step 4: Map unique errors accurately.
+- [x] Step 4: Map unique errors accurately.
 
 Map P2002 on code to the existing duplicate-code message, map P2002 on slug to a slug conflict, and rethrow an unclassified unique error instead of blaming code.
 
-- [ ] Step 5: Keep update identity immutable.
+- [x] Step 5: Keep update identity immutable.
 
 Continue excluding code; explicitly exclude any incoming slug if present. Do not recalculate slug when name changes. Add a WHY comment describing URL/import/sheet identity stability.
 
-- [ ] Step 6: Run GREEN and commit.
+- [x] Step 6: Run GREEN and commit.
 
 ~~~bash
 cd apps/api && bun test src/test/inventory/fg/fg.service.test.ts
@@ -168,19 +170,19 @@ REQUIRED SKILL: backend-import-pipeline, backend-testing, backend-type-safety
 
 Files: Modify apps/api/src/test/inventory/fg/import/import.service.test.ts; modify import.worker.test.ts if its existing fixtures cover bulk execution.
 
-- [ ] Step 1: Test slug/code mismatch rejection.
+- [x] Step 1: Test slug/code mismatch rejection.
 
 Seed an FG, preview a row containing its slug and a different code, and assert an error saying the existing code cannot change and valid excludes that row.
 
-- [ ] Step 2: Test new-row name slug.
+- [x] Step 2: Test new-row name slug.
 
 Execute a new row whose NAME and CODE normalize differently; assert the created row uses normalizeSlug(NAME).
 
-- [ ] Step 3: Test existing identity preservation.
+- [x] Step 3: Test existing identity preservation.
 
 Execute a row with matching existing SLUG and CODE; assert neither stored identity changes.
 
-- [ ] Step 4: Run RED.
+- [x] Step 4: Run RED.
 
 ~~~bash
 cd apps/api && bun test src/test/inventory/fg/import/import.service.test.ts src/test/inventory/fg/import/import.worker.test.ts
@@ -194,23 +196,23 @@ REQUIRED SKILL: backend-import-pipeline, backend-service, backend-type-safety, b
 
 Files: Modify apps/api/src/modules/application/inventory/fg/import/import.service.ts and import/bulk/bulk.upsert.ts. The existing preview DTO already carries string errors, so import/import.schema.ts is unchanged.
 
-- [ ] Step 1: Reject code changes during preview.
+- [x] Step 1: Reject code changes during preview.
 
 In the existing slug decision matrix, turn target.code !== pr.code into a row error. Keep matching rows valid only when imported code equals the existing immutable code.
 
-- [ ] Step 2: Resolve existing identity before raw insert values.
+- [x] Step 2: Resolve existing identity before raw insert values.
 
 Before building fgValues, identify rows matched by existing slug or code. Existing rows retain current slug and code; only genuinely new rows receive allocated slugs. Preserve Prisma.sql/Prisma.join parameterization and ON CONFLICT (code) semantics.
 
-- [ ] Step 3: Allocate new slugs from names.
+- [x] Step 3: Allocate new slugs from names.
 
 For new rows, use the FG allocator or a transaction-scoped batch equivalent with row.name. Track candidates reserved earlier in the same chunk so duplicate normalized names receive deterministic suffixes. Existing rows never receive a newly generated identity.
 
-- [ ] Step 4: Preserve concurrent safety.
+- [x] Step 4: Preserve concurrent safety.
 
 Keep database uniqueness authoritative. A race must produce a controlled field-aware error/warning; never silently relabel a slug collision as duplicate code.
 
-- [ ] Step 5: Run the import partition and commit.
+- [x] Step 5: Run the import partition and commit.
 
 ~~~bash
 cd apps/api && bun test src/test/inventory/fg/import
@@ -227,7 +229,7 @@ REQUIRED SKILL: frontend-schema-dto, frontend-type-safety, frontend-testing
 
 Files: Modify apps/web/src/test/inventory/fg/fg.schema.test.ts and apps/web/src/features/inventory/fg/fg.schema.ts.
 
-- [ ] Step 1: Add failing form-boundary assertions.
+- [x] Step 1: Add failing form-boundary assertions.
 
 Add:
 
@@ -237,7 +239,7 @@ expect(RequestFGSchemaForm.safeParse({ code: "=FORMULA", name: "Product", size: 
 expect(RequestFGSchemaForm.safeParse({ code: "FG_PRODUCT_01", name: "Product", size: 30 }).success).toBe(true);
 ~~~
 
-- [ ] Step 2: Run RED.
+- [x] Step 2: Run RED.
 
 ~~~bash
 cd apps/web && bunx vitest run src/test/inventory/fg/fg.schema.test.ts
@@ -245,11 +247,11 @@ cd apps/web && bunx vitest run src/test/inventory/fg/fg.schema.test.ts
 
 Expected: the first two form tests fail against the current local code definition.
 
-- [ ] Step 3: Compose from the shared code validator.
+- [x] Step 3: Compose from the shared code validator.
 
 Import FG_CODE_SCHEMA from @erp/shared/inventory/fg/fg.schema and chain the form-only no-whitespace rule onto it. Do not create a local wire z.object or use z.coerce.
 
-- [ ] Step 4: Run GREEN and commit.
+- [x] Step 4: Run GREEN and commit.
 
 ~~~bash
 cd apps/web && bunx vitest run src/test/inventory/fg/fg.schema.test.ts
@@ -263,19 +265,19 @@ REQUIRED SKILL: frontend-ui-design, frontend-type-safety, frontend-testing
 
 Files: Modify components/form/edit.tsx, components/table/columns.tsx, components/fg-export-button.tsx, and components/fg-print-button.tsx. Review fg-form-permissions.test.tsx and update it only when its existing field assertions enumerate the code control.
 
-- [ ] Step 1: Make edit code non-editable.
+- [x] Step 1: Make edit code non-editable.
 
 Keep fg.code visible, pass disabled or readOnly through the existing InputForm contract, and omit code from the PATCH body. The create form remains required and editable.
 
-- [ ] Step 2: Replace the table status trigger.
+- [x] Step 2: Replace the table status trigger.
 
 Use the existing Button import with variant ghost, compact classes, and the current aria label. Keep DropdownMenuTrigger asChild, the status pill, chevron, and menu callbacks.
 
-- [ ] Step 3: Replace export and print select-all controls.
+- [x] Step 3: Replace export and print select-all controls.
 
 Use compact Shadcn Button components inside DropdownMenuLabel, preserving type button, click behavior, selected-set state, text, and dropdown event behavior. Use semantic tokens only.
 
-- [ ] Step 4: Run FE checks.
+- [x] Step 4: Run FE checks.
 
 ~~~bash
 cd apps/web && bunx vitest run src/test/inventory/fg
@@ -287,7 +289,7 @@ cd apps/web && bun run typecheck
 
 In the in-app browser, inspect status, export, and print dropdown keyboard/focus behavior; confirm select-all does not close the menu unexpectedly; confirm edit code is visible but non-editable; check narrow viewport layout and semantic colors.
 
-- [ ] Step 6: Commit the UI unit.
+- [x] Step 6: Commit the UI unit.
 
 ~~~bash
 git add apps/web/src/features/inventory/fg/components apps/web/src/test/inventory/fg/fg-form-permissions.test.tsx
@@ -300,11 +302,11 @@ REQUIRED SKILL: backend-type-safety, frontend-type-safety
 
 Files: Only production files already touched under the FG backend/frontend feature.
 
-- [ ] Step 1: Remove new unchecked casts.
+- [x] Step 1: Remove new unchecked casts.
 
 Use explicit DTOs, Prisma.TransactionClient, and narrowed Prisma/BullMQ values. Do not introduce any, as any, as unknown as, or DTO index signatures.
 
-- [ ] Step 2: Validate both packages.
+- [x] Step 2: Validate both packages.
 
 ~~~bash
 cd apps/api && bun run typecheck
@@ -319,7 +321,7 @@ REQUIRED SKILL: backend-security-review, frontend-security-review, backend-code-
 
 Files: Review all changed source, tests, docs, and the final diff.
 
-- [ ] Step 1: Run backend gates.
+- [x] Step 1: Run backend gates.
 
 ~~~bash
 cd apps/api && bun run check:conventions
@@ -328,7 +330,7 @@ cd apps/api && bun run typecheck
 cd apps/api && bun test src/test/inventory/fg
 ~~~
 
-- [ ] Step 2: Run frontend gates.
+- [x] Step 2: Run frontend gates.
 
 ~~~bash
 cd apps/web && bun run check:conventions
@@ -337,17 +339,17 @@ cd apps/web && bun run typecheck
 cd apps/web && bun run test:logic -- src/test/inventory/fg
 ~~~
 
-- [ ] Step 3: Run canonical shared tests.
+- [x] Step 3: Run canonical shared tests.
 
 ~~~bash
 cd packages/shared && bun test src/inventory/fg/fg.schema.test.ts
 ~~~
 
-- [ ] Step 4: Re-run security and code-review checklists.
+- [x] Step 4: Re-run security and code-review checklists.
 
 Confirm explicit requirePerm, upload limits, worker Zod parsing, parameterized SQL, F005/R001/R003/R007, Shadcn-first UI, layer direction, explicit mutation generics, and no FE token/redirect/XSS regression.
 
-- [ ] Step 5: Inspect final diff.
+- [x] Step 5: Inspect final diff.
 
 ~~~bash
 git diff --check main...HEAD
@@ -358,7 +360,7 @@ git log --oneline --decorate -8
 
 Expected: no whitespace errors; only Inventory FG remediation files are changed; the worktree is clean after commits.
 
-- [ ] Step 6: Prepare handoff evidence.
+- [x] Step 6: Prepare handoff evidence.
 
 Report name-based slug behavior, immutable code behavior, import behavior, Shadcn replacements, every test command/result, and browser verification. Do not claim completion without command output and visual evidence.
 
