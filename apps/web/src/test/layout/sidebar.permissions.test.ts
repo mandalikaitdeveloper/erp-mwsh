@@ -60,6 +60,19 @@ const GATED = [
 const UNGATED = ["Dashboard", "Kurs Valuta", "Akun Saya"] as const;
 
 describe("sidebar permission filtering", () => {
+    it("places FG and RM master lists directly in Core", () => {
+        const core = SIDEBAR_GROUPS.find((group) => group.label === "Core");
+        expect(core?.items).toEqual(expect.arrayContaining([
+            expect.objectContaining({ title: "Daftar Produk", url: "/inventory/fg" }),
+            expect.objectContaining({ title: "Daftar RM", url: "/inventory/rm" }),
+        ]));
+
+        const inventory = SIDEBAR_GROUPS.find((group) => group.label === "Modules")?.items
+            .find((item) => item.title === "Inventory");
+        expect(itemsOf([{ items: inventory?.items ?? [] }], "Daftar Produk")).toHaveLength(0);
+        expect(itemsOf([{ items: inventory?.items ?? [] }], "Daftar RM")).toHaveLength(0);
+    });
+
     it("hides every gated section for a user with no permissions (staff)", () => {
         const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([])));
         for (const t of GATED) expect(titles.has(t), `${t} should be hidden`).toBe(false);
@@ -72,10 +85,10 @@ describe("sidebar permission filtering", () => {
         for (const t of [...GATED, ...UNGATED]) expect(titles.has(t), `${t} should be visible`).toBe(true);
     });
 
-it("shows inventory + FG list but not stock monitoring for an inventory:fg:read-only user", () => {
+    it("shows the FG master list in Core without exposing Inventory operations", () => {
         const can = canFrom([PERMISSIONS.inventory.fgRead]);
         const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));
-        expect(titles.has("Inventory")).toBe(true);
+        expect(titles.has("Inventory")).toBe(false);
         expect(titles.has("Daftar Produk")).toBe(true);
         // Stock monitoring gates on its own fg-stock:read key — master-data read
         // alone does not expose the monitoring section.
@@ -101,10 +114,10 @@ it("shows inventory + FG list but not stock monitoring for an inventory:fg:read-
         expect(titles.has("Import Stok FG")).toBe(false);
     });
 
-    it("shows inventory + RM list but hides FG list for an inventory:rm:read-only user", () => {
+    it("shows the RM master list in Core without exposing Inventory operations", () => {
         const can = canFrom([PERMISSIONS.inventory.rmRead]);
         const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));
-        expect(titles.has("Inventory")).toBe(true);
+        expect(titles.has("Inventory")).toBe(false);
         expect(titles.has("Daftar RM")).toBe(true);
         expect(titles.has("Stok RM")).toBe(false);
         expect(titles.has("Daftar Produk")).toBe(false);
