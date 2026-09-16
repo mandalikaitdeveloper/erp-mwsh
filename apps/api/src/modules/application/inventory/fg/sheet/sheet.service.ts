@@ -46,7 +46,10 @@ export const handle = async (payload: FGSheetRecordSyncJobDTO): Promise<void> =>
             where:   { id: payload.fgId },
             include: { size: true, category: true, unit: true, forecast_param: true },
         });
-        if (!fg) throw new NotFoundError(`Finish Good ${payload.fgId} not found in DB`);
+        // The record can be deleted after the mutation enqueues this job but
+        // before the worker starts it. The delete path is already idempotent;
+        // an obsolete upsert must be treated the same way to avoid retry noise.
+        if (!fg) return;
 
         const slugs    = await client.readRange(SLUG_COLUMN_RANGE);
         const rowIndex = slugs.findIndex((row) => row[0] === fg.slug);
@@ -177,4 +180,3 @@ export const getResyncAllStatus = async (): Promise<ResponseResyncAllStatusFGShe
             : { synced: 0, total: 0, percent: 0 };
     return { jobId: RESYNC_ALL_JOB_ID, state, ...progress };
 };
-
