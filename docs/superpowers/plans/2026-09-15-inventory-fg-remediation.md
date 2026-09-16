@@ -1,5 +1,15 @@
 # Inventory FG Remediation Implementation Plan
 
+## Execution status
+
+Completed on `bugfix/inventory-fg-remediation` through commits `4ffa0fe`, `68c71a4`, and `57334ac`.
+
+- Backend CRUD now generates immutable, collision-safe slugs from `name`.
+- Import preview and worker preserve existing `code`/`slug` identity and generate new slugs from `name`.
+- FE form validation composes the shared code schema; edit code is read-only; FG action controls use Shadcn `Button`.
+- Backend Inventory FG: 223 tests passed; frontend Inventory FG: 56 tests passed; backend and frontend typechecks passed.
+- Browser visual verification remains pending because no local browser-control tool is available in this session.
+
 > REQUIRED SUB-SKILL: subagent-driven-development (recommended) or executing-plans. Steps use checkbox syntax for tracking.
 
 Goal: Make Inventory FG identity behavior correct and stable: code is required and immutable, slug is generated from name with collision handling, import follows the same contract, and affected FE controls use Shadcn UI.

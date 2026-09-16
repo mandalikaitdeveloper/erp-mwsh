@@ -78,9 +78,17 @@ export async function bulkUpsertFG(
 
     // Fase I — jalur CODE (behavior lama, slug generate saat insert saja)
     if (codeRows.length > 0) {
+        const existingByCode = new Map(
+            (await tx.finishGood.findMany({
+                where: { code: { in: codeRows.map((row) => row.code) } },
+                select: { code: true, slug: true },
+            })).map((row) => [row.code, row.slug]),
+        );
         const codeRowsWithSlugs: Array<{ row: BulkFGRow; slug: string }> = [];
         for (const row of codeRows) {
-            codeRowsWithSlugs.push({ row, slug: await generateUniqueFGSlug(tx, row.name, reservedSlugs) });
+            const existingSlug = existingByCode.get(row.code);
+            const slug = existingSlug ?? await generateUniqueFGSlug(tx, row.name, reservedSlugs);
+            codeRowsWithSlugs.push({ row, slug });
         }
 
         const fgValues = codeRowsWithSlugs.map(({ row, slug }) =>
