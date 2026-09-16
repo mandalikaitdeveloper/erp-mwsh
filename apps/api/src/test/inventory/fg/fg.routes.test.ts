@@ -159,7 +159,7 @@ describe("POST /api/app/inventory/fg", () => {
         expect(res.status).toBe(201);
         const body = (await res.json()) as { data: { code: string; slug: string } };
         expect(body.data.code).toBe("RT-FG-001");
-        expect(body.data.slug).toBe("rt-fg-001");
+        expect(body.data.slug).toBe("route-test-fg");
     });
 
     test("inventory writer creates EDAR and SAFETY without forecast permissions", async () => {
@@ -215,7 +215,7 @@ describe("POST /api/app/inventory/fg", () => {
 describe("GET /api/app/inventory/fg/:slug", () => {
     test("200 returns FG detail", async () => {
         await createFG();
-        const res = await app.request("/api/app/inventory/fg/rt-fg-001", { headers: auth(superToken) });
+        const res = await app.request("/api/app/inventory/fg/route-test-fg", { headers: auth(superToken) });
         expect(res.status).toBe(200);
         const body = (await res.json()) as { data: { code: string } };
         expect(body.data.code).toBe("RT-FG-001");
@@ -230,7 +230,7 @@ describe("GET /api/app/inventory/fg/:slug", () => {
 describe("PATCH /api/app/inventory/fg/:slug", () => {
     test("200 updates FG", async () => {
         await createFG();
-        const res = await app.request("/api/app/inventory/fg/rt-fg-001", {
+        const res = await app.request("/api/app/inventory/fg/route-test-fg", {
             method:  "PATCH",
             headers: json(superToken),
             body:    JSON.stringify({ name: "Updated Name" }),
@@ -242,7 +242,7 @@ describe("PATCH /api/app/inventory/fg/:slug", () => {
 
     test("inventory writer updates EDAR and SAFETY without forecast permissions", async () => {
         await createFG({ distribution_percentage: 25, safety_percentage: 30 });
-        const res = await app.request("/api/app/inventory/fg/rt-fg-001", {
+        const res = await app.request("/api/app/inventory/fg/route-test-fg", {
             method: "PATCH",
             headers: json(inventoryWriterToken),
             body: JSON.stringify({
@@ -262,7 +262,7 @@ describe("PATCH /api/app/inventory/fg/:slug", () => {
 
     test("403 without inventory write preserves EDAR and SAFETY", async () => {
         await createFG({ distribution_percentage: 25, safety_percentage: 30 });
-        const res = await app.request("/api/app/inventory/fg/rt-fg-001", {
+        const res = await app.request("/api/app/inventory/fg/route-test-fg", {
             method: "PATCH",
             headers: json(noPermToken),
             body: JSON.stringify({
@@ -293,7 +293,7 @@ describe("PATCH /api/app/inventory/fg/:slug", () => {
 describe("PATCH /api/app/inventory/fg/status/:slug", () => {
     test("200 changes status", async () => {
         await createFG();
-        const res = await app.request("/api/app/inventory/fg/status/rt-fg-001?status=FAVOURITE", {
+        const res = await app.request("/api/app/inventory/fg/status/route-test-fg?status=FAVOURITE", {
             method:  "PATCH",
             headers: json(superToken),
         });
@@ -304,7 +304,7 @@ describe("PATCH /api/app/inventory/fg/status/:slug", () => {
 
     test("422 on invalid status value", async () => {
         await createFG();
-        const res = await app.request("/api/app/inventory/fg/status/rt-fg-001?status=INVALID", {
+        const res = await app.request("/api/app/inventory/fg/status/route-test-fg?status=INVALID", {
             method:  "PATCH",
             headers: json(superToken),
         });
@@ -315,7 +315,7 @@ describe("PATCH /api/app/inventory/fg/status/:slug", () => {
 describe("DELETE /api/app/inventory/fg/:slug", () => {
     test("200 soft deletes", async () => {
         await createFG();
-        const res = await app.request("/api/app/inventory/fg/rt-fg-001", {
+        const res = await app.request("/api/app/inventory/fg/route-test-fg", {
             method:  "DELETE",
             headers: auth(superToken),
         });
@@ -324,14 +324,14 @@ describe("DELETE /api/app/inventory/fg/:slug", () => {
 
     test("deleted FG returns 404 on detail", async () => {
         await createFG();
-        await app.request("/api/app/inventory/fg/rt-fg-001", { method: "DELETE", headers: auth(superToken) });
-        const res = await app.request("/api/app/inventory/fg/rt-fg-001", { headers: auth(superToken) });
+        await app.request("/api/app/inventory/fg/route-test-fg", { method: "DELETE", headers: auth(superToken) });
+        const res = await app.request("/api/app/inventory/fg/route-test-fg", { headers: auth(superToken) });
         expect(res.status).toBe(404);
     });
 
     test("403 without inventory:fg:delete", async () => {
         await createFG();
-        const res = await app.request("/api/app/inventory/fg/rt-fg-001", {
+        const res = await app.request("/api/app/inventory/fg/route-test-fg", {
             method:  "DELETE",
             headers: auth(noPermToken),
         });
@@ -342,9 +342,9 @@ describe("DELETE /api/app/inventory/fg/:slug", () => {
 describe("PATCH /api/app/inventory/fg/restore/:slug", () => {
     test("200 restores soft-deleted FG", async () => {
         await createFG();
-        await app.request("/api/app/inventory/fg/rt-fg-001", { method: "DELETE", headers: auth(superToken) });
+        await app.request("/api/app/inventory/fg/route-test-fg", { method: "DELETE", headers: auth(superToken) });
 
-        const res = await app.request("/api/app/inventory/fg/restore/rt-fg-001", {
+        const res = await app.request("/api/app/inventory/fg/restore/route-test-fg", {
             method:  "PATCH",
             headers: auth(superToken),
         });
@@ -357,7 +357,7 @@ describe("PATCH /api/app/inventory/fg/restore/:slug", () => {
 describe("DELETE /api/app/inventory/fg/clean", () => {
     test("200 cleans trash and returns count", async () => {
         await createFG();
-        await app.request("/api/app/inventory/fg/rt-fg-001", { method: "DELETE", headers: auth(superToken) });
+        await app.request("/api/app/inventory/fg/route-test-fg", { method: "DELETE", headers: auth(superToken) });
 
         const res = await app.request("/api/app/inventory/fg/clean", {
             method:  "DELETE",
@@ -467,7 +467,7 @@ describe("PATCH /api/app/inventory/fg/forecast-eligibility", () => {
         const res = await app.request("/api/app/inventory/fg/forecast-eligibility", {
             method:  "PATCH",
             headers: json(superToken),
-            body:    JSON.stringify({ slugs: [fg1.slug, "rt-fg-elig-2"], is_others: true }),
+            body:    JSON.stringify({ slugs: [fg1.slug, "route-test-fg-2"], is_others: true }),
         });
 
         expect(res.status).toBe(200);

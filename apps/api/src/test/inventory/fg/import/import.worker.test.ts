@@ -210,7 +210,9 @@ describe("FG Import Worker (Task 4 & 7)", () => {
     test("slug row tidak mengubah code existing", async () => {
         const fg = await createTestFG({ code: "IWK-R1" });
         seedCache([row({ code: "IWK-R2", slug: fg.slug })]);
-        await processFGImportJob(fakeJob({ mode: "update" }));
+        const result = await processFGImportJob(fakeJob({ mode: "update" }));
+        expect(result.updated).toBe(1);
+        expect(result.created).toBe(0);
         const after = await prisma.finishGood.findUnique({ where: { id: fg.id } });
         expect(after!.code).toBe("IWK-R1");
         expect(after!.slug).toBe(fg.slug); // write-once
