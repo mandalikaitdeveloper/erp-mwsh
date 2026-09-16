@@ -11,7 +11,7 @@ const ALLOWED_SUFFIX =
     /\.(schema|service|controller|route|routes|shared|utils|worker|queue|upsert|engine)\.ts$/;
 
 // archunit scans the whole tree — slower than bun's 5s default when the full
-// suite shares the process, so give it the same budget as check:arch (60s).
+// suite shares the process. Keep enough margin for slower CI runners.
 test("N1: files in src/modules/** use an approved suffix", async () => {
     await expectNoViolations(
         projectFiles()
@@ -19,7 +19,7 @@ test("N1: files in src/modules/** use an approved suffix", async () => {
             .should()
             .haveName(ALLOWED_SUFFIX),
     );
-}, 60_000);
+}, 120_000);
 
 // N2 — API layer files only live under src/modules/**. The dependency graph
 // also follows @erp/shared; its canonical wire schemas are outside API scope.
