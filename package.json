@@ -23,9 +23,9 @@
   "devDependencies": {
     "@types/bun": "latest",
     "@types/node": "^25.9.3",
-    "typescript": "^6.0.3",
     "lefthook": "^2.1.9",
     "nitro": "npm:nitro-nightly@3.0.1-20260717-080150-bfc2f5ef",
-    "turbo": "^2.10.12"
+    "turbo": "^2.10.13",
+    "typescript": "^6.0.3"
   }
 }
