@@ -71,6 +71,22 @@ Any PR that adds a local `z.object(...)` for a schema that exists (or should exi
 
 ---
 
+## Testing scope
+
+Apply [testing-policy.md](./testing-policy.md) before applying generic TDD
+rules. Backend/shared contracts and frontend service, query, hook, and other
+meaningful logic require RED → GREEN → REFACTOR evidence. Presentation-only
+changes (layout, styling, typography, labels, and standard wiring) do not
+require new component tests; verify them through the browser or visual review,
+including relevant loading, error, empty, responsive, keyboard/focus, and
+contrast states. Existing tests and quality gates remain mandatory.
+
+For optional external checks, follow the `frontend-testing` skill's confirmation
+gate before running TestSprite; a missing, negative, or ambiguous answer means
+the check is skipped and recorded as such.
+
+---
+
 ## SOP Compliance (mandatory in every frontend spec/plan — see root `CLAUDE.md` "Frontend SOP — design-time enforcement")
 
 | Rule (ID) | Applies? | How the design satisfies it |

@@ -27,6 +27,11 @@ and `TEST_SUPERADMIN_ID`/`TEST_STAFF_ID` accounts) and `flushRedis()` (real
 fail fast if `DATABASE_URL` is absent, by design, so CI can't silently run against
 nothing).
 
+**Import-pipeline exception:** when the scope explicitly loads
+`backend-import-pipeline`, its service/pipeline tests follow that skill's narrow
+mock boundary for Redis and BullMQ via `src/test/setup.ts`; this does not permit
+mocking Prisma or changing the default for other backend tests.
+
 ```toml
 [test]
 preload = ["./src/test/preload.ts"]
@@ -96,7 +101,10 @@ it("GET /api/app/products returns 200", async () => {
 
 **Auth for protected endpoints:** mint the token directly via `encryptAccess({ sub, role, perms, is_system, email })` from `../../lib/paseto.js`, with `sub` pointing to `TEST_SUPERADMIN_ID` or `TEST_STAFF_ID` (exported from `src/test/setup.ts`) — see `supplier.routes.test.ts`'s `beforeAll` (`superToken`/`noPermToken`). There is no `signTestToken`-style helper in this codebase; don't invent one. Using an arbitrary string like `"test-admin"` for `sub` fails `requireActive` with 401.
 
-Redis is real (flushed by `preload.ts`'s `flushRedis()` between runs), not mocked per file — there is no `Cache.invalidateList` abstraction in this codebase; don't reference it.
+Redis is real (flushed by `preload.ts`'s `flushRedis()` between runs), not mocked
+per file for ordinary backend tests — there is no `Cache.invalidateList`
+abstraction in this codebase; don't reference it. The import-pipeline exception
+above applies only to its service/pipeline test boundary.
 
 ## Required coverage per module
 
@@ -121,7 +129,8 @@ bun test --coverage                                   # coverage
 
 The canonical test command must run against the real local test services. Do
 not change `DATABASE_URL`, Redis settings, or replace clients with mocks just
-to work around an execution sandbox.
+to work around an execution sandbox. The import-pipeline service-test exception
+is intentional and must be scoped to that skill's boundary.
 
 1. Run the exact command from `apps/api` inside the sandbox.
 2. If it fails with `ECONNREFUSED` for `127.0.0.1:5432` or `127.0.0.1:6379`,
@@ -144,6 +153,20 @@ NODE_ENV=test bun test --serial [optional test paths]
 `bunfig.toml` loads `src/test/preload.ts`; that preload resets the real test
 database and flushes the real Redis database. The escalated rerun is therefore
 still the same test environment, not a different mocked or production setup.
+
+## Optional K6 load testing
+
+K6 is an optional performance check and never replaces required `bun test`,
+integration tests, or the backend quality gate.
+
+Before running it, ask exactly:
+`Perlu menjalankan K6 untuk scope ini? (yes/no)`
+
+Run only after an explicit `yes` and confirmation of the target environment/base
+URL, authentication, VUs/duration/thresholds, fixture/data-safety boundaries,
+and permission to generate load. Never target production or mutate shared data
+without explicit scope. If the answer is `no`, missing, or ambiguous, skip K6
+and record `K6: skipped — not requested` in the verification report.
 
 ## Cross-references
 

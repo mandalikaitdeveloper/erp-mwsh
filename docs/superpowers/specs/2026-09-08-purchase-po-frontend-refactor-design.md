@@ -14,8 +14,8 @@ Backend Purchase PO telah selesai diremediasi dan bersih berdasarkan:
 
 - [`2026-09-07-purchase-po-draft-backend-refactor-design.md`](./2026-09-07-purchase-po-draft-backend-refactor-design.md);
 - [`2026-09-07-purchase-po-draft-backend-refactor.md`](../plans/2026-09-07-purchase-po-draft-backend-refactor.md);
-- [`docs/purchase/PRD.md`](../../purchase/PRD.md), khususnya kategori turunan supplier, lifecycle, RBAC, uang, dan kemampuan list generik;
-- [`docs/purchase/business-flow.md`](../../purchase/business-flow.md), khususnya Candidates → Draft, status, guard, receipt, dan pandangan operasional;
+- [`docs/App/purchase/PRD.md`](../../App/purchase/PRD.md), khususnya kategori turunan supplier, lifecycle, RBAC, uang, dan kemampuan list generik;
+- [`docs/App/purchase/business-flow.md`](../../App/purchase/business-flow.md), khususnya Candidates → Draft, status, guard, receipt, dan pandangan operasional;
 - [`docs/conventions/frontend-sop-design-rules.md`](../../conventions/frontend-sop-design-rules.md).
 
 Fase backend sengaja mempertahankan schema Open dan compatibility shim candidate/supplier di `@erp/shared` karena frontend masih mengimpornya. Fase frontend ini menutup compatibility window tersebut.

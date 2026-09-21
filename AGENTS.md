@@ -1,13 +1,11 @@
 # AGENTS.md
 
 Entry point for OpenCode and other `AGENTS.md`-reading agents in the ERP
-Flamboyan monorepo. Read `CLAUDE.md`, `.claude/CLAUDE.md`, and
+monorepo. Read `CLAUDE.md`, `.claude/CLAUDE.md`, and
 `docs/ai-development-flow.md` before feature, bug, spec, plan, or
-implementation work — `CLAUDE.md` owns Communication Rules, CodeGraph
-guidance, and Coding Guidelines; `.claude/CLAUDE.md` owns RTK and
-parallel-dispatch mechanics; `docs/ai-development-flow.md` owns lifecycle.
-This file only fills the gap of "which skill first" — if something here
-conflicts with those files, they win.
+implementation work. Read `docs/product-context.md` before product-domain
+work; it owns ERP identity, vocabulary, domain boundaries, and the distinction
+between verified behavior and target capability.
 
 ## Monorepo orientation
 
@@ -20,27 +18,41 @@ conflicts with those files, they win.
 
 Use `using-superpowers` to select skills and `start-feature` for the branch gate
 as directed by `docs/ai-development-flow.md`. That guide owns lifecycle order,
-branch/base/PR resolution, inherited execution mode, prerequisite evidence,
+branch/base/PR resolution, execution-mode handoff, prerequisite evidence,
 parallel tracks, per-layer skill loading, reviews, and verification. Read its
-workflow contract and the full applicable layer skills (`backend-dev-flow`,
-`frontend-dev-flow`) directly — do not substitute this entry summary or a
-skill description for their instructions. Fresh workers inherit approved
-context and mode; they do not restart completed phases.
+bounded workflow contract and full applicable layer skills; do not substitute
+this entry summary or a skill description for their instructions. Fresh
+workers inherit approved context and explicit mode recorded in the plan; they
+do not restart completed phases. Spec/plan authoring does not choose mode.
+Missing or `PENDING` mode blocks execution until the user chooses FULL or
+STEP-BY-STEP.
 
 Hosting-platform instructions, permissions, and actual tool capabilities take
 priority over repository guidance. Use native skill invocation when available,
 otherwise read full skill files and applicable references through supported
-tools. Missing required skill content blocks dependent work. RTK command
-prefix and parallel-dispatch constraints live in `.claude/CLAUDE.md`.
+tools. Missing required skill content blocks dependent work. Parallel-dispatch
+constraints live in `.claude/CLAUDE.md`.
 
 `.agents/skills/` is canonical; update it first, then maintain byte-identical
 `.claude/skills/` SKILL.md mirrors and their required support references.
+
+Prompt templates:
+
+- `.agents/prompt-brainstorming.md` — spec/design/planning dialogue; no
+  execution-mode selection before plan approval.
+- `.agents/prompt-execution.md` — execution handoff; mode is mandatory before
+  implementation.
+
+When starting brainstorming, design, specification, or planning, read and
+follow `prompt-brainstorming.md`. When executing an approved spec/plan, read
+and follow `prompt-execution.md` before implementation.
 
 ## Technical and testing policy
 
 Keep backend/frontend SOP rules in `docs/conventions/sop-design-rules.md` and
 `docs/conventions/frontend-sop-design-rules.md`; root `CLAUDE.md` retains
-design-time SOP enforcement and Plan Task Skill Annotations.
+design-time SOP enforcement and Plan Task Skill Annotations. Product rules
+remain in `docs/product-context.md`.
 
 Apply `docs/conventions/testing-policy.md` before generic TDD. Backend/shared
 contracts/FE logic require their scoped tests; presentation uses visual/browser

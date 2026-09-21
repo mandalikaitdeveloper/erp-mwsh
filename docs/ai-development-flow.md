@@ -1,7 +1,7 @@
 # AI Development Flow
 
 Canonical lifecycle, execution-mode semantics, prerequisite gates, per-layer
-skill routing, review, and completion-evidence authority for ERP Flamboyan.
+skill routing, review, and completion-evidence authority for ERP.
 `CLAUDE.md`, `.claude/CLAUDE.md`, `AGENTS.md`, and `GEMINI.md` route to this
 document instead of duplicating its procedures — update it first if any of
 those files disagree with it.
@@ -17,8 +17,8 @@ This document owns phase order, branch/base/PR resolution, execution-mode
 selection, database/shared-contract prerequisites, parallel-track rules,
 per-layer skill loading, reviews, and completion evidence. `CLAUDE.md` and
 `.claude/CLAUDE.md` keep Communication Rules, CodeGraph guidance, Coding
-Guidelines, RTK command prefix, and parallel-dispatch mechanics — those are
-not lifecycle content and stay where they are.
+Guidelines, and parallel-dispatch mechanics — those are not lifecycle content
+and stay where they are.
 
 `.agents/skills/` is the canonical skill source; `.claude/skills/` mirrors
 every local `SKILL.md` for Claude-compatible tooling byte-for-byte. Update
@@ -63,10 +63,11 @@ per-row behavior — read their "Execution Mode" section for the literal
 wording; this section states the semantics only, so the two do not drift
 into two competing implementations of the same choice.
 
-Each dev-flow skill asks once, before its first layer (skipped if the user
-already stated a mode for this session): `Execution mode? 1 = Full execution,
-2 = Step-by-step.` A bare `1` means **Full execution** and a bare `2` means
-**Step-by-step**; default to Full execution if unanswered.
+Before the first implementation layer, the execution handoff must record an
+explicit user choice: `Execution mode? 1 = Full execution, 2 = Step-by-step.`
+A bare `1` means **Full execution** and a bare `2` means **Step-by-step**. A
+missing or `PENDING` mode stops execution until the user chooses; agents must
+not infer a mode from the CLI, executor, prior session, or silence.
 Mode applies to the current user task, is inherited by every orchestrator and
 sub-skill spawned under it, and lower layers do not ask again. The user can
 change it explicitly at any time.
@@ -91,6 +92,67 @@ review, and again after the review presents its findings, before continuing.
 Independent tracks (BE/FE) have independent checkpoints — approving one track
 does not approve the other. A controller collects worker reports and manages
 approval; workers do not approve themselves or treat silence as approval.
+
+### 3.1 Quick Entry Decision
+
+Classify the request before selecting implementation skills:
+
+| Request shape | First path | Stop condition |
+|---|---|---|
+| Product feature/module/behavior change | `start-feature` → `brainstorming` → spec → plan | Stop before implementation until spec and plan are approved |
+| Bug or unexpected behavior | `systematic-debugging` → evidence → scoped fix plan | Stop when root cause is unclear or baseline is failing |
+| Documentation/config/tooling | Context and branch gate → scoped plan → artifact verification | Stop on missing authority or unclear scope |
+| Review/audit | Applicable review skill → findings → remediation decision | Stop before applying unclear feedback |
+| Investigation/report | Read-only context load → evidence report | Stop when evidence cannot support the claim |
+
+If a request spans independent subsystems, split it into separate specs/plans
+before implementation. Do not infer a product-domain rule from a deployment
+name; read `docs/product-context.md` first.
+
+### 3.2 Phase 0 — Session And Branch Gate
+
+Before design or code:
+
+1. Load `using-superpowers`, then `start-feature` for a new feature/design
+   session; use `systematic-debugging` for a bug.
+2. Read `AGENTS.md`, `CLAUDE.md`, `.claude/CLAUDE.md`, this document, and
+   `docs/product-context.md` for product-domain work.
+3. Inspect branch/status and confirm `main` as base unless the task explicitly
+   names another base. Design and code require an allowed feature/bugfix/hotfix
+   branch.
+4. Establish baseline evidence before implementation. A failed baseline stops
+   the task; it is not silently attributed to the change.
+
+### 3.3 Phase 1 — Design Or Debug
+
+Feature work follows `brainstorming`: context → one question at a time →
+approaches → staged design → approved spec → spec review. Bug work follows
+`systematic-debugging`: reproduce → investigate root cause → compare working
+patterns → test one hypothesis → implement one fix → verify. Do not mix the
+two paths or write production code before their required evidence exists.
+
+### 3.4 Phase 2 — Contract Lock
+
+After spec and plan approval, complete the database and shared-contract gates in
+§5. Record either migration/generation evidence or an inspected no-change
+decision. Author and test the shared Zod contract in `@erp/shared`, commit it,
+and hand that commit to both consumer tracks. Contract drift pauses affected
+consumers until the shared contract and downstream evidence are refreshed.
+
+### 3.5 Phase 3 — Plan And Execution Setup
+
+`writing-plans` creates bite-sized tasks with exact files, dependencies,
+required skills, verification, and commit boundaries. The plan records:
+
+```markdown
+## Execution Context
+- Execution mode: `PENDING`
+- Executor: `PENDING`
+```
+
+The execution handoff asks the user to choose `1 = FULL EXECUTION` or
+`2 = STEP-BY-STEP`. Empty/PENDING mode stops execution; executor identity never
+fills the mode implicitly. Worktree preference is resolved before writing files.
 
 ## 4. Canonical lifecycle
 
@@ -166,6 +228,70 @@ After this handoff BE services/controllers and FE services/hooks/UI run in
 parallel. FE does not wait for backend endpoint implementation or a running API.
 Contract changes reopen the prerequisite checks for affected consumers.
 
+### 6.1 Backend Development Flow
+
+```text
+feature-context-load
+  -> backend-dev-flow
+  -> backend-database
+  -> backend-schema-dto + backend-type-safety + backend-testing
+  -> backend-service + backend-type-safety + backend-testing
+  -> backend-controller-routes + backend-type-safety + backend-testing
+  -> backend-security-review
+  -> backend-testing final gate
+  -> backend-code-review
+```
+
+| Layer | Input gate | Required output | Verification |
+|---|---|---|---|
+| Context | Approved task, branch, database/shared evidence | Neighbor code, contract, gotchas, ownership | Context record in plan |
+| Database | Existing model inspection or approved change | Model, index, migration/generation or no-change evidence | Prisma validation and migration check |
+| Schema/DTO | Database result | Canonical shared schemas and BE re-exports | Shared validation, serialization, typecheck |
+| Service | Schema contract | Transactional business logic and typed DB access | Unit/service tests, race/N+1 review |
+| Controller/routes | Service contract | Validated Hono handlers/routes, auth, status codes | Route integration tests, 401/403/error cases |
+| Security | Complete BE implementation | Findings resolved and re-reviewed | `backend-security-review` evidence |
+| Testing/review | Security closure | Full focused and integration coverage | `bun test`, `backend-code-review` |
+
+Conditional backend skills (`backend-import-pipeline`, `backend-export-csv`,
+`backend-sheet-sync`, `rbac-permissions`) are inserted only when their trigger
+exists; each trigger and verification is recorded in the plan.
+
+### 6.2 Frontend Development Flow
+
+```text
+feature-context-load
+  -> frontend-dev-flow
+  -> frontend-schema-dto + frontend-type-safety
+  -> frontend-service + frontend-type-safety + frontend-testing
+  -> frontend-query-hooks + frontend-type-safety + frontend-testing
+  -> route entry + frontend-ui-design + visual/browser verification
+  -> frontend-security-review
+  -> frontend-testing logic gate
+  -> frontend-code-review
+```
+
+| Layer | Input gate | Required output | Verification |
+|---|---|---|---|
+| Context | Shared contract and database evidence | FE neighbors, route/feature paths, gotchas | Context record in plan |
+| Schema/DTO | Tested `@erp/shared` contract | Direct shared imports and form-only extensions | Schema/form tests and typecheck |
+| Service | Shared DTO | SSR-safe `apiFetch` functions with explicit returns | Focused service tests |
+| Query/hooks | Stable service functions | One queryOptions factory and separated hooks | Query/hook tests and cache/error cases |
+| Route/UI | Query interfaces | Thin route, responsive UI, forms/dialogs/tables | Browser/visual verification |
+| Security/testing/review | UI complete | Findings resolved, logic/UI gates complete | `test:logic`, applicable `test:ui`, code review |
+
+Frontend does not wait for backend consumer service/controller/routes or a
+running API after the shared contract handoff. `rbac-permissions` and
+`component-refactoring` are conditional rows, not universal prerequisites.
+
+### 6.3 Sequential And Parallel Rules
+
+Remain sequential for database → shared contract, dependent layers, shared
+registries, same-file writers, and test-before-implementation. Parallelize
+disjoint BE/FE consumer work after both prerequisite gates, independent module
+documentation files, and isolated test files. Task numbers are labels, not
+dependencies; two writers never edit the same file concurrently without an
+explicit coordination decision.
+
 ## 7. Reviews and evidence
 
 Maintain an inspectable task/layer record in the implementation plan or an
@@ -198,7 +324,11 @@ subsequent edits.
   frontend logic tests, plus root workflow validation, tooling tests/typecheck
   and BE-FE parity. The independent `frontend-ui` job runs existing component
   tests. Backend integration and dedicated Purchase migration jobs use isolated
-  PostgreSQL/Redis environments. All jobs must pass before merge.
+  PostgreSQL/Redis environments. The independent `SECURITY QUALITY` job runs
+  `bun run check:security`: changed-file BE/FE high-confidence scans plus the
+  committed evidence gate for `backend-security-review` and
+  `frontend-security-review`. It does not replace manual security review; all
+  jobs and required evidence must pass before merge.
 - **Workflow/skill consistency:** `bun run check:workflow`
   (`scripts/check-workflow.ts`) verifies canonical (`.agents/skills/`) vs.
   mirror (`.claude/skills/`) byte parity, the six-line workflow-contract block
@@ -207,11 +337,115 @@ subsequent edits.
   CI runs this check. Run it locally after skill edits as well; a nonzero exit
   is a defect to fix.
 
-CI pass does not independently prove manual security review or human
-acceptance. A successful build does not prove UI behavior — UI changes still
-need applicable browser/manual verification.
+CI pass does not independently prove human acceptance. `SECURITY QUALITY`
+requires the manual review evidence marker but cannot evaluate the full
+checklist's intent; reviewers must still inspect the evidence and findings. A
+successful build does not prove UI behavior — UI changes still need applicable
+browser/manual verification.
 
-## 9. Limits of assurance and readiness vocabulary
+## 9. TDD And Per-Task Review
+
+Apply `docs/conventions/testing-policy.md` first. Backend, shared contracts,
+frontend service/hooks/logic follow RED → focused implementation → GREEN →
+refactor → fresh verification. Presentation-only UI uses visual/browser
+verification without mandatory component unit tests. With delegated work, the
+order is specification-compliance review → fixes/re-review → code-quality
+review → fixes/re-review → task completion.
+
+## 10. Whole-Track And Whole-Branch Review
+
+Track reviews cover security, testing evidence, type safety, conditional skills,
+and the layer-specific code review. After BE/FE work lands, invoke
+`requesting-code-review` on the complete merge-base-to-HEAD range. Process each
+finding through `receiving-code-review`: read → understand → verify → evaluate
+→ implement → re-review. Record base SHA, contract commit, owner, mode, files,
+commands, results, visual evidence, findings, fixes, and remaining risks in the
+plan or verification report.
+
+## 11. Verification Gate
+
+Invoke `verification-before-completion` before a completion claim, final
+commit, push, PR, or branch finish:
+
+1. Identify the command that proves the claim.
+2. Run it fresh and read its exit status.
+3. Verify requirements separately from test success.
+4. Distinguish cache hits from fresh execution.
+5. State only what current evidence proves.
+
+For documentation/workflow changes, run `bun run check:workflow`,
+`git diff --check`, reference scans, and the applicable convention/gate command.
+For application changes, add the shared, API, frontend, browser, import/export,
+queue, and migration checks required by their triggered skills.
+
+## 12. Definition Of Done
+
+A task is complete only when its approved requirement is implemented, scoped
+verification is fresh and passing, applicable review findings are resolved, and
+documentation is current. `Ready for PR` requires local checks and reviews for
+submitted content. `Ready to merge` additionally requires current CI and branch
+requirements. `Ready to deploy` requires configuration, migration, rollback,
+and observability evidence. Passing a build or checklist alone never proves UI
+behavior or deployment readiness.
+
+## 13. Failure And Recovery Paths
+
+| Failure | Required response |
+|---|---|
+| Baseline test fails | Stop, show evidence, and investigate before implementation |
+| Test fails during implementation | Enter `systematic-debugging`; do not stack speculative fixes |
+| Contract drift | Pause affected consumers, refresh shared contract gates and handoff |
+| Parallel file conflict | Stop one writer, inspect both diffs, integrate sequentially |
+| Unclear review feedback | Use `receiving-code-review` and clarify before implementing |
+| Repeated failed fixes | Stop after the third failed attempt and question architecture |
+| Final gate fails | Work is not complete; diagnose, fix with evidence, rerun fresh |
+| Push/PR blocked | Preserve work and resolve branch/auth/divergence without skipping hooks |
+
+## 14. Common Anti-Patterns
+
+- Designing or coding before `start-feature` and branch confirmation.
+- Starting consumers before database evidence and a tested shared commit.
+- Treating BE and FE consumers as one sequential chain after both gates pass.
+- Creating local frontend wire schemas that mirror `@erp/shared`.
+- Dispatching two writers to the same file without coordination.
+- Writing production logic before observing a failing test where testing-policy
+  requires TDD.
+- Running code-quality review before specification-compliance review.
+- Treating security review as equivalent to general code review.
+- Claiming completion from stale output or a subagent report.
+- Assuming root `gate` includes every package test suite.
+- Pushing directly to protected branches outside the PR flow.
+
+## 15. Skill Catalog By Role
+
+### Lifecycle and execution
+
+`using-superpowers`, `start-feature`, `brainstorming`, `systematic-debugging`,
+`test-driven-development`, `module-documentation`, `writing-plans`,
+`using-git-worktrees`, `dispatching-parallel-agents`,
+`subagent-driven-development`, `executing-plans`, `requesting-code-review`,
+`receiving-code-review`, `verification-before-completion`, and
+`finishing-a-development-branch`.
+
+### Backend
+
+`feature-context-load`, `backend-dev-flow`, `backend-database`,
+`backend-schema-dto`, `backend-service`, `backend-controller-routes`,
+`backend-type-safety`, `backend-security-review`, `backend-testing`,
+`backend-code-review`, `backend-import-pipeline`, `backend-export-csv`, and
+`backend-sheet-sync`.
+
+### Frontend and cross-cutting
+
+`frontend-dev-flow`, `frontend-schema-dto`, `frontend-service`,
+`frontend-query-hooks`, `frontend-ui-design`, `frontend-type-safety`,
+`frontend-security-review`, `frontend-testing`, `frontend-code-review`,
+`component-refactoring`, `rbac-permissions`, `writing-skills`, and `compress`.
+
+Load the exact skill before performing its work. This catalog routes work; it
+does not replace skill contents.
+
+## 16. Limits of assurance and readiness vocabulary
 
 Require compliance evidence; never claim all models will always obey, all
 defects are excluded, or production readiness follows from a checklist alone.
@@ -227,7 +461,7 @@ A draft PR used to expose work or a blocker must be labeled accordingly and
 must not be reported ready for merge. No deploy-readiness claim follows
 merely from completing a tooling or documentation change.
 
-## 10. Testing scope
+## 17. Testing scope
 
 Follow `docs/conventions/testing-policy.md` before applying generic TDD
 rules. Backend TDD remains mandatory. Frontend TDD targets shared schema
