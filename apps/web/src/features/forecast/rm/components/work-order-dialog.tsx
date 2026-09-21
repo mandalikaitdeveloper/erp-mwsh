@@ -32,7 +32,7 @@ export function WorkOrderDialog({
     const [quantity, setQuantity] = useState("0");
 
     useEffect(() => {
-        if (row) setQuantity(String(row.work_order_quantity ?? row.recommendation_quantity));
+        if (row) setQuantity(String(Math.round(row.work_order_quantity ?? row.recommendation_quantity)));
     }, [row]);
 
     if (!row) return null;
