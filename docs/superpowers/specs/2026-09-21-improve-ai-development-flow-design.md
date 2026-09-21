@@ -1,6 +1,6 @@
 # Desain: Penyelarasan AI Development Flow ERP
 
-**Tanggal:** 2026-09-21  
+**Tanggal:** 2026-09-21
 **Branch:** `feature/improve-ai-development-flow`
 
 ## Tujuan
