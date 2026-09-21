@@ -52,11 +52,11 @@ const row: ResponseForecastRmDTO = {
     work_order_quantity: null,
 };
 
-function renderDialog() {
+function renderDialog(rowOverride: Partial<ResponseForecastRmDTO> = {}) {
     return render(
         <QueryClientProvider client={new QueryClient()}>
             <WorkOrderDialog
-                row={row}
+                row={{ ...row, ...rowOverride }}
                 month={1}
                 year={2026}
                 onOpenChange={vi.fn()}
@@ -71,6 +71,15 @@ describe("WorkOrderDialog", () => {
 
         expect(screen.getByText("106")).toBeTruthy();
         expect(screen.getByText("-5")).toBeTruthy();
-        expect((screen.getByLabelText("Quantity Workorder") as HTMLInputElement).value).toBe("105.5");
+        expect((screen.getByLabelText("Quantity Workorder") as HTMLInputElement).value).toBe("106");
+    });
+
+    test("rounds a persisted work-order quantity before displaying it", () => {
+        renderDialog({
+            work_order_status: "DRAFT",
+            work_order_quantity: 12584489.839999998,
+        });
+
+        expect((screen.getByLabelText("Quantity Workorder") as HTMLInputElement).value).toBe("12584490");
     });
 });
