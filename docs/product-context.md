@@ -1,0 +1,100 @@
+# ERP Product Context
+
+Dokumen ini adalah konteks produk dan domain kanonis untuk ERP. Baca sebelum
+merancang, menspesifikasikan, merencanakan, atau mengimplementasikan perubahan
+yang menyentuh domain produk. Konvensi teknis tetap menjadi otoritas untuk
+detail implementasi; dokumen ini menetapkan identitas produk, vocabulary, dan
+batas lintas domain yang harus dipertahankan.
+
+## Product Identity And Deployment Scope
+
+ERP adalah platform operasional bisnis. Ia tidak memiliki organisasi, brand,
+atau tenant bawaan. Mandalika, Flamboyan, dan Performance adalah contoh
+deployment atau organisasi yang dapat menggunakan ERP, bukan identitas produk,
+scope otorisasi, atau data yang boleh di-hard-code.
+
+Setiap perubahan yang menambah batas organisasi, kepemilikan data, atau isolasi
+antar deployment harus mengunci model dan mekanisme otorisasinya dalam spec
+tersendiri. Jangan mengasumsikan model multi-tenant hanya dari nama deployment,
+dan jangan mengklaim isolasi data lintas organisasi sebelum kontrak, schema,
+middleware, dan test yang relevan tersedia.
+
+## Domain Vocabulary
+
+| Term | Meaning |
+| --- | --- |
+| ERP | Platform produk operasional bisnis yang didefinisikan dokumen ini. |
+| Deployment / organization | Instalasi atau organisasi yang menggunakan ERP; bukan brand atau tenant bawaan aplikasi. |
+| Master data | Data referensi bisnis yang dipakai lintas workflow, seperti produk/material dan unit terkait. |
+| FG (finished goods) | Barang jadi yang dikelola oleh domain inventory. |
+| RM (raw materials) | Bahan baku yang dikelola oleh domain inventory dan purchase. |
+| Warehouse | Lokasi atau domain pengelolaan persediaan gudang. |
+| Outlet | Unit/lokasi operasional yang memiliki domain tersendiri. |
+| Supplier | Pihak pemasok yang digunakan oleh proses purchase. |
+| Purchase order (PO) | Dokumen/proses pembelian dengan aturan bisnis kanonis di dokumentasi purchase. |
+| RBAC | Kontrol akses berbasis role/position dan permission registry. |
+| Activity log | Rekam jejak aktivitas aplikasi; bukan pengganti audit/business rule spesifik domain. |
+
+## Domain Boundaries And Source Of Truth
+
+Kontrak wire lintas backend dan frontend berada di `packages/shared`
+(`@erp/shared`) sebagai Zod schema, DTO, dan enum kanonis. Backend Hono/Prisma
+di `apps/api` adalah pemilik akses database dan business mutation; frontend
+TanStack Start di `apps/web` mengonsumsi kontrak tersebut tanpa membuat mirror
+wire schema lokal.
+
+Aturan detail purchase, termasuk kategori supplier/material, lifecycle PO,
+status, nilai uang, dan concurrency, bersumber pada
+[`docs/purchase/PRD.md`](purchase/PRD.md) dan
+[`docs/purchase/business-flow.md`](purchase/business-flow.md). Feature spec
+yang disetujui boleh menambah perilaku suatu domain, tetapi tidak boleh
+bertentangan dengan context ini atau sumber domain kanonis tanpa perubahan
+yang disengaja dan disetujui.
+
+## Authorization And Audit Boundary
+
+Permission registry, route guard, service guard, dan frontend gating harus
+selalu mengikuti kontrak RBAC yang berlaku. Frontend guard adalah kontrol
+pengalaman pengguna; backend tetap otoritatif untuk autentikasi, otorisasi,
+dan business mutation. Perubahan akses harus mempertimbangkan RBAC, route,
+service, dan audit/activity log yang relevan; activity log sendiri tidak
+menggantikan pemeriksaan permission atau validasi business rule.
+
+## Implementation Status
+
+Status di bawah adalah inventaris domain yang terverifikasi dari struktur
+`apps/api/src/modules/application/`, `packages/shared/src/`, dan dokumentasi
+yang ada. Keberadaan domain tidak berarti setiap capability di dalamnya sudah
+lengkap; baca feature spec dan kontrak aktual sebelum mengandalkannya.
+
+### Implemented and verified domains
+
+- Activity log, auth/me, user, dan RBAC.
+- Master data, inventory (FG dan RM), warehouse, outlet, dan suppliers.
+- Purchase dan purchase-order workflow yang terdokumentasi.
+- Forecast.
+- Shared Zod contracts untuk domain-domain yang berada di `packages/shared`.
+
+### Target or unverified domains
+
+- Sales dan produksi: belum ada modul application/shared yang memverifikasi
+  capability ini sebagai implemented pada saat dokumen ini ditulis.
+- Batas organisasi/deployment, kepemilikan data, dan isolasi lintas organisasi:
+  harus dispesifikasikan dan diimplementasikan secara eksplisit bila diperlukan.
+- Capability lintas domain lain yang belum memiliki module, contract, spec, dan
+  test pendukung.
+
+Jangan mendeskripsikan domain target atau unverified sebagai perilaku yang
+sudah tersedia sampai spec, kontrak, implementasi, dan test-nya telah landed.
+
+## Documentation Authority
+
+- Dokumen ini berwenang atas identitas ERP, vocabulary, domain boundary, dan
+  batas klaim implemented versus target.
+- Feature specification di `docs/superpowers/specs/` mendefinisikan perilaku
+  fitur tertentu tanpa menimpa context ini.
+- `CLAUDE.md`, `.claude/CLAUDE.md`, `AGENTS.md`,
+  `docs/ai-development-flow.md`, dan `docs/conventions/` mendefinisikan
+  workflow dan SOP teknis.
+- Bila sebuah feature bertentangan dengan product context ini, perbarui dan
+  setujui dokumen ini terlebih dahulu sebelum implementasi feature tersebut.
