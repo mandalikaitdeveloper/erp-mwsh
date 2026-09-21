@@ -154,6 +154,20 @@ NODE_ENV=test bun test --serial [optional test paths]
 database and flushes the real Redis database. The escalated rerun is therefore
 still the same test environment, not a different mocked or production setup.
 
+## Optional K6 load testing
+
+K6 is an optional performance check and never replaces required `bun test`,
+integration tests, or the backend quality gate.
+
+Before running it, ask exactly:
+`Perlu menjalankan K6 untuk scope ini? (yes/no)`
+
+Run only after an explicit `yes` and confirmation of the target environment/base
+URL, authentication, VUs/duration/thresholds, fixture/data-safety boundaries,
+and permission to generate load. Never target production or mutate shared data
+without explicit scope. If the answer is `no`, missing, or ambiguous, skip K6
+and record `K6: skipped — not requested` in the verification report.
+
 ## Cross-references
 
 `backend-service` — unit test target (business rules, race conditions) | `backend-controller-routes` — integration test target (status codes) | `backend-import-pipeline` — lock/cache/status tests | `backend-export-csv` — round-trip test | `backend-type-safety` — test code also must not use `any`

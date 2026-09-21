@@ -124,6 +124,20 @@ TDD cukup berupa test pada layer data/logic yang terdampak (atau tidak perlu
 menambah test bila tidak ada kontrak yang bisa diregresikan). Catat alasan bila
 component test sengaja tidak ditambahkan.
 
+## Optional TestSprite verification
+
+TestSprite is an optional external check, never a replacement for Vitest,
+React Testing Library, logic verification, or browser evidence.
+
+Before using it, ask exactly:
+`Perlu menjalankan TestSprite untuk scope ini? (yes/no)`
+
+Run only after an explicit `yes` and confirmation of the target environment,
+account/credentials, route/flow scope, test-data boundaries, and permission for
+external execution. Never print or commit credentials. If the answer is `no`,
+missing, or ambiguous, skip TestSprite and record
+`TestSprite: skipped — not requested` in the verification report.
+
 ## Best Practices
 
 - **Avoid Testing Implementation**: Test what the user sees (text, roles) rather than internal state.
