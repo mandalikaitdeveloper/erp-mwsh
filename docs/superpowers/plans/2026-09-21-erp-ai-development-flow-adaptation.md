@@ -410,11 +410,15 @@ before its design artifacts are created.
   workflow files and newly added ERP docs contain no RTK instruction. Those
   historical plans are outside this documentation-flow change scope.
 
-- [ ] **Step 4: Whole-branch review**
+- [x] **Step 4: Whole-branch review**
 
   Request review for the complete merge-base-to-HEAD range. Resolve critical and
   important findings, rerun affected verification, and record the review result
   in this plan or a verification report.
+
+  Evidence: whole-branch review approved after resolving broken Purchase links
+  and the import-pipeline Redis/queue test-strategy conflict; final review
+  result `APPROVED`.
 
 - [ ] **Step 5: Finish branch**
 
