@@ -1,7 +1,7 @@
 # ERP AI Development Flow Adaptation Roadmap
 
-**Tanggal:** 2026-09-21  
-**Status:** Roadmap/mapping document  
+**Tanggal:** 2026-09-21
+**Status:** Roadmap/mapping document
 **Reference:** `/Users/mandalika/Documents/sirkulasi-turbo/docs/ai-development-flow.md`
 
 ## 1. Tujuan
