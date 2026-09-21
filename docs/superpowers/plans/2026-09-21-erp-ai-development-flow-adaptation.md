@@ -323,6 +323,10 @@ before its design artifacts are created.
 
 ## Task 6: Add focused testing playbooks (Phase F)
 
+> Decision checkpoint: the user selected option 3, so Phase E design artifacts
+> remain deferred. Testing playbooks are independent of visual-rule approval and
+> were authorized to proceed.
+
 **Files:**
 - Create: `docs/testing/README.md`
 - Create: `docs/testing/browser-ui.md`
