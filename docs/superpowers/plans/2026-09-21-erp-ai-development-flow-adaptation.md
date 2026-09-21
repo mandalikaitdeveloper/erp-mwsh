@@ -275,12 +275,21 @@ before its design artifacts are created.
 - Create after approval: `docs/DESIGN.md`, `docs/design.rules.json`, `.design-config.ts`
 - Reference: `.agents/skills/frontend-ui-design/SKILL.md`, `docs/conventions/frontend-sop-design-rules.md`
 
-- [ ] **Step 1: Inventory existing ERP visual primitives**
+- [x] **Step 1: Inventory existing ERP visual primitives**
 
   Record existing CSS variables/tokens, Tailwind conventions, shadcn
   primitives, typography, dark-mode behavior, form/error patterns, responsive
   breakpoints, and component-size constraints. Do not copy SIRKULASI palette or
   typography by default.
+
+  Inventory evidence: `apps/web/src/styles.css` defines the semantic token
+  layer and approved blue palette; Poppins is mapped to both `font-sans` and
+  legacy `font-mono`; the UI is light-only with no `.dark` theme; shadcn
+  primitives live under `apps/web/src/components/ui`; the shell is mobile-first
+  with `sm`/`md`/`lg`/`xl` overrides; and frontend components are capped at 400
+  lines by advisory rule F003. Full constraints remain in
+  `.agents/skills/frontend-ui-design/SKILL.md` and
+  `docs/conventions/frontend-sop-design-rules.md`.
 
 - [ ] **Step 2: Present the design-system decision checkpoint**
 
