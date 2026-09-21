@@ -370,7 +370,7 @@ before its design artifacts are created.
 - Verify: all files created/modified by Tasks 1–6
 - Reference: `scripts/check-workflow.ts`, `docs/product-context.md`, this plan
 
-- [ ] **Step 1: Verify cross-document references**
+- [x] **Step 1: Verify cross-document references**
 
   ```bash
   bun run check:workflow
@@ -380,7 +380,7 @@ before its design artifacts are created.
   Expected: all required references resolve to intended artifacts; deferred
   design references are only marked mandatory after Task 5 completes.
 
-- [ ] **Step 2: Verify ERP-neutral wording and protected rules**
+- [x] **Step 2: Verify ERP-neutral wording and protected rules**
 
   ```bash
   rg -n -i 'veterinary|clinic|animal patient|Member|OWNER|rtk git|rust token killer' docs/ai-development-flow.md apps/api/docs docs/testing docs/DESIGN.md 2>/dev/null || true
@@ -390,7 +390,7 @@ before its design artifacts are created.
   Expected: no copied SIRKULASI domain/tooling assumptions; unrelated historical
   docs outside this plan are not modified.
 
-- [ ] **Step 3: Run quality gates**
+- [x] **Step 3: Run quality gates**
 
   ```bash
   bun run check:workflow
@@ -399,6 +399,12 @@ before its design artifacts are created.
   ```
 
   Expected: workflow check and applicable gate pass; worktree is clean.
+
+  Evidence: `bun run check:workflow` passed; `bun run gate` passed with
+  shared 283 tests, API architecture 20 tests, and frontend logic 672 tests.
+  Historical superpowers plans still contain legacy `rtk git` examples; active
+  workflow files and newly added ERP docs contain no RTK instruction. Those
+  historical plans are outside this documentation-flow change scope.
 
 - [ ] **Step 4: Whole-branch review**
 
