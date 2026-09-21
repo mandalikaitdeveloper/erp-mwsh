@@ -1,4 +1,13 @@
 
+## Product Context
+
+Before brainstorming, specifying, planning, or implementing product-domain
+work, read `docs/product-context.md`. It is the canonical source for ERP
+identity, vocabulary, domain boundaries, implementation-status terminology,
+and the distinction between verified behavior and target capability. Do not
+describe Mandalika, Flamboyan, or Performance as the product identity, a
+built-in tenant, or an authorization scope.
+
 ## Communication Rules
 
 Applies to all replies in this repo.
@@ -112,19 +121,21 @@ skills it orchestrates (`frontend-schema-dto`, `frontend-service`,
 ## Development workflow
 
 Before feature, bug, spec, plan, or implementation work, read
-`docs/ai-development-flow.md`. It owns lifecycle, branch/base/PR resolution
-(trunk-based, `main` only — `dev`/`staging` are optional future stages, not
-assumed), inherited execution mode (1 = FULL EXECUTION / 2 = STEP-BY-STEP),
-database/shared-contract prerequisites, the Contract-First Fork Point for
-parallel BE/FE tracks, per-layer skill loading, reviews, and completion
-evidence. Invoke `using-superpowers` and `start-feature` as directed there;
-design/code belongs on an allowed `feature/*`, `bugfix/*`, or `hotfix/*`
-branch.
+`docs/ai-development-flow.md`. It owns lifecycle, branch/base/PR resolution,
+execution-mode handoff, database/shared prerequisites, parallel tracks,
+per-layer skill loading, reviews, and completion evidence. Invoke
+`using-superpowers` and `start-feature` as directed there; design/code belongs
+on an allowed `feature/*`, `bugfix/*`, or `hotfix/*` branch.
 
-Apply that guide's workflow contract and detailed layer maps; do not use
-older skill examples to bypass its prerequisite gates. Hosting-platform
-instructions, permissions, and available tools take priority. RTK and
-parallel-dispatch constraints remain in `.claude/CLAUDE.md`.
+For brainstorming, design, specification, or planning, read and follow
+`.agents/prompt-brainstorming.md`. For execution of an approved spec/plan,
+read and follow `.agents/prompt-execution.md` before implementation.
+
+Apply that guide's bounded workflow contract and detailed layer maps; do not
+use older skill examples to bypass its prerequisite gates. Hosting-platform
+instructions, permissions, and available tools take priority. Load full skills
+through a supported mechanism; missing mandatory content blocks dependent work.
+Parallel-dispatch constraints remain in `.claude/CLAUDE.md`.
 
 ## Plan Task Skill Annotations
 
@@ -194,6 +205,14 @@ When brainstorming, or writing a spec/plan, for frontend work under
 
 Non-`web/` and non-`api/` work (docs, skills, tooling, monorepo config) is exempt
 from both SOP sections.
+
+## Frontend Design System (`apps/web/` UI/UX)
+
+Before UI/UX component work, read `docs/DESIGN.md`, the canonical ERP frontend
+design guide. The guide and its machine-readable companion artifacts
+(`docs/design.rules.json` and `.design-config.ts`) are intentionally pending a
+separate approved task. Until that task lands, do not claim their rules are
+implemented, validated, or available for automated enforcement.
 
 ## Testing scope
 
