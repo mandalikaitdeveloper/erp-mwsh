@@ -1,7 +1,7 @@
 # AI Development Flow
 
 Canonical lifecycle, execution-mode semantics, prerequisite gates, per-layer
-skill routing, review, and completion-evidence authority for ERP Flamboyan.
+skill routing, review, and completion-evidence authority for ERP.
 `CLAUDE.md`, `.claude/CLAUDE.md`, `AGENTS.md`, and `GEMINI.md` route to this
 document instead of duplicating its procedures — update it first if any of
 those files disagree with it.
@@ -17,8 +17,8 @@ This document owns phase order, branch/base/PR resolution, execution-mode
 selection, database/shared-contract prerequisites, parallel-track rules,
 per-layer skill loading, reviews, and completion evidence. `CLAUDE.md` and
 `.claude/CLAUDE.md` keep Communication Rules, CodeGraph guidance, Coding
-Guidelines, RTK command prefix, and parallel-dispatch mechanics — those are
-not lifecycle content and stay where they are.
+Guidelines, and parallel-dispatch mechanics — those are not lifecycle content
+and stay where they are.
 
 `.agents/skills/` is the canonical skill source; `.claude/skills/` mirrors
 every local `SKILL.md` for Claude-compatible tooling byte-for-byte. Update
@@ -63,10 +63,11 @@ per-row behavior — read their "Execution Mode" section for the literal
 wording; this section states the semantics only, so the two do not drift
 into two competing implementations of the same choice.
 
-Each dev-flow skill asks once, before its first layer (skipped if the user
-already stated a mode for this session): `Execution mode? 1 = Full execution,
-2 = Step-by-step.` A bare `1` means **Full execution** and a bare `2` means
-**Step-by-step**; default to Full execution if unanswered.
+Before the first implementation layer, the execution handoff must record an
+explicit user choice: `Execution mode? 1 = Full execution, 2 = Step-by-step.`
+A bare `1` means **Full execution** and a bare `2` means **Step-by-step**. A
+missing or `PENDING` mode stops execution until the user chooses; agents must
+not infer a mode from the CLI, executor, prior session, or silence.
 Mode applies to the current user task, is inherited by every orchestrator and
 sub-skill spawned under it, and lower layers do not ask again. The user can
 change it explicitly at any time.
