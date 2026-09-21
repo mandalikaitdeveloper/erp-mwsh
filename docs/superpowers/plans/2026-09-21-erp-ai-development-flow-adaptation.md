@@ -330,32 +330,32 @@ before its design artifacts are created.
 - Create: `docs/testing/import-export-queue.md`
 - Reference: `docs/conventions/testing-policy.md`, `.agents/skills/frontend-testing/SKILL.md`, `.agents/skills/backend-testing/SKILL.md`, `.agents/skills/backend-import-pipeline/SKILL.md`, `.agents/skills/backend-export-csv/SKILL.md`
 
-- [ ] **Step 1: Create testing playbook index**
+- [x] **Step 1: Create testing playbook index**
 
   Map change type to required recipe: shared contract, backend service/route,
   frontend service/query/hook, presentation UI, API integration, import/export,
   and queue/worker. Reference testing policy rather than redefining its scope.
 
-- [ ] **Step 2: Document browser/UI verification**
+- [x] **Step 2: Document browser/UI verification**
 
   Specify route setup, authenticated state, viewport matrix, keyboard/focus,
   loading/error/empty/success states, permission-hidden actions, responsive
   checks, screenshot/evidence expectations, and how to report unavailable
   browser checks.
 
-- [ ] **Step 3: Document API integration verification**
+- [x] **Step 3: Document API integration verification**
 
   Specify Hono `app.request()` flow, real PostgreSQL/Redis test dependencies,
   reset/flush setup, authentication/401/403 cases, validation/status cases,
   shared response parsing, and fresh command evidence.
 
-- [ ] **Step 4: Document import/export/queue verification**
+- [x] **Step 4: Document import/export/queue verification**
 
   Specify CSV/XLSX headers, UTF-8 BOM/CRLF, preview/execute/status lifecycle,
   Redis lock, worker progress, chunked upsert, retry/failure recovery, export
   row cap, and round-trip checks only where the feature triggers them.
 
-- [ ] **Step 5: Verify and commit Phase F**
+- [x] **Step 5: Verify and commit Phase F**
 
   ```bash
   rg -n 'shared contract|401|403|browser|viewport|Redis|worker|round-trip|BOM|CRLF' docs/testing
