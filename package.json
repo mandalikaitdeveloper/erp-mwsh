@@ -16,6 +16,7 @@
     "gate": "turbo run gate",
     "check:parity": "bun scripts/check-parity.ts",
     "check:workflow": "bun scripts/check-workflow.ts",
+    "check:security": "bun scripts/check-security-quality.ts",
     "test:scripts": "bun test scripts/__tests__",
     "typecheck:scripts": "bunx tsc -p scripts/tsconfig.json --noEmit",
     "prepare": "lefthook install"

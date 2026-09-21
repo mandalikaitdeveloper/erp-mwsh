@@ -1,0 +1,198 @@
+import { afterEach, expect, test } from "bun:test";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import {
+    classifyChangedFiles,
+    runSecurityQuality,
+    scanChangedFiles,
+    validateEvidence,
+} from "../check-security-quality.ts";
+
+const roots: string[] = [];
+
+afterEach(async () => {
+    await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+});
+
+async function fixture(files: Record<string, string>): Promise<string> {
+    const root = join("/tmp", `security-quality-${crypto.randomUUID()}`);
+    roots.push(root);
+    for (const [path, content] of Object.entries(files)) {
+        const target = join(root, path);
+        await mkdir(target.slice(0, target.lastIndexOf("/")), { recursive: true });
+        await writeFile(target, content);
+    }
+    return root;
+}
+
+test("classifies BE and FE production changes independently", () => {
+    expect(classifyChangedFiles([
+        "apps/api/src/modules/application/user/user.route.ts",
+        "apps/web/src/features/user/user.service.ts",
+        "docs/README.md",
+    ])).toEqual(new Set(["backend", "frontend"]));
+});
+
+test("ignores tests, docs, and unrelated packages for security scope", () => {
+    expect(classifyChangedFiles([
+        "apps/api/src/test/user.test.ts",
+        "apps/web/src/test/user.test.tsx",
+        "packages/shared/src/user/user.schema.ts",
+        "docs/superpowers/specs/example.md",
+    ])).toEqual(new Set());
+});
+
+test("does not require security evidence when no BE or FE production file changed", async () => {
+    const root = await fixture({ "docs/README.md": "documentation only\n" });
+    expect(await validateEvidence(root, ["docs/README.md"], new Set())).toEqual({
+        errors: [],
+        scopes: new Set(),
+    });
+});
+
+test("returns a failing status when Git base/head cannot be resolved", async () => {
+    const root = await fixture({ "docs/README.md": "documentation only\n" });
+    expect(await runSecurityQuality(root, ["--base", "missing-base", "--head", "missing-head"])).toBe(1);
+});
+
+test("requires explicit permission on a changed protected application route", async () => {
+    const root = await fixture({
+        "apps/api/src/modules/application/user/user.route.ts":
+            'userRoute.get("/", validate("query", QuerySchema), listHandler);\n',
+    });
+    expect(scanChangedFiles(root, ["apps/api/src/modules/application/user/user.route.ts"])).toEqual([
+        expect.objectContaining({ rule: "BSEC001" }),
+    ]);
+});
+
+test("allows an explicitly permitted application route", async () => {
+    const root = await fixture({
+        "apps/api/src/modules/application/user/user.route.ts":
+            'userRoute.get("/", requirePerm(P.USER.VIEW.key), listHandler);\n',
+    });
+    expect(scanChangedFiles(root, ["apps/api/src/modules/application/user/user.route.ts"])).toEqual([]);
+});
+
+test("flags direct request parsing in a changed controller", async () => {
+    const root = await fixture({
+        "apps/api/src/modules/application/user/user.controller.ts":
+            "export async function createHandler(c: Context) { return c.req.json(); }\n",
+    });
+    expect(scanChangedFiles(root, ["apps/api/src/modules/application/user/user.controller.ts"])).toEqual([
+        expect.objectContaining({ rule: "BSEC002", line: 1 }),
+    ]);
+});
+
+test("flags raw unsafe SQL and sensitive response fields", async () => {
+    const root = await fixture({
+        "apps/api/src/modules/application/user/user.service.ts":
+            'return prisma.$queryRawUnsafe(`SELECT * FROM users WHERE id = ${id}`);\n',
+        "apps/api/src/modules/application/user/user.schema.ts":
+            "export const ResponseUserSchema = z.object({ password_hash: z.string() });\n",
+    });
+    const findings = scanChangedFiles(root, [
+        "apps/api/src/modules/application/user/user.service.ts",
+        "apps/api/src/modules/application/user/user.schema.ts",
+    ]);
+    expect(findings.map((finding) => finding.rule).sort()).toEqual(["BSEC003", "BSEC004"]);
+});
+
+test("flags a worker that consumes job.data without schema validation", async () => {
+    const root = await fixture({
+        "apps/api/src/modules/application/inventory/import/queue/import.worker.ts":
+            "export async function process(job: Job) { return job.data.import_id; }\n",
+    });
+    expect(scanChangedFiles(root, ["apps/api/src/modules/application/inventory/import/queue/import.worker.ts"])).toEqual([
+        expect.objectContaining({ rule: "BSEC005", line: 1 }),
+    ]);
+});
+
+test("flags frontend token storage, raw HTML, and secret-like VITE variables", async () => {
+    const root = await fixture({
+        "apps/web/src/features/user/user.tsx": [
+            'localStorage.setItem("erp_access_token", token);',
+            "return <div dangerouslySetInnerHTML={{ __html: note }} />;",
+            "const VITE_PRIVATE_KEY = import.meta.env.VITE_PRIVATE_KEY;",
+        ].join("\n"),
+    });
+    const findings = scanChangedFiles(root, ["apps/web/src/features/user/user.tsx"]);
+    expect(findings.map((finding) => finding.rule)).toEqual(["FSEC001", "FSEC002", "FSEC003"]);
+});
+
+test("flags a query-string redirect without a same-origin allowlist", async () => {
+    const root = await fixture({
+        "apps/web/src/features/auth/redirect.ts":
+            'const next = searchParams.get("next");\nnavigate(next);\n',
+    });
+    expect(scanChangedFiles(root, ["apps/web/src/features/auth/redirect.ts"])).toEqual([
+        expect.objectContaining({ rule: "FSEC004", line: 2 }),
+    ]);
+});
+
+test("allows a query-string redirect with the documented same-origin allowlist", async () => {
+    const root = await fixture({
+        "apps/web/src/features/auth/redirect.ts": [
+            'const next = searchParams.get("next");',
+            'const safe = !!next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/login");',
+            'navigate(safe ? next : "/");',
+        ].join("\n"),
+    });
+    expect(scanChangedFiles(root, ["apps/web/src/features/auth/redirect.ts"])).toEqual([]);
+});
+
+test("does not accept a bare leading-slash redirect allowlist", async () => {
+    const root = await fixture({
+        "apps/web/src/features/auth/redirect.ts": [
+            'const next = searchParams.get("next");',
+            'const safe = !!next && next.startsWith("/");',
+            'navigate(safe ? next : "/");',
+        ].join("\n"),
+    });
+    expect(scanChangedFiles(root, ["apps/web/src/features/auth/redirect.ts"])).toEqual([
+        expect.objectContaining({ rule: "FSEC004" }),
+    ]);
+});
+
+test("requires matching security evidence for each changed scope", async () => {
+    const root = await fixture({
+        "docs/superpowers/reviews/2026-09-21-security-evidence.md": [
+            "# Security evidence",
+            "backend-security-review",
+            "frontend-security-review",
+            "Scope: apps/api and apps/web",
+            "Findings: none",
+            "Remediation: none",
+            "Re-review: completed",
+            "Status: PASS",
+        ].join("\n"),
+    });
+    const result = await validateEvidence(
+        root,
+        ["docs/superpowers/reviews/2026-09-21-security-evidence.md"],
+        new Set(["backend", "frontend"]),
+    );
+    expect(result.errors).toEqual([]);
+    expect(result.scopes).toEqual(new Set(["backend", "frontend"]));
+});
+
+test("rejects missing evidence, missing re-review, and failed status", async () => {
+    const root = await fixture({
+        "docs/superpowers/reviews/2026-09-21-security-evidence.md": [
+            "backend-security-review",
+            "Scope: apps/api",
+            "Findings: none",
+            "Status: FAIL",
+        ].join("\n"),
+    });
+    const result = await validateEvidence(
+        root,
+        ["docs/superpowers/reviews/2026-09-21-security-evidence.md"],
+        new Set(["backend", "frontend"]),
+    );
+    expect(result.errors).toEqual([
+        "Evidence is missing frontend-security-review",
+        "Evidence is missing Remediation:",
+        "Evidence is missing Re-review:",
+        "Evidence must contain exact Status: PASS",
+    ]);
+});

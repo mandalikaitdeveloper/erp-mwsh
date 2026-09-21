@@ -324,7 +324,11 @@ subsequent edits.
   frontend logic tests, plus root workflow validation, tooling tests/typecheck
   and BE-FE parity. The independent `frontend-ui` job runs existing component
   tests. Backend integration and dedicated Purchase migration jobs use isolated
-  PostgreSQL/Redis environments. All jobs must pass before merge.
+  PostgreSQL/Redis environments. The independent `SECURITY QUALITY` job runs
+  `bun run check:security`: changed-file BE/FE high-confidence scans plus the
+  committed evidence gate for `backend-security-review` and
+  `frontend-security-review`. It does not replace manual security review; all
+  jobs and required evidence must pass before merge.
 - **Workflow/skill consistency:** `bun run check:workflow`
   (`scripts/check-workflow.ts`) verifies canonical (`.agents/skills/`) vs.
   mirror (`.claude/skills/`) byte parity, the six-line workflow-contract block
@@ -333,9 +337,11 @@ subsequent edits.
   CI runs this check. Run it locally after skill edits as well; a nonzero exit
   is a defect to fix.
 
-CI pass does not independently prove manual security review or human
-acceptance. A successful build does not prove UI behavior — UI changes still
-need applicable browser/manual verification.
+CI pass does not independently prove human acceptance. `SECURITY QUALITY`
+requires the manual review evidence marker but cannot evaluate the full
+checklist's intent; reviewers must still inspect the evidence and findings. A
+successful build does not prove UI behavior — UI changes still need applicable
+browser/manual verification.
 
 ## 9. TDD And Per-Task Review
 
