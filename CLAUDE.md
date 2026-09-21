@@ -212,7 +212,10 @@ Before UI/UX component work, read `docs/DESIGN.md`, the canonical ERP frontend
 design guide. The guide and its machine-readable companion artifacts
 (`docs/design.rules.json` and `.design-config.ts`) are intentionally pending a
 separate approved task. Until that task lands, do not claim their rules are
-implemented, validated, or available for automated enforcement.
+implemented, validated, or available for automated enforcement. Use
+`apps/web/src/styles.css`, `frontend-ui-design`, and
+`docs/conventions/frontend-sop-design-rules.md` as the provisional operational
+baseline, and record browser/visual evidence for UI work.
 
 ## Testing scope
 

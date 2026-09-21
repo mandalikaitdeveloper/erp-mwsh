@@ -78,6 +78,19 @@ Include: the shared Zod schema location (`@erp/shared/<path>/[feature].schema`) 
 
 **Exclude:** React/JSX components → `frontend-dev-flow`; FE tests → `frontend-testing`; styling → `frontend-ui-design`. Global conventions → link, don't duplicate.
 
+### Frontend UIT document — manual/browser test contract
+
+For a scope with a user-facing route, form, table, upload, permission gate,
+responsive behavior, or visual state, create
+`docs/testing/<scope>-fe-uit.md` (kebab-case). A backend-only scope records
+`N/A — no user-facing UI` in the plan instead of creating an empty file.
+
+Minimum sections: scope/environment and account, authentication/RBAC behavior,
+primary list/detail/form flows, validation and error states, endpoint/network
+proof, responsive/accessibility checks, browser sanity, and a sign-off table.
+Use `TBD <!-- verify after FE implementation -->` for controls or messages that
+do not yet exist. Link the UIT document from `frontend-integration.md`.
+
 ## §C. Integration-Ready Gate (DoD)
 
 An endpoint is not ready for frontend until ALL are met:
@@ -86,7 +99,9 @@ An endpoint is not ready for frontend until ALL are met:
 2. **Single source** — BE and FE import the same `@erp/shared/<path>/[feature].schema`. There is no mirror to diff (drift is impossible by construction).
 3. **Parse test passes** — a real BE response passes `@erp/shared` `ResponseSchema.safeParse()` in `bun test` (validates the shared schema against actual serialized output)
 4. **Postman entry** — scope folder + endpoint items in the collection
-5. *(Optional)* FE mock — if FE must run before BE: mock with same schema shape
+5. **UIT contract** — UI scopes have a manual/browser checklist; backend-only
+   scopes record the explicit N/A decision
+6. *(Optional)* FE mock — if FE must run before BE: mock with same schema shape
 
 ## Sources — Read Before Writing
 
@@ -116,6 +131,8 @@ Single file: `apps/api/docs/postman/erp-flamboyan.postman_collection.json` (v2.1
 | Global conventions duplicated per scope | Write once in `CONVENTIONS.md`; per-scope links only |
 | FE doc includes React components or tests | Out of scope — remove; delegate to `frontend-dev-flow`/`frontend-testing` |
 | FE re-declaring a schema instead of importing `@erp/shared` | Import the shared schema directly; there is no mirror to diff |
+| UI scope lacks a manual/browser contract | Add `docs/testing/<scope>-fe-uit.md` or record the backend-only N/A decision |
+| UIT checklist invents controls before UI exists | Mark the item `TBD <!-- verify after FE implementation -->` |
 | Postman root rewritten (other scopes lost) | Upsert per folder, never replace root `item` array |
 
 ## Cross-references

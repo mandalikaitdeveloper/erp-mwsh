@@ -30,19 +30,22 @@ Ikuti workflow execution repository. Wajib:
 
    Jangan menebak mode dari CLI, model, executor, sesi sebelumnya, atau
    keheningan. Catat pilihan saya di `Execution Context` plan.
-5. Mode dan executor berbeda. Mode mengatur checkpoint; executor mengatur cara
+5. Setiap task yang menulis code/docs wajib memiliki annotation `REQUIRED
+   skills` dan `Verification`. Jika annotation hilang, STOP, perbaiki plan,
+   dan jangan infer skill dari nama file atau konteks percakapan.
+6. Mode dan executor berbeda. Mode mengatur checkpoint; executor mengatur cara
    orkestrasi.
-6. Load skill yang diwajibkan plan sebelum mengerjakan task terkait.
-7. Jangan mengubah scope/spec/plan untuk menutupi gap. Jika gap material,
+7. Load skill yang diwajibkan plan sebelum mengerjakan task terkait.
+8. Jangan mengubah scope/spec/plan untuk menutupi gap. Jika gap material,
    berhenti dan tanyakan.
-8. Ikuti TDD dan testing-policy untuk contract, service, hooks, logic, dan BE.
+9. Ikuti TDD dan testing-policy untuk contract, service, hooks, logic, dan BE.
    UI presentation wajib browser/visual verification.
-9. Setelah setiap task, jalankan verification task tersebut.
-10. FULL: lanjut tanpa approval rutin setelah gate lulus.
-11. STEP-BY-STEP: stop setelah setiap phase/layer. Laporkan scope selesai,
+10. Setelah setiap task, jalankan verification task tersebut.
+11. FULL: lanjut tanpa approval rutin setelah gate lulus.
+12. STEP-BY-STEP: stop setelah setiap phase/layer. Laporkan scope selesai,
     command/result, review, unresolved issue, dan manual verification. Tunggu
     approval eksplisit.
-12. Sebelum klaim selesai, jalankan quality gates yang berlaku:
+13. Sebelum klaim selesai, jalankan quality gates yang berlaku:
     typecheck, check/lint, test, build, docs, security review, dan browser/API
     verification bila relevan.
 

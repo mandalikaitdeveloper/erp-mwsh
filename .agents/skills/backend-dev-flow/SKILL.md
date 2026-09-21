@@ -9,6 +9,17 @@ Stack: Hono + Prisma 7 (PostgreSQL) + Bun. Auth: PASETO Bearer + httpOnly refres
 
 Build order is **contract-first, then parallel**: do Layer A (Database) → Layer B (Schema, authored in `packages/shared`) in order — they decide the shape. **Once Layer B is committed, `frontend-dev-flow` can start in parallel** (it imports the same `@erp/shared` schema) while the backend continues Layer C (Service) → D/E (Controller/Routes) → F (Testing).
 
+## Preflight And Fork
+
+- Load `feature-context-load` before substantial module work.
+- Load `module-documentation` before a new or changed BE↔FE contract.
+- Verify the database prerequisite before the shared-contract handoff. If the
+  existing model is sufficient, record the inspected no-change decision; do not
+  invent a migration.
+- The tested shared contract commit is the consumer fork gate. After it,
+  frontend and backend consumers may proceed in parallel; FE does not wait for
+  backend service, controller, route, or a running API.
+
 ## Execution Mode
 
 Before Layer A, record an explicit user choice: "Execution mode? 1 = Full execution, 2 = Step-by-step." A bare `1` selects **Full execution**; a bare `2` selects **Step-by-step**. A missing or `PENDING` mode stops execution until the user chooses; do not infer it from the CLI, executor, prior session, or silence.
@@ -20,18 +31,19 @@ The **Checkpoint** column below marks every layer `announce` (behavior above) or
 
 ## Layer → Skill Map
 
-| Step | Layer | Skill | Checkpoint |
-|------|-------|-------|------------|
-| A | Prisma model + index | `backend-database` | announce |
-| B | Zod Schema & DTO (source in `packages/shared`, BE re-exports) | `backend-schema-dto` | announce |
-| C | Service / business logic | `backend-service` | announce |
-| D | Controller (HTTP handler) | `backend-controller-routes` | announce |
-| E | Routes (Hono + validate) | `backend-controller-routes` | announce |
-| opt | Import pipeline (BullMQ) | `backend-import-pipeline` + `backend-service` | announce |
-| opt | Export CSV | `backend-export-csv` + `backend-controller-routes` | announce |
+| Step | Layer | Required skill(s) | Checkpoint |
+|------|-------|-------------------|------------|
+| A | Prisma model + index | `backend-database`, `backend-type-safety` | announce |
+| B | Shared Zod schema & DTO | `backend-schema-dto`, `frontend-schema-dto`, `backend-type-safety`, `backend-testing` RED/GREEN | announce |
+| C | Service / business logic | `backend-service`, `backend-type-safety`, `backend-testing` RED/GREEN | announce |
+| D/E | Controller and routes | `backend-controller-routes`, `backend-type-safety`, `backend-testing` RED/GREEN | announce |
+| opt | Import pipeline (BullMQ) | `backend-import-pipeline`, `backend-service`, `backend-testing` | announce |
+| opt | Export CSV | `backend-export-csv`, `backend-controller-routes`, `backend-testing` | announce |
+| opt | Google Sheets mirror | `backend-sheet-sync`, `backend-service`, `backend-testing` | announce |
+| opt | Permission or route gate | `rbac-permissions`, `backend-controller-routes`, `backend-testing` | announce |
 | gate | Security review | `backend-security-review` | **fixed gate — always pause** |
 | F | Testing | `backend-testing` | announce |
-| gate | Code review (finishing) | `backend-code-review` | **fixed gate — always pause** |
+| review | Backend quality review | `backend-code-review` | **fixed gate — always pause** |
 
 ## Directory Structure
 
@@ -62,6 +74,7 @@ apps/api/src/test/[feature]/       # tests — separate from module
 - **Index every new `where`/`orderBy` column** → `backend-database`
 - **Audit log** — every mutating handler (POST/PATCH/PUT/DELETE) must call `await logActivity(c, activity, description)` after service success; GET is never logged → `backend-controller-routes §D`
 - **Integration tokens** — routes under `/api/app/*` require `requireActive`; use `TEST_SUPERADMIN_ID` / `TEST_STAFF_ID` from `src/test/setup.ts`
+- **TDD scope** — shared contracts, services, and routes require RED → GREEN → REFACTOR under `docs/conventions/testing-policy.md`; presentation-only UI is verified visually by the frontend flow.
 
 ## Pre-Commit Checklist
 

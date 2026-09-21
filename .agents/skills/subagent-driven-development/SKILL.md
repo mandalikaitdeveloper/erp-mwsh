@@ -7,11 +7,27 @@ description: Use when executing implementation plans with independent tasks in t
 
 Execute plan by dispatching fresh subagent per task, with two-stage review after each: spec compliance review first, then code quality review.
 
+Before dispatching, load the approved spec and plan and verify an explicit
+`Execution mode: FULL EXECUTION` or `Execution mode: STEP-BY-STEP`. Missing or
+`PENDING` mode blocks dispatch. Every task prompt must include exact file
+ownership, required skills, dependency gates, testing policy, and verification
+commands; a skill name alone is not sufficient.
+
+Before dispatching each task, audit its annotations. A missing `REQUIRED SKILL`
+or `Verification` field is a blocking plan defect: stop dispatch, repair the
+plan with the applicable layer skills and exact command, then resume. Never
+infer missing skills from filenames or delegate an unannotated code task.
+
 **Why subagents:** You delegate tasks to specialized agents with isolated context. By precisely crafting their instructions and context, you ensure they stay focused and succeed at their task. They should never inherit your session's context or history — you construct exactly what they need. This also preserves your own context for coordination work.
 
 **Core principle:** Fresh subagent per task + two-stage review (spec then quality) = high quality, fast iteration
 
 **Continuous execution:** Do not pause to check in with your human partner between tasks. Execute all tasks from the plan without stopping. The only reasons to stop are: BLOCKED status you cannot resolve, ambiguity that genuinely prevents progress, or all tasks complete. "Should I continue?" prompts and progress summaries waste their time — they asked you to execute the plan, so execute it.
+
+In `STEP-BY-STEP` mode, the plan's phase/layer checkpoint overrides continuous
+execution: stop after the checkpoint and wait for explicit approval. In FULL
+mode, continue through ordinary tasks while preserving fixed security/code-review
+gates and fresh verification.
 
 ## When to Use
 

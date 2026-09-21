@@ -62,7 +62,10 @@ The spec and plan MUST include a complete **SOP Compliance** section.
 
 Before UI/UX component work, read `docs/DESIGN.md`. Its design rules and
 machine-readable companion artifacts are pending a separate approved task; do
-not claim they are already implemented or automatically enforced.
+not claim they are already implemented or automatically enforced. Until then,
+use `apps/web/src/styles.css`, `frontend-ui-design`, and
+`docs/conventions/frontend-sop-design-rules.md` as the provisional operational
+baseline and record browser/visual evidence.
 
 ## Testing scope
 

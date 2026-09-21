@@ -119,6 +119,21 @@ You MUST complete each phase before proceeding to the next.
    - Keep tracing up until you find the source
    - Fix at source, not at symptom
 
+#### Integration boundary: application or local service?
+
+For failures involving PostgreSQL, Redis, BullMQ, or another local service,
+separate runner isolation from an application defect before editing code:
+
+1. Read the complete error and identify the dependency and effective config;
+   never print secrets.
+2. Probe the dependency from the normal shell (`pg_isready` for PostgreSQL,
+   `redis-cli ... ping` for Redis) when those tools are available.
+3. If the sandbox cannot reach a service that the host can reach, rerun the
+   exact test command through the approved host/network path. Treat that as an
+   environment finding, not an application failure.
+4. Keep sandbox probe, host probe, and test exit status as separate evidence.
+   Claim a full-suite pass only from the real command's zero exit status.
+
 ### Phase 2: Pattern Analysis
 
 **Find the pattern before fixing:**

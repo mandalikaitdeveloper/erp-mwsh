@@ -11,9 +11,30 @@ Write comprehensive implementation plans assuming the engineer has zero context 
 
 Assume they are a skilled developer, but know almost nothing about our toolset or problem domain. Assume they don't know good test design very well.
 
+## Testing scope
+
+Apply `docs/conventions/testing-policy.md` before generic TDD rules. Backend,
+shared-contract, frontend service/query/hook, and meaningful logic work requires
+RED → GREEN → REFACTOR. Presentation-only UI records browser/visual evidence;
+it does not require a placeholder component test. Existing tests and gates
+remain mandatory.
+
+## Mandatory Development-Flow SOP
+
+Every plan must name the required skill for each affected layer: database,
+shared DTO, backend service/routes, frontend service/query/UI, testing,
+security, permissions, and review. State the dependency order and the exact
+verification evidence; a list of skill names without task ownership is
+insufficient. Plans must preserve the database → shared-contract → parallel
+consumer fork and may not make frontend work wait for a running backend.
+
 **Announce at start:** "I'm using the writing-plans skill to create the implementation plan."
 
 **Context:** If working in an isolated worktree, it should have been created via the `superpowers:using-git-worktrees` skill at execution time.
+
+**Execution Context:** Every plan records `Execution mode: PENDING` and
+`Executor: PENDING` while being authored. Mode is selected only after the user
+approves the plan; never infer it from the CLI, model, prior session, or silence.
 
 **Save plans to:** `docs/superpowers/plans/YYYY-MM-DD-<feature-name>.md`
 - (User preferences for plan location override this default)
@@ -69,6 +90,11 @@ This structure informs the task decomposition. Each task should produce self-con
 - Create: `exact/path/to/file.py`
 - Modify: `exact/path/to/existing.py:123-145`
 - Test: `tests/exact/path/to/test.py`
+
+**REQUIRED SKILL:** `skill-a`, `skill-b` (write `N/A — reason` only when the
+layer is genuinely not applicable)
+
+**Verification:** `<exact command>` → `<expected evidence>`
 
 - [ ] **Step 1: Write the failing test**
 
@@ -128,6 +154,11 @@ After writing the complete plan, look at the spec with fresh eyes and check the 
 **2. Placeholder scan:** Search your plan for red flags — any of the patterns from the "No Placeholders" section above. Fix them.
 
 **3. Type consistency:** Do the types, method signatures, and property names you used in later tasks match what you defined in earlier tasks? A function called `clearLayers()` in Task 3 but `clearFullLayers()` in Task 7 is a bug.
+
+**4. Skill annotation audit:** Every code-writing task has explicit required
+skills, testing scope, owner/file boundary, and a verification command. If an
+annotation is missing, repair the plan before execution; do not let an executor
+infer skills from prose.
 
 If you find issues, fix them inline. No need to re-review — just fix and move on. If you find a spec requirement with no task, add the task.
 

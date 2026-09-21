@@ -440,6 +440,36 @@ before its design artifacts are created.
   explicitly approved.
 - Task 6 must extend, not contradict, `docs/conventions/testing-policy.md`.
 
+## Task 8: Close skill-level DEV Flow gaps (Phase G)
+
+**Files:**
+- Modify: `.agents/skills/backend-dev-flow/SKILL.md`
+- Modify: `.agents/skills/frontend-dev-flow/SKILL.md`
+- Modify: `.agents/skills/writing-plans/SKILL.md`
+- Modify: `.agents/skills/executing-plans/SKILL.md`
+- Modify: `.agents/skills/subagent-driven-development/SKILL.md`
+- Modify: `.agents/skills/module-documentation/SKILL.md`
+- Modify: `.agents/skills/systematic-debugging/SKILL.md`
+- Modify: `.agents/prompt-execution.md`, `CLAUDE.md`, `.claude/CLAUDE.md`
+- Maintain byte-identical `.claude/skills/` mirrors.
+
+- [x] **Step 1: RED pressure scenarios** — baseline review confirmed that a
+  plan could omit task-level skill annotations, executors could proceed without
+  an annotation audit, and UI work had no explicit provisional fallback while
+  `docs/DESIGN.md` is deferred.
+- [x] **Step 2: Strengthen orchestrators** — backend/frontend maps now include
+  preflight, consumer fork, TDD scope, RBAC, conditional skills, evidence, and
+  fixed review gates.
+- [x] **Step 3: Strengthen plan/execution handoff** — plans require `Required
+  skills` and `Verification` annotations; executors stop on missing/PENDING
+  mode or missing annotations; STEP mode checkpoints are explicit.
+- [x] **Step 4: Add module UIT contract** — user-facing scopes require a
+  `docs/testing/<scope>-fe-uit.md` checklist or an explicit backend-only N/A.
+- [x] **Step 5: Add integration-boundary debugging** — PostgreSQL/Redis/queue
+  failures distinguish sandbox isolation from application defects.
+- [x] **Step 6: Verify mirrors and workflow** — `bun run check:workflow` and
+  `git diff --check` must pass before commit.
+
 ## Coverage review
 
 | Roadmap phase | Plan task | Acceptance evidence |

@@ -9,6 +9,12 @@ description: Use when you have a written implementation plan to execute in a sep
 
 Load plan, review critically, execute all tasks, report when complete.
 
+Before execution, require the plan's `Execution Context` to contain an explicit
+`FULL EXECUTION` or `STEP-BY-STEP` choice. Missing or `PENDING` mode blocks
+execution; do not infer it from prior chat, CLI, model, or executor. Apply
+`docs/conventions/testing-policy.md` so logic layers use RED/GREEN evidence and
+presentation-only UI uses browser/visual evidence.
+
 **Announce at start:** "I'm using the executing-plans skill to implement this plan."
 
 **Note:** Tell your human partner that Superpowers works much better with access to subagents. The quality of its work will be significantly higher if run on a platform with subagent support (such as Claude Code or Codex). If subagents are available, use superpowers:subagent-driven-development instead of this skill.
@@ -20,14 +26,22 @@ Load plan, review critically, execute all tasks, report when complete.
 2. Review critically - identify any questions or concerns about the plan
 3. If concerns: Raise them with your human partner before starting
 4. If no concerns: Create TodoWrite and proceed
+5. Extract every task's required skills, file ownership, dependency gate, and
+   verification command before changing a file. If a code-writing task lacks a
+   `REQUIRED SKILL` or `Verification` annotation, STOP and repair the plan
+   before writing or delegating any implementation.
 
 ### Step 2: Execute Tasks
 
 For each task:
 1. Mark as in_progress
-2. Follow each step exactly (plan has bite-sized steps)
-3. Run verifications as specified
-4. Mark as completed
+2. Load every required skill named by that task before acting.
+3. Follow each step exactly (plan has bite-sized steps)
+4. In STEP-BY-STEP mode, stop at the next phase/layer checkpoint and wait for
+   explicit user approval; FULL mode continues unless a real blocker or fixed
+   review gate requires a pause.
+5. Run verifications as specified and record fresh/cache evidence.
+6. Mark as completed
 
 ### Step 3: Complete Development
 
