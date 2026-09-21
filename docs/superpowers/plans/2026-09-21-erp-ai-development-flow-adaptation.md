@@ -12,8 +12,8 @@
 
 ## Execution Context
 
-- Execution mode: `PENDING`
-- Executor: `PENDING`
+- Execution mode: `FULL EXECUTION`
+- Executor: `Codex inline`
 - Base branch: `main`
 - Source spec: `docs/superpowers/specs/2026-09-21-erp-ai-development-flow-adaptation.md`
 - Contract commit: N/A — documentation and workflow artifacts only
@@ -40,12 +40,14 @@ before its design artifacts are created.
 | File | Responsibility |
 |---|---|
 | `docs/ai-development-flow.md` | Canonical ERP lifecycle, phase gates, operational tables, evidence, and recovery. |
-| `docs/module/README.md` | ERP module-documentation standard and required artifact map. |
-| `docs/module/templates/module-readme.md.tmpl` | Module overview, ownership, scope, and status template. |
-| `docs/module/templates/scope.md.tmpl` | BE/FE/shared contract, auth, errors, data flow, and acceptance template. |
-| `docs/module/templates/frontend-integration.md.tmpl` | Route, query, UI, permission, and visual verification handoff. |
-| `docs/module/templates/backend-integration.md.tmpl` | Schema, service, controller/routes, migration, queue, and security handoff. |
-| `docs/module/templates/postman-folder.json.tmpl` | Optional API collection metadata contract; no secrets. |
+| `apps/api/docs/README.md` | ERP module-documentation standard and required artifact map. |
+| `apps/api/docs/CONVENTIONS.md` | Global boundary, pagination, date, casing, and null/empty rules. |
+| `apps/api/docs/ERROR_HANDLING.md` | Uniform `ApiError` shape, HTTP mapping, and domain error catalog guidance. |
+| `apps/api/docs/AUTH.md` | PASETO Bearer, refresh rotation, 401/403, and permission matrix guidance. |
+| `apps/api/docs/DATABASE.md` | Prisma ERD, FKs/enums, soft-delete, and explicit scope fields. |
+| `apps/api/docs/application/<module>/<scope>/README.md` | Per-scope BE contract, endpoints, DTO source, database, errors, tests, and checklist. |
+| `apps/api/docs/application/<module>/<scope>/frontend-integration.md` | Per-scope BE→FE contract and integration handoff. |
+| `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | Single Postman collection, upserted by module/scope folder. |
 | `docs/DESIGN.md` | ERP frontend visual and accessibility rules after decision checkpoint. |
 | `docs/design.rules.json` | Machine-readable design rule identifiers and severities. |
 | `.design-config.ts` | Typed design-rule import/configuration surface. |
@@ -60,7 +62,7 @@ before its design artifacts are created.
 - Modify: `docs/ai-development-flow.md`
 - Reference: `docs/superpowers/specs/2026-09-21-erp-ai-development-flow-adaptation.md`, `.agents/skills/start-feature/SKILL.md`, `.agents/skills/brainstorming/SKILL.md`, `.agents/skills/systematic-debugging/SKILL.md`
 
-- [ ] **Step 1: Preserve the workflow contract block**
+- [x] **Step 1: Preserve the workflow contract block**
 
   Copy the six lines between `workflow-contract:start` and
   `workflow-contract:end` before editing. The block must remain byte-identical:
@@ -74,7 +76,7 @@ before its design artifacts are created.
   FE entry: feature-context-load -> frontend-dev-flow
   ```
 
-- [ ] **Step 2: Add Quick Entry Decision and End-to-End Flow sections**
+- [x] **Step 2: Add Quick Entry Decision and End-to-End Flow sections**
 
   Add a decision table for product feature/module, bug/unexpected behavior,
   docs/config/tooling, review/audit, and investigation. Each row must name its
@@ -86,7 +88,7 @@ before its design artifacts are created.
     -> finish/push/PR/CI inspection
   ```
 
-- [ ] **Step 3: Add Phase 0–3 operational gates**
+- [x] **Step 3: Add Phase 0–3 operational gates**
 
   Add sections for session/branch/context, design/debug, contract lock, and
   plan/execution setup. Explicitly state: mode is `PENDING` during authoring;
@@ -94,7 +96,7 @@ before its design artifacts are created.
   before consumer work; FULL still stops on material ambiguity and fixed review
   gates.
 
-- [ ] **Step 4: Verify canonical core**
+- [x] **Step 4: Verify canonical core**
 
   Run:
 
@@ -106,7 +108,7 @@ before its design artifacts are created.
   Expected: workflow check exits 0; all core headings and mode gate are found;
   the six contract lines remain unchanged.
 
-- [ ] **Step 5: Commit Phase A**
+- [x] **Step 5: Commit Phase A**
 
   ```bash
   git add docs/ai-development-flow.md
@@ -119,7 +121,7 @@ before its design artifacts are created.
 - Modify: `docs/ai-development-flow.md`
 - Reference: `.agents/skills/backend-dev-flow/SKILL.md`, `.agents/skills/frontend-dev-flow/SKILL.md`, `docs/conventions/testing-policy.md`
 
-- [ ] **Step 1: Add backend flow diagram and table**
+- [x] **Step 1: Add backend flow diagram and table**
 
   Document Context → Orchestrate → Database → Shared Schema/DTO → Service →
   Controller/Routes → Security → Testing → Code Review. Each row must contain
@@ -128,7 +130,7 @@ before its design artifacts are created.
   sheet sync, RBAC, and type-safety rows only where the corresponding ERP skill
   exists.
 
-- [ ] **Step 2: Add frontend flow diagram and table**
+- [x] **Step 2: Add frontend flow diagram and table**
 
   Document Context → Orchestrate → Schema/DTO → Service → Query/Hook → Route/UI
   → Security → Testing → Code Review. State that frontend consumers may proceed
@@ -136,14 +138,14 @@ before its design artifacts are created.
   implementation or a running API. Add visual/browser verification for UI and
   conditional RBAC/component-refactoring rows.
 
-- [ ] **Step 3: Add parallelism and collision rules**
+- [x] **Step 3: Add parallelism and collision rules**
 
   Include sequential cases (database before dependent schema, shared contract
   before consumers, same-file writers, test-before-implementation) and safe
   parallel cases (disjoint BE/FE consumers after handoff, separate module
   documentation files). State that task numbers do not imply dependencies.
 
-- [ ] **Step 4: Verify operational tables**
+- [x] **Step 4: Verify operational tables**
 
   Run:
 
@@ -156,7 +158,7 @@ before its design artifacts are created.
 
   Expected: all checks exit 0 and both skill mirrors are identical.
 
-- [ ] **Step 5: Commit Phase B**
+- [x] **Step 5: Commit Phase B**
 
   ```bash
   git add docs/ai-development-flow.md
@@ -169,28 +171,28 @@ before its design artifacts are created.
 - Modify: `docs/ai-development-flow.md`
 - Reference: `docs/conventions/testing-policy.md`, `.agents/skills/requesting-code-review/SKILL.md`, `.agents/skills/receiving-code-review/SKILL.md`, `.agents/skills/verification-before-completion/SKILL.md`
 
-- [ ] **Step 1: Add TDD and per-task review protocol**
+- [x] **Step 1: Add TDD and per-task review protocol**
 
   Define RED → focused implementation → GREEN → refactor → fresh verification
   for backend/shared/service/hooks/logic. Define visual/browser verification
   for presentation-only UI. Define review order: specification compliance,
   fix/re-review, code quality, fix/re-review, then task completion.
 
-- [ ] **Step 2: Add whole-track and whole-branch evidence**
+- [x] **Step 2: Add whole-track and whole-branch evidence**
 
   Require base SHA, contract commit, owner, mode, touched files, commands/results,
   RED/GREEN or visual evidence, security/code findings, resolutions, and
   remaining risks in the plan or verification report. Whole-branch review must
   inspect merge-base-to-HEAD, not only the latest commit.
 
-- [ ] **Step 3: Add verification command matrix and Definition of Done**
+- [x] **Step 3: Add verification command matrix and Definition of Done**
 
   Record the ERP commands that prove shared, API, frontend, parity, workflow,
   build, and browser claims. Distinguish cache hit from fresh execution. Define
   `Implementation complete`, `Ready for PR`, `Ready to merge`, and
   `Ready to deploy` with evidence requirements.
 
-- [ ] **Step 4: Add failure/recovery and anti-pattern sections**
+- [x] **Step 4: Add failure/recovery and anti-pattern sections**
 
   Cover baseline failure, systematic debugging, contract drift, parallel file
   conflict, unclear review feedback, repeated failed fixes, final gate failure,
@@ -198,7 +200,7 @@ before its design artifacts are created.
   consumer work before contract, duplicate frontend schemas, stale verification,
   and unreviewed subagent claims.
 
-- [ ] **Step 5: Verify and commit Phase C**
+- [x] **Step 5: Verify and commit Phase C**
 
   ```bash
   bun run check:workflow
@@ -211,47 +213,58 @@ before its design artifacts are created.
 ## Task 4: Create ERP module-documentation standard (Phase D)
 
 **Files:**
-- Create: `docs/module/README.md`
-- Create: `docs/module/templates/module-readme.md.tmpl`
-- Create: `docs/module/templates/scope.md.tmpl`
-- Create: `docs/module/templates/frontend-integration.md.tmpl`
-- Create: `docs/module/templates/backend-integration.md.tmpl`
-- Create: `docs/module/templates/postman-folder.json.tmpl`
-- Reference: `.agents/skills/module-documentation/SKILL.md`, `packages/shared/`, `docs/purchase/`
+- Create: `apps/api/docs/README.md`
+- Create: `apps/api/docs/CONVENTIONS.md`
+- Create: `apps/api/docs/ERROR_HANDLING.md`
+- Create: `apps/api/docs/AUTH.md`
+- Create: `apps/api/docs/DATABASE.md`
+- Create: `apps/api/docs/application/<module>/<scope>/README.md` for the selected pilot module
+- Create: `apps/api/docs/application/<module>/<scope>/frontend-integration.md` for the selected pilot module
+- Create: `apps/api/docs/postman/erp-flamboyan.postman_collection.json`
+- Reference: `.agents/skills/module-documentation/SKILL.md`, `packages/shared/`, `docs/App/purchase/`
 
-- [ ] **Step 1: Define module artifact contract**
+- [x] **Step 1: Define global module artifact contract**
 
-  `docs/module/README.md` must define when a module document is required,
-  required filenames, owner/status, source-of-truth hierarchy, and the rule
-  that the shared Zod contract precedes BE/FE consumer implementation.
+  `apps/api/docs/README.md` must define when a module/scope document is
+  required, the `apps/api/docs/application/<module>/<scope>/` structure, owner/
+  status, source-of-truth hierarchy, and the rule that the shared Zod contract
+  precedes BE/FE consumer implementation. It must link the four global docs and
+  the existing `module-documentation` skill templates.
 
-- [ ] **Step 2: Create module overview and scope templates**
+- [x] **Step 2: Create global convention documents**
 
-  Templates must include purpose, actors, permissions, lifecycle/state rules,
-  data source of truth, API endpoints, request/response/error contract,
-  tenancy/organization assumptions, non-goals, acceptance criteria, and
-  implementation status. Empty sections must use `N/A — reason`, not silent
-  omission.
+  Create `CONVENTIONS.md`, `ERROR_HANDLING.md`, `AUTH.md`, and `DATABASE.md`
+  with the exact boundaries from `module-documentation`: `snake_case` wire
+  casing, ISO UTC dates, pagination max 100, null/absent/empty semantics,
+  `ApiError` mapping, PASETO Bearer/refresh/no-CSRF, and Prisma ERD/scope/
+  soft-delete guidance. Unknown domain-specific permission values use an
+  explicit `N/A — not yet implemented` statement, never fabricated behavior.
 
-- [ ] **Step 3: Create BE/FE integration templates**
+- [x] **Step 3: Create a pilot scope contract**
 
-  Backend template covers database/schema/service/controller/routes/testing,
-  migration, raw SQL, queues, and security. Frontend template covers routes,
-  shared DTO imports, services, query options/hooks, UI permissions, responsive
-  behavior, and visual/browser verification.
+  Select one implemented ERP scope with a stable contract (Purchase is the
+  default candidate because `docs/purchase/PRD.md` and business flow exist).
+  Write its BE `README.md` with meta, scope/features, Mermaid architecture,
+  verbatim shared Zod source reference, routing/status/errors, Prisma/index,
+  error catalog, tests, checklist, and cross-links. Write its
+  `frontend-integration.md` with shared schema location, endpoint table,
+  service/query/hook handoff, Mermaid flow, edge cases, and explicit exclusions
+  for React components, FE tests, and styling.
 
-- [ ] **Step 4: Create optional Postman metadata template**
+- [x] **Step 4: Create or update the single Postman collection**
 
-  Keep it environment-neutral: collection/folder name, endpoint list, auth
-  requirement, permission, request schema reference, expected status, and
-  response schema reference. Do not include credentials or environment values.
+  Create `apps/api/docs/postman/erp-flamboyan.postman_collection.json` only if
+  no collection exists. Add the pilot scope folder without rewriting other
+  folders. Use `base_url`, `access_token`, and `refresh_token` variables; add
+  endpoint status/permission metadata; include no credentials. Validate JSON.
 
-- [ ] **Step 5: Verify and commit Phase D**
+- [x] **Step 5: Verify and commit Phase D**
 
   ```bash
-  rg -n 'source of truth|acceptance|permission|request|response|verification|N/A' docs/module
+  rg -n 'source of truth|acceptance|permission|request|response|verification|N/A' apps/api/docs
+  bun -e 'JSON.parse(await Bun.file("apps/api/docs/postman/erp-flamboyan.postman_collection.json").text())'
   git diff --check
-  git add docs/module
+  git add apps/api/docs
   git commit -m "docs: add ERP module documentation templates"
   ```
 
@@ -352,7 +365,7 @@ before its design artifacts are created.
 
   ```bash
   bun run check:workflow
-  rg -n 'docs/product-context\.md|docs/DESIGN\.md|docs/module|docs/testing|Execution mode|PENDING' CLAUDE.md AGENTS.md .claude/CLAUDE.md docs/ai-development-flow.md .agents/prompt-*.md
+  rg -n 'docs/product-context\.md|docs/DESIGN\.md|apps/api/docs|docs/testing|Execution mode|PENDING' CLAUDE.md AGENTS.md .claude/CLAUDE.md docs/ai-development-flow.md .agents/prompt-*.md
   ```
 
   Expected: all required references resolve to intended artifacts; deferred
@@ -361,7 +374,7 @@ before its design artifacts are created.
 - [ ] **Step 2: Verify ERP-neutral wording and protected rules**
 
   ```bash
-  rg -n -i 'veterinary|clinic|animal patient|Member|OWNER|rtk git|rust token killer' docs/ai-development-flow.md docs/module docs/testing docs/DESIGN.md 2>/dev/null || true
+  rg -n -i 'veterinary|clinic|animal patient|Member|OWNER|rtk git|rust token killer' docs/ai-development-flow.md apps/api/docs docs/testing docs/DESIGN.md 2>/dev/null || true
   git diff main...HEAD --check
   ```
 
@@ -411,7 +424,7 @@ before its design artifacts are created.
 | A Canonical flow core | Task 1 | Quick entry, Phase 0–3, mode/prerequisite gates and contract block check |
 | B Operational tables | Task 2 | BE/FE tables, diagrams, parallelism and skill mirror checks |
 | C TDD/review/verification/recovery | Task 3 | RED/GREEN, evidence, command matrix, DoD, recovery and anti-pattern checks |
-| D Module documentation | Task 4 | ERP module templates and source-of-truth/contract checks |
+| D Module documentation | Task 4 | Global docs, Purchase PO pilot contract, and source-of-truth/contract checks |
 | E Frontend design system | Task 5 | User-approved rules, docs, JSON/config, frontend check |
 | F Testing playbook | Task 6 | Browser/API/import/queue recipes and references to testing policy |
 | Integration | Task 7 | workflow check, gate, clean diff, whole-branch review |
