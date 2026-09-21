@@ -110,15 +110,20 @@ function scanBackend(file: string, source: string): SecurityFinding[] {
         );
     }
 
-    if (file.endsWith(".worker.ts") && /\bjob\.data\b/.test(source) &&
-        !/\.(?:parse|safeParse)\s*\(\s*job\.data\s*\)/.test(source)) {
-        findings.push(finding(
-            "BSEC005",
-            file,
-            source,
-            source.indexOf("job.data"),
-            "Queue workers must validate job.data with the worker payload schema before use.",
-        ));
+    if (file.endsWith(".worker.ts") && /\bjob\.data\b/.test(source)) {
+        const parseCall = /\.(parse|safeParse)\s*\(\s*job\.data\s*\)/.exec(source);
+        const safeParseAssignment = /\b(?:const|let)\s+(\w+)\s*=\s*[^;\n]*\.safeParse\s*\(\s*job\.data\s*\)/.exec(source);
+        const safeParseResultUsed = safeParseAssignment?.[1] !== undefined &&
+            new RegExp(`\\b${safeParseAssignment[1]}\\.(?:success|data)\\b`).test(source);
+        if (!parseCall || (parseCall[1] === "safeParse" && !safeParseResultUsed)) {
+            findings.push(finding(
+                "BSEC005",
+                file,
+                source,
+                parseCall?.index ?? source.indexOf("job.data"),
+                "Queue workers must validate job.data with the worker payload schema and use the validated result.",
+            ));
+        }
     }
 
     return findings;
@@ -147,13 +152,21 @@ function scanFrontend(file: string, source: string): SecurityFinding[] {
         "VITE_* values are public client configuration; move credentials to the server environment.",
     );
 
-    const redirectMatch = /(?:navigate|window\.location\.assign)\s*\([^\n]+\)/.exec(source);
-    const hasRelativeAllowlist = source.includes("startsWith(\"/\")") || source.includes("startsWith('/')");
-    const rejectsProtocolRelative = /!\s*[^\n;]*startsWith\(["']\/\/["']\)/.test(source);
-    const rejectsLogin = /!\s*[^\n;]*startsWith\(["']\/login["']\)/.test(source);
-    if (redirectMatch?.index !== undefined &&
-        /(?:searchParams\.get|URLSearchParams)/.test(source) &&
-        (!hasRelativeAllowlist || !rejectsProtocolRelative || !rejectsLogin)) {
+    const redirectMatch = /(?:navigate|window\.location\.assign)\s*\(([^\n]+)\)/.exec(source);
+    const queryVariables = [...source.matchAll(/\b(?:const|let)\s+(\w+)\s*=\s*(?:searchParams\.get|new\s+URLSearchParams)/g)]
+        .map((match) => match[1])
+        .filter((name): name is string => name !== undefined);
+    const redirectArgument = redirectMatch?.[1]?.trim() ?? "";
+    const hasSafeGuardForQuery = queryVariables.some((queryVariable) => {
+        const escaped = queryVariable.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const guard = new RegExp(
+            `\\b(?:const|let)\\s+(\\w+)\\s*=\\s*[^;\\n]*\\b${escaped}\\b[^;\\n]*startsWith\\(["']\\/["']\\)[^;\\n]*!\\s*[^;\\n]*startsWith\\(["']\\/\\/["']\\)[^;\\n]*!\\s*[^;\\n]*startsWith\\(["']\\/login["']\\)`,
+        ).exec(source);
+        return guard?.[1] !== undefined && new RegExp(`\\b${guard[1]}\\b`).test(redirectArgument);
+    });
+    const usesQueryValue = queryVariables.some((queryVariable) => new RegExp(`\\b${queryVariable}\\b`).test(redirectArgument)) ||
+        /(?:searchParams\.get|URLSearchParams)/.test(redirectArgument);
+    if (redirectMatch?.index !== undefined && usesQueryValue && !hasSafeGuardForQuery) {
         findings.push(finding(
             "FSEC004",
             file,
@@ -204,27 +217,51 @@ export async function validateEvidence(
         return { errors: ["Security evidence file is required for changed backend/frontend scope"], scopes };
     }
 
-    let content = "";
+    const validScopes = new Set<SecurityScope>();
+    const seenSkillScopes = new Set<SecurityScope>();
+    const documentErrors = new Set<string>();
     for (const file of candidates) {
         const absolute = join(root, file);
-        content += `\n${await readFile(absolute, "utf8")}`;
+        const content = await readFile(absolute, "utf8");
+        const scopeLine = /^Scope\s*:\s*(.+)$/m.exec(content)?.[1] ?? "";
+        const documentScopes = new Set<SecurityScope>();
+        if (/apps\/api(?:\/|\b)/.test(scopeLine)) documentScopes.add("backend");
+        if (/apps\/web(?:\/|\b)/.test(scopeLine)) documentScopes.add("frontend");
+        if (documentScopes.size === 0) documentErrors.add("Evidence Scope must name apps/api or apps/web");
+        const commonErrors = [
+            !/^Scope\s*:/m.test(content) ? "Evidence is missing Scope:" : undefined,
+            !/^Findings\s*:/m.test(content) ? "Evidence is missing Findings:" : undefined,
+            !/^Remediation\s*:/m.test(content) ? "Evidence is missing Remediation:" : undefined,
+            !/^Re-review\s*:/m.test(content) ? "Evidence is missing Re-review:" : undefined,
+            !/^Status:\s*PASS$/m.test(content) ? "Evidence must contain exact Status: PASS" : undefined,
+        ].filter((error): error is string => error !== undefined);
+        for (const error of commonErrors) documentErrors.add(error);
+        if (documentScopes.has("backend") && !content.includes("backend-security-review")) {
+            documentErrors.add("Evidence is missing backend-security-review");
+        } else if (documentScopes.has("backend")) {
+            seenSkillScopes.add("backend");
+        }
+        if (documentScopes.has("frontend") && !content.includes("frontend-security-review")) {
+            documentErrors.add("Evidence is missing frontend-security-review");
+        } else if (documentScopes.has("frontend")) {
+            seenSkillScopes.add("frontend");
+        }
+        if (commonErrors.length === 0) {
+            if (documentScopes.has("backend") && content.includes("backend-security-review")) validScopes.add("backend");
+            if (documentScopes.has("frontend") && content.includes("frontend-security-review")) validScopes.add("frontend");
+        }
     }
-    if (content.includes("backend-security-review")) scopes.add("backend");
-    if (content.includes("frontend-security-review")) scopes.add("frontend");
 
-    if (requiredScopes.has("backend") && !scopes.has("backend")) errors.push("Evidence is missing backend-security-review");
-    if (requiredScopes.has("frontend") && !scopes.has("frontend")) errors.push("Evidence is missing frontend-security-review");
-    if (!/^Scope\s*:/m.test(content)) errors.push("Evidence is missing Scope:");
-    if (!/^Findings\s*:/m.test(content)) errors.push("Evidence is missing Findings:");
-    if (!/^Remediation\s*:/m.test(content)) errors.push("Evidence is missing Remediation:");
-    if (!/^Re-review\s*:/m.test(content)) errors.push("Evidence is missing Re-review:");
-    if (!/^Status:\s*PASS$/m.test(content)) errors.push("Evidence must contain exact Status: PASS");
+    for (const scope of validScopes) scopes.add(scope);
+    if (requiredScopes.has("backend") && !seenSkillScopes.has("backend")) errors.push("Evidence is missing backend-security-review");
+    if (requiredScopes.has("frontend") && !seenSkillScopes.has("frontend")) errors.push("Evidence is missing frontend-security-review");
+    for (const error of documentErrors) errors.push(error);
     return { errors, scopes };
 }
 
 function changedFiles(root: string, base: string, head: string): string[] {
     try {
-        const output = execFileSync("git", ["diff", "--name-only", "--diff-filter=ACMR", base, head], {
+        const output = execFileSync("git", ["diff", "--name-only", "--diff-filter=ACMRT", base, head], {
             cwd: root,
             encoding: "utf8",
             stdio: ["ignore", "pipe", "ignore"],

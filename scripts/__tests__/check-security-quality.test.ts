@@ -107,6 +107,16 @@ test("flags a worker that consumes job.data without schema validation", async ()
     ]);
 });
 
+test("flags a worker that ignores a safeParse result", async () => {
+    const root = await fixture({
+        "apps/api/src/modules/application/inventory/import/queue/import.worker.ts":
+            "const parsed = ImportJobSchema.safeParse(job.data);\nexport async function process(job: Job) { return job.data.import_id; }\n",
+    });
+    expect(scanChangedFiles(root, ["apps/api/src/modules/application/inventory/import/queue/import.worker.ts"])).toEqual([
+        expect.objectContaining({ rule: "BSEC005", line: 1 }),
+    ]);
+});
+
 test("flags frontend token storage, raw HTML, and secret-like VITE variables", async () => {
     const root = await fixture({
         "apps/web/src/features/user/user.tsx": [
@@ -194,5 +204,29 @@ test("rejects missing evidence, missing re-review, and failed status", async () 
         "Evidence is missing Remediation:",
         "Evidence is missing Re-review:",
         "Evidence must contain exact Status: PASS",
+    ]);
+});
+
+test("does not accept evidence skill names without a matching production scope", async () => {
+    const root = await fixture({
+        "docs/superpowers/reviews/2026-09-21-security-evidence.md": [
+            "backend-security-review",
+            "frontend-security-review",
+            "Scope: docs only",
+            "Findings: none",
+            "Remediation: none",
+            "Re-review: completed",
+            "Status: PASS",
+        ].join("\n"),
+    });
+    const result = await validateEvidence(
+        root,
+        ["docs/superpowers/reviews/2026-09-21-security-evidence.md"],
+        new Set(["backend", "frontend"]),
+    );
+    expect(result.errors).toEqual([
+        "Evidence is missing backend-security-review",
+        "Evidence is missing frontend-security-review",
+        "Evidence Scope must name apps/api or apps/web",
     ]);
 });
