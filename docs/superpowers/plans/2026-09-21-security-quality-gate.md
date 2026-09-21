@@ -8,7 +8,7 @@
 
 **Tech Stack:** Bun 1.3.14, TypeScript, `bun:test`, Node `fs/promises` and `child_process`, GitHub Actions YAML.
 
-**Execution mode:** STEP-BY-STEP  
+**Execution mode:** STEP-BY-STEP
 **Executor:** primary agent (`/root`)
 
 ---

@@ -1,7 +1,7 @@
 # Security Quality Gate Design
 
-**Date:** 2026-09-21  
-**Scope:** ERP GitHub Actions security quality check  
+**Date:** 2026-09-21
+**Scope:** ERP GitHub Actions security quality check
 **Status:** Approved direction; implementation pending
 
 ## Goal
