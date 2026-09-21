@@ -72,4 +72,4 @@ try {
 
 ## Verification
 
-Tests must cover: preview happy path, invalid rows, execute lock conflict (409), execute without cache (400), status not found (404), upload over MAX\_ROWS (413). Mock Redis + queue via `src/test/setup.ts`.
+Tests must cover: preview happy path, invalid rows, execute lock conflict (409), execute without cache (400), status not found (404), upload over MAX\_ROWS (413). Import-pipeline service tests mock Redis + queue via `src/test/setup.ts`; route/end-to-end tests may use real dependencies only when the test explicitly verifies the full integration boundary. Do not mock Prisma.

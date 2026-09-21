@@ -34,10 +34,14 @@ status itu). Queue menggunakan worker terpisah dari proses HTTP.
 
 ## Dependency and recovery checks
 
-Gunakan Redis/queue nyata pada integration suite kecuali boundary queue yang
-memang perlu narrow mock sesuai test setup. Jangan mock Prisma. Jalankan dua
-request execute paralel untuk memastikan hanya satu job dibuat; ulangi worker
-failure dan pastikan lock dilepas sehingga retry valid dapat berjalan.
+Untuk import pipeline, ikuti pengecualian canonical di
+`backend-import-pipeline`: service/pipeline tests memakai mock Redis dan queue
+melalui `src/test/setup.ts`; jangan mock Prisma. Test route atau end-to-end yang
+secara eksplisit memverifikasi dependency nyata boleh memakai Redis/worker nyata
+sesuai `backend-testing`, tetapi harus diberi label sebagai integration test dan
+tidak menggantikan coverage lock/queue unit. Jalankan dua request execute
+paralel untuk memastikan hanya satu job dibuat; ulangi worker failure dan
+pastikan lock dilepas sehingga retry valid dapat berjalan.
 
 Catat queue name, `jobId`, lock key (tanpa token/credential), attempt count,
 progress, dan hasil cleanup. Jangan menyimpan file upload, access token, atau

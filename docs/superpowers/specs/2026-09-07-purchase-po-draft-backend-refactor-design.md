@@ -12,8 +12,8 @@
 
 Desain ini menerjemahkan keputusan backend yang telah disetujui untuk merapikan kontrak dan struktur Purchase Order (PO), terutama siklus DRAFT, tanpa mengubah model data atau perilaku lifecycle setelah DRAFT. Kontrak bisnis tetap bersumber pada:
 
-- [`docs/purchase/PRD.md`](../../purchase/PRD.md): kategori turunan supplier, RBAC per kategori, aturan uang, BR-1–BR-26, status/source/payment derivation, dan batas nominal;
-- [`docs/purchase/business-flow.md`](../../purchase/business-flow.md): urutan guard, efek transaksi, urutan lock, dan concurrency;
+- [`docs/App/purchase/PRD.md`](../../App/purchase/PRD.md): kategori turunan supplier, RBAC per kategori, aturan uang, BR-1–BR-26, status/source/payment derivation, dan batas nominal;
+- [`docs/App/purchase/business-flow.md`](../../App/purchase/business-flow.md): urutan guard, efek transaksi, urutan lock, dan concurrency;
 - [`docs/conventions/sop-design-rules.md`](../../conventions/sop-design-rules.md): aturan implementasi backend yang mengikat.
 
 ### 1.1 Bukti masalah pada source saat ini

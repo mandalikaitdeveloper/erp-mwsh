@@ -45,8 +45,8 @@ wire schema lokal.
 
 Aturan detail purchase, termasuk kategori supplier/material, lifecycle PO,
 status, nilai uang, dan concurrency, bersumber pada
-[`docs/purchase/PRD.md`](purchase/PRD.md) dan
-[`docs/purchase/business-flow.md`](purchase/business-flow.md). Feature spec
+[`docs/App/purchase/PRD.md`](App/purchase/PRD.md) dan
+[`docs/App/purchase/business-flow.md`](App/purchase/business-flow.md). Feature spec
 yang disetujui boleh menambah perilaku suatu domain, tetapi tidak boleh
 bertentangan dengan context ini atau sumber domain kanonis tanpa perubahan
 yang disengaja dan disetujui.
