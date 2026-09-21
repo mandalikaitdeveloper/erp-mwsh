@@ -269,3 +269,6 @@
 - Tasks 1–3 completed in commits `2275ea0`, `c519fb7`, and `774b71f`.
 - Task 4 found one trailing whitespace in the design spec. The whitespace was
   removed before the final workflow and diff checks were repeated.
+- Whole-branch review required canonical-flow and dev-flow-skill consistency
+  fixes: removed stale RTK wording and default-mode behavior, required an
+  explicit execution mode, and preserved canonical/mirror parity.

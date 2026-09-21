@@ -1,6 +1,6 @@
 ---
 name: backend-dev-flow
-description: "Use when starting a new backend feature or adding endpoints in ERP Flamboyan (apps/api/src/modules/application/[module]/[feature]/ — Hono + Prisma + Bun). Orchestrator for the end-to-end backend SOP: Database → Schema → Service → Controller/Routes → Testing."
+description: "Use when starting a new backend feature or adding endpoints in ERP (apps/api/src/modules/application/[module]/[feature]/ — Hono + Prisma + Bun). Orchestrator for the end-to-end backend SOP: Database → Schema → Service → Controller/Routes → Testing."
 ---
 
 # Backend Dev Flow (SOP Orchestrator)
@@ -11,7 +11,7 @@ Build order is **contract-first, then parallel**: do Layer A (Database) → Laye
 
 ## Execution Mode
 
-Ask once, before Layer A (skip if the user already stated a mode for this session): "Execution mode? 1 = Full execution, 2 = Step-by-step." A bare `1` selects **Full execution**; a bare `2` selects **Step-by-step**. Default to **Full execution** if unanswered — this project defaults to parallel/uninterrupted dispatch (`Parallel by Default`, `.claude/CLAUDE.md`).
+Before Layer A, record an explicit user choice: "Execution mode? 1 = Full execution, 2 = Step-by-step." A bare `1` selects **Full execution**; a bare `2` selects **Step-by-step**. A missing or `PENDING` mode stops execution until the user chooses; do not infer it from the CLI, executor, prior session, or silence.
 
 - **Full execution** — before starting each row of the table below, state one line: `Invoking <skill> for <Layer>.` (for the two gate rows, `<Layer>` is the Layer-column text exactly as written, e.g. `Invoking backend-security-review for Security review.` — no extra prefix). Then proceed immediately — do not wait for a reply. At the two **fixed gate** rows: run the review, present its findings, then stop and wait for the user's explicit go-ahead before starting the next layer or applying any fix the review surfaced.
 - **Step-by-step** — the same announce line before EVERY row of the table, gates included, with no exception: stop and wait for the user's explicit go-ahead before writing any file for that row — for every row, not just the two fixed-gate rows. Full execution's "proceed immediately" does not apply to any row in this mode. At the two fixed-gate rows this means TWO separate pauses in this mode: one right after the announce line (before running the review), and the fixed-gate pause again after the review presents its findings (before moving to the next row) — both apply, they are not the same pause.

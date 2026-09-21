@@ -1,9 +1,9 @@
 ---
 name: frontend-dev-flow
-description: "Use when starting a new frontend feature in TanStack Start (`apps/web/src/app/(application)/[module]/` for route files + `apps/web/src/features/[module]/` for feature logic) — ERP Flamboyan's end-to-end SOP for directory structure, naming conventions (leaf-prefix sub-modules), route entry (createFileRoute + loader), and the commit checklist. Orchestrator referencing the per-layer skills (frontend-schema-dto, frontend-service, frontend-query-hooks, frontend-ui-design, etc.)."
+description: "Use when starting a new frontend feature in TanStack Start (`apps/web/src/app/(application)/[module]/` for route files + `apps/web/src/features/[module]/` for feature logic) — ERP's end-to-end SOP for directory structure, naming conventions (leaf-prefix sub-modules), route entry (createFileRoute + loader), and the commit checklist. Orchestrator referencing the per-layer skills (frontend-schema-dto, frontend-service, frontend-query-hooks, frontend-ui-design, etc.)."
 ---
 
-# ERP Flamboyan — Frontend Development Flow (SOP)
+# ERP — Frontend Development Flow (SOP)
 
 Canonical SOP for building new frontend modules on the **TanStack Start** stack (TanStack Router file-based routing + TanStack Query + Vite 8 + Bun). This skill is only an orchestrator; per-layer technical details live in the referenced skills.
 
@@ -13,7 +13,7 @@ Canonical SOP for building new frontend modules on the **TanStack Start** stack 
 
 ## Execution Mode
 
-Ask once before the first layer (skip if the user has already stated a mode for this session): "Execution mode? 1 = Full execution, 2 = Step-by-step." A bare `1` selects **Full execution**; a bare `2` selects **Step-by-step**. Default to **Full execution** if unanswered; this project defaults to parallel/uninterrupted dispatch (`Parallel by Default`, `.claude/CLAUDE.md`).
+Before the first layer, record an explicit user choice: "Execution mode? 1 = Full execution, 2 = Step-by-step." A bare `1` selects **Full execution**; a bare `2` selects **Step-by-step**. A missing or `PENDING` mode stops execution until the user chooses; do not infer it from the CLI, executor, prior session, or silence.
 
 - **Full execution** — before starting each table row below, announce one line: `Invoking <skill> for <Layer>.` (for the two gate rows, `<Layer>` uses the exact text from the Layer column, e.g. `Invoking frontend-security-review for Security gate.`). Proceed immediately without waiting for a reply. At the two **fixed gate** rows, run the review, present its findings, then stop and wait for the user's explicit approval before starting the next layer or applying any review fixes.
 - **Step-by-step** — use the same announcement before EVERY table row, including gates, without exception. Stop and wait for the user's explicit approval before writing any file for that row, for every row rather than only the fixed gates. Full execution's immediate-proceed behavior does not apply in this mode. At each fixed gate, this means TWO separate pauses: immediately after the announcement before running the review, and again after presenting the review findings before continuing.
