@@ -67,23 +67,23 @@ function scanBackend(file: string, source: string): SecurityFinding[] {
             checkedRoutes += 1;
             const end = source.indexOf(");", routeMatch.index);
             const registration = source.slice(routeMatch.index, end >= 0 ? end + 2 : routeMatch.index + 600);
-            if (!registration.includes("requirePerm(")) {
+            if (!/require(?:Any)?Perm\s*\(/.test(registration)) {
                 findings.push(finding(
                     "BSEC001",
                     file,
                     source,
                     routeMatch.index,
-                    "Protected application routes must declare explicit requirePerm middleware on each route.",
+                    "Protected application routes must declare explicit requirePerm or requireAnyPerm middleware on each route.",
                 ));
             }
         }
-        if (checkedRoutes === 0 && !source.includes("requirePerm(")) {
+        if (checkedRoutes === 0 && !/require(?:Any)?Perm\s*\(/.test(source)) {
             findings.push(finding(
                 "BSEC001",
                 file,
                 source,
                 0,
-                "Protected application routes must declare explicit requirePerm middleware on each route.",
+                "Protected application routes must declare explicit requirePerm or requireAnyPerm middleware on each route.",
             ));
         }
     }
