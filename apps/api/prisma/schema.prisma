@@ -65,6 +65,9 @@ enum PurchaseOrderSource {
 }
 
 enum PurchaseOrderChangeType {
+  SUBMITTED
+  APPROVED
+  CORRECTION_REQUESTED
   ORDERED
   AMENDED
   REMAINDER_CANCELLED

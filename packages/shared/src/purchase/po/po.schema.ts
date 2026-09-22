@@ -302,6 +302,21 @@ export type PurchaseOrderPaymentTermResponseDTO = z.infer<typeof PurchaseOrderPa
 
 export const PurchaseOrderTimelineEntrySchema = z.discriminatedUnion("type", [
   z.object({
+    type: z.literal("SUBMITTED"), reason: z.null(), actor: z.string(), created_at: zDate,
+    before: z.object({ status: z.literal("DRAFT"), version: z.number().int().positive() }),
+    after: z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number().int().positive(), po_number: z.string() }),
+  }),
+  z.object({
+    type: z.literal("APPROVED"), reason: z.null(), actor: z.string(), created_at: zDate,
+    before: z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number().int().positive() }),
+    after: z.object({ status: z.literal("ORDERED"), version: z.number().int().positive(), po_number: z.string() }),
+  }),
+  z.object({
+    type: z.literal("CORRECTION_REQUESTED"), reason: z.string().min(1), actor: z.string(), created_at: zDate,
+    before: z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number().int().positive() }),
+    after: z.object({ status: z.literal("DRAFT"), version: z.number().int().positive() }),
+  }),
+  z.object({
     type: z.literal("ORDERED"),
     reason: z.null(),
     actor: z.string(),

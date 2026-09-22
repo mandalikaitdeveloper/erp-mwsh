@@ -18,6 +18,9 @@ import {
     listSupplierOptions,
     mapPurchaseOrderTimeline,
     orderPurchaseOrder as orderPurchaseOrderService,
+    submitPurchaseOrder as submitPurchaseOrderService,
+    approvePurchaseOrder as approvePurchaseOrderService,
+    requestPurchaseOrderCorrection as requestPurchaseOrderCorrectionService,
     payPurchaseOrderPaymentTerm as payPurchaseOrderPaymentTermService,
     replaceDraft as replaceDraftService,
     updateDraftFinancials as updateDraftFinancialsService,
@@ -143,6 +146,9 @@ const createDraft = (data: Parameters<typeof createDraftService>[0], email: stri
 const detail = (slug: string, actor: RequestUser = systemActor) => detailService(slug, actor);
 const list = (query: Parameters<typeof listService>[0], actor: RequestUser = systemActor) => listService(query, actor);
 const orderPurchaseOrder = (slug: string, data: Parameters<typeof orderPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => orderPurchaseOrderService(slug, data, actor, email);
+const submitPurchaseOrder = (slug: string, data: Parameters<typeof submitPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => submitPurchaseOrderService(slug, data, actor, email);
+const approvePurchaseOrder = (slug: string, data: Parameters<typeof approvePurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => approvePurchaseOrderService(slug, data, actor, email);
+const requestPurchaseOrderCorrection = (slug: string, data: Parameters<typeof requestPurchaseOrderCorrectionService>[1], email: string, actor: RequestUser = systemActor) => requestPurchaseOrderCorrectionService(slug, data, actor, email);
 const amendPurchaseOrder = (slug: string, data: Parameters<typeof amendPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => amendPurchaseOrderService(slug, data, actor, email);
 const cancelPurchaseOrder = (slug: string, data: Parameters<typeof cancelPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => cancelPurchaseOrderService(slug, data, actor, email);
 const replaceDraft = (slug: string, data: Parameters<typeof replaceDraftService>[1], email: string, actor: RequestUser = systemActor) => replaceDraftService(slug, data, actor, undefined, email);
@@ -259,6 +265,8 @@ async function cleanupPurchaseFixtures() {
     if (supplierId) {
         await prisma.purchaseReceiptItem.deleteMany({ where: { po_item: { rm_id: { in: [RM_ID, RM2_ID] } } } });
         await prisma.purchaseReceipt.deleteMany({ where: { po: { supplier_id: supplierId } } });
+        await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: { supplier_id: supplierId } } } });
+        await prisma.purchaseApproval.deleteMany({ where: { purchase_order: { supplier_id: supplierId } } });
         await prisma.stockMovement.deleteMany({ where: { entity_id: RM_ID } });
         await prisma.rMStock.deleteMany({ where: { rm_id: RM_ID } });
         await prisma.purchaseOrderChange.deleteMany({ where: { po: { supplier_id: supplierId } } });
@@ -1768,7 +1776,38 @@ describe("Purchase Order publication", () => {
     const draftPayload = () => ({
         supplier_slug: "po-svc-supplier",
         po_date: inMonth(0, 11),
-        items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+        items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, manual_reason: "Penyesuaian kebutuhan", unit_price: 1000, allocations: [] }],
+    });
+
+    test("submits, requests correction, and resubmits with stable PO number", async () => {
+        const draft = await createDraft(draftPayload(), ACTOR);
+        const warehouse = await prisma.warehouse.create({ data: { slug: "po-v15-approval-wh", name: "PO V1.5 Approval WH", type: ["RAW_MATERIAL"], updated_by: ACTOR } });
+        warehouseId = warehouse.id;
+        await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouse.id } });
+
+        const submitted = await submitPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
+        expect(submitted).toMatchObject({ status: "PENDING_APPROVAL", version: 2, po_number: `PO-${CURRENT_PERIOD_KEY}-0001` });
+        const approval = await prisma.purchaseApproval.findFirstOrThrow({ where: { purchase_order: { slug: draft.slug } } });
+        expect(approval).toMatchObject({ submission_no: 1, decision: "PENDING", submitted_by: ACTOR });
+
+        const corrected = await requestPurchaseOrderCorrection(draft.slug, { expected_version: 2, reason: "Lengkapi dokumen supplier", corrections: [{ scope: "PO_HEADER", field: "notes", reason: "Tambahkan nomor dokumen" }] }, "kepala@example.com");
+        expect(corrected).toMatchObject({ status: "DRAFT", version: 3, po_number: submitted.po_number });
+        expect(await prisma.purchaseApproval.findUniqueOrThrow({ where: { id: approval.id } })).toMatchObject({ decision: "CORRECTION_REQUESTED" });
+
+        const resubmitted = await submitPurchaseOrder(draft.slug, { expected_version: 3 }, ACTOR);
+        expect(resubmitted).toMatchObject({ status: "PENDING_APPROVAL", version: 4, po_number: submitted.po_number });
+        expect(await prisma.purchaseApprovalCorrection.findFirstOrThrow({ where: { purchase_approval_id: approval.id } })).toMatchObject({ status: "ADDRESSED" });
+    });
+
+    test("approves pending PO only by a different actor", async () => {
+        const draft = await createDraft(draftPayload(), ACTOR);
+        const warehouse = await prisma.warehouse.create({ data: { slug: "po-v15-approve-wh", name: "PO V1.5 Approve WH", type: ["RAW_MATERIAL"], updated_by: ACTOR } });
+        warehouseId = warehouse.id;
+        await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouse.id } });
+        await submitPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
+        await expect(approvePurchaseOrder(draft.slug, { expected_version: 2 }, ACTOR)).rejects.toMatchObject({ statusCode: 403 });
+        const approved = await approvePurchaseOrder(draft.slug, { expected_version: 2 }, "kepala@example.com");
+        expect(approved).toMatchObject({ status: "ORDERED", version: 3 });
     });
 
     test("publishes a DRAFT to ORDERED with a monthly number and version bump", async () => {

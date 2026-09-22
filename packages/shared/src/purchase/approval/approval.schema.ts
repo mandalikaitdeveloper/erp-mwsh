@@ -20,8 +20,8 @@ const PurchaseApprovalCorrectionInputSchema = z.object({
   scope: PurchaseApprovalCorrectionScopeEnumSchema,
   target_id: z.string().trim().min(1).max(255).optional(),
   field: z.string().trim().min(1).max(255).optional(),
-  previous_value: z.unknown().nullable().optional(),
-  suggested_value: z.unknown().nullable().optional(),
+  previous_value: z.json().nullable().optional(),
+  suggested_value: z.json().nullable().optional(),
   reason: z.string().trim().min(1).max(500),
 }).strict();
 
@@ -37,8 +37,8 @@ export const ResponsePurchaseApprovalCorrectionSchema = z.object({
   scope: PurchaseApprovalCorrectionScopeEnumSchema,
   target_id: z.string().nullable(),
   field: z.string().nullable(),
-  previous_value: z.unknown().nullable(),
-  suggested_value: z.unknown().nullable(),
+  previous_value: z.json().nullable(),
+  suggested_value: z.json().nullable(),
   reason: z.string(),
   status: PurchaseApprovalCorrectionStatusEnumSchema,
   addressed_at: zDate.nullable(),
