@@ -32,6 +32,7 @@ export function toPurchaseOrderRequest(
     }
     const body = {
         supplier_slug: values.supplier_slug,
+        destination_warehouse_slug: values.destination_warehouse_slug || undefined,
         po_date: values.po_date ? new Date(values.po_date) : undefined,
         expected_delivery_date: values.expected_delivery_date ? new Date(values.expected_delivery_date) : null,
         currency: values.currency,
@@ -51,6 +52,7 @@ export function toPurchaseOrderRequest(
                 rm_slug: item.rm_slug,
                 ordered_qty: orderedQty,
                 manual_qty: orderedQty - allocatedQty,
+                manual_reason: item.manual_reason?.trim() || null,
                 unit_price: numberValue(item.unit_price),
                 expected_delivery_date: item.expected_delivery_date ? new Date(item.expected_delivery_date) : null,
                 notes: item.notes ?? null,

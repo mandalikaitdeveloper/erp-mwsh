@@ -37,9 +37,12 @@ test("PERMISSIONS exposes flat string leaves matching the catalog keys", () => {
 
 test("registry has only category-scoped PO lifecycle permissions", () => {
   expect(PERMISSIONS.purchase.fragranceRead).toBe("purchase:po:fragrance:read");
+  expect(PERMISSIONS.purchase.fragranceApprove).toBe("purchase:po:fragrance:approve");
   expect(PERMISSIONS.purchase.importReceive).toBe("purchase:po:import:receive");
+  expect(PERMISSIONS.purchase.importApprove).toBe("purchase:po:import:approve");
   expect(PERMISSIONS.purchase.localReverse).toBe("purchase:po:local:reverse");
-  expect(getAllPermissionKeys().filter((key) => key.startsWith("purchase:po:"))).toHaveLength(21);
+  expect(PERMISSIONS.purchase.localApprove).toBe("purchase:po:local:approve");
+  expect(getAllPermissionKeys().filter((key) => key.startsWith("purchase:po:"))).toHaveLength(24);
 
   for (const legacy of [
     "purchase:po:read",

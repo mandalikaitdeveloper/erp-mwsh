@@ -178,8 +178,14 @@ For this repository, the normal backend invocation is:
 
 ```bash
 cd apps/api
-bun test --serial [optional test paths]
+bun run test                 # = bun test --serial --path-ignore-patterns '**/migration/**'
+bun test --serial <paths>    # scoped subset
 ```
+
+`bun run test` deliberately excludes `src/test/migration/`. Those tests exercise
+data migrations against the same real test DB and are run separately via
+`bun run test:migration` — run them when your change touches a migration, and
+report them as their own result rather than folding them into the main suite.
 
 `bunfig.toml` loads `src/test/preload.ts`; that preload resets the real test
 database and flushes the real Redis database — both addressed by `.env.test`. The escalated rerun is therefore

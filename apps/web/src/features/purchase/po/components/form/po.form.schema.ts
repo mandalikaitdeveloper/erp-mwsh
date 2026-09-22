@@ -14,6 +14,7 @@ const sharedAllocation = sharedItem.shape.allocations.element;
 export const PurchaseOrderFormItemSchema = sharedItem.extend({
     ordered_qty: numericText("Qty Order wajib diisi"),
     manual_qty: numericText("Manual Qty wajib diisi"),
+    manual_reason: z.string().trim().min(1).max(500).nullable().optional(),
     unit_price: numericText("Harga Satuan wajib diisi"),
     override_reason: z.string().trim().max(500).nullable().optional(),
     expected_delivery_date: z.string().nullable().optional(),
@@ -35,6 +36,7 @@ export const PurchaseOrderFormPaymentTermSchema = PurchaseOrderPaymentTermInputS
 });
 
 export const PurchaseOrderFormSchema = RequestPurchaseOrderSchema.extend({
+    destination_warehouse_slug: z.string().trim().optional(),
     po_date: z.string().min(1, "Tanggal PO wajib diisi"),
     expected_delivery_date: z.string().nullable().optional(),
     exchange_rate: optionalNumericText,

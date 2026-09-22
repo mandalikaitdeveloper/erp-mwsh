@@ -70,7 +70,7 @@ konsisten; tetap jangan taruh secret di sana (semua `VITE_*` ikut ke bundle).
 ### File Naming & Placement
 
 - **Test files**: `[filename].test.tsx` or `[filename].test.ts`.
-- **Placement**: `apps/web/src/test/` is a global tree that mirrors `apps/web/src/features/` — a file at `features/inventory/rm/rm.service.ts` gets its test at `src/test/inventory/rm/rm.service.test.ts`. This is the canonical path for service, schema, hooks, and data-layer tests. Component UI tests for stock-related features (adjust-dialog, index, table columns) may be co-located in `__tests__/` sibling directories under `features/inventory/{fg,rm}/stock/components/` to stay close to the component source — this is the only exception to the global-tree rule (6 of 66 frontend test files). Shared test utilities live alongside the tests that consume them, inside this same tree (e.g. `src/test/arch/` for architecture tests).
+- **Placement**: `apps/web/src/test/` is a global tree that mirrors `apps/web/src/features/` — a file at `features/inventory/rm/rm.service.ts` gets its test at `src/test/inventory/rm/rm.service.test.ts`. This is the canonical path for service, schema, hooks, and data-layer tests. Component UI tests for stock-related features (adjust-dialog, index, table columns) may be co-located in `__tests__/` sibling directories under `features/inventory/{fg,rm}/stock/components/` to stay close to the component source — this is the only exception to the global-tree rule (8 colocated files; everything else lives in `src/test/`). Shared test utilities live alongside the tests that consume them, inside this same tree (e.g. `src/test/arch/` for architecture tests).
 
 ## Test Structure Template
 
@@ -148,6 +148,24 @@ Untuk perubahan yang hanya menyentuh presentasi tanpa perubahan perilaku,
 TDD cukup berupa test pada layer data/logic yang terdampak (atau tidak perlu
 menambah test bila tidak ada kontrak yang bisa diregresikan). Catat alasan bila
 component test sengaja tidak ditambahkan.
+
+## Browser verification (authenticated modules)
+
+Vitest cannot produce the visual/browser evidence that UI work under
+`docs/conventions/frontend-sop-design-rules.md` requires, and it cannot exercise
+the real auth guard. For that, drive a real browser with the **`webapp-testing`**
+skill (Playwright mechanics) plus this skill's ERP-specific login helper:
+
+- `references/browser-verification.md` — prerequisites, the two-server setup,
+  why the app must be driven on `:3001` (SameSite=Strict refresh cookie behind
+  the Vite proxy), reaching a module route, and reading `requirePermission`
+  redirects correctly.
+- `assets/browser-session.py` — `login()` context manager + `shot()` helper.
+  Credentials come from `E2E_EMAIL` / `E2E_PASSWORD`; the helper ships none.
+
+This is evidence-gathering, not a test suite. `bun run test:logic` and
+`bun run test:ui` stay mandatory; browser runs hit the **dev** database, so
+treat any write as destructive and confirm scope first.
 
 ## Optional TestSprite verification
 

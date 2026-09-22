@@ -16,6 +16,7 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import { useFormPurchaseOrder } from "../../use.po";
 import { poQueries } from "../../po.queries";
 import { supplierQueries } from "@/features/suppliers/supplier.queries";
+import { useWarehouseQuery } from "@/features/warehouse/use.warehouse";
 import { useExchangeRates } from "@/features/master/exchange-rate/use.exchange-rate";
 import { useDebounce } from "@/shared/hooks";
 import { PurchaseOrderFormSchema, type PurchaseOrderFormValues } from "./po.form.schema";
@@ -141,6 +142,8 @@ export function PurchaseOrderEditor({
         name: "items",
     });
     const { onSupplierRmTransitionChange, blockSubmitWhileTransitioning } = useSupplierRmSubmitGuard(form, fields);
+    const warehouseQuery = useWarehouseQuery({ type: "RAW_MATERIAL", take: 100, sortBy: "name", sortOrder: "asc" });
+    const warehouseOptions = warehouseQuery.data.map((warehouse) => ({ value: warehouse.slug, label: warehouse.name }));
     const supplierMasterOptions = suppliers.map((supplier) => ({
         value: supplier.slug,
         label: [supplier.code, supplier.name].filter(Boolean).join(" - "),
@@ -297,6 +300,21 @@ export function PurchaseOrderEditor({
                                     clearable
                                     error={form.formState.errors.expected_delivery_date}
                                 />
+                            </div>
+                            <div>
+                                <EnhancedCreatableCombobox
+                                    name="destination_warehouse_slug"
+                                    label="Gudang Tujuan Raw Material"
+                                    placeholder="Pilih sebelum ajukan approval"
+                                    options={warehouseOptions}
+                                    isLoading={warehouseQuery.isLoading}
+                                    isError={warehouseQuery.isError}
+                                    refetch={warehouseQuery.refetch}
+                                    allowCreate={false}
+                                />
+                                <p className="mt-1 text-[10px] text-muted-foreground">
+                                    Wajib diisi sebelum PO diajukan untuk approval.
+                                </p>
                             </div>
                         </div>
 
