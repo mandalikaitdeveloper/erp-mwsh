@@ -1439,6 +1439,7 @@ describe("Purchase Order draft lifecycle", () => {
             data: { slug: "po-svc-missing-warehouse", name: "PO Missing Warehouse", type: ["RAW_MATERIAL"], updated_by: ACTOR },
         });
         warehouseId = warehouse.id;
+        await prisma.purchaseOrder.update({ where: { slug: ordered.slug }, data: { destination_warehouse_id: warehouse.id } });
         await receiptService.createReceipt(ordered.slug, {
             expected_version: ordered.version,
             idempotency_key: crypto.randomUUID(),
@@ -1472,6 +1473,7 @@ describe("Purchase Order draft lifecycle", () => {
             data: { slug: "po-svc-reversal-missing-warehouse", name: "PO Reversal Missing Warehouse", type: ["RAW_MATERIAL"], updated_by: ACTOR },
         });
         warehouseId = warehouse.id;
+        await prisma.purchaseOrder.update({ where: { slug: ordered.slug }, data: { destination_warehouse_id: warehouse.id } });
         const receipt = await receiptService.createReceipt(ordered.slug, {
             expected_version: ordered.version,
             idempotency_key: crypto.randomUUID(),
@@ -1507,6 +1509,7 @@ describe("Purchase Order draft lifecycle", () => {
             data: { slug: "po-svc-missing-amend-warehouse", name: "PO Missing Amend Warehouse", type: ["RAW_MATERIAL"], updated_by: ACTOR },
         });
         warehouseId = warehouse.id;
+        await prisma.purchaseOrder.update({ where: { slug: ordered.slug }, data: { destination_warehouse_id: warehouse.id } });
         const receipt = await receiptService.createReceipt(ordered.slug, {
             expected_version: ordered.version,
             idempotency_key: crypto.randomUUID(),
