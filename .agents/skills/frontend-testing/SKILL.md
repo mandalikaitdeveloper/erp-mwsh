@@ -1,6 +1,6 @@
 ---
 name: frontend-testing
-description: Use when membuat, memperbaiki, atau mereview test frontend dengan Vitest untuk schema, service, query, hook, utility, atau perilaku UI yang berisiko. React Testing Library/jsdom tersedia untuk component test bila memang diperlukan.
+description: Use when membuat, memperbaiki, atau mereview test frontend dengan Vitest untuk schema, service, query, hook, utility, atau perilaku UI yang berisiko. React Testing Library/jsdom tersedia untuk component test bila memang diperlukan. Termasuk pertanyaan soal environment test (mode test, .env.test, VITE_* / import.meta.env di dalam test).
 ---
 
 # Frontend Testing Skill
@@ -41,6 +41,31 @@ bun run test:ui
 # Run a specific file
 bunx vitest run path/to/file.test.tsx
 ```
+
+### Test environment file (`apps/web/.env.test`)
+
+**`vitest run` selalu berjalan di `mode: 'test'`, jadi Vite otomatis memuat
+`apps/web/.env.test` (override `.env`) bila file itu ada. Tidak perlu flag,
+tidak perlu `dotenv`, tidak perlu prefix `NODE_ENV=test`.** Di dalam test,
+`import.meta.env.MODE` dan `process.env.NODE_ENV` keduanya bernilai `test`.
+
+Aturan yang berbeda dari backend — jangan disamakan:
+
+| Hal | Perilaku |
+|---|---|
+| Nama file | `.env.test` saja. `.env.testing` **tidak** di-resolve oleh Vite (mode-nya `test`). Jangan dibuat. |
+| Var ber-prefix `VITE_` | masuk ke `import.meta.env` di dalam test |
+| Var tanpa prefix (mis. `API_URL`) | **tidak** masuk `process.env` di test — Vite hanya mengekspos `VITE_*` kecuali `envPrefix` diubah |
+| Status di repo | `apps/web/.env.test` belum ada (hanya `.env.example`). Default-nya semua `import.meta.env.VITE_*` = `undefined` saat test. |
+| Git | `.env.test` di-gitignore (`**/.env.*`). Kalau menambah var wajib, tambahkan barisnya ke `.env.example` sebagai template. |
+
+Konsekuensi praktis: **jangan bikin test yang bergantung pada nilai env nyata.**
+Kalau kode yang diuji membaca `import.meta.env.VITE_*`, stub di level test
+(`vi.stubEnv('VITE_API_URL', '...')` + `vi.unstubAllEnvs()` di `afterEach`)
+alih-alih mengandalkan `.env.test` terisi — test harus lulus di clone bersih dan
+di CI (`frontend-ui` / SOP gate) yang tidak punya `.env.test` sama sekali.
+Buat `apps/web/.env.test` hanya kalau memang butuh override lokal yang
+konsisten; tetap jangan taruh secret di sana (semua `VITE_*` ikut ke bundle).
 
 ### File Naming & Placement
 
