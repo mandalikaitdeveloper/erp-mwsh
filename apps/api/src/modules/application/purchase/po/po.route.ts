@@ -48,6 +48,7 @@ const slugSchema = ParamPurchaseOrderSchema.pick({ slug: true }).required({ slug
 const versionSchema = RequestPurchaseOrderSchema.pick({ expected_version: true }).required({ expected_version: true });
 const createDraftSchema = RequestPurchaseOrderSchema.pick({
     supplier_slug: true,
+    destination_warehouse_slug: true,
     po_date: true,
     items: true,
     expected_delivery_date: true,
@@ -59,6 +60,7 @@ const createDraftSchema = RequestPurchaseOrderSchema.pick({
 }).required({ supplier_slug: true, po_date: true, items: true });
 const replaceDraftSchema = RequestPurchaseOrderSchema.pick({
     supplier_slug: true,
+    destination_warehouse_slug: true,
     po_date: true,
     items: true,
     expected_delivery_date: true,

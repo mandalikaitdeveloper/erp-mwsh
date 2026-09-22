@@ -7,6 +7,7 @@ import type {
     RequestPurchaseOrderPaymentTermPayDTO,
     ResponsePurchaseOrderDTO,
 } from "@erp/shared/purchase/po/po.schema";
+import type { RequestPurchaseOrderApproveDTO, RequestPurchaseOrderCorrectionDTO, RequestPurchaseOrderSubmitDTO } from "@erp/shared/purchase/approval/approval.schema";
 import type { PurchaseOrderPaymentStatusDTO } from "@erp/shared/enums";
 import { poQueries, purchasePoKeys } from "./po.queries";
 import * as poService from "./po.service";
@@ -266,7 +267,7 @@ export function useFormPurchaseOrder() {
     return { create, replace, updateFinancials, remove };
 }
 
-/** Lifecycle actions: order, amend, cancel. */
+/** Lifecycle actions: submit, approve, correction, amend, cancel. */
 export function useActionPurchaseOrder() {
     const queryClient = useQueryClient();
     const invalidate = useCallback(() => invalidatePurchaseAndForecast(queryClient), [queryClient]);
@@ -278,12 +279,22 @@ export function useActionPurchaseOrder() {
         [queryClient],
     );
 
-    const order = useMutation<ResponsePurchaseOrderDTO, ApiClientError, { slug: string; body: { expected_version: number } }>({
-        mutationFn: ({ slug, body }) => poService.orderPurchaseOrder(slug, body),
+    const submit = useMutation<ResponsePurchaseOrderDTO, ApiClientError, { slug: string; body: RequestPurchaseOrderSubmitDTO }>({
+        mutationFn: ({ slug, body }) => poService.submitPurchaseOrder(slug, body),
         onSuccess: () => void invalidate(),
         onError: (error, { slug }) => {
             if (error.status === 409) void refreshAfterConflict(slug).catch(() => undefined);
         },
+    });
+    const approve = useMutation<ResponsePurchaseOrderDTO, ApiClientError, { slug: string; body: RequestPurchaseOrderApproveDTO }>({
+        mutationFn: ({ slug, body }) => poService.approvePurchaseOrder(slug, body),
+        onSuccess: () => void invalidate(),
+        onError: (error, { slug }) => { if (error.status === 409) void refreshAfterConflict(slug).catch(() => undefined); },
+    });
+    const requestCorrection = useMutation<ResponsePurchaseOrderDTO, ApiClientError, { slug: string; body: RequestPurchaseOrderCorrectionDTO }>({
+        mutationFn: ({ slug, body }) => poService.requestPurchaseOrderCorrection(slug, body),
+        onSuccess: () => void invalidate(),
+        onError: (error, { slug }) => { if (error.status === 409) void refreshAfterConflict(slug).catch(() => undefined); },
     });
     const amend = useMutation<
         ResponsePurchaseOrderDTO,
@@ -315,7 +326,7 @@ export function useActionPurchaseOrder() {
         },
     });
 
-    return { order, amend, cancel, refreshAfterConflict };
+    return { submit, approve, requestCorrection, amend, cancel, refreshAfterConflict };
 }
 
 export function useActionPurchaseOrderPayTerm() {

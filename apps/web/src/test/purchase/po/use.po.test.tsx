@@ -8,7 +8,7 @@ import { ApiClientError } from "@/lib/api";
 const createDraftMock = vi.fn();
 const replaceDraftMock = vi.fn();
 const deleteDraftMock = vi.fn();
-const orderPurchaseOrderMock = vi.fn();
+const submitPurchaseOrderMock = vi.fn();
 const amendPurchaseOrderMock = vi.fn();
 const cancelPurchaseOrderMock = vi.fn();
 const listMock = vi.fn();
@@ -20,7 +20,7 @@ vi.mock("@/features/purchase/po/po.service", () => ({
     createDraft: (...args: unknown[]) => createDraftMock(...args),
     replaceDraft: (...args: unknown[]) => replaceDraftMock(...args),
     deleteDraft: (...args: unknown[]) => deleteDraftMock(...args),
-    orderPurchaseOrder: (...args: unknown[]) => orderPurchaseOrderMock(...args),
+    submitPurchaseOrder: (...args: unknown[]) => submitPurchaseOrderMock(...args),
     amendPurchaseOrder: (...args: unknown[]) => amendPurchaseOrderMock(...args),
     cancelPurchaseOrder: (...args: unknown[]) => cancelPurchaseOrderMock(...args),
 }));
@@ -114,10 +114,10 @@ describe("useFormPurchaseOrder", () => {
 });
 
 describe("useActionPurchaseOrder", () => {
-    beforeEach(() => orderPurchaseOrderMock.mockReset());
+    beforeEach(() => submitPurchaseOrderMock.mockReset());
 
-    test("order mutation invalidates both roots on success", async () => {
-        orderPurchaseOrderMock.mockResolvedValue({ slug: "po-a", status: "ORDERED" });
+    test("submit mutation invalidates both roots on success", async () => {
+        submitPurchaseOrderMock.mockResolvedValue({ slug: "po-a", status: "PENDING_APPROVAL" });
         const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         const qcWrapper = ({ children }: { children: ReactNode }) => (
             <QueryClientProvider client={qc}>{children}</QueryClientProvider>
@@ -125,8 +125,8 @@ describe("useActionPurchaseOrder", () => {
         const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
 
         const { result } = renderHook(() => useActionPurchaseOrder(), { wrapper: qcWrapper });
-        result.current.order.mutate({ slug: "po-a", body: { expected_version: 1 } });
-        await waitFor(() => expect(orderPurchaseOrderMock).toHaveBeenCalledTimes(1));
+        result.current.submit.mutate({ slug: "po-a", body: { expected_version: 1 } });
+        await waitFor(() => expect(submitPurchaseOrderMock).toHaveBeenCalledTimes(1));
 
         const keys = invalidateSpy.mock.calls
             .map((call) => call[0])
@@ -138,7 +138,7 @@ describe("useActionPurchaseOrder", () => {
 
     test("a 409 conflict invalidates and refetches the current detail", async () => {
         const conflict = Object.assign(new Error("Versi PO sudah berubah"), { status: 409 });
-        orderPurchaseOrderMock.mockRejectedValueOnce(conflict);
+        submitPurchaseOrderMock.mockRejectedValueOnce(conflict);
         detailMock.mockResolvedValueOnce({ slug: "po-a", version: 2 });
         const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         const qcWrapper = ({ children }: { children: ReactNode }) => (
@@ -149,7 +149,7 @@ describe("useActionPurchaseOrder", () => {
         const fetchQuerySpy = vi.spyOn(qc, "fetchQuery");
 
         const { result } = renderHook(() => useActionPurchaseOrder(), { wrapper: qcWrapper });
-        result.current.order.mutate({ slug: "po-a", body: { expected_version: 1 } });
+        result.current.submit.mutate({ slug: "po-a", body: { expected_version: 1 } });
         await waitFor(() => expect(fetchQuerySpy).toHaveBeenCalledTimes(1));
 
         const detailKeys = invalidateSpy.mock.calls
@@ -196,7 +196,7 @@ describe("useActionPurchaseOrder", () => {
     });
 
     test("non-conflict lifecycle errors do not refresh the current detail", async () => {
-        orderPurchaseOrderMock.mockRejectedValueOnce(new ApiClientError(422, "PO tidak dapat diterbitkan"));
+        submitPurchaseOrderMock.mockRejectedValueOnce(new ApiClientError(422, "PO tidak dapat diajukan"));
         const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         const qcWrapper = ({ children }: { children: ReactNode }) => (
             <QueryClientProvider client={qc}>{children}</QueryClientProvider>
@@ -205,8 +205,8 @@ describe("useActionPurchaseOrder", () => {
         const fetchQuerySpy = vi.spyOn(qc, "fetchQuery");
 
         const { result } = renderHook(() => useActionPurchaseOrder(), { wrapper: qcWrapper });
-        result.current.order.mutate({ slug: "po-a", body: { expected_version: 1 } });
-        await waitFor(() => expect(orderPurchaseOrderMock).toHaveBeenCalledTimes(1));
+        result.current.submit.mutate({ slug: "po-a", body: { expected_version: 1 } });
+        await waitFor(() => expect(submitPurchaseOrderMock).toHaveBeenCalledTimes(1));
 
         expect(fetchQuerySpy).not.toHaveBeenCalled();
         expect(invalidateSpy).not.toHaveBeenCalledWith(expect.objectContaining({ queryKey: purchasePoKeys.detail("po-a") }));

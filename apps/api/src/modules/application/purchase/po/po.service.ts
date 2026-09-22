@@ -647,6 +647,7 @@ export type ReceiptSummaryPayload = {
 
 export type PurchaseOrderDetailPayload = {
     po: Omit<LockedPurchaseOrderRow, "supplier_source" | "supplier_is_fragrance"> & {
+        destination_warehouse: { slug: string; name: string } | null;
         created_by: string;
         updated_by: string;
         created_at: Date;
@@ -711,6 +712,7 @@ export function mapPurchaseOrderDetail(
         category: derivePurchaseOrderCategory(payload.supplier),
         source: payload.po.source,
         status: payload.po.status,
+        destination_warehouse: payload.po.destination_warehouse,
         currency: payload.po.currency,
         exchange_rate: toNumber(payload.po.exchange_rate),
         exchange_rate_date: toDate(payload.po.exchange_rate_date),
@@ -1113,6 +1115,7 @@ async function resolveDetail(
         where: { slug },
         include: {
             supplier: { select: { slug: true, code: true, name: true, source: true, is_fragrance: true } },
+            destination_warehouse: { select: { slug: true, name: true } },
             items: {
                 include: {
                     rm: {
@@ -1931,9 +1934,27 @@ async function syncMasterPrices(
     `);
 }
 
+const resolveDestinationWarehouseId = async (
+    tx: Prisma.TransactionClient,
+    slug: string | null | undefined,
+): Promise<string | null> => {
+    if (!slug) return null;
+    const rows = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+        SELECT id
+        FROM "warehouses"
+        WHERE slug = ${slug}
+          AND deleted_at IS NULL
+          AND 'RAW_MATERIAL'::"WarehouseType" = ANY(type)
+        FOR UPDATE
+    `);
+    const warehouse = rows[0];
+    if (!warehouse) throw new ValidationError("Gudang tujuan Raw Material tidak ditemukan atau tidak aktif");
+    return warehouse.id;
+};
+
 export const createDraft = async (
     body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items">>
-        & Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">,
+        & Pick<z.output<typeof RequestPurchaseOrderSchema>, "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">,
     actor: RequestUser,
     candidateScopeAssertion: ((tx: Prisma.TransactionClient) => Promise<void>) | undefined,
     actorEmail: string,
@@ -1948,6 +1969,7 @@ export const createDraft = async (
         }
         await candidateScopeAssertion?.(tx);
         assertPurchaseOrderPermission(actor, lockedSupplier, "write");
+        const destinationWarehouseId = await resolveDestinationWarehouseId(tx, body.destination_warehouse_slug);
         const { exchangeRate, exchangeRateDate } = resolvePurchaseExchangeRate({
             currency: lockedSupplier.currency,
             clientExchangeRate: body.exchange_rate,
@@ -2029,6 +2051,7 @@ export const createDraft = async (
                 subtotal_amount_idr: totals.subtotalAmountIdr,
                 created_by: actorEmail,
                 updated_by: actorEmail,
+                destination_warehouse_id: destinationWarehouseId,
             },
         });
 
@@ -2660,7 +2683,7 @@ export const cancelPurchaseOrder = async (
 export const replaceDraft = async (
     slug: string,
     body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items" | "expected_version">>
-        & Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">,
+        & Pick<z.output<typeof RequestPurchaseOrderSchema>, "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">,
     actor: RequestUser,
     candidateScopeAssertion: ((tx: Prisma.TransactionClient) => Promise<void>) | undefined,
     actorEmail: string,
@@ -2690,6 +2713,9 @@ export const replaceDraft = async (
                 throw new NotFoundError("Supplier tidak ditemukan");
             }
             assertPurchaseOrderPermission(actor, lockedSupplier, "write");
+            const destinationWarehouseId = body.destination_warehouse_slug === undefined
+                ? po.destination_warehouse_id
+                : await resolveDestinationWarehouseId(tx, body.destination_warehouse_slug);
             if (body.supplier_slug !== lockedSupplier.slug) {
                 throw new ValidationError(
                     "Supplier pada draft tidak dapat diubah",
@@ -2802,6 +2828,7 @@ export const replaceDraft = async (
                     subtotal_amount_idr: totals.subtotalAmountIdr,
                     version: po.version + 1,
                     updated_by: actorEmail,
+                    destination_warehouse_id: destinationWarehouseId,
                 },
             });
             if (updated.count !== 1) {
