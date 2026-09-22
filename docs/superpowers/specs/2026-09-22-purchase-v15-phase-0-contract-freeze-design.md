@@ -1,8 +1,8 @@
 # Purchase V1.5 Phase 0 — Contract Freeze & Impact Analysis
 
-**Date:** 22 September 2026  
-**Status:** Design approved in conversation; pending written-spec review  
-**Tracking:** [Trello — Purchase V1.5 Phase 0](https://trello.com/c/hIueWbWS/40-purchase-v15phase-0-contract-freeze-impact-analysis)  
+**Date:** 22 September 2026
+**Status:** Design approved in conversation; pending written-spec review
+**Tracking:** [Trello — Purchase V1.5 Phase 0](https://trello.com/c/hIueWbWS/40-purchase-v15phase-0-contract-freeze-impact-analysis)
 **Reference:** `docs/App/purchase/Purchase_Module_V1.5_Adjustment_Plan.md`
 
 ## 1. Purpose and scope
@@ -256,4 +256,3 @@ Phase 0 is complete when:
 - no unresolved design blocker remains for Phase 1.
 
 Phase 0 does not claim that any V1.5 runtime behavior is implemented.
-
