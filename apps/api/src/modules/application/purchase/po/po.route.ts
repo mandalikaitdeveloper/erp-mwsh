@@ -101,9 +101,9 @@ poRoute.get("/supplier-options", requireAnyPerm(...writePermissions), validate("
 poRoute.route("/", receiptRoute);
 poRoute.route("/candidates", candidatesRoute);
 // Deprecated collection endpoints must not fall through to the dynamic PO route.
-poRoute.get("/candidates", (c) => c.notFound());
-poRoute.get("/open-lines", (c) => c.notFound());
-poRoute.get("/open/by-rm/:rm_slug", (c) => c.notFound());
+poRoute.get("/candidates", requireAnyPerm(...readPermissions), (c) => c.notFound());
+poRoute.get("/open-lines", requireAnyPerm(...readPermissions), (c) => c.notFound());
+poRoute.get("/open/by-rm/:rm_slug", requireAnyPerm(...readPermissions), (c) => c.notFound());
 poRoute.post("/", requireAnyPerm(...writePermissions), validate("json", createDraftSchema, 400), createDraftHandler);
 poRoute.post("/:slug/submit", requireAnyPerm(...orderPermissions), validate("param", slugSchema, 400), validate("json", versionSchema, 400), submitHandler);
 poRoute.post("/:slug/approve", requireAnyPerm(...approvePermissions), validate("param", slugSchema, 400), validate("json", versionSchema, 400), approveHandler);

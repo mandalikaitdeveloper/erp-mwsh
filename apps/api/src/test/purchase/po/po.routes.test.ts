@@ -768,14 +768,14 @@ describe("purchase PO boundary and domain errors", () => {
         expect(statuses.some((s) => s === 409 || s === 422)).toBe(true);
     });
 
-    test("retired open endpoints return stable 404 before dynamic PO routes", async () => {
+    test("retired open endpoints require read permission before returning 404", async () => {
         for (const path of [
             "/api/app/purchase/po/candidates",
             "/api/app/purchase/po/open-lines",
             "/api/app/purchase/po/open/by-rm/rm-does-not-exist",
             "/api/app/purchase/po/open/by-rm/po-route-detail-a",
         ]) {
-            expect((await app.request(path, { headers: auth(noPermToken) })).status).toBe(404);
+            expect((await app.request(path, { headers: auth(noPermToken) })).status).toBe(403);
             expect((await app.request(path, { headers: auth(superToken) })).status).toBe(404);
         }
     });
