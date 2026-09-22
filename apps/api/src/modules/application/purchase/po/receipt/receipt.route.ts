@@ -1,5 +1,4 @@
 import { Hono } from "hono";
-import { z } from "zod";
 import { validate } from "../../../../../lib/validator.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import { ParamPurchaseOrderSchema } from "../po.schema.js";
@@ -16,9 +15,6 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 
 const receiptRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
-// Transitional backend adapter: receipt service still resolves the warehouse
-// explicitly. Phase 0 removes this field from the shared/client contract; the
-// service will derive it from the PO destination in the receipt task.
 const CreateReceiptSchema = RequestPurchaseReceiptSchema.pick({
   expected_version: true,
   idempotency_key: true,
@@ -30,7 +26,7 @@ const CreateReceiptSchema = RequestPurchaseReceiptSchema.pick({
   idempotency_key: true,
   receipt_date: true,
   items: true,
-}).extend({ warehouse_slug: z.string().trim().min(1).max(255) }).strict().superRefine((value, ctx) => {
+}).superRefine((value, ctx) => {
   const seen = new Set<string>();
   value.items.forEach((item, index) => {
     if (seen.has(item.po_item_slug)) {

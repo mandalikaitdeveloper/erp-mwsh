@@ -105,10 +105,6 @@ const PurchaseOrderItemInputSchema = z.object({
         seen.add(allocation.work_order_id);
       });
     }),
-}).superRefine((item, ctx) => {
-  if (item.manual_qty > 0 && !item.manual_reason?.trim()) {
-    ctx.addIssue({ code: "custom", path: ["manual_reason"], message: "Alasan wajib diisi untuk kuantitas manual" });
-  }
 });
 
 const PurchaseOrderCancellationSchema = z.object({

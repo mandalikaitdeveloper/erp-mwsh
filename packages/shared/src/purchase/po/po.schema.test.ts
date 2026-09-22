@@ -76,21 +76,6 @@ describe("Purchase Order shared contract", () => {
     expect(RequestPurchaseOrderSchema.safeParse(manualDraft).success).toBe(true);
   });
 
-  test("requires a reason when a manual quantity is supplied", () => {
-    expect(RequestPurchaseOrderSchema.safeParse({
-      ...manualDraft,
-      items: [{ ...manualDraft.items[0], manual_qty: 10, manual_reason: undefined }],
-    }).success).toBe(false);
-    expect(RequestPurchaseOrderSchema.safeParse({
-      ...manualDraft,
-      items: [{ ...manualDraft.items[0], manual_qty: 10, manual_reason: "Penyesuaian kebutuhan" }],
-    }).success).toBe(true);
-    expect(RequestPurchaseOrderSchema.safeParse({
-      ...manualDraft,
-      items: [{ ...manualDraft.items[0], manual_qty: 0 }],
-    }).success).toBe(true);
-  });
-
   test("accepts the Phase 0 pending approval status in a PO response", () => {
     expect(ResponsePurchaseOrderSchema.shape.status.safeParse("PENDING_APPROVAL").success).toBe(true);
   });

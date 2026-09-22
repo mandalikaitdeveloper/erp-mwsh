@@ -55,7 +55,7 @@ const endpointAuthCases = [
     { name: "detail", path: () => `/api/app/purchase/po/po-route-detail-a`, method: "GET" as const, denied: () => noPermToken },
     { name: "replace", path: () => `/api/app/purchase/po/po-route-detail-a`, method: "PUT" as const, body: (s: string) => JSON.stringify({ supplier_slug: s, po_date: "2026-09-11", expected_version: 1, items: [{ rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }] }), denied: () => readToken },
     { name: "delete", path: () => `/api/app/purchase/po/po-route-detail-a`, method: "DELETE" as const, body: () => JSON.stringify({ expected_version: 1 }), denied: () => createToken },
-    { name: "order", path: () => `/api/app/purchase/po/po-route-detail-a/order`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 1 }), denied: () => createToken },
+    { name: "submit", path: () => `/api/app/purchase/po/po-route-detail-a/submit`, method: "POST" as const, body: () => JSON.stringify({ expected_version: 1 }), denied: () => createToken },
     { name: "amend", path: () => `/api/app/purchase/po/po-route-detail-a/amend`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 2, reason: "Ubah jadwal kirim" }), denied: () => createToken },
     { name: "cancel", path: () => `/api/app/purchase/po/po-route-detail-a/cancel`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 2, reason: "Batal", cancellations: [{ item_slug: "po-route-item-a", cancel_qty: 10, allocation_cancellations: [], manual_cancel_qty: 10 }] }), denied: () => createToken },
     { name: "supplier-options", path: "/api/app/purchase/po/supplier-options?category=LOCAL", method: "GET" as const, denied: () => readToken },
@@ -63,6 +63,7 @@ const endpointAuthCases = [
 
 let supplierId = 0;
 let workOrderId = 0;
+let warehouseId = "";
 
 async function cleanupPurchaseFixtures() {
     await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: RM_ID } });
@@ -70,6 +71,8 @@ async function cleanupPurchaseFixtures() {
     if (supplierId) {
         await prisma.purchaseReceiptItem.deleteMany({ where: { po_item: { rm_id: RM_ID } } });
         await prisma.purchaseReceipt.deleteMany({ where: { po: { supplier_id: supplierId } } });
+        await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: { supplier_id: supplierId } } } });
+        await prisma.purchaseApproval.deleteMany({ where: { purchase_order: { supplier_id: supplierId } } });
         await prisma.purchaseOrderChange.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { rm_id: RM_ID } } });
         await prisma.purchaseOrderItem.deleteMany({ where: { rm_id: RM_ID } });
@@ -81,6 +84,10 @@ async function cleanupPurchaseFixtures() {
     if (workOrderId) {
         await prisma.rMWorkOrder.deleteMany({ where: { id: workOrderId } });
         workOrderId = 0;
+    }
+    if (warehouseId) {
+        await prisma.warehouse.deleteMany({ where: { id: warehouseId } });
+        warehouseId = "";
     }
     await prisma.rawMaterial.deleteMany({ where: { id: RM_ID } });
     await prisma.purchaseOrderItem.deleteMany({ where: { rm_id: FRAGRANCE_RM_ID } });
@@ -102,6 +109,8 @@ beforeEach(async () => {
     await prisma.supplierMaterial.create({
         data: { supplier_id: supplier.id, raw_material_id: rm.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true },
     });
+    const warehouse = await prisma.warehouse.create({ data: { slug: `po-route-wh-${crypto.randomUUID()}`, name: "PO Route Warehouse", type: ["RAW_MATERIAL"], updated_by: ACTOR } });
+    warehouseId = warehouse.id;
     const fragranceSupplier = await prisma.supplier.create({
         data: { code: "PO-ROUTE-FRG", slug: FRAGRANCE_SUP_SLUG, name: "PO Route Fragrance Supplier", source: "IMPORT", currency: "USD", is_fragrance: true, updated_by: ACTOR },
     });
@@ -407,7 +416,7 @@ describe("purchase PO HTTP lifecycle", () => {
 
     test("fragrance candidate writer has no PO lifecycle grants", async () => {
         for (const request of [
-            { method: "PATCH", suffix: "/order", body: { expected_version: 1 } },
+            { method: "POST", suffix: "/submit", body: { expected_version: 1 } },
             { method: "PATCH", suffix: "/amend", body: { expected_version: 1, reason: "denied" } },
             { method: "PATCH", suffix: "/cancel", body: { expected_version: 1, reason: "denied", cancellations: [] } },
             { method: "DELETE", suffix: "", body: { expected_version: 1 } },
@@ -428,7 +437,7 @@ describe("purchase PO HTTP lifecycle", () => {
             body: JSON.stringify({
                 supplier_slug: SUP_SLUG,
                 po_date: "2026-09-11",
-                items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+                items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, manual_reason: "Penyesuaian kebutuhan", unit_price: 1000, allocations: [] }],
             }),
         });
         expect(res.status).toBe(403);
@@ -441,7 +450,7 @@ describe("purchase PO HTTP lifecycle", () => {
             body: JSON.stringify({
                 supplier_slug: SUP_SLUG,
                 po_date: "2026-09-11",
-                items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+                items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, manual_reason: "Penyesuaian kebutuhan", unit_price: 1000, allocations: [] }],
             }),
         });
         expect(res.status).toBe(201);
@@ -459,20 +468,30 @@ describe("purchase PO HTTP lifecycle", () => {
         expect(listRes.status).toBe(200);
         expect(PurchaseOrderListEnvelopeSchema.safeParse(await listRes.json()).success).toBe(true);
 
-        const orderRes = await app.request(`/api/app/purchase/po/${draft.slug}/order`, {
-            method: "PATCH",
+        await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouseId } });
+        const orderRes = await app.request(`/api/app/purchase/po/${draft.slug}/submit`, {
+            method: "POST",
             headers: json(orderToken),
             body: JSON.stringify({ expected_version: draft.version }),
         });
         expect(orderRes.status).toBe(200);
         const ordered = (await orderRes.json()).data;
-        expect(ordered).toMatchObject({ status: "ORDERED", po_number: "PO-202609-0001" });
+        expect(ordered).toMatchObject({ status: "PENDING_APPROVAL", po_number: "PO-202609-0001" });
+
+        const approvalToken = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], is_system: true, email: "kepala@example.com" });
+        const approveRes = await app.request(`/api/app/purchase/po/${draft.slug}/approve`, {
+            method: "POST",
+            headers: json(approvalToken),
+            body: JSON.stringify({ expected_version: ordered.version }),
+        });
+        expect(approveRes.status).toBe(200);
+        const approved = (await approveRes.json()).data;
 
         const amendRes = await app.request(`/api/app/purchase/po/${draft.slug}/amend`, {
             method: "PATCH",
             headers: json(orderToken),
             body: JSON.stringify({
-                expected_version: ordered.version,
+                expected_version: approved.version,
                 reason: "Ubah jadwal kirim",
                 expected_delivery_date: "2026-09-20",
             }),
@@ -501,10 +520,10 @@ describe("purchase PO HTTP lifecycle", () => {
         expect(activities.some((a) => a.activity === "CREATE")).toBe(true);
     });
 
-    test("Local write permission cannot order", async () => {
+    test("Local write permission cannot submit", async () => {
         const draft = await createDraft();
-        const res = await app.request(`/api/app/purchase/po/${draft.slug}/order`, {
-            method: "PATCH",
+        const res = await app.request(`/api/app/purchase/po/${draft.slug}/submit`, {
+            method: "POST",
             headers: json(createToken),
             body: JSON.stringify({ expected_version: draft.version }),
         });
@@ -620,12 +639,13 @@ describe("purchase PO boundary and domain errors", () => {
             body: JSON.stringify({
                 supplier_slug: SUP_SLUG,
                 po_date: "2026-09-11",
-                items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+                items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, manual_reason: "Penyesuaian kebutuhan", unit_price: 1000, allocations: [] }],
             }),
         });
         const draft = (await create.json()).data;
-        const order = await app.request(`/api/app/purchase/po/${draft.slug}/order`, {
-            method: "PATCH",
+        await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouseId } });
+        const order = await app.request(`/api/app/purchase/po/${draft.slug}/submit`, {
+            method: "POST",
             headers: json(orderToken),
             body: JSON.stringify({ expected_version: draft.version }),
         });

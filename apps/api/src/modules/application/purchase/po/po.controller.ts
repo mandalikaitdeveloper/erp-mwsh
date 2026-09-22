@@ -13,6 +13,7 @@ import type {
     ParamPurchaseOrderPaymentTermDTO,
     RequestPurchaseOrderPaymentTermPayDTO,
 } from "./po.schema.js";
+import type { RequestPurchaseOrderApproveDTO, RequestPurchaseOrderCorrectionDTO, RequestPurchaseOrderSubmitDTO } from "@erp/shared/purchase/approval/approval.schema";
 import type { RequestUser } from "../../../../types/index.js";
 
 type PurchaseContext = Context<{ Variables: { user: RequestUser } }>;
@@ -67,12 +68,30 @@ export const deleteDraftHandler = async (c: PurchaseContext) => {
     return sendSuccess(c, data, 200);
 };
 
-export const orderHandler = async (c: PurchaseContext) => {
+export const submitHandler = async (c: PurchaseContext) => {
     const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
-    const body = getValidated<{ expected_version: number }>(c, "json");
+    const body = getValidated<RequestPurchaseOrderSubmitDTO>(c, "json");
     const actor = c.get("user");
-    const data = await poService.orderPurchaseOrder(slug, body, actor, actor.email);
-    await logActivity(c, "UPDATE", `Purchase Order dipublikasikan ${slug}`);
+    const data = await poService.submitPurchaseOrder(slug, body, actor, actor.email);
+    await logActivity(c, "UPDATE", `Purchase Order diajukan untuk approval ${slug}`);
+    return sendSuccess(c, data, 200);
+};
+
+export const approveHandler = async (c: PurchaseContext) => {
+    const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
+    const body = getValidated<RequestPurchaseOrderApproveDTO>(c, "json");
+    const actor = c.get("user");
+    const data = await poService.approvePurchaseOrder(slug, body, actor, actor.email);
+    await logActivity(c, "UPDATE", `Purchase Order disetujui ${slug}`);
+    return sendSuccess(c, data, 200);
+};
+
+export const requestCorrectionHandler = async (c: PurchaseContext) => {
+    const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
+    const body = getValidated<RequestPurchaseOrderCorrectionDTO>(c, "json");
+    const actor = c.get("user");
+    const data = await poService.requestPurchaseOrderCorrection(slug, body, actor, actor.email);
+    await logActivity(c, "UPDATE", `Purchase Order diminta koreksi ${slug}`);
     return sendSuccess(c, data, 200);
 };
 

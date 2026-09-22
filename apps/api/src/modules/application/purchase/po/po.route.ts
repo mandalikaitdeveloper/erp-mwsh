@@ -16,7 +16,9 @@ import {
     detailHandler,
     listHandler,
     listSupplierOptionsHandler,
-    orderHandler,
+    submitHandler,
+    approveHandler,
+    requestCorrectionHandler,
     replaceDraftHandler,
     updateDraftFinancialsHandler,
     payHandler,
@@ -27,6 +29,7 @@ import type { RequestUser } from "../../../../types/index.js";
 import { requireAnyPerm } from "../../../../middleware/permission.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { z } from "zod";
+import { RequestPurchaseOrderCorrectionSchema } from "@erp/shared/purchase/approval/approval.schema";
 
 type PoRouteVariables = {
     user: RequestUser;
@@ -38,6 +41,7 @@ const readPermissions = [PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchas
 const writePermissions = [PERMISSIONS.purchase.fragranceWrite, PERMISSIONS.purchase.importWrite, PERMISSIONS.purchase.localWrite] as const;
 const deletePermissions = [PERMISSIONS.purchase.fragranceDelete, PERMISSIONS.purchase.importDelete, PERMISSIONS.purchase.localDelete] as const;
 const orderPermissions = [PERMISSIONS.purchase.fragranceOrder, PERMISSIONS.purchase.importOrder, PERMISSIONS.purchase.localOrder] as const;
+const approvePermissions = [PERMISSIONS.purchase.fragranceApprove, PERMISSIONS.purchase.importApprove, PERMISSIONS.purchase.localApprove] as const;
 const payPermissions = [PERMISSIONS.purchase.fragrancePay, PERMISSIONS.purchase.importPay, PERMISSIONS.purchase.localPay] as const;
 
 const slugSchema = ParamPurchaseOrderSchema.pick({ slug: true }).required({ slug: true });
@@ -99,7 +103,9 @@ poRoute.get("/candidates", (c) => c.notFound());
 poRoute.get("/open-lines", (c) => c.notFound());
 poRoute.get("/open/by-rm/:rm_slug", (c) => c.notFound());
 poRoute.post("/", requireAnyPerm(...writePermissions), validate("json", createDraftSchema, 400), createDraftHandler);
-poRoute.patch("/:slug/order", requireAnyPerm(...orderPermissions), validate("param", slugSchema, 400), validate("json", versionSchema, 400), orderHandler);
+poRoute.post("/:slug/submit", requireAnyPerm(...orderPermissions), validate("param", slugSchema, 400), validate("json", versionSchema, 400), submitHandler);
+poRoute.post("/:slug/approve", requireAnyPerm(...approvePermissions), validate("param", slugSchema, 400), validate("json", versionSchema, 400), approveHandler);
+poRoute.post("/:slug/request-correction", requireAnyPerm(...approvePermissions), validate("param", slugSchema, 400), validate("json", RequestPurchaseOrderCorrectionSchema, 400), requestCorrectionHandler);
 poRoute.patch("/:slug/payment-terms/:term_slug/pay", requireAnyPerm(...payPermissions), validate("param", ParamPurchaseOrderPaymentTermSchema, 400), validate("json", RequestPurchaseOrderPaymentTermPaySchema, 400), payHandler);
 poRoute.patch("/:slug/amend", requireAnyPerm(...orderPermissions), validate("param", slugSchema, 400), validate("json", amendSchema, 400), amendHandler);
 poRoute.patch("/:slug/cancel", requireAnyPerm(...orderPermissions), validate("param", slugSchema, 400), validate("json", cancelSchema, 400), cancelHandler);

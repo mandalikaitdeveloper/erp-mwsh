@@ -33,7 +33,8 @@ type CreateReceiptItemInput = {
 export type CreateReceiptInput = {
   expected_version: number;
   idempotency_key: string;
-  warehouse_slug: string;
+  /** @deprecated retained only for legacy direct-service fixtures; never used as authority. */
+  warehouse_slug?: string;
   receipt_date: Date;
   items: CreateReceiptItemInput[];
   notes?: string | null;
@@ -59,6 +60,7 @@ type LockedPoRow = {
   version: number;
   supplier_source: "LOCAL" | "IMPORT";
   supplier_is_fragrance: boolean;
+  destination_warehouse_id: string | null;
 };
 
 type LockedStockRow = {
@@ -111,7 +113,6 @@ const hashReceiptRequest = (
     action: "RECEIPT" as const,
     po_slug: poSlug,
     expected_version: Number(data.expected_version),
-    warehouse_slug: data.warehouse_slug,
     receipt_date: new Date(data.receipt_date).toISOString(),
     notes: data.notes?.trim() || null,
     items: [...data.items]
@@ -263,6 +264,8 @@ const postReceiptTransaction: PostReceiptTransaction = async (
 ): Promise<ReceiptPostResult> => {
   const [lockedPo] = await tx.$queryRaw<LockedPoRow[]>`
     SELECT po.id, po.slug, po.status, po.version,
+      po.destination_warehouse_id,
+      po.destination_warehouse_id,
       supplier.source AS supplier_source, supplier.is_fragrance AS supplier_is_fragrance
     FROM purchase_orders po
     JOIN suppliers supplier ON supplier.id = po.supplier_id
@@ -297,6 +300,9 @@ const postReceiptTransaction: PostReceiptTransaction = async (
     throw new ValidationError("Status PO tidak dapat menerima barang");
   }
 
+  if (!lockedPo.destination_warehouse_id) {
+    throw new ValidationError("PO belum memiliki gudang tujuan", "PURCHASE_PO_DESTINATION_WAREHOUSE_REQUIRED");
+  }
   const lockedWarehouse = await tx.$queryRaw<Array<{
     id: string;
     slug: string;
@@ -305,7 +311,7 @@ const postReceiptTransaction: PostReceiptTransaction = async (
   }>>`
     SELECT id, slug, name, type
     FROM warehouses
-    WHERE slug = ${data.warehouse_slug}
+    WHERE id = ${lockedPo.destination_warehouse_id}
       AND deleted_at IS NULL
     FOR UPDATE
   `;
