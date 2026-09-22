@@ -167,6 +167,12 @@ This is evidence-gathering, not a test suite. `bun run test:logic` and
 `bun run test:ui` stay mandatory; browser runs hit the **dev** database, so
 treat any write as destructive and confirm scope first.
 
+**Cache Cleanup Requirement (CRITICAL)**:
+Setelah menjalankan verifikasi Playwright (terutama jika sebelumnya ada isu/error yang baru saja diperbaiki) dan memastikan semuanya aman, Anda **wajib** membersihkan cache agar tidak menumpuk dan menghabiskan disk space. Jalankan perintah ini:
+```bash
+rm -rf apps/web/node_modules/.vite /tmp/erp-browser-evidence /tmp/playwright*
+```
+
 ## Optional TestSprite verification
 
 TestSprite is an optional external check, never a replacement for Vitest,

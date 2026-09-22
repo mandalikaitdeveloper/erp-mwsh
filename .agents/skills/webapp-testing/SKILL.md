@@ -83,6 +83,7 @@ with sync_playwright() as p:
 ## Best Practices
 
 - **Use bundled scripts as black boxes** - To accomplish a task, consider whether one of the scripts available in `scripts/` can help. These scripts handle common, complex workflows reliably without cluttering the context window. Use `--help` to see usage, then invoke directly.
+- **Cache Cleanup**: After resolving testing issues and confirming everything is safe, clean up generated cache/artifacts (e.g., `rm -rf /tmp/playwright* /tmp/inspect.png`) to prevent disk space pileup.
 - Use `sync_playwright()` for synchronous scripts
 - Always close the browser when done
 - Use descriptive selectors: `text=`, `role=`, CSS selectors, or IDs
