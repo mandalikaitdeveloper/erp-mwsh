@@ -31,7 +31,6 @@ describe("purchaseReceiptService", () => {
         await receiptService.create("po-a", {
             expected_version: 1,
             idempotency_key: crypto.randomUUID(),
-            warehouse_slug: "wh-a",
             receipt_date: "2026-08-11T00:00:00.000Z",
             items: [{ po_item_slug: "item-1", qty: 5 }],
         });
@@ -46,7 +45,6 @@ describe("purchaseReceiptService", () => {
         const result = await receiptService.create("po-a", {
             expected_version: 1,
             idempotency_key: crypto.randomUUID(),
-            warehouse_slug: "wh-a",
             receipt_date: "2026-08-11T00:00:00.000Z",
             items: [{ po_item_slug: "item-1", qty: 5 }],
         });
@@ -58,7 +56,6 @@ describe("purchaseReceiptService", () => {
         await expect(receiptService.create("po-a", {
             expected_version: 1,
             idempotency_key: crypto.randomUUID(),
-            warehouse_slug: "wh-a",
             receipt_date: "2026-08-11T00:00:00.000Z",
             items: [{ po_item_slug: "item-1", qty: 5 }],
         })).rejects.toThrow();
@@ -70,7 +67,6 @@ describe("purchaseReceiptService", () => {
         await receiptService.create("po-a", {
             expected_version: 1,
             idempotency_key: key,
-            warehouse_slug: "wh-a",
             receipt_date: "2026-08-11T00:00:00.000Z",
             items: [{ po_item_slug: "item-1", qty: 5 }],
         });

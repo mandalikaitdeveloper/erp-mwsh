@@ -30,6 +30,7 @@ const manualDraft = {
     rm_slug: "alcohol-denatured-96p",
     ordered_qty: 100,
     manual_qty: 100,
+    manual_reason: "Penyesuaian kebutuhan",
     unit_price: 45_000,
     allocations: [],
   }],
@@ -73,6 +74,25 @@ describe("Purchase Order shared contract", () => {
 
   test("accepts an IDR manual draft", () => {
     expect(RequestPurchaseOrderSchema.safeParse(manualDraft).success).toBe(true);
+  });
+
+  test("requires a reason when a manual quantity is supplied", () => {
+    expect(RequestPurchaseOrderSchema.safeParse({
+      ...manualDraft,
+      items: [{ ...manualDraft.items[0], manual_qty: 10, manual_reason: undefined }],
+    }).success).toBe(false);
+    expect(RequestPurchaseOrderSchema.safeParse({
+      ...manualDraft,
+      items: [{ ...manualDraft.items[0], manual_qty: 10, manual_reason: "Penyesuaian kebutuhan" }],
+    }).success).toBe(true);
+    expect(RequestPurchaseOrderSchema.safeParse({
+      ...manualDraft,
+      items: [{ ...manualDraft.items[0], manual_qty: 0 }],
+    }).success).toBe(true);
+  });
+
+  test("accepts the Phase 0 pending approval status in a PO response", () => {
+    expect(ResponsePurchaseOrderSchema.shape.status.safeParse("PENDING_APPROVAL").success).toBe(true);
   });
 
   test("accepts sync_master_price as a boolean request command", () => {
@@ -498,7 +518,7 @@ describe("PurchaseOrderChargeInputSchema", () => {
 describe("PurchaseOrderPaymentTermInputSchema", () => {
   const base = {
     supplier_slug: "sup-1",
-    items: [{ rm_slug: "rm-1", ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+    items: [{ rm_slug: "rm-1", ordered_qty: 10, manual_qty: 10, manual_reason: "Penyesuaian kebutuhan", unit_price: 1000, allocations: [] }],
   };
 
   test("requires a positive percent and absolute due date", () => {
@@ -508,7 +528,7 @@ describe("PurchaseOrderPaymentTermInputSchema", () => {
   });
 
   test("payment terms must total exactly 100 percent when supplied", () => {
-    expect(RequestPurchaseOrderSchema.safeParse({ ...base, payment_terms: [
+    expect(RequestPurchaseOrderSchema.safeParse({ ...base, items: [{ ...base.items[0], manual_reason: "Penyesuaian kebutuhan" }], payment_terms: [
       { percent_of_total: 30, due_date: "2026-10-01" },
       { percent_of_total: 70, due_date: "2026-11-01" },
     ] }).success).toBe(true);

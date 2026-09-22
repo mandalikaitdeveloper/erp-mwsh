@@ -8,7 +8,6 @@ const ReceiptQuantitySchema = PurchaseQuantitySchema.or(z.literal(0));
 export const RequestPurchaseReceiptSchema = z.object({
   expected_version: z.number().int().positive().optional(),
   idempotency_key: z.string().uuid().optional(),
-  warehouse_slug: z.string().trim().min(1).max(255).optional(),
   receipt_date: zDate.optional(),
   receipt_item_slug: z.string().trim().min(1).max(255).optional(),
   reason: z.string().trim().min(1).max(500).optional(),

@@ -33,10 +33,29 @@ enum RMWorkOrderStatus {
 
 enum PurchaseOrderStatus {
   DRAFT
+  PENDING_APPROVAL
   ORDERED
   PARTIALLY_RECEIVED
   RECEIVED
   CANCELLED
+}
+
+enum PurchaseApprovalDecision {
+  PENDING
+  APPROVED
+  CORRECTION_REQUESTED
+}
+
+enum PurchaseApprovalCorrectionScope {
+  PO_HEADER
+  PO_ITEM
+  PAYMENT_TERM
+  CHARGE
+}
+
+enum PurchaseApprovalCorrectionStatus {
+  OPEN
+  ADDRESSED
 }
 
 enum PurchaseOrderSource {
@@ -591,6 +610,7 @@ model Warehouse {
   outlet_supplies OutletWarehouse[]
 
   purchase_receipts PurchaseReceipt[]
+  purchase_orders   PurchaseOrder[]
 
   @@index([deleted_at])
   @@index([deleted_at, updated_at])
@@ -824,42 +844,46 @@ model SupplierMaterial {
 }
 
 model PurchaseOrder {
-  id                     String                     @id @default(uuid())
-  slug                   String                     @unique @db.VarChar(255)
-  po_number              String?                    @unique @db.VarChar(20)
-  supplier_id            Int
-  source                 PurchaseOrderSource
-  status                 PurchaseOrderStatus        @default(DRAFT)
-  currency               SupplierCurrency
-  exchange_rate          Decimal                    @db.Decimal(18, 6)
-  exchange_rate_date     DateTime?                  @db.Date
-  version                Int                        @default(1)
-  po_date                DateTime                   @db.Date
-  expected_delivery_date DateTime?                  @db.Date
-  notes                  String?                    @db.Text
-  total_amount           Decimal                    @db.Decimal(18, 2)
-  total_amount_idr       Decimal                    @db.Decimal(18, 2)
-  subtotal_amount        Decimal                    @default(0) @db.Decimal(18, 2)
-  subtotal_amount_idr    Decimal                    @default(0) @db.Decimal(18, 2)
-  payment_status         PurchaseOrderPaymentStatus @default(UNPAID)
-  created_by             String                     @db.VarChar(100)
-  updated_by             String                     @db.VarChar(100)
-  ordered_by             String?                    @db.VarChar(100)
-  ordered_at             DateTime?
-  cancelled_by           String?                    @db.VarChar(100)
-  cancelled_at           DateTime?
-  created_at             DateTime                   @default(now())
-  updated_at             DateTime                   @updatedAt
+  id                       String                     @id @default(uuid())
+  slug                     String                     @unique @db.VarChar(255)
+  po_number                String?                    @unique @db.VarChar(20)
+  supplier_id              Int
+  destination_warehouse_id String?                    @db.VarChar(255)
+  source                   PurchaseOrderSource
+  status                   PurchaseOrderStatus        @default(DRAFT)
+  currency                 SupplierCurrency
+  exchange_rate            Decimal                    @db.Decimal(18, 6)
+  exchange_rate_date       DateTime?                  @db.Date
+  version                  Int                        @default(1)
+  po_date                  DateTime                   @db.Date
+  expected_delivery_date   DateTime?                  @db.Date
+  notes                    String?                    @db.Text
+  total_amount             Decimal                    @db.Decimal(18, 2)
+  total_amount_idr         Decimal                    @db.Decimal(18, 2)
+  subtotal_amount          Decimal                    @default(0) @db.Decimal(18, 2)
+  subtotal_amount_idr      Decimal                    @default(0) @db.Decimal(18, 2)
+  payment_status           PurchaseOrderPaymentStatus @default(UNPAID)
+  created_by               String                     @db.VarChar(100)
+  updated_by               String                     @db.VarChar(100)
+  ordered_by               String?                    @db.VarChar(100)
+  ordered_at               DateTime?
+  cancelled_by             String?                    @db.VarChar(100)
+  cancelled_at             DateTime?
+  created_at               DateTime                   @default(now())
+  updated_at               DateTime                   @updatedAt
 
-  supplier      Supplier                   @relation(fields: [supplier_id], references: [id], onDelete: Restrict)
-  items         PurchaseOrderItem[]
-  changes       PurchaseOrderChange[]
-  receipts      PurchaseReceipt[]
-  charges       PurchaseOrderCharge[]
-  payment_terms PurchaseOrderPaymentTerm[]
+  supplier              Supplier                   @relation(fields: [supplier_id], references: [id], onDelete: Restrict)
+  destination_warehouse Warehouse?                 @relation(fields: [destination_warehouse_id], references: [id], onDelete: Restrict)
+  items                 PurchaseOrderItem[]
+  changes               PurchaseOrderChange[]
+  approvals             PurchaseApproval[]
+  receipts              PurchaseReceipt[]
+  charges               PurchaseOrderCharge[]
+  payment_terms         PurchaseOrderPaymentTerm[]
 
   @@index([status, po_date])
   @@index([supplier_id, po_date])
+  @@index([destination_warehouse_id, status])
   // Default list order is created_at DESC, id ASC; total uses DESC by default.
   // ASC requests use an acceptable sort cost rather than redundant reverse indexes.
   @@index([total_amount(sort: Desc), id])
@@ -881,6 +905,7 @@ model PurchaseOrderItem {
   ordered_qty            Decimal   @db.Decimal(18, 2)
   cancelled_qty          Decimal   @default(0) @db.Decimal(18, 2)
   manual_qty             Decimal   @default(0) @db.Decimal(18, 2)
+  manual_reason          String?   @db.VarChar(500)
   unit_price             Decimal   @db.Decimal(18, 2)
   expected_delivery_date DateTime? @db.Date
   notes                  String?   @db.Text
@@ -977,6 +1002,46 @@ model PurchaseOrderChange {
   @@index([po_id, created_at])
   @@index([po_item_id, created_at])
   @@map("purchase_order_changes")
+}
+
+model PurchaseApproval {
+  id                String                   @id @default(uuid())
+  purchase_order_id String
+  submission_no     Int
+  po_version        Int
+  submitted_by      String                   @db.VarChar(100)
+  submitted_at      DateTime
+  decision          PurchaseApprovalDecision @default(PENDING)
+  decided_by        String?                  @db.VarChar(100)
+  decided_at        DateTime?
+  reason            String?                  @db.VarChar(500)
+  created_at        DateTime                 @default(now())
+
+  purchase_order PurchaseOrder                @relation(fields: [purchase_order_id], references: [id], onDelete: Restrict)
+  corrections    PurchaseApprovalCorrection[]
+
+  @@unique([purchase_order_id, submission_no])
+  @@index([purchase_order_id, created_at])
+  @@map("purchase_approvals")
+}
+
+model PurchaseApprovalCorrection {
+  id                   String                           @id @default(uuid())
+  purchase_approval_id String
+  scope                PurchaseApprovalCorrectionScope
+  target_id            String?                          @db.VarChar(255)
+  field                String?                          @db.VarChar(100)
+  previous_value       Json?
+  suggested_value      Json?
+  reason               String                           @db.VarChar(500)
+  status               PurchaseApprovalCorrectionStatus @default(OPEN)
+  addressed_at         DateTime?
+  created_at           DateTime                         @default(now())
+
+  approval PurchaseApproval @relation(fields: [purchase_approval_id], references: [id], onDelete: Restrict)
+
+  @@index([purchase_approval_id, status])
+  @@map("purchase_approval_corrections")
 }
 
 model PurchaseReceipt {

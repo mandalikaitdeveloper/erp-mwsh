@@ -63,6 +63,41 @@ describe("Purchase persistence", () => {
     expect(po).toMatchObject({ status: "DRAFT", version: 1, po_number: null });
   });
 
+  test("persists the V1.5 approval, warehouse, and manual-reason contract", async () => {
+    const statusValues = await prisma.$queryRaw<Array<{ enumlabel: string }>>`
+      SELECT enumlabel
+      FROM pg_enum
+      JOIN pg_type ON pg_type.oid = pg_enum.enumtypid
+      WHERE pg_type.typname = 'PurchaseOrderStatus'
+      ORDER BY enumsortorder
+    `;
+    expect(statusValues.map(({ enumlabel }) => enumlabel)).toContain("PENDING_APPROVAL");
+
+    const columns = await prisma.$queryRaw<Array<{ table_name: string; column_name: string }>>`
+      SELECT table_name, column_name
+      FROM information_schema.columns
+      WHERE (table_name = 'purchase_orders' AND column_name = 'destination_warehouse_id')
+         OR (table_name = 'purchase_order_items' AND column_name = 'manual_reason')
+      ORDER BY table_name, column_name
+    `;
+    expect(columns).toEqual([
+      { table_name: "purchase_order_items", column_name: "manual_reason" },
+      { table_name: "purchase_orders", column_name: "destination_warehouse_id" },
+    ]);
+
+    const approvalTables = await prisma.$queryRaw<Array<{ table_name: string }>>`
+      SELECT table_name
+      FROM information_schema.tables
+      WHERE table_schema = current_schema()
+        AND table_name IN ('purchase_approvals', 'purchase_approval_corrections')
+      ORDER BY table_name
+    `;
+    expect(approvalTables).toEqual([
+      { table_name: "purchase_approval_corrections" },
+      { table_name: "purchase_approvals" },
+    ]);
+  });
+
   test("uses a composite sequence identity", async () => {
     await prisma.purchaseDocumentSequence.create({ data: { document_type: "PO", period_key: "202608", next_value: 1 } });
     await expect(

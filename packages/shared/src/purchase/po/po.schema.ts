@@ -78,6 +78,7 @@ const PurchaseOrderItemInputSchema = z.object({
   rm_slug: z.string().trim().min(1).max(255),
   ordered_qty: PurchaseQuantitySchema,
   manual_qty: PurchaseNonnegativeDecimalSchema,
+  manual_reason: z.string().trim().min(1).max(500).nullable().optional(),
   unit_price: PurchaseNonnegativeDecimalSchema,
   expected_delivery_date: zDate.nullable().optional(),
   notes: z.string().trim().max(1_000).nullable().optional(),
@@ -104,6 +105,10 @@ const PurchaseOrderItemInputSchema = z.object({
         seen.add(allocation.work_order_id);
       });
     }),
+}).superRefine((item, ctx) => {
+  if (item.manual_qty > 0 && !item.manual_reason?.trim()) {
+    ctx.addIssue({ code: "custom", path: ["manual_reason"], message: "Alasan wajib diisi untuk kuantitas manual" });
+  }
 });
 
 const PurchaseOrderCancellationSchema = z.object({
@@ -263,6 +268,7 @@ const PurchaseOrderItemResponseSchema = z.object({
   cancelled_qty: z.number().nonnegative(),
   open_qty: z.number().nonnegative(),
   manual_qty: z.number().nonnegative(),
+  manual_reason: z.string().nullable().optional(),
   unit_price: z.number().nonnegative(),
   line_total: z.number().nonnegative(),
   line_total_idr: z.number().nonnegative(),
@@ -391,6 +397,7 @@ export const ResponsePurchaseOrderSchema = z.object({
   category: z.enum(PurchaseOrderCategory),
   source: z.enum(PurchaseOrderSource),
   status: z.enum(PurchaseOrderStatus),
+  destination_warehouse: z.object({ slug: z.string(), name: z.string() }).nullable().optional(),
   currency: z.enum(SupplierCurrency),
   exchange_rate: z.number().positive(),
   exchange_rate_date: zDate.nullable(),

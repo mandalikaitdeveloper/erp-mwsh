@@ -12,8 +12,8 @@
 
 ## Execution Context
 
-- Execution mode: `PENDING`
-- Executor: `PENDING`
+- Execution mode: `FULL EXECUTION`
+- Executor: `Inline Execution`
 - Base branch: `feature/purchase-v15-phase0`
 - Contract spec: `docs/superpowers/specs/2026-09-22-purchase-v15-phase-0-contract-freeze-design.md`
 - Contract commit: `c6c8744`
