@@ -5,6 +5,7 @@ export const defaultLine = (): PurchaseOrderFormValues["items"][number] => ({
     rm_slug: "",
     ordered_qty: "0.01",
     manual_qty: "0",
+    manual_reason: null,
     unit_price: "0.01",
     override_reason: null,
     sync_master_price: false,
@@ -17,6 +18,7 @@ export const buildDefaultValues = (initial?: ResponsePurchaseOrderDTO): Purchase
     if (initial) {
         return {
             supplier_slug: initial.supplier.slug,
+            destination_warehouse_slug: initial.destination_warehouse?.slug ?? undefined,
             po_date: new Date(initial.po_date).toISOString().slice(0, 10),
             expected_delivery_date: initial.expected_delivery_date
                 ? new Date(initial.expected_delivery_date).toISOString().slice(0, 10)
@@ -33,6 +35,7 @@ export const buildDefaultValues = (initial?: ResponsePurchaseOrderDTO): Purchase
                 rm_slug: item.rm.slug,
                 ordered_qty: String(item.ordered_qty),
                 manual_qty: String(item.manual_qty),
+                manual_reason: item.manual_reason ?? null,
                 unit_price: String(item.unit_price),
                 expected_delivery_date: item.expected_delivery_date
                     ? new Date(item.expected_delivery_date).toISOString().slice(0, 10)
@@ -51,6 +54,7 @@ export const buildDefaultValues = (initial?: ResponsePurchaseOrderDTO): Purchase
     }
     return {
         supplier_slug: "",
+        destination_warehouse_slug: undefined,
         po_date: new Date().toISOString().slice(0, 10),
         notes: null,
         items: [defaultLine()],

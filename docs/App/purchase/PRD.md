@@ -4,7 +4,7 @@
 >
 > Pasangan dokumen: [`business-flow.md`](./business-flow.md) — flow level-service (state machine, urutan guard, efek data).
 >
-> Status sumber: diturunkan langsung dari kode produksi per **2026-09-07** (branch `feature/purchase-module-remediation`). **[Pasti]** kecuali baris yang diberi label lain.
+> Status sumber: dicocokkan dengan basecode pada **2026-09-22** (branch `main`). **[Pasti]** untuk perilaku yang masih tersedia di basecode ini, kecuali baris yang diberi label lain.
 >
 > **§12 adalah pengecualian:** ia memuat keputusan kontrak yang **belum ada di kode**, mengikat desain v2. Bagian bertanda *(v2)* di §3, §6, §8, dan §10 merujuk ke sana.
 
@@ -167,7 +167,7 @@ Konsekuensi termin yang harus dipahami: validasi Σ persen = 100% dan aturan "te
 | **BR-15** | Termin yang sudah PAID tidak boleh berubah persen, due date, maupun nominalnya | Amend termin |
 | **BR-16** | Termin yang sudah PAID tidak bisa dibayar ulang | Pay |
 | **BR-17** | Penerimaan hanya untuk PO berstatus ORDERED / PARTIALLY_RECEIVED | Receipt |
-| **BR-18** | Gudang tujuan harus aktif dan bertipe mencakup `RAW_MATERIAL` | Receipt, reversal |
+| **BR-18** | Gudang tujuan receipt harus aktif dan bertipe mencakup `RAW_MATERIAL` | Receipt |
 | **BR-19** | Over-receipt maksimal **10%** dari sisa item dan **wajib disertai alasan** | Receipt |
 | **BR-20** | `qty + missing_qty` harus > 0; bila `missing_qty` > 0, `qty + missing` tidak boleh melebihi sisa item | Receipt |
 | **BR-21** | Tanggal receipt dalam **jendela koreksi 0–6 bulan ke belakang**, tidak boleh bulan depan | Receipt |
@@ -184,7 +184,7 @@ Konsekuensi termin yang harus dipahami: validasi Σ persen = 100% dan aturan "te
 
 Dua mekanisme berbeda, keduanya wajib dipertahankan:
 
-**Optimistic lock (`expected_version`).** Setiap mutasi mengirim versi yang dilihat klien. Tidak cocok → **409**. Kode error tidak seragam: jalur PO memakai `STALE_PURCHASE_ORDER_VERSION`, jalur receipt memakai `PURCHASE_PO_STALE_VERSION`. **Ini inkonsistensi yang harus dirapikan di desain baru** (satu kode saja).
+**Optimistic lock (`expected_version`).** Setiap perubahan terhadap PO yang sudah ada dan setiap posting receipt/reversal mengirim versi yang dilihat klien. Pembuatan draft baru tidak membutuhkan versi. Versi tidak cocok → **409**. Kode error tidak seragam: jalur PO memakai `STALE_PURCHASE_ORDER_VERSION`, jalur receipt memakai `PURCHASE_PO_STALE_VERSION`. **Ini inkonsistensi yang harus dirapikan di desain baru** (satu kode saja).
 
 **Pessimistic lock (row lock).** Mutasi mengunci baris PO + supplier, lalu item, RM, dan baris stok. Urutan kunci yang wajib: **supplier sebelum RM**, dan RM diurutkan konsisten — mencegah deadlock antar transaksi yang menyentuh RM yang sama.
 
@@ -212,9 +212,9 @@ Dua mekanisme berbeda, keduanya wajib dipertahankan:
 | Publish PO | `order` | Terbitkan `po_number`, kunci source, validasi ulang WO & batas nominal |
 | Amend PO | `order` | Ubah tanggal kirim dan/atau susunan termin, alasan wajib |
 | Batalkan sisa PO | `order` | Batalkan qty outstanding per item + distribusinya ke alokasi WO |
-| Tandai termin lunas | `pay` | Satu termin per aksi, memperbarui payment status PO |
+| Tandai termin lunas | `pay` | Satu termin per aksi pada PO non-DRAFT, memperbarui payment status PO |
 | **Batalkan pelunasan termin** *(v2, §12.1)* | `pay` | Satu termin per aksi, alasan wajib, membuka kembali termin dari penguncian amend |
-| Posting penerimaan | `receive` | Multi-item, multi-gudang, dengan missing qty & over-receipt |
+| Posting penerimaan | `receive` | Multi-item dalam **satu gudang per receipt**, dengan missing qty & over-receipt; gudang berbeda memerlukan receipt terpisah |
 | Reversal penerimaan | `reverse` | Membalik satu receipt item di periode berjalan |
 | Pandangan PO per kategori/status | `read` (difilter) | Daftar PO generik dengan filter kategori dan status; dipakai untuk pandangan PO yang masih terbuka |
 | **Laporan selisih pengiriman** *(v2, §12.2)* | `read` kategori | Baris PO dengan net missing > 0 dalam jendela receipt + total nilai IDR, read-only |

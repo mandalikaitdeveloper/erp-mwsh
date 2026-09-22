@@ -17,7 +17,7 @@ export function OrderDialog({
     slug: string;
     version: number;
 }) {
-    const { order, refreshAfterConflict } = useActionPurchaseOrder();
+    const { submit: submitPurchaseOrder, refreshAfterConflict } = useActionPurchaseOrder();
     const { currentVersion, isStale, isReloading, markStale, reload } = useConflictReload({ open, slug, version, refreshAfterConflict });
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     useEffect(() => {
@@ -25,7 +25,7 @@ export function OrderDialog({
     }, [open, slug, version]);
 
     const submit = () => {
-        order.mutate(
+        submitPurchaseOrder.mutate(
             { slug, body: { expected_version: currentVersion } },
             {
                 onSuccess: () => onOpenChange(false),
@@ -59,8 +59,8 @@ export function OrderDialog({
                     <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
                         Batal
                     </Button>
-                    <Button size="sm" disabled={order.isPending || isReloading} onClick={submit}>
-                        {order.isPending ? "Memproses..." : "Terbitkan"}
+                    <Button size="sm" disabled={submitPurchaseOrder.isPending || isReloading} onClick={submit}>
+                        {submitPurchaseOrder.isPending ? "Memproses..." : "Ajukan approval"}
                     </Button>
                 </div>
             </DialogContent>

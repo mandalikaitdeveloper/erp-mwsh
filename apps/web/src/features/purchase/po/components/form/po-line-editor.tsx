@@ -36,6 +36,7 @@ export function PoLineEditor({
     const errors = formState.errors.items?.[index];
     const rm = watch(`items.${index}.rm_slug`);
     const orderedQty = watch(`items.${index}.ordered_qty`);
+    const allocations = watch(`items.${index}.allocations`);
     const unitPrice = watch(`items.${index}.unit_price`);
     const [search, setSearch] = useState("");
     const debouncedSearch = useDebounce(search, 300);
@@ -115,6 +116,8 @@ export function PoLineEditor({
         setSettledSupplierSlug(supplierSlug);
     }, [clearErrors, errors?.rm_slug?.type, index, rm, rms, setError, setValue, supplierQuerySettled, supplierSlug, supplierTransitioning]);
     const numericOrderedQty = Number(orderedQty);
+    const allocatedQty = allocations.reduce((total, allocation) => total + Number(allocation.allocated_qty), 0);
+    const manualQty = numericOrderedQty - allocatedQty;
     const numericUnitPrice = Number(unitPrice);
     const calculatedSubtotal = Number.isFinite(numericOrderedQty) && Number.isFinite(numericUnitPrice)
         ? numericOrderedQty * numericUnitPrice
@@ -203,6 +206,16 @@ export function PoLineEditor({
                     error={errors?.unit_price}
                 />
                 <div className="col-span-full">
+                    {Number.isFinite(manualQty) && manualQty > 0 && (
+                        <TextareaForm
+                            name={`items.${index}.manual_reason`}
+                            control={control}
+                            label="Alasan Kuantitas Manual"
+                            placeholder="Alasan kebutuhan kuantitas manual..."
+                            error={errors?.manual_reason}
+                            maxLength={500}
+                        />
+                    )}
                     <TextareaForm
                         name={`items.${index}.override_reason`}
                         control={control}

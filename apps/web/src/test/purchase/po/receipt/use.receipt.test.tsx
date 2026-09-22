@@ -43,7 +43,7 @@ describe("useActionPurchaseReceipt", () => {
         const { result } = renderHook(() => useActionPurchaseReceipt(), { wrapper: qcWrapper });
         result.current.create.mutate({
             poSlug: "po-a",
-            body: { expected_version: 1, idempotency_key: key, warehouse_slug: "wh-a", receipt_date: "2026-08-11", items: [] },
+            body: { expected_version: 1, idempotency_key: key, receipt_date: "2026-08-11", items: [] },
         });
         await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
 

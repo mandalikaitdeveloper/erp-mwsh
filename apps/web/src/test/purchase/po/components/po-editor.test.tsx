@@ -695,6 +695,24 @@ describe("PurchaseOrderEditor", () => {
         expect(body.items[0]!.override_reason).toBeNull();
     });
 
+    test("maps a manual quantity reason when creating a draft", async () => {
+        createDraftMock.mockResolvedValue({ slug: "po-1" });
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^supplier$/i, /Supplier A/i);
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
+        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1500" } });
+        fireEvent.change(screen.getByLabelText(/alasan kuantitas manual/i), {
+            target: { value: "Tambahan stok untuk kebutuhan produksi" },
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+
+        await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
+        const [body] = createDraftMock.mock.calls[0] as [{ items: Array<{ manual_reason: string | null }> }];
+        expect(body.items[0]!.manual_reason).toBe("Tambahan stok untuk kebutuhan produksi");
+    });
+
     test("submits a free-sample line with zero unit price and its override reason", async () => {
         createDraftMock.mockResolvedValue({ slug: "po-1" });
         render(<PurchaseOrderEditor />, { wrapper });

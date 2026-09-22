@@ -112,6 +112,7 @@ const po: ResponsePurchaseOrderDTO = {
     ],
     receipts: [],
     timeline: [],
+    destination_warehouse: { slug: "wh-rm", name: "Gudang RM" },
 };
 
 function renderDialog(onOpenChange = vi.fn()) {
@@ -125,13 +126,7 @@ function renderDialog(onOpenChange = vi.fn()) {
     };
 }
 
-async function selectWarehouse() {
-    fireEvent.click(screen.getByRole("combobox", { name: "Gudang RM" }));
-    fireEvent.click(await screen.findByRole("option", { name: "Gudang RM" }));
-}
-
 async function fillBasicReceipt(qty = "5") {
-    await selectWarehouse();
     expect(screen.getByRole("button", { name: "Tanggal penerimaan" })).toBeDefined();
     fireEvent.change(screen.getByLabelText("Qty RM Open"), { target: { value: qty } });
 }
@@ -162,16 +157,12 @@ describe("ReceiptDialog", () => {
         });
     });
 
-    test("shows only open lines and loads RAW_MATERIAL warehouse options", async () => {
+    test("shows only open lines and the PO destination warehouse", async () => {
         renderDialog();
         expect(await screen.findByText("RM Open")).toBeDefined();
         expect(screen.queryByText("RM Closed")).toBeNull();
-        fireEvent.click(screen.getByRole("combobox", { name: "Gudang RM" }));
-        expect(await screen.findByRole("option", { name: "Gudang RM" })).toBeDefined();
-        expect(warehouseListMock).toHaveBeenCalledWith(expect.objectContaining({
-            type: "RAW_MATERIAL",
-            take: 100,
-        }));
+        expect(screen.getAllByText("Gudang RM")).toHaveLength(2);
+        expect(warehouseListMock).not.toHaveBeenCalled();
     });
 
     test("defaults the receipt date using the Jakarta calendar date", () => {
@@ -194,20 +185,18 @@ describe("ReceiptDialog", () => {
         expect(createReceiptMock).not.toHaveBeenCalled();
     });
 
-    test("asks the user to select a RAW_MATERIAL warehouse before submitting", async () => {
+    test("submits against the PO destination warehouse without a client warehouse slug", async () => {
+        createReceiptMock.mockResolvedValueOnce({ slug: "rcv-a", po_version: 5 });
         renderDialog();
         fireEvent.change(screen.getByLabelText("Qty RM Open"), { target: { value: "5" } });
-
         fireEvent.click(screen.getByRole("button", { name: "Simpan penerimaan" }));
-
-        expect((await screen.findByRole("alert")).textContent).toBe("Pilih gudang RAW_MATERIAL terlebih dahulu");
-        expect(createReceiptMock).not.toHaveBeenCalled();
+        await waitFor(() => expect(createReceiptMock).toHaveBeenCalledTimes(1));
+        expect(createReceiptMock.mock.calls[0]![1]).not.toHaveProperty("warehouse_slug");
     });
 
     test("submits received and missing qty separately", async () => {
         createReceiptMock.mockResolvedValueOnce({ slug: "rcv-a", po_version: 5 });
         renderDialog();
-        await selectWarehouse();
 
         fireEvent.change(screen.getByLabelText("Qty RM Open"), {
             target: { value: "3" },
@@ -247,10 +236,11 @@ describe("ReceiptDialog", () => {
         expect(onOpenChange).toHaveBeenCalledWith(false);
     });
 
-    test("uses a manual warehouse slug when warehouse:read is absent", () => {
+    test("does not reveal a manual warehouse slug when warehouse:read is absent", () => {
         heldPermissions.delete("warehouse:read");
         renderDialog();
-        expect(screen.getByLabelText("Slug gudang RM")).toBeDefined();
+        expect(screen.getAllByText("Gudang RM")).toHaveLength(2);
+        expect(screen.queryByLabelText("Slug gudang RM")).toBeNull();
         expect(warehouseListMock).not.toHaveBeenCalled();
     });
 

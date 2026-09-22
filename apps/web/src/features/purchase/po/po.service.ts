@@ -11,6 +11,11 @@ import {
     ResponsePurchaseOrderSupplierOptionSchema,
     type ResponsePurchaseOrderSupplierOptionDTO,
 } from "@erp/shared/purchase/po/po.schema";
+import type {
+    RequestPurchaseOrderApproveDTO,
+    RequestPurchaseOrderCorrectionDTO,
+    RequestPurchaseOrderSubmitDTO,
+} from "@erp/shared/purchase/approval/approval.schema";
 
 const BASE = "/purchase/po";
 
@@ -75,11 +80,19 @@ export const deleteDraft = (
 ): Promise<{ deleted_slug: string; matched_version: number }> =>
     apiFetch<{ deleted_slug: string; matched_version: number }>(`${BASE}/${encodeURIComponent(slug)}`, { method: "DELETE", json: body });
 
-export const orderPurchaseOrder = (
+export const submitPurchaseOrder = (
     slug: string,
-    body: Required<Pick<RequestPurchaseOrderDTO, "expected_version">>,
+    body: RequestPurchaseOrderSubmitDTO,
 ): Promise<ResponsePurchaseOrderDTO> =>
-    apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/order`, { method: "PATCH", json: body })
+    apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/submit`, { method: "POST", json: body })
+        .then((response) => ResponsePurchaseOrderSchema.parse(response));
+
+export const approvePurchaseOrder = (slug: string, body: RequestPurchaseOrderApproveDTO): Promise<ResponsePurchaseOrderDTO> =>
+    apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/approve`, { method: "POST", json: body })
+        .then((response) => ResponsePurchaseOrderSchema.parse(response));
+
+export const requestPurchaseOrderCorrection = (slug: string, body: RequestPurchaseOrderCorrectionDTO): Promise<ResponsePurchaseOrderDTO> =>
+    apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/request-correction`, { method: "POST", json: body })
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
 
 export const amendPurchaseOrder = (

@@ -13,6 +13,7 @@ import type {
     ParamPurchaseOrderPaymentTermDTO,
     RequestPurchaseOrderPaymentTermPayDTO,
 } from "./po.schema.js";
+import type { RequestPurchaseOrderApproveDTO, RequestPurchaseOrderCorrectionDTO, RequestPurchaseOrderSubmitDTO } from "@erp/shared/purchase/approval/approval.schema";
 import type { RequestUser } from "../../../../types/index.js";
 
 type PurchaseContext = Context<{ Variables: { user: RequestUser } }>;
@@ -33,7 +34,7 @@ export const detailHandler = async (c: PurchaseContext) => {
 };
 
 export const createDraftHandler = async (c: PurchaseContext) => {
-    const body = getValidated<Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items">> & Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">>(c, "json");
+    const body = getValidated<Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items">> & Pick<z.output<typeof RequestPurchaseOrderSchema>, "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">>(c, "json");
     const actor = c.get("user");
     const data = await poService.createDraft(body, actor, undefined, actor.email);
     await logActivity(c, "CREATE", `Purchase Order draft dibuat ${data.slug}`);
@@ -42,7 +43,7 @@ export const createDraftHandler = async (c: PurchaseContext) => {
 
 export const replaceDraftHandler = async (c: PurchaseContext) => {
     const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
-    const body = getValidated<Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items" | "expected_version">> & Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">>(c, "json");
+    const body = getValidated<Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items" | "expected_version">> & Pick<z.output<typeof RequestPurchaseOrderSchema>, "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">>(c, "json");
     const actor = c.get("user");
     const data = await poService.replaceDraft(slug, body, actor, undefined, actor.email);
     await logActivity(c, "UPDATE", `Purchase Order draft diganti ${slug}`);
@@ -67,12 +68,30 @@ export const deleteDraftHandler = async (c: PurchaseContext) => {
     return sendSuccess(c, data, 200);
 };
 
-export const orderHandler = async (c: PurchaseContext) => {
+export const submitHandler = async (c: PurchaseContext) => {
     const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
-    const body = getValidated<{ expected_version: number }>(c, "json");
+    const body = getValidated<RequestPurchaseOrderSubmitDTO>(c, "json");
     const actor = c.get("user");
-    const data = await poService.orderPurchaseOrder(slug, body, actor, actor.email);
-    await logActivity(c, "UPDATE", `Purchase Order dipublikasikan ${slug}`);
+    const data = await poService.submitPurchaseOrder(slug, body, actor, actor.email);
+    await logActivity(c, "UPDATE", `Purchase Order diajukan untuk approval ${slug}`);
+    return sendSuccess(c, data, 200);
+};
+
+export const approveHandler = async (c: PurchaseContext) => {
+    const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
+    const body = getValidated<RequestPurchaseOrderApproveDTO>(c, "json");
+    const actor = c.get("user");
+    const data = await poService.approvePurchaseOrder(slug, body, actor, actor.email);
+    await logActivity(c, "UPDATE", `Purchase Order disetujui ${slug}`);
+    return sendSuccess(c, data, 200);
+};
+
+export const requestCorrectionHandler = async (c: PurchaseContext) => {
+    const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
+    const body = getValidated<RequestPurchaseOrderCorrectionDTO>(c, "json");
+    const actor = c.get("user");
+    const data = await poService.requestPurchaseOrderCorrection(slug, body, actor, actor.email);
+    await logActivity(c, "UPDATE", `Purchase Order diminta koreksi ${slug}`);
     return sendSuccess(c, data, 200);
 };
 

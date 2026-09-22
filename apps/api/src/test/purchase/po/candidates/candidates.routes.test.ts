@@ -105,11 +105,11 @@ describe("removed unscoped GET /purchase/po/candidates", () => {
     expect(res.status).toBe(404);
   });
 
-  test("404 without a category read key", async () => {
+  test("403 without a category read key", async () => {
     const res = await app.request("/api/app/purchase/po/candidates", {
       headers: auth(noPermToken),
     });
 
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(403);
   });
 });

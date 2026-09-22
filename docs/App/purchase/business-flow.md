@@ -4,7 +4,7 @@
 >
 > Cara membaca: setiap flow ditulis sebagai urutan guard (**ditolak jika …**) lalu efek (**yang berubah**). Urutan guard itu sendiri adalah kontrak: pesan error yang pertama kali dilihat user bergantung pada urutan ini.
 >
-> Sumber: kode produksi per **2026-09-07**. **[Pasti]** kecuali diberi label lain.
+> Sumber: dicocokkan dengan basecode pada **2026-09-22** (branch `main`). **[Pasti]** untuk perilaku yang masih tersedia di basecode ini, kecuali diberi label lain.
 
 ---
 
@@ -28,7 +28,7 @@ flowchart TD
     PARTIAL -->|amend| PARTIAL
 ```
 
-Jalur pembayaran berjalan **paralel** terhadap jalur barang: termin bisa dilunasi kapan saja setelah PO punya termin, tidak menunggu barang datang, dan tidak mengubah status PO.
+Jalur pembayaran berjalan **paralel** terhadap jalur barang: termin pada PO non-DRAFT bisa dilunasi tanpa menunggu barang datang, dan pembayaran tidak mengubah status barang PO.
 
 ---
 
@@ -59,7 +59,7 @@ stateDiagram-v2
 
 ## 3. Flow: Candidates → Draft
 
-Tiga bucket terpisah dengan aturan identik, hanya beda filter supplier: **FRAGRANCE**, **GENERAL/LOCAL**, **GENERAL/IMPORT**.
+Tiga bucket terpisah dengan aturan identik, hanya beda filter supplier: **FRAGRANCE**, **LOCAL**, **IMPORT**.
 
 ### 3.1 Melihat kandidat
 
@@ -269,7 +269,7 @@ Definisi outstanding: `max(ordered − cancelled − netReceived − netMissing,
 
 Alur paling sederhana, sengaja satu termin per aksi.
 
-**Ditolak jika:** permission `pay` tidak dimiliki; versi PO tidak cocok; termin tidak ditemukan; termin sudah PAID (`PAYMENT_TERM_ALREADY_PAID`).
+**Ditolak jika:** permission `pay` tidak dimiliki; PO masih DRAFT; versi PO tidak cocok; termin tidak ditemukan; termin sudah PAID (`PAYMENT_TERM_ALREADY_PAID`).
 
 **Yang berubah:** termin menjadi PAID dengan waktu dan pembayarnya; payment status PO dihitung ulang dari jumlah termin lunas; versi PO naik; timeline `PAYMENT_TERM_PAID` bertambah.
 
@@ -335,6 +335,8 @@ sequenceDiagram
 
 **Jendela koreksi:** penerimaan boleh dicatat untuk periode berjalan sampai 6 bulan ke belakang, tidak pernah ke bulan depan.
 
+Satu request receipt memilih satu `warehouse_slug`. Karena itu satu receipt dapat memuat banyak item untuk gudang yang sama, tetapi penerimaan ke beberapa gudang harus diposting sebagai receipt terpisah.
+
 ---
 
 ## 10. Flow: Reversal Penerimaan
@@ -352,7 +354,7 @@ Membatalkan **satu receipt item**, bukan satu receipt utuh.
 7. reversal membuat saldo **periode berjalan** menjadi negatif;
 8. reversal membuat saldo **salah satu periode berikutnya** menjadi negatif.
 
-**Yang berubah:** dokumen receipt baru bertipe REVERSAL dengan nomornya sendiri, menyimpan tanggal dan periode receipt asal; saldo stok berkurang **di periode berjalan** (bukan periode asal) lalu dipropagasi ke periode setelahnya; stock movement bertipe `CORRECTION` yang menunjuk movement asal; status PO dihitung ulang (bisa turun dari RECEIVED ke PARTIALLY_RECEIVED); versi PO naik.
+**Yang berubah:** dokumen receipt baru bertipe REVERSAL dengan nomornya sendiri, menyimpan tanggal dan periode receipt asal; saldo stok berkurang **di periode berjalan** (bukan periode asal) lalu dipropagasi ke periode setelahnya; stock movement bertipe `CORRECTION` yang menunjuk movement asal; status PO dihitung ulang (bisa turun dari RECEIVED ke PARTIALLY_RECEIVED); versi PO naik. Reversal memakai gudang dan RM dari receipt asal; validasi gudang aktif/bertipe `RAW_MATERIAL` dilakukan pada posting receipt, bukan diulang dari payload reversal.
 
 **Kenapa reversal selalu di periode berjalan:** memposting balik di periode asal akan mengubah angka periode yang sudah dilaporkan/ditutup. Menempatkan koreksi di periode berjalan menjaga laporan historis tetap utuh dan membuat koreksi terlihat sebagai peristiwa bulan ini.
 
@@ -429,7 +431,7 @@ Penghitung nomor dokumen dikunci **sedekat mungkin dengan penulisan** agar tidak
 | Publish | `order` | DRAFT | ya | tidak | tidak |
 | Amend | `order` | ORDERED, PARTIALLY_RECEIVED | ya | **ya** | tidak |
 | Batalkan sisa | `order` | selain DRAFT & CANCELLED | ya | **ya** | tidak |
-| Bayar termin | `pay` | semua | ya | tidak | tidak |
+| Bayar termin | `pay` | ORDERED, PARTIALLY_RECEIVED, RECEIVED, CANCELLED | ya | tidak | tidak |
 | Batalkan pelunasan *(v2, §8.1)* | `pay` | semua | ya | **ya** | tidak |
 | Receipt | `receive` | ORDERED, PARTIALLY_RECEIVED | ya | hanya over-receipt | **ya** |
 | Reversal | `reverse` | (mengikuti receipt asal) | ya | tidak | **ya** |

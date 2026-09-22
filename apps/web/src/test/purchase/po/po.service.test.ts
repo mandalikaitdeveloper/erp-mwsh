@@ -234,12 +234,12 @@ describe("purchasePoService", () => {
         );
     });
 
-    test("orderPurchaseOrder() PATCHes /purchase/po/:slug/order", async () => {
+    test("submitPurchaseOrder() POSTs /purchase/po/:slug/submit", async () => {
         apiFetchMock.mockResolvedValue(po() as never);
-        await poService.orderPurchaseOrder("po-a", { expected_version: 1 });
+        await poService.submitPurchaseOrder("po-a", { expected_version: 1 });
         expect(apiFetchMock).toHaveBeenCalledWith(
-            "/purchase/po/po-a/order",
-            expect.objectContaining({ method: "PATCH", json: expect.any(Object) }),
+            "/purchase/po/po-a/submit",
+            expect.objectContaining({ method: "POST", json: expect.any(Object) }),
         );
     });
 

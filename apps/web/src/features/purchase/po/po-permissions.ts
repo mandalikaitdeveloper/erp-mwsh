@@ -1,7 +1,7 @@
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 
-export type PurchaseOrderPermissionAction = "read" | "write" | "delete" | "order" | "receive" | "reverse" | "pay";
+export type PurchaseOrderPermissionAction = "read" | "write" | "delete" | "order" | "approve" | "receive" | "reverse" | "pay";
 export type PurchaseOrderCategory = PurchaseOrderCategoryDTO;
 
 const permissions: Record<PurchaseOrderCategory, Record<PurchaseOrderPermissionAction, PermissionKey>> = {
@@ -10,6 +10,7 @@ const permissions: Record<PurchaseOrderCategory, Record<PurchaseOrderPermissionA
         write: PERMISSIONS.purchase.fragranceWrite,
         delete: PERMISSIONS.purchase.fragranceDelete,
         order: PERMISSIONS.purchase.fragranceOrder,
+        approve: PERMISSIONS.purchase.fragranceApprove,
         receive: PERMISSIONS.purchase.fragranceReceive,
         reverse: PERMISSIONS.purchase.fragranceReverse,
         pay: PERMISSIONS.purchase.fragrancePay,
@@ -19,6 +20,7 @@ const permissions: Record<PurchaseOrderCategory, Record<PurchaseOrderPermissionA
         write: PERMISSIONS.purchase.importWrite,
         delete: PERMISSIONS.purchase.importDelete,
         order: PERMISSIONS.purchase.importOrder,
+        approve: PERMISSIONS.purchase.importApprove,
         receive: PERMISSIONS.purchase.importReceive,
         reverse: PERMISSIONS.purchase.importReverse,
         pay: PERMISSIONS.purchase.importPay,
@@ -28,6 +30,7 @@ const permissions: Record<PurchaseOrderCategory, Record<PurchaseOrderPermissionA
         write: PERMISSIONS.purchase.localWrite,
         delete: PERMISSIONS.purchase.localDelete,
         order: PERMISSIONS.purchase.localOrder,
+        approve: PERMISSIONS.purchase.localApprove,
         receive: PERMISSIONS.purchase.localReceive,
         reverse: PERMISSIONS.purchase.localReverse,
         pay: PERMISSIONS.purchase.localPay,

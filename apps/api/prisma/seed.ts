@@ -9,6 +9,7 @@ import {
 import { normalizeSlug } from "../src/lib/utils/normalize-slug.js";
 import { hashPassword } from "../src/lib/password.js";
 import { GENDER, WarehouseType, OutletType, SupplierSource, SupplierCurrency } from "@prisma/client";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 
 const ALL_PERM_KEYS = getAllPermissions().map((p) => p.key);
 
@@ -627,7 +628,7 @@ async function main() {
     });
     await prisma.position.upsert({
         where: { slug: "staff" },
-        update: {},
+        update: { permissions: [] },
         create: {
             division_id: systemDiv.id,
             name: "Staff",
@@ -635,6 +636,26 @@ async function main() {
             permissions: [],
             is_system: false,
         },
+    });
+    const purchaseStaffPermissions = [
+        PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.fragranceWrite, PERMISSIONS.purchase.fragranceOrder,
+        PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importWrite, PERMISSIONS.purchase.importOrder,
+        PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localWrite, PERMISSIONS.purchase.localOrder,
+    ];
+    await prisma.position.upsert({
+        where: { slug: "staff-purchasing" },
+        update: { permissions: purchaseStaffPermissions, is_system: false },
+        create: { division_id: systemDiv.id, name: "Staff Purchasing", slug: "staff-purchasing", permissions: purchaseStaffPermissions, is_system: false },
+    });
+    const kepalaPurchasingPermissions = [
+        PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.fragranceApprove,
+        PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importApprove,
+        PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localApprove,
+    ];
+    await prisma.position.upsert({
+        where: { slug: "kepala-purchasing" },
+        update: { permissions: kepalaPurchasingPermissions, is_system: false },
+        create: { division_id: systemDiv.id, name: "Kepala Purchasing", slug: "kepala-purchasing", permissions: kepalaPurchasingPermissions, is_system: false },
     });
 
     console.log("Seeding Developer account...");

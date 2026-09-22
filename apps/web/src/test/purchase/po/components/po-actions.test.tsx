@@ -30,7 +30,7 @@ function deferred<T>() {
 }
 
 vi.mock("@/features/purchase/po/po.service", () => ({
-    orderPurchaseOrder: (...args: unknown[]) => orderMock(...args),
+    submitPurchaseOrder: (...args: unknown[]) => orderMock(...args),
     amendPurchaseOrder: (...args: unknown[]) => amendMock(...args),
     cancelPurchaseOrder: (...args: unknown[]) => cancelMock(...args),
     detail: (...args: unknown[]) => detailMock(...args),
@@ -127,7 +127,7 @@ describe("PO lifecycle dialogs", () => {
     test("order dialog submits expected_version", async () => {
         orderMock.mockResolvedValue({ slug: "po-a" });
         render(<OrderDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} />, { wrapper });
-        fireEvent.click(screen.getByRole("button", { name: "Terbitkan" }));
+        fireEvent.click(screen.getByRole("button", { name: "Ajukan approval" }));
         await waitFor(() => expect(orderMock).toHaveBeenCalledWith(
             "po-a",
             { expected_version: 3 },
@@ -141,14 +141,14 @@ describe("PO lifecycle dialogs", () => {
         detailMock.mockResolvedValue({ ...po, version: 4 });
         render(<OrderDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} />, { wrapper });
 
-        fireEvent.click(screen.getByRole("button", { name: "Terbitkan" }));
+        fireEvent.click(screen.getByRole("button", { name: "Ajukan approval" }));
         expect(await screen.findByRole("alert")).toBeDefined();
         expect(screen.getByRole("button", { name: "Muat Ulang Data" })).toBeDefined();
         expect(setOpen).not.toHaveBeenCalledWith(false);
 
         fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Data" }));
         await waitFor(() => expect(detailMock).toHaveBeenCalled());
-        fireEvent.click(screen.getByRole("button", { name: "Terbitkan" }));
+        fireEvent.click(screen.getByRole("button", { name: "Ajukan approval" }));
         await waitFor(() => expect(orderMock).toHaveBeenLastCalledWith("po-a", { expected_version: 4 }));
     });
 
@@ -159,14 +159,14 @@ describe("PO lifecycle dialogs", () => {
         detailMock.mockReturnValue(latest.promise);
         render(<OrderDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} />, { wrapper });
 
-        fireEvent.click(screen.getByRole("button", { name: "Terbitkan" }));
+        fireEvent.click(screen.getByRole("button", { name: "Ajukan approval" }));
         expect(await screen.findByRole("alert")).toBeDefined();
         fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Data" }));
 
         expect(screen.getByRole("button", { name: "Muat Ulang Data" }).hasAttribute("disabled")).toBe(true);
-        expect(screen.getByRole("button", { name: "Terbitkan" }).hasAttribute("disabled")).toBe(true);
+        expect(screen.getByRole("button", { name: "Ajukan approval" }).hasAttribute("disabled")).toBe(true);
         latest.resolve({ ...po, version: 4 });
-        await waitFor(() => expect(screen.getByRole("button", { name: "Terbitkan" }).hasAttribute("disabled")).toBe(false));
+        await waitFor(() => expect(screen.getByRole("button", { name: "Ajukan approval" }).hasAttribute("disabled")).toBe(false));
     });
 
     test("order ignores a reload completion after unmount", async () => {
@@ -177,7 +177,7 @@ describe("PO lifecycle dialogs", () => {
         detailMock.mockReturnValue(latest.promise);
         const { unmount } = render(<OrderDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} />, { wrapper });
 
-        fireEvent.click(screen.getByRole("button", { name: "Terbitkan" }));
+        fireEvent.click(screen.getByRole("button", { name: "Ajukan approval" }));
         fireEvent.click(await screen.findByRole("button", { name: "Muat Ulang Data" }));
         unmount();
         latest.resolve({ ...po, version: 4 });
@@ -191,7 +191,7 @@ describe("PO lifecycle dialogs", () => {
         orderMock.mockRejectedValueOnce(Object.assign(new Error("PO belum lengkap"), { status: 422 }));
         render(<OrderDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} />, { wrapper });
 
-        fireEvent.click(screen.getByRole("button", { name: "Terbitkan" }));
+        fireEvent.click(screen.getByRole("button", { name: "Ajukan approval" }));
         expect((await screen.findByRole("alert")).textContent).toMatch(/po belum lengkap/i);
         expect(screen.queryByRole("button", { name: "Muat Ulang Data" })).toBeNull();
     });

@@ -6,24 +6,18 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
-import { InputForm } from "@/components/ui/form/input";
 import { TextareaForm } from "@/components/ui/form/text.area";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useQuery } from "@tanstack/react-query";
-import { warehouseQueries } from "@/features/warehouse/warehouse.queries";
-import { usePermissions } from "@/features/auth/use.permissions";
-import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { RequestPurchaseReceiptSchema } from "@erp/shared/purchase/receipt/receipt.schema";
 import { useActionPurchaseReceipt } from "../use.receipt";
 
 const receiptFormSchema = RequestPurchaseReceiptSchema
-    .pick({ warehouse_slug: true, receipt_date: true, notes: true, items: true })
-    .required({ warehouse_slug: true, receipt_date: true, items: true })
+    .pick({ receipt_date: true, notes: true, items: true })
+    .required({ receipt_date: true, items: true })
     .extend({ receipt_date: z.string().min(1, "Tanggal penerimaan wajib diisi") });
 type ReceiptVisualForm = Pick<
     z.input<typeof receiptFormSchema>,
-    "warehouse_slug" | "receipt_date" | "notes"
+    "receipt_date" | "notes"
 >;
 
 const today = (): string => {
@@ -39,16 +33,9 @@ export function ReceiptDialog({
     onOpenChange: (open: boolean) => void;
     po: ResponsePurchaseOrderDTO;
 }) {
-    const { has } = usePermissions();
-    const canReadWarehouse = has(PERMISSIONS.warehouse.read);
     const receipt = useActionPurchaseReceipt();
-    const warehouses = useQuery({
-        ...warehouseQueries.list({ type: "RAW_MATERIAL", take: 100, sortBy: "name", sortOrder: "asc" }),
-        enabled: open && canReadWarehouse,
-    });
     const openItems = useMemo(() => (po.items ?? []).filter((item) => item.open_qty > 0), [(po.items ?? [])]);
     const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
-    const [warehouseSlug, setWarehouseSlug] = useState("");
     const [receiptDate, setReceiptDate] = useState(today());
     const [notes, setNotes] = useState("");
     const [quantities, setQuantities] = useState<Record<string, string>>({});
@@ -56,16 +43,15 @@ export function ReceiptDialog({
     const [overReasons, setOverReasons] = useState<Record<string, string>>({});
     const [error, setError] = useState<string | null>(null);
     const form = useForm<ReceiptVisualForm>({
-        defaultValues: { warehouse_slug: "", receipt_date: today(), notes: "" },
+        defaultValues: { receipt_date: today(), notes: "" },
     });
 
     useEffect(() => {
         if (!open) return;
         setIdempotencyKey(crypto.randomUUID());
-        setWarehouseSlug("");
         setReceiptDate(today());
         setNotes("");
-        form.reset({ warehouse_slug: "", receipt_date: today(), notes: "" });
+        form.reset({ receipt_date: today(), notes: "" });
         setQuantities({});
         setMissingQuantities({});
         setOverReasons({});
@@ -83,16 +69,13 @@ export function ReceiptDialog({
             }))
             .filter((item) => item.qty > 0 || item.missing_qty > 0);
         const parsed = receiptFormSchema.safeParse({
-            warehouse_slug: warehouseSlug,
             receipt_date: receiptDate,
             notes: notes || undefined,
             items: items.map(({ open_qty: _openQty, ...item }) => item),
         });
         if (!parsed.success) {
             const firstIssue = parsed.error.issues[0];
-            setError(firstIssue?.path[0] === "warehouse_slug"
-                ? "Pilih gudang RAW_MATERIAL terlebih dahulu"
-                : (firstIssue?.message ?? "Periksa data penerimaan"));
+            setError(firstIssue?.message ?? "Periksa data penerimaan");
             return;
         }
         const overReceipt = items.find(
@@ -113,7 +96,6 @@ export function ReceiptDialog({
                 body: {
                     expected_version: po.version,
                     idempotency_key: idempotencyKey,
-                    warehouse_slug: parsed.data.warehouse_slug,
                     receipt_date: new Date(parsed.data.receipt_date),
                     notes: parsed.data.notes,
                     items: parsed.data.items,
@@ -144,39 +126,12 @@ export function ReceiptDialog({
                     <Form methods={form} className="contents">
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div>
-                                {canReadWarehouse ? (
-                                    <>
-                                        <label className="block uppercase text-[10px] font-extrabold text-muted-foreground mb-1.5">
-                                            Gudang RM
-                                        </label>
-                                        <Select value={warehouseSlug} onValueChange={setWarehouseSlug}>
-                                            <SelectTrigger
-                                                id="receipt-warehouse"
-                                                className="h-9 w-full border-border shadow-none text-sm"
-                                                aria-label="Gudang RM"
-                                            >
-                                                <SelectValue placeholder="Pilih gudang RAW_MATERIAL" />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                {(warehouses.data?.items ?? [])
-                                                    .filter((warehouse) => warehouse.type.includes("RAW_MATERIAL"))
-                                                    .map((warehouse) => (
-                                                        <SelectItem key={warehouse.slug} value={warehouse.slug}>
-                                                            {warehouse.name}
-                                                        </SelectItem>
-                                                    ))}
-                                            </SelectContent>
-                                        </Select>
-                                    </>
-                                ) : (
-                                    <InputForm
-                                        name="warehouse_slug"
-                                        control={form.control}
-                                        label="Slug gudang RM"
-                                        placeholder="warehouse-slug"
-                                        onChange={(event) => setWarehouseSlug(event.target.value)}
-                                    />
-                                )}
+                                <label className="block uppercase text-[10px] font-extrabold text-muted-foreground mb-1.5">
+                                    Gudang RM
+                                </label>
+                                <div className="flex h-9 items-center rounded-md border border-border bg-muted/30 px-3 text-sm">
+                                    {po.destination_warehouse?.name ?? "Mengikuti gudang tujuan PO"}
+                                </div>
                             </div>
                             <DatePickerForm
                                 name="receipt_date"

@@ -153,31 +153,33 @@ describe("normal receipt lifecycle", () => {
     }, ACTOR)).rejects.toMatchObject({ statusCode: 422 });
   });
 
-  test("unknown warehouse returns 404", async () => {
+  test("client warehouse override is ignored in favor of the PO destination", async () => {
     const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [20] });
-    await expect(receiptService.createReceipt(fixture.po_slug, {
+    const result = await receiptService.createReceipt(fixture.po_slug, {
       expected_version: 1,
       idempotency_key: crypto.randomUUID(),
       warehouse_slug: "not-found-warehouse",
       receipt_date: new Date(),
       items: [{ po_item_slug: fixture.po_item_slugs[0]!, qty: 4 }],
       notes: null,
-    }, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+    }, ACTOR);
+    expect(result.warehouse.slug).toBe(fixture.warehouse_slug);
   });
 
-  test("warehouse without RAW_MATERIAL returns 422", async () => {
+  test("client warehouse type cannot redirect a receipt", async () => {
     const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [20] });
     const fgWarehouse = await prisma.warehouse.create({
       data: { slug: `fw-${crypto.randomUUID()}`, name: "FG Warehouse", type: ["FINISH_GOODS"], updated_by: ACTOR },
     });
-    await expect(receiptService.createReceipt(fixture.po_slug, {
+    const result = await receiptService.createReceipt(fixture.po_slug, {
       expected_version: 1,
       idempotency_key: crypto.randomUUID(),
       warehouse_slug: fgWarehouse.slug,
       receipt_date: new Date(),
       items: [{ po_item_slug: fixture.po_item_slugs[0]!, qty: 4 }],
       notes: null,
-    }, ACTOR)).rejects.toMatchObject({ statusCode: 422 });
+    }, ACTOR);
+    expect(result.warehouse.slug).toBe(fixture.warehouse_slug);
   });
 
   test("six months back is accepted and seven months back and future are rejected", async () => {

@@ -1,6 +1,6 @@
 ---
 name: backend-testing
-description: Use when writing or fixing backend tests in ERP Flamboyan with `bun test` — unit tests for service business logic and integration tests for routes via `app.request()` Hono full-flow. Real Postgres test DB + real Redis, reset via `src/test/preload.ts`/`setup.ts` (NOT mocked) — see `resetDatabase()`/`flushRedis()`. Triggers on bun:test, mock(), bunfig.toml preload patterns.
+description: Use when writing or fixing backend tests in ERP Flamboyan with `bun test` — unit tests for service business logic and integration tests for routes via `app.request()` Hono full-flow. Real Postgres test DB + real Redis, reset via `src/test/preload.ts`/`setup.ts` (NOT mocked) — see `resetDatabase()`/`flushRedis()`. Test env comes from `apps/api/.env.test` (Bun loads it automatically). Triggers on bun:test, mock(), bunfig.toml preload, .env.test/NODE_ENV=test/DATABASE_URL/REDIS_DB questions.
 ---
 
 # Backend — Testing (bun test)
@@ -23,9 +23,37 @@ Loaded via `bunfig.toml` preload. **Real Postgres test DB + real Redis — NOT m
 `preload.ts`'s `beforeAll`/`afterAll` call `resetDatabase()` (real `prisma` deletes —
 supplier/RM/FG/issuance/account/etc. — then reseeds `superadmin`/`staff` positions
 and `TEST_SUPERADMIN_ID`/`TEST_STAFF_ID` accounts) and `flushRedis()` (real
-`redisClient.flushdb()`). `env` is real too (loaded from `.env`/CI secrets — tests
-fail fast if `DATABASE_URL` is absent, by design, so CI can't silently run against
-nothing).
+`redisClient.flushdb()`). `env` is real too — see **Test environment file** below.
+
+## Test environment file (`apps/api/.env.test`)
+
+**`bun test` always forces `NODE_ENV=test` and loads `apps/api/.env.test`, whose
+values override `.env`. This is Bun's built-in behavior — no dotenv, no flag, no
+`NODE_ENV=test` prefix required.**
+
+That file is the isolation boundary for the backend suite:
+
+| Var | `.env` (dev) | `.env.test` | Why it matters |
+|---|---|---|---|
+| `DATABASE_URL` | `flamboyan` | `flamboyan_test` | `resetDatabase()` issues real deletes — pointing at dev DB wipes dev data |
+| `REDIS_DB` | `1` | `2` | `flushRedis()` calls real `flushdb()` — a shared index wipes dev cache/sessions |
+| `*_SHEET_SYNC_ENABLED` | per-env | `false` | no live Google API calls from tests |
+
+**Rules:**
+- `.env.test` is gitignored (`**/.env.*`). A fresh clone has no test DB creds —
+  `config/env.ts` (envalid) fails fast when `DATABASE_URL` is absent. That's by
+  design so CI can't silently run against nothing. Create `.env.test` locally
+  from `.env.example` with the `_test` database and a distinct `REDIS_DB`.
+- Don't add `NODE_ENV=test` to ad-hoc `bun test` invocations expecting it to
+  change which env file loads — it already loads. The prefix in `package.json`'s
+  `test` script is harmless redundancy; leave it, don't copy the habit.
+- Never override `DATABASE_URL`/`REDIS_DB` inline on the command line to
+  "make tests run". If the value is wrong, fix `.env.test`.
+- CI (`.github/workflows/sop-gate.yml`) has no `.env.test` — it sets the same
+  vars as job-level `env:`. Process env wins over the file, so both paths land
+  on the same test DB/Redis. Keep the two in sync when you add a required var.
+- There is no `.env.testing`. Neither Bun nor Vite resolves that name; the mode
+  is `test`, so the file is `.env.test`. Don't create or reference one.
 
 **Import-pipeline exception:** when the scope explicitly loads
 `backend-import-pipeline`, its service/pipeline tests follow that skill's narrow
@@ -117,6 +145,9 @@ above applies only to its service/pipeline test boundary.
 
 ## Run commands
 
+Run from `apps/api`. Bun sets `NODE_ENV=test` and loads `.env.test` for every
+one of these — no env prefix needed.
+
 ```bash
 bun test                                              # all tests
 bun test src/test/product/product.service.test.ts    # specific file
@@ -127,9 +158,9 @@ bun test --coverage                                   # coverage
 
 ## Sandbox and local-service connectivity
 
-The canonical test command must run against the real local test services. Do
-not change `DATABASE_URL`, Redis settings, or replace clients with mocks just
-to work around an execution sandbox. The import-pipeline service-test exception
+The canonical test command must run against the real local test services
+configured in `.env.test`. Do not change `DATABASE_URL`, Redis settings, or
+replace clients with mocks just to work around an execution sandbox. The import-pipeline service-test exception
 is intentional and must be scoped to that skill's boundary.
 
 1. Run the exact command from `apps/api` inside the sandbox.
@@ -147,11 +178,17 @@ For this repository, the normal backend invocation is:
 
 ```bash
 cd apps/api
-NODE_ENV=test bun test --serial [optional test paths]
+bun run test                 # = bun test --serial --path-ignore-patterns '**/migration/**'
+bun test --serial <paths>    # scoped subset
 ```
 
+`bun run test` deliberately excludes `src/test/migration/`. Those tests exercise
+data migrations against the same real test DB and are run separately via
+`bun run test:migration` — run them when your change touches a migration, and
+report them as their own result rather than folding them into the main suite.
+
 `bunfig.toml` loads `src/test/preload.ts`; that preload resets the real test
-database and flushes the real Redis database. The escalated rerun is therefore
+database and flushes the real Redis database — both addressed by `.env.test`. The escalated rerun is therefore
 still the same test environment, not a different mocked or production setup.
 
 ## Optional K6 load testing

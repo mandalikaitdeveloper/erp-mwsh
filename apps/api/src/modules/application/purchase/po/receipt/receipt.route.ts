@@ -18,17 +18,15 @@ const receiptRoute = new Hono<{ Variables: { user: RequestUser } }>();
 const CreateReceiptSchema = RequestPurchaseReceiptSchema.pick({
   expected_version: true,
   idempotency_key: true,
-  warehouse_slug: true,
   receipt_date: true,
   items: true,
   notes: true,
 }).required({
   expected_version: true,
   idempotency_key: true,
-  warehouse_slug: true,
   receipt_date: true,
   items: true,
-}).strict().superRefine((value, ctx) => {
+}).superRefine((value, ctx) => {
   const seen = new Set<string>();
   value.items.forEach((item, index) => {
     if (seen.has(item.po_item_slug)) {

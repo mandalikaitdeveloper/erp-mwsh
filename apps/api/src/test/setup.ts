@@ -10,6 +10,8 @@ export const TEST_STAFF_ID      = "aaaaaaaa-0000-0000-0000-000000000002";
 export async function resetDatabase(): Promise<void> {
   await prisma.purchaseReceiptItem.deleteMany();
   await prisma.purchaseReceipt.deleteMany();
+  await prisma.purchaseApprovalCorrection.deleteMany();
+  await prisma.purchaseApproval.deleteMany();
   await prisma.purchaseOrderChange.deleteMany();
   await prisma.pOWorkOrderAllocation.deleteMany();
   await prisma.purchaseOrderItem.deleteMany();
