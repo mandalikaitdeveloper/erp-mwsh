@@ -888,7 +888,7 @@ export function mapPurchaseOrderListRow(
     });
 }
 
-const OrderedAfterSchema = z.object({ status: z.literal("ORDERED"), version: z.number(), po_number: z.string() });
+const OrderedAfterSchema = z.object({ status: z.literal("ORDERED"), version: z.number(), po_number: z.string().min(1) });
 const SubmittedAfterSchema = z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number() });
 const ApprovedBeforeSchema = z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number() });
 const CorrectionAfterSchema = z.object({ status: z.literal("DRAFT"), version: z.number() });

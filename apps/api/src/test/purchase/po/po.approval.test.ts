@@ -264,3 +264,18 @@ describe("Purchase Order approval separation of duties", () => {
         expect(approved.po_number).toBeTruthy();
     });
 });
+
+describe("Purchase Order approval timeline parser", () => {
+    test("maps submit and approve changes without emitting a legacy ORDERED entry", async () => {
+        const slug = await seedPendingPo("LOCAL");
+        const approved = await approvePurchaseOrder(
+            slug,
+            { expected_version: 2 },
+            actor(["purchase:po:local:approve"]),
+            approverEmail,
+        );
+        expect(approved.timeline?.map((entry) => entry.type)).toEqual(["SUBMITTED", "APPROVED"]);
+        expect(approved.timeline?.[0]?.after).not.toHaveProperty("po_number");
+        expect(approved.timeline?.[1]?.after).toMatchObject({ po_number: approved.po_number });
+    });
+});
