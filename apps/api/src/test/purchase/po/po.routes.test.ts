@@ -16,6 +16,7 @@ let readToken: string;
 let createToken: string;
 let deleteToken: string;
 let orderToken: string;
+let approveToken: string;
 let payToken: string;
 let createOrderToken: string;
 let fragranceCreateToken: string;
@@ -137,12 +138,30 @@ beforeAll(async () => {
     createToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:write"], is_system: false, email: ACTOR });
     deleteToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:delete"], is_system: false, email: ACTOR });
     orderToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:order"], is_system: false, email: ACTOR });
+    approveToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:approve"], is_system: false, email: "approver@po-route.test" });
     payToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:pay"], is_system: false, email: ACTOR });
     createOrderToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:write", "purchase:po:local:order"], is_system: false, email: ACTOR });
     fragranceCreateToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:fragrance:read", "purchase:po:fragrance:write"], is_system: false, email: ACTOR });
     bothCreateToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:write", "purchase:po:fragrance:read", "purchase:po:fragrance:write"], is_system: false, email: ACTOR });
     forecastOnlyToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:read"], is_system: false, email: ACTOR });
     importReadToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:import:read"], is_system: false, email: ACTOR });
+});
+
+describe("purchase PO approval inbox route", () => {
+    test("resolves /approvals before /:slug and returns a paginated envelope", async () => {
+        const response = await app.request("/api/app/purchase/po/approvals", { headers: auth(approveToken) });
+        expect(response.status).toBe(200);
+        const body = await response.json() as { data: { items: unknown[]; total: number; page: number; take: number; query: unknown } };
+        expect(body.data).toMatchObject({ items: [], total: 0, page: 1, take: 25 });
+    });
+
+    test("requires an approve permission and rejects invalid strict query fields", async () => {
+        expect((await app.request("/api/app/purchase/po/approvals", { headers: auth(readToken) })).status).toBe(403);
+        expect((await app.request("/api/app/purchase/po/approvals", { headers: auth(approveToken) })).status).toBe(200);
+        expect((await app.request("/api/app/purchase/po/approvals?take=100000", { headers: auth(approveToken) })).status).toBe(400);
+        expect((await app.request("/api/app/purchase/po/approvals?status=HACKED", { headers: auth(approveToken) })).status).toBe(400);
+        expect((await app.request("/api/app/purchase/po/approvals")).status).toBe(401);
+    });
 });
 
 describe("purchase PO route auth matrix", () => {
@@ -476,7 +495,7 @@ describe("purchase PO HTTP lifecycle", () => {
         });
         expect(orderRes.status).toBe(200);
         const ordered = (await orderRes.json()).data;
-        expect(ordered).toMatchObject({ status: "PENDING_APPROVAL", po_number: "PO-202609-0001" });
+        expect(ordered).toMatchObject({ status: "PENDING_APPROVAL", po_number: null });
 
         const approvalToken = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], is_system: true, email: "kepala@example.com" });
         const approveRes = await app.request(`/api/app/purchase/po/${draft.slug}/approve`, {
