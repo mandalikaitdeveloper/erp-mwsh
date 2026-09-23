@@ -1402,6 +1402,8 @@ rm -rf /tmp/erp-browser-evidence /tmp/inspect.png
 
 Use `finishing-a-development-branch`. The PR body summarizes the behavior changes (numbering moved to approval, SoD widened, inbox endpoint, FE approval surfaces), lists the verification evidence, and states the actual database migration/no-change evidence from Task 1. End the PR description with:
 
+Blocked only by external GitHub authority: `gh auth status` reports the configured token for `mikaeladityan` is invalid, so this session cannot push or open the PR without re-authentication. Local implementation, verification, and commit are complete at `22c13b4`.
+
 ```
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 ```
