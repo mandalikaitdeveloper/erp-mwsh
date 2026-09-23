@@ -1398,11 +1398,11 @@ Evidence: `scripts/e2e/purchase-v15-phase1/security-probes.py` passed S9–S15 d
 rm -rf /tmp/erp-browser-evidence /tmp/inspect.png
 ```
 
-- [ ] **Step 12: Open the PR**
+- [x] **Step 12: Open the PR** — https://github.com/mandalikaitdeveloper/erp-flamboyan/pull/50
 
 Use `finishing-a-development-branch`. The PR body summarizes the behavior changes (numbering moved to approval, SoD widened, inbox endpoint, FE approval surfaces), lists the verification evidence, and states the actual database migration/no-change evidence from Task 1. End the PR description with:
 
-Blocked only by external GitHub authority: `gh auth status` reports the configured token for `mikaeladityan` is invalid, so this session cannot push or open the PR without re-authentication. Local implementation, verification, and commit are complete at `22c13b4`.
+PR #50 is open against `main`; the branch was pushed after the final pre-push gate passed.
 
 ```
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
