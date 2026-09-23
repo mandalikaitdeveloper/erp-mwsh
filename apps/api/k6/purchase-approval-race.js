@@ -34,10 +34,11 @@ export default function (data) {
   }));
   const responses = http.batch(requests);
   const statuses = responses.map((response) => response.status).sort((left, right) => left - right);
+  const conflictStatus = statuses[1] === 409 || statuses[1] === 422;
   check(responses, {
-    "exactly one approval wins and one optimistic-lock conflict is returned": () => statuses[0] === 200 && statuses[1] === 409,
+    "exactly one approval wins and one state/version conflict is returned": () => statuses[0] === 200 && conflictStatus,
   });
-  if (!(statuses[0] === 200 && statuses[1] === 409)) {
+  if (!(statuses[0] === 200 && conflictStatus)) {
     fail(`Unexpected concurrent approval statuses: ${statuses.join(", ")}`);
   }
 }

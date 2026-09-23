@@ -12,9 +12,9 @@ export function assertSafeMutationTarget() {
   if (__ENV.K6_ALLOW_MUTATION !== "1") {
     fail("Mutation probes require K6_ALLOW_MUTATION=1");
   }
-  const url = new URL(BASE_URL);
-  if (!["localhost", "127.0.0.1"].includes(url.hostname)) {
-    fail(`Refusing mutation probe against non-local host: ${url.hostname}`);
+  const host = BASE_URL.replace(/^https?:\/\//, "").split("/")[0].split(":")[0];
+  if (!["localhost", "127.0.0.1"].includes(host)) {
+    fail(`Refusing mutation probe against non-local host: ${host}`);
   }
 }
 
