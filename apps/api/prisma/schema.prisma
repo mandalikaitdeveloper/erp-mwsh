@@ -885,8 +885,10 @@ model PurchaseOrder {
   payment_terms         PurchaseOrderPaymentTerm[]
 
   @@index([status, po_date])
+  @@index([status, updated_at, id])
   @@index([supplier_id, po_date])
   @@index([destination_warehouse_id, status])
+  @@index([created_by])
   // Default list order is created_at DESC, id ASC; total uses DESC by default.
   // ASC requests use an acceptable sort cost rather than redundant reverse indexes.
   @@index([total_amount(sort: Desc), id])
@@ -1025,6 +1027,7 @@ model PurchaseApproval {
 
   @@unique([purchase_order_id, submission_no])
   @@index([purchase_order_id, created_at])
+  @@index([purchase_order_id, decision, submitted_by])
   @@map("purchase_approvals")
 }
 

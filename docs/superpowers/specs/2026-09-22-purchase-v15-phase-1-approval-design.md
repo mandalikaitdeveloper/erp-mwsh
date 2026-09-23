@@ -29,10 +29,14 @@ to approve, widen separation of duties to the creator, expose approval history
 on the PO detail, add a dedicated cross-category approval inbox endpoint, and
 build the frontend that Phase 0 left entirely unbuilt.
 
-**The Phase 1 database gate is a verified no-change.** No Prisma migration is
-required; the models merged in PR #49 already cover every Phase 1 need. That
-verification is recorded here and is the gate evidence — no migration may be
-invented during execution.
+**The Phase 1 database gate is reopened for index verification.** The models
+merged in PR #49 cover the data shape, but the new inbox adds `where` and
+`orderBy` paths that must satisfy `backend-database`: `PurchaseOrder.status`,
+`PurchaseOrder.updated_at`, `PurchaseOrder.created_by`, and the pending
+approval exclusion (`purchase_order_id`, `decision`, `submitted_by`). Task 1
+must run the bounded query plans and either record a justified no-change result
+or add only the indexes required by the evidence. A no-change conclusion must
+not be assumed from the absence of new columns.
 
 ## 2. Contradiction resolved — number issues at approve
 
@@ -195,6 +199,10 @@ New shared schema `QueryPurchaseOrderApprovalSchema`, authored in
 
 `QueryPurchaseOrderApprovalDTO = z.infer<typeof QueryPurchaseOrderApprovalSchema>`
 — validated output, matching `QueryPurchaseOrderDTO`. No `z.coerce.*`.
+
+The object is `.strict()`: the endpoint rejects unknown query keys with 400.
+This prevents a caller from smuggling a `status` filter (or an unrecognized
+sort/filter key) that the service would silently ignore.
 
 There is no `status` field — the endpoint serves `PENDING_APPROVAL` only.
 
@@ -609,7 +617,7 @@ touches receipts only insofar as existing behavior must not break. Fixing
 | Route default export (R006) | Yes | `po.route.ts` keeps its single `export default` Hono instance; `GET /approvals` is registered on it, before `/:slug`, alongside `/supplier-options` and `/candidates`. |
 | DB-isolation — only service touches prisma (D1) | Yes | All Prisma access for the inbox, for the SoD creator check, and for detail hydration stays in `po.service.ts`; the controller receives typed DTOs. |
 | Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | Yes | Changes stay within `modules/application/purchase/po/{schema,service,controller,route}.ts`; direction remains route → controller → service → schema. No new cross-feature service import, no new `lib` → `modules` edge, no new backend file. |
-| Index design (backend-database) | Yes | No new column, so no new index. The inbox filters on `status` and excludes own POs through `created_by` (an indexed-scan-free equality on the already-selected row) plus a correlated `approvals: { none: { decision: PENDING, submitted_by } }`, which resolves per `purchase_order_id` on the existing `@@index([purchase_order_id, created_at])` (`schema.prisma:1026`); `@@unique([purchase_order_id, submission_no])` covers detail hydration. Ordering uses `purchase_order.updated_at`, not a relation field. §3.6's `NULLS LAST` changes ordering semantics only, not the index. |
+| Index design (backend-database) | Yes | Task 1 verifies the new inbox `where`/`orderBy` paths with `EXPLAIN (ANALYZE, BUFFERS)` against the bounded dev/test dataset. The expected candidate indexes are `PurchaseOrder(status, updated_at, id)`, `PurchaseOrder(created_by)`, and `PurchaseApproval(purchase_order_id, decision, submitted_by)`; the final migration is created only if the query-plan evidence requires them. The existing `@@unique([purchase_order_id, submission_no])` remains sufficient for detail hydration. §3.6's `NULLS LAST` is an ordering semantic and must be covered in both Prisma and raw-SQL paths. |
 | Raw SQL safety (backend-service §B) | Yes | The inbox uses the Prisma query builder, not raw SQL. `lockPurchaseDocumentSequence` is existing parameterized code, reused unchanged. Where the existing list builder composes ordering as SQL, the `NULLS LAST` clause in §3.6 is a fixed literal chosen by an internal whitelist branch, never interpolated from user input — S10 asserts the enum rejects anything else. |
 | HTTP status codes (backend-controller-routes) | Yes | Inbox: 200 read, 400 query validation, 401 unauthenticated, 403 without an approve key. Approve: 200 / 409 `STALE_PURCHASE_ORDER_VERSION` / 403 separation of duties. Detail slug miss stays 404. |
 | Type safety — no any, Record<string, any>, bare Function (R001) | Yes | New service/controller code is typed from the shared DTOs; the transaction client is `Prisma.TransactionClient`. No `any`, no `as any`, no `Record<string, any>`. |
@@ -632,7 +640,7 @@ touches receipts only insofar as existing behavior must not break. Fixing
 | No cross-feature .service.ts import (FS1) | Yes | All new code lives in `features/purchase/po/`. The inbox calls `features/purchase/po/po.service.ts`; nothing imports another feature's service. |
 | Layer direction (FL1-FL3) | Yes | New flow is shared schema → `po.service.ts` → `po.queries.ts` → hook → inbox component, with the route loader and the hook consuming one `queryOptions` factory. `po-number-label.ts` is a leaf helper importing only the shared DTO type. |
 | Leaf-prefix naming (FN1) | Yes | New filenames — `po-number-label.ts`, `approve-dialog.tsx`, `request-correction-dialog.tsx`, `po-approval-history.tsx`, `submit-dialog.tsx`, `approval-columns.tsx` — use no dotted compound repeating an ancestor folder. The route path `app/(application)/purchase/po/approvals/index.tsx` mirrors the BE module path `purchase/po`. |
-| External browser check (`frontend-testing` confirmation gate) | Yes — Playwright, TestSprite declined | TestSprite: skipped — not requested. The user declined it explicitly and chose the `webapp-testing` Playwright harness instead. Browser verification is therefore §5.3: Playwright (Python, sync API) driven through `.claude/skills/webapp-testing/scripts/with_server.py`, plus the §5.2 logic tests. |
+| External browser check (`frontend-testing` confirmation gate) | Yes — Playwright, TestSprite declined | TestSprite: skipped — not requested. The user declined it explicitly and chose the `webapp-testing` Playwright harness instead. Browser verification is therefore §5.3: Playwright (Python, sync API) driven through the project-owned Phase 1 evidence scripts and `scripts/with_server.py`, plus the §5.2 logic tests. |
 
 ## 10. Risks and mitigations
 

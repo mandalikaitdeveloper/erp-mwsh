@@ -41,7 +41,7 @@ vi.mock("jotai", async () => {
     return { ...actual, useSetAtom: () => setAtomMock };
 });
 
-import { OrderDialog } from "@/features/purchase/po/components/actions/order-dialog";
+import { SubmitDialog } from "@/features/purchase/po/components/actions/submit-dialog";
 import { AmendDialog } from "@/features/purchase/po/components/actions/amend-dialog";
 import { CancelDialog } from "@/features/purchase/po/components/actions/cancel-dialog";
 
@@ -126,7 +126,7 @@ describe("PO lifecycle dialogs", () => {
 
     test("order dialog submits expected_version", async () => {
         orderMock.mockResolvedValue({ slug: "po-a" });
-        render(<OrderDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} />, { wrapper });
+        render(<SubmitDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} destinationWarehouseSlug="wh-rm" />, { wrapper });
         fireEvent.click(screen.getByRole("button", { name: "Ajukan approval" }));
         await waitFor(() => expect(orderMock).toHaveBeenCalledWith(
             "po-a",
@@ -139,7 +139,7 @@ describe("PO lifecycle dialogs", () => {
         const conflict = Object.assign(new Error("Versi PO sudah berubah"), { status: 409 });
         orderMock.mockRejectedValueOnce(conflict).mockResolvedValueOnce({ slug: "po-a" });
         detailMock.mockResolvedValue({ ...po, version: 4 });
-        render(<OrderDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} />, { wrapper });
+        render(<SubmitDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} destinationWarehouseSlug="wh-rm" />, { wrapper });
 
         fireEvent.click(screen.getByRole("button", { name: "Ajukan approval" }));
         expect(await screen.findByRole("alert")).toBeDefined();
@@ -157,7 +157,7 @@ describe("PO lifecycle dialogs", () => {
         const latest = deferred<ResponsePurchaseOrderDTO>();
         orderMock.mockRejectedValueOnce(conflict);
         detailMock.mockReturnValue(latest.promise);
-        render(<OrderDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} />, { wrapper });
+        render(<SubmitDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} destinationWarehouseSlug="wh-rm" />, { wrapper });
 
         fireEvent.click(screen.getByRole("button", { name: "Ajukan approval" }));
         expect(await screen.findByRole("alert")).toBeDefined();
@@ -175,7 +175,7 @@ describe("PO lifecycle dialogs", () => {
         const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
         orderMock.mockRejectedValueOnce(conflict);
         detailMock.mockReturnValue(latest.promise);
-        const { unmount } = render(<OrderDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} />, { wrapper });
+        const { unmount } = render(<SubmitDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} destinationWarehouseSlug="wh-rm" />, { wrapper });
 
         fireEvent.click(screen.getByRole("button", { name: "Ajukan approval" }));
         fireEvent.click(await screen.findByRole("button", { name: "Muat Ulang Data" }));
@@ -189,7 +189,7 @@ describe("PO lifecycle dialogs", () => {
 
     test("order 422 shows buyer feedback without stale recovery UI", async () => {
         orderMock.mockRejectedValueOnce(Object.assign(new Error("PO belum lengkap"), { status: 422 }));
-        render(<OrderDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} />, { wrapper });
+        render(<SubmitDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} destinationWarehouseSlug="wh-rm" />, { wrapper });
 
         fireEvent.click(screen.getByRole("button", { name: "Ajukan approval" }));
         expect((await screen.findByRole("alert")).textContent).toMatch(/po belum lengkap/i);

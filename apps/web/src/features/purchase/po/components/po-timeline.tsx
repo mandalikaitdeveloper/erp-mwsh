@@ -1,5 +1,11 @@
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 
+const TIMELINE_LABELS: Record<string, string> = {
+    SUBMITTED: "Draft Diajukan",
+    APPROVED: "Approval Disetujui",
+    CORRECTION_REQUESTED: "Koreksi Diminta",
+};
+
 export function PurchaseOrderTimeline({ timeline }: { timeline: ResponsePurchaseOrderDTO["timeline"] }) {
     if ((timeline ?? []).length === 0) {
         return <p className="text-xs text-muted-foreground">Belum ada riwayat perubahan.</p>;
@@ -9,7 +15,7 @@ export function PurchaseOrderTimeline({ timeline }: { timeline: ResponsePurchase
             {(timeline ?? []).map((entry, index) => (
                 <li key={index} className="rounded-md border border-border p-3">
                     <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-xs font-bold uppercase">{entry.type}</span>
+                        <span className="font-mono text-xs font-bold uppercase">{TIMELINE_LABELS[entry.type] ?? entry.type}</span>
                         <span className="text-xs text-muted-foreground">
                             {new Date(entry.created_at).toLocaleString("id-ID")}
                         </span>

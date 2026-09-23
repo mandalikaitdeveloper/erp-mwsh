@@ -49,6 +49,14 @@ export const PURCHASE_ORDER_WRITE_PERMISSIONS: PermissionKey[] = [
     permissions.LOCAL.write,
 ];
 
+export const PURCHASE_ORDER_APPROVE_PERMISSIONS: PermissionKey[] = [
+    permissions.FRAGRANCE.approve,
+    permissions.IMPORT.approve,
+    permissions.LOCAL.approve,
+];
+
+export const anyPurchaseApprovePermission = (): PermissionKey[] => PURCHASE_ORDER_APPROVE_PERMISSIONS;
+
 export const poPermission = (
     category: PurchaseOrderCategory,
     action: PurchaseOrderPermissionAction,

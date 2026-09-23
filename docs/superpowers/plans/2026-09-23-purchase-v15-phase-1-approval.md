@@ -11,8 +11,14 @@
 **Spec:** `docs/superpowers/specs/2026-09-22-purchase-v15-phase-1-approval-design.md` (commits `7c9213b`, `800a19b`)
 **Branch:** `feature/purchase-v15-phase1` (base `main`)
 
-**Execution mode:** PENDING
-**Executor:** PENDING
+## Execution Context
+
+- Execution mode: `STEP-BY-STEP`
+- Executor: `Codex`
+- Base/branch: `main` → `feature/purchase-v15-phase1`
+- Context gate: `COMPLETE` — `feature-context-load`/module context and baseline checks completed before Task 1.
+- Shared-contract fork commit: `0d49916` — tested shared PO approval contract; downstream compatibility edits remain in the working tree.
+- Database gate: `20260923081613_purchase_v15_approval_inbox_indexes` created; apply/deploy remains a later environment step.
 
 ---
 
@@ -24,16 +30,16 @@ Carried from the spec's SOP Compliance sections (§8 backend, §9 frontend). Eve
 
 | Rule | Constraint |
 |---|---|
-| R005 / CS1 | Every wire schema is authored in `packages/shared/src/purchase/po/po.schema.ts`. The BE `po.schema.ts` only `export *`. No `z.object` may be added under `apps/api/src/modules/**`. |
+| R005 / CS1 | Every wire schema is authored in `packages/shared/src/purchase/po/po.schema.ts`. The BE `po.schema.ts` only `export *`. No `z.object` may be added under `apps/api/src/modules/**`. The approval query schema is strict so unknown query keys return 400 rather than being silently stripped. |
 | R005 Iron Law | Schema files export base pairs only. No `RequestCreate*` / `RequestUpdate*`; no `.partial()` / `.pick()` / `.omit()` inside a schema file — apply them at the consumer (see `po.route.ts`). |
 | R009 / F007 | `z.coerce.*` is banned in all production TS/TSX. Use `zQueryNumber`, `zQueryBool`, `zDate` from `@erp/shared/lib/boundary`. |
 | DTO helpers | `z.input<>` for JSON Request DTOs only. `z.infer<>` for Query / Param / Response DTOs. |
 | R002 | Every mutating handler calls `await logActivity(...)`. GET handlers never do — the new inbox handler must not. |
 | R003 | ≥2 mutations run in one `$transaction`. The sequence lock joins `approvePurchaseOrder`'s existing transaction; lock order stays po → supplier → sequence. |
 | R004 / R006 | Controllers return `sendSuccess(c, data, status)`, never `c.json`. `po.route.ts` keeps its single default export. |
-| D1 / L1-L3 | Only `po.service.ts` touches Prisma. Direction stays route → controller → service → schema. No new backend file. |
-| R001 | No `any`, no `as any`, no `Record<string, any>`, no bare `Function`. Transaction client is `Prisma.TransactionClient`. |
-| backend-database | **No Prisma migration.** Spec §1 records the database gate as a verified no-change. If a task appears to need a migration, stop and escalate — do not invent one. |
+| D1 / L1-L3 | Only `po.service.ts` touches Prisma. Direction stays route → controller → service → schema. No new backend module file; a migration is allowed only through Task 1's database gate. |
+| R001 | No `any`, no `as any`, no `Record<string, any>`, no bare `Function`. Transaction client is `Prisma.TransactionClient`. Every task that edits API TypeScript also loads `backend-type-safety`. |
+| backend-database | Task 1 must verify the new inbox `where`/`orderBy` paths with bounded `EXPLAIN (ANALYZE, BUFFERS)`. If evidence requires indexes, add a Prisma migration, run `prisma generate`, and record the result; otherwise record the inspected no-change decision. Do not assume no migration from the existing data model. |
 | backend-testing | RED → GREEN → REFACTOR is mandatory for every backend change. Every 403 fixture is minted with `is_system: false`; an `is_system: true` claim bypasses `requirePerm` and makes the assertion vacuous. |
 
 ### Frontend gate rules (`docs/conventions/frontend-sop-design-rules.md`)
@@ -42,7 +48,7 @@ Carried from the spec's SOP Compliance sections (§8 backend, §9 frontend). Eve
 |---|---|
 | F005 (BLOCKING) | No schema mirror. Wire contracts are imported from `@erp/shared`. Label maps (status, timeline, correction status) are UI constants and are permitted. |
 | F007 (BLOCKING) | No `z.coerce.*`. URL values parse through the shared `zQueryNumber`-based schema; form values are converted before `apiFetch`. |
-| F001 / F006 | No `any` / `as any` / `Record<string, any>`. No exported signature returns `unknown`. |
+| F001 / F006 | No `any` / `as any` / `Record<string, any>`. No exported signature returns `unknown`. Every task that edits FE TypeScript also loads `frontend-type-safety`. |
 | F002 / F004 | Read hooks are `use[X]Query`; no bare `use[X]` wrapping a `useMutation`. Every `useMutation` carries explicit generics. |
 | F003 (advisory) | Components stay ≤400 lines. Re-check `po-detail.tsx` after Task 17 and split via `component-refactoring` if it crosses 400 — advisory, not a hard failure. |
 | FS1 / FL1-FL3 / FN1 | No cross-feature `.service.ts` import. Flow is shared schema → service → queries → hook → component. Loader and hook share one `queryOptions` factory. Leaf-prefix filenames. |
@@ -107,10 +113,25 @@ Carried from the spec's SOP Compliance sections (§8 backend, §9 frontend). Eve
 
 ---
 
+## Task 0: Feature context and baseline gate
+
+**Files:**
+- Read only: the approved spec, neighboring purchase PO module files, `docs/product-context.md`, and the database/shared-contract references
+
+**REQUIRED SKILL:** `feature-context-load`, `module-documentation`
+
+**Verification:** record branch/base, baseline commands, inspected neighbors, database evidence, shared-contract dependency, and BE/FE ownership in this plan before Task 1. A failed baseline stops execution.
+
+Run `feature-context-load` separately for the backend and frontend tracks, and load `module-documentation` for the changed BE↔FE contract. Record the loaded contract, neighbor references, gotchas, module-documentation result, and exact baseline commands/results. This task writes no production code.
+
+---
+
 ## Execution Order
 
 ```
-Task 1  (DB gate — record no-change)
+Task 0  (context + baseline gate)
+   |
+Task 1  (DB gate — inspect and migrate/no-change)
    |
 Task 2  (shared schema + contract tests)  ← COMMIT = consumer fork gate
    |
@@ -128,16 +149,17 @@ Tasks 3-11 and 12-22 are independent after Task 2 commits. Within each track the
 
 ---
 
-## Task 1: Database gate — record the verified no-change
+## Task 1: Database gate — inspect query plans and migrate/no-change
 
 **Files:**
-- Read only: `apps/api/prisma/schema.prisma`
+- Read: `apps/api/prisma/schema.prisma`
+- Modify only if query-plan evidence requires it: `apps/api/prisma/schema.prisma`, a new Prisma migration, and generated client artifacts as required by the repository
 
 **REQUIRED SKILL:** `backend-database`
 
-**Verification:** `git status --porcelain apps/api/prisma/` → empty output (no migration, no schema edit)
+**Verification:** bounded `EXPLAIN (ANALYZE, BUFFERS)` for the inbox query and detail hydration; then `prisma validate`, `prisma generate`, and migration verification. Record either the migration commit or an evidence-backed no-change result.
 
-- [ ] **Step 1: Confirm every Phase 1 database dependency already exists**
+- [x] **Step 1: Confirm every Phase 1 database dependency already exists**
 
 Run, from the repo root:
 
@@ -151,7 +173,7 @@ grep -n "manual_reason" apps/api/prisma/schema.prisma
 
 Expected: `PENDING_APPROVAL` present in the `PurchaseOrderStatus` enum; `model PurchaseApproval` at ~line 1010 and `model PurchaseApprovalCorrection` at ~line 1031; `destination_warehouse_id` on `PurchaseOrder`; `manual_reason` on `PurchaseOrderItem`.
 
-- [ ] **Step 2: Confirm the indexes the inbox and detail hydration rely on**
+- [x] **Step 2: Confirm the indexes the inbox and detail hydration rely on**
 
 ```bash
 grep -n "@@index(\[purchase_order_id, created_at\])" apps/api/prisma/schema.prisma
@@ -160,14 +182,19 @@ grep -n "@@unique(\[purchase_order_id, submission_no\])" apps/api/prisma/schema.
 
 Expected: both present on `PurchaseApproval`.
 
-- [ ] **Step 3: Record the decision — do not create a migration**
+- [x] **Step 3: Run bounded query-plan checks for the new inbox paths**
 
-Phase 1 changes no Prisma model, column, enum value, or index. Spec §1 is the record. If a later task appears to need a schema change, **stop and escalate** rather than authoring a migration.
+Check status/category filtering, `updated_at` ordering, creator exclusion, and the pending-approval relation exclusion. The expected candidate indexes are `PurchaseOrder(status, updated_at, id)`, `PurchaseOrder(created_by)`, and `PurchaseApproval(purchase_order_id, decision, submitted_by)`; add only those justified by the plans.
 
-- [ ] **Step 4: Verify nothing was modified**
+Evidence: `EXPLAIN (ANALYZE, BUFFERS)` ran against `flamboyan_test`. The bounded dataset is small and used sequential scans, but the static SOP requires indexes for every new `where`/`orderBy` path, so the three candidate indexes are required. Detail hydration already uses the existing approval/correction indexes.
 
-Run: `git status --porcelain apps/api/prisma/`
-Expected: no output.
+- [x] **Step 4: Record the migration or no-change decision**
+
+Migration created: `apps/api/prisma/migrations/20260923081613_purchase_v15_approval_inbox_indexes/migration.sql`. The generated drift SQL was reviewed and reduced to three additive `CREATE INDEX` statements; unrelated PK/FK changes and the `units_name_trgm_idx` drop were removed.
+
+- [x] **Step 5: Verify the database prerequisite**
+
+`bunx prisma validate` → pass; `bunx prisma generate` → pass; `bunx prisma migrate status` → migration is pending and ready to deploy. Migration application is intentionally deferred to the target environment; no migration was applied during this local create-only gate.
 
 ---
 
@@ -194,7 +221,7 @@ Expected: no output.
 | `sort_by` | enum `submitted_at` \| `po_date` \| `total_amount`, default `submitted_at`, optional | Whitelist — no free-form column |
 | `sort_order` | enum `asc` \| `desc`, default `desc`, optional | |
 
-The schema has **no `status` field** — the inbox is `PENDING_APPROVAL` by definition. DTO uses `z.infer<>` (Query DTO rule). Add a comment recording that `submitted_at` sorts on the PO's `updated_at` because Prisma cannot `orderBy` a to-many relation.
+The schema has **no `status` field** — the inbox is `PENDING_APPROVAL` by definition — and is `.strict()` so an incoming `status` or other unknown key fails validation with 400. DTO uses `z.infer<>` (Query DTO rule). Add a comment recording that `submitted_at` sorts on the PO's `updated_at` because Prisma cannot `orderBy` a to-many relation.
 
 **B. Timeline union fixes** inside `PurchaseOrderTimelineEntrySchema`:
 
@@ -211,44 +238,44 @@ The schema has **no `status` field** — the inbox is `PENDING_APPROVAL` by defi
 | `approvals` | `z.array(ResponsePurchaseApprovalSchema).optional()` — import `ResponsePurchaseApprovalSchema` from `../approval/approval.schema.js` |
 | `pending_submission` | object `{ submitted_by: string, submitted_at: zDate, submission_no: positive int }`, `.nullable().optional()` |
 
-- [ ] **Step 1: Write the failing contract tests**
+- [x] **Step 1: Write the failing contract tests**
 
 Append new `describe` blocks to `packages/shared/src/purchase/po/po.schema.test.ts` and add `QueryPurchaseOrderApprovalSchema` to the existing `from "./po.schema.js"` import list. Required cases:
 
 *`PurchaseOrderTimelineEntrySchema`* — a `SUBMITTED` entry without `po_number` parses and the parsed `after` has no `po_number` key; an `APPROVED` entry with `po_number: ""` throws; an `APPROVED` entry with a real number parses and round-trips the value; a `type: "ORDERED"` entry throws.
 
-*`QueryPurchaseOrderApprovalSchema`* — `{}` yields `page: 1`, `take: 25`, `sort_by: "submitted_at"`, `sort_order: "desc"`; `{ page: "3", take: "50" }` yields numbers `3` and `50`; `take: "100000"`, `page: "-1"`, and an injection-shaped `sort_by` each throw; a `status` key is not present on the parsed output.
+*`QueryPurchaseOrderApprovalSchema`* — `{}` yields `page: 1`, `take: 25`, `sort_by: "submitted_at"`, `sort_order: "desc"`; `{ page: "3", take: "50" }` yields numbers `3` and `50`; `take: "100000"`, `page: "-1"`, an injection-shaped `sort_by`, and any `status` key each throw with validation failure.
 
 *`ResponsePurchaseOrderSchema`* — build one valid base object with `status: "PENDING_APPROVAL"` and `po_number: null`; assert both new fields are `undefined` when omitted; `pending_submission.submitted_at` parses to a `Date` instance; `pending_submission: null` parses; and an `approvals` array carrying one submission with one `OPEN` correction parses with the nested status preserved.
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `bun test packages/shared/src/purchase/po/po.schema.test.ts`
 Expected: FAIL — `QueryPurchaseOrderApprovalSchema` is not exported; the `SUBMITTED` / `ORDERED` / `pending_submission` assertions fail.
 
-- [ ] **Step 3: Implement A (the inbox query schema)**
+- [x] **Step 3: Implement A (the inbox query schema)**
 
 Follow the table above. `zQueryNumber` is already imported at `po.schema.ts:2`.
 
-- [ ] **Step 4: Implement B (the timeline union fixes)**
+- [x] **Step 4: Implement B (the timeline union fixes)**
 
 Follow the table above.
 
-- [ ] **Step 5: Implement C (the two response fields)**
+- [x] **Step 5: Implement C (the two response fields)**
 
 Follow the table above. Add the `ResponsePurchaseApprovalSchema` import at the top of the file.
 
-- [ ] **Step 6: Run the tests to verify they pass**
+- [x] **Step 6: Run the tests to verify they pass**
 
 Run: `bun test packages/shared/src/purchase/po/po.schema.test.ts`
 Expected: PASS, all cases.
 
-- [ ] **Step 7: Confirm no import cycle and the whole repo still typechecks**
+- [x] **Step 7: Confirm no import cycle and the whole repo still typechecks**
 
 Run: `bun run typecheck`
 Expected: green. A cycle would surface here — `approval.schema.ts` currently imports only `zod`, `../../lib/boundary.js`, and `../../enums.js`, so adding the one-way `po.schema.ts → approval.schema.ts` import is safe.
 
-- [ ] **Step 8: Record the writer sites the union change just invalidated**
+- [x] **Step 8: Record the writer sites the union change just invalidated**
 
 ```bash
 grep -n "po_number" apps/api/src/modules/application/purchase/po/po.service.ts
@@ -257,7 +284,7 @@ grep -n 'type: "ORDERED"' apps/api/src/modules/application/purchase/po/po.servic
 
 Expected: writer sites that still emit `po_number` on a `SUBMITTED` change row, plus the `ORDERED` writer/parser. **Do not fix them here** — Tasks 3 and 6 own them. This step only produces the list.
 
-- [ ] **Step 9: Commit — this commit is the consumer fork gate**
+- [x] **Step 9: Commit — this commit is the consumer fork gate**
 
 ```bash
 git add packages/shared/src/purchase/po/po.schema.ts packages/shared/src/purchase/po/po.schema.test.ts
@@ -300,7 +327,7 @@ Implementation constraints:
 - `submissionNo` computation (~`:2219`) and the `PurchaseApproval` row creation stay in submit — only the number moves.
 - The `ORDERED` direct transition disappears in Task 5; leave `orderPurchaseOrder` compiling for now.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Create `apps/api/src/test/purchase/po/po.approval.test.ts` following the fixture style of the existing `po.service.test.ts` (same helpers, same database setup). Cases:
 
@@ -310,26 +337,27 @@ Create `apps/api/src/test/purchase/po/po.approval.test.ts` following the fixture
 4. The `APPROVED` change row's `after.po_number` equals the PO's `po_number`.
 5. Submit → request-correction → the PO is back to `DRAFT` with `po_number === null` (no number burned).
 6. Submit → approve → the issued sequence number is exactly one higher than the sequence's prior value for that period.
+7. Two concurrent approves of the same pending PO yield one success and one `STALE_PURCHASE_ORDER_VERSION`; exactly one sequence number is issued.
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `bun test apps/api/src/test/purchase/po/po.approval.test.ts`
 Expected: FAIL — submit currently issues the number.
 
-- [ ] **Step 3: Remove numbering from the submit path**
+- [x] **Step 3: Remove numbering from the submit path**
 
 Edit `transitionDraftPurchaseOrder` per the table above.
 
-- [ ] **Step 4: Issue the number inside `approvePurchaseOrder`**
+- [x] **Step 4: Issue the number inside `approvePurchaseOrder`**
 
 Add the sequence lock + number issuance after the existing guards, write `po_number` in the same `purchaseOrder.update` that already sets `status`, `ordered_by`, `ordered_at`, `version`, and `updated_by`, and pass the issued number into the `APPROVED` change row's `after`. Remove the `po.po_number ?? ""` fallback — it is exactly what the new `.min(1)` rejects.
 
-- [ ] **Step 5: Run the tests to verify they pass**
+- [x] **Step 5: Run the tests to verify they pass** — 8 pass, 0 fail
 
 Run: `bun test apps/api/src/test/purchase/po/po.approval.test.ts`
 Expected: PASS.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit** — `c318a0c`
 
 ```bash
 git add apps/api/src/modules/application/purchase/po/po.service.ts apps/api/src/test/purchase/po/po.approval.test.ts
@@ -346,7 +374,7 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 - Modify: `apps/api/src/modules/application/purchase/po/po.service.ts` — `approvePurchaseOrder` SoD guard
 - Test: `apps/api/src/test/purchase/po/po.approval.test.ts`
 
-**REQUIRED SKILL:** `backend-service`, `rbac-permissions`, `backend-testing`
+**REQUIRED SKILL:** `backend-service`, `backend-type-safety`, `rbac-permissions`, `backend-testing`
 
 **Verification:** `bun test apps/api/src/test/purchase/po/po.approval.test.ts` → pass
 
@@ -362,7 +390,7 @@ The current guard compares only `approval.submitted_by === actorEmail`. Phase 1 
 
 Comparison is case-insensitive on both sides. The user-facing message is unchanged: `"Pembuat atau pengaju PO tidak dapat menyetujui PO yang sama"`. This is a **backend security boundary** — the frontend predicate added in Task 16 is UX only and does not replace it.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Add to `po.approval.test.ts`:
 
@@ -371,20 +399,20 @@ Add to `po.approval.test.ts`:
 3. The same address in different letter case (e.g. uppercased domain) still cannot approve.
 4. A third party with the category's approve permission can approve.
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `bun test apps/api/src/test/purchase/po/po.approval.test.ts`
 Expected: FAIL on cases 2 and 3.
 
-- [ ] **Step 3: Implement the widened guard**
+- [x] **Step 3: Implement the widened guard**
 
 Normalize both stored addresses and the actor address the same way before comparing.
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass** — 10 approval tests pass; API typecheck passes
 
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit** — `00d9128`
 
 ```bash
 git add apps/api/src/modules/application/purchase/po/po.service.ts apps/api/src/test/purchase/po/po.approval.test.ts
@@ -401,7 +429,7 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 - Modify: `apps/api/src/modules/application/purchase/po/po.service.ts` — delete `orderPurchaseOrder` (~`:2255-2258`)
 - Modify: `apps/api/src/test/purchase/po/po.service.test.ts` — redirect every call site
 
-**REQUIRED SKILL:** `backend-service`, `backend-testing`
+**REQUIRED SKILL:** `backend-service`, `backend-type-safety`, `backend-testing`
 
 **Verification:** `bun run typecheck` → green; `bun test apps/api/src/test/purchase/po/` → pass
 
@@ -409,7 +437,7 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 
 `DRAFT → ORDERED` in one hop no longer exists. Every test that used it must go through the real lifecycle: submit as the creator, then approve **as a different actor** (Task 4's SoD guard makes a same-actor approve fail).
 
-- [ ] **Step 1: Enumerate the call sites**
+- [x] **Step 1: Enumerate the call sites** — 20 test references plus service export/comment
 
 ```bash
 grep -rn "orderPurchaseOrder" apps/api/src
@@ -417,25 +445,25 @@ grep -rn "orderPurchaseOrder" apps/api/src
 
 Expected: the service export plus its call sites in `po.service.test.ts`. Record the count before editing; the same grep must return nothing but zero matches at the end of this task.
 
-- [ ] **Step 2: Migrate each test call site**
+- [x] **Step 2: Migrate each test call site**
 
 Replace each `orderPurchaseOrder(...)` with a submit-then-approve pair using two distinct actor emails. Where a test asserts on `po_number` immediately after "ordering", it must now assert after the approve step. Keep each test's original assertion intent — do not weaken an assertion to make the migration easier.
 
-- [ ] **Step 3: Delete the service export**
+- [x] **Step 3: Delete the service export**
 
 Remove `orderPurchaseOrder` from `po.service.ts`. Do not touch `submitPurchaseOrder` or `transitionDraftPurchaseOrder`, which it delegated to.
 
-- [ ] **Step 4: Verify nothing references it**
+- [x] **Step 4: Verify nothing references it** — zero matches
 
 Run: `grep -rn "orderPurchaseOrder" apps/api/src`
 Expected: no output.
 
-- [ ] **Step 5: Run the full purchase suite**
+- [x] **Step 5: Run the full purchase suite** — PO service suite 89 pass; API typecheck passes
 
 Run: `bun test apps/api/src/test/purchase/` and `bun run typecheck`
 Expected: both green.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit** — `d3ec987`
 
 ```bash
 git add apps/api/src/modules/application/purchase/po/po.service.ts apps/api/src/test/purchase/po/po.service.test.ts
@@ -467,23 +495,23 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 
 Historical `SUBMITTED` rows written before this change carry an extra `po_number` key; the parse must tolerate the extra key rather than throw, since the mapper drops it on the way out.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Add to `po.approval.test.ts`: a full submit → approve cycle whose detail response's `timeline` parses cleanly through `ResponsePurchaseOrderSchema`, containing exactly one `SUBMITTED` entry (no `po_number` in `after`) and one `APPROVED` entry whose `after.po_number` is non-empty — and containing no entry of type `ORDERED`.
 
-- [ ] **Step 2: Run to verify it fails**
+- [x] **Step 2: Run to verify it fails**
 
 Run: `bun test apps/api/src/test/purchase/po/po.approval.test.ts`
 Expected: FAIL — the mapper still emits a shape the tightened union rejects.
 
-- [ ] **Step 3: Apply the four changes from the table**
+- [x] **Step 3: Apply the four changes from the table**
 
-- [ ] **Step 4: Run to verify it passes, then typecheck**
+- [x] **Step 4: Run to verify it passes, then typecheck** — 11 approval tests pass; API typecheck passes
 
 Run: `bun test apps/api/src/test/purchase/po/po.approval.test.ts` then `bun run typecheck`
 Expected: both green.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit** — `b02b6f0`
 
 ```bash
 git add apps/api/src/modules/application/purchase/po/po.service.ts apps/api/src/test/purchase/po/po.approval.test.ts
@@ -513,7 +541,7 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 - Both fields are added to the `raw` object that `mapPurchaseOrderDetail` ends by passing to `ResponsePurchaseOrderSchema.parse` — that parse is the contract check.
 - The **list** endpoint is untouched; it must not start hydrating approvals (spec §3.4: detail-only, no new endpoint, no new response schema).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Add to `po.approval.test.ts`:
 
@@ -522,22 +550,23 @@ Add to `po.approval.test.ts`:
 3. After request-correction with correction rows, `approvals[0].decision` is `CORRECTION_REQUESTED`, its `corrections` array is populated with `status: "OPEN"`, and `pending_submission` is `null`.
 4. After a second submit, `approvals` has two entries ordered `submission_no` 1 then 2.
 5. The **list** endpoint's items carry neither field.
+6. A persisted legacy `SUBMITTED` change row containing an extra `po_number` key still maps successfully, while the response timeline omits that key.
 
-- [ ] **Step 2: Run to verify they fail**
+- [x] **Step 2: Run to verify they fail**
 
 Run: `bun test apps/api/src/test/purchase/po/po.approval.test.ts`
 Expected: FAIL — neither field is hydrated.
 
-- [ ] **Step 3: Extend the include and the payload type**
+- [x] **Step 3: Extend the include and the payload type**
 
-- [ ] **Step 4: Map both fields in `mapPurchaseOrderDetail`**
+- [x] **Step 4: Map both fields in `mapPurchaseOrderDetail`**
 
-- [ ] **Step 5: Run to verify they pass, then typecheck**
+- [x] **Step 5: Run to verify they pass, then typecheck** — 15 approval tests pass; API typecheck passes
 
 Run: `bun test apps/api/src/test/purchase/po/po.approval.test.ts` then `bun run typecheck`
 Expected: both green.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit** — pending commit below
 
 ```bash
 git add apps/api/src/modules/application/purchase/po/po.service.ts apps/api/src/test/purchase/po/po.approval.test.ts
@@ -572,25 +601,29 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 
 Do not copy `list`'s raw-SQL search branch into this function; use the Prisma query path. If that forces a behavior difference in search, record it in the task report rather than silently diverging.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Add to `po.approval.test.ts`:
 
 1. An actor with approve permission on one category only sees `PENDING_APPROVAL` POs of that category.
 2. An actor with no approve permission gets an empty page (and no error).
 3. `DRAFT` and `ORDERED` POs never appear.
-4. `pending_submission` is populated on every row.
-5. `sort_by: "submitted_at"` with `sort_order: "asc"` returns the oldest-updated PO first.
-6. Pagination: with `take: 1`, page 1 and page 2 return different rows and a consistent total.
+4. The creator and pending submitter are excluded, including mixed-case address variants.
+5. A requested category outside the actor's approve scope returns an empty page and never broadens visibility.
+6. `pending_submission` is populated on every row.
+7. `sort_by: "submitted_at"` with `sort_order: "asc"` returns the oldest-updated PO first.
+8. Pagination: with `take: 1`, page 1 and page 2 return different rows and a consistent total.
 
-- [ ] **Step 2: Run to verify they fail**
+- [x] **Step 2: Run to verify they fail**
 
 Run: `bun test apps/api/src/test/purchase/po/po.approval.test.ts`
 Expected: FAIL — `listApprovals` does not exist.
 
-- [ ] **Step 3: Implement `listApprovals`**
+- [x] **Step 3: Implement `listApprovals`**
 
-- [ ] **Step 4: Run to verify they pass**
+- [x] **Step 4: Run to verify they pass**
+
+Evidence: `bun test --serial src/test/purchase/po/po.approval.test.ts` (escalated local services) → 5 pass, 0 fail. The initial sandbox run was blocked by local Postgres/Redis connectivity, as expected under the backend-testing sandbox rule.
 
 Expected: PASS.
 
@@ -612,7 +645,7 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 - Modify: `apps/api/src/modules/application/purchase/po/po.route.ts` — register `GET /approvals`
 - Test: `apps/api/src/test/purchase/po/po.routes.test.ts`
 
-**REQUIRED SKILL:** `backend-controller-routes`, `rbac-permissions`, `backend-testing`
+**REQUIRED SKILL:** `backend-controller-routes`, `backend-type-safety`, `rbac-permissions`, `backend-testing`
 
 **Verification:** `bun test apps/api/src/test/purchase/po/po.routes.test.ts` → pass
 
@@ -629,7 +662,7 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 
 The BE `po.schema.ts` re-export (`export * from "@erp/shared/..."`) already covers the new query schema — do not add anything to it.
 
-- [ ] **Step 1: Write the failing route tests**
+- [x] **Step 1: Write the failing route tests**
 
 Add to `po.routes.test.ts`:
 
@@ -637,20 +670,21 @@ Add to `po.routes.test.ts`:
 2. The same path with a token holding only read permissions **and `is_system: false`** → 403. *(A fixture minted with `is_system: true` bypasses `requirePerm` and would make this assertion vacuous.)*
 3. No token → 401.
 4. `?take=100000` → 400.
-5. The route resolves to the inbox, not the detail handler — assert the response is the paginated envelope and not a single PO, proving `/approvals` was not swallowed by `/:slug`.
+5. `?status=HACKED` → 400 because the strict approval query schema rejects unknown keys.
+6. The route resolves to the inbox, not the detail handler — assert the response is the paginated envelope and not a single PO, proving `/approvals` was not swallowed by `/:slug`.
 
-- [ ] **Step 2: Run to verify they fail**
+- [x] **Step 2: Run to verify they fail**
 
 Run: `bun test apps/api/src/test/purchase/po/po.routes.test.ts`
 Expected: FAIL — route not registered.
 
-- [ ] **Step 3: Add the controller handler**
+- [x] **Step 3: Add the controller handler**
 
-- [ ] **Step 4: Register the route above `/:slug`**
+- [x] **Step 4: Register the route above `/:slug`**
 
-- [ ] **Step 5: Run to verify they pass**
+- [x] **Step 5: Run to verify they pass** — 53 route tests pass
 
-Expected: PASS, case 5 included.
+Expected: PASS, cases 5–6 included.
 
 - [ ] **Step 6: Commit**
 
@@ -669,7 +703,7 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 - Modify: `apps/api/src/modules/application/purchase/po/po.service.ts` — `list` (`:1319-1450`), both the Prisma `orderBy` branch and the raw-SQL search branch
 - Test: `apps/api/src/test/purchase/po/po.service.test.ts`
 
-**REQUIRED SKILL:** `backend-service`, `backend-testing`
+**REQUIRED SKILL:** `backend-service`, `backend-type-safety`, `backend-testing`
 
 **Verification:** `bun test apps/api/src/test/purchase/po/po.service.test.ts` → pass
 
@@ -684,7 +718,7 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 
 The `{ id: "asc" }` / `id ASC` tiebreaker stays in both paths. The other three sort columns are non-nullable and are not touched.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Add to `po.service.test.ts`, with a fixture set containing at least one numbered and one un-numbered PO:
 
@@ -692,13 +726,13 @@ Add to `po.service.test.ts`, with a fixture set containing at least one numbered
 2. `sort_by: "po_number", sort_order: "asc"` → the numbered PO still precedes the un-numbered one.
 3. The same two assertions with a `search` term set, exercising the raw-SQL branch.
 
-- [ ] **Step 2: Run to verify they fail**
+- [x] **Step 2: Run to verify they fail**
 
 Expected: FAIL on the `desc` cases.
 
-- [ ] **Step 3: Apply both changes from the table**
+- [x] **Step 3: Apply both changes from the table**
 
-- [ ] **Step 4: Run to verify they pass**
+- [x] **Step 4: Run to verify they pass** — 90 purchase service tests pass; API typecheck passes
 
 Expected: PASS.
 
@@ -718,7 +752,7 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 **Files:**
 - Modify: `apps/api/prisma/seed.ts`
 
-**REQUIRED SKILL:** `backend-database`, `rbac-permissions`
+**REQUIRED SKILL:** `backend-database`, `backend-type-safety`, `rbac-permissions`
 
 **Verification:** `bun run db:seed` (against the dev database) → succeeds; each purchasing position has exactly one bound account
 
@@ -733,24 +767,24 @@ Browser verification of the approval flow needs two distinct signed-in humans: o
 | Credentials | Follow the seeder's existing convention for seeded passwords. **Do not write real credentials into the plan, a commit message, or a report.** The Playwright runs read `E2E_EMAIL` / `E2E_PASSWORD` from the environment |
 | Target database | Dev only. The seeder must never be pointed at production |
 
-- [ ] **Step 1: List the purchasing positions and their current account bindings**
+- [x] **Step 1: List the purchasing positions and their current account bindings**
 
 ```bash
 grep -n "purchasing" apps/api/prisma/seed.ts
 ```
 
-- [ ] **Step 2: Add the missing accounts using the seeder's existing upsert pattern**
+- [x] **Step 2: Add the missing accounts using the seeder's existing upsert pattern**
 
-- [ ] **Step 3: Run the seeder against the dev database**
+- [x] **Step 3: Run the seeder against the dev database**
 
 Run: `bun run db:seed`
 Expected: success, idempotent on a second run.
 
-- [ ] **Step 4: Verify each new account is non-system and holds the expected permission set**
+- [x] **Step 4: Verify each new account is non-system and holds the expected permission set**
 
 Query the seeded accounts and confirm `is_system` is `false` on each.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit** — `95e72fe`
 
 ```bash
 git add apps/api/prisma/seed.ts
@@ -839,7 +873,7 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 **Files:**
 - Modify: `apps/web/src/features/purchase/po/components/po-status-badge.tsx`, `po-timeline.tsx`
 
-**REQUIRED SKILL:** `frontend-ui-design`
+**REQUIRED SKILL:** `frontend-ui-design`, `frontend-type-safety`
 
 **Verification:** browser evidence — a `PENDING_APPROVAL` PO renders the new badge; its timeline shows Indonesian event labels. Record a screenshot. *(Presentation-only: no component unit test required under `docs/conventions/testing-policy.md`.)*
 
@@ -874,7 +908,7 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 - Rename: `apps/web/src/features/purchase/po/components/actions/order-dialog.tsx` → `submit-dialog.tsx`
 - Modify: `apps/web/src/features/purchase/po/components/po-detail.tsx` (import + usage)
 
-**REQUIRED SKILL:** `frontend-ui-design`
+**REQUIRED SKILL:** `frontend-ui-design`, `frontend-type-safety`
 
 **Verification:** `bun run typecheck` → green; browser evidence of the corrected dialog copy
 
@@ -1015,7 +1049,7 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 - Create: `apps/web/src/features/purchase/po/components/po-approval-history.tsx`
 - Modify: `apps/web/src/features/purchase/po/components/po-detail.tsx`
 
-**REQUIRED SKILL:** `frontend-ui-design`, `component-refactoring` (only if `po-detail.tsx` crosses 400 lines)
+**REQUIRED SKILL:** `frontend-ui-design`, `frontend-type-safety`, `component-refactoring` (only if `po-detail.tsx` crosses 400 lines)
 
 **Verification:** browser evidence of all three states below; `bun run typecheck` → green
 
@@ -1066,7 +1100,7 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 - Read: `apps/web/src/features/purchase/po/components/form/po-editor.tsx:305-318`, `po.form.schema.ts:39`, `po-editor-defaults.ts:21` and `:57`, `po-form-payload.ts:35`
 - Modify: `apps/web/src/features/purchase/po/components/po-detail-summary.tsx` (only if the field is absent there)
 
-**REQUIRED SKILL:** `frontend-ui-design`
+**REQUIRED SKILL:** `frontend-ui-design`, `frontend-type-safety`
 
 **Verification:** browser evidence — the selector saves on a draft; the value is visible and not editable on a `PENDING_APPROVAL` PO
 
@@ -1166,7 +1200,7 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 - Create: `apps/web/src/app/(application)/purchase/po/approvals/index.tsx`
 - Test: `apps/web/src/test/purchase/po/approval.test.ts` (extend — search normalizer cases)
 
-**REQUIRED SKILL:** `frontend-ui-design`, `frontend-query-hooks`, `rbac-permissions`, `frontend-testing`
+**REQUIRED SKILL:** `frontend-ui-design`, `frontend-query-hooks`, `frontend-type-safety`, `rbac-permissions`, `frontend-testing`
 
 **Verification:** `bun run --filter @erp/web test:logic` → pass; the inbox renders at `/purchase/po/approvals` with browser evidence
 
@@ -1216,7 +1250,7 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 **Files:**
 - Modify: `apps/web/src/components/layout/sidebar.config.ts` (purchase group, ~`:327-394`)
 
-**REQUIRED SKILL:** `rbac-permissions`, `frontend-ui-design`
+**REQUIRED SKILL:** `rbac-permissions`, `frontend-ui-design`, `frontend-type-safety`
 
 **Verification:** browser evidence — an approver sees "Approval PO"; an account with read-only purchase permissions does not
 
@@ -1247,7 +1281,7 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 - Modify: `apps/web/src/features/purchase/po/components/po-detail-summary.tsx` (`Sumber` field, ~`:91-96`)
 - Modify: `apps/web/src/features/purchase/po/components/po-lines-table.tsx` (`manual_qty` cell, ~`:67`)
 
-**REQUIRED SKILL:** `frontend-ui-design`
+**REQUIRED SKILL:** `frontend-ui-design`, `frontend-type-safety`
 
 **Verification:** browser evidence — a `MANUAL` PO and a `FORECAST_WORK_ORDER` PO each render the labelled source badge; an item with `manual_qty > 0` shows its `manual_reason`, and an item with `manual_qty = 0` shows no reason. `bun run typecheck` → green. *(Presentation-only: no component unit test required under `docs/conventions/testing-policy.md`.)*
 
@@ -1289,7 +1323,7 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 
 **REQUIRED SKILL:** `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review`, `requesting-code-review`, `webapp-testing`, `finishing-a-development-branch`
 
-**Verification:** every command below green; E2E-1..4 and probes S7-S17 recorded as passing
+**Verification:** the pre-review smoke checks, each post-gate focused suite, final whole-branch gates, E2E-1..4, and probes S7-S17 are recorded with command output. Any review fix reopens affected verification.
 
 ### Environment prerequisites (spec §5.3) — satisfy before any browser run
 
@@ -1301,7 +1335,7 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 
 Credentials come from `E2E_EMAIL` / `E2E_PASSWORD` in the environment. **Never commit them and never paste them into a report or commit message.**
 
-- [ ] **Step 1: Merge the two tracks and run every gate**
+- [ ] **Step 1: Merge the two tracks and run pre-review smoke checks**
 
 ```bash
 bun run typecheck
@@ -1309,48 +1343,60 @@ bun test apps/api/src/test/purchase/
 bun run --filter @erp/web test:logic
 bun run --filter @erp/web test:ui
 ```
-Expected: all green. Fix any cross-track breakage here, not by weakening a test.
+Expected: all green. This is a smoke check only; final verification runs again after the fixed review gates. Fix cross-track breakage here, not by weakening a test.
 
 - [ ] **Step 2: Backend security review — fixed gate**
 
-Run `backend-security-review` over the diff. Present findings and **stop for user approval** before applying any fix. Focus: the `requireAnyPerm` guard on `/approvals`, the approve-action category scoping, the SoD guard, the raw-SQL identifier whitelist in `list`, and that every 403 fixture is `is_system: false`.
+Announce `Invoking backend-security-review for Security review.` Run it over the backend diff. Present findings and **stop for user approval** before applying any fix. After approval, resolve findings and re-run the review. Focus: the `/approvals` guard, approve-action category scoping, SoD, raw-SQL identifier whitelists, index evidence, and non-system 403 fixtures.
 
-- [ ] **Step 3: Frontend security review — fixed gate**
+- [ ] **Step 3: Backend final testing after security closure**
 
-Run `frontend-security-review`. Present findings and **stop for user approval**. Focus: the inbox route guard, no token leakage into URLs, and that the FE SoD predicate is not treated as the boundary.
+Run `bun run typecheck` and `bun test apps/api/src/test/purchase/`. Record clean post-security results before starting the frontend security gate.
 
-- [ ] **Step 4: Backend and frontend code review — fixed gates**
+- [ ] **Step 4: Frontend security review — fixed gate**
 
-Run `backend-code-review` and `frontend-code-review` (or `requesting-code-review` for one whole-branch pass). Present findings; **stop for approval** before applying fixes.
+Announce `Invoking frontend-security-review for Security gate.` Run it over the frontend diff. Present findings and **stop for user approval** before applying any fix. After approval, resolve findings and re-run the review. Focus: route guard, token/URL boundaries, XSS-safe rendering, and FE SoD remaining UX-only.
 
-- [ ] **Step 5: Prepare the browser environment**
+- [ ] **Step 5: Frontend final testing after security closure**
+
+Run `bun run --filter @erp/web test:logic`, `bun run --filter @erp/web test:ui`, and `bun run typecheck`. Record clean post-security results.
+
+- [ ] **Step 6: Whole-branch code review — fixed gate**
+
+Run `backend-code-review`, `frontend-code-review`, and `requesting-code-review` for the complete merge-base-to-HEAD range. Present findings and **stop for user approval** before applying fixes. Re-run affected tests and the review after approved fixes.
+
+- [ ] **Step 7: Final fresh quality gates**
+
+Run all backend/shared/frontend convention, typecheck, logic, UI, and focused purchase suites again after code-review closure.
+
+- [ ] **Step 8: Prepare the browser environment**
 
 Reset the dev database via the guarded script, start the API on `:3000` and the web dev server on `:3001`, and confirm the seeded submitter and approver accounts can sign in.
 
-- [ ] **Step 6: Run E2E-1..4 (spec §5.3) with Playwright**
+- [ ] **Step 9: Run E2E-1..4 (spec §5.3) with Playwright**
 
-Write Python Playwright scripts under `.claude/skills/webapp-testing/` conventions, driven by `scripts/with_server.py`. **Playwright is the only browser harness for Phase 1.**
+Write project-owned Python Playwright evidence scripts under `scripts/e2e/purchase-v15-phase1/`, following `.claude/skills/webapp-testing/` conventions and driven by `scripts/with_server.py`. **Playwright is the only browser harness for Phase 1.**
 
 | ID | Scenario |
 |---|---|
 | E2E-1 | Create a draft with a destination warehouse → submit → the PO shows `PENDING_APPROVAL` with no number and a locked detail |
-| E2E-2 | The submitter cannot approve; the approver can; after approval the PO is `ORDERED` with a non-empty number |
-| E2E-3 | Submit → request correction with a reason → the PO returns to `DRAFT` with no number burned, and the correction appears in the approval history |
-| E2E-4 | The approval inbox lists only the approver's categories, respects search and pagination, and is empty for an account with no approve permission |
+| E2E-2 | Approver requests correction with a reason and structured suggestion; the PO returns to `DRAFT` and the correction appears in approval history |
+| E2E-3 | Staff resubmits; approver approves; the number appears for the first time, both submissions are listed, and the correction becomes `ADDRESSED` |
+| E2E-4 | A creator's own PO is absent from that actor's inbox and the detail page renders no Approve control; category scope/search/pagination are also checked |
 
-- [ ] **Step 7: Run the authenticated probes S7-S17 (spec §5.3)**
+- [ ] **Step 10: Run the authenticated probes S7-S17 (spec §5.3)**
 
 Probe `http://localhost:3000` directly, not `:3001` — the Vite proxy returns the SPA shell for unmatched paths and would mask a 404. **S1-S6 are already verified green on this branch; S7-S17 are not — do not report them as passing until they actually run green.**
 
-- [ ] **Step 8: Clean up the artifacts**
+- [ ] **Step 11: Clean up the artifacts**
 
 ```bash
-rm -rf /tmp/playwright* /tmp/inspect.png
+rm -rf /tmp/erp-browser-evidence /tmp/inspect.png
 ```
 
-- [ ] **Step 9: Open the PR**
+- [ ] **Step 12: Open the PR**
 
-Use `finishing-a-development-branch`. The PR body summarizes the behavior changes (numbering moved to approval, SoD widened, inbox endpoint, FE approval surfaces), lists the verification evidence, and states explicitly that no database migration was required. End the PR description with:
+Use `finishing-a-development-branch`. The PR body summarizes the behavior changes (numbering moved to approval, SoD widened, inbox endpoint, FE approval surfaces), lists the verification evidence, and states the actual database migration/no-change evidence from Task 1. End the PR description with:
 
 ```
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

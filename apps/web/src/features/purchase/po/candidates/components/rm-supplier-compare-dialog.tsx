@@ -25,6 +25,7 @@ import {
 import { usePermissions } from "@/features/auth/use.permissions";
 import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-rate.queries";
 import { ApiClientError } from "@/lib/api";
+import { formatPoNumberLabel } from "../../po-number-label";
 import { errorAtom, setNotificationAtom } from "@/shared/store";
 import type { PermissionKey } from "@/shared/permissions";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
@@ -127,9 +128,9 @@ export function RmSupplierCompareDialog({
                 title: "RM ditambahkan ke draft PO",
                 message: canReadPo ? (
                     <Link to="/purchase/po/$slug" params={{ slug: po.slug }} className="underline">
-                        Lihat draft {po.po_number ?? po.slug}
+                        Lihat draft {formatPoNumberLabel(po)}
                     </Link>
-                ) : `Draft ${po.po_number ?? po.slug} berhasil dibuat`,
+                ) : `${formatPoNumberLabel(po)} berhasil dibuat`,
             });
             onOpenChange(false);
         } catch (error) {
