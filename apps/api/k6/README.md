@@ -1,5 +1,12 @@
 # Backend K6 probes
 
+Install K6 once on macOS with Homebrew:
+
+```sh
+brew install k6
+k6 version
+```
+
 These scripts exercise the purchase approval API against a running local API.
 They are deliberately fixture-driven: the API database must already contain an
 approval inbox, a pending-approval PO for the race probe, and an approved PO
