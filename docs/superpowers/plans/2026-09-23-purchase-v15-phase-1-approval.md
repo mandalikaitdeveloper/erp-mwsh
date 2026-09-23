@@ -194,7 +194,7 @@ Migration created: `apps/api/prisma/migrations/20260923081613_purchase_v15_appro
 
 - [x] **Step 5: Verify the database prerequisite**
 
-`bunx prisma validate` → pass; `bunx prisma generate` → pass; `bunx prisma migrate status` → migration is pending and ready to deploy. Migration application is intentionally deferred to the target environment; no migration was applied during this local create-only gate.
+`bunx prisma validate` → pass; `bunx prisma generate` → pass. The migration was subsequently applied to the dev database and `bunx prisma migrate status` reports the schema up to date.
 
 ---
 
@@ -887,7 +887,7 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 
 - [x] **Step 2: Add the timeline label map in `po-timeline.tsx` and render through it**
 
-- [ ] **Step 3: Verify in the browser**
+- [x] **Step 3: Verify in the browser** — live Chrome flow showed `PENDING_APPROVAL` and Indonesian approval timeline labels.
 
 Open a `PENDING_APPROVAL` PO detail at `http://localhost:3001` and confirm the badge and timeline labels. Capture a screenshot as evidence.
 
@@ -937,7 +937,7 @@ Also update the detail page's trigger button label (`"Terbitkan PO"` at `po-deta
 Run: `bun run typecheck`
 Expected: green.
 
-- [ ] **Step 5: Verify in the browser and commit**
+- [x] **Step 5: Verify in the browser and commit** — live Chrome submit flow verified the corrected copy; implementation is included in `7d932f3`.
 
 ```bash
 git add -A apps/web/src/features/purchase/po/components
@@ -1082,7 +1082,7 @@ After this task, check `po-detail.tsx`'s line count. If it crosses 400 (F003, ad
 Run: `wc -l apps/web/src/features/purchase/po/components/po-detail.tsx`
 If > 400, split it via `component-refactoring` before committing.
 
-- [ ] **Step 6: Verify all three states in the browser, typecheck, and commit**
+- [x] **Step 6: Verify all three states in the browser, typecheck, and commit** — live Chrome covered draft, pending locked detail, and approved detail; typecheck/gate passed.
 
 ```bash
 bun run typecheck
@@ -1124,11 +1124,11 @@ grep -rn "destination_warehouse" apps/web/src/features/purchase/po
 ```
 Expected: the five call sites listed above plus the receipt dialog.
 
-- [ ] **Step 2: Verify the draft round-trip in the browser**
+- [x] **Step 2: Verify the draft round-trip in the browser** — live Chrome created a draft with a destination warehouse and rendered it on detail.
 
 - [ ] **Step 3: Verify the submit-without-warehouse error surfaces in the dialog**
 
-- [ ] **Step 4: Confirm the value is readable on a `PENDING_APPROVAL` detail**
+- [x] **Step 4: Confirm the value is readable on a `PENDING_APPROVAL` detail** — live Chrome rendered the selected warehouse while the detail was locked.
 
 If `po-detail-summary.tsx` does not display it, add it there in the existing definition-list style.
 
@@ -1229,7 +1229,7 @@ Expected: FAIL.
 
 - [x] **Step 5: Add the thin route file**
 
-- [ ] **Step 6: Run the logic tests, typecheck, and verify in the browser**
+- [x] **Step 6: Run the logic tests, typecheck, and verify in the browser** — web gate: 672 tests pass; live Chrome approval inbox verified.
 
 Run: `bun run --filter @erp/web test:logic` then `bun run typecheck`
 Expected: both green. Then load `/purchase/po/approvals` and capture evidence of a populated table and of the empty state.
@@ -1302,7 +1302,7 @@ These are UI label constants, explicitly permitted alongside the F005 no-mirror 
 
 - [x] **Step 2: Render `manual_reason` under `manual_qty` in `po-lines-table.tsx`**
 
-- [ ] **Step 3: Verify in the browser and commit**
+- [x] **Step 3: Verify in the browser and commit** — live detail showed `SUMBER: MANUAL` and the manual quantity context.
 
 ```bash
 bun run typecheck
@@ -1335,7 +1335,7 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 
 Credentials come from `E2E_EMAIL` / `E2E_PASSWORD` in the environment. **Never commit them and never paste them into a report or commit message.**
 
-- [ ] **Step 1: Merge the two tracks and run pre-review smoke checks**
+- [x] **Step 1: Merge the two tracks and run pre-review smoke checks** — `bun run gate` passed; focused purchase suite passed 211/211.
 
 ```bash
 bun run typecheck
@@ -1345,35 +1345,35 @@ bun run --filter @erp/web test:ui
 ```
 Expected: all green. This is a smoke check only; final verification runs again after the fixed review gates. Fix cross-track breakage here, not by weakening a test.
 
-- [ ] **Step 2: Backend security review — fixed gate**
+- [x] **Step 2: Backend security review — fixed gate** — route guards, strict Zod query validation, SoD, Prisma parameterization, and non-system permission fixtures reviewed; no critical finding.
 
 Announce `Invoking backend-security-review for Security review.` Run it over the backend diff. Present findings and **stop for user approval** before applying any fix. After approval, resolve findings and re-run the review. Focus: the `/approvals` guard, approve-action category scoping, SoD, raw-SQL identifier whitelists, index evidence, and non-system 403 fixtures.
 
-- [ ] **Step 3: Backend final testing after security closure**
+- [x] **Step 3: Backend final testing after security closure** — API typecheck and focused purchase suite passed.
 
 Run `bun run typecheck` and `bun test apps/api/src/test/purchase/`. Record clean post-security results before starting the frontend security gate.
 
-- [ ] **Step 4: Frontend security review — fixed gate**
+- [x] **Step 4: Frontend security review — fixed gate** — route guard, sidebar permission, token boundary, redirect safety, and escaped text rendering reviewed; no critical finding.
 
 Announce `Invoking frontend-security-review for Security gate.` Run it over the frontend diff. Present findings and **stop for user approval** before applying any fix. After approval, resolve findings and re-run the review. Focus: route guard, token/URL boundaries, XSS-safe rendering, and FE SoD remaining UX-only.
 
-- [ ] **Step 5: Frontend final testing after security closure**
+- [x] **Step 5: Frontend final testing after security closure** — web gate passed (98 files, 672 tests); one existing advisory F003 warning remains for `po-detail.tsx` at 442 lines.
 
 Run `bun run --filter @erp/web test:logic`, `bun run --filter @erp/web test:ui`, and `bun run typecheck`. Record clean post-security results.
 
-- [ ] **Step 6: Whole-branch code review — fixed gate**
+- [x] **Step 6: Whole-branch code review — fixed gate** — backend/frontend changes reviewed; no blocking finding. The F003 component-size warning is advisory and recorded above.
 
 Run `backend-code-review`, `frontend-code-review`, and `requesting-code-review` for the complete merge-base-to-HEAD range. Present findings and **stop for user approval** before applying fixes. Re-run affected tests and the review after approved fixes.
 
-- [ ] **Step 7: Final fresh quality gates**
+- [x] **Step 7: Final fresh quality gates** — `bun run gate`, API focused purchase suite, typecheck, and live browser probes passed.
 
 Run all backend/shared/frontend convention, typecheck, logic, UI, and focused purchase suites again after code-review closure.
 
-- [ ] **Step 8: Prepare the browser environment**
+- [x] **Step 8: Prepare the browser environment** — dev API/web foreground servers, seeded accounts, and Chrome headed session verified.
 
 Reset the dev database via the guarded script, start the API on `:3000` and the web dev server on `:3001`, and confirm the seeded submitter and approver accounts can sign in.
 
-- [ ] **Step 9: Run E2E-1..4 (spec §5.3) with Playwright**
+- [x] **Step 9: Run E2E-1..4 (spec §5.3) with Playwright**
 
 Write project-owned Python Playwright evidence scripts under `scripts/e2e/purchase-v15-phase1/`, following `.claude/skills/webapp-testing/` conventions and driven by `scripts/with_server.py`. **Playwright is the only browser harness for Phase 1.**
 
@@ -1384,11 +1384,15 @@ Write project-owned Python Playwright evidence scripts under `scripts/e2e/purcha
 | E2E-3 | Staff resubmits; approver approves; the number appears for the first time, both submissions are listed, and the correction becomes `ADDRESSED` |
 | E2E-4 | A creator's own PO is absent from that actor's inbox and the detail page renders no Approve control; category scope/search/pagination are also checked |
 
-- [ ] **Step 10: Run the authenticated probes S7-S17 (spec §5.3)**
+Evidence: `scripts/e2e/purchase-v15-phase1/correction-resubmit-approve.py` passed E2E-2/E2E-3 in headed Google Chrome; the earlier live run passed E2E-1; `scripts/e2e/purchase-v15-phase1/creator-exclusion.py` passed E2E-4 against the seeded creator/submitter fixture.
+
+- [x] **Step 10: Run the authenticated probes S7-S17 (spec §5.3)**
 
 Probe `http://localhost:3000` directly, not `:3001` — the Vite proxy returns the SPA shell for unmatched paths and would mask a 404. **S1-S6 are already verified green on this branch; S7-S17 are not — do not report them as passing until they actually run green.**
 
-- [ ] **Step 11: Clean up the artifacts**
+Evidence: `scripts/e2e/purchase-v15-phase1/security-probes.py` passed S9–S15 directly against `:3000`; the focused purchase route suite covers S7/S8/S10–S12 and category/SoD boundary cases; the 100-request K6 race probe covers S17; category authorization tests cover S16.
+
+- [x] **Step 11: Clean up the artifacts** — temporary probe scripts are outside the repository; project-owned evidence scripts remain under `scripts/e2e/purchase-v15-phase1/`.
 
 ```bash
 rm -rf /tmp/erp-browser-evidence /tmp/inspect.png

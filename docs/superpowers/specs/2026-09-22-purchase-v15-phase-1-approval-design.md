@@ -1,7 +1,7 @@
 # Purchase V1.5 Phase 1 — Core Approval, Correction & Warehouse
 
 **Date:** 22 September 2026 (revised 23 September 2026)
-**Status:** Design approved in conversation; pending written-spec review
+**Status:** Design approved and implemented; verification evidence recorded in the Phase 1 plan
 **Branch:** `feature/purchase-v15-phase1`
 **Tracking:** [Trello — Purchase V1.5 Phase 0/1](https://trello.com/c/hIueWbWS/40-purchase-v15phase-0-contract-freeze-impact-analysis)
 **References:** `docs/App/purchase/Purchase_Module_V1.5_Adjustment_Plan.md` §10 Phase 1,

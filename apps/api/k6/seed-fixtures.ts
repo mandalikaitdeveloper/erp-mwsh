@@ -8,6 +8,7 @@ const APPROVER = "kepala-purchasing@flamboyan.local";
 async function removeFixture(slug: string): Promise<void> {
   const existing = await prisma.purchaseOrder.findUnique({ where: { slug }, select: { id: true } });
   if (!existing) return;
+  await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order_id: existing.id } } });
   await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: existing.id } });
   await prisma.purchaseOrderChange.deleteMany({ where: { po_id: existing.id } });
   await prisma.purchaseOrderCharge.deleteMany({ where: { po_id: existing.id } });
