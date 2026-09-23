@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   ParamPurchaseOrderSchema,
   ParamPurchaseOrderPaymentTermSchema,
+  QueryPurchaseOrderApprovalSchema,
   QueryPurchaseOrderSchema,
   RequestPurchaseOrderSchema,
   RequestPurchaseOrderPaymentTermPaySchema,
@@ -370,15 +371,15 @@ describe("Purchase Order shared contract", () => {
       }],
       receipts: [],
       timeline: [{
-        type: "ORDERED" as const, reason: null, actor: "buyer@test.local",
+        type: "APPROVED" as const, reason: null, actor: "buyer@test.local",
         created_at: new Date("2026-08-12T09:00:00.000Z"),
-        before: { status: "DRAFT" as const, version: 1 },
+        before: { status: "PENDING_APPROVAL" as const, version: 1 },
         after: { status: "ORDERED" as const, version: 2, po_number: "PO-202608-0001" },
       }],
     };
     const parsed = ResponsePurchaseOrderSchema.parse(detail);
     expect(parsed.slug).toBe("po-202608-0001");
-    expect(parsed.timeline?.[0]).toMatchObject({ type: "ORDERED" });
+    expect(parsed.timeline?.[0]).toMatchObject({ type: "APPROVED" });
   });
 
   test("requires historical missing quantities in PO line and total responses", () => {
@@ -562,5 +563,142 @@ describe("pay endpoint and response contracts", () => {
     expect(PERMISSIONS.purchase.fragrancePay).toBe("purchase:po:fragrance:pay");
     expect(PERMISSIONS.purchase.importPay).toBe("purchase:po:import:pay");
     expect(PERMISSIONS.purchase.localPay).toBe("purchase:po:local:pay");
+  });
+});
+
+describe("Purchase Order approval Phase 1 contract", () => {
+  const submittedAt = new Date("2026-09-22T08:00:00.000Z");
+  const basePendingResponse = {
+    slug: "po-pending-1",
+    po_number: null,
+    supplier: { slug: "supplier-idr", code: "SUP-001", name: "Supplier IDR" },
+    category: "LOCAL" as const,
+    source: "MANUAL" as const,
+    status: "PENDING_APPROVAL" as const,
+    currency: "IDR" as const,
+    exchange_rate: 1,
+    exchange_rate_date: null,
+    version: 2,
+    po_date: new Date("2026-09-22T00:00:00.000Z"),
+    expected_delivery_date: null,
+    notes: null,
+    subtotal_amount: 1000,
+    subtotal_amount_idr: 1000,
+    total_amount: 1000,
+    total_amount_idr: 1000,
+    payment_status: "UNPAID" as const,
+    ordered_by: null,
+    ordered_at: null,
+    cancelled_by: null,
+    cancelled_at: null,
+    created_by: "staff@test.local",
+    updated_by: "staff@test.local",
+    created_at: new Date("2026-09-22T07:00:00.000Z"),
+    updated_at: submittedAt,
+    item_count: 1,
+    ordered_qty: 1,
+    net_received_qty: 0,
+    missing_qty: 0,
+    cancelled_qty: 0,
+    open_qty: 1,
+  };
+
+  test("parses approval inbox defaults and strict query boundaries", () => {
+    expect(QueryPurchaseOrderApprovalSchema.parse({})).toEqual({
+      page: 1,
+      take: 25,
+      sort_by: "submitted_at",
+      sort_order: "desc",
+    });
+    expect(QueryPurchaseOrderApprovalSchema.parse({ page: "3", take: "50" })).toMatchObject({
+      page: 3,
+      take: 50,
+    });
+    expect(QueryPurchaseOrderApprovalSchema.safeParse({ take: "100000" }).success).toBe(false);
+    expect(QueryPurchaseOrderApprovalSchema.safeParse({ page: "-1" }).success).toBe(false);
+    expect(QueryPurchaseOrderApprovalSchema.safeParse({ sort_by: "total_amount;DROP TABLE" }).success).toBe(false);
+    expect(QueryPurchaseOrderApprovalSchema.safeParse({ status: "HACKED" }).success).toBe(false);
+  });
+
+  test("corrects the approval timeline union", () => {
+    const submitted = PurchaseOrderTimelineEntrySchema.parse({
+      type: "SUBMITTED",
+      reason: null,
+      actor: "staff@test.local",
+      created_at: submittedAt,
+      before: { status: "DRAFT", version: 1 },
+      after: { status: "PENDING_APPROVAL", version: 2 },
+    });
+    expect("po_number" in submitted.after).toBe(false);
+    expect(PurchaseOrderTimelineEntrySchema.safeParse({
+      type: "APPROVED",
+      reason: null,
+      actor: "kepala@test.local",
+      created_at: submittedAt,
+      before: { status: "PENDING_APPROVAL", version: 2 },
+      after: { status: "ORDERED", version: 3, po_number: "" },
+    }).success).toBe(false);
+    const approved = PurchaseOrderTimelineEntrySchema.parse({
+      type: "APPROVED",
+      reason: null,
+      actor: "kepala@test.local",
+      created_at: submittedAt,
+      before: { status: "PENDING_APPROVAL", version: 2 },
+      after: { status: "ORDERED", version: 3, po_number: "PO-202609-0001" },
+    });
+    expect(approved.type).toBe("APPROVED");
+    if (approved.type === "APPROVED") {
+      expect(approved.after.po_number).toBe("PO-202609-0001");
+    }
+    expect(PurchaseOrderTimelineEntrySchema.safeParse({
+      type: "ORDERED",
+      reason: null,
+      actor: "kepala@test.local",
+      created_at: submittedAt,
+      before: { status: "DRAFT", version: 1 },
+      after: { status: "ORDERED", version: 2, po_number: "PO-202609-0001" },
+    }).success).toBe(false);
+  });
+
+  test("parses detail-only approval history fields", () => {
+    const omitted = ResponsePurchaseOrderSchema.parse(basePendingResponse);
+    expect(omitted.approvals).toBeUndefined();
+    expect(omitted.pending_submission).toBeUndefined();
+
+    const parsed = ResponsePurchaseOrderSchema.parse({
+      ...basePendingResponse,
+      pending_submission: {
+        submitted_by: "staff@test.local",
+        submitted_at: submittedAt.toISOString(),
+        submission_no: 1,
+      },
+      approvals: [{
+        id: "approval-1",
+        submission_no: 1,
+        po_version: 2,
+        submitted_by: "staff@test.local",
+        submitted_at: submittedAt,
+        decision: "PENDING",
+        decided_by: null,
+        decided_at: null,
+        reason: null,
+        created_at: submittedAt,
+        corrections: [{
+          id: "correction-1",
+          scope: "PO_HEADER",
+          target_id: null,
+          field: "notes",
+          previous_value: null,
+          suggested_value: "Perbarui catatan",
+          reason: "Mohon lengkapi catatan",
+          status: "OPEN",
+          addressed_at: null,
+          created_at: submittedAt,
+        }],
+      }],
+    });
+    expect(parsed.pending_submission?.submitted_at).toBeInstanceOf(Date);
+    expect(parsed.approvals?.[0]?.corrections[0]?.status).toBe("OPEN");
+    expect(ResponsePurchaseOrderSchema.parse({ ...basePendingResponse, pending_submission: null }).pending_submission).toBeNull();
   });
 });

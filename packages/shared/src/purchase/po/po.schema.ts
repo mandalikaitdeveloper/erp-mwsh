@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { ResponsePurchaseApprovalSchema } from "../approval/approval.schema.js";
 import {
   PurchaseOrderCategory,
   PurchaseOrderSource,
@@ -214,6 +215,16 @@ export const QueryPurchaseOrderSchema = z.object({
 });
 export type QueryPurchaseOrderDTO = z.infer<typeof QueryPurchaseOrderSchema>;
 
+export const QueryPurchaseOrderApprovalSchema = z.object({
+  search: z.string().trim().max(100).optional(),
+  category: z.enum(PurchaseOrderCategory).optional(),
+  page: zQueryNumber.pipe(z.number().int().positive()).default(1).optional(),
+  take: zQueryNumber.pipe(z.number().int().positive().max(100)).default(25).optional(),
+  sort_by: z.enum(["submitted_at", "po_date", "total_amount"]).default("submitted_at").optional(),
+  sort_order: z.enum(["asc", "desc"]).default("desc").optional(),
+}).strict();
+export type QueryPurchaseOrderApprovalDTO = z.infer<typeof QueryPurchaseOrderApprovalSchema>;
+
 export const QueryPurchaseOrderSupplierOptionSchema = z.object({
   category: z.enum(PurchaseOrderCategory),
   search: z.string().trim().max(100).optional(),
@@ -301,32 +312,17 @@ export const PurchaseOrderTimelineEntrySchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("SUBMITTED"), reason: z.null(), actor: z.string(), created_at: zDate,
     before: z.object({ status: z.literal("DRAFT"), version: z.number().int().positive() }),
-    after: z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number().int().positive(), po_number: z.string() }),
+    after: z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number().int().positive() }),
   }),
   z.object({
     type: z.literal("APPROVED"), reason: z.null(), actor: z.string(), created_at: zDate,
     before: z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number().int().positive() }),
-    after: z.object({ status: z.literal("ORDERED"), version: z.number().int().positive(), po_number: z.string() }),
+    after: z.object({ status: z.literal("ORDERED"), version: z.number().int().positive(), po_number: z.string().min(1) }),
   }),
   z.object({
     type: z.literal("CORRECTION_REQUESTED"), reason: z.string().min(1), actor: z.string(), created_at: zDate,
     before: z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number().int().positive() }),
     after: z.object({ status: z.literal("DRAFT"), version: z.number().int().positive() }),
-  }),
-  z.object({
-    type: z.literal("ORDERED"),
-    reason: z.null(),
-    actor: z.string(),
-    created_at: zDate,
-    before: z.object({
-      status: z.literal("DRAFT"),
-      version: z.number().int().positive(),
-    }),
-    after: z.object({
-      status: z.literal("ORDERED"),
-      version: z.number().int().positive(),
-      po_number: z.string(),
-    }),
   }),
   z.object({
     type: z.literal("AMENDED"),
@@ -446,6 +442,12 @@ export const ResponsePurchaseOrderSchema = z.object({
   timeline: z.array(PurchaseOrderTimelineEntrySchema).optional(),
   charges: z.array(PurchaseOrderChargeResponseSchema).optional(),
   payment_terms: z.array(PurchaseOrderPaymentTermResponseSchema).optional(),
+  approvals: z.array(ResponsePurchaseApprovalSchema).optional(),
+  pending_submission: z.object({
+    submitted_by: z.string(),
+    submitted_at: zDate,
+    submission_no: z.number().int().positive(),
+  }).nullable().optional(),
 });
 export type ResponsePurchaseOrderDTO = z.infer<
   typeof ResponsePurchaseOrderSchema
