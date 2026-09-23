@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import {
     createDraft,
+    detail,
     listApprovals,
     approvePurchaseOrder,
     requestPurchaseOrderCorrection,
@@ -277,5 +278,54 @@ describe("Purchase Order approval timeline parser", () => {
         expect(approved.timeline?.map((entry) => entry.type)).toEqual(["SUBMITTED", "APPROVED"]);
         expect(approved.timeline?.[0]?.after).not.toHaveProperty("po_number");
         expect(approved.timeline?.[1]?.after).toMatchObject({ po_number: approved.po_number });
+    });
+});
+
+describe("Purchase Order approval detail hydration", () => {
+    test("hydrates an empty approval history for a draft", async () => {
+        const slug = await seedPendingPo("LOCAL");
+        const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug }, select: { id: true } });
+        await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: po.id } });
+        await prisma.purchaseOrder.update({ where: { id: po.id }, data: { status: "DRAFT", version: 1 } });
+        const result = await detail(slug, actor(["purchase:po:local:read"]));
+        expect(result.approvals).toEqual([]);
+        expect(result.pending_submission).toBeNull();
+    });
+
+    test("hydrates pending submission and approval history on detail", async () => {
+        const slug = await seedPendingPo("LOCAL");
+        const result = await detail(slug, actor(["purchase:po:local:read"]));
+        expect(result.pending_submission).toMatchObject({ submitted_by: submitterEmail, submission_no: 1 });
+        expect(result.pending_submission?.submitted_at).toBeInstanceOf(Date);
+        expect(result.approvals).toHaveLength(1);
+        expect(result.approvals?.[0]).toMatchObject({ decision: "PENDING", submission_no: 1 });
+    });
+
+    test("clears pending submission after correction and preserves addressed history", async () => {
+        const slug = await seedPendingPo("LOCAL");
+        await requestPurchaseOrderCorrection(
+            slug,
+            { expected_version: 2, reason: "Perbaiki dokumen", corrections: [{ scope: "PO_HEADER", field: "notes", reason: "Lengkapi catatan" }] },
+            actor(["purchase:po:local:approve"]),
+            approverEmail,
+        );
+        const result = await detail(slug, actor(["purchase:po:local:read"]));
+        expect(result.pending_submission).toBeNull();
+        expect(result.approvals?.[0]).toMatchObject({ decision: "CORRECTION_REQUESTED" });
+        expect(result.approvals?.[0]?.corrections[0]).toMatchObject({ status: "OPEN", scope: "PO_HEADER" });
+    });
+
+    test("orders multiple submissions by submission number", async () => {
+        const slug = await seedPendingPo("LOCAL");
+        await requestPurchaseOrderCorrection(
+            slug,
+            { expected_version: 2, reason: "Perbaiki dokumen" },
+            actor(["purchase:po:local:approve"]),
+            approverEmail,
+        );
+        await submitPurchaseOrder(slug, { expected_version: 3 }, { id: "system", role: "staff", perms: [], email: submitterEmail, is_system: true }, submitterEmail);
+        const result = await detail(slug, actor(["purchase:po:local:read"]));
+        expect(result.approvals?.map((approval) => approval.submission_no)).toEqual([1, 2]);
+        expect(result.pending_submission?.submission_no).toBe(2);
     });
 });

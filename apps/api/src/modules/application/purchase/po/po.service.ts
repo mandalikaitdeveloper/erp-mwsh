@@ -667,6 +667,7 @@ export type PurchaseOrderDetailPayload = {
         slug: string; percent_of_total: Prisma.Decimal; due_date: Date; amount: Prisma.Decimal;
         amount_idr: Prisma.Decimal; status: "UNPAID" | "PAID"; paid_at: Date | null;
     }>;
+    approvals: Prisma.PurchaseApprovalGetPayload<{ include: { corrections: true } }>[];
 };
 
 export type TimelinePayload = Array<{
@@ -805,6 +806,41 @@ export function mapPurchaseOrderDetail(
             amount: toMoneyNumber(term.amount), amount_idr: toMoneyNumber(term.amount_idr), status: term.status,
             paid_at: toDate(term.paid_at),
         })),
+        approvals: payload.approvals.map((approval) => ({
+            id: approval.id,
+            submission_no: approval.submission_no,
+            po_version: approval.po_version,
+            submitted_by: approval.submitted_by,
+            submitted_at: approval.submitted_at,
+            decision: approval.decision,
+            decided_by: approval.decided_by,
+            decided_at: toDate(approval.decided_at),
+            reason: approval.reason,
+            created_at: approval.created_at,
+            corrections: approval.corrections.map((correction) => ({
+                id: correction.id,
+                scope: correction.scope,
+                target_id: correction.target_id,
+                field: correction.field,
+                previous_value: correction.previous_value,
+                suggested_value: correction.suggested_value,
+                reason: correction.reason,
+                status: correction.status,
+                addressed_at: toDate(correction.addressed_at),
+                created_at: correction.created_at,
+            })),
+        })),
+        pending_submission: payload.approvals.find((approval) => approval.decision === "PENDING")
+            ? (() => {
+                  const pending = payload.approvals.find((approval) => approval.decision === "PENDING");
+                  if (!pending) return null;
+                  return {
+                      submitted_by: pending.submitted_by,
+                      submitted_at: pending.submitted_at,
+                      submission_no: pending.submission_no,
+                  };
+              })()
+            : null,
         item_count: payload.items.length,
         ordered_qty: toNumber(orderedQty),
         net_received_qty: toNumber(netReceivedQty),
@@ -1158,6 +1194,10 @@ async function resolveDetail(
                 },
             },
             changes: { orderBy: { created_at: "asc" as const } },
+            approvals: {
+                orderBy: { submission_no: "asc" as const },
+                include: { corrections: { orderBy: { created_at: "asc" as const } } },
+            },
             charges: { orderBy: { sort_order: "asc" as const } },
             payment_terms: { orderBy: { sort_order: "asc" as const } },
         },
@@ -1281,6 +1321,7 @@ async function resolveDetail(
         timeline: mapPurchaseOrderTimeline(po.changes),
         charges: po.charges,
         payment_terms: po.payment_terms,
+        approvals: po.approvals,
     };
     return mapPurchaseOrderDetail(payload);
 }
