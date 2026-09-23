@@ -506,7 +506,12 @@ visual evidence, without mandatory component unit tests.
 
 Harness: Playwright (Python, sync API) driven through
 `.claude/skills/webapp-testing/scripts/with_server.py` with both servers
-(API :3000, web :3001).
+(API :3000, web :3001). Chromium headless, `sync_playwright()`, browser closed
+in every path. This is the only browser harness for Phase 1 — TestSprite is
+explicitly declined, and the `frontend-testing` gate records it as
+`TestSprite: skipped — not requested`. After the scenarios pass, clean the
+artifacts: `rm -rf apps/web/node_modules/.vite /tmp/erp-browser-evidence
+/tmp/playwright*`.
 
 **Three environment prerequisites, each a real blocker found during design:**
 
@@ -627,7 +632,7 @@ touches receipts only insofar as existing behavior must not break. Fixing
 | No cross-feature .service.ts import (FS1) | Yes | All new code lives in `features/purchase/po/`. The inbox calls `features/purchase/po/po.service.ts`; nothing imports another feature's service. |
 | Layer direction (FL1-FL3) | Yes | New flow is shared schema → `po.service.ts` → `po.queries.ts` → hook → inbox component, with the route loader and the hook consuming one `queryOptions` factory. `po-number-label.ts` is a leaf helper importing only the shared DTO type. |
 | Leaf-prefix naming (FN1) | Yes | New filenames — `po-number-label.ts`, `approve-dialog.tsx`, `request-correction-dialog.tsx`, `po-approval-history.tsx`, `submit-dialog.tsx`, `approval-columns.tsx` — use no dotted compound repeating an ancestor folder. The route path `app/(application)/purchase/po/approvals/index.tsx` mirrors the BE module path `purchase/po`. |
-| TestSprite external check (`frontend-testing` confirmation gate) | N/A — skipped, recorded | No TestSprite confirmation was requested or given in this design session, so under the gate the check is skipped and recorded as skipped. Frontend verification rests on §5.2 logic tests plus the §5.3 Playwright scenarios and browser evidence. |
+| External browser check (`frontend-testing` confirmation gate) | Yes — Playwright, TestSprite declined | TestSprite: skipped — not requested. The user declined it explicitly and chose the `webapp-testing` Playwright harness instead. Browser verification is therefore §5.3: Playwright (Python, sync API) driven through `.claude/skills/webapp-testing/scripts/with_server.py`, plus the §5.2 logic tests. |
 
 ## 10. Risks and mitigations
 
