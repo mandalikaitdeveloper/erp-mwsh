@@ -425,6 +425,7 @@ export type LockedPurchaseOrderRow = {
     ordered_at: Date | null;
     cancelled_by: string | null;
     cancelled_at: Date | null;
+    created_by: string;
     supplier_source: "LOCAL" | "IMPORT";
     supplier_is_fragrance: boolean;
     destination_warehouse_id: string | null;
@@ -456,7 +457,7 @@ const PURCHASE_ORDER_COLUMNS = `
     exchange_rate, exchange_rate_date, version, po_date, expected_delivery_date,
     notes, total_amount, total_amount_idr, ordered_by, ordered_at,
     po.cancelled_by, po.cancelled_at, po.subtotal_amount, po.subtotal_amount_idr,
-    po.payment_status, po.destination_warehouse_id, supplier.source AS supplier_source,
+    po.payment_status, po.destination_warehouse_id, po.created_by, supplier.source AS supplier_source,
     supplier.is_fragrance AS supplier_is_fragrance
 `;
 
@@ -2439,7 +2440,13 @@ export const approvePurchaseOrder = async (
         if (po.version !== body.expected_version) throw new ConflictError("Purchase Order telah berubah; muat ulang data terbaru", "STALE_PURCHASE_ORDER_VERSION");
         const approval = await tx.purchaseApproval.findFirst({ where: { purchase_order_id: po.id, decision: "PENDING" }, orderBy: { submission_no: "desc" } });
         if (!approval) throw new ValidationError("Approval attempt tidak ditemukan");
-        if (approval.submitted_by === actorEmail) throw new ForbiddenError("Pembuat atau pengaju PO tidak dapat menyetujui PO yang sama");
+        const normalizedActorEmail = actorEmail.trim().toLowerCase();
+        if (
+            approval.submitted_by.trim().toLowerCase() === normalizedActorEmail
+            || po.created_by.trim().toLowerCase() === normalizedActorEmail
+        ) {
+            throw new ForbiddenError("Pembuat atau pengaju PO tidak dapat menyetujui PO yang sama");
+        }
         const periodKey = formatPeriodKey(po.po_date);
         const poNumber = formatPurchaseDocumentNumber(
             "PO",

@@ -228,3 +228,39 @@ describe("Purchase Order approval numbering", () => {
         expect(po.po_number).toBeNull();
     });
 });
+
+describe("Purchase Order approval separation of duties", () => {
+    test("rejects the submitter and creator, including mixed-case addresses", async () => {
+        const submitterSlug = await seedPendingPo("LOCAL", "Submitter@Example.test");
+        await expect(
+            approvePurchaseOrder(
+                submitterSlug,
+                { expected_version: 2 },
+                actor(["purchase:po:local:approve"], "submitter@example.test"),
+                "submitter@example.test",
+            ),
+        ).rejects.toMatchObject({ statusCode: 403 });
+
+        const creatorSlug = await seedPendingPo("LOCAL", "other-submitter@example.test");
+        await expect(
+            approvePurchaseOrder(
+                creatorSlug,
+                { expected_version: 2 },
+                actor(["purchase:po:local:approve"], "creator@example.TEST"),
+                "creator@example.TEST",
+            ),
+        ).rejects.toMatchObject({ statusCode: 403 });
+    });
+
+    test("allows a third-party approver", async () => {
+        const slug = await seedPendingPo("LOCAL", "other-submitter@example.test");
+        const approved = await approvePurchaseOrder(
+            slug,
+            { expected_version: 2 },
+            actor(["purchase:po:local:approve"], "third-party@example.test"),
+            "third-party@example.test",
+        );
+        expect(approved.status).toBe("ORDERED");
+        expect(approved.po_number).toBeTruthy();
+    });
+});
