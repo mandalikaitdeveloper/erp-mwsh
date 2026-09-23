@@ -17,7 +17,6 @@ import {
     list as listService,
     listSupplierOptions,
     mapPurchaseOrderTimeline,
-    orderPurchaseOrder as orderPurchaseOrderService,
     submitPurchaseOrder as submitPurchaseOrderService,
     approvePurchaseOrder as approvePurchaseOrderService,
     requestPurchaseOrderCorrection as requestPurchaseOrderCorrectionService,
@@ -36,7 +35,7 @@ import type { RequestUser } from "../../../types/index.js";
 describe("mapPurchaseOrderTimeline", () => {
     test("rejects malformed historical JSON instead of silently mapping it", () => {
         expect(() => mapPurchaseOrderTimeline([{
-            type: "ORDERED",
+            type: "APPROVED",
             reason: null,
             before: { version: "not-a-number" },
             after: { status: "ORDERED", version: 2, po_number: "PO-001" },
@@ -67,16 +66,16 @@ describe("mapPurchaseOrderTimeline", () => {
 
     test("accepts persisted JSON values at the timeline boundary and narrows them", () => {
         const timeline = mapPurchaseOrderTimeline([{
-            type: "ORDERED",
+            type: "APPROVED",
             reason: null,
-            before: { status: "DRAFT", version: 1 },
+            before: { status: "PENDING_APPROVAL", version: 1 },
             after: { status: "ORDERED", version: 2, po_number: "PO-JSON-001" },
             created_by: "actor@test.local",
             created_at: new Date(),
         }]);
 
         expect(timeline?.[0]).toMatchObject({
-            before: { status: "DRAFT", version: 1 },
+            before: { status: "PENDING_APPROVAL", version: 1 },
             after: { status: "ORDERED", version: 2, po_number: "PO-JSON-001" },
         });
     });
@@ -145,7 +144,32 @@ const systemActor = { ...actorWith(), is_system: true };
 const createDraft = (data: Parameters<typeof createDraftService>[0], email: string, actor: RequestUser = systemActor) => createDraftService(data, actor, undefined, email);
 const detail = (slug: string, actor: RequestUser = systemActor) => detailService(slug, actor);
 const list = (query: Parameters<typeof listService>[0], actor: RequestUser = systemActor) => listService(query, actor);
-const orderPurchaseOrder = (slug: string, data: Parameters<typeof orderPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => orderPurchaseOrderService(slug, data, actor, email);
+const publishPurchaseOrder = async (
+    slug: string,
+    data: Parameters<typeof submitPurchaseOrderService>[1],
+    email: string,
+    actor: RequestUser = systemActor,
+) => {
+    const persisted = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug }, select: { id: true, destination_warehouse_id: true } });
+    if (!persisted.destination_warehouse_id) {
+        const warehouse = await prisma.warehouse.create({
+            data: { slug: `po-publish-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, name: "PO Publish Test Warehouse", type: ["RAW_MATERIAL"], updated_by: email },
+        });
+        warehouseId = warehouse.id;
+        await prisma.purchaseOrder.update({ where: { id: persisted.id }, data: { destination_warehouse_id: warehouse.id } });
+    }
+    await prisma.purchaseOrderItem.updateMany({
+        where: { po_id: persisted.id, manual_qty: { gt: 0 }, manual_reason: null },
+        data: { manual_reason: "Legacy order-path fixture" },
+    });
+    const submitted = await submitPurchaseOrderService(slug, data, actor, email);
+    return approvePurchaseOrderService(
+        slug,
+        { expected_version: submitted.version },
+        systemActor,
+        `${email}.approver`,
+    );
+};
 const submitPurchaseOrder = (slug: string, data: Parameters<typeof submitPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => submitPurchaseOrderService(slug, data, actor, email);
 const approvePurchaseOrder = (slug: string, data: Parameters<typeof approvePurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => approvePurchaseOrderService(slug, data, actor, email);
 const requestPurchaseOrderCorrection = (slug: string, data: Parameters<typeof requestPurchaseOrderCorrectionService>[1], email: string, actor: RequestUser = systemActor) => requestPurchaseOrderCorrectionService(slug, data, actor, email);
@@ -1007,7 +1031,7 @@ describe("Purchase Order draft lifecycle", () => {
                 unit_price: 1500, override_reason: "PO-only override", allocations: [],
             }],
         }, ACTOR);
-        await orderPurchaseOrder(created.slug, { expected_version: created.version }, ACTOR);
+        await publishPurchaseOrder(created.slug, { expected_version: created.version }, ACTOR);
         const material = await prisma.supplierMaterial.findUniqueOrThrow({
             where: { supplier_id_raw_material_id: { supplier_id: supplierId, raw_material_id: RM_ID } },
         });
@@ -1020,7 +1044,7 @@ describe("Purchase Order draft lifecycle", () => {
             po_date: inMonth(0, 11),
             items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
         }, ACTOR);
-        await orderPurchaseOrder(existing.slug, { expected_version: existing.version }, ACTOR);
+        await publishPurchaseOrder(existing.slug, { expected_version: existing.version }, ACTOR);
 
         // PostgreSQL sequences are intentionally non-transactional. A test-only
         // AFTER UPDATE trigger records that the real SupplierMaterial update
@@ -1370,7 +1394,7 @@ describe("Purchase Order draft lifecycle", () => {
             po_date: inMonth(0, 11),
             items: [{ rm_slug: RM_SLUG, ordered_qty: 100, manual_qty: 100, unit_price: 1000, allocations: [] }],
         }, ACTOR);
-        const ordered = await orderPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
+        const ordered = await publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
         const po = await prisma.purchaseOrder.findUniqueOrThrow({
             where: { slug: ordered.slug },
             include: { items: true },
@@ -1434,7 +1458,7 @@ describe("Purchase Order draft lifecycle", () => {
             po_date: inMonth(0, 11),
             items: [{ rm_slug: RM_SLUG, ordered_qty: 8000, manual_qty: 8000, unit_price: 1, override_reason: "Regression price", allocations: [] }],
         }, ACTOR);
-        const ordered = await orderPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
+        const ordered = await publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
         const warehouse = await prisma.warehouse.create({
             data: { slug: "po-svc-missing-warehouse", name: "PO Missing Warehouse", type: ["RAW_MATERIAL"], updated_by: ACTOR },
         });
@@ -1468,7 +1492,7 @@ describe("Purchase Order draft lifecycle", () => {
             po_date: inMonth(0, 11),
             items: [{ rm_slug: RM_SLUG, ordered_qty: 800, manual_qty: 800, unit_price: 1, override_reason: "Regression price", allocations: [] }],
         }, ACTOR);
-        const ordered = await orderPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
+        const ordered = await publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
         const warehouse = await prisma.warehouse.create({
             data: { slug: "po-svc-reversal-missing-warehouse", name: "PO Reversal Missing Warehouse", type: ["RAW_MATERIAL"], updated_by: ACTOR },
         });
@@ -1504,7 +1528,7 @@ describe("Purchase Order draft lifecycle", () => {
             po_date: inMonth(0, 11),
             items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1, override_reason: "Regression price", allocations: [] }],
         }, ACTOR);
-        const ordered = await orderPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
+        const ordered = await publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
         const warehouse = await prisma.warehouse.create({
             data: { slug: "po-svc-missing-amend-warehouse", name: "PO Missing Amend Warehouse", type: ["RAW_MATERIAL"], updated_by: ACTOR },
         });
@@ -1765,7 +1789,7 @@ describe("Purchase Order draft lifecycle", () => {
             items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
             payment_terms: [{ percent_of_total: 100, due_date: inMonth(1, 1) }],
         }, ACTOR);
-        const ordered = await orderPurchaseOrder(created.slug, { expected_version: created.version }, ACTOR);
+        const ordered = await publishPurchaseOrder(created.slug, { expected_version: created.version }, ACTOR);
         const term = await prisma.purchaseOrderPaymentTerm.findFirstOrThrow({ where: { po_id: (await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug }, select: { id: true } })).id } });
 
         await payPurchaseOrderPaymentTerm(ordered.slug, term.slug, { expected_version: ordered.version }, ACTOR);
@@ -1789,16 +1813,16 @@ describe("Purchase Order publication", () => {
         await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouse.id } });
 
         const submitted = await submitPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
-        expect(submitted).toMatchObject({ status: "PENDING_APPROVAL", version: 2, po_number: `PO-${CURRENT_PERIOD_KEY}-0001` });
+        expect(submitted).toMatchObject({ status: "PENDING_APPROVAL", version: 2, po_number: null });
         const approval = await prisma.purchaseApproval.findFirstOrThrow({ where: { purchase_order: { slug: draft.slug } } });
         expect(approval).toMatchObject({ submission_no: 1, decision: "PENDING", submitted_by: ACTOR });
 
         const corrected = await requestPurchaseOrderCorrection(draft.slug, { expected_version: 2, reason: "Lengkapi dokumen supplier", corrections: [{ scope: "PO_HEADER", field: "notes", reason: "Tambahkan nomor dokumen" }] }, "kepala@example.com");
-        expect(corrected).toMatchObject({ status: "DRAFT", version: 3, po_number: submitted.po_number });
+        expect(corrected).toMatchObject({ status: "DRAFT", version: 3, po_number: null });
         expect(await prisma.purchaseApproval.findUniqueOrThrow({ where: { id: approval.id } })).toMatchObject({ decision: "CORRECTION_REQUESTED" });
 
         const resubmitted = await submitPurchaseOrder(draft.slug, { expected_version: 3 }, ACTOR);
-        expect(resubmitted).toMatchObject({ status: "PENDING_APPROVAL", version: 4, po_number: submitted.po_number });
+        expect(resubmitted).toMatchObject({ status: "PENDING_APPROVAL", version: 4, po_number: null });
         expect(await prisma.purchaseApprovalCorrection.findFirstOrThrow({ where: { purchase_approval_id: approval.id } })).toMatchObject({ status: "ADDRESSED" });
     });
 
@@ -1817,29 +1841,29 @@ describe("Purchase Order publication", () => {
         const draft = await createDraft(draftPayload(), ACTOR);
         const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug } });
 
-        const ordered = await orderPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
+        const ordered = await publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
         expect(ordered).toMatchObject({
             po_number: `PO-${CURRENT_PERIOD_KEY}-0001`,
             status: "ORDERED",
-            version: 2,
-            ordered_by: ACTOR,
+            version: 3,
+            ordered_by: `${ACTOR}.approver`,
         });
         const change = await prisma.purchaseOrderChange.findFirstOrThrow({
-            where: { po_id: po.id, type: "ORDERED" },
+            where: { po_id: po.id, type: "APPROVED" },
         });
-        expect(change).toMatchObject({ reason: null, created_by: ACTOR });
+        expect(change).toMatchObject({ reason: null, created_by: `${ACTOR}.approver` });
     });
 
     test("rejects a stale version", async () => {
         const draft = await createDraft(draftPayload(), ACTOR);
-        await expect(orderPurchaseOrder(draft.slug, { expected_version: 99 }, ACTOR))
+        await expect(publishPurchaseOrder(draft.slug, { expected_version: 99 }, ACTOR))
             .rejects.toMatchObject({ statusCode: 409 });
     });
 
     test("rejects ordering an already ordered Purchase Order", async () => {
         const draft = await createDraft(draftPayload(), ACTOR);
-        await orderPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
-        await expect(orderPurchaseOrder(draft.slug, { expected_version: 2 }, ACTOR))
+        await publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
+        await expect(publishPurchaseOrder(draft.slug, { expected_version: 2 }, ACTOR))
             .rejects.toMatchObject({ statusCode: 422 });
     });
 
@@ -1850,7 +1874,7 @@ describe("Purchase Order publication", () => {
             data: { deleted_at: new Date() },
         });
 
-        await expect(orderPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR))
+        await expect(publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR))
             .rejects.toThrow("Supplier tidak ditemukan atau tidak aktif");
     });
 
@@ -1861,7 +1885,7 @@ describe("Purchase Order publication", () => {
             data: { deleted_at: new Date() },
         });
 
-        await expect(orderPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR))
+        await expect(publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR))
             .rejects.toThrow("Raw Material tidak ditemukan atau tidak aktif");
     });
 
@@ -1876,7 +1900,7 @@ describe("Purchase Order publication", () => {
         }, ACTOR);
         await prisma.rMWorkOrder.update({ where: { id: workOrderId }, data: { status: "DRAFT" } });
 
-        await expect(orderPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR))
+        await expect(publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR))
             .rejects.toThrow(`Work Order ${workOrderId} belum disetujui`);
         expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug } }))
             .toMatchObject({ status: "DRAFT", version: 1 });
@@ -1889,7 +1913,7 @@ describe("Purchase Order publication", () => {
             create: { document_type: "PO", period_key: CURRENT_PERIOD_KEY, next_value: 10000 },
         });
         const draft = await createDraft(draftPayload(), ACTOR);
-        await expect(orderPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR))
+        await expect(publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR))
             .rejects.toMatchObject({ statusCode: 409 });
     });
 
@@ -1901,8 +1925,8 @@ describe("Purchase Order publication", () => {
             items: [{ rm_slug: RM2_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
         }, ACTOR);
         const results = await Promise.allSettled([
-            orderPurchaseOrder(draftA.slug, { expected_version: 1 }, ACTOR),
-            orderPurchaseOrder(draftB.slug, { expected_version: 1 }, ACTOR),
+            publishPurchaseOrder(draftA.slug, { expected_version: 1 }, ACTOR),
+            publishPurchaseOrder(draftB.slug, { expected_version: 1 }, ACTOR),
         ]);
         expect(results.every((r) => r.status === "fulfilled")).toBe(true);
         const numbers = results.map((r) => (r.status === "fulfilled" ? r.value.po_number : null));
@@ -1921,7 +1945,7 @@ describe("Purchase Order amend and cancel", () => {
     async function orderedDraft() {
         const draft = await createDraft(draftPayload(), ACTOR);
         const itemSlug = draft.items![0]!.slug;
-        const ordered = await orderPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
+        const ordered = await publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
         return { slug: ordered.slug, version: ordered.version, itemSlug };
     }
 

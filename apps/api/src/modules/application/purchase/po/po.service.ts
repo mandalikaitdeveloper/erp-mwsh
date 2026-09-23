@@ -1863,7 +1863,7 @@ async function lockDraftResources(
     if (!supplierRef) throw new NotFoundError("Supplier tidak ditemukan");
 
     // Supplier rows must be locked before RM rows on every path — matches lockPurchaseOrder's
-    // Supplier-first order used by orderPurchaseOrder/amendPurchaseOrder/cancelPurchaseOrder/
+    // Supplier-first order used by amendPurchaseOrder/cancelPurchaseOrder/
     // replaceDraft. createDraft has no PO row to lock first, so without this the RM-then-Supplier
     // order here would invert against those and deadlock under concurrent access to the same
     // supplier + RM pair.
@@ -2412,13 +2412,6 @@ const transitionDraftPurchaseOrder = async (
     });
     return resolveDetail(resultSlug, actor, false);
 };
-
-export const orderPurchaseOrder = (
-    slug: string,
-    body: Required<Pick<RequestPurchaseOrderDTO, "expected_version">>,
-    actor: RequestUser,
-    actorEmail: string,
-): Promise<ResponsePurchaseOrderDTO> => transitionDraftPurchaseOrder(slug, body, actor, actorEmail, "ORDERED");
 
 export const submitPurchaseOrder = (
     slug: string,
