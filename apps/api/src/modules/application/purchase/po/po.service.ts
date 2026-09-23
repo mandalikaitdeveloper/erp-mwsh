@@ -17,6 +17,7 @@ import type {
     QueryPurchaseOrderDTO,
     QueryPurchaseOrderSupplierOptionDTO,
     RequestPurchaseOrderDTO,
+    QueryPurchaseOrderApprovalDTO,
     ResponsePurchaseOrderDTO,
     ResponsePurchaseOrderSupplierOptionDTO,
 } from "@erp/shared/purchase/po/po.schema";
@@ -886,9 +887,8 @@ export function mapPurchaseOrderListRow(
     });
 }
 
-const OrderedBeforeSchema = z.object({ status: z.literal("DRAFT"), version: z.number() });
 const OrderedAfterSchema = z.object({ status: z.literal("ORDERED"), version: z.number(), po_number: z.string() });
-const SubmittedAfterSchema = z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number(), po_number: z.string() });
+const SubmittedAfterSchema = z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number() });
 const ApprovedBeforeSchema = z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number() });
 const CorrectionAfterSchema = z.object({ status: z.literal("DRAFT"), version: z.number() });
 const AmendPayloadSchema = z.object({ version: z.number(), total_amount: z.number(), total_amount_idr: z.number() });
@@ -899,7 +899,7 @@ export function mapPurchaseOrderTimeline(
 ): ResponsePurchaseOrderDTO["timeline"] {
     return rows.map((row) => {
         if (row.type === "SUBMITTED") {
-            const before = OrderedBeforeSchema.parse(row.before);
+            const before = z.object({ status: z.literal("DRAFT"), version: z.number() }).parse(row.before);
             const after = SubmittedAfterSchema.parse(row.after);
             return { type: "SUBMITTED", reason: null, actor: row.created_by, created_at: row.created_at, before, after };
         }
@@ -913,22 +913,6 @@ export function mapPurchaseOrderTimeline(
             const after = CorrectionAfterSchema.parse(row.after);
             if (!row.reason?.trim()) throw new ValidationError("Timeline CORRECTION_REQUESTED wajib memiliki alasan");
             return { type: "CORRECTION_REQUESTED", reason: row.reason, actor: row.created_by, created_at: row.created_at, before, after };
-        }
-        if (row.type === "ORDERED") {
-            const before = OrderedBeforeSchema.parse(row.before);
-            const after = OrderedAfterSchema.parse(row.after);
-            return {
-                type: "ORDERED",
-                reason: null,
-                actor: row.created_by,
-                created_at: row.created_at,
-                before: { status: "DRAFT" as const, version: before.version },
-                after: {
-                    status: "ORDERED" as const,
-                    version: after.version,
-                    po_number: after.po_number,
-                },
-            };
         }
         if (row.type === "AMENDED") {
             if (!row.reason?.trim()) {
@@ -1512,6 +1496,181 @@ export const list = async (
             missing_qty: missingQty,
             cancelled_qty: cancelledQty,
             open_qty: openQty,
+        });
+    });
+
+    return { items, total, page, take: limit, query };
+};
+
+/**
+ * Lists the approval inbox using the actor's approve categories. `submitted_at`
+ * intentionally maps to PurchaseOrder.updated_at because Prisma cannot order
+ * by a field on a to-many relation without a separate query.
+ */
+export const listApprovals = async (
+    query: QueryPurchaseOrderApprovalDTO,
+    actor: RequestUser,
+): Promise<PaginatedResponse<ResponsePurchaseOrderDTO, QueryPurchaseOrderApprovalDTO>> => {
+    const page = Number(query.page ?? 1);
+    const take = Number(query.take ?? 25);
+    const { skip, take: limit } = GetPagination(page, take);
+    const approveCategories = purchaseOrderCategoriesForAction(actor, "approve");
+
+    const empty = (): PaginatedResponse<ResponsePurchaseOrderDTO, QueryPurchaseOrderApprovalDTO> => ({
+        items: [],
+        total: 0,
+        page,
+        take: limit,
+        query,
+    });
+    if (approveCategories.length === 0) return empty();
+    if (query.category && !approveCategories.includes(query.category)) return empty();
+
+    const categories = query.category ? [query.category] : approveCategories;
+    const search = query.search?.trim();
+    const categoryWhere = supplierCategoryWhere(categories);
+    const actorEmail = actor.email;
+    const where: Prisma.PurchaseOrderWhereInput = {
+        status: "PENDING_APPROVAL",
+        supplier: { is: categoryWhere },
+        NOT: [
+            { created_by: { equals: actorEmail, mode: "insensitive" } },
+            {
+                approvals: {
+                    some: {
+                        decision: "PENDING",
+                        submitted_by: { equals: actorEmail, mode: "insensitive" },
+                    },
+                },
+            },
+        ],
+        ...(search
+            ? {
+                  OR: [
+                      { slug: { contains: search, mode: "insensitive" } },
+                      { po_number: { contains: search, mode: "insensitive" } },
+                      {
+                          items: {
+                              some: {
+                                  OR: [
+                                      { rm_code_snapshot: { contains: search, mode: "insensitive" } },
+                                      { rm_name_snapshot: { contains: search, mode: "insensitive" } },
+                                  ],
+                              },
+                          },
+                      },
+                  ],
+              }
+            : {}),
+    };
+    const sortBy = query.sort_by ?? "submitted_at";
+    const sortOrder = query.sort_order ?? "desc";
+    const orderBy: Prisma.PurchaseOrderOrderByWithRelationInput[] = [
+        sortBy === "po_date"
+            ? { po_date: sortOrder }
+            : sortBy === "total_amount"
+              ? { total_amount: sortOrder }
+              : { updated_at: sortOrder },
+        { id: "asc" },
+    ];
+
+    const [rows, total] = await Promise.all([
+        prisma.purchaseOrder.findMany({
+            where,
+            skip,
+            take: limit,
+            orderBy,
+            include: {
+                supplier: { select: { slug: true, code: true, name: true, source: true, is_fragrance: true } },
+                items: {
+                    select: {
+                        id: true,
+                        ordered_qty: true,
+                        cancelled_qty: true,
+                        receipts: { select: { type: true, qty: true, missing_qty: true } },
+                    },
+                },
+                approvals: {
+                    where: { decision: "PENDING" },
+                    orderBy: { submission_no: "desc" },
+                    take: 1,
+                    select: { submitted_by: true, submitted_at: true, submission_no: true },
+                },
+            },
+        }),
+        prisma.purchaseOrder.count({ where }),
+    ]);
+
+    const items = rows.map((row) => {
+        const orderedQty = row.items.reduce(
+            (sum, item) => sum.plus(item.ordered_qty),
+            new Prisma.Decimal(0),
+        );
+        const cancelledQty = row.items.reduce(
+            (sum, item) => sum.plus(item.cancelled_qty),
+            new Prisma.Decimal(0),
+        );
+        const netReceivedQty = row.items.reduce(
+            (sum, item) => sum.plus(item.receipts.reduce(
+                (receiptSum, receipt) => receiptSum.plus(receipt.type === "RECEIPT" ? receipt.qty : receipt.qty.neg()),
+                new Prisma.Decimal(0),
+            )),
+            new Prisma.Decimal(0),
+        );
+        const missingQty = row.items.reduce(
+            (sum, item) => sum.plus(item.receipts.reduce(
+                (receiptSum, receipt) => receiptSum.plus(receipt.type === "RECEIPT" ? receipt.missing_qty : receipt.missing_qty.neg()),
+                new Prisma.Decimal(0),
+            )),
+            new Prisma.Decimal(0),
+        );
+        const openQty = Prisma.Decimal.max(
+            orderedQty.minus(cancelledQty).minus(netReceivedQty).minus(missingQty),
+            new Prisma.Decimal(0),
+        );
+        const base = mapPurchaseOrderListRow({
+            slug: row.slug,
+            po_number: row.po_number,
+            supplier: row.supplier,
+            source: row.source,
+            status: row.status,
+            currency: row.currency,
+            exchange_rate: row.exchange_rate,
+            exchange_rate_date: row.exchange_rate_date,
+            version: row.version,
+            po_date: row.po_date,
+            expected_delivery_date: row.expected_delivery_date,
+            notes: row.notes,
+            total_amount: row.total_amount,
+            total_amount_idr: row.total_amount_idr,
+            subtotal_amount: row.subtotal_amount,
+            subtotal_amount_idr: row.subtotal_amount_idr,
+            payment_status: row.payment_status,
+            ordered_by: row.ordered_by,
+            ordered_at: row.ordered_at,
+            cancelled_by: row.cancelled_by,
+            cancelled_at: row.cancelled_at,
+            created_by: row.created_by,
+            updated_by: row.updated_by,
+            created_at: row.created_at,
+            updated_at: row.updated_at,
+            item_count: row.items.length,
+            ordered_qty: orderedQty,
+            net_received_qty: netReceivedQty,
+            missing_qty: missingQty,
+            cancelled_qty: cancelledQty,
+            open_qty: openQty,
+        });
+        const pending = row.approvals[0];
+        return ResponsePurchaseOrderSchema.parse({
+            ...base,
+            pending_submission: pending
+                ? {
+                      submitted_by: pending.submitted_by,
+                      submitted_at: pending.submitted_at,
+                      submission_no: pending.submission_no,
+                  }
+                : null,
         });
     });
 
