@@ -19,6 +19,7 @@ export function assertSafeMutationTarget() {
 }
 
 export function login(emailEnv, passwordEnv) {
+  if (__ENV.K6_ACCESS_TOKEN) return __ENV.K6_ACCESS_TOKEN;
   const email = __ENV[emailEnv];
   const password = __ENV[passwordEnv];
   requireEnv(emailEnv, passwordEnv);
@@ -35,6 +36,10 @@ export function login(emailEnv, passwordEnv) {
   const token = payload?.data?.accessToken;
   if (typeof token !== "string" || token.length === 0) fail("Login response did not contain data.accessToken");
   return token;
+}
+
+export function loginOrToken(emailEnv, passwordEnv) {
+  return login(emailEnv, passwordEnv);
 }
 
 export function authParams(token, probe) {

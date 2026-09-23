@@ -26,6 +26,11 @@ K6_BASE_URL=http://localhost:3000 \
 K6_APPROVER_EMAIL=... K6_APPROVER_PASSWORD=... \
 bun run test:k6:approval-inbox
 
+# Optional short local smoke run
+K6_BASE_URL=http://localhost:3000 K6_PROBE_DURATION=5s K6_PROBE_RATE=1 \
+K6_APPROVER_EMAIL=... K6_APPROVER_PASSWORD=... \
+bun run test:k6:approval-inbox
+
 K6_BASE_URL=http://localhost:3000 K6_ALLOW_MUTATION=1 \
 K6_APPROVER_EMAIL=... K6_APPROVER_PASSWORD=... \
 K6_PO_SLUG=... K6_PO_VERSION=... \
@@ -38,4 +43,6 @@ bun run test:k6:receipt-idempotency
 ```
 
 Credentials and fixture identifiers are environment variables only; do not
-commit them or put them in logs.
+commit them or put them in logs. For a local run that is already authenticated,
+`K6_ACCESS_TOKEN` may be supplied instead of the email/password pair; this is
+useful when the API login rate limiter has been exercised during a load test.

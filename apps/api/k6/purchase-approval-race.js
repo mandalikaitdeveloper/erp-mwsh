@@ -4,7 +4,7 @@ import {
   BASE_URL,
   assertSafeMutationTarget,
   jsonAuthParams,
-  login,
+  loginOrToken,
   requireEnv,
 } from "./support.js";
 
@@ -16,9 +16,10 @@ export const options = {
 
 export function setup() {
   assertSafeMutationTarget();
-  requireEnv("K6_APPROVER_EMAIL", "K6_APPROVER_PASSWORD", "K6_PO_SLUG", "K6_PO_VERSION");
+  if (!__ENV.K6_ACCESS_TOKEN) requireEnv("K6_APPROVER_EMAIL", "K6_APPROVER_PASSWORD");
+  requireEnv("K6_PO_SLUG", "K6_PO_VERSION");
   return {
-    token: login("K6_APPROVER_EMAIL", "K6_APPROVER_PASSWORD"),
+    token: loginOrToken("K6_APPROVER_EMAIL", "K6_APPROVER_PASSWORD"),
     slug: __ENV.K6_PO_SLUG,
     version: Number(__ENV.K6_PO_VERSION),
   };

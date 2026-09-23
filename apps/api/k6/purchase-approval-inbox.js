@@ -1,16 +1,16 @@
 import http from "k6/http";
 import { check } from "k6";
-import { BASE_URL, authParams, login, requireEnv } from "./support.js";
+import { BASE_URL, authParams, loginOrToken, requireEnv } from "./support.js";
 
 export const options = {
   scenarios: {
     approval_inbox: {
       executor: "constant-arrival-rate",
-      rate: Number(__ENV.K6_RATE || 5),
+      rate: Number(__ENV.K6_PROBE_RATE || 5),
       timeUnit: "1s",
-      duration: __ENV.K6_DURATION || "30s",
-      preAllocatedVUs: Number(__ENV.K6_VUS || 5),
-      maxVUs: Number(__ENV.K6_MAX_VUS || 20),
+      duration: __ENV.K6_PROBE_DURATION || "30s",
+      preAllocatedVUs: Number(__ENV.K6_PROBE_VUS || 5),
+      maxVUs: Number(__ENV.K6_PROBE_MAX_VUS || 20),
     },
   },
   thresholds: {
@@ -21,8 +21,8 @@ export const options = {
 };
 
 export function setup() {
-  requireEnv("K6_APPROVER_EMAIL", "K6_APPROVER_PASSWORD");
-  return { token: login("K6_APPROVER_EMAIL", "K6_APPROVER_PASSWORD") };
+  if (!__ENV.K6_ACCESS_TOKEN) requireEnv("K6_APPROVER_EMAIL", "K6_APPROVER_PASSWORD");
+  return { token: loginOrToken("K6_APPROVER_EMAIL", "K6_APPROVER_PASSWORD") };
 }
 
 export default function (data) {
