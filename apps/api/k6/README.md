@@ -13,8 +13,11 @@ approval inbox, a pending-approval PO for the race probe, and an approved PO
 line for the receipt probe. Mutation probes refuse non-local hosts and require
 `K6_ALLOW_MUTATION=1`.
 
-The inbox probe is the N+1 regression probe. It repeatedly fetches a bounded
-approval page and applies a latency budget while checking the response shape.
+The inbox probe is the N+1 regression probe. By default it sends 100 requests
+(10 requests/second for 10 seconds), fetches a bounded approval page, and
+applies a latency budget while checking the response shape. The mutation probes
+send 100 concurrent requests by default; override with `K6_RACE_REQUESTS` or
+`K6_IDEMPOTENCY_REQUESTS` for a longer run.
 SQL query-count assertions remain in the backend integration suite; K6 cannot
 observe database query counts through the HTTP boundary.
 

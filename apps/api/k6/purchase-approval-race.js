@@ -14,6 +14,8 @@ export const options = {
   thresholds: { checks: ["rate==1"] },
 };
 
+const REQUEST_COUNT = Number(__ENV.K6_RACE_REQUESTS || 100);
+
 export function setup() {
   assertSafeMutationTarget();
   if (!__ENV.K6_ACCESS_TOKEN) requireEnv("K6_APPROVER_EMAIL", "K6_APPROVER_PASSWORD");
@@ -26,7 +28,7 @@ export function setup() {
 }
 
 export default function (data) {
-  const requests = [1, 2].map(() => ({
+  const requests = Array.from({ length: REQUEST_COUNT }, () => ({
     method: "POST",
     url: `${BASE_URL}/api/app/purchase/po/${encodeURIComponent(data.slug)}/approve`,
     body: JSON.stringify({ expected_version: data.version }),
@@ -34,11 +36,13 @@ export default function (data) {
   }));
   const responses = http.batch(requests);
   const statuses = responses.map((response) => response.status).sort((left, right) => left - right);
-  const conflictStatus = statuses[1] === 409 || statuses[1] === 422;
+  const winners = statuses.filter((status) => status === 200).length;
+  const conflicts = statuses.filter((status) => status === 409 || status === 422).length;
+  const conflictStatus = winners === 1 && conflicts === REQUEST_COUNT - 1;
   check(responses, {
-    "exactly one approval wins and one state/version conflict is returned": () => statuses[0] === 200 && conflictStatus,
+    "exactly one approval wins and all remaining requests conflict": () => conflictStatus,
   });
-  if (!(statuses[0] === 200 && conflictStatus)) {
-    fail(`Unexpected concurrent approval statuses: ${statuses.join(", ")}`);
+  if (!conflictStatus) {
+    fail(`Unexpected concurrent approval result: ${winners} winners, ${conflicts} conflicts, expected ${REQUEST_COUNT - 1}`);
   }
 }

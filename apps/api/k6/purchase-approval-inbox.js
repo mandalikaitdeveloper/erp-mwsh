@@ -6,9 +6,9 @@ export const options = {
   scenarios: {
     approval_inbox: {
       executor: "constant-arrival-rate",
-      rate: Number(__ENV.K6_PROBE_RATE || 5),
+      rate: Number(__ENV.K6_PROBE_RATE || 10),
       timeUnit: "1s",
-      duration: __ENV.K6_PROBE_DURATION || "30s",
+      duration: __ENV.K6_PROBE_DURATION || "10s",
       preAllocatedVUs: Number(__ENV.K6_PROBE_VUS || 5),
       maxVUs: Number(__ENV.K6_PROBE_MAX_VUS || 20),
     },

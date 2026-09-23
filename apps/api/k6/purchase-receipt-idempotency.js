@@ -14,6 +14,8 @@ export const options = {
   thresholds: { checks: ["rate==1"] },
 };
 
+const REQUEST_COUNT = Number(__ENV.K6_IDEMPOTENCY_REQUESTS || 100);
+
 export function setup() {
   assertSafeMutationTarget();
   requireEnv(
@@ -41,7 +43,7 @@ export default function (data) {
     receipt_date: new Date().toISOString(),
     items: [{ po_item_slug: data.item, qty: Number(__ENV.K6_RECEIPT_QTY || 1) }],
   });
-  const responses = http.batch([1, 2].map(() => ({
+  const responses = http.batch(Array.from({ length: REQUEST_COUNT }, () => ({
     method: "POST",
     url: `${BASE_URL}/api/app/purchase/po/${encodeURIComponent(data.slug)}/receipts`,
     body,
@@ -50,10 +52,10 @@ export default function (data) {
   const payloads = responses.map((response) => response.json()?.data);
   const receiptSlugs = payloads.map((payload) => payload?.slug).filter((slug) => typeof slug === "string");
   check(responses, {
-    "both idempotent requests succeed": (items) => items.every((response) => response.status === 201),
-    "both requests return the same receipt": () => receiptSlugs.length === 2 && receiptSlugs[0] === receiptSlugs[1],
+    "all idempotent requests succeed": (items) => items.length === REQUEST_COUNT && items.every((response) => response.status === 201),
+    "all requests return the same receipt": () => receiptSlugs.length === REQUEST_COUNT && receiptSlugs.every((slug) => slug === receiptSlugs[0]),
   });
-  if (responses.some((response) => response.status !== 201) || receiptSlugs.length !== 2 || receiptSlugs[0] !== receiptSlugs[1]) {
-    fail(`Idempotency probe did not replay one receipt: ${responses.map((response) => response.status).join(", ")}`);
+  if (responses.some((response) => response.status !== 201) || receiptSlugs.length !== REQUEST_COUNT || !receiptSlugs.every((slug) => slug === receiptSlugs[0])) {
+    fail(`Idempotency probe did not replay one receipt across ${REQUEST_COUNT} requests`);
   }
 }
