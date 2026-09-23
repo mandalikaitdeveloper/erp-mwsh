@@ -1935,6 +1935,38 @@ describe("Purchase Order publication", () => {
     });
 });
 
+describe("Purchase Order number sorting", () => {
+    test("keeps unnumbered pending POs last for both sort directions and search", async () => {
+        const basePayload = {
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, manual_reason: "Number sorting fixture", unit_price: 1000, allocations: [] }],
+        };
+        const numberedDraft = await createDraft(basePayload, ACTOR);
+        const numbered = await publishPurchaseOrder(numberedDraft.slug, { expected_version: 1 }, ACTOR);
+        const pendingDraft = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM2_SLUG, ordered_qty: 40, manual_qty: 40, manual_reason: "Pending sorting fixture", unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        const warehouse = await prisma.warehouse.create({ data: { slug: `po-sort-wh-${Date.now()}`, name: "PO Sort Warehouse", type: ["RAW_MATERIAL"], updated_by: ACTOR } });
+        warehouseId = warehouse.id;
+        await prisma.purchaseOrder.update({ where: { slug: pendingDraft.slug }, data: { destination_warehouse_id: warehouse.id } });
+        await submitPurchaseOrder(pendingDraft.slug, { expected_version: 1 }, ACTOR, systemActor);
+
+        for (const sortOrder of ["desc", "asc"] as const) {
+            const result = await list({ sort_by: "po_number", sort_order: sortOrder }, systemActor);
+            expect(result.items[0]?.slug).toBe(numbered.slug);
+            expect(result.items[1]?.po_number).toBeNull();
+        }
+
+        const numberedSearch = await list({ search: numbered.slug, sort_by: "po_number", sort_order: "desc" }, systemActor);
+        const pendingSearch = await list({ search: pendingDraft.slug, sort_by: "po_number", sort_order: "desc" }, systemActor);
+        expect(numberedSearch.items[0]?.po_number).toBe(numbered.po_number);
+        expect(pendingSearch.items[0]?.po_number).toBeNull();
+    });
+});
+
 describe("Purchase Order amend and cancel", () => {
     const draftPayload = () => ({
         supplier_slug: "po-svc-supplier",

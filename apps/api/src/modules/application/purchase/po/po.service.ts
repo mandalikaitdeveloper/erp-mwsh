@@ -1395,7 +1395,7 @@ export const list = async (
         sortBy === "po_date"
             ? { po_date: sortOrder }
             : sortBy === "po_number"
-              ? { po_number: sortOrder }
+              ? { po_number: { sort: sortOrder, nulls: "last" } }
               : sortBy === "total_amount"
                 ? { total_amount: sortOrder }
                 : { created_at: sortOrder },
@@ -1420,6 +1420,7 @@ export const list = async (
             : sortBy === "po_number" ? Prisma.sql`po_number`
             : sortBy === "total_amount" ? Prisma.sql`total_amount` : Prisma.sql`created_at`;
         const direction = sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+        const nullsLast = sortBy === "po_number" ? Prisma.sql` NULLS LAST` : Prisma.empty;
         searchPage = await prisma.$queryRaw<{ id: string | null; total: bigint }[]>(Prisma.sql`
             WITH matched_ids AS (
                 SELECT id FROM purchase_orders WHERE po_number ILIKE ${pattern}
@@ -1443,7 +1444,7 @@ export const list = async (
                   ${query.payment_status === undefined ? Prisma.empty
                     : Prisma.sql`AND po.payment_status = ${query.payment_status}::"PurchaseOrderPaymentStatus"`}
             ), totals AS (SELECT COUNT(*) AS total FROM filtered), page AS (
-                SELECT id FROM filtered ORDER BY ${sortColumn} ${direction}, id ASC LIMIT ${limit} OFFSET ${skip}
+                SELECT id FROM filtered ORDER BY ${sortColumn} ${direction}${nullsLast}, id ASC LIMIT ${limit} OFFSET ${skip}
             )
             SELECT page.id, totals.total FROM totals LEFT JOIN page ON TRUE
         `);
