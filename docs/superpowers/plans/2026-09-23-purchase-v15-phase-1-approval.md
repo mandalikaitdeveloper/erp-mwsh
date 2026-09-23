@@ -566,7 +566,7 @@ Expected: FAIL — neither field is hydrated.
 Run: `bun test apps/api/src/test/purchase/po/po.approval.test.ts` then `bun run typecheck`
 Expected: both green.
 
-- [x] **Step 6: Commit** — pending commit below
+- [x] **Step 6: Commit** — `e0a0bf6`
 
 ```bash
 git add apps/api/src/modules/application/purchase/po/po.service.ts apps/api/src/test/purchase/po/po.approval.test.ts
@@ -627,7 +627,7 @@ Evidence: `bun test --serial src/test/purchase/po/po.approval.test.ts` (escalate
 
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit** — `788f350`
 
 ```bash
 git add apps/api/src/modules/application/purchase/po/po.service.ts apps/api/src/test/purchase/po/po.approval.test.ts
@@ -686,7 +686,7 @@ Expected: FAIL — route not registered.
 
 Expected: PASS, cases 5–6 included.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit** — `07b45ad`
 
 ```bash
 git add apps/api/src/modules/application/purchase/po/po.controller.ts apps/api/src/modules/application/purchase/po/po.route.ts apps/api/src/test/purchase/po/po.routes.test.ts
@@ -736,7 +736,7 @@ Expected: FAIL on the `desc` cases.
 
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit** — `dff20b2`
 
 ```bash
 git add apps/api/src/modules/application/purchase/po/po.service.ts apps/api/src/test/purchase/po/po.service.test.ts
@@ -1032,7 +1032,7 @@ Reuse the existing `PurchaseOrderAuthSnapshot` type rather than introducing a se
 
 Expected: both green.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit** — `7d932f3`
 
 ```bash
 git add apps/web/src/features/purchase/po/po-permissions.ts apps/web/src/test/purchase/po/approval.test.ts
@@ -1182,7 +1182,7 @@ Expected: FAIL.
 
 Expected: both green.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit** — `7d932f3`
 
 ```bash
 git add apps/web/src/features/purchase/po/po.service.ts apps/web/src/features/purchase/po/po.queries.ts apps/web/src/features/purchase/po/use.po.ts apps/web/src/test/purchase/po
