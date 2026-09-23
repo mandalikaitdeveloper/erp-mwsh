@@ -3,6 +3,8 @@ import prisma from "../../../config/prisma.js";
 import {
     createDraft,
     listApprovals,
+    approvePurchaseOrder,
+    requestPurchaseOrderCorrection,
     submitPurchaseOrder,
 } from "../../../modules/application/purchase/po/po.service.js";
 import type { QueryPurchaseOrderApprovalDTO } from "@erp/shared/purchase/po/po.schema";
@@ -175,5 +177,54 @@ describe("Purchase Order approval inbox scopes", () => {
         expect(firstPage.items).toHaveLength(1);
         expect(secondPage.items).toHaveLength(1);
         expect(firstPage.items[0]?.slug).not.toBe(secondPage.items[0]?.slug);
+    });
+});
+
+describe("Purchase Order approval numbering", () => {
+    const approveActor = actor(["purchase:po:local:approve"], approverEmail);
+
+    test("does not issue a number on submit and records no po_number in SUBMITTED", async () => {
+        const slug = await seedPendingPo("LOCAL");
+        const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug } });
+        const change = await prisma.purchaseOrderChange.findFirstOrThrow({
+            where: { po_id: po.id, type: "SUBMITTED" },
+            orderBy: { created_at: "desc" },
+        });
+
+        expect(po.status).toBe("PENDING_APPROVAL");
+        expect(po.po_number).toBeNull();
+        expect(change.after).not.toHaveProperty("po_number");
+    });
+
+    test("issues the number only on approval and records it in APPROVED", async () => {
+        const slug = await seedPendingPo("LOCAL");
+        const approved = await approvePurchaseOrder(
+            slug,
+            { expected_version: 2 },
+            approveActor,
+            approverEmail,
+        );
+        const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug } });
+        const change = await prisma.purchaseOrderChange.findFirstOrThrow({
+            where: { po_id: po.id, type: "APPROVED" },
+            orderBy: { created_at: "desc" },
+        });
+
+        expect(approved.po_number).toMatch(/^PO-\d{6}-\d{4,}$/);
+        expect(po.po_number).toBe(approved.po_number);
+        expect(change.after).toMatchObject({ po_number: approved.po_number });
+    });
+
+    test("does not burn a number when correction returns the PO to DRAFT", async () => {
+        const slug = await seedPendingPo("LOCAL");
+        await requestPurchaseOrderCorrection(
+            slug,
+            { expected_version: 2, reason: "Perbaiki dokumen" },
+            approveActor,
+            approverEmail,
+        );
+        const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug } });
+        expect(po.status).toBe("DRAFT");
+        expect(po.po_number).toBeNull();
     });
 });

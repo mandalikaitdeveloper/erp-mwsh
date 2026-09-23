@@ -2345,17 +2345,19 @@ const transitionDraftPurchaseOrder = async (
         }
 
         const periodKey = formatPeriodKey(po.po_date);
-        const poNumber = po.po_number ?? formatPurchaseDocumentNumber(
-            "PO",
-            periodKey,
-            await lockPurchaseDocumentSequence(tx, "PO", periodKey),
-        );
+        const poNumber = targetStatus === "ORDERED"
+            ? po.po_number ?? formatPurchaseDocumentNumber(
+                  "PO",
+                  periodKey,
+                  await lockPurchaseDocumentSequence(tx, "PO", periodKey),
+              )
+            : null;
 
         const updated = await tx.purchaseOrder.updateMany({
             where: { id: po.id, version: po.version, status: "DRAFT" },
             data: {
                 status: targetStatus,
-                po_number: poNumber,
+                po_number: targetStatus === "ORDERED" ? poNumber : undefined,
                 version: po.version + 1,
                 source,
                 total_amount: totals.totalAmount,
@@ -2398,11 +2400,9 @@ const transitionDraftPurchaseOrder = async (
                 type: targetStatus === "ORDERED" ? "ORDERED" : "SUBMITTED",
                 reason: null,
                 before: { status: "DRAFT", version: po.version },
-                after: {
-                    status: targetStatus,
-                    version: po.version + 1,
-                    po_number: poNumber,
-                },
+                after: targetStatus === "ORDERED"
+                    ? { status: targetStatus, version: po.version + 1, po_number: poNumber }
+                    : { status: targetStatus, version: po.version + 1 },
                 created_by: actorEmail,
             },
         });
@@ -2440,9 +2440,15 @@ export const approvePurchaseOrder = async (
         const approval = await tx.purchaseApproval.findFirst({ where: { purchase_order_id: po.id, decision: "PENDING" }, orderBy: { submission_no: "desc" } });
         if (!approval) throw new ValidationError("Approval attempt tidak ditemukan");
         if (approval.submitted_by === actorEmail) throw new ForbiddenError("Pembuat atau pengaju PO tidak dapat menyetujui PO yang sama");
+        const periodKey = formatPeriodKey(po.po_date);
+        const poNumber = formatPurchaseDocumentNumber(
+            "PO",
+            periodKey,
+            await lockPurchaseDocumentSequence(tx, "PO", periodKey),
+        );
         await tx.purchaseApproval.update({ where: { id: approval.id }, data: { decision: "APPROVED", decided_by: actorEmail, decided_at: new Date() } });
-        await tx.purchaseOrder.update({ where: { id: po.id }, data: { status: "ORDERED", ordered_by: actorEmail, ordered_at: new Date(), version: po.version + 1, updated_by: actorEmail } });
-        await tx.purchaseOrderChange.create({ data: { po_id: po.id, type: "APPROVED", reason: null, before: { status: "PENDING_APPROVAL", version: po.version }, after: { status: "ORDERED", version: po.version + 1, po_number: po.po_number ?? "" }, created_by: actorEmail } });
+        await tx.purchaseOrder.update({ where: { id: po.id }, data: { status: "ORDERED", po_number: poNumber, ordered_by: actorEmail, ordered_at: new Date(), version: po.version + 1, updated_by: actorEmail } });
+        await tx.purchaseOrderChange.create({ data: { po_id: po.id, type: "APPROVED", reason: null, before: { status: "PENDING_APPROVAL", version: po.version }, after: { status: "ORDERED", version: po.version + 1, po_number: poNumber }, created_by: actorEmail } });
         return po.slug;
     });
     return resolveDetail(resultSlug, actor, false);
