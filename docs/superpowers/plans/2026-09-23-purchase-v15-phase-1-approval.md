@@ -839,24 +839,24 @@ Create `apps/web/src/test/purchase/po/po-number-label.test.ts` covering every ro
 Run: `bun run --filter @erp/web test:logic`
 Expected: FAIL — module does not exist.
 
-- [ ] **Step 3: Implement `po-number-label.ts`**
+- [x] **Step 3: Implement `po-number-label.ts`**
 
 Input type is narrowed from `ResponsePurchaseOrderDTO` (`po_number`, `slug`, `status`) — take a structural parameter, not the whole DTO, so the helper stays testable without a full fixture. No `any` (F001).
 
-- [ ] **Step 4: Run to verify they pass**
+- [x] **Step 4: Run to verify they pass** — web logic suite passes
 
 Expected: PASS.
 
-- [ ] **Step 5: Replace all eight call sites**
+- [x] **Step 5: Replace all eight call sites**
 
-- [ ] **Step 6: Verify no fallback survives**
+- [x] **Step 6: Verify no fallback survives**
 
 ```bash
 grep -rn 'po_number ??' apps/web/src
 ```
 Expected: no output.
 
-- [ ] **Step 7: Typecheck and commit**
+- [x] **Step 7: Typecheck and commit** — `7d932f3`
 
 ```bash
 bun run typecheck
@@ -883,9 +883,9 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 
 `po-timeline.tsx` prints `entry.type` raw — users see `CORRECTION_REQUESTED`. Add a label map covering every variant of the shared union after Task 2 (`SUBMITTED`, `APPROVED`, `CORRECTION_REQUESTED`, `AMENDED`, `REMAINDER_CANCELLED`, `PAYMENT_TERMS_AMENDED`, `PAYMENT_TERM_PAID`), falling back to the raw type for anything unmapped. These are UI label constants, explicitly permitted alongside the F005 no-mirror rule.
 
-- [ ] **Step 1: Add the `PENDING_APPROVAL` entries to both maps in `po-status-badge.tsx`**
+- [x] **Step 1: Add the `PENDING_APPROVAL` entries to both maps in `po-status-badge.tsx`**
 
-- [ ] **Step 2: Add the timeline label map in `po-timeline.tsx` and render through it**
+- [x] **Step 2: Add the timeline label map in `po-timeline.tsx` and render through it**
 
 - [ ] **Step 3: Verify in the browser**
 
@@ -926,13 +926,13 @@ The dialog already calls the correct mutation (`useActionPurchaseOrder().submit`
 
 Also update the detail page's trigger button label (`"Terbitkan PO"` at `po-detail.tsx`) to match.
 
-- [ ] **Step 1: `git mv` the file and rename the component**
+- [x] **Step 1: `git mv` the file and rename the component**
 
-- [ ] **Step 2: Rewrite the title, description, and the detail-page trigger label**
+- [x] **Step 2: Rewrite the title, description, and the detail-page trigger label**
 
-- [ ] **Step 3: Update the import in `po-detail.tsx`**
+- [x] **Step 3: Update the import in `po-detail.tsx`**
 
-- [ ] **Step 4: Typecheck**
+- [x] **Step 4: Typecheck**
 
 Run: `bun run typecheck`
 Expected: green.
@@ -974,16 +974,16 @@ Both dialogs model themselves on the existing `submit-dialog.tsx` (Task 14) — 
 
 Import the DTO types from `@erp/shared` — no local mirror (F005). `useMutation` generics already live in the hook; these components only call `.mutate` (F004).
 
-- [ ] **Step 1: Create `approve-dialog.tsx`**
+- [x] **Step 1: Create `approve-dialog.tsx`**
 
-- [ ] **Step 2: Create `request-correction-dialog.tsx`**
+- [x] **Step 2: Create `request-correction-dialog.tsx`**
 
-- [ ] **Step 3: Typecheck**
+- [x] **Step 3: Typecheck**
 
 Run: `bun run typecheck`
 Expected: green.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit** — `7d932f3`
 
 ```bash
 git add apps/web/src/features/purchase/po/components/actions/approve-dialog.tsx apps/web/src/features/purchase/po/components/actions/request-correction-dialog.tsx
@@ -1024,11 +1024,11 @@ Create `apps/web/src/test/purchase/po/approval.test.ts` covering: hidden for a n
 Run: `bun run --filter @erp/web test:logic`
 Expected: FAIL.
 
-- [ ] **Step 3: Implement both exports**
+- [x] **Step 3: Implement both exports**
 
 Reuse the existing `PurchaseOrderAuthSnapshot` type rather than introducing a second auth shape (DRY).
 
-- [ ] **Step 4: Run to verify they pass, then typecheck**
+- [x] **Step 4: Run to verify they pass, then typecheck** — web logic/UI suites and typecheck pass
 
 Expected: both green.
 
@@ -1069,15 +1069,15 @@ The existing `editable` flag in `po-detail.tsx` drives the draft-only controls; 
 
 After this task, check `po-detail.tsx`'s line count. If it crosses 400 (F003, advisory), split it with `component-refactoring` rather than leaving it oversized.
 
-- [ ] **Step 1: Create `po-approval-history.tsx`**
+- [x] **Step 1: Create `po-approval-history.tsx`**
 
-- [ ] **Step 2: Make `PENDING_APPROVAL` non-editable in `po-detail.tsx` and add the locked banner**
+- [x] **Step 2: Make `PENDING_APPROVAL` non-editable in `po-detail.tsx` and add the locked banner**
 
-- [ ] **Step 3: Wire the approve and request-correction dialogs behind `canApprovePurchaseOrder`**
+- [x] **Step 3: Wire the approve and request-correction dialogs behind `canApprovePurchaseOrder`**
 
-- [ ] **Step 4: Render the history panel**
+- [x] **Step 4: Render the history panel**
 
-- [ ] **Step 5: Check the file size**
+- [x] **Step 5: Check the file size**
 
 Run: `wc -l apps/web/src/features/purchase/po/components/po-detail.tsx`
 If > 400, split it via `component-refactoring` before committing.
@@ -1117,7 +1117,7 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 
 Only write code if the detail summary does not already display `destination_warehouse`; otherwise this task produces evidence, not a diff.
 
-- [ ] **Step 1: Confirm the existing wiring**
+- [x] **Step 1: Confirm the existing wiring**
 
 ```bash
 grep -rn "destination_warehouse" apps/web/src/features/purchase/po
@@ -1176,9 +1176,9 @@ Hook: returns rows and the pagination envelope from a mocked service, and surfac
 Run: `bun run --filter @erp/web test:logic`
 Expected: FAIL.
 
-- [ ] **Step 3: Implement the three layers in order**
+- [x] **Step 3: Implement the three layers in order**
 
-- [ ] **Step 4: Run to verify they pass, then typecheck**
+- [x] **Step 4: Run to verify they pass, then typecheck** — web logic suite and typecheck pass
 
 Expected: both green.
 
@@ -1223,11 +1223,11 @@ Extend `apps/web/src/test/purchase/po/approval.test.ts`: empty search yields the
 
 Expected: FAIL.
 
-- [ ] **Step 3: Implement the normalizer and `approval-columns.tsx`**
+- [x] **Step 3: Implement the normalizer and `approval-columns.tsx`**
 
-- [ ] **Step 4: Implement `approval-route.tsx`**
+- [x] **Step 4: Implement `approval-route.tsx`**
 
-- [ ] **Step 5: Add the thin route file**
+- [x] **Step 5: Add the thin route file**
 
 - [ ] **Step 6: Run the logic tests, typecheck, and verify in the browser**
 
@@ -1260,7 +1260,7 @@ Add one entry to the existing purchase group pointing at `/purchase/po/approvals
 
 Without this entry the feature is reachable only by typing the URL — Checklist B requires all three of route guard (Task 20), `<Can>`-gated controls (Task 17), and the sidebar entry.
 
-- [ ] **Step 1: Add the entry with its `perm:` array**
+- [x] **Step 1: Add the entry with its `perm:` array**
 
 - [ ] **Step 2: Verify visibility for an approver and for a read-only account in the browser**
 
@@ -1298,9 +1298,9 @@ Two gaps the earlier tasks do not close. `po-detail-summary.tsx` renders the sou
 
 These are UI label constants, explicitly permitted alongside the F005 no-mirror rule.
 
-- [ ] **Step 1: Add the source label/tone map and render the badge in `po-detail-summary.tsx`**
+- [x] **Step 1: Add the source label/tone map and render the badge in `po-detail-summary.tsx`**
 
-- [ ] **Step 2: Render `manual_reason` under `manual_qty` in `po-lines-table.tsx`**
+- [x] **Step 2: Render `manual_reason` under `manual_qty` in `po-lines-table.tsx`**
 
 - [ ] **Step 3: Verify in the browser and commit**
 
