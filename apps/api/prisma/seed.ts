@@ -663,18 +663,44 @@ async function main() {
         where: { slug: "developer" },
     });
     const devEmail = "mikaeladityan.99@gmail.com";
-    const devPassword = await hashPassword("@Laborare11");
+    const seededPassword = await hashPassword("@Laborare11");
     await prisma.account.upsert({
         where: { email: devEmail },
-        update: { password: devPassword, status: "ACTIVE", position_id: devPosition.id },
+        update: { password: seededPassword, status: "ACTIVE", position_id: devPosition.id },
         create: {
             email: devEmail,
-            password: devPassword,
+            password: seededPassword,
             status: "ACTIVE",
             position_id: devPosition.id,
             user: { create: { first_name: "Developer" } },
         },
     });
+
+    const purchasingAccountSeeds = [
+        { email: "staff-purchasing@flamboyan.local", positionSlug: "staff-purchasing", firstName: "Staff Purchasing" },
+        { email: "kepala-purchasing@flamboyan.local", positionSlug: "kepala-purchasing", firstName: "Kepala Purchasing" },
+    ] as const;
+    console.log("Seeding purchasing accounts (%d)...", purchasingAccountSeeds.length);
+    for (const accountSeed of purchasingAccountSeeds) {
+        const position = await prisma.position.findUniqueOrThrow({
+            where: { slug: accountSeed.positionSlug },
+        });
+        await prisma.account.upsert({
+            where: { email: accountSeed.email },
+            update: {
+                password: seededPassword,
+                status: "ACTIVE",
+                position_id: position.id,
+            },
+            create: {
+                email: accountSeed.email,
+                password: seededPassword,
+                status: "ACTIVE",
+                position_id: position.id,
+                user: { create: { first_name: accountSeed.firstName } },
+            },
+        });
+    }
 
     // ─── Suppliers ───
     console.log("Seeding Suppliers (%d)...", SUPPLIERS.length);

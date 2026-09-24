@@ -51,6 +51,7 @@ import { Route as applicationPurchaseDraftImportIndexRouteImport } from './app/(
 import { Route as applicationPurchaseDraftLocalIndexRouteImport } from './app/(application)/purchase/draft/local/index'
 import { Route as applicationPurchasePoSlugIndexRouteImport } from './app/(application)/purchase/po/$slug/index'
 import { Route as applicationPurchasePoSlugEditRouteImport } from './app/(application)/purchase/po/$slug/edit'
+import { Route as applicationPurchasePoApprovalsIndexRouteImport } from './app/(application)/purchase/po/approvals/index'
 import { Route as applicationPurchasePoFragranceIndexRouteImport } from './app/(application)/purchase/po/fragrance/index'
 import { Route as applicationPurchasePoImportIndexRouteImport } from './app/(application)/purchase/po/import/index'
 import { Route as applicationPurchasePoLocalIndexRouteImport } from './app/(application)/purchase/po/local/index'
@@ -308,6 +309,12 @@ const applicationPurchasePoSlugEditRoute =
     path: '/purchase/po/$slug/edit',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationPurchasePoApprovalsIndexRoute =
+  applicationPurchasePoApprovalsIndexRouteImport.update({
+    id: '/purchase/po/approvals/',
+    path: '/purchase/po/approvals/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationPurchasePoFragranceIndexRoute =
   applicationPurchasePoFragranceIndexRouteImport.update({
     id: '/purchase/po/fragrance/',
@@ -423,6 +430,7 @@ export interface FileRoutesByFullPath {
   '/purchase/draft/import/': typeof applicationPurchaseDraftImportIndexRoute
   '/purchase/draft/local/': typeof applicationPurchaseDraftLocalIndexRoute
   '/purchase/po/$slug/': typeof applicationPurchasePoSlugIndexRoute
+  '/purchase/po/approvals/': typeof applicationPurchasePoApprovalsIndexRoute
   '/purchase/po/fragrance/': typeof applicationPurchasePoFragranceIndexRoute
   '/purchase/po/import/': typeof applicationPurchasePoImportIndexRoute
   '/purchase/po/local/': typeof applicationPurchasePoLocalIndexRoute
@@ -478,6 +486,7 @@ export interface FileRoutesByTo {
   '/purchase/draft/import': typeof applicationPurchaseDraftImportIndexRoute
   '/purchase/draft/local': typeof applicationPurchaseDraftLocalIndexRoute
   '/purchase/po/$slug': typeof applicationPurchasePoSlugIndexRoute
+  '/purchase/po/approvals': typeof applicationPurchasePoApprovalsIndexRoute
   '/purchase/po/fragrance': typeof applicationPurchasePoFragranceIndexRoute
   '/purchase/po/import': typeof applicationPurchasePoImportIndexRoute
   '/purchase/po/local': typeof applicationPurchasePoLocalIndexRoute
@@ -535,6 +544,7 @@ export interface FileRoutesById {
   '/(application)/purchase/draft/import/': typeof applicationPurchaseDraftImportIndexRoute
   '/(application)/purchase/draft/local/': typeof applicationPurchaseDraftLocalIndexRoute
   '/(application)/purchase/po/$slug/': typeof applicationPurchasePoSlugIndexRoute
+  '/(application)/purchase/po/approvals/': typeof applicationPurchasePoApprovalsIndexRoute
   '/(application)/purchase/po/fragrance/': typeof applicationPurchasePoFragranceIndexRoute
   '/(application)/purchase/po/import/': typeof applicationPurchasePoImportIndexRoute
   '/(application)/purchase/po/local/': typeof applicationPurchasePoLocalIndexRoute
@@ -592,6 +602,7 @@ export interface FileRouteTypes {
     | '/purchase/draft/import/'
     | '/purchase/draft/local/'
     | '/purchase/po/$slug/'
+    | '/purchase/po/approvals/'
     | '/purchase/po/fragrance/'
     | '/purchase/po/import/'
     | '/purchase/po/local/'
@@ -647,6 +658,7 @@ export interface FileRouteTypes {
     | '/purchase/draft/import'
     | '/purchase/draft/local'
     | '/purchase/po/$slug'
+    | '/purchase/po/approvals'
     | '/purchase/po/fragrance'
     | '/purchase/po/import'
     | '/purchase/po/local'
@@ -703,6 +715,7 @@ export interface FileRouteTypes {
     | '/(application)/purchase/draft/import/'
     | '/(application)/purchase/draft/local/'
     | '/(application)/purchase/po/$slug/'
+    | '/(application)/purchase/po/approvals/'
     | '/(application)/purchase/po/fragrance/'
     | '/(application)/purchase/po/import/'
     | '/(application)/purchase/po/local/'
@@ -1018,6 +1031,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationPurchasePoSlugEditRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/purchase/po/approvals/': {
+      id: '/(application)/purchase/po/approvals/'
+      path: '/purchase/po/approvals'
+      fullPath: '/purchase/po/approvals/'
+      preLoaderRoute: typeof applicationPurchasePoApprovalsIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/purchase/po/fragrance/': {
       id: '/(application)/purchase/po/fragrance/'
       path: '/purchase/po/fragrance'
@@ -1146,6 +1166,7 @@ interface applicationRouteRouteChildren {
   applicationPurchaseDraftImportIndexRoute: typeof applicationPurchaseDraftImportIndexRoute
   applicationPurchaseDraftLocalIndexRoute: typeof applicationPurchaseDraftLocalIndexRoute
   applicationPurchasePoSlugIndexRoute: typeof applicationPurchasePoSlugIndexRoute
+  applicationPurchasePoApprovalsIndexRoute: typeof applicationPurchasePoApprovalsIndexRoute
   applicationPurchasePoFragranceIndexRoute: typeof applicationPurchasePoFragranceIndexRoute
   applicationPurchasePoImportIndexRoute: typeof applicationPurchasePoImportIndexRoute
   applicationPurchasePoLocalIndexRoute: typeof applicationPurchasePoLocalIndexRoute
@@ -1215,6 +1236,8 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationPurchaseDraftLocalIndexRoute:
     applicationPurchaseDraftLocalIndexRoute,
   applicationPurchasePoSlugIndexRoute: applicationPurchasePoSlugIndexRoute,
+  applicationPurchasePoApprovalsIndexRoute:
+    applicationPurchasePoApprovalsIndexRoute,
   applicationPurchasePoFragranceIndexRoute:
     applicationPurchasePoFragranceIndexRoute,
   applicationPurchasePoImportIndexRoute: applicationPurchasePoImportIndexRoute,

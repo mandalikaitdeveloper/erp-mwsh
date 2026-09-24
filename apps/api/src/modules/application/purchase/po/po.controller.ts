@@ -8,6 +8,7 @@ import { z } from "zod";
 import type {
     ParamPurchaseOrderDTO,
     QueryPurchaseOrderDTO,
+    QueryPurchaseOrderApprovalDTO,
     QueryPurchaseOrderSupplierOptionDTO,
     RequestPurchaseOrderDTO,
     ParamPurchaseOrderPaymentTermDTO,
@@ -21,6 +22,11 @@ type PurchaseContext = Context<{ Variables: { user: RequestUser } }>;
 export const listHandler = async (c: PurchaseContext) => {
     const query = getValidated<QueryPurchaseOrderDTO>(c, "query");
     return sendSuccess(c, await poService.list(query, c.get("user")), 200);
+};
+
+export const listApprovalsHandler = async (c: PurchaseContext) => {
+    const query = getValidated<QueryPurchaseOrderApprovalDTO>(c, "query");
+    return sendSuccess(c, await poService.listApprovals(query, c.get("user")), 200);
 };
 
 export const listSupplierOptionsHandler = async (c: PurchaseContext) => {

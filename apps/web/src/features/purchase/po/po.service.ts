@@ -48,6 +48,30 @@ export const list = (
         items: ResponsePurchaseOrderSchema.array().parse(response.items),
     }));
 
+import { QueryPurchaseOrderApprovalSchema, type QueryPurchaseOrderApprovalDTO } from "@erp/shared/purchase/po/po.schema";
+
+const toApprovalParams = (query: QueryPurchaseOrderApprovalDTO): QueryParams => {
+    const parsed = QueryPurchaseOrderApprovalSchema.parse(query);
+    return {
+        search: parsed.search,
+        category: parsed.category,
+        page: parsed.page,
+        take: parsed.take,
+        sort_by: parsed.sort_by,
+        sort_order: parsed.sort_order,
+    };
+};
+
+export const listApprovals = (
+    query: QueryPurchaseOrderApprovalDTO,
+): Promise<PaginatedResponse<ResponsePurchaseOrderDTO, QueryPurchaseOrderApprovalDTO>> =>
+    apiFetch<PaginatedResponse<ResponsePurchaseOrderDTO, QueryPurchaseOrderApprovalDTO>>(`${BASE}/approvals`, {
+        searchParams: toApprovalParams(query),
+    }).then((response) => ({
+        ...response,
+        items: ResponsePurchaseOrderSchema.array().parse(response.items),
+    }));
+
 export const listSupplierOptions = (
     query: QueryPurchaseOrderSupplierOptionDTO,
 ): Promise<ResponsePurchaseOrderSupplierOptionDTO[]> =>

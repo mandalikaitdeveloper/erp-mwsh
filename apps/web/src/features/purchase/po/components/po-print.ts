@@ -1,5 +1,6 @@
 import { formatCurrencyAmount, formatIdr } from "@/lib/utils";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { formatPoNumberLabel } from "../po-number-label";
 
 function escapeHtml(s: string | number | null | undefined): string {
   if (s == null) return "";
@@ -27,7 +28,7 @@ function formatPrintDate(value: Date | string | null | undefined): string {
 function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
   const items = po.items ?? [];
   const showIdr = po.currency !== "IDR";
-  const poLabel = po.po_number ?? `Draft ${String(po.slug).toUpperCase()}`;
+  const poLabel = formatPoNumberLabel(po);
   const now = new Date().toLocaleString("id-ID", {
     dateStyle: "long",
     timeStyle: "short",

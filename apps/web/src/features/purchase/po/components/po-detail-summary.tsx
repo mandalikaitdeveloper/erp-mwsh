@@ -1,6 +1,24 @@
 import { CURRENCY_SYMBOL, formatCurrencyAmount, formatIdr } from "@/lib/utils";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 
+const SOURCE_PRESENTATION: Record<
+  ResponsePurchaseOrderDTO["source"],
+  { label: string; className: string }
+> = {
+  MANUAL: {
+    label: "Manual",
+    className: "border-info/25 bg-info/10 text-info",
+  },
+  FORECAST_WORK_ORDER: {
+    label: "Forecast Work Order",
+    className: "border-success/25 bg-success/10 text-success",
+  },
+  MIXED: {
+    label: "Campuran",
+    className: "border-warning/25 bg-warning/10 text-warning",
+  },
+};
+
 export function PurchaseOrderDetailSummary({
   po,
 }: {
@@ -92,7 +110,11 @@ export function PurchaseOrderDetailSummary({
           <dt className="text-[10px] font-extrabold uppercase text-muted-foreground">
             Sumber
           </dt>
-          <dd className="font-mono">{po.source}</dd>
+          <dd className="font-mono">
+            <span className={`inline-flex rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ${SOURCE_PRESENTATION[po.source]?.className ?? "border-border bg-muted text-muted-foreground"}`}>
+              {SOURCE_PRESENTATION[po.source]?.label ?? po.source}
+            </span>
+          </dd>
         </div>
         <div>
           <dt className="text-[10px] font-extrabold uppercase text-muted-foreground">

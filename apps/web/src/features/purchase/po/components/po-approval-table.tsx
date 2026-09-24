@@ -1,0 +1,119 @@
+import { useMemo } from "react";
+import type { ColumnDef } from "@tanstack/react-table";
+import { Link } from "@tanstack/react-router";
+import { Eye } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { DataTable } from "@/components/ui/table/data";
+import { formatCurrencyAmount, formatIdr } from "@/lib/utils";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { poPermission } from "../po-permissions";
+import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { formatPoNumberLabel } from "../po-number-label";
+
+type Row = ResponsePurchaseOrderDTO;
+
+export function PurchaseOrderApprovalTable({
+    data,
+    total,
+    page,
+    pageSize,
+    isLoading,
+    onPageChange,
+    onPageSizeChange,
+}: {
+    data: Row[];
+    total: number;
+    page: number;
+    pageSize: number;
+    isLoading: boolean;
+    onPageChange: (page: number) => void;
+    onPageSizeChange: (size: number) => void;
+}) {
+    const { has } = usePermissions();
+    const columns = useMemo<ColumnDef<Row>[]>(() => [
+        {
+            id: "po_number",
+            header: "Nomor / Draft",
+            cell: ({ row }) => (
+                has(poPermission(row.original.category, "read")) ? <Link
+                    to="/purchase/po/$slug"
+                    params={{ slug: row.original.slug }}
+                    className="font-mono text-sm font-bold text-info hover:underline"
+                >
+                    {formatPoNumberLabel(row.original)}
+                </Link> : <span className="font-mono text-sm font-bold">{formatPoNumberLabel(row.original)}</span>
+            ),
+        },
+        {
+            id: "date",
+            header: "Tanggal",
+            cell: ({ row }) => <span className="text-sm">{new Date(row.original.po_date).toLocaleDateString("id-ID")}</span>,
+        },
+        {
+            id: "supplier",
+            header: "Supplier",
+            cell: ({ row }) => (
+                <div className="flex flex-col">
+                    <span className="text-sm font-semibold">{row.original.supplier.name}</span>
+                    <span className="text-xs text-muted-foreground">{row.original.category}</span>
+                </div>
+            ),
+        },
+        {
+            id: "requester",
+            header: "Diajukan Oleh",
+            cell: ({ row }) => (
+                <div className="flex flex-col">
+                    <span className="text-sm">{row.original.pending_submission?.submitted_by ?? row.original.created_by}</span>
+                    {row.original.pending_submission && <span className="text-[10px] text-muted-foreground">{new Date(row.original.pending_submission.submitted_at).toLocaleString("id-ID")}</span>}
+                </div>
+            ),
+        },
+        {
+            id: "total_amount",
+            header: () => <div className="text-right">Total</div>,
+            cell: ({ row }) => (
+                <div className="text-right font-mono text-sm">
+                    {row.original.currency === "IDR" 
+                        ? formatIdr(row.original.total_amount) 
+                        : `${row.original.currency} ${formatCurrencyAmount(row.original.total_amount, row.original.currency)}`}
+                </div>
+            ),
+        },
+        {
+            id: "actions",
+            header: "",
+            cell: ({ row }) => (
+                <div className="flex justify-end">
+                    {has(poPermission(row.original.category, "read")) && (
+                        <Link to="/purchase/po/$slug" params={{ slug: row.original.slug }}>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-7 text-[10px] px-2 py-0 font-black uppercase text-foreground hover:bg-muted border-border"
+                            >
+                                <Eye className="h-3.5 w-3.5 mr-1" /> Detail
+                            </Button>
+                        </Link>
+                    )}
+                </div>
+            ),
+        },
+    ], [has]);
+
+    if (isLoading && data.length === 0) return <TableSkeleton />;
+
+    return (
+        <DataTable
+            columns={columns}
+            data={data}
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPageChange={onPageChange}
+            onPageSizeChange={onPageSizeChange}
+            persistState={false}
+        />
+    );
+}

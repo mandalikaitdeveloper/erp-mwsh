@@ -174,10 +174,10 @@ describe("Purchase PO detail — action visibility by permission", () => {
         expect(screen.queryByRole("button", { name: "Terbitkan PO" })).toBeNull();
     });
 
-    test("local order alone shows Order but not Edit Draft", () => {
+    test("local order alone does not unlock submit or edit", () => {
         heldPermissions.add(PERMISSIONS.purchase.localOrder);
         render(<PurchaseOrderDetail po={basePo} />, { wrapper });
-        expect(screen.getByRole("button", { name: "Terbitkan PO" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Ajukan Approval" })).toBeDefined();
         expect(screen.queryByText("Edit Draft")).toBeNull();
     });
 

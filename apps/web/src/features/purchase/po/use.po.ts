@@ -54,6 +54,20 @@ export function usePurchaseOrderQuery(query: QueryPurchaseOrderDTO) {
     };
 }
 
+export function usePurchaseOrderApprovalQuery(query: import("@erp/shared/purchase/po/po.schema").QueryPurchaseOrderApprovalDTO) {
+    const queryResult = useQuery(poQueries.approvals(query));
+    return {
+        data: queryResult.data?.items ?? [],
+        meta: queryResult.data,
+        isLoading: queryResult.isLoading,
+        isError: queryResult.isError,
+        isFetching: queryResult.isFetching,
+        refetch: queryResult.refetch,
+    };
+}
+
+
+// Wait, let's look at how usePurchaseOrderTableState is implemented.
 /** Detail read, disabled when the PO is inactive. */
 export function usePurchaseOrderDetail(slug: string | null) {
     const options = poQueries.detail(slug ?? "");

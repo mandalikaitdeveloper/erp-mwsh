@@ -9,6 +9,7 @@ import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission } from "../po-permissions";
+import { formatPoNumberLabel } from "../po-number-label";
 
 type Row = ResponsePurchaseOrderDTO;
 
@@ -38,7 +39,7 @@ export function PurchaseOrderListTable({
                     params={{ slug: row.original.slug }}
                     className="font-mono text-sm font-bold text-info hover:underline"
                 >
-                    {row.original.po_number ?? "Draft"}
+                    {formatPoNumberLabel(row.original)}
                 </Link> : null
             ),
         },

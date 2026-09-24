@@ -6,6 +6,7 @@ import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission } from "../po-permissions";
+import { formatPoNumberLabel } from "../po-number-label";
 
 export function PurchaseOrderListCard({ po }: { po: ResponsePurchaseOrderDTO }) {
     const { has } = usePermissions();
@@ -19,7 +20,7 @@ export function PurchaseOrderListCard({ po }: { po: ResponsePurchaseOrderDTO }) 
                         params={{ slug: po.slug }}
                         className="font-mono text-sm font-bold text-info hover:underline"
                     >
-                        {po.po_number ?? "Draft"}
+                        {formatPoNumberLabel(po)}
                     </Link> : null}
                     <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[9px] font-black uppercase text-muted-foreground">
                         {CURRENCY_SYMBOL[po.currency]}

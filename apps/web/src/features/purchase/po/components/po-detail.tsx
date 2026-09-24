@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useSetAtom } from "jotai";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Calculator, CalendarClock, Printer, Send } from "lucide-react";
+import { ArrowLeft, Calculator, CalendarClock, Printer, Send, AlertCircle } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import { PurchaseOrderPaymentStatusBadge } from "./po-payment-status-badge";
@@ -11,7 +12,10 @@ import { POPaymentTermsCard } from "./po-payment-terms-card";
 import { PurchaseOrderLinesTable } from "./po-lines-table";
 import { PurchaseOrderDetailSummary } from "./po-detail-summary";
 import { PurchaseOrderTimeline } from "./po-timeline";
-import { OrderDialog } from "./actions/order-dialog";
+import { PurchaseOrderApprovalHistory } from "./po-approval-history";
+import { SubmitDialog } from "./actions/submit-dialog";
+import { ApproveDialog } from "./actions/approve-dialog";
+import { RequestCorrectionDialog } from "./actions/request-correction-dialog";
 import { AmendDialog } from "./actions/amend-dialog";
 import { CancelDialog } from "./actions/cancel-dialog";
 import { PurchaseOrderDrawerButton } from "./form/po-editor-drawer";
@@ -19,9 +23,11 @@ import { PurchaseOrderSubformDrawer } from "./form/po-subform-drawer";
 import { ReceiptDialog } from "../receipt/components/receipt-dialog";
 import { ReversalDialog } from "../receipt/components/reversal-dialog";
 import { printPurchaseOrder } from "./po-print";
+import { formatPoNumberLabel } from "../po-number-label";
 import { useActionPurchaseOrderPayTerm, useFormPurchaseOrder } from "../use.po";
 import { errorAtom } from "@/shared/store";
 import { usePermissions } from "@/features/auth/use.permissions";
+import { useAuthQuery } from "@/features/auth/use.auth";
 import { poPermission, purchaseOrderDraftRoute, purchaseOrderLifecycleRoute } from "../po-permissions";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 
@@ -30,7 +36,7 @@ type ReceiptItem = Receipt["items"][number];
 
 function PurchaseOrderCancelledSummary({ po }: { po: ResponsePurchaseOrderDTO }) {
   const fields = [
-    ["PO Number", po.po_number ?? `Draft ${po.slug}`],
+    ["PO Number", formatPoNumberLabel(po)],
     ["PO Date", new Date(po.po_date).toLocaleDateString("id-ID")],
     ["Supplier", po.supplier.name],
     ["Category", po.category],
@@ -60,6 +66,8 @@ function PurchaseOrderCancelledSummary({ po }: { po: ResponsePurchaseOrderDTO })
 function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const navigate = useNavigate();
   const [orderOpen, setOrderOpen] = useState(false);
+  const [approveOpen, setApproveOpen] = useState(false);
+  const [requestCorrectionOpen, setRequestCorrectionOpen] = useState(false);
   const [amendOpen, setAmendOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -71,6 +79,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
     item: ReceiptItem;
   } | null>(null);
   const { has } = usePermissions();
+  const { user } = useAuthQuery();
   const { remove } = useFormPurchaseOrder();
   const { payTerm } = useActionPurchaseOrderPayTerm();
   const setError = useSetAtom(errorAtom);
@@ -80,11 +89,19 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const canEdit = has(poPermission(po.category, "write"));
   const canDelete = has(poPermission(po.category, "delete"));
   const canOrder = has(poPermission(po.category, "order"));
+  const canApprove = has(poPermission(po.category, "approve"));
   const canReceive = has(poPermission(po.category, "receive"));
   const canReverse = has(poPermission(po.category, "reverse"));
   const canPay = has(poPermission(po.category, "pay"));
   const editable = po.status === "DRAFT";
-  const listRoute = po.status === "DRAFT" ? purchaseOrderDraftRoute[po.category] : purchaseOrderLifecycleRoute[po.category];
+  const pendingApproval = po.status === "PENDING_APPROVAL";
+  
+  const currentUserEmail = user?.email?.toLowerCase() ?? "";
+  const isCreator = po.created_by.toLowerCase() === currentUserEmail;
+  const isSubmitter = po.pending_submission?.submitted_by.toLowerCase() === currentUserEmail;
+  const showApprovalControls = pendingApproval && canApprove && !isCreator && !isSubmitter;
+
+  const listRoute = (po.status === "DRAFT" || po.status === "PENDING_APPROVAL") ? purchaseOrderDraftRoute[po.category] : purchaseOrderLifecycleRoute[po.category];
   const receivable =
     (po.status === "ORDERED" || po.status === "PARTIALLY_RECEIVED") &&
     (po.items ?? []).some((item) => item.open_qty > 0);
@@ -108,11 +125,20 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
         <ArrowLeft className="h-3.5 w-3.5" /> Kembali ke Daftar
       </Link>
 
+      {pendingApproval && (
+        <Alert variant="default" className="border-warning/50 bg-warning/10 text-warning-foreground">
+          <AlertCircle className="size-4" />
+          <AlertDescription className="text-sm font-medium">
+            PO sedang menunggu approval. Tidak dapat diubah.
+          </AlertDescription>
+        </Alert>
+      )}
+
       <Card className="rounded-md border-border shadow-none">
         <CardHeader className="flex flex-row items-start justify-between gap-3">
           <div>
             <CardTitle className="text-lg font-bold uppercase">
-              {po.po_number ?? `Draft ${po.slug}`}
+              {formatPoNumberLabel(po)}
             </CardTitle>
             <p className="text-sm font-bold text-foreground">
               {po.supplier.name}
@@ -175,8 +201,18 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
             {editable && canOrder && (
               <Button size="sm" onClick={() => setOrderOpen(true)}>
                 <Send className="mr-1.5 h-3.5 w-3.5" aria-hidden />
-                Terbitkan PO
+                Ajukan Approval
               </Button>
+            )}
+            {showApprovalControls && (
+              <>
+                <Button size="sm" variant="destructive" onClick={() => setRequestCorrectionOpen(true)}>
+                  Minta Koreksi
+                </Button>
+                <Button size="sm" onClick={() => setApproveOpen(true)}>
+                  Setujui PO
+                </Button>
+              </>
             )}
             {(po.status === "ORDERED" || po.status === "PARTIALLY_RECEIVED") &&
               canOrder && (
@@ -337,6 +373,8 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
         </CardContent>
       </Card>
 
+      <PurchaseOrderApprovalHistory po={po} />
+
       <Card className="rounded-md border-border shadow-none">
         <CardHeader>
           <CardTitle className="text-sm font-bold">Riwayat</CardTitle>
@@ -346,11 +384,22 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
         </CardContent>
       </Card>
 
-      <OrderDialog
+      <SubmitDialog
         open={orderOpen}
         onOpenChange={setOrderOpen}
         slug={po.slug}
         version={po.version}
+        destinationWarehouseSlug={po.destination_warehouse?.slug}
+      />
+      <ApproveDialog
+        open={approveOpen}
+        onOpenChange={setApproveOpen}
+        po={po}
+      />
+      <RequestCorrectionDialog
+        open={requestCorrectionOpen}
+        onOpenChange={setRequestCorrectionOpen}
+        po={po}
       />
       <AmendDialog
         open={amendOpen}

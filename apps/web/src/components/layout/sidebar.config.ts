@@ -20,9 +20,11 @@ import {
   RadioTower,
   ShieldCheck,
   ShoppingCart,
+  CheckCircle2,
   type LucideIcon,
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
+import { anyPurchaseApprovePermission } from "@/features/purchase/po/po-permissions";
 
 export const SYSTEM_ADMIN_PERMS: PermissionKey[] = [
   PERMISSIONS.system.divisionManage,
@@ -331,8 +333,15 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
           PERMISSIONS.purchase.fragranceRead,
           PERMISSIONS.purchase.importRead,
           PERMISSIONS.purchase.localRead,
+          ...anyPurchaseApprovePermission(),
         ],
         items: [
+          {
+            title: "Approval PO",
+            url: "/purchase/po/approvals",
+            icon: CheckCircle2,
+            perm: anyPurchaseApprovePermission(),
+          },
           {
             title: "Purchase Draft",
             icon: FileEdit,

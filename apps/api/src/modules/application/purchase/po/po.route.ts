@@ -3,6 +3,7 @@ import { validate } from "../../../../lib/validator.js";
 import {
     ParamPurchaseOrderSchema,
     QueryPurchaseOrderSchema,
+    QueryPurchaseOrderApprovalSchema,
     QueryPurchaseOrderSupplierOptionSchema,
     RequestPurchaseOrderSchema,
     ParamPurchaseOrderPaymentTermSchema,
@@ -15,6 +16,7 @@ import {
     deleteDraftHandler,
     detailHandler,
     listHandler,
+    listApprovalsHandler,
     listSupplierOptionsHandler,
     submitHandler,
     approveHandler,
@@ -97,6 +99,7 @@ const cancelSchema = RequestPurchaseOrderSchema.pick({
 }).required({ expected_version: true, reason: true, cancellations: true });
 
 poRoute.get("/", requireAnyPerm(...readPermissions), validate("query", QueryPurchaseOrderSchema, 400), listHandler);
+poRoute.get("/approvals", requireAnyPerm(...approvePermissions), validate("query", QueryPurchaseOrderApprovalSchema, 400), listApprovalsHandler);
 poRoute.get("/supplier-options", requireAnyPerm(...writePermissions), validate("query", QueryPurchaseOrderSupplierOptionSchema, 400), listSupplierOptionsHandler);
 poRoute.route("/", receiptRoute);
 poRoute.route("/candidates", candidatesRoute);

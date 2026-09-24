@@ -126,11 +126,11 @@ const po: ResponsePurchaseOrderDTO = {
         }],
     }],
     timeline: [{
-        type: "ORDERED" as const,
+        type: "APPROVED" as const,
         reason: null,
         actor: "a@test.local",
         created_at: new Date("2026-08-11T00:00:00.000Z"),
-        before: { status: "DRAFT" as const, version: 1 },
+        before: { status: "PENDING_APPROVAL" as const, version: 1 },
         after: { status: "ORDERED" as const, version: 2, po_number: "PO-202608-0001" },
     }],
 };
@@ -159,7 +159,7 @@ describe("PurchaseOrderDetail", () => {
         render(<PurchaseOrderDetail po={po} />, { wrapper });
         expect(screen.getByText(/PO-202608-0001/i)).toBeDefined();
         expect(screen.getAllByText("RM A").length).toBeGreaterThan(0);
-        expect(screen.getByText("ORDERED")).toBeDefined();
+        expect(screen.getByText("Approval Disetujui")).toBeDefined();
         expect(screen.getByText(/v1 → v2/i)).toBeDefined();
     });
 

@@ -17,6 +17,7 @@ import { formatCurrencyAmount } from "@/lib/utils";
 import { notificationAtom } from "@/shared/store";
 import { RequestPurchaseOrderSchema, type ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { useFormPurchaseOrder } from "../../use.po";
+import { formatPoNumberLabel } from "../../po-number-label";
 import {
     PurchaseOrderFormChargeSchema,
     PurchaseOrderFormPaymentTermSchema,
@@ -141,5 +142,5 @@ function TermsDrawerForm({ po, grandTotal, currency, onOpenChange }: { po: Respo
 
 export function PurchaseOrderSubformDrawer({ po, mode, open, onOpenChange }: { po: ResponsePurchaseOrderDTO; mode: SubformMode; open: boolean; onOpenChange: (open: boolean) => void }) {
     const title = mode === "charges" ? "Kelola Biaya Tambahan" : "Kelola Termin Pembayaran";
-    return <Sheet open={open} onOpenChange={onOpenChange}><SheetContent className="w-full overflow-y-auto border-border p-0 sm:max-w-2xl"><SheetHeader className="border-b border-border p-4 pr-12 md:p-6 md:pr-12"><div className="flex items-start gap-3"><div className="rounded-md bg-primary/10 p-2.5">{mode === "charges" ? <Calculator className="size-5 text-primary" aria-hidden /> : <CalendarClock className="size-5 text-primary" aria-hidden />}</div><div><SheetTitle className="text-base font-bold text-foreground">{title}</SheetTitle><SheetDescription className="text-[11px] text-muted-foreground">{po.po_number ?? `Draft ${po.slug}`} · {po.supplier.name}</SheetDescription></div></div></SheetHeader>{mode === "charges" ? <ChargesDrawerForm po={po} subtotal={numeric(po.subtotal_amount)} currency={po.currency} onOpenChange={onOpenChange} /> : <TermsDrawerForm po={po} grandTotal={numeric(po.total_amount)} currency={po.currency} onOpenChange={onOpenChange} />}</SheetContent></Sheet>;
+    return <Sheet open={open} onOpenChange={onOpenChange}><SheetContent className="w-full overflow-y-auto border-border p-0 sm:max-w-2xl"><SheetHeader className="border-b border-border p-4 pr-12 md:p-6 md:pr-12"><div className="flex items-start gap-3"><div className="rounded-md bg-primary/10 p-2.5">{mode === "charges" ? <Calculator className="size-5 text-primary" aria-hidden /> : <CalendarClock className="size-5 text-primary" aria-hidden />}</div><div><SheetTitle className="text-base font-bold text-foreground">{title}</SheetTitle><SheetDescription className="text-[11px] text-muted-foreground">{formatPoNumberLabel(po)} · {po.supplier.name}</SheetDescription></div></div></SheetHeader>{mode === "charges" ? <ChargesDrawerForm po={po} subtotal={numeric(po.subtotal_amount)} currency={po.currency} onOpenChange={onOpenChange} /> : <TermsDrawerForm po={po} grandTotal={numeric(po.total_amount)} currency={po.currency} onOpenChange={onOpenChange} />}</SheetContent></Sheet>;
 }

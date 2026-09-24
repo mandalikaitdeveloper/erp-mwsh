@@ -33,10 +33,13 @@ beforeAll(async () => {
 });
 
 afterEach(() => {
-  previewSpy.mockReset();
-  getPreviewSpy.mockReset();
-  executeSpy.mockReset();
-  getStatusSpy.mockReset();
+  // Clear call history without replacing the original service implementations.
+  // mockReset() leaves these module spies returning undefined for later service
+  // tests when Bun runs the route file before the service file.
+  previewSpy.mockClear();
+  getPreviewSpy.mockClear();
+  executeSpy.mockClear();
+  getStatusSpy.mockClear();
 });
 
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });

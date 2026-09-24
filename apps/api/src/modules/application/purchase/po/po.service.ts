@@ -17,6 +17,7 @@ import type {
     QueryPurchaseOrderDTO,
     QueryPurchaseOrderSupplierOptionDTO,
     RequestPurchaseOrderDTO,
+    QueryPurchaseOrderApprovalDTO,
     ResponsePurchaseOrderDTO,
     ResponsePurchaseOrderSupplierOptionDTO,
 } from "@erp/shared/purchase/po/po.schema";
@@ -424,6 +425,7 @@ export type LockedPurchaseOrderRow = {
     ordered_at: Date | null;
     cancelled_by: string | null;
     cancelled_at: Date | null;
+    created_by: string;
     supplier_source: "LOCAL" | "IMPORT";
     supplier_is_fragrance: boolean;
     destination_warehouse_id: string | null;
@@ -455,7 +457,7 @@ const PURCHASE_ORDER_COLUMNS = `
     exchange_rate, exchange_rate_date, version, po_date, expected_delivery_date,
     notes, total_amount, total_amount_idr, ordered_by, ordered_at,
     po.cancelled_by, po.cancelled_at, po.subtotal_amount, po.subtotal_amount_idr,
-    po.payment_status, po.destination_warehouse_id, supplier.source AS supplier_source,
+    po.payment_status, po.destination_warehouse_id, po.created_by, supplier.source AS supplier_source,
     supplier.is_fragrance AS supplier_is_fragrance
 `;
 
@@ -665,6 +667,7 @@ export type PurchaseOrderDetailPayload = {
         slug: string; percent_of_total: Prisma.Decimal; due_date: Date; amount: Prisma.Decimal;
         amount_idr: Prisma.Decimal; status: "UNPAID" | "PAID"; paid_at: Date | null;
     }>;
+    approvals: Prisma.PurchaseApprovalGetPayload<{ include: { corrections: true } }>[];
 };
 
 export type TimelinePayload = Array<{
@@ -803,6 +806,41 @@ export function mapPurchaseOrderDetail(
             amount: toMoneyNumber(term.amount), amount_idr: toMoneyNumber(term.amount_idr), status: term.status,
             paid_at: toDate(term.paid_at),
         })),
+        approvals: payload.approvals.map((approval) => ({
+            id: approval.id,
+            submission_no: approval.submission_no,
+            po_version: approval.po_version,
+            submitted_by: approval.submitted_by,
+            submitted_at: approval.submitted_at,
+            decision: approval.decision,
+            decided_by: approval.decided_by,
+            decided_at: toDate(approval.decided_at),
+            reason: approval.reason,
+            created_at: approval.created_at,
+            corrections: approval.corrections.map((correction) => ({
+                id: correction.id,
+                scope: correction.scope,
+                target_id: correction.target_id,
+                field: correction.field,
+                previous_value: correction.previous_value,
+                suggested_value: correction.suggested_value,
+                reason: correction.reason,
+                status: correction.status,
+                addressed_at: toDate(correction.addressed_at),
+                created_at: correction.created_at,
+            })),
+        })),
+        pending_submission: payload.approvals.find((approval) => approval.decision === "PENDING")
+            ? (() => {
+                  const pending = payload.approvals.find((approval) => approval.decision === "PENDING");
+                  if (!pending) return null;
+                  return {
+                      submitted_by: pending.submitted_by,
+                      submitted_at: pending.submitted_at,
+                      submission_no: pending.submission_no,
+                  };
+              })()
+            : null,
         item_count: payload.items.length,
         ordered_qty: toNumber(orderedQty),
         net_received_qty: toNumber(netReceivedQty),
@@ -886,9 +924,8 @@ export function mapPurchaseOrderListRow(
     });
 }
 
-const OrderedBeforeSchema = z.object({ status: z.literal("DRAFT"), version: z.number() });
-const OrderedAfterSchema = z.object({ status: z.literal("ORDERED"), version: z.number(), po_number: z.string() });
-const SubmittedAfterSchema = z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number(), po_number: z.string() });
+const OrderedAfterSchema = z.object({ status: z.literal("ORDERED"), version: z.number(), po_number: z.string().min(1) });
+const SubmittedAfterSchema = z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number() });
 const ApprovedBeforeSchema = z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number() });
 const CorrectionAfterSchema = z.object({ status: z.literal("DRAFT"), version: z.number() });
 const AmendPayloadSchema = z.object({ version: z.number(), total_amount: z.number(), total_amount_idr: z.number() });
@@ -899,7 +936,7 @@ export function mapPurchaseOrderTimeline(
 ): ResponsePurchaseOrderDTO["timeline"] {
     return rows.map((row) => {
         if (row.type === "SUBMITTED") {
-            const before = OrderedBeforeSchema.parse(row.before);
+            const before = z.object({ status: z.literal("DRAFT"), version: z.number() }).parse(row.before);
             const after = SubmittedAfterSchema.parse(row.after);
             return { type: "SUBMITTED", reason: null, actor: row.created_by, created_at: row.created_at, before, after };
         }
@@ -913,22 +950,6 @@ export function mapPurchaseOrderTimeline(
             const after = CorrectionAfterSchema.parse(row.after);
             if (!row.reason?.trim()) throw new ValidationError("Timeline CORRECTION_REQUESTED wajib memiliki alasan");
             return { type: "CORRECTION_REQUESTED", reason: row.reason, actor: row.created_by, created_at: row.created_at, before, after };
-        }
-        if (row.type === "ORDERED") {
-            const before = OrderedBeforeSchema.parse(row.before);
-            const after = OrderedAfterSchema.parse(row.after);
-            return {
-                type: "ORDERED",
-                reason: null,
-                actor: row.created_by,
-                created_at: row.created_at,
-                before: { status: "DRAFT" as const, version: before.version },
-                after: {
-                    status: "ORDERED" as const,
-                    version: after.version,
-                    po_number: after.po_number,
-                },
-            };
         }
         if (row.type === "AMENDED") {
             if (!row.reason?.trim()) {
@@ -1173,6 +1194,10 @@ async function resolveDetail(
                 },
             },
             changes: { orderBy: { created_at: "asc" as const } },
+            approvals: {
+                orderBy: { submission_no: "asc" as const },
+                include: { corrections: { orderBy: { created_at: "asc" as const } } },
+            },
             charges: { orderBy: { sort_order: "asc" as const } },
             payment_terms: { orderBy: { sort_order: "asc" as const } },
         },
@@ -1296,6 +1321,7 @@ async function resolveDetail(
         timeline: mapPurchaseOrderTimeline(po.changes),
         charges: po.charges,
         payment_terms: po.payment_terms,
+        approvals: po.approvals,
     };
     return mapPurchaseOrderDetail(payload);
 }
@@ -1369,7 +1395,7 @@ export const list = async (
         sortBy === "po_date"
             ? { po_date: sortOrder }
             : sortBy === "po_number"
-              ? { po_number: sortOrder }
+              ? { po_number: { sort: sortOrder, nulls: "last" } }
               : sortBy === "total_amount"
                 ? { total_amount: sortOrder }
                 : { created_at: sortOrder },
@@ -1394,6 +1420,7 @@ export const list = async (
             : sortBy === "po_number" ? Prisma.sql`po_number`
             : sortBy === "total_amount" ? Prisma.sql`total_amount` : Prisma.sql`created_at`;
         const direction = sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+        const nullsLast = sortBy === "po_number" ? Prisma.sql` NULLS LAST` : Prisma.empty;
         searchPage = await prisma.$queryRaw<{ id: string | null; total: bigint }[]>(Prisma.sql`
             WITH matched_ids AS (
                 SELECT id FROM purchase_orders WHERE po_number ILIKE ${pattern}
@@ -1417,7 +1444,7 @@ export const list = async (
                   ${query.payment_status === undefined ? Prisma.empty
                     : Prisma.sql`AND po.payment_status = ${query.payment_status}::"PurchaseOrderPaymentStatus"`}
             ), totals AS (SELECT COUNT(*) AS total FROM filtered), page AS (
-                SELECT id FROM filtered ORDER BY ${sortColumn} ${direction}, id ASC LIMIT ${limit} OFFSET ${skip}
+                SELECT id FROM filtered ORDER BY ${sortColumn} ${direction}${nullsLast}, id ASC LIMIT ${limit} OFFSET ${skip}
             )
             SELECT page.id, totals.total FROM totals LEFT JOIN page ON TRUE
         `);
@@ -1512,6 +1539,181 @@ export const list = async (
             missing_qty: missingQty,
             cancelled_qty: cancelledQty,
             open_qty: openQty,
+        });
+    });
+
+    return { items, total, page, take: limit, query };
+};
+
+/**
+ * Lists the approval inbox using the actor's approve categories. `submitted_at`
+ * intentionally maps to PurchaseOrder.updated_at because Prisma cannot order
+ * by a field on a to-many relation without a separate query.
+ */
+export const listApprovals = async (
+    query: QueryPurchaseOrderApprovalDTO,
+    actor: RequestUser,
+): Promise<PaginatedResponse<ResponsePurchaseOrderDTO, QueryPurchaseOrderApprovalDTO>> => {
+    const page = Number(query.page ?? 1);
+    const take = Number(query.take ?? 25);
+    const { skip, take: limit } = GetPagination(page, take);
+    const approveCategories = purchaseOrderCategoriesForAction(actor, "approve");
+
+    const empty = (): PaginatedResponse<ResponsePurchaseOrderDTO, QueryPurchaseOrderApprovalDTO> => ({
+        items: [],
+        total: 0,
+        page,
+        take: limit,
+        query,
+    });
+    if (approveCategories.length === 0) return empty();
+    if (query.category && !approveCategories.includes(query.category)) return empty();
+
+    const categories = query.category ? [query.category] : approveCategories;
+    const search = query.search?.trim();
+    const categoryWhere = supplierCategoryWhere(categories);
+    const actorEmail = actor.email;
+    const where: Prisma.PurchaseOrderWhereInput = {
+        status: "PENDING_APPROVAL",
+        supplier: { is: categoryWhere },
+        NOT: [
+            { created_by: { equals: actorEmail, mode: "insensitive" } },
+            {
+                approvals: {
+                    some: {
+                        decision: "PENDING",
+                        submitted_by: { equals: actorEmail, mode: "insensitive" },
+                    },
+                },
+            },
+        ],
+        ...(search
+            ? {
+                  OR: [
+                      { slug: { contains: search, mode: "insensitive" } },
+                      { po_number: { contains: search, mode: "insensitive" } },
+                      {
+                          items: {
+                              some: {
+                                  OR: [
+                                      { rm_code_snapshot: { contains: search, mode: "insensitive" } },
+                                      { rm_name_snapshot: { contains: search, mode: "insensitive" } },
+                                  ],
+                              },
+                          },
+                      },
+                  ],
+              }
+            : {}),
+    };
+    const sortBy = query.sort_by ?? "submitted_at";
+    const sortOrder = query.sort_order ?? "desc";
+    const orderBy: Prisma.PurchaseOrderOrderByWithRelationInput[] = [
+        sortBy === "po_date"
+            ? { po_date: sortOrder }
+            : sortBy === "total_amount"
+              ? { total_amount: sortOrder }
+              : { updated_at: sortOrder },
+        { id: "asc" },
+    ];
+
+    const [rows, total] = await Promise.all([
+        prisma.purchaseOrder.findMany({
+            where,
+            skip,
+            take: limit,
+            orderBy,
+            include: {
+                supplier: { select: { slug: true, code: true, name: true, source: true, is_fragrance: true } },
+                items: {
+                    select: {
+                        id: true,
+                        ordered_qty: true,
+                        cancelled_qty: true,
+                        receipts: { select: { type: true, qty: true, missing_qty: true } },
+                    },
+                },
+                approvals: {
+                    where: { decision: "PENDING" },
+                    orderBy: { submission_no: "desc" },
+                    take: 1,
+                    select: { submitted_by: true, submitted_at: true, submission_no: true },
+                },
+            },
+        }),
+        prisma.purchaseOrder.count({ where }),
+    ]);
+
+    const items = rows.map((row) => {
+        const orderedQty = row.items.reduce(
+            (sum, item) => sum.plus(item.ordered_qty),
+            new Prisma.Decimal(0),
+        );
+        const cancelledQty = row.items.reduce(
+            (sum, item) => sum.plus(item.cancelled_qty),
+            new Prisma.Decimal(0),
+        );
+        const netReceivedQty = row.items.reduce(
+            (sum, item) => sum.plus(item.receipts.reduce(
+                (receiptSum, receipt) => receiptSum.plus(receipt.type === "RECEIPT" ? receipt.qty : receipt.qty.neg()),
+                new Prisma.Decimal(0),
+            )),
+            new Prisma.Decimal(0),
+        );
+        const missingQty = row.items.reduce(
+            (sum, item) => sum.plus(item.receipts.reduce(
+                (receiptSum, receipt) => receiptSum.plus(receipt.type === "RECEIPT" ? receipt.missing_qty : receipt.missing_qty.neg()),
+                new Prisma.Decimal(0),
+            )),
+            new Prisma.Decimal(0),
+        );
+        const openQty = Prisma.Decimal.max(
+            orderedQty.minus(cancelledQty).minus(netReceivedQty).minus(missingQty),
+            new Prisma.Decimal(0),
+        );
+        const base = mapPurchaseOrderListRow({
+            slug: row.slug,
+            po_number: row.po_number,
+            supplier: row.supplier,
+            source: row.source,
+            status: row.status,
+            currency: row.currency,
+            exchange_rate: row.exchange_rate,
+            exchange_rate_date: row.exchange_rate_date,
+            version: row.version,
+            po_date: row.po_date,
+            expected_delivery_date: row.expected_delivery_date,
+            notes: row.notes,
+            total_amount: row.total_amount,
+            total_amount_idr: row.total_amount_idr,
+            subtotal_amount: row.subtotal_amount,
+            subtotal_amount_idr: row.subtotal_amount_idr,
+            payment_status: row.payment_status,
+            ordered_by: row.ordered_by,
+            ordered_at: row.ordered_at,
+            cancelled_by: row.cancelled_by,
+            cancelled_at: row.cancelled_at,
+            created_by: row.created_by,
+            updated_by: row.updated_by,
+            created_at: row.created_at,
+            updated_at: row.updated_at,
+            item_count: row.items.length,
+            ordered_qty: orderedQty,
+            net_received_qty: netReceivedQty,
+            missing_qty: missingQty,
+            cancelled_qty: cancelledQty,
+            open_qty: openQty,
+        });
+        const pending = row.approvals[0];
+        return ResponsePurchaseOrderSchema.parse({
+            ...base,
+            pending_submission: pending
+                ? {
+                      submitted_by: pending.submitted_by,
+                      submitted_at: pending.submitted_at,
+                      submission_no: pending.submission_no,
+                  }
+                : null,
         });
     });
 
@@ -1703,7 +1905,7 @@ async function lockDraftResources(
     if (!supplierRef) throw new NotFoundError("Supplier tidak ditemukan");
 
     // Supplier rows must be locked before RM rows on every path — matches lockPurchaseOrder's
-    // Supplier-first order used by orderPurchaseOrder/amendPurchaseOrder/cancelPurchaseOrder/
+    // Supplier-first order used by amendPurchaseOrder/cancelPurchaseOrder/
     // replaceDraft. createDraft has no PO row to lock first, so without this the RM-then-Supplier
     // order here would invert against those and deadlock under concurrent access to the same
     // supplier + RM pair.
@@ -2186,17 +2388,19 @@ const transitionDraftPurchaseOrder = async (
         }
 
         const periodKey = formatPeriodKey(po.po_date);
-        const poNumber = po.po_number ?? formatPurchaseDocumentNumber(
-            "PO",
-            periodKey,
-            await lockPurchaseDocumentSequence(tx, "PO", periodKey),
-        );
+        const poNumber = targetStatus === "ORDERED"
+            ? po.po_number ?? formatPurchaseDocumentNumber(
+                  "PO",
+                  periodKey,
+                  await lockPurchaseDocumentSequence(tx, "PO", periodKey),
+              )
+            : null;
 
         const updated = await tx.purchaseOrder.updateMany({
             where: { id: po.id, version: po.version, status: "DRAFT" },
             data: {
                 status: targetStatus,
-                po_number: poNumber,
+                po_number: targetStatus === "ORDERED" ? poNumber : undefined,
                 version: po.version + 1,
                 source,
                 total_amount: totals.totalAmount,
@@ -2239,11 +2443,9 @@ const transitionDraftPurchaseOrder = async (
                 type: targetStatus === "ORDERED" ? "ORDERED" : "SUBMITTED",
                 reason: null,
                 before: { status: "DRAFT", version: po.version },
-                after: {
-                    status: targetStatus,
-                    version: po.version + 1,
-                    po_number: poNumber,
-                },
+                after: targetStatus === "ORDERED"
+                    ? { status: targetStatus, version: po.version + 1, po_number: poNumber }
+                    : { status: targetStatus, version: po.version + 1 },
                 created_by: actorEmail,
             },
         });
@@ -2252,13 +2454,6 @@ const transitionDraftPurchaseOrder = async (
     });
     return resolveDetail(resultSlug, actor, false);
 };
-
-export const orderPurchaseOrder = (
-    slug: string,
-    body: Required<Pick<RequestPurchaseOrderDTO, "expected_version">>,
-    actor: RequestUser,
-    actorEmail: string,
-): Promise<ResponsePurchaseOrderDTO> => transitionDraftPurchaseOrder(slug, body, actor, actorEmail, "ORDERED");
 
 export const submitPurchaseOrder = (
     slug: string,
@@ -2280,10 +2475,22 @@ export const approvePurchaseOrder = async (
         if (po.version !== body.expected_version) throw new ConflictError("Purchase Order telah berubah; muat ulang data terbaru", "STALE_PURCHASE_ORDER_VERSION");
         const approval = await tx.purchaseApproval.findFirst({ where: { purchase_order_id: po.id, decision: "PENDING" }, orderBy: { submission_no: "desc" } });
         if (!approval) throw new ValidationError("Approval attempt tidak ditemukan");
-        if (approval.submitted_by === actorEmail) throw new ForbiddenError("Pembuat atau pengaju PO tidak dapat menyetujui PO yang sama");
+        const normalizedActorEmail = actorEmail.trim().toLowerCase();
+        if (
+            approval.submitted_by.trim().toLowerCase() === normalizedActorEmail
+            || po.created_by.trim().toLowerCase() === normalizedActorEmail
+        ) {
+            throw new ForbiddenError("Pembuat atau pengaju PO tidak dapat menyetujui PO yang sama");
+        }
+        const periodKey = formatPeriodKey(po.po_date);
+        const poNumber = formatPurchaseDocumentNumber(
+            "PO",
+            periodKey,
+            await lockPurchaseDocumentSequence(tx, "PO", periodKey),
+        );
         await tx.purchaseApproval.update({ where: { id: approval.id }, data: { decision: "APPROVED", decided_by: actorEmail, decided_at: new Date() } });
-        await tx.purchaseOrder.update({ where: { id: po.id }, data: { status: "ORDERED", ordered_by: actorEmail, ordered_at: new Date(), version: po.version + 1, updated_by: actorEmail } });
-        await tx.purchaseOrderChange.create({ data: { po_id: po.id, type: "APPROVED", reason: null, before: { status: "PENDING_APPROVAL", version: po.version }, after: { status: "ORDERED", version: po.version + 1, po_number: po.po_number ?? "" }, created_by: actorEmail } });
+        await tx.purchaseOrder.update({ where: { id: po.id }, data: { status: "ORDERED", po_number: poNumber, ordered_by: actorEmail, ordered_at: new Date(), version: po.version + 1, updated_by: actorEmail } });
+        await tx.purchaseOrderChange.create({ data: { po_id: po.id, type: "APPROVED", reason: null, before: { status: "PENDING_APPROVAL", version: po.version }, after: { status: "ORDERED", version: po.version + 1, po_number: poNumber }, created_by: actorEmail } });
         return po.slug;
     });
     return resolveDetail(resultSlug, actor, false);

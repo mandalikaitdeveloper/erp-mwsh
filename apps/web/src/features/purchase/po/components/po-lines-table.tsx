@@ -64,7 +64,14 @@ export function PurchaseOrderLinesTable({
                             {currency !== "IDR" && (
                                 <td className="py-2 pr-2 font-mono text-xs">{formatIdr(item.line_total_idr)}</td>
                             )}
-                            <td className="py-2 pr-2 font-mono text-xs">{item.manual_qty}</td>
+                            <td className="py-2 pr-2 font-mono text-xs">
+                                <span>{item.manual_qty}</span>
+                                {item.manual_qty > 0 && item.manual_reason && (
+                                    <span className="block text-[10px] text-muted-foreground">
+                                        {item.manual_reason}
+                                    </span>
+                                )}
+                            </td>
                         </tr>
                     })}
                 </tbody>
