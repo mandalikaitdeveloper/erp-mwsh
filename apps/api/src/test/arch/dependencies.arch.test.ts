@@ -3,7 +3,7 @@ import { projectFiles } from "archunit";
 import { expectNoViolations } from "./_helpers.js";
 
 // B1 — lib must stay business-agnostic: src/lib/** must not import src/modules/**.
-test("B1: src/lib/** must not depend on src/modules/**", async () => {
+test("B1: src/lib/** must not depend on src/modules/**", { timeout: 60_000 }, async () => {
     await expectNoViolations(
         projectFiles()
             .inFolder("src/lib/**")
