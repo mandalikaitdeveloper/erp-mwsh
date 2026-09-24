@@ -17,6 +17,7 @@ import type {
     QueryPurchaseOrderDTO,
     QueryPurchaseOrderSupplierOptionDTO,
     RequestPurchaseOrderDTO,
+    RequestPurchaseOrderPaymentTermUnpayDTO,
     QueryPurchaseOrderApprovalDTO,
     ResponsePurchaseOrderDTO,
     ResponsePurchaseOrderSupplierOptionDTO,
@@ -43,6 +44,12 @@ export type PurchaseOrderChangeType =
     (typeof PurchaseOrderChangeType)[number];
 export type PurchaseOrderCurrency = (typeof SupplierCurrency)[number];
 export type PurchaseOrderAction = "read" | "write" | "delete" | "order" | "approve" | "receive" | "reverse" | "pay";
+
+export const recalculatePaymentStatus = (
+    paidCount: number,
+    totalCount: number,
+): "UNPAID" | "PAID" | "PARTIALLY_PAID" =>
+    paidCount === 0 ? "UNPAID" : paidCount === totalCount ? "PAID" : "PARTIALLY_PAID";
 
 export const PURCHASE_ORDER_PERMISSIONS: Record<PurchaseOrderCategoryDTO, Record<PurchaseOrderAction, PermissionKey>> = {
     FRAGRANCE: {
@@ -996,6 +1003,27 @@ export function mapPurchaseOrderTimeline(
             return {
                 type: "PAYMENT_TERM_PAID" as const,
                 reason: null,
+                actor: row.created_by,
+                created_at: row.created_at,
+                before,
+                after,
+            };
+        }
+        if (row.type === "PAYMENT_TERM_UNPAID") {
+            if (!row.reason?.trim()) {
+                throw new ValidationError("Timeline PAYMENT_TERM_UNPAID wajib memiliki alasan");
+            }
+            const before = z.object({
+                version: z.number().int().positive(),
+                term_slug: z.string(),
+                amount: z.number().nonnegative(),
+                paid_at: zDate,
+                paid_by: z.string(),
+            }).parse(row.before);
+            const after = z.object({ version: z.number().int().positive() }).parse(row.after);
+            return {
+                type: "PAYMENT_TERM_UNPAID" as const,
+                reason: row.reason,
                 actor: row.created_by,
                 created_at: row.created_at,
                 before,
@@ -2608,7 +2636,7 @@ export const amendPurchaseOrder = async (
                 payment_status: (() => {
                     if (body.payment_terms === undefined) return po.payment_status;
                     const resultingPaidCount = body.payment_terms.filter((term) => term.slug !== undefined && paidTermSlugs.has(term.slug)).length;
-                    return resultingPaidCount === 0 ? "UNPAID" : resultingPaidCount === body.payment_terms.length ? "PAID" : "PARTIALLY_PAID";
+                    return recalculatePaymentStatus(resultingPaidCount, body.payment_terms.length);
                 })(),
                 version: po.version + 1,
                 updated_by: actorEmail,
@@ -2664,10 +2692,83 @@ export const payPurchaseOrderPaymentTerm = async (
         await tx.purchaseOrderPaymentTerm.update({ where: { id: term.id }, data: { status: "PAID", paid_at: new Date(), paid_by: actorEmail } });
         const terms = await tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, select: { status: true } });
         const paidCount = terms.filter((row) => row.status === "PAID").length;
-        const paymentStatus = paidCount === 0 ? "UNPAID" : paidCount === terms.length ? "PAID" : "PARTIALLY_PAID";
+        const paymentStatus = recalculatePaymentStatus(paidCount, terms.length);
         const updated = await tx.purchaseOrder.updateMany({ where: { id: po.id, version: po.version }, data: { payment_status: paymentStatus, version: po.version + 1, updated_by: actorEmail } });
         if (updated.count !== 1) throw new ConflictError("Purchase Order telah berubah; muat ulang data terbaru", "STALE_PURCHASE_ORDER_VERSION");
         await tx.purchaseOrderChange.create({ data: { po_id: po.id, type: "PAYMENT_TERM_PAID", reason: null, before: { version: po.version }, after: { version: po.version + 1, term_slug: term.slug, amount: Number(term.amount) }, created_by: actorEmail } });
+    });
+    return resolveDetail(slug, actor, false);
+};
+
+export const unpayPurchaseOrderPaymentTerm = async (
+    slug: string,
+    termSlug: string,
+    body: RequestPurchaseOrderPaymentTermUnpayDTO,
+    actor: RequestUser,
+    actorEmail: string,
+): Promise<ResponsePurchaseOrderDTO> => {
+    await prisma.$transaction(async (tx) => {
+        const po = await lockPurchaseOrder(tx, slug);
+        assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "pay");
+        if (po.status === "DRAFT") {
+            throw new ValidationError("Termin Purchase Order DRAFT tidak dapat dibatalkan pembayarannya");
+        }
+        if (po.version !== body.expected_version) {
+            throw new ConflictError("Purchase Order telah berubah; muat ulang data terbaru", "STALE_PURCHASE_ORDER_VERSION");
+        }
+
+        const term = await lockPurchaseOrderPaymentTerm(tx, po.id, termSlug);
+        if (!term) throw new NotFoundError("Termin pembayaran tidak ditemukan");
+        if (term.status !== "PAID") {
+            throw new BadRequestError("Termin pembayaran belum dibayar", "PAYMENT_TERM_NOT_PAID");
+        }
+        if (!term.paid_at || !term.paid_by) {
+            throw new ValidationError("Snapshot pembayaran termin tidak lengkap; pembatalan pembayaran ditolak");
+        }
+
+        const before = {
+            version: po.version,
+            term_slug: term.slug,
+            amount: Number(term.amount),
+            paid_at: term.paid_at.toISOString(),
+            paid_by: term.paid_by,
+        };
+        const cleared = await tx.purchaseOrderPaymentTerm.updateMany({
+            where: { id: term.id, status: "PAID" },
+            data: { status: "UNPAID", paid_at: null, paid_by: null },
+        });
+        if (cleared.count !== 1) {
+            throw new ConflictError(
+                "Termin pembayaran telah berubah; muat ulang data terbaru",
+                "STALE_PAYMENT_TERM",
+            );
+        }
+        const terms = await tx.purchaseOrderPaymentTerm.findMany({
+            where: { po_id: po.id },
+            select: { status: true },
+        });
+        const paidCount = terms.filter((row) => row.status === "PAID").length;
+        const updated = await tx.purchaseOrder.updateMany({
+            where: { id: po.id, version: po.version },
+            data: {
+                payment_status: recalculatePaymentStatus(paidCount, terms.length),
+                version: po.version + 1,
+                updated_by: actorEmail,
+            },
+        });
+        if (updated.count !== 1) {
+            throw new ConflictError("Purchase Order telah berubah; muat ulang data terbaru", "STALE_PURCHASE_ORDER_VERSION");
+        }
+        await tx.purchaseOrderChange.create({
+            data: {
+                po_id: po.id,
+                type: "PAYMENT_TERM_UNPAID",
+                reason: body.reason,
+                before,
+                after: { version: po.version + 1 },
+                created_by: actorEmail,
+            },
+        });
     });
     return resolveDetail(slug, actor, false);
 };

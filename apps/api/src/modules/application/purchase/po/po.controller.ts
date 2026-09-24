@@ -13,6 +13,7 @@ import type {
     RequestPurchaseOrderDTO,
     ParamPurchaseOrderPaymentTermDTO,
     RequestPurchaseOrderPaymentTermPayDTO,
+    RequestPurchaseOrderPaymentTermUnpayDTO,
 } from "./po.schema.js";
 import type { RequestPurchaseOrderApproveDTO, RequestPurchaseOrderCorrectionDTO, RequestPurchaseOrderSubmitDTO } from "@erp/shared/purchase/approval/approval.schema";
 import type { RequestUser } from "../../../../types/index.js";
@@ -119,6 +120,15 @@ export const payHandler = async (c: PurchaseContext) => {
     const actor = c.get("user");
     const data = await poService.payPurchaseOrderPaymentTerm(slug, term_slug, body, actor, actor.email);
     await logActivity(c, "UPDATE", `Termin Purchase Order dibayar ${term_slug}`);
+    return sendSuccess(c, data, 200);
+};
+
+export const unpayHandler = async (c: PurchaseContext) => {
+    const { slug, term_slug } = getValidated<ParamPurchaseOrderPaymentTermDTO>(c, "param");
+    const body = getValidated<RequestPurchaseOrderPaymentTermUnpayDTO>(c, "json");
+    const actor = c.get("user");
+    const data = await poService.unpayPurchaseOrderPaymentTerm(slug, term_slug, body, actor, actor.email);
+    await logActivity(c, "UPDATE", `Termin Purchase Order pembayaran dibatalkan ${term_slug}`);
     return sendSuccess(c, data, 200);
 };
 

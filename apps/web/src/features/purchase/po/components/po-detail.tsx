@@ -18,6 +18,7 @@ import { ApproveDialog } from "./actions/approve-dialog";
 import { RequestCorrectionDialog } from "./actions/request-correction-dialog";
 import { AmendDialog } from "./actions/amend-dialog";
 import { CancelDialog } from "./actions/cancel-dialog";
+import { UnpayTermDialog } from "./actions/unpay-term-dialog";
 import { PurchaseOrderDrawerButton } from "./form/po-editor-drawer";
 import { PurchaseOrderSubformDrawer } from "./form/po-subform-drawer";
 import { ReceiptDialog } from "../receipt/components/receipt-dialog";
@@ -30,6 +31,7 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { useAuthQuery } from "@/features/auth/use.auth";
 import { poPermission, purchaseOrderDraftRoute, purchaseOrderLifecycleRoute } from "../po-permissions";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import type { PurchaseOrderPaymentTermResponseDTO } from "@erp/shared/purchase/po/po.schema";
 
 type Receipt = NonNullable<ResponsePurchaseOrderDTO["receipts"]>[number];
 type ReceiptItem = Receipt["items"][number];
@@ -70,6 +72,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const [requestCorrectionOpen, setRequestCorrectionOpen] = useState(false);
   const [amendOpen, setAmendOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [unpayTarget, setUnpayTarget] = useState<PurchaseOrderPaymentTermResponseDTO | null>(null);
   const [editOpen, setEditOpen] = useState(false);
   const [subformMode, setSubformMode] = useState<"charges" | "payment_terms" | null>(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
@@ -81,7 +84,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const { has } = usePermissions();
   const { user } = useAuthQuery();
   const { remove } = useFormPurchaseOrder();
-  const { payTerm } = useActionPurchaseOrderPayTerm();
+  const { payTerm, unpayTerm } = useActionPurchaseOrderPayTerm();
   const setError = useSetAtom(errorAtom);
 
   // The server-derived category is a UX hint only; the backend rechecks the
@@ -282,7 +285,15 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
         </CardContent>
       </Card>
 
-       <POPaymentTermsCard terms={po.payment_terms ?? []} currency={po.currency} canPay={canPay} isPaying={payTerm.isPending} onPay={(termSlug) => payTerm.mutate({ slug: po.slug, termSlug, body: { expected_version: po.version } }, { onError: (error) => setError({ message: error.message }) })} />
+       <POPaymentTermsCard
+         terms={po.payment_terms ?? []}
+         currency={po.currency}
+         canPay={canPay}
+         isPaying={payTerm.isPending}
+         isUnpaying={unpayTerm.isPending}
+         onPay={(termSlug) => payTerm.mutate({ slug: po.slug, termSlug, body: { expected_version: po.version } }, { onError: (error) => setError({ message: error.message }) })}
+         onUnpay={setUnpayTarget}
+       />
 
       <Card className="rounded-md border-border shadow-none">
         <CardHeader>
@@ -409,6 +420,16 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
         paymentTerms={po.payment_terms ?? []}
       />
       <CancelDialog open={cancelOpen} onOpenChange={setCancelOpen} po={po} />
+      {unpayTarget && (
+        <UnpayTermDialog
+          open
+          onOpenChange={(open) => { if (!open) setUnpayTarget(null); }}
+          slug={po.slug}
+          version={po.version}
+          term={unpayTarget}
+          currency={po.currency}
+        />
+      )}
       <ReceiptDialog open={receiptOpen} onOpenChange={setReceiptOpen} po={po} />
       {reversalTarget && (
         <ReversalDialog

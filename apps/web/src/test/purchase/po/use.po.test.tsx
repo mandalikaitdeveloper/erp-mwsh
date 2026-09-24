@@ -11,6 +11,7 @@ const deleteDraftMock = vi.fn();
 const submitPurchaseOrderMock = vi.fn();
 const amendPurchaseOrderMock = vi.fn();
 const cancelPurchaseOrderMock = vi.fn();
+const unpayPurchaseOrderPaymentTermMock = vi.fn();
 const listMock = vi.fn();
 const detailMock = vi.fn();
 
@@ -23,6 +24,7 @@ vi.mock("@/features/purchase/po/po.service", () => ({
     submitPurchaseOrder: (...args: unknown[]) => submitPurchaseOrderMock(...args),
     amendPurchaseOrder: (...args: unknown[]) => amendPurchaseOrderMock(...args),
     cancelPurchaseOrder: (...args: unknown[]) => cancelPurchaseOrderMock(...args),
+    unpayPurchaseOrderPaymentTerm: (...args: unknown[]) => unpayPurchaseOrderPaymentTermMock(...args),
 }));
 vi.mock("jotai", async (importOriginal) => {
     const actual = await importOriginal<typeof import("jotai")>();
@@ -32,6 +34,7 @@ vi.mock("jotai", async (importOriginal) => {
 import { poQueries, purchasePoKeys } from "@/features/purchase/po/po.queries";
 import {
     useActionPurchaseOrder,
+    useActionPurchaseOrderPayTerm,
     useFormPurchaseOrder,
     usePurchaseOrder,
     usePurchaseOrderDetail,
@@ -210,6 +213,55 @@ describe("useActionPurchaseOrder", () => {
 
         expect(fetchQuerySpy).not.toHaveBeenCalled();
         expect(invalidateSpy).not.toHaveBeenCalledWith(expect.objectContaining({ queryKey: purchasePoKeys.detail("po-a") }));
+    });
+});
+
+describe("useActionPurchaseOrderPayTerm", () => {
+    beforeEach(() => unpayPurchaseOrderPaymentTermMock.mockReset());
+
+    test("unpay mutation forwards variables and invalidates purchase and forecast roots", async () => {
+        unpayPurchaseOrderPaymentTermMock.mockResolvedValue({ slug: "po-a", payment_status: "UNPAID" });
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const qcWrapper = ({ children }: { children: ReactNode }) => (
+            <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+        );
+        const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
+
+        const { result } = renderHook(() => useActionPurchaseOrderPayTerm(), { wrapper: qcWrapper });
+        result.current.unpayTerm.mutate({
+            slug: "po-a",
+            termSlug: "term-a",
+            body: { expected_version: 3, reason: "Pembayaran dicatat keliru" },
+        });
+
+        await waitFor(() => expect(unpayPurchaseOrderPaymentTermMock).toHaveBeenCalledWith(
+            "po-a", "term-a", { expected_version: 3, reason: "Pembayaran dicatat keliru" },
+        ));
+        const roots = invalidateSpy.mock.calls.map(([filters]) => filters?.queryKey?.[0]);
+        expect(roots).toContain("purchase-po");
+        expect(roots).toContain("forecast-rm");
+    });
+
+    test("unpay 409 leaves refresh to the dialog conflict-recovery flow", async () => {
+        unpayPurchaseOrderPaymentTermMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah"));
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const qcWrapper = ({ children }: { children: ReactNode }) => (
+            <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+        );
+        const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
+        const fetchQuerySpy = vi.spyOn(qc, "fetchQuery");
+
+        const { result } = renderHook(() => useActionPurchaseOrderPayTerm(), { wrapper: qcWrapper });
+        await act(async () => {
+            await result.current.unpayTerm.mutateAsync({
+                slug: "po-a",
+                termSlug: "term-a",
+                body: { expected_version: 3, reason: "Pembayaran dicatat keliru" },
+            }).catch(() => undefined);
+        });
+
+        expect(invalidateSpy).not.toHaveBeenCalledWith(expect.objectContaining({ queryKey: purchasePoKeys.detail("po-a") }));
+        expect(fetchQuerySpy).not.toHaveBeenCalled();
     });
 });
 

@@ -4,6 +4,11 @@ const TIMELINE_LABELS: Record<string, string> = {
     SUBMITTED: "Draft Diajukan",
     APPROVED: "Approval Disetujui",
     CORRECTION_REQUESTED: "Koreksi Diminta",
+    AMENDED: "PO Diubah",
+    REMAINDER_CANCELLED: "Sisa PO Dibatalkan",
+    PAYMENT_TERMS_AMENDED: "Termin Pembayaran Diubah",
+    PAYMENT_TERM_PAID: "Termin Dibayar",
+    PAYMENT_TERM_UNPAID: "Pembayaran Termin Dibatalkan",
 };
 
 export function PurchaseOrderTimeline({ timeline }: { timeline: ResponsePurchaseOrderDTO["timeline"] }) {

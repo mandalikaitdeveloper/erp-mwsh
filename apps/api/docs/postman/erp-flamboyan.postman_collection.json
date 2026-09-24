@@ -50,6 +50,11 @@
       "type": "string"
     },
     {
+      "key": "purchase_payment_term_slug",
+      "value": "",
+      "type": "string"
+    },
+    {
       "key": "purchase_receipt_slug",
       "value": "",
       "type": "string"
@@ -5957,6 +5962,51 @@
                   "mode": "raw",
                   "raw": "{\"expected_version\":\"{{purchase_po_version}}\",\"reason\":\"Batal sisa\",\"cancellations\":[{\"item_slug\":\"po-item-a\",\"cancel_qty\":20,\"allocation_cancellations\":[],\"manual_cancel_qty\":20}]}"
                 }
+              },
+              "response": []
+            },
+            {
+              "name": "Unpay PO Payment Term",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/payment-terms/{{purchase_payment_term_slug}}/unpay",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "{{purchase_po_slug}}",
+                    "payment-terms",
+                    "{{purchase_payment_term_slug}}",
+                    "unpay"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": 2,\n  \"reason\": \"Kesalahan input pembayaran\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Batalkan status PAID pada payment term secara transaksional. Requires purchase:po:{category}:pay. Body strict; reason 1–500 karakter. Returns 200, 400, 403, 404, 409, or 422 (DRAFT domain rule)."
               },
               "response": []
             },

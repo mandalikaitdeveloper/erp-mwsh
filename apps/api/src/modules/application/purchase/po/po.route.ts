@@ -8,6 +8,7 @@ import {
     RequestPurchaseOrderSchema,
     ParamPurchaseOrderPaymentTermSchema,
     RequestPurchaseOrderPaymentTermPaySchema,
+    RequestPurchaseOrderPaymentTermUnpaySchema,
 } from "./po.schema.js";
 import {
     amendHandler,
@@ -24,6 +25,7 @@ import {
     replaceDraftHandler,
     updateDraftFinancialsHandler,
     payHandler,
+    unpayHandler,
 } from "./po.controller.js";
 import receiptRoute from "./receipt/receipt.route.js";
 import candidatesRoute from "./candidates/candidates.route.js";
@@ -112,6 +114,7 @@ poRoute.post("/:slug/submit", requireAnyPerm(...orderPermissions), validate("par
 poRoute.post("/:slug/approve", requireAnyPerm(...approvePermissions), validate("param", slugSchema, 400), validate("json", versionSchema, 400), approveHandler);
 poRoute.post("/:slug/request-correction", requireAnyPerm(...approvePermissions), validate("param", slugSchema, 400), validate("json", RequestPurchaseOrderCorrectionSchema, 400), requestCorrectionHandler);
 poRoute.patch("/:slug/payment-terms/:term_slug/pay", requireAnyPerm(...payPermissions), validate("param", ParamPurchaseOrderPaymentTermSchema, 400), validate("json", RequestPurchaseOrderPaymentTermPaySchema, 400), payHandler);
+poRoute.patch("/:slug/payment-terms/:term_slug/unpay", requireAnyPerm(...payPermissions), validate("param", ParamPurchaseOrderPaymentTermSchema, 400), validate("json", RequestPurchaseOrderPaymentTermUnpaySchema, 400), unpayHandler);
 poRoute.patch("/:slug/amend", requireAnyPerm(...orderPermissions), validate("param", slugSchema, 400), validate("json", amendSchema, 400), amendHandler);
 poRoute.patch("/:slug/cancel", requireAnyPerm(...orderPermissions), validate("param", slugSchema, 400), validate("json", cancelSchema, 400), cancelHandler);
 poRoute.get("/:slug", requireAnyPerm(...readPermissions), validate("param", slugSchema, 400), detailHandler);

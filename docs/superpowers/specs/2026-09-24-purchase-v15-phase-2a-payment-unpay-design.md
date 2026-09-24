@@ -77,6 +77,7 @@ and leaves the rest to Phase 3 (see §4.7).
 | D4 | Extract `recalculatePaymentStatus(paidCount, totalCount)` and use it at all three call sites. | `payment_status` is a derived invariant that already has two independent writers and would gain a third. Consolidating it is this sub-phase's stated subject ("status recalculation"), not incidental refactoring. |
 | D5 | The helper is pure — it takes two numbers and does not touch `tx`. | Amend computes its count from the incoming payload, not from DB rows. A helper that queried the database itself could not serve amend, and folding the `updateMany` into it would drag the amend transaction into this sub-phase's blast radius. |
 | D6 | `PATCH .../unpay`, not `DELETE .../pay`. | The request requires a body (`reason`, `expected_version`), and bodies on `DELETE` are unreliable across clients and proxies. `PATCH` with a verb sub-path is also the established pattern on this route (`/submit`, `/approve`, `/request-correction`, `/pay`). |
+| D7 | Reject unpay on `DRAFT` with HTTP 422 via the existing `ValidationError` domain-rule path; payload validation remains 400. | The repository's `ValidationError` defaults to 422, while its forced-400 branch emits a boundary `{ errors }` envelope rather than the domain message. The user selected 422 to preserve this established distinction. |
 
 ## 4. Design
 
@@ -207,7 +208,7 @@ the RBAC registry is untouched.
 |---|---|---|
 | Success | 200 | `sendSuccess(c, data, 200)` |
 | Invalid payload or param | 400 | `validate(..., 400)` |
-| PO is `DRAFT` | 400 | `ValidationError` |
+| PO is `DRAFT` | 422 | `ValidationError` (domain rule; class defaults to 422) |
 | Term is not `PAID` | 400 | `BadRequestError` / `PAYMENT_TERM_NOT_PAID` |
 | Missing permission | 403 | `requireAnyPerm`, `assertPurchaseOrderPermission` |
 | PO or term not found | 404 | `NotFoundError` |
@@ -302,7 +303,7 @@ paid, partial, and `totalCount === 0`.
 blank `reason`, following `po.service.test.ts:47`.
 
 Integration, in `po.routes.test.ts`: 200 on success; 400 for a blank reason and
-for a strict-schema violation; 403 without the permission, using an
+for a strict-schema violation; 422 for the DRAFT domain rule; 403 without the permission, using an
 `is_system: false` fixture; 404 for a missing term; 409 for a stale version; and
 `logActivity` invocation. The endpoint is added to the auth matrix at
 `po.routes.test.ts:167`.

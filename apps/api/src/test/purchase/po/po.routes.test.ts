@@ -659,6 +659,7 @@ describe("purchase PO boundary and domain errors", () => {
                 supplier_slug: SUP_SLUG,
                 po_date: "2026-09-11",
                 items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, manual_reason: "Penyesuaian kebutuhan", unit_price: 1000, allocations: [] }],
+                payment_terms: [{ percent_of_total: 100, due_date: "2026-10-11" }],
             }),
         });
         const draft = (await create.json()).data;
@@ -670,6 +671,89 @@ describe("purchase PO boundary and domain errors", () => {
         });
         return (await order.json()).data;
     }
+
+    async function markFirstPaymentTermPaid(poSlug: string) {
+        const po = await prisma.purchaseOrder.findUniqueOrThrow({
+            where: { slug: poSlug },
+            include: { payment_terms: { orderBy: { sort_order: "asc" } } },
+        });
+        const term = po.payment_terms[0];
+        if (!term) throw new Error("Expected a payment term fixture");
+        await prisma.purchaseOrderPaymentTerm.update({
+            where: { id: term.id },
+            data: { status: "PAID", paid_at: new Date("2026-09-24T10:00:00.000Z"), paid_by: ACTOR },
+        });
+        return term;
+    }
+
+    async function createDraftForUnpay() {
+        const res = await app.request("/api/app/purchase/po", {
+            method: "POST", headers: json(createOrderToken),
+            body: JSON.stringify({
+                supplier_slug: SUP_SLUG,
+                po_date: "2026-09-11",
+                items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, manual_reason: "Penyesuaian kebutuhan", unit_price: 1000, allocations: [] }],
+            }),
+        });
+        expect(res.status).toBe(201);
+        return PurchaseOrderEnvelopeSchema.parse(await res.json()).data;
+    }
+
+    test("unpay returns updated PO and writes one UPDATE activity", async () => {
+        const ordered = await createOrdered();
+        const term = await markFirstPaymentTermPaid(ordered.slug);
+        const activityBefore = await prisma.loggingActivity.count({ where: { email: ACTOR } });
+
+        const res = await app.request(`/api/app/purchase/po/${ordered.slug}/payment-terms/${term.slug}/unpay`, {
+            method: "PATCH",
+            headers: json(payToken),
+            body: JSON.stringify({ expected_version: ordered.version, reason: "Pembayaran dicatat keliru" }),
+        });
+
+        expect(res.status).toBe(200);
+        expect(PurchaseOrderEnvelopeSchema.safeParse(await res.json()).success).toBe(true);
+        const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug }, select: { id: true } });
+        expect(await prisma.purchaseOrderChange.count({ where: { po_id: po.id, type: "PAYMENT_TERM_UNPAID" } })).toBe(1);
+        const activities = await prisma.loggingActivity.findMany({ where: { email: ACTOR }, orderBy: { created_at: "asc" } });
+        expect(activities).toHaveLength(activityBefore + 1);
+        expect(activities.at(-1)).toMatchObject({ activity: "UPDATE", description: `Termin Purchase Order pembayaran dibatalkan ${term.slug}` });
+    });
+
+    test("unpay rejects malformed strict payload, unauthorized access, missing term, stale version, and DRAFT", async () => {
+        const draft = await createDraftForUnpay();
+        const base = `/api/app/purchase/po/${draft.slug}/payment-terms`;
+        const malformed = await app.request(`${base}/missing/unpay`, {
+            method: "PATCH", headers: json(payToken), body: JSON.stringify({ expected_version: draft.version, reason: "   ", ignored: true }),
+        });
+        expect(malformed.status).toBe(400);
+
+        const denied = await app.request(`${base}/missing/unpay`, {
+            method: "PATCH", headers: json(readToken), body: JSON.stringify({ expected_version: draft.version, reason: "Valid reason" }),
+        });
+        expect(denied.status).toBe(403);
+
+        const draftRule = await app.request(`${base}/missing/unpay`, {
+            method: "PATCH", headers: json(payToken), body: JSON.stringify({ expected_version: draft.version, reason: "Valid reason" }),
+        });
+        expect(draftRule.status).toBe(422);
+
+        const deletedDraft = await app.request(`/api/app/purchase/po/${draft.slug}`, {
+            method: "DELETE", headers: json(deleteToken), body: JSON.stringify({ expected_version: draft.version }),
+        });
+        expect(deletedDraft.status).toBe(200);
+
+        const ordered = await createOrdered();
+        const term = await markFirstPaymentTermPaid(ordered.slug);
+        const missing = await app.request(`/api/app/purchase/po/${ordered.slug}/payment-terms/missing/unpay`, {
+            method: "PATCH", headers: json(payToken), body: JSON.stringify({ expected_version: ordered.version, reason: "Valid reason" }),
+        });
+        expect(missing.status).toBe(404);
+
+        const stale = await app.request(`/api/app/purchase/po/${ordered.slug}/payment-terms/${term.slug}/unpay`, {
+            method: "PATCH", headers: json(payToken), body: JSON.stringify({ expected_version: ordered.version + 1, reason: "Valid reason" }),
+        });
+        expect(stale.status).toBe(409);
+    });
 
     test("boundary parse failures return 400", async () => {
         const tooLarge = await app.request("/api/app/purchase/po?take=101", { headers: auth(readToken) });

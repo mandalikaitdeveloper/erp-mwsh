@@ -73,6 +73,7 @@ enum PurchaseOrderChangeType {
   REMAINDER_CANCELLED
   PAYMENT_TERMS_AMENDED
   PAYMENT_TERM_PAID
+  PAYMENT_TERM_UNPAID
 }
 
 enum PurchaseOrderChargeType {

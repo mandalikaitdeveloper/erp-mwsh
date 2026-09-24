@@ -6,6 +6,7 @@ import {
   QueryPurchaseOrderSchema,
   RequestPurchaseOrderSchema,
   RequestPurchaseOrderPaymentTermPaySchema,
+  RequestPurchaseOrderPaymentTermUnpaySchema,
   PurchaseOrderChargeInputSchema,
   PurchaseOrderPaymentTermInputSchema,
   PurchaseOrderChargeResponseSchema,
@@ -481,6 +482,7 @@ describe("purchase order charge & payment enums", () => {
   test("change type gains the two new audit kinds", () => {
     expect(PurchaseOrderChangeTypeEnumSchema.safeParse("PAYMENT_TERMS_AMENDED").success).toBe(true);
     expect(PurchaseOrderChangeTypeEnumSchema.safeParse("PAYMENT_TERM_PAID").success).toBe(true);
+    expect(PurchaseOrderChangeTypeEnumSchema.safeParse("PAYMENT_TERM_UNPAID").success).toBe(true);
   });
 });
 
@@ -557,6 +559,53 @@ describe("pay endpoint and response contracts", () => {
       type: "PAYMENT_TERM_PAID", reason: null, actor: "ops@test", created_at: "2026-09-03T00:00:00.000Z",
       before: { version: 1 }, after: { version: 2, term_slug: "pot-1", amount: 330000 },
     }).type).toBe("PAYMENT_TERM_PAID");
+  });
+
+  test("requires a strict unpay request with a bounded reason", () => {
+    expect(RequestPurchaseOrderPaymentTermUnpaySchema.safeParse({
+      expected_version: 3,
+      reason: "Kesalahan input pembayaran",
+    }).success).toBe(true);
+    expect(RequestPurchaseOrderPaymentTermUnpaySchema.safeParse({
+      expected_version: 3,
+      reason: " ",
+    }).success).toBe(false);
+    expect(RequestPurchaseOrderPaymentTermUnpaySchema.safeParse({
+      expected_version: 3,
+      reason: "x".repeat(501),
+    }).success).toBe(false);
+    expect(RequestPurchaseOrderPaymentTermUnpaySchema.safeParse({
+      expected_version: 3,
+      reason: "Kesalahan input pembayaran",
+      extra: true,
+    }).success).toBe(false);
+  });
+
+  test("requires non-null paid snapshot and nonblank reason for unpay timeline", () => {
+    const valid = {
+      type: "PAYMENT_TERM_UNPAID",
+      reason: "Kesalahan input pembayaran",
+      actor: "ops@test",
+      created_at: "2026-09-03T00:00:00.000Z",
+      before: {
+        version: 1,
+        term_slug: "pot-1",
+        amount: 330000,
+        paid_at: "2026-09-02T00:00:00.000Z",
+        paid_by: "cashier@test",
+      },
+      after: { version: 2 },
+    };
+    expect(PurchaseOrderTimelineEntrySchema.safeParse(valid).success).toBe(true);
+    expect(PurchaseOrderTimelineEntrySchema.safeParse({ ...valid, reason: " " }).success).toBe(false);
+    expect(PurchaseOrderTimelineEntrySchema.safeParse({
+      ...valid,
+      before: { ...valid.before, paid_at: null },
+    }).success).toBe(false);
+    expect(PurchaseOrderTimelineEntrySchema.safeParse({
+      ...valid,
+      before: { ...valid.before, paid_by: null },
+    }).success).toBe(false);
   });
 
   test("provides category-specific pay permissions", () => {

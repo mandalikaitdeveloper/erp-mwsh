@@ -262,6 +262,12 @@ export const RequestPurchaseOrderPaymentTermPaySchema = z.object({
 });
 export type RequestPurchaseOrderPaymentTermPayDTO = z.input<typeof RequestPurchaseOrderPaymentTermPaySchema>;
 
+export const RequestPurchaseOrderPaymentTermUnpaySchema = z.object({
+  expected_version: z.number().int().positive(),
+  reason: z.string().trim().min(1).max(500),
+}).strict();
+export type RequestPurchaseOrderPaymentTermUnpayDTO = z.input<typeof RequestPurchaseOrderPaymentTermUnpaySchema>;
+
 const PurchaseOrderItemResponseSchema = z.object({
   slug: z.string(),
   rm: z.object({
@@ -363,6 +369,14 @@ export const PurchaseOrderTimelineEntrySchema = z.discriminatedUnion("type", [
     type: z.literal("PAYMENT_TERM_PAID"), reason: z.null(), actor: z.string(), created_at: zDate,
     before: z.object({ version: z.number().int().positive() }),
     after: z.object({ version: z.number().int().positive(), term_slug: z.string(), amount: z.number().nonnegative() }),
+  }),
+  z.object({
+    type: z.literal("PAYMENT_TERM_UNPAID"), reason: z.string().trim().min(1), actor: z.string(), created_at: zDate,
+    before: z.object({
+      version: z.number().int().positive(), term_slug: z.string(), amount: z.number().nonnegative(),
+      paid_at: zDate, paid_by: z.string(),
+    }),
+    after: z.object({ version: z.number().int().positive() }),
   }),
 ]);
 export type PurchaseOrderTimelineEntryDTO = z.infer<typeof PurchaseOrderTimelineEntrySchema>;
