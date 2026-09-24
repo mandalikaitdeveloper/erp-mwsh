@@ -2,7 +2,7 @@
 
 **Date:** 2026-09-24
 **Branch:** `feature/purchase-v15-phase2`
-**Source requirement:** none — this is a latent defect found while reviewing
+**Source requirement:** none — this is a defect found while reviewing
 activity/timeline duplication for Phase 2 (`Adjustment_Plan.md:629`). Carried
 out of `2026-09-24-purchase-v15-phase-2d-error-contract-and-guards-design.md`
 as debt **A3-1 / R8**, the highest-severity finding of that sub-phase.
@@ -73,31 +73,51 @@ that returns the detail. There is no recovery path through the application;
 only a direct DB edit, which is exactly what `Adjustment_Plan.md:705` ("no
 direct DB workaround required untuk supported flow") forbids.
 
-### 1.2 Why it is latent, not active
+### 1.2 Why this is [Likely] active, not latent
 
-**[Likely]** No `ORDERED` row exists in production. The only write site is
-`po.service.ts:2443`:
+> **Corrected 2026-09-24.** This section originally claimed no `ORDERED` row
+> exists in production and that "the fuse is unlit today". Git-history evidence
+> gathered for
+> `2026-09-24-purchase-ordered-change-type-retirement-design.md` §1 disproves
+> that. The design below is unaffected — only the severity framing was wrong.
+
+**[Certain]** `PATCH /purchase/po/:slug/order` was a live, permission-guarded
+route on `main` for **41 days**, and every call wrote a `type: "ORDERED"` row:
+
+| Commit | Date | Event |
+|---|---|---|
+| `54da7f2` | 2026-08-12 | service writes `type: "ORDERED"` |
+| `e2d3104` | 2026-08-12 | `poRoute.patch("/:slug/order", …, orderHandler)` goes live |
+| `166bd49` | 2026-09-22 | `/order` replaced by submit/approve routes |
+| `d3ec987` | 2026-09-23 | `orderPurchaseOrder` deleted from the service |
+
+All four are ancestors of `main`. **[Likely]** production therefore holds one
+`ORDERED` change row per Purchase Order published in that window, and each such
+PO is **422-ing right now** on detail and on every mutation.
+
+`ORDERED` is unreachable **going forward** — `d3ec987` made it so. The surviving
+write site is `po.service.ts:2443`:
 
 ```ts
 type: targetStatus === "ORDERED" ? "ORDERED" : "SUBMITTED",
 ```
 
-inside `transitionDraftPurchaseOrder`, whose signature admits
-`"ORDERED" | "PENDING_APPROVAL"` (`:2274`) but whose only production caller is
-`submitPurchaseOrder` (`:2457-2462`), which always passes `"PENDING_APPROVAL"`.
-The `ORDERED` arm survives only through the test helper `publishPurchaseOrder`
-(`po.service.test.ts:147`).
+inside `transitionDraftPurchaseOrder`, whose signature still admits
+`"ORDERED" | "PENDING_APPROVAL"` (`:2274`) but whose only caller is
+`submitPurchaseOrder` (`:2457-2462`), always passing `"PENDING_APPROVAL"`. No
+test reaches that arm either (see §3.2). Retiring it is
+`2026-09-24-purchase-ordered-change-type-retirement-design.md` §2.1's job, not
+this spec's.
 
-So the fuse is unlit today. It becomes lit the moment anyone:
+Two further ways the same fallback bites, independent of the history above:
 
-- adds a second caller passing `"ORDERED"` — the branch exists and reads as
-  supported;
-- adds a ninth enum value and forgets the mapper (the fallback swallows it
-  silently — no compile error, no test failure);
-- restores data from an environment where the `ORDERED` arm was exercised.
+- a ninth enum value is added and the mapper is not updated — the fallback
+  swallows it silently, with no compile error and no test failure;
+- data is restored from an environment where the `/order` route was exercised.
 
-**[Guessing]** Whether such a row exists in any non-production database. A data
-check is required before the migration question in §4.3 is decided.
+**[Guessing]** the actual row count. §4.3's data check settles it, and is a hard
+prerequisite precisely because it decides whether this is a repair or a
+preventive fix (R4).
 
 ### 1.3 The second half of the defect
 
@@ -239,9 +259,9 @@ unnoticed.
 
 | Excluded | Reason |
 |---|---|
-| Adding an `ORDERED` variant to `PurchaseOrderTimelineEntrySchema` | Option B. No route produces the type; adding a wire contract for it would document a capability that does not exist and would need FE label work for a row that never appears |
+| Adding an `ORDERED` variant to `PurchaseOrderTimelineEntrySchema` | Option B. No route has produced the type since 2026-09-22 (§1.2); adding a wire contract for it would document a capability that no longer exists and would need FE label work for a retired row |
 | Removing `ORDERED` from the Prisma enum | A destructive migration on an enum whose column may hold rows in some environment. Requires the §4.3 data check first. Tracked as **A3-2** in the 2d spec |
-| Removing the `"ORDERED"` arm of `transitionDraftPurchaseOrder` (`:2443`, `:2274`) | Deleting it would break the test helper `publishPurchaseOrder` (`po.service.test.ts:147`), which several tests use to reach ORDERED state. Removing dead code is not this fix's job (Karpathy rule 3) |
+| Removing the `"ORDERED"` arm of `transitionDraftPurchaseOrder` (`:2443`, `:2274`) | Owned by `2026-09-24-purchase-ordered-change-type-retirement-design.md` §2.1. **Corrected 2026-09-24:** this row previously claimed the removal would break the test helper `publishPurchaseOrder`. It would not — `d3ec987` already migrated that helper to the submit→approve path (`po.service.test.ts:147-172`), so no test reaches the arm |
 | `apps/web/` | §5. The FE already renders an unknown type gracefully; skipping simply means fewer entries arrive |
 | Any database migration | No schema change (§3.1) |
 
@@ -286,15 +306,19 @@ SELECT type, count(*) FROM purchase_order_changes GROUP BY type;
 
 Run against production and each non-production environment. Two outcomes:
 
-- **No `ORDERED` rows anywhere** — the expected case. The fix is purely
-  preventive and no PO is currently broken.
-- **`ORDERED` rows exist** — those POs are 422ing *right now* and this stops
-  being a latent bug. The fix restores access to them immediately on deploy
-  (the rows are skipped), and the affected PO list must be reported so their
-  missing timeline entries are known.
+- **`ORDERED` rows exist** — the **expected** case per §1.2. Those POs are
+  422ing *right now*, so this is an incident repair, not a hardening task. The
+  fix restores access to them immediately on deploy (the rows are skipped), and
+  the affected PO list must be reported so their missing timeline entries are
+  known. `max(created_at)` should fall on or before 2026-09-22; a later
+  timestamp means an unidentified writer exists and §1.2 is incomplete.
+- **No `ORDERED` rows anywhere** — that environment published no PO during the
+  2026-08-12 → 2026-09-22 window. The fix stays preventive there.
 
-The result also decides A3-2: dropping the enum value is only safe if the count
-is zero everywhere.
+Run this query **once** and share the result with
+`2026-09-24-purchase-ordered-change-type-retirement-design.md` §3, which needs
+the same data. That spec settles A3-2 without it: dropping the enum value is
+rejected outright on audit-integrity grounds, whatever the count.
 
 ### 4.4 `logger` import
 
@@ -440,7 +464,7 @@ modification is the evidence that only the fallback's behavior changed.
 | R1 | The `switch` rewrite changes behavior of one of the six existing branches | medium | §4.1 tabulates each branch's exact current behavior, including the inconsistent reason-check ordering. E1-E4 must pass **unedited** (§6.2) |
 | R2 | A real timeline entry is silently dropped | medium | accepted by design (§2.2), bounded by `logger.warn` (T3) and by the fact that only types with no schema variant can be dropped |
 | R3 | A corrupt payload on a **known** type still bricks the PO | medium | out of scope by §2.3. The narrow fix leaves this case throwing, deliberately, to avoid masking corruption |
-| R4 | `ORDERED` rows already exist somewhere and POs are broken now | unknown until §4.3 runs | the data check is a hard prerequisite; if rows exist, the fix is a live incident repair, not a preventive change |
+| R4 | `ORDERED` rows already exist somewhere and POs are broken now | **[Likely] realized** (§1.2) | the data check (§4.3) is a hard prerequisite and quantifies it. Treat this as a live incident repair unless the count comes back zero everywhere |
 | R5 | Timeline entries the UI already renders as raw enum strings (§5) make the skip hard to notice in manual testing | low | T3's `logger.warn` assertion, not visual inspection, is the detection mechanism |
 | R6 | The `never` guard is defeated by a future `default:` added for unrelated reasons | low | the guard lives *in* the `default`, so a replacement default deletes it visibly in review |
 
