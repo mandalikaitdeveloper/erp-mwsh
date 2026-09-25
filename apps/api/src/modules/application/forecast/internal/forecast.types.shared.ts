@@ -7,7 +7,14 @@ export const FG_SELECT = {
     slug: true,
     code: true,
     name: true,
-    forecast_param: { select: { z_value: true, lead_time: true } },
+    forecast_param: {
+        select: {
+            z_value: true,
+            lead_time: true,
+            forecast_role: true,
+            forecast_group: { select: { id: true, name: true } },
+        },
+    },
 } as const;
 
 export type SelectedFG = Prisma.FinishGoodGetPayload<{

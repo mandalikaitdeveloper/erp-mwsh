@@ -7,10 +7,34 @@ import {
     buildSafetyStockResetWhere,
 } from "../../modules/application/forecast/forecast.service.js";
 import { updateGlobalSettings } from "../../modules/application/forecast/settings/settings.service.js";
+import { getForecast } from "../../modules/application/forecast/internal/forecast.read.shared.js";
 
 const ACTOR = "forecast.service@test.local";
 const FG_PREFIX = "FC-SVC-";
 const CHANNEL_PREFIX = "FC_SVC_";
+
+const createCountingDatabase = <T extends object>(database: T): {
+    db: T;
+    callCount: () => number;
+} => {
+    let calls = 0;
+    const wrap = <U extends object>(target: U): U =>
+        new Proxy(target, {
+            get(current, property, receiver): unknown {
+                const value: unknown = Reflect.get(current, property, receiver);
+                if (typeof value === "function") {
+                    return (...args: unknown[]) => {
+                        calls += 1;
+                        return Reflect.apply(value, current, args);
+                    };
+                }
+                return typeof value === "object" && value !== null
+                    ? wrap(value)
+                    : value;
+            },
+        });
+    return { db: wrap(database), callCount: () => calls };
+};
 
 type ForecastLockKey = { fg_id: string; month: number; year: number };
 
@@ -173,6 +197,7 @@ async function cleanup() {
     await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
     await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
     await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
+    await prisma.forecastGroup.deleteMany({ where: { name_key: { startsWith: "TEST-GROUP-" } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CHANNEL_PREFIX } } });
     await prisma.loggingActivity.deleteMany({ where: { email: ACTOR } });
 }
@@ -350,6 +375,91 @@ describe("forecast.service.run", () => {
 });
 
 describe("forecast.service.get", () => {
+    test("keeps groups contiguous by role and puts ungrouped rows last across pages", async () => {
+        const alpha = await prisma.forecastGroup.create({
+            data: { name: "Alpha", name_key: "TEST-GROUP-ALPHA" },
+        });
+        const beta = await prisma.forecastGroup.create({
+            data: { name: "Beta", name_key: "TEST-GROUP-BETA" },
+        });
+        const rows = await Promise.all([
+            createFg("GRP-Z-ANCHOR"),
+            createFg("GRP-A-MIRROR"),
+            createFg("GRP-B-ATOM"),
+            createFg("GRP-C-INDEPENDENT"),
+            createFg("GRP-D-NULL"),
+            createFg("GRP-E-BETA"),
+            createFg("GRP-0-UNGROUPED"),
+        ]);
+        const roles = ["ANCHOR", "MIRROR", "FULL_ATOM", "INDEPENDENT", null] as const;
+        for (const [index, role] of roles.entries()) {
+            await prisma.finishGoodForecastParam.update({
+                where: { fg_id: rows[index]!.id },
+                data: { forecast_group_id: alpha.id, forecast_role: role },
+            });
+        }
+        await prisma.finishGoodForecastParam.update({
+            where: { fg_id: rows[5]!.id },
+            data: { forecast_group_id: beta.id, forecast_role: "ANCHOR" },
+        });
+
+        const query = {
+            search: `${FG_PREFIX}GRP-`,
+            start_month: 1,
+            start_year: 2026,
+            horizon: 1,
+            take: 4,
+            sortBy: "code" as const,
+            sortOrder: "asc" as const,
+        };
+        const page1 = await get({ ...query, page: 1 });
+        const page2 = await get({ ...query, page: 2 });
+        const items = [...page1.items, ...page2.items];
+
+        expect(items.map((item) => item.fg_code)).toEqual([
+            `${FG_PREFIX}GRP-Z-ANCHOR`,
+            `${FG_PREFIX}GRP-A-MIRROR`,
+            `${FG_PREFIX}GRP-B-ATOM`,
+            `${FG_PREFIX}GRP-C-INDEPENDENT`,
+            `${FG_PREFIX}GRP-D-NULL`,
+            `${FG_PREFIX}GRP-E-BETA`,
+            `${FG_PREFIX}GRP-0-UNGROUPED`,
+        ]);
+        expect(items[0]?.forecast_group).toEqual({
+            id: alpha.id,
+            name: "Alpha",
+            role: "ANCHOR",
+        });
+        expect(items.at(-1)?.forecast_group).toBeNull();
+        expect(page1.total).toBe(7);
+        expect(new Set(items.map((item) => item.fg_slug)).size).toBe(7);
+    });
+
+    test("uses a constant number of database calls for one or many rows", async () => {
+        await Promise.all([
+            createFg("QUERY-CAP-1"),
+            createFg("QUERY-CAP-2"),
+            createFg("QUERY-CAP-3"),
+        ]);
+        const query = {
+            search: `${FG_PREFIX}QUERY-CAP-`,
+            start_month: 1,
+            start_year: 2026,
+            horizon: 1,
+            page: 1,
+            sortBy: "code" as const,
+            sortOrder: "asc" as const,
+        };
+
+        const oneRowDatabase = createCountingDatabase(prisma);
+        await getForecast(oneRowDatabase.db, { ...query, take: 1 });
+        const manyRowDatabase = createCountingDatabase(prisma);
+        await getForecast(manyRowDatabase.db, { ...query, take: 25 });
+
+        expect(oneRowDatabase.callCount()).toBe(8);
+        expect(manyRowDatabase.callCount()).toBe(oneRowDatabase.callCount());
+    });
+
     test("returns empty items when search matches no FG", async () => {
         const result = await get({
             search: `${FG_PREFIX}NOPE`, start_month: 1, start_year: 2026, horizon: 3,
