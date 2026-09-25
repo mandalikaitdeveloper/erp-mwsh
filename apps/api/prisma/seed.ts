@@ -20,6 +20,10 @@ import outletFixture from "./seed-data/outlets.json" with { type: "json" };
 import fgStockFixture from "./seed-data/fg-stocks.json" with { type: "json" };
 import rmStockFixture from "./seed-data/rm-stocks.json" with { type: "json" };
 import fgIssuanceFixture from "./seed-data/fg-issuances.json" with { type: "json" };
+import {
+    applyForecastGroupSeedPlans,
+    buildForecastGroupSeedPlans,
+} from "./seed-data/forecast-groups.js";
 
 // Master data comes from real production records extracted by
 // `prisma/seed-data/extract-production.ts` (read-only) into the committed JSON
@@ -315,6 +319,33 @@ async function main() {
             });
         }
     }, { timeout: 120_000 });
+
+    const forecastGroupPlans = buildForecastGroupSeedPlans(
+        FINISH_GOODS.map((item) => ({
+            code: item.code,
+            slug: item.slug,
+            name: item.name,
+            category_slug: normalizeSlug(item.category),
+            category_name: item.category,
+            size: item.size ?? 0,
+            distribution_percentage:
+                item.forecast_param.distribution_percentage,
+            reference_distribution_percentage:
+                item.forecast_param.reference_distribution_percentage,
+            safety_percentage: item.forecast_param.safety_percentage,
+        })),
+    );
+    console.log("Seeding Forecast Groups (%d)...", forecastGroupPlans.length);
+    await prisma.$transaction(
+        (tx) =>
+            applyForecastGroupSeedPlans(
+                tx,
+                forecastGroupPlans,
+                FINISH_GOODS.map((item) => item.code),
+                SYSTEM_ACTOR,
+            ),
+        { timeout: 120_000 },
+    );
 
     // ─── FG Recipes (BOM: FG → RM per unit) ───
     console.log("Seeding FG Recipes (BOM) (%d)...", FG_RECIPES.length);
