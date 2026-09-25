@@ -304,9 +304,11 @@ describe("GET /api/app/forecast", () => {
         ]);
     });
 
-    test("sorts by need_produce both ways with ascending fg_id tie-break", async () => {
+    test("sorts by need_produce both ways with code then ID tie-breaks", async () => {
         const fgs = await seedRouteListFixtures();
-        const tiedById = fgs.slice(0, 2).sort((a, b) => a.id.localeCompare(b.id));
+        const tiedByCode = fgs.slice(0, 2).sort((a, b) =>
+            a.code.localeCompare(b.code) || a.id.localeCompare(b.id),
+        );
         const request = (sortOrder: "asc" | "desc") => app.request(
             `/api/app/forecast?search=${encodeURIComponent(LIST_MATRIX_SEARCH)}&sortBy=need_produce&sortOrder=${sortOrder}&start_month=11&start_year=2026&horizon=1`,
             { headers: auth(readToken) },
@@ -317,7 +319,7 @@ describe("GET /api/app/forecast", () => {
         expect(ascRes.status).toBe(200);
         expect(ascData.items.map((item) => item.need_produce)).toEqual([10, 10, 30]);
         expect(ascData.items.slice(0, 2).map((item) => item.fg_code)).toEqual(
-            tiedById.map((fg) => fg.code),
+            tiedByCode.map((fg) => fg.code),
         );
 
         const descRes = await request("desc");
@@ -325,7 +327,7 @@ describe("GET /api/app/forecast", () => {
         expect(descRes.status).toBe(200);
         expect(descData.items.map((item) => item.need_produce)).toEqual([30, 10, 10]);
         expect(descData.items.slice(1).map((item) => item.fg_code)).toEqual(
-            tiedById.map((fg) => fg.code),
+            tiedByCode.map((fg) => fg.code),
         );
     });
 

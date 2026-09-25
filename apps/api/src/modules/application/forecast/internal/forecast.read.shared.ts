@@ -30,13 +30,8 @@ type ForecastPageIdRow = { fg_id: string };
 const groupedOrder = (
     innerSort: Prisma.Sql,
     sortOrder: "asc" | "desc" | undefined,
-    finalTieBreak: "code" | "id" = "code",
 ): Prisma.Sql => {
     const direction = sortOrder === "desc" ? Prisma.sql`DESC` : Prisma.sql`ASC`;
-    const stableTieBreak =
-        finalTieBreak === "id"
-            ? Prisma.sql`"fg"."id" ASC`
-            : Prisma.sql`"fg"."code" ASC, "fg"."id" ASC`;
     return Prisma.sql`
         ("fg_group"."id" IS NULL) ASC,
         "fg_group"."name_key" ASC NULLS LAST,
@@ -50,7 +45,8 @@ const groupedOrder = (
             ELSE 4
         END ASC,
         ${innerSort} ${direction},
-        ${stableTieBreak}
+        "fg"."code" ASC,
+        "fg"."id" ASC
     `;
 };
 
@@ -166,7 +162,7 @@ export const getForecast = async (
               AND "fg"."status" IN ('ACTIVE', 'FAVOURITE')
               ${forecastStatusSql(query)}
               ${forecastSearchSql(query)}
-            ORDER BY ${groupedOrder(Prisma.sql`"f"."need_produce"`, query.sortOrder, "id")}
+            ORDER BY ${groupedOrder(Prisma.sql`"f"."need_produce"`, query.sortOrder)}
             LIMIT ${take} OFFSET ${skip}
         `;
         fgIds = forecastPage.map((p) => p.fg_id);

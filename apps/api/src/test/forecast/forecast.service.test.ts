@@ -491,7 +491,7 @@ describe("forecast.service.get", () => {
         expect(result.items.some((d) => d.fg_slug === withoutForecast.slug)).toBe(false);
     });
 
-    test("sortBy=need_produce uses fg_id as a stable tie-breaker across pages", async () => {
+    test("sortBy=need_produce uses FG code then ID as stable tie-breakers across pages", async () => {
         const ids = [
             "00000000-0000-4000-8000-000000000104",
             "00000000-0000-4000-8000-000000000103",
@@ -538,10 +538,9 @@ describe("forecast.service.get", () => {
 
         const pagedSlugs = [...page1.items, ...page2.items].map((item) => item.fg_slug);
         expect(new Set(pagedSlugs).size).toBe(4);
-        const slugById = Object.fromEntries(
-            ids.map((id, index) => [id, `${FG_PREFIX}TIE-${index}`.toLowerCase()]),
+        expect(pagedSlugs).toEqual(
+            ids.map((_, index) => `${FG_PREFIX}TIE-${index}`.toLowerCase()),
         );
-        expect(pagedSlugs).toEqual([...ids].sort().map((id) => slugById[id]!));
     });
 
     test("applies status filtering before default code pagination", async () => {
