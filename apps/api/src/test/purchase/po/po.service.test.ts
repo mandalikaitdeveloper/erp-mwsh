@@ -219,10 +219,6 @@ const publishPurchaseOrder = async (
         warehouseId = warehouse.id;
         await prisma.purchaseOrder.update({ where: { id: persisted.id }, data: { destination_warehouse_id: warehouse.id } });
     }
-    await prisma.purchaseOrderItem.updateMany({
-        where: { po_id: persisted.id, manual_qty: { gt: 0 }, manual_reason: null },
-        data: { manual_reason: "Legacy order-path fixture" },
-    });
     const submitted = await submitPurchaseOrderService(slug, data, actor, email);
     return approvePurchaseOrderService(
         slug,
@@ -501,12 +497,16 @@ describe("Purchase Order draft lifecycle", () => {
             .toHaveLength(0);
     });
 
-    test("Supplier options require exact category write and never need Supplier RBAC", async () => {
+    test("Supplier options require exact category read or write and never need Supplier RBAC", async () => {
         const options = await listSupplierOptions({ category: "LOCAL", search: "PO Service" }, localWriteActor);
         expect(options.map((supplier) => supplier.slug)).toContain("po-svc-supplier");
         expect(options.every((supplier) => !supplier.is_fragrance && supplier.source === "LOCAL")).toBe(true);
 
-        await expect(listSupplierOptions({ category: "LOCAL" }, actorWith("purchase:po:local:read")))
+        expect((await listSupplierOptions(
+            { category: "LOCAL" },
+            actorWith("purchase:po:local:read"),
+        )).map((supplier) => supplier.slug)).toContain("po-svc-supplier");
+        await expect(listSupplierOptions({ category: "LOCAL" }, actorWith("purchase:po:import:read")))
             .rejects.toMatchObject({ statusCode: 403 });
         expect(await listSupplierOptions(
             { category: "IMPORT" },
@@ -2159,6 +2159,25 @@ describe("Purchase Order publication", () => {
         supplier_slug: "po-svc-supplier",
         po_date: inMonth(0, 11),
         items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, manual_reason: "Penyesuaian kebutuhan", unit_price: 1000, allocations: [] }],
+    });
+
+    test("submits a manual-quantity draft without requiring a manual reason", async () => {
+        const draft = await createDraft({
+            ...draftPayload(),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        const warehouse = await prisma.warehouse.create({
+            data: { slug: "po-manual-reason-optional-wh", name: "PO Manual Reason Optional WH", type: ["RAW_MATERIAL"], updated_by: ACTOR },
+        });
+        warehouseId = warehouse.id;
+        await prisma.purchaseOrder.update({
+            where: { slug: draft.slug },
+            data: { destination_warehouse_id: warehouse.id },
+        });
+
+        const submitted = await submitPurchaseOrder(draft.slug, { expected_version: draft.version }, ACTOR);
+
+        expect(submitted).toMatchObject({ status: "PENDING_APPROVAL", version: 2 });
     });
 
     test("submits, requests correction, and resubmits with stable PO number", async () => {

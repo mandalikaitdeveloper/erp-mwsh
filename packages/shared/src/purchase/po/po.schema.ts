@@ -141,7 +141,7 @@ const PurchaseOrderCancellationSchema = z.object({
 
 export const RequestPurchaseOrderSchema = z.object({
   supplier_slug: z.string().trim().min(1).max(255).optional(),
-  destination_warehouse_slug: z.string().trim().min(1).max(255).nullable().optional(),
+  destination_warehouse_slug: z.string().trim().min(1).max(255).optional(),
   po_date: zDate.optional(),
   expected_delivery_date: zDate.nullable().optional(),
   currency: z.enum(SupplierCurrency).optional(),

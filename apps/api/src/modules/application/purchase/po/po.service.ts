@@ -129,9 +129,10 @@ export const listSupplierOptions = async (
     query: QueryPurchaseOrderSupplierOptionDTO,
     actor: RequestUser,
 ): Promise<ResponsePurchaseOrderSupplierOptionDTO[]> => {
-    const permission = PURCHASE_ORDER_PERMISSIONS[query.category].write;
-    if (!actor.is_system && !actor.perms.includes(permission)) {
-        throw new ForbiddenError(`Permission required: ${permission}`);
+    const categoryPermissions = PURCHASE_ORDER_PERMISSIONS[query.category];
+    if (!actor.is_system && !actor.perms.some((permission) =>
+        permission === categoryPermissions.read || permission === categoryPermissions.write)) {
+        throw new ForbiddenError(`Permission required: ${categoryPermissions.read} or ${categoryPermissions.write}`);
     }
 
     const suppliers = await prisma.supplier.findMany({
@@ -2325,10 +2326,6 @@ const transitionDraftPurchaseOrder = async (
         const items = await lockPurchaseOrderItems(tx, po.id);
         if (!po.destination_warehouse_id) {
             throw new ValidationError("Gudang tujuan wajib dipilih sebelum submit");
-        }
-        const invalidManualReason = items.find((item) => item.manual_qty.greaterThan(0) && !item.manual_reason?.trim());
-        if (invalidManualReason) {
-            throw new ValidationError("Alasan wajib diisi untuk kuantitas manual");
         }
         // Supplier row is already locked by lockPurchaseOrder's `FOR UPDATE OF po, supplier`
         // join above — plain existence check here, no redundant re-lock.

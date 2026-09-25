@@ -78,6 +78,14 @@ describe("Purchase Order shared contract", () => {
     expect(RequestPurchaseOrderSchema.safeParse(manualDraft).success).toBe(true);
   });
 
+  test("allows an internal draft command to omit a warehouse but rejects an explicit null", () => {
+    expect(RequestPurchaseOrderSchema.safeParse(manualDraft).success).toBe(true);
+    expect(RequestPurchaseOrderSchema.safeParse({
+      ...manualDraft,
+      destination_warehouse_slug: null,
+    }).success).toBe(false);
+  });
+
   test("accepts the Phase 0 pending approval status in a PO response", () => {
     expect(ResponsePurchaseOrderSchema.shape.status.safeParse("PENDING_APPROVAL").success).toBe(true);
   });

@@ -19,7 +19,7 @@ export const buildDefaultValues = (initial?: ResponsePurchaseOrderDTO): Purchase
     if (initial) {
         return {
             supplier_slug: initial.supplier.slug,
-            destination_warehouse_slug: initial.destination_warehouse?.slug ?? undefined,
+            destination_warehouse_slug: initial.destination_warehouse?.slug ?? "",
             po_date: new Date(initial.po_date).toISOString().slice(0, 10),
             expected_delivery_date: initial.expected_delivery_date
                 ? new Date(initial.expected_delivery_date).toISOString().slice(0, 10)
@@ -56,7 +56,7 @@ export const buildDefaultValues = (initial?: ResponsePurchaseOrderDTO): Purchase
     }
     return {
         supplier_slug: "",
-        destination_warehouse_slug: undefined,
+        destination_warehouse_slug: "",
         po_date: new Date().toISOString().slice(0, 10),
         notes: null,
         items: [defaultLine()],

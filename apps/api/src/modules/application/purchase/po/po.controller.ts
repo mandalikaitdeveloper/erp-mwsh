@@ -42,7 +42,7 @@ export const detailHandler = async (c: PurchaseContext) => {
 };
 
 export const createDraftHandler = async (c: PurchaseContext) => {
-    const body = getValidated<Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items">> & Pick<z.output<typeof RequestPurchaseOrderSchema>, "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">>(c, "json");
+    const body = getValidated<Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "destination_warehouse_slug" | "po_date" | "items">> & Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">>(c, "json");
     const actor = c.get("user");
     const data = await poService.createDraft(body, actor, undefined, actor.email);
     await logActivity(c, "CREATE", `Purchase Order draft dibuat ${data.slug}`);
@@ -51,7 +51,7 @@ export const createDraftHandler = async (c: PurchaseContext) => {
 
 export const replaceDraftHandler = async (c: PurchaseContext) => {
     const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
-    const body = getValidated<Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items" | "expected_version">> & Pick<z.output<typeof RequestPurchaseOrderSchema>, "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">>(c, "json");
+    const body = getValidated<Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "destination_warehouse_slug" | "po_date" | "items" | "expected_version">> & Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">>(c, "json");
     const actor = c.get("user");
     const data = await poService.replaceDraft(slug, body, actor, undefined, actor.email);
     await logActivity(c, "UPDATE", `Purchase Order draft diganti ${slug}`);

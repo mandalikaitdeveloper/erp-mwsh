@@ -12,14 +12,10 @@ class ResizeObserverMock {
 }
 vi.stubGlobal("ResizeObserver", ResizeObserverMock);
 
-const listSuppliersMock = vi.fn();
-const heldPermissions = new Set<string>();
+const listSupplierOptionsMock = vi.fn();
 
-vi.mock("@/features/suppliers/supplier.service", () => ({
-    list: (...args: unknown[]) => listSuppliersMock(...args),
-}));
-vi.mock("@/features/auth/use.permissions", () => ({
-    usePermissions: () => ({ has: (permission: string) => heldPermissions.has(permission) }),
+vi.mock("@/features/purchase/po/po.service", () => ({
+    listSupplierOptions: (...args: unknown[]) => listSupplierOptionsMock(...args),
 }));
 vi.mock("@/components/ui/form/select", () => ({
     SelectFilter: ({
@@ -82,8 +78,8 @@ function openFilterDialog() {
 
 describe("PurchaseOrderFilters", () => {
     beforeEach(() => {
-        listSuppliersMock.mockReset();
-        heldPermissions.clear();
+        listSupplierOptionsMock.mockReset();
+        listSupplierOptionsMock.mockResolvedValue([]);
     });
 
     test("keeps search inline and describes the document scope", () => {
@@ -141,21 +137,12 @@ describe("PurchaseOrderFilters", () => {
         expect(screen.getByRole("button", { name: /agustus 2026/i })).toBeDefined();
     });
 
-    test("supplier filter stays hidden without supplier:read", () => {
+    test("does not fetch category supplier options until the filter dialog is opened", () => {
         render(<PurchaseOrderFilters table={buildTable()} />, { wrapper });
-        openFilterDialog();
-        expect(screen.queryByRole("combobox", { name: /semua supplier/i })).toBeNull();
-        expect(listSuppliersMock).not.toHaveBeenCalled();
-    });
-
-    test("does not fetch suppliers until the filter dialog is opened", () => {
-        heldPermissions.add("supplier:read");
-        listSuppliersMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 100 });
-        render(<PurchaseOrderFilters table={buildTable()} />, { wrapper });
-        expect(listSuppliersMock).not.toHaveBeenCalled();
+        expect(listSupplierOptionsMock).not.toHaveBeenCalled();
 
         openFilterDialog();
-        expect(listSuppliersMock).toHaveBeenCalledTimes(1);
+        expect(listSupplierOptionsMock).toHaveBeenCalledWith({ category: "LOCAL" });
     });
 
     test("debounces search URL patches and retains the full local input", () => {
@@ -178,23 +165,22 @@ describe("PurchaseOrderFilters", () => {
         vi.useRealTimers();
     });
 
-    test("supplier filter loads options and applies slug when supplier:read is held", async () => {
-        heldPermissions.add("supplier:read");
-        listSuppliersMock.mockResolvedValue({
-            items: [{ slug: "sup-a", code: "SUP-A", name: "Supplier A" }],
-            total: 1,
-            page: 1,
-            take: 100,
+    test("supplier filter loads only options for the current PO category and applies the slug", async () => {
+        listSupplierOptionsMock.mockResolvedValue([
+            { slug: "sup-import", code: "SUP-IMPORT", name: "Supplier Import", source: "IMPORT", currency: "USD", is_fragrance: false },
+        ]);
+        const table = buildTable({
+            queryParams: { category: "IMPORT", page: 1, take: 25, sort_by: "po_date", sort_order: "desc" },
         });
-        const table = buildTable();
         render(<PurchaseOrderFilters table={table} />, { wrapper });
         openFilterDialog();
         const supplierSelect = await screen.findByRole("combobox", { name: /semua supplier/i });
-        await screen.findByText("Supplier A");
-        fireEvent.change(supplierSelect, { target: { value: "sup-a" } });
+        await screen.findByText("Supplier Import");
+        expect(listSupplierOptionsMock).toHaveBeenCalledWith({ category: "IMPORT" });
+        fireEvent.change(supplierSelect, { target: { value: "sup-import" } });
         fireEvent.click(screen.getByRole("button", { name: /terapkan/i }));
         expect(table.applyFilters).toHaveBeenCalledWith({
-            supplierSlug: "sup-a",
+            supplierSlug: "sup-import",
             poMonth: null,
             poYear: null,
         });

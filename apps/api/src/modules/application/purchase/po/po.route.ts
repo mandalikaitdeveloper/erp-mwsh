@@ -62,7 +62,7 @@ const createDraftSchema = RequestPurchaseOrderSchema.pick({
     notes: true,
     charges: true,
     payment_terms: true,
-}).required({ supplier_slug: true, po_date: true, items: true });
+}).required({ supplier_slug: true, destination_warehouse_slug: true, po_date: true, items: true });
 const replaceDraftSchema = RequestPurchaseOrderSchema.pick({
     supplier_slug: true,
     destination_warehouse_slug: true,
@@ -75,7 +75,7 @@ const replaceDraftSchema = RequestPurchaseOrderSchema.pick({
     charges: true,
     payment_terms: true,
     expected_version: true,
-}).required({ supplier_slug: true, po_date: true, items: true, expected_version: true });
+}).required({ supplier_slug: true, destination_warehouse_slug: true, po_date: true, items: true, expected_version: true });
 const financialsSchema = z.object({
     expected_version: z.number().int().positive(),
     charges: RequestPurchaseOrderSchema.shape.charges.optional(),
@@ -103,7 +103,7 @@ const cancelSchema = RequestPurchaseOrderSchema.pick({
 
 poRoute.get("/", requireAnyPerm(...readPermissions), validate("query", QueryPurchaseOrderSchema, 400), listHandler);
 poRoute.get("/approvals", requireAnyPerm(...approvePermissions), validate("query", QueryPurchaseOrderApprovalSchema, 400), listApprovalsHandler);
-poRoute.get("/supplier-options", requireAnyPerm(...writePermissions), validate("query", QueryPurchaseOrderSupplierOptionSchema, 400), listSupplierOptionsHandler);
+poRoute.get("/supplier-options", requireAnyPerm(...readPermissions, ...writePermissions), validate("query", QueryPurchaseOrderSupplierOptionSchema, 400), listSupplierOptionsHandler);
 poRoute.route("/", receiptRoute);
 poRoute.route("/candidates", candidatesRoute);
 // Deprecated collection endpoints must not fall through to the dynamic PO route.

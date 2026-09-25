@@ -39,7 +39,7 @@ export const PurchaseOrderFormPaymentTermSchema = PurchaseOrderPaymentTermInputS
 });
 
 export const PurchaseOrderFormSchema = RequestPurchaseOrderSchema.extend({
-    destination_warehouse_slug: z.string().trim().optional(),
+    destination_warehouse_slug: z.string({ error: "Gudang tujuan wajib dipilih" }).trim().min(1, "Gudang tujuan wajib dipilih"),
     po_date: z.string().min(1, "Tanggal PO wajib diisi"),
     expected_delivery_date: z.string().nullable().optional(),
     exchange_rate: optionalNumericText,

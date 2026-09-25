@@ -12,11 +12,9 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { SelectFilter } from "@/components/ui/form/select";
 import { useQuery } from "@tanstack/react-query";
-import { supplierQueries } from "@/features/suppliers/supplier.queries";
-import { usePermissions } from "@/features/auth/use.permissions";
-import { PERMISSIONS } from "@/shared/permissions";
 import type { PurchaseOrderTableState } from "../use.po";
 import type { PurchaseOrderPaymentStatusDTO } from "@erp/shared/enums";
+import { poQueries } from "../po.queries";
 
 interface FilterDraft {
     supplierSlug: string | undefined;
@@ -27,13 +25,12 @@ interface FilterDraft {
 
 export function POFilterDialog({ table }: { table: PurchaseOrderTableState }) {
     const [open, setOpen] = useState(false);
-    const { has } = usePermissions();
-    const canReadSupplier = has(PERMISSIONS.supplier.read);
+    const category = table.queryParams.category;
     const suppliers = useQuery({
-        ...supplierQueries.list({ take: 100, sortBy: "name", sortOrder: "asc" }),
-        enabled: open && canReadSupplier,
+        ...poQueries.supplierOptions({ category: category ?? "LOCAL" }),
+        enabled: open && category !== undefined,
     });
-    const supplierOptions = (suppliers.data?.items ?? []).map((s) => ({
+    const supplierOptions = (suppliers.data ?? []).map((s) => ({
         value: s.slug,
         label: s.name,
     }));
@@ -115,7 +112,7 @@ export function POFilterDialog({ table }: { table: PurchaseOrderTableState }) {
                 </DialogHeader>
 
                 <div className="flex flex-col gap-4 py-4">
-                    {canReadSupplier && (
+                    {category && (
                         <div className="flex flex-col gap-1.5">
                             <label className="uppercase text-[10px] font-extrabold text-muted-foreground">
                                 Supplier
