@@ -7,6 +7,9 @@ export const FG_SELECT = {
     slug: true,
     code: true,
     name: true,
+    category: { select: { name: true } },
+    size: { select: { size: true } },
+    unit: { select: { name: true } },
     forecast_param: {
         select: {
             z_value: true,

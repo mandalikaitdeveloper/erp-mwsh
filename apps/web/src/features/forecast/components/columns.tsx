@@ -9,7 +9,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { ForecastMonthCell } from "./forecast-month-cell";
 import { getMutableSafetyAnchor } from "./safety-ratio-state";
 import { formatForecastPeriod, formatQty } from "./period-label";
-import { ForecastGroupLabel } from "./forecast-group-label";
+import { ForecastProductLabel } from "./forecast-product-label";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 
 type Period = { month: number; year: number };
@@ -131,14 +131,7 @@ export function getForecastColumns({
             {
                 id: "fg_name", enableHiding: false,
                 header: () => <span className="text-[9px] uppercase">Nama FG</span>,
-                cell: ({ row }) => (
-                    <div className="flex min-w-40 flex-col items-start gap-1">
-                        <span className="text-sm font-bold leading-tight text-foreground">
-                            {row.original.fg_name}
-                        </span>
-                        <ForecastGroupLabel group={row.original.forecast_group} />
-                    </div>
-                ),
+                cell: ({ row }) => <ForecastProductLabel row={row.original} />,
             },
             {
                 id: "sales-history",
@@ -185,14 +178,7 @@ export function getForecastColumns({
         {
             id: "fg_name", enableHiding: false,
             header: () => <span className="text-[9px] uppercase">Nama FG</span>,
-            cell: ({ row }) => (
-                <div className="flex min-w-40 flex-col items-start gap-1">
-                    <span className="text-sm font-bold leading-tight text-foreground">
-                        {row.original.fg_name}
-                    </span>
-                    <ForecastGroupLabel group={row.original.forecast_group} />
-                </div>
-            ),
+            cell: ({ row }) => <ForecastProductLabel row={row.original} />,
         },
         {
             id: "sales-history",

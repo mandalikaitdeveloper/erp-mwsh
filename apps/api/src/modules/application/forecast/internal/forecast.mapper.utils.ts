@@ -110,6 +110,9 @@ export function buildForecastResponse(
         fg_slug: fg.slug,
         fg_code: fg.code,
         fg_name: fg.name,
+        fg_category: fg.category?.name ?? null,
+        fg_size: fg.size?.size ?? null,
+        fg_unit: fg.unit?.name ?? null,
         forecast_group: fg.forecast_param?.forecast_group
             ? {
                   id: fg.forecast_param.forecast_group.id,

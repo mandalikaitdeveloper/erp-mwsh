@@ -77,6 +77,9 @@ describe("prepareRunCandidates metric selection", () => {
         slug: "fg-1",
         code: "FG-1",
         name: "FG 1",
+        category: null,
+        size: null,
+        unit: null,
         forecast_param: null,
     };
     const common = {

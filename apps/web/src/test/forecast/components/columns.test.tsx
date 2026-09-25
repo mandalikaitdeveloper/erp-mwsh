@@ -35,6 +35,9 @@ function mockRow(overrides: Partial<ResponseForecastDTO> = {}): ResponseForecast
         fg_slug: "fg-1",
         fg_code: "FG001",
         fg_name: "Parfum A",
+        fg_category: "Parfum",
+        fg_size: 100,
+        fg_unit: "ML",
         forecast_group: null,
         z_value: 1.65,
         lead_time: 30,
@@ -182,6 +185,15 @@ describe("getForecastColumns", () => {
 
         expect(screen.getByText("Belum Dikelompokkan")).toBeTruthy();
     });
+
+    it.each([true, false])(
+        "shows category, size, and UOM in active=%s mode",
+        (fgForecastActive) => {
+            render(<TestTable fgForecastActive={fgForecastActive} />);
+
+            expect(screen.getByText("Parfum · 100 · ML")).toBeTruthy();
+        },
+    );
 });
 
 describe("SkuCell", () => {
