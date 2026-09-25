@@ -1,9 +1,17 @@
 import prisma from "../src/config/prisma.js";
+import { env } from "../src/config/env.js";
 
 const RACE_SLUG = "k6-purchase-v15-race";
 const IDEMPOTENCY_SLUG = "k6-purchase-v15-idempotency";
 const SUBMITTER = "staff-purchasing@flamboyan.local";
 const APPROVER = "kepala-purchasing@flamboyan.local";
+
+function assertTestDatabase(): void {
+  const databaseName = new URL(env.DATABASE_URL).pathname.replace(/^\//, "");
+  if (!env.isTest || !databaseName.endsWith("_test")) {
+    throw new Error("K6 fixtures may only be seeded into a *_test database with NODE_ENV=test");
+  }
+}
 
 async function removeFixture(slug: string): Promise<void> {
   const existing = await prisma.purchaseOrder.findUnique({ where: { slug }, select: { id: true } });
@@ -20,6 +28,7 @@ async function removeFixture(slug: string): Promise<void> {
 }
 
 async function main(): Promise<void> {
+  assertTestDatabase();
   const supplier = await prisma.supplier.findFirst({ where: { deleted_at: null, source: "LOCAL" }, orderBy: { id: "asc" } });
   const rawMaterial = await prisma.rawMaterial.findFirst({ where: { deleted_at: null }, orderBy: { created_at: "asc" } });
   const warehouse = await prisma.warehouse.findFirst({ where: { deleted_at: null }, orderBy: { created_at: "asc" } });

@@ -23,8 +23,9 @@ relation, without leaving the PO draft.
 1. Remove the `Update RM ↔ Supplier` shortcut and all inline `EditRMDialog` /
    `EditRMBody` composition from the PO form. No PO UI opens an RM master
    drawer, page, or dialog.
-2. Add a per-line, form-only checkbox: **Update harga master supplier**. It is
-   hidden until the line has an RM selected.
+2. Add an explicit per-line **Edit Harga** action. The numeric price input and
+   form-only **Update harga master supplier** checkbox stay hidden until the
+   buyer opens that action for a line with a resolved RM.
 3. The checkbox is a one-shot command for the current Create Draft / Replace
    Draft request, not persisted in `purchase_order_items`. After a successful
    save, reopening the draft shows it unchecked.
@@ -58,10 +59,12 @@ intentionally excluded from `ResponsePurchaseOrderItemSchema`, Prisma PO item
 writes, and `purchase_order_items` storage.
 
 The PO frontend form extends this shared item contract only for its input
-normalization. Its new line default is:
+normalization. It also carries a transient `master_unit_price` comparison
+baseline which is never serialized to the API. Its new line defaults are:
 
 ```ts
 sync_master_price: false,
+master_unit_price: null,
 ```
 
 Before the existing PO API call, the frontend sends the checked line value in
@@ -73,7 +76,8 @@ For both `createDraft` and `replaceDraft`:
 
 1. Resolve the PO supplier and all line RMs using the existing draft resolver.
 2. Validate quantities, price-override reason, allocations, and draft status
-   using the existing rules.
+   using the existing rules. A missing price reason produces validation detail
+   path `items.<index>.override_reason` so the form can focus the reason field.
 3. For every `item.sync_master_price === true`, verify the resolver found an
    existing `SupplierMaterial` for the resolved supplier and RM. Missing rows
    produce the project's validation error with details
@@ -88,7 +92,9 @@ current schema. This change does not invent master-price history/audit tables.
 
 ## UI behavior
 
-- `PoLineEditor` renders the checkbox only after `rm_slug` is selected.
+- `PoLineEditor` shows a compact read-only price summary after RM selection.
+- The numeric input and sync checkbox stay visually hidden until the buyer
+  selects `Edit Harga` for that line.
 - Label: `Update harga master supplier baris {N}`.
 - The checkbox is `type=checkbox`, is available in both create and edit draft
   forms, and is never shown for non-draft forms because they do not mount the
@@ -98,19 +104,27 @@ current schema. This change does not invent master-price history/audit tables.
 - Existing `Alasan Override` remains the only reason field. Extend
   `handleApiFormError` only as needed to map the API's validation status plus
   nested `details` path for a failed sync to the checkbox field.
+- Initial edit hydration preserves the PO's stored price snapshot. If the buyer
+  changes the RM, a pristine price field adopts the new RM's supplier master
+  price; a price explicitly typed by the buyer is never overwritten.
+- The frontend stores the resolved master price only as form state and rejects
+  a differing price without `override_reason` before sending the request.
 
 ## Tests
 
 ### Frontend
 
 - The old `Update RM ↔ Supplier` shortcut and its dialog test/mocks are absent.
-- The sync checkbox is absent with no selected RM and visible after selection.
+- The sync checkbox is absent with no selected RM and remains visually hidden
+  with the price input until `Edit Harga` is selected.
 - A checked line serializes `sync_master_price: true`; an unchecked line sends
   false/omits it according to the final shared-schema serialization.
 - A successful save followed by form reset/reopen starts with an unchecked
   sync command.
-- Existing tests preserve the fact that PO `unit_price` is not changed by UI
-  side effects.
+- Existing edit hydration preserves the persisted PO price. A deliberate RM
+  change autofills the new master price unless the buyer already edited price.
+- A client-side price mismatch maps its reason error to
+  `items.<index>.override_reason`.
 
 ### Backend
 
@@ -126,7 +140,8 @@ current schema. This change does not invent master-price history/audit tables.
 - The missing-relation HTTP response includes the nested detail path and the
   frontend renders its message below the corresponding sync checkbox.
 - Missing `override_reason` when PO price differs from master still rejects the
-  request; the sync flag does not bypass that audit requirement.
+  request with detail path `items.<index>.override_reason`; the sync flag does
+  not bypass that audit requirement.
 - Published/ordered PO flows do not accept a draft replacement and do not sync.
 
 ## SOP Compliance
@@ -150,6 +165,6 @@ current schema. This change does not invent master-price history/audit tables.
 | Testing — unit + integration (backend-testing) | Yes | Add real-DB PO service and/or route coverage for success, missing relation, unchanged flag, rollback, and draft-only status. |
 | Import pipeline (backend-import-pipeline) | N/A | No file import/queue behavior is involved. |
 | Export CSV (backend-export-csv) | N/A | No export behavior is involved. |
-| Frontend no schema mirror / strict boundary (F005/F007) | Yes | The PO form extends the shared item schema and has only a form checkbox default; no local wire schema or coercion is added. |
+| Frontend no schema mirror / strict boundary (F005/F007) | Yes | The PO form extends the shared item schema only with transient checkbox/baseline fields; both are explicitly mapped at submit, `master_unit_price` is omitted from the wire payload, and no local wire schema or coercion is added. |
 | Frontend mutation/cache patterns (F002/F004) | Yes | Existing typed `useFormPurchaseOrder` mutation and cache invalidation are reused; no ad-hoc master mutation is added in UI. |
-| UI layering/accessibility | Yes | The nested Sheet → Dialog → Popover path is removed. One accessible, per-line checkbox replaces it. |
+| UI layering/accessibility | Yes | The nested Sheet → Dialog → Popover path is removed. Each line uses one accessible `Edit Harga` action followed by the existing labeled numeric input and a labeled sync checkbox. |

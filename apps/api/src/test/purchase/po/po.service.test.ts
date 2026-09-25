@@ -1244,7 +1244,13 @@ describe("Purchase Order draft lifecycle", () => {
                 rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10,
                 unit_price: 1500, sync_master_price: true, allocations: [],
             }],
-        }, ACTOR)).rejects.toThrow("Perubahan harga");
+        }, ACTOR)).rejects.toMatchObject({
+            message: expect.stringContaining("Perubahan harga"),
+            details: [{
+                path: ["items", 0, "override_reason"],
+                message: "Alasan override harga wajib diisi",
+            }],
+        });
     });
 
     test("creates a MANUAL draft at version one", async () => {
@@ -1376,7 +1382,13 @@ describe("Purchase Order draft lifecycle", () => {
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 900, allocations: [] }],
-        }, ACTOR)).rejects.toThrow("Perubahan harga");
+        }, ACTOR)).rejects.toMatchObject({
+            message: expect.stringContaining("Perubahan harga"),
+            details: [{
+                path: ["items", 0, "override_reason"],
+                message: "Alasan override harga wajib diisi",
+            }],
+        });
     });
 
     test("requires an override reason when the supplier has no catalogue price for the RM", async () => {

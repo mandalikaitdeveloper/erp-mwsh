@@ -7,7 +7,10 @@ brew install k6
 k6 version
 ```
 
-These scripts exercise the purchase approval API against a running local API.
+These scripts exercise the purchase approval API against a running local API
+configured for the test database. `bun run test:k6:seed-fixtures` forces
+`NODE_ENV=test` and refuses any database whose name does not end in `_test`, so
+load-test fixtures never appear in the development Purchase Order list.
 They are deliberately fixture-driven: the API database must already contain an
 approval inbox, a pending-approval PO for the race probe, and an approved PO
 line for the receipt probe. Mutation probes refuse non-local hosts and require

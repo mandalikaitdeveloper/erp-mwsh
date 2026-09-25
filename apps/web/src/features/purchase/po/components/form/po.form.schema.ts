@@ -16,6 +16,9 @@ export const PurchaseOrderFormItemSchema = sharedItem.extend({
     manual_qty: numericText("Manual Qty wajib diisi"),
     manual_reason: z.string().trim().min(1).max(500).nullable().optional(),
     unit_price: numericText("Harga Satuan wajib diisi"),
+    // FE-only comparison baseline. It is populated from the selected
+    // SupplierMaterial and intentionally omitted by toPurchaseOrderRequest.
+    master_unit_price: numericText("Harga master tidak valid").nullable().optional(),
     override_reason: z.string().trim().max(500).nullable().optional(),
     expected_delivery_date: z.string().nullable().optional(),
     allocations: z.array(sharedAllocation.extend({ allocated_qty: numericText("Alokasi wajib diisi") })).max(100),
@@ -51,8 +54,14 @@ export const PurchaseOrderFormSchema = RequestPurchaseOrderSchema.extend({
         seenRmSlugs.add(item.rm_slug);
         const ordered = Number(item.ordered_qty);
         const allocated = item.allocations.reduce((sum, allocation) => sum + Number(allocation.allocated_qty), 0);
+        const hasPriceOverride = item.master_unit_price !== null
+            && item.master_unit_price !== undefined
+            && completeNumericText.test(item.master_unit_price)
+            && completeNumericText.test(item.unit_price)
+            && Number(item.unit_price) !== Number(item.master_unit_price);
         if (completeNumericText.test(item.ordered_qty) && ordered < allocated) ctx.addIssue({ code: "custom", path: ["items", index, "ordered_qty"], message: "Qty Order tidak boleh lebih kecil dari total alokasi Work Order" });
         if (item.allocations.length > 0 && completeNumericText.test(item.ordered_qty) && ordered !== allocated && !(item.override_reason ?? "").trim()) ctx.addIssue({ code: "custom", path: ["items", index, "override_reason"], message: "Alasan override wajib diisi" });
+        if (hasPriceOverride && !(item.override_reason ?? "").trim()) ctx.addIssue({ code: "custom", path: ["items", index, "override_reason"], message: "Alasan override harga wajib diisi" });
     });
     if (value.currency && value.currency !== "IDR") {
         if (!value.exchange_rate || !completeNumericText.test(value.exchange_rate)) ctx.addIssue({ code: "custom", path: ["exchange_rate"], message: "Kurs wajib diisi untuk supplier non-IDR" });

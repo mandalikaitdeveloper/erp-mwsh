@@ -1848,6 +1848,10 @@ function validateDraftItems(
         ) {
             throw new ValidationError(
                 `Perubahan harga pada ${item.rm_slug} wajib disertai alasan`,
+                [{
+                    path: ["items", index, "override_reason"],
+                    message: "Alasan override harga wajib diisi",
+                }],
             );
         }
 

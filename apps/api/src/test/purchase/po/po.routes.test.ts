@@ -798,6 +798,33 @@ describe("purchase PO boundary and domain errors", () => {
         expect(missingBody.status).toBe(400);
     });
 
+    test("price override validation returns the field detail path", async () => {
+        const response = await app.request("/api/app/purchase/po", {
+            method: "POST",
+            headers: json(createToken),
+            body: JSON.stringify({
+                supplier_slug: SUP_SLUG,
+                po_date: "2026-09-11",
+                items: [{
+                    rm_slug: RM_SLUG,
+                    ordered_qty: 10,
+                    manual_qty: 10,
+                    unit_price: 900,
+                    allocations: [],
+                }],
+            }),
+        });
+
+        expect(response.status).toBe(422);
+        expect(await response.json()).toMatchObject({
+            code: "VALIDATION_ERROR",
+            details: [{
+                path: ["items", 0, "override_reason"],
+                message: "Alasan override harga wajib diisi",
+            }],
+        });
+    });
+
     test("general-only write with unclassifiable RM returns generic 403", async () => {
         await prisma.supplierMaterial.deleteMany({
             where: { supplier_id: supplierId, raw_material_id: RM_ID },

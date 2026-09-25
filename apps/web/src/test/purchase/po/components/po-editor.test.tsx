@@ -123,6 +123,28 @@ function CurrencyHarness({ currency }: { currency: "IDR" | "USD" }) {
     );
 }
 
+function EditingLineHarness() {
+    const form = useForm<PurchaseOrderFormValues>({
+        defaultValues: {
+            supplier_slug: "sup-a",
+            items: [{ ...defaultLine(), rm_slug: "rm-a", unit_price: "777" }],
+        },
+    });
+    return (
+        <FormProvider {...form}>
+            <button type="button" onClick={() => form.setValue("items.0.rm_slug", "rm-b", { shouldDirty: true })}>Change RM</button>
+            <PoLineEditor
+                index={0}
+                lineId="line-edit"
+                selectedRmSlugs={[]}
+                currency="IDR"
+                supplierSlug="sup-a"
+                isEditing
+            />
+        </FormProvider>
+    );
+}
+
 describe("PurchaseOrderEditor", () => {
     test("defaults each line's master-price sync flag to unchecked", () => {
         expect(defaultLine().sync_master_price).toBe(false);
@@ -244,6 +266,45 @@ describe("PurchaseOrderEditor", () => {
                 manual_qty: "0",
                 unit_price: "1000",
                 allocations: [{ work_order_id: 501, allocated_qty: "10" }],
+            }],
+        });
+
+        expect(result.success).toBe(true);
+    });
+
+    test("requires an override reason when the entered price differs from the loaded master price", () => {
+        const result = PurchaseOrderFormSchema.safeParse({
+            po_date: "2026-08-11",
+            items: [{
+                rm_slug: "rm-a",
+                ordered_qty: "10",
+                manual_qty: "10",
+                unit_price: "1500",
+                master_unit_price: "1250",
+                allocations: [],
+            }],
+        });
+
+        expect(result.success).toBe(false);
+        if (!result.success) {
+            expect(result.error.issues).toContainEqual(expect.objectContaining({
+                path: ["items", 0, "override_reason"],
+                message: "Alasan override harga wajib diisi",
+            }));
+        }
+    });
+
+    test("accepts a price override when its reason is present", () => {
+        const result = PurchaseOrderFormSchema.safeParse({
+            po_date: "2026-08-11",
+            items: [{
+                rm_slug: "rm-a",
+                ordered_qty: "10",
+                manual_qty: "10",
+                unit_price: "1500",
+                master_unit_price: "1250",
+                override_reason: "Harga penawaran terbaru",
+                allocations: [],
             }],
         });
 
@@ -379,10 +440,18 @@ describe("PurchaseOrderEditor", () => {
         expect(listRmMock).not.toHaveBeenCalled();
     });
 
-    test("shows the master-price checkbox only after selecting an RM", async () => {
+    test("shows price editing controls only after the user chooses Edit Harga", async () => {
         render(<PurchaseOrderEditor />, { wrapper });
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
-        expect(await screen.findByRole("checkbox", { name: /Update harga master supplier baris 1/i })).toBeDefined();
+
+        const hiddenPrice = screen.getByLabelText(/^harga satuan$/i);
+        const hiddenCheckbox = screen.getByRole("checkbox", { name: /Update harga master supplier baris 1/i });
+        expect(hiddenPrice.closest(".hidden")).not.toBeNull();
+        expect(hiddenCheckbox.closest(".hidden")).not.toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: /Edit harga baris 1/i }));
+
+        expect(screen.getByLabelText(/^harga satuan$/i).closest(".hidden")).toBeNull();
+        expect(screen.getByRole("checkbox", { name: /Update harga master supplier baris 1/i }).closest(".hidden")).toBeNull();
     });
 
     test("uses the selected supplier's RM master price for a pristine manual line", async () => {
@@ -393,10 +462,22 @@ describe("PurchaseOrderEditor", () => {
         await waitFor(() => expect((screen.getByLabelText(/^harga satuan$/i) as HTMLInputElement).value).toBe("1250"));
     });
 
+    test("uses the new RM master price after changing RM in edit mode", async () => {
+        render(<EditingLineHarness />, { wrapper });
+        await waitFor(() => expect(listRmMock).toHaveBeenCalled());
+
+        fireEvent.click(screen.getByRole("button", { name: "Change RM" }));
+        await waitFor(() => expect(screen.getByRole("combobox", { name: /^rm baris 1$/i }).textContent).toMatch(/RM-B/));
+        fireEvent.click(screen.getByRole("button", { name: /Edit harga baris 1/i }));
+
+        await waitFor(() => expect((screen.getByLabelText(/^harga satuan$/i) as HTMLInputElement).value).toBe("2400"));
+    });
+
     test("preserves a manually edited price when the RM changes", async () => {
         render(<PurchaseOrderEditor />, { wrapper });
 
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        fireEvent.click(screen.getByRole("button", { name: /Edit harga baris 1/i }));
         const price = await screen.findByLabelText(/^harga satuan$/i);
         fireEvent.change(price, { target: { value: "777" } });
         await chooseCombobox(/^rm baris 1$/i, /RM B/i);
@@ -470,11 +551,16 @@ describe("PurchaseOrderEditor", () => {
         render(<PurchaseOrderEditor />, { wrapper });
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        fireEvent.click(screen.getByRole("button", { name: /Edit harga baris 1/i }));
         const checkbox = await screen.findByRole("checkbox", { name: /Update harga master supplier baris 1/i });
         fireEvent.click(checkbox);
         fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
         await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
-        expect((createDraftMock.mock.calls[0]![0] as { items: Array<{ sync_master_price: boolean }> }).items[0]!.sync_master_price).toBe(true);
+        const checkedItem = (createDraftMock.mock.calls[0]![0] as {
+            items: Array<{ sync_master_price: boolean }>;
+        }).items[0]!;
+        expect(checkedItem.sync_master_price).toBe(true);
+        expect(checkedItem).not.toHaveProperty("master_unit_price");
 
         cleanup();
         createDraftMock.mockReset();
@@ -489,12 +575,14 @@ describe("PurchaseOrderEditor", () => {
     test("resets the master-price flag to unchecked in a new editor", async () => {
         const { unmount } = render(<PurchaseOrderEditor />, { wrapper });
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        fireEvent.click(screen.getByRole("button", { name: /Edit harga baris 1/i }));
         const checkbox = await screen.findByRole("checkbox", { name: /Update harga master supplier baris 1/i });
         fireEvent.click(checkbox);
         expect(checkbox.getAttribute("data-state")).toBe("checked");
         unmount();
         render(<PurchaseOrderEditor />, { wrapper });
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        fireEvent.click(screen.getByRole("button", { name: /Edit harga baris 1/i }));
         expect((await screen.findByRole("checkbox", { name: /Update harga master supplier baris 1/i })).getAttribute("data-state")).toBe("unchecked");
     });
 
@@ -520,7 +608,7 @@ describe("PurchaseOrderEditor", () => {
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
         fireEvent.change(screen.getAllByLabelText(/^qty order$/i)[0]!, { target: { value: "10" } });
-        fireEvent.change(screen.getAllByLabelText(/^harga satuan$/i)[0]!, { target: { value: "1000" } });
+        fireEvent.change(screen.getAllByLabelText(/^harga satuan$/i)[0]!, { target: { value: "1250" } });
 
         fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
         await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
@@ -544,7 +632,7 @@ describe("PurchaseOrderEditor", () => {
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
         fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
-        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1000" } });
+        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1250" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
 
         const button = await screen.findByRole("button", { name: "Menyimpan..." });
@@ -560,7 +648,7 @@ describe("PurchaseOrderEditor", () => {
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
         fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
-        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1000" } });
+        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1250" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
 
         await waitFor(() => expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ slug: "po-1", category: "IMPORT" })));
@@ -575,7 +663,7 @@ describe("PurchaseOrderEditor", () => {
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
         fireEvent.change(screen.getAllByLabelText(/^qty order$/i)[0]!, { target: { value: "12" } });
-        fireEvent.change(screen.getAllByLabelText(/^harga satuan$/i)[0]!, { target: { value: "1000" } });
+        fireEvent.change(screen.getAllByLabelText(/^harga satuan$/i)[0]!, { target: { value: "1250" } });
 
         fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
         await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
@@ -638,7 +726,7 @@ describe("PurchaseOrderEditor", () => {
         const quantity = screen.getByLabelText(/^qty order$/i);
         fireEvent.change(quantity, { target: { value: "10" } });
         fireEvent.change(quantity, { target: { value: "" } });
-        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1500" } });
+        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1250" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
 
         expect(await screen.findByText("Qty Order wajib diisi")).toBeDefined();
@@ -684,7 +772,7 @@ describe("PurchaseOrderEditor", () => {
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
         fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
-        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1500" } });
+        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1250" } });
         const overrideReason = screen.getByLabelText(/alasan override/i);
         fireEvent.change(overrideReason, { target: { value: "Keterangan sementara" } });
         fireEvent.change(overrideReason, { target: { value: "" } });
@@ -702,7 +790,7 @@ describe("PurchaseOrderEditor", () => {
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
         fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
-        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1500" } });
+        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1250" } });
         fireEvent.change(screen.getByLabelText(/alasan kuantitas manual/i), {
             target: { value: "Tambahan stok untuk kebutuhan produksi" },
         });
@@ -1231,10 +1319,10 @@ describe("PurchaseOrderEditor", () => {
             po_date: new Date("2026-08-11T00:00:00.000Z"),
             expected_delivery_date: null,
             notes: null,
-            total_amount: 1000,
-            total_amount_idr: 1000,
-            subtotal_amount: 1000,
-            subtotal_amount_idr: 1000,
+            total_amount: 12500,
+            total_amount_idr: 12500,
+            subtotal_amount: 12500,
+            subtotal_amount_idr: 12500,
             payment_status: "UNPAID",
             ordered_by: null,
             ordered_at: null,
@@ -1259,9 +1347,9 @@ describe("PurchaseOrderEditor", () => {
                 cancelled_qty: 0,
                 open_qty: 10,
                 manual_qty: 10,
-                unit_price: 1000,
-                line_total: 10000,
-                line_total_idr: 10000,
+                unit_price: 1250,
+                line_total: 12500,
+                line_total_idr: 12500,
                 expected_delivery_date: null,
                 estimated_arrival_date: null,
                 notes: null,
@@ -1379,7 +1467,7 @@ describe("PurchaseOrderEditor", () => {
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
         fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
-        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1000" } });
+        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1250" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
 
         expect(await screen.findByText("Alasan override wajib diisi")).toBeDefined();
@@ -1492,7 +1580,7 @@ describe("PurchaseOrderEditor", () => {
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
         fireEvent.change(screen.getAllByLabelText(/^qty order$/i)[0]!, { target: { value: "10" } });
-        fireEvent.change(screen.getAllByLabelText(/^harga satuan$/i)[0]!, { target: { value: "1000" } });
+        fireEvent.change(screen.getAllByLabelText(/^harga satuan$/i)[0]!, { target: { value: "1250" } });
 
         fireEvent.click(screen.getByRole("button", { name: "Perkiraan Pengiriman" }));
         // Pick day 15 of the picker's default (current) month — the picker has

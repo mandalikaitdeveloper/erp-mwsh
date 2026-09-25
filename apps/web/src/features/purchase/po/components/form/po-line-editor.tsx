@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { Pencil } from "lucide-react";
 import { useFormContext } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
@@ -38,6 +39,9 @@ export function PoLineEditor({
     const orderedQty = watch(`items.${index}.ordered_qty`);
     const allocations = watch(`items.${index}.allocations`);
     const unitPrice = watch(`items.${index}.unit_price`);
+    const [isPriceEditing, setIsPriceEditing] = useState(false);
+    const initialRmRef = useRef(rm);
+    const rmWasChangedRef = useRef(false);
     const [search, setSearch] = useState("");
     const debouncedSearch = useDebounce(search, 300);
     const rmQueryParams = supplierSlug
@@ -69,16 +73,29 @@ export function PoLineEditor({
     useEffect(() => {
         if (!rm) setValue(`items.${index}.sync_master_price`, false);
     }, [index, rm, setValue]);
+    const masterPrice = supplierSlug && selectedRm
+        ? selectedRm.suppliers?.find((supplier) => supplier.supplier_slug === supplierSlug)?.unit_price
+        : undefined;
     useEffect(() => {
-        if (isEditing || !supplierSlug || !selectedRm || formState.dirtyFields.items?.[index]?.unit_price) return;
-        const masterPrice = selectedRm.suppliers?.find((supplier) => supplier.supplier_slug === supplierSlug)?.unit_price;
+        if (rm !== initialRmRef.current) rmWasChangedRef.current = true;
+    }, [rm]);
+    useEffect(() => {
+        setValue(
+            `items.${index}.master_unit_price`,
+            typeof masterPrice === "number" && Number.isFinite(masterPrice) ? String(masterPrice) : null,
+            { shouldDirty: false },
+        );
+    }, [index, masterPrice, setValue]);
+    useEffect(() => {
+        const preserveInitialEditSnapshot = isEditing && !rmWasChangedRef.current;
+        if (preserveInitialEditSnapshot || !supplierSlug || !selectedRm || formState.dirtyFields.items?.[index]?.unit_price) return;
         if (typeof masterPrice !== "number" || !Number.isFinite(masterPrice)) return;
 
         const priceKey = `${supplierSlug}:${selectedRm.slug}`;
         if (appliedMasterPriceRef.current === priceKey) return;
         appliedMasterPriceRef.current = priceKey;
         setValue(`items.${index}.unit_price`, String(masterPrice), { shouldDirty: false });
-    }, [formState.dirtyFields, index, isEditing, selectedRm, setValue, supplierSlug]);
+    }, [formState.dirtyFields, index, isEditing, masterPrice, selectedRm, setValue, supplierSlug]);
     useEffect(() => {
         const selected = rms.find((item) => item.slug === rm);
         if (selected && !supplierTransitioning && supplierSlug) {
@@ -89,6 +106,8 @@ export function PoLineEditor({
         if (!supplierSlug) {
             setValue(`items.${index}.rm_slug`, "");
             setValue(`items.${index}.sync_master_price`, false);
+            setValue(`items.${index}.master_unit_price`, null, { shouldDirty: false });
+            setIsPriceEditing(false);
             setSelectedRmOption(undefined);
             setSettledSupplierSlug(undefined);
             return;
@@ -112,6 +131,8 @@ export function PoLineEditor({
         // loading transition cannot erase an otherwise valid existing line.
         setValue(`items.${index}.rm_slug`, "");
         setValue(`items.${index}.sync_master_price`, false);
+        setValue(`items.${index}.master_unit_price`, null, { shouldDirty: false });
+        setIsPriceEditing(false);
         setSelectedRmOption(undefined);
         setSettledSupplierSlug(supplierSlug);
     }, [clearErrors, errors?.rm_slug?.type, index, rm, rms, setError, setValue, supplierQuerySettled, supplierSlug, supplierTransitioning]);
@@ -167,16 +188,6 @@ export function PoLineEditor({
                         hideUnresolvedValue={Boolean(rm && !selectedRm)}
                         required
                     />
-                    {rm && selectedRm && (
-                        <div className="w-full rounded-md border border-border bg-muted/50 p-3">
-                            <CheckboxForm
-                                name={`items.${index}.sync_master_price`}
-                                control={control}
-                                label={`Update harga master supplier baris ${index + 1}`}
-                                error={errors?.sync_master_price}
-                            />
-                        </div>
-                    )}
                     {errors?.rm_slug && (
                         <p className="text-xs text-destructive">{errors.rm_slug.message}</p>
                     )}
@@ -193,18 +204,56 @@ export function PoLineEditor({
                     suffix={selectedRm?.unit}
                     error={errors?.ordered_qty}
                 />
-                <InputForm
-                    name={`items.${index}.unit_price`}
-                    control={control}
-                    label="Harga Satuan"
-                    type="number"
-                    step="any"
-                    min="0"
-                    blankNumberValue={null}
-                    numberAsString
-                    suffix={CURRENCY_SYMBOL[currency]}
-                    error={errors?.unit_price}
-                />
+                <div className="flex flex-col gap-3 rounded-md border border-border bg-muted/50 p-3">
+                    <div className={isPriceEditing ? undefined : "hidden"}>
+                        <div className="flex flex-col gap-3">
+                            <InputForm
+                                name={`items.${index}.unit_price`}
+                                control={control}
+                                label="Harga Satuan"
+                                type="number"
+                                step="any"
+                                min="0"
+                                blankNumberValue={null}
+                                numberAsString
+                                suffix={CURRENCY_SYMBOL[currency]}
+                                error={errors?.unit_price}
+                            />
+                            {rm && selectedRm && (
+                                <CheckboxForm
+                                    name={`items.${index}.sync_master_price`}
+                                    control={control}
+                                    label={`Update harga master supplier baris ${index + 1}`}
+                                    error={errors?.sync_master_price}
+                                />
+                            )}
+                        </div>
+                    </div>
+                    {!isPriceEditing && (
+                        <div className="flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                                <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Harga Satuan</p>
+                                <p className="truncate text-sm font-bold tabular-nums text-foreground">
+                                    {CURRENCY_SYMBOL[currency]} {Number.isFinite(numericUnitPrice)
+                                        ? new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(numericUnitPrice)
+                                        : "—"}
+                                </p>
+                            </div>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={!rm || !selectedRm}
+                                aria-label={`Edit harga baris ${index + 1}`}
+                                onClick={() => setIsPriceEditing(true)}
+                                className="shrink-0 border-info/25 text-info hover:bg-info/10"
+                            >
+                                <Pencil className="size-3.5" aria-hidden />
+                                Edit Harga
+                            </Button>
+                        </div>
+                    )}
+                </div>
                 <div className="col-span-full">
                     {Number.isFinite(manualQty) && manualQty > 0 && (
                         <TextareaForm

@@ -88,10 +88,20 @@ require `expected_version`; amend requires `expected_version` + `reason` +
 Line item input:
 ```
 { item_slug?, rm_slug, ordered_qty, manual_qty, unit_price,
-  expected_delivery_date?, notes?, override_reason?, allocations[] }
+  expected_delivery_date?, notes?, override_reason?, sync_master_price?,
+  allocations[] }
 ```
 Allocation: `{ work_order_id, allocated_qty }`. Quantity is `0.01..1e9` (≤2 dp);
 unit price same bounds; totals `≤ 9e13`.
+
+The Draft editor treats `unit_price` as a persisted PO snapshot. It shows a
+read-only summary until the buyer selects `Edit Harga`; the numeric input and
+one-shot `sync_master_price` command then become visible. The frontend keeps a
+non-wire master-price baseline to require `override_reason` before submit when
+the entered price differs. Initial edit hydration preserves the stored price,
+while changing RM autofills the new supplier/RM master price unless the buyer
+already typed a price. Backend 422 price validation returns detail path
+`items.<index>.override_reason`.
 
 ## Payment-term unpay contract (Phase 2a)
 
