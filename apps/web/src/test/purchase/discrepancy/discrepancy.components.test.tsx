@@ -5,6 +5,8 @@ import type { ReactNode } from "react";
 
 vi.mock("@tanstack/react-router", () => ({ Link: ({ children }: { children: ReactNode }) => <a>{children}</a> }));
 
+Element.prototype.scrollIntoView = vi.fn();
+
 import { validatePurchaseOrderDiscrepancySearch } from "@/features/purchase/discrepancy/components/discrepancy-route";
 import { PurchaseOrderDiscrepancyTable } from "@/features/purchase/discrepancy/components/discrepancy-table";
 import { PurchaseOrderDiscrepancyFilterBar } from "@/features/purchase/discrepancy/components/discrepancy-filter-bar";
@@ -41,10 +43,13 @@ describe("purchase discrepancy presentation boundaries", () => {
 
   test("accepts only categories from the shared query contract", () => {
     const onCategory = vi.fn();
-    render(<PurchaseOrderDiscrepancyFilterBar search="" onSearch={vi.fn()} onCategory={onCategory} />);
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "LOCAL" } });
+    const view = render(<PurchaseOrderDiscrepancyFilterBar search="" onSearch={vi.fn()} onCategory={onCategory} />);
+    fireEvent.click(screen.getByRole("combobox", { name: "Kategori" }));
+    fireEvent.click(screen.getByRole("option", { name: "Local" }));
     expect(onCategory).toHaveBeenCalledWith("LOCAL");
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "UNKNOWN" } });
+    view.rerender(<PurchaseOrderDiscrepancyFilterBar search="" category="LOCAL" onSearch={vi.fn()} onCategory={onCategory} />);
+    fireEvent.click(screen.getByRole("combobox", { name: "Kategori" }));
+    fireEvent.click(screen.getByRole("option", { name: "Semua kategori" }));
     expect(onCategory).toHaveBeenLastCalledWith(undefined);
   });
 });
