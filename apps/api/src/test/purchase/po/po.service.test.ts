@@ -17,6 +17,7 @@ import {
     list as listService,
     listSupplierOptions,
     mapPurchaseOrderTimeline,
+    hasSkippedPurchaseOrderTimeline,
     submitPurchaseOrder as submitPurchaseOrderService,
     approvePurchaseOrder as approvePurchaseOrderService,
     requestPurchaseOrderCorrection as requestPurchaseOrderCorrectionService,
@@ -35,6 +36,34 @@ import type { RMImportPreviewRow } from "../../../modules/application/inventory/
 import type { RequestUser } from "../../../types/index.js";
 
 describe("mapPurchaseOrderTimeline", () => {
+    test("signals skipped legacy timeline entries to the detail response", () => {
+        expect(hasSkippedPurchaseOrderTimeline([{
+            type: "ORDERED", reason: null,
+            before: { status: "PENDING_APPROVAL", version: 1 },
+            after: { status: "ORDERED", version: 2, po_number: "PO-001" },
+            created_by: "actor@test.local", created_at: new Date(),
+        }])).toBe(true);
+    });
+
+    test("skips historical ORDERED rows while retaining later readable entries", () => {
+        const timeline = mapPurchaseOrderTimeline([
+            {
+                type: "ORDERED", reason: null,
+                before: { status: "PENDING_APPROVAL", version: 1 },
+                after: { status: "ORDERED", version: 2, po_number: "PO-001" },
+                created_by: "actor@test.local", created_at: new Date(),
+            },
+            {
+                type: "PAYMENT_TERM_PAID", reason: null,
+                before: { version: 2 }, after: { version: 3, term_slug: "pot-1", amount: 100 },
+                created_by: "actor@test.local", created_at: new Date(),
+            },
+        ]);
+
+        expect(timeline).toHaveLength(1);
+        expect(timeline?.[0]?.type).toBe("PAYMENT_TERM_PAID");
+    });
+
     test("rejects malformed historical JSON instead of silently mapping it", () => {
         expect(() => mapPurchaseOrderTimeline([{
             type: "APPROVED",
@@ -1790,7 +1819,8 @@ describe("Purchase Order draft lifecycle", () => {
             "po-svc-missing-term",
             { expected_version: created.version },
             ACTOR,
-        )).rejects.toMatchObject({ statusCode: 422, message: "Termin Purchase Order DRAFT tidak dapat dibayar" });
+            actorWith("purchase:po:local:pay"),
+        )).rejects.toMatchObject({ statusCode: 422, message: "Termin Purchase Order tidak dapat dibayar pada status ini" });
     });
 
     test.each([
@@ -1810,9 +1840,42 @@ describe("Purchase Order draft lifecycle", () => {
             termSlug,
             { expected_version },
             ACTOR,
-        )).rejects.toMatchObject({ statusCode: 422, message: "Termin Purchase Order DRAFT tidak dapat dibayar" });
+        )).rejects.toMatchObject({ statusCode: 422, message: "Termin Purchase Order tidak dapat dibayar pada status ini" });
 
         expect(await snapshotPurchaseOrder(po.id)).toEqual(before);
+    });
+
+    test.each(["PENDING_APPROVAL", "CANCELLED"] as const)("rejects payment on %s before term lookup", async (status) => {
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+            payment_terms: [{ percent_of_total: 100, due_date: inMonth(1, 1) }],
+        }, ACTOR);
+        await prisma.purchaseOrder.update({ where: { slug: created.slug }, data: { status } });
+        await expect(payPurchaseOrderPaymentTermService(
+            created.slug,
+            "po-svc-missing-term",
+            { expected_version: created.version },
+            actorWith("purchase:po:local:pay"),
+            ACTOR,
+        )).rejects.toMatchObject({ statusCode: 422, message: "Termin Purchase Order tidak dapat dibayar pada status ini" });
+    });
+
+    test("rejects cancellation on PENDING_APPROVAL without mutation", async () => {
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        await prisma.purchaseOrder.update({ where: { slug: created.slug }, data: { status: "PENDING_APPROVAL" } });
+        await expect(cancelPurchaseOrderService(created.slug, {
+            expected_version: created.version,
+            reason: "Tidak jadi",
+            cancellations: [],
+        }, actorWith("purchase:po:local:order"), ACTOR)).rejects.toMatchObject({ statusCode: 422 });
+        expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug }, select: { status: true, version: true } }))
+            .toEqual({ status: "PENDING_APPROVAL", version: created.version });
     });
 
     test("records the payment actor email in the payment-term audit field", async () => {
@@ -1924,7 +1987,8 @@ describe("Purchase Order payment-term unpay", () => {
         expect(await prisma.purchaseOrderChange.count({ where: { po_id: po.id, type: "PAYMENT_TERM_UNPAID" } })).toBe(0);
     });
 
-    test.each(["RECEIVED", "CANCELLED"] as const)("allows unpay on %s", async (status) => {
+    test("allows unpay on RECEIVED", async () => {
+        const status = "RECEIVED" as const;
         const fixture = await seedPaidPurchaseOrder();
         // Fixture-only bypass: isolate the unpay status guard, not lifecycle transition behavior.
         await prisma.purchaseOrder.update({ where: { id: fixture.poId }, data: { status } });
@@ -1933,6 +1997,15 @@ describe("Purchase Order payment-term unpay", () => {
         }, ACTOR);
         expect(result.status).toBe(status);
         expect(result.payment_status).toBe("UNPAID");
+    });
+
+    test.each(["PENDING_APPROVAL", "CANCELLED"] as const)("rejects unpay on immutable status %s before term mutation", async (status) => {
+        const fixture = await seedPaidPurchaseOrder();
+        await prisma.purchaseOrder.update({ where: { id: fixture.poId }, data: { status } });
+        await expect(unpayPurchaseOrderPaymentTerm(fixture.slug, fixture.terms[0]!.slug, {
+            expected_version: fixture.version, reason: `Reject ${status.toLowerCase()} reversal`,
+        }, ACTOR)).rejects.toMatchObject({ statusCode: 422 });
+        expect(await prisma.purchaseOrderPaymentTerm.findUniqueOrThrow({ where: { id: fixture.terms[0]!.id }, select: { status: true } })).toMatchObject({ status: "PAID" });
     });
 
     test("rejects an already unpaid term with PAYMENT_TERM_NOT_PAID", async () => {

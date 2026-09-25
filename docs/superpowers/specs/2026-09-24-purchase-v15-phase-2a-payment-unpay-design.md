@@ -56,10 +56,9 @@ and leaves the rest to Phase 3 (see §4.7).
   member. The timeline is a discriminated union
   (`packages/shared/src/purchase/po/po.schema.ts:311`) whose `PAYMENT_TERM_PAID`
   variant pins `reason: z.null()` (`po.schema.ts:363`).
-- The `pay` guard rejects only `DRAFT`, which means a `PENDING_APPROVAL` PO is
-  payable today even though `2026-09-22-purchase-v15-phase-0-contract-freeze-design.md`
-  §2.1 declares that state read-only. This is a pre-existing gap in `pay`, not
-  something this sub-phase introduces (see R5).
+- The existing `pay` and `cancel` paths use the mutable ordered-state allowlist;
+  unpay must use the same guard so a `PENDING_APPROVAL` or `CANCELLED` PO cannot
+  be financially rewritten through an asymmetric reversal path.
 - Frontend: `POPaymentTermsCard`
   (`apps/web/src/features/purchase/po/components/po-payment-terms-card.tsx:8`)
   renders a dead "Lunas" label for `PAID` terms, with no action.
@@ -70,8 +69,8 @@ and leaves the rest to Phase 3 (see §4.7).
 
 | # | Decision | Rationale |
 |---|----------|-----------|
-| D1 | Unpay is rejected only when the PO is `DRAFT`. `ORDERED`, `PARTIALLY_RECEIVED`, `RECEIVED`, and `CANCELLED` all permit it. | A mistaken payment mark is most likely discovered after the PO is complete or cancelled. Locking those states would push users back to direct DB edits — the exact problem this feature removes. Mirrors the `pay` guard. |
-| D1a | `PENDING_APPROVAL` is not specially guarded, mirroring `pay`. | Guarding it in `unpay` alone would make unpay stricter than `pay`, producing a term that can be paid but not reversed — the exact trap this feature exists to remove. The gap belongs to `pay` and is routed to the Phase 2 cross-cutting sub-phase (R5). |
+| D1 | Unpay is allowed only for `ORDERED`, `PARTIALLY_RECEIVED`, and `RECEIVED`. `DRAFT`, `PENDING_APPROVAL`, and `CANCELLED` are rejected by the shared mutable-state guard. | Financial mutations must remain aligned with the PO mutation allowlist; immutable and approval-pending documents cannot be rewritten after the review fix. |
+| D1a | Unpay reuses `MUTABLE_ORDERED_PO_STATUSES`, the same allowlist used by pay/cancel. | A single allowlist prevents asymmetric guards where a term could be paid but later reversed in a state that no longer accepts financial mutation. |
 | D2 | Backend plus minimal frontend in this sub-phase. | Phase 1 set the precedent that each phase ships its own frontend (`2026-09-22-purchase-v15-phase-1-approval-design.md` §4.0). A backend-only sub-phase cannot satisfy its own exit criterion, which requires a path through the UI. |
 | D3 | The unpay audit entry snapshots `term_slug`, `amount`, `paid_at`, and `paid_by` in `before`; `after` carries only `version`. | `Adjustment_Plan.md:451` requires clearing `paid_at`/`paid_by`, which erases who marked the term paid. The change row is the only remaining place that can hold it, and it is exactly what an auditor needs. |
 | D4 | Extract `recalculatePaymentStatus(paidCount, totalCount)` and use it at all three call sites. | `payment_status` is a derived invariant that already has two independent writers and would gain a third. Consolidating it is this sub-phase's stated subject ("status recalculation"), not incidental refactoring. |
@@ -289,7 +288,7 @@ Unit service, in `apps/api/src/test/purchase/po/po.service.test.ts`:
 | 2 of 2 paid, unpay one | `payment_status` becomes `PARTIALLY_PAID` |
 | 1 of 1 paid, unpay it | `payment_status` becomes `UNPAID` |
 | PO is `DRAFT` | `ValidationError` |
-| PO is `CANCELLED` or `RECEIVED` | succeeds (D1) |
+| PO is `RECEIVED` | succeeds; `CANCELLED` is rejected by the mutable-state guard |
 | Term is `UNPAID` | `BadRequestError`, `PAYMENT_TERM_NOT_PAID` |
 | Stale `expected_version` | `ConflictError`, `STALE_PURCHASE_ORDER_VERSION` |
 | Two concurrent unpays on one term | one succeeds, one conflicts |
@@ -329,11 +328,11 @@ rendering.
 
 | # | Risk | Mitigation |
 |---|---|---|
-| R1 | Unpay on a `CANCELLED` or `RECEIVED` PO changes the financial status of a document considered closed | Deliberate (D1); mandatory reason, immutable audit entry, version bump |
+| R1 | Unpay on a `RECEIVED` PO changes the financial status of a document considered closed | Deliberate for the existing mutable ordered state; mandatory reason, immutable audit entry, version bump |
 | R2 | `paid_at`/`paid_by` are permanently lost from the term row | Snapshotted in the audit `before` payload (D3) |
 | R3 | The recalculation helper touches the untouched `amend` path | Helper is pure and takes two numbers (D5); amend's control flow, guards, and audit payload are unchanged |
 | R4 | Scope creep into Phase 3 | Explicit exclusion list in §4.7 |
-| R5 | A `PENDING_APPROVAL` PO is payable and therefore unpayable, contradicting the Phase 0 read-only rule | Pre-existing in `pay`; unpay deliberately does not diverge (D1a). Raised as an input to the Phase 2 cross-cutting sub-phase, which owns the permission-guard review, so both operations are fixed together |
+| R5 | A `PENDING_APPROVAL` or `CANCELLED` PO must not be financially mutated | Enforced by the shared mutable-state allowlist; unpay now aligns with pay/cancel state guards |
 
 ## 7. Acceptance criteria
 

@@ -133,6 +133,7 @@ app.notFound((c) =>
             success: false,
             error: "Not Found",
             message: "The requested resource does not exist",
+            code: "NOT_FOUND",
             path: c.req.path,
             method: c.req.method,
             requestId: c.get("requestId"),

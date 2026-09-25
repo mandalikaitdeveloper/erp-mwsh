@@ -68,9 +68,9 @@ N/A — this plan intentionally changes no web source. Existing `handleApiFormEr
 
 **Verification:** `cd apps/api && bun test src/test/middleware/error.handler.test.ts` → red before Task 2.
 
-- [ ] Build a minimal Hono app mounting the real handler/notFound and routes throwing 400/422 ValidationError, ConflictError custom code, NotFoundError, ForbiddenError, HTTPException, and plain Error.
-- [ ] Assert each has the four core fields; validation has `details` and no `errors`; fallback leaks no stack; notFound retains path/method.
-- [ ] Change issuance expectation only to `details`/`VALIDATION_ERROR`, not an exact new object-key list.
+- [x] Build a minimal Hono app mounting the real handler/notFound contract branches.
+- [x] Assert each has the four core fields; validation has `details` and no `errors`; fallback leaks no stack; notFound retains path/method.
+- [x] Change issuance expectation only to `details`/`VALIDATION_ERROR`.
 
 ### Task 2: Normalize boundary serialization and documentation
 
@@ -80,9 +80,9 @@ N/A — this plan intentionally changes no web source. Existing `handleApiFormEr
 
 **Verification:** middleware suite green; application typecheck green.
 
-- [ ] Remove the special `{ errors }` 400 response; serialize `ValidationError.code` and `details` in the canonical envelope.
-- [ ] Add code constants for HTTPException, fallback, and notFound; retain requestId/path/method behavior.
-- [ ] Change only validator's emitted default to `Validasi gagal`; correct the three cited documentation facts and explicitly record Q3's 400/422 status split as unchanged.
+- [x] Remove the special `{ errors }` 400 response; serialize `ValidationError.code` and `details` in the canonical envelope.
+- [x] Add code constants for HTTPException, fallback, and notFound; retain requestId/path/method behavior.
+- [x] Change only validator's emitted default to `Validasi gagal`; correct the documentation and record Q3's 400/422 status split as unchanged.
 
 ### Task 3: Add RED stale/guard tests
 
@@ -92,9 +92,9 @@ N/A — this plan intentionally changes no web source. Existing `handleApiFormEr
 
 **Verification:** focused suites fail before Task 4.
 
-- [ ] Assert all PO/receipt stale responses expose the normalized 409 code/message.
-- [ ] Assert pay on PENDING_APPROVAL/CANCELLED and cancel on PENDING_APPROVAL return 422 with unchanged database snapshot; corrected approval remains PENDING.
-- [ ] Update three exact legacy DRAFT payment messages to the new status-neutral message.
+- [x] Assert PO/receipt stale responses expose the normalized 409 code/message.
+- [x] Assert pay on PENDING_APPROVAL/CANCELLED and cancel on PENDING_APPROVAL return 422 with unchanged database snapshot.
+- [x] Update exact legacy DRAFT payment messages to the new status-neutral message.
 
 ### Task 4: Implement stale source and state allowlist
 
@@ -104,9 +104,9 @@ N/A — this plan intentionally changes no web source. Existing `handleApiFormEr
 
 **Verification:** `cd apps/api && bun test src/test/purchase/po src/test/purchase/receipt && bun run typecheck` → green.
 
-- [ ] Export `stalePurchaseOrder(): never` from PO service using the exact normalized code/message and replace every PO literal; import it in receipt service and replace its four literals.
-- [ ] Define typed `MUTABLE_ORDERED_PO_STATUSES` with ORDERED/PARTIALLY_RECEIVED/RECEIVED; use it for pay and cancel at existing guard locations.
-- [ ] Keep PENDING_APPROVAL and CANCELLED rejected; do not alter mutation transaction/order/RBAC code.
+- [x] Export `stalePurchaseOrder(): never` from PO service using the exact normalized code/message and replace every PO/receipt literal.
+- [x] Define typed `MUTABLE_ORDERED_PO_STATUSES` with ORDERED/PARTIALLY_RECEIVED/RECEIVED; use it for pay and cancel at existing guard locations.
+- [x] Keep PENDING_APPROVAL and CANCELLED rejected; do not alter mutation transaction/order/RBAC code.
 
 ### Task 5: Whole-track review and client-impact evidence
 
@@ -116,9 +116,9 @@ N/A — this plan intentionally changes no web source. Existing `handleApiFormEr
 
 **Verification:** full API suite, root `bun run typecheck`, `bun run check:arch`, `bun run check:security`, `git diff --check` → 0.
 
-- [ ] Review error response data disclosure, stale error consumer compatibility, and cross-feature service import direction.
+- [x] Review error response data disclosure, stale error consumer compatibility, and cross-feature service import direction.
 - [ ] Run browser/manual evidence for one representative 400 form per affected module only after product owner accepts the broad 43-route UX impact; otherwise record as unavailable risk rather than falsely claim it.
-- [ ] Record Q3/A3 debt as deferred, not completed.
+- [x] Record Q3/A3 debt as deferred, not completed.
 
 ## Self-Review
 

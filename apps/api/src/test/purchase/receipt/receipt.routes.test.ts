@@ -382,6 +382,10 @@ describe("receipt route lifecycle", () => {
     });
 
     expect(response.status).toBe(409);
+    expect(await response.clone().json()).toMatchObject({
+      code: "STALE_PURCHASE_ORDER_VERSION",
+      message: "Versi Purchase Order sudah berubah; muat ulang data",
+    });
     const afterPo = await prisma.purchaseOrder.findUniqueOrThrow({
       where: { id: fixture.po_id },
       include: {

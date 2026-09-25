@@ -67,6 +67,7 @@ let workOrderId = 0;
 let warehouseId = "";
 
 async function cleanupPurchaseFixtures() {
+    await prisma.purchaseOrderDeletionAudit.deleteMany({ where: { po_slug: { startsWith: SUP_PREFIX } } });
     await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: RM_ID } });
     await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: FRAGRANCE_RM_ID } });
     if (supplierId) {
@@ -519,6 +520,8 @@ describe("purchase PO HTTP lifecycle", () => {
         const amended = (await amendRes.json()).data;
         expect(amended).toMatchObject({ expected_delivery_date: "2026-09-20T00:00:00.000Z", notes: null });
         expect(amended.items[0]).toMatchObject({ ordered_qty: 40, unit_price: 1000 });
+        const amendActivity = await prisma.loggingActivity.findFirst({ where: { email: ACTOR, activity: "UPDATE", description: { contains: draft.slug } }, orderBy: { created_at: "desc" } });
+        expect(amendActivity?.description).toBe(`Purchase Order di-amend ${draft.slug}`);
 
         const cancelRes = await app.request(`/api/app/purchase/po/${draft.slug}/cancel`, {
             method: "PATCH",
@@ -535,6 +538,16 @@ describe("purchase PO HTTP lifecycle", () => {
 
     test("logs CREATE, UPDATE, and DELETE activity", async () => {
         const draft = await createDraft();
+        const poBeforeDelete = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug }, select: { id: true, supplier_id: true } });
+        const deleted = await app.request(`/api/app/purchase/po/${draft.slug}`, {
+            method: "DELETE",
+            headers: json(deleteToken),
+            body: JSON.stringify({ expected_version: draft.version, reason: "Duplicate draft" }),
+        });
+        expect(deleted.status).toBe(200);
+        const audit = await prisma.purchaseOrderDeletionAudit.findFirstOrThrow({ where: { po_slug: draft.slug } });
+        expect(audit).toMatchObject({ purchase_order_id: poBeforeDelete.id, supplier_id: poBeforeDelete.supplier_id, po_version: draft.version, reason: "Duplicate draft", actor_email: ACTOR });
+        expect(Object.keys(audit.snapshot as Record<string, unknown>).sort()).toEqual(["approvals", "changes", "charges", "items", "payment_terms", "po"]);
         const activities = await prisma.loggingActivity.findMany({ where: { email: ACTOR }, select: { activity: true } });
         expect(activities.some((a) => a.activity === "CREATE")).toBe(true);
     });
@@ -612,6 +625,10 @@ describe("purchase PO HTTP lifecycle", () => {
         });
 
         expect(res.status).toBe(409);
+        expect(await res.clone().json()).toMatchObject({
+            code: "STALE_PURCHASE_ORDER_VERSION",
+            message: "Versi Purchase Order sudah berubah; muat ulang data",
+        });
         const after = await prisma.purchaseOrder.findUniqueOrThrow({
             where: { slug: draft.slug },
             include: {
@@ -639,7 +656,7 @@ describe("purchase PO HTTP lifecycle", () => {
                 body: JSON.stringify({ expected_version }),
             });
             expect(res.status).toBe(422);
-            expect(await res.json()).toMatchObject({ message: "Termin Purchase Order DRAFT tidak dapat dibayar" });
+            expect(await res.json()).toMatchObject({ message: "Termin Purchase Order tidak dapat dibayar pada status ini" });
         }
 
         const after = await prisma.purchaseOrder.findUniqueOrThrow({
@@ -669,7 +686,14 @@ describe("purchase PO boundary and domain errors", () => {
             headers: json(orderToken),
             body: JSON.stringify({ expected_version: draft.version }),
         });
-        return (await order.json()).data;
+        const pending = (await order.json()).data;
+        const approve = await app.request(`/api/app/purchase/po/${draft.slug}/approve`, {
+            method: "POST",
+            headers: json(approveToken),
+            body: JSON.stringify({ expected_version: pending.version }),
+        });
+        expect(approve.status).toBe(200);
+        return (await approve.json()).data;
     }
 
     async function markFirstPaymentTermPaid(poSlug: string) {
@@ -753,6 +777,10 @@ describe("purchase PO boundary and domain errors", () => {
             method: "PATCH", headers: json(payToken), body: JSON.stringify({ expected_version: ordered.version + 1, reason: "Valid reason" }),
         });
         expect(stale.status).toBe(409);
+        expect(await stale.clone().json()).toMatchObject({
+            code: "STALE_PURCHASE_ORDER_VERSION",
+            message: "Versi Purchase Order sudah berubah; muat ulang data",
+        });
     });
 
     test("boundary parse failures return 400", async () => {

@@ -24,7 +24,7 @@
 - JSON request fields are strict: `expected_version` is a positive integer and `reason` is trimmed, required, and at most 500 characters. Do not use `z.coerce.*`.
 - The API endpoint is exactly `PATCH /purchase/po/:slug/payment-terms/:term_slug/unpay`; encode both path segments in the web service.
 - The route's coarse `pay` permission and service's locked category-specific `assertPurchaseOrderPermission(..., "pay")` are both required. No permission key is added.
-- Unpay rejects only `DRAFT`; it deliberately permits `ORDERED`, `PARTIALLY_RECEIVED`, `RECEIVED`, and `CANCELLED`. A term that is not `PAID` returns `PAYMENT_TERM_NOT_PAID`.
+- Unpay permits only mutable ordered states (`ORDERED`, `PARTIALLY_RECEIVED`, `RECEIVED`). `DRAFT`, `PENDING_APPROVAL`, and `CANCELLED` are rejected with the domain validation contract. A term that is not `PAID` returns `PAYMENT_TERM_NOT_PAID`.
 - Lock order remains PO then payment term. The term update, paid-term count, versioned PO update, and `PAYMENT_TERM_UNPAID` change insert are one `$transaction`; snapshot `paid_at`/`paid_by` before clearing them.
 - Backend/shared/FE logic follows RED → GREEN → REFACTOR. The new dialog/card are presentation wiring and require browser evidence, not invented component coverage.
 
@@ -117,7 +117,7 @@
 
 **Verification:** `cd apps/api && bun test src/test/purchase/po/po.service.test.ts` → red before Task 4, green afterwards.
 
-- [x] Add cases for paid→unpaid, all/partial recalculation, DRAFT rejection, CANCELLED/RECEIVED success, unpaid-term `PAYMENT_TERM_NOT_PAID`, stale version, category 403, snapshot audit payload, and two concurrent unpays yielding one success/one conflict; DRAFT/stale/403 assert no mutation or audit side effect.
+- [x] Add cases for paid→unpaid, all/partial recalculation, immutable-state rejection (`DRAFT`, `PENDING_APPROVAL`, `CANCELLED`), `RECEIVED` success, unpaid-term `PAYMENT_TERM_NOT_PAID`, stale version, category 403, snapshot audit payload, and two concurrent unpays yielding one success/one conflict; immutable-state/stale/403 assert no mutation or audit side effect.
 - [x] Add pure helper cases for zero/partial/all paid counts and zero terms.
 - [x] Run the focused suite and record RED because the service exports/behavior do not yet exist; `bun test` stopped at the missing `unpayPurchaseOrderPaymentTerm` export before DB access.
 
@@ -177,7 +177,7 @@
 **Verification:** browser evidence records one authorised `Pay → Unpay → Pay` flow, mandatory-reason rejection, 409 recovery notice, and responsive light-mode rendering. The frontend UI SOP is explicitly light-only; dark-mode rendering is not a supported requirement.
 
 - [x] Build the dialog from the existing correction-dialog pattern: shared Zod resolver, reset on open, target term amount/due date, mandatory textarea, conflict reload, root error, destructive submit.
-- [x] Add paid-term `Batalkan Pembayaran` action only when `canPay`; keep the action disabled while unpay is pending.
+- [x] Add paid-term `Batalkan Pembayaran` action only when `canPay`; keep the action disabled while unpay is pending. Backend limits the action to mutable ordered states.
 - [x] Hold `unpayTarget` in PO detail, mount the dialog only for that target, and add labels for `PAYMENT_TERM_UNPAID`, `AMENDED`, `REMAINDER_CANCELLED`, `PAYMENT_TERMS_AMENDED`, and `PAYMENT_TERM_PAID` while retaining the unknown-type fallback.
 - [x] Inspect live browser flow: approved seeded-master-data fixture, separate seeded approver, `Pay → Unpay`, blank-reason rejection, deliberate 409 + explicit reload, successful unpay + timeline reason, re-pay, desktop and 390px mobile. Screenshots saved/inspected under `/tmp/erp-browser-evidence/`, then removed with generated Vite/Python caches per skill cleanup; console showed expected auth-probe 401 and deliberate 409, with no 500 after applying the pending enum migration. Fixture and exact linked records cleaned up.
 
@@ -200,9 +200,21 @@
 
 **Verification:** focused BE/shared/FE tests, `bun run typecheck`, `bun run check:conventions`, `bun run check:arch`, `bun run check:security`, and `git diff --check` all exit 0; browser evidence from Task 8 is current.
 
-- [ ] Run backend and frontend code reviews after the security gate is approved; present findings and pause before applying review fixes.
-- [ ] After approval/fixes, re-run every focused test and the full relevant quality gates; record commands and results in this plan.
+- [x] Run backend and frontend code reviews after the security gate is approved; present findings and pause before applying review fixes. Backend review found no issues. Frontend review found only advisory F003 (`po-detail.tsx` exceeded 400 lines); the user approved extracting receipt history into `po-receipt-history.tsx`.
+- [x] After approval/fixes, re-run every focused test and the full relevant quality gates; record commands and results in this plan.
 - [ ] Do not push or claim completion until required evidence and fresh verification are present. Commit only after explicit authorization.
+
+**Task 10 verification after F003 refactor (2026-09-24):**
+
+- `apps/web`: `bun run check:conventions` — PASS (0 errors, 0 warnings); `po-detail.tsx` is 377 lines.
+- `apps/web`: `bun run check:arch` — PASS (9 tests).
+- `apps/web`: `bun run typecheck` — PASS.
+- `apps/web`: `bun run test:logic -- src/test/purchase/po/po.service.test.ts src/test/purchase/po/use.po.test.tsx` — PASS (38 tests).
+- Root: `bun test packages/shared/src/purchase/po/po.schema.test.ts` — PASS (51 tests).
+- `apps/api`: `bun test --serial src/test/purchase/po/po.service.test.ts` — PASS (102 tests); `bun test --serial src/test/purchase/po/po.routes.test.ts` — PASS (55 tests).
+- `apps/api`: `bun run check:conventions` — PASS (0 errors, 0 warnings); `bun run check:arch` — PASS (20 tests).
+- Root: `bun run check:security` — PASS (37 changed files, 2 security scopes); `git diff --check` — PASS.
+- Browser QA: ran headed Playwright Chrome against the seeded Developer account and read-only PO detail `/purchase/po/k6-purchase-v15-idempotency`; asserted `Receipt History` is visible. 0 page errors and 0 non-auth console errors. `networkidle` did not settle, so the script waited on rendered route content and the target section. Screenshot: `/tmp/erp-browser-evidence/po-detail-live-preview.png`. No dev data was created or changed.
 
 ## Self-Review
 

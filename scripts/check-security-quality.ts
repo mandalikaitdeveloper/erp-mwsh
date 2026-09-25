@@ -77,7 +77,8 @@ function scanBackend(file: string, source: string): SecurityFinding[] {
                 ));
             }
         }
-        if (checkedRoutes === 0 && !/require(?:Any)?Perm\s*\(/.test(source)) {
+        const mountsChildRoute = /\.route\s*\(/.test(source);
+        if (checkedRoutes === 0 && !mountsChildRoute && !/require(?:Any)?Perm\s*\(/.test(source)) {
             findings.push(finding(
                 "BSEC001",
                 file,

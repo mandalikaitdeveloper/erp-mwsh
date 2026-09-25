@@ -10,6 +10,7 @@ import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import { PurchaseOrderPaymentStatusBadge } from "./po-payment-status-badge";
 import { POPaymentTermsCard } from "./po-payment-terms-card";
 import { PurchaseOrderLinesTable } from "./po-lines-table";
+import { PurchaseOrderReceiptHistory, type PurchaseOrderReceiptDTO, type PurchaseOrderReceiptItemDTO } from "./po-receipt-history";
 import { PurchaseOrderDetailSummary } from "./po-detail-summary";
 import { PurchaseOrderTimeline } from "./po-timeline";
 import { PurchaseOrderApprovalHistory } from "./po-approval-history";
@@ -32,9 +33,6 @@ import { useAuthQuery } from "@/features/auth/use.auth";
 import { poPermission, purchaseOrderDraftRoute, purchaseOrderLifecycleRoute } from "../po-permissions";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderPaymentTermResponseDTO } from "@erp/shared/purchase/po/po.schema";
-
-type Receipt = NonNullable<ResponsePurchaseOrderDTO["receipts"]>[number];
-type ReceiptItem = Receipt["items"][number];
 
 function PurchaseOrderCancelledSummary({ po }: { po: ResponsePurchaseOrderDTO }) {
   const fields = [
@@ -78,8 +76,8 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [printBlocked, setPrintBlocked] = useState(false);
   const [reversalTarget, setReversalTarget] = useState<{
-    receipt: Receipt;
-    item: ReceiptItem;
+    receipt: PurchaseOrderReceiptDTO;
+    item: PurchaseOrderReceiptItemDTO;
   } | null>(null);
   const { has } = usePermissions();
   const { user } = useAuthQuery();
@@ -95,7 +93,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const canApprove = has(poPermission(po.category, "approve"));
   const canReceive = has(poPermission(po.category, "receive"));
   const canReverse = has(poPermission(po.category, "reverse"));
-  const canPay = has(poPermission(po.category, "pay"));
+  const paymentActionsEnabled = ["ORDERED", "PARTIALLY_RECEIVED", "RECEIVED"].includes(po.status);
   const editable = po.status === "DRAFT";
   const pendingApproval = po.status === "PENDING_APPROVAL";
   
@@ -288,101 +286,19 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
        <POPaymentTermsCard
          terms={po.payment_terms ?? []}
          currency={po.currency}
-         canPay={canPay}
+         paymentActionsEnabled={paymentActionsEnabled}
+         paymentPermission={poPermission(po.category, "pay")}
          isPaying={payTerm.isPending}
          isUnpaying={unpayTerm.isPending}
          onPay={(termSlug) => payTerm.mutate({ slug: po.slug, termSlug, body: { expected_version: po.version } }, { onError: (error) => setError({ message: error.message }) })}
          onUnpay={setUnpayTarget}
        />
 
-      <Card className="rounded-md border-border shadow-none">
-        <CardHeader>
-          <CardTitle className="text-sm font-bold">Receipt History</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          {(po.receipts ?? []).length === 0 ? (
-            <p className="text-xs text-muted-foreground">
-              Belum ada penerimaan.
-            </p>
-          ) : (
-            (po.receipts ?? []).map((receipt) => (
-              <div
-                key={receipt.slug}
-                className="rounded-md border border-border p-3"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p className="font-mono text-xs font-bold">
-                      {receipt.receipt_number}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {receipt.warehouse.name} ·{" "}
-                      {new Date(receipt.receipt_date).toLocaleDateString(
-                        "id-ID",
-                      )}{" "}
-                      · {receipt.created_by}
-                    </p>
-                  </div>
-                  <span className="font-mono text-[10px] uppercase text-muted-foreground">
-                    {receipt.type}
-                  </span>
-                </div>
-                <div className="mt-3 flex flex-col gap-2">
-                  {receipt.items.map((item) => (
-                    <div
-                      key={item.slug}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/40 px-3 py-2 text-xs"
-                    >
-                      <div>
-                        <p className="font-semibold">{item.rm.name}</p>
-                        <p className="text-muted-foreground">
-                          {item.type} · {item.qty} {item.rm.uom ?? ""} ·{" "}
-                          {item.created_by}
-                        </p>
-                        {item.missing_qty > 0 && (
-                          <p className="font-semibold text-warning">
-                            {item.type === "REVERSAL" ? "Missing QTY dibalik" : "Missing QTY"}: {item.missing_qty} {item.rm.uom ?? ""}
-                          </p>
-                        )}
-                        {item.over_receipt_reason && (
-                          <p className="text-muted-foreground">
-                            Over: {item.over_receipt_reason}
-                          </p>
-                        )}
-                        {item.reversal_reason && (
-                          <p className="text-muted-foreground">
-                            Reversal: {item.reversal_reason}
-                          </p>
-                        )}
-                        {item.reversal_of_item_slug && (
-                          <p className="text-muted-foreground">
-                            Membalik: {item.reversal_of_item_slug}
-                          </p>
-                        )}
-                        {item.reversed_by_item_slug && (
-                          <p className="text-muted-foreground">
-                            Direversal oleh: {item.reversed_by_item_slug}
-                          </p>
-                        )}
-                      </div>
-                      {canReverse && item.is_reversible && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          aria-label={`Reverse receipt line ${item.rm.name}`}
-                          onClick={() => setReversalTarget({ receipt, item })}
-                        >
-                          Reverse
-                        </Button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))
-          )}
-        </CardContent>
-      </Card>
+      <PurchaseOrderReceiptHistory
+        receipts={po.receipts ?? []}
+        canReverse={canReverse}
+        onReverse={setReversalTarget}
+      />
 
       <PurchaseOrderApprovalHistory po={po} />
 
@@ -391,7 +307,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
           <CardTitle className="text-sm font-bold">Riwayat</CardTitle>
         </CardHeader>
         <CardContent>
-          <PurchaseOrderTimeline timeline={(po.timeline ?? [])} />
+          <PurchaseOrderTimeline timeline={(po.timeline ?? [])} legacySkipped={po.timeline_legacy_skipped} />
         </CardContent>
       </Card>
 

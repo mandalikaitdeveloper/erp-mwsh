@@ -4,6 +4,7 @@ import { getValidated } from "../../../../lib/validator.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import * as poService from "./po.service.js";
 import { RequestPurchaseOrderSchema } from "./po.schema.js";
+import type { RequestPurchaseOrderDeleteDTO } from "./po.schema.js";
 import { z } from "zod";
 import type {
     ParamPurchaseOrderDTO,
@@ -68,7 +69,7 @@ export const updateDraftFinancialsHandler = async (c: PurchaseContext) => {
 
 export const deleteDraftHandler = async (c: PurchaseContext) => {
     const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
-    const body = getValidated<{ expected_version: number }>(c, "json");
+    const body = getValidated<RequestPurchaseOrderDeleteDTO>(c, "json");
     const actor = c.get("user");
     const data = await poService.deleteDraft(slug, body, actor, actor.email);
     await logActivity(c, "DELETE", `Purchase Order draft dihapus ${slug}`);
@@ -110,7 +111,10 @@ export const amendHandler = async (c: PurchaseContext) => {
     >(c, "json");
     const actor = c.get("user");
     const data = await poService.amendPurchaseOrder(slug, body, actor, actor.email);
-    await logActivity(c, "UPDATE", `Purchase Order di-amend ${slug}`);
+    const description = body.payment_terms !== undefined
+        ? `Purchase Order di-amend (termin pembayaran) ${slug}`
+        : `Purchase Order di-amend ${slug}`;
+    await logActivity(c, "UPDATE", description);
     return sendSuccess(c, data, 200);
 };
 

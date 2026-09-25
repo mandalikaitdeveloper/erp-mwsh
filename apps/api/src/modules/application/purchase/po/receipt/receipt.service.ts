@@ -20,6 +20,7 @@ import type { RequestUser } from "../../../../../types/index.js";
 import {
   assertPurchaseOrderPermission,
   derivePurchaseOrderStatusFromDb,
+  stalePurchaseOrder,
 } from "../po.service.js";
 
 
@@ -290,10 +291,7 @@ const postReceiptTransaction: PostReceiptTransaction = async (
   if (exactRetry) return { data: exactRetry, created: false, auditLogged: false };
 
   if (lockedPo.version !== Number(data.expected_version)) {
-    throw new ConflictError(
-      "Versi PO sudah berubah; muat ulang data",
-      "PURCHASE_PO_STALE_VERSION",
-    );
+    stalePurchaseOrder();
   }
 
   if (!new Set(["ORDERED", "PARTIALLY_RECEIVED"]).has(lockedPo.status)) {
@@ -667,10 +665,7 @@ const postReceiptTransaction: PostReceiptTransaction = async (
   });
 
   if (versionUpdate.count !== 1) {
-    throw new ConflictError(
-      "Versi PO sudah berubah; muat ulang data",
-      "PURCHASE_PO_STALE_VERSION",
-    );
+    stalePurchaseOrder();
   }
 
   const persisted = await tx.purchaseReceipt.findUniqueOrThrow({
@@ -816,10 +811,7 @@ const postReversalTransaction = async (
   );
   if (exactRetry) return { data: exactRetry, created: false, auditLogged: false };
   if (lockedPo.version !== Number(data.expected_version)) {
-    throw new ConflictError(
-      "Versi PO sudah berubah; muat ulang data",
-      "PURCHASE_PO_STALE_VERSION",
-    );
+    stalePurchaseOrder();
   }
 
   const [warehouse] = await tx.$queryRaw<Array<{ id: string }>>`
@@ -1071,10 +1063,7 @@ const postReversalTransaction = async (
     },
   });
   if (reversalVersionUpdate.count !== 1) {
-    throw new ConflictError(
-      "Versi PO sudah berubah; muat ulang data",
-      "PURCHASE_PO_STALE_VERSION",
-    );
+    stalePurchaseOrder();
   }
 
   const persistedReversal = await tx.purchaseReceipt.findUniqueOrThrow({

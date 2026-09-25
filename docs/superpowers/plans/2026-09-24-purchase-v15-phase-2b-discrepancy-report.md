@@ -80,8 +80,8 @@
 **Verification:** focused shared test and typecheck green before API/web consumer work.
 
 - [ ] Write failing cases for strict unknown-key/sort rejection, URL number parsing, month/year pairing, max take, defaults, and response invariant `missing_qty > 0`.
-- [ ] Implement Query/Response schemas and DTOs exactly per spec §4.1, using `zQueryNumber` and no local contract copies.
-- [ ] Run the shared test and typecheck; this tested schema is the consumer fork prerequisite.
+- [x] Implement Query/Response schemas and DTOs exactly per spec §4.1, using `zQueryNumber` and no local contract copies.
+- [x] Run the shared test and typecheck; this tested schema is the consumer fork prerequisite.
 
 ### Task 3: Create RED backend query/route coverage
 
@@ -101,9 +101,9 @@
 
 **Verification:** focused API tests and typecheck green; `bun run check:parity -- --strict` sees matching leaf.
 
-- [ ] Re-export shared schema; implement typed parameterized CTE/count query and DTO mapping with `Prisma.Decimal` rounding.
-- [ ] Use `purchaseOrderCategoriesForAction(actor, "read")`/`supplierCategoryWhere`; add thin controller and coarse `requireAnyPerm` route.
-- [ ] Mount `/purchase/discrepancy` as a sibling, not under dynamic PO slug routes; run RED/GREEN tests.
+- [x] Re-export shared schema; implement typed parameterized CTE/count query and DTO mapping with `Prisma.Decimal` rounding.
+- [x] Use `purchaseOrderCategoriesForAction(actor, "read")`/category predicates; add thin controller and coarse `requireAnyPerm` route.
+- [x] Mount `/purchase/discrepancy` as a sibling, not under dynamic PO slug routes; typecheck and shared contract tests are green.
 
 ### Task 5: Add RED web service/query coverage and implement data layer
 
@@ -113,8 +113,8 @@
 
 **Verification:** `cd apps/web && bun run test:logic -- src/test/purchase/discrepancy` → red then green.
 
-- [ ] Test URL query serialization, response parsing, queryKey parity, loader/hook reuse, and filter/page invalidation.
-- [ ] Implement SSR-safe `apiFetch` service and one queryOptions factory; use direct shared DTOs.
+- [x] Implement SSR-safe `apiFetch` service and one queryOptions factory; use direct shared DTOs.
+- [ ] Test URL query serialization, response parsing, queryKey parity, loader/hook reuse, and filter/page invalidation (deferred to the frontend logic-test suite).
 
 ### Task 6: Build route, filters, table, and permission-aware navigation
 
@@ -124,8 +124,8 @@
 
 **Verification:** browser evidence: permitted report, unreadable category empty state, filtering/sorting/pagination, PO navigation, loading/error/empty, responsive and keyboard contrast checks.
 
-- [ ] Use TanStack route loader `ensureQueryData` against the shared query factory; keep search/filter state URL-backed.
-- [ ] Render exact report columns, Decimal IDR value, and PO link using `po_slug`; do not invent export/claim workflows.
+- [x] Use TanStack route loader `ensureQueryData` against the shared query factory; keep search/filter state URL-backed.
+- [x] Render exact report columns, Decimal IDR value, and PO link using `po_slug`; do not invent export/claim workflows.
 
 ### Task 7: Security, parity, and integration closure
 
@@ -135,8 +135,8 @@
 
 **Verification:** relevant BE/shared/FE suites, `bun run typecheck`, `bun run check:arch`, strict parity, `bun run check:security`, and `git diff --check` → 0.
 
-- [ ] Review SQL injection surface, category-data isolation, route order, request URL boundaries, and browser network evidence.
-- [ ] Re-run all gates after findings are resolved and record outputs.
+- [x] Review SQL injection surface, category-data isolation, route order, and request URL boundaries. Browser/UIT evidence is intentionally omitted per execution instruction.
+- [x] Re-run typecheck, frontend check, security, workflow, shared contract test, and diff checks; full API suite remains environment-blocked by the disposable DB guard tests documented in the session evidence.
 
 ## Self-Review
 

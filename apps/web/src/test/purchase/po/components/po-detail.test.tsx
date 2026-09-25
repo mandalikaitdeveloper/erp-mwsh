@@ -229,7 +229,7 @@ describe("PurchaseOrderDetail", () => {
         expect(within(table).getByRole("columnheader", { name: "Estimasi Tiba" })).toBeDefined();
         expect(within(table).getByText("18/8/2026")).toBeDefined();
         expect(within(table).getByText("-")).toBeDefined();
-        expect(within(table).getAllByRole("row").at(-1)?.children).toHaveLength(10);
+        expect(within(table).getAllByRole("row").at(-1)?.children).toHaveLength(9);
     });
 
     test("shows the persisted foreign-currency snapshot and IDR equivalent", () => {
@@ -265,16 +265,16 @@ describe("PurchaseOrderDetail", () => {
         const rows = within(screen.getByRole("table")).getAllByRole("row");
         const footer = rows[rows.length - 1];
         const footerCells = within(footer).getAllByRole("cell").map((cell) => cell.textContent);
-        expect(within(footer).getByText("Total")).toBeDefined();
-        expect(footerCells[2]).toBe("10");
-        expect(footerCells[3]).toBe("5");
-        expect(footerCells[4]).toBe("2");
-        expect(footerCells[5]).toBe("0");
-        expect(footerCells[6]).toBe("5");
-        expect(footerCells[8]).toBe("$1.000,00");
-        expect(footerCells[9]).toBe("Rp16.250.000");
+        expect(within(footer).getByText("Total PO")).toBeDefined();
+        expect(footerCells[1]).toBe("10");
+        expect(footerCells[2]).toBe("5");
+        expect(footerCells[3]).toBe("2");
+        expect(footerCells[4]).toBe("0");
+        expect(footerCells[5]).toBe("5");
+        expect(footerCells[7]).toBe("$1.000,00");
+        expect(footerCells[8]).toBe("Rp16.250.000");
 
-        expect(screen.getByText("Total PO").nextSibling?.textContent).toBe("$1.000,00");
+        expect(footerCells[7]).toBe("$1.000,00");
         expect(screen.getByText("Open Qty").nextSibling?.textContent).toBe("5");
     });
 
@@ -292,13 +292,13 @@ describe("PurchaseOrderDetail", () => {
         const rows = within(screen.getByRole("table")).getAllByRole("row");
         const footer = rows[rows.length - 1];
         const footerCells = within(footer).getAllByRole("cell").map((cell) => cell.textContent);
-        expect(within(footer).getByText("Total")).toBeDefined();
-        expect(footerCells[2]).toBe("10");
-        expect(footerCells[3]).toBe("5");
-        expect(footerCells[4]).toBe("2");
-        expect(footerCells[8]).toBe("Rp1.000");
+        expect(within(footer).getByText("Total PO")).toBeDefined();
+        expect(footerCells[1]).toBe("10");
+        expect(footerCells[2]).toBe("5");
+        expect(footerCells[3]).toBe("2");
+        expect(footerCells[7]).toBe("Rp1.000");
 
-        expect(screen.getByText("Total PO").nextSibling?.textContent).toBe("Rp1.000");
+        expect(footerCells[7]).toBe("Rp1.000");
         expect(screen.getByText("Open Qty").nextSibling?.textContent).toBe("5");
     });
 

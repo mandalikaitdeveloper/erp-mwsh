@@ -196,6 +196,12 @@ export type RequestPurchaseOrderDTO = z.input<
   typeof RequestPurchaseOrderSchema
 >;
 
+export const RequestPurchaseOrderDeleteSchema = z.object({
+  expected_version: z.number().int().positive(),
+  reason: z.string().trim().min(1).max(500).nullable().optional(),
+}).strict();
+export type RequestPurchaseOrderDeleteDTO = z.input<typeof RequestPurchaseOrderDeleteSchema>;
+
 export const QueryPurchaseOrderSchema = z.object({
   search: z.string().trim().max(100).optional(),
   status: z.enum(PurchaseOrderStatus).optional(),
@@ -454,6 +460,7 @@ export const ResponsePurchaseOrderSchema = z.object({
   items: z.array(PurchaseOrderItemResponseSchema).optional(),
   receipts: z.array(PurchaseOrderReceiptSummarySchema).optional(),
   timeline: z.array(PurchaseOrderTimelineEntrySchema).optional(),
+  timeline_legacy_skipped: z.boolean().optional(),
   charges: z.array(PurchaseOrderChargeResponseSchema).optional(),
   payment_terms: z.array(PurchaseOrderPaymentTermResponseSchema).optional(),
   approvals: z.array(ResponsePurchaseApprovalSchema).optional(),

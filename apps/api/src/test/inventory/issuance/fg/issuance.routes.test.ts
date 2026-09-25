@@ -319,7 +319,7 @@ describe("FG Issuance routes", () => {
         });
         expect(res.status).toBe(400);
         const body = await res.json();
-        expect(Array.isArray(body.errors)).toBe(true);
-        expect(Object.keys(body)).toEqual(["errors"]);
+        expect(body.code).toBe("VALIDATION_ERROR");
+        expect(Array.isArray(body.details)).toBe(true);
     });
 });

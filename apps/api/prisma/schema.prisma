@@ -68,6 +68,7 @@ enum PurchaseOrderChangeType {
   SUBMITTED
   APPROVED
   CORRECTION_REQUESTED
+  // Retained for immutable historical audit rows; new submissions use SUBMITTED.
   ORDERED
   AMENDED
   REMAINDER_CANCELLED
@@ -898,6 +899,25 @@ model PurchaseOrder {
   @@index([po_number(ops: raw("gin_trgm_ops"))], type: Gin, map: "purchase_orders_po_number_trgm_idx")
   @@index([slug(ops: raw("gin_trgm_ops"))], type: Gin, map: "purchase_orders_slug_trgm_idx")
   @@map("purchase_orders")
+}
+
+model PurchaseOrderDeletionAudit {
+  id                String   @id @default(uuid())
+  purchase_order_id String   @db.VarChar(36)
+  po_slug           String   @db.VarChar(255)
+  po_number         String?  @db.VarChar(20)
+  supplier_id       Int
+  po_version        Int
+  actor_id          String   @db.VarChar(36)
+  actor_email       String   @db.VarChar(100)
+  reason            String?  @db.VarChar(500)
+  snapshot          Json
+  created_at        DateTime @default(now())
+
+  @@index([purchase_order_id])
+  @@index([created_at])
+  @@index([supplier_id, created_at])
+  @@map("purchase_order_deletion_audits")
 }
 
 model PurchaseOrderItem {

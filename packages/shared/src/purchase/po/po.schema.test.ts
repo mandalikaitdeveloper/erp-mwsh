@@ -82,6 +82,10 @@ describe("Purchase Order shared contract", () => {
     expect(ResponsePurchaseOrderSchema.shape.status.safeParse("PENDING_APPROVAL").success).toBe(true);
   });
 
+  test("retains ORDERED as a historical change-type value", () => {
+    expect(PurchaseOrderChangeTypeEnumSchema.safeParse("ORDERED").success).toBe(true);
+  });
+
   test("accepts sync_master_price as a boolean request command", () => {
     const result = RequestPurchaseOrderSchema.safeParse({
       ...manualDraft,

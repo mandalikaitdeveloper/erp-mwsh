@@ -343,6 +343,16 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             perm: anyPurchaseApprovePermission(),
           },
           {
+            title: "Laporan Selisih Terima",
+            url: "/purchase/discrepancy",
+            icon: ClipboardList,
+            perm: [
+              PERMISSIONS.purchase.fragranceRead,
+              PERMISSIONS.purchase.importRead,
+              PERMISSIONS.purchase.localRead,
+            ],
+          },
+          {
             title: "Purchase Draft",
             icon: FileEdit,
             perm: [

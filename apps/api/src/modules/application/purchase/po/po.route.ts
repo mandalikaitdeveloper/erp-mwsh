@@ -9,6 +9,7 @@ import {
     ParamPurchaseOrderPaymentTermSchema,
     RequestPurchaseOrderPaymentTermPaySchema,
     RequestPurchaseOrderPaymentTermUnpaySchema,
+    RequestPurchaseOrderDeleteSchema,
 } from "./po.schema.js";
 import {
     amendHandler,
@@ -120,6 +121,6 @@ poRoute.patch("/:slug/cancel", requireAnyPerm(...orderPermissions), validate("pa
 poRoute.get("/:slug", requireAnyPerm(...readPermissions), validate("param", slugSchema, 400), detailHandler);
 poRoute.put("/:slug", requireAnyPerm(...writePermissions), validate("param", slugSchema, 400), validate("json", replaceDraftSchema, 400), replaceDraftHandler);
 poRoute.patch("/:slug/financials", requireAnyPerm(...writePermissions), validate("param", slugSchema, 400), validate("json", financialsSchema, 400), updateDraftFinancialsHandler);
-poRoute.delete("/:slug", requireAnyPerm(...deletePermissions), validate("param", slugSchema, 400), validate("json", versionSchema, 400), deleteDraftHandler);
+poRoute.delete("/:slug", requireAnyPerm(...deletePermissions), validate("param", slugSchema, 400), validate("json", RequestPurchaseOrderDeleteSchema, 400), deleteDraftHandler);
 
 export default poRoute;
