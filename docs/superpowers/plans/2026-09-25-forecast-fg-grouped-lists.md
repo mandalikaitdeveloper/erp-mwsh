@@ -393,13 +393,13 @@ git commit -m "feat(web): show groups in finished good list"
 
 **Verification:** Every command below exits 0, or an external environment blocker is reported with exact evidence without claiming completion.
 
-- [ ] Run shared gate:
+- [x] Run shared gate:
 
 ```bash
 cd packages/shared && bun run gate
 ```
 
-- [ ] Run API focused and full gates:
+- [x] Run API focused and full gates:
 
 ```bash
 cd apps/api && bun test --serial src/test/forecast/settings/forecast-groups.seed.test.ts src/test/forecast/forecast.service.test.ts src/test/forecast/forecast.routes.test.ts src/test/inventory/fg/fg.service.test.ts src/test/inventory/fg/fg.routes.test.ts
@@ -407,7 +407,7 @@ cd apps/api && bun run gate
 cd apps/api && bun run test
 ```
 
-- [ ] Run web gates, including the CI-separated UI partition:
+- [x] Run web gates, including the CI-separated UI partition:
 
 ```bash
 cd apps/web && bun run gate
@@ -415,7 +415,7 @@ cd apps/web && bun run test:ui
 cd apps/web && bun run build
 ```
 
-- [ ] Run root workflow/security/diff checks:
+- [x] Run root workflow/security/diff checks:
 
 ```bash
 bun run check:parity
@@ -425,8 +425,19 @@ git diff --check
 git status --short
 ```
 
-- [ ] Review staged paths before the final commit; exclude `docs/App/master/`, runtime screenshots not required as evidence, caches, bytecode, generated dumps, and secrets.
-- [ ] Commit remaining docs/evidence/fixes with a scoped message. Do not push or open a PR until the user explicitly requests it.
+- [x] Review staged paths before the final commit; exclude `docs/App/master/`, runtime screenshots not required as evidence, caches, bytecode, generated dumps, and secrets.
+- [x] Commit remaining docs/evidence/fixes with a scoped message. Do not push or open a PR until the user explicitly requests it.
+
+## Execution Evidence
+
+- Database prerequisite: the existing group/role columns, relations, enum order, and indexes matched the design. Generated Prisma ordering could not express the complete grouped/null-last contract, so the implementation uses typed parameterized page-ID SQL. A representative local run covered 168 FG rows, used a bounded top-N heapsort (28 kB), and completed in 0.415 ms; no migration was required.
+- Shared contract gate: commit `7b01918`; required nullable membership and Forecast product metadata are covered by shared schema tests.
+- Seed gate: commit `10224d6`; five real-PostgreSQL tests cover deterministic planning, rerun idempotency, stale seed-owned reconciliation, user ownership, and rollback on missing references.
+- Runtime gates: Forecast commits `da9bffe` and `0852d34`; Master FG commit `1162634`. Query-count tests prove eight Forecast database calls and three Master FG calls for both one and many rows. The final focused API matrix passed 231 tests with 0 failures.
+- Presentation gates: Forecast commits `d136552` and `cb5d928`; Master FG commit `fa67432`. Headed Google Chrome verification covered Forecast active/inactive grouped and ungrouped rows, `category · size · UOM`, sorting and narrow layout, plus Master FG grouping, search, filters, sort, selection, print, narrow layout, ten successful API responses, and no console/page errors.
+- Review gate: backend/frontend code and security reviews completed. One P2 stable-tie defect was remediated in `0852d34`; its Forecast service/route regression suite passed 151 tests with 0 failures. Security evidence is in `docs/superpowers/reviews/2026-09-25-forecast-fg-grouped-lists-security-evidence.md`.
+- Final verification: shared gate passed; API gate passed; full API suite passed 2,202 tests; frontend gate passed 677 logic tests after adding the required explicit-null membership to its legacy FG fixture; UI partition passed 640 tests; production build passed; the final root Turbo gate completed all four tasks; root tooling passed 74 tests; strict parity, workflow, and security-quality gates passed; frozen lockfile install reported no changes.
+- Migration CI parity: a temporary PostgreSQL cluster at the required `127.0.0.1:55439/purchase_hardening_test` applied all 67 migrations, then passed 79 migration tests with 3 expected skips and 0 failures. The cluster was stopped and its temporary directory removed afterward.
 
 ## Dependency and Parallelization Map
 
