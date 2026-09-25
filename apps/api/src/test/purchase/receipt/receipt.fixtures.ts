@@ -203,7 +203,9 @@ export const seedOrderedPo = async (input: {
         })),
       },
     },
-    include: { items: { orderBy: { created_at: "asc" } } },
+    include: {
+      items: { orderBy: [{ created_at: "asc" }, { slug: "asc" }] },
+    },
   });
 
   return {
@@ -226,7 +228,9 @@ export const seedSecondPoForSameStock = async (
 ): Promise<OrderedPoFixture> => {
   const source = await prisma.purchaseOrder.findUniqueOrThrow({
     where: { id: base.po_id },
-    include: { items: { orderBy: { created_at: "asc" } } },
+    include: {
+      items: { orderBy: [{ created_at: "asc" }, { slug: "asc" }] },
+    },
   });
   const tag = crypto.randomUUID().slice(0, 8);
   const periodKey = `${currentTestPeriod().getUTCFullYear()}${String(
