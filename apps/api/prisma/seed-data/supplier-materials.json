@@ -1,0 +1,2362 @@
+[
+  {
+    "supplier_code": "SUP-001",
+    "rm_slug": "alkohol-solven",
+    "unit_price": 22,
+    "min_buy": 0,
+    "lead_time": 0,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "atomizer-15ml-leather-biru-no1",
+    "unit_price": 69000,
+    "min_buy": 5000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "atomizer-15ml-leather-hitam-only-the-brave",
+    "unit_price": 69000,
+    "min_buy": 5000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "atomizer-15ml-leather-merah-the-only-one",
+    "unit_price": 69000,
+    "min_buy": 5000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "atomizer-15ml-leather-putih-mr-fantastic",
+    "unit_price": 69000,
+    "min_buy": 5000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "atomizer-15ml-leather-putih-mandalika",
+    "unit_price": 69000,
+    "min_buy": 5000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "atomizer-15ml-glitter-merah",
+    "unit_price": 66500,
+    "min_buy": 5000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "atomizer-15ml-glitter-pink-muda",
+    "unit_price": 66500,
+    "min_buy": 5000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "atomizer-15ml-glitter-pink-tua",
+    "unit_price": 66500,
+    "min_buy": 5000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "atomizer-15ml-glitter-gold",
+    "unit_price": 66500,
+    "min_buy": 5000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "atomizer-10ml-magnet-mandalika-no1",
+    "unit_price": 28200,
+    "min_buy": 5000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "atomizer-10ml-magnet-mandalika-only-the-brave",
+    "unit_price": 28200,
+    "min_buy": 5000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "atomizer-10ml-magnet-mandalika-gorgeous-tuberose",
+    "unit_price": 28200,
+    "min_buy": 5000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "atomizer-10ml-magnet-mandalika-holy-sweet",
+    "unit_price": 28200,
+    "min_buy": 5000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "atomizer-10ml-magnet-mandalika-biru-muda",
+    "unit_price": 28200,
+    "min_buy": 5000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "atomizer-10ml-magnet-mandalika-biru-tua",
+    "unit_price": 28200,
+    "min_buy": 5000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "atomizer-10ml-magnet-mandalika-fucshia",
+    "unit_price": 28200,
+    "min_buy": 5000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "atomizer-10ml-magnet-mandalika-gold",
+    "unit_price": 28200,
+    "min_buy": 5000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "atomizer-10ml-magnet-mandalika-hitam",
+    "unit_price": 28200,
+    "min_buy": 5000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "atomizer-10ml-magnet-mandalika-merah",
+    "unit_price": 28200,
+    "min_buy": 5000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "atomizer-10ml-magnet-mandalika-merah-1955c",
+    "unit_price": 28200,
+    "min_buy": 5000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "atomizer-10ml-magnet-mandalika-pink-muda",
+    "unit_price": 28200,
+    "min_buy": 5000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "botol-inner-15ml-forbidden-temptation",
+    "unit_price": 7000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "botol-inner-15ml-gorgeous-tuberose",
+    "unit_price": 7000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "botol-inner-15ml-holy-sweet",
+    "unit_price": 7000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "botol-inner-15ml-lady-boss",
+    "unit_price": 7000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "botol-inner-15ml-mandalika",
+    "unit_price": 7000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "botol-inner-15ml-remember-me",
+    "unit_price": 7000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "botol-inner-15ml-romantica-exotica",
+    "unit_price": 7000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "botol-inner-15ml-sweet-cherry-rose",
+    "unit_price": 7000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "botol-inner-15ml-vanilla-mango",
+    "unit_price": 7000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "box-inner-botol-15ml",
+    "unit_price": 2200,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "atomizer-10ml-magnet-mandalika-putih",
+    "unit_price": 28200,
+    "min_buy": 5000,
+    "lead_time": 0,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-002",
+    "rm_slug": "atomizer-10ml-magnet-mandalika-holy-sweet-elixir",
+    "unit_price": 28200,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "botol-2ml-mandalika",
+    "unit_price": 3000,
+    "min_buy": 1000,
+    "lead_time": 90,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "botol-2ml-mandalika-gorgeous-tuberose-extrait-de-parfum",
+    "unit_price": 3000,
+    "min_buy": 1000,
+    "lead_time": 90,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "botol-2ml-mandalika-gorgeous-tuberose-parfum-intense",
+    "unit_price": 3000,
+    "min_buy": 1000,
+    "lead_time": 90,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "botol-2ml-mandalika-holy-sweet-extrait-de-parfum",
+    "unit_price": 3000,
+    "min_buy": 1000,
+    "lead_time": 90,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "botol-2ml-mandalika-holy-sweet-parfum-intense",
+    "unit_price": 3000,
+    "min_buy": 1000,
+    "lead_time": 90,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "botol-2ml-mandalika-no-1-extrait-de-parfum",
+    "unit_price": 3000,
+    "min_buy": 1000,
+    "lead_time": 90,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "botol-2ml-mandalika-no-1-parfum-intense",
+    "unit_price": 3000,
+    "min_buy": 1000,
+    "lead_time": 90,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "botol-2ml-mandalika-only-the-brave-extrait-de-parfum",
+    "unit_price": 3000,
+    "min_buy": 1000,
+    "lead_time": 90,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "botol-2ml-mandalika-only-the-brave-parfum-intense",
+    "unit_price": 3000,
+    "min_buy": 1000,
+    "lead_time": 90,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "mfk-glitter-gold",
+    "unit_price": 22000,
+    "min_buy": 10000,
+    "lead_time": 112,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "mfk-glitter-pink",
+    "unit_price": 22000,
+    "min_buy": 10000,
+    "lead_time": 112,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "mfk-gradasi-fusia-solid",
+    "unit_price": 12000,
+    "min_buy": 5000,
+    "lead_time": 112,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "mfk-gradasi-hitam-merah",
+    "unit_price": 12000,
+    "min_buy": 5000,
+    "lead_time": 112,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "mfk-gradasi-merah-solid",
+    "unit_price": 12000,
+    "min_buy": 5000,
+    "lead_time": 112,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "mfk-gradasi-orange-biru",
+    "unit_price": 12000,
+    "min_buy": 5000,
+    "lead_time": 112,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "mfk-gradasi-pink-solid",
+    "unit_price": 12000,
+    "min_buy": 5000,
+    "lead_time": 112,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "tutup-botol-mfk-glitter-gold",
+    "unit_price": 6120,
+    "min_buy": 10000,
+    "lead_time": 112,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "tutup-botol-mfk-glitter-pink",
+    "unit_price": 6120,
+    "min_buy": 10000,
+    "lead_time": 112,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "tutup-botol-mfk-hitam-all-varian",
+    "unit_price": 5940,
+    "min_buy": 5000,
+    "lead_time": 112,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "spray-hitam-v1-120ml",
+    "unit_price": 4000,
+    "min_buy": 5000,
+    "lead_time": 90,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "spray-gold-v1-120ml",
+    "unit_price": 4000,
+    "min_buy": 5000,
+    "lead_time": 90,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "spray-gold-mfk",
+    "unit_price": 2500,
+    "min_buy": 5000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "spray-silver-mfk",
+    "unit_price": 2500,
+    "min_buy": 5000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "head-sprayer-mfk-gold",
+    "unit_price": 1000,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "head-sprayer-mfk-silver",
+    "unit_price": 1000,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "mfk-glitter-gold-display",
+    "unit_price": 22000,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "mfk-glitter-pink-display",
+    "unit_price": 22000,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "mfk-gradasi-fusia-solid-display",
+    "unit_price": 12000,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "mfk-gradasi-hitam-merah-display",
+    "unit_price": 12000,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "mfk-gradasi-merah-solid-display",
+    "unit_price": 12000,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "mfk-gradasi-pink-solid-display",
+    "unit_price": 12000,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "botol-2ml-mandalika-seduction-extrait-de-parfum",
+    "unit_price": 3000,
+    "min_buy": 1000,
+    "lead_time": 90,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "botol-2ml-mandalika-seduction-parfum-intense",
+    "unit_price": 3000,
+    "min_buy": 1000,
+    "lead_time": 90,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "botol-2ml-mandalika-romantica-exotica-extrait-de-parfum",
+    "unit_price": 3000,
+    "min_buy": 1000,
+    "lead_time": 90,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "botol-2ml-mandalika-romantica-exotica-parfum-intense",
+    "unit_price": 3000,
+    "min_buy": 1000,
+    "lead_time": 90,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "botol-2ml-mandalika-hypnotized-extrait-de-parfum",
+    "unit_price": 3000,
+    "min_buy": 1000,
+    "lead_time": 90,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "botol-2ml-mandalika-hypnotized-parfum-intense",
+    "unit_price": 3000,
+    "min_buy": 1000,
+    "lead_time": 90,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "botol-2ml-mandalika-sweet-cherry-rose-extrait-de-parfum",
+    "unit_price": 3000,
+    "min_buy": 1000,
+    "lead_time": 90,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "botol-2ml-mandalika-the-only-one-extrait-de-parfum",
+    "unit_price": 3000,
+    "min_buy": 1000,
+    "lead_time": 90,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "botol-2ml-mandalika-the-only-one-parfum-intense",
+    "unit_price": 3000,
+    "min_buy": 1000,
+    "lead_time": 90,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "botol-2ml-mandalika-forbidden-extrait-de-parfum",
+    "unit_price": 3000,
+    "min_buy": 1000,
+    "lead_time": 90,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "botol-2ml-mandalika-mr-fantastic-extrait-de-parfum",
+    "unit_price": 3000,
+    "min_buy": 1000,
+    "lead_time": 90,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "botol-2ml-mandalika-mr-fantastic-parfum-intense",
+    "unit_price": 3000,
+    "min_buy": 1000,
+    "lead_time": 90,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "botol-2ml-mandalika-remember-me-extrait-de-parfum",
+    "unit_price": 3000,
+    "min_buy": 1000,
+    "lead_time": 90,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "botol-2ml-mandalika-remember-me-parfum-intense",
+    "unit_price": 3000,
+    "min_buy": 1000,
+    "lead_time": 90,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "botol-2ml-mandalika-unstoppable-extrait-de-parfum",
+    "unit_price": 3000,
+    "min_buy": 1000,
+    "lead_time": 90,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "botol-2ml-mandalika-unstoppable-parfum-intense",
+    "unit_price": 3000,
+    "min_buy": 1000,
+    "lead_time": 90,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "botol-2ml-mandalika-holy-sweet-elixir-extrait-de-parfum",
+    "unit_price": 3000,
+    "min_buy": 5000,
+    "lead_time": 120,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "botol-2ml-mandalika-magnetism-extrait-de-parfum",
+    "unit_price": 3000,
+    "min_buy": 1000,
+    "lead_time": 90,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-003",
+    "rm_slug": "botol-2ml-mandalika-champiom-extrait-de-parfum",
+    "unit_price": 3000,
+    "min_buy": 1000,
+    "lead_time": 120,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-110ml-mfk-feeling-good-ext",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-110ml-mfk-forbidden-temptation-ext",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-110ml-mfk-gorgeous-tuberose-ext",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-110ml-mfk-gorgeous-tuberose-parfum",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-110ml-mfk-holy-sweet-ext",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-110ml-mfk-holy-sweet-parfum",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-110ml-mfk-irresistible-ext",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-110ml-mfk-irresistible-parfum",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-110ml-mfk-lady-boss-ext",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-110ml-mfk-princess-ext",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-110ml-mfk-remember-me-ext",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-110ml-mfk-remember-me-parfum",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-110ml-mfk-romantica-exotica-ext",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-110ml-mfk-romantica-exotica-parfum",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-110ml-mfk-seduction-ext",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-110ml-mfk-seduction-parfum",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-110ml-mfk-sweet-cherry-rose-ext",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-110ml-mfk-vanilla-mango-ext",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-110ml-mfk-vanilla-mango-parfum",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-110ml-mfk-unstoppable-ext",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-110ml-mfk-unstoppable-parfum",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-120ml-24hours-ext",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-120ml-day-ext",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-120ml-hypnotized-ext",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-120ml-hypnotized-parfum",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-120ml-icon-ext",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-120ml-morning-grass-ext",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-120ml-no1-ext",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-120ml-no1-parfum",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-120ml-only-the-brave-ext",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-120ml-only-the-brave-parfum",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-120ml-signature-ext",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-120ml-champion-ext",
+    "unit_price": 25000,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-120ml-champion-parfum",
+    "unit_price": 25000,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-120ml-magnetism-ext",
+    "unit_price": 25000,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-110ml-mfk-kiss-from-a-rose-ext",
+    "unit_price": 25000,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-004",
+    "rm_slug": "hardbox-110ml-mfk-holy-sweet-elixir-ext",
+    "unit_price": 20496,
+    "min_buy": 1000,
+    "lead_time": 120,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-24hours-ext",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-day-ext",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-hypnotized-ext",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-hypnotized-parfum",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-icon-ext",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-morning-grass-ext",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-mr-fantastic-ext",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-mr-fantastic-parfum",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-no1-ext",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-no1-parfum",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-only-the-brave-ext",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-only-the-brave-parfum",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-signature-ext",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-feeling-good-ext",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-forbidden-temptation-ext",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-gorgeous-tuberose-ext",
+    "unit_price": 4500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-gorgeous-tuberose-parfum",
+    "unit_price": 3153,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-holy-sweet-ext",
+    "unit_price": 4500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-holy-sweet-parfum",
+    "unit_price": 4500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-irresistible-ext",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-irresistible-parfum",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-kiss-from-a-rose-ext",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-lady-boss-ext",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-princess-ext",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-remember-me-ext",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-remember-me-parfum",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-romantica-exotica-ext",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-romantica-exotica-parfum",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-seduction-ext",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-seduction-parfum",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-sweet-cherry-rose-ext",
+    "unit_price": 3500,
+    "min_buy": 2000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-the-only-one-ext",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-the-only-one-parfum",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-vanilla-mango-ext",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-vanilla-mango-parfum",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-unstoppable-ext",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-unstoppable-parfum",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-champion-ext",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-champion-parfum",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-magnetism-ext",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-005",
+    "rm_slug": "kertas-vial-2ml-holy-sweet-elixir-ext",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-006",
+    "rm_slug": "fragrance-oil-24hours",
+    "unit_price": 1071,
+    "min_buy": 25000,
+    "lead_time": 37,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-006",
+    "rm_slug": "fragrance-oil-gorgeous-tuberose",
+    "unit_price": 1178,
+    "min_buy": 25000,
+    "lead_time": 34,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-006",
+    "rm_slug": "fragrance-oil-icon",
+    "unit_price": 2998,
+    "min_buy": 25000,
+    "lead_time": 37,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-006",
+    "rm_slug": "fragrance-oil-irresistible",
+    "unit_price": 749,
+    "min_buy": 25000,
+    "lead_time": 37,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-006",
+    "rm_slug": "fragrance-oil-morning-grass",
+    "unit_price": 2034,
+    "min_buy": 25000,
+    "lead_time": 37,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-006",
+    "rm_slug": "fragrance-oil-no1",
+    "unit_price": 1981,
+    "min_buy": 25000,
+    "lead_time": 37,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-006",
+    "rm_slug": "fragrance-oil-remember-me",
+    "unit_price": 1606,
+    "min_buy": 25000,
+    "lead_time": 37,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-006",
+    "rm_slug": "fragrance-oil-romantica-exotica",
+    "unit_price": 1874,
+    "min_buy": 25000,
+    "lead_time": 37,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-006",
+    "rm_slug": "fragrance-oil-sweet-cherry-rose",
+    "unit_price": 1766,
+    "min_buy": 25000,
+    "lead_time": 37,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-006",
+    "rm_slug": "fragrance-oil-vanilla-mango",
+    "unit_price": 2248,
+    "min_buy": 25000,
+    "lead_time": 37,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-007",
+    "rm_slug": "fragrance-oil-day",
+    "unit_price": 3105,
+    "min_buy": 1000,
+    "lead_time": 22,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-007",
+    "rm_slug": "fragrance-oil-feeling-good",
+    "unit_price": 1713,
+    "min_buy": 10000,
+    "lead_time": 81,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-007",
+    "rm_slug": "fragrance-oil-forbidden-temptation",
+    "unit_price": 1820,
+    "min_buy": 10000,
+    "lead_time": 81,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-007",
+    "rm_slug": "fragrance-oil-hypnotized",
+    "unit_price": 1927,
+    "min_buy": 1000,
+    "lead_time": 22,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-007",
+    "rm_slug": "fragrance-oil-princess",
+    "unit_price": 1659,
+    "min_buy": 10000,
+    "lead_time": 81,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-007",
+    "rm_slug": "fragrance-oil-seduction",
+    "unit_price": 1820,
+    "min_buy": 1000,
+    "lead_time": 22,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-007",
+    "rm_slug": "fragrance-oil-signature",
+    "unit_price": 2195,
+    "min_buy": 10000,
+    "lead_time": 81,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-008",
+    "rm_slug": "fragrance-oil-holy-sweet",
+    "unit_price": 2676,
+    "min_buy": 1000,
+    "lead_time": 50,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-008",
+    "rm_slug": "fragrance-oil-kiss-from-a-rose",
+    "unit_price": 2363,
+    "min_buy": 1000,
+    "lead_time": 27,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-008",
+    "rm_slug": "fragrance-oil-lady-boss",
+    "unit_price": 2891,
+    "min_buy": 1000,
+    "lead_time": 27,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-008",
+    "rm_slug": "fragrance-oil-mr-fantastic",
+    "unit_price": 4711,
+    "min_buy": 1000,
+    "lead_time": 27,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-009",
+    "rm_slug": "fragrance-oil-only-the-brave",
+    "unit_price": 1231,
+    "min_buy": 15000,
+    "lead_time": 22,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-010",
+    "rm_slug": "hangtag-metal-gorgeous-tuberose-extrait-de-parfum",
+    "unit_price": 5500,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-010",
+    "rm_slug": "hangtag-metal-gorgeous-tuberose-parfum-intense",
+    "unit_price": 5500,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-010",
+    "rm_slug": "hangtag-metal-holy-sweet-extrait-de-parfum",
+    "unit_price": 5500,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-010",
+    "rm_slug": "hangtag-metal-holy-sweet-parfum-intense",
+    "unit_price": 5500,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-010",
+    "rm_slug": "hangtag-metal-irresistible-extrait-de-parfum",
+    "unit_price": 5500,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-010",
+    "rm_slug": "hangtag-metal-irresistible-parfum-intense",
+    "unit_price": 5500,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-010",
+    "rm_slug": "hangtag-metal-remember-me-extrait-de-parfum",
+    "unit_price": 5500,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-010",
+    "rm_slug": "hangtag-metal-remember-me-parfum-intense",
+    "unit_price": 5500,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-011",
+    "rm_slug": "plastik-shrink-bopp-hardbox-v1",
+    "unit_price": 360,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-011",
+    "rm_slug": "plastik-shrink-bopp-15ml-12x17",
+    "unit_price": 360,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-011",
+    "rm_slug": "plastik-shrink-bopp-10ml-magnet-13x17",
+    "unit_price": 360,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-012",
+    "rm_slug": "v1-120ml-biru-muda",
+    "unit_price": 22000,
+    "min_buy": 5000,
+    "lead_time": 125,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-012",
+    "rm_slug": "v1-120ml-biru-tua",
+    "unit_price": 22000,
+    "min_buy": 5000,
+    "lead_time": 125,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-012",
+    "rm_slug": "v1-120ml-hitam",
+    "unit_price": 15000,
+    "min_buy": 5000,
+    "lead_time": 125,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-012",
+    "rm_slug": "v1-120ml-putih",
+    "unit_price": 12000,
+    "min_buy": 5000,
+    "lead_time": 125,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-012",
+    "rm_slug": "tutup-botol-v1-120ml-biru-muda",
+    "unit_price": 31000,
+    "min_buy": 5000,
+    "lead_time": 125,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-012",
+    "rm_slug": "tutup-botol-v1-120ml-biru-tua",
+    "unit_price": 31000,
+    "min_buy": 5000,
+    "lead_time": 125,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-012",
+    "rm_slug": "tutup-botol-v1-120ml-hitam",
+    "unit_price": 31000,
+    "min_buy": 5000,
+    "lead_time": 125,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-012",
+    "rm_slug": "tutup-botol-v1-120ml-putih",
+    "unit_price": 31000,
+    "min_buy": 5000,
+    "lead_time": 125,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-012",
+    "rm_slug": "tf-lebar-biru-tua-display",
+    "unit_price": 22000,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-012",
+    "rm_slug": "tf-lebar-hitam-display",
+    "unit_price": 22000,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-013",
+    "rm_slug": "sticker-plat-120ml-24hours-ext",
+    "unit_price": 6300,
+    "min_buy": 300,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-013",
+    "rm_slug": "sticker-plat-120ml-day-ext",
+    "unit_price": 6300,
+    "min_buy": 300,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-013",
+    "rm_slug": "sticker-plat-120ml-hypnotized-ext",
+    "unit_price": 6300,
+    "min_buy": 300,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-013",
+    "rm_slug": "sticker-plat-120ml-hypnotized-parfum",
+    "unit_price": 6000,
+    "min_buy": 300,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-013",
+    "rm_slug": "sticker-plat-120ml-icon-ext",
+    "unit_price": 6300,
+    "min_buy": 300,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-013",
+    "rm_slug": "sticker-plat-120ml-morning-grass-ext",
+    "unit_price": 6300,
+    "min_buy": 300,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-013",
+    "rm_slug": "sticker-plat-120ml-mr-fantastic-parfum",
+    "unit_price": 6000,
+    "min_buy": 300,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-013",
+    "rm_slug": "sticker-plat-120ml-no1-ext",
+    "unit_price": 6300,
+    "min_buy": 300,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-013",
+    "rm_slug": "sticker-plat-120ml-no1-parfum",
+    "unit_price": 6000,
+    "min_buy": 300,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-013",
+    "rm_slug": "sticker-plat-120ml-only-the-brave-ext",
+    "unit_price": 6300,
+    "min_buy": 300,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-013",
+    "rm_slug": "sticker-plat-120ml-only-the-brave-parfum",
+    "unit_price": 6000,
+    "min_buy": 300,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-013",
+    "rm_slug": "sticker-plat-120ml-signature-ext",
+    "unit_price": 6300,
+    "min_buy": 300,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-013",
+    "rm_slug": "sticker-plat-120ml-champion-ext",
+    "unit_price": 6300,
+    "min_buy": 300,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-013",
+    "rm_slug": "sticker-plat-120ml-champion-parfum",
+    "unit_price": 6300,
+    "min_buy": 300,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-013",
+    "rm_slug": "sticker-plat-120ml-magnetism-ext",
+    "unit_price": 6300,
+    "min_buy": 300,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-10ml-24hours",
+    "unit_price": 169,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-10ml-hypnotized",
+    "unit_price": 169,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-10ml-icon",
+    "unit_price": 169,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-10ml-morning-grass",
+    "unit_price": 169,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-110ml-mfk-feeling-good-ext",
+    "unit_price": 169,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-110ml-mfk-forbidden-temptation-ext",
+    "unit_price": 169,
+    "min_buy": 100,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-110ml-mfk-gorgeous-tuberose-ext",
+    "unit_price": 169,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-110ml-mfk-gorgeous-tuberose-parfum",
+    "unit_price": 169,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-110ml-mfk-holy-sweet-ext",
+    "unit_price": 169,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-110ml-mfk-holy-sweet-parfum",
+    "unit_price": 169,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-110ml-mfk-lady-boss-ext",
+    "unit_price": 169,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-110ml-mfk-princess-ext",
+    "unit_price": 169,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-110ml-mfk-remember-me-ext",
+    "unit_price": 169,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-110ml-mfk-remember-me-parfum",
+    "unit_price": 169,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-110ml-mfk-romantica-exotica-ext",
+    "unit_price": 169,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-110ml-mfk-romantica-exotica-parfum",
+    "unit_price": 169,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-110ml-mfk-seduction-ext",
+    "unit_price": 169,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-110ml-mfk-seduction-parfum",
+    "unit_price": 169,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-110ml-mfk-sweet-cherry-rose-ext",
+    "unit_price": 169,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-110ml-mfk-vanilla-mango-ext",
+    "unit_price": 169,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-110ml-mfk-vanilla-mango-parfum",
+    "unit_price": 169,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-110ml-mfk-the-only-one-parfum",
+    "unit_price": 169,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-110ml-mfk-irresistible-ext",
+    "unit_price": 169,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-110ml-mfk-irresistible-parfum",
+    "unit_price": 169,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-110ml-mfk-kiss-from-a-rose-ext",
+    "unit_price": 169,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-110ml-mfk-unstoppable-ext",
+    "unit_price": 169,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-110ml-mfk-unstoppable-parfum",
+    "unit_price": 169,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-2ml-24hours-ext",
+    "unit_price": 176,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-2ml-day-ext",
+    "unit_price": 176,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-2ml-hypnotized-ext",
+    "unit_price": 176,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-2ml-icon-ext",
+    "unit_price": 176,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-2ml-morning-grass-ext",
+    "unit_price": 176,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-2ml-signature-ext",
+    "unit_price": 176,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-2ml-feeling-good-ext",
+    "unit_price": 176,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-2ml-irresistible-ext",
+    "unit_price": 176,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-2ml-irresistible-parfum",
+    "unit_price": 176,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-2ml-kiss-from-a-rose-ext",
+    "unit_price": 169,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-2ml-lady-boss-ext",
+    "unit_price": 176,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-2ml-princess-ext",
+    "unit_price": 176,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-2ml-remember-me-parfum",
+    "unit_price": 176,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-2ml-romantica-exotica-parfum",
+    "unit_price": 176,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-2ml-the-only-one-parfum",
+    "unit_price": 176,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-2ml-vanilla-mango-ext",
+    "unit_price": 176,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-2ml-vanilla-mango-parfum",
+    "unit_price": 176,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-2ml-unstoppable-parfum",
+    "unit_price": 169,
+    "min_buy": 0,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-2ml-champion-parfum",
+    "unit_price": 169,
+    "min_buy": 0,
+    "lead_time": 0,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-014",
+    "rm_slug": "trans-sticker-110ml-mfk-holy-sweet-elixir-ext",
+    "unit_price": 170,
+    "min_buy": 1000,
+    "lead_time": 30,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-015",
+    "rm_slug": "transporter",
+    "unit_price": 234,
+    "min_buy": 2000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-016",
+    "rm_slug": "fragrance-oil-holy-sweet-elixir",
+    "unit_price": 2496,
+    "min_buy": 25000,
+    "lead_time": 97,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-017",
+    "rm_slug": "fragrance-oil-unstoppable",
+    "unit_price": 1547,
+    "min_buy": 25000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-017",
+    "rm_slug": "fragrance-oil-champion",
+    "unit_price": 2479,
+    "min_buy": 25000,
+    "lead_time": 67,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-017",
+    "rm_slug": "fragrance-oil-magnetism",
+    "unit_price": 1578,
+    "min_buy": 25000,
+    "lead_time": 67,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-018",
+    "rm_slug": "fragrance-oil-the-only-one",
+    "unit_price": 3319,
+    "min_buy": 1000,
+    "lead_time": 10,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-019",
+    "rm_slug": "v1-120ml-hitam-display",
+    "unit_price": 15000,
+    "min_buy": 0,
+    "lead_time": 0,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-019",
+    "rm_slug": "v1-120ml-biru-tua-display",
+    "unit_price": 22000,
+    "min_buy": 0,
+    "lead_time": 0,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-019",
+    "rm_slug": "v1-120ml-putih-display",
+    "unit_price": 12000,
+    "min_buy": 0,
+    "lead_time": 0,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-019",
+    "rm_slug": "v1-120ml-biru-muda-display",
+    "unit_price": 22000,
+    "min_buy": 0,
+    "lead_time": 0,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-020",
+    "rm_slug": "box-10ml-magnet-biru-muda",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-020",
+    "rm_slug": "box-10ml-magnet-biru-tua",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-020",
+    "rm_slug": "box-10ml-magnet-fucshia",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-020",
+    "rm_slug": "box-10ml-magnet-glitter-gold",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-020",
+    "rm_slug": "box-10ml-magnet-glitter-pink",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-020",
+    "rm_slug": "box-10ml-magnet-hitam",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-020",
+    "rm_slug": "box-10ml-magnet-merah",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-020",
+    "rm_slug": "box-10ml-magnet-pink-muda",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-020",
+    "rm_slug": "box-10ml-magnet-putih",
+    "unit_price": 3500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-020",
+    "rm_slug": "box-15ml-glitter-gold",
+    "unit_price": 2500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-020",
+    "rm_slug": "box-15ml-glitter-merah",
+    "unit_price": 2500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-020",
+    "rm_slug": "box-15ml-glitter-pink-muda",
+    "unit_price": 2500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-020",
+    "rm_slug": "box-15ml-glitter-pink-tua",
+    "unit_price": 2500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-020",
+    "rm_slug": "box-15ml-leather-putih",
+    "unit_price": 2500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-020",
+    "rm_slug": "box-15ml-leather-biru",
+    "unit_price": 2500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-020",
+    "rm_slug": "box-15ml-leather-hitam",
+    "unit_price": 2500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-020",
+    "rm_slug": "box-15ml-leather-merah",
+    "unit_price": 2500,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  },
+  {
+    "supplier_code": "SUP-020",
+    "rm_slug": "box-head-sprayer",
+    "unit_price": 2200,
+    "min_buy": 1000,
+    "lead_time": 110,
+    "is_preferred": true
+  }
+]

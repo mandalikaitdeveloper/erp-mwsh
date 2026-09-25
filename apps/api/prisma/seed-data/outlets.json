@@ -1,0 +1,292 @@
+[
+  {
+    "slug": "pms",
+    "code": "PMS",
+    "name": "MANDALIKA PMS",
+    "type": "RETAIL",
+    "phone": null,
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "pmj",
+    "code": "PMJ",
+    "name": "MANDALIKA PMJ",
+    "type": "RETAIL",
+    "phone": null,
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "dpm",
+    "code": "DPM",
+    "name": "MANDALIKA DP MALL",
+    "type": "RETAIL",
+    "phone": null,
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "mks",
+    "code": "MKS",
+    "name": "MANDALIKA TSM MAKASSAR",
+    "type": "RETAIL",
+    "phone": null,
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "lwb",
+    "code": "LWB",
+    "name": "MANDALIKA LW BALI",
+    "type": "RETAIL",
+    "phone": null,
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "dmb",
+    "code": "DMB",
+    "name": "MANDALIKA DMB",
+    "type": "RETAIL",
+    "phone": null,
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "pmb",
+    "code": "PMB",
+    "name": "MANDALIKA PMB",
+    "type": "RETAIL",
+    "phone": null,
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "smb",
+    "code": "SMB",
+    "name": "MANDALIKA SMB",
+    "type": "RETAIL",
+    "phone": null,
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "lmk",
+    "code": "LMK",
+    "name": "MANDALIKA LMK",
+    "type": "RETAIL",
+    "phone": null,
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "mkg",
+    "code": "MKG",
+    "name": "MANDALIKA MKG",
+    "type": "RETAIL",
+    "phone": null,
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "ccm",
+    "code": "CCM",
+    "name": "MANDALIKA CCM",
+    "type": "RETAIL",
+    "phone": null,
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "bxc",
+    "code": "BXC",
+    "name": "MANDALIKA BXC",
+    "type": "RETAIL",
+    "phone": null,
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "bsd",
+    "code": "BSD",
+    "name": "MANDALIKA AEON BSD",
+    "type": "RETAIL",
+    "phone": null,
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "o-sby",
+    "code": "O-SBY",
+    "name": "MP SURABAYA (PUSAT)",
+    "type": "ONLINE",
+    "phone": "",
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "mp-dpk",
+    "code": "MP-DPK",
+    "name": "MP DEPOK",
+    "type": "ONLINE",
+    "phone": "",
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "sms",
+    "code": "SMS",
+    "name": "MANDALIKA SMS",
+    "type": "RETAIL",
+    "phone": null,
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "queen",
+    "code": "QUEEN",
+    "name": "MANDALIKA QUEEN",
+    "type": "RETAIL",
+    "phone": null,
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "pvj",
+    "code": "PVJ",
+    "name": "MANDALIKA PVJ",
+    "type": "RETAIL",
+    "phone": null,
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "paskal",
+    "code": "PASKAL",
+    "name": "MANDALIKA PASKAL 23",
+    "type": "RETAIL",
+    "phone": null,
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "deltamas",
+    "code": "DELTAMAS",
+    "name": "MANDALIKA AEON DELTAMAS",
+    "type": "RETAIL",
+    "phone": null,
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "kuncit",
+    "code": "KUNCIT",
+    "name": "MANDALIKA KUNCIT",
+    "type": "RETAIL",
+    "phone": null,
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "kokas",
+    "code": "KOKAS",
+    "name": "MANDALIKA KOKAS",
+    "type": "RETAIL",
+    "phone": null,
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "tsm-cbb",
+    "code": "TSM-CBB",
+    "name": "MANDALIKA TSM CIBUBUR",
+    "type": "RETAIL",
+    "phone": null,
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "karawaci",
+    "code": "KARAWACI",
+    "name": "MANDALIKA SMK",
+    "type": "RETAIL",
+    "phone": null,
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "botani",
+    "code": "BOTANI",
+    "name": "MANDALIKA BOTANI",
+    "type": "RETAIL",
+    "phone": null,
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "alsut",
+    "code": "ALSUT",
+    "name": "MANDALIKA LW ALAM SUTRA",
+    "type": "RETAIL",
+    "phone": null,
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "sentul",
+    "code": "SENTUL",
+    "name": "MANDALIKA AEON SENTUL",
+    "type": "RETAIL",
+    "phone": null,
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "mp-kmg",
+    "code": "MP-KMG",
+    "name": "MP KEMANG",
+    "type": "ONLINE",
+    "phone": "",
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "mp-kwc",
+    "code": "MP-KWC",
+    "name": "MP KARAWACI",
+    "type": "ONLINE",
+    "phone": "",
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  }
+]

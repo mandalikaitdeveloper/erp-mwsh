@@ -1,0 +1,2657 @@
+[
+  {
+    "slug": "fragrance-oil-24hours",
+    "barcode": "FO-24H",
+    "name": "FRAGRANCE OIL 24HOURS",
+    "min_stock": 0,
+    "category": "FRAGRANCE OIL",
+    "unit": "ML",
+    "is_others": false
+  },
+  {
+    "slug": "fragrance-oil-day",
+    "barcode": "FO-DAY",
+    "name": "FRAGRANCE OIL DAY",
+    "min_stock": 0,
+    "category": "FRAGRANCE OIL",
+    "unit": "ML",
+    "is_others": false
+  },
+  {
+    "slug": "fragrance-oil-feeling-good",
+    "barcode": "FO-FEE",
+    "name": "FRAGRANCE OIL FEELING GOOD",
+    "min_stock": 0,
+    "category": "FRAGRANCE OIL",
+    "unit": "ML",
+    "is_others": false
+  },
+  {
+    "slug": "fragrance-oil-forbidden-temptation",
+    "barcode": "FO-FOR",
+    "name": "FRAGRANCE OIL FORBIDDEN TEMPTATION",
+    "min_stock": 0,
+    "category": "FRAGRANCE OIL",
+    "unit": "ML",
+    "is_others": false
+  },
+  {
+    "slug": "fragrance-oil-gorgeous-tuberose",
+    "barcode": "FO-GOR",
+    "name": "FRAGRANCE OIL GORGEOUS TUBEROSE",
+    "min_stock": 0,
+    "category": "FRAGRANCE OIL",
+    "unit": "ML",
+    "is_others": false
+  },
+  {
+    "slug": "fragrance-oil-holy-sweet",
+    "barcode": "FO-HOL",
+    "name": "FRAGRANCE OIL HOLY SWEET",
+    "min_stock": 0,
+    "category": "FRAGRANCE OIL",
+    "unit": "ML",
+    "is_others": false
+  },
+  {
+    "slug": "fragrance-oil-hypnotized",
+    "barcode": "FO-HYP",
+    "name": "FRAGRANCE OIL HYPNOTIZED",
+    "min_stock": 0,
+    "category": "FRAGRANCE OIL",
+    "unit": "ML",
+    "is_others": false
+  },
+  {
+    "slug": "fragrance-oil-icon",
+    "barcode": "FO-ICO",
+    "name": "FRAGRANCE OIL ICON",
+    "min_stock": 0,
+    "category": "FRAGRANCE OIL",
+    "unit": "ML",
+    "is_others": false
+  },
+  {
+    "slug": "fragrance-oil-irresistible",
+    "barcode": "FO-IRR",
+    "name": "FRAGRANCE OIL IRRESISTIBLE",
+    "min_stock": 0,
+    "category": "FRAGRANCE OIL",
+    "unit": "ML",
+    "is_others": false
+  },
+  {
+    "slug": "fragrance-oil-kiss-from-a-rose",
+    "barcode": "FO-KIS",
+    "name": "FRAGRANCE OIL KISS FROM A ROSE",
+    "min_stock": 0,
+    "category": "FRAGRANCE OIL",
+    "unit": "ML",
+    "is_others": false
+  },
+  {
+    "slug": "fragrance-oil-lady-boss",
+    "barcode": "FO-LAD",
+    "name": "FRAGRANCE OIL LADY BOSS",
+    "min_stock": 0,
+    "category": "FRAGRANCE OIL",
+    "unit": "ML",
+    "is_others": false
+  },
+  {
+    "slug": "fragrance-oil-morning-grass",
+    "barcode": "FO-MOR",
+    "name": "FRAGRANCE OIL MORNING GRASS",
+    "min_stock": 0,
+    "category": "FRAGRANCE OIL",
+    "unit": "ML",
+    "is_others": false
+  },
+  {
+    "slug": "fragrance-oil-mr-fantastic",
+    "barcode": "FO-MRF",
+    "name": "FRAGRANCE OIL MR. FANTASTIC",
+    "min_stock": 0,
+    "category": "FRAGRANCE OIL",
+    "unit": "ML",
+    "is_others": false
+  },
+  {
+    "slug": "fragrance-oil-no1",
+    "barcode": "FO-NO1",
+    "name": "FRAGRANCE OIL NO1",
+    "min_stock": 0,
+    "category": "FRAGRANCE OIL",
+    "unit": "ML",
+    "is_others": false
+  },
+  {
+    "slug": "fragrance-oil-only-the-brave",
+    "barcode": "FO-ONL",
+    "name": "FRAGRANCE OIL ONLY THE BRAVE",
+    "min_stock": 0,
+    "category": "FRAGRANCE OIL",
+    "unit": "ML",
+    "is_others": false
+  },
+  {
+    "slug": "fragrance-oil-princess",
+    "barcode": "FO-PRI",
+    "name": "FRAGRANCE OIL PRINCESS",
+    "min_stock": 0,
+    "category": "FRAGRANCE OIL",
+    "unit": "ML",
+    "is_others": false
+  },
+  {
+    "slug": "fragrance-oil-remember-me",
+    "barcode": "FO-REM",
+    "name": "FRAGRANCE OIL REMEMBER ME",
+    "min_stock": 0,
+    "category": "FRAGRANCE OIL",
+    "unit": "ML",
+    "is_others": false
+  },
+  {
+    "slug": "fragrance-oil-romantica-exotica",
+    "barcode": "FO-ROM",
+    "name": "FRAGRANCE OIL ROMANTICA EXOTICA",
+    "min_stock": 0,
+    "category": "FRAGRANCE OIL",
+    "unit": "ML",
+    "is_others": false
+  },
+  {
+    "slug": "fragrance-oil-seduction",
+    "barcode": "FO-SED",
+    "name": "FRAGRANCE OIL SEDUCTION",
+    "min_stock": 0,
+    "category": "FRAGRANCE OIL",
+    "unit": "ML",
+    "is_others": false
+  },
+  {
+    "slug": "fragrance-oil-signature",
+    "barcode": "FO-SIG",
+    "name": "FRAGRANCE OIL SIGNATURE",
+    "min_stock": 0,
+    "category": "FRAGRANCE OIL",
+    "unit": "ML",
+    "is_others": false
+  },
+  {
+    "slug": "fragrance-oil-sweet-cherry-rose",
+    "barcode": "FO-SWE",
+    "name": "FRAGRANCE OIL SWEET CHERRY ROSE",
+    "min_stock": 0,
+    "category": "FRAGRANCE OIL",
+    "unit": "ML",
+    "is_others": false
+  },
+  {
+    "slug": "fragrance-oil-the-only-one",
+    "barcode": "FO-THE",
+    "name": "FRAGRANCE OIL THE ONLY ONE",
+    "min_stock": 0,
+    "category": "FRAGRANCE OIL",
+    "unit": "ML",
+    "is_others": false
+  },
+  {
+    "slug": "fragrance-oil-vanilla-mango",
+    "barcode": "FO-VAN",
+    "name": "FRAGRANCE OIL VANILLA MANGO",
+    "min_stock": 0,
+    "category": "FRAGRANCE OIL",
+    "unit": "ML",
+    "is_others": false
+  },
+  {
+    "slug": "fragrance-oil-unstoppable",
+    "barcode": "FO-UNS",
+    "name": "FRAGRANCE OIL UNSTOPPABLE",
+    "min_stock": 0,
+    "category": "FRAGRANCE OIL",
+    "unit": "ML",
+    "is_others": false
+  },
+  {
+    "slug": "fragrance-oil-champion",
+    "barcode": "FO-CHA",
+    "name": "FRAGRANCE OIL CHAMPION",
+    "min_stock": 0,
+    "category": "FRAGRANCE OIL",
+    "unit": "ML",
+    "is_others": false
+  },
+  {
+    "slug": "fragrance-oil-magnetism",
+    "barcode": "FO-MAG",
+    "name": "FRAGRANCE OIL MAGNETISM",
+    "min_stock": 0,
+    "category": "FRAGRANCE OIL",
+    "unit": "ML",
+    "is_others": false
+  },
+  {
+    "slug": "alkohol-solven",
+    "barcode": "FO-ALK",
+    "name": "ALKOHOL SOLVEN",
+    "min_stock": 0,
+    "category": "FRAGRANCE OIL",
+    "unit": "ML",
+    "is_others": false
+  },
+  {
+    "slug": "atomizer-15ml-leather-biru-no1",
+    "barcode": "A15GL-NO1",
+    "name": "ATOMIZER 15ML LEATHER BIRU NO1",
+    "min_stock": 0,
+    "category": "15ML GLITTER/LEATHER",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "atomizer-15ml-leather-hitam-only-the-brave",
+    "barcode": "A15GL-ONL",
+    "name": "ATOMIZER 15ML LEATHER HITAM ONLY THE BRAVE",
+    "min_stock": 0,
+    "category": "15ML GLITTER/LEATHER",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "atomizer-15ml-leather-merah-the-only-one",
+    "barcode": "A15GL-THE",
+    "name": "ATOMIZER 15ML LEATHER MERAH THE ONLY ONE",
+    "min_stock": 0,
+    "category": "15ML GLITTER/LEATHER",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "atomizer-15ml-leather-putih-mr-fantastic",
+    "barcode": "A15GL-MRF",
+    "name": "ATOMIZER 15ML LEATHER PUTIH MR. FANTASTIC",
+    "min_stock": 0,
+    "category": "15ML GLITTER/LEATHER",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "atomizer-15ml-leather-putih-mandalika",
+    "barcode": "A15GL-W",
+    "name": "ATOMIZER 15ML LEATHER PUTIH MANDALIKA",
+    "min_stock": 0,
+    "category": "15ML GLITTER/LEATHER",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "atomizer-15ml-glitter-merah",
+    "barcode": "A15GL-R",
+    "name": "ATOMIZER 15ML GLITTER MERAH",
+    "min_stock": 0,
+    "category": "15ML GLITTER/LEATHER",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "atomizer-15ml-glitter-pink-muda",
+    "barcode": "A15GL-LP",
+    "name": "ATOMIZER 15ML GLITTER PINK MUDA",
+    "min_stock": 0,
+    "category": "15ML GLITTER/LEATHER",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "atomizer-15ml-glitter-pink-tua",
+    "barcode": "A15GL-DP",
+    "name": "ATOMIZER 15ML GLITTER PINK TUA",
+    "min_stock": 0,
+    "category": "15ML GLITTER/LEATHER",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "atomizer-15ml-glitter-gold",
+    "barcode": "A15GL-G",
+    "name": "ATOMIZER 15ML GLITTER GOLD",
+    "min_stock": 0,
+    "category": "15ML GLITTER/LEATHER",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "atomizer-10ml-magnet-mandalika-no1",
+    "barcode": "A10M-NO1",
+    "name": "ATOMIZER 10ML MAGNET MANDALIKA NO1",
+    "min_stock": 0,
+    "category": "10ML ATOMIZER",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "atomizer-10ml-magnet-mandalika-only-the-brave",
+    "barcode": "A10M-ONL",
+    "name": "ATOMIZER 10ML MAGNET MANDALIKA ONLY THE BRAVE",
+    "min_stock": 0,
+    "category": "10ML ATOMIZER",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "atomizer-10ml-magnet-mandalika-gorgeous-tuberose",
+    "barcode": "A10M-GOR",
+    "name": "ATOMIZER 10ML MAGNET MANDALIKA GORGEOUS TUBEROSE",
+    "min_stock": 0,
+    "category": "10ML ATOMIZER",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "atomizer-10ml-magnet-mandalika-holy-sweet",
+    "barcode": "A10M-HOL",
+    "name": "ATOMIZER 10ML MAGNET MANDALIKA HOLY SWEET",
+    "min_stock": 0,
+    "category": "10ML ATOMIZER",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "atomizer-10ml-magnet-mandalika-biru-muda",
+    "barcode": "A10M-LB",
+    "name": "ATOMIZER 10ML MAGNET MANDALIKA BIRU MUDA",
+    "min_stock": 0,
+    "category": "10ML ATOMIZER",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "atomizer-10ml-magnet-mandalika-biru-tua",
+    "barcode": "A10M-DB",
+    "name": "ATOMIZER 10ML MAGNET MANDALIKA BIRU TUA",
+    "min_stock": 0,
+    "category": "10ML ATOMIZER",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "atomizer-10ml-magnet-mandalika-fucshia",
+    "barcode": "A10M-F",
+    "name": "ATOMIZER 10ML MAGNET MANDALIKA FUCSHIA",
+    "min_stock": 0,
+    "category": "10ML ATOMIZER",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "atomizer-10ml-magnet-mandalika-gold",
+    "barcode": "A10M-G",
+    "name": "ATOMIZER 10ML MAGNET MANDALIKA GOLD",
+    "min_stock": 0,
+    "category": "10ML ATOMIZER",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "atomizer-10ml-magnet-mandalika-hitam",
+    "barcode": "A10M-BL",
+    "name": "ATOMIZER 10ML MAGNET MANDALIKA HITAM",
+    "min_stock": 0,
+    "category": "10ML ATOMIZER",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "atomizer-10ml-magnet-mandalika-merah",
+    "barcode": "A10M-R",
+    "name": "ATOMIZER 10ML MAGNET MANDALIKA MERAH",
+    "min_stock": 0,
+    "category": "10ML ATOMIZER",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "atomizer-10ml-magnet-mandalika-merah-1955c",
+    "barcode": "A10M-R1955C",
+    "name": "ATOMIZER 10ML MAGNET MANDALIKA MERAH 1955C",
+    "min_stock": 0,
+    "category": "10ML ATOMIZER",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "atomizer-10ml-magnet-mandalika-pink-muda",
+    "barcode": "A10M-LP",
+    "name": "ATOMIZER 10ML MAGNET MANDALIKA PINK MUDA",
+    "min_stock": 0,
+    "category": "10ML ATOMIZER",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-2ml-mandalika",
+    "barcode": "GB-2",
+    "name": "BOTOL 2ML MANDALIKA",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-2ml-mandalika-gorgeous-tuberose-extrait-de-parfum",
+    "barcode": "GB-2GOREXT",
+    "name": "BOTOL 2ML MANDALIKA GORGEOUS TUBEROSE EXTRAIT DE PARFUM",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-2ml-mandalika-gorgeous-tuberose-parfum-intense",
+    "barcode": "GB-2GORPIN",
+    "name": "BOTOL 2ML MANDALIKA GORGEOUS TUBEROSE PARFUM INTENSE",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-2ml-mandalika-holy-sweet-extrait-de-parfum",
+    "barcode": "GB-2HOLEXT",
+    "name": "BOTOL 2ML MANDALIKA HOLY SWEET EXTRAIT DE PARFUM",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-2ml-mandalika-holy-sweet-parfum-intense",
+    "barcode": "GB-2HOLPIN",
+    "name": "BOTOL 2ML MANDALIKA HOLY SWEET PARFUM INTENSE",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-2ml-mandalika-no-1-extrait-de-parfum",
+    "barcode": "GB-2NO1EXT",
+    "name": "BOTOL 2ML MANDALIKA NO 1 EXTRAIT DE PARFUM",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-2ml-mandalika-no-1-parfum-intense",
+    "barcode": "GB-2NO1PIN",
+    "name": "BOTOL 2ML MANDALIKA NO 1 PARFUM INTENSE",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-2ml-mandalika-only-the-brave-extrait-de-parfum",
+    "barcode": "GB-2ONLEXT",
+    "name": "BOTOL 2ML MANDALIKA ONLY THE BRAVE EXTRAIT DE PARFUM",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-2ml-mandalika-only-the-brave-parfum-intense",
+    "barcode": "GB-2ONLPIN",
+    "name": "BOTOL 2ML MANDALIKA ONLY THE BRAVE PARFUM INTENSE",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-inner-15ml-forbidden-temptation",
+    "barcode": "GB-15FOR",
+    "name": "BOTOL INNER 15ML FORBIDDEN TEMPTATION",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 15ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-inner-15ml-gorgeous-tuberose",
+    "barcode": "GB-15GOR",
+    "name": "BOTOL INNER 15ML GORGEOUS TUBEROSE",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 15ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-inner-15ml-holy-sweet",
+    "barcode": "GB-15HOL",
+    "name": "BOTOL INNER 15ML HOLY SWEET",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 15ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-inner-15ml-lady-boss",
+    "barcode": "GB-15LAD",
+    "name": "BOTOL INNER 15ML LADY BOSS",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 15ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-inner-15ml-mandalika",
+    "barcode": "GB-15MAN",
+    "name": "BOTOL INNER 15ML MANDALIKA",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 15ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-inner-15ml-remember-me",
+    "barcode": "GB-15REM",
+    "name": "BOTOL INNER 15ML REMEMBER ME",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 15ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-inner-15ml-romantica-exotica",
+    "barcode": "GB-15ROM",
+    "name": "BOTOL INNER 15ML ROMANTICA EXOTICA",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 15ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-inner-15ml-sweet-cherry-rose",
+    "barcode": "GB-15SWE",
+    "name": "BOTOL INNER 15ML SWEET CHERRY ROSE",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 15ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-inner-15ml-vanilla-mango",
+    "barcode": "GB-15VAN",
+    "name": "BOTOL INNER 15ML VANILLA MANGO",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "v1-120ml-biru-muda",
+    "barcode": "MB120V1-LB",
+    "name": "V1 120ML BIRU MUDA",
+    "min_stock": 0,
+    "category": "MAIN BOTTLE",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "v1-120ml-biru-tua",
+    "barcode": "MB120V1-DB",
+    "name": "V1 120ML BIRU TUA",
+    "min_stock": 0,
+    "category": "MAIN BOTTLE",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "v1-120ml-hitam",
+    "barcode": "MB120V1-BL",
+    "name": "V1 120ML HITAM",
+    "min_stock": 0,
+    "category": "MAIN BOTTLE",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "v1-120ml-putih",
+    "barcode": "MB120V1-W",
+    "name": "V1 120ML PUTIH",
+    "min_stock": 0,
+    "category": "MAIN BOTTLE",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "mfk-glitter-gold",
+    "barcode": "MBMFK-GG",
+    "name": "MFK GLITTER GOLD",
+    "min_stock": 0,
+    "category": "MAIN BOTTLE",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "mfk-glitter-pink",
+    "barcode": "MBMFK-GP",
+    "name": "MFK GLITTER PINK",
+    "min_stock": 0,
+    "category": "MAIN BOTTLE",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "mfk-gradasi-fusia-solid",
+    "barcode": "MBMFK-SF",
+    "name": "MFK GRADASI FUSIA SOLID",
+    "min_stock": 0,
+    "category": "MAIN BOTTLE",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "mfk-gradasi-hitam-merah",
+    "barcode": "MBMFK-RB",
+    "name": "MFK GRADASI HITAM MERAH",
+    "min_stock": 0,
+    "category": "MAIN BOTTLE",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "mfk-gradasi-merah-solid",
+    "barcode": "MBMFK-SR",
+    "name": "MFK GRADASI MERAH SOLID",
+    "min_stock": 0,
+    "category": "MAIN BOTTLE",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "mfk-gradasi-orange-biru",
+    "barcode": "MBMFK-BO",
+    "name": "MFK GRADASI ORANGE BIRU",
+    "min_stock": 0,
+    "category": "MAIN BOTTLE",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "mfk-gradasi-pink-solid",
+    "barcode": "MBMFK-SP",
+    "name": "MFK GRADASI PINK SOLID",
+    "min_stock": 0,
+    "category": "MAIN BOTTLE",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "tutup-botol-mfk-glitter-gold",
+    "barcode": "MBC-MFKGG",
+    "name": "TUTUP BOTOL MFK GLITTER GOLD",
+    "min_stock": 0,
+    "category": "MAIN BOTTLE",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "tutup-botol-mfk-glitter-pink",
+    "barcode": "MBC-MFKGP",
+    "name": "TUTUP BOTOL MFK GLITTER PINK",
+    "min_stock": 0,
+    "category": "MAIN BOTTLE",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "tutup-botol-mfk-hitam-all-varian",
+    "barcode": "MBC-MFKBL",
+    "name": "TUTUP BOTOL MFK HITAM (ALL VARIAN)",
+    "min_stock": 0,
+    "category": "MAIN BOTTLE",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "tutup-botol-v1-120ml-biru-muda",
+    "barcode": "MBC-120LB",
+    "name": "TUTUP BOTOL V1  120ML BIRU MUDA",
+    "min_stock": 0,
+    "category": "MAIN BOTTLE",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "tutup-botol-v1-120ml-biru-tua",
+    "barcode": "MBC-120DB",
+    "name": "TUTUP BOTOL V1  120ML BIRU TUA",
+    "min_stock": 0,
+    "category": "MAIN BOTTLE",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "tutup-botol-v1-120ml-hitam",
+    "barcode": "MBC-120BL",
+    "name": "TUTUP BOTOL V1  120ML HITAM",
+    "min_stock": 0,
+    "category": "MAIN BOTTLE",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "tutup-botol-v1-120ml-putih",
+    "barcode": "MBC-120W",
+    "name": "TUTUP BOTOL V1  120ML PUTIH",
+    "min_stock": 0,
+    "category": "MAIN BOTTLE",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "box-10ml-magnet-biru-muda",
+    "barcode": "PB10M-LB",
+    "name": "BOX 10ML MAGNET BIRU MUDA",
+    "min_stock": 0,
+    "category": "PACKAGING 10ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "box-10ml-magnet-biru-tua",
+    "barcode": "PB10M-DB",
+    "name": "BOX 10ML MAGNET BIRU TUA",
+    "min_stock": 0,
+    "category": "PACKAGING 10ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "box-10ml-magnet-fucshia",
+    "barcode": "PB10M-F",
+    "name": "BOX 10ML MAGNET FUCSHIA",
+    "min_stock": 0,
+    "category": "PACKAGING 10ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "box-10ml-magnet-glitter-gold",
+    "barcode": "PB10M-GG",
+    "name": "BOX 10ML MAGNET GLITTER GOLD",
+    "min_stock": 0,
+    "category": "PACKAGING 10ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "box-10ml-magnet-glitter-pink",
+    "barcode": "PB10M-GP",
+    "name": "BOX 10ML MAGNET GLITTER PINK",
+    "min_stock": 0,
+    "category": "PACKAGING 10ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "box-10ml-magnet-hitam",
+    "barcode": "PB10M-BL",
+    "name": "BOX 10ML MAGNET HITAM",
+    "min_stock": 0,
+    "category": "PACKAGING 10ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "box-10ml-magnet-merah",
+    "barcode": "PB10M-R",
+    "name": "BOX 10ML MAGNET MERAH",
+    "min_stock": 0,
+    "category": "PACKAGING 10ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "box-10ml-magnet-pink-muda",
+    "barcode": "PB10M-LP",
+    "name": "BOX 10ML MAGNET PINK MUDA",
+    "min_stock": 0,
+    "category": "PACKAGING 10ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "box-10ml-magnet-putih",
+    "barcode": "PB10M-W",
+    "name": "BOX 10ML MAGNET PUTIH",
+    "min_stock": 0,
+    "category": "PACKAGING 10ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "box-15ml-glitter-gold",
+    "barcode": "PB15-GG",
+    "name": "BOX 15ML GLITTER GOLD",
+    "min_stock": 0,
+    "category": "PACKAGING 15ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "box-15ml-glitter-merah",
+    "barcode": "PB15-GR",
+    "name": "BOX 15ML GLITTER MERAH",
+    "min_stock": 0,
+    "category": "PACKAGING 15ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "box-15ml-glitter-pink-muda",
+    "barcode": "PB15-GLP",
+    "name": "BOX 15ML GLITTER PINK MUDA",
+    "min_stock": 0,
+    "category": "PACKAGING 15ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "box-15ml-glitter-pink-tua",
+    "barcode": "PB15-GDP",
+    "name": "BOX 15ML GLITTER PINK TUA",
+    "min_stock": 0,
+    "category": "PACKAGING 15ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "box-15ml-leather-putih",
+    "barcode": "PB15-LW",
+    "name": "BOX 15ML LEATHER PUTIH",
+    "min_stock": 0,
+    "category": "PACKAGING 15ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "box-15ml-leather-biru",
+    "barcode": "PB15-LB",
+    "name": "BOX 15ML LEATHER BIRU",
+    "min_stock": 0,
+    "category": "PACKAGING 15ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "box-15ml-leather-hitam",
+    "barcode": "PB15-LBL",
+    "name": "BOX 15ML LEATHER HITAM",
+    "min_stock": 0,
+    "category": "PACKAGING 15ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "box-15ml-leather-merah",
+    "barcode": "PB15-LR",
+    "name": "BOX 15ML LEATHER MERAH",
+    "min_stock": 0,
+    "category": "PACKAGING 15ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "box-head-sprayer",
+    "barcode": "PB15-HS",
+    "name": "BOX HEAD SPRAYER",
+    "min_stock": 0,
+    "category": "PACKAGING 15ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "box-inner-botol-15ml",
+    "barcode": "PB15-IB",
+    "name": "BOX INNER BOTOL 15ML",
+    "min_stock": 0,
+    "category": "PACKAGING 15ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-110ml-mfk-feeling-good-ext",
+    "barcode": "PHB110E-FEE",
+    "name": "HARDBOX 110ML MFK FEELING GOOD EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-110ml-mfk-forbidden-temptation-ext",
+    "barcode": "PHB110E-FOR",
+    "name": "HARDBOX 110ML MFK FORBIDDEN TEMPTATION EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-110ml-mfk-gorgeous-tuberose-ext",
+    "barcode": "PHB110E-GOR",
+    "name": "HARDBOX 110ML MFK GORGEOUS TUBEROSE EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-110ml-mfk-gorgeous-tuberose-parfum",
+    "barcode": "PHB110P-GOR",
+    "name": "HARDBOX 110ML MFK GORGEOUS TUBEROSE PARFUM",
+    "min_stock": 0,
+    "category": "PACKAGING 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-110ml-mfk-holy-sweet-ext",
+    "barcode": "PHB110E-HOL",
+    "name": "HARDBOX 110ML MFK HOLY SWEET EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-110ml-mfk-holy-sweet-parfum",
+    "barcode": "PHB110P-HOL",
+    "name": "HARDBOX 110ML MFK HOLY SWEET PARFUM",
+    "min_stock": 0,
+    "category": "PACKAGING 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-110ml-mfk-irresistible-ext",
+    "barcode": "PHB110E-IRR",
+    "name": "HARDBOX 110ML MFK IRRESISTIBLE EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-110ml-mfk-irresistible-parfum",
+    "barcode": "PHB110P-IRR",
+    "name": "HARDBOX 110ML MFK IRRESISTIBLE PARFUM",
+    "min_stock": 0,
+    "category": "PACKAGING 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-110ml-mfk-lady-boss-ext",
+    "barcode": "PHB110E-LAD",
+    "name": "HARDBOX 110ML MFK LADY BOSS EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-110ml-mfk-princess-ext",
+    "barcode": "PHB110E-PRI",
+    "name": "HARDBOX 110ML MFK PRINCESS EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-110ml-mfk-remember-me-ext",
+    "barcode": "PHB110E-REM",
+    "name": "HARDBOX 110ML MFK REMEMBER ME EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-110ml-mfk-remember-me-parfum",
+    "barcode": "PHB110P-REM",
+    "name": "HARDBOX 110ML MFK REMEMBER ME PARFUM",
+    "min_stock": 0,
+    "category": "PACKAGING 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-110ml-mfk-romantica-exotica-ext",
+    "barcode": "PHB110E-ROM",
+    "name": "HARDBOX 110ML MFK ROMANTICA EXOTICA EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-110ml-mfk-romantica-exotica-parfum",
+    "barcode": "PHB110P-ROM",
+    "name": "HARDBOX 110ML MFK ROMANTICA EXOTICA PARFUM",
+    "min_stock": 0,
+    "category": "PACKAGING 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-110ml-mfk-seduction-ext",
+    "barcode": "PHB110E-SED",
+    "name": "HARDBOX 110ML MFK SEDUCTION EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-110ml-mfk-seduction-parfum",
+    "barcode": "PHB110P-SED",
+    "name": "HARDBOX 110ML MFK SEDUCTION PARFUM",
+    "min_stock": 0,
+    "category": "PACKAGING 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-110ml-mfk-sweet-cherry-rose-ext",
+    "barcode": "PHB110E-SWE",
+    "name": "HARDBOX 110ML MFK SWEET CHERRY ROSE EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-110ml-mfk-vanilla-mango-ext",
+    "barcode": "PHB110E-VAN",
+    "name": "HARDBOX 110ML MFK VANILLA MANGO EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-110ml-mfk-vanilla-mango-parfum",
+    "barcode": "PHB110P-VAN",
+    "name": "HARDBOX 110ML MFK VANILLA MANGO PARFUM",
+    "min_stock": 0,
+    "category": "PACKAGING 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-110ml-mfk-unstoppable-ext",
+    "barcode": "PHB110E-UNS",
+    "name": "HARDBOX 110ML MFK UNSTOPPABLE EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-110ml-mfk-unstoppable-parfum",
+    "barcode": "PHB110P-UNS",
+    "name": "HARDBOX 110ML MFK UNSTOPPABLE PARFUM",
+    "min_stock": 0,
+    "category": "PACKAGING 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-120ml-24hours-ext",
+    "barcode": "PHB120E-24H",
+    "name": "HARDBOX 120ML 24HOURS EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 120ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-120ml-day-ext",
+    "barcode": "PHB120E-DAY",
+    "name": "HARDBOX 120ML DAY EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 120ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-120ml-hypnotized-ext",
+    "barcode": "PHB120E-HYP",
+    "name": "HARDBOX 120ML HYPNOTIZED EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 120ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-120ml-hypnotized-parfum",
+    "barcode": "PHB120P-HYP",
+    "name": "HARDBOX 120ML HYPNOTIZED PARFUM",
+    "min_stock": 0,
+    "category": "PACKAGING 120ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-120ml-icon-ext",
+    "barcode": "PHB120E-ICO",
+    "name": "HARDBOX 120ML ICON EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 120ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-120ml-morning-grass-ext",
+    "barcode": "PHB120E-MOR",
+    "name": "HARDBOX 120ML MORNING GRASS EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 120ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-120ml-no1-ext",
+    "barcode": "PHB120E-NO1",
+    "name": "HARDBOX 120ML NO1 EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 120ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-120ml-no1-parfum",
+    "barcode": "PHB120P-NO1",
+    "name": "HARDBOX 120ML NO1 PARFUM",
+    "min_stock": 0,
+    "category": "PACKAGING 120ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-120ml-only-the-brave-ext",
+    "barcode": "PHB120E-ONL",
+    "name": "HARDBOX 120ML ONLY THE BRAVE EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 120ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-120ml-only-the-brave-parfum",
+    "barcode": "PHB120P-ONL",
+    "name": "HARDBOX 120ML ONLY THE BRAVE PARFUM",
+    "min_stock": 0,
+    "category": "PACKAGING 120ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-120ml-signature-ext",
+    "barcode": "PHB120E-SIG",
+    "name": "HARDBOX 120ML SIGNATURE EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 120ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-24hours-ext",
+    "barcode": "PB2E-24H",
+    "name": "KERTAS VIAL 2ML 24HOURS EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-day-ext",
+    "barcode": "PB2E-DAY",
+    "name": "KERTAS VIAL 2ML DAY EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-hypnotized-ext",
+    "barcode": "PB2E-HYP",
+    "name": "KERTAS VIAL 2ML HYPNOTIZED EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-hypnotized-parfum",
+    "barcode": "PB2P-HYP",
+    "name": "KERTAS VIAL 2ML HYPNOTIZED PARFUM",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-icon-ext",
+    "barcode": "PB2E-ICO",
+    "name": "KERTAS VIAL 2ML ICON EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-morning-grass-ext",
+    "barcode": "PB2E-MOR",
+    "name": "KERTAS VIAL 2ML MORNING GRASS EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-mr-fantastic-ext",
+    "barcode": "PB2E-MRF",
+    "name": "KERTAS VIAL 2ML MR. FANTASTIC EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-mr-fantastic-parfum",
+    "barcode": "PB2P-MRF",
+    "name": "KERTAS VIAL 2ML MR. FANTASTIC PARFUM",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-no1-ext",
+    "barcode": "PB2E-NO1",
+    "name": "KERTAS VIAL 2ML NO1 EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-no1-parfum",
+    "barcode": "PB2P-NO1",
+    "name": "KERTAS VIAL 2ML NO1 PARFUM",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-only-the-brave-ext",
+    "barcode": "PB2E-ONL",
+    "name": "KERTAS VIAL 2ML ONLY THE BRAVE EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-only-the-brave-parfum",
+    "barcode": "PB2P-ONL",
+    "name": "KERTAS VIAL 2ML ONLY THE BRAVE PARFUM",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-signature-ext",
+    "barcode": "PB2E-SIG",
+    "name": "KERTAS VIAL 2ML SIGNATURE EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-feeling-good-ext",
+    "barcode": "PB2E-FEE",
+    "name": "KERTAS VIAL 2ML FEELING GOOD EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-forbidden-temptation-ext",
+    "barcode": "PB2E-FOR",
+    "name": "KERTAS VIAL 2ML FORBIDDEN TEMPTATION EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-gorgeous-tuberose-ext",
+    "barcode": "PB2E-GOR",
+    "name": "KERTAS VIAL 2ML GORGEOUS TUBEROSE EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-gorgeous-tuberose-parfum",
+    "barcode": "PB2P-GOR",
+    "name": "KERTAS VIAL 2ML GORGEOUS TUBEROSE PARFUM",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-holy-sweet-ext",
+    "barcode": "PB2E-HOL",
+    "name": "KERTAS VIAL 2ML HOLY SWEET EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-holy-sweet-parfum",
+    "barcode": "PB2P-HOL",
+    "name": "KERTAS VIAL 2ML HOLY SWEET PARFUM",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-irresistible-ext",
+    "barcode": "PB2E-IRR",
+    "name": "KERTAS VIAL 2ML IRRESISTIBLE EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-irresistible-parfum",
+    "barcode": "PB2P-IRR",
+    "name": "KERTAS VIAL 2ML IRRESISTIBLE PARFUM",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-kiss-from-a-rose-ext",
+    "barcode": "PB2E-KIS",
+    "name": "KERTAS VIAL 2ML KISS FROM A ROSE EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-lady-boss-ext",
+    "barcode": "PB2E-LAD",
+    "name": "KERTAS VIAL 2ML LADY BOSS EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-princess-ext",
+    "barcode": "PB2E-PRI",
+    "name": "KERTAS VIAL 2ML PRINCESS EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-remember-me-ext",
+    "barcode": "PB2E-REM",
+    "name": "KERTAS VIAL 2ML REMEMBER ME EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-remember-me-parfum",
+    "barcode": "PB2P-REM",
+    "name": "KERTAS VIAL 2ML REMEMBER ME PARFUM",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-romantica-exotica-ext",
+    "barcode": "PB2E-ROM",
+    "name": "KERTAS VIAL 2ML ROMANTICA EXOTICA EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-romantica-exotica-parfum",
+    "barcode": "PB2P-ROM",
+    "name": "KERTAS VIAL 2ML ROMANTICA EXOTICA PARFUM",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-seduction-ext",
+    "barcode": "PB2E-SED",
+    "name": "KERTAS VIAL 2ML SEDUCTION EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-seduction-parfum",
+    "barcode": "PB2P-SED",
+    "name": "KERTAS VIAL 2ML SEDUCTION PARFUM",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-sweet-cherry-rose-ext",
+    "barcode": "PB2E-SWE",
+    "name": "KERTAS VIAL 2ML SWEET CHERRY ROSE EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-the-only-one-ext",
+    "barcode": "PB2E-THE",
+    "name": "KERTAS VIAL 2ML THE ONLY ONE EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-the-only-one-parfum",
+    "barcode": "PB2P-THE",
+    "name": "KERTAS VIAL 2ML THE ONLY ONE PARFUM",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-vanilla-mango-ext",
+    "barcode": "PB2E-VAN",
+    "name": "KERTAS VIAL 2ML VANILLA MANGO EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-vanilla-mango-parfum",
+    "barcode": "PB2P-VAN",
+    "name": "KERTAS VIAL 2ML VANILLA MANGO PARFUM",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-unstoppable-ext",
+    "barcode": "PB2E-UNS",
+    "name": "KERTAS VIAL 2ML UNSTOPPABLE EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-unstoppable-parfum",
+    "barcode": "PB2P-UNS",
+    "name": "KERTAS VIAL 2ML UNSTOPPABLE PARFUM",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "sticker-plat-120ml-24hours-ext",
+    "barcode": "SP120E-24H",
+    "name": "STICKER PLAT 120ML 24HOURS EXT",
+    "min_stock": 0,
+    "category": "STICKER PLAT 120ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "sticker-plat-120ml-day-ext",
+    "barcode": "SP120E-DAY",
+    "name": "STICKER PLAT 120ML DAY EXT",
+    "min_stock": 0,
+    "category": "STICKER PLAT 120ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "sticker-plat-120ml-hypnotized-ext",
+    "barcode": "SP120E-HYP",
+    "name": "STICKER PLAT 120ML HYPNOTIZED EXT",
+    "min_stock": 0,
+    "category": "STICKER PLAT 120ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "sticker-plat-120ml-hypnotized-parfum",
+    "barcode": "SP120P-HYP",
+    "name": "STICKER PLAT 120ML HYPNOTIZED PARFUM",
+    "min_stock": 0,
+    "category": "STICKER PLAT 120ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "sticker-plat-120ml-icon-ext",
+    "barcode": "SP120E-ICO",
+    "name": "STICKER PLAT 120ML ICON EXT",
+    "min_stock": 0,
+    "category": "STICKER PLAT 120ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "sticker-plat-120ml-morning-grass-ext",
+    "barcode": "SP120E-MOR",
+    "name": "STICKER PLAT 120ML MORNING GRASS EXT",
+    "min_stock": 0,
+    "category": "STICKER PLAT 120ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "sticker-plat-120ml-mr-fantastic-parfum",
+    "barcode": "SP120P-MRF",
+    "name": "STICKER PLAT 120ML MR. FANTASTIC PARFUM",
+    "min_stock": 0,
+    "category": "STICKER PLAT 120ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "sticker-plat-120ml-no1-ext",
+    "barcode": "SP120E-NO1",
+    "name": "STICKER PLAT 120ML NO1 EXT",
+    "min_stock": 0,
+    "category": "STICKER PLAT 120ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "sticker-plat-120ml-no1-parfum",
+    "barcode": "SP120P-NO1",
+    "name": "STICKER PLAT 120ML NO1 PARFUM",
+    "min_stock": 0,
+    "category": "STICKER PLAT 120ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "sticker-plat-120ml-only-the-brave-ext",
+    "barcode": "SP120E-ONL",
+    "name": "STICKER PLAT 120ML ONLY THE BRAVE EXT",
+    "min_stock": 0,
+    "category": "STICKER PLAT 120ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "sticker-plat-120ml-only-the-brave-parfum",
+    "barcode": "SP120P-ONL",
+    "name": "STICKER PLAT 120ML ONLY THE BRAVE PARFUM",
+    "min_stock": 0,
+    "category": "STICKER PLAT 120ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "sticker-plat-120ml-signature-ext",
+    "barcode": "SP120E-SIG",
+    "name": "STICKER PLAT 120ML SIGNATURE EXT",
+    "min_stock": 0,
+    "category": "STICKER PLAT 120ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-10ml-24hours",
+    "barcode": "TS10-24H",
+    "name": "TRANS STICKER 10ML 24HOURS",
+    "min_stock": 0,
+    "category": "TRANS STICKER 10ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-10ml-hypnotized",
+    "barcode": "TS10-HYP",
+    "name": "TRANS STICKER 10ML HYPNOTIZED",
+    "min_stock": 0,
+    "category": "TRANS STICKER 10ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-10ml-icon",
+    "barcode": "TS10-ICO",
+    "name": "TRANS STICKER 10ML ICON",
+    "min_stock": 0,
+    "category": "TRANS STICKER 10ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-10ml-morning-grass",
+    "barcode": "TS10-MOR",
+    "name": "TRANS STICKER 10ML MORNING GRASS",
+    "min_stock": 0,
+    "category": "TRANS STICKER 10ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-110ml-mfk-feeling-good-ext",
+    "barcode": "TS110E-FEE",
+    "name": "TRANS STICKER 110ML MFK FEELING GOOD EXT",
+    "min_stock": 0,
+    "category": "TRANS STICKER 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-110ml-mfk-forbidden-temptation-ext",
+    "barcode": "TS110E-FOR",
+    "name": "TRANS STICKER 110ML MFK FORBIDDEN TEMPTATION EXT",
+    "min_stock": 0,
+    "category": "TRANS STICKER 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-110ml-mfk-gorgeous-tuberose-ext",
+    "barcode": "TS110E-GOR",
+    "name": "TRANS STICKER 110ML MFK GORGEOUS TUBEROSE EXT",
+    "min_stock": 0,
+    "category": "TRANS STICKER 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-110ml-mfk-gorgeous-tuberose-parfum",
+    "barcode": "TS110P-GOR",
+    "name": "TRANS STICKER 110ML MFK GORGEOUS TUBEROSE PARFUM",
+    "min_stock": 0,
+    "category": "TRANS STICKER 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-110ml-mfk-holy-sweet-ext",
+    "barcode": "TS110E-HOL",
+    "name": "TRANS STICKER 110ML MFK HOLY SWEET EXT",
+    "min_stock": 0,
+    "category": "TRANS STICKER 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-110ml-mfk-holy-sweet-parfum",
+    "barcode": "TS110P-HOL",
+    "name": "TRANS STICKER 110ML MFK HOLY SWEET PARFUM",
+    "min_stock": 0,
+    "category": "TRANS STICKER 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-110ml-mfk-lady-boss-ext",
+    "barcode": "TS110E-LAD",
+    "name": "TRANS STICKER 110ML MFK LADY BOSS EXT",
+    "min_stock": 0,
+    "category": "TRANS STICKER 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-110ml-mfk-princess-ext",
+    "barcode": "TS110E-PRI",
+    "name": "TRANS STICKER 110ML MFK PRINCESS EXT",
+    "min_stock": 0,
+    "category": "TRANS STICKER 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-110ml-mfk-remember-me-ext",
+    "barcode": "TS110E-REM",
+    "name": "TRANS STICKER 110ML MFK REMEMBER ME EXT",
+    "min_stock": 0,
+    "category": "TRANS STICKER 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-110ml-mfk-remember-me-parfum",
+    "barcode": "TS110P-REM",
+    "name": "TRANS STICKER 110ML MFK REMEMBER ME PARFUM",
+    "min_stock": 0,
+    "category": "TRANS STICKER 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-110ml-mfk-romantica-exotica-ext",
+    "barcode": "TS110E-ROM",
+    "name": "TRANS STICKER 110ML MFK ROMANTICA EXOTICA EXT",
+    "min_stock": 0,
+    "category": "TRANS STICKER 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-110ml-mfk-romantica-exotica-parfum",
+    "barcode": "TS110P-ROM",
+    "name": "TRANS STICKER 110ML MFK ROMANTICA EXOTICA PARFUM",
+    "min_stock": 0,
+    "category": "TRANS STICKER 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-110ml-mfk-seduction-ext",
+    "barcode": "TS110E-SED",
+    "name": "TRANS STICKER 110ML MFK SEDUCTION EXT",
+    "min_stock": 0,
+    "category": "TRANS STICKER 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-110ml-mfk-seduction-parfum",
+    "barcode": "TS110P-SED",
+    "name": "TRANS STICKER 110ML MFK SEDUCTION PARFUM",
+    "min_stock": 0,
+    "category": "TRANS STICKER 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-110ml-mfk-sweet-cherry-rose-ext",
+    "barcode": "TS110E-SWE",
+    "name": "TRANS STICKER 110ML MFK SWEET CHERRY ROSE EXT",
+    "min_stock": 0,
+    "category": "TRANS STICKER 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-110ml-mfk-vanilla-mango-ext",
+    "barcode": "TS110E-VAN",
+    "name": "TRANS STICKER 110ML MFK VANILLA MANGO EXT",
+    "min_stock": 0,
+    "category": "TRANS STICKER 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-110ml-mfk-vanilla-mango-parfum",
+    "barcode": "TS110P-VAN",
+    "name": "TRANS STICKER 110ML MFK VANILLA MANGO PARFUM",
+    "min_stock": 0,
+    "category": "TRANS STICKER 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-110ml-mfk-the-only-one-parfum",
+    "barcode": "TS110P-THE",
+    "name": "TRANS STICKER 110ML MFK THE ONLY ONE PARFUM",
+    "min_stock": 0,
+    "category": "TRANS STICKER 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-110ml-mfk-irresistible-ext",
+    "barcode": "TS110E-IRR",
+    "name": "TRANS STICKER 110ML MFK IRRESISTIBLE EXT",
+    "min_stock": 0,
+    "category": "TRANS STICKER 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-110ml-mfk-irresistible-parfum",
+    "barcode": "TS110P-IRR",
+    "name": "TRANS STICKER 110ML MFK IRRESISTIBLE PARFUM",
+    "min_stock": 0,
+    "category": "TRANS STICKER 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-110ml-mfk-kiss-from-a-rose-ext",
+    "barcode": "TS110E-KIS",
+    "name": "TRANS STICKER 110ML MFK KISS FROM A ROSE EXT",
+    "min_stock": 0,
+    "category": "TRANS STICKER 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-110ml-mfk-unstoppable-ext",
+    "barcode": "TS110E-UNS",
+    "name": "TRANS STICKER 110ML MFK UNSTOPPABLE EXT",
+    "min_stock": 0,
+    "category": "TRANS STICKER 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-110ml-mfk-unstoppable-parfum",
+    "barcode": "TS110P-UNS",
+    "name": "TRANS STICKER 110ML MFK UNSTOPPABLE PARFUM",
+    "min_stock": 0,
+    "category": "TRANS STICKER 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-2ml-24hours-ext",
+    "barcode": "TS2E-24H",
+    "name": "TRANS STICKER 2ML 24HOURS EXT",
+    "min_stock": 0,
+    "category": "TRANS STICKER 2ML PRIA",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-2ml-day-ext",
+    "barcode": "TS2E-DAY",
+    "name": "TRANS STICKER 2ML DAY EXT",
+    "min_stock": 0,
+    "category": "TRANS STICKER 2ML PRIA",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-2ml-hypnotized-ext",
+    "barcode": "TS2E-HYP",
+    "name": "TRANS STICKER 2ML HYPNOTIZED EXT",
+    "min_stock": 0,
+    "category": "TRANS STICKER 2ML PRIA",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-2ml-icon-ext",
+    "barcode": "TS2E-ICO",
+    "name": "TRANS STICKER 2ML ICON EXT",
+    "min_stock": 0,
+    "category": "TRANS STICKER 2ML PRIA",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-2ml-morning-grass-ext",
+    "barcode": "TS2E-MOR",
+    "name": "TRANS STICKER 2ML MORNING GRASS EXT",
+    "min_stock": 0,
+    "category": "TRANS STICKER 2ML PRIA",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-2ml-signature-ext",
+    "barcode": "TS2E-SIG",
+    "name": "TRANS STICKER 2ML SIGNATURE EXT",
+    "min_stock": 0,
+    "category": "TRANS STICKER 2ML PRIA",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-2ml-feeling-good-ext",
+    "barcode": "TS2E-FEE",
+    "name": "TRANS STICKER 2ML FEELING GOOD EXT",
+    "min_stock": 0,
+    "category": "TRANS STICKER 2ML WANITA",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-2ml-irresistible-ext",
+    "barcode": "TS2E-IRR",
+    "name": "TRANS STICKER 2ML IRRESISTIBLE EXT",
+    "min_stock": 0,
+    "category": "TRANS STICKER 2ML WANITA",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-2ml-irresistible-parfum",
+    "barcode": "TS2P-IRR",
+    "name": "TRANS STICKER 2ML IRRESISTIBLE PARFUM",
+    "min_stock": 0,
+    "category": "TRANS STICKER 2ML WANITA",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-2ml-kiss-from-a-rose-ext",
+    "barcode": "TS2E-KIS",
+    "name": "TRANS STICKER 2ML KISS FROM A ROSE EXT",
+    "min_stock": 0,
+    "category": "TRANS STICKER 2ML WANITA",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-2ml-lady-boss-ext",
+    "barcode": "TS2E-LAD",
+    "name": "TRANS STICKER 2ML LADY BOSS EXT",
+    "min_stock": 0,
+    "category": "TRANS STICKER 2ML WANITA",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-2ml-princess-ext",
+    "barcode": "TS2E-PRI",
+    "name": "TRANS STICKER 2ML PRINCESS EXT",
+    "min_stock": 0,
+    "category": "TRANS STICKER 2ML WANITA",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-2ml-remember-me-parfum",
+    "barcode": "TS2P-REM",
+    "name": "TRANS STICKER 2ML REMEMBER ME PARFUM",
+    "min_stock": 0,
+    "category": "TRANS STICKER 2ML WANITA",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-2ml-romantica-exotica-parfum",
+    "barcode": "TS2P-ROM",
+    "name": "TRANS STICKER 2ML ROMANTICA EXOTICA PARFUM",
+    "min_stock": 0,
+    "category": "TRANS STICKER 2ML WANITA",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-2ml-the-only-one-parfum",
+    "barcode": "TS2P-THE",
+    "name": "TRANS STICKER 2ML THE ONLY ONE PARFUM",
+    "min_stock": 0,
+    "category": "TRANS STICKER 2ML WANITA",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-2ml-vanilla-mango-ext",
+    "barcode": "TS2E-VAN",
+    "name": "TRANS STICKER 2ML VANILLA MANGO EXT",
+    "min_stock": 0,
+    "category": "TRANS STICKER 2ML WANITA",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-2ml-vanilla-mango-parfum",
+    "barcode": "TS2P-VAN",
+    "name": "TRANS STICKER 2ML VANILLA MANGO PARFUM",
+    "min_stock": 0,
+    "category": "TRANS STICKER 2ML WANITA",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-2ml-unstoppable-parfum",
+    "barcode": "TS2P-UNS",
+    "name": "TRANS STICKER 2ML UNSTOPPABLE PARFUM",
+    "min_stock": 0,
+    "category": "TRANS STICKER 2ML WANITA",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "plastik-shrink-bopp-hardbox-v1",
+    "barcode": "SHR-HB",
+    "name": "PLASTIK SHRINK BOPP HARDBOX V1",
+    "min_stock": 0,
+    "category": "SHRINK",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "plastik-shrink-bopp-15ml-12x17",
+    "barcode": "SHR-15",
+    "name": "PLASTIK SHRINK BOPP 15ML (12x17)",
+    "min_stock": 0,
+    "category": "SHRINK",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "plastik-shrink-bopp-10ml-magnet-13x17",
+    "barcode": "SHR-10",
+    "name": "PLASTIK SHRINK BOPP 10ML MAGNET (13x17)",
+    "min_stock": 0,
+    "category": "SHRINK",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "spray-hitam-v1-120ml",
+    "barcode": "SPRY-B120",
+    "name": "SPRAY HITAM V1 120ML",
+    "min_stock": 0,
+    "category": "SPRAYER",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "spray-gold-v1-120ml",
+    "barcode": "SPRY-G120",
+    "name": "SPRAY GOLD V1 120ML",
+    "min_stock": 0,
+    "category": "SPRAYER",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "spray-gold-mfk",
+    "barcode": "SPRY-GMFK",
+    "name": "SPRAY GOLD MFK",
+    "min_stock": 0,
+    "category": "SPRAYER",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "spray-silver-mfk",
+    "barcode": "SPRY-SMFK",
+    "name": "SPRAY SILVER MFK",
+    "min_stock": 0,
+    "category": "SPRAYER",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "transporter",
+    "barcode": "TRANS",
+    "name": "TRANSPORTER",
+    "min_stock": 0,
+    "category": "PELENGKAP",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hangtag-metal-gorgeous-tuberose-extrait-de-parfum",
+    "barcode": "HTMEX-GOR",
+    "name": "HANGTAG METAL GORGEOUS TUBEROSE EXTRAIT DE PARFUM",
+    "min_stock": 0,
+    "category": "HANGTAG",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hangtag-metal-gorgeous-tuberose-parfum-intense",
+    "barcode": "HTMPIN-GOR",
+    "name": "HANGTAG METAL GORGEOUS TUBEROSE PARFUM INTENSE",
+    "min_stock": 0,
+    "category": "HANGTAG",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hangtag-metal-holy-sweet-extrait-de-parfum",
+    "barcode": "HTMEX-HOL",
+    "name": "HANGTAG METAL HOLY SWEET EXTRAIT DE PARFUM",
+    "min_stock": 0,
+    "category": "HANGTAG",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hangtag-metal-holy-sweet-parfum-intense",
+    "barcode": "HTMPIN-HOL",
+    "name": "HANGTAG METAL HOLY SWEET PARFUM INTENSE",
+    "min_stock": 0,
+    "category": "HANGTAG",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hangtag-metal-irresistible-extrait-de-parfum",
+    "barcode": "HTMEX-IRR",
+    "name": "HANGTAG METAL IRRESISTIBLE EXTRAIT DE PARFUM",
+    "min_stock": 0,
+    "category": "HANGTAG",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hangtag-metal-irresistible-parfum-intense",
+    "barcode": "HTMPIN-IRR",
+    "name": "HANGTAG METAL IRRESISTIBLE PARFUM INTENSE",
+    "min_stock": 0,
+    "category": "HANGTAG",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hangtag-metal-remember-me-extrait-de-parfum",
+    "barcode": "HTMEX-REM",
+    "name": "HANGTAG METAL REMEMBER ME EXTRAIT DE PARFUM",
+    "min_stock": 0,
+    "category": "HANGTAG",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hangtag-metal-remember-me-parfum-intense",
+    "barcode": "HTMPIN-REM",
+    "name": "HANGTAG METAL REMEMBER ME PARFUM INTENSE",
+    "min_stock": 0,
+    "category": "HANGTAG",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "head-sprayer-mfk-gold",
+    "barcode": "HS-GMFK",
+    "name": "HEAD SPRAYER MFK GOLD",
+    "min_stock": 0,
+    "category": "PELENGKAP",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "head-sprayer-mfk-silver",
+    "barcode": "HS-SMFK",
+    "name": "HEAD SPRAYER MFK SILVER",
+    "min_stock": 0,
+    "category": "PELENGKAP",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "mfk-glitter-gold-display",
+    "barcode": "DP-GGMFK",
+    "name": "MFK GLITTER GOLD (DISPLAY)",
+    "min_stock": 0,
+    "category": "MAIN BOTTLE",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "mfk-glitter-pink-display",
+    "barcode": "DP-GPMFK",
+    "name": "MFK GLITTER PINK (DISPLAY)",
+    "min_stock": 0,
+    "category": "MAIN BOTTLE",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "mfk-gradasi-fusia-solid-display",
+    "barcode": "DP-SFMFK",
+    "name": "MFK GRADASI FUSIA SOLID (DISPLAY)",
+    "min_stock": 0,
+    "category": "MAIN BOTTLE",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "mfk-gradasi-hitam-merah-display",
+    "barcode": "DP-RBMFK",
+    "name": "MFK GRADASI HITAM MERAH (DISPLAY)",
+    "min_stock": 0,
+    "category": "MAIN BOTTLE",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "mfk-gradasi-merah-solid-display",
+    "barcode": "DP-SRMFK",
+    "name": "MFK GRADASI MERAH SOLID (DISPLAY)",
+    "min_stock": 0,
+    "category": "MAIN BOTTLE",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "mfk-gradasi-pink-solid-display",
+    "barcode": "DP-SPMFK",
+    "name": "MFK GRADASI PINK SOLID (DISPLAY)",
+    "min_stock": 0,
+    "category": "MAIN BOTTLE",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "tf-lebar-biru-tua-display",
+    "barcode": "DP-DBTFL",
+    "name": "TF LEBAR BIRU TUA (DISPLAY)",
+    "min_stock": 0,
+    "category": "MAIN BOTTLE",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "tf-lebar-hitam-display",
+    "barcode": "DP-BLTFL",
+    "name": "TF LEBAR HITAM (DISPLAY)",
+    "min_stock": 0,
+    "category": "MAIN BOTTLE",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "v1-120ml-hitam-display",
+    "barcode": "DP120V1-BL",
+    "name": "V1 120ML HITAM (DISPLAY)",
+    "min_stock": 0,
+    "category": "MAIN BOTTLE",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "v1-120ml-biru-tua-display",
+    "barcode": "DP120V1-DB",
+    "name": "V1 120ML BIRU TUA (DISPLAY)",
+    "min_stock": 0,
+    "category": "MAIN BOTTLE",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "v1-120ml-putih-display",
+    "barcode": "DP120V1-W",
+    "name": "V1 120ML PUTIH (DISPLAY)",
+    "min_stock": 0,
+    "category": "MAIN BOTTLE",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "v1-120ml-biru-muda-display",
+    "barcode": "DP120V1-LB",
+    "name": "V1 120ML BIRU MUDA (DISPLAY)",
+    "min_stock": 0,
+    "category": "MAIN BOTTLE",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "atomizer-10ml-magnet-mandalika-putih",
+    "barcode": "A10M-W",
+    "name": "ATOMIZER 10ML MAGNET MANDALIKA PUTIH",
+    "min_stock": 0,
+    "category": "10ML ATOMIZER",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-120ml-champion-ext",
+    "barcode": "PHB120E-CHA",
+    "name": "HARDBOX 120ML CHAMPION EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 120ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-120ml-champion-parfum",
+    "barcode": "PHB120P-CHA",
+    "name": "HARDBOX 120ML CHAMPION PARFUM",
+    "min_stock": 0,
+    "category": "PACKAGING 120ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-120ml-magnetism-ext",
+    "barcode": "PHB120E-MAG",
+    "name": "HARDBOX 120ML MAGNETISM EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 120ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-champion-ext",
+    "barcode": "PB2E-CHA",
+    "name": "KERTAS VIAL 2ML CHAMPION EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-champion-parfum",
+    "barcode": "PB2P-CHA",
+    "name": "KERTAS VIAL 2ML CHAMPION PARFUM",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-magnetism-ext",
+    "barcode": "PB2E-MAG",
+    "name": "KERTAS VIAL 2ML MAGNETISM EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "sticker-plat-120ml-champion-ext",
+    "barcode": "SP120E-CHA",
+    "name": "STICKER PLAT 120ML CHAMPION EXT",
+    "min_stock": 0,
+    "category": "STICKER PLAT 120ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "sticker-plat-120ml-champion-parfum",
+    "barcode": "SP120P-CHA",
+    "name": "STICKER PLAT 120ML CHAMPION PARFUM",
+    "min_stock": 0,
+    "category": "STICKER PLAT 120ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "sticker-plat-120ml-magnetism-ext",
+    "barcode": "SP120E-MAG",
+    "name": "STICKER PLAT 120ML MAGNETISM EXT",
+    "min_stock": 0,
+    "category": "STICKER PLAT 120ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-2ml-champion-parfum",
+    "barcode": "TS2P-CHA",
+    "name": "TRANS STICKER 2ML CHAMPION PARFUM",
+    "min_stock": 0,
+    "category": "TRANS STICKER 2ML PRIA",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-110ml-mfk-kiss-from-a-rose-ext",
+    "barcode": "PHB110E-KIS",
+    "name": "HARDBOX 110ML MFK KISS FROM A ROSE EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-2ml-mandalika-seduction-extrait-de-parfum",
+    "barcode": "GB-2SEDEXT",
+    "name": "BOTOL 2ML MANDALIKA SEDUCTION EXTRAIT DE PARFUM",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-2ml-mandalika-seduction-parfum-intense",
+    "barcode": "GB-2SEDPIN",
+    "name": "BOTOL 2ML MANDALIKA SEDUCTION PARFUM INTENSE",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-2ml-mandalika-romantica-exotica-extrait-de-parfum",
+    "barcode": "GB-2ROMEXT",
+    "name": "BOTOL 2ML MANDALIKA ROMANTICA EXOTICA EXTRAIT DE PARFUM",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-2ml-mandalika-romantica-exotica-parfum-intense",
+    "barcode": "GB-2ROMPIN",
+    "name": "BOTOL 2ML MANDALIKA ROMANTICA EXOTICA PARFUM INTENSE",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-2ml-mandalika-hypnotized-extrait-de-parfum",
+    "barcode": "GB-2HYPEXT",
+    "name": "BOTOL 2ML MANDALIKA HYPNOTIZED EXTRAIT DE PARFUM",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-2ml-mandalika-hypnotized-parfum-intense",
+    "barcode": "GB-2HYPPIN",
+    "name": "BOTOL 2ML MANDALIKA HYPNOTIZED PARFUM INTENSE",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-2ml-mandalika-sweet-cherry-rose-extrait-de-parfum",
+    "barcode": "GB-2SWEEXT",
+    "name": "BOTOL 2ML MANDALIKA SWEET CHERRY ROSE EXTRAIT DE PARFUM",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-2ml-mandalika-the-only-one-extrait-de-parfum",
+    "barcode": "GB-2THEEXT",
+    "name": "BOTOL 2ML MANDALIKA THE ONLY ONE EXTRAIT DE PARFUM",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-2ml-mandalika-the-only-one-parfum-intense",
+    "barcode": "GB-2THEPIN",
+    "name": "BOTOL 2ML MANDALIKA THE ONLY ONE PARFUM INTENSE",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-2ml-mandalika-forbidden-extrait-de-parfum",
+    "barcode": "GB-2FOREXT",
+    "name": "BOTOL 2ML MANDALIKA FORBIDDEN EXTRAIT DE PARFUM",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-2ml-mandalika-mr-fantastic-extrait-de-parfum",
+    "barcode": "GB-2MRFEXT",
+    "name": "BOTOL 2ML MANDALIKA MR. FANTASTIC EXTRAIT DE PARFUM",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-2ml-mandalika-mr-fantastic-parfum-intense",
+    "barcode": "GB-2MRFPIN",
+    "name": "BOTOL 2ML MANDALIKA MR. FANTASTIC PARFUM INTENSE",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-2ml-mandalika-remember-me-extrait-de-parfum",
+    "barcode": "GB-2REMEXT",
+    "name": "BOTOL 2ML MANDALIKA REMEMBER ME EXTRAIT DE PARFUM",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-2ml-mandalika-remember-me-parfum-intense",
+    "barcode": "GB-2REMPIN",
+    "name": "BOTOL 2ML MANDALIKA REMEMBER ME PARFUM INTENSE",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-2ml-mandalika-unstoppable-extrait-de-parfum",
+    "barcode": "GB-2UNSEXT",
+    "name": "BOTOL 2ML MANDALIKA UNSTOPPABLE EXTRAIT DE PARFUM",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-2ml-mandalika-unstoppable-parfum-intense",
+    "barcode": "GB-2UNSPIN",
+    "name": "BOTOL 2ML MANDALIKA UNSTOPPABLE PARFUM INTENSE",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "atomizer-10ml-magnet-mandalika-holy-sweet-elixir",
+    "barcode": "A10M-HOL-EX",
+    "name": "ATOMIZER 10ML MAGNET MANDALIKA HOLY SWEET ELIXIR",
+    "min_stock": 0,
+    "category": "10ML ATOMIZER",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "hardbox-110ml-mfk-holy-sweet-elixir-ext",
+    "barcode": "PHB110E-HOL-EX",
+    "name": "HARDBOX 110ML MFK HOLY SWEET ELIXIR EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "kertas-vial-2ml-holy-sweet-elixir-ext",
+    "barcode": "PB2E-HOL-EX",
+    "name": "KERTAS VIAL 2ML HOLY SWEET ELIXIR EXT",
+    "min_stock": 0,
+    "category": "PACKAGING 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "trans-sticker-110ml-mfk-holy-sweet-elixir-ext",
+    "barcode": "TS110E-HOL-EX",
+    "name": "TRANS STICKER 110ML MFK HOLY SWEET ELIXIR EXT",
+    "min_stock": 0,
+    "category": "TRANS STICKER 110ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "fragrance-oil-holy-sweet-elixir",
+    "barcode": "FO-HOL-EX",
+    "name": "FRAGRANCE OIL HOLY SWEET ELIXIR",
+    "min_stock": 0,
+    "category": "FRAGRANCE OIL",
+    "unit": "ML",
+    "is_others": false
+  },
+  {
+    "slug": "botol-2ml-mandalika-holy-sweet-elixir-extrait-de-parfum",
+    "barcode": "GB-2HOL-EXEXT",
+    "name": "BOTOL 2ML MANDALIKA HOLY SWEET ELIXIR EXTRAIT DE PARFUM",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-2ml-mandalika-magnetism-extrait-de-parfum",
+    "barcode": "GB-2MAGEXT",
+    "name": "BOTOL 2ML MANDALIKA MAGNETISM EXTRAIT DE PARFUM",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 2ML",
+    "unit": "PCS",
+    "is_others": false
+  },
+  {
+    "slug": "botol-2ml-mandalika-champiom-extrait-de-parfum",
+    "barcode": "GB-2CHAEXT",
+    "name": "BOTOL 2ML MANDALIKA CHAMPIOM EXTRAIT DE PARFUM",
+    "min_stock": 0,
+    "category": "GLASS BOTTLE 2ML",
+    "unit": "PCS",
+    "is_others": false
+  }
+]
