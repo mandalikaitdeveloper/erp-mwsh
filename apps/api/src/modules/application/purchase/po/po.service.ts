@@ -908,6 +908,7 @@ export type PurchaseOrderListRowPayload = {
     missing_qty: Prisma.Decimal;
     cancelled_qty: Prisma.Decimal;
     open_qty: Prisma.Decimal;
+    open_correction_count?: number;
 };
 
 export function mapPurchaseOrderListRow(
@@ -946,6 +947,7 @@ export function mapPurchaseOrderListRow(
         missing_qty: toNumber(row.missing_qty),
         cancelled_qty: toNumber(row.cancelled_qty),
         open_qty: toNumber(row.open_qty),
+        open_correction_count: row.open_correction_count,
     });
 }
 
@@ -1355,6 +1357,7 @@ type PurchaseOrderListAggregateRow = {
     cancelled_qty: Prisma.Decimal;
     net_received_qty: Prisma.Decimal;
     missing_qty: Prisma.Decimal;
+    open_correction_count: number;
 };
 
 export const list = async (
@@ -1498,17 +1501,28 @@ export const list = async (
                 JOIN purchase_order_items AS poi ON poi.id = pri.po_item_id
                 WHERE poi.po_id IN (${Prisma.join(rows.map((row) => row.id))})
                 GROUP BY pri.po_item_id
+            ), open_corrections AS (
+                SELECT
+                    pa.purchase_order_id AS po_id,
+                    COUNT(*)::int AS open_correction_count
+                FROM purchase_approval_corrections AS pac
+                JOIN purchase_approvals AS pa ON pa.id = pac.purchase_approval_id
+                WHERE pa.purchase_order_id IN (${Prisma.join(rows.map((row) => row.id))})
+                  AND pac.status = 'OPEN'
+                GROUP BY pa.purchase_order_id
             )
             SELECT
                 poi.po_id,
                 COALESCE(SUM(poi.ordered_qty), 0) AS ordered_qty,
                 COALESCE(SUM(poi.cancelled_qty), 0) AS cancelled_qty,
                 COALESCE(SUM(rt.net_received_qty), 0) AS net_received_qty,
-                COALESCE(SUM(rt.missing_qty), 0) AS missing_qty
+                COALESCE(SUM(rt.missing_qty), 0) AS missing_qty,
+                COALESCE(oc.open_correction_count, 0)::int AS open_correction_count
             FROM purchase_order_items AS poi
             LEFT JOIN receipt_totals AS rt ON rt.po_item_id = poi.id
+            LEFT JOIN open_corrections AS oc ON oc.po_id = poi.po_id
             WHERE poi.po_id IN (${Prisma.join(rows.map((row) => row.id))})
-            GROUP BY poi.po_id
+            GROUP BY poi.po_id, oc.open_correction_count
         `);
     const aggregateByPoId = new Map(aggregates.map((aggregate) => [aggregate.po_id, aggregate]));
 
@@ -1554,6 +1568,7 @@ export const list = async (
             missing_qty: missingQty,
             cancelled_qty: cancelledQty,
             open_qty: openQty,
+            open_correction_count: aggregate?.open_correction_count ?? 0,
         });
     });
 
@@ -2203,12 +2218,24 @@ export const createDraft = async (
             { rmsBySlug, supplierMaterialsByRmId },
             workOrderInfos,
         );
-        await assertNoActivePoLineForRm(
-            tx,
-            validated.map((item) => item.rm.id),
-            body.po_date,
+        const source = derivePurchaseOrderSource(
+            validated.map((item) => ({
+                ordered: item.orderedQty.toFixed(),
+                allocated: item.allocations
+                    .reduce(
+                        (sum, allocation) => sum.plus(allocation.allocated_qty),
+                        new Prisma.Decimal(0),
+                    )
+                    .toFixed(),
+            })),
         );
-
+        if (source !== "MANUAL") {
+            await assertNoActivePoLineForRm(
+                tx,
+                validated.map((item) => item.rm.id),
+                body.po_date,
+            );
+        }
         const workOrderIds = [...workOrderInfos.keys()];
         const reserved = await fetchReservedByWorkOrder(tx, workOrderIds);
         for (const [workOrderId, info] of workOrderInfos) {
@@ -2240,17 +2267,6 @@ export const createDraft = async (
         assertPurchaseTotalsWithinBounds(totals);
         const terms = calculatePurchaseOrderPaymentTerms(totals.totalAmount, exchangeRate, body.payment_terms ?? []);
         await syncMasterPrices(tx, validated);
-        const source = derivePurchaseOrderSource(
-            validated.map((item) => ({
-                ordered: item.orderedQty.toFixed(),
-                allocated: item.allocations
-                    .reduce(
-                        (sum, a) => sum.plus(a.allocated_qty),
-                        new Prisma.Decimal(0),
-                    )
-                    .toFixed(),
-            })),
-        );
         const po = await tx.purchaseOrder.create({
             data: {
                 slug: poSlug,
@@ -2999,12 +3015,25 @@ export const replaceDraft = async (
                 { rmsBySlug, supplierMaterialsByRmId },
                 workOrderInfos,
             );
-            await assertNoActivePoLineForRm(
-                tx,
-                validated.map((item) => item.rm.id),
-                body.po_date,
-                po.id,
+            const source = derivePurchaseOrderSource(
+                validated.map((item) => ({
+                    ordered: item.orderedQty.toFixed(),
+                    allocated: item.allocations
+                        .reduce(
+                            (sum, allocation) => sum.plus(allocation.allocated_qty),
+                            new Prisma.Decimal(0),
+                        )
+                        .toFixed(),
+                })),
             );
+            if (source !== "MANUAL") {
+                await assertNoActivePoLineForRm(
+                    tx,
+                    validated.map((item) => item.rm.id),
+                    body.po_date,
+                    po.id,
+                );
+            }
             const workOrderIds = [...workOrderInfos.keys()];
             const reserved = await fetchReservedByWorkOrder(
                 tx,
@@ -3051,17 +3080,6 @@ export const replaceDraft = async (
             await tx.purchaseOrderItem.deleteMany({ where: { po_id: po.id } });
             await tx.purchaseOrderCharge.deleteMany({ where: { po_id: po.id } });
             await tx.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: po.id } });
-            const source = derivePurchaseOrderSource(
-                validated.map((item) => ({
-                    ordered: item.orderedQty.toFixed(),
-                    allocated: item.allocations
-                        .reduce(
-                            (sum, a) => sum.plus(a.allocated_qty),
-                            new Prisma.Decimal(0),
-                        )
-                        .toFixed(),
-                })),
-            );
 
             const updated = await tx.purchaseOrder.updateMany({
                 where: { id: po.id, version: po.version },

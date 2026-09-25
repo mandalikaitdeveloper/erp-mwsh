@@ -68,7 +68,7 @@ Tiga bucket terpisah dengan aturan identik, hanya beda filter supplier: **FRAGRA
 **Sebuah RM muncul sebagai kandidat bila semua terpenuhi:**
 
 1. ada Work Order berstatus **APPROVED** untuk bulan & tahun yang diminta;
-2. RM tsb **belum berada di PO aktif** (DRAFT/ORDERED/PARTIALLY_RECEIVED);
+2. RM tsb **belum berada di PO aktif berbasis Work Order** (`FORECAST_WORK_ORDER`/`MIXED` dengan status DRAFT/ORDERED/PARTIALLY_RECEIVED); PO `MANUAL` tidak menyembunyikan kandidat;
 3. RM punya **tepat satu** supplier preferred yang aktif dan masuk bucket tsb.
 
 Batas hasil: **500 kandidat**. Syarat "tepat satu preferred supplier" berarti RM dengan dua preferred supplier di bucket yang sama **hilang diam-diam** dari daftar — **[Kemungkinan Besar]** ini perlu jadi peringatan eksplisit di desain baru, bukan penyaringan senyap.
@@ -104,7 +104,7 @@ sequenceDiagram
     S-->>U: detail PO draft
 ```
 
-**Ditolak jika:** RM tidak punya tepat satu preferred supplier aktif di kategori tsb → akses kandidat ditolak (403). Selebihnya mengikuti seluruh guard *create draft* di §4.1, termasuk BR-1 (satu RM per PO aktif per bulan). Daftar kandidat dan perbandingan supplier adalah GET dengan `read` kategori; hanya penambahan kandidat ke draft yang memakai `write` kategori.
+**Ditolak jika:** RM tidak punya tepat satu preferred supplier aktif di kategori tsb → akses kandidat ditolak (403). Selebihnya mengikuti seluruh guard *create draft* di §4.1. Karena penambahan kandidat saat ini membentuk kuantitas manual, pengecualian BR-1 untuk source `MANUAL` berlaku; PO berbasis Work Order tetap menjalankan guard PO aktif dan batas alokasi. Daftar kandidat dan perbandingan supplier adalah GET dengan `read` kategori; hanya penambahan kandidat ke draft yang memakai `write` kategori.
 
 **Kenapa dikunci per supplier:** tanpa itu, dua operator yang menambah kandidat berbeda untuk supplier yang sama secara bersamaan akan menghasilkan **dua draft terpisah** untuk supplier yang sama.
 
@@ -126,14 +126,16 @@ flowchart TD
     E -->|ya| F[Resolusi exchange rate server-authoritative]
     F --> G{total dalam batas?}
     G -->|tidak| X4[Tolak: total melebihi batas]
-    G -->|ya| H[Validasi tiap item]
-    H --> I[Sinkron harga master bila diminta]
-    I --> J{RM sudah ada di PO aktif bulan ini?}
-    J -->|ya| X5[Tolak: RM sudah masuk PO aktif ...]
-    J -->|tidak| K{alokasi melebihi qty Work Order?}
+    G -->|ya| H[Validasi tiap item dan turunkan source]
+    H --> J{Source MANUAL?}
+    J -->|tidak| J2{RM sudah ada di PO aktif bulan ini?}
+    J2 -->|ya| X5[Tolak: RM sudah masuk PO aktif ...]
+    J2 -->|tidak| K{alokasi melebihi qty Work Order?}
+    J -->|ya| K
     K -->|ya| X6[409 WORK_ORDER_ALLOCATION_OVERFLOW]
     K -->|tidak| L[Hitung subtotal, charge, total, termin, source]
-    L --> M[Simpan PO + item + alokasi + charge + termin]
+    L --> I[Sinkron harga master bila diminta]
+    I --> M[Simpan PO + item + alokasi + charge + termin]
 ```
 
 **Validasi per item, berurutan:**
@@ -153,7 +155,7 @@ flowchart TD
 
 Semantiknya **replace**, bukan patch: seluruh item dan alokasi lama dihapus, lalu dibuat ulang dari payload.
 
-**Ditolak jika:** status bukan DRAFT; versi tidak cocok (409); atau salah satu guard §4.1 gagal — dengan satu perbedaan: pemeriksaan BR-1 **mengecualikan PO ini sendiri**, sehingga RM yang memang sudah ada di draft ini tidak dianggap bentrok.
+**Ditolak jika:** status bukan DRAFT; versi tidak cocok (409); atau salah satu guard §4.1 gagal. Untuk source `FORECAST_WORK_ORDER`/`MIXED`, pemeriksaan BR-1 **mengecualikan PO ini sendiri**, sehingga RM yang memang sudah ada di draft ini tidak dianggap bentrok; source `MANUAL` tidak menjalankan guard lintas-PO tersebut.
 
 **Yang berubah:** versi naik; item, alokasi, charge, termin, total, dan source dihitung ulang seluruhnya.
 
@@ -412,7 +414,7 @@ Penghitung nomor dokumen dikunci **sedekat mungkin dengan penulisan** agar tidak
 | Skenario bersamaan | Hasil |
 |---|---|
 | Dua user mengubah PO yang sama | Yang kedua mendapat 409 versi basi |
-| Dua user memasukkan RM sama ke PO berbeda di bulan yang sama | Yang kedua ditolak oleh BR-1 |
+| Dua user memasukkan RM sama ke PO berbasis Work Order yang berbeda di bulan yang sama | Yang kedua ditolak oleh BR-1; dua PO `MANUAL` boleh paralel untuk pembelian tambahan/urgent |
 | Dua user mengalokasikan Work Order yang sama sampai melebihi kuota | Yang kedua mendapat 409 overflow |
 | Retry receipt karena jaringan putus | Replay: mengembalikan receipt yang sama, tanpa efek ganda |
 | Dua tab menambah kandidat ke supplier yang sama | Diserialisasi advisory lock → satu draft, bukan dua |

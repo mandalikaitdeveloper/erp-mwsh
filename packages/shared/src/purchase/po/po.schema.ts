@@ -455,6 +455,9 @@ export const ResponsePurchaseOrderSchema = z.object({
   missing_qty: z.number().nonnegative(),
   cancelled_qty: z.number().nonnegative(),
   open_qty: z.number().nonnegative(),
+  // List-only signal used to surface drafts that still need correction work.
+  // Detail consumers use the full approvals collection below.
+  open_correction_count: z.number().int().nonnegative().optional(),
   // Detail-only collections: the list endpoint omits them to keep its payload
   // and its aggregate-only SQL unchanged.
   items: z.array(PurchaseOrderItemResponseSchema).optional(),

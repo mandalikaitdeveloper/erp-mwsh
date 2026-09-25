@@ -1,8 +1,9 @@
 import { useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Link } from "@tanstack/react-router";
-import { Eye } from "lucide-react";
+import { AlertTriangle, Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { DataTable } from "@/components/ui/table/data";
 import { formatCurrencyAmount, formatIdr } from "@/lib/utils";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
@@ -67,7 +68,21 @@ export function PurchaseOrderListTable({
         {
             id: "status",
             header: "Status",
-            cell: ({ row }) => <PurchaseOrderStatusBadge status={row.original.status} />,
+            cell: ({ row }) => (
+                <div className="flex flex-col items-start gap-1.5">
+                    <PurchaseOrderStatusBadge status={row.original.status} />
+                    {(row.original.open_correction_count ?? 0) > 0 && (
+                        <Badge
+                            variant="outline"
+                            aria-label={`${row.original.open_correction_count} koreksi terbuka`}
+                            className="border-warning bg-warning px-2.5 py-1 text-[11px] font-black text-warning-foreground shadow-sm"
+                        >
+                            <AlertTriangle aria-hidden />
+                            {row.original.open_correction_count} Koreksi
+                        </Badge>
+                    )}
+                </div>
+            ),
         },
         {
             id: "item_count",

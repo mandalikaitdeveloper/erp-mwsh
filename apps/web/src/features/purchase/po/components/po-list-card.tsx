@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { Eye } from "lucide-react";
+import { AlertTriangle, Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { CURRENCY_SYMBOL, formatCurrencyAmount, formatIdr } from "@/lib/utils";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
@@ -26,7 +27,19 @@ export function PurchaseOrderListCard({ po }: { po: ResponsePurchaseOrderDTO }) 
                         {CURRENCY_SYMBOL[po.currency]}
                     </span>
                 </div>
-                <PurchaseOrderStatusBadge status={po.status} />
+                <div className="flex flex-col items-end gap-1.5">
+                    <PurchaseOrderStatusBadge status={po.status} />
+                    {(po.open_correction_count ?? 0) > 0 && (
+                        <Badge
+                            variant="outline"
+                            aria-label={`${po.open_correction_count} koreksi terbuka`}
+                            className="border-warning bg-warning px-2.5 py-1 text-[11px] font-black text-warning-foreground shadow-sm"
+                        >
+                            <AlertTriangle aria-hidden />
+                            {po.open_correction_count} Koreksi
+                        </Badge>
+                    )}
+                </div>
             </div>
             <p className="mt-1 text-sm font-bold text-foreground">{po.supplier.name}</p>
             {po.supplier.code && (

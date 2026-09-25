@@ -65,7 +65,7 @@ function Dashboard() {
                     Dashboard
                 </h1>
                 <p className="text-sm text-muted-foreground">
-                    Ringkasan operasional ERP Flamboyan &middot; per {today}.
+                    Ringkasan operasional Mandalika &middot; per {today}.
                 </p>
             </div>
 

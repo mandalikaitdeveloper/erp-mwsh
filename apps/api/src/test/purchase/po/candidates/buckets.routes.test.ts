@@ -296,6 +296,30 @@ describe("candidate bucket permissions", () => {
     }]);
   });
 
+  test("manual PO does not hide an approved candidate, but a Work Order-backed PO does", async () => {
+    const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: `${prefix}fragrance` } });
+    const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: `${prefix}supplier-fragrance` } });
+    const po = await prisma.purchaseOrder.create({
+      data: {
+        id: `${prefix}candidate-visibility-po`, slug: `${prefix}candidate-visibility-po`,
+        supplier_id: supplier.id, status: "DRAFT", source: "MANUAL", currency: "IDR",
+        exchange_rate: 1, po_date: new Date("2026-08-01"), total_amount: 1, total_amount_idr: 1,
+        created_by: actor, updated_by: actor,
+        items: { create: { id: `${prefix}candidate-visibility-item`, slug: `${prefix}candidate-visibility-item`, rm_id: rm.id, rm_name_snapshot: rm.name, ordered_qty: 1, manual_qty: 1, unit_price: 1 } },
+      },
+    });
+    const path = "/api/app/purchase/po/candidates/fragrance?month=8&year=2026";
+
+    const manualResponse = await app.request(path, { headers: auth(fragranceToken) });
+    expect(manualResponse.status).toBe(200);
+    expect(BucketEnvelopeSchema.parse(await manualResponse.json()).data.map((row) => row.rm_slug)).toContain(rm.slug);
+
+    await prisma.purchaseOrder.update({ where: { id: po.id }, data: { source: "FORECAST_WORK_ORDER" } });
+    const workOrderResponse = await app.request(path, { headers: auth(fragranceToken) });
+    expect(workOrderResponse.status).toBe(200);
+    expect(BucketEnvelopeSchema.parse(await workOrderResponse.json()).data.map((row) => row.rm_slug)).not.toContain(rm.slug);
+  });
+
   test("general permission returns the local and import rows", async () => {
     const local = await app.request("/api/app/purchase/po/candidates/general/local?month=8&year=2026", { headers: auth(generalToken) });
     const imported = await app.request("/api/app/purchase/po/candidates/general/import?month=8&year=2026", { headers: auth(generalToken) });

@@ -18,8 +18,8 @@ Nilai yang diberikan:
 
 | Kebutuhan bisnis | Cara module menjawabnya |
 |---|---|
-| Tahu apa yang harus dibeli bulan ini | **Candidates** — daftar RM dari Work Order berstatus APPROVED yang belum masuk PO aktif, dikelompokkan per bucket supplier |
-| Mencegah RM yang sama dibeli dua kali | Invarian **satu RM hanya boleh ada di satu PO aktif per bulan kalender** |
+| Tahu apa yang harus dibeli bulan ini | **Candidates** — daftar RM dari Work Order berstatus APPROVED yang belum masuk PO aktif berbasis Work Order, dikelompokkan per bucket supplier; PO MANUAL tidak menyembunyikan kebutuhan tersebut |
+| Mendukung pembelian manual tambahan/urgent | PO `MANUAL` boleh memakai RM yang sudah berada pada PO aktif lain; duplikat tetap dilarang di dalam satu PO, sedangkan PO berbasis Work Order tetap memakai guard PO aktif dan batas qty approved |
 | Segregation of duty per jenis pembelian | Permission per **kategori × aksi** (21 permission key) |
 | Akurasi biaya multi-currency | Dual amount (mata uang asing + IDR), exchange rate **otoritatif di server** |
 | Akurasi stok | Receipt memposting `rm_stocks` per periode + propagasi ke periode berikutnya, dengan jejak `stock_movements` |
@@ -150,7 +150,7 @@ Konsekuensi termin yang harus dipahami: validasi Σ persen = 100% dan aturan "te
 
 | # | Invarian | Ditegakkan saat |
 |---|---|---|
-| **BR-1** | Satu RM hanya boleh berada pada **satu PO aktif** (DRAFT/ORDERED/PARTIALLY_RECEIVED) dalam **bulan kalender `po_date`** | Create draft, replace draft |
+| **BR-1** | Satu RM tidak boleh muncul lebih dari sekali **di dalam PO yang sama**. PO `MANUAL` boleh memakai RM yang sudah berada pada PO aktif lain untuk pembelian tambahan/urgent; `FORECAST_WORK_ORDER`/`MIXED` tetap dibatasi satu PO aktif per bulan kalender | Create/replace draft + constraint unik `(po_id, rm_id)` |
 | **BR-2** | `po_date` tidak boleh mendahului bulan berjalan | Create draft, replace draft, publish |
 | **BR-3** | `ordered_qty` item = `manual_qty` + Σ `allocated_qty` | Create/replace draft |
 | **BR-4** | Satu Work Order tidak boleh muncul dua kali dalam satu item | Create/replace draft |
@@ -204,7 +204,7 @@ Dua mekanisme berbeda, keduanya wajib dipertahankan:
 | Lihat daftar PO | `read` (difilter per kategori yang dimiliki) | Filter status, payment status, supplier, periode, pencarian nomor PO |
 | Lihat detail PO | `read` kategori PO | Item, alokasi WO, charge, termin, receipt, timeline audit |
 | Pilihan supplier | `write` kategori terpilih | Maks 50 supplier aktif per kategori, urut nama |
-| Candidates per bucket | `read` kategori | RM dari WO APPROVED periode tertentu yang belum masuk PO aktif dan punya tepat satu preferred supplier di bucket itu |
+| Candidates per bucket | `read` kategori | RM dari WO APPROVED periode tertentu yang belum masuk PO aktif `FORECAST_WORK_ORDER`/`MIXED` dan punya tepat satu preferred supplier di bucket itu; PO `MANUAL` tidak mereservasi kandidat |
 | Perbandingan supplier per RM | `read` kategori | Harga, min buy, lead time, preferred, currency — urut harga naik, maks 500 |
 | Tambah kandidat ke draft | `write` kategori | Menempel ke draft terbaru supplier tsb, atau membuat draft baru |
 | CRUD draft | `write` / `delete` | Create, replace penuh, hapus |

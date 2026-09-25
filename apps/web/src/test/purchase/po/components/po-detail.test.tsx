@@ -163,6 +163,48 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.getByText(/v1 → v2/i)).toBeDefined();
     });
 
+    test("shows correction details directly below the PO header", () => {
+        const correctedPo: ResponsePurchaseOrderDTO = {
+            ...po,
+            status: "DRAFT",
+            approvals: [{
+                id: "approval-1",
+                submission_no: 1,
+                po_version: 2,
+                submitted_by: "staff@test.local",
+                submitted_at: new Date("2026-08-11T02:00:00.000Z"),
+                decision: "CORRECTION_REQUESTED",
+                decided_by: "approver@test.local",
+                decided_at: new Date("2026-08-11T03:00:00.000Z"),
+                reason: "Perlu perbaikan",
+                created_at: new Date("2026-08-11T02:00:00.000Z"),
+                corrections: [{
+                    id: "correction-1",
+                    scope: "PO_ITEM",
+                    target_id: "item-1",
+                    field: "ordered_qty",
+                    previous_value: 10,
+                    suggested_value: 12,
+                    reason: "Qty harus mengikuti kebutuhan terbaru",
+                    status: "OPEN",
+                    addressed_at: null,
+                    created_at: new Date("2026-08-11T03:00:00.000Z"),
+                }],
+            }],
+        };
+
+        render(<PurchaseOrderDetail po={correctedPo} />, { wrapper });
+
+        const correctionHeading = screen.getByText("Koreksi PO");
+        const lineHeading = screen.getAllByText("Baris PO")
+            .find((element) => element.getAttribute("data-slot") === "card-title");
+        expect(lineHeading).toBeDefined();
+        if (!lineHeading) throw new Error("Baris PO heading tidak ditemukan");
+        expect(correctionHeading.compareDocumentPosition(lineHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(screen.getAllByText("Qty harus mengikuti kebutuhan terbaru")).toHaveLength(2);
+        expect(screen.getByText(/10 → 12/)).toBeDefined();
+    });
+
     test("renders exactly the compact six-field summary for a cancelled PO", () => {
         const cancelledPo: ResponsePurchaseOrderDTO = {
             ...po,

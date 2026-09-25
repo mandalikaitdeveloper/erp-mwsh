@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Pencil } from "lucide-react";
+import { Pencil, X } from "lucide-react";
 import { useFormContext } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
@@ -33,13 +33,18 @@ export function PoLineEditor({
     lineId: string;
     onSupplierRmTransitionChange?: (lineId: string, isBlocking: boolean) => void;
 }) {
-    const { control, watch, setValue, setError, clearErrors, formState } = useFormContext<PurchaseOrderFormValues>();
+    const { control, watch, getValues, setValue, setError, clearErrors, formState } = useFormContext<PurchaseOrderFormValues>();
     const errors = formState.errors.items?.[index];
     const rm = watch(`items.${index}.rm_slug`);
     const orderedQty = watch(`items.${index}.ordered_qty`);
     const allocations = watch(`items.${index}.allocations`);
     const unitPrice = watch(`items.${index}.unit_price`);
     const [isPriceEditing, setIsPriceEditing] = useState(false);
+    const priceEditSnapshotRef = useRef<{
+        unitPrice: string;
+        overrideReason: string | null | undefined;
+        syncMasterPrice: boolean;
+    } | null>(null);
     const initialRmRef = useRef(rm);
     const rmWasChangedRef = useRef(false);
     const [search, setSearch] = useState("");
@@ -108,6 +113,7 @@ export function PoLineEditor({
             setValue(`items.${index}.sync_master_price`, false);
             setValue(`items.${index}.master_unit_price`, null, { shouldDirty: false });
             setIsPriceEditing(false);
+            priceEditSnapshotRef.current = null;
             setSelectedRmOption(undefined);
             setSettledSupplierSlug(undefined);
             return;
@@ -133,12 +139,16 @@ export function PoLineEditor({
         setValue(`items.${index}.sync_master_price`, false);
         setValue(`items.${index}.master_unit_price`, null, { shouldDirty: false });
         setIsPriceEditing(false);
+        priceEditSnapshotRef.current = null;
         setSelectedRmOption(undefined);
         setSettledSupplierSlug(supplierSlug);
     }, [clearErrors, errors?.rm_slug?.type, index, rm, rms, setError, setValue, supplierQuerySettled, supplierSlug, supplierTransitioning]);
     const numericOrderedQty = Number(orderedQty);
     const allocatedQty = allocations.reduce((total, allocation) => total + Number(allocation.allocated_qty), 0);
     const manualQty = numericOrderedQty - allocatedQty;
+    const requiresAllocationOverrideReason = allocations.length > 0
+        && Number.isFinite(numericOrderedQty)
+        && numericOrderedQty !== allocatedQty;
     const numericUnitPrice = Number(unitPrice);
     const calculatedSubtotal = Number.isFinite(numericOrderedQty) && Number.isFinite(numericUnitPrice)
         ? numericOrderedQty * numericUnitPrice
@@ -161,6 +171,29 @@ export function PoLineEditor({
     const subtotalIdrDisplay = exchangeRate && Number.isFinite(exchangeRate)
         ? new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 2 }).format(subtotal * exchangeRate)
         : null;
+    const startPriceEditing = () => {
+        priceEditSnapshotRef.current = {
+            unitPrice: getValues(`items.${index}.unit_price`),
+            overrideReason: getValues(`items.${index}.override_reason`),
+            syncMasterPrice: getValues(`items.${index}.sync_master_price`) ?? false,
+        };
+        setIsPriceEditing(true);
+    };
+    const cancelPriceEditing = () => {
+        const snapshot = priceEditSnapshotRef.current;
+        if (snapshot) {
+            setValue(`items.${index}.unit_price`, snapshot.unitPrice, { shouldDirty: true, shouldValidate: true });
+            setValue(`items.${index}.override_reason`, snapshot.overrideReason, { shouldDirty: true, shouldValidate: true });
+            setValue(`items.${index}.sync_master_price`, snapshot.syncMasterPrice, { shouldDirty: true, shouldValidate: true });
+            clearErrors([
+                `items.${index}.unit_price`,
+                `items.${index}.override_reason`,
+                `items.${index}.sync_master_price`,
+            ]);
+        }
+        priceEditSnapshotRef.current = null;
+        setIsPriceEditing(false);
+    };
 
     return (
         <article className="flex flex-col gap-4 rounded-md border border-border bg-card p-4" aria-labelledby={`po-line-${index + 1}`}>
@@ -227,6 +260,19 @@ export function PoLineEditor({
                                     error={errors?.sync_master_price}
                                 />
                             )}
+                            {isPriceEditing && (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    aria-label={`Batalkan edit harga baris ${index + 1}`}
+                                    onClick={cancelPriceEditing}
+                                    className="self-end text-muted-foreground"
+                                >
+                                    <X className="size-3.5" aria-hidden />
+                                    Batal
+                                </Button>
+                            )}
                         </div>
                     </div>
                     {!isPriceEditing && (
@@ -245,7 +291,7 @@ export function PoLineEditor({
                                 size="sm"
                                 disabled={!rm || !selectedRm}
                                 aria-label={`Edit harga baris ${index + 1}`}
-                                onClick={() => setIsPriceEditing(true)}
+                                onClick={startPriceEditing}
                                 className="shrink-0 border-info/25 text-info hover:bg-info/10"
                             >
                                 <Pencil className="size-3.5" aria-hidden />
@@ -265,14 +311,16 @@ export function PoLineEditor({
                             maxLength={500}
                         />
                     )}
-                    <TextareaForm
-                        name={`items.${index}.override_reason`}
-                        control={control}
-                        label="Alasan Override"
-                        placeholder="Alasan perubahan supplier/harga/qty..."
-                        error={errors?.override_reason}
-                        maxLength={500}
-                    />
+                    {(isPriceEditing || requiresAllocationOverrideReason || Boolean(errors?.override_reason)) && (
+                        <TextareaForm
+                            name={`items.${index}.override_reason`}
+                            control={control}
+                            label={isPriceEditing ? "Alasan Override Harga" : "Alasan Override Kuantitas"}
+                            placeholder={isPriceEditing ? "Alasan perubahan harga..." : "Alasan perbedaan qty dan alokasi Work Order..."}
+                            error={errors?.override_reason}
+                            maxLength={500}
+                        />
+                    )}
                 </div>
             </div>
 

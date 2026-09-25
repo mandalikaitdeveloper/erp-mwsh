@@ -54,7 +54,7 @@ export function Topbar({ onMenuClick, onToggleSidebar, sidebarCollapsed = false 
                 )}
 
                 <nav className="flex min-w-0 items-center gap-1.5 text-sm" aria-label="Breadcrumb">
-                    <span className="hidden text-muted-foreground sm:inline">Flamboyan</span>
+                    <span className="hidden text-muted-foreground sm:inline">Mandalika</span>
                     <ChevronRight className="hidden size-3.5 text-muted-foreground/50 sm:inline" />
                     <span className="truncate font-semibold tracking-tight text-foreground">{title}</span>
                 </nav>

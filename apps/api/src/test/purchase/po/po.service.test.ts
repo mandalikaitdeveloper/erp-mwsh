@@ -1100,21 +1100,16 @@ describe("Purchase Order draft lifecycle", () => {
         expect(Number(material.unit_price)).toBe(1000);
     });
 
-    test("rolls back selected master price when createDraft hits an active PO conflict", async () => {
-        const existing = await createDraft({
-            supplier_slug: "po-svc-supplier",
-            po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
-        }, ACTOR);
-        await publishPurchaseOrder(existing.slug, { expected_version: existing.version }, ACTOR);
-
+    test("rolls back selected master price when createDraft fails after synchronization", async () => {
         // PostgreSQL sequences are intentionally non-transactional. A test-only
         // AFTER UPDATE trigger records that the real SupplierMaterial update
-        // executed even though the surrounding transaction rolls back.
+        // executed even though a later PO insert fails and the transaction rolls back.
         await prisma.$executeRaw(Prisma.sql`
             DROP TRIGGER IF EXISTS "po_sync_observation_trigger" ON "supplier_materials";
             DROP FUNCTION IF EXISTS "po_sync_observation"();
             DROP SEQUENCE IF EXISTS "po_sync_observation_seq";
+            DROP TRIGGER IF EXISTS "po_create_failure_trigger" ON "purchase_orders";
+            DROP FUNCTION IF EXISTS "po_create_failure"();
             CREATE SEQUENCE "po_sync_observation_seq" START WITH 1;
             CREATE FUNCTION "po_sync_observation"() RETURNS trigger
             LANGUAGE plpgsql AS $$
@@ -1126,6 +1121,15 @@ describe("Purchase Order draft lifecycle", () => {
             CREATE TRIGGER "po_sync_observation_trigger"
             AFTER UPDATE ON "supplier_materials"
             FOR EACH ROW EXECUTE FUNCTION "po_sync_observation"();
+            CREATE FUNCTION "po_create_failure"() RETURNS trigger
+            LANGUAGE plpgsql AS $$
+            BEGIN
+                RAISE EXCEPTION 'forced PO insert failure';
+            END;
+            $$;
+            CREATE TRIGGER "po_create_failure_trigger"
+            BEFORE INSERT ON "purchase_orders"
+            FOR EACH ROW EXECUTE FUNCTION "po_create_failure"();
         `);
 
         try {
@@ -1137,16 +1141,16 @@ describe("Purchase Order draft lifecycle", () => {
                     unit_price: 1500, override_reason: "Harga supplier terbaru",
                     sync_master_price: true, allocations: [],
                 }],
-            }, ACTOR)).rejects.toThrow("sudah masuk PO aktif");
+            }, ACTOR)).rejects.toThrow("forced PO insert failure");
 
-            const observations = await prisma.$queryRaw<Array<{ count: bigint }>>(Prisma.sql`
-                SELECT last_value AS count FROM "po_sync_observation_seq"
+            const observations = await prisma.$queryRaw<Array<{ is_called: boolean }>>(Prisma.sql`
+                SELECT is_called FROM "po_sync_observation_seq"
             `);
-            // Removing or moving syncMasterPrices after the conflict check leaves
-            // the sequence at one, so this is mutation-sensitive.
-            expect(Number(observations[0]?.count)).toBe(1);
+            expect(observations[0]?.is_called).toBe(true);
         } finally {
             await prisma.$executeRaw(Prisma.sql`
+                DROP TRIGGER IF EXISTS "po_create_failure_trigger" ON "purchase_orders";
+                DROP FUNCTION IF EXISTS "po_create_failure"();
                 DROP TRIGGER IF EXISTS "po_sync_observation_trigger" ON "supplier_materials";
                 DROP FUNCTION IF EXISTS "po_sync_observation"();
                 DROP SEQUENCE IF EXISTS "po_sync_observation_seq";
@@ -1156,7 +1160,7 @@ describe("Purchase Order draft lifecycle", () => {
             where: { supplier_id_raw_material_id: { supplier_id: supplierId, raw_material_id: RM_ID } },
         });
         expect(Number(material.unit_price)).toBe(1000);
-        expect(await prisma.purchaseOrder.count({ where: { supplier_id: supplierId } })).toBe(1);
+        expect(await prisma.purchaseOrder.count({ where: { supplier_id: supplierId } })).toBe(0);
     });
 
     test("rejects selected sync when the supplier material relation is missing", async () => {
@@ -1320,18 +1324,47 @@ describe("Purchase Order draft lifecycle", () => {
         ]));
     });
 
-    test("rejects creating another draft for an RM already covered by an active PO", async () => {
-        await createDraft({
+    test("allows an urgent manual draft for an RM already covered by an ordered PO", async () => {
+        const existing = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             items: [{ rm_slug: RM_SLUG, ordered_qty: 100, manual_qty: 100, unit_price: 1000, allocations: [] }],
         }, ACTOR);
+        await publishPurchaseOrder(existing.slug, { expected_version: existing.version }, ACTOR);
 
-        await expect(createDraft({
+        const urgent = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             items: [{ rm_slug: RM_SLUG, ordered_qty: 25, manual_qty: 25, unit_price: 1000, allocations: [] }],
-        }, ACTOR)).rejects.toThrow("sudah masuk PO aktif");
+        }, ACTOR);
+
+        expect(urgent).toMatchObject({ status: "DRAFT", source: "MANUAL" });
+        expect(urgent.slug).not.toBe(existing.slug);
+    });
+
+    test("allows editing a manual draft to use an RM already covered by an ordered PO", async () => {
+        const existing = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 100, manual_qty: 100, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        await publishPurchaseOrder(existing.slug, { expected_version: existing.version }, ACTOR);
+        const editable = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM2_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+
+        const replaced = await replaceDraft(editable.slug, {
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            expected_version: editable.version,
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 25, manual_qty: 25, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+
+        expect(replaced).toMatchObject({ slug: editable.slug, status: "DRAFT", source: "MANUAL", version: 2 });
+        expect(replaced.items).toHaveLength(1);
+        expect(replaced.items?.[0]?.rm.slug).toBe(RM_SLUG);
     });
 
     test("creates a FORECAST_WORK_ORDER draft with allocation", async () => {
@@ -1345,6 +1378,26 @@ describe("Purchase Order draft lifecycle", () => {
         }, ACTOR);
         expect(result.source).toBe("FORECAST_WORK_ORDER");
         expect(result.items![0]?.allocations[0]).toMatchObject({ work_order_id: workOrderId, allocated_qty: 60 });
+    });
+
+    test("keeps the active-PO guard for another Work Order-backed draft of the same RM", async () => {
+        await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{
+                rm_slug: RM_SLUG, ordered_qty: 60, manual_qty: 0, unit_price: 1000,
+                allocations: [{ work_order_id: workOrderId, allocated_qty: 60 }],
+            }],
+        }, ACTOR);
+
+        await expect(createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{
+                rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 0, unit_price: 1000,
+                allocations: [{ work_order_id: workOrderId, allocated_qty: 40 }],
+            }],
+        }, ACTOR)).rejects.toThrow("sudah masuk PO aktif");
     });
 
     test("rejects allocation from a Work Order that is still a draft", async () => {
@@ -1432,6 +1485,36 @@ describe("Purchase Order draft lifecycle", () => {
         expect(listed.items.some((row) => row.slug === created.slug)).toBe(true);
         const read = await detail(created.slug);
         expect(read).toMatchObject({ slug: created.slug, status: "DRAFT" });
+    });
+
+    test("lists the number of open approval corrections without embedding approval history", async () => {
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        const persisted = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug } });
+        await prisma.purchaseApproval.create({
+            data: {
+                purchase_order_id: persisted.id,
+                submission_no: 1,
+                po_version: persisted.version,
+                submitted_by: ACTOR,
+                submitted_at: new Date(),
+                decision: "CORRECTION_REQUESTED",
+                corrections: {
+                    create: [
+                        { scope: "PO_ITEM", field: "ordered_qty", reason: "Sesuaikan qty", status: "OPEN" },
+                        { scope: "PO_HEADER", field: "notes", reason: "Sudah dilengkapi", status: "ADDRESSED", addressed_at: new Date() },
+                    ],
+                },
+            },
+        });
+
+        const listed = await list({ status: "DRAFT", page: 1, take: 25 });
+        const row = listed.items.find((item) => item.slug === created.slug);
+        expect(row).toMatchObject({ open_correction_count: 1 });
+        expect(row?.approvals).toBeUndefined();
     });
 
     test("lists all non-draft POs by default and filters an exact status", async () => {

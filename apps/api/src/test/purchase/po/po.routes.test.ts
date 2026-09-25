@@ -92,6 +92,12 @@ async function cleanupPurchaseFixtures() {
         warehouseId = "";
     }
     await prisma.rawMaterial.deleteMany({ where: { id: RM_ID } });
+    await prisma.purchaseApprovalCorrection.deleteMany({
+        where: { approval: { purchase_order: { supplier: { slug: FRAGRANCE_SUP_SLUG } } } },
+    });
+    await prisma.purchaseApproval.deleteMany({
+        where: { purchase_order: { supplier: { slug: FRAGRANCE_SUP_SLUG } } },
+    });
     await prisma.purchaseOrderItem.deleteMany({ where: { rm_id: FRAGRANCE_RM_ID } });
     await prisma.purchaseOrder.deleteMany({ where: { supplier: { slug: FRAGRANCE_SUP_SLUG } } });
     await prisma.rawMaterial.deleteMany({ where: { id: FRAGRANCE_RM_ID } });
@@ -269,9 +275,22 @@ describe("purchase PO HTTP lifecycle", () => {
         });
     }
 
-    test("generic PO list filters fragrance drafts and echoes the validated query", async () => {
+    test("generic PO list filters fragrance drafts, exposes correction count, and echoes the validated query", async () => {
         const created = await createFragranceDraft();
         expect(created.status).toBe(201);
+        const draft = PurchaseOrderEnvelopeSchema.parse(await created.json()).data;
+        const persisted = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug } });
+        await prisma.purchaseApproval.create({
+            data: {
+                purchase_order_id: persisted.id,
+                submission_no: 1,
+                po_version: persisted.version,
+                submitted_by: ACTOR,
+                submitted_at: new Date(),
+                decision: "CORRECTION_REQUESTED",
+                corrections: { create: { scope: "PO_ITEM", reason: "Perbaiki qty", status: "OPEN" } },
+            },
+        });
 
         const response = await app.request(
             "/api/app/purchase/po?category=FRAGRANCE&status=DRAFT&page=1&take=25",
@@ -281,6 +300,7 @@ describe("purchase PO HTTP lifecycle", () => {
 
         const body = PurchaseOrderListEnvelopeSchema.parse(await response.json()).data;
         expect(body.items.every((item) => item.category === "FRAGRANCE" && item.status === "DRAFT")).toBe(true);
+        expect(body.items.find((item) => item.slug === draft.slug)?.open_correction_count).toBe(1);
         expect(body.query).toEqual({
             category: "FRAGRANCE",
             status: "DRAFT",
@@ -571,15 +591,8 @@ describe("purchase PO HTTP lifecycle", () => {
         });
         expect(denied.status).toBe(403);
 
-        // An RM may sit in only one active PO, so the 403-guarded draft above must
-        // be cleared before the same RM can be drafted again.
-        const cleanup = await app.request(`/api/app/purchase/po/${deniedDraft.slug}`, {
-            method: "DELETE",
-            headers: json(deleteToken),
-            body: JSON.stringify({ expected_version: deniedDraft.version }),
-        });
-        expect(cleanup.status).toBe(200);
-
+        // A second manual draft may use the same RM; delete permission is still
+        // evaluated independently for each PO.
         const draft = await createDraft();
         const res = await app.request(`/api/app/purchase/po/${draft.slug}`, {
             method: "DELETE",

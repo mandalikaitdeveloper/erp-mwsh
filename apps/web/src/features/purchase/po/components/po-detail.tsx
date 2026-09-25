@@ -14,6 +14,7 @@ import { PurchaseOrderReceiptHistory, type PurchaseOrderReceiptDTO, type Purchas
 import { PurchaseOrderDetailSummary } from "./po-detail-summary";
 import { PurchaseOrderTimeline } from "./po-timeline";
 import { PurchaseOrderApprovalHistory } from "./po-approval-history";
+import { PurchaseOrderCorrectionsTable } from "./po-corrections-table";
 import { SubmitDialog } from "./actions/submit-dialog";
 import { ApproveDialog } from "./actions/approve-dialog";
 import { RequestCorrectionDialog } from "./actions/request-correction-dialog";
@@ -258,6 +259,8 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
           )}
         </CardContent>
       </Card>
+
+      <PurchaseOrderCorrectionsTable po={po} />
 
       <Card className="rounded-md border-border shadow-none">
         <CardHeader>

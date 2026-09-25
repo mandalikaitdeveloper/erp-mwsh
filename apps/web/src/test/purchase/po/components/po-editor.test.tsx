@@ -446,12 +446,34 @@ describe("PurchaseOrderEditor", () => {
 
         const hiddenPrice = screen.getByLabelText(/^harga satuan$/i);
         const hiddenCheckbox = screen.getByRole("checkbox", { name: /Update harga master supplier baris 1/i });
+        expect(screen.queryByLabelText(/Alasan Override Harga/i)).toBeNull();
         expect(hiddenPrice.closest(".hidden")).not.toBeNull();
         expect(hiddenCheckbox.closest(".hidden")).not.toBeNull();
         fireEvent.click(screen.getByRole("button", { name: /Edit harga baris 1/i }));
 
         expect(screen.getByLabelText(/^harga satuan$/i).closest(".hidden")).toBeNull();
         expect(screen.getByRole("checkbox", { name: /Update harga master supplier baris 1/i }).closest(".hidden")).toBeNull();
+        expect(screen.getByLabelText(/Alasan Override Harga/i)).toBeDefined();
+        expect(screen.getByRole("button", { name: /Batalkan edit harga baris 1/i })).toBeDefined();
+    });
+
+    test("cancels price editing and restores its previous values", async () => {
+        render(<PurchaseOrderEditor />, { wrapper });
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        await waitFor(() => expect((screen.getByLabelText(/^harga satuan$/i) as HTMLInputElement).value).toBe("1250"));
+        fireEvent.click(screen.getByRole("button", { name: /Edit harga baris 1/i }));
+        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1500" } });
+        fireEvent.change(screen.getByLabelText(/Alasan Override Harga/i), { target: { value: "Harga urgent" } });
+        fireEvent.click(screen.getByRole("checkbox", { name: /Update harga master supplier baris 1/i }));
+
+        fireEvent.click(screen.getByRole("button", { name: /Batalkan edit harga baris 1/i }));
+
+        expect(screen.queryByLabelText(/Alasan Override Harga/i)).toBeNull();
+        expect(screen.getByText(/1\.250/)).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: /Edit harga baris 1/i }));
+        expect((screen.getByLabelText(/^harga satuan$/i) as HTMLInputElement).value).toBe("1250");
+        expect((screen.getByLabelText(/Alasan Override Harga/i) as HTMLTextAreaElement).value).toBe("");
+        await waitFor(() => expect(screen.getByRole("checkbox", { name: /Update harga master supplier baris 1/i }).getAttribute("aria-checked")).toBe("false"));
     });
 
     test("uses the selected supplier's RM master price for a pristine manual line", async () => {
@@ -773,6 +795,7 @@ describe("PurchaseOrderEditor", () => {
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
         fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
         fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1250" } });
+        fireEvent.click(screen.getByRole("button", { name: /Edit harga baris 1/i }));
         const overrideReason = screen.getByLabelText(/alasan override/i);
         fireEvent.change(overrideReason, { target: { value: "Keterangan sementara" } });
         fireEvent.change(overrideReason, { target: { value: "" } });
@@ -808,6 +831,7 @@ describe("PurchaseOrderEditor", () => {
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
         fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
+        fireEvent.click(screen.getByRole("button", { name: /Edit harga baris 1/i }));
         fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "0" } });
         fireEvent.change(screen.getByLabelText(/alasan override/i), { target: { value: "Sampel gratis" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));

@@ -754,4 +754,17 @@ describe("Purchase Order approval Phase 1 contract", () => {
     expect(parsed.approvals?.[0]?.corrections[0]?.status).toBe("OPEN");
     expect(ResponsePurchaseOrderSchema.parse({ ...basePendingResponse, pending_submission: null }).pending_submission).toBeNull();
   });
+
+  test("parses the optional open correction count used by PO list rows", () => {
+    const parsed = ResponsePurchaseOrderSchema.parse({
+      ...basePendingResponse,
+      open_correction_count: 2,
+    });
+
+    expect(parsed.open_correction_count).toBe(2);
+    expect(ResponsePurchaseOrderSchema.safeParse({
+      ...basePendingResponse,
+      open_correction_count: -1,
+    }).success).toBe(false);
+  });
 });

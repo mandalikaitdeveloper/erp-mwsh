@@ -37,12 +37,12 @@ export function Sidebar({ onNavigate, collapsed = false }: { onNavigate?: () => 
       {/* Brand */}
       <div className={cn("flex h-14 shrink-0 items-center gap-3 px-5", collapsed && "justify-center px-0")}>
         <span className="grid size-8 place-items-center rounded-md bg-gradient-to-br from-accent to-primary text-[15px] font-black text-primary-foreground shadow-card">
-          F
+          M
         </span>
         {!collapsed && (
           <div className="flex flex-col leading-none">
             <span className="text-sm font-bold tracking-tight">
-              ERP Flamboyan
+              Mandalika
             </span>
             <span className="mt-0.5 text-[10px] font-medium uppercase tracking-[0.2em] text-sidebar-foreground/40">
               v1.0.0
