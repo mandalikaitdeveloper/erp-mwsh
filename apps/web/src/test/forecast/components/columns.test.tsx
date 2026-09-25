@@ -156,6 +156,32 @@ describe("getForecastColumns", () => {
 
         expect(columns.map((c) => c.id)).toEqual(ACTIF_COLUMN_IDS);
     });
+
+    it.each([true, false])(
+        "shows Forecast group membership in active=%s mode",
+        (fgForecastActive) => {
+            render(
+                <TestTable
+                    fgForecastActive={fgForecastActive}
+                    row={mockRow({
+                        forecast_group: {
+                            id: "0f3f56dc-51ae-4d91-ae77-4419ffca2e94",
+                            name: "Rose",
+                            role: "ANCHOR",
+                        },
+                    })}
+                />,
+            );
+
+            expect(screen.getByText("Rose")).toBeTruthy();
+        },
+    );
+
+    it("labels ungrouped Forecast rows explicitly", () => {
+        render(<TestTable fgForecastActive row={mockRow()} />);
+
+        expect(screen.getByText("Belum Dikelompokkan")).toBeTruthy();
+    });
 });
 
 describe("SkuCell", () => {
