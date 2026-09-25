@@ -5,6 +5,7 @@ import {
   ForecastTrendEnumSchema,
 } from "../enums.js";
 import { zDate, zQueryNumber } from "../lib/boundary.js";
+import { ResponseForecastGroupMembershipSchema } from "./settings/group.schema.js";
 
 const Decimal18x2Schema = z.number()
   .finite()
@@ -94,6 +95,7 @@ export const ResponseForecastSchema = z.object({
   fg_slug: z.string().trim().min(1).max(150),
   fg_code: z.string().nullable(),
   fg_name: z.string(),
+  forecast_group: ResponseForecastGroupMembershipSchema.nullable(),
   z_value: z.number(),
   lead_time: z.number(),
   current_stock: z.number(),

@@ -35,6 +35,7 @@ function mockRow(overrides: Partial<ResponseForecastDTO> = {}): ResponseForecast
         fg_slug: "fg-1",
         fg_code: "FG001",
         fg_name: "Parfum A",
+        forecast_group: null,
         z_value: 1.65,
         lead_time: 30,
         current_stock: 10,

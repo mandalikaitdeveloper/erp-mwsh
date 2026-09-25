@@ -6,6 +6,17 @@ import {
 } from "../../enums.js";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
 
+export const ResponseForecastGroupMembershipSchema = z
+  .object({
+    id: z.guid(),
+    name: z.string().trim().min(1).max(100),
+    role: ForecastRoleEnumSchema.nullable(),
+  })
+  .strict();
+export type ResponseForecastGroupMembershipDTO = z.infer<
+  typeof ResponseForecastGroupMembershipSchema
+>;
+
 export const RequestForecastGroupMemberSchema = z
   .object({
     fg_slug: z.string().trim().min(1).max(150),

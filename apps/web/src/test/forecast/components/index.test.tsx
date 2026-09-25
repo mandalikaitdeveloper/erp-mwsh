@@ -94,6 +94,7 @@ const FIXTURE_ROW: ResponseForecastDTO = {
     fg_slug: "parfum-a",
     fg_code: "FG001",
     fg_name: "Parfum A",
+    forecast_group: null,
     z_value: 1.65,
     lead_time: 30,
     current_stock: 10,

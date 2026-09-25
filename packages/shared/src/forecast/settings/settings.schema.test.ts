@@ -17,12 +17,30 @@ import {
   ResponseForecastBootstrapConfirmSchema,
   ResponseForecastDiagnosticSchema,
   ResponseForecastFgOptionSchema,
+  ResponseForecastGroupMembershipSchema,
   ResponseForecastGroupSummarySchema,
   ResponseForecastPercentageSchema,
   ResponseForecastBootstrapSchema,
 } from "./index.ts";
 
 describe("Forecast Settings contracts", () => {
+  test("validates compact forecast group membership", () => {
+    const id = "a1b2c3d4-0000-4000-8000-000000000000";
+
+    for (const role of ["ANCHOR", "MIRROR", "FULL_ATOM", "INDEPENDENT", null] as const) {
+      expect(ResponseForecastGroupMembershipSchema.parse({ id, name: "ROSE", role })).toEqual({
+        id,
+        name: "ROSE",
+        role,
+      });
+    }
+
+    expect(ResponseForecastGroupMembershipSchema.safeParse({ id: "not-a-guid", name: "ROSE", role: "ANCHOR" }).success).toBe(false);
+    expect(ResponseForecastGroupMembershipSchema.safeParse({ id, name: "", role: "ANCHOR" }).success).toBe(false);
+    expect(ResponseForecastGroupMembershipSchema.safeParse({ id, name: "ROSE", role: "PRIMARY" }).success).toBe(false);
+    expect(ResponseForecastGroupMembershipSchema.safeParse({ id, name: "ROSE", role: "ANCHOR", extra: true }).success).toBe(false);
+  });
+
   test("accepts both MODEL and PERCENTAGE for global updates", () => {
     expect(ForecastMethodEnumSchema.parse("MODEL")).toBe("MODEL");
     expect(ForecastMethodEnumSchema.parse("PERCENTAGE")).toBe("PERCENTAGE");

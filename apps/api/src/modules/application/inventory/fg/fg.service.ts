@@ -50,6 +50,7 @@ const mapFGResponse = (fg: FGWithRelations): ResponseFGDTO => ({
     code: fg.code,
     slug: fg.slug,
     name: fg.name,
+    forecast_group: null,
     gender: fg.gender,
     status: fg.status,
     size: fg.size?.size ?? null,
