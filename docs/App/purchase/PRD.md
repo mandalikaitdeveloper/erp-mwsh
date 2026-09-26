@@ -297,7 +297,7 @@ Menjawab §11 no. 1.
 | Permission | **Reuse `pay`**, tanpa key baru dan tanpa migrasi RBAC | Menandai lunas dan menarik penandaan itu adalah batas segregation-of-duty yang sama. Yang berwenang menyatakan "ini beres" adalah yang berwenang meralatnya |
 | Alasan | **Wajib**, 1–500 karakter | Konsisten dengan BR-14 (amend & cancel). `pay` sendiri tetap tanpa alasan — ia aditif, bukan korektif |
 | Prasyarat | Termin berstatus PAID; versi PO cocok | Termin yang belum PAID → error `PAYMENT_TERM_NOT_PAID` (cermin dari `PAYMENT_TERM_ALREADY_PAID`) |
-| Status PO | **Tidak menjadi prasyarat untuk `unpay`** | Berbeda dari `pay`, yang menolak PO berstatus DRAFT. `unpay` tetap boleh meralat pembayaran pada status lain; PO CANCELLED justru kasus yang paling butuh ralat pembayaran |
+| Status PO | **ORDERED, PARTIALLY_RECEIVED, atau RECEIVED** | `unpay` hanya berlaku pada komitmen PO aktif. PO DRAFT, PENDING_APPROVAL, dan CANCELLED ditolak agar ralat pembayaran tidak mengubah dokumen yang belum atau tidak lagi operasional |
 | Efek | Termin → UNPAID, jejak waktu & pembayar dikosongkan; payment status PO dihitung ulang dengan aturan §4.3 yang sama; versi PO naik | Tidak ada aturan payment-status baru — satu formula, dua arah |
 | Audit | Timeline bertambah tipe **`PAYMENT_TERM_UNPAID`** berisi alasan | Ralat pembayaran wajib bisa ditelusuri |
 | Efek samping yang dituju | Setelah UNPAID, termin itu **tidak lagi terkunci dari amend** | Jalan buntunya hilang tanpa perlu melonggarkan aturan penguncian BR-15 sama sekali |

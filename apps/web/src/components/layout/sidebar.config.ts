@@ -20,6 +20,7 @@ import {
   RadioTower,
   ShieldCheck,
   ShoppingCart,
+  BookOpen,
   CheckCircle2,
   type LucideIcon,
 } from "lucide-react";
@@ -336,6 +337,16 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
           ...anyPurchaseApprovePermission(),
         ],
         items: [
+          {
+            title: "Panduan Purchase",
+            url: "/purchase/docs",
+            icon: BookOpen,
+            perm: [
+              PERMISSIONS.purchase.fragranceRead,
+              PERMISSIONS.purchase.importRead,
+              PERMISSIONS.purchase.localRead,
+            ],
+          },
           {
             title: "Approval PO",
             url: "/purchase/po/approvals",

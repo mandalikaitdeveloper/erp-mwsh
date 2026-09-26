@@ -283,11 +283,11 @@ Alur paling sederhana, sengaja satu termin per aksi.
 
 Sudah diputuskan; kontrak lengkapnya di [`PRD.md` §12.1](./PRD.md). Bentuk flow-nya cermin dari pembayaran:
 
-**Ditolak jika:** permission `pay` tidak dimiliki (gerbang yang sama dengan pembayaran, bukan key baru); versi PO tidak cocok; termin tidak ditemukan; termin **belum** PAID (`PAYMENT_TERM_NOT_PAID`); alasan kosong.
+**Ditolak jika:** permission `pay` tidak dimiliki (gerbang yang sama dengan pembayaran, bukan key baru); status PO bukan ORDERED, PARTIALLY_RECEIVED, atau RECEIVED; versi PO tidak cocok; termin tidak ditemukan; termin **belum** PAID (`PAYMENT_TERM_NOT_PAID`); alasan kosong.
 
 **Yang berubah:** termin kembali UNPAID dengan waktu dan pembayarnya dikosongkan; payment status PO dihitung ulang dengan formula §4.3 yang sama; versi PO naik; timeline `PAYMENT_TERM_UNPAID` bertambah beserta alasannya.
 
-**Yang tidak berubah:** status PO — sama seperti pembayaran, jalur barang dan jalur uang tetap terpisah. Status PO juga **bukan prasyarat**: termin pada PO CANCELLED tetap boleh dibatalkan pelunasannya, karena justru di situ ralat paling dibutuhkan.
+**Yang tidak berubah:** status PO — sama seperti pembayaran, jalur barang dan jalur uang tetap terpisah. Namun status adalah gerbang operasi: unpay hanya dapat dilakukan pada ORDERED, PARTIALLY_RECEIVED, atau RECEIVED; DRAFT, PENDING_APPROVAL, dan CANCELLED ditolak.
 
 **Efek yang dituju:** begitu termin kembali UNPAID, penguncian amend (BR-15) tidak lagi berlaku untuknya. Jalan buntu di atas hilang tanpa melonggarkan BR-15 sedikit pun.
 
@@ -434,7 +434,7 @@ Penghitung nomor dokumen dikunci **sedekat mungkin dengan penulisan** agar tidak
 | Amend | `order` | ORDERED, PARTIALLY_RECEIVED | ya | **ya** | tidak |
 | Batalkan sisa | `order` | selain DRAFT & CANCELLED | ya | **ya** | tidak |
 | Bayar termin | `pay` | ORDERED, PARTIALLY_RECEIVED, RECEIVED, CANCELLED | ya | tidak | tidak |
-| Batalkan pelunasan *(v2, §8.1)* | `pay` | semua | ya | **ya** | tidak |
+| Batalkan pelunasan *(v2, §8.1)* | `pay` | ORDERED, PARTIALLY_RECEIVED, RECEIVED | ya | **ya** | tidak |
 | Receipt | `receive` | ORDERED, PARTIALLY_RECEIVED | ya | hanya over-receipt | **ya** |
 | Reversal | `reverse` | (mengikuti receipt asal) | ya | tidak | **ya** |
 | Baca list/detail | `read` | semua | — | — | — |

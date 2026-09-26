@@ -8,6 +8,7 @@ import {
   QueryForecastPercentageSchema,
   QueryForecastFgOptionSchema,
   ParamForecastGroupSchema,
+  RequestForecastBootstrapConfirmSchema,
   RequestForecastBootstrapSchema,
   RequestForecastGroupSchema,
   RequestForecastBootstrapCandidateSchema,
@@ -351,14 +352,8 @@ describe("Forecast Settings contracts", () => {
       }).success,
     ).toBe(false);
 
-    const confirmSchema = z.object({
-      groups: z.array(RequestForecastBootstrapCandidateSchema).min(1),
-      reason: z.string().trim().max(500).optional(),
-    });
-    expect(confirmSchema.safeParse({ groups: [candidate] }).success).toBe(true);
-    expect(
-      confirmSchema.safeParse({ groups: [] }).success,
-    ).toBe(false);
+    expect(RequestForecastBootstrapConfirmSchema.safeParse({ groups: [candidate] }).success).toBe(true);
+    expect(RequestForecastBootstrapConfirmSchema.safeParse({ groups: [] }).success).toBe(false);
     expect(
       ResponseForecastBootstrapSchema.safeParse({ groups: [previewCandidate], diagnostics: [] }).success,
     ).toBe(true);

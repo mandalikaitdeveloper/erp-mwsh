@@ -264,6 +264,31 @@ describe("Purchase Order approval separation of duties", () => {
         expect(approved.status).toBe("ORDERED");
         expect(approved.po_number).toBeTruthy();
     });
+
+    test("rejects the submitter and creator from requesting correction", async () => {
+        const submitterSlug = await seedPendingPo("LOCAL", "Submitter@Example.test");
+        await expect(
+            requestPurchaseOrderCorrection(
+                submitterSlug,
+                { expected_version: 2, reason: "Perlu revisi" },
+                actor(["purchase:po:local:approve"], "submitter@example.test"),
+                "submitter@example.test",
+            ),
+        ).rejects.toMatchObject({
+            statusCode: 403,
+            message: "Pembuat atau pengaju PO tidak dapat meminta koreksi pada PO yang sama",
+        });
+
+        const creatorSlug = await seedPendingPo("LOCAL", "other-submitter@example.test");
+        await expect(
+            requestPurchaseOrderCorrection(
+                creatorSlug,
+                { expected_version: 2, reason: "Perlu revisi" },
+                actor(["purchase:po:local:approve"], "creator@example.TEST"),
+                "creator@example.TEST",
+            ),
+        ).rejects.toMatchObject({ statusCode: 403 });
+    });
 });
 
 describe("Purchase Order approval timeline parser", () => {

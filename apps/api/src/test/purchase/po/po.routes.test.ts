@@ -510,6 +510,32 @@ describe("purchase PO HTTP lifecycle", () => {
         return PurchaseOrderEnvelopeSchema.parse(await res.json()).data;
     }
 
+    test("request-correction endpoint rejects the PO creator and submitter", async () => {
+        const draft = await createDraft();
+        const submitted = await app.request(`/api/app/purchase/po/${draft.slug}/submit`, {
+            method: "POST",
+            headers: json(orderToken),
+            body: JSON.stringify({ expected_version: draft.version }),
+        });
+        expect(submitted.status).toBe(200);
+        const pending = PurchaseOrderEnvelopeSchema.parse(await submitted.json()).data;
+        const selfApprovalToken = await encryptAccess({
+            sub: TEST_STAFF_ID,
+            role: "staff",
+            perms: ["purchase:po:local:approve"],
+            is_system: false,
+            email: ACTOR,
+        });
+
+        const response = await app.request(`/api/app/purchase/po/${draft.slug}/request-correction`, {
+            method: "POST",
+            headers: json(selfApprovalToken),
+            body: JSON.stringify({ expected_version: pending.version, reason: "Perlu revisi" }),
+        });
+
+        expect(response.status).toBe(403);
+    });
+
     test("create -> detail -> list -> order -> header-only amend -> cancel", async () => {
         const draft = await createDraft();
 

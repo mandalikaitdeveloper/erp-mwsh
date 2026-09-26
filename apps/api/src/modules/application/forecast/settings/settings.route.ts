@@ -1,5 +1,4 @@
 import { Hono } from "hono";
-import { z } from "zod";
 import { validate } from "../../../../lib/validator.js";
 import { requireAnyPerm, requirePerm } from "../../../../middleware/permission.js";
 import type { RequestUser } from "../../../../types/index.js";
@@ -9,7 +8,7 @@ import {
     QueryForecastGroupSchema,
     QueryForecastHistorySchema,
     QueryForecastPercentageSchema,
-    RequestForecastBootstrapCandidateSchema,
+    RequestForecastBootstrapConfirmSchema,
     RequestForecastBootstrapSchema,
     RequestForecastGroupSchema,
     RequestForecastHistoryClearSchema,
@@ -34,11 +33,6 @@ import {
 } from "./settings.controller.js";
 
 const settingsRoute = new Hono<{ Variables: { user: RequestUser } }>();
-
-const bootstrapConfirmSchema = z.object({
-    groups: z.array(RequestForecastBootstrapCandidateSchema).min(1),
-    reason: z.string().trim().max(500).optional(),
-});
 
 settingsRoute.get("/", requirePerm("forecast:read"), getGlobalSettingsHandler);
 settingsRoute.put(
@@ -70,7 +64,7 @@ settingsRoute.post(
 settingsRoute.post(
     "/groups/bootstrap-confirm",
     requirePerm("forecast:settings"),
-    validate("json", bootstrapConfirmSchema),
+    validate("json", RequestForecastBootstrapConfirmSchema),
     confirmBootstrapHandler,
 );
 

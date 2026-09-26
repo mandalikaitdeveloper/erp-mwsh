@@ -2515,6 +2515,13 @@ export const requestPurchaseOrderCorrection = async (
         if (po.version !== body.expected_version) stalePurchaseOrder();
         const approval = await tx.purchaseApproval.findFirst({ where: { purchase_order_id: po.id, decision: "PENDING" }, orderBy: { submission_no: "desc" } });
         if (!approval) throw new ValidationError("Approval attempt tidak ditemukan");
+        const normalizedActorEmail = actorEmail.trim().toLowerCase();
+        if (
+            approval.submitted_by.trim().toLowerCase() === normalizedActorEmail
+            || po.created_by.trim().toLowerCase() === normalizedActorEmail
+        ) {
+            throw new ForbiddenError("Pembuat atau pengaju PO tidak dapat meminta koreksi pada PO yang sama");
+        }
         await tx.purchaseApproval.update({ where: { id: approval.id }, data: { decision: "CORRECTION_REQUESTED", decided_by: actorEmail, decided_at: new Date(), reason: body.reason } });
         if (body.corrections?.length) {
             await tx.purchaseApprovalCorrection.createMany({ data: body.corrections.map((correction) => ({ purchase_approval_id: approval.id, scope: correction.scope, target_id: correction.target_id, field: correction.field, previous_value: correction.previous_value === null ? Prisma.JsonNull : correction.previous_value, suggested_value: correction.suggested_value === null ? Prisma.JsonNull : correction.suggested_value, reason: correction.reason })) });

@@ -31,6 +31,7 @@ import { Route as applicationMasterExchangeRateIndexRouteImport } from './app/(a
 import { Route as applicationMasterUnitIndexRouteImport } from './app/(application)/master/unit/index'
 import { Route as applicationMeAddressIndexRouteImport } from './app/(application)/me/address/index'
 import { Route as applicationPurchaseDiscrepancyIndexRouteImport } from './app/(application)/purchase/discrepancy/index'
+import { Route as applicationPurchaseDocsIndexRouteImport } from './app/(application)/purchase/docs/index'
 import { Route as applicationPurchaseDraftIndexRouteImport } from './app/(application)/purchase/draft/index'
 import { Route as applicationPurchasePoIndexRouteImport } from './app/(application)/purchase/po/index'
 import { Route as applicationPurchasePoCreateRouteImport } from './app/(application)/purchase/po/create'
@@ -188,6 +189,12 @@ const applicationPurchaseDiscrepancyIndexRoute =
   applicationPurchaseDiscrepancyIndexRouteImport.update({
     id: '/purchase/discrepancy/',
     path: '/purchase/discrepancy/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationPurchaseDocsIndexRoute =
+  applicationPurchaseDocsIndexRouteImport.update({
+    id: '/purchase/docs/',
+    path: '/purchase/docs/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationPurchaseDraftIndexRoute =
@@ -418,6 +425,7 @@ export interface FileRoutesByFullPath {
   '/master/unit/': typeof applicationMasterUnitIndexRoute
   '/me/address/': typeof applicationMeAddressIndexRoute
   '/purchase/discrepancy/': typeof applicationPurchaseDiscrepancyIndexRoute
+  '/purchase/docs/': typeof applicationPurchaseDocsIndexRoute
   '/purchase/draft/': typeof applicationPurchaseDraftIndexRoute
   '/purchase/po/': typeof applicationPurchasePoIndexRoute
   '/suppliers/fragrance/': typeof applicationSuppliersFragranceIndexRoute
@@ -475,6 +483,7 @@ export interface FileRoutesByTo {
   '/master/unit': typeof applicationMasterUnitIndexRoute
   '/me/address': typeof applicationMeAddressIndexRoute
   '/purchase/discrepancy': typeof applicationPurchaseDiscrepancyIndexRoute
+  '/purchase/docs': typeof applicationPurchaseDocsIndexRoute
   '/purchase/draft': typeof applicationPurchaseDraftIndexRoute
   '/purchase/po': typeof applicationPurchasePoIndexRoute
   '/suppliers/fragrance': typeof applicationSuppliersFragranceIndexRoute
@@ -534,6 +543,7 @@ export interface FileRoutesById {
   '/(application)/master/unit/': typeof applicationMasterUnitIndexRoute
   '/(application)/me/address/': typeof applicationMeAddressIndexRoute
   '/(application)/purchase/discrepancy/': typeof applicationPurchaseDiscrepancyIndexRoute
+  '/(application)/purchase/docs/': typeof applicationPurchaseDocsIndexRoute
   '/(application)/purchase/draft/': typeof applicationPurchaseDraftIndexRoute
   '/(application)/purchase/po/': typeof applicationPurchasePoIndexRoute
   '/(application)/suppliers/fragrance/': typeof applicationSuppliersFragranceIndexRoute
@@ -593,6 +603,7 @@ export interface FileRouteTypes {
     | '/master/unit/'
     | '/me/address/'
     | '/purchase/discrepancy/'
+    | '/purchase/docs/'
     | '/purchase/draft/'
     | '/purchase/po/'
     | '/suppliers/fragrance/'
@@ -650,6 +661,7 @@ export interface FileRouteTypes {
     | '/master/unit'
     | '/me/address'
     | '/purchase/discrepancy'
+    | '/purchase/docs'
     | '/purchase/draft'
     | '/purchase/po'
     | '/suppliers/fragrance'
@@ -708,6 +720,7 @@ export interface FileRouteTypes {
     | '/(application)/master/unit/'
     | '/(application)/me/address/'
     | '/(application)/purchase/discrepancy/'
+    | '/(application)/purchase/docs/'
     | '/(application)/purchase/draft/'
     | '/(application)/purchase/po/'
     | '/(application)/suppliers/fragrance/'
@@ -902,6 +915,13 @@ declare module '@tanstack/react-router' {
       path: '/purchase/discrepancy'
       fullPath: '/purchase/discrepancy/'
       preLoaderRoute: typeof applicationPurchaseDiscrepancyIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/purchase/docs/': {
+      id: '/(application)/purchase/docs/'
+      path: '/purchase/docs'
+      fullPath: '/purchase/docs/'
+      preLoaderRoute: typeof applicationPurchaseDocsIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/purchase/draft/': {
@@ -1167,6 +1187,7 @@ interface applicationRouteRouteChildren {
   applicationMasterUnitIndexRoute: typeof applicationMasterUnitIndexRoute
   applicationMeAddressIndexRoute: typeof applicationMeAddressIndexRoute
   applicationPurchaseDiscrepancyIndexRoute: typeof applicationPurchaseDiscrepancyIndexRoute
+  applicationPurchaseDocsIndexRoute: typeof applicationPurchaseDocsIndexRoute
   applicationPurchaseDraftIndexRoute: typeof applicationPurchaseDraftIndexRoute
   applicationPurchasePoIndexRoute: typeof applicationPurchasePoIndexRoute
   applicationSuppliersFragranceIndexRoute: typeof applicationSuppliersFragranceIndexRoute
@@ -1227,6 +1248,7 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationMeAddressIndexRoute: applicationMeAddressIndexRoute,
   applicationPurchaseDiscrepancyIndexRoute:
     applicationPurchaseDiscrepancyIndexRoute,
+  applicationPurchaseDocsIndexRoute: applicationPurchaseDocsIndexRoute,
   applicationPurchaseDraftIndexRoute: applicationPurchaseDraftIndexRoute,
   applicationPurchasePoIndexRoute: applicationPurchasePoIndexRoute,
   applicationSuppliersFragranceIndexRoute:

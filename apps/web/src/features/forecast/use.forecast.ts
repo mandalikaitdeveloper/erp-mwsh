@@ -47,7 +47,7 @@ export function useForecastQuery(params: QueryForecastDTO) {
 
 export function useForecastTableState() {
     const navigate = useNavigate({ from: ROUTE_PATH });
-    const search = useSearch({ from: ROUTE_ID }) as z.infer<typeof QueryForecastSchema>;
+    const search = useSearch({ from: ROUTE_ID });
 
     const patch = useCallback(
         (next: Partial<QueryForecastDTO>) =>
