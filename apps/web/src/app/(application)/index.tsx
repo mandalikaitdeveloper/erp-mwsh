@@ -1,8 +1,5 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useSetAtom } from "jotai";
-import { useEffect } from "react";
-import { z } from "zod";
 import { Boxes, FileWarning, Package, ShoppingCart } from "lucide-react";
 import { KpiCard } from "@/components/dashboard/kpi-card";
 import { usePageTitle } from "@/components/providers/page-title";
@@ -10,31 +7,14 @@ import { inventoryFgQueries } from "@/features/inventory/fg/fg.queries";
 import { inventoryRmQueries } from "@/features/inventory/rm/rm.queries";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
-import { errorAtom } from "@/shared/store";
 import { formatNumber } from "@/lib/utils";
 
-const NoticeSchema = z.object({
-    notice: z.enum(["forbidden"]).optional(),
-});
-
 export const Route = createFileRoute("/(application)/")({
-    validateSearch: (search) => NoticeSchema.parse(search),
     component: Dashboard,
 });
 
 function Dashboard() {
     usePageTitle("Dashboard");
-    const navigate = useNavigate();
-    const setError = useSetAtom(errorAtom);
-    const { notice } = Route.useSearch();
-
-    useEffect(() => {
-        if (notice === "forbidden") {
-            setError({ message: "Anda tidak memiliki akses untuk halaman/aksi tersebut." });
-            navigate({ to: "/", search: {}, replace: true });
-        }
-    }, [notice, navigate, setError]);
-
     const today = new Date().toLocaleDateString("id-ID", {
         day: "numeric",
         month: "long",
@@ -45,8 +25,7 @@ function Dashboard() {
     // but the KPI widgets query FG/RM data that DOES require its own read
     // permission. Gate the queries by permission so a staff account without
     // inventory:fg:read/inventory:rm:read never issues a request that 403s;
-    // otherwise the global onForbidden handler bounces back to "/" and the
-    // same ungated query fires again on remount, looping forever.
+    // otherwise an unauthorized query would fail on every dashboard visit.
     const { has } = usePermissions();
     const canViewFg = has(PERMISSIONS.inventory.fgRead);
     const canViewRm = has(PERMISSIONS.inventory.rmRead);
