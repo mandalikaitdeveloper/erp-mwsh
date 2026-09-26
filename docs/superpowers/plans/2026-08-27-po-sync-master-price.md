@@ -4,7 +4,7 @@
 
 **Goal:** Let a buyer explicitly synchronize a draft PO line's price to an existing SupplierMaterial master relation in the same atomic save, without opening an RM master dialog.
 
-**Architecture:** `sync_master_price` is a strict, transient shared request-item command. The PO service validates every selected supplier/RM relation, then updates selected `SupplierMaterial.unit_price` inside its existing create/replace draft transaction. The PO form presents the command as a per-line checkbox and sends it through the existing typed PO mutation; it is never persisted on a PO item or returned in a PO response.
+**Architecture:** `sync_master_price` is a strict, transient shared request-item command. The PO service validates every selected supplier/RM relation, then updates selected `SupplierMaterial.unit_price` inside its existing create/replace draft transaction. The PO form exposes price editing explicitly per line, compares it with a transient master-price baseline, and presents the command as a checkbox inside that edit state. Only `sync_master_price` is sent through the typed PO mutation; neither transient field is persisted on a PO item or returned in a PO response.
 
 **Tech Stack:** Bun, TypeScript, Zod (`@erp/shared`), Prisma/PostgreSQL, Hono, React 19, React Hook Form, TanStack Query, Vitest, `bun:test`.
 
@@ -223,6 +223,9 @@ expect(screen.queryByRole("checkbox", {
 })).toBeNull();
 
 await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+fireEvent.click(screen.getByRole("button", {
+    name: /edit harga baris 1/i,
+}));
 expect(await screen.findByRole("checkbox", {
     name: /update harga master supplier baris 1/i,
 })).toBeDefined();
@@ -254,7 +257,10 @@ In `po-line-editor.tsx`:
 1. Delete imports of `EditRMDialog` and `EditRMBody`.
 2. Delete `rmEditOpen` state and all button/dialog JSX.
 3. Re-add the existing `CheckboxForm` import.
-4. Below the selected RM field, render only when both `rm` and `selectedRm` are present:
+4. Add a compact read-only price summary plus an `Edit Harga` button. Keep the
+   numeric input and checkbox inside a semantic-token surface hidden until that
+   button is activated. Render the checkbox only when both `rm` and
+   `selectedRm` are present:
 
 ```tsx
 <CheckboxForm
@@ -268,7 +274,15 @@ Keep it inside a compact semantic-token surface if a wrapper is needed, e.g.
 `rounded-md border border-border bg-muted/40 p-3 text-xs text-muted-foreground`.
 Do not add Dialog/Sheet/Popover or direct master service calls.
 
-In `po-editor-defaults.ts`, add `sync_master_price: false` to `defaultLine`, `lineFromWorkOrder`, and each item constructed by `buildDefaultValues`.
+In `po-editor-defaults.ts`, add `sync_master_price: false` and the FE-only
+`master_unit_price: null` comparison baseline to `defaultLine` and each item
+constructed by `buildDefaultValues`. Populate the baseline from the resolved
+supplier/RM master row, but never serialize it.
+
+Preserve the persisted price on initial edit hydration. When the buyer changes
+RM, autofill the new master price unless `unit_price` is already dirty. Extend
+the form `superRefine` so a price differing from `master_unit_price` requires
+`override_reason` at `items.<index>.override_reason`.
 
 In the existing explicit `values.items.map` submit mapping in `po-editor.tsx`, add:
 

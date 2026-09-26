@@ -305,15 +305,16 @@ export function PurchaseOrderEditor({
                                 <EnhancedCreatableCombobox
                                     name="destination_warehouse_slug"
                                     label="Gudang Tujuan Raw Material"
-                                    placeholder="Pilih sebelum ajukan approval"
+                                    placeholder="Pilih gudang tujuan"
                                     options={warehouseOptions}
                                     isLoading={warehouseQuery.isLoading}
                                     isError={warehouseQuery.isError}
                                     refetch={warehouseQuery.refetch}
                                     allowCreate={false}
+                                    required
                                 />
                                 <p className="mt-1 text-[10px] text-muted-foreground">
-                                    Wajib diisi sebelum PO diajukan untuk approval.
+                                    Wajib diisi untuk menyimpan Draft PO.
                                 </p>
                             </div>
                         </div>

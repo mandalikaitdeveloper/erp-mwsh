@@ -328,8 +328,10 @@ describe("normal receipt lifecycle", () => {
 
     const detail = await purchaseOrderDetail(fixture.po_slug);
     expect(detail.status).toBe("PARTIALLY_RECEIVED");
-    expect(detail.items?.[0]).toMatchObject({ open_qty: 0, missing_qty: 5 });
-    expect(detail.items?.[1]).toMatchObject({ open_qty: 4 });
+    const closedLine = detail.items?.find((item) => item.slug === fixture.po_item_slugs[0]);
+    const untouchedLine = detail.items?.find((item) => item.slug === fixture.po_item_slugs[1]);
+    expect(closedLine).toMatchObject({ open_qty: 0, missing_qty: 5 });
+    expect(untouchedLine).toMatchObject({ open_qty: 4 });
 
     await expect(receiptService.createReceipt(fixture.po_slug, {
       expected_version: first.po_version,

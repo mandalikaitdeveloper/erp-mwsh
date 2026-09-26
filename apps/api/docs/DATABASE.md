@@ -270,7 +270,7 @@ Module: `purchase/po`. Source schema: `apps/api/src/modules/application/purchase
 
 - `PurchaseOrderStatus`: `DRAFT`, `ORDERED`, `PARTIALLY_RECEIVED`, `RECEIVED`, `CANCELLED`.
 - `PurchaseOrderSource`: `FORECAST_WORK_ORDER`, `MANUAL`, `MIXED`.
-- `PurchaseOrderChangeType`: `ORDERED`, `AMENDED`, `REMAINDER_CANCELLED`.
+- `PurchaseOrderChangeType`: includes `ORDERED` for immutable historical audit rows; new draft submissions write `SUBMITTED`.
 - `PurchaseReceiptType`: `RECEIPT`, `REVERSAL`.
 - `PurchaseDocumentType`: `PO`, `RECEIPT`.
 

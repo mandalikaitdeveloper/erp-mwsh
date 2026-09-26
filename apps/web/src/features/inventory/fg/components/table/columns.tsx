@@ -15,6 +15,7 @@ import { ParseDate, cn } from "@/lib/utils";
 import { FG_STATUS, type FGStatusEnumDTO } from "@erp/shared";
 import type { ResponseFGDTO } from "../../fg.schema";
 import { formatFGSize } from "../../format";
+import { ForecastGroupLabel } from "./forecast-group-label";
 
 interface Props {
     sortBy?: string;
@@ -154,13 +155,14 @@ export const FGColumns = ({
             />
         ),
         cell: ({ row }) => (
-            <div className="flex flex-col">
+            <div className="flex min-w-44 flex-col items-start gap-1">
                 <span className="text-sm font-bold text-foreground leading-tight">
                     {row.original.name}
                 </span>
                 <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-tight">
                     {row.original.category ?? "General"}
                 </span>
+                <ForecastGroupLabel group={row.original.forecast_group} />
             </div>
         ),
     },

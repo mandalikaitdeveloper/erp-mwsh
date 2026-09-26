@@ -1,9 +1,32 @@
-import { describe, test, it, expect, beforeEach, afterEach, spyOn } from "bun:test";
+import { describe, test, it, expect, beforeEach, afterEach } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import * as fgService from "../../../modules/application/inventory/fg/fg.service.js";
 import { FGImportRowSchema } from "../../../modules/application/inventory/fg/import/import.schema.js";
 
 const ACTOR = "test.actor@test.local";
+
+const createCountingDatabase = <T extends object>(database: T): {
+    db: T;
+    callCount: () => number;
+} => {
+    let calls = 0;
+    const wrap = <U extends object>(target: U): U =>
+        new Proxy(target, {
+            get(current, property, receiver): unknown {
+                const value: unknown = Reflect.get(current, property, receiver);
+                if (typeof value === "function") {
+                    return (...args: unknown[]) => {
+                        calls += 1;
+                        return Reflect.apply(value, current, args);
+                    };
+                }
+                return typeof value === "object" && value !== null
+                    ? wrap(value)
+                    : value;
+            },
+        });
+    return { db: wrap(database), callCount: () => calls };
+};
 
 const BASE_FG = {
     code:     "TEST-FG-001",
@@ -15,6 +38,7 @@ const BASE_FG = {
 
 async function cleanupFG() {
     await prisma.finishGood.deleteMany({ where: { code: { startsWith: "TEST-" } } });
+    await prisma.forecastGroup.deleteMany({ where: { name_key: { startsWith: "TEST-GROUP-" } } });
     await prisma.finishGoodCategory.deleteMany({
         where: { name: { in: ["Test Category 999", "Brand New Category 999"] } },
     });
@@ -226,6 +250,89 @@ describe("fgService.list is_others filter", () => {
 });
 
 describe("fgService.list search", () => {
+    test("keeps groups contiguous by role and puts ungrouped rows last", async () => {
+        const alpha = await prisma.forecastGroup.create({
+            data: { name: "Alpha", name_key: "TEST-GROUP-FG-ALPHA" },
+        });
+        const beta = await prisma.forecastGroup.create({
+            data: { name: "Beta", name_key: "TEST-GROUP-FG-BETA" },
+        });
+        const inputs = [
+            ["TEST-FG-GRP-Z-ANCHOR", "Group Z Anchor"],
+            ["TEST-FG-GRP-A-MIRROR", "Group A Mirror"],
+            ["TEST-FG-GRP-B-ATOM", "Group B Atom"],
+            ["TEST-FG-GRP-C-INDEPENDENT", "Group C Independent"],
+            ["TEST-FG-GRP-D-NULL", "Group D Null"],
+            ["TEST-FG-GRP-E-BETA", "Group E Beta"],
+            ["TEST-FG-GRP-0-UNGROUPED", "Group 0 Ungrouped"],
+        ] as const;
+        const rows = [];
+        for (const [code, name] of inputs) {
+            rows.push(await fgService.create({ ...BASE_FG, code, name }, ACTOR));
+        }
+        const stored = await prisma.finishGood.findMany({
+            where: { slug: { in: rows.map((row) => row.slug) } },
+            select: { id: true, code: true },
+        });
+        const idByCode = new Map(stored.map((row) => [row.code, row.id]));
+        const roles = ["ANCHOR", "MIRROR", "FULL_ATOM", "INDEPENDENT", null] as const;
+        for (const [index, role] of roles.entries()) {
+            await prisma.finishGoodForecastParam.update({
+                where: { fg_id: idByCode.get(inputs[index]![0])! },
+                data: { forecast_group_id: alpha.id, forecast_role: role },
+            });
+        }
+        await prisma.finishGoodForecastParam.update({
+            where: { fg_id: idByCode.get(inputs[5]![0])! },
+            data: { forecast_group_id: beta.id, forecast_role: "ANCHOR" },
+        });
+
+        const first = await fgService.list({
+            search: "TEST-FG-GRP-",
+            sortBy: "code",
+            sortOrder: "asc",
+            page: 1,
+            take: 4,
+        });
+        const second = await fgService.list({
+            search: "TEST-FG-GRP-",
+            sortBy: "code",
+            sortOrder: "asc",
+            page: 2,
+            take: 4,
+        });
+        const items = [...first.items, ...second.items];
+
+        expect(items.map((item) => item.code)).toEqual(inputs.map(([code]) => code));
+        expect(items[0]?.forecast_group).toEqual({
+            id: alpha.id,
+            name: "Alpha",
+            role: "ANCHOR",
+        });
+        expect(items.at(-1)?.forecast_group).toBeNull();
+        expect(first.total).toBe(7);
+        expect(new Set(items.map((item) => item.slug)).size).toBe(7);
+    });
+
+    test("uses three database calls for one or many rows", async () => {
+        await fgService.create({ ...BASE_FG, code: "TEST-FG-CAP-1", name: "Query Cap 1" }, ACTOR);
+        await fgService.create({ ...BASE_FG, code: "TEST-FG-CAP-2", name: "Query Cap 2" }, ACTOR);
+        await fgService.create({ ...BASE_FG, code: "TEST-FG-CAP-3", name: "Query Cap 3" }, ACTOR);
+        const oneRowDatabase = createCountingDatabase(prisma);
+        await fgService.list(
+            { search: "TEST-FG-CAP-", page: 1, take: 1 },
+            oneRowDatabase.db,
+        );
+        const manyRowDatabase = createCountingDatabase(prisma);
+        await fgService.list(
+            { search: "TEST-FG-CAP-", page: 1, take: 20 },
+            manyRowDatabase.db,
+        );
+
+        expect(oneRowDatabase.callCount()).toBe(3);
+        expect(manyRowDatabase.callCount()).toBe(oneRowDatabase.callCount());
+    });
+
     test("matches by code as well as name", async () => {
         await fgService.create({ ...BASE_FG, code: "TEST-FG-CODEONLY", name: "Unrelated Label" }, ACTOR);
 

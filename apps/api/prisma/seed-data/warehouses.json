@@ -1,0 +1,68 @@
+[
+  {
+    "slug": "grm-prd",
+    "code": "GRM-PRD",
+    "name": "Produksi",
+    "type": [
+      "RAW_MATERIAL"
+    ],
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "grm-kdn",
+    "code": "GRM-KDN",
+    "name": "Kandangan",
+    "type": [
+      "RAW_MATERIAL"
+    ],
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "gfg-sby",
+    "code": "GFG-SBY",
+    "name": "Pusat SBY",
+    "type": [
+      "FINISH_GOODS"
+    ],
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "gfg-cbb",
+    "code": "GFG-CBB",
+    "name": "Cibubur",
+    "type": [
+      "FINISH_GOODS"
+    ],
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "gfg-bdg",
+    "code": "GFG-BDG",
+    "name": "Bandung",
+    "type": [
+      "FINISH_GOODS"
+    ],
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "slug": "gfg-bali",
+    "code": "GFG-BALi",
+    "name": "Bali",
+    "type": [
+      "FINISH_GOODS"
+    ],
+    "address": null,
+    "latitude": null,
+    "longitude": null
+  }
+]

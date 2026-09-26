@@ -7,15 +7,13 @@ export const errorHandler: ErrorHandler = (err, c) => {
   const requestId = c.get('requestId');
 
   if (err instanceof ValidationError) {
-    if (err.statusCode === 400) {
-      return c.json({ errors: err.details }, 400);
-    }
     return c.json(
       {
         success: false,
         error: 'ValidationError',
         message: err.message,
-        details: err.details,
+        code: err.code,
+        ...(err.details === undefined ? {} : { details: err.details }),
         requestId,
       },
       err.statusCode as Parameters<typeof c.json>[1],
@@ -28,6 +26,7 @@ export const errorHandler: ErrorHandler = (err, c) => {
         success: false,
         error: err.constructor.name,
         message: err.message,
+        code: err.code,
         requestId,
       },
       err.statusCode as Parameters<typeof c.json>[1],
@@ -40,6 +39,7 @@ export const errorHandler: ErrorHandler = (err, c) => {
         success: false,
         error: 'HttpException',
         message: err.message,
+        code: 'HTTP_EXCEPTION',
         requestId,
       },
       err.status,
@@ -57,6 +57,7 @@ export const errorHandler: ErrorHandler = (err, c) => {
       success: false,
       error: 'InternalServerError',
       message: 'Internal Server Error',
+      code: 'INTERNAL_SERVER_ERROR',
       requestId,
     },
     500,

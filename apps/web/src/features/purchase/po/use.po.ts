@@ -5,6 +5,7 @@ import type {
     QueryPurchaseOrderDTO,
     RequestPurchaseOrderDTO,
     RequestPurchaseOrderPaymentTermPayDTO,
+    RequestPurchaseOrderPaymentTermUnpayDTO,
     ResponsePurchaseOrderDTO,
 } from "@erp/shared/purchase/po/po.schema";
 import type { RequestPurchaseOrderApproveDTO, RequestPurchaseOrderCorrectionDTO, RequestPurchaseOrderSubmitDTO } from "@erp/shared/purchase/approval/approval.schema";
@@ -355,7 +356,11 @@ export function useActionPurchaseOrderPayTerm() {
         onSuccess: (_data, { slug }) => { void queryClient.invalidateQueries({ queryKey: purchasePoKeys.detail(slug) }); void invalidate(); },
         onError: (error, { slug }) => { if (error.status === 409) void refreshAfterConflict(slug).catch(() => undefined); },
     });
-    return { payTerm, refreshAfterConflict };
+    const unpayTerm = useMutation<ResponsePurchaseOrderDTO, ApiClientError, { slug: string; termSlug: string; body: RequestPurchaseOrderPaymentTermUnpayDTO }>({
+        mutationFn: ({ slug, termSlug, body }) => poService.unpayPurchaseOrderPaymentTerm(slug, termSlug, body),
+        onSuccess: (_data, { slug }) => { void queryClient.invalidateQueries({ queryKey: purchasePoKeys.detail(slug) }); void invalidate(); },
+    });
+    return { payTerm, unpayTerm, refreshAfterConflict };
 }
 
 export type PurchaseOrderReadData =

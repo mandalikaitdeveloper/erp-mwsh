@@ -90,7 +90,12 @@ const listCandidatesForSupplierWhere = async (
       rm: {
         deleted_at: null,
         purchase_order_items: {
-          none: { po: { status: { in: ["DRAFT", "ORDERED", "PARTIALLY_RECEIVED"] } } },
+          none: {
+            po: {
+              status: { in: ["DRAFT", "ORDERED", "PARTIALLY_RECEIVED"] },
+              source: { in: ["FORECAST_WORK_ORDER", "MIXED"] },
+            },
+          },
         },
         supplier_materials: {
           some: { is_preferred: true, supplier: { deleted_at: null, ...supplierWhere } },

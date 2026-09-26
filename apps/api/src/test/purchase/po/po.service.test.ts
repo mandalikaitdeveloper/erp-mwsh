@@ -17,10 +17,13 @@ import {
     list as listService,
     listSupplierOptions,
     mapPurchaseOrderTimeline,
+    hasSkippedPurchaseOrderTimeline,
     submitPurchaseOrder as submitPurchaseOrderService,
     approvePurchaseOrder as approvePurchaseOrderService,
     requestPurchaseOrderCorrection as requestPurchaseOrderCorrectionService,
     payPurchaseOrderPaymentTerm as payPurchaseOrderPaymentTermService,
+    unpayPurchaseOrderPaymentTerm as unpayPurchaseOrderPaymentTermService,
+    recalculatePaymentStatus,
     replaceDraft as replaceDraftService,
     updateDraftFinancials as updateDraftFinancialsService,
 } from "../../../modules/application/purchase/po/po.service.js";
@@ -33,6 +36,34 @@ import type { RMImportPreviewRow } from "../../../modules/application/inventory/
 import type { RequestUser } from "../../../types/index.js";
 
 describe("mapPurchaseOrderTimeline", () => {
+    test("signals skipped legacy timeline entries to the detail response", () => {
+        expect(hasSkippedPurchaseOrderTimeline([{
+            type: "ORDERED", reason: null,
+            before: { status: "PENDING_APPROVAL", version: 1 },
+            after: { status: "ORDERED", version: 2, po_number: "PO-001" },
+            created_by: "actor@test.local", created_at: new Date(),
+        }])).toBe(true);
+    });
+
+    test("skips historical ORDERED rows while retaining later readable entries", () => {
+        const timeline = mapPurchaseOrderTimeline([
+            {
+                type: "ORDERED", reason: null,
+                before: { status: "PENDING_APPROVAL", version: 1 },
+                after: { status: "ORDERED", version: 2, po_number: "PO-001" },
+                created_by: "actor@test.local", created_at: new Date(),
+            },
+            {
+                type: "PAYMENT_TERM_PAID", reason: null,
+                before: { version: 2 }, after: { version: 3, term_slug: "pot-1", amount: 100 },
+                created_by: "actor@test.local", created_at: new Date(),
+            },
+        ]);
+
+        expect(timeline).toHaveLength(1);
+        expect(timeline?.[0]?.type).toBe("PAYMENT_TERM_PAID");
+    });
+
     test("rejects malformed historical JSON instead of silently mapping it", () => {
         expect(() => mapPurchaseOrderTimeline([{
             type: "APPROVED",
@@ -86,6 +117,36 @@ describe("mapPurchaseOrderTimeline", () => {
             before: { version: 1, term_count: 1 }, after: { version: 2, term_count: 2 },
             created_by: "actor@test.local", created_at: new Date(),
         }])).toThrow("Timeline PAYMENT_TERMS_AMENDED wajib memiliki alasan");
+    });
+
+    test("maps a payment-term unpay timeline entry with its paid snapshot", () => {
+        const paidAt = new Date("2026-09-24T01:02:03.000Z");
+        const timeline = mapPurchaseOrderTimeline([{
+            type: "PAYMENT_TERM_UNPAID", reason: "Duplicate payment mark",
+            before: {
+                version: 4, term_slug: "pot-unpay-1", amount: 330000,
+                paid_at: paidAt.toISOString(), paid_by: "payer@test.local",
+            },
+            after: { version: 5 }, created_by: ACTOR, created_at: paidAt,
+        }]);
+
+        expect(timeline?.[0]).toMatchObject({
+            type: "PAYMENT_TERM_UNPAID", reason: "Duplicate payment mark",
+            before: {
+                version: 4, term_slug: "pot-unpay-1", amount: 330000,
+                paid_at: paidAt, paid_by: "payer@test.local",
+            }, after: { version: 5 },
+        });
+    });
+
+    test("rejects a payment-term unpay timeline entry with a blank reason", () => {
+        expect(() => mapPurchaseOrderTimeline([{
+            type: "PAYMENT_TERM_UNPAID", reason: " ",
+            before: {
+                version: 4, term_slug: "pot-unpay-1", amount: 330000,
+                paid_at: new Date("2026-09-24T01:02:03.000Z").toISOString(), paid_by: ACTOR,
+            }, after: { version: 5 }, created_by: ACTOR, created_at: new Date(),
+        }])).toThrow("Timeline PAYMENT_TERM_UNPAID wajib memiliki alasan");
     });
 });
 
@@ -158,10 +219,6 @@ const publishPurchaseOrder = async (
         warehouseId = warehouse.id;
         await prisma.purchaseOrder.update({ where: { id: persisted.id }, data: { destination_warehouse_id: warehouse.id } });
     }
-    await prisma.purchaseOrderItem.updateMany({
-        where: { po_id: persisted.id, manual_qty: { gt: 0 }, manual_reason: null },
-        data: { manual_reason: "Legacy order-path fixture" },
-    });
     const submitted = await submitPurchaseOrderService(slug, data, actor, email);
     return approvePurchaseOrderService(
         slug,
@@ -179,6 +236,7 @@ const replaceDraft = (slug: string, data: Parameters<typeof replaceDraftService>
 const deleteDraft = (slug: string, data: Parameters<typeof deleteDraftService>[1], email: string, actor: RequestUser = systemActor) => deleteDraftService(slug, data, actor, email);
 const updateDraftFinancials = (slug: string, data: Parameters<typeof updateDraftFinancialsService>[1], email: string, actor: RequestUser = systemActor) => updateDraftFinancialsService(slug, data, actor, email);
 const payPurchaseOrderPaymentTerm = (slug: string, termSlug: string, data: Parameters<typeof payPurchaseOrderPaymentTermService>[2], email: string, actor: RequestUser = systemActor) => payPurchaseOrderPaymentTermService(slug, termSlug, data, actor, email);
+const unpayPurchaseOrderPaymentTerm = (slug: string, termSlug: string, data: Parameters<typeof unpayPurchaseOrderPaymentTermService>[2], email: string, actor: RequestUser = systemActor) => unpayPurchaseOrderPaymentTermService(slug, termSlug, data, actor, email);
 const PAID_DRAFT_MESSAGE = "Termin PAID pada Purchase Order DRAFT harus diselesaikan sebelum draft diubah";
 const snapshotPurchaseOrder = async (poId: string): Promise<unknown> => {
     const snapshot = await prisma.purchaseOrder.findUniqueOrThrow({
@@ -439,12 +497,16 @@ describe("Purchase Order draft lifecycle", () => {
             .toHaveLength(0);
     });
 
-    test("Supplier options require exact category write and never need Supplier RBAC", async () => {
+    test("Supplier options require exact category read or write and never need Supplier RBAC", async () => {
         const options = await listSupplierOptions({ category: "LOCAL", search: "PO Service" }, localWriteActor);
         expect(options.map((supplier) => supplier.slug)).toContain("po-svc-supplier");
         expect(options.every((supplier) => !supplier.is_fragrance && supplier.source === "LOCAL")).toBe(true);
 
-        await expect(listSupplierOptions({ category: "LOCAL" }, actorWith("purchase:po:local:read")))
+        expect((await listSupplierOptions(
+            { category: "LOCAL" },
+            actorWith("purchase:po:local:read"),
+        )).map((supplier) => supplier.slug)).toContain("po-svc-supplier");
+        await expect(listSupplierOptions({ category: "LOCAL" }, actorWith("purchase:po:import:read")))
             .rejects.toMatchObject({ statusCode: 403 });
         expect(await listSupplierOptions(
             { category: "IMPORT" },
@@ -1038,21 +1100,16 @@ describe("Purchase Order draft lifecycle", () => {
         expect(Number(material.unit_price)).toBe(1000);
     });
 
-    test("rolls back selected master price when createDraft hits an active PO conflict", async () => {
-        const existing = await createDraft({
-            supplier_slug: "po-svc-supplier",
-            po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
-        }, ACTOR);
-        await publishPurchaseOrder(existing.slug, { expected_version: existing.version }, ACTOR);
-
+    test("rolls back selected master price when createDraft fails after synchronization", async () => {
         // PostgreSQL sequences are intentionally non-transactional. A test-only
         // AFTER UPDATE trigger records that the real SupplierMaterial update
-        // executed even though the surrounding transaction rolls back.
+        // executed even though a later PO insert fails and the transaction rolls back.
         await prisma.$executeRaw(Prisma.sql`
             DROP TRIGGER IF EXISTS "po_sync_observation_trigger" ON "supplier_materials";
             DROP FUNCTION IF EXISTS "po_sync_observation"();
             DROP SEQUENCE IF EXISTS "po_sync_observation_seq";
+            DROP TRIGGER IF EXISTS "po_create_failure_trigger" ON "purchase_orders";
+            DROP FUNCTION IF EXISTS "po_create_failure"();
             CREATE SEQUENCE "po_sync_observation_seq" START WITH 1;
             CREATE FUNCTION "po_sync_observation"() RETURNS trigger
             LANGUAGE plpgsql AS $$
@@ -1064,6 +1121,15 @@ describe("Purchase Order draft lifecycle", () => {
             CREATE TRIGGER "po_sync_observation_trigger"
             AFTER UPDATE ON "supplier_materials"
             FOR EACH ROW EXECUTE FUNCTION "po_sync_observation"();
+            CREATE FUNCTION "po_create_failure"() RETURNS trigger
+            LANGUAGE plpgsql AS $$
+            BEGIN
+                RAISE EXCEPTION 'forced PO insert failure';
+            END;
+            $$;
+            CREATE TRIGGER "po_create_failure_trigger"
+            BEFORE INSERT ON "purchase_orders"
+            FOR EACH ROW EXECUTE FUNCTION "po_create_failure"();
         `);
 
         try {
@@ -1075,16 +1141,16 @@ describe("Purchase Order draft lifecycle", () => {
                     unit_price: 1500, override_reason: "Harga supplier terbaru",
                     sync_master_price: true, allocations: [],
                 }],
-            }, ACTOR)).rejects.toThrow("sudah masuk PO aktif");
+            }, ACTOR)).rejects.toThrow("forced PO insert failure");
 
-            const observations = await prisma.$queryRaw<Array<{ count: bigint }>>(Prisma.sql`
-                SELECT last_value AS count FROM "po_sync_observation_seq"
+            const observations = await prisma.$queryRaw<Array<{ is_called: boolean }>>(Prisma.sql`
+                SELECT is_called FROM "po_sync_observation_seq"
             `);
-            // Removing or moving syncMasterPrices after the conflict check leaves
-            // the sequence at one, so this is mutation-sensitive.
-            expect(Number(observations[0]?.count)).toBe(1);
+            expect(observations[0]?.is_called).toBe(true);
         } finally {
             await prisma.$executeRaw(Prisma.sql`
+                DROP TRIGGER IF EXISTS "po_create_failure_trigger" ON "purchase_orders";
+                DROP FUNCTION IF EXISTS "po_create_failure"();
                 DROP TRIGGER IF EXISTS "po_sync_observation_trigger" ON "supplier_materials";
                 DROP FUNCTION IF EXISTS "po_sync_observation"();
                 DROP SEQUENCE IF EXISTS "po_sync_observation_seq";
@@ -1094,7 +1160,7 @@ describe("Purchase Order draft lifecycle", () => {
             where: { supplier_id_raw_material_id: { supplier_id: supplierId, raw_material_id: RM_ID } },
         });
         expect(Number(material.unit_price)).toBe(1000);
-        expect(await prisma.purchaseOrder.count({ where: { supplier_id: supplierId } })).toBe(1);
+        expect(await prisma.purchaseOrder.count({ where: { supplier_id: supplierId } })).toBe(0);
     });
 
     test("rejects selected sync when the supplier material relation is missing", async () => {
@@ -1182,7 +1248,13 @@ describe("Purchase Order draft lifecycle", () => {
                 rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10,
                 unit_price: 1500, sync_master_price: true, allocations: [],
             }],
-        }, ACTOR)).rejects.toThrow("Perubahan harga");
+        }, ACTOR)).rejects.toMatchObject({
+            message: expect.stringContaining("Perubahan harga"),
+            details: [{
+                path: ["items", 0, "override_reason"],
+                message: "Alasan override harga wajib diisi",
+            }],
+        });
     });
 
     test("creates a MANUAL draft at version one", async () => {
@@ -1252,18 +1324,47 @@ describe("Purchase Order draft lifecycle", () => {
         ]));
     });
 
-    test("rejects creating another draft for an RM already covered by an active PO", async () => {
-        await createDraft({
+    test("allows an urgent manual draft for an RM already covered by an ordered PO", async () => {
+        const existing = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             items: [{ rm_slug: RM_SLUG, ordered_qty: 100, manual_qty: 100, unit_price: 1000, allocations: [] }],
         }, ACTOR);
+        await publishPurchaseOrder(existing.slug, { expected_version: existing.version }, ACTOR);
 
-        await expect(createDraft({
+        const urgent = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             items: [{ rm_slug: RM_SLUG, ordered_qty: 25, manual_qty: 25, unit_price: 1000, allocations: [] }],
-        }, ACTOR)).rejects.toThrow("sudah masuk PO aktif");
+        }, ACTOR);
+
+        expect(urgent).toMatchObject({ status: "DRAFT", source: "MANUAL" });
+        expect(urgent.slug).not.toBe(existing.slug);
+    });
+
+    test("allows editing a manual draft to use an RM already covered by an ordered PO", async () => {
+        const existing = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 100, manual_qty: 100, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        await publishPurchaseOrder(existing.slug, { expected_version: existing.version }, ACTOR);
+        const editable = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM2_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+
+        const replaced = await replaceDraft(editable.slug, {
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            expected_version: editable.version,
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 25, manual_qty: 25, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+
+        expect(replaced).toMatchObject({ slug: editable.slug, status: "DRAFT", source: "MANUAL", version: 2 });
+        expect(replaced.items).toHaveLength(1);
+        expect(replaced.items?.[0]?.rm.slug).toBe(RM_SLUG);
     });
 
     test("creates a FORECAST_WORK_ORDER draft with allocation", async () => {
@@ -1277,6 +1378,26 @@ describe("Purchase Order draft lifecycle", () => {
         }, ACTOR);
         expect(result.source).toBe("FORECAST_WORK_ORDER");
         expect(result.items![0]?.allocations[0]).toMatchObject({ work_order_id: workOrderId, allocated_qty: 60 });
+    });
+
+    test("keeps the active-PO guard for another Work Order-backed draft of the same RM", async () => {
+        await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{
+                rm_slug: RM_SLUG, ordered_qty: 60, manual_qty: 0, unit_price: 1000,
+                allocations: [{ work_order_id: workOrderId, allocated_qty: 60 }],
+            }],
+        }, ACTOR);
+
+        await expect(createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{
+                rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 0, unit_price: 1000,
+                allocations: [{ work_order_id: workOrderId, allocated_qty: 40 }],
+            }],
+        }, ACTOR)).rejects.toThrow("sudah masuk PO aktif");
     });
 
     test("rejects allocation from a Work Order that is still a draft", async () => {
@@ -1314,7 +1435,13 @@ describe("Purchase Order draft lifecycle", () => {
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 900, allocations: [] }],
-        }, ACTOR)).rejects.toThrow("Perubahan harga");
+        }, ACTOR)).rejects.toMatchObject({
+            message: expect.stringContaining("Perubahan harga"),
+            details: [{
+                path: ["items", 0, "override_reason"],
+                message: "Alasan override harga wajib diisi",
+            }],
+        });
     });
 
     test("requires an override reason when the supplier has no catalogue price for the RM", async () => {
@@ -1358,6 +1485,36 @@ describe("Purchase Order draft lifecycle", () => {
         expect(listed.items.some((row) => row.slug === created.slug)).toBe(true);
         const read = await detail(created.slug);
         expect(read).toMatchObject({ slug: created.slug, status: "DRAFT" });
+    });
+
+    test("lists the number of open approval corrections without embedding approval history", async () => {
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        const persisted = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug } });
+        await prisma.purchaseApproval.create({
+            data: {
+                purchase_order_id: persisted.id,
+                submission_no: 1,
+                po_version: persisted.version,
+                submitted_by: ACTOR,
+                submitted_at: new Date(),
+                decision: "CORRECTION_REQUESTED",
+                corrections: {
+                    create: [
+                        { scope: "PO_ITEM", field: "ordered_qty", reason: "Sesuaikan qty", status: "OPEN" },
+                        { scope: "PO_HEADER", field: "notes", reason: "Sudah dilengkapi", status: "ADDRESSED", addressed_at: new Date() },
+                    ],
+                },
+            },
+        });
+
+        const listed = await list({ status: "DRAFT", page: 1, take: 25 });
+        const row = listed.items.find((item) => item.slug === created.slug);
+        expect(row).toMatchObject({ open_correction_count: 1 });
+        expect(row?.approvals).toBeUndefined();
     });
 
     test("lists all non-draft POs by default and filters an exact status", async () => {
@@ -1757,7 +1914,8 @@ describe("Purchase Order draft lifecycle", () => {
             "po-svc-missing-term",
             { expected_version: created.version },
             ACTOR,
-        )).rejects.toMatchObject({ statusCode: 422, message: "Termin Purchase Order DRAFT tidak dapat dibayar" });
+            actorWith("purchase:po:local:pay"),
+        )).rejects.toMatchObject({ statusCode: 422, message: "Termin Purchase Order tidak dapat dibayar pada status ini" });
     });
 
     test.each([
@@ -1777,9 +1935,42 @@ describe("Purchase Order draft lifecycle", () => {
             termSlug,
             { expected_version },
             ACTOR,
-        )).rejects.toMatchObject({ statusCode: 422, message: "Termin Purchase Order DRAFT tidak dapat dibayar" });
+        )).rejects.toMatchObject({ statusCode: 422, message: "Termin Purchase Order tidak dapat dibayar pada status ini" });
 
         expect(await snapshotPurchaseOrder(po.id)).toEqual(before);
+    });
+
+    test.each(["PENDING_APPROVAL", "CANCELLED"] as const)("rejects payment on %s before term lookup", async (status) => {
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+            payment_terms: [{ percent_of_total: 100, due_date: inMonth(1, 1) }],
+        }, ACTOR);
+        await prisma.purchaseOrder.update({ where: { slug: created.slug }, data: { status } });
+        await expect(payPurchaseOrderPaymentTermService(
+            created.slug,
+            "po-svc-missing-term",
+            { expected_version: created.version },
+            actorWith("purchase:po:local:pay"),
+            ACTOR,
+        )).rejects.toMatchObject({ statusCode: 422, message: "Termin Purchase Order tidak dapat dibayar pada status ini" });
+    });
+
+    test("rejects cancellation on PENDING_APPROVAL without mutation", async () => {
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        await prisma.purchaseOrder.update({ where: { slug: created.slug }, data: { status: "PENDING_APPROVAL" } });
+        await expect(cancelPurchaseOrderService(created.slug, {
+            expected_version: created.version,
+            reason: "Tidak jadi",
+            cancellations: [],
+        }, actorWith("purchase:po:local:order"), ACTOR)).rejects.toMatchObject({ statusCode: 422 });
+        expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug }, select: { status: true, version: true } }))
+            .toEqual({ status: "PENDING_APPROVAL", version: created.version });
     });
 
     test("records the payment actor email in the payment-term audit field", async () => {
@@ -1799,11 +1990,194 @@ describe("Purchase Order draft lifecycle", () => {
     });
 });
 
+describe("Purchase Order payment-term unpay", () => {
+    const seedPaidPurchaseOrder = async (percentages: readonly number[] = [100]) => {
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+            payment_terms: percentages.map((percent_of_total, index) => ({
+                percent_of_total,
+                due_date: inMonth(1, index + 1),
+            })),
+        }, ACTOR);
+        const ordered = await publishPurchaseOrder(created.slug, { expected_version: created.version }, ACTOR);
+        const terms = await prisma.purchaseOrderPaymentTerm.findMany({
+            where: { po_id: (await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug }, select: { id: true } })).id },
+            orderBy: { sort_order: "asc" },
+        });
+        let version = ordered.version;
+        for (const term of terms) {
+            await payPurchaseOrderPaymentTerm(ordered.slug, term.slug, { expected_version: version }, ACTOR);
+            version += 1;
+        }
+        return {
+            slug: ordered.slug,
+            version,
+            terms: await prisma.purchaseOrderPaymentTerm.findMany({ where: { po_id: terms[0]!.po_id }, orderBy: { sort_order: "asc" } }),
+            poId: terms[0]!.po_id,
+        };
+    };
+
+    test("recalculates payment status for zero, partial, and all paid counts", () => {
+        expect(recalculatePaymentStatus(0, 0)).toBe("UNPAID");
+        expect(recalculatePaymentStatus(0, 3)).toBe("UNPAID");
+        expect(recalculatePaymentStatus(1, 3)).toBe("PARTIALLY_PAID");
+        expect(recalculatePaymentStatus(3, 3)).toBe("PAID");
+    });
+
+    test("unpay clears the paid fields, recalculates the aggregate, and snapshots the audit payload", async () => {
+        const fixture = await seedPaidPurchaseOrder([50, 50]);
+        const target = fixture.terms[0]!;
+        const paidAt = target.paid_at;
+        const result = await unpayPurchaseOrderPaymentTerm(fixture.slug, target.slug, {
+            expected_version: fixture.version,
+            reason: "Duplicate payment mark",
+        }, ACTOR);
+
+        expect(result.payment_status).toBe("PARTIALLY_PAID");
+        const term = await prisma.purchaseOrderPaymentTerm.findUniqueOrThrow({ where: { id: target.id } });
+        expect(term).toMatchObject({ status: "UNPAID", paid_at: null, paid_by: null });
+        const change = await prisma.purchaseOrderChange.findFirstOrThrow({
+            where: { po_id: fixture.poId, type: "PAYMENT_TERM_UNPAID" },
+            orderBy: { created_at: "desc" },
+        });
+        expect(change.reason).toBe("Duplicate payment mark");
+        expect(change.before).toMatchObject({
+            version: fixture.version,
+            term_slug: target.slug,
+            amount: Number(target.amount),
+            paid_at: paidAt?.toISOString(),
+            paid_by: ACTOR,
+        });
+        expect(change.after).toEqual({ version: fixture.version + 1 });
+    });
+
+    test("unpay of the only paid term recalculates the PO to UNPAID", async () => {
+        const fixture = await seedPaidPurchaseOrder();
+        const result = await unpayPurchaseOrderPaymentTerm(fixture.slug, fixture.terms[0]!.slug, {
+            expected_version: fixture.version,
+            reason: "Payment reversal",
+        }, ACTOR);
+        expect(result.payment_status).toBe("UNPAID");
+    });
+
+    test("rejects unpay on a DRAFT before term mutation", async () => {
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier", po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+            payment_terms: [{ percent_of_total: 100, due_date: inMonth(1, 1) }],
+        }, ACTOR);
+        const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug }, select: { id: true } });
+        const term = await prisma.purchaseOrderPaymentTerm.findFirstOrThrow({ where: { po_id: po.id } });
+        await prisma.purchaseOrderPaymentTerm.update({ where: { id: term.id }, data: { status: "PAID", paid_at: new Date(), paid_by: ACTOR } });
+        const beforeTerm = await prisma.purchaseOrderPaymentTerm.findUniqueOrThrow({ where: { id: term.id }, select: { status: true, paid_at: true, paid_by: true } });
+        const beforePo = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { payment_status: true, status: true, version: true } });
+
+        await expect(unpayPurchaseOrderPaymentTerm(created.slug, term.slug, {
+            expected_version: created.version, reason: "Reverse draft payment",
+        }, ACTOR)).rejects.toMatchObject({ statusCode: 422, message: "Termin Purchase Order DRAFT tidak dapat dibatalkan pembayarannya" });
+        expect(await prisma.purchaseOrderPaymentTerm.findUniqueOrThrow({ where: { id: term.id }, select: { status: true, paid_at: true, paid_by: true } })).toEqual(beforeTerm);
+        expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { payment_status: true, status: true, version: true } })).toEqual(beforePo);
+        expect(await prisma.purchaseOrderChange.count({ where: { po_id: po.id, type: "PAYMENT_TERM_UNPAID" } })).toBe(0);
+    });
+
+    test("allows unpay on RECEIVED", async () => {
+        const status = "RECEIVED" as const;
+        const fixture = await seedPaidPurchaseOrder();
+        // Fixture-only bypass: isolate the unpay status guard, not lifecycle transition behavior.
+        await prisma.purchaseOrder.update({ where: { id: fixture.poId }, data: { status } });
+        const result = await unpayPurchaseOrderPaymentTerm(fixture.slug, fixture.terms[0]!.slug, {
+            expected_version: fixture.version, reason: `Reverse ${status.toLowerCase()} payment`,
+        }, ACTOR);
+        expect(result.status).toBe(status);
+        expect(result.payment_status).toBe("UNPAID");
+    });
+
+    test.each(["PENDING_APPROVAL", "CANCELLED"] as const)("rejects unpay on immutable status %s before term mutation", async (status) => {
+        const fixture = await seedPaidPurchaseOrder();
+        await prisma.purchaseOrder.update({ where: { id: fixture.poId }, data: { status } });
+        await expect(unpayPurchaseOrderPaymentTerm(fixture.slug, fixture.terms[0]!.slug, {
+            expected_version: fixture.version, reason: `Reject ${status.toLowerCase()} reversal`,
+        }, ACTOR)).rejects.toMatchObject({ statusCode: 422 });
+        expect(await prisma.purchaseOrderPaymentTerm.findUniqueOrThrow({ where: { id: fixture.terms[0]!.id }, select: { status: true } })).toMatchObject({ status: "PAID" });
+    });
+
+    test("rejects an already unpaid term with PAYMENT_TERM_NOT_PAID", async () => {
+        const fixture = await seedPaidPurchaseOrder();
+        const target = fixture.terms[0]!;
+        await unpayPurchaseOrderPaymentTerm(fixture.slug, target.slug, {
+            expected_version: fixture.version, reason: "First reversal",
+        }, ACTOR);
+        await expect(unpayPurchaseOrderPaymentTerm(fixture.slug, target.slug, {
+            expected_version: fixture.version + 1, reason: "Second reversal",
+        }, ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "PAYMENT_TERM_NOT_PAID" });
+    });
+
+    test("rejects a stale version", async () => {
+        const fixture = await seedPaidPurchaseOrder();
+        const target = fixture.terms[0]!;
+        const beforeTerm = await prisma.purchaseOrderPaymentTerm.findUniqueOrThrow({ where: { id: target.id }, select: { status: true, paid_at: true, paid_by: true } });
+        const beforePo = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: fixture.poId }, select: { payment_status: true, status: true, version: true } });
+        await expect(unpayPurchaseOrderPaymentTerm(fixture.slug, fixture.terms[0]!.slug, {
+            expected_version: fixture.version - 1, reason: "Stale reversal",
+        }, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "STALE_PURCHASE_ORDER_VERSION" });
+        expect(await prisma.purchaseOrderPaymentTerm.findUniqueOrThrow({ where: { id: target.id }, select: { status: true, paid_at: true, paid_by: true } })).toEqual(beforeTerm);
+        expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: fixture.poId }, select: { payment_status: true, status: true, version: true } })).toEqual(beforePo);
+        expect(await prisma.purchaseOrderChange.count({ where: { po_id: fixture.poId, type: "PAYMENT_TERM_UNPAID" } })).toBe(0);
+    });
+
+    test("enforces the supplier-category pay permission", async () => {
+        const fixture = await seedPaidPurchaseOrder();
+        const target = fixture.terms[0]!;
+        const beforeTerm = await prisma.purchaseOrderPaymentTerm.findUniqueOrThrow({ where: { id: target.id }, select: { status: true, paid_at: true, paid_by: true } });
+        const beforePo = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: fixture.poId }, select: { payment_status: true, status: true, version: true } });
+        await expect(unpayPurchaseOrderPaymentTerm(fixture.slug, fixture.terms[0]!.slug, {
+            expected_version: fixture.version, reason: "Wrong category actor",
+        }, ACTOR, actorWith("purchase:po:import:pay"))).rejects.toMatchObject({ statusCode: 403 });
+        expect(await prisma.purchaseOrderPaymentTerm.findUniqueOrThrow({ where: { id: target.id }, select: { status: true, paid_at: true, paid_by: true } })).toEqual(beforeTerm);
+        expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: fixture.poId }, select: { payment_status: true, status: true, version: true } })).toEqual(beforePo);
+        expect(await prisma.purchaseOrderChange.count({ where: { po_id: fixture.poId, type: "PAYMENT_TERM_UNPAID" } })).toBe(0);
+    });
+
+    test("allows only one of two concurrent unpays to apply", async () => {
+        const fixture = await seedPaidPurchaseOrder();
+        const attempts = await Promise.allSettled([
+            unpayPurchaseOrderPaymentTerm(fixture.slug, fixture.terms[0]!.slug, { expected_version: fixture.version, reason: "Concurrent reversal A" }, ACTOR),
+            unpayPurchaseOrderPaymentTerm(fixture.slug, fixture.terms[0]!.slug, { expected_version: fixture.version, reason: "Concurrent reversal B" }, ACTOR),
+        ]);
+        expect(attempts.filter((attempt) => attempt.status === "fulfilled")).toHaveLength(1);
+        expect(attempts.filter((attempt) => attempt.status === "rejected")).toHaveLength(1);
+        const rejected = attempts.find((attempt) => attempt.status === "rejected");
+        expect(rejected?.status === "rejected" ? rejected.reason : undefined).toMatchObject({ code: "STALE_PURCHASE_ORDER_VERSION" });
+        expect(await prisma.purchaseOrderChange.count({ where: { po_id: fixture.poId, type: "PAYMENT_TERM_UNPAID" } })).toBe(1);
+    });
+});
+
 describe("Purchase Order publication", () => {
     const draftPayload = () => ({
         supplier_slug: "po-svc-supplier",
         po_date: inMonth(0, 11),
         items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, manual_reason: "Penyesuaian kebutuhan", unit_price: 1000, allocations: [] }],
+    });
+
+    test("submits a manual-quantity draft without requiring a manual reason", async () => {
+        const draft = await createDraft({
+            ...draftPayload(),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        const warehouse = await prisma.warehouse.create({
+            data: { slug: "po-manual-reason-optional-wh", name: "PO Manual Reason Optional WH", type: ["RAW_MATERIAL"], updated_by: ACTOR },
+        });
+        warehouseId = warehouse.id;
+        await prisma.purchaseOrder.update({
+            where: { slug: draft.slug },
+            data: { destination_warehouse_id: warehouse.id },
+        });
+
+        const submitted = await submitPurchaseOrder(draft.slug, { expected_version: draft.version }, ACTOR);
+
+        expect(submitted).toMatchObject({ status: "PENDING_APPROVAL", version: 2 });
     });
 
     test("submits, requests correction, and resubmits with stable PO number", async () => {

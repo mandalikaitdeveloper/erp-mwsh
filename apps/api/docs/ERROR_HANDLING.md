@@ -6,20 +6,23 @@ Sumber kebenaran tunggal untuk error contract BE↔FE. Per-scope doc me-link ke 
 
 ## Error Response Shape
 
-Semua error dari `AppError` dan turunannya:
+Semua error dari `AppError`, `HTTPException`, not-found, dan fallback internal:
 
 ```json
 {
-  "status": "error",
+  "success": false,
+  "error": "ValidationError",
   "message": "Pesan error yang human-readable",
-  "code": "ERROR_CODE_SCREAMING_SNAKE"
+  "code": "ERROR_CODE_SCREAMING_SNAKE",
+  "details": [],
+  "requestId": "..."
 }
 ```
 
-Shape dihandle oleh error middleware di `src/app.ts`. FE parse via:
+Shape dihandle oleh `src/middleware/error.handler.ts`; route not-found di `src/app.ts`. FE parse via:
 
 ```ts
-type ApiError = { status: "error"; message: string; code: string };
+type ApiError = { success: false; error: string; message: string; code: string; details?: unknown; requestId?: string };
 ```
 
 ---
@@ -28,12 +31,12 @@ type ApiError = { status: "error"; message: string; code: string };
 
 | HTTP | Class | Code | Trigger umum |
 |---|---|---|---|
-| `400` | `AppError` (manual) | `VALIDATION_ERROR` | Prisma P2002 unique constraint, bad request |
+| `400` | `BadRequestError` atau validation boundary eksplisit | `VALIDATION_ERROR` / code domain | Payload/query validation boundary; envelope tetap canonical |
 | `401` | `UnauthorizedError` | `UNAUTHORIZED` | Token expired / invalid / missing |
 | `403` | `ForbiddenError` | `FORBIDDEN` | Permission tidak cukup |
 | `404` | `NotFoundError` | `NOT_FOUND` | Resource tidak ditemukan |
 | `409` | `ConflictError` | `CONFLICT` | State conflict (mis. hide record yang sudah hidden) |
-| `422` | `ValidationError` | `VALIDATION_ERROR` | Zod parse fail — `details` berisi array error Zod |
+| `422` | `ValidationError` | `VALIDATION_ERROR` | Domain state rule; Zod boundary memakai 400 pada route validator |
 | `429` | `TooManyRequestsError` | `TOO_MANY_REQUESTS` | Rate limit terlampaui |
 | `500` | `AppError` | `IMAGE_PROCESS_ERROR` | sharp gagal memproses buffer |
 | `502` | `StorageError` | `S3_UPLOAD_ERROR` | S3 upload gagal (network/auth/quota) |
@@ -70,8 +73,9 @@ Saat Zod gagal parse, `details` berisi array isu:
 
 ```json
 {
-  "status": "error",
-  "message": "Validation failed",
+  "success": false,
+  "error": "ValidationError",
+  "message": "Validasi gagal",
   "code": "VALIDATION_ERROR",
   "details": [
     { "path": ["name"], "message": "Required" },
@@ -93,6 +97,11 @@ FE: iterasi `details` untuk per-field error message di form.
 | `S3_PRESIGN_ERROR` | `presignUrl` / `presignPutUrl` gagal |
 | `STORAGE_ERROR` | Generic fallback |
 
+## Purchase PO compatibility notes
+
+- Optimistic-lock failures use `STALE_PURCHASE_ORDER_VERSION`. This is the canonical replacement for the legacy `PURCHASE_PO_STALE_VERSION` string; external clients should accept the canonical code and treat both as HTTP 409 during migration.
+- Payment-term unpay intentionally reuses the category-scoped `pay` permission because the permission registry has no separate reversal key. The backend still applies the ordered-state allowlist before mutating.
+
 ---
 
 ## Konvensi FE — error handling
@@ -110,7 +119,7 @@ if (!res.ok) {
 
 - **401** → trigger refresh flow (lihat [`docs/auth/README.md`](auth/README.md))
 - **403** → tampilkan "Akses ditolak", tidak retry
-- **422** → per-field error dari `details`
+- **400/422** → status route tetap mengikuti kontrak endpoint; keduanya memakai envelope yang sama dan per-field error dari `details`
 - **502** → storage error, tampilkan "Upload gagal, coba lagi"
 - **5xx** lainnya → generic error toast
 

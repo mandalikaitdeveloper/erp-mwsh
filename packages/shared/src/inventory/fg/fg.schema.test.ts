@@ -1,9 +1,42 @@
 import { describe, expect, test } from "bun:test";
-import { RequestFGSchema } from "./fg.schema.js";
+import { RequestFGSchema, ResponseFGSchema } from "./fg.schema.js";
 import { FGImportRowSchema } from "./import/import.schema.js";
 import { FGIssuanceImportRowSchema } from "./issuance/import/import.schema.js";
 
 const forbiddenPrefixes = ["'FG-001", "=1+1", "+SUM(A1:A2)", "-1+1", "@cmd", "\t=1+1", "\r=1+1"];
+
+const responseFG = {
+  code: "FG-001",
+  slug: "fg-001",
+  name: "Rose 100",
+  gender: "UNISEX" as const,
+  status: "ACTIVE" as const,
+  size: 100,
+  category: "Parfum",
+  unit: "PCS",
+  description: null,
+  is_others: false,
+  updated_by: null,
+  created_at: new Date(),
+  updated_at: new Date(),
+  deleted_at: null,
+  forecast_param: null,
+};
+
+describe("FG response forecast group membership", () => {
+  test("requires an explicit grouped or ungrouped value", () => {
+    expect(ResponseFGSchema.safeParse({ ...responseFG, forecast_group: null }).success).toBe(true);
+    expect(ResponseFGSchema.safeParse({
+      ...responseFG,
+      forecast_group: {
+        id: "a1b2c3d4-0000-4000-8000-000000000000",
+        name: "ROSE",
+        role: null,
+      },
+    }).success).toBe(true);
+    expect(ResponseFGSchema.safeParse(responseFG).success).toBe(false);
+  });
+});
 
 describe("FG code spreadsheet safety", () => {
   test.each(forbiddenPrefixes)("RequestFGSchema rejects %s", (code) => {

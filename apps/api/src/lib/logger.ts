@@ -3,13 +3,13 @@ import { env } from "../config/env.js";
 
 const SENSITIVE_KEY = /^(password|token|secret|key|authorization|cookie|auth|credential|hash)/i;
 
-function redact(obj: unknown, depth = 0): unknown {
+export function serializeLogValue(obj: unknown, depth = 0): unknown {
     if (depth > 5 || typeof obj !== "object" || obj === null) return obj;
-    if (Array.isArray(obj)) return obj.map((v) => redact(v, depth + 1));
+    if (obj instanceof Date) return obj.toISOString();
+    if (Array.isArray(obj)) return obj.map((v) => serializeLogValue(v, depth + 1));
     return Object.fromEntries(
         Object.entries(obj as Record<string, unknown>).map(([k, v]) => [
-            k,
-            SENSITIVE_KEY.test(k) ? "[REDACTED]" : redact(v, depth + 1),
+            k, SENSITIVE_KEY.test(k) ? "[REDACTED]" : serializeLogValue(v, depth + 1),
         ]),
     );
 }
@@ -20,7 +20,7 @@ const MSG_SYM = Symbol.for("message");
 const redactFormat = winston.format((info) => {
     const { message, level, timestamp, ...meta } = info;
     const res = {
-        ...(redact(meta) as Record<string, unknown>),
+        ...(serializeLogValue(meta) as Record<string, unknown>),
         message,
         level,
         timestamp,

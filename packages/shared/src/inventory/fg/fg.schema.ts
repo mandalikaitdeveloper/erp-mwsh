@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
 import { FG_STATUS, GENDER } from "../../enums.js";
+import { ResponseForecastGroupMembershipSchema } from "../../forecast/settings/group.schema.js";
 
 export const FG_CODE_SCHEMA = z.string()
   .min(1, "CODE wajib diisi")
@@ -36,6 +37,7 @@ export const ResponseFGSchema = z.object({
   code: z.string(),
   slug: z.string(),
   name: z.string(),
+  forecast_group: ResponseForecastGroupMembershipSchema.nullable(),
   gender: z.enum(GENDER),
   status: z.enum(FG_STATUS),
   size: z.number().nullable(),

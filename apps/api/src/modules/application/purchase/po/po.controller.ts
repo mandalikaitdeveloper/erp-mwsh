@@ -4,6 +4,7 @@ import { getValidated } from "../../../../lib/validator.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import * as poService from "./po.service.js";
 import { RequestPurchaseOrderSchema } from "./po.schema.js";
+import type { RequestPurchaseOrderDeleteDTO } from "./po.schema.js";
 import { z } from "zod";
 import type {
     ParamPurchaseOrderDTO,
@@ -13,6 +14,7 @@ import type {
     RequestPurchaseOrderDTO,
     ParamPurchaseOrderPaymentTermDTO,
     RequestPurchaseOrderPaymentTermPayDTO,
+    RequestPurchaseOrderPaymentTermUnpayDTO,
 } from "./po.schema.js";
 import type { RequestPurchaseOrderApproveDTO, RequestPurchaseOrderCorrectionDTO, RequestPurchaseOrderSubmitDTO } from "@erp/shared/purchase/approval/approval.schema";
 import type { RequestUser } from "../../../../types/index.js";
@@ -40,7 +42,7 @@ export const detailHandler = async (c: PurchaseContext) => {
 };
 
 export const createDraftHandler = async (c: PurchaseContext) => {
-    const body = getValidated<Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items">> & Pick<z.output<typeof RequestPurchaseOrderSchema>, "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">>(c, "json");
+    const body = getValidated<Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "destination_warehouse_slug" | "po_date" | "items">> & Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">>(c, "json");
     const actor = c.get("user");
     const data = await poService.createDraft(body, actor, undefined, actor.email);
     await logActivity(c, "CREATE", `Purchase Order draft dibuat ${data.slug}`);
@@ -49,7 +51,7 @@ export const createDraftHandler = async (c: PurchaseContext) => {
 
 export const replaceDraftHandler = async (c: PurchaseContext) => {
     const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
-    const body = getValidated<Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items" | "expected_version">> & Pick<z.output<typeof RequestPurchaseOrderSchema>, "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">>(c, "json");
+    const body = getValidated<Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "destination_warehouse_slug" | "po_date" | "items" | "expected_version">> & Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">>(c, "json");
     const actor = c.get("user");
     const data = await poService.replaceDraft(slug, body, actor, undefined, actor.email);
     await logActivity(c, "UPDATE", `Purchase Order draft diganti ${slug}`);
@@ -67,7 +69,7 @@ export const updateDraftFinancialsHandler = async (c: PurchaseContext) => {
 
 export const deleteDraftHandler = async (c: PurchaseContext) => {
     const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
-    const body = getValidated<{ expected_version: number }>(c, "json");
+    const body = getValidated<RequestPurchaseOrderDeleteDTO>(c, "json");
     const actor = c.get("user");
     const data = await poService.deleteDraft(slug, body, actor, actor.email);
     await logActivity(c, "DELETE", `Purchase Order draft dihapus ${slug}`);
@@ -109,7 +111,10 @@ export const amendHandler = async (c: PurchaseContext) => {
     >(c, "json");
     const actor = c.get("user");
     const data = await poService.amendPurchaseOrder(slug, body, actor, actor.email);
-    await logActivity(c, "UPDATE", `Purchase Order di-amend ${slug}`);
+    const description = body.payment_terms !== undefined
+        ? `Purchase Order di-amend (termin pembayaran) ${slug}`
+        : `Purchase Order di-amend ${slug}`;
+    await logActivity(c, "UPDATE", description);
     return sendSuccess(c, data, 200);
 };
 
@@ -119,6 +124,15 @@ export const payHandler = async (c: PurchaseContext) => {
     const actor = c.get("user");
     const data = await poService.payPurchaseOrderPaymentTerm(slug, term_slug, body, actor, actor.email);
     await logActivity(c, "UPDATE", `Termin Purchase Order dibayar ${term_slug}`);
+    return sendSuccess(c, data, 200);
+};
+
+export const unpayHandler = async (c: PurchaseContext) => {
+    const { slug, term_slug } = getValidated<ParamPurchaseOrderPaymentTermDTO>(c, "param");
+    const body = getValidated<RequestPurchaseOrderPaymentTermUnpayDTO>(c, "json");
+    const actor = c.get("user");
+    const data = await poService.unpayPurchaseOrderPaymentTerm(slug, term_slug, body, actor, actor.email);
+    await logActivity(c, "UPDATE", `Termin Purchase Order pembayaran dibatalkan ${term_slug}`);
     return sendSuccess(c, data, 200);
 };
 

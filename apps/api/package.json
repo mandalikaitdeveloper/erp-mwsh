@@ -28,7 +28,7 @@
         "test:k6:approval-inbox": "k6 run k6/purchase-approval-inbox.js",
         "test:k6:approval-race": "k6 run k6/purchase-approval-race.js",
         "test:k6:receipt-idempotency": "k6 run k6/purchase-receipt-idempotency.js",
-        "test:k6:seed-fixtures": "bun k6/seed-fixtures.ts",
+        "test:k6:seed-fixtures": "NODE_ENV=test bun k6/seed-fixtures.ts",
         "check:conventions": "bun scripts/check-conventions.ts",
         "check:arch": "NODE_ENV=test ARCH_ONLY=1 bun test --timeout 60000 src/test/arch/",
         "check": "bun run check:conventions && bun run check:arch",

@@ -7,6 +7,7 @@ import {
     type QueryPurchaseOrderSupplierOptionDTO,
     type RequestPurchaseOrderDTO,
     type RequestPurchaseOrderPaymentTermPayDTO,
+    type RequestPurchaseOrderPaymentTermUnpayDTO,
     type ResponsePurchaseOrderDTO,
     ResponsePurchaseOrderSupplierOptionSchema,
     type ResponsePurchaseOrderSupplierOptionDTO,
@@ -141,5 +142,15 @@ export const payPurchaseOrderPaymentTerm = (
 ): Promise<ResponsePurchaseOrderDTO> =>
     apiFetch<ResponsePurchaseOrderDTO>(
         `${BASE}/${encodeURIComponent(slug)}/payment-terms/${encodeURIComponent(termSlug)}/pay`,
+        { method: "PATCH", json: body },
+    ).then((response) => ResponsePurchaseOrderSchema.parse(response));
+
+export const unpayPurchaseOrderPaymentTerm = (
+    slug: string,
+    termSlug: string,
+    body: RequestPurchaseOrderPaymentTermUnpayDTO,
+): Promise<ResponsePurchaseOrderDTO> =>
+    apiFetch<ResponsePurchaseOrderDTO>(
+        `${BASE}/${encodeURIComponent(slug)}/payment-terms/${encodeURIComponent(termSlug)}/unpay`,
         { method: "PATCH", json: body },
     ).then((response) => ResponsePurchaseOrderSchema.parse(response));

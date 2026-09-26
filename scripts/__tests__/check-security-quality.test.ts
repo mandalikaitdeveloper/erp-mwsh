@@ -81,6 +81,14 @@ test("allows an explicitly any-permitted application route", async () => {
     expect(scanChangedFiles(root, ["apps/api/src/modules/application/purchase/po/po.route.ts"])).toEqual([]);
 });
 
+test("allows an application router that only mounts explicitly protected child routes", async () => {
+    const root = await fixture({
+        "apps/api/src/modules/application/purchase/purchase.route.ts":
+            'purchaseRoute.route("/po", poRoute);\npurchaseRoute.route("/discrepancy", discrepancyRoute);\n',
+    });
+    expect(scanChangedFiles(root, ["apps/api/src/modules/application/purchase/purchase.route.ts"])).toEqual([]);
+});
+
 test("flags direct request parsing in a changed controller", async () => {
     const root = await fixture({
         "apps/api/src/modules/application/user/user.controller.ts":

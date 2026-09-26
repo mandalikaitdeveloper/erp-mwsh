@@ -27,7 +27,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
         content: 'width=device-width, initial-scale=1',
       },
       {
-        title: 'ERP Flamboyan — Dashboard',
+        title: 'Mandalika — Dashboard',
       },
     ],
     links: [

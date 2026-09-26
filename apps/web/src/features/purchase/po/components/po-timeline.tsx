@@ -4,14 +4,19 @@ const TIMELINE_LABELS: Record<string, string> = {
     SUBMITTED: "Draft Diajukan",
     APPROVED: "Approval Disetujui",
     CORRECTION_REQUESTED: "Koreksi Diminta",
+    AMENDED: "PO Diubah",
+    REMAINDER_CANCELLED: "Sisa PO Dibatalkan",
+    PAYMENT_TERMS_AMENDED: "Termin Pembayaran Diubah",
+    PAYMENT_TERM_PAID: "Termin Dibayar",
+    PAYMENT_TERM_UNPAID: "Pembayaran Termin Dibatalkan",
 };
 
-export function PurchaseOrderTimeline({ timeline }: { timeline: ResponsePurchaseOrderDTO["timeline"] }) {
+export function PurchaseOrderTimeline({ timeline, legacySkipped = false }: { timeline: ResponsePurchaseOrderDTO["timeline"]; legacySkipped?: boolean }) {
     if ((timeline ?? []).length === 0) {
-        return <p className="text-xs text-muted-foreground">Belum ada riwayat perubahan.</p>;
+        return <p className="text-xs text-muted-foreground">{legacySkipped ? "Riwayat lama tidak ditampilkan." : "Belum ada riwayat perubahan."}</p>;
     }
     return (
-        <ol className="flex flex-col gap-3">
+        <>{legacySkipped && <p className="mb-2 text-xs text-muted-foreground">Sebagian riwayat lama tidak ditampilkan.</p>}<ol className="flex flex-col gap-3">
             {(timeline ?? []).map((entry, index) => (
                 <li key={index} className="rounded-md border border-border p-3">
                     <div className="flex items-center justify-between gap-2">
@@ -29,6 +34,6 @@ export function PurchaseOrderTimeline({ timeline }: { timeline: ResponsePurchase
                     </p>
                 </li>
             ))}
-        </ol>
+        </ol></>
     );
 }

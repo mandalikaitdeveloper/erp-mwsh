@@ -163,6 +163,48 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.getByText(/v1 → v2/i)).toBeDefined();
     });
 
+    test("shows correction details directly below the PO header", () => {
+        const correctedPo: ResponsePurchaseOrderDTO = {
+            ...po,
+            status: "DRAFT",
+            approvals: [{
+                id: "approval-1",
+                submission_no: 1,
+                po_version: 2,
+                submitted_by: "staff@test.local",
+                submitted_at: new Date("2026-08-11T02:00:00.000Z"),
+                decision: "CORRECTION_REQUESTED",
+                decided_by: "approver@test.local",
+                decided_at: new Date("2026-08-11T03:00:00.000Z"),
+                reason: "Perlu perbaikan",
+                created_at: new Date("2026-08-11T02:00:00.000Z"),
+                corrections: [{
+                    id: "correction-1",
+                    scope: "PO_ITEM",
+                    target_id: "item-1",
+                    field: "ordered_qty",
+                    previous_value: 10,
+                    suggested_value: 12,
+                    reason: "Qty harus mengikuti kebutuhan terbaru",
+                    status: "OPEN",
+                    addressed_at: null,
+                    created_at: new Date("2026-08-11T03:00:00.000Z"),
+                }],
+            }],
+        };
+
+        render(<PurchaseOrderDetail po={correctedPo} />, { wrapper });
+
+        const correctionHeading = screen.getByText("Koreksi PO");
+        const lineHeading = screen.getAllByText("Baris PO")
+            .find((element) => element.getAttribute("data-slot") === "card-title");
+        expect(lineHeading).toBeDefined();
+        if (!lineHeading) throw new Error("Baris PO heading tidak ditemukan");
+        expect(correctionHeading.compareDocumentPosition(lineHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(screen.getAllByText("Qty harus mengikuti kebutuhan terbaru")).toHaveLength(2);
+        expect(screen.getByText(/10 → 12/)).toBeDefined();
+    });
+
     test("renders exactly the compact six-field summary for a cancelled PO", () => {
         const cancelledPo: ResponsePurchaseOrderDTO = {
             ...po,
@@ -229,7 +271,7 @@ describe("PurchaseOrderDetail", () => {
         expect(within(table).getByRole("columnheader", { name: "Estimasi Tiba" })).toBeDefined();
         expect(within(table).getByText("18/8/2026")).toBeDefined();
         expect(within(table).getByText("-")).toBeDefined();
-        expect(within(table).getAllByRole("row").at(-1)?.children).toHaveLength(10);
+        expect(within(table).getAllByRole("row").at(-1)?.children).toHaveLength(9);
     });
 
     test("shows the persisted foreign-currency snapshot and IDR equivalent", () => {
@@ -265,16 +307,16 @@ describe("PurchaseOrderDetail", () => {
         const rows = within(screen.getByRole("table")).getAllByRole("row");
         const footer = rows[rows.length - 1];
         const footerCells = within(footer).getAllByRole("cell").map((cell) => cell.textContent);
-        expect(within(footer).getByText("Total")).toBeDefined();
-        expect(footerCells[2]).toBe("10");
-        expect(footerCells[3]).toBe("5");
-        expect(footerCells[4]).toBe("2");
-        expect(footerCells[5]).toBe("0");
-        expect(footerCells[6]).toBe("5");
-        expect(footerCells[8]).toBe("$1.000,00");
-        expect(footerCells[9]).toBe("Rp16.250.000");
+        expect(within(footer).getByText("Total PO")).toBeDefined();
+        expect(footerCells[1]).toBe("10");
+        expect(footerCells[2]).toBe("5");
+        expect(footerCells[3]).toBe("2");
+        expect(footerCells[4]).toBe("0");
+        expect(footerCells[5]).toBe("5");
+        expect(footerCells[7]).toBe("$1.000,00");
+        expect(footerCells[8]).toBe("Rp16.250.000");
 
-        expect(screen.getByText("Total PO").nextSibling?.textContent).toBe("$1.000,00");
+        expect(footerCells[7]).toBe("$1.000,00");
         expect(screen.getByText("Open Qty").nextSibling?.textContent).toBe("5");
     });
 
@@ -292,13 +334,13 @@ describe("PurchaseOrderDetail", () => {
         const rows = within(screen.getByRole("table")).getAllByRole("row");
         const footer = rows[rows.length - 1];
         const footerCells = within(footer).getAllByRole("cell").map((cell) => cell.textContent);
-        expect(within(footer).getByText("Total")).toBeDefined();
-        expect(footerCells[2]).toBe("10");
-        expect(footerCells[3]).toBe("5");
-        expect(footerCells[4]).toBe("2");
-        expect(footerCells[8]).toBe("Rp1.000");
+        expect(within(footer).getByText("Total PO")).toBeDefined();
+        expect(footerCells[1]).toBe("10");
+        expect(footerCells[2]).toBe("5");
+        expect(footerCells[3]).toBe("2");
+        expect(footerCells[7]).toBe("Rp1.000");
 
-        expect(screen.getByText("Total PO").nextSibling?.textContent).toBe("Rp1.000");
+        expect(footerCells[7]).toBe("Rp1.000");
         expect(screen.getByText("Open Qty").nextSibling?.textContent).toBe("5");
     });
 

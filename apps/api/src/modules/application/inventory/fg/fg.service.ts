@@ -1,13 +1,5 @@
-import type {
-    FinishGood,
-    FinishGoodSize,
-    FinishGoodCategory,
-    Unit,
-    FinishGoodForecastParam,
-    FGStatus,
-    Prisma,
-    GENDER,
-} from "@prisma/client";
+import { Prisma } from "@prisma/client";
+import type { FGStatus, GENDER, FinishGood, PrismaClient } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import {
@@ -39,17 +31,28 @@ import {
     EXPORT_COLUMN_KEYS,
 } from "./import/import.schema.js";
 
-type FGWithRelations = FinishGood & {
-    size: FinishGoodSize | null;
-    category: FinishGoodCategory | null;
-    unit: Unit | null;
-    forecast_param: FinishGoodForecastParam | null;
-};
+const FG_INCLUDE = {
+    size: true,
+    category: true,
+    unit: true,
+    forecast_param: { include: { forecast_group: true } },
+} satisfies Prisma.FinishGoodInclude;
+
+type FGWithRelations = Prisma.FinishGoodGetPayload<{
+    include: typeof FG_INCLUDE;
+}>;
 
 const mapFGResponse = (fg: FGWithRelations): ResponseFGDTO => ({
     code: fg.code,
     slug: fg.slug,
     name: fg.name,
+    forecast_group: fg.forecast_param?.forecast_group
+        ? {
+              id: fg.forecast_param.forecast_group.id,
+              name: fg.forecast_param.forecast_group.name,
+              role: fg.forecast_param.forecast_role,
+          }
+        : null,
     gender: fg.gender,
     status: fg.status,
     size: fg.size?.size ?? null,
@@ -88,8 +91,75 @@ const buildFGWhere = (query: QueryFGDTO): Prisma.FinishGoodWhereInput => ({
     }),
 });
 
+type FGPageIdRow = { id: string };
+
+const fgInnerSortSql = (query: QueryFGDTO): Prisma.Sql => {
+    switch (query.sortBy) {
+        case "code":
+            return Prisma.sql`"fg"."code"`;
+        case "name":
+            return Prisma.sql`"fg"."name"`;
+        case "created_at":
+            return Prisma.sql`"fg"."created_at"`;
+        case "updated_at":
+        default:
+            return Prisma.sql`"fg"."updated_at"`;
+    }
+};
+
+const fgGroupedOrderSql = (query: QueryFGDTO): Prisma.Sql => {
+    const direction = query.sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+    return Prisma.sql`
+        ("fg_group"."id" IS NULL) ASC,
+        "fg_group"."name_key" ASC NULLS LAST,
+        "fg_group"."id" ASC NULLS LAST,
+        CASE
+            WHEN "fg_group"."id" IS NULL THEN 4
+            WHEN "fp"."forecast_role" = 'ANCHOR' THEN 0
+            WHEN "fp"."forecast_role" = 'MIRROR' THEN 1
+            WHEN "fp"."forecast_role" = 'FULL_ATOM' THEN 2
+            WHEN "fp"."forecast_role" = 'INDEPENDENT' THEN 3
+            ELSE 4
+        END ASC,
+        ${fgInnerSortSql(query)} ${direction},
+        "fg"."code" ASC,
+        "fg"."id" ASC
+    `;
+};
+
+const fgFilterSql = (query: QueryFGDTO): Prisma.Sql => {
+    const filters: Prisma.Sql[] = [
+        query.trash
+            ? Prisma.sql`"fg"."deleted_at" IS NOT NULL`
+            : Prisma.sql`"fg"."deleted_at" IS NULL`,
+    ];
+    if (query.status)
+        filters.push(
+            Prisma.sql`"fg"."status" = CAST(${query.status} AS "FGStatus")`,
+        );
+    if (query.gender)
+        filters.push(
+            Prisma.sql`"fg"."gender" = CAST(${query.gender} AS "GENDER")`,
+        );
+    if (typeof query.is_others === "boolean")
+        filters.push(Prisma.sql`"fg"."is_others" = ${query.is_others}`);
+    if (query.category_id)
+        filters.push(Prisma.sql`"fg"."category_id" = ${query.category_id}`);
+    if (query.size_id)
+        filters.push(Prisma.sql`"fg"."size_id" = ${query.size_id}`);
+    if (query.unit_id)
+        filters.push(Prisma.sql`"fg"."unit_id" = ${query.unit_id}`);
+    if (query.search)
+        filters.push(Prisma.sql`(
+            "fg"."name" ILIKE ${`%${query.search}%`}
+            OR "fg"."code" ILIKE ${`%${query.search}%`}
+        )`);
+    return Prisma.join(filters, " AND ");
+};
+
 export const list = async (
     query: QueryFGDTO,
+    db: Pick<PrismaClient, "$queryRaw" | "finishGood"> = prisma,
 ): Promise<PaginatedResponse<ResponseFGDTO, QueryFGDTO>> => {
     const { skip, take } = GetPagination(
         Number(query.page ?? 1),
@@ -97,27 +167,30 @@ export const list = async (
     );
     const where = buildFGWhere(query);
 
-    const [items, total] = await Promise.all([
-        prisma.finishGood.findMany({
-            where,
-            include: {
-                size: true,
-                category: true,
-                unit: true,
-                forecast_param: true,
-            },
-            orderBy: {
-                [FG_SORT_KEYS.has(query.sortBy ?? "") ? query.sortBy! : "updated_at"]:
-                    query.sortOrder === "asc" ? "asc" : "desc",
-            },
-            skip,
-            take,
-        }),
-        prisma.finishGood.count({ where }),
+    const [pageIds, total] = await Promise.all([
+        db.$queryRaw<FGPageIdRow[]>`
+            SELECT "fg"."id"
+            FROM "finish_goods" AS "fg"
+            LEFT JOIN "finish_good_forecast_params" AS "fp" ON "fp"."fg_id" = "fg"."id"
+            LEFT JOIN "forecast_groups" AS "fg_group" ON "fg_group"."id" = "fp"."forecast_group_id"
+            WHERE ${fgFilterSql(query)}
+            ORDER BY ${fgGroupedOrderSql(query)}
+            LIMIT ${take} OFFSET ${skip}
+        `,
+        db.finishGood.count({ where }),
     ]);
+    const items = await db.finishGood.findMany({
+        where: { id: { in: pageIds.map((row) => row.id) } },
+        include: FG_INCLUDE,
+    });
+    const itemById = new Map(items.map((item) => [item.id, item]));
+    const orderedItems = pageIds.flatMap((row) => {
+        const item = itemById.get(row.id);
+        return item ? [item] : [];
+    });
 
     return {
-        items: (items as FGWithRelations[]).map(mapFGResponse),
+        items: orderedItems.map(mapFGResponse),
         total,
         page: Number(query.page ?? 1),
         take,
@@ -128,12 +201,7 @@ export const list = async (
 export const detail = async (slug: string): Promise<ResponseFGDTO> => {
     const fg = await prisma.finishGood.findFirst({
         where: { slug, deleted_at: null },
-        include: {
-            size: true,
-            category: true,
-            unit: true,
-            forecast_param: true,
-        },
+        include: FG_INCLUDE,
     });
     if (!fg) throw new NotFoundError("Finish Good tidak ditemukan");
     return mapFGResponse(fg as FGWithRelations);
@@ -182,12 +250,7 @@ export const create = async (
 
             const full = await tx.finishGood.findUniqueOrThrow({
                 where: { id: fg.id },
-                include: {
-                    size: true,
-                    category: true,
-                    unit: true,
-                    forecast_param: true,
-                },
+                include: FG_INCLUDE,
             });
 
             return {
@@ -295,12 +358,7 @@ export const update = async (
 
         const full = await tx.finishGood.findUniqueOrThrow({
             where: { id: fg.id },
-            include: {
-                size: true,
-                category: true,
-                unit: true,
-                forecast_param: true,
-            },
+            include: FG_INCLUDE,
         });
 
         return {
@@ -340,12 +398,7 @@ export const changeStatus = async (
         const fg = await prisma.finishGood.update({
             where: { slug },
             data: { status, updated_by: actorEmail },
-            include: {
-                size: true,
-                category: true,
-                unit: true,
-                forecast_param: true,
-            },
+            include: FG_INCLUDE,
         });
         return mapFGResponse(fg as FGWithRelations);
     } catch (err) {
@@ -380,12 +433,7 @@ export const restore = async (
         const fg = await prisma.finishGood.update({
             where: { slug, deleted_at: { not: null } },
             data: { deleted_at: null, updated_by: actorEmail },
-            include: {
-                size: true,
-                category: true,
-                unit: true,
-                forecast_param: true,
-            },
+            include: FG_INCLUDE,
         });
         void enqueueFGSheetSync({ action: "upsert", fgId: fg.id });
         return mapFGResponse(fg as FGWithRelations);
@@ -441,12 +489,7 @@ const resolveFGExportRows = async (
     const sortDir = query.sortOrder === "asc" ? "asc" : "desc";
     const items = await prisma.finishGood.findMany({
         where,
-        include: {
-            size: true,
-            category: true,
-            unit: true,
-            forecast_param: true,
-        },
+        include: FG_INCLUDE,
         orderBy: { [sortKey]: sortDir },
     });
 

@@ -85,6 +85,21 @@ describe("PurchaseOrderListTable", () => {
         expect(screen.getByText("Rp16.250.000")).toBeDefined();
         expect(screen.getByText("Rp1.000")).toBeDefined();
     });
+
+    test("marks a draft that still has open approval corrections", () => {
+        render(
+            <PurchaseOrderListTable
+                rows={[{ ...idrPo, status: "DRAFT", open_correction_count: 2 }]}
+                total={1}
+                page={1}
+                pageSize={25}
+                onPageChange={() => {}}
+                onPageSizeChange={() => {}}
+            />,
+        );
+
+        expect(screen.getByLabelText("2 koreksi terbuka")).toBeDefined();
+    });
 });
 
 describe("PurchaseOrderListCard", () => {
@@ -94,5 +109,11 @@ describe("PurchaseOrderListCard", () => {
         expect(screen.getByText("$")).toBeDefined();
         expect(screen.getByText("$1.000,00")).toBeDefined();
         expect(screen.getByText("Rp16.250.000")).toBeDefined();
+    });
+
+    test("marks a draft that still has an open approval correction", () => {
+        render(<PurchaseOrderListCard po={{ ...idrPo, status: "DRAFT", open_correction_count: 1 }} />);
+
+        expect(screen.getByLabelText("1 koreksi terbuka")).toBeDefined();
     });
 });

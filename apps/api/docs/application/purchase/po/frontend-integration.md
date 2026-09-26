@@ -34,6 +34,7 @@ the later scoped fragrance mutation could proceed only after `3b6a46a`.
 | PATCH | `/purchase/po/:slug/order` | `purchase:po:order` | 200 |
 | PATCH | `/purchase/po/:slug/amend` | `purchase:po:order` | 200 |
 | PATCH | `/purchase/po/:slug/cancel` | `purchase:po:order` | 200 |
+| PATCH | `/purchase/po/:slug/payment-terms/:term_slug/unpay` | existing category-scoped `pay` permission | 200 |
 | GET | `/forecast/rm/workorders` | `forecast:rm:read` | 200 |
 | POST | `/purchase/po/:slug/receipts` | `purchase:receipt:create` | 201 |
 | POST | `/purchase/po/receipts/:receipt_slug/reverse` | `purchase:receipt:reverse` | 201 |
@@ -87,10 +88,47 @@ require `expected_version`; amend requires `expected_version` + `reason` +
 Line item input:
 ```
 { item_slug?, rm_slug, ordered_qty, manual_qty, unit_price,
-  expected_delivery_date?, notes?, override_reason?, allocations[] }
+  expected_delivery_date?, notes?, override_reason?, sync_master_price?,
+  allocations[] }
 ```
 Allocation: `{ work_order_id, allocated_qty }`. Quantity is `0.01..1e9` (≤2 dp);
 unit price same bounds; totals `≤ 9e13`.
+
+The Draft editor treats `unit_price` as a persisted PO snapshot. It shows a
+read-only summary until the buyer selects `Edit Harga`; the numeric input and
+one-shot `sync_master_price` command then become visible. The frontend keeps a
+non-wire master-price baseline to require `override_reason` before submit when
+the entered price differs. Initial edit hydration preserves the stored price,
+while changing RM autofills the new supplier/RM master price unless the buyer
+already typed a price. Backend 422 price validation returns detail path
+`items.<index>.override_reason`.
+
+## Payment-term unpay contract (Phase 2a)
+
+The UI imports `RequestPurchaseOrderPaymentTermUnpaySchema` and
+`RequestPurchaseOrderPaymentTermUnpayDTO` directly from
+`@erp/shared/purchase/po/po.schema`; there is no frontend schema mirror.
+
+```ts
+export const RequestPurchaseOrderPaymentTermUnpaySchema = z.object({
+  expected_version: z.number().int().positive(),
+  reason: z.string().trim().min(1).max(500),
+}).strict();
+export type RequestPurchaseOrderPaymentTermUnpayDTO = z.input<typeof RequestPurchaseOrderPaymentTermUnpaySchema>;
+```
+
+The service sends `PATCH /purchase/po/:slug/payment-terms/:term_slug/unpay`
+with `{ expected_version, reason }` and parses the 200 response as
+`ResponsePurchaseOrderSchema`. Both path segments must be URL-encoded. The
+existing category-specific `pay` permission is required; stale versions return
+409 and should trigger the existing PO refresh/conflict flow. Invalid payload
+and an already-unpaid term return 400; the DRAFT domain rule returns 422;
+missing PO/term returns 404. The `PAYMENT_TERM_UNPAID` timeline entry contains
+a nonblank reason and a non-null paid snapshot (`paid_at`, `paid_by`) in
+`before`.
+
+Manual browser verification is defined in
+[`docs/testing/purchase-po-fe-uit.md`](../../../../../../docs/testing/purchase-po-fe-uit.md).
 
 ## Candidate Bucket Contract
 

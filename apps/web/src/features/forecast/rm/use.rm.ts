@@ -63,7 +63,7 @@ export function useForecastRmWorkOrders(params: ForecastRmWorkOrderQueryDTO) {
 
 export function useForecastRmTableState() {
     const navigate = useNavigate({ from: ROUTE_PATH });
-    const search = useSearch({ from: ROUTE_ID }) as z.infer<typeof QueryForecastRmSchema>;
+    const search = useSearch({ from: ROUTE_ID });
 
     const patch = useCallback(
         (next: Partial<QueryForecastRmDTO>) =>

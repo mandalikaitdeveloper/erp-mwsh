@@ -25,6 +25,44 @@ import {
 const DEFAULT_FORECAST_HORIZON = 4;
 const DEFAULT_SALES_HISTORY_MONTHS = 3;
 
+type ForecastPageIdRow = { fg_id: string };
+
+const groupedOrder = (
+    innerSort: Prisma.Sql,
+    sortOrder: "asc" | "desc" | undefined,
+): Prisma.Sql => {
+    const direction = sortOrder === "desc" ? Prisma.sql`DESC` : Prisma.sql`ASC`;
+    return Prisma.sql`
+        ("fg_group"."id" IS NULL) ASC,
+        "fg_group"."name_key" ASC NULLS LAST,
+        "fg_group"."id" ASC NULLS LAST,
+        CASE
+            WHEN "fg_group"."id" IS NULL THEN 4
+            WHEN "fp"."forecast_role" = 'ANCHOR' THEN 0
+            WHEN "fp"."forecast_role" = 'MIRROR' THEN 1
+            WHEN "fp"."forecast_role" = 'FULL_ATOM' THEN 2
+            WHEN "fp"."forecast_role" = 'INDEPENDENT' THEN 3
+            ELSE 4
+        END ASC,
+        ${innerSort} ${direction},
+        "fg"."code" ASC,
+        "fg"."id" ASC
+    `;
+};
+
+const forecastSearchSql = (query: QueryForecastDTO): Prisma.Sql =>
+    query.search
+        ? Prisma.sql`AND (
+            "fg"."name" ILIKE ${`%${query.search}%`}
+            OR "fg"."code" ILIKE ${`${query.search}%`}
+        )`
+        : Prisma.empty;
+
+const forecastStatusSql = (query: QueryForecastDTO): Prisma.Sql =>
+    query.status
+        ? Prisma.sql`AND "f"."status" = CAST(${query.status} AS "ForecastStatus")`
+        : Prisma.empty;
+
 const fetchSalesHistoryMonths = async (db: ForecastReadDb): Promise<number> => {
     const setting = await db.forecastSetting.findUnique({ where: { id: 1 } });
     return setting?.sales_history_months ?? DEFAULT_SALES_HISTORY_MONTHS;
@@ -111,16 +149,22 @@ export const getForecast = async (
         };
         total = await db.forecast.count({ where: forecastWhere });
         if (total === 0) return { items: [], total: 0, page, take, query };
-        const forecastPage = await db.forecast.findMany({
-            where: forecastWhere,
-            skip,
-            take,
-            orderBy: [
-                { need_produce: query.sortOrder ?? "asc" },
-                { fg_id: "asc" },
-            ],
-            select: { fg_id: true },
-        });
+        const forecastPage = await db.$queryRaw<ForecastPageIdRow[]>`
+            SELECT "fg"."id" AS "fg_id"
+            FROM "forecasts" AS "f"
+            JOIN "finish_goods" AS "fg" ON "fg"."id" = "f"."fg_id"
+            LEFT JOIN "finish_good_forecast_params" AS "fp" ON "fp"."fg_id" = "fg"."id"
+            LEFT JOIN "forecast_groups" AS "fg_group" ON "fg_group"."id" = "fp"."forecast_group_id"
+            WHERE "f"."year" = ${anchorYear}
+              AND "f"."month" = ${anchorMonth}
+              AND "fg"."deleted_at" IS NULL
+              AND "fg"."is_others" = FALSE
+              AND "fg"."status" IN ('ACTIVE', 'FAVOURITE')
+              ${forecastStatusSql(query)}
+              ${forecastSearchSql(query)}
+            ORDER BY ${groupedOrder(Prisma.sql`"f"."need_produce"`, query.sortOrder)}
+            LIMIT ${take} OFFSET ${skip}
+        `;
         fgIds = forecastPage.map((p) => p.fg_id);
     } else if (query.status) {
         const forecastWhere: Prisma.ForecastWhereInput = {
@@ -131,25 +175,39 @@ export const getForecast = async (
         };
         total = await db.forecast.count({ where: forecastWhere });
         if (total === 0) return { items: [], total: 0, page, take, query };
-        const forecastPage = await db.forecast.findMany({
-            where: forecastWhere,
-            skip,
-            take,
-            orderBy: { fg: { code: query.sortOrder ?? "asc" } },
-            select: { fg_id: true },
-        });
+        const forecastPage = await db.$queryRaw<ForecastPageIdRow[]>`
+            SELECT "fg"."id" AS "fg_id"
+            FROM "forecasts" AS "f"
+            JOIN "finish_goods" AS "fg" ON "fg"."id" = "f"."fg_id"
+            LEFT JOIN "finish_good_forecast_params" AS "fp" ON "fp"."fg_id" = "fg"."id"
+            LEFT JOIN "forecast_groups" AS "fg_group" ON "fg_group"."id" = "fp"."forecast_group_id"
+            WHERE "f"."year" = ${anchorYear}
+              AND "f"."month" = ${anchorMonth}
+              AND "fg"."deleted_at" IS NULL
+              AND "fg"."is_others" = FALSE
+              AND "fg"."status" IN ('ACTIVE', 'FAVOURITE')
+              ${forecastStatusSql(query)}
+              ${forecastSearchSql(query)}
+            ORDER BY ${groupedOrder(Prisma.sql`"fg"."code"`, query.sortOrder)}
+            LIMIT ${take} OFFSET ${skip}
+        `;
         fgIds = forecastPage.map((p) => p.fg_id);
     } else {
         total = await db.finishGood.count({ where: fgWhere });
         if (total === 0) return { items: [], total: 0, page, take, query };
-        const fgPage = await db.finishGood.findMany({
-            where: fgWhere,
-            skip,
-            take,
-            orderBy: { [query.sortBy ?? "code"]: query.sortOrder ?? "asc" },
-            select: { id: true },
-        });
-        fgIds = fgPage.map((p) => p.id);
+        const fgPage = await db.$queryRaw<ForecastPageIdRow[]>`
+            SELECT "fg"."id" AS "fg_id"
+            FROM "finish_goods" AS "fg"
+            LEFT JOIN "finish_good_forecast_params" AS "fp" ON "fp"."fg_id" = "fg"."id"
+            LEFT JOIN "forecast_groups" AS "fg_group" ON "fg_group"."id" = "fp"."forecast_group_id"
+            WHERE "fg"."deleted_at" IS NULL
+              AND "fg"."is_others" = FALSE
+              AND "fg"."status" IN ('ACTIVE', 'FAVOURITE')
+              ${forecastSearchSql(query)}
+            ORDER BY ${groupedOrder(Prisma.sql`"fg"."code"`, query.sortOrder)}
+            LIMIT ${take} OFFSET ${skip}
+        `;
+        fgIds = fgPage.map((p) => p.fg_id);
     }
 
     const fgs = await db.finishGood.findMany({

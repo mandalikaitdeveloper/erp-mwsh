@@ -1,0 +1,103 @@
+# Purchase PO — Payment-Term Unpay E2E / UIT
+
+## Scope and environment
+
+Verify the Phase 2a payment-term unpay flow in a local or test environment
+with a PO that has at least one `PAID` payment term. This document is the
+pre-run checklist: complete the preflight and identify the exact records before
+opening the browser. Use a non-system account with the applicable
+category-scoped `pay` permission. Never record credentials or tokens in
+screenshots or logs.
+
+## Preconditions and test data
+
+- Apply the additive migration `20260924090000_purchase_v15_payment_term_unpaid`
+  to the local development database and confirm API/web servers use that DB.
+- Start PostgreSQL and Redis, then start API on `:3000` and web on `:3001`.
+  Drive the browser through `http://localhost:3001` so the refresh cookie stays
+  same-origin through the Vite proxy.
+- Use only seeded active accounts and master data. The PO itself is not seeded
+  by `apps/api/prisma/seed.ts`; the full mutation flow therefore requires a
+  clearly marked temporary PO fixture created from seeded supplier/RM data.
+  Record its unique slug before test, verify it has no receipt/allocation side
+  effects, and delete only that fixture and its exact linked records afterward.
+- The approved Task 8 run used a temporary fixture and a separate seeded
+  approver; that fixture was removed after verification. Do not reuse or mutate
+  the read-only k6 PO used for the current visual preview.
+- Capture console/page errors and relevant request method, path, status, and
+  payload shape; redact credentials, cookies, authorization headers, and
+  unrelated personal/business data.
+
+## Complete browser test matrix
+
+| ID | Scenario | Expected result / evidence |
+|---|---|---|
+| E2E-01 | Login as seeded authorised user and open a non-cancelled PO detail | Auth guard resolves; detail and payment-term section render; no uncaught page error. |
+| E2E-02 | Inspect an already `PAID` term | `Batalkan Pembayaran` is visible only for a user with the PO category `pay` permission; dialog has correct term, amount, due date, required reason, cancel and submit controls. |
+| E2E-03 | Submit an empty or whitespace-only reason | Client blocks submission; no unpay request is sent; field validation is visible. |
+| E2E-04 | Submit a valid unpay reason | One `PATCH /api/app/purchase/po/:slug/payment-terms/:term_slug/unpay`; request contains integer `expected_version` and trimmed reason; term becomes `UNPAID`; PO aggregate recalculates; timeline shows the reason; dialog closes. |
+| E2E-05 | Reload PO detail after unpay | State remains `UNPAID`; `PAYMENT_TERM_UNPAID` timeline event and reason persist. |
+| E2E-06 | Pay the term again | Term returns to `PAID`, aggregate status recalculates, and the unpay timeline entry remains immutable. |
+| E2E-07 | Force a stale-version conflict (409) using a second authorised context | Dialog stays open, displays conflict/reload notice, and does not silently submit against refreshed state; explicit reload updates the version before retry. |
+| E2E-08 | Open a `DRAFT` PO and attempt unpay at the API boundary | API returns 422 `ValidationError`; no term, PO version, activity, or timeline mutation. This is also covered by route/service integration tests. |
+| E2E-09 | Attempt unpay without category-scoped `pay` permission | Action is hidden/disabled in UI; API returns 403. API auth matrix is covered by integration tests; browser denial requires a seeded account without that permission. |
+| E2E-10 | Inspect dialog at desktop and 390px mobile width, light theme | No horizontal overflow; target/reason/actions remain visible and usable. Dark mode is not required by the frontend UI SOP. |
+| E2E-11 | Keyboard-only dialog interaction | Focus reaches reason, cancel, submit; focus stays managed by dialog; Enter/Space activation works and errors are announced. |
+| E2E-12 | Inspect read-only receipt history after the component extraction | Existing receipt history content and reversal action render unchanged; no page or non-auth console errors. This check does not mutate data. |
+
+Run E2E-01 through E2E-07 and E2E-10/11 only against the isolated temporary
+fixture. Keep the same browser/server session through the matrix; do not restart
+servers between cases. E2E-12 is read-only and may use an existing seeded or
+known-safe PO. E2E-08/09 are covered by integration tests unless suitable
+pre-seeded records and separate accounts are available.
+
+## Authentication and permission behavior
+
+- Sign in as an authorised buyer and confirm the paid term exposes
+  `Batalkan Pembayaran`.
+- Sign in without the category-scoped `pay` permission and confirm the action
+  is hidden or disabled and the API returns 403.
+
+## Primary flow
+
+1. Open an ordered PO detail with a paid payment term.
+2. Choose `Batalkan Pembayaran`.
+3. Confirm the dialog identifies the target term and amount.
+4. Submit with a nonblank reason.
+5. Confirm the term changes to `UNPAID`, the aggregate payment status is
+   recalculated, and the timeline shows `PAYMENT_TERM_UNPAID` with the reason.
+6. Confirm the network request is `PATCH` to
+   `/purchase/po/:slug/payment-terms/:term_slug/unpay` with a strict numeric
+   `expected_version` and reason.
+
+## Validation and error states
+
+- Empty and whitespace-only reasons are rejected without a request.
+- A reason longer than 500 characters is rejected.
+- A stale version shows the existing conflict/reload notice and does not
+  silently overwrite the PO.
+- A DRAFT PO and an already-unpaid term show the API validation error.
+
+## Responsive and accessibility checks
+
+- Verify the dialog and payment-term action at mobile and desktop widths.
+- Confirm keyboard focus reaches the reason field, cancel, and submit controls.
+- Confirm the destructive action has a visible pending/disabled state.
+- Check both light and dark themes; reason text is rendered as text, not HTML.
+
+## Evidence and sign-off
+
+Capture the browser screenshot, console/network result, and test account role
+for each completed row. Replace `TBD` after implementation and live browser
+verification.
+
+| Check | Evidence | Status |
+|---|---|---|
+| Authorised `Pay → Unpay → Pay` flow | Phase 2a plan Task 8 browser run; seeded buyer + separate seeded approver; temporary PO fixture cleaned after run. | PASS |
+| Mandatory blank-reason rejection | Phase 2a plan Task 8 browser run; no request submitted for blank reason. | PASS |
+| 409 stale-version recovery | Phase 2a plan Task 8 browser run; conflict notice held until explicit reload, then unpay succeeded. | PASS |
+| Timeline reason and persistence | Phase 2a plan Task 8 browser run; unpay reason rendered after success and re-pay. | PASS |
+| Responsive desktop + 390px light-mode rendering | Phase 2a plan Task 8 browser run. Dark theme intentionally excluded by frontend UI SOP. | PASS |
+| API 403/422 boundaries | `po.routes.test.ts` integration matrix; 55 tests pass. | PASS (API) |
+| Receipt History after extraction | Live headed Chrome at `/purchase/po/k6-purchase-v15-idempotency`; `Receipt History` visible; 0 page errors and 0 non-auth console errors. Screenshot: `/tmp/erp-browser-evidence/po-detail-live-preview.png`. | PASS (read-only) |
+| 390px post-extraction receipt-history viewport | Not separately re-run after extraction; markup moved without changes. | NOT RUN |

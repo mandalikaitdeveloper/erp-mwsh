@@ -167,6 +167,26 @@ This is evidence-gathering, not a test suite. `bun run test:logic` and
 `bun run test:ui` stay mandatory; browser runs hit the **dev** database, so
 treat any write as destructive and confirm scope first.
 
+### Plan-before-browser gate (required)
+
+Before starting/restarting servers or opening a browser, read the approved
+feature spec, execution plan, and relevant UIT/supporting docs. Write one
+complete case matrix and the full Playwright flow first. For each case record:
+ID, actor/permission, precondition and exact fixture, read/write scope, actions,
+observable UI/API expectations, viewport/accessibility checks, error capture,
+and cleanup. Separate read-only checks from mutations; if the needed fixture or
+permission is unavailable, mark those cases blocked and ask before creating or
+changing data. Do not substitute a smoke check for the planned E2E matrix.
+
+Run the prepared matrix in one server/browser lifecycle. Reuse an open browser
+and healthy servers; do not close/relaunch them between cases or after one
+timeout. Wait for a bounded readiness signal and the target UI condition; use
+`networkidle` only when the app can become idle. On failure, capture the current
+URL, visible state, console/page errors, and relevant request status, then stop
+and fix the harness or root cause before rerunning only affected cases (or the
+whole matrix when shared setup changed). Never claim the E2E matrix passed when
+only a subset ran.
+
 **Cache Cleanup Requirement (CRITICAL)**:
 Setelah menjalankan verifikasi Playwright dan memastikan semuanya aman (terutama setelah semua issues terselesaikan dengan baik), Anda **wajib** membersihkan cache agar tidak menumpuk dan menghabiskan disk space. Jalankan perintah ini:
 ```bash

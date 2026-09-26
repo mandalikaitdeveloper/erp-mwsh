@@ -12,7 +12,7 @@ import type {
     QueryForecastFgOptionDTO,
     QueryForecastHistoryDTO,
     QueryForecastPercentageDTO,
-    RequestForecastBootstrapCandidateDTO,
+    RequestForecastBootstrapConfirmDTO,
     RequestForecastBootstrapDTO,
     RequestForecastHistoryClearDTO,
     RequestForecastPercentageDTO,
@@ -90,10 +90,7 @@ export const previewHandler = async (c: Context) => {
 };
 
 export const confirmBootstrapHandler = async (c: Context) => {
-    const data = getValidated<{
-        groups: RequestForecastBootstrapCandidateDTO[];
-        reason?: string;
-    }>(c, "json");
+    const data = getValidated<RequestForecastBootstrapConfirmDTO>(c, "json");
     const result = await settingsService.confirmBootstrap(data, getPermissions(c), getActorEmail(c));
     await logActivity(c, "CREATE", `Confirmed Forecast Bootstrap: ${result.groups.length} group(s)`);
     return sendSuccess(c, result, 201);

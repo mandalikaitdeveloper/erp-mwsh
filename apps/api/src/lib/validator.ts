@@ -12,7 +12,7 @@ export function validate<T>(
   return validator(target, (value) => {
     const result = schema.safeParse(value);
     if (!result.success) {
-      throw new ValidationError('Validation failed', result.error.issues, statusCode);
+      throw new ValidationError('Validasi gagal', result.error.issues, statusCode);
     }
     return result.data as T;
   });

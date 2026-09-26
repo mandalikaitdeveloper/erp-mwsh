@@ -141,7 +141,7 @@ const PurchaseOrderCancellationSchema = z.object({
 
 export const RequestPurchaseOrderSchema = z.object({
   supplier_slug: z.string().trim().min(1).max(255).optional(),
-  destination_warehouse_slug: z.string().trim().min(1).max(255).nullable().optional(),
+  destination_warehouse_slug: z.string().trim().min(1).max(255).optional(),
   po_date: zDate.optional(),
   expected_delivery_date: zDate.nullable().optional(),
   currency: z.enum(SupplierCurrency).optional(),
@@ -195,6 +195,12 @@ export const RequestPurchaseOrderSchema = z.object({
 export type RequestPurchaseOrderDTO = z.input<
   typeof RequestPurchaseOrderSchema
 >;
+
+export const RequestPurchaseOrderDeleteSchema = z.object({
+  expected_version: z.number().int().positive(),
+  reason: z.string().trim().min(1).max(500).nullable().optional(),
+}).strict();
+export type RequestPurchaseOrderDeleteDTO = z.input<typeof RequestPurchaseOrderDeleteSchema>;
 
 export const QueryPurchaseOrderSchema = z.object({
   search: z.string().trim().max(100).optional(),
@@ -261,6 +267,12 @@ export const RequestPurchaseOrderPaymentTermPaySchema = z.object({
   expected_version: z.number().int().positive(),
 });
 export type RequestPurchaseOrderPaymentTermPayDTO = z.input<typeof RequestPurchaseOrderPaymentTermPaySchema>;
+
+export const RequestPurchaseOrderPaymentTermUnpaySchema = z.object({
+  expected_version: z.number().int().positive(),
+  reason: z.string().trim().min(1).max(500),
+}).strict();
+export type RequestPurchaseOrderPaymentTermUnpayDTO = z.input<typeof RequestPurchaseOrderPaymentTermUnpaySchema>;
 
 const PurchaseOrderItemResponseSchema = z.object({
   slug: z.string(),
@@ -364,6 +376,14 @@ export const PurchaseOrderTimelineEntrySchema = z.discriminatedUnion("type", [
     before: z.object({ version: z.number().int().positive() }),
     after: z.object({ version: z.number().int().positive(), term_slug: z.string(), amount: z.number().nonnegative() }),
   }),
+  z.object({
+    type: z.literal("PAYMENT_TERM_UNPAID"), reason: z.string().trim().min(1), actor: z.string(), created_at: zDate,
+    before: z.object({
+      version: z.number().int().positive(), term_slug: z.string(), amount: z.number().nonnegative(),
+      paid_at: zDate, paid_by: z.string(),
+    }),
+    after: z.object({ version: z.number().int().positive() }),
+  }),
 ]);
 export type PurchaseOrderTimelineEntryDTO = z.infer<typeof PurchaseOrderTimelineEntrySchema>;
 const PurchaseOrderReceiptSummarySchema = z.object({
@@ -435,11 +455,15 @@ export const ResponsePurchaseOrderSchema = z.object({
   missing_qty: z.number().nonnegative(),
   cancelled_qty: z.number().nonnegative(),
   open_qty: z.number().nonnegative(),
+  // List-only signal used to surface drafts that still need correction work.
+  // Detail consumers use the full approvals collection below.
+  open_correction_count: z.number().int().nonnegative().optional(),
   // Detail-only collections: the list endpoint omits them to keep its payload
   // and its aggregate-only SQL unchanged.
   items: z.array(PurchaseOrderItemResponseSchema).optional(),
   receipts: z.array(PurchaseOrderReceiptSummarySchema).optional(),
   timeline: z.array(PurchaseOrderTimelineEntrySchema).optional(),
+  timeline_legacy_skipped: z.boolean().optional(),
   charges: z.array(PurchaseOrderChargeResponseSchema).optional(),
   payment_terms: z.array(PurchaseOrderPaymentTermResponseSchema).optional(),
   approvals: z.array(ResponsePurchaseApprovalSchema).optional(),

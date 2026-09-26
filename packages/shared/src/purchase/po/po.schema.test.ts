@@ -6,6 +6,7 @@ import {
   QueryPurchaseOrderSchema,
   RequestPurchaseOrderSchema,
   RequestPurchaseOrderPaymentTermPaySchema,
+  RequestPurchaseOrderPaymentTermUnpaySchema,
   PurchaseOrderChargeInputSchema,
   PurchaseOrderPaymentTermInputSchema,
   PurchaseOrderChargeResponseSchema,
@@ -77,8 +78,20 @@ describe("Purchase Order shared contract", () => {
     expect(RequestPurchaseOrderSchema.safeParse(manualDraft).success).toBe(true);
   });
 
+  test("allows an internal draft command to omit a warehouse but rejects an explicit null", () => {
+    expect(RequestPurchaseOrderSchema.safeParse(manualDraft).success).toBe(true);
+    expect(RequestPurchaseOrderSchema.safeParse({
+      ...manualDraft,
+      destination_warehouse_slug: null,
+    }).success).toBe(false);
+  });
+
   test("accepts the Phase 0 pending approval status in a PO response", () => {
     expect(ResponsePurchaseOrderSchema.shape.status.safeParse("PENDING_APPROVAL").success).toBe(true);
+  });
+
+  test("retains ORDERED as a historical change-type value", () => {
+    expect(PurchaseOrderChangeTypeEnumSchema.safeParse("ORDERED").success).toBe(true);
   });
 
   test("accepts sync_master_price as a boolean request command", () => {
@@ -481,6 +494,7 @@ describe("purchase order charge & payment enums", () => {
   test("change type gains the two new audit kinds", () => {
     expect(PurchaseOrderChangeTypeEnumSchema.safeParse("PAYMENT_TERMS_AMENDED").success).toBe(true);
     expect(PurchaseOrderChangeTypeEnumSchema.safeParse("PAYMENT_TERM_PAID").success).toBe(true);
+    expect(PurchaseOrderChangeTypeEnumSchema.safeParse("PAYMENT_TERM_UNPAID").success).toBe(true);
   });
 });
 
@@ -557,6 +571,53 @@ describe("pay endpoint and response contracts", () => {
       type: "PAYMENT_TERM_PAID", reason: null, actor: "ops@test", created_at: "2026-09-03T00:00:00.000Z",
       before: { version: 1 }, after: { version: 2, term_slug: "pot-1", amount: 330000 },
     }).type).toBe("PAYMENT_TERM_PAID");
+  });
+
+  test("requires a strict unpay request with a bounded reason", () => {
+    expect(RequestPurchaseOrderPaymentTermUnpaySchema.safeParse({
+      expected_version: 3,
+      reason: "Kesalahan input pembayaran",
+    }).success).toBe(true);
+    expect(RequestPurchaseOrderPaymentTermUnpaySchema.safeParse({
+      expected_version: 3,
+      reason: " ",
+    }).success).toBe(false);
+    expect(RequestPurchaseOrderPaymentTermUnpaySchema.safeParse({
+      expected_version: 3,
+      reason: "x".repeat(501),
+    }).success).toBe(false);
+    expect(RequestPurchaseOrderPaymentTermUnpaySchema.safeParse({
+      expected_version: 3,
+      reason: "Kesalahan input pembayaran",
+      extra: true,
+    }).success).toBe(false);
+  });
+
+  test("requires non-null paid snapshot and nonblank reason for unpay timeline", () => {
+    const valid = {
+      type: "PAYMENT_TERM_UNPAID",
+      reason: "Kesalahan input pembayaran",
+      actor: "ops@test",
+      created_at: "2026-09-03T00:00:00.000Z",
+      before: {
+        version: 1,
+        term_slug: "pot-1",
+        amount: 330000,
+        paid_at: "2026-09-02T00:00:00.000Z",
+        paid_by: "cashier@test",
+      },
+      after: { version: 2 },
+    };
+    expect(PurchaseOrderTimelineEntrySchema.safeParse(valid).success).toBe(true);
+    expect(PurchaseOrderTimelineEntrySchema.safeParse({ ...valid, reason: " " }).success).toBe(false);
+    expect(PurchaseOrderTimelineEntrySchema.safeParse({
+      ...valid,
+      before: { ...valid.before, paid_at: null },
+    }).success).toBe(false);
+    expect(PurchaseOrderTimelineEntrySchema.safeParse({
+      ...valid,
+      before: { ...valid.before, paid_by: null },
+    }).success).toBe(false);
   });
 
   test("provides category-specific pay permissions", () => {
@@ -700,5 +761,18 @@ describe("Purchase Order approval Phase 1 contract", () => {
     expect(parsed.pending_submission?.submitted_at).toBeInstanceOf(Date);
     expect(parsed.approvals?.[0]?.corrections[0]?.status).toBe("OPEN");
     expect(ResponsePurchaseOrderSchema.parse({ ...basePendingResponse, pending_submission: null }).pending_submission).toBeNull();
+  });
+
+  test("parses the optional open correction count used by PO list rows", () => {
+    const parsed = ResponsePurchaseOrderSchema.parse({
+      ...basePendingResponse,
+      open_correction_count: 2,
+    });
+
+    expect(parsed.open_correction_count).toBe(2);
+    expect(ResponsePurchaseOrderSchema.safeParse({
+      ...basePendingResponse,
+      open_correction_count: -1,
+    }).success).toBe(false);
   });
 });

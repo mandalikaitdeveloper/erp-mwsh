@@ -20,6 +20,7 @@ import {
   RadioTower,
   ShieldCheck,
   ShoppingCart,
+  BookOpen,
   CheckCircle2,
   type LucideIcon,
 } from "lucide-react";
@@ -168,7 +169,12 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
               },
             ],
           },
-          { title: "Satuan UOM", url: "/master/unit", icon: Database, perm: PERMISSIONS.master.unitRead },
+          {
+            title: "Satuan UOM",
+            url: "/master/unit",
+            icon: Database,
+            perm: PERMISSIONS.master.unitRead,
+          },
           // { label: "Monitoring" },
           // {
           //   title: "Stok FG",
@@ -342,6 +348,16 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             icon: CheckCircle2,
             perm: anyPurchaseApprovePermission(),
           },
+          // {
+          //   title: "Laporan Selisih Terima",
+          //   url: "/purchase/discrepancy",
+          //   icon: ClipboardList,
+          //   perm: [
+          //     PERMISSIONS.purchase.fragranceRead,
+          //     PERMISSIONS.purchase.importRead,
+          //     PERMISSIONS.purchase.localRead,
+          //   ],
+          // },
           {
             title: "Purchase Draft",
             icon: FileEdit,
@@ -398,6 +414,16 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
                 icon: Store,
                 perm: PERMISSIONS.purchase.localRead,
               },
+            ],
+          },
+          {
+            title: "Panduan Purchase",
+            url: "/purchase/docs",
+            icon: BookOpen,
+            perm: [
+              PERMISSIONS.purchase.fragranceRead,
+              PERMISSIONS.purchase.importRead,
+              PERMISSIONS.purchase.localRead,
             ],
           },
         ],

@@ -254,6 +254,33 @@ Open PO formula: `open_qty = max(ordered_qty - cancelled_qty - net_received_qty 
 
 Top-level quantity totals aggregate every eligible open line. `lines` remains the first 500 lines in PO date/number order for drill-down, so its displayed subtotals are not authoritative when the cap is reached.
 
+### Payment-term unpay (Phase 2a)
+
+The canonical request contract is exported from `@erp/shared/purchase/po/po.schema`:
+
+```ts
+export const RequestPurchaseOrderPaymentTermUnpaySchema = z.object({
+  expected_version: z.number().int().positive(),
+  reason: z.string().trim().min(1).max(500),
+}).strict();
+export type RequestPurchaseOrderPaymentTermUnpayDTO = z.input<typeof RequestPurchaseOrderPaymentTermUnpaySchema>;
+```
+
+The request is strict: `expected_version` is a positive integer and `reason`
+is trimmed, nonblank, and at most 500 characters. The corresponding audit
+timeline member is `PAYMENT_TERM_UNPAID`; its `before` snapshot requires the
+paid term's non-null `paid_at` and `paid_by`, while `reason` is nonblank.
+
+| Method + Path | Permission | Status |
+|---|---|---|
+| `PATCH /purchase/po/:slug/payment-terms/:term_slug/unpay` | existing category-scoped `pay` permission | 200 |
+
+Errors are 400 for invalid input or a term that is not PAID; 422 for a DRAFT
+PO domain rule; 403 for missing permission; 404 for a missing PO/term; and 409
+for a stale PO version. The mutation clears `paid_at`/`paid_by`, recalculates aggregate
+`payment_status`, increments the PO version, and writes the audit snapshot in
+one transaction.
+
 ## Routing
 
 | Method + Path | Permission | Status |

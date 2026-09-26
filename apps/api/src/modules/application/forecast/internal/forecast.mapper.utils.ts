@@ -110,6 +110,16 @@ export function buildForecastResponse(
         fg_slug: fg.slug,
         fg_code: fg.code,
         fg_name: fg.name,
+        fg_category: fg.category?.name ?? null,
+        fg_size: fg.size?.size ?? null,
+        fg_unit: fg.unit?.name ?? null,
+        forecast_group: fg.forecast_param?.forecast_group
+            ? {
+                  id: fg.forecast_param.forecast_group.id,
+                  name: fg.forecast_param.forecast_group.name,
+                  role: fg.forecast_param.forecast_role,
+              }
+            : null,
         z_value: Number(fg.forecast_param?.z_value ?? 1.65),
         lead_time: fg.forecast_param?.lead_time ?? 30,
         current_stock: currentStock,

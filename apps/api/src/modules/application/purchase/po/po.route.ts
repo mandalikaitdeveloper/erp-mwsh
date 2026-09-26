@@ -8,6 +8,8 @@ import {
     RequestPurchaseOrderSchema,
     ParamPurchaseOrderPaymentTermSchema,
     RequestPurchaseOrderPaymentTermPaySchema,
+    RequestPurchaseOrderPaymentTermUnpaySchema,
+    RequestPurchaseOrderDeleteSchema,
 } from "./po.schema.js";
 import {
     amendHandler,
@@ -24,6 +26,7 @@ import {
     replaceDraftHandler,
     updateDraftFinancialsHandler,
     payHandler,
+    unpayHandler,
 } from "./po.controller.js";
 import receiptRoute from "./receipt/receipt.route.js";
 import candidatesRoute from "./candidates/candidates.route.js";
@@ -59,7 +62,7 @@ const createDraftSchema = RequestPurchaseOrderSchema.pick({
     notes: true,
     charges: true,
     payment_terms: true,
-}).required({ supplier_slug: true, po_date: true, items: true });
+}).required({ supplier_slug: true, destination_warehouse_slug: true, po_date: true, items: true });
 const replaceDraftSchema = RequestPurchaseOrderSchema.pick({
     supplier_slug: true,
     destination_warehouse_slug: true,
@@ -72,7 +75,7 @@ const replaceDraftSchema = RequestPurchaseOrderSchema.pick({
     charges: true,
     payment_terms: true,
     expected_version: true,
-}).required({ supplier_slug: true, po_date: true, items: true, expected_version: true });
+}).required({ supplier_slug: true, destination_warehouse_slug: true, po_date: true, items: true, expected_version: true });
 const financialsSchema = z.object({
     expected_version: z.number().int().positive(),
     charges: RequestPurchaseOrderSchema.shape.charges.optional(),
@@ -100,7 +103,7 @@ const cancelSchema = RequestPurchaseOrderSchema.pick({
 
 poRoute.get("/", requireAnyPerm(...readPermissions), validate("query", QueryPurchaseOrderSchema, 400), listHandler);
 poRoute.get("/approvals", requireAnyPerm(...approvePermissions), validate("query", QueryPurchaseOrderApprovalSchema, 400), listApprovalsHandler);
-poRoute.get("/supplier-options", requireAnyPerm(...writePermissions), validate("query", QueryPurchaseOrderSupplierOptionSchema, 400), listSupplierOptionsHandler);
+poRoute.get("/supplier-options", requireAnyPerm(...readPermissions, ...writePermissions), validate("query", QueryPurchaseOrderSupplierOptionSchema, 400), listSupplierOptionsHandler);
 poRoute.route("/", receiptRoute);
 poRoute.route("/candidates", candidatesRoute);
 // Deprecated collection endpoints must not fall through to the dynamic PO route.
@@ -112,11 +115,12 @@ poRoute.post("/:slug/submit", requireAnyPerm(...orderPermissions), validate("par
 poRoute.post("/:slug/approve", requireAnyPerm(...approvePermissions), validate("param", slugSchema, 400), validate("json", versionSchema, 400), approveHandler);
 poRoute.post("/:slug/request-correction", requireAnyPerm(...approvePermissions), validate("param", slugSchema, 400), validate("json", RequestPurchaseOrderCorrectionSchema, 400), requestCorrectionHandler);
 poRoute.patch("/:slug/payment-terms/:term_slug/pay", requireAnyPerm(...payPermissions), validate("param", ParamPurchaseOrderPaymentTermSchema, 400), validate("json", RequestPurchaseOrderPaymentTermPaySchema, 400), payHandler);
+poRoute.patch("/:slug/payment-terms/:term_slug/unpay", requireAnyPerm(...payPermissions), validate("param", ParamPurchaseOrderPaymentTermSchema, 400), validate("json", RequestPurchaseOrderPaymentTermUnpaySchema, 400), unpayHandler);
 poRoute.patch("/:slug/amend", requireAnyPerm(...orderPermissions), validate("param", slugSchema, 400), validate("json", amendSchema, 400), amendHandler);
 poRoute.patch("/:slug/cancel", requireAnyPerm(...orderPermissions), validate("param", slugSchema, 400), validate("json", cancelSchema, 400), cancelHandler);
 poRoute.get("/:slug", requireAnyPerm(...readPermissions), validate("param", slugSchema, 400), detailHandler);
 poRoute.put("/:slug", requireAnyPerm(...writePermissions), validate("param", slugSchema, 400), validate("json", replaceDraftSchema, 400), replaceDraftHandler);
 poRoute.patch("/:slug/financials", requireAnyPerm(...writePermissions), validate("param", slugSchema, 400), validate("json", financialsSchema, 400), updateDraftFinancialsHandler);
-poRoute.delete("/:slug", requireAnyPerm(...deletePermissions), validate("param", slugSchema, 400), validate("json", versionSchema, 400), deleteDraftHandler);
+poRoute.delete("/:slug", requireAnyPerm(...deletePermissions), validate("param", slugSchema, 400), validate("json", RequestPurchaseOrderDeleteSchema, 400), deleteDraftHandler);
 
 export default poRoute;

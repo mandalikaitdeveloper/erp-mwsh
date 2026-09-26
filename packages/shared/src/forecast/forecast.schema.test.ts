@@ -153,11 +153,78 @@ describe("QueryForecastSchema — search normalization", () => {
 });
 
 describe("ResponseForecastSchema — nested contracts", () => {
+  test("requires and preserves FG category, size, and UOM metadata", () => {
+    const response = {
+      fg_slug: FG_SLUG,
+      fg_code: "FG-001",
+      fg_name: "Rose 100",
+      fg_category: "PARFUM",
+      fg_size: 100,
+      fg_unit: "ML",
+      forecast_group: null,
+      z_value: 1.65,
+      lead_time: 30,
+      current_stock: 0,
+      need_produce: 0,
+      total_forecast: 0,
+      safety_stock: 0,
+      total_demand: 0,
+      add_ss_ratio: 0,
+      mape: null,
+      sales_history: [{ month: 1, year: 2026, actual_sales: 0 }],
+      monthly_data: [],
+      safety_stock_summary: null,
+    };
+
+    expect(ResponseForecastSchema.parse(response)).toEqual(response);
+    expect(ResponseForecastSchema.safeParse({ ...response, fg_category: undefined }).success).toBe(false);
+    expect(ResponseForecastSchema.safeParse({ ...response, fg_size: undefined }).success).toBe(false);
+    expect(ResponseForecastSchema.safeParse({ ...response, fg_unit: undefined }).success).toBe(false);
+  });
+
+  test("requires nullable forecast group membership", () => {
+    const base = {
+      fg_slug: FG_SLUG,
+      fg_code: "FG-001",
+      fg_name: "Rose 100",
+      fg_category: "PARFUM",
+      fg_size: 100,
+      fg_unit: "ML",
+      z_value: 1.65,
+      lead_time: 30,
+      current_stock: 0,
+      need_produce: 0,
+      total_forecast: 0,
+      safety_stock: 0,
+      total_demand: 0,
+      add_ss_ratio: 0,
+      mape: null,
+      sales_history: [{ month: 1, year: 2026, actual_sales: 0 }],
+      monthly_data: [],
+      safety_stock_summary: null,
+    };
+
+    expect(ResponseForecastSchema.safeParse({ ...base, forecast_group: null }).success).toBe(true);
+    expect(ResponseForecastSchema.safeParse({
+      ...base,
+      forecast_group: {
+        id: "a1b2c3d4-0000-4000-8000-000000000000",
+        name: "ROSE",
+        role: "ANCHOR",
+      },
+    }).success).toBe(true);
+    expect(ResponseForecastSchema.safeParse(base).success).toBe(false);
+  });
+
   test("sales_history accepts 1-12 entries (sales_history_months), rejects 0 or 13", () => {
     const base = {
       fg_slug: FG_SLUG,
       fg_code: null,
       fg_name: "FG",
+      fg_category: null,
+      fg_size: null,
+      fg_unit: null,
+      forecast_group: null,
       z_value: 1.65,
       lead_time: 30,
       current_stock: 0,
@@ -206,11 +273,15 @@ describe("ResponseForecastSchema — nested contracts", () => {
       actual_sales: null,
       mape: null,
     };
-    expect(() => ResponseForecastSchema.parse({ fg_slug: FG_SLUG, fg_code: null, fg_name: "FG", z_value: 1.65, lead_time: 30, current_stock: 0, need_produce: 0, total_forecast: 0, safety_stock: 0, total_demand: 0, add_ss_ratio: 0, mape: null, sales_history: [{ month: 10, year: 2025, actual_sales: 1 }, { month: 11, year: 2025, actual_sales: 2 }, { month: 12, year: 2025, actual_sales: 3 }], monthly_data: [monthly], safety_stock_summary: null })).not.toThrow();
+    expect(() => ResponseForecastSchema.parse({ fg_slug: FG_SLUG, fg_code: null, fg_name: "FG", fg_category: null, fg_size: null, fg_unit: null, forecast_group: null, z_value: 1.65, lead_time: 30, current_stock: 0, need_produce: 0, total_forecast: 0, safety_stock: 0, total_demand: 0, add_ss_ratio: 0, mape: null, sales_history: [{ month: 10, year: 2025, actual_sales: 1 }, { month: 11, year: 2025, actual_sales: 2 }, { month: 12, year: 2025, actual_sales: 3 }], monthly_data: [monthly], safety_stock_summary: null })).not.toThrow();
     const invalidModel = ResponseForecastSchema.safeParse({
       fg_slug: FG_SLUG,
       fg_code: null,
       fg_name: "FG",
+      fg_category: null,
+      fg_size: null,
+      fg_unit: null,
+      forecast_group: null,
       z_value: 1.65,
       lead_time: 30,
       current_stock: 0,

@@ -17,7 +17,7 @@ export function LoginPage() {
               Premium ERP System
             </span>
             <h1 className="text-4xl font-black tracking-tighter bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent">
-              FLAMBOYAN
+              MANDALIKA
             </h1>
           </Link>
           <div className="h-0.5 w-12 bg-primary/20 rounded-full mt-2" />
@@ -53,7 +53,7 @@ export function LoginPage() {
 
         <div className="flex flex-col items-center space-y-4">
           <p className="text-[10px] text-muted-foreground/40 font-medium uppercase tracking-widest">
-            © 2026 Flamboyan ERP &middot; v1.0.0
+            © 2026 Mandalika &middot; v1.0.0
           </p>
         </div>
       </div>

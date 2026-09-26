@@ -15,6 +15,14 @@ export type RequestForecastBootstrapCandidateDTO = z.input<
   typeof RequestForecastBootstrapCandidateSchema
 >;
 
+export const RequestForecastBootstrapConfirmSchema = z.object({
+  groups: z.array(RequestForecastBootstrapCandidateSchema).min(1),
+  reason: z.string().trim().max(500).optional(),
+});
+export type RequestForecastBootstrapConfirmDTO = z.input<
+  typeof RequestForecastBootstrapConfirmSchema
+>;
+
 const ResponseForecastBootstrapMemberSchema = RequestForecastGroupMemberSchema.extend({
   fg_code: z.string().nullable(),
   fg_name: z.string(),

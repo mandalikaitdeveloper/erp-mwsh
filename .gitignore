@@ -37,3 +37,7 @@ dist/
 .windsurf/
 
 strix_runs
+
+# Python/Playwright helper bytecode must never enter the repository.
+__pycache__/
+*.py[cod]
