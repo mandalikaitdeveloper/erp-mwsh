@@ -68,6 +68,34 @@ describe("Purchase Order shared contract", () => {
     expect(result.success && result.data.slug).toBe("pot-existing-paid");
   });
 
+  test("AMENDED timeline records ETA before and after with null supported", () => {
+    const result = PurchaseOrderTimelineEntrySchema.safeParse({
+      type: "AMENDED",
+      reason: "Supplier mengubah jadwal kirim",
+      actor: "buyer@example.test",
+      created_at: "2026-09-28T10:00:00.000Z",
+      before: { version: 2, expected_delivery_date: null },
+      after: { version: 3, expected_delivery_date: "2026-10-05T00:00:00.000Z" },
+    });
+
+    expect(result.success).toBe(true);
+    if (!result.success || result.data.type !== "AMENDED") throw new Error("Expected an AMENDED timeline entry");
+    expect(result.data.before.expected_delivery_date).toBeNull();
+    expect(result.data.after.expected_delivery_date).toEqual(new Date("2026-10-05T00:00:00.000Z"));
+  });
+
+  test("AMENDED timeline rejects obsolete total-only snapshots", () => {
+    expect(PurchaseOrderTimelineEntrySchema.safeParse({
+      type: "AMENDED",
+      reason: "Ubah ETA",
+      actor: "buyer@example.test",
+      created_at: "2026-09-28T10:00:00.000Z",
+      before: { version: 2, total_amount: 100, total_amount_idr: 100 },
+      after: { version: 3, total_amount: 100, total_amount_idr: 100 },
+    }).success).toBe(false);
+  });
+
+
   test("requires a Supplier-derived category only in PO responses", () => {
     expect(ResponsePurchaseOrderSchema.shape.category.safeParse("LOCAL").success).toBe(true);
     expect(ResponsePurchaseOrderSchema.shape.category.safeParse("GENERAL").success).toBe(false);

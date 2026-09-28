@@ -344,13 +344,11 @@ export const PurchaseOrderTimelineEntrySchema = z.discriminatedUnion("type", [
     created_at: zDate,
     before: z.object({
       version: z.number().int().positive(),
-      total_amount: z.number().nonnegative(),
-      total_amount_idr: z.number().nonnegative(),
+      expected_delivery_date: zDate.nullable(),
     }),
     after: z.object({
       version: z.number().int().positive(),
-      total_amount: z.number().nonnegative(),
-      total_amount_idr: z.number().nonnegative(),
+      expected_delivery_date: zDate.nullable(),
     }),
   }),
   z.object({

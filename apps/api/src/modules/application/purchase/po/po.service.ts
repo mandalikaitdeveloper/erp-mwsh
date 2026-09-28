@@ -963,7 +963,7 @@ const OrderedAfterSchema = z.object({ status: z.literal("ORDERED"), version: z.n
 const SubmittedAfterSchema = z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number() });
 const ApprovedBeforeSchema = z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number() });
 const CorrectionAfterSchema = z.object({ status: z.literal("DRAFT"), version: z.number() });
-const AmendPayloadSchema = z.object({ version: z.number(), total_amount: z.number(), total_amount_idr: z.number() });
+const AmendPayloadSchema = z.object({ version: z.number().int().positive(), expected_delivery_date: zDate.nullable() });
 const CancelledBodySchema = z.object({ version: z.number(), status: z.enum(PurchaseOrderStatus) });
 const SUPPORTED_TIMELINE_TYPES = new Set([
     "SUBMITTED",
@@ -1007,7 +1007,7 @@ export function mapPurchaseOrderTimeline(
                 if (!row.reason?.trim()) throw new ValidationError("Timeline AMENDED wajib memiliki alasan");
                 const before = AmendPayloadSchema.parse(row.before);
                 const after = AmendPayloadSchema.parse(row.after);
-                return { type: "AMENDED", reason: row.reason, actor: row.created_by, created_at: row.created_at, before: { version: before.version, total_amount: before.total_amount, total_amount_idr: before.total_amount_idr }, after: { version: after.version, total_amount: after.total_amount, total_amount_idr: after.total_amount_idr } };
+                return { type: "AMENDED", reason: row.reason, actor: row.created_by, created_at: row.created_at, before, after };
             }
             case "PAYMENT_TERMS_AMENDED": {
                 if (!row.reason?.trim()) throw new ValidationError("Timeline PAYMENT_TERMS_AMENDED wajib memiliki alasan");
@@ -2602,6 +2602,14 @@ export const amendPurchaseOrder = async (
             stalePurchaseOrder();
         }
 
+        const nextExpectedDeliveryDate = body.expected_delivery_date === undefined
+            ? po.expected_delivery_date
+            : body.expected_delivery_date === null
+                ? null
+                : new Date(body.expected_delivery_date);
+        const expectedDeliveryDateChanged =
+            (po.expected_delivery_date?.getTime() ?? null) !== (nextExpectedDeliveryDate?.getTime() ?? null);
+
         let paidTermSlugs = new Set<string>();
         if (body.payment_terms !== undefined) {
             const incomingTerms = body.payment_terms;
@@ -2637,7 +2645,7 @@ export const amendPurchaseOrder = async (
         const updated = await tx.purchaseOrder.updateMany({
             where: { id: po.id, version: po.version },
             data: {
-                expected_delivery_date: body.expected_delivery_date,
+                expected_delivery_date: nextExpectedDeliveryDate,
                 payment_status: (() => {
                     if (body.payment_terms === undefined) return po.payment_status;
                     const resultingPaidCount = body.payment_terms.filter((term) => term.slug !== undefined && paidTermSlugs.has(term.slug)).length;
@@ -2650,20 +2658,18 @@ export const amendPurchaseOrder = async (
         if (updated.count !== 1)
             stalePurchaseOrder();
 
-        await tx.purchaseOrderChange.create({
+        if (expectedDeliveryDateChanged) await tx.purchaseOrderChange.create({
             data: {
                 po_id: po.id,
                 type: "AMENDED",
                 reason: body.reason,
                 before: {
                     version: po.version,
-                    total_amount: Number(po.total_amount),
-                    total_amount_idr: Number(po.total_amount_idr),
+                    expected_delivery_date: po.expected_delivery_date?.toISOString() ?? null,
                 },
                 after: {
                     version: po.version + 1,
-                    total_amount: Number(po.total_amount),
-                    total_amount_idr: Number(po.total_amount_idr),
+                    expected_delivery_date: nextExpectedDeliveryDate?.toISOString() ?? null,
                 },
                 created_by: actorEmail,
             },

@@ -95,6 +95,23 @@ describe("mapPurchaseOrderTimeline", () => {
         ]);
     });
 
+    test("maps AMENDED ETA snapshots required by the shared contract", () => {
+        const before = new Date("2026-09-20T00:00:00.000Z");
+        const after = new Date("2026-10-05T00:00:00.000Z");
+        const timeline = mapPurchaseOrderTimeline([{
+            type: "AMENDED", reason: "Supplier mengubah jadwal kirim",
+            before: { version: 2, expected_delivery_date: before.toISOString() },
+            after: { version: 3, expected_delivery_date: after.toISOString() },
+            created_by: "actor@test.local", created_at: new Date(),
+        }]);
+
+        expect(timeline).toMatchObject([{
+            type: "AMENDED",
+            before: { version: 2, expected_delivery_date: before },
+            after: { version: 3, expected_delivery_date: after },
+        }]);
+    });
+
     test("accepts persisted JSON values at the timeline boundary and narrows them", () => {
         const timeline = mapPurchaseOrderTimeline([{
             type: "APPROVED",
@@ -2583,7 +2600,16 @@ describe("Purchase Order amend and cancel", () => {
             ordered_qty: before.items[0]!.ordered_qty,
             unit_price: before.items[0]!.unit_price,
         });
-        expect(record.changes.some((c) => c.type === "AMENDED")).toBe(true);
+        const amendChange = record.changes.find((change) => change.type === "AMENDED");
+        expect(amendChange).toBeDefined();
+        expect(amendChange?.before).toMatchObject({
+            version: po.version,
+            expected_delivery_date: null,
+        });
+        expect(amendChange?.after).toMatchObject({
+            version: po.version + 1,
+            expected_delivery_date: inMonth(0, 20).toISOString(),
+        });
     });
 
     test("rejects corrupt AMENDED timeline data instead of returning an invalid detail DTO", async () => {

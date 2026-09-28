@@ -47,6 +47,7 @@ export const QuerySupplierSchema = z.object({
   page: zQueryNumber.pipe(z.number().int().positive()).default(1).optional(),
   take: zQueryNumber.pipe(z.number().int().positive().max(500)).default(25).optional(),
   search: z.string().trim().optional(),
+  source: z.enum(SupplierSource).optional(),
   sortBy: z.enum(SUPPLIER_SORT_KEYS).default("updated_at").optional(),
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
   trash: queryBool.optional(),
