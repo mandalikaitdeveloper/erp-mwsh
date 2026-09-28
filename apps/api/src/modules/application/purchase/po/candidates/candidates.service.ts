@@ -92,7 +92,7 @@ const listCandidatesForSupplierWhere = async (
         purchase_order_items: {
           none: {
             po: {
-              status: { in: ["DRAFT", "ORDERED", "PARTIALLY_RECEIVED"] },
+              status: { in: [...poService.RESERVING_PO_STATUSES] },
               source: { in: ["FORECAST_WORK_ORDER", "MIXED"] },
             },
           },

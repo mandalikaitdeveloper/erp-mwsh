@@ -88,7 +88,7 @@ Aturan yang mengikat:
 
 ### 4.1 Status PO
 
-`DRAFT → ORDERED → PARTIALLY_RECEIVED → RECEIVED`, dengan `CANCELLED` sebagai hasil pembatalan penuh.
+`DRAFT → PENDING_APPROVAL → ORDERED → PARTIALLY_RECEIVED → RECEIVED`, dengan `CANCELLED` sebagai hasil pembatalan penuh. Permintaan koreksi mengembalikan PO dari `PENDING_APPROVAL` ke `DRAFT`.
 
 Setelah keluar dari DRAFT, **status tidak pernah di-set manual** — selalu dihitung ulang dari kondisi seluruh item, dengan urutan evaluasi:
 
@@ -204,12 +204,13 @@ Dua mekanisme berbeda, keduanya wajib dipertahankan:
 | Lihat daftar PO | `read` (difilter per kategori yang dimiliki) | Filter status, payment status, supplier, periode, pencarian nomor PO |
 | Lihat detail PO | `read` kategori PO | Item, alokasi WO, charge, termin, receipt, timeline audit |
 | Pilihan supplier | `write` kategori terpilih | Maks 50 supplier aktif per kategori, urut nama |
-| Candidates per bucket | `read` kategori | RM dari WO APPROVED periode tertentu yang belum masuk PO aktif `FORECAST_WORK_ORDER`/`MIXED` dan punya tepat satu preferred supplier di bucket itu; PO `MANUAL` tidak mereservasi kandidat |
+| Candidates per bucket | `read` kategori | RM dari WO APPROVED periode tertentu yang belum masuk PO aktif `FORECAST_WORK_ORDER`/`MIXED` berstatus DRAFT, PENDING_APPROVAL, ORDERED, atau PARTIALLY_RECEIVED dan punya tepat satu preferred supplier di bucket itu; PO `MANUAL` tidak mereservasi kandidat |
 | Perbandingan supplier per RM | `read` kategori | Harga, min buy, lead time, preferred, currency — urut harga naik, maks 500 |
 | Tambah kandidat ke draft | `write` kategori | Menempel ke draft terbaru supplier tsb, atau membuat draft baru |
 | CRUD draft | `write` / `delete` | Create, replace penuh, hapus |
 | Ubah biaya & termin draft | `write` | Charge dan termin diganti atomik (keduanya saling terkait) |
-| Publish PO | `order` | Terbitkan `po_number`, kunci source, validasi ulang WO & batas nominal |
+| Submit PO | `order` | Pindahkan DRAFT ke PENDING_APPROVAL; tetap reservasi RM dan alokasi WO, tanpa nomor PO |
+| Approve PO | `approve` | Validasi ulang supplier, RM, WO, kuota alokasi, dan batas nominal; terbitkan `po_number` hanya setelah seluruh guard lolos |
 | Amend PO | `order` | Ubah tanggal kirim dan/atau susunan termin, alasan wajib |
 | Batalkan sisa PO | `order` | Batalkan qty outstanding per item + distribusinya ke alokasi WO |
 | Tandai termin lunas | `pay` | Satu termin per aksi pada PO non-DRAFT, memperbarui payment status PO |

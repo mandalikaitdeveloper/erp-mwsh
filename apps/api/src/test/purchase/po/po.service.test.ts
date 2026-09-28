@@ -1400,6 +1400,89 @@ describe("Purchase Order draft lifecycle", () => {
         }, ACTOR)).rejects.toThrow("sudah masuk PO aktif");
     });
 
+    test("pending approval allocations remain reserved across PO periods", async () => {
+        const first = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 60, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 60 }] }],
+        }, ACTOR);
+        const warehouse = await prisma.warehouse.create({ data: { slug: "po-pending-cross-period-wh", name: "PO Pending Cross Period WH", type: ["RAW_MATERIAL"], updated_by: ACTOR } });
+        warehouseId = warehouse.id;
+        await prisma.purchaseOrder.update({ where: { slug: first.slug }, data: { destination_warehouse_id: warehouse.id } });
+        await submitPurchaseOrder(first.slug, { expected_version: first.version }, ACTOR);
+
+        await expect(createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(1, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 50 }] }],
+        }, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "WORK_ORDER_ALLOCATION_OVERFLOW" });
+    });
+
+    test("pending approval keeps its RM blocked for another same-month PO", async () => {
+        const first = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 40 }] }],
+        }, ACTOR);
+        const warehouse = await prisma.warehouse.create({ data: { slug: "po-pending-same-month-wh", name: "PO Pending Same Month WH", type: ["RAW_MATERIAL"], updated_by: ACTOR } });
+        warehouseId = warehouse.id;
+        await prisma.purchaseOrder.update({ where: { slug: first.slug }, data: { destination_warehouse_id: warehouse.id } });
+        await submitPurchaseOrder(first.slug, { expected_version: first.version }, ACTOR);
+
+        await expect(createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 10 }] }],
+        }, ACTOR)).rejects.toThrow("sudah masuk PO aktif");
+    });
+
+    test("pending approval blocks replacing another draft with its RM", async () => {
+        const pending = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 40 }] }],
+        }, ACTOR);
+        const warehouse = await prisma.warehouse.create({ data: { slug: "po-pending-replace-wh", name: "PO Pending Replace WH", type: ["RAW_MATERIAL"], updated_by: ACTOR } });
+        warehouseId = warehouse.id;
+        await prisma.purchaseOrder.update({ where: { slug: pending.slug }, data: { destination_warehouse_id: warehouse.id } });
+        await submitPurchaseOrder(pending.slug, { expected_version: pending.version }, ACTOR);
+
+        const editable = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM2_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        await expect(replaceDraft(editable.slug, {
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            expected_version: editable.version,
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 10 }] }],
+        }, ACTOR)).rejects.toThrow("sudah masuk PO aktif");
+    });
+
+    test("requesting correction keeps Work Order allocations reserved", async () => {
+        const pending = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 60, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 60 }] }],
+        }, ACTOR);
+        const warehouse = await prisma.warehouse.create({ data: { slug: "po-pending-correction-wh", name: "PO Pending Correction WH", type: ["RAW_MATERIAL"], updated_by: ACTOR } });
+        warehouseId = warehouse.id;
+        await prisma.purchaseOrder.update({ where: { slug: pending.slug }, data: { destination_warehouse_id: warehouse.id } });
+        await submitPurchaseOrder(pending.slug, { expected_version: pending.version }, ACTOR);
+        const corrected = await requestPurchaseOrderCorrection(pending.slug, {
+            expected_version: 2,
+            reason: "Perlu koreksi sebelum approval",
+        }, "approver@test.local");
+        expect(corrected).toMatchObject({ status: "DRAFT", version: 3 });
+
+        await expect(createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(1, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 50 }] }],
+        }, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "WORK_ORDER_ALLOCATION_OVERFLOW" });
+    });
+
     test("rejects allocation from a Work Order that is still a draft", async () => {
         await prisma.rMWorkOrder.update({
             where: { id: workOrderId },
@@ -1543,6 +1626,39 @@ describe("Purchase Order draft lifecycle", () => {
         const received = await list({ status: "RECEIVED", page: 1, take: 25 });
         expect(received.items).toHaveLength(1);
         expect(received.items[0]?.status).toBe("RECEIVED");
+    });
+
+    test("draft scope includes pending approvals, exact status takes precedence, and default excludes both", async () => {
+        const draft = await createDraft({
+            supplier_slug: "po-svc-supplier", po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        const pending = await createDraft({
+            supplier_slug: "po-svc-supplier", po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM2_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        const ordered = await createDraft({
+            supplier_slug: "po-svc-supplier", po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        await prisma.purchaseOrder.update({ where: { slug: pending.slug }, data: { status: "PENDING_APPROVAL" } });
+        await prisma.purchaseOrder.update({ where: { slug: ordered.slug }, data: { status: "ORDERED" } });
+
+        const draftScope = await list({ scope: "draft" }, systemActor);
+        expect(draftScope.items.map((row) => row.slug)).toEqual(expect.arrayContaining([draft.slug, pending.slug]));
+        expect(draftScope.items.map((row) => row.status)).toEqual(expect.arrayContaining(["DRAFT", "PENDING_APPROVAL"]));
+        expect(draftScope.items.some((row) => row.slug === ordered.slug)).toBe(false);
+
+        const exact = await list({ scope: "draft", status: "ORDERED" }, systemActor);
+        expect(exact.items.map((row) => row.slug)).toEqual([ordered.slug]);
+        const lifecycle = await list({}, systemActor);
+        expect(lifecycle.items.map((row) => row.slug)).toContain(ordered.slug);
+        expect(lifecycle.items.some((row) => row.slug === draft.slug || row.slug === pending.slug)).toBe(false);
+
+        const searchedDraft = await list({ scope: "draft", search: pending.slug }, systemActor);
+        expect(searchedDraft.items.map((row) => row.slug)).toEqual([pending.slug]);
+        const searchedLifecycle = await list({ scope: "lifecycle", search: pending.slug }, systemActor);
+        expect(searchedLifecycle.items).toHaveLength(0);
     });
 
     test("lists ordered, net received, cancelled, and open quantities after receipt reversal", async () => {
@@ -2161,6 +2277,21 @@ describe("Purchase Order publication", () => {
         items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, manual_reason: "Penyesuaian kebutuhan", unit_price: 1000, allocations: [] }],
     });
 
+    const submitAllocatedDraft = async (warehouseSlug: string) => {
+        const draft = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 40 }] }],
+        }, ACTOR);
+        const warehouse = await prisma.warehouse.create({
+            data: { slug: warehouseSlug, name: warehouseSlug, type: ["RAW_MATERIAL"], updated_by: ACTOR },
+        });
+        warehouseId = warehouse.id;
+        await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouse.id } });
+        await submitPurchaseOrder(draft.slug, { expected_version: draft.version }, ACTOR);
+        return draft;
+    };
+
     test("submits a manual-quantity draft without requiring a manual reason", async () => {
         const draft = await createDraft({
             ...draftPayload(),
@@ -2209,6 +2340,70 @@ describe("Purchase Order publication", () => {
         await expect(approvePurchaseOrder(draft.slug, { expected_version: 2 }, ACTOR)).rejects.toMatchObject({ statusCode: 403 });
         const approved = await approvePurchaseOrder(draft.slug, { expected_version: 2 }, "kepala@example.com");
         expect(approved).toMatchObject({ status: "ORDERED", version: 3 });
+    });
+
+    test.each(["supplier", "raw material", "work order"] as const)(
+        "approval revalidates a drifted %s and leaves the PO pending",
+        async (drift) => {
+            const draft = await submitAllocatedDraft(`po-revalidate-${drift.replaceAll(" ", "-")}-wh`);
+            if (drift === "supplier") {
+                await prisma.supplier.update({ where: { id: supplierId }, data: { deleted_at: new Date() } });
+            } else if (drift === "raw material") {
+                await prisma.rawMaterial.update({ where: { id: RM_ID }, data: { deleted_at: new Date() } });
+            } else {
+                await prisma.rMWorkOrder.update({ where: { id: workOrderId }, data: { status: "DRAFT" } });
+            }
+
+            await expect(approvePurchaseOrder(draft.slug, { expected_version: 2 }, "approver@test.local"))
+                .rejects.toThrow();
+            expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug } }))
+                .toMatchObject({ status: "PENDING_APPROVAL", version: 2, po_number: null });
+            expect(await prisma.purchaseApproval.findFirstOrThrow({ where: { purchase_order: { slug: draft.slug } } }))
+                .toMatchObject({ decision: "PENDING", decided_by: null });
+            expect(await prisma.purchaseDocumentSequence.findUnique({
+                where: { document_type_period_key: { document_type: "PO", period_key: CURRENT_PERIOD_KEY } },
+            })).toBeNull();
+        },
+    );
+
+    test("approval rejects cross-period quota drift before numbering and preserves the next number", async () => {
+        const target = await submitAllocatedDraft("po-revalidate-quota-wh");
+        const competing = await prisma.purchaseOrder.create({
+            data: {
+                slug: "po-revalidate-cross-period-competitor", supplier_id: supplierId,
+                source: "FORECAST_WORK_ORDER", status: "PENDING_APPROVAL", currency: "IDR",
+                exchange_rate: 1, po_date: inMonth(1, 11), total_amount: 70000, total_amount_idr: 70000,
+                created_by: ACTOR, updated_by: ACTOR,
+            },
+        });
+        const item = await prisma.purchaseOrderItem.create({
+            data: {
+                slug: "po-revalidate-cross-period-item", po_id: competing.id, rm_id: RM_ID,
+                rm_name_snapshot: "RM PO Service", ordered_qty: 70, manual_qty: 0, unit_price: 1000,
+            },
+        });
+        await prisma.pOWorkOrderAllocation.create({
+            data: { work_order_id: workOrderId, po_item_id: item.id, allocated_qty: 70, created_by: ACTOR },
+        });
+
+        await expect(approvePurchaseOrder(target.slug, { expected_version: 2 }, "approver@test.local"))
+            .rejects.toMatchObject({ statusCode: 409, code: "WORK_ORDER_ALLOCATION_OVERFLOW" });
+        expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: target.slug } }))
+            .toMatchObject({ status: "PENDING_APPROVAL", version: 2, po_number: null });
+        expect(await prisma.purchaseApproval.findFirstOrThrow({ where: { purchase_order: { slug: target.slug } } }))
+            .toMatchObject({ decision: "PENDING", decided_by: null });
+        expect(await prisma.purchaseDocumentSequence.findUnique({
+            where: { document_type_period_key: { document_type: "PO", period_key: CURRENT_PERIOD_KEY } },
+        })).toBeNull();
+
+        const healthy = await createDraft({
+            supplier_slug: "po-svc-supplier", po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM2_SLUG, ordered_qty: 20, manual_qty: 20, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        await prisma.purchaseOrder.update({ where: { slug: healthy.slug }, data: { destination_warehouse_id: warehouseId } });
+        await submitPurchaseOrder(healthy.slug, { expected_version: 1 }, ACTOR);
+        const approved = await approvePurchaseOrder(healthy.slug, { expected_version: 2 }, "approver@test.local");
+        expect(approved.po_number).toBe(`PO-${CURRENT_PERIOD_KEY}-0001`);
     });
 
     test("publishes a DRAFT to ORDERED with a monthly number and version bump", async () => {
@@ -2310,7 +2505,7 @@ describe("Purchase Order publication", () => {
 });
 
 describe("Purchase Order number sorting", () => {
-    test("keeps unnumbered pending POs last for both sort directions and search", async () => {
+    test("keeps pending approval POs in draft scope and out of lifecycle sorting", async () => {
         const basePayload = {
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
@@ -2331,11 +2526,11 @@ describe("Purchase Order number sorting", () => {
         for (const sortOrder of ["desc", "asc"] as const) {
             const result = await list({ sort_by: "po_number", sort_order: sortOrder }, systemActor);
             expect(result.items[0]?.slug).toBe(numbered.slug);
-            expect(result.items[1]?.po_number).toBeNull();
+            expect(result.items).toHaveLength(1);
         }
 
         const numberedSearch = await list({ search: numbered.slug, sort_by: "po_number", sort_order: "desc" }, systemActor);
-        const pendingSearch = await list({ search: pendingDraft.slug, sort_by: "po_number", sort_order: "desc" }, systemActor);
+        const pendingSearch = await list({ scope: "draft", search: pendingDraft.slug, sort_by: "po_number", sort_order: "desc" }, systemActor);
         expect(numberedSearch.items[0]?.po_number).toBe(numbered.po_number);
         expect(pendingSearch.items[0]?.po_number).toBeNull();
     });

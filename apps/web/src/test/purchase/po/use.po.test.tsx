@@ -302,40 +302,23 @@ describe("usePurchaseOrderTableState scope", () => {
         }
     });
 
-    test("mode draft scopes the query to DRAFT", () => {
-        const { result } = renderHook(
-            () => usePurchaseOrderTableState({ mode: "draft", searchValues: {}, onPatch: vi.fn() }),
-            { wrapper },
-        );
-        expect(result.current.mode).toBe("draft");
-        expect(result.current.queryParams.status).toBe("DRAFT");
-    });
-
-    test("mode draft ignores a status supplied through the URL search", () => {
-        const { result } = renderHook(
-            () =>
-                usePurchaseOrderTableState({
-                    mode: "draft",
-                    searchValues: { status: "ORDERED" },
-                    onPatch: vi.fn(),
-                }),
-            { wrapper },
-        );
-        expect(result.current.queryParams.status).toBe("DRAFT");
-    });
-
-    test("mode draft keeps forcing DRAFT even when the URL supplies DRAFT", () => {
-        const { result } = renderHook(
-            () =>
-                usePurchaseOrderTableState({
-                    mode: "draft",
-                    searchValues: { status: "DRAFT" },
-                    onPatch: vi.fn(),
-                }),
-            { wrapper },
-        );
-        expect(result.current.queryParams.status).toBe("DRAFT");
-    });
+    test.each([undefined, "ORDERED", "DRAFT"] as const)(
+        "mode draft ignores incoming status %s and sends canonical scope",
+        (status) => {
+            const { result } = renderHook(
+                () =>
+                    usePurchaseOrderTableState({
+                        mode: "draft",
+                        searchValues: { status, category: "LOCAL" },
+                        onPatch: vi.fn(),
+                    }),
+                { wrapper },
+            );
+            expect(result.current.mode).toBe("draft");
+            expect(result.current.queryParams.scope).toBe("draft");
+            expect(result.current.queryParams.status).toBeUndefined();
+        },
+    );
 
     test("mode lifecycle scopes the canonical query to its lifecycle status", () => {
         const onPatch = vi.fn();

@@ -19,8 +19,9 @@ export const normalizePurchaseOrderDraftSearch = (
 ): QueryPurchaseOrderDTO => QueryPurchaseOrderSchema.parse({
     ...DEFAULT_QUERY,
     ...search,
+    status: undefined,
     category,
-    status: "DRAFT",
+    scope: "draft",
 });
 
 export const normalizePurchaseOrderLifecycleSearch = (

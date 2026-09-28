@@ -17,7 +17,9 @@ flowchart TD
     MANUAL[Input manual] --> DRAFT[PO DRAFT]
     DRAFT -->|replace / ubah biaya-termin| DRAFT
     DRAFT -->|hapus| GONE([hilang])
-    DRAFT -->|publish| ORDERED[PO ORDERED + nomor PO]
+    DRAFT -->|submit| PENDING[PO PENDING_APPROVAL tanpa nomor]
+    PENDING -->|approve| ORDERED[PO ORDERED + nomor PO]
+    PENDING -->|minta koreksi| DRAFT
     ORDERED -->|receipt sebagian| PARTIAL[PARTIALLY_RECEIVED]
     ORDERED -->|receipt penuh| RECEIVED
     PARTIAL -->|receipt lanjutan| RECEIVED
@@ -39,7 +41,9 @@ stateDiagram-v2
     [*] --> DRAFT: create draft
     DRAFT --> DRAFT: replace / ubah biaya & termin
     DRAFT --> [*]: hapus draft
-    DRAFT --> ORDERED: publish (terbit nomor PO)
+    DRAFT --> PENDING_APPROVAL: submit untuk approval
+    PENDING_APPROVAL --> DRAFT: minta koreksi
+    PENDING_APPROVAL --> ORDERED: approve (terbit nomor PO)
     ORDERED --> PARTIALLY_RECEIVED: hitung ulang setelah receipt
     ORDERED --> RECEIVED: hitung ulang setelah receipt
     ORDERED --> CANCELLED: batalkan seluruh sisa (belum ada penerimaan)
@@ -68,7 +72,7 @@ Tiga bucket terpisah dengan aturan identik, hanya beda filter supplier: **FRAGRA
 **Sebuah RM muncul sebagai kandidat bila semua terpenuhi:**
 
 1. ada Work Order berstatus **APPROVED** untuk bulan & tahun yang diminta;
-2. RM tsb **belum berada di PO aktif berbasis Work Order** (`FORECAST_WORK_ORDER`/`MIXED` dengan status DRAFT/ORDERED/PARTIALLY_RECEIVED); PO `MANUAL` tidak menyembunyikan kandidat;
+2. RM tsb **belum berada di PO aktif berbasis Work Order** (`FORECAST_WORK_ORDER`/`MIXED` dengan status DRAFT/PENDING_APPROVAL/ORDERED/PARTIALLY_RECEIVED); PO `MANUAL` tidak menyembunyikan kandidat;
 3. RM punya **tepat satu** supplier preferred yang aktif dan masuk bucket tsb.
 
 Batas hasil: **500 kandidat**. Syarat "tepat satu preferred supplier" berarti RM dengan dua preferred supplier di bucket yang sama **hilang diam-diam** dari daftar — **[Kemungkinan Besar]** ini perlu jadi peringatan eksplisit di desain baru, bukan penyaringan senyap.
@@ -177,7 +181,7 @@ Operasi terpisah dari replace, khusus untuk sisi finansial. Charge dan termin **
 
 ---
 
-## 5. Flow: Publish (DRAFT → ORDERED)
+## 5. Flow: Submit Dan Approval (DRAFT → PENDING_APPROVAL → ORDERED)
 
 ```mermaid
 sequenceDiagram
@@ -185,7 +189,7 @@ sequenceDiagram
     participant S as Service
     participant DB as Database
 
-    U->>S: publish (slug, expected_version)
+    U->>S: submit (slug, expected_version)
     S->>DB: kunci PO + supplier
     S->>S: cek permission order
     S->>S: status harus DRAFT
@@ -197,17 +201,23 @@ sequenceDiagram
     S->>DB: baca alokasi Work Order
     S->>S: hitung ulang source (MANUAL / FORECAST_WORK_ORDER / MIXED)
     S->>S: hitung ulang subtotal, charge, total; cek batas nominal
-    S->>DB: kunci Work Order terkait
-    S->>S: setiap WO harus APPROVED
-    S->>S: alokasi + reservasi PO lain <= qty WO, jika tidak 409
-    S->>DB: ambil nomor urut periode -> terbitkan PO-YYYYMM-NNNN
-    S->>DB: set status ORDERED, simpan total, source, penerbit, versi+1
+    S->>S: set status PENDING_APPROVAL, versi+1
+    U->>S: approve (slug, expected_version)
+    S->>DB: kunci PO + supplier, lalu item, RM, dan Work Order terkait
+    S->>S: ulangi validasi supplier/RM aktif dan setiap WO harus APPROVED
+    S->>S: hitung alokasi PO ini + reservasi PO lain <= qty WO, jika tidak 409
+    S->>DB: ambil nomor urut periode setelah seluruh guard lolos
+    S->>S: set status ORDERED, simpan total, source, approver, versi+1
     S->>DB: tulis timeline ORDERED
 ```
 
-**Kenapa validasi diulang di sini padahal sudah divalidasi saat draft:** antara pembuatan draft dan publish, Work Order bisa berubah status, supplier/RM bisa dinonaktifkan, dan PO lain bisa memakan kuota alokasi WO yang sama. Publish adalah titik komitmen, jadi seluruh prasyarat diperiksa ulang di bawah kunci.
+**Komitmen dimulai saat submit.** PO `PENDING_APPROVAL` tetap menahan RM dan alokasi Work Order untuk kandidat maupun pemeriksaan PO lain. Daftar Draft memakai scope `draft` untuk menampilkan DRAFT dan PENDING_APPROVAL; daftar lifecycle default mengecualikan keduanya.
 
-**Yang berubah:** status ORDERED; `po_number` terbit; source dikunci; subtotal & total ditulis ulang; penerbit & waktu terbit dicatat; versi naik; timeline `ORDERED` bertambah.
+**Kenapa validasi diulang saat approval:** setelah submit, Work Order bisa berubah status, supplier/RM bisa dinonaktifkan, atau PO lain bisa memakan kuota alokasi WO. Approval adalah titik penerbitan nomor, jadi semua prasyarat diperiksa ulang secara atomik di bawah kunci. Jika guard gagal, PO tetap `PENDING_APPROVAL` dan nomor tidak dikonsumsi.
+
+Validasi bulan tertutup hanya dijalankan saat submit, bukan approval, sehingga PO yang sudah menunggu approval tetap dapat disetujui setelah pergantian bulan. Perhitungan open-PO Forecast tidak berubah.
+
+**Yang berubah saat submit:** status menjadi `PENDING_APPROVAL`; versi naik; nomor belum diterbitkan. **Yang berubah saat approval:** status ORDERED; `po_number` terbit; source dikunci; subtotal & total ditulis ulang; approver & waktu approval dicatat; versi naik; timeline `ORDERED` bertambah.
 
 **Penomoran:** nomor diambil dari penghitung per (tipe dokumen, periode `YYYYMM`) di bawah kunci baris, sehingga berurutan tanpa lubang dalam kondisi normal. Kuota habis di 9999 per bulan → `PURCHASE_DOCUMENT_SEQUENCE_EXHAUSTED`.
 
@@ -374,7 +384,7 @@ Daftar PO generik ini adalah jalur baca untuk pandangan kategori/status, termasu
 
 ### 11.2 Detail PO
 
-Menyatukan: header PO, item beserta alokasi Work Order-nya, charge, termin dengan status bayar, seluruh receipt beserta itemnya, dan timeline audit. Slug yang tidak ada → **404**; PO yang ada tapi di luar kategori user → **403**. Jalur tulis (publish/amend/cancel/bayar) melewatkan cek `read` ini karena sudah memvalidasi permission yang lebih kuat pada supplier yang sama.
+Menyatukan: header PO, item beserta alokasi Work Order-nya, charge, termin dengan status bayar, seluruh receipt beserta itemnya, dan timeline audit. Slug yang tidak ada → **404**; PO yang ada tapi di luar kategori user → **403**. Jalur tulis (submit/approve/amend/cancel/bayar) melewatkan cek `read` ini karena sudah memvalidasi permission yang lebih kuat pada supplier yang sama.
 
 Timeline menampilkan lima jenis peristiwa: `ORDERED`, `AMENDED`, `PAYMENT_TERMS_AMENDED`, `PAYMENT_TERM_PAID`, `REMAINDER_CANCELLED`. Tiga di antaranya (AMENDED, PAYMENT_TERMS_AMENDED, REMAINDER_CANCELLED) **wajib memiliki alasan** — baris timeline tanpa alasan dianggap data rusak dan ditolak saat dibaca. v2 menambah `PAYMENT_TERM_UNPAID`, yang juga wajib beralasan (§8.1).
 
@@ -405,7 +415,7 @@ Semua mutasi memakai urutan kunci yang sama. Menyimpang dari urutan ini menyebab
 2. item PO
 3. Raw Material — diurutkan konsisten
 4. baris stok RM — periode >= periode target
-5. Work Order (hanya pada publish)
+5. Work Order (submit dan approval; approval mengulang validasi)
 6. penghitung nomor dokumen (paling akhir, sesaat sebelum menulis)
 ```
 
@@ -430,7 +440,8 @@ Penghitung nomor dokumen dikunci **sedekat mungkin dengan penulisan** agar tidak
 | Ganti draft | `write` | DRAFT | ya | tidak | tidak |
 | Ubah biaya & termin | `write` | DRAFT | ya | tidak | tidak |
 | Hapus draft | `delete` | DRAFT | ya | tidak | tidak |
-| Publish | `order` | DRAFT | ya | tidak | tidak |
+| Submit | `order` | DRAFT | ya | tidak | tidak |
+| Approve | `approve` | PENDING_APPROVAL | ya + SoD | tidak | tidak |
 | Amend | `order` | ORDERED, PARTIALLY_RECEIVED | ya | **ya** | tidak |
 | Batalkan sisa | `order` | selain DRAFT & CANCELLED | ya | **ya** | tidak |
 | Bayar termin | `pay` | ORDERED, PARTIALLY_RECEIVED, RECEIVED, CANCELLED | ya | tidak | tidak |

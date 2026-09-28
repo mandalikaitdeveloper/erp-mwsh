@@ -25,7 +25,8 @@ const toParams = (query: QueryPurchaseOrderDTO): QueryParams => {
     const parsed = QueryPurchaseOrderSchema.parse(query);
     return {
         search: parsed.search,
-        status: parsed.status,
+        scope: parsed.scope,
+        ...(parsed.status === undefined ? {} : { status: parsed.status }),
         category: parsed.category,
         supplier_slug: parsed.supplier_slug,
         rm_slug: parsed.rm_slug,

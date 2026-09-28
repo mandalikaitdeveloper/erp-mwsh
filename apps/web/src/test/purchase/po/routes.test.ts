@@ -162,15 +162,17 @@ describe("purchase PO route guards", () => {
         [FragranceDraftRoute, "FRAGRANCE", PERMISSIONS.purchase.fragranceRead],
         [ImportDraftRoute, "IMPORT", PERMISSIONS.purchase.importRead],
         [LocalDraftRoute, "LOCAL", PERMISSIONS.purchase.localRead],
-    ] as const)("forces DRAFT/%s scope and requires its exact read permission", (route, category, permission) => {
+    ] as const)("forces draft scope/%s and requires its exact read permission", (route, category, permission) => {
         const validateSearch = route.options.validateSearch;
         if (typeof validateSearch !== "function") throw new Error("Draft route must validate search");
 
-        expect(validateSearch({ status: "RECEIVED", category: "LOCAL" })).toMatchObject({
-            status: "DRAFT",
+        const normalized = validateSearch({ status: "RECEIVED", category: "LOCAL" });
+        expect(normalized).toMatchObject({
+            scope: "draft",
             category,
             page: 1,
         });
+        expect(normalized).toMatchObject({ status: undefined });
         const wrongPermission = category === "LOCAL" ? PERMISSIONS.purchase.fragranceRead : PERMISSIONS.purchase.localRead;
         expectDashboardRedirect(() =>
             route.options.beforeLoad?.(
