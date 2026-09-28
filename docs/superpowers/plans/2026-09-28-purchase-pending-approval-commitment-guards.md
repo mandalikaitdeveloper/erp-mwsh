@@ -18,8 +18,8 @@
 - Executor: `Codex with subagents` — current checkout explicitly selected by user
 - Branch: `bugfix/po-pending-approval-guards`
 - Base branch: `main`
-- Database gate: `PENDING` — inspect existing enum/models/indexes; expected no schema/migration change
-- Shared-contract commit: `PENDING` — Task 2 must commit before consumer tracks start
+- Database gate: `NO CHANGE` — Prisma schema at `06601a5`; existing enum/relations/indexes inspected, `bunx prisma validate` passed, schema diff empty
+- Shared-contract commit: `PENDING` — scope RED/GREEN and shared check passed; commit below before consumer tracks start
 - Spec commit: `PENDING` — parity allowlist now documents the two static Purchase guide entries; strict parity and integration checks pass
 - K6: skipped unless the user explicitly answers the backend-testing confirmation gate with `yes`
 - TestSprite: skipped unless the user explicitly answers the frontend-testing confirmation gate with `yes`
@@ -168,13 +168,15 @@ Initial non-strict parity reported two Purchase docs-orphan warnings; pre-commit
 
 User approved the parity fix (`oke`). Added `(application)/purchase/docs` and `features/purchase/docs` to the documented FE-only allowlist. `bun run check:parity -- --strict` exits 0; `bun test scripts/__tests__/check-parity.integration.test.ts` passes 2/2; `git diff --check` exits 0.
 
-- [ ] **Step 4: Commit the approved spec once hooks pass**
+- [x] **Step 4: Commit the approved spec once hooks pass**
 
 ```bash
 git add docs/superpowers/specs/2026-09-28-purchase-pending-approval-commitment-guards-design.md
 ```
 
 Expected: commit succeeds with hooks enabled.
+
+Evidence: commit `06601a5` includes the approved spec and plan together with the narrowly scoped parity allowlist correction. Lefthook pre-commit strict parity/check-affected and commit-msg all passed. Non-strict baseline initially produced two warnings; strict pre-commit produced two errors before the allowlist correction.
 
 ### Task 1: Record The Database No-Change Gate
 
@@ -186,17 +188,19 @@ Expected: commit succeeds with hooks enabled.
 
 **Verification:** `bunx prisma validate` from `apps/api` → schema valid; `git diff -- apps/api/prisma/schema.prisma` → empty.
 
-- [ ] **Step 1: Inspect the existing contract and indexes**
+- [x] **Step 1: Inspect the existing contract and indexes**
 
 Record that `PurchaseOrderStatus` already contains `PENDING_APPROVAL`; `RMWorkOrder` is unique by `(rm_id, month, year)`; Purchase Order status/date/list indexes, item RM/PO indexes, and allocation keys already exist.
 
-- [ ] **Step 2: Validate Prisma without editing it**
+- [x] **Step 2: Validate Prisma without editing it**
 
 ```bash
 bunx prisma validate
 ```
 
 Expected: Prisma reports the schema valid and the diff is empty. Set database gate to `NO CHANGE — existing enum/relations/indexes cover scope` with the inspected commit SHA.
+
+Evidence: `bunx prisma validate` passed in `apps/api`. `PurchaseOrderStatus` already includes `PENDING_APPROVAL`; `RMWorkOrder` has unique `(rm_id, month, year)` and `(year, month, status)` index; `PurchaseOrder` has `(status, po_date)` and `(status, updated_at, id)`; `PurchaseOrderItem` has unique `(po_id, rm_id)` and `(rm_id, po_id)`; allocation has unique `(work_order_id, po_item_id)` and `(po_item_id)` index. `git diff -- apps/api/prisma/schema.prisma` is empty. No migration or generation needed.
 
 ### Task 2: Add And Commit The Shared Draft-Scope Contract
 
@@ -208,7 +212,7 @@ Expected: Prisma reports the schema valid and the diff is empty. Set database ga
 
 **Verification:** `bun test src/purchase/po/po.schema.test.ts && bun run check` from `packages/shared` → tests and type/convention checks pass.
 
-- [ ] **Step 1: Write the failing scope-contract test**
+- [x] **Step 1: Write the failing scope-contract test**
 
 Add assertions beside the existing query-schema test:
 
@@ -226,7 +230,7 @@ test("accepts only canonical Purchase Order list scopes", () => {
 });
 ```
 
-- [ ] **Step 2: Run RED**
+- [x] **Step 2: Run RED**
 
 ```bash
 bun test src/purchase/po/po.schema.test.ts --test-name-pattern "canonical Purchase Order list scopes"
@@ -234,7 +238,9 @@ bun test src/purchase/po/po.schema.test.ts --test-name-pattern "canonical Purcha
 
 Expected: FAIL because `scope` is stripped and the first result does not contain `scope`.
 
-- [ ] **Step 3: Add the canonical field**
+Observed: exactly the expected failure; parser stripped `scope: "draft"`.
+
+- [x] **Step 3: Add the canonical field**
 
 In `QueryPurchaseOrderSchema`, add:
 
@@ -244,7 +250,7 @@ scope: z.enum(["draft", "lifecycle"]).optional(),
 
 Keep `status` as its existing optional exact enum. Do not add a local FE/BE mirror or derived DTO.
 
-- [ ] **Step 4: Run GREEN and shared gate**
+- [x] **Step 4: Run GREEN and shared gate**
 
 ```bash
 bun test src/purchase/po/po.schema.test.ts
@@ -252,6 +258,8 @@ bun run check
 ```
 
 Expected: both commands PASS.
+
+Observed: `bun test src/purchase/po/po.schema.test.ts` 55 pass / 0 fail; `bun run check` passes conventions and TypeScript (`tsc --noEmit`).
 
 - [ ] **Step 5: Commit the contract handoff**
 

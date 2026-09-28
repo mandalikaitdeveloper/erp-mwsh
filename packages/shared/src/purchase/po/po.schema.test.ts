@@ -265,6 +265,18 @@ describe("Purchase Order shared contract", () => {
     expect(QueryPurchaseOrderSchema.safeParse({ status: "CANCELLED" }).success).toBe(true);
   });
 
+  test("accepts only canonical Purchase Order list scopes", () => {
+    expect(QueryPurchaseOrderSchema.parse({ scope: "draft" })).toMatchObject({
+      scope: "draft",
+      page: 1,
+      take: 25,
+    });
+    expect(QueryPurchaseOrderSchema.parse({ scope: "lifecycle", status: "ORDERED" }))
+      .toMatchObject({ scope: "lifecycle", status: "ORDERED" });
+    expect(QueryPurchaseOrderSchema.safeParse({ scope: "pending" }).success).toBe(false);
+    expect(QueryPurchaseOrderSchema.safeParse({}).success).toBe(true);
+  });
+
   test("derives delete draft request from expected version", () => {
     const deleteDraft = RequestPurchaseOrderSchema.pick({ expected_version: true })
       .required({ expected_version: true });
