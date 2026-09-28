@@ -59,7 +59,6 @@ const endpointAuthCases = [
     { name: "submit", path: () => `/api/app/purchase/po/po-route-detail-a/submit`, method: "POST" as const, body: () => JSON.stringify({ expected_version: 1 }), denied: () => createToken },
     { name: "amend", path: () => `/api/app/purchase/po/po-route-detail-a/amend`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 2, reason: "Ubah jadwal kirim" }), denied: () => createToken },
     { name: "cancel", path: () => `/api/app/purchase/po/po-route-detail-a/cancel`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 2, reason: "Batal", cancellations: [{ item_slug: "po-route-item-a", cancel_qty: 10, allocation_cancellations: [], manual_cancel_qty: 10 }] }), denied: () => createToken },
-    { name: "supplier-options", path: "/api/app/purchase/po/supplier-options?category=LOCAL", method: "GET" as const, denied: () => importReadToken },
 ] as const;
 
 let supplierId = 0;
@@ -175,36 +174,9 @@ describe("purchase PO approval inbox route", () => {
 });
 
 describe("purchase PO route auth matrix", () => {
-    test("Supplier options require exact category read or write and return only that category", async () => {
-        const wrongCategory = await app.request(
-            "/api/app/purchase/po/supplier-options?category=LOCAL",
-            { headers: auth(importReadToken) },
-        );
-        expect(wrongCategory.status).toBe(403);
-
-        const localRead = await app.request(
-            "/api/app/purchase/po/supplier-options?category=LOCAL",
-            { headers: auth(readToken) },
-        );
-        expect(localRead.status).toBe(200);
-
-        const local = await app.request(
-            "/api/app/purchase/po/supplier-options?category=LOCAL",
-            { headers: auth(createToken) },
-        );
-        expect(local.status).toBe(200);
-        const localBody = await local.json() as { data: Array<{ slug: string; is_fragrance: boolean; source: string }> };
-        expect(localBody.data.map((supplier) => supplier.slug)).toContain(SUP_SLUG);
-        expect(localBody.data.every((supplier) => !supplier.is_fragrance && supplier.source === "LOCAL")).toBe(true);
-
-        const fragrance = await app.request(
-            "/api/app/purchase/po/supplier-options?category=FRAGRANCE",
-            { headers: auth(fragranceCreateToken) },
-        );
-        expect(fragrance.status).toBe(200);
-        const fragranceBody = await fragrance.json() as { data: Array<{ slug: string; is_fragrance: boolean }> };
-        expect(fragranceBody.data.map((supplier) => supplier.slug)).toContain(FRAGRANCE_SUP_SLUG);
-        expect(fragranceBody.data.every((supplier) => supplier.is_fragrance)).toBe(true);
+    test("retired supplier-options endpoint is an authenticated 404 tombstone", async () => {
+        expect((await app.request("/api/app/purchase/po/supplier-options?category=LOCAL")).status).toBe(401);
+        expect((await app.request("/api/app/purchase/po/supplier-options?category=LOCAL", { headers: auth(readToken) })).status).toBe(404);
     });
 
     for (const endpoint of endpointAuthCases) {
@@ -502,7 +474,7 @@ describe("purchase PO HTTP lifecycle", () => {
         expect(res.status).toBe(403);
     });
 
-    async function createDraft() {
+    async function createDraft(overrides: { payment_terms?: Array<{ percent_of_total: number; due_date: string }> } = {}) {
         const res = await app.request("/api/app/purchase/po", {
             method: "POST",
             headers: json(createOrderToken),
@@ -511,6 +483,7 @@ describe("purchase PO HTTP lifecycle", () => {
                 destination_warehouse_slug: warehouseSlug,
                 po_date: "2026-09-11",
                 items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, manual_reason: "Penyesuaian kebutuhan", unit_price: 1000, allocations: [] }],
+                ...overrides,
             }),
         });
         expect(res.status).toBe(201);
@@ -600,6 +573,58 @@ describe("purchase PO HTTP lifecycle", () => {
         });
         expect(cancelRes.status).toBe(200);
         expect((await cancelRes.json()).data).toMatchObject({ status: "CANCELLED" });
+    });
+
+    test("no-op amend returns 422 without PO, terms, timeline, or activity changes", async () => {
+        const draft = await createDraft({
+            payment_terms: [{ percent_of_total: 100, due_date: "2026-10-11" }],
+        });
+        await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouseId, expected_delivery_date: new Date("2026-09-20T00:00:00.000Z") } });
+        const order = await app.request(`/api/app/purchase/po/${draft.slug}/submit`, {
+            method: "POST", headers: json(orderToken), body: JSON.stringify({ expected_version: draft.version }),
+        });
+        expect(order.status).toBe(200);
+        const pending = (await order.json()).data;
+        const approveToken = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], is_system: true, email: "kepala@example.com" });
+        const approval = await app.request(`/api/app/purchase/po/${draft.slug}/approve`, {
+            method: "POST", headers: json(approveToken), body: JSON.stringify({ expected_version: pending.version }),
+        });
+        expect(approval.status).toBe(200);
+        const approved = (await approval.json()).data;
+        const before = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug }, include: { payment_terms: true, changes: true } });
+        const activityCount = await prisma.loggingActivity.count({ where: { email: ACTOR } });
+
+        const response = await app.request(`/api/app/purchase/po/${draft.slug}/amend`, {
+            method: "PATCH",
+            headers: json(orderToken),
+            body: JSON.stringify({ expected_version: approved.version, reason: "No-op", expected_delivery_date: "2026-09-20" }),
+        });
+
+        expect(response.status).toBe(422);
+        expect(await response.json()).toMatchObject({ message: "Tidak ada perubahan ETA atau termin pembayaran" });
+        const after = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug }, include: { payment_terms: true, changes: true } });
+        expect(after).toEqual(before);
+        expect(await prisma.loggingActivity.count({ where: { email: ACTOR } })).toBe(activityCount);
+    });
+
+    test("rejects duplicate payment-term slugs before entering the amendment service", async () => {
+        const response = await app.request("/api/app/purchase/po/po-route-detail-a/amend", {
+            method: "PATCH",
+            headers: json(orderToken),
+            body: JSON.stringify({
+                expected_version: 1,
+                reason: "Identitas tidak valid",
+                payment_terms: [
+                    { slug: "payment-term-a", percent_of_total: 50, due_date: "2026-10-11" },
+                    { slug: "payment-term-a", percent_of_total: 50, due_date: "2026-11-11" },
+                ],
+            }),
+        });
+
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({
+            details: [{ message: "Identitas termin pembayaran tidak boleh duplikat", path: ["payment_terms", 1, "slug"] }],
+        });
     });
 
     test("logs CREATE, UPDATE, and DELETE activity", async () => {

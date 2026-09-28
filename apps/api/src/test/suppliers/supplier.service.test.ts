@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "bun:test";
+import { Prisma } from "@prisma/client";
 import prisma from "../../config/prisma.js";
 import * as SupplierService from "../../modules/application/suppliers/supplier.service.js";
 import { BadRequestError, NotFoundError } from "../../lib/errors.js";
@@ -127,6 +128,55 @@ describe("SupplierService", () => {
             const res = await SupplierService.list({ search: "Tekstil" });
             expect(res.items).toHaveLength(1);
             expect(res.items[0]!.name).toBe("Kain Tekstil Abadi");
+        });
+
+        it("filters by source before pagination and keeps general Supplier family only", async () => {
+            await SupplierService.create({ name: "Source Scope Local A", source: "LOCAL", currency: "IDR" }, actor);
+            await SupplierService.create({ name: "Source Scope Local B", source: "LOCAL", currency: "IDR" }, actor);
+            await SupplierService.create({ name: "Source Scope Local C", source: "LOCAL", currency: "IDR" }, actor);
+            await SupplierService.create({ name: "Source Scope Import A", source: "IMPORT", currency: "USD" }, actor);
+            await SupplierService.create({ name: "Source Scope Import B", source: "IMPORT", currency: "USD" }, actor);
+            const deletedImport = await SupplierService.create({ name: "Source Scope Import Deleted", source: "IMPORT", currency: "USD" }, actor);
+            await SupplierService.softDelete(deletedImport.slug, actor);
+            await prisma.supplier.create({
+                data: {
+                    code: "SUP-FRAG-0001",
+                    slug: "fragrance-source-import",
+                    name: "Source Scope Fragrance Import",
+                    source: "IMPORT",
+                    currency: "USD",
+                    is_fragrance: true,
+                    updated_by: actor,
+                },
+            });
+
+            const first = await SupplierService.list({ search: "Source Scope", source: "IMPORT", page: 1, take: 1, sortBy: "name", sortOrder: "asc" });
+            const second = await SupplierService.list({ search: "Source Scope", source: "IMPORT", page: 2, take: 1, sortBy: "name", sortOrder: "asc" });
+            const allGeneral = await SupplierService.list({ search: "Source Scope", page: 1, take: 10 });
+
+            expect(first.total).toBe(2);
+            expect(second.total).toBe(2);
+            expect(first.items).toHaveLength(1);
+            expect(second.items).toHaveLength(1);
+            expect(first.items[0]?.source).toBe("IMPORT");
+            expect(second.items[0]?.source).toBe("IMPORT");
+            expect(first.items[0]?.slug).not.toBe(second.items[0]?.slug);
+            expect(allGeneral.total).toBe(5);
+            expect(allGeneral.items.some((supplier) => supplier.slug === "fragrance-source-import")).toBe(false);
+            expect(allGeneral.items.some((supplier) => supplier.slug === deletedImport.slug)).toBe(false);
+            expect(allGeneral.items.map((supplier) => supplier.source).sort()).toEqual([
+                "IMPORT", "IMPORT", "LOCAL", "LOCAL", "LOCAL",
+            ]);
+        });
+
+        it("omitted source keeps both active general sources", async () => {
+            await SupplierService.create({ name: "General Local", source: "LOCAL", currency: "IDR" }, actor);
+            await SupplierService.create({ name: "General Import", source: "IMPORT", currency: "USD" }, actor);
+
+            const result = await SupplierService.list({ page: 1, take: 10 });
+
+            expect(result.total).toBe(2);
+            expect(result.items.map((supplier) => supplier.source).sort()).toEqual(["IMPORT", "LOCAL"]);
         });
 
         it("lists trashed suppliers when trash=true", async () => {
@@ -517,6 +567,24 @@ describe("SupplierService.exportRows", () => {
         expect(data.columns.map((c) => c.key)).toContain("updated_by");
         expect(data.rows).toHaveLength(1);
         expect(data.rows[0]!.slug).toBe("pt-export-test");
+    });
+
+    it("applies source scope to count and rows for export", async () => {
+        const whereClauses: Array<Prisma.SupplierWhereInput | undefined> = [];
+        prisma.supplier.count = ((args) => {
+            whereClauses.push(args?.where);
+            return Promise.resolve(1);
+        }) as typeof prisma.supplier.count;
+        prisma.supplier.findMany = ((args) => {
+            whereClauses.push(args?.where);
+            return Promise.resolve([mockSupplierForExport]);
+        }) as typeof prisma.supplier.findMany;
+
+        await SupplierService.exportRows({ source: "IMPORT" });
+
+        expect(whereClauses).toHaveLength(2);
+        expect(whereClauses[0]?.source).toBe("IMPORT");
+        expect(whereClauses[1]?.source).toBe("IMPORT");
     });
 
     it("visibleColumns filters both columns and each row's keys", async () => {

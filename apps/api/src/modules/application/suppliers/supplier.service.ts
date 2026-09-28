@@ -86,6 +86,7 @@ export const list = async (
     const where: Prisma.SupplierWhereInput = {
         is_fragrance: false,
         deleted_at: query.trash ? { not: null } : null,
+        ...(query.source === undefined ? {} : { source: query.source }),
         ...(query.search && {
             OR: [
                 { code:    { contains: query.search, mode: "insensitive" } },
@@ -249,6 +250,7 @@ const resolveSupplierExportRows = async (
     const where: Prisma.SupplierWhereInput = {
         is_fragrance: false,
         deleted_at: query.trash ? { not: null } : null,
+        ...(query.source === undefined ? {} : { source: query.source }),
         ...(query.search && {
             OR: [
                 { code:    { contains: query.search, mode: "insensitive" } },

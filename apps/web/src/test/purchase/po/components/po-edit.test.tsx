@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
+import { Provider, createStore } from "jotai";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { PERMISSIONS } from "@/shared/permissions";
 
 const detailMock = vi.fn();
 
@@ -18,7 +21,7 @@ vi.mock("@tanstack/react-router", () => ({
     useNavigate: () => vi.fn(),
     useParams: () => ({ slug: "po-a" }),
 }));
-vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
+vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true, hasAll: () => true }) }));
 
 import { PurchaseOrderEditPage } from "@/features/purchase/po/components/po-edit";
 
@@ -63,10 +66,29 @@ const po = (status: ResponsePurchaseOrderDTO["status"]): ResponsePurchaseOrderDT
 describe("PurchaseOrderEditPage", () => {
     beforeEach(() => detailMock.mockReset());
 
+    function renderEditPage() {
+        const store = createStore();
+        store.set(currentUserAtom, {
+            id: "u1",
+            email: "editor@example.test",
+            status: "ACTIVE",
+            role: "STAFF",
+            permissions: [
+                PERMISSIONS.purchase.localRead,
+                PERMISSIONS.purchase.localWrite,
+                PERMISSIONS.supplier.read,
+                PERMISSIONS.warehouse.read,
+                PERMISSIONS.inventory.rmRead,
+            ],
+            profile: { first_name: "Editor", last_name: null, photo: null },
+        });
+        return render(<Provider store={store}><PurchaseOrderEditPage /></Provider>);
+    }
+
     test("shows an ordered PO as read-only with a link to its detail", () => {
         detailMock.mockReturnValue({ data: po("ORDERED"), isLoading: false, isError: false });
 
-        render(<PurchaseOrderEditPage />);
+        renderEditPage();
 
         expect(screen.getByText(/hanya draft yang dapat diedit/i)).toBeDefined();
         expect(screen.getByRole("link", { name: /lihat detail po/i }).getAttribute("href")).toBe("/purchase/po/po-a");
@@ -77,7 +99,7 @@ describe("PurchaseOrderEditPage", () => {
     test("shows a cancelled PO as read-only and keeps the lifecycle list route", () => {
         detailMock.mockReturnValue({ data: po("CANCELLED"), isLoading: false, isError: false });
 
-        render(<PurchaseOrderEditPage />);
+        renderEditPage();
 
         expect(screen.getByText(/hanya draft yang dapat diedit/i)).toBeDefined();
         expect(screen.getByRole("link", { name: /kembali ke daftar/i }).getAttribute("href")).toBe("/purchase/po/local");
@@ -87,7 +109,7 @@ describe("PurchaseOrderEditPage", () => {
     test("Kembali ke Daftar targets the PO's own category open list for a non-draft PO", () => {
         detailMock.mockReturnValue({ data: po("ORDERED"), isLoading: false, isError: false });
 
-        render(<PurchaseOrderEditPage />);
+        renderEditPage();
 
         expect(screen.getByRole("link", { name: /kembali ke daftar/i }).getAttribute("href")).toBe("/purchase/po/local");
     });
@@ -95,7 +117,7 @@ describe("PurchaseOrderEditPage", () => {
     test("mounts the editor for a draft PO", () => {
         detailMock.mockReturnValue({ data: po("DRAFT"), isLoading: false, isError: false });
 
-        render(<PurchaseOrderEditPage />);
+        renderEditPage();
 
         expect(screen.getByTestId("po-editor")).toBeDefined();
         expect(screen.getByRole("link", { name: /kembali ke daftar/i }).getAttribute("href")).toBe("/purchase/draft/local");

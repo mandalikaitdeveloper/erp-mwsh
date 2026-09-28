@@ -1,6 +1,7 @@
 // prisma/schema.prisma
 generator client {
   provider = "prisma-client-js"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -591,6 +592,7 @@ model Supplier {
   @@index([is_fragrance, deleted_at, name])
   @@index([is_fragrance, deleted_at, country])
   @@index([is_fragrance, deleted_at, created_at])
+  @@index([source, name], where: raw("is_fragrance = false AND deleted_at IS NULL"), map: "suppliers_general_active_source_name_idx")
   @@map("suppliers")
 }
 

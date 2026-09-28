@@ -1,5 +1,12 @@
 # Purchase PO — Payment-Term Unpay E2E / UIT
 
+> **Current P2 closure note (2026-09-28):** The historical Phase 2a rows below
+> describe their original browser run and are not fresh evidence for the current
+> Purchase P2 permissions/UI change. The current verification matrix is
+> [`purchase-p2-permissions-ui-verification.md`](./purchase-p2-permissions-ui-verification.md).
+> Browser UAT was not run in this continuation per user instruction; no new
+> PASS status is inferred from the historical rows.
+
 ## Scope and environment
 
 Verify the Phase 2a payment-term unpay flow in a local or test environment

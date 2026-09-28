@@ -12,8 +12,6 @@ import {
   PurchaseOrderChargeResponseSchema,
   PurchaseOrderPaymentTermResponseSchema,
   PurchaseOrderTimelineEntrySchema,
-  QueryPurchaseOrderSupplierOptionSchema,
-  ResponsePurchaseOrderSupplierOptionSchema,
   ResponsePurchaseOrderSchema,
 } from "./po.schema.js";
 import {
@@ -325,19 +323,6 @@ describe("Purchase Order shared contract", () => {
     expect(QueryPurchaseOrderSchema.parse({ category: "IMPORT" }).category).toBe("IMPORT");
     expect(QueryPurchaseOrderSchema.parse({ category: "LOCAL" }).category).toBe("LOCAL");
     expect(QueryPurchaseOrderSchema.safeParse({ category: "GENERAL" }).success).toBe(false);
-  });
-
-  test("defines category-scoped Purchase Supplier options", () => {
-    expect(QueryPurchaseOrderSupplierOptionSchema.safeParse({ category: "LOCAL", search: "supplier" }).success).toBe(true);
-    expect(QueryPurchaseOrderSupplierOptionSchema.safeParse({ category: "GENERAL" }).success).toBe(false);
-    expect(ResponsePurchaseOrderSupplierOptionSchema.safeParse({
-      slug: "supplier-local",
-      code: "SUP-001",
-      name: "Supplier Local",
-      source: "LOCAL",
-      currency: "IDR",
-      is_fragrance: false,
-    }).success).toBe(true);
   });
 
   test("parses pagination from URL query strings", () => {

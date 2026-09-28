@@ -4,13 +4,10 @@ import {
     QueryPurchaseOrderSchema,
     ResponsePurchaseOrderSchema,
     type QueryPurchaseOrderDTO,
-    type QueryPurchaseOrderSupplierOptionDTO,
     type RequestPurchaseOrderDTO,
     type RequestPurchaseOrderPaymentTermPayDTO,
     type RequestPurchaseOrderPaymentTermUnpayDTO,
     type ResponsePurchaseOrderDTO,
-    ResponsePurchaseOrderSupplierOptionSchema,
-    type ResponsePurchaseOrderSupplierOptionDTO,
 } from "@erp/shared/purchase/po/po.schema";
 import type {
     RequestPurchaseOrderApproveDTO,
@@ -73,13 +70,6 @@ export const listApprovals = (
         ...response,
         items: ResponsePurchaseOrderSchema.array().parse(response.items),
     }));
-
-export const listSupplierOptions = (
-    query: QueryPurchaseOrderSupplierOptionDTO,
-): Promise<ResponsePurchaseOrderSupplierOptionDTO[]> =>
-    apiFetch<ResponsePurchaseOrderSupplierOptionDTO[]>(`${BASE}/supplier-options`, {
-        searchParams: query,
-    }).then((response) => ResponsePurchaseOrderSupplierOptionSchema.array().parse(response));
 
 export const detail = (slug: string): Promise<ResponsePurchaseOrderDTO> =>
     apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}`)

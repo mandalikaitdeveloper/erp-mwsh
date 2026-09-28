@@ -7,7 +7,6 @@ import {
   PurchaseOrderStatus,
   PurchaseReceiptType,
   SupplierCurrency,
-  SupplierSource,
   PurchaseOrderChargeTypeEnumSchema,
   PurchaseOrderPaymentStatusEnumSchema,
   PurchaseOrderPaymentTermStatusEnumSchema,
@@ -231,26 +230,6 @@ export const QueryPurchaseOrderApprovalSchema = z.object({
   sort_order: z.enum(["asc", "desc"]).default("desc").optional(),
 }).strict();
 export type QueryPurchaseOrderApprovalDTO = z.infer<typeof QueryPurchaseOrderApprovalSchema>;
-
-export const QueryPurchaseOrderSupplierOptionSchema = z.object({
-  category: z.enum(PurchaseOrderCategory),
-  search: z.string().trim().max(100).optional(),
-});
-export type QueryPurchaseOrderSupplierOptionDTO = z.infer<
-  typeof QueryPurchaseOrderSupplierOptionSchema
->;
-
-export const ResponsePurchaseOrderSupplierOptionSchema = z.object({
-  slug: z.string(),
-  code: z.string(),
-  name: z.string(),
-  source: z.enum(SupplierSource),
-  currency: z.enum(SupplierCurrency),
-  is_fragrance: z.boolean(),
-});
-export type ResponsePurchaseOrderSupplierOptionDTO = z.infer<
-  typeof ResponsePurchaseOrderSupplierOptionSchema
->;
 
 export const ParamPurchaseOrderSchema = z.object({
   slug: z.string().trim().min(1).max(255),

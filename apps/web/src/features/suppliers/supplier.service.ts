@@ -1,4 +1,5 @@
 import { apiFetch, apiFetchBlob } from "@/lib/api";
+import type { PaginatedResponse } from "@erp/shared";
 import type {
     RequestSupplierDTO,
     ResponseSupplierDTO,
@@ -8,19 +9,13 @@ import type {
 
 const BASE = "/suppliers";
 
-export type SupplierListResult = {
-    items: ResponseSupplierDTO[];
-    total: number;
-    page: number;
-    take: number;
-};
-
 // Project a QuerySupplierDTO down to primitives apiFetch can serialise. Nullish
 // values are dropped by apiFetch; `trash:false` never reaches the wire so the
 // active-list intent stays explicit.
 type QueryParams = Record<string, string | number | boolean | null | undefined>;
 const toParams = (q: QuerySupplierDTO = {}): QueryParams => ({
     search: q.search,
+    source: q.source,
     sortBy: q.sortBy,
     sortOrder: q.sortOrder,
     trash: q.trash ? true : undefined,
@@ -30,8 +25,8 @@ const toParams = (q: QuerySupplierDTO = {}): QueryParams => ({
 });
 
 // ─── READ ──────────────────────────────────────────────────────────
-export const list = (params: QuerySupplierDTO = {}): Promise<SupplierListResult> =>
-    apiFetch(BASE, { searchParams: toParams(params) });
+export const list = (params: QuerySupplierDTO = {}): Promise<PaginatedResponse<ResponseSupplierDTO, QuerySupplierDTO>> =>
+    apiFetch<PaginatedResponse<ResponseSupplierDTO, QuerySupplierDTO>>(BASE, { searchParams: toParams(params) });
 
 export const detail = (slug: string): Promise<ResponseSupplierDTO> =>
     apiFetch(`${BASE}/${slug}`);

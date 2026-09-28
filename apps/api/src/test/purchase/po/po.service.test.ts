@@ -15,7 +15,6 @@ import {
     derivePurchaseOrderStatus,
     detail as detailService,
     list as listService,
-    listSupplierOptions,
     mapPurchaseOrderTimeline,
     hasSkippedPurchaseOrderTimeline,
     submitPurchaseOrder as submitPurchaseOrderService,
@@ -514,22 +513,6 @@ describe("Purchase Order draft lifecycle", () => {
             .toHaveLength(0);
     });
 
-    test("Supplier options require exact category read or write and never need Supplier RBAC", async () => {
-        const options = await listSupplierOptions({ category: "LOCAL", search: "PO Service" }, localWriteActor);
-        expect(options.map((supplier) => supplier.slug)).toContain("po-svc-supplier");
-        expect(options.every((supplier) => !supplier.is_fragrance && supplier.source === "LOCAL")).toBe(true);
-
-        expect((await listSupplierOptions(
-            { category: "LOCAL" },
-            actorWith("purchase:po:local:read"),
-        )).map((supplier) => supplier.slug)).toContain("po-svc-supplier");
-        await expect(listSupplierOptions({ category: "LOCAL" }, actorWith("purchase:po:import:read")))
-            .rejects.toMatchObject({ statusCode: 403 });
-        expect(await listSupplierOptions(
-            { category: "IMPORT" },
-            actorWith("purchase:po:import:write"),
-        )).toEqual([]);
-    });
     test("authorizes draft create from the locked selected Supplier, not preferred RM supplier", async () => {
         await prisma.supplier.update({
             where: { id: supplierId },
@@ -2610,6 +2593,194 @@ describe("Purchase Order amend and cancel", () => {
             version: po.version + 1,
             expected_delivery_date: inMonth(0, 20).toISOString(),
         });
+    });
+
+    test("rejects an ETA no-op without changing the PO or timeline", async () => {
+        const po = await orderedDraft();
+        const currentEta = new Date("2026-09-20T00:00:00.000Z");
+        await prisma.purchaseOrder.update({ where: { slug: po.slug }, data: { expected_delivery_date: currentEta } });
+        const before = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug }, include: { payment_terms: true, changes: true } });
+
+        await expect(amendPurchaseOrder(po.slug, {
+            expected_version: po.version,
+            reason: "Tidak ada perubahan",
+            expected_delivery_date: "2026-09-20",
+        }, ACTOR)).rejects.toThrow("Tidak ada perubahan ETA atau termin pembayaran");
+        await expect(amendPurchaseOrder(po.slug, {
+            expected_version: po.version, reason: "Alasan saja",
+        }, ACTOR)).rejects.toThrow("Tidak ada perubahan ETA atau termin pembayaran");
+
+        const after = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug }, include: { payment_terms: true, changes: true } });
+        expect(after).toEqual(before);
+    });
+
+    test("treats omitted terms as retained and rejects unchanged submitted terms", async () => {
+        const draft = await createDraft({
+            ...draftPayload(),
+            payment_terms: [{ percent_of_total: 100, due_date: inMonth(1, 11) }],
+        }, ACTOR);
+        const ordered = await publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
+        const original = await prisma.purchaseOrderPaymentTerm.findFirstOrThrow({ where: { po_id: (await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug } })).id } });
+        const before = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug }, include: { payment_terms: true, changes: true } });
+
+        await expect(amendPurchaseOrder(ordered.slug, {
+            expected_version: ordered.version,
+            reason: "Termin identik",
+            payment_terms: [{ slug: original.slug, percent_of_total: 100, due_date: original.due_date }],
+        }, ACTOR)).rejects.toThrow("Tidak ada perubahan ETA atau termin pembayaran");
+
+        const after = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug }, include: { payment_terms: true, changes: true } });
+        expect(after).toEqual(before);
+        expect(after.payment_terms[0]?.slug).toBe(original.slug);
+    });
+
+    test("preserves persisted rows for unchanged terms when sibling terms change", async () => {
+        const draft = await createDraft({
+            ...draftPayload(),
+            payment_terms: [
+                { percent_of_total: 40, due_date: new Date("2026-10-01T00:00:00.000Z") },
+                { percent_of_total: 20, due_date: new Date("2026-10-02T00:00:00.000Z") },
+                { percent_of_total: 20, due_date: new Date("2026-10-03T00:00:00.000Z") },
+                { percent_of_total: 20, due_date: new Date("2026-10-04T00:00:00.000Z") },
+            ],
+        }, ACTOR);
+        const ordered = await publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
+        const poRow = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug } });
+        const original = await prisma.purchaseOrderPaymentTerm.findMany({ where: { po_id: poRow.id }, orderBy: { sort_order: "asc" } });
+
+        await amendPurchaseOrder(ordered.slug, {
+            expected_version: ordered.version,
+            reason: "Ubah termin pertama dan terakhir",
+            payment_terms: [
+                { slug: original[0]!.slug, percent_of_total: 50, due_date: original[0]!.due_date },
+                { slug: original[1]!.slug, percent_of_total: 20, due_date: original[1]!.due_date },
+                { slug: original[2]!.slug, percent_of_total: 20, due_date: original[2]!.due_date },
+                { slug: original[3]!.slug, percent_of_total: 10, due_date: original[3]!.due_date },
+            ],
+        }, ACTOR);
+
+        const saved = await prisma.purchaseOrderPaymentTerm.findMany({ where: { po_id: poRow.id }, orderBy: { sort_order: "asc" } });
+        expect(saved[1]?.id).toBe(original[1]?.id);
+        expect(saved[2]?.id).toBe(original[2]?.id);
+        expect(saved[0]?.id).not.toBe(original[0]?.id);
+        expect(saved[3]?.id).not.toBe(original[3]?.id);
+    });
+
+    test("audits effective terms with the stored slug and shares one version step with ETA", async () => {
+        const draft = await createDraft({
+            ...draftPayload(),
+            payment_terms: [{ percent_of_total: 100, due_date: inMonth(1, 11) }],
+        }, ACTOR);
+        const ordered = await publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
+        const poRow = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug } });
+        const original = await prisma.purchaseOrderPaymentTerm.findFirstOrThrow({ where: { po_id: poRow.id } });
+
+        const amended = await amendPurchaseOrder(ordered.slug, {
+            expected_version: ordered.version,
+            reason: "Perubahan ETA dan termin",
+            expected_delivery_date: "2026-09-20",
+            payment_terms: [
+                { slug: original.slug, percent_of_total: 50, due_date: "2026-10-11" },
+                { percent_of_total: 50, due_date: "2026-11-11" },
+            ],
+        }, ACTOR);
+
+        const saved = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug }, include: { payment_terms: { orderBy: { sort_order: "asc" } }, changes: { orderBy: { created_at: "asc" } } } });
+        const etaEvent = saved.changes.find((change) => change.type === "AMENDED");
+        const termsEvent = saved.changes.find((change) => change.type === "PAYMENT_TERMS_AMENDED");
+        const afterTerms = (termsEvent?.after as { version: number; terms: Array<{ slug: string | null }> }).terms;
+        const amendEvents = saved.changes.filter((change) => change.type === "AMENDED" || change.type === "PAYMENT_TERMS_AMENDED");
+
+        expect(amended.version).toBe(ordered.version + 1);
+        expect(saved.payment_terms).toHaveLength(2);
+        expect(amendEvents).toHaveLength(2);
+        expect(afterTerms.map((term) => term.slug)).toEqual(saved.payment_terms.map((term) => term.slug));
+        expect(afterTerms.every((term) => term.slug !== null)).toBe(true);
+        expect(etaEvent?.after).toMatchObject({ version: amended.version });
+        expect(termsEvent?.after).toMatchObject({ version: amended.version });
+    });
+
+    test("supports date-to-date and date-to-null ETA changes with canonical snapshots", async () => {
+        const po = await orderedDraft();
+        const firstDate = "2026-09-20";
+        const secondDate = "2026-09-25";
+        const first = await amendPurchaseOrder(po.slug, {
+            expected_version: po.version, reason: "Jadwal pertama", expected_delivery_date: firstDate,
+        }, ACTOR);
+        expect(first.expected_delivery_date).toEqual(new Date("2026-09-20T00:00:00.000Z"));
+
+        const second = await amendPurchaseOrder(po.slug, {
+            expected_version: first.version, reason: "Jadwal kedua", expected_delivery_date: secondDate,
+        }, ACTOR);
+        const cleared = await amendPurchaseOrder(po.slug, {
+            expected_version: second.version, reason: "ETA dibatalkan", expected_delivery_date: null,
+        }, ACTOR);
+        expect(cleared.expected_delivery_date).toBeNull();
+        const poRow = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug } });
+        const changes = await prisma.purchaseOrderChange.findMany({ where: { po_id: poRow.id, type: "AMENDED" }, orderBy: { created_at: "asc" } });
+        expect(changes.map((change) => [change.before, change.after])).toEqual([
+            [{ version: po.version, expected_delivery_date: null }, { version: po.version + 1, expected_delivery_date: new Date(firstDate).toISOString() }],
+            [{ version: po.version + 1, expected_delivery_date: new Date(firstDate).toISOString() }, { version: po.version + 2, expected_delivery_date: new Date(secondDate).toISOString() }],
+            [{ version: po.version + 2, expected_delivery_date: new Date(secondDate).toISOString() }, { version: po.version + 3, expected_delivery_date: null }],
+        ]);
+    });
+
+    test("amends only terms when ETA is omitted and retains equivalent existing terms during ETA changes", async () => {
+        const draft = await createDraft({
+            ...draftPayload(), payment_terms: [{ percent_of_total: 100, due_date: inMonth(1, 11) }],
+        }, ACTOR);
+        const ordered = await publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
+        const poRow = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug } });
+        const term = await prisma.purchaseOrderPaymentTerm.findFirstOrThrow({ where: { po_id: poRow.id } });
+        const termsOnly = await amendPurchaseOrder(ordered.slug, {
+            expected_version: ordered.version,
+            reason: "Ubah tanggal termin",
+            payment_terms: [{ slug: term.slug, percent_of_total: 100, due_date: "2026-11-15" }],
+        }, ACTOR);
+        expect(termsOnly.expected_delivery_date).toBeNull();
+        const afterTerms = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug }, include: { payment_terms: true, changes: true } });
+        expect(afterTerms.payment_terms[0]?.slug).toBe(term.slug);
+        expect(afterTerms.changes.some((change) => change.type === "AMENDED")).toBe(false);
+        expect(afterTerms.changes.filter((change) => change.type === "PAYMENT_TERMS_AMENDED")).toHaveLength(1);
+
+        const currentTerm = afterTerms.payment_terms[0]!;
+        const etaOnly = await amendPurchaseOrder(ordered.slug, {
+            expected_version: termsOnly.version,
+            reason: "Ubah ETA, termin tetap",
+            expected_delivery_date: "2026-09-20",
+            payment_terms: [{ slug: currentTerm.slug, percent_of_total: 100, due_date: "2026-11-15T00:00:00.000Z" }],
+        }, ACTOR);
+        const final = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug }, include: { payment_terms: true, changes: true } });
+        expect(etaOnly.version).toBe(termsOnly.version + 1);
+        expect(final.payment_terms[0]?.slug).toBe(term.slug);
+        expect(final.changes.filter((change) => change.type === "PAYMENT_TERMS_AMENDED")).toHaveLength(1);
+    });
+
+    test("preserves paid-term protection and rejects stale or concurrent same-version amendments", async () => {
+        const draft = await createDraft({
+            ...draftPayload(), payment_terms: [{ percent_of_total: 100, due_date: inMonth(1, 11) }],
+        }, ACTOR);
+        const ordered = await publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
+        const poRow = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug } });
+        const term = await prisma.purchaseOrderPaymentTerm.findFirstOrThrow({ where: { po_id: poRow.id } });
+        await prisma.purchaseOrderPaymentTerm.update({ where: { id: term.id }, data: { status: "PAID", paid_at: new Date(), paid_by: ACTOR } });
+
+        await expect(amendPurchaseOrder(ordered.slug, {
+            expected_version: ordered.version, reason: "Ubah termin terbayar", expected_delivery_date: "2026-09-20",
+            payment_terms: [],
+        }, ACTOR)).rejects.toThrow("Termin pembayaran yang sudah dibayar tidak dapat diubah");
+
+        await expect(amendPurchaseOrder(ordered.slug, {
+            expected_version: ordered.version - 1, reason: "Versi lama", expected_delivery_date: "2026-09-20",
+        }, ACTOR)).rejects.toThrow("Versi Purchase Order sudah berubah");
+
+        const results = await Promise.allSettled([
+            amendPurchaseOrder(ordered.slug, { expected_version: ordered.version, reason: "Amend A", expected_delivery_date: "2026-09-20" }, ACTOR),
+            amendPurchaseOrder(ordered.slug, { expected_version: ordered.version, reason: "Amend B", expected_delivery_date: "2026-09-25" }, ACTOR),
+        ]);
+        expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+        expect(results.filter((result) => result.status === "rejected")).toHaveLength(1);
+        expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug } })).version).toBe(ordered.version + 1);
     });
 
     test("rejects corrupt AMENDED timeline data instead of returning an invalid detail DTO", async () => {

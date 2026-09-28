@@ -9,7 +9,7 @@ import { formatCurrencyAmount, formatIdr } from "@/lib/utils";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { poPermission } from "../po-permissions";
+import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
 import { formatPoNumberLabel } from "../po-number-label";
 
 type Row = ResponsePurchaseOrderDTO;
@@ -29,13 +29,13 @@ export function PurchaseOrderListTable({
     onPageChange: (page: number) => void;
     onPageSizeChange: (size: number) => void;
 }) {
-    const { has } = usePermissions();
+    const { hasAll } = usePermissions();
     const columns = useMemo<ColumnDef<Row>[]>(() => [
         {
             id: "po_number",
             header: "Nomor",
             cell: ({ row }) => (
-                has(poPermission(row.original.category, "read")) ? <Link
+                hasAll(purchaseCapabilityPermissions(row.original.category, "read")) ? <Link
                     to="/purchase/po/$slug"
                     params={{ slug: row.original.slug }}
                     className="font-mono text-sm font-bold text-info hover:underline"
@@ -124,7 +124,7 @@ export function PurchaseOrderListTable({
             id: "actions",
             header: "",
             cell: ({ row }) => (
-                has(poPermission(row.original.category, "read")) ? <div className="flex justify-end">
+                hasAll(purchaseCapabilityPermissions(row.original.category, "read")) ? <div className="flex justify-end">
                     <Link to="/purchase/po/$slug" params={{ slug: row.original.slug }}>
                         <Button
                             variant="outline"
@@ -137,7 +137,7 @@ export function PurchaseOrderListTable({
                 </div> : null
             ),
         },
-    ], [has]);
+    ], [hasAll]);
 
     return (
         <DataTable

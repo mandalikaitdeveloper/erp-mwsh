@@ -169,19 +169,6 @@ describe("purchasePoService", () => {
         expect(apiFetchMock.mock.calls[0]?.[1]?.searchParams).not.toHaveProperty("status");
     });
 
-    test("listSupplierOptions() uses the Purchase-owned exact category endpoint", async () => {
-        apiFetchMock.mockResolvedValue([{
-            slug: "sup-local", code: "SUP-L", name: "Supplier Local",
-            source: "LOCAL", currency: "IDR", is_fragrance: false,
-        }] as never);
-        const result = await poService.listSupplierOptions({ category: "LOCAL", search: "Supplier" });
-        expect(result[0]?.slug).toBe("sup-local");
-        expect(apiFetchMock).toHaveBeenCalledWith(
-            "/purchase/po/supplier-options",
-            { searchParams: { category: "LOCAL", search: "Supplier" } },
-        );
-    });
-
     test("list() rejects rows that violate the shared list schema", async () => {
         apiFetchMock.mockResolvedValue({
             items: [{ slug: "broken" }], total: 1, page: 1, take: 25, query: {},

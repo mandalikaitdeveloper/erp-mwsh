@@ -9,18 +9,15 @@ import {
 import {
     RequestPurchaseOrderSchema,
     ResponsePurchaseOrderSchema,
-    ResponsePurchaseOrderSupplierOptionSchema,
 } from "@erp/shared/purchase/po/po.schema";
 import { z } from "zod";
 import { zDate } from "@erp/shared/lib/boundary";
 import type {
     QueryPurchaseOrderDTO,
-    QueryPurchaseOrderSupplierOptionDTO,
     RequestPurchaseOrderDTO,
     RequestPurchaseOrderPaymentTermUnpayDTO,
     QueryPurchaseOrderApprovalDTO,
     ResponsePurchaseOrderDTO,
-    ResponsePurchaseOrderSupplierOptionDTO,
     RequestPurchaseOrderDeleteDTO,
 } from "@erp/shared/purchase/po/po.schema";
 import type {
@@ -132,43 +129,6 @@ export const supplierCategoryWhere = (
               : { is_fragrance: false, source: "LOCAL" }),
 });
 
-export const listSupplierOptions = async (
-    query: QueryPurchaseOrderSupplierOptionDTO,
-    actor: RequestUser,
-): Promise<ResponsePurchaseOrderSupplierOptionDTO[]> => {
-    const categoryPermissions = PURCHASE_ORDER_PERMISSIONS[query.category];
-    if (!actor.is_system && !actor.perms.some((permission) =>
-        permission === categoryPermissions.read || permission === categoryPermissions.write)) {
-        throw new ForbiddenError(`Permission required: ${categoryPermissions.read} or ${categoryPermissions.write}`);
-    }
-
-    const suppliers = await prisma.supplier.findMany({
-        where: {
-            deleted_at: null,
-            AND: [
-                supplierCategoryWhere([query.category]),
-                ...(query.search ? [{
-                    OR: [
-                        { code: { contains: query.search, mode: "insensitive" as const } },
-                        { name: { contains: query.search, mode: "insensitive" as const } },
-                    ],
-                }] : []),
-            ],
-        },
-        orderBy: { name: "asc" },
-        take: 50,
-        select: {
-            slug: true,
-            code: true,
-            name: true,
-            source: true,
-            currency: true,
-            is_fragrance: true,
-        },
-    });
-
-    return ResponsePurchaseOrderSupplierOptionSchema.array().parse(suppliers);
-};
 export type PurchaseOrderStatusActive = Extract<
     PurchaseOrderStatus,
     "ORDERED" | "PARTIALLY_RECEIVED"
@@ -2610,13 +2570,13 @@ export const amendPurchaseOrder = async (
         const expectedDeliveryDateChanged =
             (po.expected_delivery_date?.getTime() ?? null) !== (nextExpectedDeliveryDate?.getTime() ?? null);
 
-        let paidTermSlugs = new Set<string>();
+        let termsChanged = false;
+        let nextPaymentStatus = po.payment_status;
         if (body.payment_terms !== undefined) {
             const incomingTerms = body.payment_terms;
             const existing = await tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } });
             const paid = existing.filter((term) => term.status === "PAID");
             const termsBySlug = new Map(existing.map((term) => [term.slug, term]));
-            paidTermSlugs = new Set(paid.map((term) => term.slug));
             const incoming = new Map(incomingTerms.filter((term) => term.slug !== undefined).map((term) => [term.slug, term]));
             for (const term of paid) {
                 const replacement = incoming.get(term.slug);
@@ -2632,25 +2592,65 @@ export const amendPurchaseOrder = async (
                     throw new BadRequestError("Nominal termin yang sudah dibayar tidak dapat berubah", "PAID_PAYMENT_TERM_AMOUNT_LOCKED");
                 }
             }
-            await tx.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: po.id } });
-            await tx.purchaseOrderPaymentTerm.createMany({ data: resolved.map((term, index) => {
+
+            const candidates = resolved.map((term, index) => {
                 const incomingTerm = incomingTerms[index];
                 if (!incomingTerm) throw new ValidationError("Termin pembayaran tidak valid");
                 const old = incomingTerm.slug === undefined ? undefined : termsBySlug.get(incomingTerm.slug);
-                return { slug: old?.slug ?? makeSlug("pot"), po_id: po.id, percent_of_total: term.percentOfTotal, due_date: term.dueDate, amount: term.amount, amount_idr: term.amountIdr, sort_order: term.sortOrder, status: old?.status ?? "UNPAID", paid_at: old?.paid_at ?? null, paid_by: old?.paid_by ?? null };
-            }) });
-            await tx.purchaseOrderChange.create({ data: { po_id: po.id, type: "PAYMENT_TERMS_AMENDED", reason: body.reason, before: { version: po.version, term_count: existing.length, terms: existing.map((term) => ({ slug: term.slug, percent_of_total: Number(term.percent_of_total), due_date: term.due_date.toISOString(), amount: Number(term.amount), amount_idr: Number(term.amount_idr), status: term.status, paid_at: term.paid_at?.toISOString() ?? null, paid_by: term.paid_by, sort_order: term.sort_order })) }, after: { version: po.version + 1, term_count: incomingTerms.length, terms: resolved.map((term, index) => { const old = incomingTerms[index]?.slug ? termsBySlug.get(incomingTerms[index].slug) : undefined; return { slug: old?.slug ?? null, percent_of_total: Number(term.percentOfTotal), due_date: term.dueDate.toISOString(), amount: Number(term.amount), amount_idr: Number(term.amountIdr), status: old?.status ?? "UNPAID", paid_at: old?.paid_at?.toISOString() ?? null, paid_by: old?.paid_by ?? null, sort_order: index }; }) }, created_by: actorEmail } });
+                return {
+                    slug: old?.slug ?? makeSlug("pot"), po_id: po.id,
+                    percent_of_total: term.percentOfTotal, due_date: term.dueDate,
+                    amount: term.amount, amount_idr: term.amountIdr,
+                    sort_order: term.sortOrder, status: old?.status ?? "UNPAID" as const,
+                    paid_at: old?.paid_at ?? null, paid_by: old?.paid_by ?? null,
+                };
+            });
+            const unchangedSlugs = new Set(candidates.filter((candidate, index) => {
+                const old = existing[index];
+                return old !== undefined
+                    && old.slug === candidate.slug
+                    && old.sort_order === candidate.sort_order
+                    && old.percent_of_total.equals(candidate.percent_of_total)
+                    && old.due_date.getTime() === candidate.due_date.getTime()
+                    && old.amount.equals(candidate.amount)
+                    && old.amount_idr.equals(candidate.amount_idr)
+                    && old.status === candidate.status
+                    && old.paid_at?.getTime() === candidate.paid_at?.getTime()
+                    && old.paid_by === candidate.paid_by;
+            }).map((candidate) => candidate.slug));
+            termsChanged = unchangedSlugs.size !== existing.length || unchangedSlugs.size !== candidates.length;
+
+            if (termsChanged) {
+                const rowsToReplace = existing.filter((term) => !unchangedSlugs.has(term.slug));
+                const candidatesToPersist = candidates.filter((term) => !unchangedSlugs.has(term.slug));
+                if (rowsToReplace.length > 0) {
+                    await tx.purchaseOrderPaymentTerm.deleteMany({ where: { id: { in: rowsToReplace.map((term) => term.id) } } });
+                }
+                if (candidatesToPersist.length > 0) {
+                    await tx.purchaseOrderPaymentTerm.createMany({ data: candidatesToPersist });
+                }
+                const resultingPaidCount = candidates.filter((term) => term.status === "PAID").length;
+                nextPaymentStatus = recalculatePaymentStatus(resultingPaidCount, candidates.length);
+                await tx.purchaseOrderChange.create({ data: {
+                    po_id: po.id,
+                    type: "PAYMENT_TERMS_AMENDED",
+                    reason: body.reason,
+                    before: { version: po.version, term_count: existing.length, terms: existing.map((term) => ({ slug: term.slug, percent_of_total: Number(term.percent_of_total), due_date: term.due_date.toISOString(), amount: Number(term.amount), amount_idr: Number(term.amount_idr), status: term.status, paid_at: term.paid_at?.toISOString() ?? null, paid_by: term.paid_by, sort_order: term.sort_order })) },
+                    after: { version: po.version + 1, term_count: candidates.length, terms: candidates.map((term) => ({ slug: term.slug, percent_of_total: Number(term.percent_of_total), due_date: term.due_date.toISOString(), amount: Number(term.amount), amount_idr: Number(term.amount_idr), status: term.status, paid_at: term.paid_at?.toISOString() ?? null, paid_by: term.paid_by, sort_order: term.sort_order })) },
+                    created_by: actorEmail,
+                } });
+            }
+        }
+
+        if (!expectedDeliveryDateChanged && !termsChanged) {
+            throw new ValidationError("Tidak ada perubahan ETA atau termin pembayaran");
         }
 
         const updated = await tx.purchaseOrder.updateMany({
             where: { id: po.id, version: po.version },
             data: {
                 expected_delivery_date: nextExpectedDeliveryDate,
-                payment_status: (() => {
-                    if (body.payment_terms === undefined) return po.payment_status;
-                    const resultingPaidCount = body.payment_terms.filter((term) => term.slug !== undefined && paidTermSlugs.has(term.slug)).length;
-                    return recalculatePaymentStatus(resultingPaidCount, body.payment_terms.length);
-                })(),
+                payment_status: nextPaymentStatus,
                 version: po.version + 1,
                 updated_by: actorEmail,
             },
