@@ -234,6 +234,13 @@ describe("purchase PO route auth matrix", () => {
         const res = await app.request("/api/app/purchase/po", { headers: auth(superToken) });
         expect(res.status).toBe(200);
     });
+
+    test("list route accepts and echoes the canonical draft scope", async () => {
+        const response = await app.request("/api/app/purchase/po?scope=draft&category=LOCAL", { headers: auth(readToken) });
+        expect(response.status).toBe(200);
+        const data = PurchaseOrderListEnvelopeSchema.parse(await response.json()).data;
+        expect(data.query).toMatchObject({ scope: "draft", category: "LOCAL" });
+    });
 });
 
 describe("purchase PO HTTP lifecycle", () => {

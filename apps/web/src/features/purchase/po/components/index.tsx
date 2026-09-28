@@ -27,7 +27,7 @@ const LIST_COPY = {
     draft: {
         pageTitle: "Purchase Draft",
         heading: "Purchase Draft",
-        subheading: "Susun draft PO sebelum dikirim ke supplier.",
+        subheading: "Susun draft PO atau pantau PO yang menunggu approval.",
     },
     lifecycle: {
         pageTitle: "Purchase Order",
@@ -177,7 +177,7 @@ function PurchaseOrderDocumentListPage({
     onPatchSearch: (next: Partial<QueryPurchaseOrderDTO>) => void;
 }) {
     if (mode === "draft") {
-        const table = usePurchaseOrderTableState({ mode, searchValues: search ?? { category, status: "DRAFT", page: 1, take: 25 }, onPatch: onPatchSearch });
+        const table = usePurchaseOrderTableState({ mode, searchValues: search ?? { category, scope: "draft", page: 1, take: 25 }, onPatch: onPatchSearch });
         return <PurchaseOrderListLayout mode={mode} category={category} table={table}>
             <PurchaseOrderDocumentList query={table.queryParams} table={table} />
         </PurchaseOrderListLayout>;
@@ -213,7 +213,7 @@ function PurchaseOrderDocumentList({
     if (isError) return <PurchaseOrderListError onRetry={refetch} />;
     if (rows.length === 0) {
         return <PurchaseOrderEmptyState
-            title={table.mode === "draft" ? "Belum ada draft" : `Belum ada Purchase Order berstatus ${lifecycleStatusLabel(table.status)}`}
+            title={table.mode === "draft" ? "Belum ada draft atau PO menunggu approval" : `Belum ada Purchase Order berstatus ${lifecycleStatusLabel(table.status)}`}
             hint="Buat draft PO baru atau sesuaikan filter."
         />;
     }

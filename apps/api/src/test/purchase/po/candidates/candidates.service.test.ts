@@ -76,12 +76,14 @@ describe("purchase PO candidate service", () => {
     expect(new Set(bucketSlugs).size).toBe(bucketSlugs.length);
   });
 
-  test("keeps an approved Work Order candidate visible when the RM only exists on an active MANUAL PO", async () => {
+  test.each(["DRAFT", "PENDING_APPROVAL"] as const)(
+  "keeps an approved Work Order candidate visible when the RM only exists on a %s MANUAL PO",
+  async (status) => {
     const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: `${prefix}fragrance-import` } });
     const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: `${prefix}supplier-fragrance-import` } });
     await prisma.purchaseOrder.create({
       data: {
-        slug: `${prefix}active-po`, supplier_id: supplier.id, source: "MANUAL", status: "DRAFT",
+        slug: `${prefix}active-po`, supplier_id: supplier.id, source: "MANUAL", status,
         currency: "USD", exchange_rate: 1, exchange_rate_date: new Date("2026-09-01"),
         po_date: new Date("2026-09-01"), total_amount: 1, total_amount_idr: 1,
         created_by: actorEmail, updated_by: actorEmail,
@@ -91,14 +93,17 @@ describe("purchase PO candidate service", () => {
 
     const rows = await listCandidates("FRAGRANCE", { month: 8, year: 2026 }, systemActor);
     expect(rows.map((row) => row.rm_slug)).toContain(rm.slug);
-  });
+  },
+  );
 
-  test("excludes an RM already reserved by an active Work Order-backed PO", async () => {
+  test.each(["DRAFT", "PENDING_APPROVAL"] as const)(
+  "excludes an RM reserved by a %s Work Order-backed PO",
+  async (status) => {
     const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: `${prefix}fragrance-import` } });
     const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: `${prefix}supplier-fragrance-import` } });
     await prisma.purchaseOrder.create({
       data: {
-        slug: `${prefix}active-wo-po`, supplier_id: supplier.id, source: "FORECAST_WORK_ORDER", status: "DRAFT",
+        slug: `${prefix}active-wo-po`, supplier_id: supplier.id, source: "FORECAST_WORK_ORDER", status,
         currency: "USD", exchange_rate: 1, exchange_rate_date: new Date("2026-09-01"),
         po_date: new Date("2026-09-01"), total_amount: 1, total_amount_idr: 1,
         created_by: actorEmail, updated_by: actorEmail,
@@ -108,7 +113,8 @@ describe("purchase PO candidate service", () => {
 
     const rows = await listCandidates("FRAGRANCE", { month: 8, year: 2026 }, systemActor);
     expect(rows.map((row) => row.rm_slug)).not.toContain(rm.slug);
-  });
+  },
+  );
 
   test("listCandidates denies a non-system actor without the exact category read permission", async () => {
     await expect(listCandidates(

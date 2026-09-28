@@ -157,15 +157,16 @@ describe("purchasePoService", () => {
         })).rejects.toThrow("Versi PO sudah berubah");
     });
 
-    test("list() sends the exact category Draft scope", async () => {
+    test("list() sends the canonical Draft scope without an exact status", async () => {
         apiFetchMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} } as never);
-        await poService.list({ page: 1, take: 25, status: "DRAFT", category: "IMPORT" });
+        await poService.list({ page: 1, take: 25, scope: "draft", category: "IMPORT" });
         expect(apiFetchMock).toHaveBeenCalledWith(
             "/purchase/po",
             expect.objectContaining({
-                searchParams: expect.objectContaining({ status: "DRAFT", category: "IMPORT" }),
+                searchParams: expect.objectContaining({ scope: "draft", category: "IMPORT" }),
             }),
         );
+        expect(apiFetchMock.mock.calls[0]?.[1]?.searchParams).not.toHaveProperty("status");
     });
 
     test("listSupplierOptions() uses the Purchase-owned exact category endpoint", async () => {

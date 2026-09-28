@@ -235,8 +235,8 @@ export function usePurchaseOrderTableState(params: PurchaseOrderTableStateParams
             take,
             po_month: periodMonth,
             po_year: periodYear,
-            // Draft mode pins DRAFT; the Open endpoint derives open-ness itself.
-            status: "DRAFT",
+            status: undefined,
+            scope: "draft",
             sort_by: params.searchValues.sort_by ?? "po_date",
             sort_order: params.searchValues.sort_order ?? "desc",
         },

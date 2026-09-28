@@ -1,5 +1,5 @@
 import { prisma } from "../../../../config/prisma.js";
-import { Prisma } from "@prisma/client";
+import { Prisma, type POWorkOrderAllocation } from "@prisma/client";
 import {
     PurchaseOrderChangeType,
     PurchaseOrderSource,
@@ -51,6 +51,13 @@ export const MUTABLE_ORDERED_PO_STATUSES: readonly PurchaseOrderStatus[] = [
     "ORDERED",
     "PARTIALLY_RECEIVED",
     "RECEIVED",
+];
+
+export const RESERVING_PO_STATUSES: readonly PurchaseOrderStatus[] = [
+    "DRAFT",
+    "PENDING_APPROVAL",
+    "ORDERED",
+    "PARTIALLY_RECEIVED",
 ];
 
 export function stalePurchaseOrder(): never {
@@ -1382,8 +1389,13 @@ export const list = async (
     }
     const categories = query.category ? [query.category] : readableCategories;
     const categoryWhere = supplierCategoryWhere(categories);
+    const listStatusFilter = query.status !== undefined
+        ? query.status
+        : query.scope === "draft"
+            ? { in: ["DRAFT", "PENDING_APPROVAL"] as PurchaseOrderStatus[] }
+            : { notIn: ["DRAFT", "PENDING_APPROVAL"] as PurchaseOrderStatus[] };
     const where: Prisma.PurchaseOrderWhereInput = {
-        status: query.status ?? { not: "DRAFT" },
+        status: listStatusFilter,
         ...(query.supplier_slug
             ? { supplier: { is: { AND: [{ slug: query.supplier_slug }, categoryWhere] } } }
             : { supplier: { is: categoryWhere } }),
@@ -1440,6 +1452,11 @@ export const list = async (
             : sortBy === "total_amount" ? Prisma.sql`total_amount` : Prisma.sql`created_at`;
         const direction = sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
         const nullsLast = sortBy === "po_number" ? Prisma.sql` NULLS LAST` : Prisma.empty;
+        const listStatusSql = query.status !== undefined
+            ? Prisma.sql`po.status = ${query.status}::"PurchaseOrderStatus"`
+            : query.scope === "draft"
+                ? Prisma.sql`po.status IN ('DRAFT'::"PurchaseOrderStatus", 'PENDING_APPROVAL'::"PurchaseOrderStatus")`
+                : Prisma.sql`po.status NOT IN ('DRAFT'::"PurchaseOrderStatus", 'PENDING_APPROVAL'::"PurchaseOrderStatus")`;
         searchPage = await prisma.$queryRaw<{ id: string | null; total: bigint }[]>(Prisma.sql`
             WITH matched_ids AS (
                 SELECT id FROM purchase_orders WHERE po_number ILIKE ${pattern}
@@ -1452,8 +1469,7 @@ export const list = async (
                 JOIN purchase_orders po ON po.id = matched.id
                 JOIN suppliers supplier ON supplier.id = po.supplier_id
                 WHERE (${categorySql})
-                  AND ${query.status === undefined ? Prisma.sql`po.status <> 'DRAFT'`
-                    : Prisma.sql`po.status = ${query.status}::"PurchaseOrderStatus"`}
+                  AND ${listStatusSql}
                   ${query.supplier_slug ? Prisma.sql`AND supplier.slug = ${query.supplier_slug}` : Prisma.empty}
                   ${query.rm_slug ? Prisma.sql`AND EXISTS (
                       SELECT 1 FROM purchase_order_items item JOIN raw_materials rm ON rm.id = item.rm_id
@@ -1766,13 +1782,18 @@ async function fetchReservedByWorkOrder(
 ): Promise<Map<number, Prisma.Decimal>> {
     if (workOrderIds.length === 0) return new Map();
     const ids = [...new Set(workOrderIds)];
+    const reservingStatuses = Prisma.join(
+        RESERVING_PO_STATUSES.map(
+            (status) => Prisma.sql`${status}::"PurchaseOrderStatus"`,
+        ),
+    );
     const rows = await tx.$queryRaw<ReservedRow[]>(Prisma.sql`
         SELECT a.work_order_id, COALESCE(SUM(a.allocated_qty - a.cancelled_qty), 0) AS total
         FROM "po_work_order_allocations" a
         JOIN "purchase_order_items" poi ON poi.id = a.po_item_id
         JOIN "purchase_orders" po ON po.id = poi.po_id
         WHERE a.work_order_id IN (${Prisma.join(ids)})
-          AND po.status IN ('DRAFT', 'ORDERED', 'PARTIALLY_RECEIVED')
+          AND po.status IN (${reservingStatuses})
           ${excludePoId ? Prisma.sql`AND poi.po_id <> ${excludePoId}` : Prisma.sql``}
         GROUP BY a.work_order_id
     `);
@@ -2042,6 +2063,62 @@ async function collectWorkOrders(
     );
 }
 
+async function assertCommitmentPreconditions(
+    tx: Prisma.TransactionClient,
+    po: LockedPurchaseOrderRow,
+    items: readonly LockedPurchaseOrderItemRow[],
+): Promise<POWorkOrderAllocation[]> {
+    const supplierRows = await tx.$queryRaw<Array<{ id: number }>>(Prisma.sql`
+        SELECT id FROM "suppliers"
+        WHERE id = ${po.supplier_id} AND deleted_at IS NULL
+    `);
+    if (supplierRows.length !== 1) {
+        throw new ValidationError("Supplier tidak ditemukan atau tidak aktif");
+    }
+
+    const rmIds = [...new Set(items.map((item) => item.rm_id))].sort();
+    if (rmIds.length > 0) {
+        const activeRmRows = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+            SELECT id FROM "raw_materials"
+            WHERE id IN (${Prisma.join(rmIds)}) AND deleted_at IS NULL
+            ORDER BY id
+            FOR UPDATE
+        `);
+        if (activeRmRows.length !== rmIds.length) {
+            throw new ValidationError("Raw Material tidak ditemukan atau tidak aktif");
+        }
+    }
+
+    const allocations = await tx.pOWorkOrderAllocation.findMany({
+        where: { po_item: { po_id: po.id } },
+    });
+    const workOrderIds = [...new Set(allocations.map((row) => row.work_order_id))];
+    const lockedWorkOrders = await lockWorkOrders(tx, workOrderIds);
+    const unapproved = lockedWorkOrders.find((workOrder) => workOrder.status !== "APPROVED");
+    if (unapproved) {
+        throw new ValidationError(`Work Order ${unapproved.id} belum disetujui`);
+    }
+
+    const reserved = await fetchReservedByWorkOrder(tx, workOrderIds, po.id);
+    for (const workOrder of lockedWorkOrders) {
+        const allocated = allocations
+            .filter((row) => row.work_order_id === workOrder.id)
+            .reduce(
+                (sum, row) => sum.plus(row.allocated_qty).minus(row.cancelled_qty),
+                new Prisma.Decimal(0),
+            );
+        const competing = reserved.get(workOrder.id) ?? new Prisma.Decimal(0);
+        if (allocated.plus(competing).greaterThan(workOrder.quantity)) {
+            throw new ConflictError(
+                "Jumlah alokasi melebihi Work Order yang disetujui",
+                "WORK_ORDER_ALLOCATION_OVERFLOW",
+            );
+        }
+    }
+
+    return allocations;
+}
+
 type ValidatedDraftItem = ReturnType<typeof validateDraftItems>[number];
 
 async function assertNoActivePoLineForRm(
@@ -2070,7 +2147,7 @@ async function assertNoActivePoLineForRm(
         where: {
             rm_id: { in: ids },
             po: {
-                status: { in: ["DRAFT", "ORDERED", "PARTIALLY_RECEIVED"] },
+                status: { in: [...RESERVING_PO_STATUSES] },
                 po_date: { gte: periodStart, lt: periodEnd },
                 ...(excludePoId ? { id: { not: excludePoId } } : {}),
             },
@@ -2327,30 +2404,7 @@ const transitionDraftPurchaseOrder = async (
         if (!po.destination_warehouse_id) {
             throw new ValidationError("Gudang tujuan wajib dipilih sebelum submit");
         }
-        // Supplier row is already locked by lockPurchaseOrder's `FOR UPDATE OF po, supplier`
-        // join above — plain existence check here, no redundant re-lock.
-        const activeSupplierRows = await tx.$queryRaw<Array<{ id: number }>>(
-            Prisma.sql`
-                SELECT id FROM "suppliers"
-                WHERE id = ${po.supplier_id} AND deleted_at IS NULL
-            `,
-        );
-        if (activeSupplierRows.length !== 1) {
-            throw new ValidationError("Supplier tidak ditemukan atau tidak aktif");
-        }
-        const rmIds = [...new Set(items.map((item) => item.rm_id))].sort();
-        const activeRmRows = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-            SELECT id FROM "raw_materials"
-            WHERE id IN (${Prisma.join(rmIds)}) AND deleted_at IS NULL
-            ORDER BY id
-            FOR UPDATE
-        `);
-        if (activeRmRows.length !== rmIds.length) {
-            throw new ValidationError("Raw Material tidak ditemukan atau tidak aktif");
-        }
-        const allocations = await tx.pOWorkOrderAllocation.findMany({
-            where: { po_item: { po_id: po.id } },
-        });
+        const allocations = await assertCommitmentPreconditions(tx, po, items);
 
         const allocatedByItem = new Map<string, Prisma.Decimal>();
         for (const allocation of allocations) {
@@ -2381,39 +2435,6 @@ const transitionDraftPurchaseOrder = async (
         );
         assertPurchaseExchangeRate(po.exchange_rate);
         assertPurchaseTotalsWithinBounds(totals);
-        const workOrderIds = [
-            ...new Set(allocations.map((a) => a.work_order_id)),
-        ];
-        if (workOrderIds.length > 0) {
-            const lockedWorkOrders = await lockWorkOrders(tx, workOrderIds);
-            const unapproved = lockedWorkOrders.find((wo) => wo.status !== "APPROVED");
-            if (unapproved) {
-                throw new ValidationError(`Work Order ${unapproved.id} belum disetujui`);
-            }
-            const reserved = await fetchReservedByWorkOrder(
-                tx,
-                workOrderIds,
-                po.id,
-            );
-            for (const wo of lockedWorkOrders) {
-                const allocForWo = allocations
-                    .filter((a) => a.work_order_id === wo.id)
-                    .reduce(
-                        (sum, a) =>
-                            sum.plus(a.allocated_qty).minus(a.cancelled_qty),
-                        new Prisma.Decimal(0),
-                    );
-                const otherReserved =
-                    reserved.get(wo.id) ?? new Prisma.Decimal(0);
-                if (allocForWo.plus(otherReserved).greaterThan(wo.quantity)) {
-                    throw new ConflictError(
-                        `Jumlah alokasi melebihi Work Order yang disetujui`,
-                        "WORK_ORDER_ALLOCATION_OVERFLOW",
-                    );
-                }
-            }
-        }
-
         const updated = await tx.purchaseOrder.updateMany({
             where: { id: po.id, version: po.version, status: "DRAFT" },
             data: {
@@ -2488,6 +2509,8 @@ export const approvePurchaseOrder = async (
         ) {
             throw new ForbiddenError("Pembuat atau pengaju PO tidak dapat menyetujui PO yang sama");
         }
+        const items = await lockPurchaseOrderItems(tx, po.id);
+        await assertCommitmentPreconditions(tx, po, items);
         const periodKey = formatPeriodKey(po.po_date);
         const poNumber = formatPurchaseDocumentNumber(
             "PO",

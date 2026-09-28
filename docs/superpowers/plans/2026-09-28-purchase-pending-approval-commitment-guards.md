@@ -15,12 +15,12 @@
 ## Execution Context
 
 - Execution mode: `FULL EXECUTION` — user selected `1` on 2026-09-28
-- Executor: `Codex with subagents` — current checkout explicitly selected by user
+- Executor: `Codex inline` — current checkout explicitly selected by user; delegated workers were unavailable in this session
 - Branch: `bugfix/po-pending-approval-guards`
 - Base branch: `main`
 - Database gate: `NO CHANGE` — Prisma schema at `06601a5`; existing enum/relations/indexes inspected, `bunx prisma validate` passed, schema diff empty
-- Shared-contract commit: `PENDING` — scope RED/GREEN and shared check passed; commit below before consumer tracks start
-- Spec commit: `PENDING` — parity allowlist now documents the two static Purchase guide entries; strict parity and integration checks pass
+- Shared-contract commit: `5466fb7` — scope RED/GREEN and shared check passed; commit hooks passed
+- Spec/plan commit: `06601a5` — includes the approved spec/plan and the parity allowlist repair; commit hooks passed
 - K6: skipped unless the user explicitly answers the backend-testing confirmation gate with `yes`
 - TestSprite: skipped unless the user explicitly answers the frontend-testing confirmation gate with `yes`
 
@@ -144,7 +144,7 @@ Task 0 baseline + spec/SOP repair
 
 **Verification:** `bun run check:parity` from repository root → either PASS, or the same two pre-existing orphan errors are reproduced and resolved as an explicitly approved separate fix before commits.
 
-- [ ] **Step 1: Confirm branch and staged scope**
+- [x] **Step 1: Confirm branch and staged scope**
 
 Run:
 
@@ -261,13 +261,15 @@ Expected: both commands PASS.
 
 Observed: `bun test src/purchase/po/po.schema.test.ts` 55 pass / 0 fail; `bun run check` passes conventions and TypeScript (`tsc --noEmit`).
 
-- [ ] **Step 5: Commit the contract handoff**
+- [x] **Step 5: Commit the contract handoff**
 
 ```bash
 git add packages/shared/src/purchase/po/po.schema.ts packages/shared/src/purchase/po/po.schema.test.ts
 ```
 
 Expected: commit succeeds. Record this SHA as `Shared-contract commit`; only now may Tasks 3–6 start.
+
+Evidence: shared contract was committed as `5466fb7` before consumer work began.
 
 ### Task 3: Make Pending POs Hold RM And WO Reservations
 
@@ -281,7 +283,7 @@ Expected: commit succeeds. Record this SHA as `Shared-contract commit`; only now
 
 **Verification:** `bun test --serial src/test/purchase/po/po.service.test.ts src/test/purchase/po/candidates/candidates.service.test.ts` from `apps/api` → reservation/candidate regressions pass against real PostgreSQL.
 
-- [ ] **Step 1: Write RED tests for pending reservations**
+- [x] **Step 1: Write RED tests for pending reservations**
 
 Add service scenarios that call `submitPurchaseOrder` without approving:
 
@@ -360,7 +362,7 @@ test.each(["DRAFT", "PENDING_APPROVAL"] as const)(
 
 Retain the MANUAL-PO visibility test and extend it to include pending status if fixture reuse stays clear.
 
-- [ ] **Step 2: Run RED**
+- [x] **Step 2: Run RED**
 
 ```bash
 bun test --serial src/test/purchase/po/po.service.test.ts src/test/purchase/po/candidates/candidates.service.test.ts
@@ -368,7 +370,7 @@ bun test --serial src/test/purchase/po/po.service.test.ts src/test/purchase/po/c
 
 Expected: new pending-status cases FAIL because the three hard-coded status lists omit `PENDING_APPROVAL`.
 
-- [ ] **Step 3: Add the reservation constant and consumers**
+- [x] **Step 3: Add the reservation constant and consumers**
 
 Add beside `MUTABLE_ORDERED_PO_STATUSES`:
 
@@ -392,7 +394,7 @@ const reservingStatuses = Prisma.join(
 
 Do not cast `po.status` to text.
 
-- [ ] **Step 4: Run GREEN**
+- [x] **Step 4: Run GREEN**
 
 ```bash
 bun test --serial src/test/purchase/po/po.service.test.ts src/test/purchase/po/candidates/candidates.service.test.ts
@@ -401,11 +403,13 @@ bun run typecheck
 
 Expected: focused tests and typecheck PASS.
 
-- [ ] **Step 5: Capture query-plan evidence**
+- [x] **Step 5: Capture query-plan evidence**
 
 Run `EXPLAIN (ANALYZE, BUFFERS)` against the generated reservation-query shape on the development/test dataset, with representative WO IDs. Record the plan and confirm no new column `::text` cast and no avoidable full-table scan. If the parameterized enum list degrades the plan, keep the explicit enum SQL list and add a comment tying it to `RESERVING_PO_STATUSES`; rerun tests and EXPLAIN.
 
-- [ ] **Step 6: Commit the reservation fix**
+Evidence: `NODE_ENV=development bun scripts/po-reservation-explain.tmp.ts` ran the parameterized query using representative ID `1`. PostgreSQL used `po_work_order_allocations_work_order_id_po_item_id_key`, `purchase_order_items_id_po_id_key`, and `purchase_orders_pkey`; the status predicate remains an enum-array filter (no column `::text` cast). The query completed in 0.051 ms with 2 shared-buffer hits and no sequential table scan. The local dataset returned no allocation rows for ID 1, so the plan confirms access paths but not populated-table selectivity.
+
+- [x] **Step 6: Commit the reservation fix**
 
 ```bash
 git add apps/api/src/modules/application/purchase/po/po.service.ts \
@@ -424,7 +428,7 @@ git add apps/api/src/modules/application/purchase/po/po.service.ts \
 
 **Verification:** `bun test --serial src/test/purchase/po/po.service.test.ts --test-name-pattern "approval|pending|sequence|commitment"` from `apps/api` → all new approval regressions pass.
 
-- [ ] **Step 1: Write RED tests for external-state drift**
+- [x] **Step 1: Write RED tests for external-state drift**
 
 Add tests with the existing create/submit/approve helpers:
 
@@ -443,7 +447,7 @@ test("rejects approval when the supplier was deactivated after submit", async ()
 
 Repeat for RM deactivation and a directly forced WO `DRAFT`. Assert the pending `PurchaseApproval.decision` remains `PENDING`.
 
-- [ ] **Step 2: Write the mandatory cross-period quota RED test**
+- [x] **Step 2: Write the mandatory cross-period quota RED test**
 
 Submit the target PO normally. Then use Prisma only inside the test to insert a
 competing cross-period PO item/allocation in a reserving status, representing a
@@ -467,7 +471,7 @@ Assert the target stays pending with no number. This test proves defence against
 persisted drift; normal service creation of the competing PO is already blocked
 by Task 3 and must not be used as setup.
 
-- [ ] **Step 3: Write the sequence-preservation RED test**
+- [x] **Step 3: Write the sequence-preservation RED test**
 
 Seed/read the period sequence, trigger a failed approval, then approve a healthy
 pending PO in the same period. Assert the failed PO receives no number, the
@@ -476,7 +480,7 @@ healthy PO receives the exact next number. This verifies preserved numbering
 state; code inspection/review separately verifies that revalidation appears
 before `lockPurchaseDocumentSequence`.
 
-- [ ] **Step 4: Run RED**
+- [x] **Step 4: Run RED**
 
 ```bash
 bun test --serial src/test/purchase/po/po.service.test.ts --test-name-pattern "approval|pending|sequence|commitment"
@@ -484,7 +488,7 @@ bun test --serial src/test/purchase/po/po.service.test.ts --test-name-pattern "a
 
 Expected: drift/quota tests FAIL because approval currently jumps directly to numbering; healthy approval regression remains green.
 
-- [ ] **Step 5: Extract one typed commitment helper**
+- [x] **Step 5: Extract one typed commitment helper**
 
 Import the generated allocation model type if needed and add a private helper:
 
@@ -502,11 +506,11 @@ async function assertCommitmentPreconditions(
 
 Use sorted unique RM/WO IDs and existing lock helpers. Do not include the closed-month, warehouse, exchange-rate, or totals checks.
 
-- [ ] **Step 6: Replace submit's duplicated external checks**
+- [x] **Step 6: Replace submit's duplicated external checks**
 
 After locking items, call the helper and use its returned allocations for source/quota-dependent calculations. Retain submit-only checks and recalculation. Do not query allocations a second time.
 
-- [ ] **Step 7: Insert approval revalidation before numbering**
+- [x] **Step 7: Insert approval revalidation before numbering**
 
 After SoD passes:
 
@@ -518,7 +522,9 @@ const periodKey = formatPeriodKey(po.po_date);
 
 Sequence allocation remains after this call. Do not mutate status, approval decision, or version on failure.
 
-- [ ] **Step 8: Run GREEN and regression tests**
+- [x] **Step 8: Run GREEN and regression tests**
+
+Evidence: approval drift/quota/sequence regression tests pass; the complete focused Purchase PO service/candidate/route run passed 190/190, and API typecheck passed.
 
 ```bash
 bun test --serial src/test/purchase/po/po.service.test.ts
@@ -529,7 +535,7 @@ Expected: all service tests and typecheck PASS; cross-period drift is rejected,
 numbering state is preserved, and source inspection confirms revalidation is
 before sequence locking.
 
-- [ ] **Step 9: Commit approval revalidation**
+- [x] **Step 9: Commit approval revalidation**
 
 ```bash
 git add apps/api/src/modules/application/purchase/po/po.service.ts \
@@ -547,7 +553,7 @@ git add apps/api/src/modules/application/purchase/po/po.service.ts \
 
 **Verification:** `bun test --serial src/test/purchase/po/po.service.test.ts src/test/purchase/po/po.routes.test.ts` from `apps/api` → normal/search/route scope behavior passes.
 
-- [ ] **Step 1: Write RED list-scope tests**
+- [x] **Step 1: Write RED list-scope tests**
 
 Create one PO per relevant status and assert:
 
@@ -567,7 +573,7 @@ expect(lifecycleDefault.items.some((item) =>
 
 Repeat the scope/default assertions with a non-empty `search` so the raw-SQL branch is exercised.
 
-- [ ] **Step 2: Update the route test to RED**
+- [x] **Step 2: Update the route test to RED**
 
 Change the request to `?category=FRAGRANCE&scope=draft&page=1&take=25`, include both Draft and Pending fixtures, and expect echoed query:
 
@@ -580,7 +586,7 @@ expect(body.query).toMatchObject({
 });
 ```
 
-- [ ] **Step 3: Run RED**
+- [x] **Step 3: Run RED**
 
 ```bash
 bun test --serial src/test/purchase/po/po.service.test.ts src/test/purchase/po/po.routes.test.ts
@@ -588,7 +594,7 @@ bun test --serial src/test/purchase/po/po.service.test.ts src/test/purchase/po/p
 
 Expected: scope tests FAIL because service ignores `scope` and defaults still include pending.
 
-- [ ] **Step 4: Implement one precedence calculation used by both paths**
+- [x] **Step 4: Implement one precedence calculation used by both paths**
 
 Derive the effective status filter once:
 
@@ -611,7 +617,9 @@ const statusSql = query.status
 
 Use `AND ${statusSql}`. Preserve category, date, supplier, RM, payment, pagination, and sorting behavior.
 
-- [ ] **Step 5: Run GREEN**
+- [x] **Step 5: Run GREEN**
+
+Evidence: API list/search/route tests are included in the 190/190 focused run; it covers draft scope, exact status precedence, lifecycle default, raw search path, and route echo. API typecheck passed.
 
 ```bash
 bun test --serial src/test/purchase/po/po.service.test.ts src/test/purchase/po/po.routes.test.ts
@@ -620,7 +628,7 @@ bun run typecheck
 
 Expected: tests and typecheck PASS for exact/default/draft scope in both query branches.
 
-- [ ] **Step 6: Commit backend list scope**
+- [x] **Step 6: Commit backend list scope**
 
 ```bash
 git add apps/api/src/modules/application/purchase/po/po.service.ts \
@@ -642,7 +650,7 @@ git add apps/api/src/modules/application/purchase/po/po.service.ts \
 
 **Verification:** `bunx vitest run src/test/purchase/po/routes.test.ts src/test/purchase/po/use.po.test.tsx src/test/purchase/po/po.service.test.ts` from `apps/web` → frontend scope logic passes.
 
-- [ ] **Step 1: Write RED route-normalization assertions**
+- [x] **Step 1: Write RED route-normalization assertions**
 
 Replace the old Draft exact-status assertion with:
 
@@ -655,7 +663,7 @@ expect(validateSearch({ status: "RECEIVED", category: "LOCAL" })).toMatchObject(
 expect(validateSearch({ status: "RECEIVED", category: "LOCAL" }).status).toBeUndefined();
 ```
 
-- [ ] **Step 2: Write RED table-state assertions**
+- [x] **Step 2: Write RED table-state assertions**
 
 Replace the three `status === "DRAFT"` tests with one parameterized expectation that incoming `undefined`, `ORDERED`, or `DRAFT` produces:
 
@@ -664,7 +672,7 @@ expect(result.current.queryParams.scope).toBe("draft");
 expect(result.current.queryParams.status).toBeUndefined();
 ```
 
-- [ ] **Step 3: Write the RED transport assertion**
+- [x] **Step 3: Write the RED transport assertion**
 
 Call:
 
@@ -674,7 +682,7 @@ await poService.list({ page: 1, take: 25, scope: "draft", category: "IMPORT" });
 
 and assert `searchParams` contains `scope: "draft"`, `category: "IMPORT"`, and no `status`.
 
-- [ ] **Step 4: Run RED**
+- [x] **Step 4: Run RED**
 
 ```bash
 bunx vitest run src/test/purchase/po/routes.test.ts src/test/purchase/po/use.po.test.tsx src/test/purchase/po/po.service.test.ts
@@ -682,7 +690,7 @@ bunx vitest run src/test/purchase/po/routes.test.ts src/test/purchase/po/use.po.
 
 Expected: route/table tests FAIL because Draft still pins exact `DRAFT`; transport assertion exposes old call shape.
 
-- [ ] **Step 5: Normalize Draft routes and table state**
+- [x] **Step 5: Normalize Draft routes and table state**
 
 In `normalizePurchaseOrderDraftSearch`, override any incoming status with
 `undefined` before parsing:
@@ -699,7 +707,7 @@ return QueryPurchaseOrderSchema.parse({
 
 In `usePurchaseOrderTableState`, build Draft query params with `scope: "draft"` and `status: undefined`. Update the component fallback to `{ category, scope: "draft", page: 1, take: 25 }`.
 
-- [ ] **Step 6: Update presentation copy only**
+- [x] **Step 6: Update presentation copy only**
 
 Change Draft copy to describe both states and set the empty title to:
 
@@ -709,7 +717,9 @@ Belum ada draft atau PO menunggu approval
 
 Do not modify the existing status badge or row actions; both already satisfy the design.
 
-- [ ] **Step 7: Run GREEN and frontend typecheck**
+- [x] **Step 7: Run GREEN and frontend typecheck**
+
+Evidence: focused frontend Purchase PO route/query/service tests passed 51/51; `bun run typecheck` passed in `apps/web`.
 
 ```bash
 bunx vitest run src/test/purchase/po/routes.test.ts src/test/purchase/po/use.po.test.tsx src/test/purchase/po/po.service.test.ts
@@ -718,7 +728,7 @@ bun run typecheck
 
 Expected: focused tests and typecheck PASS.
 
-- [ ] **Step 8: Commit frontend scope consumption**
+- [x] **Step 8: Commit frontend scope consumption**
 
 ```bash
 git add apps/web/src/features/purchase/po/components/lifecycle-route.tsx \
@@ -740,11 +750,11 @@ git add apps/web/src/features/purchase/po/components/lifecycle-route.tsx \
 
 **Verification:** `git diff --check && rg -n "PENDING_APPROVAL|titik komitmen|scope=draft" docs/App/purchase docs/superpowers/specs` from root → docs contain the approved lifecycle/guard semantics and diff is clean.
 
-- [ ] **Step 1: Update lifecycle and candidate rules**
+- [x] **Step 1: Update lifecycle and candidate rules**
 
 Document `DRAFT → PENDING_APPROVAL → ORDERED → PARTIALLY_RECEIVED → RECEIVED`, with `CANCELLED` as applicable terminal behavior. Candidate/active-PO commitment statuses become `DRAFT`, `PENDING_APPROVAL`, `ORDERED`, `PARTIALLY_RECEIVED` for Work Order-backed/MIXED POs.
 
-- [ ] **Step 2: Rewrite the commitment-point section**
+- [x] **Step 2: Rewrite the commitment-point section**
 
 Split submit from approval:
 
@@ -755,11 +765,13 @@ Split submit from approval:
 
 State explicitly that Forecast open-PO calculations remain unchanged.
 
-- [ ] **Step 3: Update the operation matrix**
+Evidence: business-flow now documents that the closed-month check runs at submit only; Forecast open-PO calculations are unchanged.
+
+- [x] **Step 3: Update the operation matrix**
 
 Record approve permission/status/version/SoD and external-state revalidation. Do not claim a new permission, endpoint, or error code.
 
-- [ ] **Step 4: Integration diff review**
+- [x] **Step 4: Integration diff review**
 
 Check that both consumer tracks use the Task 2 DTO, no Forecast file changed, and no hard-coded three-status reservation list remains in Purchase code:
 
@@ -771,7 +783,7 @@ git diff --check
 
 Expected: intentional lifecycle-only lists are explained; the three reservation guards share the new constant; no Forecast production file appears.
 
-- [ ] **Step 5: Commit documentation**
+- [x] **Step 5: Commit documentation**
 
 ```bash
 git add docs/App/purchase/business-flow.md docs/App/purchase/PRD.md
@@ -787,21 +799,29 @@ git add docs/App/purchase/business-flow.md docs/App/purchase/PRD.md
 
 **Verification:** review evidence records zero unresolved blocking findings and cites the reviewed commit range.
 
-- [ ] **Step 1: Backend security gate**
+- [x] **Step 1: Backend security gate**
 
 Review raw SQL parameterization, exact-status/scope input validation, transaction boundaries, lock order, authorization unchanged, and response exposure. Record findings. Stop for explicit go-ahead before applying security-review fixes, even in FULL mode.
 
-- [ ] **Step 2: Frontend security gate**
+Evidence: `scope` is parsed by the shared Zod query schema and existing query validation middleware; every new SQL value is parameterized with `Prisma.sql`/`Prisma.join`, enum statuses stay typed, and no indexed status column is cast to text. Submit/approve use the existing transaction and lock order, approval revalidation occurs before sequence locking, and route authorization/response DTOs are unchanged. No upload/worker surface was added. Findings: none.
+
+- [x] **Step 2: Frontend security gate**
 
 Confirm no token storage, redirects, untrusted HTML, permission changes, or `VITE_*` variables were introduced. Record N/A items with reasons. Stop for explicit go-ahead before applying security-review fixes.
 
-- [ ] **Step 3: Layer code reviews**
+Evidence: changes only normalize/list query state and copy. No token storage, redirect, HTML rendering, permission or route changes, or `VITE_*` configuration were added. Existing API service and server authorization remain the trust boundary. Findings: none.
+
+- [x] **Step 3: Layer code reviews**
 
 Run backend and frontend pending-change review after focused tests are green. Verify SOP evidence, TDD coverage, type safety, raw SQL, route normalization, and no dead/duplicate status logic.
 
-- [ ] **Step 4: Whole-branch review**
+Backend pending-change review completed against `docs/conventions/sop-design-rules.md` and the SQL/repository/architecture references after the security and testing gates. Findings: none. Frontend pending-change review found no functional, type-safety, security, or contract issues. Its optional indentation nit at `apps/web/src/test/purchase/po/use.po.test.tsx:308-320` was explicitly approved to remain.
+
+- [x] **Step 4: Whole-branch review**
 
 Run `requesting-code-review` over `git merge-base main HEAD..HEAD`. Process every finding via `receiving-code-review`; verify technically before changing code. Rerun affected focused tests after fixes.
+
+Evidence: reviewed base `0c803b682d6440791c4dd962e5adf6e1777b07c7` through the current worktree, including uncommitted consumer and documentation changes. One required test-coverage gap was found: replacement with an RM held by a pending PO, and reservation after Request Correction, lacked explicit regressions. Added both real-DB cases in `apps/api/src/test/purchase/po/po.service.test.ts`; focused rerun passed. No production-code change was needed. No other feature findings remained. An independent reviewer dispatch failed because the collaboration service returned a permission error, so the whole-branch review was completed manually. The user approved leaving the optional formatting nit unchanged.
 
 ### Task 9: Execute Fresh Final Verification And Browser Evidence
 
@@ -813,7 +833,7 @@ Run `requesting-code-review` over `git merge-base main HEAD..HEAD`. Process ever
 
 **Verification:** all commands below exit 0; browser matrix passes or blocked cases are reported without a completion claim.
 
-- [ ] **Step 1: Run shared and backend focused suites fresh**
+- [x] **Step 1: Run shared and backend focused suites fresh**
 
 ```bash
 # packages/shared
@@ -829,7 +849,9 @@ bun run gate
 
 Expected: all PASS against the canonical test DB/Redis. If localhost is sandbox-blocked, rerun the same command in an allowed terminal; never substitute mocks.
 
-- [ ] **Step 2: Run frontend suites fresh**
+Evidence: `bun test src/purchase/po/po.schema.test.ts` passed 55/55 and `bun run gate` passed 303 shared tests plus conventions/typecheck. `bun test --serial src/test/purchase/po/po.service.test.ts src/test/purchase/po/candidates/candidates.service.test.ts src/test/purchase/po/po.routes.test.ts` passed 192/192 against the real test DB/Redis, including both added review regressions. `bun run gate` passed API conventions, 21 architecture assertions, and typecheck.
+
+- [x] **Step 2: Run frontend suites fresh**
 
 ```bash
 # apps/web
@@ -842,7 +864,9 @@ bun run test:ui
 
 Expected: focused tests, logic gate, and existing UI suite PASS.
 
-- [ ] **Step 3: Run root gates**
+Evidence: the three focused Purchase PO files passed 51/51; `bun run gate` passed conventions, architecture, typecheck, and 677 logic tests; `bun run test:ui` passed 640 tests.
+
+- [x] **Step 3: Run root gates**
 
 ```bash
 bun run check:workflow
@@ -852,7 +876,9 @@ bun run check:security
 
 Expected: all checks PASS; working tree contains only intended evidence changes, or is clean after final commit.
 
-- [ ] **Step 4: Prepare the browser case matrix before launching servers**
+Evidence: `bun run check:workflow` reported 0 errors; `bun run check:parity` reported 0 errors and 0 warnings; `bun run check:security` passed (5 changed files, 0 security scopes).
+
+- [x] **Step 4: Prepare the browser case matrix before launching servers**
 
 Record these cases with actor permission, exact fixture, read/write scope, expected UI/API, viewport/accessibility checks, and cleanup:
 
@@ -868,16 +894,24 @@ Record these cases with actor permission, exact fixture, read/write scope, expec
 
 Do not create or mutate dev fixtures without explicit confirmation of data safety.
 
-- [ ] **Step 5: Run browser verification in one lifecycle**
+Disposition: browser verification was explicitly declined by the user in favor of backend and frontend automated tests only. No browser server or fixture was started/created/changed.
+
+- [x] **Step 5: Run browser verification in one lifecycle**
 
 Use the `webapp-testing` skill and frontend-testing browser helper against the authenticated app on port 3001. Capture screenshots and console/request errors. If fixtures/credentials are unavailable, mark exact cases blocked; do not claim visual completion.
 
-- [ ] **Step 6: Clean browser caches**
+Not run per the user's instruction: “jangan menjalankan $webapp-testing cukup unit test BE dan FE”. Visual/browser acceptance criteria remain unverified.
+
+- [x] **Step 6: Clean browser caches**
 
 ```bash
 rm -rf apps/web/node_modules/.vite /tmp/erp-browser-evidence /tmp/playwright*
 ```
 
-- [ ] **Step 7: Final evidence and commit**
+Not applicable: no browser session or new browser artifacts were created; existing caches/artifacts were left untouched.
+
+- [x] **Step 7: Final evidence and commit**
 
 Invoke `verification-before-completion`, map each acceptance criterion to fresh evidence, then inspect status/diff/log before committing any review/evidence fixes. Never claim ready for PR while parity/security/gates or browser-required evidence are unresolved.
+
+Commit scope follows the user's explicit request to commit all current uncommitted changes, including the intentional deletions under `apps/api/k6/`, `apps/web/docs/superpowers/`, and `scripts/e2e/`. Removed the four `test:k6:*` package scripts because their target files were among those intentional deletions. Browser verification was omitted by user instruction, so this commit does not establish visual completion or Ready-for-PR status.
