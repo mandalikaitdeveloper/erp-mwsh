@@ -638,7 +638,8 @@ describe("purchase PO HTTP lifecycle", () => {
         expect(deleted.status).toBe(200);
         const audit = await prisma.purchaseOrderDeletionAudit.findFirstOrThrow({ where: { po_slug: draft.slug } });
         expect(audit).toMatchObject({ purchase_order_id: poBeforeDelete.id, supplier_id: poBeforeDelete.supplier_id, po_version: draft.version, reason: "Duplicate draft", actor_email: ACTOR });
-        expect(Object.keys(audit.snapshot as Record<string, unknown>).sort()).toEqual(["approvals", "changes", "charges", "items", "payment_terms", "po"]);
+        expect(Object.keys(audit.snapshot as Record<string, unknown>).sort()).toEqual(["approvals", "category", "changes", "charges", "items", "payment_terms", "po", "supplier_name"]);
+        expect(audit.snapshot).toMatchObject({ category: "LOCAL", supplier_name: expect.any(String) });
         const activities = await prisma.loggingActivity.findMany({ where: { email: ACTOR }, select: { activity: true } });
         expect(activities.some((a) => a.activity === "CREATE")).toBe(true);
     });

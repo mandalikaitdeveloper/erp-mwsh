@@ -8,6 +8,27 @@
 
 ## Scope & Features
 
+### Deleted draft history (2026-09-29)
+
+- `GET /purchase/po/deleted-drafts`: paginated immutable audit summaries.
+- `GET /purchase/po/deleted-drafts/:id`: audit detail with the saved draft
+  contents (header, RM lines/allocations, charges, terms, changes, approvals).
+- Each route requires any registered `purchase:po:{category}:read` key;
+  the service scopes both records and counts to the category saved at deletion.
+  Supplier edits/removal do not change this historical access scope.
+- Older snapshots without a saved category are system-account-only; no
+  category is guessed or backfilled. Cross-category/unknown detail returns 404.
+- Query: `search` (draft slug, max 100 characters), optional `category`,
+  `page` (1–100000), `take` (1–100, default 20). Unauthorized category: 403;
+  invalid pagination/UUID: 400. Both endpoints return 200 on success.
+- Contract: `@erp/shared/purchase/po/po-deletion-audit.schema`.
+  List omits `snapshot`; detail includes JSON preserving stored decimal/date
+  values, with internal IDs/FKs and `deleted_at` removed. No restore/edit API.
+- No Prisma model or migration change; the existing audit JSON now also stores
+  category and supplier name inside the existing deletion transaction.
+- Tests: `src/test/purchase/po/po-deletion-audit.routes.test.ts` plus the
+  existing PO service/route deletion regression tests.
+
 > The `backend-dev-flow` layer order and per-layer skills (Schema → Service → Controller/Routes → Testing) apply. Read the approved design: `docs/superpowers/specs/2026-08-11-purchase-po-open-design.md`.
 
 | Feature | Endpoint | Permission | Success |

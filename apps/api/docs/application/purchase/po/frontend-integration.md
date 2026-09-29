@@ -827,3 +827,21 @@ Retry semantics and invalidation: a network retry reuses the original
 `idempotency_key`, `expected_version`, and canonical payload. Changing
 `expected_version` under the same key is a different payload and receives 409.
 Use the receive PO route with a PO `slug`; reversal uses `receipt_slug`.
+# Deleted draft audit history
+
+Routes `/purchase/po/deleted-drafts` and `/purchase/po/deleted-drafts/$id`
+use the canonical `@erp/shared/purchase/po/po-deletion-audit.schema`,
+`po-deletion-audit.service.ts`, and `po-deletion-audit.queries.ts`.
+Both route loaders and components share the same query factory. The Purchase
+sidebar and route guards require any category PO read key; backend record-level
+filtering remains authoritative. No Supplier master permission is required to
+read saved history and no mutation controls are offered.
+
+The list provides slug search, pagination and reload; details show deletion
+actor, timestamp, reason, saved version and readonly draft contents. Category
+and supplier name are snapshots, not live supplier lookups. Legacy uncategorized
+records are visible only to system accounts. Internal IDs/FKs are not included
+in public snapshot output.
+
+Browser/UAT verification: skipped at the user's explicit request for this task;
+automated logic/UI tests and build do not establish browser acceptance.

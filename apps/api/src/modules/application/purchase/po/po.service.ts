@@ -37,6 +37,12 @@ import {
 } from "../../../../lib/errors.js";
 import { logger } from "../../../../lib/logger.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
+import { PurchaseOrderCategory } from "@erp/shared/enums";
+import {
+    ResponsePurchaseOrderDeletionAuditSchema,
+    type ResponsePurchaseOrderDeletionAuditDTO,
+    type QueryPurchaseOrderDeletionAuditDTO,
+} from "@erp/shared/purchase/po/po-deletion-audit.schema";
 export type PurchaseOrderSource = (typeof PurchaseOrderSource)[number];
 export type PurchaseOrderStatus = (typeof PurchaseOrderStatus)[number];
 export type PurchaseOrderChangeType =
@@ -3161,7 +3167,63 @@ export const replaceDraft = async (
         .then((resultSlug) => resolveDetail(resultSlug, actor, false));
 };
 
+const auditMetadataSchema = z.object({
+    category: z.enum(PurchaseOrderCategory).optional(),
+    supplier_name: z.string().optional(),
+});
+
+const publicAuditSnapshot = (value: Prisma.JsonValue): Prisma.JsonValue => {
+    if (value === null || typeof value !== "object") return value;
+    if (Array.isArray(value)) return value.map(publicAuditSnapshot);
+    return Object.fromEntries(Object.entries(value)
+        .filter(([key]) => key !== "id" && !key.endsWith("_id") && key !== "deleted_at")
+        .map(([key, entry]) => [key, entry === undefined ? null : publicAuditSnapshot(entry)]));
+};
+
+const deletionAuditScope = (actor: RequestUser, category?: PurchaseOrderCategoryDTO): Prisma.PurchaseOrderDeletionAuditWhereInput => {
+    const readable = purchaseOrderCategoriesForAction(actor, "read");
+    if (category && !readable.includes(category)) throw new ForbiddenError("Tidak memiliki akses kategori PO ini");
+    if (actor.is_system && !category) return {};
+    return { OR: (category ? [category] : readable).map(value => ({ snapshot: { path: ["category"], equals: value } })) };
+};
+
+const mapDeletionAudit = (
+    row: Prisma.PurchaseOrderDeletionAuditGetPayload<Record<string, never>>,
+    includeSnapshot: boolean,
+): ResponsePurchaseOrderDeletionAuditDTO => {
+    const metadata = auditMetadataSchema.safeParse(row.snapshot);
+    return ResponsePurchaseOrderDeletionAuditSchema.parse({
+        id: row.id, po_slug: row.po_slug, po_number: row.po_number, po_version: row.po_version,
+        actor_email: row.actor_email, reason: row.reason, created_at: row.created_at,
+        category: metadata.success ? metadata.data.category ?? null : null,
+        supplier_name: metadata.success ? metadata.data.supplier_name ?? null : null,
+        ...(includeSnapshot ? { snapshot: publicAuditSnapshot(row.snapshot) } : {}),
+    });
+};
+
+export const listDeletedDrafts = async (
+    query: QueryPurchaseOrderDeletionAuditDTO,
+    actor: RequestUser,
+): Promise<PaginatedResponse<ResponsePurchaseOrderDeletionAuditDTO, QueryPurchaseOrderDeletionAuditDTO>> => {
+    const where: Prisma.PurchaseOrderDeletionAuditWhereInput = {
+        AND: [deletionAuditScope(actor, query.category), ...(query.search ? [{ po_slug: { contains: query.search, mode: "insensitive" as const } }] : [])],
+    };
+    const [rows, total] = await Promise.all([
+        prisma.purchaseOrderDeletionAudit.findMany({ where, ...GetPagination(query.page, query.take), orderBy: [{ created_at: "desc" }, { id: "desc" }] }),
+        prisma.purchaseOrderDeletionAudit.count({ where }),
+    ]);
+    return { items: rows.map(row => mapDeletionAudit(row, false)), total, page: query.page, take: query.take, query };
+};
+
+export const deletedDraftDetail = async (id: string, actor: RequestUser): Promise<ResponsePurchaseOrderDeletionAuditDTO> => {
+    const row = await prisma.purchaseOrderDeletionAudit.findFirst({ where: { AND: [{ id }, deletionAuditScope(actor)] } });
+    if (!row) throw new NotFoundError("Riwayat draft PO tidak ditemukan");
+    return mapDeletionAudit(row, true);
+};
+
 type DeletedDraftSnapshot = {
+    category: PurchaseOrderCategoryDTO;
+    supplier_name: string;
     po: Prisma.InputJsonValue;
     items: Prisma.InputJsonValue;
     charges: Prisma.InputJsonValue;
@@ -3195,15 +3257,18 @@ const collectDeletedDraftSnapshot = async (
     poId: string,
 ): Promise<DeletedDraftSnapshot> => {
     const [po, items, charges, paymentTerms, changes, approvals] = await Promise.all([
-        tx.purchaseOrder.findUniqueOrThrow({ where: { id: poId } }),
+        tx.purchaseOrder.findUniqueOrThrow({ where: { id: poId }, include: { supplier: true } }),
         tx.purchaseOrderItem.findMany({ where: { po_id: poId }, include: { allocations: true }, orderBy: { created_at: "asc" } }),
         tx.purchaseOrderCharge.findMany({ where: { po_id: poId }, orderBy: { sort_order: "asc" } }),
         tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: poId }, orderBy: { sort_order: "asc" } }),
         tx.purchaseOrderChange.findMany({ where: { po_id: poId }, orderBy: { created_at: "asc" } }),
         tx.purchaseApproval.findMany({ where: { purchase_order_id: poId }, include: { corrections: true }, orderBy: { submission_no: "asc" } }),
     ]);
+    const { supplier, ...header } = po;
     return {
-        po: serializeAuditRoot(po),
+        category: derivePurchaseOrderCategory(supplier),
+        supplier_name: supplier.name,
+        po: serializeAuditRoot(header),
         items: serializeAuditRoot(items),
         charges: serializeAuditRoot(charges),
         payment_terms: serializeAuditRoot(paymentTerms),

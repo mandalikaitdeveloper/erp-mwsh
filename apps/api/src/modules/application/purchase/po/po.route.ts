@@ -33,6 +33,8 @@ import { requireAnyPerm } from "../../../../middleware/permission.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { z } from "zod";
 import { RequestPurchaseOrderCorrectionSchema } from "@erp/shared/purchase/approval/approval.schema";
+import { QueryPurchaseOrderDeletionAuditSchema, ParamPurchaseOrderDeletionAuditSchema } from "@erp/shared/purchase/po/po-deletion-audit.schema";
+import { listDeletedDraftsHandler, deletedDraftDetailHandler } from "./po.controller.js";
 
 type PoRouteVariables = {
     user: RequestUser;
@@ -109,6 +111,8 @@ const cancelSchema = RequestPurchaseOrderSchema.pick({
 
 poRoute.get("/", requireAnyPerm(...readPermissions), validate("query", QueryPurchaseOrderSchema, 400), listHandler);
 poRoute.get("/approvals", requireAnyPerm(...approvePermissions), validate("query", QueryPurchaseOrderApprovalSchema, 400), listApprovalsHandler);
+poRoute.get("/deleted-drafts", requireAnyPerm(...readPermissions), validate("query", QueryPurchaseOrderDeletionAuditSchema, 400), listDeletedDraftsHandler);
+poRoute.get("/deleted-drafts/:id", requireAnyPerm(...readPermissions), validate("param", ParamPurchaseOrderDeletionAuditSchema, 400), deletedDraftDetailHandler);
 poRoute.get("/supplier-options", requireAnyPerm(...readPermissions, ...writePermissions), (c) => c.notFound());
 poRoute.route("/", receiptRoute);
 poRoute.route("/candidates", candidatesRoute);

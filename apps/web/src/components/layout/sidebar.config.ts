@@ -23,6 +23,7 @@ import {
   BookOpen,
   CheckCircle2,
   type LucideIcon,
+  Logs,
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { anyPurchaseApprovePermission } from "@/features/purchase/po/po-permissions";
@@ -351,6 +352,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             icon: CheckCircle2,
             perm: anyPurchaseApprovePermission(),
           },
+
           // {
           //   title: "Laporan Selisih Terima",
           //   url: "/purchase/discrepancy",
@@ -423,6 +425,16 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
                 perm: PERMISSIONS.purchase.localRead,
                 allOf: purchaseCapabilityPermissions("LOCAL", "read"),
               },
+            ],
+          },
+          {
+            title: "Draft Logs",
+            url: "/purchase/po/deleted-drafts",
+            icon: Logs,
+            perm: [
+              PERMISSIONS.purchase.fragranceRead,
+              PERMISSIONS.purchase.importRead,
+              PERMISSIONS.purchase.localRead,
             ],
           },
           {
@@ -549,8 +561,10 @@ export function isPathActive(pathname: string, target: string) {
 export type PermPredicate = (perm: PermissionKey | PermissionKey[]) => boolean;
 
 function isItemAllowed(item: SidebarItemConfig, can: PermPredicate): boolean {
-  return (item.perm === undefined || can(item.perm))
-    && (item.allOf === undefined || item.allOf.every((key) => can(key)));
+  return (
+    (item.perm === undefined || can(item.perm)) &&
+    (item.allOf === undefined || item.allOf.every((key) => can(key)))
+  );
 }
 
 /** Drop divider labels that no longer precede any visible link in their section. */

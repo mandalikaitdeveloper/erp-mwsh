@@ -2004,6 +2004,8 @@ describe("Purchase Order draft lifecycle", () => {
         }, ACTOR);
         const deleted = await deleteDraft(created.slug, { expected_version: 1 }, ACTOR);
         expect(deleted).toEqual({ deleted_slug: created.slug, matched_version: 1 });
+        const audit = await prisma.purchaseOrderDeletionAudit.findFirstOrThrow({ where: { po_slug: created.slug } });
+        expect(audit.snapshot).toMatchObject({ category: "LOCAL", supplier_name: expect.any(String) });
         await expect(detail(created.slug)).rejects.toMatchObject({ statusCode: 404 });
     });
 

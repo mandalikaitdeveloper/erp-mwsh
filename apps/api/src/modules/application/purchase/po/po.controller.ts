@@ -19,6 +19,15 @@ import type { RequestPurchaseOrderApproveDTO, RequestPurchaseOrderCorrectionDTO,
 import type { RequestUser } from "../../../../types/index.js";
 
 type PurchaseContext = Context<{ Variables: { user: RequestUser } }>;
+import type { QueryPurchaseOrderDeletionAuditDTO, ParamPurchaseOrderDeletionAuditDTO } from "@erp/shared/purchase/po/po-deletion-audit.schema";
+
+export const listDeletedDraftsHandler = async (c: PurchaseContext) =>
+    sendSuccess(c, await poService.listDeletedDrafts(getValidated<QueryPurchaseOrderDeletionAuditDTO>(c, "query"), c.get("user")), 200);
+
+export const deletedDraftDetailHandler = async (c: PurchaseContext) => {
+    const { id } = getValidated<ParamPurchaseOrderDeletionAuditDTO>(c, "param");
+    return sendSuccess(c, await poService.deletedDraftDetail(id, c.get("user")), 200);
+};
 
 export const listHandler = async (c: PurchaseContext) => {
     const query = getValidated<QueryPurchaseOrderDTO>(c, "query");
