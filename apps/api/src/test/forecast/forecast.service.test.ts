@@ -3,7 +3,7 @@ import { Pool, type PoolClient } from "pg";
 import prisma from "../../config/prisma.js";
 import { env } from "../../config/env.js";
 import {
-    run, get, exportCsv, detail, updateManual, updateOthersSafetyPercentage, upsertSafetyRatio, finalize, deleteByPeriod, resetByFg, bulkReset,
+    run, get, exportCsv, detail, updateManual, updateOthersSafetyPercentage, upsertSafetyRatio, finalize, deleteByPeriod, resetByFg, bulkReset, bulkResetOthers,
     buildSafetyStockResetWhere,
 } from "../../modules/application/forecast/forecast.service.js";
 import { updateGlobalSettings } from "../../modules/application/forecast/settings/settings.service.js";
@@ -1785,6 +1785,48 @@ describe("forecast.service.bulkReset", () => {
         const result = await bulkReset([fg.slug, fg.slug], 8, 2026, ACTOR);
 
         expect(result.skipped_count).toBe(0);
+    });
+});
+
+describe("forecast.service.bulkResetOthers", () => {
+    test("resets only Others rows from the requested period and preserves regular/finalized/history rows", async () => {
+        const others = await createFg("BULK-OTHERS", { z_value: 1.65 });
+        const regular = await createFg("BULK-REGULAR");
+        await prisma.finishGood.update({ where: { id: others.id }, data: { is_others: true } });
+        const rows = [
+            { fg_id: others.id, month: 5, year: 2026, status: "DRAFT" as const },
+            { fg_id: others.id, month: 6, year: 2026, status: "DRAFT" as const },
+            { fg_id: others.id, month: 7, year: 2026, status: "DRAFT" as const },
+            { fg_id: regular.id, month: 6, year: 2026, status: "DRAFT" as const },
+            { fg_id: others.id, month: 6, year: 2027, status: "FINALIZED" as const },
+        ];
+        await prisma.forecast.createMany({
+            data: rows.map((row) => ({
+                ...row,
+                base_forecast: 1,
+                final_forecast: 1,
+                forecast_for: forecastFor(row.year, row.month),
+                generated_in: new Date(),
+            })),
+        });
+        await prisma.fGSafetyStock.createMany({
+            data: rows.filter((row) => row.fg_id === others.id && row.month >= 6).map((row) => ({
+                fg_id: row.fg_id,
+                month: row.month,
+                year: row.year,
+                mean_absolute_error: 0,
+                safety_stock_quantity: 1,
+                safety_stock_ratio: 0,
+                z_value_used: 1.65,
+            })),
+        });
+
+        const result = await bulkResetOthers([others.slug, regular.slug], 6, 2026, ACTOR);
+
+        expect(result).toEqual({ forecast: 2, safety_stock: 2, skipped_count: 1 });
+        expect(await prisma.forecast.findMany({ where: { fg_id: others.id }, orderBy: [{ year: "asc" }, { month: "asc" }] })).toHaveLength(2);
+        expect(await prisma.forecast.count({ where: { fg_id: regular.id } })).toBe(1);
+        expect(await prisma.fGSafetyStock.count({ where: { fg_id: others.id } })).toBe(1);
     });
 });
 

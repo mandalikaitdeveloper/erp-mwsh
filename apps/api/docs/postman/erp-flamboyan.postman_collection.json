@@ -3733,6 +3733,23 @@
                 }
               },
               "response": []
+            },
+            {
+              "name": "Bulk Reset Others FG Forecast",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"},
+                  {"key": "Content-Type", "value": "application/json", "type": "text"}
+                ],
+                "body": {"mode": "raw", "raw": "{\n  \"fg_slugs\": [\"{{fg_slug}}\"],\n  \"month\": 1,\n  \"year\": 2026\n}", "options": {"raw": {"language": "json"}}},
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/others/bulk-reset",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "app", "forecast", "others", "bulk-reset"]
+                }
+              },
+              "response": []
             }
           ]
         }

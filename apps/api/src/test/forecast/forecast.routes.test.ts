@@ -989,3 +989,39 @@ describe("PATCH /api/app/forecast/bulk-reset", () => {
         expect(res.status).toBe(422);
     });
 });
+
+describe("PATCH /api/app/forecast/others/bulk-reset", () => {
+    test("200 resets only Others rows and logs the scoped action", async () => {
+        const others = await seedFgWithHistory("BULK-OTHERS");
+        const regular = await seedFgWithHistory("BULK-REGULAR");
+        await prisma.finishGood.update({ where: { id: others.id }, data: { is_others: true } });
+        await prisma.forecast.createMany({
+            data: [others, regular].map((fg) => ({
+                fg_id: fg.id, month: 6, year: 2026, base_forecast: 1, final_forecast: 1,
+                forecast_for: new Date(Date.UTC(2026, 5, 1)), generated_in: new Date(),
+            })),
+        });
+        const res = await app.request("/api/app/forecast/others/bulk-reset", {
+            method: "PATCH",
+            headers: json(adjustToken),
+            body: JSON.stringify({ fg_slugs: [others.slug, regular.slug], month: 6, year: 2026 }),
+        });
+        expect(res.status).toBe(200);
+        const body = await res.json() as { data: unknown };
+        expect(ResponseForecastResetSchema.parse(body.data)).toEqual({ forecast: 1, safety_stock: 0, skipped_count: 1 });
+        expect(await prisma.forecast.count({ where: { fg_id: others.id } })).toBe(0);
+        expect(await prisma.forecast.count({ where: { fg_id: regular.id } })).toBe(1);
+        await assertActivity("DELETE", "Forecast Others Bulk Reset:");
+    });
+
+    test("requires adjust permission and validates the request", async () => {
+        const denied = await app.request("/api/app/forecast/others/bulk-reset", {
+            method: "PATCH", headers: json(readToken), body: JSON.stringify({ fg_slugs: ["x"], month: 6, year: 2026 }),
+        });
+        expect(denied.status).toBe(403);
+        const invalid = await app.request("/api/app/forecast/others/bulk-reset", {
+            method: "PATCH", headers: json(adjustToken), body: JSON.stringify({ fg_slugs: [], month: 6, year: 2026 }),
+        });
+        expect(invalid.status).toBe(422);
+    });
+});

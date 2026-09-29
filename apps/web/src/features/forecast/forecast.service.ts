@@ -107,3 +107,8 @@ export const bulkReset = (
     body: Required<Pick<RequestForecastDTO, "fg_slugs" | "month" | "year">>,
 ): Promise<ResponseForecastResetDTO> =>
     apiFetch<ResponseForecastResetDTO>(`${BASE}/bulk-reset`, { method: "PATCH", json: body }).then((response) => ResponseForecastResetSchema.parse(response));
+
+export const bulkResetOthers = (
+    body: Required<Pick<RequestForecastDTO, "fg_slugs" | "month" | "year">>,
+): Promise<ResponseForecastResetDTO> =>
+    apiFetch<ResponseForecastResetDTO>(`${BASE}/others/bulk-reset`, { method: "PATCH", json: body }).then((response) => ResponseForecastResetSchema.parse(response));

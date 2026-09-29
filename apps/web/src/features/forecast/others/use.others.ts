@@ -10,6 +10,7 @@ import {
     type RequestForecastDTO,
     type ResponseForecastCountDTO,
     type ResponseForecastMutationDTO,
+    type ResponseForecastResetDTO,
 } from "@erp/shared/forecast/forecast.schema";
 import { forecastOthersQueries, forecastOthersKeys } from "./others.queries";
 import { forecastKeys, getCurrentPeriod } from "@/features/forecast/forecast.queries";
@@ -170,6 +171,24 @@ export function useFormForecastOthersManualUpdate() {
             invalidate();
         },
         onError: (err) => setError({ message: err.message || "Gagal memperbarui forecast Others" }),
+    });
+}
+
+export function useActionBulkResetForecastOthers() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const invalidate = useInvalidateForecastOthers();
+    return useMutation<
+        ResponseForecastResetDTO,
+        ApiClientError,
+        Required<Pick<RequestForecastDTO, "fg_slugs" | "month" | "year">>
+    >({
+        mutationFn: forecastService.bulkResetOthers,
+        onSuccess: (data) => {
+            setNotif({ title: "Bulk Reset Others", message: `${data.forecast} forecast direset, ${data.skipped_count} FG dilewati` });
+            invalidate();
+        },
+        onError: (err) => setError({ message: err.message || "Gagal bulk reset Forecast Others" }),
     });
 }
 

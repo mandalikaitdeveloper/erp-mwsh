@@ -1,6 +1,7 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SortableHeader } from "@/components/ui/table/sortable";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { FormulaHint } from "@/features/forecast/rm/components/column-cells";
@@ -10,6 +11,7 @@ import {
 } from "@/features/forecast/components/period-label";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 import { SafetyPercentagePopover } from "./safety-percentage-popover";
+import { ForecastProductLabel } from "@/features/forecast/components/forecast-product-label";
 
 type Period = { month: number; year: number };
 
@@ -19,18 +21,24 @@ export function getForecastOthersColumns({
     salesHistoryMonths,
     onEditBase,
     onResetRow,
+    sortBy,
+    sortOrder,
+    onSort,
 }: {
     periods: Period[];
     safetyWindowMonths: number;
     salesHistoryMonths: number;
     onEditBase: (row: ResponseForecastDTO, period: Period) => void;
     onResetRow: (row: ResponseForecastDTO) => void;
+    sortBy?: string;
+    sortOrder?: "asc" | "desc";
+    onSort?: (key: string) => void;
 }): ColumnDef<ResponseForecastDTO>[] {
     return [
         {
             id: "fg_code",
             enableHiding: false,
-            header: () => <span className="text-[9px] uppercase">Kode</span>,
+            header: () => <SortableHeader label="Kode" sortKey="code" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort ?? (() => {})} />,
             cell: ({ row }) => (
                 <span className="font-mono text-[10px] font-bold">{row.original.fg_code ?? "-"}</span>
             ),
@@ -38,10 +46,8 @@ export function getForecastOthersColumns({
         {
             id: "fg_name",
             enableHiding: false,
-            header: () => <span className="text-[9px] uppercase">Nama RM</span>,
-            cell: ({ row }) => (
-                <span className="font-medium text-foreground">{row.original.fg_name}</span>
-            ),
+            header: () => <span className="text-[9px] uppercase">Nama FG</span>,
+            cell: ({ row }) => <ForecastProductLabel row={row.original} />,
         },
         {
             id: "sales-history",

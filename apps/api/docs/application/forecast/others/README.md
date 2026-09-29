@@ -15,6 +15,7 @@
 | Manual edit and propagate | `PATCH /forecast/manual-update` | `forecast:adjust` | 200 |
 | Edit FG Others safety percentage | `PATCH /forecast/others/safety-percentage` | `forecast:adjust` | 200 |
 | Finalize Others period only | `PATCH /forecast/others/finalize` | `forecast:finalize` | 200 |
+| Bulk reset selected Others | `PATCH /forecast/others/bulk-reset` | `forecast:adjust` | 200 |
 
 The regular `PATCH /forecast/finalize` remains unchanged and continues to finalize all eligible FG forecasts in its period. The Others page must call the dedicated endpoint above.
 
@@ -35,6 +36,7 @@ flowchart LR
 ```
 
 - The read service scopes rows and CSV exports by the shared `is_others` query flag; regular listing defaults to `false`.
+- Bulk reset resolves only non-deleted `is_others=true` FG slugs, removes non-finalized rows from the requested period forward, and preserves historical/finalized rows.
 - A manual base edit derives safety reserve from direct FG issuance over the configured safety window (zero months included), updates the selected month, then propagates the base as DRAFT through the following eleven months without overwriting ADJUSTED or FINALIZED rows.
 - Safety percentage changes recompute non-finalized Others rows in one transaction. FINALIZED rows are preserved.
 - Both mutation paths preserve the separation between forecast base and safety reserve. `need_produce` is clamped at zero after reserve and stock are considered.
@@ -110,6 +112,7 @@ Endpoint validation narrows `RequestForecastSchema`: manual update requires `fg_
 | `PATCH /forecast/manual-update` | `forecast:adjust` | 200 | `{ fg_slug, month, year, final_forecast }` for Others base edit |
 | `PATCH /forecast/others/safety-percentage` | `forecast:adjust` | 200 | `{ fg_slug, safety_percentage }` |
 | `PATCH /forecast/others/finalize` | `forecast:finalize` | 200 | `{ month, year }`; Others rows only |
+| `PATCH /forecast/others/bulk-reset` | `forecast:adjust` | 200 | `{ fg_slugs, month, year }`; selected Others only, forward non-finalized rows |
 
 The controller wraps JSON results in the standard success envelope. Mutations write activity logs after service success. Errors use the standard API error envelope; see [global error handling](../../../../ERROR_HANDLING.md) and [authorization](../../../../AUTH.md).
 

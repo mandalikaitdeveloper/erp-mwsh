@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Search, Download, Printer } from "lucide-react";
 import { useSetAtom } from "jotai";
 import { usePageTitle } from "@/components/providers/page-title";
@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { SelectFilter } from "@/components/ui/form/select";
 import { Label } from "@/components/ui/label";
 import { DataTable } from "@/components/ui/table/data";
+import { getSelectedIds } from "@/components/ui/table/export";
 import { Can } from "@/components/auth/can";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { useForecastOthersQuery, useForecastOthersTableState } from "../use.others";
@@ -17,6 +18,7 @@ import { getForecastOthersColumns } from "./columns";
 import { BaseForecastDialog, type BaseForecastTarget } from "./base-forecast-dialog";
 import { ResetConfirmDialog } from "@/features/forecast/components/reset-confirm-dialog";
 import { FinalizeOthersDialog } from "./finalize-others-dialog";
+import { BulkResetOthersConfirmDialog } from "./bulk-reset-confirm-dialog";
 import { FORECAST_MONTH_NAMES, YEAR_OPTIONS } from "@/features/forecast/components/period-label";
 import type { ResponseForecastDTO, QueryForecastDTO } from "@erp/shared/forecast/forecast.schema";
 import * as forecastService from "@/features/forecast/forecast.service";
@@ -24,6 +26,8 @@ import { downloadCsv, printForecastOthers } from "@/features/forecast/components
 import { ApiClientError } from "@/lib/api";
 import { errorAtom } from "@/shared/store";
 import { PERMISSIONS } from "@/shared/permissions";
+import type { RowSelectionState } from "@tanstack/react-table";
+import { usePermissions } from "@/features/auth/use.permissions";
 
 const STATUS_OPTIONS: Array<{
     label: string;
@@ -46,6 +50,15 @@ export function ForecastOthersList() {
     const [baseTarget, setBaseTarget] = useState<BaseForecastTarget | null>(null);
     const [resetRow, setResetRow] = useState<ResponseForecastDTO | null>(null);
     const [finalizeOpen, setFinalizeOpen] = useState(false);
+    const [bulkResetOpen, setBulkResetOpen] = useState(false);
+    const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+    const selectedIds = getSelectedIds(rowSelection);
+    const selectedRows = (forecasts ?? []).filter((row) => selectedIds.includes(row.fg_slug));
+    const canAdjust = usePermissions().has(PERMISSIONS.forecast.adjust);
+
+    useEffect(() => {
+        setRowSelection({});
+    }, [table.start_month, table.start_year, table.queryParams.page]);
 
     const periods = useMemo(
         () => Array.from({ length: table.horizon }, (_, i) => {
@@ -60,10 +73,13 @@ export function ForecastOthersList() {
             periods,
             safetyWindowMonths,
             salesHistoryMonths,
+            sortBy: table.sortBy,
+            sortOrder: table.sortOrder,
+            onSort: table.onSort,
             onEditBase: (row, period) => setBaseTarget({ row, month: period.month, year: period.year }),
             onResetRow: setResetRow,
         }),
-        [periods, safetyWindowMonths, salesHistoryMonths],
+        [periods, safetyWindowMonths, salesHistoryMonths, table.sortBy, table.sortOrder, table.onSort],
     );
 
     const handleExport = async () => {
@@ -173,6 +189,15 @@ export function ForecastOthersList() {
                     ) : !forecasts || forecasts.length === 0 ? (
                         <p className="text-sm text-muted-foreground text-center py-10">Tidak ada FG Others untuk periode ini.</p>
                     ) : (
+                        <>
+                        {selectedIds.length > 0 && (
+                            <div className="mb-4 flex items-center p-3 bg-primary/5 border border-primary/20 rounded-md">
+                                <span className="text-xs font-bold text-primary px-2 py-1 bg-card border border-primary/30 rounded-md">{selectedIds.length} terpilih</span>
+                                <Can perm={PERMISSIONS.forecast.adjust}>
+                                    <Button variant="ghost" size="sm" className="ml-3 h-8 text-xs font-bold text-destructive hover:bg-destructive/10" onClick={() => setBulkResetOpen(true)}>Bulk Reset</Button>
+                                </Can>
+                            </div>
+                        )}
                         <DataTable
                             tableId="forecast-others-table-v1"
                             columns={columns}
@@ -183,7 +208,11 @@ export function ForecastOthersList() {
                             onPageChange={table.setPage}
                             onPageSizeChange={table.setPageSize}
                             getRowId={(row: ResponseForecastDTO) => row.fg_slug}
+                            enableMultiSelect={canAdjust}
+                            rowSelection={rowSelection}
+                            onRowSelectionChange={setRowSelection}
                         />
+                        </>
                     )}
                 </CardContent>
             </Card>
@@ -197,6 +226,14 @@ export function ForecastOthersList() {
                 fg_name={resetRow?.fg_name ?? ""}
                 month={table.start_month}
                 year={table.start_year}
+            />
+            <BulkResetOthersConfirmDialog
+                open={bulkResetOpen}
+                onOpenChange={setBulkResetOpen}
+                rows={selectedRows.map((row) => ({ fg_slug: row.fg_slug, fg_code: row.fg_code }))}
+                month={table.start_month}
+                year={table.start_year}
+                onSuccess={() => setRowSelection({})}
             />
         </div>
     );

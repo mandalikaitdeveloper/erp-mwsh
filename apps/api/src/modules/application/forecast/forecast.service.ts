@@ -27,6 +27,7 @@ import {
     deleteForecastByPeriod,
     resetForecastByFg,
     bulkResetForecast,
+    bulkResetOthersForecast,
 } from "./internal/forecast.reset.shared.js";
 import { BadRequestError } from "../../../lib/errors.js";
 
@@ -145,3 +146,11 @@ export const bulkReset = async (
     actorEmail: string,
 ): Promise<ResponseForecastResetDTO> =>
     bulkResetForecast(prisma, fg_slugs, month, year, actorEmail);
+
+export const bulkResetOthers = async (
+    fg_slugs: string[],
+    month: number,
+    year: number,
+    actorEmail: string,
+): Promise<ResponseForecastResetDTO> =>
+    bulkResetOthersForecast(prisma, fg_slugs, month, year, actorEmail);

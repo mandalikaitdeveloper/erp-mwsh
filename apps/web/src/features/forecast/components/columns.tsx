@@ -236,10 +236,21 @@ export function getForecastColumns({
                       ) !== null
                     : false;
                 const display = (
-                    <span className="text-[10px] font-black tabular-nums">
-                        {systemRatio == null
-                            ? "-"
-                            : `${manualRatio.toFixed(1)}%`}
+                    <span className="flex flex-col items-center gap-0.5 text-[9px] leading-tight tabular-nums">
+                        <span className="flex items-center gap-1">
+                            <span className="text-[8px] font-semibold uppercase text-muted-foreground">System</span>
+                            <span className="font-bold text-foreground">
+                                {systemRatio == null ? "-" : `${systemRatio.toFixed(1)}%`}
+                            </span>
+                        </span>
+                        {manualRatio !== 0 && (
+                            <span className="flex items-center gap-1">
+                                <span className="text-[8px] font-semibold uppercase text-muted-foreground">Manual</span>
+                                <span className="font-bold text-warning">
+                                    {manualRatio >= 0 ? "+" : ""}{manualRatio.toFixed(1)}%
+                                </span>
+                            </span>
+                        )}
                     </span>
                 );
                 const content =

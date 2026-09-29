@@ -137,3 +137,16 @@ export const bulkResetHandler = async (c: Context) => {
     await logActivity(c, "DELETE", `Forecast Bulk Reset: ${body.fg_slugs.length} FG untuk ${body.month}/${body.year}`);
     return sendSuccess(c, result, 200);
 };
+
+export const othersBulkResetHandler = async (c: Context) => {
+    const body = getValidated<Required<Pick<RequestForecastDTO, "fg_slugs" | "month" | "year">>>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const result = await forecastService.bulkResetOthers(
+        body.fg_slugs,
+        Number(body.month),
+        Number(body.year),
+        actorEmail,
+    );
+    await logActivity(c, "DELETE", `Forecast Others Bulk Reset: ${body.fg_slugs.length} FG untuk ${body.month}/${body.year}`);
+    return sendSuccess(c, result, 200);
+};

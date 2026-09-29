@@ -11,6 +11,7 @@ The canonical DTO source is `@erp/shared/forecast/forecast.schema`; import it di
 | PATCH | `/api/app/forecast/manual-update` | `forecast:adjust` | 200 | Set a month’s base forecast; server calculates safety reserve and propagates 11 future periods |
 | PATCH | `/api/app/forecast/others/safety-percentage` | `forecast:adjust` | 200 | Save FG safety percentage and recompute non-finalized Others periods |
 | PATCH | `/api/app/forecast/others/finalize` | `forecast:finalize` | 200 | Finalize only eligible FG Others rows for a month/year |
+| PATCH | `/api/app/forecast/others/bulk-reset` | `forecast:adjust` | 200 | Reset selected FG Others from the start period forward; past/finalized rows remain |
 
 Do not use `PATCH /api/app/forecast/finalize` from the Others page: that existing general FG endpoint finalizes all FG forecasts in the period.
 
@@ -45,6 +46,7 @@ Manual edits use the existing `manualUpdate` service with `final_forecast`; the 
 - READ: use the existing Forecast list query with `is_others: true`; query keys must include the full normalized query so regular/others caches do not collide.
 - WRITE: manual edit and safety-percentage mutations invalidate the Others forecast list/export-derived UI and refresh displayed periods after success.
 - ACTION: Others finalize calls `finalizeOthers`, not general `finalize`; invalidate forecast lists after completion.
+- ACTION: Others bulk reset calls the dedicated Others endpoint with `{ fg_slugs, month, year }`; invalidate both Others and regular forecast namespaces after completion.
 - TABLE STATE: keep `is_others=true` invariant in page search params even when other query state changes.
 - QUERY WRAPPER: route loader/page uses the shared forecast query options and parses results using `ResponseForecastSchema`.
 

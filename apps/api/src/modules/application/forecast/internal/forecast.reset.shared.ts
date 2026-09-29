@@ -183,3 +183,44 @@ export const bulkResetForecast = async (
         return result;
     });
 };
+
+export const bulkResetOthersForecast = async (
+    db: ForecastResetDb,
+    fgSlugs: string[],
+    month: number,
+    year: number,
+    actorEmail: string,
+): Promise<ResponseForecastResetDTO> => {
+    const requestedFgSlugs = [...new Set(fgSlugs)];
+    const fgs = await db.finishGood.findMany({
+        where: { slug: { in: requestedFgSlugs }, is_others: true, deleted_at: null },
+        select: { id: true },
+    });
+    const requestedFgIds = fgs.map((fg) => fg.id);
+    return db.$transaction(async (tx) => {
+        const where: Prisma.ForecastWhereInput = {
+            fg_id: { in: requestedFgIds },
+            ...resettablePeriod(month, year),
+        };
+        const resettableRows = await lockResetForecasts(tx, where);
+        const touchedFgIds = new Set(resettableRows.map((row) => row.fg_id));
+        const forecastResult = resettableRows.length > 0
+            ? await tx.forecast.deleteMany({ where: buildForecastKeyWhere(resettableRows) })
+            : { count: 0 };
+        const safetyStockResult = resettableRows.length > 0
+            ? await tx.fGSafetyStock.deleteMany({ where: buildSafetyStockResetWhere(resettableRows) })
+            : { count: 0 };
+        const result = {
+            forecast: forecastResult.count,
+            safety_stock: safetyStockResult.count,
+            skipped_count: requestedFgSlugs.length - touchedFgIds.size,
+        };
+        await logActivityForTransaction(
+            tx,
+            actorEmail,
+            "DELETE",
+            `Forecast Others Bulk Reset: ${requestedFgSlugs.length} FG diminta, ${result.forecast} forecast + ${result.safety_stock} safety-stock terhapus, ${result.skipped_count} dilewati`,
+        );
+        return result;
+    });
+};
