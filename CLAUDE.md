@@ -127,6 +127,14 @@ per-layer skill loading, reviews, and completion evidence. Invoke
 `using-superpowers` and `start-feature` as directed there; design/code belongs
 on an allowed `feature/*`, `bugfix/*`, or `hotfix/*` branch.
 
+Fast path: a small, well-scoped, reversible change with no escalation trigger
+(Prisma schema/migration, `@erp/shared` contract, RBAC/auth/security,
+transactions/data integrity, cross-module behavior, destructive operation,
+materially ambiguous business rule, or unknown bug root cause) needs only the
+affected code context and its tests. It skips this reading list, the product
+context read, `start-feature`, brainstorming, spec, plan, and mode selection;
+details in `docs/ai-development-flow.md` §3.1.
+
 For brainstorming, design, specification, or planning, read and follow
 `.agents/prompt-brainstorming.md`. For execution of an approved spec/plan,
 read and follow `.agents/prompt-execution.md` before implementation.

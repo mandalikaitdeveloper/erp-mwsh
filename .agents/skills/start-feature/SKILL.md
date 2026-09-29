@@ -84,7 +84,8 @@ follow those dev-flow skills as written.
 
 Not a feature? Pick the right entry instead of brainstorming:
 - **Bug** → `superpowers:systematic-debugging` (root cause first, then fix).
-- **Trivial 1–2 file edit** → straight to the edit; still on a branch, still through the gate.
+- **Fast-path change** (`docs/ai-development-flow.md` §3.1) → this skill does not apply; edit
+  directly on the current branch. On `main`, branch before committing.
 
 The commit gate is automatic (lefthook): commit-msg = Conventional Commits; pre-commit =
 `turbo run check` on affected packages; pre-push = `turbo run gate` + protected-branch block.

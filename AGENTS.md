@@ -7,6 +7,14 @@ implementation work. Read `docs/product-context.md` before product-domain
 work; it owns ERP identity, vocabulary, domain boundaries, and the distinction
 between verified behavior and target capability.
 
+Fast path: a small, well-scoped, reversible change with no escalation trigger
+(Prisma schema/migration, `@erp/shared` contract, RBAC/auth/security,
+transactions/data integrity, cross-module behavior, destructive operation,
+materially ambiguous business rule, or unknown bug root cause) needs only the
+affected code context and its tests — skip the reading list above,
+`start-feature`, brainstorming, spec, plan, and mode selection. Details in
+`docs/ai-development-flow.md` §3.1.
+
 ## Monorepo orientation
 
 - Bun is the package manager/runtime: `bun install`, `bun run <script>`, `bunx <cmd>`; never substitute npm/yarn/pnpm/node.
