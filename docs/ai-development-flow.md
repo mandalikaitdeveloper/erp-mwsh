@@ -50,7 +50,8 @@ FE entry: feature-context-load -> frontend-dev-flow
 2. Otherwise, base and target are `main` — this repo has no `dev`/`staging`
    branch today.
 3. `start-feature` creates `feature/*`, `bugfix/*`, or `hotfix/*` branches
-   from `main`. No design or code lands before that branch is active.
+   from `main`. No design or code lands before that branch is active, except
+   §3.1 fast-path work.
 4. If a task explicitly asks for a different base (e.g. a future `dev`
    branch once one exists), follow the explicit instruction and state that
    the branch model has been extended for that task — do not silently adopt
@@ -99,11 +100,27 @@ Classify the request before selecting implementation skills:
 
 | Request shape | First path | Stop condition |
 |---|---|---|
+| Fast path: small, well-scoped, reversible change with evident intent and no escalation trigger | Read minimal affected context → implement → verify per `docs/conventions/testing-policy.md` | Stop when the requested outcome is verified, or escalate when a trigger appears |
 | Product feature/module/behavior change | `start-feature` → `brainstorming` → spec → plan | Stop before implementation until spec and plan are approved |
 | Bug or unexpected behavior | `systematic-debugging` → evidence → scoped fix plan | Stop when root cause is unclear or baseline is failing |
 | Documentation/config/tooling | Context and branch gate → scoped plan → artifact verification | Stop on missing authority or unclear scope |
 | Review/audit | Applicable review skill → findings → remediation decision | Stop before applying unclear feedback |
 | Investigation/report | Read-only context load → evidence report | Stop when evidence cannot support the claim |
+
+Check the fast path first; it applies to feature, bug, and documentation/config
+requests alike. Fast path skips `start-feature`, brainstorming, spec, plan,
+execution-mode selection, and §3.2; it may run on the current branch. On `main`,
+create a `feature/*` or `bugfix/*` branch before committing, because pushes to
+`main` are blocked. It never skips testing policy, and a PR that changes
+`apps/api` or `apps/web` production source still needs the security evidence
+required by `bun run check:security`. State the chosen path in one line before
+editing; the user may override it. This rule takes precedence over skill text
+that requires those steps for every change. Escalate to the matching full path when the change
+touches Prisma schema/migrations, `@erp/shared` contracts, RBAC/auth/security,
+transactions/concurrency/data integrity, cross-module behavior, destructive
+operations, or business rules whose interpretations differ materially, or when
+a bug's root cause is not evident. Classify by risk, not by whether behavior
+changes.
 
 If a request spans independent subsystems, split it into separate specs/plans
 before implementation. Do not infer a product-domain rule from a deployment
@@ -403,7 +420,8 @@ behavior or deployment readiness.
 
 ## 14. Common Anti-Patterns
 
-- Designing or coding before `start-feature` and branch confirmation.
+- Designing or coding before `start-feature` and branch confirmation outside
+  the §3.1 fast path.
 - Starting consumers before database evidence and a tested shared commit.
 - Treating BE and FE consumers as one sequential chain after both gates pass.
 - Creating local frontend wire schemas that mirror `@erp/shared`.

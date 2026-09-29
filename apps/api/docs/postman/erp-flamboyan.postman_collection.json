@@ -3658,6 +3658,104 @@
       ]
     },
     {
+      "name": "Forecast",
+      "item": [
+        {
+          "name": "Others FG",
+          "item": [
+            {
+              "name": "List Others FG Forecast",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast?is_others=true",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "app", "forecast"],
+                  "query": [{"key": "is_others", "value": "true"}]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Manual Update Others FG Forecast",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"},
+                  {"key": "Content-Type", "value": "application/json", "type": "text"}
+                ],
+                "body": {"mode": "raw", "raw": "{\n  \"fg_slug\": \"{{fg_slug}}\",\n  \"month\": 1,\n  \"year\": 2026,\n  \"final_forecast\": 100\n}", "options": {"raw": {"language": "json"}}},
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/manual-update",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "app", "forecast", "manual-update"]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Update Others FG Safety Percentage",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"},
+                  {"key": "Content-Type", "value": "application/json", "type": "text"}
+                ],
+                "body": {"mode": "raw", "raw": "{\n  \"fg_slug\": \"{{fg_slug}}\",\n  \"safety_percentage\": 25\n}", "options": {"raw": {"language": "json"}}},
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/others/safety-percentage",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "app", "forecast", "others", "safety-percentage"]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Finalize Others FG Forecast Period",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"},
+                  {"key": "Content-Type", "value": "application/json", "type": "text"}
+                ],
+                "body": {"mode": "raw", "raw": "{\n  \"month\": 1,\n  \"year\": 2026\n}", "options": {"raw": {"language": "json"}}},
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/others/finalize",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "app", "forecast", "others", "finalize"]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Bulk Reset Others FG Forecast",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"},
+                  {"key": "Content-Type", "value": "application/json", "type": "text"}
+                ],
+                "body": {"mode": "raw", "raw": "{\n  \"fg_slugs\": [\"{{fg_slug}}\"],\n  \"month\": 1,\n  \"year\": 2026\n}", "options": {"raw": {"language": "json"}}},
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/others/bulk-reset",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "app", "forecast", "others", "bulk-reset"]
+                }
+              },
+              "response": []
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "Inventory",
       "item": [
         {

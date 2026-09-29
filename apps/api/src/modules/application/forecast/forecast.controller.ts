@@ -65,6 +65,20 @@ export const safetyRatioHandler = async (c: Context) => {
     return sendSuccess(c, result, 200);
 };
 
+export const othersSafetyPercentageHandler = async (c: Context) => {
+    const body = getValidated<
+        Required<Pick<RequestForecastDTO, "fg_slug" | "safety_percentage">>
+    >(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const result = await forecastService.updateOthersSafetyPercentage(body, actorEmail);
+    await logActivity(
+        c,
+        "UPDATE",
+        `Forecast Others % Safety: FG ${body.fg_slug} -> ${body.safety_percentage}%`,
+    );
+    return sendSuccess(c, result, 200);
+};
+
 export const finalizeHandler = async (c: Context) => {
     const body = getValidated<Required<Pick<RequestForecastDTO, "month" | "year">>>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
@@ -73,6 +87,18 @@ export const finalizeHandler = async (c: Context) => {
         c,
         "UPDATE",
         `Forecast Finalize: ${result.count} record(s) untuk ${body.month}/${body.year}`,
+    );
+    return sendSuccess(c, result, 200);
+};
+
+export const othersFinalizeHandler = async (c: Context) => {
+    const body = getValidated<Required<Pick<RequestForecastDTO, "month" | "year">>>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const result = await forecastService.finalizeOthers(body, actorEmail);
+    await logActivity(
+        c,
+        "UPDATE",
+        `Forecast Others Finalize: ${result.count} record(s) untuk ${body.month}/${body.year}`,
     );
     return sendSuccess(c, result, 200);
 };
@@ -109,5 +135,18 @@ export const bulkResetHandler = async (c: Context) => {
         actorEmail,
     );
     await logActivity(c, "DELETE", `Forecast Bulk Reset: ${body.fg_slugs.length} FG untuk ${body.month}/${body.year}`);
+    return sendSuccess(c, result, 200);
+};
+
+export const othersBulkResetHandler = async (c: Context) => {
+    const body = getValidated<Required<Pick<RequestForecastDTO, "fg_slugs" | "month" | "year">>>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const result = await forecastService.bulkResetOthers(
+        body.fg_slugs,
+        Number(body.month),
+        Number(body.year),
+        actorEmail,
+    );
+    await logActivity(c, "DELETE", `Forecast Others Bulk Reset: ${body.fg_slugs.length} FG untuk ${body.month}/${body.year}`);
     return sendSuccess(c, result, 200);
 };

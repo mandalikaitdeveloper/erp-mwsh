@@ -90,6 +90,7 @@ const row: ResponseForecastDTO = {
     safety_stock: 15,
     total_demand: 135,
     add_ss_ratio: 3,
+    safety_percentage: 25,
     mape: null,
     sales_history: [
         { month: 10, year: 2025, actual_sales: 80 },

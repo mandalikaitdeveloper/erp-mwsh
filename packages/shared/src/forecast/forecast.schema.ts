@@ -4,7 +4,7 @@ import {
   ForecastStatusEnumSchema,
   ForecastTrendEnumSchema,
 } from "../enums.js";
-import { zDate, zQueryNumber } from "../lib/boundary.js";
+import { zDate, zQueryBool, zQueryNumber } from "../lib/boundary.js";
 import { ResponseForecastGroupMembershipSchema } from "./settings/group.schema.js";
 
 const Decimal18x2Schema = z.number()
@@ -31,6 +31,7 @@ export const RequestForecastSchema = z.object({
   final_forecast: Decimal18x2Schema.optional(),
   additional_ratio: z.number().min(-100).max(999.99).optional(),
   add_ss_ratio: z.number().min(-100).max(999.99).optional(),
+  safety_percentage: z.number().min(0).max(999.99).optional(),
 });
 export type RequestForecastDTO = z.input<typeof RequestForecastSchema>;
 
@@ -51,6 +52,7 @@ export const QueryForecastSchema = z.object({
   start_year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)).optional(),
   month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
   year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)).optional(),
+  is_others: zQueryBool.optional(),
 });
 export type QueryForecastDTO = z.infer<typeof QueryForecastSchema>;
 
@@ -107,6 +109,7 @@ export const ResponseForecastSchema = z.object({
   safety_stock: z.number(),
   total_demand: z.number(),
   add_ss_ratio: z.number(),
+  safety_percentage: z.number().min(0).max(999.99),
   mape: z.number().nonnegative().nullable(),
   sales_history: z.array(forecastSalesHistorySchema).min(1).max(12),
   monthly_data: z.array(forecastMonthlyDataSchema),

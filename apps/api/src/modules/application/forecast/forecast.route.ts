@@ -8,7 +8,8 @@ import {
 } from "@erp/shared/forecast/forecast.schema";
 import {
     listHandler, exportCsvHandler, detailHandler, manualUpdateHandler, safetyRatioHandler,
-    finalizeHandler, deleteByPeriodHandler, resetHandler, bulkResetHandler,
+    othersSafetyPercentageHandler,
+    finalizeHandler, othersFinalizeHandler, deleteByPeriodHandler, resetHandler, bulkResetHandler, othersBulkResetHandler,
 } from "./forecast.controller.js";
 import type { RequestUser } from "../../../types/index.js";
 import runRoute from "./run/run.route.js";
@@ -50,6 +51,26 @@ forecastRoute.patch(
     safetyRatioHandler,
 );
 forecastRoute.patch(
+    "/others/safety-percentage",
+    requirePerm("forecast:adjust"),
+    validate(
+        "json",
+        RequestForecastSchema
+            .pick({ fg_slug: true, safety_percentage: true })
+            .required({ fg_slug: true, safety_percentage: true }),
+    ),
+    othersSafetyPercentageHandler,
+);
+forecastRoute.patch(
+    "/others/finalize",
+    requirePerm("forecast:finalize"),
+    validate(
+        "json",
+        RequestForecastSchema.pick({ month: true, year: true }).required({ month: true, year: true }),
+    ),
+    othersFinalizeHandler,
+);
+forecastRoute.patch(
     "/finalize",
     requirePerm("forecast:finalize"),
     validate(
@@ -66,6 +87,17 @@ forecastRoute.delete(
         QueryForecastSchema.pick({ month: true, year: true }).required({ month: true, year: true }),
     ),
     deleteByPeriodHandler,
+);
+forecastRoute.patch(
+    "/others/bulk-reset",
+    requirePerm("forecast:adjust"),
+    validate(
+        "json",
+        RequestForecastSchema
+            .pick({ fg_slugs: true, month: true, year: true })
+            .required({ fg_slugs: true, month: true, year: true }),
+    ),
+    othersBulkResetHandler,
 );
 forecastRoute.patch(
     "/bulk-reset",

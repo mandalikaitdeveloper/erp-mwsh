@@ -125,14 +125,27 @@ export function RunForecastDialog({ open, onOpenChange, fg_slug, fg_name }: Prop
                 )}
 
                 {isRunning && (
-                    <div className="flex flex-col items-center gap-3 py-6 text-center">
-                        <Loader2 className="w-6 h-6 animate-spin text-primary" />
-                        <p className="text-sm font-medium text-foreground">
-                            {state === "active" ? "Memproses forecast..." : "Job masuk antrean..."}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                            {status?.progress.processed_fg_count ?? 0} FG / {status?.progress.processed_record_count ?? 0} record diproses
-                        </p>
+                    <div className="rounded-md border border-primary/20 bg-primary/5 p-4">
+                        <div className="flex items-start gap-3">
+                            <Loader2 className="mt-0.5 size-5 shrink-0 animate-spin text-primary" />
+                            <div className="min-w-0 flex-1 space-y-2">
+                                <div className="flex items-center justify-between gap-3">
+                                    <p className="text-sm font-bold text-foreground">
+                                        {state === "active" ? "Forecast sedang berjalan" : "Forecast menunggu antrean"}
+                                    </p>
+                                    <span className="rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-primary">
+                                        {state === "active" ? "Berjalan" : "Antrean"}
+                                    </span>
+                                </div>
+                                <div className="h-1.5 overflow-hidden rounded-full bg-primary/15">
+                                    <div className="h-full w-1/2 animate-pulse rounded-full bg-primary" />
+                                </div>
+                                <p className="text-xs text-muted-foreground">
+                                    {status?.progress.processed_fg_count ?? 0} FG / {status?.progress.processed_record_count ?? 0} record diproses · status diperbarui otomatis.
+                                </p>
+                                <p className="text-[10px] text-muted-foreground">Halaman akan diperbarui otomatis setelah proses selesai.</p>
+                            </div>
+                        </div>
                     </div>
                 )}
 

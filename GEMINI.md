@@ -25,9 +25,9 @@ routing (`backend-dev-flow`, `frontend-dev-flow`). Skills live in `.agents/skill
 (`.gemini/settings.json` → `skills.paths`) — load and follow them directly; this file
 does not restate their content, because restating drifts.
 
-## 3. Token-Optimized Commands & Execution Mode
+## 3. Parallel Dispatch
 
-RTK command prefix and parallel-subagent-dispatch rules are defined once, in
+Parallel-subagent-dispatch rules are defined once, in
 `.claude/CLAUDE.md` (also in this file's guideline list) — follow them as written
 there. Gemini/Antigravity subagent dispatch uses `invoke_subagent`; treat any
 `Agent tool` / `Task tool` reference in that file as the equivalent.

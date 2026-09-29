@@ -14,3 +14,7 @@ export const YEAR_OPTIONS = Array.from({ length: 101 }, (_, index) => ({ label: 
 export function formatQty(n: number): string {
     return Math.round(n).toLocaleString("id-ID");
 }
+
+export function formatForecastQty(n: number): string {
+    return Math.round(n).toLocaleString("id-ID");
+}

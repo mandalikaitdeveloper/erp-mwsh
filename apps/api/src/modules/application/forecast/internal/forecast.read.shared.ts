@@ -45,6 +45,13 @@ const groupSalesJoin = (period: ForecastPeriod): Prisma.Sql => Prisma.sql`
     ) AS "group_sales" ON "group_sales"."group_id" = "fg_group"."id"
 `;
 
+const productMetadataJoin = Prisma.sql`
+    LEFT JOIN "finish_good_categories" AS "fg_category"
+      ON "fg_category"."id" = "fg"."category_id"
+    LEFT JOIN "finish_good_sizes" AS "fg_size"
+      ON "fg_size"."id" = "fg"."size_id"
+`;
+
 const groupedOrder = (
     innerSort: Prisma.Sql,
     sortOrder: "asc" | "desc" | undefined,
@@ -56,12 +63,23 @@ const groupedOrder = (
         "fg_group"."name_key" ASC NULLS LAST,
         "fg_group"."id" ASC NULLS LAST,
         CASE
-            WHEN "fg_group"."id" IS NULL THEN 4
-            WHEN "fp"."forecast_role" = 'ANCHOR' THEN 0
-            WHEN "fp"."forecast_role" = 'MIRROR' THEN 1
-            WHEN "fp"."forecast_role" = 'FULL_ATOM' THEN 2
-            WHEN "fp"."forecast_role" = 'INDEPENDENT' THEN 3
-            ELSE 4
+            WHEN "fg_group"."id" IS NULL THEN 0
+            WHEN "fg_category"."name" ~* '(display|tester)' THEN 6
+            WHEN "fg_category"."name" ~* '^(ext|parfum|perfume)([[:space:]]|$)'
+                 AND "fg_size"."size" = 2 THEN 2
+            WHEN "fg_category"."name" ~* 'atomizer' THEN 3
+            WHEN "fg_size"."size" = 15 THEN 4
+            WHEN "fg_category"."name" ~* '^(ext|parfum|perfume)([[:space:]]|$)'
+                 AND ("fg_size"."size" IS NULL OR "fg_size"."size" NOT IN (2, 15)) THEN 1
+            ELSE 5
+        END ASC,
+        CASE WHEN "fg_group"."id" IS NOT NULL
+             THEN "fg_size"."size" END DESC NULLS LAST,
+        CASE
+            WHEN "fg_group"."id" IS NULL THEN 0
+            WHEN "fg_category"."name" ~* '(parfum|perfume)' THEN 0
+            WHEN "fg_category"."name" ~* '(^|[[:space:]])ext([[:space:]]|$)' THEN 1
+            ELSE 2
         END ASC,
         ${innerSort} ${direction},
         "fg"."code" ASC,
@@ -91,7 +109,7 @@ const buildFGSearchWhere = (
     query: QueryForecastDTO,
 ): Prisma.FinishGoodWhereInput => ({
     deleted_at: null,
-    is_others: false,
+    is_others: query.is_others ?? false,
     status: { in: [...FORECAST_ELIGIBLE_FG_STATUSES] },
     ...(query.search && {
         OR: [
@@ -155,6 +173,7 @@ export const getForecast = async (
     );
     const page = Number(query.page ?? 1);
     const fgWhere = buildFGSearchWhere(query);
+    const isOthers = query.is_others ?? false;
     const salesJoin = groupSalesJoin(shiftMonth(anchorYear, anchorMonth, -1));
 
     let fgIds: string[];
@@ -175,11 +194,12 @@ export const getForecast = async (
             JOIN "finish_goods" AS "fg" ON "fg"."id" = "f"."fg_id"
             LEFT JOIN "finish_good_forecast_params" AS "fp" ON "fp"."fg_id" = "fg"."id"
             LEFT JOIN "forecast_groups" AS "fg_group" ON "fg_group"."id" = "fp"."forecast_group_id"
+            ${productMetadataJoin}
             ${salesJoin}
             WHERE "f"."year" = ${anchorYear}
               AND "f"."month" = ${anchorMonth}
               AND "fg"."deleted_at" IS NULL
-              AND "fg"."is_others" = FALSE
+              AND "fg"."is_others" = ${isOthers}
               AND "fg"."status" IN ('ACTIVE', 'FAVOURITE')
               ${forecastStatusSql(query)}
               ${forecastSearchSql(query)}
@@ -202,11 +222,12 @@ export const getForecast = async (
             JOIN "finish_goods" AS "fg" ON "fg"."id" = "f"."fg_id"
             LEFT JOIN "finish_good_forecast_params" AS "fp" ON "fp"."fg_id" = "fg"."id"
             LEFT JOIN "forecast_groups" AS "fg_group" ON "fg_group"."id" = "fp"."forecast_group_id"
+            ${productMetadataJoin}
             ${salesJoin}
             WHERE "f"."year" = ${anchorYear}
               AND "f"."month" = ${anchorMonth}
               AND "fg"."deleted_at" IS NULL
-              AND "fg"."is_others" = FALSE
+              AND "fg"."is_others" = ${isOthers}
               AND "fg"."status" IN ('ACTIVE', 'FAVOURITE')
               ${forecastStatusSql(query)}
               ${forecastSearchSql(query)}
@@ -222,9 +243,10 @@ export const getForecast = async (
             FROM "finish_goods" AS "fg"
             LEFT JOIN "finish_good_forecast_params" AS "fp" ON "fp"."fg_id" = "fg"."id"
             LEFT JOIN "forecast_groups" AS "fg_group" ON "fg_group"."id" = "fp"."forecast_group_id"
+            ${productMetadataJoin}
             ${salesJoin}
             WHERE "fg"."deleted_at" IS NULL
-              AND "fg"."is_others" = FALSE
+              AND "fg"."is_others" = ${isOthers}
               AND "fg"."status" IN ('ACTIVE', 'FAVOURITE')
               ${forecastSearchSql(query)}
             ORDER BY ${groupedOrder(Prisma.sql`"fg"."code"`, query.sortOrder)}

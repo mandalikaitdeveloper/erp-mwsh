@@ -18,13 +18,16 @@ import {
 } from "./internal/forecast.read.shared.js";
 import {
     updateManualForecast,
+    updateOthersSafetyPercentage as updateOthersSafetyPercentageMutation,
     updateSafetyRatio,
     finalizeForecastPeriod,
+    finalizeOthersForecastPeriod,
 } from "./internal/forecast.mutation.shared.js";
 import {
     deleteForecastByPeriod,
     resetForecastByFg,
     bulkResetForecast,
+    bulkResetOthersForecast,
 } from "./internal/forecast.reset.shared.js";
 import { BadRequestError } from "../../../lib/errors.js";
 
@@ -73,12 +76,17 @@ export const exportCsv = async (query: QueryForecastDTO): Promise<Buffer> => {
         if (result.items.length === 0) break;
     } while (rows.length < total);
     const headers = ["FG_SLUG", "FG_CODE", "FG_NAME", "MONTH", "YEAR", "BASE_FORECAST", "FINAL_FORECAST", "STATUS", "NEED_PRODUCE", "CURRENT_STOCK", "RECOMMENDATION_QUANTITY"];
-    return toCsv(headers, rows.flatMap((row) => row.monthly_data.map((month) => ({
-        FG_SLUG: row.fg_slug, FG_CODE: row.fg_code, FG_NAME: row.fg_name,
-        MONTH: month.month, YEAR: month.year, BASE_FORECAST: month.base_forecast,
-        FINAL_FORECAST: month.final_forecast, STATUS: month.status, NEED_PRODUCE: row.need_produce,
-        CURRENT_STOCK: row.current_stock, RECOMMENDATION_QUANTITY: row.need_produce,
-    }))));
+    return toCsv(headers, rows.flatMap((row) => {
+        const needProduce = row.monthly_data[0]
+            ? (row.monthly_data[0].final_forecast ?? row.monthly_data[0].base_forecast) - row.current_stock
+            : row.need_produce;
+        return row.monthly_data.map((month) => ({
+            FG_SLUG: row.fg_slug, FG_CODE: row.fg_code, FG_NAME: row.fg_name,
+            MONTH: month.month, YEAR: month.year, BASE_FORECAST: month.base_forecast,
+            FINAL_FORECAST: month.final_forecast, STATUS: month.status, NEED_PRODUCE: needProduce,
+            CURRENT_STOCK: row.current_stock, RECOMMENDATION_QUANTITY: row.need_produce,
+        }));
+    }));
 };
 
 export const detail = async (
@@ -96,6 +104,12 @@ export const updateManual = async (
 ): Promise<ResponseForecastMutationDTO> =>
     updateManualForecast(prisma, body, actorEmail);
 
+export const updateOthersSafetyPercentage = async (
+    body: Required<Pick<RequestForecastDTO, "fg_slug" | "safety_percentage">>,
+    actorEmail: string,
+): Promise<ResponseForecastMutationDTO> =>
+    updateOthersSafetyPercentageMutation(prisma, body, actorEmail);
+
 export const upsertSafetyRatio = async (
     body: Required<
         Pick<RequestForecastDTO, "fg_slug" | "month" | "year" | "add_ss_ratio">
@@ -109,6 +123,12 @@ export const finalize = async (
     actorEmail: string,
 ): Promise<ResponseForecastCountDTO> =>
     finalizeForecastPeriod(prisma, data, actorEmail);
+
+export const finalizeOthers = async (
+    data: Required<Pick<RequestForecastDTO, "month" | "year">>,
+    actorEmail: string,
+): Promise<ResponseForecastCountDTO> =>
+    finalizeOthersForecastPeriod(prisma, data, actorEmail);
 
 export const deleteByPeriod = async (
     data: Required<Pick<QueryForecastDTO, "month" | "year">>,
@@ -131,3 +151,11 @@ export const bulkReset = async (
     actorEmail: string,
 ): Promise<ResponseForecastResetDTO> =>
     bulkResetForecast(prisma, fg_slugs, month, year, actorEmail);
+
+export const bulkResetOthers = async (
+    fg_slugs: string[],
+    month: number,
+    year: number,
+    actorEmail: string,
+): Promise<ResponseForecastResetDTO> =>
+    bulkResetOthersForecast(prisma, fg_slugs, month, year, actorEmail);

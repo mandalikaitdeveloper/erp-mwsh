@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { AddRatioPopover } from "./add-ratio-popover";
-import { formatForecastPeriod, formatQty } from "@/features/forecast/components/period-label";
+import { formatForecastPeriod, formatForecastQty, formatQty } from "@/features/forecast/components/period-label";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 
 type Period = { month: number; year: number };
@@ -49,7 +49,7 @@ export function ForecastMonthCell({
     const cellContent = (
         <>
             <span className={cn("text-[10px] font-bold tabular-nums", needBuy ? "text-destructive" : hasAddRatio ? "text-primary" : "text-foreground")}>
-                {formatQty(finalFc)}
+                {formatForecastQty(finalFc)}
             </span>
             <TrendIcon className={cn("size-3", trendColor)} />
             {hasAddRatio && (
@@ -75,7 +75,7 @@ export function ForecastMonthCell({
     const interactiveCell = (
         <button
             type="button"
-            aria-label={needBuy ? `NEED BUY Forecast ${periodLabel}` : `Ubah forecast ${row.rm_name} periode ${periodLabel}, nilai ${formatQty(finalFc)}`}
+            aria-label={needBuy ? `NEED BUY Forecast ${periodLabel}` : `Ubah forecast ${row.rm_name} periode ${periodLabel}, nilai ${formatForecastQty(finalFc)}`}
             className={cellClassName}
         >
             {cellContent}
@@ -147,7 +147,7 @@ export function ForecastMonthCell({
                         <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Final Forecast</p>
                         {found.model_used && <p className="mt-0.5 text-[9px] font-bold text-info">Model {found.model_used.replace(/_/g, " ")}</p>}
                     </div>
-                    <span className="font-mono text-lg font-black tabular-nums text-primary">{formatQty(finalFc)}</span>
+                <span className="font-mono text-lg font-black tabular-nums text-primary">{formatForecastQty(finalFc)}</span>
                 </div>
             </div>
 

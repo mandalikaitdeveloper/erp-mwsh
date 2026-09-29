@@ -25,4 +25,13 @@ describe("getForecastOthersColumns", () => {
         expect(ids).toContain("sales-history");
         expect(ids).toContain("forecast-values");
     });
+
+    it("uses FG identity and omits RM purchasing fields", () => {
+        const ids = columns().map((column) => column.id);
+        expect(ids).toContain("fg_code");
+        expect(ids).toContain("fg_name");
+        expect(ids).not.toContain("rm_code");
+        expect(ids).not.toContain("open_po_quantity");
+        expect(ids).not.toContain("recommendation_quantity");
+    });
 });

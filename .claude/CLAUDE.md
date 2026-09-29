@@ -11,7 +11,8 @@ not duplicate its rules here or describe target capability as implemented.
 ## Canonical Development Flow
 
 **MUST read `docs/ai-development-flow.md` before feature, bug, plan, or
-implementation work.** It owns phase order, execution-mode handoff, required
+implementation work** — except fast-path work defined in root `CLAUDE.md`
+"Development workflow". It owns phase order, execution-mode handoff, required
 skill routing, dependencies, reviews, and verification. This file owns
 parallel-dispatch constraints; each `SKILL.md` owns its exact procedure.
 

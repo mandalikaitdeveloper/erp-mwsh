@@ -36,9 +36,20 @@ import { settingsQueries, settingsKeys } from "./settings.queries";
 import * as settingsService from "./settings.service";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { forecastKeys } from "@/features/forecast/forecast.queries";
+import { forecastOthersKeys } from "@/features/forecast/others/others.queries";
 
 const ROUTE_PATH = "/forecast/settings" as const;
 const ROUTE_ID = "/(application)/forecast/settings" as const;
+
+function invalidateForecastData(qc: ReturnType<typeof useQueryClient>) {
+    void qc.invalidateQueries({ queryKey: forecastKeys.all, type: "all" });
+    void qc.invalidateQueries({ queryKey: forecastOthersKeys.all, type: "all" });
+    void qc.invalidateQueries({
+        predicate: (query) =>
+            query.queryKey[0] === forecastRmKeys.all[0] && query.queryKey[1] !== "run",
+        type: "all",
+    });
+}
 
 /* ─── WORKSPACE SECTION (FE-only URL state) ────────────────────────────────── */
 
@@ -143,14 +154,8 @@ export function useFormSettingsGlobal() {
         onSuccess: () => {
             setNotif({ title: "Pengaturan Forecast", message: "Pengaturan global berhasil disimpan" });
             qc.invalidateQueries({ queryKey: settingsKeys.global(), type: "all" });
-            qc.invalidateQueries({ queryKey: forecastKeys.all, type: "all" });
+            invalidateForecastData(qc);
             qc.invalidateQueries({ queryKey: [...settingsKeys.all, "history"], type: "all" });
-            // RM forecast read depends on safety_window_months / fg_forecast_active,
-            // so saving global settings must also refetch the RM list.
-            qc.invalidateQueries({
-                predicate: (query) =>
-                    query.queryKey[0] === forecastRmKeys.all[0] && query.queryKey[1] !== "run",
-            });
         },
         onError: (err) => setError({ message: err.message || "Gagal menyimpan pengaturan global" }),
     });
@@ -168,6 +173,7 @@ export function useFormSettingsGroup() {
     const invalidateGroupKeys = useCallback(() => {
         qc.invalidateQueries({ queryKey: [...settingsKeys.all, "groups"], type: "all" });
         qc.invalidateQueries({ queryKey: [...settingsKeys.all, "group"], type: "all" });
+        invalidateForecastData(qc);
         // Every group mutation also appends ForecastConfigHistory rows server-side.
         qc.invalidateQueries({ queryKey: [...settingsKeys.all, "history"], type: "all" });
     }, [qc]);
@@ -230,6 +236,7 @@ export function useFormSettingsPercentages() {
             setNotif({ title: "Growth Bulanan", message: "Growth bulanan berhasil disimpan" });
             qc.invalidateQueries({ queryKey: [...settingsKeys.all, "percentages"], type: "all" });
             qc.invalidateQueries({ queryKey: [...settingsKeys.all, "history"], type: "all" });
+            invalidateForecastData(qc);
         },
         onError: (err) => setError({ message: err.message || "Gagal menyimpan growth bulanan" }),
     });
@@ -263,6 +270,7 @@ export function useActionSettingsBootstrap() {
             setNotif({ title: "Konfirmasi Bootstrap", message: "Grup berhasil dibuat dari saran" });
             qc.invalidateQueries({ queryKey: [...settingsKeys.all, "groups"], type: "all" });
             qc.invalidateQueries({ queryKey: [...settingsKeys.all, "history"], type: "all" });
+            invalidateForecastData(qc);
         },
         onError: (err) => setError({ message: err.message || "Gagal mengonfirmasi saran grup" }),
     });
