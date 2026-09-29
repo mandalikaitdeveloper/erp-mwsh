@@ -282,7 +282,7 @@ test("returns main perfume before Atomizer and Display across pages", async () =
 
 - [x] Demonstrated route RED by temporarily restoring the old role CASE while keeping metadata joins: route returned Display, Atomizer, main instead of main, Atomizer, Display (1 expected failure); restored Task 2 SQL with `apply_patch`.
 - [x] Focused route GREEN passed (1/1). Fresh combined service/routes suite passed 171/171 tests, including the 401/403 matrix; `git diff --check` passed.
-- [ ] Commit the route test and plan evidence as `test(forecast): cover grouped product ordering over HTTP`.
+- [x] Committed route test and plan evidence as `1d6b8fc test(forecast): cover grouped product ordering over HTTP`.
 
 ### TASK 4: Security review checkpoint
 
@@ -292,10 +292,10 @@ test("returns main perfume before Atomizer and Display across pages", async () =
 
 **Files:** Inspect the complete production/test diff; create the security evidence document using that skill's required evidence format/markers.
 
-- [ ] Announce `Invoking backend-security-review for Security review.` Follow mode-specific pre-review approval behavior.
-- [ ] Review parameterization, fixed regex/identifier fragments, validated sort direction, existing permission gates, search handling, null category/size behavior, and unchanged response surface. Confirm no schema migration, data mutation, external I/O, or role calculation change.
-- [ ] Record findings and evidence against current content in the security report and plan.
-- [ ] Present findings and stop for explicit go-ahead before continuing or applying review fixes, even in FULL mode. Re-review any approved fixes before closing.
+- [x] Announced and ran `backend-security-review` at the fixed checkpoint.
+- [x] Reviewed parameterization, fixed category/size joins and regexes, validated sort directions, list permission/query validation, search handling, null fallback, unchanged response surface, and absence of production migrations or mutations. No security finding requires a fix.
+- [x] Recorded the manual review in `docs/superpowers/reviews/2026-09-29-forecast-member-order-security-evidence.md`.
+- [ ] Present PASS findings and stop for explicit user go-ahead before the backend quality-review checkpoint. No security fix is pending.
 
 ### TASK 5: Fresh testing, backend quality and whole-branch review
 
