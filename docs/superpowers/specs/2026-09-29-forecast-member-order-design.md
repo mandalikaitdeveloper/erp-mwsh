@@ -3,7 +3,7 @@
 Date: 2026-09-29
 Branch: `feature/forecast-member-order`
 Base: `main` at `8ba2d6d6a258891b06aeed474a9c740fa1f5f8dc`
-Status: Conversational design approved; awaiting written-spec review
+Status: Written spec approved by the user on 2026-09-29
 
 ## Outcome and approved requirements
 
@@ -191,7 +191,7 @@ contracts change. The existing table remains a consumer of backend order.
 ## Workflow state
 
 Context inspection, requirement clarification, approach selection, and
-conversational design approval are complete. Written-spec approval is the
-next checkpoint. Implementation planning follows that approval; execution
-mode and executor remain unselected until the plan is approved. No production
+conversational design approval are complete. Written-spec approval is complete
+(user: `setuju`). Implementation planning follows that approval; execution mode
+and executor remain unselected until the plan is approved. No production
 code or test fixtures have been changed for this task.
