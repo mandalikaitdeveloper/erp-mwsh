@@ -224,7 +224,7 @@ const productMetadataJoin = Prisma.sql`
 
 - [x] Focused GREEN: 18/18; full Forecast service suite: 111/111. API typecheck, convention and architecture checks pass (21 architecture tests). The category/size feature adds no per-row DB calls.
 - [x] Read-only `EXPLAIN (ANALYZE, BUFFERS)` ran for the need_produce, status-filtered code and ordinary code page-query shapes with 13 scoped fixture rows, in READ ONLY transactions. All returned 13 rows and sorted before LIMIT; observed execution approximately 1.0–1.2 ms, with the existing ForecastGroup PK index used. PostgreSQL chose sequential scans for the tiny test dimension/product tables; this does not establish production-scale cost, but the category/size joins target existing PKs and FinishGood FK columns already have indexes, so no schema/index expansion is indicated. Fixtures were removed by scoped test cleanup; no database was created.
-- [ ] Commit the reader/service-test/plan evidence as `feat(forecast): order grouped products by category and size`; stage only the three owned files, not the unrelated frontend edit. No feature-complete claim yet.
+- [x] Committed reader/service-test/plan evidence as `55f4a95 feat(forecast): order grouped products by category and size`; only the three owned files were staged.
 
 ### TASK 3: Confirm authenticated route ordering
 
@@ -234,7 +234,7 @@ const productMetadataJoin = Prisma.sql`
 
 **Files:** Modify `apps/api/src/test/forecast/forecast.routes.test.ts`; controller/routes production files are N/A because wire/auth behavior is unchanged.
 
-- [ ] Add this test inside `forecast route group sales ordering`. Add scoped category cleanup after route FG deletion with slug prefix `fc-route-member-order-`. The group name_key uses the existing route-group cleanup prefix.
+- [x] Added this test inside `forecast route group sales ordering`, with scoped category cleanup and the existing route-group fixture prefix.
 
 ```ts
 test("returns main perfume before Atomizer and Display across pages", async () => {
@@ -280,9 +280,9 @@ test("returns main perfume before Atomizer and Display across pages", async () =
 });
 ```
 
-- [ ] Demonstrate route RED by temporarily restoring only the reader's previous role CASE and removing its new size/family keys; retain metadata joins. Run the new route test with `--test-name-pattern="returns main perfume"`, observe wrong order, then restore the Task 2 implementation via `apply_patch` (never git checkout/reset user files).
-- [ ] Run both full Forecast suites fresh → GREEN, including existing 401/403 matrix. Record RED/GREEN output, counts, and current diff checks.
-- [ ] Commit route test/plan evidence: `git commit -m "test(forecast): cover grouped product ordering over HTTP"`.
+- [x] Demonstrated route RED by temporarily restoring the old role CASE while keeping metadata joins: route returned Display, Atomizer, main instead of main, Atomizer, Display (1 expected failure); restored Task 2 SQL with `apply_patch`.
+- [x] Focused route GREEN passed (1/1). Fresh combined service/routes suite passed 171/171 tests, including the 401/403 matrix; `git diff --check` passed.
+- [ ] Commit the route test and plan evidence as `test(forecast): cover grouped product ordering over HTTP`.
 
 ### TASK 4: Security review checkpoint
 

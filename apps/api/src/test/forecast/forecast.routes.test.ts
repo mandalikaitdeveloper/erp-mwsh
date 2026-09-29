@@ -65,6 +65,7 @@ async function cleanupRouteFixtures() {
     await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
     await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
     await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
+    await prisma.finishGoodCategory.deleteMany({ where: { slug: { startsWith: "fc-route-member-order-" } } });
     await prisma.forecastGroup.deleteMany({ where: { name_key: { startsWith: "TEST-ROUTE-GROUP-SALES-" } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CH_PREFIX } } });
 }
@@ -193,6 +194,74 @@ describe("forecast route group sales ordering", () => {
                 id: expect.any(String), name: page === 1 ? "Beta" : "Alpha", role: "ANCHOR",
             });
         }
+    });
+
+    test("returns main perfume before Atomizer and Display across pages", async () => {
+        const group = await prisma.forecastGroup.create({
+            data: {
+                name: "Product order",
+                name_key: "TEST-ROUTE-GROUP-SALES-MEMBER-ORDER",
+            },
+        });
+        const specs = [
+            {
+                suffix: "MEMBER-Z-MAIN",
+                category: "PERFUME INTENSE",
+                size: 120,
+                role: "INDEPENDENT",
+            },
+            {
+                suffix: "MEMBER-B-ATOM",
+                category: "Atomizer",
+                size: 10,
+                role: "FULL_ATOM",
+            },
+            {
+                suffix: "MEMBER-A-DISPLAY",
+                category: "Display Parfum",
+                size: 120,
+                role: "ANCHOR",
+            },
+        ] as const;
+        const expected = [];
+        for (const [index, spec] of specs.entries()) {
+            const fg = await seedFgWithHistory(spec.suffix);
+            const category = await prisma.finishGoodCategory.create({
+                data: {
+                    slug: `fc-route-member-order-${index}`,
+                    name: spec.category,
+                },
+            });
+            const size = await prisma.finishGoodSize.upsert({
+                where: { size: spec.size },
+                create: { size: spec.size },
+                update: {},
+            });
+            await prisma.finishGood.update({
+                where: { id: fg.id },
+                data: { category_id: category.id, size_id: size.id },
+            });
+            await prisma.finishGoodForecastParam.update({
+                where: { fg_id: fg.id },
+                data: { forecast_group_id: group.id, forecast_role: spec.role },
+            });
+            expected.push(fg.code);
+        }
+
+        const actual = [];
+        for (let page = 1; page <= expected.length; page++) {
+            const res = await app.request(
+                `/api/app/forecast?search=${FG_PREFIX}MEMBER-&start_month=1&start_year=2026&horizon=1&take=1&page=${page}`,
+                { headers: auth(readToken) },
+            );
+            expect(res.status).toBe(200);
+            const raw: unknown = await res.json();
+            const payload = ForecastListEnvelopeSchema.parse(raw);
+            expect(payload.data.total).toBe(expected.length);
+            expect(payload.data.items[0]).not.toHaveProperty("group_rank");
+            actual.push(payload.data.items[0]?.fg_code);
+        }
+        expect(actual).toEqual(expected);
     });
 });
 
