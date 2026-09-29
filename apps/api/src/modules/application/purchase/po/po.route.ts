@@ -4,7 +4,6 @@ import {
     ParamPurchaseOrderSchema,
     QueryPurchaseOrderSchema,
     QueryPurchaseOrderApprovalSchema,
-    QueryPurchaseOrderSupplierOptionSchema,
     RequestPurchaseOrderSchema,
     ParamPurchaseOrderPaymentTermSchema,
     RequestPurchaseOrderPaymentTermPaySchema,
@@ -19,7 +18,6 @@ import {
     detailHandler,
     listHandler,
     listApprovalsHandler,
-    listSupplierOptionsHandler,
     submitHandler,
     approveHandler,
     requestCorrectionHandler,
@@ -35,6 +33,8 @@ import { requireAnyPerm } from "../../../../middleware/permission.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { z } from "zod";
 import { RequestPurchaseOrderCorrectionSchema } from "@erp/shared/purchase/approval/approval.schema";
+import { QueryPurchaseOrderDeletionAuditSchema, ParamPurchaseOrderDeletionAuditSchema } from "@erp/shared/purchase/po/po-deletion-audit.schema";
+import { listDeletedDraftsHandler, deletedDraftDetailHandler } from "./po.controller.js";
 
 type PoRouteVariables = {
     user: RequestUser;
@@ -86,6 +86,14 @@ const amendPaymentTermSchema = z.object({ slug: z.string().min(1).optional() }).
 const amendPaymentTermsSchema = z.array(amendPaymentTermSchema).max(20).superRefine((terms, ctx) => {
     const parsed = sharedPaymentTermsSchema.safeParse(terms.map(({ percent_of_total, due_date }) => ({ percent_of_total, due_date })));
     if (!parsed.success) for (const issue of parsed.error.issues) ctx.addIssue({ code: "custom", path: issue.path, message: issue.message });
+    const seenSlugs = new Set<string>();
+    terms.forEach((term, index) => {
+        if (term.slug === undefined) return;
+        if (seenSlugs.has(term.slug)) {
+            ctx.addIssue({ code: "custom", path: [index, "slug"], message: "Identitas termin pembayaran tidak boleh duplikat" });
+        }
+        seenSlugs.add(term.slug);
+    });
 });
 const amendSchema = RequestPurchaseOrderSchema.pick({
     expected_version: true,
@@ -103,7 +111,9 @@ const cancelSchema = RequestPurchaseOrderSchema.pick({
 
 poRoute.get("/", requireAnyPerm(...readPermissions), validate("query", QueryPurchaseOrderSchema, 400), listHandler);
 poRoute.get("/approvals", requireAnyPerm(...approvePermissions), validate("query", QueryPurchaseOrderApprovalSchema, 400), listApprovalsHandler);
-poRoute.get("/supplier-options", requireAnyPerm(...readPermissions, ...writePermissions), validate("query", QueryPurchaseOrderSupplierOptionSchema, 400), listSupplierOptionsHandler);
+poRoute.get("/deleted-drafts", requireAnyPerm(...readPermissions), validate("query", QueryPurchaseOrderDeletionAuditSchema, 400), listDeletedDraftsHandler);
+poRoute.get("/deleted-drafts/:id", requireAnyPerm(...readPermissions), validate("param", ParamPurchaseOrderDeletionAuditSchema, 400), deletedDraftDetailHandler);
+poRoute.get("/supplier-options", requireAnyPerm(...readPermissions, ...writePermissions), (c) => c.notFound());
 poRoute.route("/", receiptRoute);
 poRoute.route("/candidates", candidatesRoute);
 // Deprecated collection endpoints must not fall through to the dynamic PO route.

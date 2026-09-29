@@ -11,9 +11,9 @@ export interface PermissionChecker {
     /** Holds a single permission. */
     has: (key: PermissionKey) => boolean;
     /** Holds at least one of the given permissions. */
-    hasAny: (keys: PermissionKey[]) => boolean;
+    hasAny: (keys: readonly PermissionKey[]) => boolean;
     /** Holds every one of the given permissions. */
-    hasAll: (keys: PermissionKey[]) => boolean;
+    hasAll: (keys: readonly PermissionKey[]) => boolean;
 }
 
 /**

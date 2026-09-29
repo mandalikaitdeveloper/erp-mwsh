@@ -6,12 +6,12 @@ import { CURRENCY_SYMBOL, formatCurrencyAmount, formatIdr } from "@/lib/utils";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { poPermission } from "../po-permissions";
+import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
 import { formatPoNumberLabel } from "../po-number-label";
 
 export function PurchaseOrderListCard({ po }: { po: ResponsePurchaseOrderDTO }) {
-    const { has } = usePermissions();
-    const canRead = has(poPermission(po.category, "read"));
+    const { hasAll } = usePermissions();
+    const canRead = hasAll(purchaseCapabilityPermissions(po.category, "read"));
     return (
         <article className="rounded-md border border-border bg-card p-4 shadow-none">
             <div className="flex items-center justify-between gap-2">

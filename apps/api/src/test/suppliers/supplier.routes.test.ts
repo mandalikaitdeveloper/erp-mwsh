@@ -11,6 +11,8 @@ const ALL_PERMS = getAllPermissions().map((p) => p.key);
 
 let superToken: string;
 let noPermToken: string;
+let generalReadToken: string;
+let purchaseOnlyToken: string;
 
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 const json = (t: string) => ({ ...auth(t), "content-type": "application/json" });
@@ -29,6 +31,20 @@ beforeAll(async () => {
         perms: [],
         is_system: false,
         email: "staff@test.local",
+    });
+    generalReadToken = await encryptAccess({
+        sub: TEST_STAFF_ID,
+        role: "staff",
+        perms: ["supplier:read"],
+        is_system: false,
+        email: "general-reader@test.local",
+    });
+    purchaseOnlyToken = await encryptAccess({
+        sub: TEST_STAFF_ID,
+        role: "staff",
+        perms: ["purchase:po:local:read"],
+        is_system: false,
+        email: "purchase-only@test.local",
     });
 });
 
@@ -55,6 +71,32 @@ describe("Supplier Routes Integration (/api/app/suppliers)", () => {
         it("should return 403 when lacking permissions", async () => {
             const res = await app.request("/api/app/suppliers", { headers: auth(noPermToken) });
             expect(res.status).toBe(403);
+        });
+
+        it("requires Supplier master permission and validates source query", async () => {
+            const denied = await app.request("/api/app/suppliers?source=IMPORT", {
+                headers: auth(purchaseOnlyToken),
+            });
+            const invalid = await app.request("/api/app/suppliers?source=FRAGRANCE", {
+                headers: auth(generalReadToken),
+            });
+
+            expect(denied.status).toBe(403);
+            expect(invalid.status).toBe(422);
+        });
+
+        it("applies source filter to the general list for an authorized master reader", async () => {
+            await supplierService.create({ name: "Route Local Source", source: "LOCAL", currency: "IDR" }, "test-actor@flamboyan.com");
+            await supplierService.create({ name: "Route Import Source", source: "IMPORT", currency: "USD" }, "test-actor@flamboyan.com");
+
+            const response = await app.request("/api/app/suppliers?source=IMPORT", {
+                headers: auth(generalReadToken),
+            });
+            const body = await response.json() as { data: { total: number; items: Array<{ source: string }> } };
+
+            expect(response.status).toBe(200);
+            expect(body.data.total).toBe(1);
+            expect(body.data.items.map((supplier) => supplier.source)).toEqual(["IMPORT"]);
         });
     });
 

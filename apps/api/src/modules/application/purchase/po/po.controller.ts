@@ -10,7 +10,6 @@ import type {
     ParamPurchaseOrderDTO,
     QueryPurchaseOrderDTO,
     QueryPurchaseOrderApprovalDTO,
-    QueryPurchaseOrderSupplierOptionDTO,
     RequestPurchaseOrderDTO,
     ParamPurchaseOrderPaymentTermDTO,
     RequestPurchaseOrderPaymentTermPayDTO,
@@ -20,6 +19,15 @@ import type { RequestPurchaseOrderApproveDTO, RequestPurchaseOrderCorrectionDTO,
 import type { RequestUser } from "../../../../types/index.js";
 
 type PurchaseContext = Context<{ Variables: { user: RequestUser } }>;
+import type { QueryPurchaseOrderDeletionAuditDTO, ParamPurchaseOrderDeletionAuditDTO } from "@erp/shared/purchase/po/po-deletion-audit.schema";
+
+export const listDeletedDraftsHandler = async (c: PurchaseContext) =>
+    sendSuccess(c, await poService.listDeletedDrafts(getValidated<QueryPurchaseOrderDeletionAuditDTO>(c, "query"), c.get("user")), 200);
+
+export const deletedDraftDetailHandler = async (c: PurchaseContext) => {
+    const { id } = getValidated<ParamPurchaseOrderDeletionAuditDTO>(c, "param");
+    return sendSuccess(c, await poService.deletedDraftDetail(id, c.get("user")), 200);
+};
 
 export const listHandler = async (c: PurchaseContext) => {
     const query = getValidated<QueryPurchaseOrderDTO>(c, "query");
@@ -29,11 +37,6 @@ export const listHandler = async (c: PurchaseContext) => {
 export const listApprovalsHandler = async (c: PurchaseContext) => {
     const query = getValidated<QueryPurchaseOrderApprovalDTO>(c, "query");
     return sendSuccess(c, await poService.listApprovals(query, c.get("user")), 200);
-};
-
-export const listSupplierOptionsHandler = async (c: PurchaseContext) => {
-    const query = getValidated<QueryPurchaseOrderSupplierOptionDTO>(c, "query");
-    return sendSuccess(c, await poService.listSupplierOptions(query, c.get("user")), 200);
 };
 
 export const detailHandler = async (c: PurchaseContext) => {
@@ -111,10 +114,7 @@ export const amendHandler = async (c: PurchaseContext) => {
     >(c, "json");
     const actor = c.get("user");
     const data = await poService.amendPurchaseOrder(slug, body, actor, actor.email);
-    const description = body.payment_terms !== undefined
-        ? `Purchase Order di-amend (termin pembayaran) ${slug}`
-        : `Purchase Order di-amend ${slug}`;
-    await logActivity(c, "UPDATE", description);
+    await logActivity(c, "UPDATE", `Purchase Order di-amend ${slug}`);
     return sendSuccess(c, data, 200);
 };
 

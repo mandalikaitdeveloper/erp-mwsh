@@ -1,5 +1,6 @@
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
+export { firstReadablePurchaseOrderCategory } from "./po-capability-guard";
 
 export type PurchaseOrderPermissionAction = "read" | "write" | "delete" | "order" | "approve" | "receive" | "reverse" | "pay";
 export type PurchaseOrderCategory = PurchaseOrderCategoryDTO;
@@ -74,18 +75,10 @@ export const purchaseOrderLifecycleRoute: Record<PurchaseOrderCategory, string> 
     LOCAL: "/purchase/po/local",
 };
 
-const CATEGORY_PRIORITY = ["FRAGRANCE", "IMPORT", "LOCAL"] as const satisfies PurchaseOrderCategory[];
-
 export type PurchaseOrderAuthSnapshot = {
     permissions: readonly string[];
     isSuperAdmin: boolean;
 };
-
-/** First PO category the current user can read, in sidebar priority order. */
-export function firstReadablePurchaseOrderCategory(auth: PurchaseOrderAuthSnapshot): PurchaseOrderCategoryDTO | null {
-    if (auth.isSuperAdmin) return CATEGORY_PRIORITY[0];
-    return CATEGORY_PRIORITY.find((category) => auth.permissions.includes(poPermission(category, "read"))) ?? null;
-}
 
 export const supplierMatchesPurchaseOrderCategory = (
     supplier: { is_fragrance: boolean; source: "LOCAL" | "IMPORT" },

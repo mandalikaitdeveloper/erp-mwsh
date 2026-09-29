@@ -23,9 +23,11 @@ import {
   BookOpen,
   CheckCircle2,
   type LucideIcon,
+  Logs,
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { anyPurchaseApprovePermission } from "@/features/purchase/po/po-permissions";
+import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
 
 export const SYSTEM_ADMIN_PERMS: PermissionKey[] = [
   PERMISSIONS.system.divisionManage,
@@ -47,6 +49,8 @@ export type SidebarItemConfig = {
    * by `filterSidebarItems`; existing items are ungated until perms are wired in.
    */
   perm?: PermissionKey | PermissionKey[];
+  /** Every listed permission is required in addition to the existing any-of `perm` gate. */
+  allOf?: readonly PermissionKey[];
   items?: SidebarItemConfig[];
 };
 
@@ -348,6 +352,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             icon: CheckCircle2,
             perm: anyPurchaseApprovePermission(),
           },
+
           // {
           //   title: "Laporan Selisih Terima",
           //   url: "/purchase/discrepancy",
@@ -372,18 +377,21 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
                 url: "/purchase/draft/fragrance",
                 icon: FlaskConical,
                 perm: PERMISSIONS.purchase.fragranceRead,
+                allOf: purchaseCapabilityPermissions("FRAGRANCE", "read"),
               },
               {
                 title: "Import",
                 url: "/purchase/draft/import",
                 icon: TruckElectric,
                 perm: PERMISSIONS.purchase.importRead,
+                allOf: purchaseCapabilityPermissions("IMPORT", "read"),
               },
               {
                 title: "Local",
                 url: "/purchase/draft/local",
                 icon: Store,
                 perm: PERMISSIONS.purchase.localRead,
+                allOf: purchaseCapabilityPermissions("LOCAL", "read"),
               },
             ],
           },
@@ -401,19 +409,32 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
                 url: "/purchase/po/fragrance",
                 icon: FlaskConical,
                 perm: PERMISSIONS.purchase.fragranceRead,
+                allOf: purchaseCapabilityPermissions("FRAGRANCE", "read"),
               },
               {
                 title: "Import",
                 url: "/purchase/po/import",
                 icon: TruckElectric,
                 perm: PERMISSIONS.purchase.importRead,
+                allOf: purchaseCapabilityPermissions("IMPORT", "read"),
               },
               {
                 title: "Local",
                 url: "/purchase/po/local",
                 icon: Store,
                 perm: PERMISSIONS.purchase.localRead,
+                allOf: purchaseCapabilityPermissions("LOCAL", "read"),
               },
+            ],
+          },
+          {
+            title: "Draft Logs",
+            url: "/purchase/po/deleted-drafts",
+            icon: Logs,
+            perm: [
+              PERMISSIONS.purchase.fragranceRead,
+              PERMISSIONS.purchase.importRead,
+              PERMISSIONS.purchase.localRead,
             ],
           },
           {
@@ -540,7 +561,10 @@ export function isPathActive(pathname: string, target: string) {
 export type PermPredicate = (perm: PermissionKey | PermissionKey[]) => boolean;
 
 function isItemAllowed(item: SidebarItemConfig, can: PermPredicate): boolean {
-  return item.perm === undefined ? true : can(item.perm);
+  return (
+    (item.perm === undefined || can(item.perm)) &&
+    (item.allOf === undefined || item.allOf.every((key) => can(key)))
+  );
 }
 
 /** Drop divider labels that no longer precede any visible link in their section. */

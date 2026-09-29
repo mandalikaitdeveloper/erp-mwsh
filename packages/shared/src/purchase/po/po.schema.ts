@@ -7,7 +7,6 @@ import {
   PurchaseOrderStatus,
   PurchaseReceiptType,
   SupplierCurrency,
-  SupplierSource,
   PurchaseOrderChargeTypeEnumSchema,
   PurchaseOrderPaymentStatusEnumSchema,
   PurchaseOrderPaymentTermStatusEnumSchema,
@@ -232,26 +231,6 @@ export const QueryPurchaseOrderApprovalSchema = z.object({
 }).strict();
 export type QueryPurchaseOrderApprovalDTO = z.infer<typeof QueryPurchaseOrderApprovalSchema>;
 
-export const QueryPurchaseOrderSupplierOptionSchema = z.object({
-  category: z.enum(PurchaseOrderCategory),
-  search: z.string().trim().max(100).optional(),
-});
-export type QueryPurchaseOrderSupplierOptionDTO = z.infer<
-  typeof QueryPurchaseOrderSupplierOptionSchema
->;
-
-export const ResponsePurchaseOrderSupplierOptionSchema = z.object({
-  slug: z.string(),
-  code: z.string(),
-  name: z.string(),
-  source: z.enum(SupplierSource),
-  currency: z.enum(SupplierCurrency),
-  is_fragrance: z.boolean(),
-});
-export type ResponsePurchaseOrderSupplierOptionDTO = z.infer<
-  typeof ResponsePurchaseOrderSupplierOptionSchema
->;
-
 export const ParamPurchaseOrderSchema = z.object({
   slug: z.string().trim().min(1).max(255),
   rm_slug: z.string().trim().min(1).max(255).optional(),
@@ -344,13 +323,11 @@ export const PurchaseOrderTimelineEntrySchema = z.discriminatedUnion("type", [
     created_at: zDate,
     before: z.object({
       version: z.number().int().positive(),
-      total_amount: z.number().nonnegative(),
-      total_amount_idr: z.number().nonnegative(),
+      expected_delivery_date: zDate.nullable(),
     }),
     after: z.object({
       version: z.number().int().positive(),
-      total_amount: z.number().nonnegative(),
-      total_amount_idr: z.number().nonnegative(),
+      expected_delivery_date: zDate.nullable(),
     }),
   }),
   z.object({

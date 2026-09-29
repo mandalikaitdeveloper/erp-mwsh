@@ -333,3 +333,22 @@ membuat penutupan itu terlihat, bukan membatalkannya.
 - Flow level-service, state machine, dan urutan guard: [`business-flow.md`](./business-flow.md)
 - Aturan RBAC lintas modul: skill `rbac-permissions`
 - Konvensi backend: [`../conventions/sop-design-rules.md`](../conventions/sop-design-rules.md)
+
+## 14. Catatan P2 Purchase (inspeksi 2026-09-28)
+
+Bagian ini mencatat kemampuan yang sudah diverifikasi pada working tree untuk
+perubahan P2. Bagian historis di atas tetap memakai tanggal sumbernya dan tidak
+dianggap sebagai bukti UAT baru.
+
+| Area | Kontrak yang berlaku sekarang | Bukti kode/tes |
+|---|---|---|
+| Matriks permission | PO tetap memakai key terdaftar per kategori dan aksi. Draft/read juga membutuhkan master Supplier, Warehouse, dan RM sesuai kategori; `is_system` tetap bypass di backend. | `packages/shared/src/rbac/purchase-capabilities.ts`; tests shared/rbac dan PO route/service |
+| Supplier | Supplier General LOCAL/IMPORT memakai permission master Supplier yang sama; `source` hanya menjadi filter. Supplier Fragrance ditentukan oleh `is_fragrance`, tanpa membatasi source. | API `supplier.service.ts`; FE `use.po-supplier-options.ts`; supplier schema/service tests |
+| Endpoint lama | Consumer PO tidak lagi memakai `/supplier-options`; route dipertahankan sebagai 404 tombstone terautentikasi selama kompatibilitas. | `apps/api/.../purchase/po/po.route.ts`; route and service tests |
+| Amend | ETA dan termin dibandingkan terhadap snapshot terkunci. Perubahan ETA menyimpan before/after aktual; perubahan termin mempertahankan slug; ETA/termin tanpa perubahan menghasilkan 422 sebelum mutasi, event, atau activity. | API PO service tests; shared PO schema tests; FE amend payload/timeline tests |
+| Permissions UI | Catalog dinavigasikan per scope/module/family/action. Semua 98 key registry diklasifikasikan tepat satu kali; pencarian dan bulk scope mempertahankan pilihan dirty. | `apps/web/src/features/rbac/permission/permission-scopes.ts`; `PermissionsDialog`; RBAC tests |
+
+Automated verification pada 2026-09-28 lulus untuk shared, web, root checks, dan
+API gate. Full API integration suite belum dapat dijalankan karena PostgreSQL
+dan Redis lokal menolak koneksi. Browser UAT tidak dijalankan; lihat
+[`purchase-p2-permissions-ui-verification.md`](../../testing/purchase-p2-permissions-ui-verification.md).

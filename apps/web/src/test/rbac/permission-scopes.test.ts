@@ -1,0 +1,53 @@
+import { describe, expect, test } from "vitest";
+import type { ResponsePermissionItemDTO } from "@erp/shared/rbac/permission/permission.schema";
+import { getAllPermissions } from "@erp/shared/rbac/permissions";
+import { classifyPermission, getPermissionScopes, searchPermissionScopes } from "@/features/rbac/permission/permission-scopes";
+
+const permission = (key: string): ResponsePermissionItemDTO => ({ key, description: key, module: key.split(":")[0] ?? "unknown" });
+
+describe("permission scope hierarchy", () => {
+    test("uses longest namespace so stock and forecast do not fall into the base family", () => {
+        expect(classifyPermission(permission("inventory:rm-stock:read")).id).toBe("inventory-rm-stock");
+        expect(classifyPermission(permission("inventory:rm-forecast:read")).id).toBe("inventory-rm-forecast");
+        expect(classifyPermission(permission("inventory:rm:read")).id).toBe("inventory-rm");
+    });
+
+    test("keeps supplier fragrance and PO categories independent", () => {
+        expect(classifyPermission(permission("supplier:fragrance:read")).id).toBe("supplier-fragrance");
+        expect(classifyPermission(permission("supplier:read")).id).toBe("supplier-general");
+        expect(classifyPermission(permission("purchase:po:import:read")).id).toBe("purchase-po-import");
+    });
+
+    test("places forecast configuration exact keys in configuration", () => {
+        expect(classifyPermission(permission("forecast:settings")).id).toBe("forecast-configuration");
+        expect(classifyPermission(permission("forecast:read")).id).toBe("forecast-operational");
+    });
+
+    test("classifies every catalog item once and keeps unknown keys visible", () => {
+        const scopes = getPermissionScopes([
+            permission("inventory:fg:read"),
+            permission("inventory:fg-stock:read"),
+            permission("system:position:manage"),
+            permission("new:future:permission"),
+        ]);
+        expect(scopes.flatMap((scope) => scope.items).map((item) => item.key).sort()).toEqual([
+            "inventory:fg-stock:read", "inventory:fg:read", "new:future:permission", "system:position:manage",
+        ]);
+        expect(scopes.find((scope) => scope.items.some((item) => item.key === "new:future:permission"))?.id).toBe("unknown");
+    });
+
+    test("covers the registered catalog without falling back to unknown", () => {
+        const scopes = getPermissionScopes(getAllPermissions());
+        expect(scopes.flatMap((scope) => scope.items)).toHaveLength(getAllPermissions().length);
+        expect(scopes.some((scope) => scope.id === "unknown")).toBe(false);
+    });
+
+    test("search retains exact breadcrumbs for matching results", () => {
+        const results = searchPermissionScopes(getPermissionScopes([
+            permission("purchase:po:local:read"),
+            permission("supplier:read"),
+        ]), "local");
+        expect(results[0]?.breadcrumb).toEqual(["Purchase", "Purchase Order", "Local"]);
+        expect(results[0]?.items.map((item) => item.key)).toEqual(["purchase:po:local:read"]);
+    });
+});

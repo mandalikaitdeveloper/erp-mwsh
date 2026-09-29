@@ -11,7 +11,7 @@ vi.mock("@tanstack/react-router", () => ({
         <a data-to={to}>{children}</a>
     ),
 }));
-vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
+vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true, hasAll: () => true }) }));
 
 const basePo = {
     slug: "po-a",

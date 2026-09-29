@@ -1,0 +1,77 @@
+import type { ResponsePermissionItemDTO } from "@erp/shared/rbac/permission/permission.schema";
+
+export type PermissionScope = {
+    id: string;
+    module: string;
+    family?: string;
+    label: string;
+    breadcrumb: readonly string[];
+    items: ResponsePermissionItemDTO[];
+};
+
+type ScopeDefinition = Omit<PermissionScope, "items"> & { prefixes?: readonly string[]; exact?: readonly string[] };
+
+const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
+    { id: "inventory-fg-stock", module: "inventory", family: "fg", label: "Inventory — FG Stock", breadcrumb: ["Inventory", "FG", "Stock"], prefixes: ["inventory:fg-stock:"] },
+    { id: "inventory-rm-stock", module: "inventory", family: "rm", label: "Inventory — RM Stock", breadcrumb: ["Inventory", "RM", "Stock"], prefixes: ["inventory:rm-stock:"] },
+    { id: "inventory-fg-forecast", module: "inventory", family: "fg", label: "Inventory — FG Forecast", breadcrumb: ["Inventory", "FG", "Forecast"], prefixes: ["inventory:fg-forecast:"] },
+    { id: "inventory-rm-forecast", module: "inventory", family: "rm", label: "Inventory — RM Forecast", breadcrumb: ["Inventory", "RM", "Forecast"], prefixes: ["inventory:rm-forecast:"] },
+    { id: "inventory-fg-issuance", module: "inventory", family: "fg", label: "Inventory — FG Issuance", breadcrumb: ["Inventory", "FG", "Issuance"], prefixes: ["inventory:fg-issuance:"] },
+    { id: "inventory-rm-issuance", module: "inventory", family: "rm", label: "Inventory — RM Issuance", breadcrumb: ["Inventory", "RM", "Issuance"], prefixes: ["inventory:rm-issuance:"] },
+    { id: "inventory-issuance-channel", module: "inventory", label: "Inventory — Issuance Channel", breadcrumb: ["Inventory", "Issuance", "Channel"], prefixes: ["inventory:issuance-channel:"] },
+    { id: "inventory-fg", module: "inventory", family: "fg", label: "Inventory — FG Master", breadcrumb: ["Inventory", "FG", "Master"], prefixes: ["inventory:fg:"] },
+    { id: "inventory-rm", module: "inventory", family: "rm", label: "Inventory — RM Master", breadcrumb: ["Inventory", "RM", "Master"], prefixes: ["inventory:rm:"] },
+    { id: "supplier-fragrance", module: "supplier", family: "fragrance", label: "Supplier — Fragrance", breadcrumb: ["Supplier", "Fragrance"], prefixes: ["supplier:fragrance:"] },
+    { id: "supplier-general", module: "supplier", label: "Supplier — General", breadcrumb: ["Supplier", "General"], prefixes: ["supplier:"] },
+    { id: "purchase-po-fragrance", module: "purchase", family: "fragrance", label: "Purchase Order — Fragrance", breadcrumb: ["Purchase", "Purchase Order", "Fragrance"], prefixes: ["purchase:po:fragrance:"] },
+    { id: "purchase-po-import", module: "purchase", family: "import", label: "Purchase Order — Import", breadcrumb: ["Purchase", "Purchase Order", "Import"], prefixes: ["purchase:po:import:"] },
+    { id: "purchase-po-local", module: "purchase", family: "local", label: "Purchase Order — Local", breadcrumb: ["Purchase", "Purchase Order", "Local"], prefixes: ["purchase:po:local:"] },
+    { id: "master-unit", module: "master", family: "unit", label: "Master — Unit", breadcrumb: ["Master", "Unit"], prefixes: ["master:unit:"] },
+    { id: "master-exchange-rate", module: "master", family: "exchange_rate", label: "Master — Exchange Rate", breadcrumb: ["Master", "Exchange Rate"], prefixes: ["master:exchange_rate:", "master:exchange-rate:"] },
+    { id: "master-user", module: "master", family: "user", label: "Master — User", breadcrumb: ["Master", "User"], prefixes: ["master:user:"] },
+    { id: "forecast-configuration", module: "forecast", family: "configuration", label: "Forecast — Configuration", breadcrumb: ["Forecast", "Configuration"], exact: ["forecast:settings", "forecast:acuan-manage", "forecast:edar-manage", "forecast:history-clear"] },
+    { id: "forecast-recipe", module: "forecast", family: "recipe", label: "Forecast — Recipe", breadcrumb: ["Forecast", "Recipe"], prefixes: ["forecast:recipe:"] },
+    { id: "forecast-operational", module: "forecast", family: "operational", label: "Forecast — Operational", breadcrumb: ["Forecast", "Operational"], prefixes: ["forecast:"] },
+    { id: "activity-log", module: "activityLog", family: "management", label: "Activity Log", breadcrumb: ["Activity Log", "Management"], prefixes: ["activity_log:"] },
+    { id: "warehouse", module: "warehouse", family: "management", label: "Warehouse", breadcrumb: ["Warehouse", "Management"], prefixes: ["warehouse:"] },
+    { id: "outlet", module: "outlet", family: "management", label: "Outlet", breadcrumb: ["Outlet", "Management"], prefixes: ["outlet:"] },
+    { id: "user", module: "user", family: "management", label: "User", breadcrumb: ["User", "Management"], prefixes: ["user:"] },
+    { id: "system-management", module: "system", family: "management", label: "System — Management", breadcrumb: ["System", "Management"], prefixes: ["system:"] },
+];
+
+const matches = (definition: ScopeDefinition, key: string): boolean =>
+    definition.exact?.includes(key) === true || definition.prefixes?.some((prefix) => key.startsWith(prefix)) === true;
+
+export function classifyPermission(item: ResponsePermissionItemDTO): PermissionScope {
+    const definition = SCOPE_DEFINITIONS.find((candidate) => matches(candidate, item.key));
+    if (definition) return { ...definition, items: [] };
+    return {
+        id: "unknown",
+        module: item.module || "unknown",
+        label: "Lainnya",
+        breadcrumb: [item.module || "Lainnya", "Lainnya"],
+        items: [],
+    };
+}
+
+export function getPermissionScopes(items: ResponsePermissionItemDTO[]): PermissionScope[] {
+    const map = new Map<string, PermissionScope>();
+    for (const item of items) {
+        const scope = classifyPermission(item);
+        const existing = map.get(scope.id);
+        if (existing) existing.items.push(item);
+        else map.set(scope.id, { ...scope, items: [item] });
+    }
+    return [...map.values()];
+}
+
+export function searchPermissionScopes(scopes: PermissionScope[], search: string): PermissionScope[] {
+    const term = search.trim().toLocaleLowerCase();
+    if (!term) return scopes;
+    return scopes.flatMap((scope) => {
+        const items = scope.items.filter((item) => [item.key, item.description].some((value) => value.toLocaleLowerCase().includes(term)));
+        return items.length > 0 || scope.label.toLocaleLowerCase().includes(term)
+            ? [{ ...scope, items: items.length > 0 ? items : scope.items }]
+            : [];
+    });
+}

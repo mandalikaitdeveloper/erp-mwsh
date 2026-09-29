@@ -12,9 +12,9 @@ import { Input } from "@/components/ui/input";
 import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom } from "@/shared/store";
 import { useActionPurchaseOrder } from "../../use.po";
-import { RequestPurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 import { PoConflictNotice } from "../form/po-conflict-notice";
 import { useConflictReload } from "./use-conflict-reload";
+import { buildPurchaseOrderAmendPayload } from "../../po-amend-payload";
 
 const amendSchema = z.object({
     reason: z.string().trim().min(1, "Alasan amend wajib diisi").max(500),
@@ -25,18 +25,21 @@ const amendSchema = z.object({
 type AmendForm = z.infer<typeof amendSchema>;
 type AmendTerm = { slug: string; percent_of_total: number; due_date: string; locked: boolean };
 const toTerms = (terms: Array<{ slug: string; percent_of_total: number; due_date: Date | string; status: "PAID" | "UNPAID" }>): AmendTerm[] => terms.map((term) => ({ slug: term.slug, percent_of_total: term.percent_of_total, due_date: new Date(term.due_date).toISOString().slice(0, 10), locked: term.status === "PAID" }));
+const toDateInput = (value: Date | string | null | undefined): string | undefined => value ? new Date(value).toISOString().slice(0, 10) : undefined;
 
 export function AmendDialog({
     open,
     onOpenChange,
     slug,
     version,
+    expectedDeliveryDate,
     paymentTerms = [],
 }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     slug: string;
     version: number;
+    expectedDeliveryDate?: Date | string | null;
     paymentTerms?: Array<{ slug: string; percent_of_total: number; due_date: Date | string; status: "PAID" | "UNPAID" }>;
 }) {
     const { amend, refreshAfterConflict } = useActionPurchaseOrder();
@@ -44,14 +47,19 @@ export function AmendDialog({
     const { currentVersion, isStale, isReloading, markStale, reload } = useConflictReload({ open, slug, version, refreshAfterConflict });
     const form = useForm<AmendForm>({
         resolver: zodResolver(amendSchema),
-        defaultValues: { reason: "", expected_delivery_date: undefined },
+        defaultValues: { reason: "", expected_delivery_date: toDateInput(expectedDeliveryDate) },
     });
     const [terms, setTerms] = useState<AmendTerm[]>(() => toTerms(paymentTerms));
+    const [initialExpectedDeliveryDate, setInitialExpectedDeliveryDate] = useState<Date | string | null | undefined>(expectedDeliveryDate);
+    const [initialTerms, setInitialTerms] = useState<AmendTerm[]>(() => toTerms(paymentTerms));
 
     useEffect(() => {
         if (open) {
-            form.reset({ reason: "", expected_delivery_date: undefined });
-            setTerms(toTerms(paymentTerms));
+            form.reset({ reason: "", expected_delivery_date: toDateInput(expectedDeliveryDate) });
+            const nextTerms = toTerms(paymentTerms);
+            setTerms(nextTerms);
+            setInitialTerms(nextTerms);
+            setInitialExpectedDeliveryDate(expectedDeliveryDate);
         }
         // paymentTerms is intentionally excluded: callers pass `x ?? []`, a new
         // array every render, which would otherwise retrigger this effect (and
@@ -60,14 +68,16 @@ export function AmendDialog({
     }, [open, slug, version, form]);
 
     const submit = form.handleSubmit((values) => {
-        let body;
+        let body: ReturnType<typeof buildPurchaseOrderAmendPayload>;
         try {
-            body = RequestPurchaseOrderSchema.parse({
-                    expected_version: currentVersion,
-                    reason: values.reason.trim(),
-                    expected_delivery_date: values.expected_delivery_date || null,
-                    ...(terms.length > 0 ? { payment_terms: terms.map((term) => ({ slug: term.slug, percent_of_total: term.percent_of_total, due_date: term.due_date })) } : {}),
-                });
+            body = buildPurchaseOrderAmendPayload({
+                expectedVersion: currentVersion,
+                reason: values.reason,
+                initialExpectedDeliveryDate,
+                currentExpectedDeliveryDate: values.expected_delivery_date,
+                initialPaymentTerms: initialTerms,
+                currentPaymentTerms: terms,
+            });
         } catch (error) {
             form.setError("root", { type: "validation", message: error instanceof Error ? error.message : "Periksa data amend" });
             return;
@@ -76,7 +86,7 @@ export function AmendDialog({
             form.setError("root", { type: "validation", message: "Data amend tidak lengkap" });
             return;
         }
-        amend.mutate({ slug, body: { expected_version: body.expected_version, reason: body.reason, expected_delivery_date: body.expected_delivery_date, payment_terms: body.payment_terms } },
+        amend.mutate({ slug, body },
             {
                 onSuccess: () => onOpenChange(false),
                 onError: (error) => {
@@ -98,7 +108,7 @@ export function AmendDialog({
                         Perubahan quantity atau harga tidak tersedia di Amend; gunakan Cancel Sisa untuk pengurangan.
                     </DialogDescription>
                 </DialogHeader>
-                {isStale && <PoConflictNotice reloading={isReloading} onReload={() => void reload().then((fresh) => { form.reset({ reason: "", expected_delivery_date: undefined }); if (fresh) setTerms(toTerms(fresh.payment_terms ?? [])); }).catch(() => undefined)} />}
+                {isStale && <PoConflictNotice reloading={isReloading} onReload={() => void reload().then((fresh) => { if (fresh) { const nextTerms = toTerms(fresh.payment_terms ?? []); setInitialExpectedDeliveryDate(fresh.expected_delivery_date); setInitialTerms(nextTerms); setTerms(nextTerms); form.reset({ reason: "", expected_delivery_date: toDateInput(fresh.expected_delivery_date) }); } }).catch(() => undefined)} />}
                 <Form methods={form} onSubmit={submit} className="flex flex-col gap-4">
                     <TextareaForm
                         name="reason"

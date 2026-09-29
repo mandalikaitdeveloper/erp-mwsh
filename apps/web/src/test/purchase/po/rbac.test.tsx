@@ -4,6 +4,7 @@ import { render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { createStore } from "jotai";
+import { Provider } from "jotai";
 import { isRedirect } from "@tanstack/react-router";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -56,6 +57,9 @@ vi.mock("jotai", async (importOriginal) => {
 import { PurchaseOrderDetail } from "@/features/purchase/po/components/po-detail";
 import { Route as PurchaseOrderListRoute } from "@/app/(application)/purchase/po/index";
 import { Route as PurchaseOrderCreateRoute } from "@/app/(application)/purchase/po/create";
+import { Route as LocalDraftRoute } from "@/app/(application)/purchase/draft/local/index";
+import { Route as LocalLifecycleRoute } from "@/app/(application)/purchase/po/local/index";
+import { PurchaseOrderAuthReadyGuard, PurchaseOrderCapabilityGuard } from "@/features/purchase/po/po-capability-guard";
 
 function wrapper({ children }: { children: ReactNode }) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -167,11 +171,23 @@ describe("Purchase PO detail — action visibility by permission", () => {
         expect(poPermission("LOCAL", "order")).toBe(PERMISSIONS.purchase.localOrder);
     });
 
-    test("local write alone shows Edit Draft but not Order", () => {
+    test("local write alone does not show Edit Draft when master dependencies are missing", () => {
         heldPermissions.add(PERMISSIONS.purchase.localWrite);
         render(<PurchaseOrderDetail po={basePo} />, { wrapper });
-        expect(screen.getByRole("button", { name: "Edit Draft" })).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Edit Draft" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Terbitkan PO" })).toBeNull();
+    });
+
+    test("the complete local draft capability shows Edit Draft", () => {
+        for (const permission of [
+            PERMISSIONS.purchase.localRead,
+            PERMISSIONS.purchase.localWrite,
+            PERMISSIONS.supplier.read,
+            PERMISSIONS.warehouse.read,
+            PERMISSIONS.inventory.rmRead,
+        ]) heldPermissions.add(permission);
+        render(<PurchaseOrderDetail po={basePo} />, { wrapper });
+        expect(screen.getByRole("button", { name: "Edit Draft" })).toBeDefined();
     });
 
     test("local order alone does not unlock submit or edit", () => {
@@ -219,6 +235,42 @@ describe("Purchase PO routes — beforeLoad guard", () => {
             ),
         );
     });
+
+    test("category list routes require the matching supplier read permission", () => {
+        for (const route of [LocalDraftRoute, LocalLifecycleRoute]) {
+            expect(() => route.options.beforeLoad?.(
+                routeContext(makeUser({ permissions: [PERMISSIONS.purchase.localRead] })) as never,
+            )).toThrowError(/Permission required: supplier:read/);
+        }
+    });
+});
+
+describe("Purchase PO capability loading boundary", () => {
+    test("keeps detail query components unmounted until auth is ready", () => {
+        const store = createStore();
+        render(
+            <Provider store={store}>
+                <PurchaseOrderAuthReadyGuard>
+                    <div>PO detail query</div>
+                </PurchaseOrderAuthReadyGuard>
+            </Provider>,
+        );
+        expect(screen.getByRole("status")).toBeDefined();
+        expect(screen.queryByText("PO detail query")).toBeNull();
+    });
+
+    test("keeps lookup children unmounted until auth is ready", () => {
+        const store = createStore();
+        render(
+            <Provider store={store}>
+                <PurchaseOrderCapabilityGuard category="LOCAL" capability="draft">
+                    <div>Supplier and warehouse lookups</div>
+                </PurchaseOrderCapabilityGuard>
+            </Provider>,
+        );
+        expect(screen.getByRole("status")).toBeDefined();
+        expect(screen.queryByText("Supplier and warehouse lookups")).toBeNull();
+    });
 });
 
 describe("firstReadablePurchaseOrderCategory", () => {
@@ -231,11 +283,12 @@ describe("firstReadablePurchaseOrderCategory", () => {
     });
 
     test("prefers FRAGRANCE over IMPORT and LOCAL when the user holds all three", () => {
-        expect(firstReadablePurchaseOrderCategory({ permissions: [PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.importRead], isSuperAdmin: false })).toBe("FRAGRANCE");
+        expect(firstReadablePurchaseOrderCategory({ permissions: [PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.importRead, PERMISSIONS.supplier.read, PERMISSIONS.supplier.fragranceRead], isSuperAdmin: false })).toBe("FRAGRANCE");
     });
 
     test("falls back to the only category the user holds", () => {
-        expect(firstReadablePurchaseOrderCategory({ permissions: [PERMISSIONS.purchase.localRead], isSuperAdmin: false })).toBe("LOCAL");
+        expect(firstReadablePurchaseOrderCategory({ permissions: [PERMISSIONS.purchase.localRead, PERMISSIONS.supplier.read], isSuperAdmin: false })).toBe("LOCAL");
+        expect(firstReadablePurchaseOrderCategory({ permissions: [PERMISSIONS.purchase.localRead], isSuperAdmin: false })).toBeNull();
     });
 
     test("bypasses to FRAGRANCE for a super-admin (is_system) user", () => {

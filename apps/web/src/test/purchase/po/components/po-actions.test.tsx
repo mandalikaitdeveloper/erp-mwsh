@@ -218,7 +218,6 @@ describe("PO lifecycle dialogs", () => {
         expect(body).toEqual({
             expected_version: 3,
             reason: "Tambah lead time",
-            expected_delivery_date: null,
         });
         expect("items" in body).toBe(false);
         expect("notes" in body).toBe(false);
@@ -232,12 +231,13 @@ describe("PO lifecycle dialogs", () => {
         ]} />, { wrapper });
 
         fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Perbarui termin" } });
+        fireEvent.change(screen.getByLabelText("Jatuh tempo termin 1"), { target: { value: "2026-09-20" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
 
         await waitFor(() => expect(amendMock).toHaveBeenCalled());
         const [, body] = amendMock.mock.calls[0] as [string, AmendPurchaseOrderPayload];
         expect(body.payment_terms).toEqual([
-            { slug: "term-unpaid", percent_of_total: 60, due_date: new Date("2026-09-15") },
+            { slug: "term-unpaid", percent_of_total: 60, due_date: new Date("2026-09-20") },
             { slug: "term-paid", percent_of_total: 40, due_date: new Date("2026-10-15") },
         ]);
     });

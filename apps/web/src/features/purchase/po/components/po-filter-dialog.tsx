@@ -11,10 +11,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { SelectFilter } from "@/components/ui/form/select";
-import { useQuery } from "@tanstack/react-query";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
 import type { PurchaseOrderTableState } from "../use.po";
 import type { PurchaseOrderPaymentStatusDTO } from "@erp/shared/enums";
-import { poQueries } from "../po.queries";
+import { usePurchaseOrderSupplierOptions } from "../use.po-supplier-options";
 
 interface FilterDraft {
     supplierSlug: string | undefined;
@@ -26,11 +27,11 @@ interface FilterDraft {
 export function POFilterDialog({ table }: { table: PurchaseOrderTableState }) {
     const [open, setOpen] = useState(false);
     const category = table.queryParams.category;
-    const suppliers = useQuery({
-        ...poQueries.supplierOptions({ category: category ?? "LOCAL" }),
-        enabled: open && category !== undefined,
-    });
-    const supplierOptions = (suppliers.data ?? []).map((s) => ({
+    const permissions = usePermissions();
+    const canReadSupplierMaster = category !== undefined
+        && permissions.hasAll(purchaseCapabilityPermissions(category, "read"));
+    const suppliers = usePurchaseOrderSupplierOptions(category, undefined, open && canReadSupplierMaster);
+    const supplierOptions = suppliers.options.map((s) => ({
         value: s.slug,
         label: s.name,
     }));

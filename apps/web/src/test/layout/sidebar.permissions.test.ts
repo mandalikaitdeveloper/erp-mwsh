@@ -251,6 +251,14 @@ describe("sidebar permission filtering", () => {
         expect(titles.has("Fragrance")).toBe(true);
     });
 
+    it("requires PO list leaves to hold both the category and matching supplier read permissions", () => {
+        const local = itemsOf(SIDEBAR_GROUPS, "Local").find((item) => item.url === "/purchase/po/local");
+        expect(local?.allOf).toEqual([PERMISSIONS.purchase.localRead, PERMISSIONS.supplier.read]);
+
+        const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.purchase.localRead])));
+        expect(titles.has("Local")).toBe(false);
+    });
+
     it("shows Finished Good Issuance child for an FG reader", () => {
         const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.inventory.fgIssuanceRead]));
         const issuanceItems = itemsOf(groups, "Issuance");
@@ -318,7 +326,7 @@ describe("sidebar permission filtering", () => {
         expect(denied.has("Purchase")).toBe(false);
         expect(denied.has("Purchase Order")).toBe(false);
 
-        const granted = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.purchase.localRead])));
+        const granted = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.purchase.localRead, PERMISSIONS.supplier.read])));
         expect(granted.has("Purchase")).toBe(true);
         expect(granted.has("Purchase Order")).toBe(true);
     });
@@ -329,9 +337,9 @@ describe("sidebar permission filtering", () => {
 
         expect(drafts?.url).toBeUndefined();
         expect(drafts?.items).toEqual([
-            expect.objectContaining({ title: "Fragrance", url: "/purchase/draft/fragrance", perm: PERMISSIONS.purchase.fragranceRead }),
-            expect.objectContaining({ title: "Import", url: "/purchase/draft/import", perm: PERMISSIONS.purchase.importRead }),
-            expect.objectContaining({ title: "Local", url: "/purchase/draft/local", perm: PERMISSIONS.purchase.localRead }),
+            expect.objectContaining({ title: "Fragrance", url: "/purchase/draft/fragrance", perm: PERMISSIONS.purchase.fragranceRead, allOf: [PERMISSIONS.purchase.fragranceRead, PERMISSIONS.supplier.fragranceRead] }),
+            expect.objectContaining({ title: "Import", url: "/purchase/draft/import", perm: PERMISSIONS.purchase.importRead, allOf: [PERMISSIONS.purchase.importRead, PERMISSIONS.supplier.read] }),
+            expect.objectContaining({ title: "Local", url: "/purchase/draft/local", perm: PERMISSIONS.purchase.localRead, allOf: [PERMISSIONS.purchase.localRead, PERMISSIONS.supplier.read] }),
         ]);
     });
 
@@ -341,16 +349,16 @@ describe("sidebar permission filtering", () => {
 
         expect(openPo?.url).toBeUndefined();
         expect(openPo?.items).toEqual([
-            expect.objectContaining({ title: "Fragrance", url: "/purchase/po/fragrance", perm: PERMISSIONS.purchase.fragranceRead }),
-            expect.objectContaining({ title: "Import", url: "/purchase/po/import", perm: PERMISSIONS.purchase.importRead }),
-            expect.objectContaining({ title: "Local", url: "/purchase/po/local", perm: PERMISSIONS.purchase.localRead }),
+            expect.objectContaining({ title: "Fragrance", url: "/purchase/po/fragrance", perm: PERMISSIONS.purchase.fragranceRead, allOf: [PERMISSIONS.purchase.fragranceRead, PERMISSIONS.supplier.fragranceRead] }),
+            expect.objectContaining({ title: "Import", url: "/purchase/po/import", perm: PERMISSIONS.purchase.importRead, allOf: [PERMISSIONS.purchase.importRead, PERMISSIONS.supplier.read] }),
+            expect.objectContaining({ title: "Local", url: "/purchase/po/local", perm: PERMISSIONS.purchase.localRead, allOf: [PERMISSIONS.purchase.localRead, PERMISSIONS.supplier.read] }),
         ]);
     });
 
     it("shows only the fragrance Draft child and no standalone candidate group", () => {
         const titles = titlesOf(filterSidebarGroups(
             SIDEBAR_GROUPS,
-            canFrom([PERMISSIONS.purchase.fragranceRead]),
+            canFrom([PERMISSIONS.purchase.fragranceRead, PERMISSIONS.supplier.fragranceRead]),
         ));
 
         expect(titles.has("Purchase")).toBe(true);
@@ -365,7 +373,7 @@ describe("sidebar permission filtering", () => {
     it("shows only the local Draft child and no standalone candidate group", () => {
         const titles = titlesOf(filterSidebarGroups(
             SIDEBAR_GROUPS,
-            canFrom([PERMISSIONS.purchase.localRead]),
+            canFrom([PERMISSIONS.purchase.localRead, PERMISSIONS.supplier.read]),
         ));
 
         expect(titles.has("Purchase")).toBe(true);

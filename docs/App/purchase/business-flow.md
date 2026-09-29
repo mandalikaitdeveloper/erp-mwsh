@@ -457,3 +457,26 @@ Penghitung nomor dokumen dikunci **sedekat mungkin dengan penulisan** agar tidak
 - Aturan bisnis, invarian, katalog error, dan daftar perbaikan: [`PRD.md`](./PRD.md)
 - Keputusan kontrak untuk v2 (unpay termin, laporan selisih): [`PRD.md` §12](./PRD.md)
 - Konvensi backend: [`../conventions/sop-design-rules.md`](../conventions/sop-design-rules.md)
+
+## 15. Delta flow P2 yang diverifikasi (2026-09-28)
+
+Urutan flow berikut adalah tambahan terhadap flow historis di atas:
+
+1. Pada lookup Supplier, backend memfilter `source` hanya untuk Supplier
+   General. Fragrance tetap dipilih dari `is_fragrance = true` walaupun nilai
+   source-nya IMPORT atau LOCAL.
+2. Pada amend PO, service mengunci PO berdasarkan `expected_version`, membaca
+   ETA dan termin saat ini, lalu menghitung diff. Jika tidak ada perubahan ETA
+   maupun termin, service mengembalikan 422 sebelum update, timeline, atau
+   activity dibuat.
+3. Jika ETA berubah, timeline menyimpan nilai before/after ISO atau `null`.
+   Jika termin berubah, slug termin yang masih ada dipertahankan dan event
+   menyimpan snapshot sebelum/sesudah.
+4. Permissions UI menginisialisasi pilihan sekali per posisi dan tidak
+   menimpa pilihan dirty saat katalog/detail melakukan refetch. Scope Purchase
+   menampilkan dependency master yang belum lengkap sebagai peringatan tanpa
+   melakukan auto-grant.
+
+Klaim di atas diverifikasi lewat service/schema/unit tests dan typecheck. Flow
+browser real-role serta fixture reset belum dijalankan pada inspeksi ini; status
+terperinci ada di [`purchase-p2-permissions-ui-verification.md`](../../testing/purchase-p2-permissions-ui-verification.md).

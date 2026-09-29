@@ -18,7 +18,8 @@ import { lifecycleStatusLabel, PurchaseOrderStatusRadio } from "./po-status-radi
 import { PurchaseOrderDrawerButton } from "./form/po-editor-drawer";
 import { PurchaseOrderCandidatesCard } from "../candidates/components/candidates-card";
 import type { QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { poPermission, purchaseOrderDraftRoute, type PurchaseOrderCategory } from "../po-permissions";
+import { purchaseOrderDraftRoute, type PurchaseOrderCategory } from "../po-permissions";
+import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
 
 export { PurchaseOrderDetailPage } from "./po-detail-page";
 export { PurchaseOrderEditPage } from "./po-edit";
@@ -112,9 +113,9 @@ function PurchaseOrderListLayout({
 }) {
     const copy = LIST_COPY[mode];
     usePageTitle(copy.pageTitle);
-    const { has } = usePermissions();
+    const { hasAll } = usePermissions();
     const navigate = useNavigate();
-    const canCreate = mode === "draft" && has(poPermission(category, "write"));
+    const canCreate = mode === "draft" && hasAll(purchaseCapabilityPermissions(category, "draft"));
     const [createOpen, setCreateOpen] = useState(false);
 
     return (

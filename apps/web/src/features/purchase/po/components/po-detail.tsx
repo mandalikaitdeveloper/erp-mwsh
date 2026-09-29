@@ -32,6 +32,7 @@ import { errorAtom } from "@/shared/store";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { useAuthQuery } from "@/features/auth/use.auth";
 import { poPermission, purchaseOrderDraftRoute, purchaseOrderLifecycleRoute } from "../po-permissions";
+import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderPaymentTermResponseDTO } from "@erp/shared/purchase/po/po.schema";
 
@@ -80,7 +81,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
     receipt: PurchaseOrderReceiptDTO;
     item: PurchaseOrderReceiptItemDTO;
   } | null>(null);
-  const { has } = usePermissions();
+  const { has, hasAll } = usePermissions();
   const { user } = useAuthQuery();
   const { remove } = useFormPurchaseOrder();
   const { payTerm, unpayTerm } = useActionPurchaseOrderPayTerm();
@@ -88,7 +89,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
 
   // The server-derived category is a UX hint only; the backend rechecks the
   // Supplier's current classification when each mutation arrives.
-  const canEdit = has(poPermission(po.category, "write"));
+  const canEdit = hasAll(purchaseCapabilityPermissions(po.category, "draft"));
   const canDelete = has(poPermission(po.category, "delete"));
   const canOrder = has(poPermission(po.category, "order"));
   const canApprove = has(poPermission(po.category, "approve"));
@@ -336,6 +337,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
         onOpenChange={setAmendOpen}
         slug={po.slug}
         version={po.version}
+        expectedDeliveryDate={po.expected_delivery_date}
         paymentTerms={po.payment_terms ?? []}
       />
       <CancelDialog open={cancelOpen} onOpenChange={setCancelOpen} po={po} />

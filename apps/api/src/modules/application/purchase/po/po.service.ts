@@ -9,18 +9,15 @@ import {
 import {
     RequestPurchaseOrderSchema,
     ResponsePurchaseOrderSchema,
-    ResponsePurchaseOrderSupplierOptionSchema,
 } from "@erp/shared/purchase/po/po.schema";
 import { z } from "zod";
 import { zDate } from "@erp/shared/lib/boundary";
 import type {
     QueryPurchaseOrderDTO,
-    QueryPurchaseOrderSupplierOptionDTO,
     RequestPurchaseOrderDTO,
     RequestPurchaseOrderPaymentTermUnpayDTO,
     QueryPurchaseOrderApprovalDTO,
     ResponsePurchaseOrderDTO,
-    ResponsePurchaseOrderSupplierOptionDTO,
     RequestPurchaseOrderDeleteDTO,
 } from "@erp/shared/purchase/po/po.schema";
 import type {
@@ -40,6 +37,12 @@ import {
 } from "../../../../lib/errors.js";
 import { logger } from "../../../../lib/logger.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
+import { PurchaseOrderCategory } from "@erp/shared/enums";
+import {
+    ResponsePurchaseOrderDeletionAuditSchema,
+    type ResponsePurchaseOrderDeletionAuditDTO,
+    type QueryPurchaseOrderDeletionAuditDTO,
+} from "@erp/shared/purchase/po/po-deletion-audit.schema";
 export type PurchaseOrderSource = (typeof PurchaseOrderSource)[number];
 export type PurchaseOrderStatus = (typeof PurchaseOrderStatus)[number];
 export type PurchaseOrderChangeType =
@@ -132,43 +135,6 @@ export const supplierCategoryWhere = (
               : { is_fragrance: false, source: "LOCAL" }),
 });
 
-export const listSupplierOptions = async (
-    query: QueryPurchaseOrderSupplierOptionDTO,
-    actor: RequestUser,
-): Promise<ResponsePurchaseOrderSupplierOptionDTO[]> => {
-    const categoryPermissions = PURCHASE_ORDER_PERMISSIONS[query.category];
-    if (!actor.is_system && !actor.perms.some((permission) =>
-        permission === categoryPermissions.read || permission === categoryPermissions.write)) {
-        throw new ForbiddenError(`Permission required: ${categoryPermissions.read} or ${categoryPermissions.write}`);
-    }
-
-    const suppliers = await prisma.supplier.findMany({
-        where: {
-            deleted_at: null,
-            AND: [
-                supplierCategoryWhere([query.category]),
-                ...(query.search ? [{
-                    OR: [
-                        { code: { contains: query.search, mode: "insensitive" as const } },
-                        { name: { contains: query.search, mode: "insensitive" as const } },
-                    ],
-                }] : []),
-            ],
-        },
-        orderBy: { name: "asc" },
-        take: 50,
-        select: {
-            slug: true,
-            code: true,
-            name: true,
-            source: true,
-            currency: true,
-            is_fragrance: true,
-        },
-    });
-
-    return ResponsePurchaseOrderSupplierOptionSchema.array().parse(suppliers);
-};
 export type PurchaseOrderStatusActive = Extract<
     PurchaseOrderStatus,
     "ORDERED" | "PARTIALLY_RECEIVED"
@@ -963,7 +929,7 @@ const OrderedAfterSchema = z.object({ status: z.literal("ORDERED"), version: z.n
 const SubmittedAfterSchema = z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number() });
 const ApprovedBeforeSchema = z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number() });
 const CorrectionAfterSchema = z.object({ status: z.literal("DRAFT"), version: z.number() });
-const AmendPayloadSchema = z.object({ version: z.number(), total_amount: z.number(), total_amount_idr: z.number() });
+const AmendPayloadSchema = z.object({ version: z.number().int().positive(), expected_delivery_date: zDate.nullable() });
 const CancelledBodySchema = z.object({ version: z.number(), status: z.enum(PurchaseOrderStatus) });
 const SUPPORTED_TIMELINE_TYPES = new Set([
     "SUBMITTED",
@@ -1007,7 +973,7 @@ export function mapPurchaseOrderTimeline(
                 if (!row.reason?.trim()) throw new ValidationError("Timeline AMENDED wajib memiliki alasan");
                 const before = AmendPayloadSchema.parse(row.before);
                 const after = AmendPayloadSchema.parse(row.after);
-                return { type: "AMENDED", reason: row.reason, actor: row.created_by, created_at: row.created_at, before: { version: before.version, total_amount: before.total_amount, total_amount_idr: before.total_amount_idr }, after: { version: after.version, total_amount: after.total_amount, total_amount_idr: after.total_amount_idr } };
+                return { type: "AMENDED", reason: row.reason, actor: row.created_by, created_at: row.created_at, before, after };
             }
             case "PAYMENT_TERMS_AMENDED": {
                 if (!row.reason?.trim()) throw new ValidationError("Timeline PAYMENT_TERMS_AMENDED wajib memiliki alasan");
@@ -2602,13 +2568,21 @@ export const amendPurchaseOrder = async (
             stalePurchaseOrder();
         }
 
-        let paidTermSlugs = new Set<string>();
+        const nextExpectedDeliveryDate = body.expected_delivery_date === undefined
+            ? po.expected_delivery_date
+            : body.expected_delivery_date === null
+                ? null
+                : new Date(body.expected_delivery_date);
+        const expectedDeliveryDateChanged =
+            (po.expected_delivery_date?.getTime() ?? null) !== (nextExpectedDeliveryDate?.getTime() ?? null);
+
+        let termsChanged = false;
+        let nextPaymentStatus = po.payment_status;
         if (body.payment_terms !== undefined) {
             const incomingTerms = body.payment_terms;
             const existing = await tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } });
             const paid = existing.filter((term) => term.status === "PAID");
             const termsBySlug = new Map(existing.map((term) => [term.slug, term]));
-            paidTermSlugs = new Set(paid.map((term) => term.slug));
             const incoming = new Map(incomingTerms.filter((term) => term.slug !== undefined).map((term) => [term.slug, term]));
             for (const term of paid) {
                 const replacement = incoming.get(term.slug);
@@ -2624,25 +2598,65 @@ export const amendPurchaseOrder = async (
                     throw new BadRequestError("Nominal termin yang sudah dibayar tidak dapat berubah", "PAID_PAYMENT_TERM_AMOUNT_LOCKED");
                 }
             }
-            await tx.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: po.id } });
-            await tx.purchaseOrderPaymentTerm.createMany({ data: resolved.map((term, index) => {
+
+            const candidates = resolved.map((term, index) => {
                 const incomingTerm = incomingTerms[index];
                 if (!incomingTerm) throw new ValidationError("Termin pembayaran tidak valid");
                 const old = incomingTerm.slug === undefined ? undefined : termsBySlug.get(incomingTerm.slug);
-                return { slug: old?.slug ?? makeSlug("pot"), po_id: po.id, percent_of_total: term.percentOfTotal, due_date: term.dueDate, amount: term.amount, amount_idr: term.amountIdr, sort_order: term.sortOrder, status: old?.status ?? "UNPAID", paid_at: old?.paid_at ?? null, paid_by: old?.paid_by ?? null };
-            }) });
-            await tx.purchaseOrderChange.create({ data: { po_id: po.id, type: "PAYMENT_TERMS_AMENDED", reason: body.reason, before: { version: po.version, term_count: existing.length, terms: existing.map((term) => ({ slug: term.slug, percent_of_total: Number(term.percent_of_total), due_date: term.due_date.toISOString(), amount: Number(term.amount), amount_idr: Number(term.amount_idr), status: term.status, paid_at: term.paid_at?.toISOString() ?? null, paid_by: term.paid_by, sort_order: term.sort_order })) }, after: { version: po.version + 1, term_count: incomingTerms.length, terms: resolved.map((term, index) => { const old = incomingTerms[index]?.slug ? termsBySlug.get(incomingTerms[index].slug) : undefined; return { slug: old?.slug ?? null, percent_of_total: Number(term.percentOfTotal), due_date: term.dueDate.toISOString(), amount: Number(term.amount), amount_idr: Number(term.amountIdr), status: old?.status ?? "UNPAID", paid_at: old?.paid_at?.toISOString() ?? null, paid_by: old?.paid_by ?? null, sort_order: index }; }) }, created_by: actorEmail } });
+                return {
+                    slug: old?.slug ?? makeSlug("pot"), po_id: po.id,
+                    percent_of_total: term.percentOfTotal, due_date: term.dueDate,
+                    amount: term.amount, amount_idr: term.amountIdr,
+                    sort_order: term.sortOrder, status: old?.status ?? "UNPAID" as const,
+                    paid_at: old?.paid_at ?? null, paid_by: old?.paid_by ?? null,
+                };
+            });
+            const unchangedSlugs = new Set(candidates.filter((candidate, index) => {
+                const old = existing[index];
+                return old !== undefined
+                    && old.slug === candidate.slug
+                    && old.sort_order === candidate.sort_order
+                    && old.percent_of_total.equals(candidate.percent_of_total)
+                    && old.due_date.getTime() === candidate.due_date.getTime()
+                    && old.amount.equals(candidate.amount)
+                    && old.amount_idr.equals(candidate.amount_idr)
+                    && old.status === candidate.status
+                    && old.paid_at?.getTime() === candidate.paid_at?.getTime()
+                    && old.paid_by === candidate.paid_by;
+            }).map((candidate) => candidate.slug));
+            termsChanged = unchangedSlugs.size !== existing.length || unchangedSlugs.size !== candidates.length;
+
+            if (termsChanged) {
+                const rowsToReplace = existing.filter((term) => !unchangedSlugs.has(term.slug));
+                const candidatesToPersist = candidates.filter((term) => !unchangedSlugs.has(term.slug));
+                if (rowsToReplace.length > 0) {
+                    await tx.purchaseOrderPaymentTerm.deleteMany({ where: { id: { in: rowsToReplace.map((term) => term.id) } } });
+                }
+                if (candidatesToPersist.length > 0) {
+                    await tx.purchaseOrderPaymentTerm.createMany({ data: candidatesToPersist });
+                }
+                const resultingPaidCount = candidates.filter((term) => term.status === "PAID").length;
+                nextPaymentStatus = recalculatePaymentStatus(resultingPaidCount, candidates.length);
+                await tx.purchaseOrderChange.create({ data: {
+                    po_id: po.id,
+                    type: "PAYMENT_TERMS_AMENDED",
+                    reason: body.reason,
+                    before: { version: po.version, term_count: existing.length, terms: existing.map((term) => ({ slug: term.slug, percent_of_total: Number(term.percent_of_total), due_date: term.due_date.toISOString(), amount: Number(term.amount), amount_idr: Number(term.amount_idr), status: term.status, paid_at: term.paid_at?.toISOString() ?? null, paid_by: term.paid_by, sort_order: term.sort_order })) },
+                    after: { version: po.version + 1, term_count: candidates.length, terms: candidates.map((term) => ({ slug: term.slug, percent_of_total: Number(term.percent_of_total), due_date: term.due_date.toISOString(), amount: Number(term.amount), amount_idr: Number(term.amount_idr), status: term.status, paid_at: term.paid_at?.toISOString() ?? null, paid_by: term.paid_by, sort_order: term.sort_order })) },
+                    created_by: actorEmail,
+                } });
+            }
+        }
+
+        if (!expectedDeliveryDateChanged && !termsChanged) {
+            throw new ValidationError("Tidak ada perubahan ETA atau termin pembayaran");
         }
 
         const updated = await tx.purchaseOrder.updateMany({
             where: { id: po.id, version: po.version },
             data: {
-                expected_delivery_date: body.expected_delivery_date,
-                payment_status: (() => {
-                    if (body.payment_terms === undefined) return po.payment_status;
-                    const resultingPaidCount = body.payment_terms.filter((term) => term.slug !== undefined && paidTermSlugs.has(term.slug)).length;
-                    return recalculatePaymentStatus(resultingPaidCount, body.payment_terms.length);
-                })(),
+                expected_delivery_date: nextExpectedDeliveryDate,
+                payment_status: nextPaymentStatus,
                 version: po.version + 1,
                 updated_by: actorEmail,
             },
@@ -2650,20 +2664,18 @@ export const amendPurchaseOrder = async (
         if (updated.count !== 1)
             stalePurchaseOrder();
 
-        await tx.purchaseOrderChange.create({
+        if (expectedDeliveryDateChanged) await tx.purchaseOrderChange.create({
             data: {
                 po_id: po.id,
                 type: "AMENDED",
                 reason: body.reason,
                 before: {
                     version: po.version,
-                    total_amount: Number(po.total_amount),
-                    total_amount_idr: Number(po.total_amount_idr),
+                    expected_delivery_date: po.expected_delivery_date?.toISOString() ?? null,
                 },
                 after: {
                     version: po.version + 1,
-                    total_amount: Number(po.total_amount),
-                    total_amount_idr: Number(po.total_amount_idr),
+                    expected_delivery_date: nextExpectedDeliveryDate?.toISOString() ?? null,
                 },
                 created_by: actorEmail,
             },
@@ -3155,7 +3167,63 @@ export const replaceDraft = async (
         .then((resultSlug) => resolveDetail(resultSlug, actor, false));
 };
 
+const auditMetadataSchema = z.object({
+    category: z.enum(PurchaseOrderCategory).optional(),
+    supplier_name: z.string().optional(),
+});
+
+const publicAuditSnapshot = (value: Prisma.JsonValue): Prisma.JsonValue => {
+    if (value === null || typeof value !== "object") return value;
+    if (Array.isArray(value)) return value.map(publicAuditSnapshot);
+    return Object.fromEntries(Object.entries(value)
+        .filter(([key]) => key !== "id" && !key.endsWith("_id") && key !== "deleted_at")
+        .map(([key, entry]) => [key, entry === undefined ? null : publicAuditSnapshot(entry)]));
+};
+
+const deletionAuditScope = (actor: RequestUser, category?: PurchaseOrderCategoryDTO): Prisma.PurchaseOrderDeletionAuditWhereInput => {
+    const readable = purchaseOrderCategoriesForAction(actor, "read");
+    if (category && !readable.includes(category)) throw new ForbiddenError("Tidak memiliki akses kategori PO ini");
+    if (actor.is_system && !category) return {};
+    return { OR: (category ? [category] : readable).map(value => ({ snapshot: { path: ["category"], equals: value } })) };
+};
+
+const mapDeletionAudit = (
+    row: Prisma.PurchaseOrderDeletionAuditGetPayload<Record<string, never>>,
+    includeSnapshot: boolean,
+): ResponsePurchaseOrderDeletionAuditDTO => {
+    const metadata = auditMetadataSchema.safeParse(row.snapshot);
+    return ResponsePurchaseOrderDeletionAuditSchema.parse({
+        id: row.id, po_slug: row.po_slug, po_number: row.po_number, po_version: row.po_version,
+        actor_email: row.actor_email, reason: row.reason, created_at: row.created_at,
+        category: metadata.success ? metadata.data.category ?? null : null,
+        supplier_name: metadata.success ? metadata.data.supplier_name ?? null : null,
+        ...(includeSnapshot ? { snapshot: publicAuditSnapshot(row.snapshot) } : {}),
+    });
+};
+
+export const listDeletedDrafts = async (
+    query: QueryPurchaseOrderDeletionAuditDTO,
+    actor: RequestUser,
+): Promise<PaginatedResponse<ResponsePurchaseOrderDeletionAuditDTO, QueryPurchaseOrderDeletionAuditDTO>> => {
+    const where: Prisma.PurchaseOrderDeletionAuditWhereInput = {
+        AND: [deletionAuditScope(actor, query.category), ...(query.search ? [{ po_slug: { contains: query.search, mode: "insensitive" as const } }] : [])],
+    };
+    const [rows, total] = await Promise.all([
+        prisma.purchaseOrderDeletionAudit.findMany({ where, ...GetPagination(query.page, query.take), orderBy: [{ created_at: "desc" }, { id: "desc" }] }),
+        prisma.purchaseOrderDeletionAudit.count({ where }),
+    ]);
+    return { items: rows.map(row => mapDeletionAudit(row, false)), total, page: query.page, take: query.take, query };
+};
+
+export const deletedDraftDetail = async (id: string, actor: RequestUser): Promise<ResponsePurchaseOrderDeletionAuditDTO> => {
+    const row = await prisma.purchaseOrderDeletionAudit.findFirst({ where: { AND: [{ id }, deletionAuditScope(actor)] } });
+    if (!row) throw new NotFoundError("Riwayat draft PO tidak ditemukan");
+    return mapDeletionAudit(row, true);
+};
+
 type DeletedDraftSnapshot = {
+    category: PurchaseOrderCategoryDTO;
+    supplier_name: string;
     po: Prisma.InputJsonValue;
     items: Prisma.InputJsonValue;
     charges: Prisma.InputJsonValue;
@@ -3189,15 +3257,18 @@ const collectDeletedDraftSnapshot = async (
     poId: string,
 ): Promise<DeletedDraftSnapshot> => {
     const [po, items, charges, paymentTerms, changes, approvals] = await Promise.all([
-        tx.purchaseOrder.findUniqueOrThrow({ where: { id: poId } }),
+        tx.purchaseOrder.findUniqueOrThrow({ where: { id: poId }, include: { supplier: true } }),
         tx.purchaseOrderItem.findMany({ where: { po_id: poId }, include: { allocations: true }, orderBy: { created_at: "asc" } }),
         tx.purchaseOrderCharge.findMany({ where: { po_id: poId }, orderBy: { sort_order: "asc" } }),
         tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: poId }, orderBy: { sort_order: "asc" } }),
         tx.purchaseOrderChange.findMany({ where: { po_id: poId }, orderBy: { created_at: "asc" } }),
         tx.purchaseApproval.findMany({ where: { purchase_order_id: poId }, include: { corrections: true }, orderBy: { submission_no: "asc" } }),
     ]);
+    const { supplier, ...header } = po;
     return {
-        po: serializeAuditRoot(po),
+        category: derivePurchaseOrderCategory(supplier),
+        supplier_name: supplier.name,
+        po: serializeAuditRoot(header),
         items: serializeAuditRoot(items),
         charges: serializeAuditRoot(charges),
         payment_terms: serializeAuditRoot(paymentTerms),

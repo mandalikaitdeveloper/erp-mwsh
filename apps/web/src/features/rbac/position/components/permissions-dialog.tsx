@@ -1,188 +1,98 @@
-import { useEffect, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { useAtomValue } from "jotai";
 import { AlertTriangle } from "lucide-react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
 import { currentUserAtom } from "@/features/auth/auth.store";
-import { usePermissionCatalog } from "@/features/rbac/permission/use.permission";
-import { positionQueries } from "../position.queries";
-import { useFormPosition } from "../use.position";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponsePositionDTO } from "@erp/shared/rbac/position/position.schema";
+import { getPermissionScopes, searchPermissionScopes } from "../../permission/permission-scopes";
+import { PermissionChangeSummary } from "./permission-change-summary";
+import { PermissionNavigation } from "./permission-navigation";
+import { PermissionScopePanel } from "./permission-scope-panel";
+import { usePermissionEditor } from "../use.permission-editor";
 
 export function PermissionsDialog({ open, onOpenChange, position }: {
     open: boolean;
     onOpenChange: (v: boolean) => void;
     position: ResponsePositionDTO | null;
 }) {
-    const { grouped, all, isLoading } = usePermissionCatalog();
-    const { updatePermissions } = useFormPosition();
-    const [selected, setSelected] = useState<Set<string>>(new Set());
-
-    // Seed from a FRESH detail fetch (the list cache can be up to 60s stale).
-    const { data: fresh, isLoading: detailLoading } = useQuery({
-        ...positionQueries.detail(position?.id ?? ""),
-        enabled: open && !!position,
-    });
-    useEffect(() => {
-        if (open && fresh) setSelected(new Set(fresh.permissions));
-    }, [open, fresh]);
-
-    // Self-lockout warning/confirmation: AuthUser.role is the user's own position slug.
     const currentUser = useAtomValue(currentUserAtom);
+    const editor = usePermissionEditor({ open, position, onSaved: () => onOpenChange(false) });
+    const scopes = useMemo(() => getPermissionScopes(editor.catalog), [editor.catalog]);
+    const matchingScopes = useMemo(() => searchPermissionScopes(scopes, editor.search), [editor.search, scopes]);
+    const visibleScopes = editor.activeScope === "all" ? matchingScopes : matchingScopes.filter((scope) => scope.id === editor.activeScope);
+    const detail = editor.detail ?? position;
     const isOwnPosition = !!position && currentUser?.role === position.slug;
     const manageKey = PERMISSIONS.system.positionManage;
-    const isRemovingOwnManage =
-        isOwnPosition &&
-        fresh?.is_system === false &&
-        fresh.permissions.includes(manageKey) &&
-        !selected.has(manageKey);
-
-    const toggle = (key: string) =>
-        setSelected((prev) => {
-            const next = new Set(prev);
-            if (next.has(key)) next.delete(key); else next.add(key);
-            return next;
-        });
-
-    const toggleGroup = (keys: string[], allOn: boolean) =>
-        setSelected((prev) => {
-            const next = new Set(prev);
-            keys.forEach((k) => (allOn ? next.delete(k) : next.add(k)));
-            return next;
-        });
-
-    const allKeys = useMemo(() => all.map((p) => p.key), [all]);
-    const allSelected = allKeys.length > 0 && allKeys.every((k) => selected.has(k));
-
-    const onSave = () => {
-        if (!position) return;
-        updatePermissions.mutate(
-            { id: position.id, body: { permissions: Array.from(selected) } },
-            { onSuccess: () => onOpenChange(false) },
-        );
-    };
+    const isRemovingOwnManage = isOwnPosition && detail?.is_system === false && detail.permissions.includes(manageKey) && !editor.selected.has(manageKey);
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col">
+            <DialogContent className="sm:max-w-5xl max-h-[85vh] flex flex-col">
                 <DialogHeader>
                     <DialogTitle>
                         Hak Akses — {position?.name}
-                        {position?.is_system && (
-                            <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold bg-warning/10 text-warning border border-warning/25">
-                                SISTEM
-                            </span>
-                        )}
+                        {position?.is_system && <span className="ml-2 rounded border border-warning/25 bg-warning/10 px-1.5 py-0.5 text-[10px] font-bold text-warning">SISTEM</span>}
                     </DialogTitle>
                 </DialogHeader>
 
                 {isOwnPosition && (
                     <div className="flex items-start gap-2 rounded-md border border-warning/25 bg-warning/10 p-2.5 text-xs text-warning">
-                        <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-                        <span>
-                            Ini adalah posisi Anda sendiri. Menghapus <span className="font-mono">system:position:manage</span> akan menghilangkan akses Anda ke halaman ini setelah token diperbarui atau Anda login kembali.
-                        </span>
+                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                        <span>Ini adalah posisi Anda sendiri. Menghapus <span className="font-mono">system:position:manage</span> akan menghilangkan akses Anda setelah token diperbarui atau Anda login kembali.</span>
                     </div>
                 )}
 
-                <div className="flex items-center justify-between border-b border-border pb-2">
-                    <span className="text-xs text-muted-foreground">
-                        {selected.size} dari {allKeys.length} permission dipilih
-                    </span>
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="h-7 text-xs"
-                        onClick={() => toggleGroup(allKeys, allSelected)}
-                    >
-                        {allSelected ? "Kosongkan semua" : "Pilih semua"}
-                    </Button>
+                <div className="flex flex-col gap-2 border-b border-border pb-3 sm:flex-row sm:items-center sm:justify-between">
+                    <span className="text-xs text-muted-foreground">{editor.selected.size} dari {editor.catalog.length} permission dipilih</span>
+                    <div className="flex gap-2">
+                        <Input aria-label="Cari permission" value={editor.search} onChange={(event) => editor.setSearch(event.target.value)} placeholder="Cari permission..." className="h-8 max-w-xs text-xs" />
+                        <Button type="button" variant="outline" size="sm" className="h-8 text-xs" onClick={() => editor.toggleScope(editor.catalog.map((item) => item.key))}>
+                            {editor.selected.size === editor.catalog.length ? "Kosongkan semua" : "Pilih semua"}
+                        </Button>
+                    </div>
                 </div>
 
-                <div className="flex-1 overflow-y-auto pr-1 flex flex-col gap-4 py-2">
-                    {isLoading || detailLoading ? (
-                        <p className="text-sm text-muted-foreground">Memuat katalog permission...</p>
-                    ) : (
-                        grouped.map((g) => {
-                            const keys = g.items.map((i) => i.key);
-                            const groupAllOn = keys.every((k) => selected.has(k));
-                            return (
-                                <div key={g.module} className="rounded-md border border-border p-3">
-                                    <div className="flex items-center justify-between mb-2">
-                                        <span className="text-[10px] font-extrabold uppercase tracking-wide text-primary">
-                                            {g.module}
-                                        </span>
-                                        <Button
-                                            type="button"
-                                            variant="ghost"
-                                            size="sm"
-                                            className="h-auto p-0 text-[10px] font-bold"
-                                            aria-label={`${groupAllOn ? "Kosongkan" : "Pilih"} semua permission ${g.module}`}
-                                            onClick={() => toggleGroup(keys, groupAllOn)}
-                                        >
-                                            {groupAllOn ? "− semua" : "+ semua"}
-                                        </Button>
-                                    </div>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                                        {g.items.map((p) => {
-                                            const checkboxId = `permission-${p.key.replaceAll(":", "-")}`;
-                                            return (
-                                                <div key={p.key} className="flex items-start gap-2 text-xs">
-                                                    <Checkbox
-                                                        id={checkboxId}
-                                                        checked={selected.has(p.key)}
-                                                        onCheckedChange={() => toggle(p.key)}
-                                                        className="mt-0.5"
-                                                    />
-                                                    <Label htmlFor={checkboxId} className="cursor-pointer items-start text-xs">
-                                                        <span>
-                                                            <span className="font-medium">{p.description}</span>
-                                                            <span className="block font-mono text-[9px] text-muted-foreground">{p.key}</span>
-                                                        </span>
-                                                    </Label>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                </div>
-                            );
-                        })
-                    )}
-                </div>
+                {editor.isError ? (
+                    <div className="flex flex-1 flex-col items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
+                        <p>Gagal memuat katalog permission.</p>
+                        <Button type="button" variant="outline" size="sm" onClick={editor.retry}>Coba lagi</Button>
+                    </div>
+                ) : editor.isLoading ? (
+                    <p className="flex-1 py-8 text-sm text-muted-foreground">Memuat katalog permission...</p>
+                ) : (
+                    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden sm:flex-row">
+                        <PermissionNavigation scopes={matchingScopes} activeScope={editor.activeScope} onScopeChange={editor.setActiveScope} />
+                        <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+                            <PermissionScopePanel scopes={visibleScopes} selected={editor.selected} onToggle={(key) => editor.toggleScope([key])} onToggleScope={editor.toggleScope} />
+                        </div>
+                    </div>
+                )}
 
-                <DialogFooter className="gap-2 sm:gap-0 border-t border-border pt-3">
+                <PermissionChangeSummary
+                    added={editor.diff.added}
+                    removed={editor.diff.removed}
+                    selected={editor.selected}
+                    onNavigate={() => editor.setActiveScope(scopes.find((scope) => scope.module === "purchase")?.id ?? "all")}
+                />
+
+                <DialogFooter className="gap-2 border-t border-border pt-3 sm:gap-0">
                     <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>Batal</Button>
                     {isRemovingOwnManage ? (
                         <ConfirmDialog
                             title="Konfirmasi Kehilangan Akses"
                             description="Anda akan kehilangan akses ke halaman ini setelah token diperbarui atau login kembali. Tetap simpan perubahan hak akses?"
                             confirmLabel="Tetap Simpan"
-                            isPending={updatePermissions.isPending}
-                            onConfirm={onSave}
-                            trigger={
-                                <Button
-                                    size="sm"
-                                    className="font-bold bg-primary text-primary-foreground"
-                                    disabled={updatePermissions.isPending || detailLoading || !fresh}
-                                >
-                                    {updatePermissions.isPending ? "Menyimpan..." : "Simpan Hak Akses"}
-                                </Button>
-                            }
+                            isPending={editor.updatePermissions.isPending}
+                            onConfirm={editor.save}
+                            trigger={<Button size="sm" className="bg-primary font-bold text-primary-foreground" disabled={!editor.canSave}>{editor.updatePermissions.isPending ? "Menyimpan..." : "Simpan Hak Akses"}</Button>}
                         />
                     ) : (
-                        <Button
-                            size="sm"
-                            className="font-bold bg-primary text-primary-foreground"
-                            onClick={onSave}
-                            disabled={updatePermissions.isPending || detailLoading || !fresh}
-                        >
-                            {updatePermissions.isPending ? "Menyimpan..." : "Simpan Hak Akses"}
+                        <Button size="sm" className="bg-primary font-bold text-primary-foreground" onClick={editor.save} disabled={!editor.canSave}>
+                            {editor.updatePermissions.isPending ? "Menyimpan..." : "Simpan Hak Akses"}
                         </Button>
                     )}
                 </DialogFooter>

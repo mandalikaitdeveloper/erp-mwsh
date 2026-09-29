@@ -40,6 +40,16 @@ describe("supplierService.list", () => {
         const [, opts] = apiFetchMock.mock.calls[0];
         expect(opts?.searchParams).toMatchObject({ trash: true });
     });
+
+    it("forwards source to the supplier master lookup", async () => {
+        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 50 } as never);
+
+        await supplierService.list({ source: "IMPORT", take: 50 });
+
+        expect(apiFetchMock).toHaveBeenCalledWith("/suppliers", {
+            searchParams: expect.objectContaining({ source: "IMPORT", take: 50 }),
+        });
+    });
 });
 
 describe("supplierService.create / update", () => {

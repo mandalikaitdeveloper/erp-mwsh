@@ -23,6 +23,7 @@ const replaceDraftMock = vi.fn();
 const detailMock = vi.fn();
 const listSuppliersMock = vi.fn();
 const listSupplierOptionsMock = vi.fn();
+const listFragranceSuppliersMock = vi.fn();
 const listRmMock = vi.fn();
 const listWarehousesMock = vi.fn();
 const getRatesMock = vi.fn();
@@ -45,6 +46,9 @@ vi.mock("@/features/purchase/po/po.service", () => ({
 vi.mock("@/features/suppliers/supplier.service", () => ({
     list: (...args: unknown[]) => listSuppliersMock(...args),
 }));
+vi.mock("@/features/suppliers/fragrance/fragrance.service", () => ({
+    list: (...args: unknown[]) => listFragranceSuppliersMock(...args),
+}));
 vi.mock("@/features/inventory/rm/rm.service", () => ({
     list: (...args: unknown[]) => listRmMock(...args),
 }));
@@ -58,7 +62,7 @@ vi.mock("@tanstack/react-router", () => ({
     Link: ({ children }: { children: ReactNode }) => <a>{children}</a>,
     useNavigate: () => vi.fn(),
 }));
-vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
+vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true, hasAll: () => true }) }));
 vi.mock("jotai", async () => {
     const actual = await vi.importActual<typeof import("jotai")>("jotai");
     return { ...actual, useSetAtom: () => setAtomMock };
@@ -353,11 +357,12 @@ describe("PurchaseOrderEditor", () => {
         detailMock.mockReset();
         listSuppliersMock.mockReset();
         listSupplierOptionsMock.mockReset();
+        listFragranceSuppliersMock.mockReset();
         listRmMock.mockReset();
         listWarehousesMock.mockReset();
         getRatesMock.mockReset();
         setAtomMock.mockReset();
-        listSuppliersMock.mockResolvedValue({
+        listSuppliersMock.mockImplementation((params: { source?: "LOCAL" | "IMPORT" }) => Promise.resolve({
             item_count: 1,
             ordered_qty: 0,
             net_received_qty: 0,
@@ -365,13 +370,17 @@ describe("PurchaseOrderEditor", () => {
             cancelled_qty: 0,
             open_qty: 0,
             items: [
-                { slug: "sup-a", code: "SUP-A", name: "Supplier A", source: "LOCAL", is_fragrance: false, currency: "IDR" },
-                { slug: "sup-import", code: "SUP-I", name: "Supplier Import", source: "IMPORT", is_fragrance: false, currency: "USD" },
+                ...(params.source === "IMPORT" ? [] : [{ slug: "sup-a", code: "SUP-A", name: "Supplier A", source: "LOCAL", currency: "IDR" }]),
+                ...(params.source === "LOCAL" ? [] : [{ slug: "sup-import", code: "SUP-I", name: "Supplier Import", source: "IMPORT", currency: "USD" }]),
             ],
             total: 1,
             page: 1,
             take: 50,
             query: {},
+        }));
+        listFragranceSuppliersMock.mockResolvedValue({
+            items: [{ slug: "sup-fragrance", code: "SUP-F", name: "Supplier Fragrance", source: "IMPORT", currency: "USD" }],
+            total: 1, page: 1, take: 50,
         });
         listSupplierOptionsMock.mockImplementation(({ category }: { category: "FRAGRANCE" | "IMPORT" | "LOCAL" }) => Promise.resolve({
             FRAGRANCE: [{ slug: "sup-fragrance", code: "SUP-F", name: "Supplier Fragrance", source: "IMPORT", is_fragrance: true, currency: "USD" }],
@@ -471,7 +480,11 @@ describe("PurchaseOrderEditor", () => {
         ["LOCAL", /Supplier A/i, /Supplier Import|Supplier Fragrance/i],
     ] as const)("restricts %s draft supplier options by dynamic Supplier classification", async (category, allowed, denied) => {
         render(<PurchaseOrderEditor category={category} />, { wrapper });
-        await waitFor(() => expect(listSupplierOptionsMock).toHaveBeenCalledWith(expect.objectContaining({ category })));
+        if (category === "FRAGRANCE") {
+            await waitFor(() => expect(listFragranceSuppliersMock).toHaveBeenCalled());
+        } else {
+            await waitFor(() => expect(listSuppliersMock).toHaveBeenCalledWith(expect.objectContaining({ source: category })));
+        }
         const supplier = screen.getByRole("combobox", { name: /^supplier$/i });
         await waitFor(() => expect(supplier).toHaveProperty("disabled", false));
         fireEvent.click(supplier);

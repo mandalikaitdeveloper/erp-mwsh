@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useSetAtom } from "jotai";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
 import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
@@ -15,7 +15,6 @@ import { ApiClientError } from "@/lib/api";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { useFormPurchaseOrder } from "../../use.po";
 import { poQueries } from "../../po.queries";
-import { supplierQueries } from "@/features/suppliers/supplier.queries";
 import { useWarehouseQuery } from "@/features/warehouse/use.warehouse";
 import { useExchangeRates } from "@/features/master/exchange-rate/use.exchange-rate";
 import { useDebounce } from "@/shared/hooks";
@@ -26,7 +25,10 @@ import { buildDefaultValues, defaultLine } from "./po-editor-defaults";
 import { PoLineEditor } from "./po-line-editor";
 import { PoConflictNotice } from "./po-conflict-notice";
 import { useSupplierRmSubmitGuard } from "./use-supplier-rm-submit-guard";
-import { supplierMatchesPurchaseOrderCategory, type PurchaseOrderCategory } from "../../po-permissions";
+import { type PurchaseOrderCategory } from "../../po-permissions";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
+import { usePurchaseOrderSupplierOptions } from "../../use.po-supplier-options";
 
 type SupplierOption = {
     slug: string;
@@ -44,17 +46,15 @@ function useSupplierCurrencySync(
     const [supplierSearch, setSupplierSearch] = useState("");
     const [selectedSupplierOption, setSelectedSupplierOption] = useState<SupplierOption>();
     const debouncedSupplierSearch = useDebounce(supplierSearch, 300);
-    const supplierParams = { take: 50, search: debouncedSupplierSearch || undefined };
-    const generalSuppliers = useQuery({ ...supplierQueries.list(supplierParams), enabled: category === undefined });
-    const scopedSuppliers = useQuery({
-        ...poQueries.supplierOptions({ category: category ?? "LOCAL", search: debouncedSupplierSearch || undefined }),
-        enabled: category !== undefined,
-    });
-    const suppliers = useMemo<SupplierOption[]>(() => {
-        const general = (generalSuppliers.data?.items ?? []).map((supplier) => ({ ...supplier, is_fragrance: false }));
-        const available = category ? scopedSuppliers.data ?? [] : general;
-        return category ? available.filter((supplier) => supplierMatchesPurchaseOrderCategory(supplier, category)) : available;
-    }, [category, generalSuppliers.data?.items, scopedSuppliers.data]);
+    const permissions = usePermissions();
+    const canReadSupplierMaster = category === undefined
+        || permissions.hasAll(purchaseCapabilityPermissions(category, "read"));
+    const supplierQuery = usePurchaseOrderSupplierOptions(
+        category,
+        debouncedSupplierSearch,
+        canReadSupplierMaster,
+    );
+    const suppliers = supplierQuery.options;
     const supplierSlug = form.watch("supplier_slug");
     const selectedSupplier = suppliers.find((supplier) => supplier.slug === supplierSlug) ?? selectedSupplierOption;
     const currency = form.watch("currency");
@@ -91,9 +91,9 @@ function useSupplierCurrencySync(
     return {
         suppliers,
         selectedSupplier,
-        suppliersLoading: category ? scopedSuppliers.isLoading : generalSuppliers.isLoading,
-        suppliersError: category ? scopedSuppliers.isError : generalSuppliers.isError,
-        refetchSuppliers: category ? scopedSuppliers.refetch : generalSuppliers.refetch,
+        suppliersLoading: supplierQuery.isLoading,
+        suppliersError: supplierQuery.isError,
+        refetchSuppliers: supplierQuery.refetch,
         setSupplierSearch,
         supplierSlug,
         currency,

@@ -1,5 +1,6 @@
 import { test, expect } from "bun:test";
 import { PERMISSIONS, getAllPermissions, isValidPermissionKey, getAllPermissionKeys } from "./permissions.ts";
+import { missingPurchaseCapabilityPermissions } from "./purchase-capabilities.ts";
 
 test("getAllPermissions returns every catalog entry with key/description/module", () => {
   const all = getAllPermissions();
@@ -146,4 +147,62 @@ test("purchase permissions carry three independent catalog groups", () => {
     expect.objectContaining({ key: "purchase:po:import:read", group: "Purchase Order — Import" }),
     expect.objectContaining({ key: "purchase:po:local:read", group: "Purchase Order — Local" }),
   ]));
+});
+
+test("Local read requires its PO category and general Supplier master permissions", () => {
+  expect(missingPurchaseCapabilityPermissions("LOCAL", "read", [
+    PERMISSIONS.purchase.localRead,
+  ])).toEqual([PERMISSIONS.supplier.read]);
+});
+
+test("Import draft reports missing shared master lookups in stable order", () => {
+  expect(missingPurchaseCapabilityPermissions("IMPORT", "draft", [
+    PERMISSIONS.purchase.importRead,
+    PERMISSIONS.purchase.importWrite,
+    PERMISSIONS.supplier.read,
+  ])).toEqual([PERMISSIONS.warehouse.read, PERMISSIONS.inventory.rmRead]);
+});
+
+test("Fragrance capability uses Fragrance Supplier permission regardless of source", () => {
+  expect(missingPurchaseCapabilityPermissions("FRAGRANCE", "read", [
+    PERMISSIONS.purchase.fragranceRead,
+  ])).toEqual([PERMISSIONS.supplier.fragranceRead]);
+  expect(missingPurchaseCapabilityPermissions("FRAGRANCE", "read", [
+    PERMISSIONS.purchase.fragranceRead,
+    PERMISSIONS.supplier.read,
+  ])).toEqual([PERMISSIONS.supplier.fragranceRead]);
+});
+
+test("draft requires read, write, Supplier, Warehouse and RM permissions", () => {
+  expect(missingPurchaseCapabilityPermissions("LOCAL", "draft", [
+    PERMISSIONS.purchase.localRead,
+    PERMISSIONS.supplier.read,
+    PERMISSIONS.warehouse.read,
+    PERMISSIONS.inventory.rmRead,
+  ])).toEqual([PERMISSIONS.purchase.localWrite]);
+});
+
+test("system bypass clears all dependencies but ordinary users need every key", () => {
+  expect(missingPurchaseCapabilityPermissions("IMPORT", "draft", [], true)).toEqual([]);
+  expect(missingPurchaseCapabilityPermissions("IMPORT", "draft", [], false)).toEqual([
+    PERMISSIONS.purchase.importRead,
+    PERMISSIONS.purchase.importWrite,
+    PERMISSIONS.supplier.read,
+    PERMISSIONS.warehouse.read,
+    PERMISSIONS.inventory.rmRead,
+  ]);
+});
+
+test("all capability keys are registered and category grants do not cross-satisfy", () => {
+  for (const category of ["FRAGRANCE", "IMPORT", "LOCAL"] as const) {
+    for (const capability of ["read", "draft"] as const) {
+      const missing = missingPurchaseCapabilityPermissions(category, capability, []);
+      expect(missing.every(isValidPermissionKey)).toBe(true);
+      expect(new Set(missing).size).toBe(missing.length);
+    }
+  }
+  expect(missingPurchaseCapabilityPermissions("LOCAL", "read", [
+    PERMISSIONS.purchase.importRead,
+    PERMISSIONS.supplier.read,
+  ])).toContain(PERMISSIONS.purchase.localRead);
 });

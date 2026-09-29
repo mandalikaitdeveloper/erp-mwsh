@@ -16,7 +16,10 @@ vi.mock("@tanstack/react-router", () => ({
     useNavigate: () => vi.fn(),
     useSearch: () => routeSearch,
 }));
-vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: (permission: string) => heldPermissions.has(permission) }) }));
+vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({
+    has: (permission: string) => heldPermissions.has(permission),
+    hasAll: (permissions: readonly string[]) => permissions.every((permission) => heldPermissions.has(permission)),
+}) }));
 vi.mock("@/components/ui/usage/table.skeleton", () => ({ TableSkeleton: () => <div data-testid="table-skeleton" /> }));
 
 import { PurchaseOrderListPage } from "@/features/purchase/po/components";
@@ -34,7 +37,19 @@ function renderList(mode: "draft" | "lifecycle" = "draft") {
 }
 
 describe("PurchaseOrderListPage", () => {
-    beforeEach(() => { listMock.mockReset(); patchSearchMock.mockReset(); routeSearch = {}; heldPermissions.clear(); heldPermissions.add("purchase:po:local:read"); heldPermissions.add("purchase:po:local:write"); });
+    beforeEach(() => {
+        listMock.mockReset();
+        patchSearchMock.mockReset();
+        routeSearch = {};
+        heldPermissions.clear();
+        for (const permission of [
+            "purchase:po:local:read",
+            "purchase:po:local:write",
+            "supplier:read",
+            "warehouse:read",
+            "inventory:rm:read",
+        ]) heldPermissions.add(permission);
+    });
 
     test("uses one document list for Draft and lifecycle", async () => {
         listMock.mockResolvedValue({ items: [row("a", "DRAFT")], total: 1, page: 1, take: 25, query: {} });

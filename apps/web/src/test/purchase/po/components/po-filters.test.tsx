@@ -12,11 +12,16 @@ class ResizeObserverMock {
 }
 vi.stubGlobal("ResizeObserver", ResizeObserverMock);
 
-const listSupplierOptionsMock = vi.fn();
+const listSuppliersMock = vi.fn();
+const listFragranceSuppliersMock = vi.fn();
 
-vi.mock("@/features/purchase/po/po.service", () => ({
-    listSupplierOptions: (...args: unknown[]) => listSupplierOptionsMock(...args),
+vi.mock("@/features/suppliers/supplier.service", () => ({
+    list: (...args: unknown[]) => listSuppliersMock(...args),
 }));
+vi.mock("@/features/suppliers/fragrance/fragrance.service", () => ({
+    list: (...args: unknown[]) => listFragranceSuppliersMock(...args),
+}));
+vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ hasAll: () => true }) }));
 vi.mock("@/components/ui/form/select", () => ({
     SelectFilter: ({
         value,
@@ -78,8 +83,10 @@ function openFilterDialog() {
 
 describe("PurchaseOrderFilters", () => {
     beforeEach(() => {
-        listSupplierOptionsMock.mockReset();
-        listSupplierOptionsMock.mockResolvedValue([]);
+        listSuppliersMock.mockReset();
+        listFragranceSuppliersMock.mockReset();
+        listSuppliersMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 50 });
+        listFragranceSuppliersMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 50 });
     });
 
     test("keeps search inline and describes the document scope", () => {
@@ -139,10 +146,10 @@ describe("PurchaseOrderFilters", () => {
 
     test("does not fetch category supplier options until the filter dialog is opened", () => {
         render(<PurchaseOrderFilters table={buildTable()} />, { wrapper });
-        expect(listSupplierOptionsMock).not.toHaveBeenCalled();
+        expect(listSuppliersMock).not.toHaveBeenCalled();
 
         openFilterDialog();
-        expect(listSupplierOptionsMock).toHaveBeenCalledWith({ category: "LOCAL" });
+        expect(listSuppliersMock).toHaveBeenCalledWith(expect.objectContaining({ source: "LOCAL", take: 50 }));
     });
 
     test("debounces search URL patches and retains the full local input", () => {
@@ -166,9 +173,10 @@ describe("PurchaseOrderFilters", () => {
     });
 
     test("supplier filter loads only options for the current PO category and applies the slug", async () => {
-        listSupplierOptionsMock.mockResolvedValue([
-            { slug: "sup-import", code: "SUP-IMPORT", name: "Supplier Import", source: "IMPORT", currency: "USD", is_fragrance: false },
-        ]);
+        listSuppliersMock.mockResolvedValue({
+            items: [{ slug: "sup-import", code: "SUP-IMPORT", name: "Supplier Import", source: "IMPORT", currency: "USD" }],
+            total: 1, page: 1, take: 50,
+        });
         const table = buildTable({
             queryParams: { category: "IMPORT", page: 1, take: 25, sort_by: "po_date", sort_order: "desc" },
         });
@@ -176,7 +184,7 @@ describe("PurchaseOrderFilters", () => {
         openFilterDialog();
         const supplierSelect = await screen.findByRole("combobox", { name: /semua supplier/i });
         await screen.findByText("Supplier Import");
-        expect(listSupplierOptionsMock).toHaveBeenCalledWith({ category: "IMPORT" });
+        expect(listSuppliersMock).toHaveBeenCalledWith(expect.objectContaining({ source: "IMPORT" }));
         fireEvent.change(supplierSelect, { target: { value: "sup-import" } });
         fireEvent.click(screen.getByRole("button", { name: /terapkan/i }));
         expect(table.applyFilters).toHaveBeenCalledWith({

@@ -12,8 +12,6 @@ import {
   PurchaseOrderChargeResponseSchema,
   PurchaseOrderPaymentTermResponseSchema,
   PurchaseOrderTimelineEntrySchema,
-  QueryPurchaseOrderSupplierOptionSchema,
-  ResponsePurchaseOrderSupplierOptionSchema,
   ResponsePurchaseOrderSchema,
 } from "./po.schema.js";
 import {
@@ -67,6 +65,34 @@ describe("Purchase Order shared contract", () => {
     expect(result.success).toBe(true);
     expect(result.success && result.data.slug).toBe("pot-existing-paid");
   });
+
+  test("AMENDED timeline records ETA before and after with null supported", () => {
+    const result = PurchaseOrderTimelineEntrySchema.safeParse({
+      type: "AMENDED",
+      reason: "Supplier mengubah jadwal kirim",
+      actor: "buyer@example.test",
+      created_at: "2026-09-28T10:00:00.000Z",
+      before: { version: 2, expected_delivery_date: null },
+      after: { version: 3, expected_delivery_date: "2026-10-05T00:00:00.000Z" },
+    });
+
+    expect(result.success).toBe(true);
+    if (!result.success || result.data.type !== "AMENDED") throw new Error("Expected an AMENDED timeline entry");
+    expect(result.data.before.expected_delivery_date).toBeNull();
+    expect(result.data.after.expected_delivery_date).toEqual(new Date("2026-10-05T00:00:00.000Z"));
+  });
+
+  test("AMENDED timeline rejects obsolete total-only snapshots", () => {
+    expect(PurchaseOrderTimelineEntrySchema.safeParse({
+      type: "AMENDED",
+      reason: "Ubah ETA",
+      actor: "buyer@example.test",
+      created_at: "2026-09-28T10:00:00.000Z",
+      before: { version: 2, total_amount: 100, total_amount_idr: 100 },
+      after: { version: 3, total_amount: 100, total_amount_idr: 100 },
+    }).success).toBe(false);
+  });
+
 
   test("requires a Supplier-derived category only in PO responses", () => {
     expect(ResponsePurchaseOrderSchema.shape.category.safeParse("LOCAL").success).toBe(true);
@@ -297,19 +323,6 @@ describe("Purchase Order shared contract", () => {
     expect(QueryPurchaseOrderSchema.parse({ category: "IMPORT" }).category).toBe("IMPORT");
     expect(QueryPurchaseOrderSchema.parse({ category: "LOCAL" }).category).toBe("LOCAL");
     expect(QueryPurchaseOrderSchema.safeParse({ category: "GENERAL" }).success).toBe(false);
-  });
-
-  test("defines category-scoped Purchase Supplier options", () => {
-    expect(QueryPurchaseOrderSupplierOptionSchema.safeParse({ category: "LOCAL", search: "supplier" }).success).toBe(true);
-    expect(QueryPurchaseOrderSupplierOptionSchema.safeParse({ category: "GENERAL" }).success).toBe(false);
-    expect(ResponsePurchaseOrderSupplierOptionSchema.safeParse({
-      slug: "supplier-local",
-      code: "SUP-001",
-      name: "Supplier Local",
-      source: "LOCAL",
-      currency: "IDR",
-      is_fragrance: false,
-    }).success).toBe(true);
   });
 
   test("parses pagination from URL query strings", () => {

@@ -11,6 +11,9 @@ const TIMELINE_LABELS: Record<string, string> = {
     PAYMENT_TERM_UNPAID: "Pembayaran Termin Dibatalkan",
 };
 
+const formatEta = (value: Date | string | null): string =>
+    value === null ? "Belum ditentukan" : new Date(value).toLocaleDateString("id-ID", { dateStyle: "medium" });
+
 export function PurchaseOrderTimeline({ timeline, legacySkipped = false }: { timeline: ResponsePurchaseOrderDTO["timeline"]; legacySkipped?: boolean }) {
     if ((timeline ?? []).length === 0) {
         return <p className="text-xs text-muted-foreground">{legacySkipped ? "Riwayat lama tidak ditampilkan." : "Belum ada riwayat perubahan."}</p>;
@@ -32,6 +35,11 @@ export function PurchaseOrderTimeline({ timeline, legacySkipped = false }: { tim
                     <p className="mt-1 font-mono text-[11px] text-muted-foreground">
                         v{entry.before.version} → v{entry.after.version}
                     </p>
+                    {entry.type === "AMENDED" && (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                            ETA: {formatEta(entry.before.expected_delivery_date)} → {formatEta(entry.after.expected_delivery_date)}
+                        </p>
+                    )}
                 </li>
             ))}
         </ol></>

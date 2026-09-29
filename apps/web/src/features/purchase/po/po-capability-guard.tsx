@@ -1,0 +1,126 @@
+import { useAtomValue } from "jotai";
+import type { ReactNode } from "react";
+import { currentUserAtom, isSuperAdminAtom } from "@/features/auth/auth.store";
+import { ApiClientError } from "@/lib/api";
+import type { jotaiStore } from "@/lib/store";
+import {
+    missingPurchaseCapabilityPermissions,
+    type PurchaseCapability,
+} from "@erp/shared/rbac/purchase-capabilities";
+import type { PurchaseOrderCategoryDTO } from "@erp/shared";
+import { PERMISSIONS } from "@/shared/permissions";
+import { PurchaseOrderRoutePending } from "./components/po-route-boundary";
+
+export type PurchaseOrderCapabilityAuthSnapshot = {
+    permissions: readonly string[];
+    isSuperAdmin: boolean;
+};
+
+export type PurchaseOrderCapabilityResolution =
+    | { status: "pending" }
+    | { status: "allowed"; missing: [] }
+    | { status: "denied"; missing: ReturnType<typeof missingPurchaseCapabilityPermissions> };
+
+export function resolvePurchaseOrderCapability(
+    category: PurchaseOrderCategoryDTO,
+    capability: PurchaseCapability,
+    auth: PurchaseOrderCapabilityAuthSnapshot | null,
+): PurchaseOrderCapabilityResolution {
+    if (!auth) return { status: "pending" };
+    const missing = missingPurchaseCapabilityPermissions(category, capability, auth.permissions, auth.isSuperAdmin);
+    return missing.length === 0 ? { status: "allowed", missing: [] } : { status: "denied", missing };
+}
+
+const CATEGORY_PRIORITY = ["FRAGRANCE", "IMPORT", "LOCAL"] as const satisfies readonly PurchaseOrderCategoryDTO[];
+const categoryReadPermissions = {
+    FRAGRANCE: PERMISSIONS.purchase.fragranceRead,
+    IMPORT: PERMISSIONS.purchase.importRead,
+    LOCAL: PERMISSIONS.purchase.localRead,
+} satisfies Record<PurchaseOrderCategoryDTO, string>;
+
+export function firstReadablePurchaseOrderCategory(
+    auth: PurchaseOrderCapabilityAuthSnapshot,
+): PurchaseOrderCategoryDTO | null {
+    if (auth.isSuperAdmin) return CATEGORY_PRIORITY[0];
+    return CATEGORY_PRIORITY.find((category) =>
+        resolvePurchaseOrderCapability(category, "read", auth).status === "allowed",
+    ) ?? null;
+}
+
+export function firstDraftPurchaseOrderCategory(
+    auth: PurchaseOrderCapabilityAuthSnapshot,
+): PurchaseOrderCategoryDTO | null {
+    if (auth.isSuperAdmin) return CATEGORY_PRIORITY[0];
+    return CATEGORY_PRIORITY.find((category) =>
+        resolvePurchaseOrderCapability(category, "draft", auth).status === "allowed",
+    ) ?? null;
+}
+
+/** Route guard used after the application shell has bootstrapped the session. */
+export function requirePurchaseOrderCapability(
+    store: typeof jotaiStore,
+    category: PurchaseOrderCategoryDTO,
+    capability: PurchaseCapability,
+): boolean {
+    const user = store.get(currentUserAtom);
+    if (!user) return false;
+    const result = resolvePurchaseOrderCapability(category, capability, {
+        permissions: user.permissions ?? [],
+        isSuperAdmin: store.get(isSuperAdminAtom),
+    });
+    if (result.status === "denied") {
+        throw new ApiClientError(403, `Permission required: ${result.missing.join(", ")}`);
+    }
+    return result.status === "allowed";
+}
+
+export function requireAnyPurchaseOrderCapability(
+    store: typeof jotaiStore,
+    capability: PurchaseCapability,
+): boolean {
+    const user = store.get(currentUserAtom);
+    if (!user) return false;
+    const auth = {
+        permissions: user.permissions ?? [],
+        isSuperAdmin: store.get(isSuperAdminAtom),
+    };
+    if (CATEGORY_PRIORITY.some((category) =>
+        resolvePurchaseOrderCapability(category, capability, auth).status === "allowed",
+    )) return true;
+
+    const firstHeldCategory = CATEGORY_PRIORITY.find((category) =>
+        auth.isSuperAdmin || auth.permissions.includes(categoryReadPermissions[category]),
+    ) ?? CATEGORY_PRIORITY[0];
+    const missing = missingPurchaseCapabilityPermissions(firstHeldCategory, capability, auth.permissions, auth.isSuperAdmin);
+    throw new ApiClientError(403, `Permission required: ${missing.join(", ")}`);
+}
+
+/** Fail closed during auth bootstrap and never mount protected lookup children before permission checks pass. */
+export function PurchaseOrderCapabilityGuard({
+    category,
+    capability,
+    children,
+}: {
+    category: PurchaseOrderCategoryDTO;
+    capability: PurchaseCapability;
+    children: ReactNode;
+}) {
+    const user = useAtomValue(currentUserAtom);
+    const isSuperAdmin = useAtomValue(isSuperAdminAtom);
+    const result = resolvePurchaseOrderCapability(category, capability, user ? {
+        permissions: user.permissions ?? [],
+        isSuperAdmin,
+    } : null);
+
+    if (result.status === "pending") return <PurchaseOrderRoutePending />;
+    if (result.status === "denied") {
+        throw new ApiClientError(403, `Permission required: ${result.missing.join(", ")}`);
+    }
+    return children;
+}
+
+export function PurchaseOrderAuthReadyGuard({ children }: { children: ReactNode }) {
+    const user = useAtomValue(currentUserAtom);
+    if (!user) return <PurchaseOrderRoutePending />;
+    return children;
+}
