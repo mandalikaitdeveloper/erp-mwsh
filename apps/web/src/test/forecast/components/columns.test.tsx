@@ -47,6 +47,7 @@ function mockRow(overrides: Partial<ResponseForecastDTO> = {}): ResponseForecast
         safety_stock: 15,
         total_demand: 135,
         add_ss_ratio: 3,
+        safety_percentage: overrides.safety_percentage ?? 0,
         sales_history: [
             { month: 10, year: 2025, actual_sales: 80 },
             { month: 11, year: 2025, actual_sales: 90 },

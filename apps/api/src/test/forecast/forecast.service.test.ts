@@ -2437,6 +2437,28 @@ describe("forecast.service — default horizon is 4 (contract)", () => {
         expect(result.items[0]?.monthly_data).toHaveLength(4);
     });
 
+    test("get response exposes the persisted FG safety percentage", async () => {
+        const fg = await seedHz("SAFETY-PERCENTAGE");
+        await prisma.finishGoodForecastParam.update({
+            where: { fg_id: fg.id },
+            data: { safety_percentage: 17.5 },
+        });
+
+        const result = await get({
+            search: fg.code ?? undefined,
+            start_month: 1,
+            start_year: 2026,
+            horizon: 1,
+            page: 1,
+            take: 25,
+            sortBy: "code",
+            sortOrder: "asc",
+        });
+
+        expect(result.items).toHaveLength(1);
+        expect(result.items[0]?.safety_percentage).toBe(17.5);
+    });
+
     test("detail() without horizon returns exactly 4 monthly_data entries", async () => {
         const fg = await seedHz("DET");
         await run({ fg_slug: fg.slug, start_month: 3, start_year: 2026, horizon: 4, model_used: "AUTO" }, ACTOR);
