@@ -27,6 +27,24 @@ const DEFAULT_SALES_HISTORY_MONTHS = 3;
 
 type ForecastPageIdRow = { fg_id: string };
 
+const groupSalesJoin = (period: ForecastPeriod): Prisma.Sql => Prisma.sql`
+    LEFT JOIN (
+        SELECT "sales_param"."forecast_group_id" AS "group_id",
+               SUM("sales"."qty") AS "total_sales"
+        FROM "fg_issuances" AS "sales"
+        JOIN "finish_goods" AS "sales_fg" ON "sales_fg"."id" = "sales"."fg_id"
+        JOIN "finish_good_forecast_params" AS "sales_param"
+          ON "sales_param"."fg_id" = "sales_fg"."id"
+        WHERE "sales"."year" = ${period.year}
+          AND "sales"."month" = ${period.month}
+          AND "sales_fg"."deleted_at" IS NULL
+          AND "sales_fg"."is_others" = FALSE
+          AND "sales_fg"."status" IN ('ACTIVE', 'FAVOURITE')
+          AND "sales_param"."forecast_group_id" IS NOT NULL
+        GROUP BY "sales_param"."forecast_group_id"
+    ) AS "group_sales" ON "group_sales"."group_id" = "fg_group"."id"
+`;
+
 const groupedOrder = (
     innerSort: Prisma.Sql,
     sortOrder: "asc" | "desc" | undefined,
@@ -34,6 +52,7 @@ const groupedOrder = (
     const direction = sortOrder === "desc" ? Prisma.sql`DESC` : Prisma.sql`ASC`;
     return Prisma.sql`
         ("fg_group"."id" IS NULL) ASC,
+        COALESCE("group_sales"."total_sales", 0) DESC,
         "fg_group"."name_key" ASC NULLS LAST,
         "fg_group"."id" ASC NULLS LAST,
         CASE
@@ -136,6 +155,7 @@ export const getForecast = async (
     );
     const page = Number(query.page ?? 1);
     const fgWhere = buildFGSearchWhere(query);
+    const salesJoin = groupSalesJoin(shiftMonth(anchorYear, anchorMonth, -1));
 
     let fgIds: string[];
     let total: number;
@@ -155,6 +175,7 @@ export const getForecast = async (
             JOIN "finish_goods" AS "fg" ON "fg"."id" = "f"."fg_id"
             LEFT JOIN "finish_good_forecast_params" AS "fp" ON "fp"."fg_id" = "fg"."id"
             LEFT JOIN "forecast_groups" AS "fg_group" ON "fg_group"."id" = "fp"."forecast_group_id"
+            ${salesJoin}
             WHERE "f"."year" = ${anchorYear}
               AND "f"."month" = ${anchorMonth}
               AND "fg"."deleted_at" IS NULL
@@ -181,6 +202,7 @@ export const getForecast = async (
             JOIN "finish_goods" AS "fg" ON "fg"."id" = "f"."fg_id"
             LEFT JOIN "finish_good_forecast_params" AS "fp" ON "fp"."fg_id" = "fg"."id"
             LEFT JOIN "forecast_groups" AS "fg_group" ON "fg_group"."id" = "fp"."forecast_group_id"
+            ${salesJoin}
             WHERE "f"."year" = ${anchorYear}
               AND "f"."month" = ${anchorMonth}
               AND "fg"."deleted_at" IS NULL
@@ -200,6 +222,7 @@ export const getForecast = async (
             FROM "finish_goods" AS "fg"
             LEFT JOIN "finish_good_forecast_params" AS "fp" ON "fp"."fg_id" = "fg"."id"
             LEFT JOIN "forecast_groups" AS "fg_group" ON "fg_group"."id" = "fp"."forecast_group_id"
+            ${salesJoin}
             WHERE "fg"."deleted_at" IS NULL
               AND "fg"."is_others" = FALSE
               AND "fg"."status" IN ('ACTIVE', 'FAVOURITE')

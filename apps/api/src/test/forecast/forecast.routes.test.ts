@@ -65,6 +65,7 @@ async function cleanupRouteFixtures() {
     await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
     await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
     await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
+    await prisma.forecastGroup.deleteMany({ where: { name_key: { startsWith: "TEST-ROUTE-GROUP-SALES-" } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CH_PREFIX } } });
 }
 
@@ -162,6 +163,38 @@ async function assertActivity(activity: LogActivities, descriptionIncludes: stri
     expect(rows.length).toBeGreaterThan(0);
     expect(rows[0]!.description).toContain(descriptionIncludes);
 }
+
+describe("forecast route group sales ordering", () => {
+    test("returns the highest last-month sales group first across pages without rank fields", async () => {
+        const a = await seedFgWithHistory("SALES-A");
+        const b = await seedFgWithHistory("SALES-B");
+        for (const [fg, name] of [[a, "Alpha"], [b, "Beta"]] as const) {
+            const group = await prisma.forecastGroup.create({ data: {
+                name, name_key: `TEST-ROUTE-GROUP-SALES-${name.toUpperCase()}`,
+            } });
+            await prisma.finishGoodForecastParam.update({
+                where: { fg_id: fg.id },
+                data: { forecast_group_id: group.id, forecast_role: "ANCHOR" },
+            });
+        }
+        await prisma.fGIssuance.updateMany({
+            where: { fg_id: b.id, year: 2025, month: 12 }, data: { qty: 500 },
+        });
+        for (const [page, expectedFg] of [[1, b], [2, a]] as const) {
+            const res = await app.request(
+                `/api/app/forecast?search=${FG_PREFIX}SALES&start_month=1&start_year=2026&horizon=1&take=1&page=${page}`,
+                { headers: auth(readToken) },
+            );
+            expect(res.status).toBe(200);
+            const payload = ForecastListEnvelopeSchema.parse(await res.json());
+            expect(payload.data.items[0]?.fg_code).toBe(expectedFg.code);
+            expect(payload.data.total).toBe(2);
+            expect(payload.data.items[0]?.forecast_group).toEqual({
+                id: expect.any(String), name: page === 1 ? "Beta" : "Alpha", role: "ANCHOR",
+            });
+        }
+    });
+});
 
 describe("forecast route authentication and authorization matrix", () => {
     for (const endpoint of endpointAuthCases) {

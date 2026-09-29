@@ -223,6 +223,55 @@ async function createChannel(suffix: string) {
     });
 }
 
+async function createGroupSalesFixtures() {
+    const alpha = await prisma.forecastGroup.create({
+        data: { name: "Alpha", name_key: "TEST-GROUP-SALES-ALPHA" },
+    });
+    const beta = await prisma.forecastGroup.create({
+        data: { name: "Beta", name_key: "TEST-GROUP-SALES-BETA" },
+    });
+    const a = await createFg("GROUP-SALES-A");
+    const b = await createFg("GROUP-SALES-B");
+    const sibling = await createFg("GROUP-SALES-C");
+    const ungrouped = await createFg("GROUP-SALES-0");
+    const first = await createChannel("GROUP-SALES-1");
+    const second = await createChannel("GROUP-SALES-2");
+    for (const [fg, group, role] of [
+        [a, alpha, "ANCHOR"],
+        [b, beta, "ANCHOR"],
+        [sibling, beta, "MIRROR"],
+    ] as const) {
+        await prisma.finishGoodForecastParam.update({
+            where: { fg_id: fg.id },
+            data: { forecast_group_id: group.id, forecast_role: role },
+        });
+    }
+    await prisma.fGIssuance.createMany({ data: [
+        { fg_id: a.id, channel_id: first.id, year: 2025, month: 11, qty: 5000, created_by: ACTOR },
+        { fg_id: a.id, channel_id: first.id, year: 2025, month: 12, qty: 100, created_by: ACTOR },
+        { fg_id: b.id, channel_id: first.id, year: 2025, month: 12, qty: 40, created_by: ACTOR },
+        { fg_id: b.id, channel_id: second.id, year: 2025, month: 12, qty: 40, created_by: ACTOR },
+        { fg_id: sibling.id, channel_id: first.id, year: 2025, month: 12, qty: 40, created_by: ACTOR },
+        { fg_id: ungrouped.id, channel_id: first.id, year: 2025, month: 12, qty: 5000, created_by: ACTOR },
+    ] });
+    for (const fg of [a, b, sibling, ungrouped]) {
+        await prisma.forecast.create({ data: {
+            fg_id: fg.id, month: 1, year: 2026,
+            base_forecast: 100, final_forecast: 100,
+            need_produce: fg.id === a.id ? 500 : 10,
+            status: fg.id === sibling.id ? "ADJUSTED" : "DRAFT",
+            forecast_for: new Date("2026-01-01T00:00:00.000Z"),
+            generated_in: new Date("2025-12-01T00:00:00.000Z"),
+        } });
+    }
+    return { a, b, sibling, ungrouped, first };
+}
+
+const groupSalesQuery = {
+    search: `${FG_PREFIX}GROUP-SALES-`, start_month: 1,
+    start_year: 2026, horizon: 1, take: 1,
+};
+
 beforeEach(cleanup);
 afterEach(cleanup);
 
@@ -375,6 +424,73 @@ describe("forecast.service.run", () => {
 });
 
 describe("forecast.service.get", () => {
+    test("orders groups by last-month sales before pagination across the year boundary", async () => {
+        const { a, b, sibling, ungrouped } = await createGroupSalesFixtures();
+        const pages = await Promise.all([1, 2, 3, 4].map((page) => get({ ...groupSalesQuery, page })));
+        expect(pages.flatMap((page) => page.items.map((item) => item.fg_code)))
+            .toEqual([b.code, sibling.code, a.code, ungrouped.code]);
+        expect(pages.map((page) => page.total)).toEqual([4, 4, 4, 4]);
+    });
+
+    for (const sortBy of ["code", "need_produce"] as const) {
+        for (const sortOrder of ["asc", "desc"] as const) {
+            for (const status of [undefined, "DRAFT"] as const) {
+                test(`keeps group sales descending with ${sortBy}/${sortOrder}/${status ?? "all"}`, async () => {
+                    const { a, b, sibling, ungrouped } = await createGroupSalesFixtures();
+                    const result = await get({ ...groupSalesQuery, take: 10, sortBy, sortOrder, status });
+                    expect(result.items.map((item) => item.fg_code)).toEqual(
+                        status ? [b.code, a.code, ungrouped.code] : [b.code, sibling.code, a.code, ungrouped.code],
+                    );
+                    expect(result.total).toBe(status ? 3 : 4);
+                });
+            }
+        }
+    }
+
+    test("keeps complete group sales when search hides a contributing sibling", async () => {
+        const { b, sibling } = await createGroupSalesFixtures();
+        await prisma.finishGood.update({
+            where: { id: sibling.id },
+            data: { code: `${FG_PREFIX}HIDDEN-SALES-C`, name: "Hidden contributing sibling" },
+        });
+        const result = await get(groupSalesQuery);
+        expect(result.items[0]?.fg_code).toBe(b.code);
+        expect(result.total).toBe(3);
+    });
+
+    test("recomputes sales for the selected period and treats missing last-month sales as zero", async () => {
+        const { a, b, first } = await createGroupSalesFixtures();
+        await prisma.fGIssuance.create({ data: {
+            fg_id: a.id, channel_id: first.id, year: 2026, month: 1, qty: 200, created_by: ACTOR,
+        } });
+        expect((await get(groupSalesQuery)).items[0]?.fg_code).toBe(b.code);
+        expect((await get({ ...groupSalesQuery, start_month: 2 })).items[0]?.fg_code).toBe(a.code);
+        expect((await get({ ...groupSalesQuery, start_month: 3 })).items[0]?.fg_code).toBe(a.code);
+    });
+
+    test("breaks equal group sales by group name", async () => {
+        const { a, first } = await createGroupSalesFixtures();
+        await prisma.fGIssuance.update({
+            where: { fg_id_channel_id_year_month: { fg_id: a.id, channel_id: first.id, year: 2025, month: 12 } },
+            data: { qty: 120 },
+        });
+        expect((await get(groupSalesQuery)).items[0]?.fg_code).toBe(a.code);
+    });
+
+    for (const exclusion of ["deleted", "pending", "others"] as const) {
+        test(`excludes ${exclusion} siblings from group sales`, async () => {
+            const { a, sibling } = await createGroupSalesFixtures();
+            await prisma.finishGood.update({
+                where: { id: sibling.id },
+                data: exclusion === "deleted" ? { deleted_at: new Date() }
+                    : exclusion === "pending" ? { status: "PENDING" } : { is_others: true },
+            });
+            const result = await get(groupSalesQuery);
+            expect(result.items[0]?.fg_code).toBe(a.code);
+            expect(result.total).toBe(3);
+        });
+    }
+
     test("keeps groups contiguous by role and puts ungrouped rows last across pages", async () => {
         const alpha = await prisma.forecastGroup.create({
             data: { name: "Alpha", name_key: "TEST-GROUP-ALPHA" },

@@ -1,3 +1,6 @@
+import { act, cleanup } from "@testing-library/react/pure";
+import { afterEach, vi } from "vitest";
+
 const values = new Map<string, string>();
 
 const storage: Storage = {
@@ -20,5 +23,18 @@ if (typeof window !== "undefined") {
     Object.defineProperty(window, "localStorage", {
         configurable: true,
         value: storage,
+    });
+
+    afterEach(async () => {
+        cleanup();
+        // Radix defers unmount autofocus with setTimeout(0). Finish it while
+        // this jsdom realm is still active, before Vitest restores its globals.
+        await act(async () => {
+            if (vi.isFakeTimers()) {
+                await vi.runOnlyPendingTimersAsync();
+            } else {
+                await new Promise<void>((resolve) => setTimeout(resolve, 0));
+            }
+        });
     });
 }
