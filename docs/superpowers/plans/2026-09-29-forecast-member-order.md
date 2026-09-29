@@ -12,8 +12,9 @@
 
 ## Execution Context
 
-- Execution mode: `PENDING`
-- Executor: `PENDING`
+- Execution mode: `FULL EXECUTION` (user selected `1` on 2026-09-29)
+- Executor: `Inline execution in this session` (user requested current branch/no worktree on 2026-09-29)
+- Worktree: Not used; user explicitly requested execution in this branch.
 - Working directory: `/Users/mandalika/Documents/ERP-FLAMBOYAN`
 - Branch: `feature/forecast-member-order`; base/PR target: `main`.
 - Base and unchanged contract reference: `8ba2d6d6a258891b06aeed474a9c740fa1f5f8dc`.
@@ -52,18 +53,22 @@ No frontend consumer implementation track is needed. Database and shared-contrac
 
 **REQUIRED SKILL:** `feature-context-load`, `backend-dev-flow`, `backend-database`, `backend-schema-dto`, `frontend-schema-dto`, `backend-type-safety`, `backend-testing`, `using-git-worktrees`
 
+**Verification:** Forecast service/routes baseline and shared Forecast contract suite pass; model/index and Query/Response contract inspection show no database/shared-contract change is needed.
+
 **Files:** Inspect `apps/api/prisma/schema.prisma`, `packages/shared/src/forecast/forecast.schema.ts`, the Forecast reader/service/routes, and `docs/conventions/reference-features.md` / `gotchas.md`. Record evidence in this plan; no production edits.
 
-- [ ] Read AGENTS/workflow/product context, approved spec, execution prompt, and applicable full skills. Record selected mode/executor/worktree before continuing.
-- [ ] Load Forecast context and the reference neighbor selected by `reference-features.md`. Verify current `FinishGood`, `FinishGoodCategory`, `FinishGoodSize`, `FinishGoodForecastParam`, `ForecastGroup`, `FGIssuance`, and `Forecast` models.
-- [ ] Confirm category/size IDs and master-data PKs, existing group membership and sales-period indexes. Record no migration, generation, or schema edit required; do not invent a migration to satisfy the gate.
-- [ ] Verify unchanged shared Query/Response contracts and backend re-export, including supported `code`/`need_produce` and ASC/DESC values. Record the existing contract commit; no empty commit required.
-- [ ] From `apps/api`, run `bun test --serial src/test/forecast/forecast.service.test.ts src/test/forecast/forecast.routes.test.ts`. If sandbox localhost isolation prevents access, rerun the same command with escalation, without changing environment. A real baseline failure stops implementation for investigation.
-- [ ] From `packages/shared`, run `bun test src/forecast/` and `bun run check`. Record counts/exits and unchanged prerequisite evidence.
+- [x] Read AGENTS/workflow/product context, approved spec, execution prompt, and applicable full skills. Mode is FULL EXECUTION, executor inline, and user explicitly requested no worktree.
+- [x] Load Forecast context. `docs/conventions/reference-features.md`, `docs/conventions/gotchas.md`, and `apps/api/docs/application/forecast/README.md` are absent. Per feature-context-load fallback, nearest structural neighbor is `forecast/rm/internal/rm-forecast.read.shared.ts` with its service and tests; inspected it for the shared reader shape. No unrelated docs were created.
+- [x] Confirmed `FinishGood.category_id` / `size_id` and their relations, `FinishGoodCategory.id`, `FinishGoodSize.id`, `FinishGoodForecastParam.forecast_group_id`, `ForecastGroup.id`, `FGIssuance` period indexes, and category/size FK indexes. No new schema field/index is required; no migration or Prisma generation is needed.
+- [x] Verified canonical Forecast Query/Response schema and BE re-export remain sufficient: code/need_produce, ASC/DESC, category/size response fields already exist. Contract commit reference is base `8ba2d6d6a258891b06aeed474a9c740fa1f5f8dc`; no shared edit/empty commit required.
+- [x] From `apps/api`, baseline command `bun test --serial src/test/forecast/forecast.service.test.ts src/test/forecast/forecast.routes.test.ts` first failed under sandbox localhost isolation (0 pass, 104 connection failures). Re-ran the identical command with approved localhost access via the existing `.env.test`: 161 pass, 0 fail across 2 files.
+- [x] From `packages/shared`, `bun test src/forecast/` → 110 pass, 0 fail across 4 files; `bun run check` → conventions 0 errors/0 warnings and TypeScript exit 0.
 
 ### TASK 2: Service TDD for member hierarchy and SQL ordering
 
 **REQUIRED SKILL:** `backend-service`, `backend-type-safety`, `backend-testing`, `test-driven-development`
+
+**Verification:** `bun test --serial src/test/forecast/forecast.service.test.ts`, `bun run typecheck`, and `bun run check` from `apps/api`; all member-order, group-sales, role-calculation, eligibility and bounded-query tests pass.
 
 **Files:** Modify the existing Forecast service test and internal reader only. Reuse `createFg`, `createGroupSalesFixtures`, `createCountingDatabase`, existing actor/prefix constants, and cleanup hooks.
 
@@ -79,6 +84,7 @@ async function createMemberOrderFixtures() {
         { key: "Y-E120", category: "EXT", size: 120, role: "INDEPENDENT" },
         { key: "X-P110", category: "Parfum", size: 110, role: "INDEPENDENT" },
         { key: "W-E110", category: "EXT", size: 110, role: "INDEPENDENT" },
+        { key: "V-P-UNKNOWN-SIZE", category: "PERFUME INTENSE", size: null, role: "INDEPENDENT" },
         { key: "V-V2E", category: "perfume intense", size: 2, role: "INDEPENDENT" },
         { key: "U-V2P", category: "ext", size: 2, role: "INDEPENDENT" },
         { key: "T-ATOM", category: "Atomizer", size: 10, role: "FULL_ATOM" },
@@ -141,9 +147,9 @@ for (const sortBy of ["code", "need_produce"] as const) {
                 expect(codes).toEqual(expected);
                 expect(new Set(codes).size).toBe(rows.length);
                 expect(full.items.at(-1)?.forecast_group?.role).toBe("MIRROR");
-                const filtered = await get({ ...query, search: `${FG_PREFIX}MEMBER-V-` });
+                const filtered = await get({ ...query, search: `${FG_PREFIX}MEMBER-V-V2E` });
                 expect(filtered.total).toBe(1);
-                expect(filtered.items[0]?.fg_code).toBe(rows[4]?.code);
+                expect(filtered.items[0]?.fg_code).toBe(rows[5]?.code);
             });
         }
     }
@@ -203,7 +209,7 @@ const productMetadataJoin = Prisma.sql`
                  AND "fg_size"."size" = 2 THEN 2
             WHEN "fg_size"."size" = 15 THEN 4
             WHEN "fg_category"."name" ~* '^(ext|parfum|perfume)([[:space:]]|$)'
-                 AND "fg_size"."size" IS NOT NULL THEN 1
+                 AND ("fg_size"."size" IS NULL OR "fg_size"."size" NOT IN (2, 15)) THEN 1
             ELSE 5
         END ASC,
         CASE WHEN "fg_group"."id" IS NOT NULL
@@ -223,6 +229,8 @@ const productMetadataJoin = Prisma.sql`
 ### TASK 3: Confirm authenticated route ordering
 
 **REQUIRED SKILL:** `backend-testing`, `backend-type-safety`, `test-driven-development`
+
+**Verification:** `bun test --serial src/test/forecast/forecast.service.test.ts src/test/forecast/forecast.routes.test.ts` from `apps/api`; both Forecast suites pass, including 401/403 assertions and cross-page ordered response IDs.
 
 **Files:** Modify `apps/api/src/test/forecast/forecast.routes.test.ts`; controller/routes production files are N/A because wire/auth behavior is unchanged.
 
@@ -280,6 +288,8 @@ test("returns main perfume before Atomizer and Display across pages", async () =
 
 **REQUIRED SKILL:** `backend-security-review`, `backend-type-safety`
 
+**Verification:** Security-review checklist and evidence report cover the complete production diff, parameterized SQL, static classification expressions, unchanged auth and response contract; findings are resolved and re-reviewed only after approval.
+
 **Files:** Inspect the complete production/test diff; create the security evidence document using that skill's required evidence format/markers.
 
 - [ ] Announce `Invoking backend-security-review for Security review.` Follow mode-specific pre-review approval behavior.
@@ -290,6 +300,8 @@ test("returns main perfume before Atomizer and Display across pages", async () =
 ### TASK 5: Fresh testing, backend quality and whole-branch review
 
 **REQUIRED SKILL:** `backend-testing`, `backend-code-review`, `requesting-code-review`, `verification-before-completion`, `finishing-a-development-branch`
+
+**Verification:** Each listed local command has a fresh exit/result recorded; scoped code review has no unresolved findings; approved-spec checklist and diff check are complete. Unavailable browser or remote CI is explicitly reported.
 
 **Files:** Entire scoped branch diff and plan/evidence. Preserve unrelated frontend edits in all staging/verification decisions.
 
@@ -305,7 +317,8 @@ test("returns main perfume before Atomizer and Display across pages", async () =
 
 ## Evidence record
 
-Authoring checks belong to the plan commit; implementation evidence is recorded
-as tasks execute with command, exit/count, tested content, and checkpoint
-approval. Unchecked tasks are not completed. This plan selects no execution
-mode or executor and does not authorize production edits before user approval.
+Plan review found and repaired missing explicit verification annotations before
+implementation. Task 1 evidence is recorded above; later evidence is added as
+tasks execute with command, exit/count, tested content, and checkpoint
+approval. Unchecked tasks are not completed. Execution mode and executor are
+recorded in Execution Context; fixed review checkpoints remain mandatory.

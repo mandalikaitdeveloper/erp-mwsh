@@ -72,13 +72,15 @@ The ordered buckets are:
 | 2 | Non-Display/Tester PERFUME or EXT products of size 2. |
 | 3 | Non-Display/Tester Atomizer products. |
 | 4 | Remaining non-Display/Tester products of size 15. |
-| 5 | Other/unrecognized products, including missing category or size. |
+| 5 | Other/unrecognized products, including missing or unknown category. |
 | 6 | Display/Tester products, regardless of size or perfume-family words. |
 
 The fallback bucket preserves unknown products before Display/Tester; it
 does not silently remove them. Category names, not code prefixes/suffixes,
-determine classification. Missing size sorts after known sizes within a
-bucket. These fallback details are explicit defaults for written-spec review.
+determine classification. A recognized main perfume/EXT category with no
+size remains in the main product bucket and sorts after sized products;
+unknown/missing categories use the fallback bucket. These fallback details
+are explicit defaults for written-spec review.
 
 ## Ordering and filtering contract
 
