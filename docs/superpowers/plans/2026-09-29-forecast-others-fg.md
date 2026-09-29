@@ -17,7 +17,7 @@
 - Worktree: Not used; user explicitly requested continuing on the current branch.
 - Working directory: `/Users/mandalika/Documents/ERP-FLAMBOYAN`
 - Branch: `feature/forecast-member-order`; base/PR target: `main`.
-- Commit, push, and PR: user requested a safety checkpoint during a power outage. Commit `da17177` is pushed and open as draft PR #56 to `main`; continue on this branch and update that PR with subsequent scoped commits. After implementation, reviews, and fresh verification pass, update the PR description and mark it ready for review. Never push directly to `main`.
+- Commit, push, and PR: user requested a safety checkpoint during a power outage. Checkpoint commit `da17177` was pushed to the feature branch. Implementation commits `1c19137` and `7dfb4be` were pushed to `origin/feature/forecast-member-order`; PR #56 targets `main`, is open and ready for review, and its description was updated with final behavior and verification. Never push directly to `main`.
 - Do not stage or modify unrelated user changes. Current worktree had only the new approved spec untracked when this plan was authored.
 
 ## File map
@@ -207,13 +207,13 @@
 - [x] Inspect `git status --short --branch`, `git diff --check`, and the full staged diff; only task-owned paths were staged.
 - [x] Fresh post-fix verification: Forecast route/service integration suites → 187 pass, 0 fail, 603 assertions; API gate → conventions 0 errors/warnings, architecture 21 pass/48 assertions, typecheck pass. FE/shared gates and web build passed before these backend-only review fixes. Post-commit security and parity checks passed. Commit hooks also passed parity and affected API/web package checks/build.
 - [x] Commit scoped implementation and docs: `1c19137` (`feat(forecast): migrate Others planning to FG`).
-- [ ] Verify current branch and remote/upstream, then push only this feature branch. Confirm pushed commit hash and clean/pending status; do not push `main`.
-- [ ] Update existing PR #56 (`feature/forecast-member-order` → `main`) with final behavior/test results and the explicit UAT/browser omission; do not create a duplicate PR.
+- [x] Verify branch/upstream and push only `feature/forecast-member-order`; latest pushed commit at completion: `7dfb4be`. Worktree is clean and branch tracks `origin/feature/forecast-member-order`; `main` was not pushed.
+- [x] Update existing PR #56 (`feature/forecast-member-order` → `main`) with final behavior/test results and the explicit UAT/browser omission; verified open, ready (not draft), and no duplicate PR was created: https://github.com/mandalikaitdeveloper/erp-flamboyan/pull/56.
 
 ## Final self-review checklist
 
-- [ ] Every implementation task lists required skills, owned files, and concrete verification.
-- [ ] Shared contract is checkpointed before consumers; no DB migration task exists.
-- [ ] Formula, propagation, finalized-row protection, and FG-only scope match approved spec.
-- [ ] Security and code-review gates have explicit pause points; no plan step authorizes bypassing user approval.
-- [ ] Commit/push scope is current feature branch only and preserves unrelated work.
+- [x] Every implementation task lists required skills, owned files, and concrete verification.
+- [x] Shared contract is checkpointed before consumers; no DB migration task exists.
+- [x] Formula, propagation, finalized-row protection, and FG-only scope match approved spec.
+- [x] Security and code-review gates have explicit pause points; no plan step authorizes bypassing user approval.
+- [x] Commit/push scope is current feature branch only and preserves unrelated work.

@@ -2,7 +2,7 @@
 
 **Date:** 2026-09-29
 **Branch:** `feature/forecast-member-order`
-**Status:** Implemented and reviewed; focused backend tests, package gates, security scan, and parity checks pass. Feature-branch push and PR #56 update are pending.
+**Status:** Implemented, independently reviewed, and pushed; tests, package gates, security scan, and parity checks pass. PR #56 is open and ready for review against `main`.
 
 ## Outcome
 
