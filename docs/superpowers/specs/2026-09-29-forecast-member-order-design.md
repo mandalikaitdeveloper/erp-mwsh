@@ -192,8 +192,9 @@ contracts change. The existing table remains a consumer of backend order.
 
 ## Workflow state
 
-Context inspection, requirement clarification, approach selection, and
-conversational design approval are complete. Written-spec approval is complete
-(user: `setuju`). Implementation planning follows that approval; execution mode
-and executor remain unselected until the plan is approved. No production
-code or test fixtures have been changed for this task.
+Context inspection, requirement clarification, approach selection, written-spec
+approval, implementation planning, and FULL EXECUTION approval are complete.
+The user selected inline execution on the current branch and explicitly
+requested no worktree. The approved implementation and regression tests are
+committed on `feature/forecast-member-order`; final independent review and
+branch-integration choice are tracked in the implementation plan.

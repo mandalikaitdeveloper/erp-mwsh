@@ -295,7 +295,7 @@ test("returns main perfume before Atomizer and Display across pages", async () =
 - [x] Announced and ran `backend-security-review` at the fixed checkpoint.
 - [x] Reviewed parameterization, fixed category/size joins and regexes, validated sort directions, list permission/query validation, search handling, null fallback, unchanged response surface, and absence of production migrations or mutations. No security finding requires a fix.
 - [x] Recorded the manual review in `docs/superpowers/reviews/2026-09-29-forecast-member-order-security-evidence.md`.
-- [ ] Present PASS findings and stop for explicit user go-ahead before the backend quality-review checkpoint. No security fix is pending.
+- [x] Presented the PASS result and paused at the fixed checkpoint. User explicitly said `continue` before entering the backend quality-review gate; no security fix was pending.
 
 ### TASK 5: Fresh testing, backend quality and whole-branch review
 
@@ -305,14 +305,14 @@ test("returns main perfume before Atomizer and Display across pages", async () =
 
 **Files:** Entire scoped branch diff and plan/evidence. Preserve unrelated frontend edits in all staging/verification decisions.
 
-- [ ] From `apps/api`: `bun run test` → normal suite passes against `.env.test`; `bun run gate` → conventions/architecture/typecheck pass. Report migration tests as not applicable, not passed.
-- [ ] From root: `bun run check:workflow`, `bun run check:parity --strict`, `bun run test:scripts`, `bun run typecheck:scripts`, `bun run check:security`, `bun run gate` → zero errors. Distinguish cache hits from fresh execution; use Turbo `--force` when claiming fresh gate execution.
-- [ ] From `apps/web`: `bun run test:ui` → existing UI suite passes. From `packages/shared`: `bun run gate` → unchanged shared contracts pass.
-- [ ] If a safe existing local browser session is available, inspect Forecast rows and page transitions without changing production data; capture evidence. Otherwise explicitly report browser verification unavailable. K6 skipped because not requested.
-- [ ] Announce `Invoking backend-code-review for Backend quality review.` Run its full checklist/references, present findings, and stop for explicit user go-ahead before proceeding or applying fixes. Follow the extra pre-review pause in STEP-BY-STEP mode.
-- [ ] Dispatch the independent whole-branch reviewer as required by `requesting-code-review`, covering merge-base-to-current-HEAD plus any scoped uncommitted changes. Provide approved spec, this plan, exact files, base SHA, mode, test evidence, and exclusion of user edits. Address findings only under approved checkpoint authority and rerun affected checks.
-- [ ] Review the approved spec line by line: bucket hierarchy, size/family precedence, unknown/null fallback, Display/Tester inside groups, ungrouped sort, score/filter invariance, three query branches, requested directions, pagination/totals, no rank/role/migration/FE changes.
-- [ ] Run `git diff --check`, inspect explicit staged files, and commit evidence/spec status updates with hooks enabled. Record tested content, commands/exits, review outcomes, unavailable checks, and remaining risks.
+- [x] From `apps/api`, `bun run test` → 2,260 passed, 0 failed across 169 files using the existing `.env.test`; the sandbox-only localhost connection failure was rerun with approved local-service access. Migration tests were excluded by the normal script and are N/A (not claimed as passed). `bun run gate` → conventions 0 errors/0 warnings, architecture 21 passed/0 failed, typecheck exit 0.
+- [x] Root `bun run check:workflow` → 0 errors; `bun run check:parity --strict` → enum/module parity 0 errors/0 warnings; `bun run test:scripts` → 74 passed/0 failed; `bun run typecheck:scripts` → exit 0; `bun run check:security` → PASS (6 changed files, 1 backend security scope). Fresh `bunx turbo run gate --force` → 4 tasks successful, 0 cached; API build/gate, shared gate (314 tests), and web gate (714 UI-logic tests) passed.
+- [x] From `apps/web`, `bun run test:ui` → 649 tests passed across 98 files. From `packages/shared`, its gate passed as part of the forced root gate (314 tests). No migration test suite was run because there is no migration.
+- [x] No safe existing local browser session was available in this environment; browser/manual visual verification was unavailable and is not claimed. K6 skipped because not requested.
+- [x] Announced and ran the mandatory `backend-code-review` gate after backend security and testing. Read the full SOP catalog and applicable architecture, repository, and Prisma/raw-SQL review references; confirmed the security, RBAC, and service/route-test gates. Result: `## Code Review Summary — ✅ No issues found.` Paused for the user's explicit `continue` before the independent whole-branch review.
+- [x] Independent whole-branch reviewer covered merge-base `8ba2d6d6a258891b06aeed474a9c740fa1f5f8dc` through HEAD `53e48d3c8c3b069249765133fbc6b34ae896cadc`, excluding user-owned `apps/web/src/features/inventory/fg/fg.schema.ts`. Result: no Critical, Important, or Minor issues; assessment: ready to merge. Recommendation only: consider centralizing product-category classification if the master-data vocabulary expands.
+- [x] Re-read and checked the approved spec against implementation/tests: all six buckets, largest-size and PERFUME/EXT precedence, unknown/null fallback, Display/Tester inside grouped members, ungrouped sorting, sales/filter invariance, three SQL branches, requested directions, pagination/totals, no rank/role/migration/production-FE change. Corrected the stale pre-execution workflow note in the spec.
+- [x] `git diff --check 8ba2d6d6a258891b06aeed474a9c740fa1f5f8dc..HEAD` and working-tree `git diff --check` → exit 0. Stage only the plan/spec status evidence; preserve the unrelated user-owned frontend edit and keep hooks enabled.
 - [ ] Use the branch-finishing skill for the currently authorized integration choice; no direct push to main. A PR/remote CI claim requires current authorization and actual CI results. External GitHub billing failures are reported separately from local test results.
 
 ## Evidence record
