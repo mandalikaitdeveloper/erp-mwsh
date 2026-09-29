@@ -8,7 +8,7 @@ import {
     formatForecastPeriod,
     formatQty,
 } from "@/features/forecast/components/period-label";
-import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 import { SafetyPercentagePopover } from "./safety-percentage-popover";
 
 type Period = { month: number; year: number };
@@ -23,31 +23,31 @@ export function getForecastOthersColumns({
     periods: Period[];
     safetyWindowMonths: number;
     salesHistoryMonths: number;
-    onEditBase: (row: ResponseForecastRmDTO, period: Period) => void;
-    onResetRow: (row: ResponseForecastRmDTO) => void;
-}): ColumnDef<ResponseForecastRmDTO>[] {
+    onEditBase: (row: ResponseForecastDTO, period: Period) => void;
+    onResetRow: (row: ResponseForecastDTO) => void;
+}): ColumnDef<ResponseForecastDTO>[] {
     return [
         {
-            id: "rm_code",
+            id: "fg_code",
             enableHiding: false,
             header: () => <span className="text-[9px] uppercase">Kode</span>,
             cell: ({ row }) => (
-                <span className="font-mono text-[10px] font-bold">{row.original.rm_code ?? "-"}</span>
+                <span className="font-mono text-[10px] font-bold">{row.original.fg_code ?? "-"}</span>
             ),
         },
         {
-            id: "rm_name",
+            id: "fg_name",
             enableHiding: false,
             header: () => <span className="text-[9px] uppercase">Nama RM</span>,
             cell: ({ row }) => (
-                <span className="font-medium text-foreground">{row.original.rm_name}</span>
+                <span className="font-medium text-foreground">{row.original.fg_name}</span>
             ),
         },
         {
             id: "sales-history",
             header: () => (
                 <span className="text-[9px] uppercase">
-                    Riwayat Pemakaian ({salesHistoryMonths} bln)
+                    Riwayat Penjualan ({salesHistoryMonths} bln)
                 </span>
             ),
             cell: ({ row }) => (
@@ -83,7 +83,7 @@ export function getForecastOthersColumns({
                                     {formatForecastPeriod(period.month, period.year)}
                                 </span>
                                 <Can
-                                    perm={PERMISSIONS.forecastRm.adjust}
+                                    perm={PERMISSIONS.forecast.adjust}
                                     fallback={
                                         <div className="flex h-9 w-full items-center justify-center rounded-md border border-border bg-muted/20">
                                             <span className="text-[10px] font-bold tabular-nums">
@@ -96,7 +96,7 @@ export function getForecastOthersColumns({
                                         type="button"
                                         disabled={locked}
                                         title={locked ? "Periode sudah difinalisasi" : "Ubah base forecast"}
-                                        aria-label={`Ubah base forecast ${row.original.rm_name} ${formatForecastPeriod(period.month, period.year)}`}
+                                        aria-label={`Ubah base forecast ${row.original.fg_name} ${formatForecastPeriod(period.month, period.year)}`}
                                         onClick={() => onEditBase(row.original, period)}
                                         className="flex h-9 w-full items-center justify-center rounded-md border border-border bg-card hover:border-primary disabled:cursor-not-allowed disabled:opacity-50"
                                     >
@@ -117,9 +117,9 @@ export function getForecastOthersColumns({
                 <span className="flex items-center gap-1 text-[9px] uppercase">
                     %Safety
                     <FormulaHint
-                        title="% Safety Stock — Others"
-                        formula={`SS = (Total Pemakaian ${safetyWindowMonths} bulan ÷ ${safetyWindowMonths}) × %Safety`}
-                        description={`Persentase per-RM. N = ${safetyWindowMonths} bulan, diatur di Pengaturan Forecast. Kosong (0%) berarti safety stock 0 — tidak ada default tersembunyi.`}
+                                title="% Safety Stock — FG Others"
+                                formula={`SS = (Rata-rata pengeluaran FG ${safetyWindowMonths} bulan) × %Safety`}
+                                description={`Persentase per-FG. N = ${safetyWindowMonths} bulan, diatur di Pengaturan Forecast. Kosong (0%) berarti safety stock 0.`}
                     />
                 </span>
             ),
@@ -133,15 +133,15 @@ export function getForecastOthersColumns({
                 <span className="flex items-center gap-1 text-[9px] uppercase">
                     Safety Stok
                     <FormulaHint
-                        title="Safety Stock — Others"
-                        formula={`SS = (Σ pemakaian aktual ${safetyWindowMonths} bulan ÷ ${safetyWindowMonths}) × %Safety`}
-                        description="Pemakaian aktual dibaca langsung dari pengeluaran RM, bukan dari resep (BOM) — RM Others tidak punya resep."
+                        title="Safety Stock — FG Others"
+                        formula={`SS = (Rata-rata pengeluaran FG ${safetyWindowMonths} bulan) × %Safety`}
+                        description="Safety reserve dihitung dari pengeluaran langsung Finished Good, bukan resep (BOM)."
                     />
                 </span>
             ),
             cell: ({ row }) => (
                 <span className="font-mono text-sm tabular-nums">
-                    {formatQty(row.original.effective_safety_stock)}
+                    {formatQty(row.original.safety_stock)}
                 </span>
             ),
         },
@@ -164,37 +164,8 @@ export function getForecastOthersColumns({
             ),
         },
         {
-            id: "open_po_quantity",
-            header: () => <span className="text-[9px] uppercase">Open PO</span>,
-            cell: ({ row }) => (
-                <span className="font-mono text-sm tabular-nums">
-                    {formatQty(row.original.open_po_quantity)}
-                </span>
-            ),
-        },
-        {
-            id: "recommendation_quantity",
-            header: () => (
-                <span className="flex items-center gap-1 text-[9px] uppercase">
-                    Rekomendasi
-                    <FormulaHint
-                        title="Rekomendasi Pembelian"
-                        formula="Rekomendasi = max(0, Total Need − (Stok − Safety Stock + Open PO))"
-                        description="Kebutuhan beli setelah memperhitungkan stok tersedia dan PO yang masih terbuka."
-                    />
-                </span>
-            ),
-            cell: ({ row }) => (
-                <span className="font-mono text-sm font-bold tabular-nums text-warning">
-                    {row.original.recommendation_quantity > 0
-                        ? formatQty(row.original.recommendation_quantity)
-                        : "-"}
-                </span>
-            ),
-        },
-        {
             id: "need_produce",
-            header: () => <span className="text-[9px] uppercase">Need Purch.</span>,
+            header: () => <span className="text-[9px] uppercase">Need Produce</span>,
             cell: ({ row }) => (
                 <span className="font-mono text-sm font-bold tabular-nums text-warning">
                     {row.original.need_produce > 0 ? formatQty(row.original.need_produce) : "-"}
@@ -205,11 +176,11 @@ export function getForecastOthersColumns({
             id: "actions",
             header: "AKSI",
             cell: ({ row }) => (
-                <Can perm={PERMISSIONS.forecastRm.adjust}>
+                <Can perm={PERMISSIONS.forecast.adjust}>
                     <Button
                         variant="ghost"
                         size="sm"
-                        aria-label={`Reset forecast ${row.original.rm_name}`}
+                        aria-label={`Reset forecast ${row.original.fg_name}`}
                         className="h-8 text-destructive hover:bg-destructive/10"
                         onClick={() => onResetRow(row.original)}
                     >

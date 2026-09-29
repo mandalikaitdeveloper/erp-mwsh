@@ -1,18 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 
-vi.mock("@/features/forecast/rm/rm.service", () => ({
+vi.mock("@/features/forecast/forecast.service", () => ({
     list: vi.fn(),
 }));
 
-import * as forecastRmService from "@/features/forecast/rm/rm.service";
+import * as forecastService from "@/features/forecast/forecast.service";
 import {
     forecastOthersQueries,
     forecastOthersKeys,
     normalizeForecastOthersQuery,
 } from "@/features/forecast/others/others.queries";
 
-const listMock = vi.mocked(forecastRmService.list);
+const listMock = vi.mocked(forecastService.list);
 
 describe("normalizeForecastOthersQuery", () => {
     it("always forces is_others to true", () => {
@@ -48,12 +48,12 @@ describe("forecastOthersKeys", () => {
 });
 
 describe("forecastOthersQueries", () => {
-    it("delegates list to the shared RM service", async () => {
+    it("delegates list to the FG forecast service with the Others filter", async () => {
         const params = { is_others: true, page: 1, take: 25 };
         listMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: params } as never);
 
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         await queryClient.fetchQuery(forecastOthersQueries.list(params));
-        expect(listMock).toHaveBeenCalledWith(params);
+        expect(listMock).toHaveBeenCalledWith(expect.objectContaining(params));
     });
 });

@@ -109,7 +109,7 @@ const buildFGSearchWhere = (
     query: QueryForecastDTO,
 ): Prisma.FinishGoodWhereInput => ({
     deleted_at: null,
-    is_others: false,
+    is_others: query.is_others ?? false,
     status: { in: [...FORECAST_ELIGIBLE_FG_STATUSES] },
     ...(query.search && {
         OR: [
@@ -173,6 +173,7 @@ export const getForecast = async (
     );
     const page = Number(query.page ?? 1);
     const fgWhere = buildFGSearchWhere(query);
+    const isOthers = query.is_others ?? false;
     const salesJoin = groupSalesJoin(shiftMonth(anchorYear, anchorMonth, -1));
 
     let fgIds: string[];
@@ -198,7 +199,7 @@ export const getForecast = async (
             WHERE "f"."year" = ${anchorYear}
               AND "f"."month" = ${anchorMonth}
               AND "fg"."deleted_at" IS NULL
-              AND "fg"."is_others" = FALSE
+              AND "fg"."is_others" = ${isOthers}
               AND "fg"."status" IN ('ACTIVE', 'FAVOURITE')
               ${forecastStatusSql(query)}
               ${forecastSearchSql(query)}
@@ -226,7 +227,7 @@ export const getForecast = async (
             WHERE "f"."year" = ${anchorYear}
               AND "f"."month" = ${anchorMonth}
               AND "fg"."deleted_at" IS NULL
-              AND "fg"."is_others" = FALSE
+              AND "fg"."is_others" = ${isOthers}
               AND "fg"."status" IN ('ACTIVE', 'FAVOURITE')
               ${forecastStatusSql(query)}
               ${forecastSearchSql(query)}
@@ -245,7 +246,7 @@ export const getForecast = async (
             ${productMetadataJoin}
             ${salesJoin}
             WHERE "fg"."deleted_at" IS NULL
-              AND "fg"."is_others" = FALSE
+              AND "fg"."is_others" = ${isOthers}
               AND "fg"."status" IN ('ACTIVE', 'FAVOURITE')
               ${forecastSearchSql(query)}
             ORDER BY ${groupedOrder(Prisma.sql`"fg"."code"`, query.sortOrder)}

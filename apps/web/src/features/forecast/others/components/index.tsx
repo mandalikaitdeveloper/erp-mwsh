@@ -9,22 +9,25 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { SelectFilter } from "@/components/ui/form/select";
 import { Label } from "@/components/ui/label";
 import { DataTable } from "@/components/ui/table/data";
+import { Can } from "@/components/auth/can";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { useForecastOthersQuery, useForecastOthersTableState } from "../use.others";
 import { useGlobalSettings } from "@/features/forecast/settings/use.settings";
 import { getForecastOthersColumns } from "./columns";
 import { BaseForecastDialog, type BaseForecastTarget } from "./base-forecast-dialog";
-import { ResetConfirmDialog } from "@/features/forecast/rm/components/reset-confirm-dialog";
+import { ResetConfirmDialog } from "@/features/forecast/components/reset-confirm-dialog";
+import { FinalizeOthersDialog } from "./finalize-others-dialog";
 import { FORECAST_MONTH_NAMES, YEAR_OPTIONS } from "@/features/forecast/components/period-label";
-import type { ResponseForecastRmDTO, QueryForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
-import * as forecastRmService from "@/features/forecast/rm/rm.service";
+import type { ResponseForecastDTO, QueryForecastDTO } from "@erp/shared/forecast/forecast.schema";
+import * as forecastService from "@/features/forecast/forecast.service";
 import { downloadCsv, printForecastOthers } from "@/features/forecast/components/forecast-print";
 import { ApiClientError } from "@/lib/api";
 import { errorAtom } from "@/shared/store";
+import { PERMISSIONS } from "@/shared/permissions";
 
 const STATUS_OPTIONS: Array<{
     label: string;
-    value: NonNullable<QueryForecastRmDTO["status"]>;
+    value: NonNullable<QueryForecastDTO["status"]>;
 }> = [
     { label: "Draft", value: "DRAFT" },
     { label: "Adjusted", value: "ADJUSTED" },
@@ -41,7 +44,8 @@ export function ForecastOthersList() {
     const salesHistoryMonths = settings?.sales_history_months ?? 3;
 
     const [baseTarget, setBaseTarget] = useState<BaseForecastTarget | null>(null);
-    const [resetRow, setResetRow] = useState<ResponseForecastRmDTO | null>(null);
+    const [resetRow, setResetRow] = useState<ResponseForecastDTO | null>(null);
+    const [finalizeOpen, setFinalizeOpen] = useState(false);
 
     const periods = useMemo(
         () => Array.from({ length: table.horizon }, (_, i) => {
@@ -64,7 +68,7 @@ export function ForecastOthersList() {
 
     const handleExport = async () => {
         try {
-            const blob = await forecastRmService.exportCsv(table.queryParams);
+            const blob = await forecastService.exportCsv(table.queryParams);
             downloadCsv(blob, `forecast-others-${new Date().toISOString().slice(0, 10)}.csv`);
         } catch (err) {
             setError({
@@ -82,17 +86,17 @@ export function ForecastOthersList() {
     };
 
     return (
-        <div className="flex flex-col gap-5">
+        <div className="flex w-full flex-col gap-5">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent uppercase">
                         Forecast Others
                     </h1>
                     <p className="text-sm text-muted-foreground font-medium">
-                        Forecast manual untuk Raw Material pendukung — tanpa engine otomatis.
+                        Forecast manual untuk Finish Good Others — tanpa engine otomatis.
                     </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     <Button
                         size="sm"
                         variant="outline"
@@ -110,6 +114,11 @@ export function ForecastOthersList() {
                     >
                         <Printer className="h-4 w-4 mr-2" /> Print PDF
                     </Button>
+                    <Can perm={PERMISSIONS.forecast.finalize}>
+                        <Button size="sm" variant="destructive" className="font-bold" onClick={() => setFinalizeOpen(true)}>
+                            Finalize Periode
+                        </Button>
+                    </Can>
                 </div>
             </div>
 
@@ -119,7 +128,7 @@ export function ForecastOthersList() {
                         <div className="flex w-full flex-col gap-3 sm:flex-row lg:w-auto lg:items-end">
                             <InputGroup className="w-full bg-card sm:min-w-64 lg:w-72">
                                 <InputGroupAddon><Search className="h-4 w-4 text-muted-foreground" /></InputGroupAddon>
-                                <InputGroupInput aria-label="Cari Forecast Others" placeholder="Cari kode atau nama RM..." value={table.search} className="h-9 text-xs font-medium" onChange={(e) => table.setSearch(e.target.value)} />
+                            <InputGroupInput aria-label="Cari Forecast Others" placeholder="Cari kode atau nama FG..." value={table.search} className="h-9 text-xs font-medium" onChange={(e) => table.setSearch(e.target.value)} />
                             </InputGroup>
                             <div className="w-full sm:w-40">
                                 <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Status</Label>
@@ -162,7 +171,7 @@ export function ForecastOthersList() {
                     ) : isError ? (
                         <p className="text-sm text-destructive">Gagal memuat data Forecast Others.</p>
                     ) : !forecasts || forecasts.length === 0 ? (
-                        <p className="text-sm text-muted-foreground text-center py-10">Tidak ada RM Others untuk periode ini.</p>
+                        <p className="text-sm text-muted-foreground text-center py-10">Tidak ada FG Others untuk periode ini.</p>
                     ) : (
                         <DataTable
                             tableId="forecast-others-table-v1"
@@ -173,18 +182,19 @@ export function ForecastOthersList() {
                             total={meta?.total ?? 0}
                             onPageChange={table.setPage}
                             onPageSizeChange={table.setPageSize}
-                            getRowId={(row: ResponseForecastRmDTO) => row.rm_slug}
+                            getRowId={(row: ResponseForecastDTO) => row.fg_slug}
                         />
                     )}
                 </CardContent>
             </Card>
 
             <BaseForecastDialog target={baseTarget} onOpenChange={(open) => !open && setBaseTarget(null)} />
+            <FinalizeOthersDialog open={finalizeOpen} onOpenChange={setFinalizeOpen} month={table.start_month} year={table.start_year} />
             <ResetConfirmDialog
                 open={!!resetRow}
                 onOpenChange={(o) => !o && setResetRow(null)}
-                rm_slug={resetRow?.rm_slug ?? ""}
-                rm_name={resetRow?.rm_name ?? ""}
+                fg_slug={resetRow?.fg_slug ?? ""}
+                fg_name={resetRow?.fg_name ?? ""}
                 month={table.start_month}
                 year={table.start_year}
             />

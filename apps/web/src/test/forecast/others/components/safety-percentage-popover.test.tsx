@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, test, vi } from "vitest";
-import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 
 class ResizeObserverMock {
     observe() {}
@@ -28,10 +28,10 @@ import { SafetyPercentagePopover } from "@/features/forecast/others/components/s
 import { BaseForecastDialog } from "@/features/forecast/others/components/base-forecast-dialog";
 
 const row = {
-    rm_slug: "box-kemasan",
-    rm_name: "Box Kemasan",
+    fg_slug: "fg-others-box",
+    fg_name: "FG Others Box",
     safety_percentage: 25,
-} as ResponseForecastRmDTO;
+} as ResponseForecastDTO;
 
 describe("SafetyPercentagePopover", () => {
     test("base forecast shows an error instead of silently ignoring a negative value", () => {
@@ -80,7 +80,7 @@ describe("SafetyPercentagePopover", () => {
         fireEvent.change(await screen.findByLabelText("Nilai % Safety"), { target: { value: "30" } });
         fireEvent.click(screen.getByRole("button", { name: /simpan/i }));
         expect(savePercentage).toHaveBeenCalledWith(
-            { rm_slug: "box-kemasan", safety_percentage: 30 },
+            { fg_slug: "fg-others-box", safety_percentage: 30 },
             expect.anything(),
         );
     });

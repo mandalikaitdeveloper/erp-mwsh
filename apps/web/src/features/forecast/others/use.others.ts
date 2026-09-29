@@ -6,20 +6,21 @@ import { useDebounce } from "@/shared/hooks";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import { ApiClientError } from "@/lib/api";
 import {
-    type QueryForecastRmDTO,
-    type RequestForecastRmDTO,
-    type ResponseForecastRmMutationDTO,
-} from "@erp/shared/forecast/rm/rm-forecast.schema";
+    type QueryForecastDTO,
+    type RequestForecastDTO,
+    type ResponseForecastCountDTO,
+    type ResponseForecastMutationDTO,
+} from "@erp/shared/forecast/forecast.schema";
 import { forecastOthersQueries, forecastOthersKeys } from "./others.queries";
-import { forecastRmKeys, getCurrentPeriod } from "@/features/forecast/rm/rm.queries";
-import * as forecastRmService from "@/features/forecast/rm/rm.service";
+import { forecastKeys, getCurrentPeriod } from "@/features/forecast/forecast.queries";
+import * as forecastService from "@/features/forecast/forecast.service";
 
 const ROUTE_ID = "/(application)/forecast/others";
 const ROUTE_PATH = "/forecast/others";
 
 /* ─── READ ──────────────────────────────────────────────────────────────── */
 
-export function useForecastOthers(params: QueryForecastRmDTO) {
+export function useForecastOthers(params: QueryForecastDTO) {
     const list = useQuery(forecastOthersQueries.list(params));
     return {
         forecasts: list.data,
@@ -30,7 +31,7 @@ export function useForecastOthers(params: QueryForecastRmDTO) {
     };
 }
 
-export function useForecastOthersQuery(params: QueryForecastRmDTO) {
+export function useForecastOthersQuery(params: QueryForecastDTO) {
     const query = useForecastOthers(params);
     return {
         data: query.forecasts?.items ?? [],
@@ -46,7 +47,7 @@ export function useForecastOthersTableState() {
     const search = useSearch({ from: ROUTE_ID });
 
     const patch = useCallback(
-        (next: Partial<QueryForecastRmDTO>) =>
+        (next: Partial<QueryForecastDTO>) =>
             navigate({ search: (prev) => ({ ...prev, ...next }) }),
         [navigate],
     );
@@ -86,7 +87,7 @@ export function useForecastOthersTableState() {
     const start_year = search.start_year ?? currentPeriod.year;
 
     const setStatus = useCallback(
-        (status: QueryForecastRmDTO["status"] | null) => patch({ status: status ?? undefined, page: 1 }),
+        (status: QueryForecastDTO["status"] | null) => patch({ status: status ?? undefined, page: 1 }),
         [patch],
     );
     const setPageSize = useCallback((take: number) => patch({ take, page: 1 }), [patch]);
@@ -96,7 +97,7 @@ export function useForecastOthersTableState() {
         [patch],
     );
 
-    const queryParams = useMemo<QueryForecastRmDTO>(
+    const queryParams = useMemo<QueryForecastDTO>(
         () => ({
             is_others: true,
             page: search.page ?? 1,
@@ -133,13 +134,12 @@ export function useForecastOthersTableState() {
 
 /* ─── CACHE INVALIDATION ──────────────────────────────────────────────────── */
 
-// Halaman Others dan halaman RM membaca tabel yang sama tapi memakai namespace
-// cache berbeda, jadi setiap mutasi harus meng-invalidate keduanya.
+// The Others and regular FG pages use separate query namespaces over FG forecasts.
 function useInvalidateForecastOthers() {
     const qc = useQueryClient();
     return useCallback(() => {
         void qc.invalidateQueries({ queryKey: forecastOthersKeys.all, type: "all" });
-        void qc.invalidateQueries({ queryKey: forecastRmKeys.all, type: "all" });
+        void qc.invalidateQueries({ queryKey: forecastKeys.all, type: "all" });
     }, [qc]);
 }
 
@@ -150,21 +150,21 @@ export function useFormForecastOthersManualUpdate() {
     const setError = useSetAtom(errorAtom);
     const invalidate = useInvalidateForecastOthers();
     return useMutation<
-        ResponseForecastRmMutationDTO,
+        ResponseForecastMutationDTO,
         ApiClientError,
-        Required<Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year">> &
+        Required<Pick<RequestForecastDTO, "fg_slug" | "month" | "year">> &
             (
                 | {
-                      final_forecast: NonNullable<RequestForecastRmDTO["final_forecast"]>;
+                      final_forecast: NonNullable<RequestForecastDTO["final_forecast"]>;
                       additional_ratio?: never;
                   }
                 | {
                       final_forecast?: never;
-                      additional_ratio: NonNullable<RequestForecastRmDTO["additional_ratio"]>;
+                      additional_ratio: NonNullable<RequestForecastDTO["additional_ratio"]>;
                   }
             )
     >({
-        mutationFn: (body) => forecastRmService.manualUpdate(body),
+        mutationFn: (body) => forecastService.manualUpdate(body),
         onSuccess: () => {
             setNotif({ title: "Forecast Others", message: "Forecast Others diperbarui" });
             invalidate();
@@ -178,15 +178,34 @@ export function useFormForecastOthersSafetyPercentage() {
     const setError = useSetAtom(errorAtom);
     const invalidate = useInvalidateForecastOthers();
     return useMutation<
-        ResponseForecastRmMutationDTO,
+        ResponseForecastMutationDTO,
         ApiClientError,
-        Required<Pick<RequestForecastRmDTO, "rm_slug" | "safety_percentage">>
+        Required<Pick<RequestForecastDTO, "fg_slug" | "safety_percentage">>
     >({
-        mutationFn: (body) => forecastRmService.upsertSafetyPercentage(body),
+        mutationFn: (body) => forecastService.updateOthersSafetyPercentage(body),
         onSuccess: () => {
             setNotif({ title: "% Safety", message: "% Safety disimpan" });
             invalidate();
         },
         onError: (err) => setError({ message: err.message || "Gagal menyimpan % Safety" }),
+    });
+}
+
+export function useActionFinalizeForecastOthers() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const invalidate = useInvalidateForecastOthers();
+    return useMutation<
+        ResponseForecastCountDTO,
+        ApiClientError,
+        Required<Pick<RequestForecastDTO, "month" | "year">>
+    >({
+        mutationKey: ["forecast-others", "finalize"],
+        mutationFn: (body) => forecastService.finalizeOthers(body),
+        onSuccess: (data) => {
+            setNotif({ title: "Finalize Others", message: `${data.count} forecast Others dikunci` });
+            invalidate();
+        },
+        onError: (err) => setError({ message: err.message || "Gagal finalize Forecast Others" }),
     });
 }

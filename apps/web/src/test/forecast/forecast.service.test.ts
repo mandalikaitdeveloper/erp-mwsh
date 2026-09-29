@@ -45,7 +45,18 @@ describe("forecastService.list", () => {
                 start_year: 2026,
                 month: undefined,
                 year: undefined,
+                is_others: undefined,
             },
+        });
+    });
+
+    it("forwards the FG Others discriminator through the shared query contract", async () => {
+        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: { is_others: true } } as never);
+
+        await forecastService.list({ is_others: true, page: 1, take: 25 });
+
+        expect(apiFetchMock).toHaveBeenCalledWith("/forecast", {
+            searchParams: expect.objectContaining({ is_others: true }),
         });
     });
 });
@@ -171,6 +182,35 @@ describe("forecastService mutations", () => {
         expect(apiFetchMock).toHaveBeenCalledWith("/forecast/finalize", {
             method: "PATCH",
             json: { month: 1, year: 2026 },
+        });
+        expect(result).toEqual(response);
+    });
+
+    it("sends Others finalization to its isolated endpoint", async () => {
+        const response = { count: 2 } satisfies ResponseForecastCountDTO;
+        apiFetchMock.mockResolvedValueOnce(response as never);
+
+        const result = await forecastService.finalizeOthers({ month: 1, year: 2026 });
+
+        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/others/finalize", {
+            method: "PATCH",
+            json: { month: 1, year: 2026 },
+        });
+        expect(result).toEqual(response);
+    });
+
+    it("updates FG Others safety percentage through the dedicated endpoint", async () => {
+        const response = { message: "updated" } satisfies ResponseForecastMutationDTO;
+        apiFetchMock.mockResolvedValueOnce(response as never);
+
+        const result = await forecastService.updateOthersSafetyPercentage({
+            fg_slug: "fg-others",
+            safety_percentage: 25,
+        });
+
+        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/others/safety-percentage", {
+            method: "PATCH",
+            json: { fg_slug: "fg-others", safety_percentage: 25 },
         });
         expect(result).toEqual(response);
     });

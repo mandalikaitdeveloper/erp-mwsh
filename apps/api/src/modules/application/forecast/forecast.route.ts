@@ -8,7 +8,8 @@ import {
 } from "@erp/shared/forecast/forecast.schema";
 import {
     listHandler, exportCsvHandler, detailHandler, manualUpdateHandler, safetyRatioHandler,
-    finalizeHandler, deleteByPeriodHandler, resetHandler, bulkResetHandler,
+    othersSafetyPercentageHandler,
+    finalizeHandler, othersFinalizeHandler, deleteByPeriodHandler, resetHandler, bulkResetHandler,
 } from "./forecast.controller.js";
 import type { RequestUser } from "../../../types/index.js";
 import runRoute from "./run/run.route.js";
@@ -48,6 +49,26 @@ forecastRoute.patch(
             .required({ fg_slug: true, month: true, year: true, add_ss_ratio: true }),
     ),
     safetyRatioHandler,
+);
+forecastRoute.patch(
+    "/others/safety-percentage",
+    requirePerm("forecast:adjust"),
+    validate(
+        "json",
+        RequestForecastSchema
+            .pick({ fg_slug: true, safety_percentage: true })
+            .required({ fg_slug: true, safety_percentage: true }),
+    ),
+    othersSafetyPercentageHandler,
+);
+forecastRoute.patch(
+    "/others/finalize",
+    requirePerm("forecast:finalize"),
+    validate(
+        "json",
+        RequestForecastSchema.pick({ month: true, year: true }).required({ month: true, year: true }),
+    ),
+    othersFinalizeHandler,
 );
 forecastRoute.patch(
     "/finalize",

@@ -5,11 +5,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 const upsertSafetyPercentageMock = vi.fn();
-vi.mock("@/features/forecast/rm/rm.service", () => ({
+const finalizeOthersMock = vi.fn();
+vi.mock("@/features/forecast/forecast.service", () => ({
     list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} }),
     manualUpdate: vi.fn(),
-    upsertSafetyRatio: vi.fn(),
-    upsertSafetyPercentage: (...args: unknown[]) => upsertSafetyPercentageMock(...args),
+    finalizeOthers: (...args: unknown[]) => finalizeOthersMock(...args),
+    updateOthersSafetyPercentage: (...args: unknown[]) => upsertSafetyPercentageMock(...args),
 }));
 // Pola yang sama dengan use.rm.test.tsx: atom notifikasi/error tidak relevan
 // untuk assertion di sini, jadi useSetAtom di-stub agar test tidak butuh store.
@@ -22,10 +23,13 @@ vi.mock("@tanstack/react-router", () => ({
     useSearch: () => ({}),
 }));
 
-import { useFormForecastOthersSafetyPercentage } from "@/features/forecast/others/use.others";
+import {
+    useActionFinalizeForecastOthers,
+    useFormForecastOthersSafetyPercentage,
+} from "@/features/forecast/others/use.others";
 
 describe("useFormForecastOthersSafetyPercentage", () => {
-    test("invalidates both the Others and the RM cache namespaces", async () => {
+    test("invalidates both the Others and regular FG forecast cache namespaces", async () => {
         upsertSafetyPercentageMock.mockResolvedValue({ message: "ok" });
 
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -35,12 +39,33 @@ describe("useFormForecastOthersSafetyPercentage", () => {
         );
 
         const { result } = renderHook(() => useFormForecastOthersSafetyPercentage(), { wrapper });
-        result.current.mutate({ rm_slug: "box-kemasan", safety_percentage: 25 });
+        result.current.mutate({ fg_slug: "fg-others-box", safety_percentage: 25 });
 
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
         const invalidatedKeys = invalidateSpy.mock.calls.map((call) => JSON.stringify(call[0]));
         expect(invalidatedKeys.some((key) => key.includes("forecast-others"))).toBe(true);
-        expect(invalidatedKeys.some((key) => key.includes("forecast-rm"))).toBe(true);
+        expect(invalidatedKeys.some((key) => key.includes('["forecast"]'))).toBe(true);
+    });
+});
+
+describe("useActionFinalizeForecastOthers", () => {
+    test("calls the Others-only action and invalidates both FG forecast lists", async () => {
+        finalizeOthersMock.mockResolvedValue({ count: 2 });
+
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+        const wrapper = ({ children }: { children: ReactNode }) => (
+            <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        );
+
+        const { result } = renderHook(() => useActionFinalizeForecastOthers(), { wrapper });
+        result.current.mutate({ month: 1, year: 2026 });
+
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(finalizeOthersMock).toHaveBeenCalledWith({ month: 1, year: 2026 });
+        const invalidatedKeys = invalidateSpy.mock.calls.map((call) => JSON.stringify(call[0]));
+        expect(invalidatedKeys.some((key) => key.includes("forecast-others"))).toBe(true);
+        expect(invalidatedKeys.some((key) => key.includes('["forecast"]'))).toBe(true);
     });
 });

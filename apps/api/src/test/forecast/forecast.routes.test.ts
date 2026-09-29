@@ -48,7 +48,9 @@ const endpointAuthCases = [
     { name: "detail", path: "/api/app/forecast/11111111-1111-4111-8111-111111111111?month=1&year=2026", method: "GET" as const, deniedToken: () => runToken },
     { name: "manual update", path: "/api/app/forecast/manual-update", method: "PATCH" as const, body: { fg_id: "11111111-1111-4111-8111-111111111111", month: 1, year: 2026, additional_ratio: 5 }, deniedToken: () => readToken },
     { name: "safety ratio", path: "/api/app/forecast/safety-ratio", method: "PATCH" as const, body: { fg_id: "11111111-1111-4111-8111-111111111111", month: 1, year: 2026, add_ss_ratio: 5 }, deniedToken: () => readToken },
+    { name: "Others safety percentage", path: "/api/app/forecast/others/safety-percentage", method: "PATCH" as const, body: { fg_slug: "forecast-fixture", safety_percentage: 25 }, deniedToken: () => readToken },
     { name: "finalize", path: "/api/app/forecast/finalize", method: "PATCH" as const, body: { month: 1, year: 2026 }, deniedToken: () => readToken },
+    { name: "Others finalize", path: "/api/app/forecast/others/finalize", method: "PATCH" as const, body: { month: 1, year: 2026 }, deniedToken: () => readToken },
     { name: "delete period", path: "/api/app/forecast/period?month=1&year=2026", method: "DELETE" as const, deniedToken: () => readToken },
     { name: "reset FG", path: "/api/app/forecast/reset/11111111-1111-4111-8111-111111111111?month=1&year=2026", method: "DELETE" as const, deniedToken: () => readToken },
     { name: "bulk reset", path: "/api/app/forecast/bulk-reset", method: "PATCH" as const, body: { fg_slugs: ["forecast-fixture"], month: 1, year: 2026 }, deniedToken: () => readToken },
@@ -293,6 +295,48 @@ describe("forecast route authentication and authorization matrix", () => {
 });
 
 describe("GET /api/app/forecast", () => {
+    test("accepts is_others=true from the URL and retains regular-list default", async () => {
+        const regularFg = await seedFgWithHistory("FILTER-REGULAR");
+        const othersFg = await seedFgWithHistory("FILTER-OTHERS");
+        await prisma.finishGood.update({
+            where: { id: othersFg.id },
+            data: { is_others: true },
+        });
+        await prisma.forecast.createMany({
+            data: [regularFg, othersFg].map((fg) => ({
+                fg_id: fg.id,
+                month: 1,
+                year: 2026,
+                status: "DRAFT",
+                base_forecast: 10,
+                final_forecast: 10,
+                need_produce: 10,
+                forecast_for: new Date("2026-01-01T00:00:00.000Z"),
+                generated_in: new Date("2025-12-01T00:00:00.000Z"),
+            })),
+        });
+
+        const othersRes = await app.request(
+            "/api/app/forecast?search=FC-ROUTE-FILTER&is_others=true&start_month=1&start_year=2026&horizon=1",
+            { headers: auth(readToken) },
+        );
+        expect(othersRes.status).toBe(200);
+        const othersData = ForecastListEnvelopeSchema.parse(await othersRes.json()).data;
+        expect(othersData.total).toBe(1);
+        expect(othersData.items.map((item) => item.fg_code)).toEqual([othersFg.code]);
+        expect(othersData.query.is_others).toBe(true);
+
+        const regularRes = await app.request(
+            "/api/app/forecast?search=FC-ROUTE-FILTER&start_month=1&start_year=2026&horizon=1",
+            { headers: auth(readToken) },
+        );
+        expect(regularRes.status).toBe(200);
+        const regularData = ForecastListEnvelopeSchema.parse(await regularRes.json()).data;
+        expect(regularData.total).toBe(1);
+        expect(regularData.items.map((item) => item.fg_code)).toEqual([regularFg.code]);
+        expect(regularData.query.is_others).toBeUndefined();
+    });
+
     test("200 for an account holding forecast:read parses canonical list envelope", async () => {
         const res = await app.request("/api/app/forecast", { headers: auth(readToken) });
         expect(res.status).toBe(200);
@@ -467,6 +511,113 @@ describe("GET /api/app/forecast", () => {
     });
 });
 
+describe("PATCH /api/app/forecast/others/safety-percentage", () => {
+    test("updates only an Others FG, validates response and logs activity", async () => {
+        const others = await seedFgWithHistory("SAFETY-OTHERS");
+        const regular = await seedFgWithHistory("SAFETY-REGULAR");
+        await prisma.finishGood.update({ where: { id: others.id }, data: { is_others: true } });
+
+        const response = await app.request("/api/app/forecast/others/safety-percentage", {
+            method: "PATCH",
+            headers: json(adjustToken),
+            body: JSON.stringify({ fg_slug: others.slug, safety_percentage: 35 }),
+        });
+        expect(response.status).toBe(200);
+        const payload: unknown = await response.json();
+        const result = z.object({
+            status: z.literal("success"),
+            data: ResponseForecastMutationSchema,
+        }).parse(payload);
+        expect(result.data.message).toContain("berhasil");
+        expect(Number((await prisma.finishGoodForecastParam.findUniqueOrThrow({
+            where: { fg_id: others.id },
+        })).safety_percentage)).toBe(35);
+
+        const activity = await prisma.loggingActivity.findFirst({
+            where: { email: ROUTE_ACTOR_EMAIL, description: { contains: others.slug } },
+        });
+        expect(activity).toMatchObject({ activity: "UPDATE" satisfies LogActivities });
+
+        const regularResponse = await app.request("/api/app/forecast/others/safety-percentage", {
+            method: "PATCH",
+            headers: json(adjustToken),
+            body: JSON.stringify({ fg_slug: regular.slug, safety_percentage: 35 }),
+        });
+        expect(regularResponse.status).toBe(400);
+        expect(Number((await prisma.finishGoodForecastParam.findUniqueOrThrow({
+            where: { fg_id: regular.id },
+        })).safety_percentage)).toBe(0);
+    });
+
+    test("rejects a PENDING Others FG", async () => {
+        const pendingOthers = await seedFgWithHistory("SAFETY-PENDING-OTHERS");
+        await prisma.finishGood.update({
+            where: { id: pendingOthers.id },
+            data: { is_others: true, status: "PENDING" },
+        });
+
+        const response = await app.request("/api/app/forecast/others/safety-percentage", {
+            method: "PATCH",
+            headers: json(adjustToken),
+            body: JSON.stringify({ fg_slug: pendingOthers.slug, safety_percentage: 35 }),
+        });
+
+        expect(response.status).toBe(404);
+        expect(Number((await prisma.finishGoodForecastParam.findUniqueOrThrow({
+            where: { fg_id: pendingOthers.id },
+        })).safety_percentage)).toBe(0);
+    });
+});
+
+describe("PATCH /api/app/forecast/others/finalize", () => {
+    test("finalizes eligible FG Others rows only", async () => {
+        const others = await seedFgWithHistory("FINALIZE-OTHERS");
+        const regular = await seedFgWithHistory("FINALIZE-REGULAR");
+        const pendingOthers = await seedFgWithHistory("FINALIZE-PENDING");
+        await prisma.finishGood.updateMany({
+            where: { id: { in: [others.id, pendingOthers.id] } },
+            data: { is_others: true },
+        });
+        await prisma.finishGood.update({
+            where: { id: pendingOthers.id },
+            data: { status: "PENDING" },
+        });
+        await prisma.forecast.createMany({
+            data: [
+                { fg_id: others.id, month: 9, year: 2026, status: "ADJUSTED", base_forecast: 10, final_forecast: 10, forecast_for: new Date("2026-09-01T00:00:00.000Z"), generated_in: new Date("2026-08-01T00:00:00.000Z") },
+                { fg_id: regular.id, month: 9, year: 2026, status: "DRAFT", base_forecast: 20, final_forecast: 20, forecast_for: new Date("2026-09-01T00:00:00.000Z"), generated_in: new Date("2026-08-01T00:00:00.000Z") },
+                { fg_id: pendingOthers.id, month: 9, year: 2026, status: "DRAFT", base_forecast: 30, final_forecast: 30, forecast_for: new Date("2026-09-01T00:00:00.000Z"), generated_in: new Date("2026-08-01T00:00:00.000Z") },
+            ],
+        });
+
+        const response = await app.request("/api/app/forecast/others/finalize", {
+            method: "PATCH",
+            headers: json(finalizeToken),
+            body: JSON.stringify({ month: 9, year: 2026 }),
+        });
+
+        expect(response.status).toBe(200);
+        const payload: unknown = await response.json();
+        const result = z.object({
+            status: z.literal("success"),
+            data: ResponseForecastCountSchema,
+        }).parse(payload);
+        expect(result.data.count).toBe(1);
+        expect((await prisma.forecast.findUniqueOrThrow({
+            where: { fg_id_month_year: { fg_id: others.id, month: 9, year: 2026 } },
+        })).status).toBe("FINALIZED");
+        expect((await prisma.forecast.findUniqueOrThrow({
+            where: { fg_id_month_year: { fg_id: regular.id, month: 9, year: 2026 } },
+        })).status).toBe("DRAFT");
+        expect((await prisma.forecast.findUniqueOrThrow({
+            where: { fg_id_month_year: { fg_id: pendingOthers.id, month: 9, year: 2026 } },
+        })).status).toBe("DRAFT");
+        expect(await prisma.loggingActivity.count({
+            where: { email: ROUTE_ACTOR_EMAIL, description: { contains: "Others Finalize" } },
+        })).toBe(1);
+    });
+});
+
 describe("POST /api/app/forecast/run", () => {
     test("202 enqueues a seeded FG without running the engine in the request", async () => {
         const fg = await seedFgWithHistory("RUN");
@@ -594,6 +745,28 @@ describe("PATCH /api/app/forecast/manual-update", () => {
             body: JSON.stringify({ fg_slug: "missing-forecast-fg", month: 1, year: 2000, additional_ratio: 5 }),
         });
         expect(res.status).toBe(404);
+    });
+
+    test("rejects manual update for a PENDING Others FG", async () => {
+        const pendingOthers = await seedFgWithHistory("MANUAL-PENDING-OTHERS");
+        await prisma.finishGood.update({
+            where: { id: pendingOthers.id },
+            data: { is_others: true, status: "PENDING" },
+        });
+
+        const res = await app.request("/api/app/forecast/manual-update", {
+            method: "PATCH",
+            headers: json(adjustToken),
+            body: JSON.stringify({
+                fg_slug: pendingOthers.slug,
+                month: 1,
+                year: 2026,
+                final_forecast: 10,
+            }),
+        });
+
+        expect(res.status).toBe(404);
+        expect(await prisma.forecast.count({ where: { fg_id: pendingOthers.id } })).toBe(0);
     });
 
     test("422 when both final_forecast and additional_ratio supplied", async () => {

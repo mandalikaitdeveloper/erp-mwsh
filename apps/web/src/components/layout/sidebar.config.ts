@@ -282,7 +282,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             title: "Forecast Others",
             url: "/forecast/others",
             icon: Boxes,
-            perm: PERMISSIONS.forecastRm.read,
+            perm: PERMISSIONS.forecast.read,
           },
           // {
           //   title: "Forecast RM",

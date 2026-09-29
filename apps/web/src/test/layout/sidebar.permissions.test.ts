@@ -193,6 +193,7 @@ describe("sidebar permission filtering", () => {
         const titles = titlesOf(groups);
 
         expect(titles.has("Forecast FG")).toBe(true);
+        expect(itemsOf(groups, "Forecast Others")[0]?.url).toBe("/forecast/others");
         expect(titles.has("Forecast RM")).toBe(false);
         expect(titles.has("Pengaturan")).toBe(false);
         expect(titles.has("Pengaturan Forecast")).toBe(true);
@@ -217,12 +218,12 @@ describe("sidebar permission filtering", () => {
         expect(groups.some((group) => group.label === "Pengaturan")).toBe(false);
     });
 
-    it("shows both RM forecast links without exposing FG settings to an RM reader", () => {
+    it("keeps Forecast Others out of the RM-only permission domain", () => {
         const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.forecastRm.read]));
         expect(itemsOf(groups, "Forecast RM")[0]?.items).toEqual([
             expect.objectContaining({ title: "Master Forecast", url: "/forecast/rm" }),
         ]);
-        expect(itemsOf(groups, "Forecast Others")).toHaveLength(1);
+        expect(itemsOf(groups, "Forecast Others")).toHaveLength(0);
         expect(itemsOf(groups, "Pengaturan")).toHaveLength(0);
         expect(itemsOf(groups, "Pengaturan Forecast")).toHaveLength(0);
     });

@@ -18,8 +18,10 @@ import {
 } from "./internal/forecast.read.shared.js";
 import {
     updateManualForecast,
+    updateOthersSafetyPercentage as updateOthersSafetyPercentageMutation,
     updateSafetyRatio,
     finalizeForecastPeriod,
+    finalizeOthersForecastPeriod,
 } from "./internal/forecast.mutation.shared.js";
 import {
     deleteForecastByPeriod,
@@ -96,6 +98,12 @@ export const updateManual = async (
 ): Promise<ResponseForecastMutationDTO> =>
     updateManualForecast(prisma, body, actorEmail);
 
+export const updateOthersSafetyPercentage = async (
+    body: Required<Pick<RequestForecastDTO, "fg_slug" | "safety_percentage">>,
+    actorEmail: string,
+): Promise<ResponseForecastMutationDTO> =>
+    updateOthersSafetyPercentageMutation(prisma, body, actorEmail);
+
 export const upsertSafetyRatio = async (
     body: Required<
         Pick<RequestForecastDTO, "fg_slug" | "month" | "year" | "add_ss_ratio">
@@ -109,6 +117,12 @@ export const finalize = async (
     actorEmail: string,
 ): Promise<ResponseForecastCountDTO> =>
     finalizeForecastPeriod(prisma, data, actorEmail);
+
+export const finalizeOthers = async (
+    data: Required<Pick<RequestForecastDTO, "month" | "year">>,
+    actorEmail: string,
+): Promise<ResponseForecastCountDTO> =>
+    finalizeOthersForecastPeriod(prisma, data, actorEmail);
 
 export const deleteByPeriod = async (
     data: Required<Pick<QueryForecastDTO, "month" | "year">>,

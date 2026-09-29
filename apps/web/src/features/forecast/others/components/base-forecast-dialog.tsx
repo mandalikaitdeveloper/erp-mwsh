@@ -4,11 +4,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatForecastPeriod } from "@/features/forecast/components/period-label";
-import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 import { useFormForecastOthersManualUpdate } from "../use.others";
 
 export type BaseForecastTarget = {
-    row: ResponseForecastRmDTO;
+    row: ResponseForecastDTO;
     month: number;
     year: number;
 };
@@ -43,7 +43,7 @@ export function BaseForecastDialog({
         }
         setError(null);
         manualUpdate.mutate(
-            { rm_slug: target.row.rm_slug, month: target.month, year: target.year, final_forecast: parsed },
+        { fg_slug: target.row.fg_slug, month: target.month, year: target.year, final_forecast: parsed },
             { onSuccess: () => onOpenChange(false) },
         );
     };
@@ -53,7 +53,7 @@ export function BaseForecastDialog({
             <DialogContent className="sm:max-w-md">
                 <DialogHeader>
                     <DialogTitle className="text-sm font-bold uppercase">
-                        Base Forecast — {target?.row.rm_name}
+                        Base Forecast — {target?.row.fg_name}
                     </DialogTitle>
                 </DialogHeader>
                 <div className="flex flex-col gap-4">
@@ -74,7 +74,7 @@ export function BaseForecastDialog({
                     </div>
                     <div className="flex flex-col gap-1 text-[10px]">
                         <span className="rounded border border-info/25 bg-info/5 px-2 py-1 text-info">
-                            Simpan = base ditulis ke 12 bulan ke depan
+                            Simpan = base ditulis ke bulan ini dan hingga 11 bulan ke depan
                         </span>
                         <span className="rounded border border-warning/25 bg-warning/5 px-2 py-1 text-warning">
                             Bulan Adjusted / Finalized tidak tertimpa

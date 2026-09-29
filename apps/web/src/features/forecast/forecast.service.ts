@@ -35,6 +35,7 @@ const toParams = (query: QueryForecastDTO): QueryParams => {
         start_year: parsed.start_year,
         month: parsed.month,
         year: parsed.year,
+        is_others: parsed.is_others,
     };
 };
 
@@ -80,6 +81,16 @@ export const finalize = (
     body: Required<Pick<RequestForecastDTO, "month" | "year">>,
 ): Promise<ResponseForecastCountDTO> =>
     apiFetch<ResponseForecastCountDTO>(`${BASE}/finalize`, { method: "PATCH", json: body }).then((response) => ResponseForecastCountSchema.parse(response));
+
+export const finalizeOthers = (
+    body: Required<Pick<RequestForecastDTO, "month" | "year">>,
+): Promise<ResponseForecastCountDTO> =>
+    apiFetch<ResponseForecastCountDTO>(`${BASE}/others/finalize`, { method: "PATCH", json: body }).then((response) => ResponseForecastCountSchema.parse(response));
+
+export const updateOthersSafetyPercentage = (
+    body: Required<Pick<RequestForecastDTO, "fg_slug" | "safety_percentage">>,
+): Promise<ResponseForecastMutationDTO> =>
+    apiFetch<ResponseForecastMutationDTO>(`${BASE}/others/safety-percentage`, { method: "PATCH", json: body }).then((response) => ResponseForecastMutationSchema.parse(response));
 
 export const deleteByPeriod = (
     params: Required<Pick<QueryForecastDTO, "month" | "year">>,

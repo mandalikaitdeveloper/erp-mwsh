@@ -2,7 +2,7 @@
 
 **Date:** 2026-09-29
 **Branch:** `feature/forecast-member-order`
-**Status:** Approved for planning by the user on 2026-09-29
+**Status:** Approved for implementation by the user on 2026-09-29 (FULL EXECUTION)
 
 ## Outcome
 
@@ -60,14 +60,19 @@ memaparkan nilai `safety_percentage`.
 - Extend the FG forecast response with `safety_percentage`, populated from
   `FinishGoodForecastParam` (zero when unset), so the Others page uses the
   canonical FG DTO.
-- Extend the FG read path to obtain actual issuance history and safety-window
-  input needed for the Others safety formula. Normal FG response behavior must
-  remain unchanged.
+- Keep the FG read response limited to persisted forecast/safety values; the
+  Others mutation service reads direct issuance history and the configured
+  safety window when recalculating safety reserve. Do not widen regular FG
+  `sales_history` solely for the Others formula.
 - Add a Forecast FG adjustment endpoint for editing the existing FG
   `safety_percentage`; reject non-Others FG targets. Keep the update
-  transactional, authorized with `forecast:fg:adjust`, and use the existing
+  transactional, authorized with `forecast:adjust`, and use the existing
   parameter row rather than adding a database field. The mutating handler logs
   activity.
+- Add an Others-only period-finalize endpoint so finalizing the Others page
+  cannot finalize regular FG rows. It uses the existing `forecast:finalize`
+  permission and logs the mutation; the existing general FG finalize endpoint
+  remains unchanged.
 - Add an Others-specific manual mutation branch for FG. For a true Others FG,
   an absent forecast row is valid: create an ADJUSTED/actionable row for the
   edited month, keep `base_forecast` and `final_forecast` equal to the planner's
@@ -101,8 +106,9 @@ memaparkan nilai `safety_percentage`.
   applicable. Convert labels, columns, and print/export content to FG fields;
   remove RM-only supplier, MOQ, work-order, and open-PO data.
 - Switch route authorization/navigation from Forecast RM read to Forecast FG
-  read. Mutations use Forecast FG adjust/finalize permissions. Do not add a new
-  permission key.
+  read. Mutations use Forecast FG adjust/finalize permissions, and Others
+  finalization must call the Others-only endpoint. Do not add a new permission
+  key.
 - Mutations invalidate both the Others-page query and any FG Forecast query
   namespace that can display matching FG records; regular FG remains filtered
   out by default.
@@ -148,8 +154,10 @@ memaparkan nilai `safety_percentage`.
     manual create/update/propagation/finalized guards/safety math/authorization,
     and frontend query and mutation cache behavior.
 12. Contract documentation and Postman describe the exact shared schema,
-    endpoint paths, permissions, and status codes; the UI test checklist covers
-    page behavior and accessibility/browser states.
+   endpoint paths, permissions, and status codes. A separate UI/UAT checklist
+   and browser verification are intentionally omitted per the user's request.
+13. Finalizing an Others period affects only eligible FG rows with
+    `is_others=true`; regular FG rows for the same period remain unchanged.
 
 ## Database and contract gate
 

@@ -120,22 +120,22 @@ type OthersBeforeLoadContext = Parameters<
 >[0];
 
 describe("forecast RBAC — Forecast Others route guard", () => {
-    it("allows a holder of forecast:rm:read", () => {
+    it("allows a holder of forecast:read", () => {
         const context = routeContext(
-            makeUser({ permissions: [PERMISSIONS.forecastRm.read] }),
+            makeUser({ permissions: [PERMISSIONS.forecast.read] }),
         ) as OthersBeforeLoadContext;
 
         expect(() => ForecastOthersRoute.options.beforeLoad?.(context)).not.toThrow();
     });
 
-    it("redirects a user lacking forecast:rm:read", () => {
+    it("redirects a user lacking forecast:read", () => {
         const context = routeContext(makeUser({ permissions: [] })) as OthersBeforeLoadContext;
 
         expectDashboardRedirect(() => ForecastOthersRoute.options.beforeLoad?.(context));
     });
 
     it("guards on a key that is registered in the shared catalog", () => {
-        expect(PERMISSIONS.forecastRm.read).toBe("forecast:rm:read");
-        expect(isValidPermissionKey(PERMISSIONS.forecastRm.read)).toBe(true);
+        expect(PERMISSIONS.forecast.read).toBe("forecast:read");
+        expect(isValidPermissionKey(PERMISSIONS.forecast.read)).toBe(true);
     });
 });

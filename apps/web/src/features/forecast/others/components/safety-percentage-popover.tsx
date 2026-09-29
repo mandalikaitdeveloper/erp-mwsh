@@ -6,14 +6,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
-import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 import { useFormForecastOthersSafetyPercentage } from "../use.others";
 
 export function SafetyPercentagePopover({
     row,
     safetyWindowMonths,
 }: {
-    row: ResponseForecastRmDTO;
+    row: ResponseForecastDTO;
     safetyWindowMonths: number;
 }) {
     const [open, setOpen] = useState(false);
@@ -42,18 +42,18 @@ export function SafetyPercentagePopover({
         }
         setError(null);
         save.mutate(
-            { rm_slug: row.rm_slug, safety_percentage: parsed },
+        { fg_slug: row.fg_slug, safety_percentage: parsed },
             { onSuccess: () => setOpen(false) },
         );
     };
 
     return (
-        <Can perm={PERMISSIONS.forecastRm.adjust} fallback={display}>
+        <Can perm={PERMISSIONS.forecast.adjust} fallback={display}>
             <Popover open={open} onOpenChange={setOpen}>
                 <PopoverTrigger asChild>
                     <button
                         type="button"
-                        aria-label={`Ubah % Safety ${row.rm_name}`}
+                        aria-label={`Ubah % Safety ${row.fg_name}`}
                         className="flex items-center gap-1"
                     >
                         {display}
@@ -64,7 +64,7 @@ export function SafetyPercentagePopover({
                     <div className="flex flex-col gap-3">
                         <div>
                             <Label className="text-[10px] font-extrabold uppercase text-muted-foreground">
-                                % Safety — {row.rm_name}
+                                % Safety — {row.fg_name}
                             </Label>
                             <Input
                                 type="number"

@@ -1,21 +1,19 @@
 import { queryOptions } from "@tanstack/react-query";
-import * as forecastRmService from "@/features/forecast/rm/rm.service";
-import { getCurrentPeriod } from "@/features/forecast/rm/rm.queries";
-import type { QueryForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import * as forecastService from "@/features/forecast/forecast.service";
+import { getCurrentPeriod } from "@/features/forecast/forecast.queries";
+import type { QueryForecastDTO } from "@erp/shared/forecast/forecast.schema";
 
-// Namespace sengaja dipisah dari forecastRmKeys agar cache dua halaman tidak
-// saling menabrak. Konsekuensinya mutasi harus meng-invalidate KEDUA key —
-// lihat useInvalidateForecastOthers di use.others.ts.
+// Keep the page namespace distinct from regular FG lists; mutations invalidate both.
 export const forecastOthersKeys = {
     all: ["forecast-others"] as const,
-    list: (params: QueryForecastRmDTO) => [...forecastOthersKeys.all, "list", params] as const,
+    list: (params: QueryForecastDTO) => [...forecastOthersKeys.all, "list", params] as const,
 };
 
 // Halaman Others SELALU mengirim is_others: true — tidak ada toggle di UI.
 export function normalizeForecastOthersQuery(
-    params: QueryForecastRmDTO,
+    params: QueryForecastDTO,
     now: Date = new Date(),
-): QueryForecastRmDTO {
+): QueryForecastDTO {
     const current = getCurrentPeriod(now);
     return {
         ...params,
@@ -31,9 +29,9 @@ export function normalizeForecastOthersQuery(
 }
 
 export const forecastOthersQueries = {
-    list: (params: QueryForecastRmDTO) =>
+    list: (params: QueryForecastDTO) =>
         queryOptions({
             queryKey: forecastOthersKeys.list(params),
-            queryFn: () => forecastRmService.list(params),
+            queryFn: () => forecastService.list(params),
         }),
 };

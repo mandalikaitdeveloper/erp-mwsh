@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, test, vi } from "vitest";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
-import { downloadCsv, printForecast } from "@/features/forecast/components/forecast-print";
+import { downloadCsv, printForecast, printForecastOthers } from "@/features/forecast/components/forecast-print";
 
 describe("forecast print utilities", () => {
     test("prints FG barcode before the name with only the barcode bold", () => {
@@ -46,5 +46,30 @@ describe("forecast print utilities", () => {
         vi.runAllTimers();
         expect(revokeObjectURL).toHaveBeenCalledWith("blob:test");
         vi.useRealTimers();
+    });
+
+    test("prints Others using FG identity and FG safety/need values", () => {
+        const write = vi.fn();
+        vi.spyOn(window, "open").mockReturnValue({
+            document: { open: vi.fn(), write, close: vi.fn() },
+        } as unknown as Window);
+        const item = {
+            fg_code: "FG-OTH-1",
+            fg_name: "Box Others",
+            safety_percentage: 25,
+            safety_stock: 12,
+            current_stock: 30,
+            need_produce: 82,
+            sales_history: [],
+            monthly_data: [],
+        } as unknown as ResponseForecastDTO;
+
+        expect(printForecastOthers([item])).toBe(true);
+        const html = String(write.mock.calls[0]?.[0]);
+        expect(html).toContain("BARCODE / FG");
+        expect(html).toContain("FG-OTH-1");
+        expect(html).toContain("FG Others");
+        expect(html).toContain("NEED PRODUCE");
+        expect(html).not.toContain("OPEN PO");
     });
 });

@@ -17,7 +17,7 @@
 - Worktree: Not used; user explicitly requested continuing on the current branch.
 - Working directory: `/Users/mandalika/Documents/ERP-FLAMBOYAN`
 - Branch: `feature/forecast-member-order`; base/PR target: `main`.
-- Commit, push, and PR: user requested commit/push, then explicitly requested a PR to `main` on 2026-09-29. After all review/security gates and fresh verification, commit scoped changes, push only this feature branch, then open a PR with base `main`. Never push directly to `main`.
+- Commit, push, and PR: user requested a safety checkpoint during a power outage. Commit `da17177` is pushed and open as draft PR #56 to `main`; continue on this branch and update that PR with subsequent scoped commits. After implementation, reviews, and fresh verification pass, update the PR description and mark it ready for review. Never push directly to `main`.
 - Do not stage or modify unrelated user changes. Current worktree had only the new approved spec untracked when this plan was authored.
 
 ## File map
@@ -31,11 +31,11 @@
 | API route layer | `apps/api/src/modules/application/forecast/forecast.controller.ts`, `forecast.route.ts` | FG permission gates, validation, `logActivity`, status/error mapping, FG-only Others safety endpoint. |
 | API tests | `apps/api/src/test/forecast/forecast.service.test.ts`, `forecast.routes.test.ts`, `forecast.run.shared.test.ts` | Read filter, safety math, manual creation/propagation/immutable states, permissions, auto-run exclusion and response-schema contract. Add a focused test file only if existing suites cannot isolate a behavior cleanly. |
 | FE route/query/service | `apps/web/src/app/(application)/forecast/others.tsx`, `apps/web/src/features/forecast/others/others.queries.ts`, `use.others.ts`, and Forecast-owned service/query files under `apps/web/src/features/forecast/` | Use canonical FG DTO/service with `is_others=true`, correct cache invalidation, FG adjustment/finalize permissions. |
-| FE presentation | `apps/web/src/features/forecast/others/components/index.tsx`, `columns.tsx`, `base-forecast-dialog.tsx`, `safety-percentage-popover.tsx`, `apps/web/src/features/forecast/components/forecast-print.ts` | Retain Others planner workflow while removing RM-only fields and adapting FG print/CSV-facing UI. |
+| FE presentation | `apps/web/src/features/forecast/others/components/index.tsx`, `columns.tsx`, `base-forecast-dialog.tsx`, `safety-percentage-popover.tsx`, `finalize-others-dialog.tsx`, `apps/web/src/features/forecast/components/forecast-print.ts` | Retain Others planner workflow while removing RM-only fields and adapting FG print/CSV-facing UI; call the FG-Others-only finalization action. |
 | Navigation/auth tests | Sidebar configuration containing the Others entry; `apps/web/src/test/forecast/rbac.test.ts` | Require Forecast FG read, retain existing permission keys, verify route/sidebar/actions. |
 | FE tests | `apps/web/src/test/forecast/others/others.queries.test.ts`, `use.others.test.tsx`, component tests, `apps/web/src/test/forecast/components/forecast-print.test.ts`, `forecast.service.test.ts`, `forecast.queries.test.ts`, `use.forecast.test.tsx` | Query flag, mutation contracts/cache invalidation, edited safety %, FG DTO display, print and UI states. |
 | Module docs | `apps/api/docs/application/forecast/others/README.md`, `frontend-integration.md` | Exact endpoint/schema/auth/error contract and frontend integration guidance. |
-| API consumer artifacts | `apps/api/docs/postman/erp-flamboyan.postman_collection.json`, `docs/testing/forecast-others-fe-uit.md` | Add Others FG requests to existing collection and browser/UI verification checklist. |
+| API consumer artifacts | `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | Add Others FG requests to existing collection. No UAT/browser checklist per user request. |
 | Planning/review evidence | This plan and review evidence under `docs/superpowers/reviews/` if requested by a fixed gate | Record task state, checkpoints, review outcomes, and commit evidence. |
 
 ## Global constraints and SOP compliance
@@ -47,8 +47,8 @@
 - All DB reads/writes stay in Forecast service/internal service helpers. Mutations that update Forecast and FGSafetyStock/forecast params use one transaction, are safe against finalized periods, and handlers log activity.
 - `is_others` omitted/false preserves normal FG list behavior. `true` returns only eligible, non-deleted FG Others. Keep both auto-run paths excluded and prove it with tests. No RM behavior is changed.
 - Safety reserve is `(average direct FG issuance over prior N months × safety_percentage) / 100`, where N is `ForecastSetting.safety_window_months`. Keep manual forecast value unchanged; actionable `need_produce = max(0, final_forecast + safety_reserve - current_stock)`. Propagated DRAFT rows are non-actionable with `need_produce = 0`; FINALIZED rows are not changed by forecast or safety edits.
-- Percentage edits update the existing FG parameter and recompute reserve/need for that FG's non-finalized Others periods atomically. The endpoint must reject non-Others targets and require `forecast:fg:adjust`.
-- Use existing permission keys only: `forecast:fg:read`, `forecast:fg:adjust`, `forecast:fg:finalize`. FE route, actions and navigation must enforce the matching gates.
+- Percentage edits update the existing FG parameter and recompute reserve/need for that FG's non-finalized Others periods atomically. The endpoint must reject non-Others targets and require `forecast:adjust`.
+- Use existing permission keys only: `forecast:read`, `forecast:adjust`, `forecast:finalize` (the current Forecast FG route/catalog keys). FE route, actions and navigation must enforce the matching gates.
 - Use real existing `apps/api/.env.test` Postgres/Redis setup through `apps/api/src/test/preload.ts`; do not create a test DB/cache, mock Prisma/Redis, or inline override `DATABASE_URL`/Redis variables. If local service access is sandbox-blocked, request approved escalation for the exact test command.
 - Apply `docs/conventions/testing-policy.md`: TDD for shared/API/FE logic; visual/browser verification for UI. Use Bun only. Do not delete or create caches as a workaround.
 - API CSV export stays compliant with `backend-export-csv`: CSV default, existing header compatibility for endpoint consumers, UTF-8 BOM + CRLF, row cap, proper escaping, and `is_others` query semantics. Preserve regular FG export behavior.
@@ -88,12 +88,12 @@
 
 **Verification:** `cd packages/shared && bun test src/forecast/forecast.schema.test.ts && bun run check`; focused API service response test and `cd apps/api && bun run typecheck` prove FG response mapping includes the new field before checkpoint.
 
-- [ ] Add optional `is_others: zQueryBool` query filter; omitted/false keeps existing regular list contract.
-- [ ] Add `safety_percentage` to canonical FG request/response schemas with strict numeric validation and existing bounds appropriate to `FinishGoodForecastParam`.
-- [ ] Add schema tests for query true/false/omitted and malformed values, safety percentage bounds, and response DTO shape.
-- [ ] Add a service test first proving the FG response exposes persisted safety percentage (zero when unset); verify RED before implementing selection/mapping in `FG_SELECT` and `buildForecastResponse`.
-- [ ] Complete the minimal response mapping so API typecheck is green before committing this contract checkpoint.
-- [ ] Commit only shared contract-owned files as `feat(forecast): extend FG Others contract`; note commit hash here. No empty commit if BE re-export needs no change.
+- [x] Add optional `is_others: zQueryBool` query filter; omitted/false retains current behavior. Verified in shared schema tests.
+- [x] Add `safety_percentage` to canonical FG request/response schemas with strict 0..999.99 validation, matching persisted `Decimal(5,2)` bounds.
+- [x] Add schema tests for query true/false/omitted and malformed values, safety percentage bounds, and response DTO shape. Shared schema suite: 44 pass; `bun run check`: conventions 0 errors/warnings and TypeScript pass.
+- [x] Add a service test proving the FG response exposes persisted safety percentage; watched RED (`undefined` vs `17.5`) before implementing selection/mapping in `FG_SELECT` and `buildForecastResponse`.
+- [x] Complete response selection/mapping; focused API test passes and API typecheck passes. FE typecheck passes after updating four existing typed response fixtures.
+- [x] User-requested safety checkpoint commit `da17177` includes shared contract, API mapping/test, FE fixture compatibility, and the approved spec/plan. Commit/pre-push hooks passed; pushed to the feature branch and recorded as draft PR #56 to `main`. This is the checkpoint commit, not the final implementation commit.
 
 ### TASK 3: Backend FG Others read, mapping, and CSV filter
 
@@ -103,11 +103,11 @@
 
 **Verification:** Focused service/routes tests and API typecheck. Assert regular list and export behavior remains unchanged and `is_others=true` yields only eligible FG Others; query/count/sort/pagination and returned safety percentage agree.
 
-- [ ] Add tests first for `is_others` omitted/false/true, soft-deleted/inactive policy, regular/Others isolation, counts, sort and pagination.
-- [ ] Extend reader predicates without weakening regular FG filters; inspect every ID query branch (including status/sort branches) and exported CSV query.
-- [ ] Select/hydrate `safety_percentage` with zero when unset; load direct FG issuance history and `safety_window_months` only where necessary for Others safety calculations.
-- [ ] Preserve regular Forecast FG DTO values and ensure CSV output still satisfies BOM/CRLF/row-cap/export contract.
-- [ ] Run `cd apps/api && NODE_ENV=test bun test --serial src/test/forecast/forecast.service.test.ts src/test/forecast/forecast.routes.test.ts` and `bun run typecheck`.
+- [x] Add tests first for `is_others` omitted/false/true, soft-deleted/inactive policy, regular/Others isolation, counts, and pagination across ordinary, `need_produce`, and status query branches. CSV and route URL parsing are covered; sort order remains the existing Forecast FG order.
+- [x] Extend reader predicates without weakening regular FG filters; all three raw-SQL ID query branches and the Prisma search branch apply the same `is_others` filter. CSV uses the same filtered reader.
+- [x] Select/hydrate persisted `safety_percentage` with zero when unset. Direct issuance history and `safety_window_months` are intentionally read in the mutation service only; regular list DTO/history is not widened for the Others formula.
+- [x] Preserve regular Forecast FG behavior and CSV BOM/CRLF/escaping/row-cap implementation. Added CSV assertion confirms BOM and only eligible Others rows for `is_others=true`.
+- [x] `cd apps/api && NODE_ENV=test bun test --serial src/test/forecast/forecast.service.test.ts src/test/forecast/forecast.routes.test.ts` → 175 pass, 0 fail, 542 assertions; `bun run typecheck` → pass.
 
 ### TASK 4: Backend manual forecast, safety reserve, and parameter mutation
 
@@ -117,12 +117,12 @@
 
 **Verification:** Tests cover direct-issuance safety windows including year boundary, zero history/percentage, current FG stock, manual create/update without auto-run, exact 11-month propagation, repeated edit, DRAFT/ADJUSTED/FINALIZED guards, and transaction rollback/atomicity.
 
-- [ ] Write failing service tests for a FG Others manual update where no forecast row exists; require an ADJUSTED actionable row and input-preserving base/final forecast.
-- [ ] Implement prior-N-month direct FG issuance average from `ForecastSetting.safety_window_months`, then reserve quantity and `need_produce = max(0, final_forecast + reserve - current_stock)`. Do not use BOM sales, MAE/Z ratio, or alter `final_forecast`.
-- [ ] Persist/update `FGSafetyStock` with reserve quantity and zero system ratio in the same transaction as Forecast changes.
-- [ ] Propagate the input base value to exactly 11 following months as DRAFT, `need_produce=0`; do not overwrite ADJUSTED/FINALIZED rows. Repeated edits update only still-DRAFT propagated rows.
-- [ ] Add transactional safety-percentage update/recompute for non-finalized Others periods; keep FINALIZED periods unchanged. Validate target `FinishGood.is_others` in service and preserve FG regular behavior.
-- [ ] Run focused API service tests and typecheck. Review transaction predicate/locking against concurrent finalization/edit behavior; add tests for race-safe invariants supported by the existing architecture.
+- [x] Write failing service tests for a FG Others manual update without a forecast row; RED was the existing `Forecast untuk periode ini belum di-run` 404. The integration test requires an ADJUSTED actionable row and input-preserving base/final forecast.
+- [x] Implement prior-N-month direct FG issuance average from `ForecastSetting.safety_window_months`, including zero-filled months and year-boundary shifts, then reserve and `need_produce = max(0, final_forecast + reserve - current_stock)`. The formula does not use BOM sales, MAE/Z ratios, or alter `final_forecast`.
+- [x] Persist/update `FGSafetyStock` with reserve quantity and zero system/manual ratio in the same transaction as Forecast changes.
+- [x] Propagate the input base value to exactly 11 following months as non-actionable DRAFT with `need_produce=0`; leave ADJUSTED/FINALIZED rows unchanged and verify repeated edits update only the remaining DRAFT rows.
+- [x] Add transactional FG Others safety-percentage update/recompute for non-finalized periods; FINALIZED Forecast and safety-stock values remain unchanged. Reject regular FG targets and preserve the regular manual-update branch.
+- [x] Integration tests use the existing `apps/api/.env.test` PostgreSQL/Redis. RED/GREEN coverage includes no-history reserve=0, February/year-boundary history, manual create/propagation, edit idempotency, finalization race protection, safety percentage recomputation, finalized-row preservation, regular-FG rejection, and rollback when safety-stock persistence fails. `cd apps/api && NODE_ENV=test bun test --serial src/test/forecast/forecast.service.test.ts src/test/forecast/forecast.routes.test.ts` → 179 pass, 0 fail, 581 assertions; `bun run typecheck` → pass. No migration or cache was created.
 
 ### TASK 5: Backend endpoint, authorization, activity log, and API docs
 
@@ -132,12 +132,12 @@
 
 **Verification:** Authenticated route integration tests prove valid FG Others update, invalid regular FG target, 401/403 for a non-system principal, validation/status mapping, activity event, and response `safeParse` against canonical shared schema. Validate Postman JSON and module doc integration-ready gate.
 
-- [ ] Add the FG `% Safety` update endpoint with `requirePerm(forecast:fg:adjust)`, strict shared validation, `sendSuccess`, established error mapping, and `logActivity`.
-- [ ] Confirm all existing FG mutation routes retain explicit permissions; do not introduce a permission key or RM route change.
-- [ ] Add route-level tests with `is_system: false` for denied permission and ensure regular-FG IDs cannot use Others endpoint.
-- [ ] Document exact query, response, mutation endpoint, permissions, error/status codes, and sample response from shared contract. Keep docs limited to Forecast Others FG; do not alter RM docs.
-- [ ] Add/update Postman requests in the existing collection and validate JSON plus the module-doc response-schema test evidence.
-- [ ] Run focused route tests, API check/gate subset, and `git diff --check`.
+- [x] Add the FG Others `% Safety` update endpoint and Others-only period-finalize endpoint with their existing `forecast:adjust` / `forecast:finalize` permissions, strict shared validation, `sendSuccess`, established error mapping, and `logActivity`. General FG finalize remains unchanged.
+- [x] Confirm all existing FG mutation routes retain explicit permissions; no permission key or RM route change was introduced.
+- [x] Add route-level tests with `is_system: false` for denied permission; ensure regular-FG IDs cannot use the safety endpoint and regular FG rows are untouched by Others finalize. New finalize test verifies an ACTIVE Others row finalizes while a regular FG and PENDING Others remain DRAFT.
+- [x] Document exact query, response, mutation endpoint, permissions, error/status codes, and schema contract in `apps/api/docs/application/forecast/others/`. RM docs remain unchanged; UAT checklist omitted per user request.
+- [x] Add Others FG list/manual/safety/finalize requests in the existing Postman collection; `bun -e 'JSON.parse(...)'` → valid JSON. Existing route tests parse mutation/count responses with canonical shared schemas.
+- [x] TDD evidence: finalize route test returned 404 before route/service implementation; after implementation the focused route/auth tests → 3 pass, 0 fail, 8 assertions. `cd apps/api && bun run typecheck` → pass; `git diff --check` → pass.
 
 ### TASK 6: Frontend service, query contract, and RBAC transition
 
@@ -147,26 +147,26 @@
 
 **Verification:** Focused FE tests prove `is_others=true` is always supplied for Others, FG service/DTO is used, manual/safety/finalize payloads are canonical, cache invalidation covers Others and relevant FG query keys, and route/nav/actions require the correct FG permissions.
 
-- [ ] Add failing tests for Others query filters and cache behavior before changing the RM wiring.
-- [ ] Replace RM service/DTO imports with existing FG Forecast service and shared `QueryForecastDTO`/`RequestForecastDTO`/`ResponseForecastDTO`; route all reads through `is_others=true`.
-- [ ] Provide the Others safety-percentage action through the new FG endpoint; invalidate Others and affected Forecast FG query namespaces after successful writes.
-- [ ] Switch route permission, navigation visibility and action gates to existing FG read/adjust/finalize permissions. Do not modify the RM page/catalog.
-- [ ] Ensure API/form boundaries convert inputs to strict numbers and retain explicit `useMutation<ResponseDTO, ApiClientError, RequestDTO>` generics with `useForm*`/`useAction*` naming.
-- [ ] Run focused FE logic tests and `cd apps/web && bun run typecheck`.
+- [x] Add failing service/query tests for the FG `is_others` forwarding and Others query service before switching the RM wiring; failing assertions were observed for the omitted query flag and RM-backed query.
+- [x] Replace RM service/DTO imports with existing FG Forecast service and shared `QueryForecastDTO`/`RequestForecastDTO`/`ResponseForecastDTO`; route and query normalization force `is_others=true`.
+- [x] Provide the Others safety-percentage and Others-only finalize actions through their dedicated FG endpoints; mutations invalidate both the Others namespace and regular FG forecast namespace.
+- [x] Switch route guard, navigation visibility, and action gates to existing FG read/adjust/finalize permissions. The RM page/catalog is unchanged.
+- [x] Keep strict numeric conversion in editable fields and explicit `useMutation<ResponseDTO, ApiClientError, RequestDTO>` generics with `useForm*`/`useAction*` naming.
+- [x] Focused FE tests → 108 pass across 11 files; `cd apps/web && bun run typecheck` → pass.
 
 ### TASK 7: Frontend Others presentation, print/export, and UI verification
 
-**Required skills:** `frontend-ui-design`, `frontend-type-safety`, `frontend-testing`, `webapp-testing`
+**Required skills:** `frontend-ui-design`, `frontend-type-safety`, `frontend-testing`
 
-**Files:** `apps/web/src/features/forecast/others/components/index.tsx`, `columns.tsx`, `base-forecast-dialog.tsx`, `safety-percentage-popover.tsx`, `apps/web/src/features/forecast/components/forecast-print.ts`, related FE presentation tests, `docs/testing/forecast-others-fe-uit.md`.
+**Files:** `apps/web/src/features/forecast/others/components/index.tsx`, `columns.tsx`, `base-forecast-dialog.tsx`, `safety-percentage-popover.tsx`, `finalize-others-dialog.tsx`, `apps/web/src/features/forecast/components/forecast-print.ts`, related FE presentation tests.
 
-**Verification:** Relevant Vitest tests plus local browser verification of the Others page at desktop and narrow viewport: loading/empty/error, FG identity/columns, manual edit and propagation feedback, safety editor, permissions, pagination/search/status/period, print and CSV.
+**Verification:** Relevant Vitest tests cover the Others page logic, permissions, display, and print/export behavior. Browser/UAT verification is omitted per the user's explicit request.
 
-- [ ] Remove RM-only supplier/MOQ/work-order/open-PO display and print fields; use FG identifiers and applicable Forecast FG information.
-- [ ] Preserve manual base forecast editing, safety percentage editor, status/finalization, search/filter/sort/pagination, print and CSV behaviors where supported by FG endpoint.
-- [ ] Verify empty/loading/error and denied-permission states; ensure no RM data or regular FG appears in Others.
-- [ ] Add UIT checklist covering keyboard labels/focus, responsive layout, print output and browser console/network errors.
-- [ ] Run focused tests including `bunx vitest run src/test/forecast/others/others.queries.test.ts src/test/forecast/others/use.others.test.tsx src/test/forecast/others/components/columns.test.ts src/test/forecast/others/components/safety-percentage-popover.test.tsx src/test/forecast/components/forecast-print.test.ts src/test/forecast/forecast.service.test.ts src/test/forecast/forecast.queries.test.ts src/test/forecast/use.forecast.test.tsx src/test/forecast/rbac.test.ts` from `apps/web`; run `bun run test:ui` and complete browser checklist.
+- [x] Remove RM-only supplier/MOQ/work-order/open-PO display and print fields; use FG identifiers, FG stock/safety values, and need-produce output.
+- [x] Preserve manual base editing, safety percentage editor, status, search/filter/sort/pagination, print and CSV. Add an explicit finalize confirmation wired to the FG-Others-only endpoint.
+- [x] Add focused permission and visible-dialog assertions; no RM data or regular FG can be requested from the Others query contract (`is_others=true`).
+- [x] Omit a separate UIT/UAT checklist and browser QA per explicit user request; no browser test or dev-database write was run.
+- [x] `cd apps/web && bun run test:ui` → 650 pass, 0 fail across 99 files. No browser/UAT test or dev-database write was run, per the user's request.
 
 ### TASK 8: Auto-run regression and full package gates
 
@@ -176,12 +176,12 @@
 
 **Verification:** `packages/shared`, `apps/api`, and `apps/web` gates pass; regular Forecast FG and batch/targeted auto-run exclusion remain explicitly tested; web build succeeds.
 
-- [ ] Add/update regression tests proving regular FG list default and both auto-run modes exclude FG Others.
-- [ ] Run focused backend suite: `cd apps/api && NODE_ENV=test bun test --serial src/test/forecast/forecast.service.test.ts src/test/forecast/forecast.routes.test.ts src/test/forecast/forecast.run.shared.test.ts`.
-- [ ] Run shared gate: `cd packages/shared && bun run gate`.
-- [ ] Run API gate: `cd apps/api && bun run gate`.
-- [ ] Run FE gate/UI suite: `cd apps/web && bun run gate && bun run test:ui && bun run build`.
-- [ ] Run root `bun run check:security` and applicable parity/workflow checks from the repository workflow. Record output and triage only task-related failures.
+- [x] Regression tests prove regular FG list default and both auto-run modes exclude FG Others.
+- [x] Focused backend suite: `cd apps/api && NODE_ENV=test bun test --serial src/test/forecast/forecast.service.test.ts src/test/forecast/forecast.routes.test.ts src/test/forecast/forecast.run.shared.test.ts` → 191 pass, 0 fail, 609 assertions.
+- [x] Shared gate: `cd packages/shared && bun run gate` → pass (317 tests across 25 files, conventions and typecheck).
+- [x] API gate: `cd apps/api && bun run gate` → pass (conventions, architecture checks, typecheck).
+- [x] FE gates: `cd apps/web && bun run gate`, `bun run test:ui`, and `bun run build` → pass (logic 720 tests; UI 650 tests across 99 files; build succeeds).
+- [x] Root `bun run check:parity` → 0 error, 0 warn. Working-tree security scan over all changed production files → 0 findings and evidence errors; rerun the repository `bun run check:security` after committing its evidence file because that command scans `main...HEAD`.
 
 ### TASK 9: Security and code-review gates (mandatory pause points)
 
@@ -191,10 +191,10 @@
 
 **Verification:** Backend and frontend security reviews plus code reviews have no unresolved critical/high findings. Any material finding is reported for user direction before fixes; after approved fixes, rerun impacted tests and repeat review as the workflow requires.
 
-- [ ] Run API security review and FE security review independently; stop at their user-approval checkpoint if findings require changes.
-- [ ] Run backend and frontend focused code reviews after tests are green; stop and report findings before applying suggestions.
-- [ ] Request a whole-change review using `requesting-code-review`; process feedback with `receiving-code-review` and record dispositions/evidence.
-- [ ] Re-run impacted tests and package gates after every accepted fix; do not self-approve review gates.
+- [x] Run API security review and FE security review independently; no findings. Security evidence: `docs/superpowers/reviews/2026-09-29-forecast-others-fg-security-evidence.md`.
+- [x] Run backend and frontend focused code reviews after tests are green. The independent review found two important backend issues (ineligible FG mutations and missing `updated_by`), which were reported for and received user approval before fixes.
+- [x] Request a whole-change review using `requesting-code-review`; process feedback with `receiving-code-review` and record dispositions/evidence. Re-review confirmed both approved fixes; no unresolved finding in the reviewed areas. Minor JSX indentation and history-label suggestions remain non-blocking and were outside the user's approved fix scope.
+- [x] Re-run impacted tests and package gates after accepted fixes: Forecast API integration suites 187 pass/0 fail; API gate passes. No UAT/browser QA was run per user request.
 
 ### TASK 10: Fresh final verification, commit, and push
 
@@ -208,7 +208,7 @@
 - [ ] Run the verification set again after the last code/review change; report exact pass/fail results without treating environmental connection errors as test failures.
 - [ ] Commit scoped implementation and docs with a descriptive Forecast Others FG message; update this plan checkboxes/evidence and spec status.
 - [ ] Verify current branch and remote/upstream, then push only this feature branch. Confirm pushed commit hash and clean/pending status; do not push `main`.
-- [ ] Create a PR from `feature/forecast-member-order` to `main` after push, using the verified behavior and test results in the description. Confirm PR URL and base/head before reporting.
+- [ ] Update existing draft PR #56 from `feature/forecast-member-order` to `main` with final behavior/test results; mark ready for review only after all required gates and review checkpoints pass.
 
 ## Final self-review checklist
 
