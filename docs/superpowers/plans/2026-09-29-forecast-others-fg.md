@@ -181,7 +181,7 @@
 - [x] Shared gate: `cd packages/shared && bun run gate` → pass (317 tests across 25 files, conventions and typecheck).
 - [x] API gate: `cd apps/api && bun run gate` → pass (conventions, architecture checks, typecheck).
 - [x] FE gates: `cd apps/web && bun run gate`, `bun run test:ui`, and `bun run build` → pass (logic 720 tests; UI 650 tests across 99 files; build succeeds).
-- [x] Root `bun run check:parity` → 0 error, 0 warn. Working-tree security scan over all changed production files → 0 findings and evidence errors; rerun the repository `bun run check:security` after committing its evidence file because that command scans `main...HEAD`.
+- [x] Post-commit root `bun run check:security` → pass (45 changed files, two scopes); `bun run check:parity` → 0 errors, 0 warnings.
 
 ### TASK 9: Security and code-review gates (mandatory pause points)
 
@@ -204,11 +204,11 @@
 
 **Verification:** Fresh required gates/tests after review fixes, clean staged-diff inspection, successful commit, successful push to `origin feature/forecast-member-order` (unless the configured upstream has a different explicit current-branch remote, in which case verify before pushing), and a PR opened with base `main`.
 
-- [ ] Inspect `git status --short --branch`, `git diff --check`, full unstaged/staged diffs, and confirm no unrelated path is staged.
-- [ ] Run the verification set again after the last code/review change; report exact pass/fail results without treating environmental connection errors as test failures.
-- [ ] Commit scoped implementation and docs with a descriptive Forecast Others FG message; update this plan checkboxes/evidence and spec status.
+- [x] Inspect `git status --short --branch`, `git diff --check`, and the full staged diff; only task-owned paths were staged.
+- [x] Fresh post-fix verification: Forecast route/service integration suites → 187 pass, 0 fail, 603 assertions; API gate → conventions 0 errors/warnings, architecture 21 pass/48 assertions, typecheck pass. FE/shared gates and web build passed before these backend-only review fixes. Post-commit security and parity checks passed. Commit hooks also passed parity and affected API/web package checks/build.
+- [x] Commit scoped implementation and docs: `1c19137` (`feat(forecast): migrate Others planning to FG`).
 - [ ] Verify current branch and remote/upstream, then push only this feature branch. Confirm pushed commit hash and clean/pending status; do not push `main`.
-- [ ] Update existing draft PR #56 from `feature/forecast-member-order` to `main` with final behavior/test results; mark ready for review only after all required gates and review checkpoints pass.
+- [ ] Update existing PR #56 (`feature/forecast-member-order` → `main`) with final behavior/test results and the explicit UAT/browser omission; do not create a duplicate PR.
 
 ## Final self-review checklist
 
