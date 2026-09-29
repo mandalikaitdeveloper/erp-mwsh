@@ -580,7 +580,7 @@ describe("forecast.service.get", () => {
             is_others: true,
             start_month: 1,
             start_year: 2026,
-            horizon: 1,
+            horizon: 2,
             page: 1,
             take: 25,
             sortBy: "code",
@@ -592,6 +592,12 @@ describe("forecast.service.get", () => {
         for (const fg of regular) expect(csv).not.toContain(fg.code);
         expect(csv).not.toContain("FG-OTHERS-FILTER-PENDING");
         expect(csv).not.toContain("FG-OTHERS-FILTER-DELETED");
+        const [rawHeader, ...dataRows] = csv.split("\r\n");
+        const header = rawHeader?.replace(/^\uFEFF/, "");
+        expect(header).toContain("NEED_PRODUCE");
+        const forecastRows = dataRows.filter((line) => others.some((fg) => line.includes(fg.code)));
+        expect(forecastRows).toHaveLength(6);
+        expect(forecastRows.every((line) => line.split(",")[8] === "10")).toBe(true);
     });
 
     for (const sortBy of ["code", "need_produce"] as const) {

@@ -16,6 +16,7 @@ import {
 } from "@erp/shared/forecast/forecast.schema";
 import type { z } from "zod";
 import { forecastQueries, forecastKeys, getCurrentPeriod } from "./forecast.queries";
+import { forecastOthersKeys } from "./others/others.queries";
 import * as forecastService from "./forecast.service";
 
 const ROUTE_ID = "/(application)/forecast/";
@@ -160,10 +161,15 @@ export function useForecastTableState() {
 function useInvalidateForecast() {
     const qc = useQueryClient();
     return useCallback(
-        () => qc.invalidateQueries({
-            predicate: (query) =>
-                query.queryKey[0] === forecastKeys.all[0] && query.queryKey[1] !== "run",
-        }),
+        () => {
+            void qc.invalidateQueries({
+                predicate: (query) =>
+                    (query.queryKey[0] === forecastKeys.all[0] ||
+                        query.queryKey[0] === forecastOthersKeys.all[0]) &&
+                    query.queryKey[1] !== "run",
+                type: "all",
+            });
+        },
         [qc],
     );
 }

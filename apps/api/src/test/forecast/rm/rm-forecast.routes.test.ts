@@ -595,7 +595,18 @@ describe("Forecast Others RM", () => {
         expect(res.status).toBe(200);
         expect(res.headers.get("content-type")).toContain("text/csv");
         expect(Array.from(bytes.slice(0, 3))).toEqual([0xef, 0xbb, 0xbf]);
-        expect(csv).toContain("RM_SLUG,RM_CODE,RM_NAME,MONTH,YEAR");
+        const [rawHeader, exportedRow] = csv.split("\r\n");
+        const header = rawHeader?.replace(/^\uFEFF/, "").split(",") ?? [];
+        const values = exportedRow?.split(",") ?? [];
+        expect(header).toContain("NEED_BUY");
+        expect(header).toContain("NEED_PURCHASE");
+        expect(values[header.indexOf("NEED_BUY")]).toMatch(/^(true|false)$/);
+        expect(Number.isFinite(Number(values[header.indexOf("NEED_PURCHASE")]))).toBe(true);
+        const finalForecast = values[header.indexOf("FINAL_FORECAST")];
+        const baseForecast = Number(values[header.indexOf("BASE_FORECAST")]);
+        const forecast = finalForecast ? Number(finalForecast) : baseForecast;
+        const currentStock = Number(values[header.indexOf("CURRENT_STOCK")]);
+        expect(Number(values[header.indexOf("NEED_PURCHASE")])).toBe(forecast - currentStock);
         expect(csv).toContain(rm.slug);
     });
 

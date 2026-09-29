@@ -8,7 +8,7 @@ import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { ForecastMonthCell } from "./forecast-month-cell";
 import { getMutableSafetyAnchor } from "./safety-ratio-state";
-import { formatForecastPeriod, formatQty } from "./period-label";
+import { formatForecastPeriod, formatForecastQty, formatQty } from "./period-label";
 import { ForecastProductLabel } from "./forecast-product-label";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 
@@ -247,7 +247,7 @@ export function getForecastColumns({
                             <span className="flex items-center gap-1">
                                 <span className="text-[8px] font-semibold uppercase text-muted-foreground">Manual</span>
                                 <span className="font-bold text-warning">
-                                    {manualRatio >= 0 ? "+" : ""}{manualRatio.toFixed(1)}%
+                                    {manualRatio.toFixed(1)}%
                                 </span>
                             </span>
                         )}
@@ -314,7 +314,7 @@ export function getForecastColumns({
                     />
                 </span>
             ),
-            cell: ({ row }) => <span className="font-mono text-sm tabular-nums">{row.original.total_forecast.toFixed(0)}</span>,
+            cell: ({ row }) => <span className="font-mono text-sm tabular-nums">{formatForecastQty(row.original.total_forecast)}</span>,
         },
         {
             id: "safety_stock",
@@ -328,7 +328,7 @@ export function getForecastColumns({
                     />
                 </span>
             ),
-            cell: ({ row }) => <span className="font-mono text-sm tabular-nums">{row.original.safety_stock.toFixed(0)}</span>,
+            cell: ({ row }) => <span className="font-mono text-sm tabular-nums">{formatForecastQty(row.original.safety_stock)}</span>,
         },
         {
             id: "total_demand",
@@ -342,12 +342,12 @@ export function getForecastColumns({
                     />
                 </span>
             ),
-            cell: ({ row }) => <span className="font-mono text-sm font-bold tabular-nums text-destructive">{row.original.total_demand.toFixed(0)}</span>,
+            cell: ({ row }) => <span className="font-mono text-sm font-bold tabular-nums text-destructive">{formatForecastQty(row.original.total_demand)}</span>,
         },
         {
             id: "current_stock",
             header: () => <span className="text-[9px] uppercase">Stok</span>,
-            cell: ({ row }) => <span className="font-mono text-sm tabular-nums">{row.original.current_stock.toFixed(0)}</span>,
+            cell: ({ row }) => <span className="font-mono text-sm tabular-nums">{formatQty(row.original.current_stock)}</span>,
         },
         {
             id: "need_produce",
@@ -356,16 +356,25 @@ export function getForecastColumns({
                     <SortableHeader label="Need Prod." sortKey="need_produce" {...sortProps} />
                     <FormulaHint
                         title="Need Produce"
-                        formula="Need Produce = max(0, Final Forecast Bulan 1 − Stok Saat Ini)"
-                        description="Hanya dihitung untuk bulan pertama (bulan actionable); 0 jika belum actionable."
+                        formula="Need Produce = Final Forecast Bulan 1 − Stok Saat Ini"
+                        description="Nilai positif menunjukkan kebutuhan produksi; nilai negatif menunjukkan stok masih tersisa."
                     />
                 </span>
             ),
-            cell: ({ row }) => (
-                <span className="font-mono text-sm font-bold tabular-nums text-warning">
-                    {row.original.need_produce > 0 ? row.original.need_produce.toFixed(0) : "-"}
-                </span>
-            ),
+            cell: ({ row }) => {
+                const anchor = periods[0] ? row.original.monthly_data.find((month) => month.month === periods[0]?.month && month.year === periods[0]?.year) : undefined;
+                const needProduce = anchor ? (anchor.final_forecast ?? anchor.base_forecast) - row.original.current_stock : row.original.need_produce;
+                const label = needProduce > 0
+                    ? `Produksi ${formatQty(needProduce)}`
+                    : needProduce < 0
+                        ? `Sisa ${formatQty(Math.abs(needProduce))}`
+                        : "0";
+                return (
+                    <span className={`inline-flex items-center rounded-md border px-2 py-1 font-mono text-xs font-bold tabular-nums ${needProduce > 0 ? "border-destructive/20 bg-destructive/5 text-destructive" : needProduce < 0 ? "border-success/20 bg-success/5 text-success" : "border-border bg-muted text-muted-foreground"}`}>
+                        {label}
+                    </span>
+                );
+            },
         },
         {
             id: "actions", header: "AKSI",

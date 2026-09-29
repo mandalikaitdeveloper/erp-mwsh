@@ -172,11 +172,20 @@ export function getForecastOthersColumns({
         {
             id: "need_produce",
             header: () => <span className="text-[9px] uppercase">Need Produce</span>,
-            cell: ({ row }) => (
-                <span className="font-mono text-sm font-bold tabular-nums text-warning">
-                    {row.original.need_produce > 0 ? formatQty(row.original.need_produce) : "-"}
-                </span>
-            ),
+            cell: ({ row }) => {
+                const anchor = periods[0] ? row.original.monthly_data.find((month) => month.month === periods[0]?.month && month.year === periods[0]?.year) : undefined;
+                const needProduce = anchor ? (anchor.final_forecast ?? anchor.base_forecast) - row.original.current_stock : row.original.need_produce;
+                const label = needProduce > 0
+                    ? `Produksi ${formatQty(needProduce)}`
+                    : needProduce < 0
+                        ? `Sisa ${formatQty(Math.abs(needProduce))}`
+                        : "0";
+                return (
+                    <span className={`inline-flex items-center rounded-md border px-2 py-1 font-mono text-xs font-bold tabular-nums ${needProduce > 0 ? "border-destructive/20 bg-destructive/5 text-destructive" : needProduce < 0 ? "border-success/20 bg-success/5 text-success" : "border-border bg-muted text-muted-foreground"}`}>
+                        {label}
+                    </span>
+                );
+            },
         },
         {
             id: "actions",

@@ -1,5 +1,6 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Loader2 } from "lucide-react";
 import { useActionBulkResetForecastOthers } from "../use.others";
 
 type Row = { fg_slug: string; fg_code: string | null };
@@ -23,7 +24,7 @@ export function BulkResetOthersConfirmDialog({ open, onOpenChange, rows, month, 
                 </div>
                 <div className="flex gap-2 pt-2">
                     <Button type="button" variant="ghost" size="sm" className="w-1/4 font-bold" onClick={() => onOpenChange(false)}>Batal</Button>
-                    <Button onClick={onConfirm} disabled={bulkReset.isPending} variant="destructive" size="sm" className="w-3/4 font-bold">{bulkReset.isPending ? "Menghapus..." : `Reset ${rows.length} FG`}</Button>
+                    <Button onClick={onConfirm} disabled={bulkReset.isPending} variant="destructive" size="sm" className="w-3/4 font-bold">{bulkReset.isPending ? <><Loader2 className="mr-2 size-4 animate-spin" />Menghapus...</> : `Reset ${rows.length} FG`}</Button>
                 </div>
             </DialogContent>
         </Dialog>

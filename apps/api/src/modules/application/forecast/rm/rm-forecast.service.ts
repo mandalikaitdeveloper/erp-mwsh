@@ -78,14 +78,19 @@ export const exportCsv = async (query: QueryForecastRmDTO): Promise<Buffer> => {
         page += 1;
         if (result.items.length === 0) break;
     } while (rows.length < total);
-    const headers = ["RM_SLUG", "RM_CODE", "RM_NAME", "MONTH", "YEAR", "BASE_FORECAST", "FINAL_FORECAST", "STATUS", "NEED_BUY", "CURRENT_STOCK", "OPEN_PO_QUANTITY", "RECOMMENDATION_QUANTITY"];
-    return toCsv(headers, rows.flatMap((row) => row.monthly_data.map((month) => ({
-        RM_SLUG: row.rm_slug, RM_CODE: row.rm_code, RM_NAME: row.rm_name,
-        MONTH: month.month, YEAR: month.year, BASE_FORECAST: month.base_forecast,
-        FINAL_FORECAST: month.final_forecast, STATUS: month.status, NEED_BUY: month.need_buy,
-        CURRENT_STOCK: row.current_stock, OPEN_PO_QUANTITY: row.open_po_quantity,
-        RECOMMENDATION_QUANTITY: row.recommendation_quantity,
-    }))));
+    const headers = ["RM_SLUG", "RM_CODE", "RM_NAME", "MONTH", "YEAR", "BASE_FORECAST", "FINAL_FORECAST", "STATUS", "NEED_BUY", "NEED_PURCHASE", "CURRENT_STOCK", "OPEN_PO_QUANTITY", "RECOMMENDATION_QUANTITY"];
+    return toCsv(headers, rows.flatMap((row) => {
+        const needPurchase = row.monthly_data[0]
+            ? (row.monthly_data[0].final_forecast ?? row.monthly_data[0].base_forecast) - row.current_stock
+            : row.recommendation_quantity;
+        return row.monthly_data.map((month) => ({
+            RM_SLUG: row.rm_slug, RM_CODE: row.rm_code, RM_NAME: row.rm_name,
+            MONTH: month.month, YEAR: month.year, BASE_FORECAST: month.base_forecast,
+            FINAL_FORECAST: month.final_forecast, STATUS: month.status, NEED_BUY: month.need_buy, NEED_PURCHASE: needPurchase,
+            CURRENT_STOCK: row.current_stock, OPEN_PO_QUANTITY: row.open_po_quantity,
+            RECOMMENDATION_QUANTITY: row.recommendation_quantity,
+        }));
+    }));
 };
 
 export const detail = async (

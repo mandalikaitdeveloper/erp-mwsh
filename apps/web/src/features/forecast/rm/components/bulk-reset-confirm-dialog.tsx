@@ -1,5 +1,6 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Loader2 } from "lucide-react";
 import { useActionBulkResetForecastRm } from "../use.rm";
 
 type Row = { rm_slug: string; rm_code: string | null };
@@ -47,7 +48,7 @@ export function BulkResetConfirmDialog({ open, onOpenChange, rows, month, year, 
                         Batal
                     </Button>
                     <Button onClick={onConfirm} disabled={bulkReset.isPending} variant="destructive" size="sm" className="w-3/4 font-bold">
-                        {bulkReset.isPending ? "Menghapus..." : `Reset ${rows.length} RM`}
+                        {bulkReset.isPending ? <><Loader2 className="mr-2 size-4 animate-spin" />Menghapus...</> : `Reset ${rows.length} RM`}
                     </Button>
                 </div>
             </DialogContent>
