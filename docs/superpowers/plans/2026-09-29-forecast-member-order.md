@@ -72,7 +72,7 @@ No frontend consumer implementation track is needed. Database and shared-contrac
 
 **Files:** Modify the existing Forecast service test and internal reader only. Reuse `createFg`, `createGroupSalesFixtures`, `createCountingDatabase`, existing actor/prefix constants, and cleanup hooks.
 
-- [ ] Add this fixture helper before the test suites. It uses unique category slugs and existing size rows rather than deleting shared master data. Add `finishGoodCategory.deleteMany({ where: { slug: { startsWith: "fc-svc-member-order-" } } })` after scoped FG deletion in `cleanup()`. Size upserts are reference data and remain until the suite's normal global reset.
+- [x] Added a scoped fixture helper with unique category slugs and existing/upserted dimension sizes. Cleanup deletes only FGs, categories with the fixture slug prefix, and the existing group/issuance fixtures.
 
 ```ts
 async function createMemberOrderFixtures() {
@@ -123,7 +123,7 @@ async function createMemberOrderFixtures() {
 }
 ```
 
-- [ ] Add the following matrix and pagination checks inside the list suite. Because each known product occupies a distinct bucket/size/family partition, expected hierarchy stays constant even with DESC row sorting. The mismatched V2 E/P codes prove category authority.
+- [x] Added the matrix and pagination checks inside the list suite. Each known product occupies a distinct bucket/size/family partition; mismatched V2 E/P suffixes prove category authority.
 
 ```ts
 for (const sortBy of ["code", "need_produce"] as const) {
@@ -156,8 +156,8 @@ for (const sortBy of ["code", "need_produce"] as const) {
 }
 ```
 
-- [ ] Update the existing `keeps groups contiguous by role...` test to `keeps groups contiguous without role display priority...`: its all-null category/size members now sort by code, not role. Expected first-group sequence becomes A-MIRROR, B-ATOM, C-INDEPENDENT, D-NULL, Z-ANCHOR, then E-BETA, then ungrouped. Change the first member metadata assertion's role to MIRROR. Leave role/calculation fixtures untouched elsewhere.
-- [ ] In the existing `keeps group sales descending...` matrix, replace only its expected sequence with the expression below. Category-less siblings now obey code DESC rather than ANCHOR-before-MIRROR; their equal `need_produce` values still break ties by code ASC. Group ranking and status expectations stay unchanged.
+- [x] Updated the prior role-order expectation: all-null category/size members sort by code within the group, then beta group, then ungrouped; role metadata is still returned unchanged.
+- [x] Updated the group-sales sort matrix expectation. Category-less siblings obey code DESC for `sortBy=code`; equal `need_produce` ties remain code ASC. Group ranking/status assertions stay unchanged.
 
 ```ts
 const expected = status
@@ -167,7 +167,7 @@ const expected = status
         : [b.code, sibling.code, a.code, ungrouped.code];
 expect(result.items.map((item) => item.fg_code)).toEqual(expected);
 ```
-- [ ] Add this tie/ungrouped test to prove requested row sort remains effective inside identical partitions and ungrouped categories do not override it.
+- [x] Added the tie/ungrouped test proving requested row sort remains effective in equal product partitions and category does not reorder ungrouped FGs.
 
 ```ts
 test("member ordering retains row sort ties and ungrouped sorting", async () => {
@@ -186,8 +186,8 @@ test("member ordering retains row sort ties and ungrouped sorting", async () => 
 });
 ```
 
-- [ ] Run `bun test --serial src/test/forecast/forecast.service.test.ts` from `apps/api` and record failing hierarchy expectations before any reader changes. Expected RED is role/code order disagreement, not SQL connectivity failure.
-- [ ] In the reader add this shared LEFT JOIN fragment, and insert `${productMetadataJoin}` immediately after the group join in each of the three ID-page SQL branches:
+- [x] Ran focused RED before editing the reader: 18 tests, 11 expected order failures and 7 passes. Failures showed previous role/code order, including Display/Tester preceding the main/Vial products.
+- [x] Added the shared category/size LEFT JOIN and used it immediately after the group join in all three ID-page query branches:
 
 ```ts
 const productMetadataJoin = Prisma.sql`
@@ -198,7 +198,7 @@ const productMetadataJoin = Prisma.sql`
 `;
 ```
 
-- [ ] Replace the role CASE in `groupedOrder()` with the following fixed category/size expressions. Keep the preceding group terms and following requested sort/code/ID terms exactly as they are. CASE wrappers disable all new member keys for ungrouped products. Family matching uses category words, not SKU prefixes.
+- [x] Replaced the role CASE in `groupedOrder()` with fixed category/size priorities; kept group sales and requested sort/code/ID terms. CASE guards leave ungrouped row ordering intact. Family classification reads category names, not SKU suffixes.
 
 ```ts
         CASE
@@ -222,9 +222,9 @@ const productMetadataJoin = Prisma.sql`
         END ASC,
 ```
 
-- [ ] Run the service suite fresh → GREEN, existing group-sales/eligibility/query-count/calculation tests included. Run `bun run typecheck` and `bun run check` from `apps/api`.
-- [ ] Inspect a bounded `EXPLAIN (ANALYZE, BUFFERS)` for each generated ID-page branch against the existing test environment, using the query captured during fixture execution and parameterized values. Use an existing transaction and rollback scoped fixtures; do not create a database. Record one-to-one PK joins, row cardinality, sort-before-limit, and no N+1. Obtain approval before any schema/index expansion.
-- [ ] Commit only reader/service-test/plan evidence: `git commit -m "feat(forecast): order grouped products by category and size"` after fresh diff/quality checks. No feature-complete claim yet.
+- [x] Focused GREEN: 18/18; full Forecast service suite: 111/111. API typecheck, convention and architecture checks pass (21 architecture tests). The category/size feature adds no per-row DB calls.
+- [x] Read-only `EXPLAIN (ANALYZE, BUFFERS)` ran for the need_produce, status-filtered code and ordinary code page-query shapes with 13 scoped fixture rows, in READ ONLY transactions. All returned 13 rows and sorted before LIMIT; observed execution approximately 1.0–1.2 ms, with the existing ForecastGroup PK index used. PostgreSQL chose sequential scans for the tiny test dimension/product tables; this does not establish production-scale cost, but the category/size joins target existing PKs and FinishGood FK columns already have indexes, so no schema/index expansion is indicated. Fixtures were removed by scoped test cleanup; no database was created.
+- [ ] Commit the reader/service-test/plan evidence as `feat(forecast): order grouped products by category and size`; stage only the three owned files, not the unrelated frontend edit. No feature-complete claim yet.
 
 ### TASK 3: Confirm authenticated route ordering
 

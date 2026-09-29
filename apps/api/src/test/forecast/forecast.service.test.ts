@@ -197,6 +197,7 @@ async function cleanup() {
     await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
     await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
     await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
+    await prisma.finishGoodCategory.deleteMany({ where: { slug: { startsWith: "fc-svc-member-order-" } } });
     await prisma.forecastGroup.deleteMany({ where: { name_key: { startsWith: "TEST-GROUP-" } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CHANNEL_PREFIX } } });
     await prisma.loggingActivity.deleteMany({ where: { email: ACTOR } });
@@ -265,6 +266,69 @@ async function createGroupSalesFixtures() {
         } });
     }
     return { a, b, sibling, ungrouped, first };
+}
+
+async function createMemberOrderFixtures() {
+    const group = await prisma.forecastGroup.create({
+        data: { name: "Member order", name_key: "TEST-GROUP-MEMBER-ORDER" },
+    });
+    const specs = [
+        { key: "Z-P120", category: "PERFUME INTENSE", size: 120, role: "INDEPENDENT" },
+        { key: "Y-E120", category: "EXT", size: 120, role: "INDEPENDENT" },
+        { key: "X-P110", category: "Parfum", size: 110, role: "INDEPENDENT" },
+        { key: "W-E110", category: "EXT", size: 110, role: "INDEPENDENT" },
+        { key: "V-P-UNKNOWN-SIZE", category: "PERFUME INTENSE", size: null, role: "INDEPENDENT" },
+        { key: "V-V2E", category: "perfume intense", size: 2, role: "INDEPENDENT" },
+        { key: "U-V2P", category: "ext", size: 2, role: "INDEPENDENT" },
+        { key: "T-ATOM", category: "Atomizer", size: 10, role: "FULL_ATOM" },
+        { key: "S-15", category: "Glass Woman", size: 15, role: "INDEPENDENT" },
+        { key: "R-OTHER", category: "Unclassified", size: 10, role: null },
+        { key: "Q-MISSING", category: null, size: null, role: null },
+        { key: "B-DISPLAY", category: "Display Parfum", size: 120, role: "ANCHOR" },
+        { key: "A-TESTER", category: "Tester EXT", size: 15, role: "MIRROR" },
+    ] as const;
+    const rows = [];
+    for (const [index, spec] of specs.entries()) {
+        const fg = await createFg(`MEMBER-${spec.key}`);
+        const category = spec.category === null
+            ? null
+            : await prisma.finishGoodCategory.create({
+                  data: {
+                      slug: `fc-svc-member-order-${index}`,
+                      name: spec.category,
+                  },
+              });
+        const size = spec.size === null
+            ? null
+            : await prisma.finishGoodSize.upsert({
+                  where: { size: spec.size },
+                  create: { size: spec.size },
+                  update: {},
+              });
+        await prisma.finishGood.update({
+            where: { id: fg.id },
+            data: { category_id: category?.id ?? null, size_id: size?.id ?? null },
+        });
+        await prisma.finishGoodForecastParam.update({
+            where: { fg_id: fg.id },
+            data: { forecast_group_id: group.id, forecast_role: spec.role },
+        });
+        await prisma.forecast.create({
+            data: {
+                fg_id: fg.id,
+                month: 1,
+                year: 2026,
+                status: "DRAFT",
+                base_forecast: 100,
+                final_forecast: 100,
+                need_produce: index + 1,
+                forecast_for: new Date("2026-01-01T00:00:00.000Z"),
+                generated_in: new Date("2025-12-01T00:00:00.000Z"),
+            },
+        });
+        rows.push(fg);
+    }
+    return rows;
 }
 
 const groupSalesQuery = {
@@ -424,6 +488,48 @@ describe("forecast.service.run", () => {
 });
 
 describe("forecast.service.get", () => {
+    for (const sortBy of ["code", "need_produce"] as const) {
+        for (const sortOrder of ["asc", "desc"] as const) {
+            for (const status of [undefined, "DRAFT"] as const) {
+                test(`orders group members by product hierarchy with ${sortBy}/${sortOrder}/${status ?? "all"}`, async () => {
+                    const rows = await createMemberOrderFixtures();
+                    const query = {
+                        search: `${FG_PREFIX}MEMBER-`,
+                        start_month: 1,
+                        start_year: 2026,
+                        horizon: 1,
+                        take: 25,
+                        sortBy,
+                        sortOrder,
+                        status,
+                    };
+                    const expected = rows.map((fg) => fg.code);
+                    const full = await get(query);
+                    expect(full.items.map((item) => item.fg_code)).toEqual(expected);
+                    expect(full.total).toBe(rows.length);
+
+                    const pages = [];
+                    for (let page = 1; page <= Math.ceil(rows.length / 3); page++) {
+                        pages.push(await get({ ...query, take: 3, page }));
+                    }
+                    const codes = pages.flatMap((page) =>
+                        page.items.map((item) => item.fg_code),
+                    );
+                    expect(codes).toEqual(expected);
+                    expect(new Set(codes).size).toBe(rows.length);
+                    expect(full.items.at(-1)?.forecast_group?.role).toBe("MIRROR");
+
+                    const filtered = await get({
+                        ...query,
+                        search: `${FG_PREFIX}MEMBER-V-V2E`,
+                    });
+                    expect(filtered.total).toBe(1);
+                    expect(filtered.items[0]?.fg_code).toBe(rows[5]?.code);
+                });
+            }
+        }
+    }
+
     test("orders groups by last-month sales before pagination across the year boundary", async () => {
         const { a, b, sibling, ungrouped } = await createGroupSalesFixtures();
         const pages = await Promise.all([1, 2, 3, 4].map((page) => get({ ...groupSalesQuery, page })));
@@ -438,9 +544,12 @@ describe("forecast.service.get", () => {
                 test(`keeps group sales descending with ${sortBy}/${sortOrder}/${status ?? "all"}`, async () => {
                     const { a, b, sibling, ungrouped } = await createGroupSalesFixtures();
                     const result = await get({ ...groupSalesQuery, take: 10, sortBy, sortOrder, status });
-                    expect(result.items.map((item) => item.fg_code)).toEqual(
-                        status ? [b.code, a.code, ungrouped.code] : [b.code, sibling.code, a.code, ungrouped.code],
-                    );
+                    const expected = status
+                        ? [b.code, a.code, ungrouped.code]
+                        : sortBy === "code" && sortOrder === "desc"
+                          ? [sibling.code, b.code, a.code, ungrouped.code]
+                          : [b.code, sibling.code, a.code, ungrouped.code];
+                    expect(result.items.map((item) => item.fg_code)).toEqual(expected);
                     expect(result.total).toBe(status ? 3 : 4);
                 });
             }
@@ -491,7 +600,7 @@ describe("forecast.service.get", () => {
         });
     }
 
-    test("keeps groups contiguous by role and puts ungrouped rows last across pages", async () => {
+    test("keeps groups contiguous without role display priority and puts ungrouped rows last across pages", async () => {
         const alpha = await prisma.forecastGroup.create({
             data: { name: "Alpha", name_key: "TEST-GROUP-ALPHA" },
         });
@@ -533,22 +642,51 @@ describe("forecast.service.get", () => {
         const items = [...page1.items, ...page2.items];
 
         expect(items.map((item) => item.fg_code)).toEqual([
-            `${FG_PREFIX}GRP-Z-ANCHOR`,
             `${FG_PREFIX}GRP-A-MIRROR`,
             `${FG_PREFIX}GRP-B-ATOM`,
             `${FG_PREFIX}GRP-C-INDEPENDENT`,
             `${FG_PREFIX}GRP-D-NULL`,
+            `${FG_PREFIX}GRP-Z-ANCHOR`,
             `${FG_PREFIX}GRP-E-BETA`,
             `${FG_PREFIX}GRP-0-UNGROUPED`,
         ]);
         expect(items[0]?.forecast_group).toEqual({
             id: alpha.id,
             name: "Alpha",
-            role: "ANCHOR",
+            role: "MIRROR",
         });
         expect(items.at(-1)?.forecast_group).toBeNull();
         expect(page1.total).toBe(7);
         expect(new Set(items.map((item) => item.fg_slug)).size).toBe(7);
+    });
+
+    test("retains requested sorting within identical product partitions and for ungrouped FGs", async () => {
+        const { b, sibling, a, ungrouped } = await createGroupSalesFixtures();
+        const another = await createFg("GROUP-SALES-Z-UNGROUPED");
+        const category = await prisma.finishGoodCategory.create({
+            data: {
+                slug: "fc-svc-member-order-ungrouped",
+                name: "PERFUME INTENSE",
+            },
+        });
+        await prisma.finishGood.update({
+            where: { id: another.id },
+            data: { category_id: category.id },
+        });
+
+        for (const sortOrder of ["asc", "desc"] as const) {
+            const result = await get({
+                ...groupSalesQuery,
+                take: 25,
+                sortBy: "code",
+                sortOrder,
+            });
+            expect(result.items.map((item) => item.fg_code)).toEqual(
+                sortOrder === "asc"
+                    ? [b.code, sibling.code, a.code, ungrouped.code, another.code]
+                    : [sibling.code, b.code, a.code, another.code, ungrouped.code],
+            );
+        }
     });
 
     test("uses a constant number of database calls for one or many rows", async () => {
