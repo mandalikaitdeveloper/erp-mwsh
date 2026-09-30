@@ -734,7 +734,7 @@ status404 after job eviction, safe no-replay, immutable mode, owner guards.
 - Modify: `apps/api/src/modules/application/forecast/recipe/import/import-checkpoint.service.ts`.
 - Create: `apps/api/src/test/forecast/recipe/import/import.bulk.test.ts`.
 
-- [ ] Add real DB tests replace/append/empty-header/description, duplicate and
+- [x] Add real DB tests replace/append/empty-header/description, duplicate and
   identical RM lines, source ordering across FG, and retry after commit:
 
 ```ts
@@ -749,8 +749,8 @@ test("append retry reuses the committed checkpoint", async () => {
 });
 ```
 
-- [ ] Run API `bun test --serial src/test/forecast/recipe/import/import.bulk.test.ts`; expect RED.
-- [ ] Implement `chunkRecipeGroups(groups:RecipeImportGroupDTO[],targetRows=500)`
+- [x] Run API `bun test --serial src/test/forecast/recipe/import/import.bulk.test.ts`; RED missing bulk module, then GREEN.
+- [x] Implement `chunkRecipeGroups(groups:RecipeImportGroupDTO[],targetRows=500)`
   with groups never split and oversize group alone. Implement export
   `applyRecipeImportChunk(import_id,groups,mode,actor): Promise<void>` as one
   transaction maxWait10s/timeout120s:
@@ -779,7 +779,7 @@ await prisma.$transaction(async tx => {
   with zero existing items; both set updated_by/updated_at. Delete items
   only for valid replace FG IDs. Insert all item rows and checkpoint records.
 
-- [ ] Enforce item order in set-based insert by supplying explicit sequence
+- [x] Enforce item order in set-based insert by supplying explicit sequence
   IDs allocated in source ordinal order before insertion, not trusting
   INSERT RETURNING order. Query `nextval(pg_get_serial_sequence('fg_recipe_items','id'))`
   with generate_series ordinal ORDER BY ordinal once; map allocated IDs to
@@ -807,16 +807,24 @@ for (let offset=0; offset<tuples.length; offset+=500) {
 }
 ```
 
-- [ ] Bound every VALUES statement to 500 rows inside the same transaction;
+- [x] Bound every VALUES statement to 500 rows inside the same transaction;
   never split an FG commit to satisfy a SQL parameter limit. Include a group
   exceeding 500 items and the 50k-row boundary in focused integration tests.
-- [ ] Test transaction rollback after item insert and before checkpoint by
+- [x] Test transaction rollback after item insert and before checkpoint by
   throwing from a scoped pg query spy or DB constraint fixture; retry commits
   once. Test two concurrent apply calls same import, two separate append imports,
   manual upsert/delete races using deterministic DB lock barriers, RM deletion
   and identity reassignment. No production test-only failure flags.
-- [ ] Run bulk tests plus all recipe service tests and API gate. Commit
-  `feat(recipe): apply grouped imports with atomic checkpoints`.
+- [x] Run bulk tests plus all recipe service tests and API gate: 67 recipe tests,
+  192 assertions; focused 50k boundary; API gate exit 0.
+- [ ] Commit `feat(recipe): apply grouped imports with atomic checkpoints`.
+
+**Task 8 evidence:** bulk integration tests use `.env.test` PostgreSQL/Redis;
+all recipe tests 67 pass/0 fail, API gate convention/architecture/typecheck
+exit 0. Coverage includes same-import retry/concurrency, separate appends on
+one FG, delete/reassignment invalidation, rollback, explicit CSV row ordering,
+501-item statements, and 50,000 rows. Source-order regression initially
+failed, then passed after global row-number sort.
 
 **Verification:** unchanged IDs/counts on replay, whole-group atomic writes,
 description mode matrix, preserve duplicates/order, same parent locks as CRUD.
