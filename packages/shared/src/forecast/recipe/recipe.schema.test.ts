@@ -5,6 +5,7 @@ import {
   QueryFGRecipeSchema,
   ParamFGRecipeSchema,
   ResponseFGRecipeMaterialOptionSchema,
+  ResponseFGRecipeReportSchema,
 } from "./recipe.schema.ts";
 
 describe("RequestFGRecipeSchema", () => {
@@ -113,6 +114,27 @@ describe("QueryFGRecipeSchema / ParamFGRecipeSchema", () => {
     expect(result.take).toBe(25);
     expect(result.sortBy).toBe("updated_at");
     expect(result.sortOrder).toBe("desc");
+    expect(result.recipe_state).toBe("all");
+  });
+
+  test("Query scopes recipe presence and export excludes pagination", async () => {
+    const { QueryFGRecipeExportSchema } = await import("./recipe.schema.ts");
+    expect(QueryFGRecipeSchema.parse({ recipe_state: "without_recipe" }).recipe_state).toBe("without_recipe");
+    expect(QueryFGRecipeExportSchema.parse({ recipe_state: "with_recipe", page: "4" })).toEqual({
+      recipe_state: "with_recipe", sortBy: "updated_at", sortOrder: "desc",
+    });
+    expect(QueryFGRecipeExportSchema.safeParse({ recipe_state: "all" }).success).toBe(false);
+  });
+
+  test("report row keeps nullable cells required for empty-recipe output", () => {
+    expect(ResponseFGRecipeReportSchema.safeParse({
+      fg_code: "FG-A", fg_name: "FG A", fg_unit: null, description: null,
+      rm_barcode: null, rm_name: null, rm_unit: null, quantity: null, use_size_calc: null,
+    }).success).toBe(true);
+    expect(ResponseFGRecipeReportSchema.safeParse({
+      fg_code: "FG-A", fg_name: "FG A", fg_unit: null, description: null,
+      rm_barcode: null, rm_name: null, rm_unit: null, quantity: null,
+    }).success).toBe(false);
   });
 
   test("Param rejects empty slug", () => {
