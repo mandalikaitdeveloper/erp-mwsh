@@ -21,6 +21,7 @@ type RecipeItem = {
 };
 type DetailState = {
     data: { fg_slug: string; description: string | null; items: RecipeItem[]; item_count: number } | undefined;
+    isFetching?: boolean;
     isLoading: boolean;
     isError: boolean;
 };
@@ -124,6 +125,22 @@ describe("RecipeDialog", () => {
         expect(screen.queryByText(/Belum ada bahan baku/i)).toBeNull();
         expect(buttonByName(/Simpan Resep/i).disabled).toBe(true);
         expect(buttonByName(/Tambah Bahan Baku/i).disabled).toBe(true);
+    });
+
+
+    it("blocks editing while cached detail is refreshing", () => {
+        detailState = { ...EMPTY_RECIPE, isFetching: true };
+        renderDialog();
+        expect(buttonByName(/Simpan Resep/i).disabled).toBe(true);
+        expect(buttonByName(/Tambah Bahan Baku/i).disabled).toBe(true);
+        expect(screen.getByText("Memuat resep...")).toBeDefined();
+    });
+
+    it("blocks saving cached detail when the refresh fails", () => {
+        detailState = { ...EMPTY_RECIPE, isError: true };
+        renderDialog();
+        expect(buttonByName(/Simpan Resep/i).disabled).toBe(true);
+        expect(screen.getByText("Gagal memuat resep.")).toBeDefined();
     });
 
     it("labels an existing item from the recipe detail even when it is not in the RM page", async () => {

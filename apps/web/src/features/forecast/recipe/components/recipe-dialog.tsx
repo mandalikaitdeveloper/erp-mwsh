@@ -24,7 +24,7 @@ interface Props {
 }
 
 export function RecipeDialog({ fgSlug, fgName, open, onOpenChange }: Props) {
-    const { data: recipe, isLoading, isError } = useRecipeDetail(open ? fgSlug : null);
+    const { data: recipe, isLoading, isFetching, isError } = useRecipeDetail(open ? fgSlug : null);
     const { upsert } = useFormRecipe();
     const { has } = usePermissions();
     const canWrite = has(PERMISSIONS.forecastRecipe.write);
@@ -45,10 +45,11 @@ export function RecipeDialog({ fgSlug, fgName, open, onOpenChange }: Props) {
         (recipe?.items ?? []).map((i) => [i.rm_slug, i.rm_barcode ? `${i.rm_barcode} — ${i.rm_name}` : i.rm_name]),
     );
     // Backend answers 200 with `items: []` for an FG without a recipe, so `recipe` is defined once loaded.
-    const isReady = recipe !== undefined;
+    const isReady = recipe !== undefined && !isFetching && !isError;
     const itemsError = form.formState.errors.items?.root?.message ?? form.formState.errors.items?.message;
 
     const onSubmit = form.handleSubmit((body) => {
+        if (!isReady || upsert.isPending) return;
         upsert.mutate({ fgSlug, body }, {
             onSuccess: () => onOpenChange(false),
             onError: (err) => handleApiFormError(err, form.setError),
@@ -77,7 +78,7 @@ export function RecipeDialog({ fgSlug, fgName, open, onOpenChange }: Props) {
                             placeholder="Opsional — catatan singkat soal resep ini"
                             error={form.formState.errors.description}
                             maxLength={500}
-                            disabled={!canWrite}
+                            disabled={!canWrite || !isReady || upsert.isPending}
                         />
 
                         <div className="flex flex-col gap-3">
@@ -100,7 +101,7 @@ export function RecipeDialog({ fgSlug, fgName, open, onOpenChange }: Props) {
                                 </Can>
                             </div>
 
-                            {isLoading ? (
+                            {isLoading || isFetching ? (
                                 <div className="flex items-center justify-center gap-2 rounded-md border border-dashed border-border bg-card p-6 text-xs text-muted-foreground">
                                     <Loader2 className="size-4 animate-spin" aria-hidden />
                                     Memuat resep...

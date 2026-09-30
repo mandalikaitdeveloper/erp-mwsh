@@ -4,7 +4,8 @@ import { useSearch, useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { useDebounce } from "@/shared/hooks";
 import type { ApiClientError } from "@/lib/api";
-import { notificationAtom } from "@/shared/store";
+import { notificationAtom, errorAtom } from "@/shared/store";
+import { forecastRmKeys } from "../rm/rm.queries";
 import { recipeQueries } from "./recipe.queries";
 import * as recipeService from "./recipe.service";
 import {
@@ -41,6 +42,7 @@ export function useRecipeDetail(fgSlug: string | null) {
     return useQuery({
         queryKey: options.queryKey,
         queryFn: fgSlug === null ? skipToken : options.queryFn,
+        refetchOnMount: "always",
     });
 }
 
@@ -53,7 +55,8 @@ export function useFormRecipe() {
         mutationFn: ({ fgSlug, body }) => recipeService.upsert(fgSlug, body),
         onSuccess: () => {
             setNotif({ title: "Simpan Resep", message: "Resep berhasil disimpan" });
-            qc.invalidateQueries({ queryKey: ["forecast.recipes"], type: "all" });
+            void qc.invalidateQueries({ queryKey: ["forecast.recipes"], type: "all" });
+            void qc.invalidateQueries({ queryKey: forecastRmKeys.all, type: "all" });
         },
     });
 
@@ -61,15 +64,18 @@ export function useFormRecipe() {
 }
 
 export function useActionRecipe() {
+    const setError = useSetAtom(errorAtom);
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
 
     const destroy = useMutation<{ message: string }, ApiClientError, string>({
         mutationKey: ["recipe", "destroy"],
         mutationFn: (fgSlug) => recipeService.destroy(fgSlug),
+        onError: (err) => setError({ message: err.message || "Gagal menghapus resep" }),
         onSuccess: () => {
             setNotif({ title: "Hapus Resep", message: "Resep berhasil dihapus" });
-            qc.invalidateQueries({ queryKey: ["forecast.recipes"], type: "all" });
+            void qc.invalidateQueries({ queryKey: ["forecast.recipes"], type: "all" });
+            void qc.invalidateQueries({ queryKey: forecastRmKeys.all, type: "all" });
         },
     });
 

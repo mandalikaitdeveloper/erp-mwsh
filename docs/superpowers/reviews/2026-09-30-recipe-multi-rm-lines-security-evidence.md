@@ -35,3 +35,16 @@ Database: localhost:5432, flamboyan_test, schema public; Redis test DB 2. Effect
 ## Release limits
 
 Deploy the migration before API consumers. Recreating uniqueness after duplicates exist requires a domain-approved cleanup policy. Forecast RM values for eligible RM used by FG Others intentionally change. Local verification does not establish CI, merge or deployment readiness.
+
+
+## Full-module review follow-up — 2026-09-30
+
+User authorized fixing three frontend findings and explicitly retained the E2E skip.
+
+- Editor detail now refetches on every mount, even with fresh cached data. Loading/refetch errors block save/add, and submission checks readiness. This prevents submitting the previous cached snapshot while reopening; it does not introduce optimistic concurrency control for edits made after the fetch.
+- Recipe save/delete invalidate the Forecast RM query family as well as recipe queries, because RM history/averages depend on current BOM rows.
+- Delete errors now reach errorAtom, including a fallback message.
+- RED: six new regression cases failed against the previous implementation (fresh cache, save/delete invalidation, deletion error, cached refresh loading/error).
+- GREEN: all 39 scoped Recipes tests passed. Frontend gate passed: conventions 0 errors/0 warnings, architecture 9 tests, typecheck, logic 731 tests. UI suite 667 tests, web build and security-quality check exited 0.
+- Independent frontend re-review found no new correctness regressions. No backend/schema/auth changes were required.
+- E2E/browser: SKIPPED by explicit user instruction; no visual acceptance claim. No push or deployment.

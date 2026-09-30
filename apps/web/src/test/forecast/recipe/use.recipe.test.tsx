@@ -18,7 +18,10 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
     return { ...actual, useNavigate: () => navigateMock, useSearch: () => routeSearch };
 });
 
-import { useRecipe, useRecipeDetail, useRecipeTableState } from "@/features/forecast/recipe/use.recipe";
+import { useRecipe, useRecipeDetail, useRecipeTableState, useFormRecipe, useActionRecipe } from "@/features/forecast/recipe/use.recipe";
+import { Provider, createStore } from "jotai";
+import { errorAtom } from "@/shared/store";
+import { ApiClientError } from "@/lib/api";
 import * as recipeService from "@/features/forecast/recipe/recipe.service";
 
 const listMock = vi.mocked(recipeService.list);
@@ -97,4 +100,53 @@ describe("useRecipe", () => {
         expect(detailMock).toHaveBeenCalledWith("fg-a");
         expect(listMock).not.toHaveBeenCalled();
     });
+});
+
+
+describe("recipe editor regressions", () => {
+    const recipe = {
+        fg_slug: "fg-a", fg_code: "A", fg_name: "FG A", fg_unit: null,
+        description: null, items: [], item_count: 0, updated_by: null,
+        updated_at: new Date("2026-09-30T00:00:00Z"),
+    };
+    function setup() {
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 900_000 } } });
+        const provider = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+        return { client, provider };
+    }
+
+    it("fetches current detail even when the cached recipe is fresh", async () => {
+        const { client, provider } = setup();
+        client.setQueryData(["forecast.recipes", "fg-a"], recipe);
+        detailMock.mockClear();
+        detailMock.mockResolvedValue({ ...recipe, description: "Latest" });
+        const { result } = renderHook(() => useRecipeDetail("fg-a"), { wrapper: provider });
+        await waitFor(() => expect(result.current.data?.description).toBe("Latest"));
+        expect(detailMock).toHaveBeenCalledWith("fg-a");
+    });
+
+    it.each(["save", "delete"] as const)("invalidates cached Forecast RM after %s", async (action) => {
+        const { client, provider } = setup();
+        const key = ["forecast-rm", "list", { page: 1 }];
+        client.setQueryData(key, { items: [] });
+        vi.mocked(recipeService.upsert).mockResolvedValue(recipe);
+        vi.mocked(recipeService.destroy).mockResolvedValue({ message: "Deleted" });
+        const { result } = renderHook(() => ({ form: useFormRecipe(), action: useActionRecipe() }), { wrapper: provider });
+        await act(async () => {
+            if (action === "save") await result.current.form.upsert.mutateAsync({ fgSlug: "fg-a", body: { items: [{ rm_slug: "rm-a", quantity: 1 }] } });
+            else await result.current.action.destroy.mutateAsync("fg-a");
+        });
+        expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    });
+});
+
+
+it("reports a failed recipe deletion to the error store", async () => {
+    const store = createStore();
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const provider = ({ children }: { children: ReactNode }) => <Provider store={store}><QueryClientProvider client={client}>{children}</QueryClientProvider></Provider>;
+    vi.mocked(recipeService.destroy).mockRejectedValue(new ApiClientError(403, "Tidak diizinkan"));
+    const { result } = renderHook(() => useActionRecipe(), { wrapper: provider });
+    await act(async () => { await result.current.destroy.mutateAsync("fg-a").catch(() => {}); });
+    expect(store.get(errorAtom).message).toBe("Tidak diizinkan");
 });
