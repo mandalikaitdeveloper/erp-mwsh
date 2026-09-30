@@ -30,6 +30,7 @@ export async function resetDatabase(): Promise<void> {
   await prisma.finishGoodForecastParam.deleteMany();
   await prisma.fGSafetyStock.deleteMany();
   await prisma.forecast.deleteMany();
+  await prisma.fGRecipeImportCheckpoint.deleteMany();
   await prisma.fGRecipeItem.deleteMany();
   await prisma.fGRecipe.deleteMany();
   await prisma.rawMaterial.deleteMany();
