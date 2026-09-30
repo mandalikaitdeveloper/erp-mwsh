@@ -4,7 +4,9 @@ import { zDate, zQueryNumber } from "../../lib/boundary.js";
 const RecipeItemInputSchema = z.object({
   rm_slug: z.string().trim().min(1, "RM tidak valid").max(255),
   quantity: z.number({ message: "Kuantitas wajib berupa angka" })
-    .positive("Kuantitas harus lebih dari 0"),
+    .min(0.000001, "Kuantitas minimal 0.000001")
+    .lt(1_000_000_000_000, "Kuantitas harus kurang dari 1 triliun")
+    .refine((value) => Number(value.toFixed(6)) === value, "Kuantitas maksimal 6 angka desimal"),
   use_size_calc: z.boolean().optional().default(false),
 });
 
@@ -37,6 +39,13 @@ export const ResponseFGRecipeSchema = z.object({
   updated_at: zDate,
 });
 export type ResponseFGRecipeDTO = z.infer<typeof ResponseFGRecipeSchema>;
+
+export const ResponseFGRecipeMaterialOptionSchema = z.object({
+  slug: z.string(),
+  name: z.string(),
+  barcode: z.string().nullable(),
+});
+export type ResponseFGRecipeMaterialOptionDTO = z.infer<typeof ResponseFGRecipeMaterialOptionSchema>;
 
 export const QueryFGRecipeSchema = z.object({
   search: z.string().optional(),

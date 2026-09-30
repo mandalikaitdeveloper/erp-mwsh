@@ -4,9 +4,21 @@ import {
   ResponseFGRecipeSchema,
   QueryFGRecipeSchema,
   ParamFGRecipeSchema,
+  ResponseFGRecipeMaterialOptionSchema,
 } from "./recipe.schema.ts";
 
 describe("RequestFGRecipeSchema", () => {
+  test("rejects quantities that cannot be stored in Decimal(18,6)", () => {
+    for (const quantity of [0.0000001, 1.2345678, 1_000_000_000_000]) {
+      expect(RequestFGRecipeSchema.safeParse({ items: [{ rm_slug: "rm-a", quantity }] }).success).toBe(false);
+    }
+  });
+
+  test("accepts representable small, fractional and large quantities", () => {
+    for (const quantity of [0.000001, 1.234567, 999_999_999_999.9999]) {
+      expect(RequestFGRecipeSchema.safeParse({ items: [{ rm_slug: "rm-a", quantity }] }).success).toBe(true);
+    }
+  });
   test("accepts a valid single-item payload", () => {
     const result = RequestFGRecipeSchema.safeParse({
       description: "Resep dasar",
@@ -48,6 +60,14 @@ describe("RequestFGRecipeSchema", () => {
       page: 2,
       take: 10,
     });
+  });
+});
+
+describe("ResponseFGRecipeMaterialOptionSchema", () => {
+  test("returns only material selector fields", () => {
+    expect(ResponseFGRecipeMaterialOptionSchema.parse({
+      slug: "rm-a", name: "RM A", barcode: null, suppliers: [{ unit_price: 100 }],
+    })).toEqual({ slug: "rm-a", name: "RM A", barcode: null });
   });
 });
 
