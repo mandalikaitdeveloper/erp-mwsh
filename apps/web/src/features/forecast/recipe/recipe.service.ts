@@ -4,6 +4,11 @@ import type {
     QueryFGRecipeDTO,
     RequestFGRecipeDTO,
     ResponseFGRecipeDTO,
+    ResponseFGRecipeMaterialOptionDTO,
+} from "@erp/shared/forecast/recipe/recipe.schema";
+import {
+    QueryFGRecipeSchema,
+    ResponseFGRecipeMaterialOptionSchema,
 } from "@erp/shared/forecast/recipe/recipe.schema";
 
 type QueryParams = Record<string, string | number | boolean | null | undefined>;
@@ -22,6 +27,17 @@ export const list = (
     params: QueryFGRecipeDTO = {},
 ): Promise<PaginatedResponse<ResponseFGRecipeDTO, QueryFGRecipeDTO>> =>
     apiFetch<PaginatedResponse<ResponseFGRecipeDTO, QueryFGRecipeDTO>>(BASE, { searchParams: toParams(params) });
+
+export const materials = async (
+    params: QueryFGRecipeDTO = {},
+): Promise<PaginatedResponse<ResponseFGRecipeMaterialOptionDTO, QueryFGRecipeDTO>> => {
+    const query = QueryFGRecipeSchema.parse(params);
+    const response = await apiFetch<PaginatedResponse<ResponseFGRecipeMaterialOptionDTO, QueryFGRecipeDTO>>(
+        `${BASE}/lookup/materials`,
+        { searchParams: toParams(query) },
+    );
+    return { ...response, items: ResponseFGRecipeMaterialOptionSchema.array().parse(response.items) };
+};
 
 export const detail = (fgSlug: string): Promise<ResponseFGRecipeDTO> =>
     apiFetch<ResponseFGRecipeDTO>(`${BASE}/${fgSlug}`);

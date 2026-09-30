@@ -21,6 +21,21 @@ describe("recipeService", () => {
         expect(apiFetchMock).toHaveBeenCalledWith("/forecast/recipe/fg-a");
     });
 
+    it("materials() GETs the typed FG material lookup and parses its options", async () => {
+        apiFetchMock.mockResolvedValueOnce({
+            items: [{ slug: "rm-a", name: "RM A", barcode: null }],
+            total: 1,
+            page: 1,
+            take: 50,
+            query: { search: "rm" },
+        } as never);
+        const result = await recipeService.materials({ search: "rm", page: 1, take: 50 });
+        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/recipe/lookup/materials", {
+            searchParams: { page: 1, search: "rm", sortBy: "updated_at", sortOrder: "desc", take: 50 },
+        });
+        expect(result.items).toEqual([{ slug: "rm-a", name: "RM A", barcode: null }]);
+    });
+
     it("upsert() PUTs /forecast/recipe/:slug with json body", async () => {
         apiFetchMock.mockResolvedValueOnce({} as never);
         const body = { items: [{ rm_slug: "rm-a", quantity: 1 }] };

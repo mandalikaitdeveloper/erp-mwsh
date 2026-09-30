@@ -504,7 +504,7 @@ model FGRecipeItem {
   recipe FGRecipe    @relation(fields: [fg_id], references: [fg_id], onDelete: Cascade)
   rm     RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Restrict)
 
-  @@unique([fg_id, rm_id])
+  @@index([fg_id, rm_id])
   @@index([rm_id])
   @@map("fg_recipe_items")
 }

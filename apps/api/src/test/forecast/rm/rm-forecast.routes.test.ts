@@ -447,12 +447,15 @@ describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", 
         expect(row?.sales_history[0]!.actual_sales).toBe(0);
     });
 
-    test("excludes an is_others FG from the BOM sales", async () => {
+    test("includes an is_others FG in the BOM sales", async () => {
         const { rm } = await seedRecipeLinkedRm("BOM-OTH", { fgIsOthers: true });
         const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
+        expect(res.status).toBe(200);
         const body = await res.json();
         const row = findRow(body.data.items, rm.slug);
-        expect(row?.sales_history[0]!.actual_sales).toBe(0);
+        expect(row?.sales_history[0]!.actual_sales).toBeCloseTo(420, 5);
+        expect(row?.sales_history[1]!.actual_sales).toBeCloseTo(422, 5);
+        expect(row?.sales_history[2]!.actual_sales).toBeCloseTo(424, 5);
     });
 
     test("RM with no recipe linkage returns zero BOM sales and zero safety avg", async () => {

@@ -83,7 +83,7 @@ export function RecipeList() {
                         <div className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-muted-foreground">
                             <FlaskConical className="size-4 text-primary" aria-hidden />
                             <p className="text-[10px] font-black uppercase tracking-widest">
-                                Data FG aktif tanpa item others
+                                Data FG aktif termasuk FG Others
                             </p>
                         </div>
                     </div>

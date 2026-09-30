@@ -4,17 +4,16 @@ import { zDate, zQueryNumber } from "../../lib/boundary.js";
 const RecipeItemInputSchema = z.object({
   rm_slug: z.string().trim().min(1, "RM tidak valid").max(255),
   quantity: z.number({ message: "Kuantitas wajib berupa angka" })
-    .positive("Kuantitas harus lebih dari 0"),
+    .min(0.000001, "Kuantitas minimal 0.000001")
+    .lt(1_000_000_000_000, "Kuantitas harus kurang dari 1 triliun")
+    .refine((value) => Number(value.toFixed(6)) === value, "Kuantitas maksimal 6 angka desimal"),
   use_size_calc: z.boolean().optional().default(false),
 });
 
 export const RequestFGRecipeSchema = z.object({
   description: z.string().trim().max(500).nullable().optional(),
   items: z.array(RecipeItemInputSchema, { message: "Item resep tidak boleh kosong" })
-    .min(1, "Resep minimal punya 1 bahan baku")
-    .refine((items) => new Set(items.map((i) => i.rm_slug)).size === items.length, {
-      message: "Bahan baku tidak boleh duplikat dalam satu resep",
-    }),
+    .min(1, "Resep minimal punya 1 bahan baku"),
 });
 export type RequestFGRecipeDTO = z.input<typeof RequestFGRecipeSchema>;
 
@@ -37,6 +36,13 @@ export const ResponseFGRecipeSchema = z.object({
   updated_at: zDate,
 });
 export type ResponseFGRecipeDTO = z.infer<typeof ResponseFGRecipeSchema>;
+
+export const ResponseFGRecipeMaterialOptionSchema = z.object({
+  slug: z.string(),
+  name: z.string(),
+  barcode: z.string().nullable(),
+});
+export type ResponseFGRecipeMaterialOptionDTO = z.infer<typeof ResponseFGRecipeMaterialOptionSchema>;
 
 export const QueryFGRecipeSchema = z.object({
   search: z.string().optional(),

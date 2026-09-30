@@ -4,13 +4,13 @@ import { NotFoundError, BadRequestError } from "../../../../lib/errors.js";
 import { isPrismaNotFoundError, isPrismaForeignKeyError } from "../../../../lib/prisma-errors.js";
 import { Prisma } from "@prisma/client";
 import type { PaginatedResponse } from "../../../../types/index.js";
-import type { RequestFGRecipeDTO, ResponseFGRecipeDTO, QueryFGRecipeDTO } from "./recipe.schema.js";
+import type { RequestFGRecipeDTO, ResponseFGRecipeDTO, QueryFGRecipeDTO, ResponseFGRecipeMaterialOptionDTO } from "./recipe.schema.js";
 
 const FG_RECIPE_INCLUDE = {
     unit: true,
     recipe: {
         include: {
-            items: { include: { rm: { include: { unit: true } } } },
+            items: { orderBy: { id: "asc" }, include: { rm: { include: { unit: true } } } },
         },
     },
 } satisfies Prisma.FinishGoodInclude;
@@ -42,7 +42,6 @@ export const list = async (
     const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 25));
 
     const conditions: Prisma.Sql[] = [
-        Prisma.sql`fg.is_others = false`,
         Prisma.sql`fg.deleted_at IS NULL`,
     ];
     if (query.search) {
@@ -80,7 +79,7 @@ export const list = async (
         FROM "finish_goods" fg
         LEFT JOIN "fg_recipes" fr ON fr.fg_id = fg.id
         ${whereSql}
-        ORDER BY ${orderColumnSql} ${directionSql}
+        ORDER BY ${orderColumnSql} ${directionSql}, fg.id ASC
         LIMIT ${take} OFFSET ${skip}
     `);
     const orderedIds = idRows.map((r) => r.id);
@@ -99,7 +98,7 @@ export const list = async (
 
 export const detail = async (fgSlug: string): Promise<ResponseFGRecipeDTO> => {
     const fg = await prisma.finishGood.findFirst({
-        where: { slug: fgSlug, is_others: false, deleted_at: null },
+        where: { slug: fgSlug, deleted_at: null },
         include: FG_RECIPE_INCLUDE,
     });
     if (!fg) throw new NotFoundError("FG tidak ditemukan");
@@ -111,24 +110,26 @@ export const upsert = async (
     data: RequestFGRecipeDTO,
     actorEmail: string,
 ): Promise<ResponseFGRecipeDTO> => {
-    const fg = await prisma.finishGood.findFirst({
-        where: { slug: fgSlug, is_others: false, deleted_at: null },
-        select: { id: true },
-    });
-    if (!fg) throw new NotFoundError("FG tidak ditemukan");
-
-    const rmSlugs = data.items.map((i) => i.rm_slug);
-    const rms = await prisma.rawMaterial.findMany({
-        where: { slug: { in: rmSlugs }, is_others: false, deleted_at: null },
-        select: { id: true, slug: true },
-    });
-    if (rms.length !== new Set(rmSlugs).size) {
-        throw new BadRequestError("Satu atau lebih bahan baku tidak ditemukan atau tidak valid");
-    }
-    const rmIdBySlug = new Map(rms.map((r) => [r.slug, r.id]));
-
     try {
-        await prisma.$transaction(async (tx) => {
+        return await prisma.$transaction(async (tx) => {
+            // Parent and material locks serialize recipe edits and block concurrent soft deletion.
+            const [fg] = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+                SELECT id FROM "finish_goods"
+                WHERE slug = ${fgSlug} AND deleted_at IS NULL
+                FOR UPDATE
+            `);
+            if (!fg) throw new NotFoundError("FG tidak ditemukan");
+
+            const rmSlugs = data.items.map((item) => item.rm_slug);
+            const rms = await tx.$queryRaw<Array<{ id: string; slug: string }>>(Prisma.sql`
+                SELECT id, slug FROM "raw_materials"
+                WHERE slug IN (${Prisma.join(rmSlugs)}) AND is_others = false AND deleted_at IS NULL
+                ORDER BY id FOR SHARE
+            `);
+            if (rms.length !== new Set(rmSlugs).size) {
+                throw new BadRequestError("Satu atau lebih bahan baku tidak ditemukan atau tidak valid");
+            }
+            const rmIdBySlug = new Map(rms.map((rm) => [rm.slug, rm.id]));
             await tx.fGRecipe.upsert({
                 where: { fg_id: fg.id },
                 create: { fg_id: fg.id, description: data.description ?? null, updated_by: actorEmail },
@@ -136,13 +137,20 @@ export const upsert = async (
             });
             await tx.fGRecipeItem.deleteMany({ where: { fg_id: fg.id } });
             await tx.fGRecipeItem.createMany({
-                data: data.items.map((item) => ({
-                    fg_id: fg.id,
-                    rm_id: rmIdBySlug.get(item.rm_slug)!,
-                    quantity: Number(item.quantity),
-                    use_size_calc: item.use_size_calc ?? false,
-                })),
+                data: data.items.map((item) => {
+                    const rmId = rmIdBySlug.get(item.rm_slug);
+                    if (!rmId) throw new BadRequestError("Bahan baku tidak valid");
+                    return {
+                        fg_id: fg.id,
+                        rm_id: rmId,
+                        quantity: item.quantity,
+                        use_size_calc: item.use_size_calc ?? false,
+                    };
+                }),
             });
+            const saved = await tx.finishGood.findUnique({ where: { id: fg.id }, include: FG_RECIPE_INCLUDE });
+            if (!saved) throw new NotFoundError("FG tidak ditemukan");
+            return mapResponse(saved);
         });
     } catch (err) {
         if (isPrismaForeignKeyError(err)) {
@@ -150,18 +158,45 @@ export const upsert = async (
         }
         throw err;
     }
-
-    return detail(fgSlug);
 };
 
 export const destroy = async (fgSlug: string): Promise<{ message: string }> => {
-    const fg = await prisma.finishGood.findFirst({ where: { slug: fgSlug }, select: { id: true } });
-    if (!fg) throw new NotFoundError("FG tidak ditemukan");
     try {
-        await prisma.fGRecipe.delete({ where: { fg_id: fg.id } });
+        await prisma.$transaction(async (tx) => {
+            const [fg] = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+                SELECT id FROM "finish_goods"
+                WHERE slug = ${fgSlug} AND deleted_at IS NULL
+                FOR UPDATE
+            `);
+            if (!fg) throw new NotFoundError("FG tidak ditemukan");
+            await tx.fGRecipe.delete({ where: { fg_id: fg.id } });
+        });
     } catch (err) {
         if (isPrismaNotFoundError(err)) throw new NotFoundError("Resep belum ada utk FG ini");
         throw err;
     }
     return { message: "Resep berhasil dihapus" };
+};
+
+export const materialOptions = async (
+    query: QueryFGRecipeDTO,
+): Promise<PaginatedResponse<ResponseFGRecipeMaterialOptionDTO, QueryFGRecipeDTO>> => {
+    const page = Number(query.page ?? 1);
+    const { skip, take } = GetPagination(page, Number(query.take ?? 50));
+    const where: Prisma.RawMaterialWhereInput = {
+        deleted_at: null,
+        is_others: false,
+        ...(query.search ? { OR: [
+            { name: { contains: query.search, mode: "insensitive" } },
+            { barcode: { contains: query.search, mode: "insensitive" } },
+        ] } : {}),
+    };
+    const [items, total] = await Promise.all([
+        prisma.rawMaterial.findMany({
+            where, skip, take, orderBy: [{ name: "asc" }, { id: "asc" }],
+            select: { slug: true, name: true, barcode: true },
+        }),
+        prisma.rawMaterial.count({ where }),
+    ]);
+    return { items, total, page, take, query };
 };

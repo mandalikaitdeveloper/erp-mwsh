@@ -1,6 +1,6 @@
 import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { FlaskConical, Plus } from "lucide-react";
+import { FlaskConical, Loader2, Plus } from "lucide-react";
 import {
     Sheet, SheetContent, SheetHeader, SheetTitle, SheetFooter,
 } from "@/components/ui/sheet";
@@ -24,7 +24,7 @@ interface Props {
 }
 
 export function RecipeDialog({ fgSlug, fgName, open, onOpenChange }: Props) {
-    const { data: recipe } = useRecipeDetail(open ? fgSlug : null);
+    const { data: recipe, isLoading, isFetching, isError } = useRecipeDetail(open ? fgSlug : null);
     const { upsert } = useFormRecipe();
     const { has } = usePermissions();
     const canWrite = has(PERMISSIONS.forecastRecipe.write);
@@ -37,11 +37,19 @@ export function RecipeDialog({ fgSlug, fgName, open, onOpenChange }: Props) {
                 items: recipe.items.map((i) => ({ rm_slug: i.rm_slug, quantity: i.quantity, use_size_calc: i.use_size_calc })),
               }
             : { description: undefined, items: [] },
+        resetOptions: { keepDirtyValues: true },
     });
     const { fields, append, remove } = useFieldArray({ control: form.control, name: "items" });
-    const selectedSlugs = form.watch("items").map((i) => i.rm_slug).filter(Boolean);
+    const watchedItems = form.watch("items");
+    const labelBySlug = new Map(
+        (recipe?.items ?? []).map((i) => [i.rm_slug, i.rm_barcode ? `${i.rm_barcode} — ${i.rm_name}` : i.rm_name]),
+    );
+    // Backend answers 200 with `items: []` for an FG without a recipe, so `recipe` is defined once loaded.
+    const isReady = recipe !== undefined && !isFetching && !isError;
+    const itemsError = form.formState.errors.items?.root?.message ?? form.formState.errors.items?.message;
 
     const onSubmit = form.handleSubmit((body) => {
+        if (!isReady || upsert.isPending) return;
         upsert.mutate({ fgSlug, body }, {
             onSuccess: () => onOpenChange(false),
             onError: (err) => handleApiFormError(err, form.setError),
@@ -70,7 +78,7 @@ export function RecipeDialog({ fgSlug, fgName, open, onOpenChange }: Props) {
                             placeholder="Opsional — catatan singkat soal resep ini"
                             error={form.formState.errors.description}
                             maxLength={500}
-                            disabled={!canWrite}
+                            disabled={!canWrite || !isReady || upsert.isPending}
                         />
 
                         <div className="flex flex-col gap-3">
@@ -84,6 +92,7 @@ export function RecipeDialog({ fgSlug, fgName, open, onOpenChange }: Props) {
                                         variant="outline"
                                         size="sm"
                                         className="w-full bg-card font-bold sm:w-auto"
+                                        disabled={!isReady}
                                         onClick={() => append({ rm_slug: "", quantity: 0, use_size_calc: false })}
                                     >
                                         <Plus className="size-4" aria-hidden />
@@ -92,7 +101,16 @@ export function RecipeDialog({ fgSlug, fgName, open, onOpenChange }: Props) {
                                 </Can>
                             </div>
 
-                            {fields.length === 0 ? (
+                            {isLoading || isFetching ? (
+                                <div className="flex items-center justify-center gap-2 rounded-md border border-dashed border-border bg-card p-6 text-xs text-muted-foreground">
+                                    <Loader2 className="size-4 animate-spin" aria-hidden />
+                                    Memuat resep...
+                                </div>
+                            ) : isError && !isReady ? (
+                                <div className="rounded-md border border-dashed border-destructive/40 bg-destructive/5 p-6 text-center">
+                                    <p className="text-sm font-bold text-destructive">Gagal memuat resep.</p>
+                                </div>
+                            ) : fields.length === 0 ? (
                                 <div className="rounded-md border border-dashed border-border bg-card p-6 text-center">
                                     <p className="text-sm font-bold text-foreground">Belum ada bahan baku</p>
                                     <p className="mt-1 text-xs text-muted-foreground">Tambahkan RM, kuantitas, dan status size-calc untuk membentuk resep.</p>
@@ -111,15 +129,15 @@ export function RecipeDialog({ fgSlug, fgName, open, onOpenChange }: Props) {
                                             control={form.control}
                                             index={idx}
                                             onRemove={() => remove(idx)}
-                                            excludeSlugs={selectedSlugs.filter((_, i) => i !== idx)}
                                             readOnly={!canWrite}
+                                            rmLabel={labelBySlug.get(watchedItems[idx]?.rm_slug ?? "")}
                                         />
                                     ))}
                                 </div>
                             )}
 
-                            {form.formState.errors.items?.root?.message && (
-                                <p className="text-xs text-destructive">{form.formState.errors.items.root.message}</p>
+                            {itemsError && (
+                                <p className="text-xs text-destructive">{itemsError}</p>
                             )}
                         </div>
                     </div>
@@ -131,7 +149,7 @@ export function RecipeDialog({ fgSlug, fgName, open, onOpenChange }: Props) {
                         <Can perm={PERMISSIONS.forecastRecipe.write}>
                             <Button
                                 type="submit"
-                                disabled={upsert.isPending}
+                                disabled={upsert.isPending || !isReady}
                                 className="bg-success text-success-foreground hover:bg-success/90"
                             >
                                 {upsert.isPending ? "Menyimpan..." : "Simpan Resep"}

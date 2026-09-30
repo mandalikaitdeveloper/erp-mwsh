@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/features/forecast/recipe/recipe.service", () => ({
     list: vi.fn(async () => ({ items: [], total: 0, page: 1, take: 25, query: {} })),
     detail: vi.fn(async () => ({ fg_slug: "fg-a" })),
+    materials: vi.fn(async () => ({ items: [], total: 0, page: 1, take: 50, query: {} })),
 }));
 
 import { recipeQueries } from "@/features/forecast/recipe/recipe.queries";
@@ -24,5 +25,13 @@ describe("recipeQueries", () => {
         const opts = recipeQueries.detail("fg-a");
         await opts.queryFn?.(undefined as never);
         expect(recipeService.detail).toHaveBeenCalledWith("fg-a");
+    });
+
+    it("materials() uses the dedicated lookup key and delegates to recipeService", async () => {
+        const params = { search: "rm", page: 1, take: 50 };
+        const opts = recipeQueries.materials(params);
+        expect(opts.queryKey).toEqual(["forecast.recipe.materials", params]);
+        await opts.queryFn?.(undefined as never);
+        expect(recipeService.materials).toHaveBeenCalledWith(params);
     });
 });

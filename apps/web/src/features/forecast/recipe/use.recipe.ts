@@ -1,10 +1,11 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
 import { useSearch, useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { useDebounce } from "@/shared/hooks";
 import type { ApiClientError } from "@/lib/api";
-import { notificationAtom } from "@/shared/store";
+import { notificationAtom, errorAtom } from "@/shared/store";
+import { forecastRmKeys } from "../rm/rm.queries";
 import { recipeQueries } from "./recipe.queries";
 import * as recipeService from "./recipe.service";
 import {
@@ -41,6 +42,7 @@ export function useRecipeDetail(fgSlug: string | null) {
     return useQuery({
         queryKey: options.queryKey,
         queryFn: fgSlug === null ? skipToken : options.queryFn,
+        refetchOnMount: "always",
     });
 }
 
@@ -53,7 +55,8 @@ export function useFormRecipe() {
         mutationFn: ({ fgSlug, body }) => recipeService.upsert(fgSlug, body),
         onSuccess: () => {
             setNotif({ title: "Simpan Resep", message: "Resep berhasil disimpan" });
-            qc.invalidateQueries({ queryKey: ["forecast.recipes"], type: "all" });
+            void qc.invalidateQueries({ queryKey: ["forecast.recipes"], type: "all" });
+            void qc.invalidateQueries({ queryKey: forecastRmKeys.all, type: "all" });
         },
     });
 
@@ -61,15 +64,18 @@ export function useFormRecipe() {
 }
 
 export function useActionRecipe() {
+    const setError = useSetAtom(errorAtom);
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
 
     const destroy = useMutation<{ message: string }, ApiClientError, string>({
         mutationKey: ["recipe", "destroy"],
         mutationFn: (fgSlug) => recipeService.destroy(fgSlug),
+        onError: (err) => setError({ message: err.message || "Gagal menghapus resep" }),
         onSuccess: () => {
             setNotif({ title: "Hapus Resep", message: "Resep berhasil dihapus" });
-            qc.invalidateQueries({ queryKey: ["forecast.recipes"], type: "all" });
+            void qc.invalidateQueries({ queryKey: ["forecast.recipes"], type: "all" });
+            void qc.invalidateQueries({ queryKey: forecastRmKeys.all, type: "all" });
         },
     });
 
@@ -86,8 +92,24 @@ export function useRecipeTableState() {
     );
 
     const [searchInput, setSearchInput] = useState(search.search ?? "");
+    const searchChangedByUser = useRef(false);
     const debouncedSearch = useDebounce(searchInput, 500);
-    useEffect(() => { patch({ search: debouncedSearch || undefined, page: 1 }); }, [debouncedSearch]);
+    const urlSearch = search.search ?? "";
+    const urlPage = search.page ?? 1;
+    useEffect(() => {
+        setSearchInput(urlSearch);
+        searchChangedByUser.current = false;
+    }, [urlSearch, urlPage, search.take, search.sortBy, search.sortOrder]);
+    useEffect(() => {
+        if (!searchChangedByUser.current) return;
+        searchChangedByUser.current = false;
+        patch({ search: debouncedSearch || undefined, page: 1 });
+    }, [debouncedSearch, patch]);
+
+    const onSearchChange = useCallback((value: string) => {
+        searchChangedByUser.current = true;
+        setSearchInput(value);
+    }, []);
 
     const sortBy = search.sortBy ?? "updated_at";
     const sortOrder = search.sortOrder ?? "desc";
@@ -103,7 +125,7 @@ export function useRecipeTableState() {
     }), [search, sortBy, sortOrder]);
 
     return {
-        search: searchInput, setSearch: setSearchInput, sortBy, sortOrder, onSort, queryParams,
+        search: searchInput, setSearch: onSearchChange, sortBy, sortOrder, onSort, queryParams,
         setPage: (p: number) => patch({ page: p }),
         setPageSize: (t: number) => patch({ take: t, page: 1 }),
     };

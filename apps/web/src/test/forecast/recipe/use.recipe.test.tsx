@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
@@ -11,7 +11,17 @@ vi.mock("@/features/forecast/recipe/recipe.service", () => ({
     destroy: vi.fn(),
 }));
 
-import { useRecipe, useRecipeDetail } from "@/features/forecast/recipe/use.recipe";
+const navigateMock = vi.fn();
+let routeSearch: Record<string, unknown> = { page: 3, take: 25 };
+vi.mock("@tanstack/react-router", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@tanstack/react-router")>();
+    return { ...actual, useNavigate: () => navigateMock, useSearch: () => routeSearch };
+});
+
+import { useRecipe, useRecipeDetail, useRecipeTableState, useFormRecipe, useActionRecipe } from "@/features/forecast/recipe/use.recipe";
+import { Provider, createStore } from "jotai";
+import { errorAtom } from "@/shared/store";
+import { ApiClientError } from "@/lib/api";
 import * as recipeService from "@/features/forecast/recipe/recipe.service";
 
 const listMock = vi.mocked(recipeService.list);
@@ -25,8 +35,40 @@ function wrapper({ children }: { children: ReactNode }) {
 describe("useRecipe", () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        routeSearch = { page: 3, take: 25 };
         listMock.mockResolvedValue({ items: [{ fg_slug: "fg-a" }], total: 1, page: 1, take: 25, query: {} } as never);
         detailMock.mockResolvedValue({ fg_slug: "fg-a", item_count: 0 } as never);
+    });
+
+    it("preserves an initial URL page until the user changes search", () => {
+        vi.useFakeTimers();
+        const { result } = renderHook(() => useRecipeTableState());
+        act(() => { vi.advanceTimersByTime(600); });
+        expect(result.current.queryParams.page).toBe(3);
+        expect(navigateMock).not.toHaveBeenCalled();
+        vi.useRealTimers();
+    });
+
+    it("resets to page 1 after a debounced user search change", () => {
+        vi.useFakeTimers();
+        const { result } = renderHook(() => useRecipeTableState());
+        act(() => { result.current.setSearch("abc"); });
+        act(() => { vi.advanceTimersByTime(600); });
+        const navigateCall = navigateMock.mock.calls[0]?.[0] as { search: (previous: Record<string, unknown>) => Record<string, unknown> };
+        expect(navigateCall).toBeDefined();
+        expect(navigateCall.search({ page: 3, take: 25 })).toMatchObject({ page: 1, search: "abc" });
+        vi.useRealTimers();
+    });
+
+    it("cancels a pending search reset when browser navigation changes the URL page", () => {
+        vi.useFakeTimers();
+        const { result, rerender } = renderHook(() => useRecipeTableState());
+        act(() => { result.current.setSearch("abc"); });
+        routeSearch = { page: 2, take: 25 };
+        rerender();
+        act(() => { vi.advanceTimersByTime(600); });
+        expect(navigateMock).not.toHaveBeenCalled();
+        vi.useRealTimers();
     });
 
     it("with params only: fetches list, skips detail", async () => {
@@ -58,4 +100,53 @@ describe("useRecipe", () => {
         expect(detailMock).toHaveBeenCalledWith("fg-a");
         expect(listMock).not.toHaveBeenCalled();
     });
+});
+
+
+describe("recipe editor regressions", () => {
+    const recipe = {
+        fg_slug: "fg-a", fg_code: "A", fg_name: "FG A", fg_unit: null,
+        description: null, items: [], item_count: 0, updated_by: null,
+        updated_at: new Date("2026-09-30T00:00:00Z"),
+    };
+    function setup() {
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 900_000 } } });
+        const provider = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+        return { client, provider };
+    }
+
+    it("fetches current detail even when the cached recipe is fresh", async () => {
+        const { client, provider } = setup();
+        client.setQueryData(["forecast.recipes", "fg-a"], recipe);
+        detailMock.mockClear();
+        detailMock.mockResolvedValue({ ...recipe, description: "Latest" });
+        const { result } = renderHook(() => useRecipeDetail("fg-a"), { wrapper: provider });
+        await waitFor(() => expect(result.current.data?.description).toBe("Latest"));
+        expect(detailMock).toHaveBeenCalledWith("fg-a");
+    });
+
+    it.each(["save", "delete"] as const)("invalidates cached Forecast RM after %s", async (action) => {
+        const { client, provider } = setup();
+        const key = ["forecast-rm", "list", { page: 1 }];
+        client.setQueryData(key, { items: [] });
+        vi.mocked(recipeService.upsert).mockResolvedValue(recipe);
+        vi.mocked(recipeService.destroy).mockResolvedValue({ message: "Deleted" });
+        const { result } = renderHook(() => ({ form: useFormRecipe(), action: useActionRecipe() }), { wrapper: provider });
+        await act(async () => {
+            if (action === "save") await result.current.form.upsert.mutateAsync({ fgSlug: "fg-a", body: { items: [{ rm_slug: "rm-a", quantity: 1 }] } });
+            else await result.current.action.destroy.mutateAsync("fg-a");
+        });
+        expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    });
+});
+
+
+it("reports a failed recipe deletion to the error store", async () => {
+    const store = createStore();
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const provider = ({ children }: { children: ReactNode }) => <Provider store={store}><QueryClientProvider client={client}>{children}</QueryClientProvider></Provider>;
+    vi.mocked(recipeService.destroy).mockRejectedValue(new ApiClientError(403, "Tidak diizinkan"));
+    const { result } = renderHook(() => useActionRecipe(), { wrapper: provider });
+    await act(async () => { await result.current.destroy.mutateAsync("fg-a").catch(() => {}); });
+    expect(store.get(errorAtom).message).toBe("Tidak diizinkan");
 });
