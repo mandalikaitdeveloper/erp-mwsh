@@ -253,4 +253,6 @@ Fresh results on integrated content: backend scoped tests 48/48, shared suite 32
 
 Implementation commits: 5fd54a6 (DB), 8b9648a (shared handoff), 8fdfc45 (recipe API), 7e0743a (BOM), ad239c6 (FE). Hooks stayed enabled. The recipe API commit ran fresh affected checks; BOM/FE hooks reused unchanged-content Turbo cache hits, distinct from the fresh verification commands above. Final documentation records these results; branch remains local with no push/PR.
 
+Post-commit check at documentation checkpoint 420a0fe: `bun run check:security` exited 0 (`PASS`, 30 changed files, 2 scopes); `git diff --check` exited 0 and tracked/untracked working tree was clean. This documentation-only follow-up records those observed results without changing tested product content.
+
 Broad `bun run test:migration` exited 1 (12 pass, 2 environment-guard errors): unrelated Purchase tests require their separate disposable database at 127.0.0.1:55439/purchase_hardening_test. Recipe migration/live-index/duplicate-storage verification passed independently. Preserve this limitation; never loosen the Purchase safety guards. K6/TestSprite skipped, not requested.
