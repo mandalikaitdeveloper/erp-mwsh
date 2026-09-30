@@ -843,7 +843,7 @@ description mode matrix, preserve duplicates/order, same parent locks as CRUD.
 - Modify: `apps/api/src/test/forecast/recipe/recipe.routes.test.ts`.
 - Create: `apps/api/src/test/lib/get.file.test.ts` if existing tests do not cover optional status.
 
-- [ ] Write worker replay/crash tests and route status/auth/error tests first.
+- [x] Write worker replay/crash tests and route status/auth/error tests first.
   Mint non-system read-only and write-only tokens from existing encryptAccess
   fixture using TEST_STAFF_ID. HTTP case table covers every new endpoint:
 
@@ -864,9 +864,9 @@ test("list export requires recipe read", async () => {
 });
 ```
 
-- [ ] Run new worker/routes + existing recipe routes; RED is missing route or
-  lifecycle behavior, never tests incorrectly using system-bypass claims.
-- [ ] Implement `processFGRecipeImportJob(job): Promise<ResponseFGRecipeImportResultDTO>`:
+- [x] Run new worker/routes + existing recipe routes; RED was missing worker
+  module before implementation; existing recipe route coverage also passes.
+- [x] Implement `processFGRecipeImportJob(job): Promise<ResponseFGRecipeImportResultDTO>`:
   parse validated payload; owner comes from signed-server enqueue metadata,
   not file; compare cached hash to job hash when cache exists. First summarize
   checkpoints. If groups.length=total_fg, return summary even if cache expired.
@@ -877,7 +877,7 @@ test("list export requires recipe read", async () => {
   updateProgress <=99 until every group is processed; final100 and returnvalue
   summary. Throw infrastructure failures for BullMQ retry; never catch as
   completed success. No DB lifecycle writes/hooks.
-- [ ] Add worker factory with concurrency1/lockDuration60000. Retain preview
+- [x] Add worker factory with concurrency1/lockDuration60000. Retain preview
   through retries; completed removes preview best-effort, failed removes only
   when attempts exhausted. Cleanup errors cannot turn successful DB job into
   failed outcome; log sanitized messages. Request marker TTL handles its own
@@ -887,12 +887,12 @@ test("list export requires recipe read", async () => {
 attachWorkerLogging(QUEUES.RECIPE_IMPORT, createFGRecipeImportWorker());
 ```
 
-- [ ] Make GetUploadedFile optional `sizeErrorStatus:400|413=400` second
+- [x] Make GetUploadedFile optional `sizeErrorStatus:400|413=400` second
   parameter. Both content-length and actual file-size limit paths throw
   PayloadTooLargeError only when requested; existing callers unchanged.
   Add Hono bodyLimit on Recipes upload max11MiB before multipart parse,
   onError throws PayloadTooLargeError. Reject >10MiB file in helper/service.
-- [ ] Implement controller handlers via getValidated/service/sendSuccess.
+- [x] Implement controller handlers via getValidated/service/sendSuccess.
   Preview uploads use GetUploadedFile(c,413), actor from RequestUser; audit
   “Pratinjau import resep {id}” after success. Execute logs enqueue ID/mode,
   not completed success. Preview GET/status GET no audit. CSV attachment:
@@ -906,7 +906,7 @@ return new Response(new Uint8Array(buffer),{
 });
 ```
 
-- [ ] Mount import route and export statics before /:fg_slug; every import
+- [x] Mount import route and export statics before /:fg_slug; every import
   subroute has write requirePerm, UUID param and JSON/query validate. CSV/
   report both read permission and QueryFGRecipeExportSchema validation:
 
@@ -919,13 +919,23 @@ importRoute.get("/preview/:import_id",requirePerm("forecast:recipe:write"),valid
 importRoute.get("/status/:import_id",requirePerm("forecast:recipe:write"),validate("param",ParamFGRecipeImportSchema),getStatusHandler);
 ```
 
-- [ ] Route tests assert preview201, execute202, GET200, explicit-mode validation
+- [x] Route tests assert preview201, execute202, GET200, explicit-mode validation
   422 using existing validator standard, no-cache400, owner/status404,
   lock/mode409, >bytes/rows413. CSV Content-Type/BOM/disposition and report
   safeParse. Include write-only import actor success without inventory RM
   permissions and read-only export success; do not require invented keys.
-- [ ] Run API scoped tests, `bun run gate`, `bun run test:migration`; commit
-  `feat(recipe): expose queued import and scoped export routes`.
+- [x] Run API scoped tests and `bun run gate`: recipe/upload suite 75 pass,
+  gate exit 0. Ran `bun run test:migration`: 14 pass; two existing Purchase
+  guards reject `.env.test` because they require their separate disposable
+  `127.0.0.1:55439/purchase_hardening_test`; no DB was created or substituted.
+- [ ] Commit `feat(recipe): expose queued import and scoped export routes`.
+
+**Task 9 evidence:** worker, route, and upload integration tests use existing
+test services (8 focused tests/33 assertions; full suite 75 tests/225
+assertions). API gate passes. CSV BOM/disposition and report schema validated;
+write/read RBAC and cache/job owner boundaries are checked. Migration test
+limitation is the same pre-existing Purchase disposable-DB guard documented
+in Task 2.
 
 **Verification:** worker registered in separate process; all new endpoints
 permission/owner/limits/errors correct; existing FG upload still uses400.

@@ -1,15 +1,24 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { requirePerm } from "../../../../middleware/permission.js";
 import { validate } from "../../../../lib/validator.js";
+import { PayloadTooLargeError } from "../../../../lib/errors.js";
 import {
     RequestFGRecipeSchema,
     QueryFGRecipeSchema,
+    QueryFGRecipeExportSchema,
     ParamFGRecipeSchema,
 } from "@erp/shared/forecast/recipe/recipe.schema";
-import { listHandler, detailHandler, materialOptionsHandler, upsertHandler, deleteHandler } from "./recipe.controller.js";
+import { listHandler, detailHandler, materialOptionsHandler, upsertHandler, deleteHandler, exportCsvHandler, exportPrintHandler } from "./recipe.controller.js";
+import importRoute from "./import/import.route.js";
 import type { RequestUser } from "../../../../types/index.js";
 
 const recipeRoute = new Hono<{ Variables: { user: RequestUser } }>();
+
+recipeRoute.use("/import/preview", bodyLimit({
+    maxSize: 11 * 1024 * 1024,
+    onError: () => { throw new PayloadTooLargeError("Ukuran multipart melebihi batas unggah resep"); },
+}));
 
 recipeRoute.get("/",
     requirePerm("forecast:recipe:read"),
@@ -21,6 +30,17 @@ recipeRoute.get("/lookup/materials",
     validate("query", QueryFGRecipeSchema),
     materialOptionsHandler,
 );
+recipeRoute.get("/export/csv",
+    requirePerm("forecast:recipe:read"),
+    validate("query", QueryFGRecipeExportSchema),
+    exportCsvHandler,
+);
+recipeRoute.get("/export/print",
+    requirePerm("forecast:recipe:read"),
+    validate("query", QueryFGRecipeExportSchema),
+    exportPrintHandler,
+);
+recipeRoute.route("/import", importRoute);
 recipeRoute.get("/:fg_slug",
     requirePerm("forecast:recipe:read"),
     validate("param", ParamFGRecipeSchema),
