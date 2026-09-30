@@ -3,34 +3,54 @@ import prisma from "../../../config/prisma.js";
 import { fetchBomSalesMap } from "../../../modules/application/forecast/rm/internal/rm-forecast.bom.shared.js";
 
 const PREFIX = "BOM-TEST-";
+let fixtureSequence = 0;
+const createdSizeIds: number[] = [];
 
 async function seedBom(opts: {
     quantity?: number;
     useSizeCalc?: boolean;
     fgActive?: boolean;
+    fgOthers?: boolean;
+    fgDeleted?: boolean;
+    issuanceQty?: number;
+    fgSize?: number;
+    recipeItems?: Array<{ quantity: number; useSizeCalc: boolean }>;
 } = {}) {
+    const fixture = `${PREFIX}${fixtureSequence++}-`;
     const rm = await prisma.rawMaterial.create({
-        data: { barcode: `${PREFIX}RM`, slug: "bom-test-rm", name: "BOM RM", is_others: false, updated_by: "bom-test@local" },
+        data: { barcode: `${fixture}RM`, slug: `${fixture}rm`.toLowerCase(), name: "BOM RM", is_others: false, updated_by: "bom-test@local" },
     });
-    const size = opts.useSizeCalc ? await prisma.finishGoodSize.create({ data: { size: 2 } }) : null;
+    const items = opts.recipeItems ?? [{ quantity: opts.quantity ?? 2, useSizeCalc: opts.useSizeCalc ?? false }];
+    let size = null;
+    if (items.some((item) => item.useSizeCalc)) {
+        const fgSize = opts.fgSize ?? 2;
+        size = await prisma.finishGoodSize.findFirst({ where: { size: fgSize } });
+        if (!size) {
+            size = await prisma.finishGoodSize.create({ data: { size: fgSize } });
+            createdSizeIds.push(size.id);
+        }
+    }
     const fg = await prisma.finishGood.create({
         data: {
-            code: `${PREFIX}FG`,
-            slug: `${PREFIX}FG`.toLowerCase(),
+            code: `${fixture}FG`,
+            slug: `${fixture}FG`.toLowerCase(),
             name: "BOM FG",
             status: opts.fgActive === undefined ? "ACTIVE" : (opts.fgActive ? "ACTIVE" : "PENDING"),
-            is_others: false,
+            is_others: opts.fgOthers ?? false,
             size_id: size?.id ?? null,
             updated_by: "bom-test@local",
         },
     });
     await prisma.fGRecipe.create({ data: { fg_id: fg.id } });
-    await prisma.fGRecipeItem.create({
-        data: { fg_id: fg.id, rm_id: rm.id, quantity: opts.quantity ?? 2, use_size_calc: opts.useSizeCalc ?? false },
+    await prisma.fGRecipeItem.createMany({
+        data: items.map((item) => ({ fg_id: fg.id, rm_id: rm.id, quantity: item.quantity, use_size_calc: item.useSizeCalc })),
     });
-    const channel = await prisma.issuanceChannel.create({ data: { code: `${PREFIX}CH`, name: "BOM CH", created_by: "bom-test@local" } });
-    await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: 12, qty: 100, created_by: "bom-test@local" } });
+    const channel = await prisma.issuanceChannel.create({ data: { code: `${fixture}CH`, name: "BOM CH", created_by: "bom-test@local" } });
+    await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: 12, qty: opts.issuanceQty ?? 100, created_by: "bom-test@local" } });
     await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: 11, qty: 200, created_by: "bom-test@local" } });
+    if (opts.fgDeleted) {
+        await prisma.finishGood.update({ where: { id: fg.id }, data: { deleted_at: new Date() } });
+    }
     return { rm, fg };
 }
 
@@ -39,7 +59,10 @@ afterEach(async () => {
     await prisma.fGRecipeItem.deleteMany({ where: { rm: { barcode: { startsWith: PREFIX } } } });
     await prisma.fGRecipe.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
     await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
-    await prisma.finishGoodSize.deleteMany({ where: { size: 2 } });
+    if (createdSizeIds.length > 0) {
+        await prisma.finishGoodSize.deleteMany({ where: { id: { in: createdSizeIds } } });
+        createdSizeIds.length = 0;
+    }
     await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: PREFIX } } });
 });
@@ -65,6 +88,27 @@ describe("fetchBomSalesMap", () => {
         const { rm } = await seedBom({ quantity: 1, useSizeCalc: true });
         const map = await fetchBomSalesMap(prisma, [rm.id], [{ year: 2025, month: 11 }]);
         expect(map.get(`${rm.id}|2025|11`)).toBe(400); // 200 * 1 * 2 (size)
+    });
+
+    test.each([false, true])("sums duplicate RM recipe rows for %s FG", async (fgOthers) => {
+        const { rm } = await seedBom({
+            fgOthers,
+            fgSize: 100,
+            issuanceQty: 10,
+            recipeItems: [
+                { quantity: 1, useSizeCalc: true },
+                { quantity: 1, useSizeCalc: false },
+                { quantity: 5, useSizeCalc: false },
+            ],
+        });
+        const map = await fetchBomSalesMap(prisma, [rm.id], [{ year: 2025, month: 12 }]);
+        expect(map.get(`${rm.id}|2025|12`)).toBe(1060); // 10 * (1 * 100 + 1 + 5)
+    });
+
+    test("skips soft-deleted FG recipes", async () => {
+        const { rm } = await seedBom({ fgDeleted: true });
+        const map = await fetchBomSalesMap(prisma, [rm.id], [{ year: 2025, month: 11 }]);
+        expect(map.size).toBe(0);
     });
 
     test("skips non-ACTIVE (PENDING) FG recipes entirely", async () => {

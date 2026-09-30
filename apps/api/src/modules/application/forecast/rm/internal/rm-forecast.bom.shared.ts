@@ -19,7 +19,7 @@ export const fetchBomSalesMap = async (
     const recipeItems = await db.fGRecipeItem.findMany({
         where: {
             rm_id: { in: rmIds },
-            recipe: { fg: { deleted_at: null, is_others: false, status: "ACTIVE" } },
+            recipe: { fg: { deleted_at: null, status: "ACTIVE" } },
         },
         select: {
             rm_id: true,
