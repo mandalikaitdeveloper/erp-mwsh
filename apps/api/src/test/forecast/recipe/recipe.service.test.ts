@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import * as recipeService from "../../../modules/application/forecast/recipe/recipe.service.js";
+import { Client } from "pg";
 
 const ACTOR = "recipe.svc@test.local";
 const FG_PREFIX = "RCP-SVC-FG-";
@@ -83,6 +84,31 @@ describe("recipeService.list", () => {
 });
 
 describe("recipeService.detail", () => {
+  test("requests deterministic item ordering while reading the real database", async () => {
+    const fg = await createFG("ORDER");
+    const rm = await createRM("ORDER");
+    await recipeService.upsert(fg.slug, { items: [{ rm_slug: rm.slug, quantity: 1 }] }, ACTOR);
+    const query = spyOn(Client.prototype, "query");
+    try {
+      await recipeService.detail(fg.slug);
+      const sqlQueries = query.mock.calls.map(([sql]) => {
+        // The spy exposes pg's string overload, but Prisma passes QueryConfig at runtime.
+        const input: unknown = sql;
+        if (typeof input === "string") return input;
+        if (input !== null && typeof input === "object" && "text" in input && typeof input.text === "string") {
+          return input.text;
+        }
+        throw new Error("Unexpected pg query input");
+      });
+      expect(sqlQueries.length).toBeGreaterThan(0);
+      const itemQuery = sqlQueries.find((sql) => sql.includes('"fg_recipe_items"'));
+      expect(itemQuery).toBeDefined();
+      expect(itemQuery).toMatch(/ORDER BY[^;]*"id" ASC/);
+    } finally {
+      query.mockRestore();
+    }
+  });
+
   test("FG without a recipe returns empty items, not 404", async () => {
     const fg = await createFG("B");
     const detail = await recipeService.detail(fg.slug);
@@ -101,6 +127,36 @@ describe("recipeService.detail", () => {
 });
 
 describe("recipeService.upsert", () => {
+  test("uses non-unique material indexes on the migrated recipe table", async () => {
+    const indexes = await prisma.$queryRaw<Array<{ indexname: string; indexdef: string }>>`
+      SELECT indexname, indexdef FROM pg_indexes
+      WHERE schemaname = current_schema() AND tablename = 'fg_recipe_items'
+    `;
+    expect(indexes.map((index) => index.indexname)).not.toContain("fg_recipe_items_fg_id_rm_id_key");
+    expect(indexes.find((index) => index.indexname === "fg_recipe_items_fg_id_rm_id_idx")?.indexdef)
+      .toContain("USING btree (fg_id, rm_id)");
+    expect(indexes.find((index) => index.indexname === "fg_recipe_items_fg_id_rm_id_idx")?.indexdef)
+      .not.toContain("UNIQUE");
+    expect(indexes.find((index) => index.indexname === "fg_recipe_items_rm_id_idx")?.indexdef)
+      .toContain("USING btree (rm_id)");
+  });
+
+  test.each([false, true])("stores repeated material rows for is_others=%s", async (isOthers) => {
+    const fg = await createFG("REPEATED", isOthers);
+    const rm = await createRM("REPEATED");
+    const items = [
+      { rm_slug: rm.slug, quantity: 1, use_size_calc: true },
+      { rm_slug: rm.slug, quantity: 1, use_size_calc: false },
+      { rm_slug: rm.slug, quantity: 5, use_size_calc: false },
+    ];
+    const saved = await recipeService.upsert(fg.slug, { items }, ACTOR);
+    expect(saved.item_count).toBe(3);
+    const stored = await prisma.fGRecipeItem.findMany({ where: { fg_id: fg.id }, orderBy: { id: "asc" } });
+    expect(new Set(stored.map((item) => item.id)).size).toBe(3);
+    expect(stored.map((item) => [item.rm_id, Number(item.quantity), item.use_size_calc]))
+      .toEqual([[rm.id, 1, true], [rm.id, 1, false], [rm.id, 5, false]]);
+  });
+
   test("creates a new recipe with items", async () => {
     const fg = await createFG("C");
     const rm1 = await createRM("C1");

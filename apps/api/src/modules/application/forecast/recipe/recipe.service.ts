@@ -10,7 +10,7 @@ const FG_RECIPE_INCLUDE = {
     unit: true,
     recipe: {
         include: {
-            items: { include: { rm: { include: { unit: true } } } },
+            items: { orderBy: { id: "asc" }, include: { rm: { include: { unit: true } } } },
         },
     },
 } satisfies Prisma.FinishGoodInclude;

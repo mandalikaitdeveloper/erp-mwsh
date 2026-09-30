@@ -3,6 +3,7 @@ import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../../setup.js";
+import { ResponseFGRecipeSchema } from "@erp/shared/forecast/recipe/recipe.schema";
 
 const FG_PREFIX = "RCP-RT-FG-";
 const RM_PREFIX = "RCP-RT-RM-";
@@ -170,15 +171,57 @@ describe("PUT /api/app/forecast/recipe/:fg_slug", () => {
         expect(res.status).toBe(422);
     });
 
-    test("400/422 on duplicate rm_slug in payload", async () => {
-        const fg = await createFG("D");
+    test.each([false, true])("saves ordered repeated RM rows and replaces them for is_others=%s", async (isOthers) => {
+        const fg = await createFG(isOthers ? "D-OTHERS" : "D");
+        await prisma.finishGood.update({ where: { id: fg.id }, data: { is_others: isOthers } });
         const rm = await createRM("D1");
+        const items = [
+            { rm_slug: rm.slug, quantity: 1, use_size_calc: true },
+            { rm_slug: rm.slug, quantity: 1, use_size_calc: false },
+            { rm_slug: rm.slug, quantity: 5, use_size_calc: false },
+        ];
+        const headers = { Authorization: `Bearer ${recipeOnlyToken}`, "Content-Type": "application/json" };
+        const res = await app.request(`/api/app/forecast/recipe/${fg.slug}`, {
+            method: "PUT", headers, body: JSON.stringify({ items }),
+        });
+        expect(res.status).toBe(200);
+        const saved = ResponseFGRecipeSchema.parse((await res.json()).data);
+        const expected = items.map((item) => ({ ...item, rm_name: rm.name, rm_barcode: null, rm_unit: "RCP-RT-Unit-RM" }));
+        expect(saved.items).toEqual(expected);
+        expect(saved.item_count).toBe(3);
+        const detailRes = await app.request(`/api/app/forecast/recipe/${fg.slug}`, { headers });
+        expect(detailRes.status).toBe(200);
+        expect(ResponseFGRecipeSchema.parse((await detailRes.json()).data).items).toEqual(expected);
+        const listRes = await app.request(`/api/app/forecast/recipe?search=${encodeURIComponent(fg.code)}`, { headers });
+        expect(listRes.status).toBe(200);
+        const listed = ResponseFGRecipeSchema.array().parse((await listRes.json()).data.items);
+        expect(listed.find((item) => item.fg_slug === fg.slug)?.items).toEqual(expected);
+        const replaceRes = await app.request(`/api/app/forecast/recipe/${fg.slug}`, {
+            method: "PUT", headers, body: JSON.stringify({ items: [items[2]] }),
+        });
+        expect(replaceRes.status).toBe(200);
+        const replacedRes = await app.request(`/api/app/forecast/recipe/${fg.slug}`, { headers });
+        expect(replacedRes.status).toBe(200);
+        const replaced = ResponseFGRecipeSchema.parse((await replacedRes.json()).data);
+        expect(replaced.items).toEqual(expected.slice(2));
+        expect(replaced.item_count).toBe(1);
+        expect(await prisma.fGRecipeItem.count({ where: { fg_id: fg.id } })).toBe(1);
+    });
+
+    test("rejects repeated RM Others rows without creating a recipe", async () => {
+        const fg = await createFG("D-INVALID");
+        const rm = await createRM("D-INVALID");
+        await prisma.rawMaterial.update({ where: { id: rm.id }, data: { is_others: true } });
         const res = await app.request(`/api/app/forecast/recipe/${fg.slug}`, {
             method: "PUT",
-            headers: { Authorization: `Bearer ${superToken}`, "Content-Type": "application/json" },
-            body: JSON.stringify({ items: [{ rm_slug: rm.slug, quantity: 1 }, { rm_slug: rm.slug, quantity: 2 }] }),
+            headers: { Authorization: `Bearer ${recipeOnlyToken}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ items: [
+                { rm_slug: rm.slug, quantity: 1, use_size_calc: true },
+                { rm_slug: rm.slug, quantity: 5, use_size_calc: false },
+            ] }),
         });
-        expect(res.status).toBe(422);
+        expect(res.status).toBe(400);
+        expect(await prisma.fGRecipe.count({ where: { fg_id: fg.id } })).toBe(0);
     });
 
     test("rejects unrepresentable quantities without creating a recipe", async () => {
