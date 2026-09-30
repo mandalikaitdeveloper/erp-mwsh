@@ -13,10 +13,7 @@ const RecipeItemInputSchema = z.object({
 export const RequestFGRecipeSchema = z.object({
   description: z.string().trim().max(500).nullable().optional(),
   items: z.array(RecipeItemInputSchema, { message: "Item resep tidak boleh kosong" })
-    .min(1, "Resep minimal punya 1 bahan baku")
-    .refine((items) => new Set(items.map((i) => i.rm_slug)).size === items.length, {
-      message: "Bahan baku tidak boleh duplikat dalam satu resep",
-    }),
+    .min(1, "Resep minimal punya 1 bahan baku"),
 });
 export type RequestFGRecipeDTO = z.input<typeof RequestFGRecipeSchema>;
 

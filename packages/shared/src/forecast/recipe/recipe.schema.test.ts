@@ -35,14 +35,20 @@ describe("RequestFGRecipeSchema", () => {
     expect(result.success).toBe(false);
   });
 
-  test("rejects duplicate rm_slug within items", () => {
-    const result = RequestFGRecipeSchema.safeParse({
-      items: [
-        { rm_slug: "rm-a", quantity: 1 },
-        { rm_slug: "rm-a", quantity: 2 },
-      ],
-    });
-    expect(result.success).toBe(false);
+  test("accepts repeated material rows and preserves their quantities and modes", () => {
+    const items = [
+      { rm_slug: "ALCOHOL", quantity: 1, use_size_calc: true },
+      { rm_slug: "ALCOHOL", quantity: 1, use_size_calc: false },
+      { rm_slug: "ALCOHOL", quantity: 5, use_size_calc: false },
+    ];
+    const result = RequestFGRecipeSchema.safeParse({ items });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.items).toEqual(items);
+  });
+
+  test("accepts fully identical material rows", () => {
+    const item = { rm_slug: "ALCOHOL", quantity: 1, use_size_calc: false };
+    expect(RequestFGRecipeSchema.safeParse({ items: [item, item] }).success).toBe(true);
   });
 
   test("rejects non-positive quantity", () => {
