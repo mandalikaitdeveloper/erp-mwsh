@@ -141,4 +141,37 @@ describe("RecipeDialog", () => {
         await waitFor(() => expect(screen.getByText("BC-X — RM X")).toBeDefined());
         expect(screen.queryByText("rm-x")).toBeNull();
     });
+
+    it("submits repeated RM rows in their original order", async () => {
+        detailState = {
+            data: {
+                fg_slug: "fg-a",
+                description: null,
+                items: [
+                    { rm_slug: "rm-x", rm_name: "RM X", rm_barcode: "BC-X", rm_unit: "kg", quantity: 1, use_size_calc: true },
+                    { rm_slug: "rm-x", rm_name: "RM X", rm_barcode: "BC-X", rm_unit: "kg", quantity: 1, use_size_calc: false },
+                    { rm_slug: "rm-x", rm_name: "RM X", rm_barcode: "BC-X", rm_unit: "kg", quantity: 5, use_size_calc: false },
+                ],
+                item_count: 3,
+            },
+            isLoading: false,
+            isError: false,
+        };
+        renderDialog();
+
+        fireEvent.click(screen.getByRole("button", { name: /Simpan Resep/i }));
+
+        await waitFor(() => expect(upsertMutate).toHaveBeenCalledTimes(1));
+        expect(upsertMutate).toHaveBeenCalledWith({
+            fgSlug: "fg-a",
+            body: {
+                description: undefined,
+                items: [
+                    { rm_slug: "rm-x", quantity: 1, use_size_calc: true },
+                    { rm_slug: "rm-x", quantity: 1, use_size_calc: false },
+                    { rm_slug: "rm-x", quantity: 5, use_size_calc: false },
+                ],
+            },
+        }, expect.anything());
+    });
 });

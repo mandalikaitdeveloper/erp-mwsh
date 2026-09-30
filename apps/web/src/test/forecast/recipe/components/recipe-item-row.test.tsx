@@ -8,18 +8,21 @@ import { RecipeItemRow } from "@/features/forecast/recipe/components/recipe-item
 import type { RequestFGRecipeDTO } from "@erp/shared/forecast/recipe/recipe.schema";
 
 vi.mock("@/features/inventory/rm/components/rm-picker", () => ({
-    RmPicker: ({ excludeSlugs, selectedLabel }: { excludeSlugs: string[]; selectedLabel?: string }) => (
-        <div data-testid="rm-picker" data-exclude={excludeSlugs.join(",")} data-selected-label={selectedLabel ?? ""} />
+    RmPicker: (props: Record<string, unknown>) => (
+        <div
+            data-testid="rm-picker"
+            data-has-exclude={String("excludeSlugs" in props)}
+            data-selected-label={typeof props.selectedLabel === "string" ? props.selectedLabel : ""}
+        />
     ),
 }));
 
 interface HarnessProps {
-    excludeSlugs?: string[];
     rmLabel?: string;
     quantityError?: string;
 }
 
-function Harness({ excludeSlugs = [], rmLabel, quantityError }: HarnessProps) {
+function Harness({ rmLabel, quantityError }: HarnessProps) {
     const form = useForm<RequestFGRecipeDTO>({ defaultValues: { items: [{ rm_slug: "", quantity: 5 }] } });
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const { setError } = form;
@@ -29,16 +32,16 @@ function Harness({ excludeSlugs = [], rmLabel, quantityError }: HarnessProps) {
     const quantity = form.watch("items.0.quantity");
     return (
         <QueryClientProvider client={qc}>
-            <RecipeItemRow control={form.control} index={0} onRemove={vi.fn()} excludeSlugs={excludeSlugs} rmLabel={rmLabel} />
+            <RecipeItemRow control={form.control} index={0} onRemove={vi.fn()} rmLabel={rmLabel} />
             <output data-testid="qty-value">{String(quantity)}</output>
         </QueryClientProvider>
     );
 }
 
 describe("RecipeItemRow", () => {
-    it("passes excludeSlugs through to RmPicker", () => {
-        render(<Harness excludeSlugs={["rm-b", "rm-c"]} />);
-        expect(screen.getByTestId("rm-picker").getAttribute("data-exclude")).toBe("rm-b,rm-c");
+    it("does not pass an exclusion list to RmPicker", () => {
+        render(<Harness />);
+        expect(screen.getByTestId("rm-picker").getAttribute("data-has-exclude")).toBe("false");
     });
 
     it("passes rmLabel to RmPicker as selectedLabel", () => {

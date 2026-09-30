@@ -13,7 +13,6 @@ interface Props {
     control: Control<RequestFGRecipeDTO>;
     index: number;
     onRemove: () => void;
-    excludeSlugs: string[];
     readOnly?: boolean;
     /** Display label for the saved RM (from recipe detail) when it isn't in the picker's loaded page. */
     rmLabel?: string;
@@ -21,7 +20,7 @@ interface Props {
 
 export const RECIPE_ITEM_GRID = "grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_112px_96px_32px] sm:items-center sm:gap-2";
 
-export function RecipeItemRow({ control, index, onRemove, excludeSlugs, readOnly = false, rmLabel }: Props) {
+export function RecipeItemRow({ control, index, onRemove, readOnly = false, rmLabel }: Props) {
     return (
         <div className={cn(RECIPE_ITEM_GRID, "rounded-md border border-border bg-card p-3 sm:p-2")}>
             <div className="flex flex-col gap-1.5">
@@ -34,7 +33,6 @@ export function RecipeItemRow({ control, index, onRemove, excludeSlugs, readOnly
                             <RmPicker
                                 value={field.value}
                                 onChange={field.onChange}
-                                excludeSlugs={excludeSlugs}
                                 disabled={readOnly}
                                 selectedLabel={rmLabel}
                                 queryOptions={(params: RmPickerQueryParams) => recipeQueries.materials({

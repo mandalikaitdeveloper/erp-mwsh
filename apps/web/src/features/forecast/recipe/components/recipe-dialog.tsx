@@ -41,7 +41,6 @@ export function RecipeDialog({ fgSlug, fgName, open, onOpenChange }: Props) {
     });
     const { fields, append, remove } = useFieldArray({ control: form.control, name: "items" });
     const watchedItems = form.watch("items");
-    const selectedSlugs = watchedItems.map((i) => i.rm_slug).filter(Boolean);
     const labelBySlug = new Map(
         (recipe?.items ?? []).map((i) => [i.rm_slug, i.rm_barcode ? `${i.rm_barcode} — ${i.rm_name}` : i.rm_name]),
     );
@@ -129,7 +128,6 @@ export function RecipeDialog({ fgSlug, fgName, open, onOpenChange }: Props) {
                                             control={form.control}
                                             index={idx}
                                             onRemove={() => remove(idx)}
-                                            excludeSlugs={selectedSlugs.filter((_, i) => i !== idx)}
                                             readOnly={!canWrite}
                                             rmLabel={labelBySlug.get(watchedItems[idx]?.rm_slug ?? "")}
                                         />
