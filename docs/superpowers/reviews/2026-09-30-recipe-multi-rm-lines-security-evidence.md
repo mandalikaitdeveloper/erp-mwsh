@@ -48,3 +48,17 @@ User authorized fixing three frontend findings and explicitly retained the E2E s
 - GREEN: all 39 scoped Recipes tests passed. Frontend gate passed: conventions 0 errors/0 warnings, architecture 9 tests, typecheck, logic 731 tests. UI suite 667 tests, web build and security-quality check exited 0.
 - Independent frontend re-review found no new correctness regressions. No backend/schema/auth changes were required.
 - E2E/browser: SKIPPED by explicit user instruction; no visual acceptance claim. No push or deployment.
+
+
+## Local CI reproduction — 2026-09-30
+
+Executed the five workflow job checks locally with installed dependencies and Bun 1.3.14. Runner provisioning/cache/install steps were reused rather than recreated. Local PostgreSQL is Homebrew 18.4; GitHub Actions specifies PostgreSQL 16, so this is local evidence rather than an identical runner image.
+
+- SOP gate: workflow consistency passed; root tooling 74 tests passed; root tooling typecheck passed; strict BE/FE parity passed; forced monorepo gate exited 0 (no cached gate results): shared 321 tests, frontend logic 731 tests, backend/frontend conventions, architecture and typechecks passed.
+- Security quality: passed against the full PR range be3c821..0022ea9. The later correction changes only a test and this evidence document.
+- Frontend UI: 667 passed, exit 0.
+- Backend integration: test migration setup passed on verified flamboyan_test with Redis DB 2. Initial complete suite: 2298 passed, 1 failed because an older RM route test expected FG Others exclusion. Updated that route regression to assert HTTP 200 and BOM history 420/422/424 under the approved inclusion contract. Fresh complete suite: 2299 passed, 0 failed, exit 0.
+- Backend migration: initialized a dedicated temporary PostgreSQL instance on 127.0.0.1:55439 as purchase_test, created purchase_hardening_test, and applied all 70 migrations. Suite: 79 passed, 3 pre-existing test.skip cases, 0 failed, exit 0. The previously unavailable Purchase migration suite is now verified locally.
+- E2E/browser: SKIPPED by explicit user instruction. No E2E was invoked.
+
+Local logs are in /tmp/erp-ci-local-*.log. Only the obsolete route-test expectation and verification evidence changed; production code did not change during CI reproduction.
