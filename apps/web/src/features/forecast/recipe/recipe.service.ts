@@ -1,13 +1,17 @@
-import { apiFetch } from "@/lib/api";
+import { apiFetch, apiFetchBlob } from "@/lib/api";
 import type { PaginatedResponse } from "@erp/shared";
 import type {
     QueryFGRecipeDTO,
     RequestFGRecipeDTO,
     ResponseFGRecipeDTO,
     ResponseFGRecipeMaterialOptionDTO,
+    QueryFGRecipeExportDTO,
+    ResponseFGRecipeReportDTO,
 } from "@erp/shared/forecast/recipe/recipe.schema";
 import {
     QueryFGRecipeSchema,
+    QueryFGRecipeExportSchema,
+    ResponseFGRecipeReportSchema,
     ResponseFGRecipeMaterialOptionSchema,
 } from "@erp/shared/forecast/recipe/recipe.schema";
 
@@ -17,6 +21,7 @@ const BASE = "/forecast/recipe";
 
 const toParams = (query: QueryFGRecipeDTO): QueryParams => ({
     search: query.search,
+    recipe_state: query.recipe_state,
     page: query.page != null ? Number(query.page) : undefined,
     take: query.take != null ? Number(query.take) : undefined,
     sortBy: query.sortBy,
@@ -47,3 +52,29 @@ export const upsert = (fgSlug: string, body: RequestFGRecipeDTO): Promise<Respon
 
 export const destroy = (fgSlug: string): Promise<{ message: string }> =>
     apiFetch<{ message: string }>(`${BASE}/${fgSlug}`, { method: "DELETE" });
+
+export const exportCsv = (query: QueryFGRecipeExportDTO): Promise<Blob> => {
+    const validated = QueryFGRecipeExportSchema.parse(query);
+    return apiFetchBlob(`${BASE}/export/csv`, {
+        searchParams: {
+            recipe_state: validated.recipe_state,
+            search: validated.search,
+            sortBy: validated.sortBy,
+            sortOrder: validated.sortOrder,
+        },
+        headers: { Accept: "text/csv" },
+    });
+};
+
+export const exportRows = async (query: QueryFGRecipeExportDTO): Promise<ResponseFGRecipeReportDTO[]> => {
+    const validated = QueryFGRecipeExportSchema.parse(query);
+    const response: unknown = await apiFetch<unknown>(`${BASE}/export/print`, {
+        searchParams: {
+            recipe_state: validated.recipe_state,
+            search: validated.search,
+            sortBy: validated.sortBy,
+            sortOrder: validated.sortOrder,
+        },
+    });
+    return ResponseFGRecipeReportSchema.array().parse(response);
+};

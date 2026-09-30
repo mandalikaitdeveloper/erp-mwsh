@@ -950,7 +950,7 @@ permission/owner/limits/errors correct; existing FG upload still uses400.
 - Create: `apps/web/src/features/forecast/recipe/import/import.service.ts`.
 - Create: `apps/web/src/test/forecast/recipe/import/import.service.test.ts`.
 
-- [ ] Extend service mock with apiFetchBlob; test scoped list mapping, dropped
+- [x] Extend service mock with apiFetchBlob; test scoped list mapping, dropped
   pagination for export, report parse, preview FormData, explicit execute mode,
   UUID paths, transport errors bubbling, no inventory endpoint calls:
 
@@ -964,8 +964,8 @@ it("execute sends explicit append mode", async () => {
 });
 ```
 
-- [ ] Run web `bun run test src/test/forecast/recipe/recipe.service.test.ts src/test/forecast/recipe/import/import.service.test.ts`; record RED.
-- [ ] Add recipe_state to existing `toParams`. Export/report accepts
+- [x] Run web `bun run test src/test/forecast/recipe/recipe.service.test.ts src/test/forecast/recipe/import/import.service.test.ts`; RED on missing export methods/import service, then GREEN.
+- [x] Add recipe_state to existing `toParams`. Export/report accepts
   QueryFGRecipeExportDTO (no page/take) and transport through existing helpers:
 
 ```ts
@@ -975,7 +975,7 @@ export const exportRows = async (query:QueryFGRecipeExportDTO):Promise<ResponseF
   ResponseFGRecipeReportSchema.array().parse(await apiFetch(`${BASE}/export/print`,{searchParams:{...query}}));
 ```
 
-- [ ] Create import transport with direct shared DTO/schema imports, explicit
+- [x] Create import transport with direct shared DTO/schema imports, explicit
   returns and response parsing (no local mirror):
 
 ```ts
@@ -992,9 +992,14 @@ export const getStatus = async (id:string):Promise<ResponseFGRecipeImportStatusD
   ResponseFGRecipeImportStatusSchema.parse(await apiFetch(`${BASE}/status/${id}`));
 ```
 
-- [ ] Run service tests and web typecheck; update existing expected toParams
-  objects for the explicit recipe_state key. Commit
-  `feat(recipe): add typed import and export transport`.
+- [x] Run service tests and web typecheck: 10 pass, typecheck exit 0; update
+  existing expected toParams objects for explicit recipe_state key.
+- [ ] Commit `feat(recipe): add typed import and export transport`.
+
+**Task 10 evidence:** `bun run test` for recipe/import service tests: 10 pass;
+`bun run typecheck`: exit 0. Tests verify FormData upload, UUID lifecycle
+paths, explicit mode, recipe-only endpoint paths, export scope without paging,
+shared print-row parsing, and transport error bubbling.
 
 **Verification:** auth/SSR remains centralized; no API mirror or arbitrary
 cast; mode has no default; only Recipes paths used.
