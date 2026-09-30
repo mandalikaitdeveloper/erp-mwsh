@@ -5,50 +5,15 @@ import { isPrismaNotFoundError, isPrismaForeignKeyError } from "../../../../lib/
 import { Prisma } from "@prisma/client";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import type { RequestFGRecipeDTO, ResponseFGRecipeDTO, QueryFGRecipeDTO, ResponseFGRecipeMaterialOptionDTO } from "./recipe.schema.js";
-
-const FG_RECIPE_INCLUDE = {
-    unit: true,
-    recipe: {
-        include: {
-            items: { orderBy: { id: "asc" }, include: { rm: { include: { unit: true } } } },
-        },
-    },
-} satisfies Prisma.FinishGoodInclude;
-
-type FGWithRecipe = Prisma.FinishGoodGetPayload<{ include: typeof FG_RECIPE_INCLUDE }>;
-
-const mapResponse = (fg: FGWithRecipe): ResponseFGRecipeDTO => ({
-    fg_slug: fg.slug,
-    fg_code: fg.code,
-    fg_name: fg.name,
-    fg_unit: fg.unit?.name ?? null,
-    description: fg.recipe?.description ?? null,
-    items: (fg.recipe?.items ?? []).map((item) => ({
-        rm_slug: item.rm.slug,
-        rm_name: item.rm.name,
-        rm_barcode: item.rm.barcode,
-        rm_unit: item.rm.unit?.name ?? null,
-        quantity: Number(item.quantity),
-        use_size_calc: item.use_size_calc,
-    })),
-    item_count: fg.recipe?.items.length ?? 0,
-    updated_by: fg.recipe?.updated_by ?? null,
-    updated_at: fg.recipe?.updated_at ?? fg.updated_at,
-});
+import { FG_RECIPE_INCLUDE, mapRecipeResponse, recipeOrderSql, recipeWhereSql } from "./recipe-read.shared.js";
+import type { FGWithRecipe } from "./recipe-read.shared.js";
 
 export const list = async (
     query: QueryFGRecipeDTO,
 ): Promise<PaginatedResponse<ResponseFGRecipeDTO, QueryFGRecipeDTO>> => {
     const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 25));
 
-    const conditions: Prisma.Sql[] = [
-        Prisma.sql`fg.deleted_at IS NULL`,
-    ];
-    if (query.search) {
-        const pattern = `%${query.search}%`;
-        conditions.push(Prisma.sql`(fg.name ILIKE ${pattern} OR fg.code ILIKE ${pattern})`);
-    }
-    const whereSql = Prisma.sql`WHERE ${Prisma.join(conditions, " AND ")}`;
+    const whereSql = recipeWhereSql(query);
 
     // COALESCE(fr.updated_at, fg.updated_at) so FG without a recipe yet sort as
     // "last touched = FG's own updated_at" instead of SQL NULL — Postgres's default
@@ -56,13 +21,7 @@ export const list = async (
     // an actually-recent recipe edit, inverting the "recently updated first" intent.
     // Prisma's relation `orderBy` can't express NULLS placement on a to-one relation,
     // hence raw SQL for the ordering pass only (detail/upsert/destroy stay pure Prisma).
-    const sortBy = query.sortBy ?? "updated_at";
-    const sortOrder = query.sortOrder ?? "desc";
-    const directionSql = sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
-    const orderColumnSql =
-        sortBy === "fg_name" ? Prisma.sql`fg.name`
-        : sortBy === "fg_code" ? Prisma.sql`fg.code`
-        : Prisma.sql`COALESCE(fr.updated_at, fg.updated_at)`;
+    const orderSql = recipeOrderSql(query);
 
     const countRows = await prisma.$queryRaw<Array<{ total: bigint }>>(Prisma.sql`
         SELECT COUNT(*)::bigint AS total
@@ -79,7 +38,7 @@ export const list = async (
         FROM "finish_goods" fg
         LEFT JOIN "fg_recipes" fr ON fr.fg_id = fg.id
         ${whereSql}
-        ORDER BY ${orderColumnSql} ${directionSql}, fg.id ASC
+        ORDER BY ${orderSql}
         LIMIT ${take} OFFSET ${skip}
     `);
     const orderedIds = idRows.map((r) => r.id);
@@ -93,7 +52,7 @@ export const list = async (
         .map((id) => byId.get(id))
         .filter((row): row is FGWithRecipe => row != null);
 
-    return { items: ordered.map(mapResponse), total, page, take, query };
+    return { items: ordered.map(mapRecipeResponse), total, page, take, query };
 };
 
 export const detail = async (fgSlug: string): Promise<ResponseFGRecipeDTO> => {
@@ -102,7 +61,7 @@ export const detail = async (fgSlug: string): Promise<ResponseFGRecipeDTO> => {
         include: FG_RECIPE_INCLUDE,
     });
     if (!fg) throw new NotFoundError("FG tidak ditemukan");
-    return mapResponse(fg);
+    return mapRecipeResponse(fg);
 };
 
 export const upsert = async (
@@ -150,7 +109,7 @@ export const upsert = async (
             });
             const saved = await tx.finishGood.findUnique({ where: { id: fg.id }, include: FG_RECIPE_INCLUDE });
             if (!saved) throw new NotFoundError("FG tidak ditemukan");
-            return mapResponse(saved);
+            return mapRecipeResponse(saved);
         });
     } catch (err) {
         if (isPrismaForeignKeyError(err)) {
