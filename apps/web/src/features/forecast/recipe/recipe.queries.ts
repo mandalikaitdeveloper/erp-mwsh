@@ -13,4 +13,11 @@ export const recipeQueries = {
             queryKey: ["forecast.recipes", fgSlug],
             queryFn: () => recipeService.detail(fgSlug),
         }),
+    materials: (params: QueryFGRecipeDTO) => {
+        const queryKey: readonly [string, QueryFGRecipeDTO] = ["forecast.recipe.materials", params];
+        return queryOptions({
+            queryKey,
+            queryFn: () => recipeService.materials(params),
+        });
+    },
 };

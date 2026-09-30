@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
 import { useSearch, useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
@@ -86,8 +86,24 @@ export function useRecipeTableState() {
     );
 
     const [searchInput, setSearchInput] = useState(search.search ?? "");
+    const searchChangedByUser = useRef(false);
     const debouncedSearch = useDebounce(searchInput, 500);
-    useEffect(() => { patch({ search: debouncedSearch || undefined, page: 1 }); }, [debouncedSearch]);
+    const urlSearch = search.search ?? "";
+    const urlPage = search.page ?? 1;
+    useEffect(() => {
+        setSearchInput(urlSearch);
+        searchChangedByUser.current = false;
+    }, [urlSearch, urlPage, search.take, search.sortBy, search.sortOrder]);
+    useEffect(() => {
+        if (!searchChangedByUser.current) return;
+        searchChangedByUser.current = false;
+        patch({ search: debouncedSearch || undefined, page: 1 });
+    }, [debouncedSearch, patch]);
+
+    const onSearchChange = useCallback((value: string) => {
+        searchChangedByUser.current = true;
+        setSearchInput(value);
+    }, []);
 
     const sortBy = search.sortBy ?? "updated_at";
     const sortOrder = search.sortOrder ?? "desc";
@@ -103,7 +119,7 @@ export function useRecipeTableState() {
     }), [search, sortBy, sortOrder]);
 
     return {
-        search: searchInput, setSearch: setSearchInput, sortBy, sortOrder, onSort, queryParams,
+        search: searchInput, setSearch: onSearchChange, sortBy, sortOrder, onSort, queryParams,
         setPage: (p: number) => patch({ page: p }),
         setPageSize: (t: number) => patch({ take: t, page: 1 }),
     };

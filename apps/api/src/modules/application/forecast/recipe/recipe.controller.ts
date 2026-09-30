@@ -16,6 +16,11 @@ export const detailHandler = async (c: Context) => {
     return sendSuccess(c, await recipeService.detail(fg_slug), 200);
 };
 
+export const materialOptionsHandler = async (c: Context) => {
+    const query = getValidated<QueryFGRecipeDTO>(c, "query");
+    return sendSuccess(c, await recipeService.materialOptions(query), 200);
+};
+
 export const upsertHandler = async (c: Context) => {
     const { fg_slug } = getValidated<ParamFGRecipeDTO>(c, "param");
     const body        = getValidated<RequestFGRecipeDTO>(c, "json");

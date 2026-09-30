@@ -9,6 +9,8 @@ const RM_PREFIX = "RCP-RT-RM-";
 
 let superToken: string;
 let noPermToken: string;
+let recipeOnlyToken: string;
+let recipeReadToken: string;
 
 beforeAll(async () => {
     superToken = await encryptAccess({
@@ -17,6 +19,14 @@ beforeAll(async () => {
     });
     noPermToken = await encryptAccess({
         sub: TEST_STAFF_ID, role: "staff", perms: [], is_system: false, email: "staff@test.local",
+    });
+    recipeOnlyToken = await encryptAccess({
+        sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:recipe:read", "forecast:recipe:write"],
+        is_system: false, email: "staff@test.local",
+    });
+    recipeReadToken = await encryptAccess({
+        sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:recipe:read"],
+        is_system: false, email: "staff@test.local",
     });
 });
 
@@ -56,11 +66,15 @@ async function createRM(suffix: string) {
 }
 
 describe("GET /api/app/forecast/recipe", () => {
+    test("401 without a token", async () => {
+        const res = await app.request("/api/app/forecast/recipe");
+        expect(res.status).toBe(401);
+    });
     test("401/403 without forecast:recipe:read", async () => {
         const res = await app.request("/api/app/forecast/recipe", {
             headers: { Authorization: `Bearer ${noPermToken}` },
         });
-        expect([401, 403]).toContain(res.status);
+        expect(res.status).toBe(403);
     });
 
     test("200 with perm", async () => {
@@ -73,7 +87,50 @@ describe("GET /api/app/forecast/recipe", () => {
     });
 });
 
+describe("GET /api/app/forecast/recipe/lookup/materials", () => {
+    test("recipe-only non-system actor can search materials without inventory access", async () => {
+        const rm = await createRM("OPT");
+        const res = await app.request(`/api/app/forecast/recipe/lookup/materials?search=${encodeURIComponent(rm.name)}&take=1`, {
+            headers: { Authorization: `Bearer ${recipeOnlyToken}` },
+        });
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.data.items).toEqual([{ slug: rm.slug, name: rm.name, barcode: null }]);
+        expect(body.data.total).toBe(1);
+        const inventoryRes = await app.request("/api/app/inventory/rm", {
+            headers: { Authorization: `Bearer ${recipeOnlyToken}` },
+        });
+        expect(inventoryRes.status).toBe(403);
+    });
+
+    test("rejects unauthenticated and recipe-read-only actors", async () => {
+        expect((await app.request("/api/app/forecast/recipe/lookup/materials")).status).toBe(401);
+        const res = await app.request("/api/app/forecast/recipe/lookup/materials", {
+            headers: { Authorization: `Bearer ${recipeReadToken}` },
+        });
+        expect(res.status).toBe(403);
+    });
+
+    test("validates pagination before looking up materials", async () => {
+        const res = await app.request("/api/app/forecast/recipe/lookup/materials?take=501", {
+            headers: { Authorization: `Bearer ${recipeOnlyToken}` },
+        });
+        expect(res.status).toBe(422);
+    });
+});
+
 describe("GET /api/app/forecast/recipe/:fg_slug", () => {
+    test("read-only actor can open an FG whose slug is materials", async () => {
+        const fg = await createFG("MATERIALS");
+        await prisma.finishGood.update({ where: { id: fg.id }, data: { slug: "materials" } });
+        const res = await app.request("/api/app/forecast/recipe/materials", {
+            headers: { Authorization: `Bearer ${recipeReadToken}` },
+        });
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.data.fg_slug).toBe("materials");
+    });
+
     test("200, item_count 0 for FG with no recipe", async () => {
         const fg = await createFG("A");
         const res = await app.request(`/api/app/forecast/recipe/${fg.slug}`, {
@@ -100,7 +157,7 @@ describe("PUT /api/app/forecast/recipe/:fg_slug", () => {
             headers: { Authorization: `Bearer ${noPermToken}`, "Content-Type": "application/json" },
             body: JSON.stringify({ items: [] }),
         });
-        expect([401, 403]).toContain(res.status);
+        expect(res.status).toBe(403);
     });
 
     test("400/422 on empty items", async () => {
@@ -122,6 +179,38 @@ describe("PUT /api/app/forecast/recipe/:fg_slug", () => {
             body: JSON.stringify({ items: [{ rm_slug: rm.slug, quantity: 1 }, { rm_slug: rm.slug, quantity: 2 }] }),
         });
         expect(res.status).toBe(422);
+    });
+
+    test("rejects unrepresentable quantities without creating a recipe", async () => {
+        const fg = await createFG("BOUNDS");
+        const rm = await createRM("BOUNDS");
+        for (const quantity of [0.0000001, 1.1234567, 1_000_000_000_000]) {
+            const res = await app.request(`/api/app/forecast/recipe/${fg.slug}`, {
+                method: "PUT",
+                headers: { Authorization: `Bearer ${recipeOnlyToken}`, "Content-Type": "application/json" },
+                body: JSON.stringify({ items: [{ rm_slug: rm.slug, quantity }] }),
+            });
+            expect(res.status).toBe(422);
+        }
+        expect(await prisma.fGRecipe.count({ where: { fg_id: fg.id } })).toBe(0);
+    });
+
+    test("recipe-only actor saves a multi-RM recipe for Others FG", async () => {
+        const fg = await createFG("OTHERS");
+        await prisma.finishGood.update({ where: { id: fg.id }, data: { is_others: true } });
+        const rm1 = await createRM("OTHERS1");
+        const rm2 = await createRM("OTHERS2");
+        const res = await app.request(`/api/app/forecast/recipe/${fg.slug}`, {
+            method: "PUT",
+            headers: { Authorization: `Bearer ${recipeOnlyToken}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ items: [{ rm_slug: rm1.slug, quantity: 1 }, { rm_slug: rm2.slug, quantity: 0.000001 }] }),
+        });
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.data.item_count).toBe(2);
+        expect(body.data.items).toEqual(expect.arrayContaining([
+            expect.objectContaining({ rm_slug: rm2.slug, quantity: 0.000001 }),
+        ]));
     });
 
     test("200 on valid payload, persists and logs activity", async () => {
