@@ -1,4 +1,5 @@
 import prisma from "../../../../config/prisma.js";
+import { redisClient } from "../../../../config/redis.js";
 import { ImportCacheService } from "../../../../lib/utils/import.cache.js";
 import { FG_RECIPE_IMPORT_REQUIRED_HEADERS } from "@erp/shared/forecast/recipe/import/import.schema";
 
@@ -58,6 +59,7 @@ export const cleanupImportFixtures = async (): Promise<void> => {
   if (ids.length > 0) {
     await prisma.fGRecipeImportCheckpoint.deleteMany({ where: { import_id: { in: ids } } });
     await Promise.all(ids.map((id) => ImportCacheService.remove("recipe:import", id)));
+    await redisClient.del(...ids.flatMap((id) => [`recipe:import:request:${id}`, `recipe:import:lock:${id}`]));
   }
   importIds.clear();
   await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });

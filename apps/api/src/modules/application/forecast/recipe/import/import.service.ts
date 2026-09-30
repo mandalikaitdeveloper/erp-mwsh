@@ -1,7 +1,7 @@
 import { z } from "zod";
 import prisma from "../../../../../config/prisma.js";
 import { ImportCacheService } from "../../../../../lib/utils/import.cache.js";
-import { NotFoundError } from "../../../../../lib/errors.js";
+import { BadRequestError, ConflictError, NotFoundError } from "../../../../../lib/errors.js";
 import {
   decodeRecipeCsvText,
   FGRecipeImportRowSchema,
@@ -11,8 +11,18 @@ import {
   type RecipeImportIssueDTO,
   type RecipeImportPreviewRowDTO,
   type ResponseFGRecipeImportPreviewDTO,
+  type RecipeImportModeDTO,
+  ResponseEnqueueFGRecipeImportSchema,
+  ResponseFGRecipeImportStatusSchema,
+  ResponseFGRecipeImportResultSchema,
+  type ResponseEnqueueFGRecipeImportDTO,
+  type ResponseFGRecipeImportStatusDTO,
 } from "@erp/shared/forecast/recipe/import/import.schema";
 import { parseRecipeCsv } from "./import-parse.shared.js";
+import { redisClient } from "../../../../../config/redis.js";
+import { recipeImportQueue, enqueueFGRecipeImport } from "./queue/recipe-import.queue.js";
+import { hasImportCheckpoints, summarizeImportCheckpoints } from "./import-checkpoint.service.js";
+import { FGRecipeImportJobPayloadSchema } from "./import.schema.js";
 
 const PREFIX = "recipe:import";
 const ORPHAN_ERROR_MAX_LENGTH = 200;
@@ -199,4 +209,117 @@ export const getPreview = async (
   const cached: unknown = await ImportCacheService.get<unknown>(PREFIX, importId, requesterEmail);
   if (!cached) throw new NotFoundError("Sesi import tidak ditemukan atau sudah kedaluwarsa");
   return ResponseFGRecipeImportPreviewSchema.parse(cached);
+};
+
+const stateFor = (state: string): "queued" | "active" | "completed" | "failed" | null => {
+  if (["waiting", "delayed", "waiting-children", "prioritized"].includes(state)) return "queued";
+  if (state === "active" || state === "completed" || state === "failed") return state;
+  return null;
+};
+
+const requestMarkerKey = (importId: string): string => `${PREFIX}:request:${importId}`;
+const lockKey = (importId: string): string => `${PREFIX}:lock:${importId}`;
+
+const retainedJobResponse = async (
+  importId: string,
+  actorEmail: string,
+  mode: RecipeImportModeDTO,
+): Promise<ResponseEnqueueFGRecipeImportDTO | null> => {
+  const job = await recipeImportQueue.getJob(importId);
+  if (!job) return null;
+  const payload = FGRecipeImportJobPayloadSchema.parse(job.data);
+  if (payload.actor_email !== actorEmail) throw new NotFoundError("Sesi import tidak ditemukan");
+  if (payload.mode !== mode) throw new ConflictError("Mode import berbeda dari permintaan sebelumnya");
+  const state = stateFor(await job.getState());
+  if (!state) throw new NotFoundError("Sesi import tidak ditemukan");
+  if (state === "failed") throw new BadRequestError("Import gagal dan tidak dapat dijalankan ulang; unggah file baru");
+  return ResponseEnqueueFGRecipeImportSchema.parse({ import_id: importId, state });
+};
+
+export const execute = async (
+  importId: string,
+  actorEmail: string,
+  mode: RecipeImportModeDTO,
+): Promise<ResponseEnqueueFGRecipeImportDTO> => {
+  const initial = await retainedJobResponse(importId, actorEmail, mode);
+  if (initial) return initial;
+
+  const token = crypto.randomUUID();
+  const lock = lockKey(importId);
+  const acquired = await redisClient.set(lock, token, "EX", 60, "NX");
+  if (acquired !== "OK") throw new ConflictError("Import sedang diproses oleh permintaan lain");
+
+  try {
+    const raced = await retainedJobResponse(importId, actorEmail, mode);
+    if (raced) return raced;
+    if (await hasImportCheckpoints(importId)) {
+      throw new ConflictError("Sesi import telah berakhir; gunakan file baru untuk operasi baru");
+    }
+
+    const cached = await ImportCacheService.get<unknown>(PREFIX, importId, actorEmail);
+    if (!cached) throw new BadRequestError("Preview import tidak ditemukan atau sudah kedaluwarsa");
+    const previewResult = ResponseFGRecipeImportPreviewSchema.parse(cached);
+    if (previewResult.valid_fg === 0) throw new BadRequestError("Tidak ada grup FG valid untuk diimpor");
+
+    const marker = { actor_email: actorEmail, mode, payload_hash: previewResult.payload_hash };
+    const markerRaw = JSON.stringify(marker);
+    const markerSet = await redisClient.set(requestMarkerKey(importId), markerRaw, "EX", 3_600, "NX");
+    if (markerSet !== "OK") {
+      let existing: unknown;
+      try {
+        existing = JSON.parse((await redisClient.get(requestMarkerKey(importId))) ?? "null");
+      } catch {
+        throw new ConflictError("Permintaan import sebelumnya tidak valid");
+      }
+      if (JSON.stringify(existing) !== markerRaw) throw new ConflictError("Permintaan import berbeda dari permintaan sebelumnya");
+    }
+
+    const payload = FGRecipeImportJobPayloadSchema.parse({
+      import_id: importId,
+      actor_email: actorEmail,
+      mode,
+      payload_hash: previewResult.payload_hash,
+      total_fg: previewResult.total_fg,
+      total_rows: previewResult.total_rows,
+      orphan_rows: previewResult.orphan_rows,
+      orphan_errors: previewResult.orphan_errors,
+    });
+    await ImportCacheService.extendTTL(PREFIX, importId, 3_600);
+    await enqueueFGRecipeImport(payload);
+    return ResponseEnqueueFGRecipeImportSchema.parse({ import_id: importId, state: "queued" });
+  } finally {
+    await redisClient.eval(
+      "if redis.call('get',KEYS[1])==ARGV[1] then return redis.call('del',KEYS[1]) else return 0 end",
+      1,
+      lock,
+      token,
+    );
+  }
+};
+
+export const getStatus = async (importId: string, actorEmail: string): Promise<ResponseFGRecipeImportStatusDTO> => {
+  const job = await recipeImportQueue.getJob(importId);
+  if (!job) throw new NotFoundError("Sesi import tidak ditemukan");
+  const payload = FGRecipeImportJobPayloadSchema.parse(job.data);
+  if (payload.actor_email !== actorEmail) throw new NotFoundError("Sesi import tidak ditemukan");
+
+  const state = stateFor(await job.getState());
+  if (!state) throw new NotFoundError("Sesi import tidak ditemukan");
+  const result = state === "completed"
+    ? ResponseFGRecipeImportResultSchema.parse(job.returnvalue)
+    : await summarizeImportCheckpoints(payload);
+  const progress = state === "completed"
+    ? 100
+    : payload.total_fg === 0
+      ? 0
+      : Math.min(99, Math.floor((result.groups.length / payload.total_fg) * 100));
+
+  return ResponseFGRecipeImportStatusSchema.parse({
+    import_id: importId,
+    state,
+    progress,
+    attempts_made: job.attemptsMade,
+    failed_reason: state === "failed" ? "Import gagal diproses; periksa hasil parsial dan unggah file baru bila perlu" : null,
+    result,
+  });
 };

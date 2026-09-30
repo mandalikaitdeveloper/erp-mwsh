@@ -28,4 +28,5 @@ export const QUEUES = {
   RM_ISSUANCE_IMPORT:            `${prefix}rm-issuance-import`,
   FORECAST_RUN:                  `${prefix}forecast-run`,
   RM_FORECAST_RUN:               `${prefix}rm-forecast-run`,
+  RECIPE_IMPORT:                 `${prefix}recipe-import`,
 } as const;
