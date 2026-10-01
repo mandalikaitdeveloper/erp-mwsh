@@ -10,6 +10,7 @@ import { useFormFGBuilder, visibleSteps, type BuilderStep } from "../use.fg-buil
 import { StepProduct } from "./step-product";
 import { StepRecipe } from "./step-recipe";
 import { StepMaterials } from "./step-materials";
+import { StepReview } from "./step-review";
 
 const STEP_LABELS: Record<BuilderStep, string> = {
   product: "Produk",
@@ -94,6 +95,12 @@ export function FGBuilderShell() {
       await create.mutateAsync(data);
     } catch (error) {
       handleApiFormError(error, form.setError);
+      setTimeout(() => {
+        const errs = form.formState.errors;
+        if (errs.fg) setCurrentStepIndex(steps.indexOf("product"));
+        else if (errs.recipe || errs.paired_rm_quantity) setCurrentStepIndex(steps.indexOf("recipe"));
+        else if (errs.paired_rm_suppliers) setCurrentStepIndex(steps.indexOf("materials"));
+      }, 0);
     }
   };
 
@@ -126,7 +133,7 @@ export function FGBuilderShell() {
         {currentStep === "product" && <StepProduct />}
         {currentStep === "recipe" && <StepRecipe />}
         {currentStep === "materials" && <StepMaterials />}
-        {currentStep === "review" && <div>Step 4: Review (TBD)</div>}
+        {currentStep === "review" && <StepReview />}
 
         <div className="flex justify-between mt-8 pt-6 border-t border-border">
           <Button

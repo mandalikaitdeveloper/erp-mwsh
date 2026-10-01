@@ -136,6 +136,11 @@ export function FGList() {
                         </Button>
                     </Can>
                     <Can perm={PERMISSIONS.inventory.fgWrite}>
+                        <Link to="/inventory/fg/builder" className="mr-2 inline-block">
+                            <Button size="sm" variant="outline" className="font-bold border-primary text-primary hover:bg-primary/10">
+                                <Plus className="h-4 w-4 mr-2" /> Buat Lengkap
+                            </Button>
+                        </Link>
                         <Button
                             size="sm"
                             className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none"
