@@ -33,7 +33,7 @@ Mode: FULL EXECUTION (inline)
 | 5 | File upload / import | N/A — no upload or file parsing in this feature. |
 | 6 | Queue / worker | PASS — enqueue payloads are constructed server-side from created entity ids (`fgId`, `rawMaterialId`), never from raw user input; no new worker created. |
 
-## Findings
+Findings: F1 — FG forecast parameters exposed to callers without `inventory:fg-forecast:read` (one finding, remediated below). No other findings.
 
 ### F1 — FG forecast parameters exposed to callers without `inventory:fg-forecast:read`
 
@@ -46,7 +46,7 @@ otherwise gates.
 Impact: information disclosure of planning parameters to a lower-privileged
 role. No write capability was exposed.
 
-### Remediation
+Remediation: `builder.controller.createHandler` now mirrors the existing FG behaviour. Detail follows.
 
 `builder.controller.createHandler` now mirrors the existing FG behaviour — the
 response is passed through unstripped only when
