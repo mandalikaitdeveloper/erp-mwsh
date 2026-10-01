@@ -25,12 +25,14 @@ export const generateRMSlug = async (
 };
 
 // Row locks serialize concurrent supplier edits on the same RM so two writers
-// can't both clear and re-set the preferred flag.
+// can't both clear and re-set the preferred flag. Returns the slugs of any
+// suppliers this call newly created, so composite callers can report them.
 export const syncSuppliers = async (
     tx: Prisma.TransactionClient,
     rawMaterialId: string,
     suppliers: RequestSupplierMaterialDTO[],
-): Promise<void> => {
+): Promise<string[]> => {
+    const createdSupplierSlugs: string[] = [];
     await tx.$queryRaw(Prisma.sql`
         SELECT id FROM "raw_materials" WHERE id = ${rawMaterialId} FOR UPDATE
     `);
@@ -51,9 +53,14 @@ export const syncSuppliers = async (
     }
 
     for (const entry of suppliers) {
-        const supplierId = entry.supplier_slug
-            ? await resolveSupplierBySlug(tx, entry.supplier_slug)
-            : await getOrCreateSupplier(tx, entry.supplier!);
+        let supplierId: number;
+        if (entry.supplier_slug) {
+            supplierId = await resolveSupplierBySlug(tx, entry.supplier_slug);
+        } else {
+            const resolved = await getOrCreateSupplier(tx, entry.supplier!);
+            supplierId = resolved.id;
+            if (resolved.created) createdSupplierSlugs.push(resolved.slug);
+        }
 
         resolvedIds.push(supplierId);
 
@@ -79,6 +86,8 @@ export const syncSuppliers = async (
     await tx.supplierMaterial.deleteMany({
         where: { raw_material_id: rawMaterialId, supplier_id: { notIn: resolvedIds } },
     });
+
+    return createdSupplierSlugs;
 };
 
 export type CreateRMInput = {

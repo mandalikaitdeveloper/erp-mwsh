@@ -65,6 +65,7 @@ export const create = async (
             // the RM forecast run and rejected as a recipe item, which would
             // make the pair useless.
             let pairedRM: CreatedRM | null = null;
+            const createdSupplierSlugs: string[] = [];
             if (data.create_paired_rm) {
                 const existingBarcode = await tx.rawMaterial.findUnique({
                     where: { barcode: data.fg.code },
@@ -83,7 +84,7 @@ export const create = async (
                 }, actorEmail);
 
                 if (data.paired_rm_suppliers?.length) {
-                    await syncSuppliers(tx, pairedRM.id, data.paired_rm_suppliers);
+                    createdSupplierSlugs.push(...await syncSuppliers(tx, pairedRM.id, data.paired_rm_suppliers));
                 }
             }
 
@@ -105,7 +106,7 @@ export const create = async (
                 }, actorEmail);
 
                 if (item.rm.suppliers?.length) {
-                    await syncSuppliers(tx, created.id, item.rm.suppliers);
+                    createdSupplierSlugs.push(...await syncSuppliers(tx, created.id, item.rm.suppliers));
                 }
                 createdRMs.push(created);
                 newItemRmIds.set(index, created.id);
@@ -180,7 +181,7 @@ export const create = async (
                     paired_rm_slug: pairedRM?.slug ?? null,
                     recipe_item_count: recipeRows.length,
                     created_rm_slugs: createdRMs.map((rm) => rm.slug),
-                    created_supplier_slugs: [] as string[],
+                    created_supplier_slugs: [...new Set(createdSupplierSlugs)],
                 },
             };
         });

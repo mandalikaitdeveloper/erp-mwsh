@@ -1,4 +1,4 @@
-import { test, expect, describe, beforeEach } from "bun:test";
+import { test, expect, describe, beforeEach, afterAll } from "bun:test";
 import prisma from "../../../../config/prisma.js";
 import { resetDatabase } from "../../../setup.js";
 import * as builderService from "../../../../modules/application/inventory/fg/builder/builder.service.js";
@@ -15,6 +15,13 @@ const baseFG = {
 };
 
 beforeEach(async () => {
+    await resetDatabase();
+});
+
+// Other inventory suites (e.g. rm/stock) assume raw_materials is empty between
+// files and only clean their own prefixed rows. This file writes arbitrary
+// rows, so it must not leave residue for the next file.
+afterAll(async () => {
     await resetDatabase();
 });
 
@@ -65,6 +72,7 @@ describe("builder.create — success paths", () => {
         }, ACTOR);
 
         expect(res.created_rm_slugs).toHaveLength(1);
+        expect(res.created_supplier_slugs).toHaveLength(1);
         expect(await prisma.supplierMaterial.count()).toBe(1);
     });
 
@@ -109,6 +117,7 @@ describe("builder.create — success paths", () => {
             ],
         }, ACTOR);
 
+        expect(res.created_supplier_slugs).toHaveLength(1);
         expect(await prisma.supplierMaterial.count()).toBe(1);
     });
 
@@ -137,5 +146,24 @@ describe("builder.create — success paths", () => {
         const rm = await prisma.rawMaterial.findFirstOrThrow({ where: { paired_fg_id: fg.id } });
         expect(rm.is_others).toBe(false);
         expect(res.paired_rm_slug).toBe(rm.slug);
+    });
+});
+
+describe("builder.create — created supplier reporting", () => {
+    test("reports only newly created suppliers, not reused ones", async () => {
+        await prisma.supplier.create({
+            data: { code: "SUP001", name: "PT Lama", slug: "pt-lama", country: "Indonesia" },
+        });
+
+        const res = await builderService.create({
+            fg: baseFG,
+            create_paired_rm: true,
+            paired_rm_suppliers: [
+                { supplier_slug: "pt-lama", unit_price: 1000, is_preferred: false },
+                { supplier: { name: "PT Baru", country: "Indonesia" }, unit_price: 2000, is_preferred: true },
+            ],
+        }, ACTOR);
+
+        expect(res.created_supplier_slugs).toEqual(["pt-baru"]);
     });
 });

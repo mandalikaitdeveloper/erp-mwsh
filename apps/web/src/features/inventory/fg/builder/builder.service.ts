@@ -1,0 +1,13 @@
+import { apiFetch } from "@/lib/api";
+import type { RequestFGBuilderDTO, ResponseFGBuilderDTO } from "./builder.schema";
+
+const BASE = "/inventory/fg/builder";
+
+// `has_recipe` drives step visibility only; the server rejects unknown keys,
+// so it is removed here rather than in the component.
+type WithFormOnly = RequestFGBuilderDTO & { has_recipe?: boolean };
+
+export const create = (body: WithFormOnly): Promise<ResponseFGBuilderDTO> => {
+  const { has_recipe: _formOnly, ...payload } = body;
+  return apiFetch(BASE, { method: "POST", json: payload });
+};

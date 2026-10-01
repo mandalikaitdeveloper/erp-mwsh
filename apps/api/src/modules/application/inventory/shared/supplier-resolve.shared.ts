@@ -29,11 +29,12 @@ export const resolveSupplierBySlug = async (
 
 // Returns the id of an existing supplier with the same slug, or creates one.
 // Inline supplier creation is how RM/FG forms avoid a round trip to the
-// Supplier module.
+// Supplier module. `created` lets composite callers report exactly which
+// suppliers the request brought into existence.
 export const getOrCreateSupplier = async (
     tx: Prisma.TransactionClient,
     ref: SupplierRef,
-): Promise<number> => {
+): Promise<{ id: number; slug: string; created: boolean }> => {
     const slug = normalizeSlug(ref.name);
     const existing = await tx.supplier.findUnique({
         where: { slug },
@@ -43,7 +44,7 @@ export const getOrCreateSupplier = async (
         if (existing.deleted_at !== null) {
             throw new BadRequestError("Supplier sudah dihapus, restore dulu via halaman Supplier");
         }
-        return existing.id;
+        return { id: existing.id, slug, created: false };
     }
     const code = await buildCode(ref.name, tx);
     const created = await tx.supplier.create({
@@ -59,5 +60,5 @@ export const getOrCreateSupplier = async (
         },
         select: { id: true },
     });
-    return created.id;
+    return { id: created.id, slug, created: true };
 };
