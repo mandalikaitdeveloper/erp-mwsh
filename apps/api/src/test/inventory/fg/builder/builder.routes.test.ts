@@ -1,0 +1,139 @@
+import { describe, test, expect, beforeAll, beforeEach, afterAll } from "bun:test";
+import app from "../../../../app.js";
+import { encryptAccess } from "../../../../lib/paseto.js";
+import { resetDatabase } from "../../../setup.js";
+import { TEST_STAFF_ID } from "../../../setup.js";
+
+const ENDPOINT = "/api/app/inventory/fg/builder";
+const baseFG = {
+    code: "FG_PX_100",
+    name: "Parfum X 100ml",
+    size: 100,
+    gender: "UNISEX",
+    status: "ACTIVE",
+    unit: "PCS",
+};
+
+let fgWriteOnly: string;
+let fgRead: string;
+let fgWriteRmWrite: string;
+let fgWriteRecipeWrite: string;
+let fgWriteRmRecipe: string;
+
+const mint = (perms: string[]) =>
+    encryptAccess({
+        sub: TEST_STAFF_ID,
+        role: "staff",
+        perms,
+        is_system: false,
+        email: "staff@test.local",
+    });
+
+beforeAll(async () => {
+    fgWriteOnly = await mint(["inventory:fg:write"]);
+    fgRead = await mint(["inventory:fg:read"]);
+    fgWriteRmWrite = await mint(["inventory:fg:write", "inventory:rm:write"]);
+    fgWriteRecipeWrite = await mint(["inventory:fg:write", "forecast:recipe:write"]);
+    fgWriteRmRecipe = await mint([
+        "inventory:fg:write",
+        "inventory:rm:write",
+        "forecast:recipe:write",
+    ]);
+});
+
+beforeEach(async () => {
+    await resetDatabase();
+});
+
+afterAll(async () => {
+    await resetDatabase();
+});
+
+const post = (body: unknown, token?: string) =>
+    app.request(ENDPOINT, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(body),
+    });
+
+describe("POST /inventory/fg/builder", () => {
+    test("401 without a token", async () => {
+        const res = await post({ fg: baseFG, create_paired_rm: false });
+        expect(res.status).toBe(401);
+    });
+
+    test("403 without inventory:fg:write", async () => {
+        const res = await post({ fg: baseFG, create_paired_rm: false }, fgRead);
+        expect(res.status).toBe(403);
+    });
+
+    test("403 when pairing without inventory:rm:write", async () => {
+        const res = await post({ fg: baseFG, create_paired_rm: true }, fgWriteRecipeWrite);
+        expect(res.status).toBe(403);
+    });
+
+    test("403 when pairing without forecast:recipe:write", async () => {
+        const res = await post({ fg: baseFG, create_paired_rm: true }, fgWriteRmWrite);
+        expect(res.status).toBe(403);
+    });
+
+    test("403 for a NEW recipe item without inventory:rm:write", async () => {
+        const res = await post({
+            fg: baseFG,
+            create_paired_rm: false,
+            recipe: { items: [{ mode: "NEW", rm: { name: "Alkohol", unit: "LITER" }, quantity: 1, use_size_calc: false }] },
+        }, fgWriteRecipeWrite);
+        expect(res.status).toBe(403);
+    });
+
+    test("403 for an inline supplier without supplier:create", async () => {
+        const res = await post({
+            fg: baseFG,
+            create_paired_rm: true,
+            paired_rm_suppliers: [{ supplier: { name: "PT Baru", country: "Indonesia" }, unit_price: 1, is_preferred: false }],
+        }, fgWriteRmRecipe);
+        expect(res.status).toBe(403);
+    });
+
+    test("201 for a plain FG with only inventory:fg:write", async () => {
+        const res = await post({ fg: baseFG, create_paired_rm: false }, fgWriteOnly);
+        expect(res.status).toBe(201);
+
+        const body = (await res.json()) as {
+            data: { paired_rm_slug: string | null; recipe_item_count: number; created_rm_slugs: string[] };
+        };
+        expect(body.data.paired_rm_slug).toBeNull();
+        expect(body.data.recipe_item_count).toBe(0);
+        expect(Array.isArray(body.data.created_rm_slugs)).toBe(true);
+    });
+
+    test("201 for a paired FG with the full permission set", async () => {
+        const res = await post({ fg: baseFG, create_paired_rm: true }, fgWriteRmRecipe);
+        expect(res.status).toBe(201);
+
+        const body = (await res.json()) as {
+            data: { paired_rm_slug: string | null; recipe_item_count: number };
+        };
+        expect(body.data.paired_rm_slug).not.toBeNull();
+        expect(body.data.recipe_item_count).toBe(1);
+    });
+
+    // Schema validation failures return 422 (the FG module's default), distinct
+    // from the 400 raised by service-level BadRequestError.
+    test("422 carries a field path so the wizard can jump to the right step", async () => {
+        const { unit: _drop, ...noUnit } = baseFG;
+        const res = await post({ fg: noUnit, create_paired_rm: true }, fgWriteRmRecipe);
+        expect(res.status).toBe(422);
+
+        const body = await res.json();
+        expect(JSON.stringify(body)).toContain("unit");
+    });
+
+    test("/builder is not swallowed by the /:slug route", async () => {
+        const res = await post({ fg: baseFG, create_paired_rm: false }, fgWriteOnly);
+        expect(res.status).not.toBe(404);
+    });
+});
