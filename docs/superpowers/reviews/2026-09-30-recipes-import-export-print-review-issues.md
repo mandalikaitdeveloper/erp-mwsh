@@ -9,7 +9,7 @@ Updated:2026-10-01. User authorized fixing all discovered review issues. Source 
 | BQ01 | Retry double counts checkpointed groups in progress | Filter checkpointed groups before chunking; retry progress regression | CLOSED |
 | BQ02 | Missing import/manual mutation barrier coverage | Four real PostgreSQL FG-lock cases: upsert/delete, both orderings, replay | CLOSED |
 | F01 | Polling repeats401/403/429 | ApiClientError interval guard; RED3 -> GREEN6 | CLOSED |
-| FQ01 | Hook imports helper from components (FL1-FL3) | Move pure recipe-print.ts to feature root; consumers/docs updated; web gate/build pass | CLOSED |
+| FQ01 | Pure print helper lived under `components/`, creating a feature-layer ownership violation | Move pure `recipe-print.ts` to the feature root; consumers/docs updated; web gate/build pass. This is separate from the machine-gated FL1–FL3 schema/service/query boundaries. | CLOSED |
 | FQ02 | Popup throw leaves print busy | Synchronous open inside try/finally; RED1 -> GREEN5 action tests | CLOSED |
 
 No open code finding remains in the listed Recipes reports. Closed findings retain their original explanation for traceability; historical approval text is labeled explicitly.
@@ -33,7 +33,9 @@ RECEIVED2026-10-01. Verified against HEAD3cc693ba and working content. Fresh ini
 | C1b | Exact Status: PASS already committed | CLOSED / previously fixed |
 | C1c | Helper move already committed29f18501; no missing committed path | CLOSED / previously fixed |
 | C1d | Corrected stale hash path, recalculated current hashes, refreshed contract/integration docs and this ledger | CLOSED |
-| S1 | Use actual typed QueryClient cache queries; no as never in polling/service tests | CLOSED |
+| D3 | Corrected the helper relocation label: it is feature-layer ownership, not the machine-gated FL1–FL3 schema/service/query rule set | CLOSED |
+| D5 | Security gate now reports `SECURITY_SOURCE` for a changed production path missing from the working tree instead of throwing; regression test added | CLOSED |
+| S1 | Use actual typed QueryClient cache queries; no `as never` in the polling regression test. Pre-existing backend `import.service.test.ts` casts were outside this fix. | CLOSED |
 | S2 | CREATE vs UPDATE decided from prior ingredient count under same FG lock; HTTP audit regression | CLOSED |
 | S3 | Compress owned internal snapshot gzip-base64; repeated1000-row regression proves reduced storage and same preview | MITIGATED; full rows remain by design, no global memory quota |
 | S4 | Public group schema removes master PKs; private backend snapshot retains them; shared/HTTP regression | CLOSED |

@@ -60,7 +60,7 @@ FULL / INLINE, existing branch/workspace. User authorized all remaining gates/re
 | root | bun run check:workflow / bun run check:parity | 0 /0; no errors/warnings |
 | root | git diff --check | 0 |
 
-F01 interval RED3 -> GREEN6; popup exception RED1/4 pass -> GREEN5. Pure print helper moved unchanged to feature root (FL1-FL3). Security and quality scoped code reviews closed. No independent reviewer was dispatched under INLINE execution; do not interpret code inspection as independent/browser validation.
+F01 interval RED3 -> GREEN6; popup exception RED1/4 pass -> GREEN5. Pure print helper moved unchanged to feature root for feature-layer ownership; this is separate from the machine-gated FL1–FL3 schema/service/query rules. Security and quality scoped code reviews closed. No independent reviewer was dispatched under INLINE execution; do not interpret code inspection as independent/browser validation.
 
 Security checker compares committed main..HEAD paths. Initial run correctly failed missing frontend evidence; combined backend/frontend scope and exact PASS now recorded. Before rename commit it failed reading the old committed helper path, so rerun after committing is required and recorded below.
 

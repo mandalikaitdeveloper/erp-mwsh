@@ -4,7 +4,7 @@ Date:2026-10-01. INLINE executor, user authorized all remaining task/remediation
 
 ## Findings and approved remediation
 
-1. FL1-FL3: use.recipe.ts imported a pure utility from components. Moved unchanged to feature root recipe-print.ts; updated consumer/test/documentation imports. No JSX or upper-layer dependency remains.
+1. Feature-layer ownership: use.recipe.ts imported a pure utility from components. Moved unchanged to feature root recipe-print.ts; updated consumer/test/documentation imports. No JSX or upper-layer dependency remains. This relocation is not one of the machine-gated FL1–FL3 schema/service/query rules.
 2. Popup error recovery: window.open outside try could throw and leave busy/pending stuck. Open remains synchronous before fetching, now inside try/finally. Regression RED1 failure/4 pass -> GREEN5 action tests; print/query/action combined14 pass.
 
 ## Re-review

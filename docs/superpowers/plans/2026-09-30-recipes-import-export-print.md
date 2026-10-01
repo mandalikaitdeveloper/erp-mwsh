@@ -67,7 +67,7 @@ Existing reference files inspected:
    sendSuccess for JSON; R006 route default; R007 Prisma error mapping;
    R009 strict conversions; D1 service/bulk-service DB boundary; indexed
    lookup columns; parameterized typed SQL and deterministic lock ordering.
-8. FE F001–F007, FS1, FL1–FL3, FN1: direct shared contracts, explicit service
+8. FE F001–F007, FS1, FL1–FL3, FN1: direct shared contracts, explicit service. FL1–FL3 remain the schema/service/query boundary checks; pure helper placement is tracked separately as feature-layer ownership.
    returns/useMutation generics, useForm/useAction names, leaf-prefix files,
    queryOptions shared by loader/hook, semantic tokens/shadcn/Poppins,
    components <400 lines (advisory), responsive full-width layout.
@@ -1577,7 +1577,7 @@ Implementation complete ≠ Ready to merge ≠ Ready to deploy.
 | F003 component size advisory | Tasks12–14 split table/detail/wizard/actions; component-refactoring only if >400 |
 | F005 no mirrors | Task3 canonical schema; Tasks10/11 FE wrapper maps shared fields |
 | F007 no coerce | Task3 conversion boundary; Task11 shared validated URL helpers |
-| FS1/FL1-FL3/FN1 | Tasks10–14 own transport, shared query/hook imports allowed, leaf-prefix files |
+| FS1/FL1-FL3/FN1 | Tasks10–14 own transport, shared query/hook imports allowed, leaf-prefix files; FL1–FL3 cover schema/service/query boundaries, while helper placement is a separate ownership review |
 | UI/print | Tasks12/14/15 full-width semantic tokens/Poppins/grayscale print/browser evidence |
 | RBAC | Tasks9/11/12/13/14/16/18 non-system actors, routes/Can/sidebar |
 | Testing/security/quality | Tasks15/18/19/20 logic RED/GREEN; visual presentation checks; existing UI suite retained |
@@ -1640,7 +1640,7 @@ frontend-security-review and rbac-permissions applied inline: route/Can/sidebar,
 
 ## Final execution authorization — 2026-10-01
 
-User “lanjutkan semua Task hingga selesai kecuali UIT Browser” authorizes every remaining implementation/review remediation checkpoint. FULL / INLINE continues in existing workspace. Browser U01–U22 remain BLOCKED. Task18 F01 RED3 -> GREEN6 and code re-review closed. Task19 FL1-FL3 utility ownership and popup exception recovery fixed; popup RED1 -> GREEN5, combined14 tests pass. Task20 whole-branch review and comprehensive checks executed; final results/limitations in verification report. Historical pending/unchecked entries above remain the original step-level ledger; final status matrix below supersedes checkpoint-pending text without claiming unrun visual checks.
+User “lanjutkan semua Task hingga selesai kecuali UIT Browser” authorizes every remaining implementation/review remediation checkpoint. FULL / INLINE continues in existing workspace. Browser U01–U22 remain BLOCKED. Task18 F01 RED3 -> GREEN6 and code re-review closed. Task19 feature-layer helper ownership and popup exception recovery fixed; popup RED1 -> GREEN5, combined14 tests pass. The helper relocation is not an FL1–FL3 architecture finding. Task20 whole-branch review and comprehensive checks executed; final results/limitations in verification report. Historical pending/unchecked entries above remain the original step-level ledger; final status matrix below supersedes checkpoint-pending text without claiming unrun visual checks.
 
 | Tasks | Final status |
 | --- | --- |

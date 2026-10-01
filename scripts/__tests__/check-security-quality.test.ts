@@ -73,6 +73,17 @@ test("allows an explicitly permitted application route", async () => {
     expect(scanChangedFiles(root, ["apps/api/src/modules/application/user/user.route.ts"])).toEqual([]);
 });
 
+test("reports a missing changed production source instead of throwing", async () => {
+    const root = await fixture({ "docs/README.md": "documentation only\n" });
+    expect(scanChangedFiles(root, ["apps/api/src/modules/application/missing/missing.service.ts"])).toEqual([
+        expect.objectContaining({
+            rule: "SECURITY_SOURCE",
+            file: "apps/api/src/modules/application/missing/missing.service.ts",
+            line: 1,
+        }),
+    ]);
+});
+
 test("allows an explicitly any-permitted application route", async () => {
     const root = await fixture({
         "apps/api/src/modules/application/purchase/po/po.route.ts":

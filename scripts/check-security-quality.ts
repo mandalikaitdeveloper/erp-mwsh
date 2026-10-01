@@ -185,7 +185,18 @@ export function scanChangedFiles(root: string, files: readonly string[]): Securi
     for (const file of files) {
         if (!isProductionSource(file) || !isSafeRelativePath(file)) continue;
         const absolute = join(root, normalize(file));
-        const source = requireSource(root, absolute, file);
+        let source: string;
+        try {
+            source = requireSource(root, absolute, file);
+        } catch (error) {
+            findings.push({
+                rule: "SECURITY_SOURCE",
+                file,
+                line: 1,
+                message: error instanceof Error ? error.message : "Changed source file could not be read.",
+            });
+            continue;
+        }
         findings.push(...(file.startsWith(BACKEND_ROOT) ? scanBackend(file, source) : scanFrontend(file, source)));
     }
     return findings.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule));
