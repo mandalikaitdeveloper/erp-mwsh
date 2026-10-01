@@ -216,42 +216,22 @@ FG dilewati, baris diterapkan/dilewati, serta daftar alasan per FG/nomor baris.
 Selesai dengan kelompok skip diberi pesan yang akurat, bukan “seluruh data
 berhasil”. Preview dan status wajib owner-scoped termasuk hasil terminal.
 
-## Database: retry yang aman
+## Import retry tanpa database tambahan
 
-Tambahkan hanya model internal `FGRecipeImportCheckpoint`: `import_id` UUID,
-`fg_code` hasil normalisasi kode dalam file, `outcome` (`created`, `replaced`,
-`appended`, `skipped`), `row_count`, `reasons` JSON, dan `created_at`.
-Composite primary key `[import_id, fg_code]` menyediakan index lookup import
-serta jaminan satu hasil per kelompok. Tidak ada relation ke FG/resep:
-menghapus resep/FG tidak boleh menghilangkan penanda proses yang sudah commit.
+Import mengikuti `backend-import-pipeline`: payload immutable berada pada job
+BullMQ, preview dan result summary sementara berada di Redis dengan owner dan
+TTL. Execute memakai Redis lock token; worker terpisah memproses kelompok dalam
+chunk dan mengembalikan hasil terminal melalui BullMQ. Status aktif membaca
+ringkasan Redis, sedangkan status completed membaca returnvalue job yang sudah
+divalidasi. Tidak ada model Prisma, migration, tabel riwayat import, atau
+fallback database khusus import.
 
-Checkpoint melindungi retry, bukan menyimpan lifecycle/riwayat import. Owner,
-mode, hash dan ringkasan input immutable berada pada payload BullMQ; preview
-serta pemilihan request berada di Redis. Status/progress/failure dan hasil
-terminal mengikuti BullMQ seperti modul lain. Tidak ada tabel lifecycle job
-atau endpoint riwayat import. Status job yang telah dihapus: 404, tanpa
-fallback database. Checkpoint bukan endpoint publik/sumber otorisasi.
-
-Checkpoint dan perubahan header/item berada dalam transaksi yang sama.
-Gunakan transaction-scoped advisory lock berdasarkan import ID sebelum
-memeriksa checkpoint dan mengunci FG/RM dalam urutan yang konsisten. Retry
-melewati kelompok yang selesai, lalu menghitung ulang ringkasan dari
-checkpoint serta metadata job. Ini menangani crash sesudah commit/sebelum
-progress atau acknowledgment. Skip juga dicatat agar hasil retry konsisten.
-Baris tanpa FG code dihitung dari metadata preview/job, bukan FG buatan.
-
-Jika cache hilang, kelompok yang belum selesai tidak dapat dilanjutkan dan
-job gagal dengan jumlah yang telah commit; kelompok selesai tidak diterapkan
-ulang. Jika seluruh kelompok telah memiliki checkpoint, worker menyelesaikan
-hasil memakai metadata job tanpa cache. Jika queue job sudah dihapus, ID yang
-memiliki checkpoint tidak boleh dipakai enqueue ulang. Upload baru adalah
-operasi baru, sesuai penjelasan mode tambah.
-
-Checkpoint tidak dihapus otomatis dalam scope ini; retention queue/cache
-terpisah. Migration additive tanpa backfill/perubahan resep existing;
-Prisma validate/generate dan test migration selesai sebelum contract handoff.
-Rollback aplikasi tidak memerlukan drop tabel. Jangan menghapus checkpoint
-selama job lama masih bisa retry; retention terjadwal merupakan scope terpisah.
+Perubahan header/item setiap chunk tetap satu transaksi dengan advisory lock
+berdasarkan import ID. Jika preview atau result cache kedaluwarsa, operasi
+tidak dapat dilanjutkan dan API mengembalikan sesi tidak ditemukan; queue job
+yang sudah dihapus juga mengharuskan upload baru. Idempotensi HTTP dijaga oleh
+`jobId = import_id`, Redis request marker, dan lock execute. Baris tanpa FG code
+dihitung dari metadata preview/job, bukan FG buatan.
 
 ## Kontrak API dan boundary
 

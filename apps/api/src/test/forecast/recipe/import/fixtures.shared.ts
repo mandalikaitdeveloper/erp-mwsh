@@ -57,8 +57,9 @@ export const makeRecipeCsv = (rows: ReadonlyArray<readonly [string, string, stri
 export const cleanupImportFixtures = async (): Promise<void> => {
   const ids = [...importIds];
   if (ids.length > 0) {
-    await prisma.fGRecipeImportCheckpoint.deleteMany({ where: { import_id: { in: ids } } });
     await Promise.all(ids.map((id) => ImportCacheService.remove("recipe:import", id)));
+    await Promise.all(ids.map((id) => ImportCacheService.remove("recipe:import:result", id)));
+    await Promise.all(ids.map((id) => ImportCacheService.remove("recipe:import:groups", id)));
     await redisClient.del(...ids.flatMap((id) => [`recipe:import:request:${id}`, `recipe:import:lock:${id}`]));
   }
   importIds.clear();

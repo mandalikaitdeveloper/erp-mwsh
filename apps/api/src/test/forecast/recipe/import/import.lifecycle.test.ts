@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { redisClient } from "../../../../config/redis.js";
-import prisma from "../../../../config/prisma.js";
 import { getRecipeImportSnapshot, saveRecipeImportSnapshot } from "../../../../modules/application/forecast/recipe/import/import-cache.shared.js";
 import * as importService from "../../../../modules/application/forecast/recipe/import/import.service.js";
 import { recipeImportQueue } from "../../../../modules/application/forecast/recipe/import/queue/recipe-import.queue.js";
@@ -32,21 +31,8 @@ async function validPreview(suffix: string) {
 }
 
 describe("recipe import lifecycle", () => {
-  test("completed status rebuilds a corrupt return value from committed checkpoints", async () => {
+  test("completed status reads the BullMQ result", async () => {
     const preview = await validPreview("CORRUPT-RESULT");
-    await importService.execute(preview.import_id, ACTOR, "append");
-    await prisma.fGRecipeImportCheckpoint.create({ data: { import_id: preview.import_id, fg_code: preview.groups[0]?.fg_code ?? "", outcome: "created", row_count: 1, reasons: [] } });
-    await redisClient.lrem(recipeImportQueue.toKey("wait"), 0, preview.import_id);
-    await redisClient.zadd(recipeImportQueue.toKey("completed"), Date.now(), preview.import_id);
-    await redisClient.hset(recipeImportQueue.toKey(preview.import_id), "returnvalue", '{"invalid":true}');
-    const status = await importService.getStatus(preview.import_id, ACTOR);
-    expect(status.state).toBe("completed");
-    expect(status.progress).toBe(100);
-    expect(status.result.created).toBe(1);
-  });
-
-  test("completed status rejects incomplete checkpoints with a domain conflict", async () => {
-    const preview = await validPreview("INCOMPLETE-RESULT");
     await importService.execute(preview.import_id, ACTOR, "append");
     await redisClient.lrem(recipeImportQueue.toKey("wait"), 0, preview.import_id);
     await redisClient.zadd(recipeImportQueue.toKey("completed"), Date.now(), preview.import_id);
@@ -66,7 +52,7 @@ describe("recipe import lifecycle", () => {
     await expect(importService.execute(invalid.import_id, ACTOR, "replace")).rejects.toMatchObject({ statusCode: 400 });
   });
 
-  test("hides foreign previews, locks and evicted checkpoints before enqueue", async () => {
+  test("hides foreign previews, locks and evicted jobs before enqueue", async () => {
     const preview = await validPreview("OWNER-ISOLATION");
     const foreign = "foreign@test.local";
     await expect(importService.execute(preview.import_id, foreign, "append")).rejects.toMatchObject({ statusCode: 404 });
@@ -74,7 +60,6 @@ describe("recipe import lifecycle", () => {
     await expect(importService.execute(preview.import_id, foreign, "append")).rejects.toMatchObject({ statusCode: 404 });
     await redisClient.del(`recipe:import:lock:${preview.import_id}`);
     await importService.execute(preview.import_id, ACTOR, "append");
-    await prisma.fGRecipeImportCheckpoint.create({ data: { import_id: preview.import_id, fg_code: "OWNER", outcome: "created", row_count: 1, reasons: [] } });
     await (await recipeImportQueue.getJob(preview.import_id))?.remove();
     await redisClient.del(`recipe:import:${preview.import_id}`);
     await expect(importService.execute(preview.import_id, foreign, "append")).rejects.toMatchObject({ statusCode: 404 });
@@ -128,14 +113,11 @@ describe("recipe import lifecycle", () => {
     expect(status.result.total_fg).toBe(1);
   });
 
-  test("does not enqueue again after a checkpoint exists and the queue job is gone", async () => {
+  test("does not enqueue again after the request marker and queue job are gone", async () => {
     const preview = await validPreview("EVICTED");
     await importService.execute(preview.import_id, ACTOR, "append");
     const job = await recipeImportQueue.getJob(preview.import_id);
     expect(job).toBeDefined();
-    await prisma.fGRecipeImportCheckpoint.create({
-      data: { import_id: preview.import_id, fg_code: "RCP-IMP-EVICTED", outcome: "appended", row_count: 1, reasons: [] },
-    });
     await job?.remove();
     await expect(importService.execute(preview.import_id, ACTOR, "append")).rejects.toMatchObject({ statusCode: 409 });
   });

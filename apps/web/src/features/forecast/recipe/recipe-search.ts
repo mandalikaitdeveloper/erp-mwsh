@@ -1,8 +1,10 @@
+/** Route-local search state adapter for the two recipe tabs; API DTOs remain in @erp/shared. */
 import { z } from "zod";
 import { QueryFGRecipeSchema, type QueryFGRecipeDTO } from "@erp/shared/forecast/recipe/recipe.schema";
 
 const fields = QueryFGRecipeSchema.shape;
 const pageFields = z.object({
+  tab: z.enum(["recipes", "missing"]).catch("recipes").default("recipes"),
   recipes_search: fields.search, recipes_page: fields.page, recipes_take: fields.take,
   recipes_sortBy: fields.sortBy, recipes_sortOrder: fields.sortOrder,
   missing_search: fields.search, missing_page: fields.page, missing_take: fields.take,

@@ -59,7 +59,7 @@ describe("RecipeList", () => {
         expect(await screen.findByRole("heading", { name: /resep \(bom\)/i })).toBeDefined();
         expect(screen.getByText(/kelola formula bahan baku/i)).toBeDefined();
         expect(screen.getAllByPlaceholderText(/cari kode atau nama fg/i)).toBeDefined();
-        expect(screen.getByText(/FG yang tersedia/i)).toBeDefined();
+        expect(screen.getByRole("tab", { name: /sudah ada resep/i })).toBeDefined();
         expect(await screen.findAllByText(/Finish Good A/i)).toBeDefined();
         expect(screen.getByRole("button", { name: /kelola resep/i })).toBeDefined();
     });

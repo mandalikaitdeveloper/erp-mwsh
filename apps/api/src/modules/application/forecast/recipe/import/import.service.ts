@@ -13,13 +13,15 @@ import {
   type RecipeImportModeDTO,
   ResponseEnqueueFGRecipeImportSchema,
   ResponseFGRecipeImportStatusSchema,
+  ResponseFGRecipeImportResultSchema,
   type ResponseEnqueueFGRecipeImportDTO,
   type ResponseFGRecipeImportStatusDTO,
+  type ResponseFGRecipeImportResultDTO,
 } from "@erp/shared/forecast/recipe/import/import.schema";
 import { parseRecipeCsv } from "./import-parse.shared.js";
 import { redisClient } from "../../../../../config/redis.js";
 import { recipeImportQueue, enqueueFGRecipeImport } from "./queue/recipe-import.queue.js";
-import { hasImportCheckpoints, summarizeImportCheckpoints } from "./import-checkpoint.service.js";
+import { getImportResult } from "./import-result.service.js";
 import { FGRecipeImportJobPayloadSchema, RecipeImportSnapshotSchema, type RecipeImportSnapshotGroupDTO } from "./import.schema.js";
 import { RECIPE_IMPORT_CACHE_PREFIX as PREFIX, getRecipeImportSnapshot, saveRecipeImportSnapshot } from "./import-cache.shared.js";
 
@@ -257,6 +259,9 @@ export const execute = async (
   const initial = await retainedJobResponse(importId, actorEmail, mode);
   if (initial) return initial;
   await requireOwnedSession(importId, actorEmail);
+  if (await ownedRequestMarker(importId, actorEmail)) {
+    throw new ConflictError("Import sudah pernah dijalankan; unggah file baru untuk operasi berikutnya");
+  }
 
   const token = crypto.randomUUID();
   const lock = lockKey(importId);
@@ -267,10 +272,9 @@ export const execute = async (
     const raced = await retainedJobResponse(importId, actorEmail, mode);
     if (raced) return raced;
     await requireOwnedSession(importId, actorEmail);
-    if (await hasImportCheckpoints(importId)) {
-      throw new ConflictError("Sesi import telah berakhir; gunakan file baru untuk operasi baru");
+    if (await ownedRequestMarker(importId, actorEmail)) {
+      throw new ConflictError("Import sudah pernah dijalankan; unggah file baru untuk operasi berikutnya");
     }
-
     const previewResult = await getRecipeImportSnapshot(importId, actorEmail);
     if (!previewResult) throw new NotFoundError("Sesi import tidak ditemukan atau sudah kedaluwarsa");
     if (previewResult.valid_fg === 0) throw new BadRequestError("Tidak ada grup FG valid untuk diimpor");
@@ -319,9 +323,15 @@ export const getStatus = async (importId: string, actorEmail: string): Promise<R
 
   const state = stateFor(await job.getState());
   if (!state) throw new NotFoundError("Sesi import tidak ditemukan");
-  const result = await summarizeImportCheckpoints(payload);
-  if (state === "completed" && result.groups.length !== payload.total_fg) {
-    throw new ConflictError("Hasil import belum lengkap; periksa status kembali");
+  let result: ResponseFGRecipeImportResultDTO;
+  if (state === "completed") {
+    try {
+      result = ResponseFGRecipeImportResultSchema.parse(job.returnvalue);
+    } catch {
+      throw new ConflictError("Hasil import selesai tidak valid");
+    }
+  } else {
+    result = await getImportResult(payload);
   }
   const progress = state === "completed"
     ? 100

@@ -2,7 +2,7 @@
 
 ## 0. Meta
 
-Base: `/api/app/forecast/recipe`. Source: `apps/api/src/modules/application/forecast/recipe/`. Tests: `apps/api/src/test/forecast/recipe/`. Models: FGRecipe, FGRecipeItem, FGRecipeImportCheckpoint.
+Base: `/api/app/forecast/recipe`. Source: `apps/api/src/modules/application/forecast/recipe/`. Tests: `apps/api/src/test/forecast/recipe/`. Models: FGRecipe, FGRecipeItem. Import lifecycle state is Redis/BullMQ only; no import-specific Prisma model or migration.
 
 Recipes attach an ordered list of RM ingredient rows to an existing FG. Duplicate ingredients remain separate rows. FG Others are eligible; deleted FG and deleted/Others RM are excluded.
 
@@ -33,13 +33,14 @@ flowchart LR
   Redis --> Execute[Explicit replace or append]
   Execute --> Queue[BullMQ job keyed by import UUID]
   Queue --> Worker[Separate worker process]
-  Worker --> Tx[Atomic ingredient mutation and checkpoints]
-  Tx --> Status[Job status and checkpoint summary]
+  Worker --> Tx[Atomic ingredient mutation]
+  Tx --> Result[Redis result summary]
+  Result --> Status[BullMQ job status]
 ```
 
 Preview HTTP responses contain codes/barcodes and validation rows; internal FG/RM IDs exist only in the backend snapshot. Redis stores the owned snapshot compressed with gzip-base64; legacy uncompressed entries remain readable until expiry. Full rows are retained, with the existing file/row limits and TTL; compression does not guarantee a fixed total memory budget. Roll out API and worker together: updated workers can read legacy snapshots; older workers cannot read the new compressed encoding.
 
-Preview expires after 300 seconds. Execute extends it to 3600 seconds; each chunk renews TTL. BullMQ owns lifecycle state; checkpoints only prevent reapplication of committed FG groups during the same job retry. Completed jobs retain for up to one hour or 100 jobs; failed jobs retain. Missing retained jobs return 404 for status, and existing checkpoints prevent silently re-enqueuing the operation.
+Preview expires after 300 seconds. Execute extends it to 3600 seconds; each chunk renews TTL. BullMQ owns lifecycle state and Redis stores the temporary result summary for active/retried jobs. Completed jobs retain for up to one hour or 100 jobs; failed jobs retain. Missing retained jobs return 404 for status. A new upload is required after queue eviction; no database fallback exists.
 
 Limits: file 10 MiB; multipart 11 MiB; 50,000 nonempty data rows; CSV record 102,400 characters. Export cap 50,000 material rows (or FG rows for missing recipes), counted before materialization in a repeatable-read transaction. Queue: three attempts, exponential backoff starting at 5 seconds; one worker concurrency.
 
@@ -322,7 +323,7 @@ export type ResponseFGRecipeImportStatusDTO = z.infer<typeof ResponseFGRecipeImp
 | POST | /import/execute | write | 202 | RequestFGRecipeImportSchema |
 | GET | /import/status/:import_id | write | 200 | UUID |
 
-Each permission above is prefixed `forecast:recipe:`. Import reads require write permission, including owner checks by actor email. Auth/active-account middleware is inherited from application routing. JSON/query/UUID validation returns 422. Missing/foreign sessions return 404 without owner details. Preview/execute log audit activity; status reads do not. PUT logs CREATE for a previously empty/missing BOM and UPDATE for a populated BOM; outcome is decided under the FG lock. Completed status is rebuilt from durable checkpoints rather than trusting BullMQ returnvalue; incomplete checkpoints return409.
+Each permission above is prefixed `forecast:recipe:`. Import reads require write permission, including owner checks by actor email. Auth/active-account middleware is inherited from application routing. JSON/query/UUID validation returns 422. Missing/foreign sessions return 404 without owner details. Preview/execute log audit activity; status reads do not. PUT logs CREATE for a previously empty/missing BOM and UPDATE for a populated BOM; outcome is decided under the FG lock. Completed status reads the validated BullMQ returnvalue; active status reads the Redis result summary.
 
 ## 5. Database and indexes
 
@@ -358,19 +359,9 @@ model FGRecipeItem {
   @@map("fg_recipe_items")
 }
 
-model FGRecipeImportCheckpoint {
-  import_id  String   @db.Uuid
-  fg_code    String   @db.VarChar(255)
-  outcome    String   @db.VarChar(16)
-  row_count  Int
-  reasons    Json
-  created_at DateTime @default(now())
-
-  @@id([import_id, fg_code])
-  @@map("fg_recipe_import_checkpoints")
 }```
 
-Checkpoint migration is additive (`fg_recipe_import_checkpoints`): composite primary key import_id/fg_code; outcomes CHECK created/replaced/appended/skipped and positive row_count; no FK to masters. Checkpoint and item mutation commit in the same transaction. FG locks serialize manual edits and imports; RM identity/eligibility is checked under locks. Existing item IDs establish deterministic row order.
+No import-specific migration is required. Ingredient mutation remains transactional; the advisory import lock serializes concurrent work and Redis/BullMQ retain temporary lifecycle/result state.
 
 ## 6. Error catalog
 

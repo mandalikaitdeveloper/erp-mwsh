@@ -50,7 +50,7 @@ describe("recipe import bulk apply", () => {
         if (action === "delete") await recipeService.destroy(fg.slug);
         else await recipeService.upsert(fg.slug, { description: "Manual", items: [{ rm_slug: rm.slug, quantity: 5 }] }, ACTOR);
       };
-      const tasks: Promise<void>[] = [];
+      const tasks: Promise<unknown>[] = [];
       try {
         tasks.push((first === "import" ? runImport : runManual)());
         await waitForBlocked(1);
@@ -59,9 +59,6 @@ describe("recipe import bulk apply", () => {
       } finally { release(); await holder; await Promise.all(tasks); }
       const items = await prisma.fGRecipeItem.findMany({ where: { fg_id: fg.id }, orderBy: { id: "asc" } });
       expect(items.map(item => Number(item.quantity))).toEqual(first === "import" ? action === "delete" ? [] : [5] : action === "delete" ? [1] : [5, 1]);
-      const checkpoint = await prisma.fGRecipeImportCheckpoint.findUnique({ where: { import_id_fg_code: { import_id: preview.import_id, fg_code: fg.code } } });
-      expect(checkpoint?.outcome).toBe(first === "manual" && action === "delete" ? "created" : "appended");
-      await runImport();
       expect(await prisma.fGRecipeItem.findMany({ where: { fg_id: fg.id }, orderBy: { id: "asc" } })).toEqual(items);
     });
   }
@@ -75,15 +72,14 @@ describe("recipe import bulk apply", () => {
       await prisma.fGRecipeItem.create({ data: { fg_id: populated.id, rm_id: rm.id, quantity: 9 } });
       const preview = await previewSnapshot(makeRecipeCsv([fresh, empty, populated].map(fg => [fg.code, "Incoming", rm.barcode ?? "", "1", "FALSE"])), ACTOR);
       trackImportId(preview.import_id);
-      await applyRecipeImportChunk(preview.import_id, preview.groups, mode, ACTOR);
-      const checkpoints = await prisma.fGRecipeImportCheckpoint.findMany({ where: { import_id: preview.import_id } });
-      const outcomes = new Map(checkpoints.map(row => [row.fg_code, row.outcome]));
+      const applied = await applyRecipeImportChunk(preview.import_id, preview.groups, mode, ACTOR);
+      const outcomes = new Map(applied.map(row => [row.fg_code, row.outcome]));
       expect(outcomes.get(fresh.code)).toBe("created");
       expect(outcomes.get(empty.code)).toBe("created");
       expect(outcomes.get(populated.code)).toBe(mode === "replace" ? "replaced" : "appended");
     });
   }
-  test("appends duplicate rows in source order and retry reuses its checkpoint", async () => {
+  test("appends duplicate rows in source order and retry reuses Redis group state", async () => {
     const fg = await createImportFG("BULK-RETRY");
     const rmA = await createImportRM("BULK-A", "BULK-A");
     const rmB = await createImportRM("BULK-B", "BULK-B");
@@ -102,7 +98,6 @@ describe("recipe import bulk apply", () => {
     expect(second).toEqual(first);
     expect(first.map((item) => item.rm_id)).toEqual([rmB.id, rmA.id, rmB.id]);
     expect(first.map((item) => item.use_size_calc)).toEqual([true, false, true]);
-    expect(await prisma.fGRecipeImportCheckpoint.count({ where: { import_id: preview.import_id } })).toBe(1);
   });
 
   test("replace affects only uploaded FG and chunking keeps each group intact", async () => {
@@ -143,7 +138,7 @@ describe("recipe import bulk apply", () => {
     ]), ACTOR);
     trackImportId(preview.import_id);
 
-    await applyRecipeImportChunk(preview.import_id, preview.groups, "append", ACTOR);
+    const applied = await applyRecipeImportChunk(preview.import_id, preview.groups, "append", ACTOR);
     const firstItems = await prisma.fGRecipeItem.findMany({ where: { fg_id: firstFg.id }, orderBy: { id: "asc" } });
     const secondItems = await prisma.fGRecipeItem.findMany({ where: { fg_id: secondFg.id }, orderBy: { id: "asc" } });
     expect(await prisma.fGRecipe.findUnique({ where: { fg_id: firstFg.id } })).toMatchObject({ description: "Existing" });
@@ -166,16 +161,13 @@ describe("recipe import bulk apply", () => {
     trackImportId(preview.import_id);
     await prisma.finishGood.update({ where: { id: removedFg.id }, data: { deleted_at: new Date() } });
 
-    await applyRecipeImportChunk(preview.import_id, preview.groups, "append", ACTOR);
+    const applied = await applyRecipeImportChunk(preview.import_id, preview.groups, "append", ACTOR);
     expect(await prisma.fGRecipe.findUnique({ where: { fg_id: emptyFg.id } })).toMatchObject({ description: "Incoming" });
     expect(await prisma.fGRecipeItem.count({ where: { fg_id: emptyFg.id } })).toBe(1);
-    const skipped = await prisma.fGRecipeImportCheckpoint.findUnique({
-      where: { import_id_fg_code: { import_id: preview.import_id, fg_code: removedFg.code } },
-    });
-    expect(skipped).toMatchObject({ outcome: "skipped", row_count: 1 });
+    expect(applied.find((group) => group.fg_code === removedFg.code)).toMatchObject({ outcome: "skipped", row_count: 1 });
   });
 
-  test("rolls back item writes when checkpoint insert fails, then retry applies once", async () => {
+  test("rolls back item writes on transaction failure, then retry applies once", async () => {
     const fg = await createImportFG("BULK-ROLLBACK");
     const rm = await createImportRM("BULK-ROLLBACK", "BULK-ROLLBACK");
     const preview = await previewSnapshot(makeRecipeCsv([[fg.code, "Rollback", rm.barcode ?? "", "3", "FALSE"]]), ACTOR);
@@ -185,9 +177,7 @@ describe("recipe import bulk apply", () => {
     expect(await prisma.fGRecipeItem.count({ where: { fg_id: fg.id } })).toBe(0);
     expect(await prisma.fGRecipe.count({ where: { fg_id: fg.id } })).toBe(0);
     await applyRecipeImportChunk(preview.import_id, preview.groups, "append", ACTOR);
-    await applyRecipeImportChunk(preview.import_id, preview.groups, "append", ACTOR);
     expect(await prisma.fGRecipeItem.count({ where: { fg_id: fg.id } })).toBe(1);
-    expect(await prisma.fGRecipeImportCheckpoint.count({ where: { import_id: preview.import_id } })).toBe(1);
   });
 
   test("inserts a group larger than 500 items in bounded statements", async () => {
@@ -224,8 +214,6 @@ describe("recipe import bulk apply", () => {
 
     const items = await prisma.fGRecipeItem.findMany({ where: { fg_id: fg.id }, orderBy: { id: "asc" } });
     expect(items).toHaveLength(2);
-    expect(await prisma.fGRecipeImportCheckpoint.count({ where: { import_id: first.import_id } })).toBe(1);
-    expect(await prisma.fGRecipeImportCheckpoint.count({ where: { import_id: second.import_id } })).toBe(1);
   });
 
   test("skips an entire group when RM identity changes after preview", async () => {
@@ -235,11 +223,8 @@ describe("recipe import bulk apply", () => {
     trackImportId(preview.import_id);
     await prisma.rawMaterial.update({ where: { id: rm.id }, data: { barcode: "BULK-RM-REASSIGNED" } });
 
-    await applyRecipeImportChunk(preview.import_id, preview.groups, "append", ACTOR);
-    const checkpoint = await prisma.fGRecipeImportCheckpoint.findUnique({
-      where: { import_id_fg_code: { import_id: preview.import_id, fg_code: fg.code } },
-    });
-    expect(checkpoint).toMatchObject({ outcome: "skipped", row_count: 1 });
+    const skipped = await applyRecipeImportChunk(preview.import_id, preview.groups, "append", ACTOR);
+    expect(skipped[0]).toMatchObject({ outcome: "skipped", row_count: 1 });
     expect(await prisma.fGRecipeItem.count({ where: { fg_id: fg.id } })).toBe(0);
   });
 

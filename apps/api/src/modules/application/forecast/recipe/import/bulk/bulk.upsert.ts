@@ -7,6 +7,9 @@ import {
 } from "@erp/shared/forecast/recipe/import/import.schema";
 
 import type { RecipeImportSnapshotGroupDTO } from "../import.schema.js";
+import { RecipeImportGroupResultSchema, type RecipeImportGroupResultDTO } from "@erp/shared/forecast/recipe/import/import.schema";
+import { getImportGroups, saveImportGroups } from "../import-result.service.js";
+import { FGRecipeImportJobPayloadSchema } from "../import.schema.js";
 
 type RecipeImportChunk = ReadonlyArray<RecipeImportSnapshotGroupDTO>;
 type LockedFinishGood = { id: string; code: string };
@@ -45,10 +48,10 @@ const issue = (rowNumber: number, message: string): RecipeImportIssueDTO =>
 const applyPendingRecipeGroups = async (
   tx: Prisma.TransactionClient,
   importId: string,
-  pending: RecipeImportSnapshotGroupDTO[],
+  pending: readonly RecipeImportSnapshotGroupDTO[],
   mode: RecipeImportModeDTO,
   actorEmail: string,
-): Promise<void> => {
+): Promise<RecipeImportGroupResultDTO[]> => {
   const candidateIds = [...new Set(pending.flatMap((group) => group.fg_id ? [group.fg_id] : []))];
   const finishGoods = candidateIds.length === 0
     ? []
@@ -176,9 +179,7 @@ const applyPendingRecipeGroups = async (
       reasons: group.reasons,
     })),
   ];
-  for (let offset = 0; offset < completed.length; offset += 500) {
-    await tx.fGRecipeImportCheckpoint.createMany({ data: completed.slice(offset, offset + 500) });
-  }
+  return completed.map((group) => RecipeImportGroupResultSchema.parse(group));
 };
 
 export const applyRecipeImportChunk = async (
@@ -186,18 +187,29 @@ export const applyRecipeImportChunk = async (
   groups: RecipeImportChunk,
   mode: RecipeImportModeDTO,
   actorEmail: string,
-): Promise<void> => {
-  if (groups.length === 0) return;
+): Promise<RecipeImportGroupResultDTO[]> => {
+  if (groups.length === 0) return [];
+  const payload = FGRecipeImportJobPayloadSchema.parse({
+    import_id: importId,
+    actor_email: actorEmail,
+    mode,
+    payload_hash: "0".repeat(64),
+    total_fg: groups.length,
+    total_rows: groups.reduce((total, group) => total + group.row_numbers.length, 0),
+    orphan_rows: 0,
+    orphan_errors: [],
+  });
+  let results: RecipeImportGroupResultDTO[] = [];
   await prisma.$transaction(async (tx) => {
     await tx.$queryRaw<Array<{ locked: string }>>(Prisma.sql`
       SELECT pg_advisory_xact_lock(hashtextextended(${importId},0))::text AS locked
     `);
-    const completed = await tx.fGRecipeImportCheckpoint.findMany({
-      where: { import_id: importId, fg_code: { in: groups.map((group) => group.fg_code) } },
-      select: { fg_code: true },
-    });
-    const completedCodes = new Set(completed.map((row) => row.fg_code));
+    const completed = await getImportGroups(payload);
+    const completedCodes = new Set(completed.map((group) => group.fg_code));
     const pending = groups.filter((group) => !completedCodes.has(group.fg_code));
-    if (pending.length > 0) await applyPendingRecipeGroups(tx, importId, pending, mode, actorEmail);
+    if (pending.length === 0) return;
+    results = await applyPendingRecipeGroups(tx, importId, pending, mode, actorEmail);
+    await saveImportGroups(payload, [...completed, ...results]);
   }, { maxWait: 10_000, timeout: 120_000 });
+  return results;
 };

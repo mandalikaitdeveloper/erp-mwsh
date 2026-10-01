@@ -5,11 +5,12 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export const recipeExpandColumn: ColumnDef<ResponseFGRecipeDTO> = {
-    id: "expand", header: "", enableHiding: false, enableSorting: false,
-    cell: ({ row }) => <Button type="button" variant="ghost" size="icon"
+    id: "expand", header: "Detail bahan", enableHiding: false, enableSorting: false,
+    cell: ({ row }) => <Button type="button" variant="outline" size="sm" className="gap-1.5 whitespace-nowrap text-xs"
         aria-label={row.getIsExpanded() ? "Tutup detail bahan" : "Lihat detail bahan"}
         aria-expanded={row.getIsExpanded()} onClick={row.getToggleExpandedHandler()}>
-        <ChevronDown className={cn("size-4", row.getIsExpanded() && "rotate-180")} />
+        <ChevronDown className={cn("size-4 transition-transform", row.getIsExpanded() && "rotate-180")} />
+        <span className="hidden sm:inline">{row.getIsExpanded() ? "Sembunyikan" : "Lihat bahan"}</span>
     </Button>,
 };
 

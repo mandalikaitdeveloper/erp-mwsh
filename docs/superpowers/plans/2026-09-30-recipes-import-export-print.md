@@ -4,7 +4,7 @@
 
 **Goal:** Memisahkan FG dengan/tanpa resep, menampilkan detail RM melalui collapse, dan menyediakan import CSV dua mode, export CSV, serta cetak/simpan PDF.
 
-**Architecture:** Database checkpoint dan kontrak shared selesai sebelum consumer BE/FE. Import memproses kelompok FG utuh melalui Redis/BullMQ dengan transaksi item + checkpoint; export dan print memakai scope/filter yang sama dengan dua tabel. FE memakai DataTable expansion, apiFetch/apiFetchBlob, queryOptions, dan pola wizard existing.
+**Architecture (current):** Kontrak shared menjadi handoff sebelum consumer BE/FE. Import memproses kelompok FG utuh melalui Redis/BullMQ dengan transaksi item dan Redis result/group state untuk retry/idempotency; tidak ada tabel atau migrasi Prisma khusus import. Export dan print memakai scope/filter yang sama dengan dua tabel. FE memakai DataTable expansion, apiFetch/apiFetchBlob, queryOptions, dan pola wizard existing.
 
 **Tech Stack:** Bun, TypeScript, Hono, Prisma 7/PostgreSQL, Redis/ioredis, BullMQ, Zod 4, csv-parse, TanStack Start/Router/Query, React 19, shadcn, Vitest/RTL, browser print.
 
@@ -42,7 +42,7 @@ Existing reference files inspected:
 - `apps/api/src/lib/get.file.ts`: currently reports size violations as 400. Recipes must request 413 without changing existing module contracts.
 - `apps/api/src/lib/csv.ts`: ParseCSV trims cells and returns through an assertion. Recipes parser needs lossless decoded text handling and bounded strict validation; do not copy that assertion.
 - `apps/api/src/config/queue.ts`, `apps/api/src/worker.ts`: global queue registry and separate worker.
-- `apps/api/src/test/setup.ts`: real DB reset; register the checkpoint table in reset cleanup.
+- `apps/api/src/test/setup.ts`: real `.env.test` DB reset; import cleanup hanya menghapus cache Redis result/group state dan fixture import.
 - `docs/conventions/reference-features.md` and `docs/conventions/gotchas.md` are absent. Use the inspected FG/Supplier neighbors and record this limitation; do not invent their content or add unrelated global docs.
 
 ## Global Constraints
@@ -1633,6 +1633,15 @@ User approved remediation and continuation. S01 RED2 failures, GREEN6 lifecycle 
 ## Task17 approved follow-up — 2026-10-01
 
 User “Lanjutkan” approved both suggestions. Retry progress RED/GREEN; four real PostgreSQL FG-lock barrier cases cover import/manual upsert/delete both orders and replay. Focused bulk/worker19 pass65 assertions. Backend quality re-review closes both suggestions; API gate repeated. Browser UIT remains explicitly deferred; Purchase migration guards unchanged.
+
+## Final architecture correction — 2026-10-01
+
+The earlier checkpoint migration entries are historical and superseded. The
+current implementation follows `backend-import-pipeline`: Redis owns preview
+and temporary result summaries, BullMQ owns lifecycle/progress/terminal result,
+and the worker performs chunked transactional upserts. `FGRecipeImportCheckpoint`,
+its Prisma model, migration, and migration test were removed. No additional
+database table or environment is required for recipe import.
 
 ## Task18 security checkpoint — 2026-10-01
 

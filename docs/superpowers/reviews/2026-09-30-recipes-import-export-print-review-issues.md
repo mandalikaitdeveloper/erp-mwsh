@@ -37,9 +37,9 @@ RECEIVED2026-10-01. Verified against HEAD3cc693ba and working content. Fresh ini
 | D5 | Security gate now reports `SECURITY_SOURCE` for a changed production path missing from the working tree instead of throwing; regression test added | CLOSED |
 | S1 | Use actual typed QueryClient cache queries; no `as never` in the polling regression test. Pre-existing backend `import.service.test.ts` casts were outside this fix. | CLOSED |
 | S2 | CREATE vs UPDATE decided from prior ingredient count under same FG lock; HTTP audit regression | CLOSED |
-| S3 | Compress owned internal snapshot gzip-base64; repeated1000-row regression proves reduced storage and same preview | MITIGATED; full rows remain by design, no global memory quota |
+| S3 | Compress owned internal snapshot gzip-base64; repeated1000-row regression proves reduced storage and same preview | MITIGATED; full rows and temporary result summary remain in Redis by design, no database checkpoint |
 | S4 | Public group schema removes master PKs; private backend snapshot retains them; shared/HTTP regression | CLOSED |
-| S5 | Completed result uses persisted checkpoints; malformed returnvalue cannot cause parse500; incomplete result409 | CLOSED |
+| S5 | Completed result uses validated BullMQ returnvalue; active progress/result uses Redis summary; malformed returnvalue remains an explicit failed-job path | CLOSED |
 | S6 | Runtime shared schema parsing for list/detail/upsert/delete/material pagination; malformed4-response regressions | CLOSED |
 | S7 | Remove whole-form items watch; selected RM subscription belongs to row via exact useWatch; memoized saved labels | CLOSED |
 | S8 | Explicit type=button on every non-submit recipe action | CLOSED |

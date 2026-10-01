@@ -8,6 +8,6 @@ export function RecipeToolbar({ title, search, onSearch, actions }: { title: str
             <InputGroupAddon><Search className="size-4" aria-hidden /></InputGroupAddon>
             <InputGroupInput placeholder="Cari kode atau nama FG..." aria-label={`Cari ${title}`} value={search} onChange={event => onSearch(event.target.value)} />
         </InputGroup>
-        <div className="flex flex-wrap gap-2">{actions}</div>
+        <div className="flex w-full flex-col gap-2 md:w-auto md:flex-row md:flex-wrap md:items-center">{actions}</div>
     </div>;
 }

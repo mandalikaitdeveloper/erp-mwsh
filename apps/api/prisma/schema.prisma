@@ -509,18 +509,6 @@ model FGRecipeItem {
   @@map("fg_recipe_items")
 }
 
-model FGRecipeImportCheckpoint {
-  import_id  String   @db.Uuid
-  fg_code    String   @db.VarChar(255)
-  outcome    String   @db.VarChar(16)
-  row_count  Int
-  reasons    Json
-  created_at DateTime @default(now())
-
-  @@id([import_id, fg_code])
-  @@map("fg_recipe_import_checkpoints")
-}
-
 model FGSheetSyncFailure {
   id                Int       @id @default(autoincrement())
   fg_id             String    @db.VarChar(36)

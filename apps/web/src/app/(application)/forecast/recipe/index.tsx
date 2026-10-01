@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { RecipePageSearchSchema, recipeTableQuery } from "@/features/forecast/recipe/recipe-search.schema";
+import { RecipePageSearchSchema, recipeTableQuery } from "@/features/forecast/recipe/recipe-search";
 import { recipeQueries } from "@/features/forecast/recipe/recipe.queries";
 import { RecipeList } from "@/features/forecast/recipe/components";
 import { requirePermission } from "@/features/auth/require-permission";

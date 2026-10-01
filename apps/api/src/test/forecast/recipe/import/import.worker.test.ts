@@ -32,7 +32,7 @@ describe("recipe import worker", () => {
     expect(progress).toEqual([66, 99, 100]);
     expect(await prisma.fGRecipeItem.count({ where: { fg_id: { in: fgs.map(fg => fg.id) } } })).toBe(1500);
   });
-  test("applies all groups and replays committed checkpoints after cache expiry", async () => {
+  test("applies all groups and replays committed Redis group state after cache expiry", async () => {
     const fg = await createImportFG("WORKER-REPLAY");
     const rm = await createImportRM("WORKER-REPLAY", "WORKER-REPLAY");
     const preview = await previewSnapshot(makeRecipeCsv([[fg.code, "Recipe", rm.barcode ?? "", "1", "TRUE"]]), ACTOR);

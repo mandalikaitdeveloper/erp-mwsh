@@ -18,7 +18,7 @@ import {
 } from "@erp/shared/forecast/recipe/recipe.schema";
 import { singleRecipeReport, writeRecipePrint } from "./recipe-print";
 
-import { RecipePageSearchSchema, patchRecipeTableSearch, recipeTableQuery, type RecipeTableScope } from "./recipe-search.schema";
+import { RecipePageSearchSchema, patchRecipeTableSearch, recipeTableQuery, type RecipeTableScope } from "./recipe-search";
 
 const ROUTE_ID = "/(application)/forecast/recipe/";
 const ROUTE_PATH = "/forecast/recipe";

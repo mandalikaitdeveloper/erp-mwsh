@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RecipePageSearchSchema, recipeTableQuery, patchRecipeTableSearch } from "@/features/forecast/recipe/recipe-search.schema";
+import { RecipePageSearchSchema, recipeTableQuery, patchRecipeTableSearch } from "@/features/forecast/recipe/recipe-search";
 
 describe("independent recipe table search", () => {
   it("migrates legacy URL fields before applying defaults", () => {

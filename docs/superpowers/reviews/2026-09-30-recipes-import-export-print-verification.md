@@ -18,7 +18,7 @@ Date: 2026-10-01. Implementation branch `feature/recipes-import-export`, base `m
 | Task9 API recipe/upload suites | recorded plan evidence | 75 pass/225 assertions |
 | Migration suite | Task9 recorded run `bun run test:migration` | 14 pass; two existing Purchase test URL guard errors |
 
-Migration tests used the existing `.env.test`. The Purchase guards demand a different dedicated URL; no new DB or environment override is permitted by the user. Recipe checkpoint migration tests passed. This remains a full-suite limitation, not a recipe success claim.
+Migration tests used the existing `.env.test`. The Purchase guards demand a different dedicated URL; no new DB or environment override is permitted by the user. The final recipe import pipeline has no recipe-specific migration. This remains a full-suite limitation, not a recipe success claim.
 
 ## Deferred and remaining evidence
 
@@ -75,8 +75,8 @@ Local raw logs: /private/tmp/recipes-final-api-test.log, recipes-final-migration
 | 3 replace/append/new/empty description | bulk.upsert.ts; import.bulk.test.ts |
 | 4 duplicate/flag/order preservation | shared schema, parser, bulk/export tests |
 | 5 grouped master validation | import.service.ts preview; import.preview.test.ts |
-| 6 locks/concurrency/atomicity | bulk transaction/checkpoints;4 manual/import lock barrier tests |
-| 7 retry/mode/cache/counts | import lifecycle/worker tests; checkpoint migration tests |
+| 6 locks/concurrency/atomicity | bulk transaction;4 manual/import lock barrier tests |
+| 7 retry/mode/cache/counts | import lifecycle/worker tests; Redis result summary and BullMQ returnvalue |
 | 8 status/RBAC/owner | explicit routes; non-system HTTP cases; lifecycle ownership tests; route/Can inspection |
 | 9 CSV lossless round-trip | recipe-export tests and parser; actual Excel opening blocked |
 | 10 all-results/cap/headers | recipe-export service/route tests, typed FE transport |

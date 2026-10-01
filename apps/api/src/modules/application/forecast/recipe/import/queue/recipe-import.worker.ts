@@ -6,7 +6,7 @@ import {
   type ResponseFGRecipeImportResultDTO,
 } from "@erp/shared/forecast/recipe/import/import.schema";
 import { chunkRecipeGroups, applyRecipeImportChunk } from "../bulk/bulk.upsert.js";
-import { summarizeImportCheckpoints } from "../import-checkpoint.service.js";
+import { getImportResult, saveImportResult } from "../import-result.service.js";
 import { FGRecipeImportJobPayloadSchema, type FGRecipeImportJobPayloadDTO } from "../import.schema.js";
 
 import { RECIPE_IMPORT_CACHE_PREFIX as PREFIX, getRecipeImportSnapshot } from "../import-cache.shared.js";
@@ -23,7 +23,7 @@ export const processFGRecipeImportJob = async (
     throw new Error("Ringkasan preview tidak sesuai dengan job import");
   }
 
-  const initial = await summarizeImportCheckpoints(payload);
+  const initial = await getImportResult(payload);
   if (initial.groups.length === payload.total_fg) {
     await job.updateProgress(100);
     return initial;
@@ -35,12 +35,14 @@ export const processFGRecipeImportJob = async (
   let completedGroups = initial.groups.length;
   for (const chunk of chunks) {
     await ImportCacheService.extendTTL(PREFIX, payload.import_id, 3_600);
-    await applyRecipeImportChunk(payload.import_id, chunk, payload.mode, payload.actor_email);
+    const applied = await applyRecipeImportChunk(payload.import_id, chunk, payload.mode, payload.actor_email);
+    await saveImportResult(payload, [...initial.groups, ...applied]);
+    initial.groups.push(...applied);
     completedGroups += chunk.length;
     await job.updateProgress(Math.min(99, Math.floor((completedGroups / Math.max(payload.total_fg, 1)) * 99)));
   }
 
-  const result = await summarizeImportCheckpoints(payload);
+  const result = await getImportResult(payload);
   if (result.groups.length !== payload.total_fg) {
     throw new Error("Import belum menyelesaikan seluruh grup FG");
   }
