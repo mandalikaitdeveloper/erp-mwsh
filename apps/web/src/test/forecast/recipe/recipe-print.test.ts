@@ -12,6 +12,9 @@ describe("recipe print", () => {
         const html = renderCanonicalPrintHtml(options);
         expect(html).toContain("&lt;script&gt;x&lt;/script&gt;"); expect(html).not.toContain("<script>x</script>");
         expect(html).toContain("a &amp; b"); expect(html).toContain("—"); expect(html).toContain("A4 landscape");
+        const personalized = renderCanonicalPrintHtml({ ...options, preparedBy: { fullName: "Budi Santoso", position: "PPIC Lead", division: "Production" } });
+        expect(personalized).toContain("Budi Santoso");
+        expect(personalized).toContain("PPIC Lead — Production");
     });
     it("missing list contains only the three FG columns", () => {
         expect(recipeReportOptions(singleRecipeReport(recipe), "without_recipe", "FG Tanpa Resep").columns.map(column => column.key)).toEqual(["fg_code", "fg_name", "fg_unit"]);

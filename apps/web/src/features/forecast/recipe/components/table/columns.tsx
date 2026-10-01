@@ -24,17 +24,17 @@ export const recipeColumns: ColumnDef<ResponseFGRecipeDTO>[] = [
     {
         accessorKey: "fg_code",
         header: "Kode FG",
-        cell: ({ row }) => <span className="font-mono text-sm font-bold text-foreground">{row.original.fg_code}</span>,
+        cell: ({ row }) => <span className="font-mono text-xs md:text-sm font-bold text-foreground">{row.original.fg_code}</span>,
     },
     {
         accessorKey: "fg_name",
         header: "Nama FG",
-        cell: ({ row }) => <span className="text-sm font-bold text-foreground">{row.original.fg_name}</span>,
+        cell: ({ row }) => <span className="text-xs md:text-sm font-bold text-foreground whitespace-normal md:whitespace-nowrap min-w-[120px] md:min-w-0 inline-block">{row.original.fg_name}</span>,
     },
     {
         accessorKey: "fg_unit",
         header: "Satuan",
-        cell: ({ row }) => <span className="text-sm text-muted-foreground">{row.original.fg_unit ?? "-"}</span>,
+        cell: ({ row }) => <span className="text-xs md:text-sm text-muted-foreground">{row.original.fg_unit ?? "-"}</span>,
     },
     {
         accessorKey: "item_count",

@@ -288,6 +288,10 @@ dengan label bahasa Indonesia dan Ya/Tidak, CSV tetap TRUE/FALSE.
 FG tanpa resep memakai tiga kolom identitas. Semua print memakai helper
 kanonikal, netral grayscale, A4 landscape, borders, repeating header, tanggal
 cetak, dan tiga kolom tanda tangan. Collapse tidak memengaruhi isi print.
+Blok "Dibuat Oleh" mengambil identitas sesi dari `/api/auth/me`: nama lengkap
+`first_name` + `last_name`, nama position, dan nama division. Jika sesi lama
+belum memiliki metadata position/division, frontend memakai role sebagai
+fallback agar laporan tetap dapat dicetak.
 Konten selalu escaped. Browser popup dibuka dari aksi pengguna; kegagalan
 fetch atau popup blocked menampilkan pesan dan tidak menghasilkan print
 kosong. Tidak membuat engine PDF/download PDF server.

@@ -5,6 +5,7 @@ import { useSetAtom } from "jotai";
 import { useDebounce } from "@/shared/hooks";
 import type { ApiClientError } from "@/lib/api";
 import { notificationAtom, errorAtom } from "@/shared/store";
+import { useAuthQuery } from "@/features/auth/use.auth";
 import { forecastRmKeys } from "../rm/rm.queries";
 import { recipeQueries } from "./recipe.queries";
 import * as recipeService from "./recipe.service";
@@ -156,6 +157,7 @@ export function useRecipeQuery(params: QueryFGRecipeDTO) {
 
 export function useActionRecipeExport() {
     const setError = useSetAtom(errorAtom);
+    const { user } = useAuthQuery();
     const busy = useRef(false);
     const [pending, setPending] = useState(false);
     const csv = useMutation<Blob, ApiClientError, QueryFGRecipeExportDTO>({ mutationKey: ["recipe", "export"], mutationFn: query => recipeService.exportCsv(query) });
@@ -187,14 +189,14 @@ export function useActionRecipeExport() {
             if (!win) throw new Error("Popup diblokir. Izinkan popup untuk mencetak laporan.");
             if (typeof query === "string") {
                 const recipe = await detail.mutateAsync(query);
-                writeRecipePrint(win, singleRecipeReport(recipe), "with_recipe", `Resep ${recipe.fg_code} — ${recipe.fg_name}`);
+                writeRecipePrint(win, singleRecipeReport(recipe), "with_recipe", `Resep ${recipe.fg_code} — ${recipe.fg_name}`, user ? { fullName: [user.profile.first_name, user.profile.last_name].filter(Boolean).join(" "), position: user.position?.name ?? user.role, division: user.division?.name ?? "" } : undefined);
             } else {
                 const filter = params(query); const rows = await report.mutateAsync(filter);
-                writeRecipePrint(win, rows, filter.recipe_state, filter.recipe_state === "with_recipe" ? "Daftar Resep" : "FG Tanpa Resep");
+                writeRecipePrint(win, rows, filter.recipe_state, filter.recipe_state === "with_recipe" ? "Daftar Resep" : "FG Tanpa Resep", user ? { fullName: [user.profile.first_name, user.profile.last_name].filter(Boolean).join(" "), position: user.position?.name ?? user.role, division: user.division?.name ?? "" } : undefined);
             }
         } catch (cause) { win?.close(); fail(cause); }
         finally { busy.current = false; setPending(false); }
-    }, [detail.mutateAsync, report.mutateAsync, params, fail]);
+    }, [detail.mutateAsync, report.mutateAsync, params, fail, user]);
     const printList = useCallback((query: QueryFGRecipeDTO) => print(query), [print]);
     const printSingle = useCallback((slug: string) => print(slug), [print]);
     return { pending, download, printList, printSingle };

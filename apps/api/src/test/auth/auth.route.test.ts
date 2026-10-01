@@ -158,6 +158,8 @@ describe('GET /api/auth/me', () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.data.account.email).toBe('me-r@example.com');
+    expect(body.data.account.position).toMatchObject({ name: expect.any(String), slug: 'staff' });
+    expect(body.data.account.division).toMatchObject({ name: expect.any(String), slug: expect.any(String) });
   });
 
   test('401 without Authorization header', async () => {

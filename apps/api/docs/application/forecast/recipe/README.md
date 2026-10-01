@@ -22,7 +22,7 @@ Recipes attach an ordered list of RM ingredient rows to an existing FG. Duplicat
 | POST | /import/execute | write | 202 | RequestFGRecipeImportSchema |
 | GET | /import/status/:import_id | write | 200 | UUID |
 
-Exports include every matching row rather than only the current page. `without_recipe` CSV is a three-column follow-up list, not an import template. PDF uses the browser print/save dialog; no PDF endpoint. XLSX import is outside this feature.
+Exports include every matching row rather than only the current page. `without_recipe` CSV is a three-column follow-up list, not an import template. PDF uses the browser print/save dialog; no PDF endpoint. The report signature identifies the active `/me` user by full name, position, and division. XLSX import is outside this feature.
 
 ## 2. Architecture and flow
 
