@@ -50,3 +50,5 @@ RECEIVED2026-10-01. Verified against HEAD3cc693ba and working content. Fresh ini
 | R1–R4 | Previously committed fixes remain; scoped tests repeated after this batch | CLOSED |
 
 No scope expanded to Purchase. User spec edits are preserved. No browser UIT executed. Test counts below come from fresh commands, not reviewer estimates.
+
+DeepSeek fixes committed as44c68d11. Fresh post-commit security gate PASS85 files/2 scopes. Final fresh scoped counts: API93,shared333,FE logic766/UI667; gate/build/Postman PASS. Optional S3 global capacity remains documented; N3/N4 retained with rationale.
