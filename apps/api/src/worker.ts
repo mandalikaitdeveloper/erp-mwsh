@@ -21,6 +21,7 @@ import { createFGIssuanceImportWorker } from './modules/application/inventory/is
 import { createRMIssuanceImportWorker } from './modules/application/inventory/issuance/rm/import/queue/issuance-import.worker.js';
 import { createForecastRunWorker } from './modules/application/forecast/run/queue/run.worker.js';
 import { createForecastRmRunWorker } from './modules/application/forecast/rm/run/queue/run.worker.js';
+import { createFGRecipeImportWorker } from './modules/application/forecast/recipe/import/queue/recipe-import.worker.js';
 
 const workers: Worker[] = [];
 
@@ -82,6 +83,7 @@ attachWorkerLogging(QUEUES.SUPPLIER_SHEET_SYNC, createSupplierSheetSyncWorker())
 attachWorkerLogging(QUEUES.SUPPLIER_FRAGRANCE_SHEET_SYNC, createSupplierFragranceSheetSyncWorker());
 attachWorkerLogging(QUEUES.FORECAST_RUN, createForecastRunWorker());
 attachWorkerLogging(QUEUES.RM_FORECAST_RUN, createForecastRmRunWorker());
+attachWorkerLogging(QUEUES.RECIPE_IMPORT, createFGRecipeImportWorker());
 
 bootstrapActivityLogCleanup().catch((error: unknown) =>
   logger.error('Activity log cleanup bootstrap failed', {

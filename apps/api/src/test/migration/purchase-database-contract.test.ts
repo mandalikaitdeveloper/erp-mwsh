@@ -2,8 +2,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { Client } from "pg";
 
 // Run only this path (preload skips shared DB/Redis resets for migration tests):
-// DATABASE_URL=postgresql://USER:PASS@127.0.0.1:55439/purchase_hardening_test \
-//   bun test src/test/migration/purchase-database-contract.test.ts
+// bun test src/test/migration/purchase-database-contract.test.ts
+// Accept the existing .env.test database or CI's disposable database. Fixtures
+// live only in uniquely named schemas; public tables are never reset here.
 const MIGRATION = new URL(
   "../../../prisma/migrations/20260907090000_harden_purchase_database/migration.sql",
   import.meta.url,
@@ -13,11 +14,15 @@ const databaseUrl = process.env.DATABASE_URL;
 function assertLocalTestDatabase(): URL {
   if (!databaseUrl) throw new Error("DATABASE_URL must explicitly select the local purchase test database");
   const url = new URL(databaseUrl);
+  const ciDatabase = url.hostname === "127.0.0.1" && url.port === "55439"
+    && url.pathname === "/purchase_hardening_test" && url.username === "purchase_test" && !url.search;
+  const localDatabase = ["localhost", "127.0.0.1"].includes(url.hostname) && url.port === "5432"
+    && url.pathname === "/flamboyan_test" && url.username === "Flamboyan"
+    && (!url.search || url.search === "?schema=public");
   if (
     !["postgres:", "postgresql:"].includes(url.protocol)
-    || url.hostname !== "127.0.0.1" || url.port !== "55439"
-    || url.pathname !== "/purchase_hardening_test" || url.search || url.hash
-  ) throw new Error("Refusing migration test: require 127.0.0.1:55439/purchase_hardening_test without URL options");
+    || (!ciDatabase && !localDatabase) || url.hash
+  ) throw new Error("Refusing migration test: require the approved local flamboyan_test or CI purchase_hardening_test database");
   return url;
 }
 

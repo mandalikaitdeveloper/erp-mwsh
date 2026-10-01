@@ -18,6 +18,9 @@ export interface AuthUser {
   email: string;
   status: "PENDING" | "ACTIVE" | "SUSPENDED";
   role: string; // Role.slug
+  /** Added by /me and login; optional for sessions cached before this field shipped. */
+  position?: { name: string; slug: string };
+  division?: { name: string; slug: string };
   permissions: string[]; // Permission.key[]
   /** Position.is_system — mirrors the BE requirePerm bypass. Optional: sessions cached before the field shipped omit it. */
   is_system?: boolean;

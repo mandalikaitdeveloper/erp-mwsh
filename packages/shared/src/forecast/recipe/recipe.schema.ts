@@ -46,6 +46,7 @@ export type ResponseFGRecipeMaterialOptionDTO = z.infer<typeof ResponseFGRecipeM
 
 export const QueryFGRecipeSchema = z.object({
   search: z.string().optional(),
+  recipe_state: z.enum(["all", "with_recipe", "without_recipe"]).default("all").optional(),
   page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
   take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25).optional(),
   sortBy: z.enum(["fg_name", "fg_code", "updated_at"]).default("updated_at").optional(),
@@ -53,7 +54,41 @@ export const QueryFGRecipeSchema = z.object({
 });
 export type QueryFGRecipeDTO = z.infer<typeof QueryFGRecipeSchema>;
 
+export const QueryFGRecipeExportSchema = z.object({
+  recipe_state: z.enum(["with_recipe", "without_recipe"]),
+  search: z.string().optional(),
+  sortBy: z.enum(["fg_name", "fg_code", "updated_at"]).default("updated_at"),
+  sortOrder: z.enum(["asc", "desc"]).default("desc"),
+});
+export type QueryFGRecipeExportDTO = z.infer<typeof QueryFGRecipeExportSchema>;
+
+export const ResponseFGRecipeReportSchema = z.object({
+  fg_code: z.string(),
+  fg_name: z.string(),
+  fg_unit: z.string().nullable(),
+  description: z.string().nullable(),
+  rm_barcode: z.string().nullable(),
+  rm_name: z.string().nullable(),
+  rm_unit: z.string().nullable(),
+  quantity: z.number().nullable(),
+  use_size_calc: z.boolean().nullable(),
+});
+export type ResponseFGRecipeReportDTO = z.infer<typeof ResponseFGRecipeReportSchema>;
+
 export const ParamFGRecipeSchema = z.object({
   fg_slug: z.string().trim().min(1).max(150),
 });
 export type ParamFGRecipeDTO = z.infer<typeof ParamFGRecipeSchema>;
+
+const recipePaginationFields = {
+  total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  take: z.number().int().positive(),
+  query: QueryFGRecipeSchema,
+};
+export const ResponseFGRecipeListSchema = z.object({ ...recipePaginationFields, items: z.array(ResponseFGRecipeSchema) });
+export type ResponseFGRecipeListDTO = z.infer<typeof ResponseFGRecipeListSchema>;
+export const ResponseFGRecipeMaterialListSchema = z.object({ ...recipePaginationFields, items: z.array(ResponseFGRecipeMaterialOptionSchema) });
+export type ResponseFGRecipeMaterialListDTO = z.infer<typeof ResponseFGRecipeMaterialListSchema>;
+export const ResponseFGRecipeDeleteSchema = z.object({ message: z.string() });
+export type ResponseFGRecipeDeleteDTO = z.infer<typeof ResponseFGRecipeDeleteSchema>;

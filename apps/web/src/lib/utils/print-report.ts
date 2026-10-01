@@ -8,6 +8,13 @@ export interface PrintReportOptions {
     subtitle?: string;
     columns: PrintReportColumn[];
     rows: Record<string, unknown>[];
+    preparedBy?: PrintReportIdentity;
+}
+
+export interface PrintReportIdentity {
+    fullName: string;
+    position: string;
+    division: string;
 }
 
 function escapeHtml(s: string | number | null | undefined): string {
@@ -30,6 +37,7 @@ export function renderCanonicalPrintHtml({
     subtitle = "Laporan Master / Inventory Data",
     columns,
     rows,
+    preparedBy,
 }: PrintReportOptions): string {
     const now = new Date().toLocaleString("id-ID", {
         dateStyle: "long",
@@ -240,7 +248,8 @@ export function renderCanonicalPrintHtml({
         <div class="sig-box">
             <p class="sig-title underline">Dibuat Oleh:</p>
             <div class="sig-line"></div>
-            <p class="sig-role">( PPIC )</p>
+            <p class="sig-role">${escapeHtml(preparedBy?.fullName ?? "( PPIC )")}</p>
+            <p class="sig-role">${escapeHtml(preparedBy ? `${preparedBy.position} — ${preparedBy.division}` : "")}</p>
         </div>
         <div class="sig-box">
             <p class="sig-title underline">Diketahui Oleh:</p>

@@ -56,7 +56,7 @@ describe("useRecipe", () => {
         act(() => { vi.advanceTimersByTime(600); });
         const navigateCall = navigateMock.mock.calls[0]?.[0] as { search: (previous: Record<string, unknown>) => Record<string, unknown> };
         expect(navigateCall).toBeDefined();
-        expect(navigateCall.search({ page: 3, take: 25 })).toMatchObject({ page: 1, search: "abc" });
+        expect(navigateCall.search({ page: 3, take: 25 })).toMatchObject({ recipes_page: 1, recipes_search: "abc" });
         vi.useRealTimers();
     });
 
@@ -69,6 +69,24 @@ describe("useRecipe", () => {
         act(() => { vi.advanceTimersByTime(600); });
         expect(navigateMock).not.toHaveBeenCalled();
         vi.useRealTimers();
+    });
+
+    it("changes missing pagination without changing recipe pagination", () => {
+        routeSearch = { recipes_page: 4, missing_page: 2 };
+        const { result } = renderHook(() => useRecipeTableState("missing"));
+        act(() => { result.current.setPage(3); });
+        const call = navigateMock.mock.calls[0]?.[0] as { search: (previous: Record<string, unknown>) => Record<string, unknown> };
+        expect(call.search(routeSearch)).toMatchObject({ recipes_page: 4, missing_page: 3 });
+        expect(result.current.queryParams.recipe_state).toBe("without_recipe");
+    });
+
+    it("bounds repeated page correction for the same fresh total", () => {
+        routeSearch = { recipes_page: 4, recipes_take: 25, missing_page: 2 };
+        const { result } = renderHook(() => useRecipeTableState("recipes"));
+        act(() => { result.current.correctPage(26); result.current.correctPage(26); });
+        expect(navigateMock).toHaveBeenCalledTimes(1);
+        const call = navigateMock.mock.calls[0]?.[0] as { search: (previous: Record<string, unknown>) => Record<string, unknown> };
+        expect(call.search(routeSearch)).toMatchObject({ recipes_page: 2, missing_page: 2 });
     });
 
     it("with params only: fetches list, skips detail", async () => {

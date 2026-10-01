@@ -67,6 +67,28 @@ describe("recipeService.list", () => {
     expect(result.items.find((i) => i.fg_code === `${FG_PREFIX}OTH`)).toBeDefined();
   });
 
+  test("recipe scopes partition non-deleted FG including empty headers and Others", async () => {
+    const empty = await createFG("SCOPE-EMPTY");
+    const has = await createFG("SCOPE-HAS");
+    const others = await createFG("SCOPE-OTHERS", true);
+    const deleted = await createFG("SCOPE-DELETED");
+    const rm = await createRM("SCOPE");
+    await prisma.fGRecipe.create({ data: { fg_id: empty.id } });
+    await recipeService.upsert(has.slug, { items: [{ rm_slug: rm.slug, quantity: 1 }] }, ACTOR);
+    await recipeService.upsert(others.slug, { items: [{ rm_slug: rm.slug, quantity: 1 }] }, ACTOR);
+    await prisma.finishGood.update({ where: { id: deleted.id }, data: { deleted_at: new Date() } });
+
+    const withRecipe = await recipeService.list({ search: `${FG_PREFIX}SCOPE`, recipe_state: "with_recipe" });
+    const withoutRecipe = await recipeService.list({ search: `${FG_PREFIX}SCOPE`, recipe_state: "without_recipe" });
+    const withCodes = withRecipe.items.map((row) => row.fg_code).sort();
+    const withoutCodes = withoutRecipe.items.map((row) => row.fg_code).sort();
+
+    expect(withCodes).toEqual([has.code, others.code].sort());
+    expect(withoutCodes).toEqual([empty.code]);
+    expect(withCodes).not.toContain(deleted.code);
+    expect(withRecipe.query.recipe_state).toBe("with_recipe");
+  });
+
   test("default sort (updated_at desc) puts a recently-edited recipe ahead of FG with no recipe yet", async () => {
     const fgNoRecipe = await createFG("NONE");
     const fgWithRecipe = await createFG("HAS");

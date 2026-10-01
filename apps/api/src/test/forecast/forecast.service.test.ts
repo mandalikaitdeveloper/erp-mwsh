@@ -82,7 +82,12 @@ async function runWhileForecastLocked<T>(
         if (mutateBeforeRelease) await mutateBeforeRelease(holder);
 
         let settled = false;
-        const pendingOperation = operation().finally(() => {
+        // Observe rejection immediately: after COMMIT the waiting operation may
+        // reject before the holder query resolves on a slower CI runner.
+        const pendingOperation = operation().then(
+            (value) => ({ ok: true as const, value }),
+            (error: unknown) => ({ ok: false as const, error }),
+        ).finally(() => {
             settled = true;
         });
         await waitForForecastLockWait(observer, holderPid);
@@ -90,7 +95,9 @@ async function runWhileForecastLocked<T>(
 
         await holder.query("COMMIT");
         transactionOpen = false;
-        return await pendingOperation;
+        const outcome = await pendingOperation;
+        if (!outcome.ok) throw outcome.error;
+        return outcome.value;
     } finally {
         if (transactionOpen) await holder.query("ROLLBACK");
         holder.release();
@@ -143,7 +150,10 @@ async function runWhileFinishGoodLocked<T>(
         await mutateBeforeRelease(holder);
 
         let settled = false;
-        const pendingOperation = operation().finally(() => {
+        const pendingOperation = operation().then(
+            (value) => ({ ok: true as const, value }),
+            (error: unknown) => ({ ok: false as const, error }),
+        ).finally(() => {
             settled = true;
         });
         await waitForFinishGoodLockWait(observer, holderPid);
@@ -151,7 +161,9 @@ async function runWhileFinishGoodLocked<T>(
 
         await holder.query("COMMIT");
         transactionOpen = false;
-        return await pendingOperation;
+        const outcome = await pendingOperation;
+        if (!outcome.ok) throw outcome.error;
+        return outcome.value;
     } finally {
         if (transactionOpen) await holder.query("ROLLBACK");
         holder.release();

@@ -8,16 +8,22 @@ import { GetPagination } from "../../lib/utils/pagination.js";
 import type { QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { z } from "zod";
 
-// DATABASE_URL=postgres://purchase_test@127.0.0.1:55439/purchase_hardening_test \
-//   NODE_ENV=test bun test src/test/migration/purchase-index-plans.test.ts
+// bun test src/test/migration/purchase-index-plans.test.ts
+// Accept .env.test locally and the disposable database in CI; all fixture DDL
+// and data stay inside one transaction in a uniquely named schema, then roll back.
 // No application imports: migration preload skips BOTH public reset and Redis.
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error("Explicit disposable DATABASE_URL required");
 const url = new URL(databaseUrl);
+const ciDatabase = url.hostname === "127.0.0.1" && url.port === "55439"
+  && url.pathname === "/purchase_hardening_test" && url.username === "purchase_test" && !url.search;
+const localDatabase = ["localhost", "127.0.0.1"].includes(url.hostname) && url.port === "5432"
+  && url.pathname === "/flamboyan_test" && url.username === "Flamboyan"
+  && (!url.search || url.search === "?schema=public");
 if (!['postgres:', 'postgresql:'].includes(url.protocol)
-  || url.hostname !== "127.0.0.1" || url.port !== "55439"
-  || url.pathname !== "/purchase_hardening_test" || url.username !== "purchase_test"
-  || url.search || url.hash) throw new Error("Refusing non-disposable Purchase database");
+  || (!ciDatabase && !localDatabase) || url.hash) {
+  throw new Error("Refusing migration test: require the approved local flamboyan_test or CI purchase_hardening_test database");
+}
 if (!process.argv.some((arg) => arg.includes("src/test/migration/"))) {
   throw new Error("Explicit src/test/migration/ path required to bypass preload resets");
 }

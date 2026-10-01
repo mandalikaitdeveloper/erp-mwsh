@@ -52,7 +52,7 @@ export async function login(input: RequestLoginDTO, device: DeviceMeta) {
     const account = await prisma.account.findUnique({
         where: { email: input.email },
         include: {
-            position: { select: { slug: true, permissions: true, is_system: true } },
+            position: { select: { name: true, slug: true, permissions: true, is_system: true, division: { select: { name: true, slug: true } } } },
             user: true,
         },
     });
@@ -94,6 +94,8 @@ export async function login(input: RequestLoginDTO, device: DeviceMeta) {
             email: account.email,
             status: account.status,
             role: account.position.slug,
+            position: { name: account.position.name, slug: account.position.slug },
+            division: account.position.division,
             permissions: perms,
             is_system: account.position.is_system,
             profile: {
@@ -240,7 +242,7 @@ export async function me(sub: string) {
         where: { id: sub },
         include: {
             user: true,
-            position: { select: { slug: true, permissions: true, is_system: true } },
+            position: { select: { name: true, slug: true, permissions: true, is_system: true, division: { select: { name: true, slug: true } } } },
         },
     });
 
@@ -254,6 +256,8 @@ export async function me(sub: string) {
             email: account.email,
             status: account.status,
             role: account.position.slug,
+            position: { name: account.position.name, slug: account.position.slug },
+            division: account.position.division,
             permissions: perms,
             is_system: account.position.is_system,
             profile: {

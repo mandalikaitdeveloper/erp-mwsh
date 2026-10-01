@@ -3,12 +3,30 @@ import { sendSuccess } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import * as recipeService from "./recipe.service.js";
-import type { RequestFGRecipeDTO, QueryFGRecipeDTO, ParamFGRecipeDTO } from "./recipe.schema.js";
+import * as recipeExportService from "./recipe-export.service.js";
+import type { RequestFGRecipeDTO, QueryFGRecipeDTO, ParamFGRecipeDTO, QueryFGRecipeExportDTO } from "./recipe.schema.js";
 import type { RequestUser } from "../../../../types/index.js";
 
 export const listHandler = async (c: Context) => {
     const query = getValidated<QueryFGRecipeDTO>(c, "query");
     return sendSuccess(c, await recipeService.list(query), 200);
+};
+
+export const exportCsvHandler = async (c: Context) => {
+    const query = getValidated<QueryFGRecipeExportDTO>(c, "query");
+    const buffer = await recipeExportService.exportCsv(query);
+    return new Response(new Uint8Array(buffer), {
+        status: 200,
+        headers: {
+            "Content-Type": "text/csv; charset=utf-8",
+            "Content-Disposition": `attachment; filename="recipes-${Date.now()}.csv"`,
+        },
+    });
+};
+
+export const exportPrintHandler = async (c: Context) => {
+    const query = getValidated<QueryFGRecipeExportDTO>(c, "query");
+    return sendSuccess(c, await recipeExportService.exportRows(query), 200);
 };
 
 export const detailHandler = async (c: Context) => {
@@ -25,9 +43,9 @@ export const upsertHandler = async (c: Context) => {
     const { fg_slug } = getValidated<ParamFGRecipeDTO>(c, "param");
     const body        = getValidated<RequestFGRecipeDTO>(c, "json");
     const actorEmail  = (c.get("user") as RequestUser).email;
-    const data = await recipeService.upsert(fg_slug, body, actorEmail);
-    await logActivity(c, "UPDATE", `Updated recipe for FG ${fg_slug}`);
-    return sendSuccess(c, data, 200);
+    const { recipe, activity } = await recipeService.upsertWithOutcome(fg_slug, body, actorEmail);
+    await logActivity(c, activity, `${activity === "CREATE" ? "Created" : "Updated"} recipe for FG ${fg_slug}`);
+    return sendSuccess(c, recipe, 200);
 };
 
 export const deleteHandler = async (c: Context) => {
