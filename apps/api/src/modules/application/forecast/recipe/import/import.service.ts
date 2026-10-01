@@ -219,6 +219,23 @@ const stateFor = (state: string): "queued" | "active" | "completed" | "failed" |
 
 const requestMarkerKey = (importId: string): string => `${PREFIX}:request:${importId}`;
 const lockKey = (importId: string): string => `${PREFIX}:lock:${importId}`;
+const RequestMarkerSchema = z.object({ actor_email: z.string().email(), mode: z.enum(["replace", "append"]), payload_hash: z.string().length(64) });
+
+const ownedRequestMarker = async (importId: string, actorEmail: string): Promise<boolean> => {
+  const raw = await redisClient.get(requestMarkerKey(importId));
+  if (!raw) return false;
+  try {
+    const marker = RequestMarkerSchema.safeParse(JSON.parse(raw));
+    return marker.success && marker.data.actor_email === actorEmail;
+  } catch { return false; }
+};
+
+const requireOwnedSession = async (importId: string, actorEmail: string): Promise<void> => {
+  const cached = await ImportCacheService.get<unknown>(PREFIX, importId, actorEmail);
+  if (!cached && !await ownedRequestMarker(importId, actorEmail)) {
+    throw new NotFoundError("Sesi import tidak ditemukan atau sudah kedaluwarsa");
+  }
+};
 
 const retainedJobResponse = async (
   importId: string,
@@ -243,6 +260,7 @@ export const execute = async (
 ): Promise<ResponseEnqueueFGRecipeImportDTO> => {
   const initial = await retainedJobResponse(importId, actorEmail, mode);
   if (initial) return initial;
+  await requireOwnedSession(importId, actorEmail);
 
   const token = crypto.randomUUID();
   const lock = lockKey(importId);
@@ -252,12 +270,13 @@ export const execute = async (
   try {
     const raced = await retainedJobResponse(importId, actorEmail, mode);
     if (raced) return raced;
+    await requireOwnedSession(importId, actorEmail);
     if (await hasImportCheckpoints(importId)) {
       throw new ConflictError("Sesi import telah berakhir; gunakan file baru untuk operasi baru");
     }
 
     const cached = await ImportCacheService.get<unknown>(PREFIX, importId, actorEmail);
-    if (!cached) throw new BadRequestError("Preview import tidak ditemukan atau sudah kedaluwarsa");
+    if (!cached) throw new NotFoundError("Sesi import tidak ditemukan atau sudah kedaluwarsa");
     const previewResult = ResponseFGRecipeImportPreviewSchema.parse(cached);
     if (previewResult.valid_fg === 0) throw new BadRequestError("Tidak ada grup FG valid untuk diimpor");
 

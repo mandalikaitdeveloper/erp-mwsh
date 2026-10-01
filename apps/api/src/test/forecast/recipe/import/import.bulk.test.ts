@@ -17,6 +17,24 @@ beforeEach(cleanupImportFixtures);
 afterEach(cleanupImportFixtures);
 
 describe("recipe import bulk apply", () => {
+  for (const mode of ["replace", "append"] as const) {
+    test(`reports created for new/empty recipes and ${mode} for populated recipes`, async () => {
+      const fresh = await createImportFG(`OUTCOME-${mode}-NEW`);
+      const empty = await createImportFG(`OUTCOME-${mode}-EMPTY`);
+      const populated = await createImportFG(`OUTCOME-${mode}-OLD`);
+      const rm = await createImportRM(`OUTCOME-${mode}`, `OUTCOME-${mode}`);
+      await prisma.fGRecipe.createMany({ data: [{ fg_id: empty.id }, { fg_id: populated.id }] });
+      await prisma.fGRecipeItem.create({ data: { fg_id: populated.id, rm_id: rm.id, quantity: 9 } });
+      const preview = await importService.preview(makeRecipeCsv([fresh, empty, populated].map(fg => [fg.code, "Incoming", rm.barcode ?? "", "1", "FALSE"])), ACTOR);
+      trackImportId(preview.import_id);
+      await applyRecipeImportChunk(preview.import_id, preview.groups, mode, ACTOR);
+      const checkpoints = await prisma.fGRecipeImportCheckpoint.findMany({ where: { import_id: preview.import_id } });
+      const outcomes = new Map(checkpoints.map(row => [row.fg_code, row.outcome]));
+      expect(outcomes.get(fresh.code)).toBe("created");
+      expect(outcomes.get(empty.code)).toBe("created");
+      expect(outcomes.get(populated.code)).toBe(mode === "replace" ? "replaced" : "appended");
+    });
+  }
   test("appends duplicate rows in source order and retry reuses its checkpoint", async () => {
     const fg = await createImportFG("BULK-RETRY");
     const rmA = await createImportRM("BULK-A", "BULK-A");

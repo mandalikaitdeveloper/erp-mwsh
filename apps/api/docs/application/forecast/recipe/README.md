@@ -43,7 +43,7 @@ Limits: file 10 MiB; multipart 11 MiB; 50,000 nonempty data rows; CSV record 102
 
 Import groups by exact trimmed FG CODE and resolves exact trimmed RM BARCODE. Quantity is positive, below 1 trillion, at most six decimals; CSV uses a dot. Flags are exactly TRUE/FALSE. Description must be consistent within a group. Any invalid row skips the whole FG group. Missing/overlong FG codes produce orphan row errors. Source row numbers refer to parsed CSV record positions (header is row 1).
 
-Replace removes old ingredients only for valid uploaded groups and takes CSV description. Append preserves old ingredient order and appends CSV rows; populated recipes retain their description, while new/empty recipes take CSV description. A new upload is a new operation and append will append again. Formula-like text is protected by the reversible shared `'ERP-TEXT:` marker; null barcode remains blank on export and fails import with a helpful message.
+Replace removes old ingredients only for valid uploaded groups and takes CSV description. Append preserves old ingredient order and appends CSV rows; populated recipes retain their description, while new/empty recipes take CSV description. Result outcome is created when the prior recipe had zero ingredient rows (including an empty header), otherwise replaced/appended according to mode. A new upload is a new operation and append will append again. Formula-like text is protected by the reversible shared `'ERP-TEXT:` marker; null barcode remains blank on export and fails import with a helpful message.
 
 ## 3. DTO/schema (canonical source)
 
@@ -381,7 +381,6 @@ Messages below are copied from implemented service/parser errors; source identif
 | 400 | Import gagal dan tidak dapat dijalankan ulang; unggah file baru | `import.service.ts` |
 | 409 | Import sedang diproses oleh permintaan lain | `import.service.ts` |
 | 409 | Sesi import telah berakhir; gunakan file baru untuk operasi baru | `import.service.ts` |
-| 400 | Preview import tidak ditemukan atau sudah kedaluwarsa | `import.service.ts` |
 | 400 | Tidak ada grup FG valid untuk diimpor | `import.service.ts` |
 | 409 | Permintaan import sebelumnya tidak valid | `import.service.ts` |
 | 409 | Permintaan import berbeda dari permintaan sebelumnya | `import.service.ts` |

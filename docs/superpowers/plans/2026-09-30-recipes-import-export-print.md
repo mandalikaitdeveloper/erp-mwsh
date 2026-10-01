@@ -1393,15 +1393,15 @@ Execution evidence (2026-10-01): shared response parse route test 4 pass/24 asse
 **Owner:** BE reviewer/controller. **Depends on:** BE Task9 and integration evidence.
 **Files:** create `docs/superpowers/reviews/2026-09-30-recipes-import-export-print-security-evidence.md`.
 
-- [ ] Announce `Invoking backend-security-review for Security review.` Apply
+- [x] Announce `Invoking backend-security-review for Security review.` Apply
   selected mode: STEP pauses before review; FULL proceeds. Both modes pause
   after findings for explicit go-ahead before remediation/next layer.
-- [ ] Review all routes auth/active/requirePerm, UUID/query/body/multipart,
+- [x] Review all routes auth/active/requirePerm, UUID/query/body/multipart,
   Redis request/job owner isolation, no job-state table fallback, no replay
   after queue eviction, parser bytes/rows limit, SQL/advisory lock input,
   CSV formulas/text encoding and typed job/cache parsing. Review checkpoint
   transaction and retry semantics; no raw credentials or DB stack exposure.
-- [ ] Record rule IDs, file:line, base/contract/content SHAs and findings.
+- [x] Record rule IDs, file:line, base/contract/content SHAs and findings.
   Security evidence uses exact marker fields, populated from actual review:
 
 ```text
@@ -1420,6 +1420,9 @@ Status: PASS only when every blocking finding is closed
 
 **Verification:** inspected route/SQL/upload/owner tables, findings closed and
 user checkpoint approval recorded; security gate never inferred from tests.
+
+
+Execution evidence (2026-10-01): backend-security-review and rbac-permissions applied inline. S01 medium: execute distinguishes inaccessible/missing400 vs owner-unchecked checkpoint409; retained job correctly returns404. Q01 quality follow-up: new recipes never produce created outcome. Report records content/base/contract hashes and audit tables. Fixed approval checkpoint pending; no remediation applied. User deferred browser UIT explicitly.
 
 ### TASK 17: Backend final scoped tests and quality review gate
 
@@ -1619,3 +1622,7 @@ After mode, ask executor: subagent-driven with two-stage reviews (recommended)
 or inline executing-plans. Resolve worktree before execution. FULL still stops
 at canonical fixed security/code-review gates; STEP stops before every layer
 and after gate findings. Do not interpret a mode number as executor choice.
+
+## Task16 approved remediation evidence — 2026-10-01
+
+User approved remediation and continuation. S01 RED2 failures, GREEN6 lifecycle tests; owned session before lock/checkpoint, foreign/missing404, expired owner evidence never enqueues. Q01 RED2 outcomes, GREEN84 recipe/RM tests with250 assertions after intentional worker assertion changes. API gate passed. Migration14 pass/2 unchanged Purchase guards; no DB/env override. Security report re-reviewed and updated PASS for scoped backend inspection; Task17 quality gate remains separate.

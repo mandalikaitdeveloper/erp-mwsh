@@ -161,7 +161,9 @@ const applyPendingRecipeGroups = async (
     ...valid.map((group) => ({
       import_id: importId,
       fg_code: group.fg_code,
-      outcome: mode === "replace" ? "replaced" : "appended",
+      outcome: (stateByFg.get(group.fg_id ?? "")?.item_count ?? 0) === 0
+        ? "created"
+        : mode === "replace" ? "replaced" : "appended",
       row_count: group.row_numbers.length,
       reasons: [],
     })),

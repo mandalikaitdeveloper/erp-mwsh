@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ResponseFGRecipeReportSchema } from "@erp/shared/forecast/recipe/recipe.schema";
 import { ResponseFGRecipeImportPreviewSchema, ResponseEnqueueFGRecipeImportSchema, ResponseFGRecipeImportStatusSchema } from "@erp/shared/forecast/recipe/import/import.schema";
 import { recipeImportQueue } from "../../../../modules/application/forecast/recipe/import/queue/recipe-import.queue.js";
+import { redisClient } from "../../../../config/redis.js";
 import app from "../../../../app.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
@@ -46,6 +47,14 @@ describe("recipe import and export routes", () => {
     const body: unknown = await allowed.json();
     const importId = z.object({ data: ResponseFGRecipeImportPreviewSchema }).parse(body).data.import_id;
     trackImportId(importId);
+    const foreignExecute = () => app.request("/api/app/forecast/recipe/import/execute", {
+      method: "POST", headers: { Authorization: `Bearer ${otherActorToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ import_id: importId, mode: "append" }),
+    });
+    expect((await foreignExecute()).status).toBe(404);
+    await redisClient.set(`recipe:import:lock:${importId}`, "held", "EX", 60);
+    expect((await foreignExecute()).status).toBe(404);
+    await redisClient.del(`recipe:import:lock:${importId}`);
     expect((await app.request(`/api/app/forecast/recipe/import/preview/${importId}`, { headers: { Authorization: `Bearer ${readToken}` } })).status).toBe(403);
     expect((await app.request(`/api/app/forecast/recipe/import/preview/${importId}`, { headers: { Authorization: `Bearer ${writeToken}` } })).status).toBe(200);
     expect((await app.request(`/api/app/forecast/recipe/import/preview/${importId}`, { headers: { Authorization: `Bearer ${otherActorToken}` } })).status).toBe(404);

@@ -36,12 +36,30 @@ describe("recipe import lifecycle", () => {
     const preview = await validPreview("LOCKED");
     await redisClient.set(`recipe:import:lock:${preview.import_id}`, "held", "EX", 60);
     await expect(importService.execute(preview.import_id, ACTOR, "replace")).rejects.toMatchObject({ statusCode: 409 });
-    await expect(importService.execute(crypto.randomUUID(), ACTOR, "replace")).rejects.toMatchObject({ statusCode: 400 });
+    await expect(importService.execute(crypto.randomUUID(), ACTOR, "replace")).rejects.toMatchObject({ statusCode: 404 });
 
     const fg = await createImportFG("INVALID");
     const invalid = await importService.preview(makeRecipeCsv([[fg.code, "", "UNKNOWN-BARCODE", "1", "FALSE"]]), ACTOR);
     trackImportId(invalid.import_id);
     await expect(importService.execute(invalid.import_id, ACTOR, "replace")).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  test("hides foreign previews, locks and evicted checkpoints before enqueue", async () => {
+    const preview = await validPreview("OWNER-ISOLATION");
+    const foreign = "foreign@test.local";
+    await expect(importService.execute(preview.import_id, foreign, "append")).rejects.toMatchObject({ statusCode: 404 });
+    await redisClient.set(`recipe:import:lock:${preview.import_id}`, "held", "EX", 60);
+    await expect(importService.execute(preview.import_id, foreign, "append")).rejects.toMatchObject({ statusCode: 404 });
+    await redisClient.del(`recipe:import:lock:${preview.import_id}`);
+    await importService.execute(preview.import_id, ACTOR, "append");
+    await prisma.fGRecipeImportCheckpoint.create({ data: { import_id: preview.import_id, fg_code: "OWNER", outcome: "created", row_count: 1, reasons: [] } });
+    await (await recipeImportQueue.getJob(preview.import_id))?.remove();
+    await redisClient.del(`recipe:import:${preview.import_id}`);
+    await expect(importService.execute(preview.import_id, foreign, "append")).rejects.toMatchObject({ statusCode: 404 });
+    await expect(importService.execute(preview.import_id, ACTOR, "append")).rejects.toMatchObject({ statusCode: 409 });
+    await redisClient.del(`recipe:import:request:${preview.import_id}`);
+    await expect(importService.execute(preview.import_id, ACTOR, "append")).rejects.toMatchObject({ statusCode: 404 });
+    expect(await recipeImportQueue.getJob(preview.import_id)).toBeUndefined();
   });
 
   test("reuses a retained job for the same owner and mode, rejects a different mode", async () => {

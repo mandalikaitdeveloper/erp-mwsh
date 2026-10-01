@@ -42,7 +42,8 @@ describe("recipe import worker", () => {
     const second = await processFGRecipeImportJob(job);
 
     expect(first).toEqual(second);
-    expect(second.appended).toBe(1);
+    expect(second.created).toBe(1);
+    expect(second.appended).toBe(0);
     expect(await prisma.fGRecipeItem.count({ where: { fg_id: fg.id } })).toBe(1);
     expect(progress.at(-1)).toBe(100);
   });
@@ -83,7 +84,8 @@ describe("recipe import worker", () => {
 
     await ImportCacheService.save("recipe:import", preview.import_id, preview, ACTOR, 300);
     const result = await processFGRecipeImportJob({ data: payload, updateProgress: async () => {} });
-    expect(result.appended).toBe(2);
+    expect(result.created).toBe(2);
+    expect(result.appended).toBe(0);
     expect(await prisma.fGRecipeItem.count({ where: { fg_id: fgA.id } })).toBe(1);
     expect(await prisma.fGRecipeItem.count({ where: { fg_id: fgB.id } })).toBe(1);
   });
