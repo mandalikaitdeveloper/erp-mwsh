@@ -3,7 +3,7 @@
 Tanggal: 2026-09-30
 Branch: `feature/recipes-import-export`
 Base: `main`, `1126ad5`
-Status: desain disetujui dalam percakapan; spec tertulis menunggu review pengguna.
+Status: spec disetujui; revisi satu checkpoint minimal diotorisasi pengguna saat penyusunan plan.
 Execution mode dan executor: belum dipilih; tidak ada implementasi dalam tahap ini.
 
 ## Tujuan dan keputusan pengguna
@@ -153,8 +153,9 @@ Tahap: **Unggah file → Pratinjau → Proses → Hasil**. Dropzone dan Pilih Fi
 format CSV, batas 10 MiB dan 50.000 baris bahan, diikuti ringkasan jumlah FG,
 baris bahan, kelompok valid/dilewati, nomor baris sumber, dan alasan validasi.
 File kosong, header wajib hilang/duplikat, CSV rusak ditolak sebelum cache.
-Kode FG kosong adalah kesalahan baris yang tidak dapat dikelompokkan; baris
-tersebut dilewati dan dilaporkan, kelompok valid lainnya tetap diproses.
+Kode FG kosong atau melebihi batas pengelompokan 255 karakter adalah
+kesalahan baris yang tidak dapat dikelompokkan; baris tersebut dilewati dan
+dilaporkan, kelompok valid lainnya tetap diproses.
 
 Pada pratinjau pengguna wajib memilih mode secara eksplisit; tidak ada default
 yang diam-diam mengganti data. Tombol **Mulai Import** aktif hanya setelah
@@ -217,30 +218,40 @@ berhasil”. Preview dan status wajib owner-scoped termasuk hasil terminal.
 
 ## Database: retry yang aman
 
-Tambahkan model internal `FGRecipeImportRun` dan `FGRecipeImportResult`.
-Run: `import_id` UUID primary key, actor_email, mode (`replace`/`append`),
-payload_hash, total_fg, total_rows, created_at. Mode/hash diverifikasi pada
-enqueue ulang dan worker; actor berasal dari server, bukan CSV.
-Result: composite primary key `[import_id, fg_key]`, di mana fg_key adalah
-Kode FG yang dinormalisasi dari upload; outcome (`created`, `replaced`,
-`appended`, `skipped`), row_count, reasons JSON, created_at. Relation ke run
-dengan cascade. Tidak memakai relation cascade ke FG: checkpoint harus tetap
-ada bila FG dihapus setelah import. Index run `[actor_email, created_at]`
-dan `[created_at]`; prefix composite result mendukung lookup import ID.
+Tambahkan hanya model internal `FGRecipeImportCheckpoint`: `import_id` UUID,
+`fg_code` hasil normalisasi kode dalam file, `outcome` (`created`, `replaced`,
+`appended`, `skipped`), `row_count`, `reasons` JSON, dan `created_at`.
+Composite primary key `[import_id, fg_code]` menyediakan index lookup import
+serta jaminan satu hasil per kelompok. Tidak ada relation ke FG/resep:
+menghapus resep/FG tidak boleh menghilangkan penanda proses yang sudah commit.
 
-Hasil/checkpoint dan perubahan header/item berada dalam transaksi yang sama.
-Worker mengunci run sebelum membaca checkpoint dan menerapkan chunk; chunk
-yang selesai dilewati pada retry, dan hasil dihitung dari checkpoint, bukan
-counter memory. Ini menangani crash sesudah DB commit tetapi sebelum progress
-atau acknowledgment BullMQ. Skip juga durable agar hasil tidak berubah saat
-retry. Header invalid tanpa FG code dihitung dari preview immutable dan tidak
-diproses sebagai resep.
+Checkpoint melindungi retry, bukan menyimpan lifecycle/riwayat import. Owner,
+mode, hash dan ringkasan input immutable berada pada payload BullMQ; preview
+serta pemilihan request berada di Redis. Status/progress/failure dan hasil
+terminal mengikuti BullMQ seperti modul lain. Tidak ada tabel lifecycle job
+atau endpoint riwayat import. Status job yang telah dihapus: 404, tanpa
+fallback database. Checkpoint bukan endpoint publik/sumber otorisasi.
+
+Checkpoint dan perubahan header/item berada dalam transaksi yang sama.
+Gunakan transaction-scoped advisory lock berdasarkan import ID sebelum
+memeriksa checkpoint dan mengunci FG/RM dalam urutan yang konsisten. Retry
+melewati kelompok yang selesai, lalu menghitung ulang ringkasan dari
+checkpoint serta metadata job. Ini menangani crash sesudah commit/sebelum
+progress atau acknowledgment. Skip juga dicatat agar hasil retry konsisten.
+Baris tanpa FG code dihitung dari metadata preview/job, bukan FG buatan.
+
+Jika cache hilang, kelompok yang belum selesai tidak dapat dilanjutkan dan
+job gagal dengan jumlah yang telah commit; kelompok selesai tidak diterapkan
+ulang. Jika seluruh kelompok telah memiliki checkpoint, worker menyelesaikan
+hasil memakai metadata job tanpa cache. Jika queue job sudah dihapus, ID yang
+memiliki checkpoint tidak boleh dipakai enqueue ulang. Upload baru adalah
+operasi baru, sesuai penjelasan mode tambah.
 
 Checkpoint tidak dihapus otomatis dalam scope ini; retention queue/cache
-tidak menghapusnya. Tidak ada backfill/perubahan data resep existing.
-Migration additive, Prisma validate/generate dan test migration wajib selesai
-sebelum tested shared contract handoff. Rollback aplikasi tidak memerlukan
-drop tabel; jangan menghapus checkpoint selama job lama masih bisa retry.
+terpisah. Migration additive tanpa backfill/perubahan resep existing;
+Prisma validate/generate dan test migration selesai sebelum contract handoff.
+Rollback aplikasi tidak memerlukan drop tabel. Jangan menghapus checkpoint
+selama job lama masih bisa retry; retention terjadwal merupakan scope terpisah.
 
 ## Kontrak API dan boundary
 
@@ -277,7 +288,7 @@ Errors: 401 tanpa auth; 403 permission; 404 preview/status bukan milik actor
 atau sudah tidak ditemukan; 400 execute tanpa cache/kelompok valid, file
 malformed, export di atas cap; 409 lock/mode/hash conflict; 413 upload/file
 row limit. Kesalahan baris ditampilkan pada preview, bukan 500. Identitas
-owner dicek sebelum mengungkap keberadaan job atau hasil durable.
+owner dicek melalui metadata job sebelum mengungkap keberadaan job atau hasil; checkpoint tidak menyediakan akses publik.
 
 ## Export dan Print PDF
 
@@ -355,9 +366,9 @@ Acceptance dan test cases:
    header/item sebagian. Transaction rollback juga membatalkan checkpoint.
 7. Retry sesudah commit/sebelum acknowledgment, dua execute bersamaan, mode
    berbeda, Redis lock expired, cache hilang, dan worker crash tidak menggandakan
-   append. Counters/result terminal dihitung durable dan akurat.
+   append. Counters dihitung dari checkpoint dan metadata job; hasil terminal disimpan BullMQ.
 8. 201/202/200 dan 400/404/409/413 diuji; 401/403 menggunakan non-system fixture.
-   Actor lain tidak bisa preview/execute/status, termasuk setelah Redis expired.
+   Actor lain tidak bisa preview/execute/status, termasuk saat preview Redis kedaluwarsa tetapi job masih tersedia. Job yang dihapus menghasilkan 404.
 9. Export → parse → shared row safeParse → replace mempertahankan nilai, urutan,
    duplicate RM, description, quotes/newlines, unicode, leading-zero barcode,
    dan flag. Missing barcode diuji sebagai known invalid group, bukan round-trip
@@ -409,7 +420,7 @@ file yang diperlukan untuk fitur ini.
 | Route default export (R006) | Yes | Hono route default, RequestUser generic |
 | Prisma isolation (D1) | Yes | Service/bulk service helper akses DB, worker orchestrates |
 | Layers/naming/cycles (L1-L3,N1/N2,B1,C1/C2,S1) | Yes | Existing tree + import submodule, tanpa repository/cross-feature service imports |
-| Index design | Yes | Run primary ID, actor/date indexes; result composite key; existing recipe/material indexes reused |
+| Index design | Yes | Checkpoint composite primary key import_id/fg_code untuk lookup dan uniqueness; existing recipe/material indexes reused |
 | SQL safety | Yes | Prisma.sql/join, typed rows, enum sort whitelist, no interpolated identifiers |
 | HTTP status | Yes | Endpoint/error table specifies 201/202/200/400/404/409/413 plus auth |
 | Type safety (R001/R008) | Yes | Concrete DTOs, TransactionClient, Zod cache/job parsing, no any/double assertion |
