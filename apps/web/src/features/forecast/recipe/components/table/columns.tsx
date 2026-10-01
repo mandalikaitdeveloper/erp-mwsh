@@ -29,7 +29,8 @@ export const recipeColumns: ColumnDef<ResponseFGRecipeDTO>[] = [
     {
         accessorKey: "fg_name",
         header: "Nama FG",
-        cell: ({ row }) => <span className="text-xs md:text-sm font-bold text-foreground whitespace-normal md:whitespace-nowrap min-w-[120px] md:min-w-0 inline-block">{row.original.fg_name}</span>,
+        meta: { getCellClassName: () => "whitespace-normal min-w-[150px] md:whitespace-nowrap" },
+        cell: ({ row }) => <span className="text-xs md:text-sm font-bold text-foreground inline-block">{row.original.fg_name}</span>,
     },
     {
         accessorKey: "fg_unit",
