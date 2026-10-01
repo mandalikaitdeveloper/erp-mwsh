@@ -89,6 +89,7 @@ export type CreateRMInput = {
     raw_mat_category?: string | null;
     is_others?: boolean;
     z_value?: number | null;
+    paired_fg_id?: string | null;
 };
 
 // Creates an RM plus its forecast param in one place so every caller
@@ -113,6 +114,7 @@ export const createRMWithParams = async (
             unit_id: unitId,
             raw_mat_categories_id: catId,
             is_others: input.is_others ?? false,
+            paired_fg_id: input.paired_fg_id ?? null,
             updated_by: actorEmail,
         },
         select: { id: true, slug: true },
