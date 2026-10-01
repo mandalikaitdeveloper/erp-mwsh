@@ -25,6 +25,7 @@ import { Route as applicationSuppliersIndexRouteImport } from './app/(applicatio
 import { Route as applicationUserIndexRouteImport } from './app/(application)/user/index'
 import { Route as applicationWarehouseIndexRouteImport } from './app/(application)/warehouse/index'
 import { Route as applicationForecastRecipeIndexRouteImport } from './app/(application)/forecast/recipe/index'
+import { Route as applicationForecastRecipeImportRouteImport } from './app/(application)/forecast/recipe/import'
 import { Route as applicationInventoryFgIndexRouteImport } from './app/(application)/inventory/fg/index'
 import { Route as applicationInventoryIssuanceIndexRouteImport } from './app/(application)/inventory/issuance/index'
 import { Route as applicationInventoryRmIndexRouteImport } from './app/(application)/inventory/rm/index'
@@ -156,6 +157,12 @@ const applicationForecastRecipeIndexRoute =
   applicationForecastRecipeIndexRouteImport.update({
     id: '/',
     path: '/',
+    getParentRoute: () => applicationForecastRecipeRoute,
+  } as any)
+const applicationForecastRecipeImportRoute =
+  applicationForecastRecipeImportRouteImport.update({
+    id: '/import',
+    path: '/import',
     getParentRoute: () => applicationForecastRecipeRoute,
   } as any)
 const applicationInventoryFgIndexRoute =
@@ -438,6 +445,7 @@ export interface FileRoutesByFullPath {
   '/suppliers/': typeof applicationSuppliersIndexRoute
   '/user/': typeof applicationUserIndexRoute
   '/warehouse/': typeof applicationWarehouseIndexRoute
+  '/forecast/recipe/import': typeof applicationForecastRecipeImportRoute
   '/purchase/po/create': typeof applicationPurchasePoCreateRoute
   '/forecast/recipe/': typeof applicationForecastRecipeIndexRoute
   '/inventory/fg/': typeof applicationInventoryFgIndexRoute
@@ -498,6 +506,7 @@ export interface FileRoutesByTo {
   '/suppliers': typeof applicationSuppliersIndexRoute
   '/user': typeof applicationUserIndexRoute
   '/warehouse': typeof applicationWarehouseIndexRoute
+  '/forecast/recipe/import': typeof applicationForecastRecipeImportRoute
   '/purchase/po/create': typeof applicationPurchasePoCreateRoute
   '/forecast/recipe': typeof applicationForecastRecipeIndexRoute
   '/inventory/fg': typeof applicationInventoryFgIndexRoute
@@ -561,6 +570,7 @@ export interface FileRoutesById {
   '/(application)/suppliers/': typeof applicationSuppliersIndexRoute
   '/(application)/user/': typeof applicationUserIndexRoute
   '/(application)/warehouse/': typeof applicationWarehouseIndexRoute
+  '/(application)/forecast/recipe/import': typeof applicationForecastRecipeImportRoute
   '/(application)/purchase/po/create': typeof applicationPurchasePoCreateRoute
   '/(application)/forecast/recipe/': typeof applicationForecastRecipeIndexRoute
   '/(application)/inventory/fg/': typeof applicationInventoryFgIndexRoute
@@ -624,6 +634,7 @@ export interface FileRouteTypes {
     | '/suppliers/'
     | '/user/'
     | '/warehouse/'
+    | '/forecast/recipe/import'
     | '/purchase/po/create'
     | '/forecast/recipe/'
     | '/inventory/fg/'
@@ -684,6 +695,7 @@ export interface FileRouteTypes {
     | '/suppliers'
     | '/user'
     | '/warehouse'
+    | '/forecast/recipe/import'
     | '/purchase/po/create'
     | '/forecast/recipe'
     | '/inventory/fg'
@@ -746,6 +758,7 @@ export interface FileRouteTypes {
     | '/(application)/suppliers/'
     | '/(application)/user/'
     | '/(application)/warehouse/'
+    | '/(application)/forecast/recipe/import'
     | '/(application)/purchase/po/create'
     | '/(application)/forecast/recipe/'
     | '/(application)/inventory/fg/'
@@ -910,6 +923,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/forecast/recipe/'
       preLoaderRoute: typeof applicationForecastRecipeIndexRouteImport
+      parentRoute: typeof applicationForecastRecipeRoute
+    }
+    '/(application)/forecast/recipe/import': {
+      id: '/(application)/forecast/recipe/import'
+      path: '/import'
+      fullPath: '/forecast/recipe/import'
+      preLoaderRoute: typeof applicationForecastRecipeImportRouteImport
       parentRoute: typeof applicationForecastRecipeRoute
     }
     '/(application)/inventory/fg/': {
@@ -1224,11 +1244,13 @@ declare module '@tanstack/react-router' {
 }
 
 interface applicationForecastRecipeRouteChildren {
+  applicationForecastRecipeImportRoute: typeof applicationForecastRecipeImportRoute
   applicationForecastRecipeIndexRoute: typeof applicationForecastRecipeIndexRoute
 }
 
 const applicationForecastRecipeRouteChildren: applicationForecastRecipeRouteChildren =
   {
+    applicationForecastRecipeImportRoute: applicationForecastRecipeImportRoute,
     applicationForecastRecipeIndexRoute: applicationForecastRecipeIndexRoute,
   }
 
