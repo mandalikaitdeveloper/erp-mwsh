@@ -12,7 +12,11 @@ import {
     type RequestFGRecipeDTO,
     type ResponseFGRecipeDTO,
     type QueryFGRecipeDTO,
+    type QueryFGRecipeExportDTO,
+    type ResponseFGRecipeReportDTO,
+    QueryFGRecipeExportSchema,
 } from "@erp/shared/forecast/recipe/recipe.schema";
+import { singleRecipeReport, writeRecipePrint } from "./components/recipe-print";
 
 import { RecipePageSearchSchema, patchRecipeTableSearch, recipeTableQuery, type RecipeTableScope } from "./recipe-search.schema";
 
@@ -148,4 +152,47 @@ export function useRecipeTableState(scope: RecipeTableScope = "recipes") {
 export function useRecipeQuery(params: QueryFGRecipeDTO) {
     const q = useRecipe(params);
     return { data: q.recipes?.items ?? [], meta: q.recipes, ...q };
+}
+
+export function useActionRecipeExport() {
+    const setError = useSetAtom(errorAtom);
+    const busy = useRef(false);
+    const [pending, setPending] = useState(false);
+    const csv = useMutation<Blob, ApiClientError, QueryFGRecipeExportDTO>({ mutationKey: ["recipe", "export"], mutationFn: query => recipeService.exportCsv(query) });
+    const report = useMutation<ResponseFGRecipeReportDTO[], ApiClientError, QueryFGRecipeExportDTO>({ mutationKey: ["recipe", "print"], mutationFn: query => recipeService.exportRows(query) });
+    const detail = useMutation<ResponseFGRecipeDTO, ApiClientError, string>({ mutationKey: ["recipe", "print-single"], mutationFn: slug => recipeService.detail(slug) });
+    const fail = (cause: unknown) => setError({ message: cause instanceof Error ? cause.message : "Gagal menyiapkan laporan." });
+    const params = (query: QueryFGRecipeDTO) => QueryFGRecipeExportSchema.parse({ recipe_state: query.recipe_state, search: query.search, sortBy: query.sortBy, sortOrder: query.sortOrder });
+    const download = async (query: QueryFGRecipeDTO) => {
+        if (busy.current) return;
+        busy.current = true; setPending(true);
+        try {
+            const filter = params(query);
+            const blob = await csv.mutateAsync(filter);
+            const url = URL.createObjectURL(blob);
+            try {
+                const link = document.createElement("a"); link.href = url;
+                link.download = filter.recipe_state === "with_recipe" ? "recipes.csv" : "fg-belum-ada-recipes.csv";
+                link.click();
+            } finally { URL.revokeObjectURL(url); }
+        } catch (cause) { fail(cause); }
+        finally { busy.current = false; setPending(false); }
+    };
+    const print = async (query: QueryFGRecipeDTO | string) => {
+        if (busy.current) return;
+        busy.current = true; setPending(true);
+        const win = window.open("", "_blank");
+        try {
+            if (!win) throw new Error("Popup diblokir. Izinkan popup untuk mencetak laporan.");
+            if (typeof query === "string") {
+                const recipe = await detail.mutateAsync(query);
+                writeRecipePrint(win, singleRecipeReport(recipe), "with_recipe", `Resep ${recipe.fg_code} — ${recipe.fg_name}`);
+            } else {
+                const filter = params(query); const rows = await report.mutateAsync(filter);
+                writeRecipePrint(win, rows, filter.recipe_state, filter.recipe_state === "with_recipe" ? "Daftar Resep" : "FG Tanpa Resep");
+            }
+        } catch (cause) { win?.close(); fail(cause); }
+        finally { busy.current = false; setPending(false); }
+    };
+    return { pending, download, printList: (query: QueryFGRecipeDTO) => print(query), printSingle: (slug: string) => print(slug) };
 }

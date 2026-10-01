@@ -11,7 +11,8 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { recipeColumns, recipeExpandColumn } from "./table/columns";
 import { RecipeMaterialDetails } from "./recipe-material-details";
 import { RecipeToolbar } from "./recipe-toolbar";
-import type { useRecipeQuery, useRecipeTableState } from "../use.recipe";
+import { useActionRecipeExport, type useRecipeQuery, type useRecipeTableState } from "../use.recipe";
+import { RecipeExportActions } from "./recipe-export-actions";
 import type { RecipeTableScope } from "../recipe-search.schema";
 
 type Props = {
@@ -24,6 +25,7 @@ type Props = {
 };
 
 export function RecipeTable({ scope, state, query, onEdit, onDelete, actions }: Props) {
+    const exports = useActionRecipeExport();
     const { data, meta, isLoading, isError, isFetching } = query;
     useEffect(() => {
         if (meta && !isFetching && !isError && meta.page === state.queryParams.page && meta.take === state.queryParams.take) state.correctPage(meta.total);
@@ -39,15 +41,17 @@ export function RecipeTable({ scope, state, query, onEdit, onDelete, actions }: 
             const sortKey = key === "fg_code" ? "fg_code" : key === "fg_name" ? "fg_name" : "updated_at";
             return { ...column, header: () => <SortableHeader label={sortKey === "fg_code" ? "Kode FG" : sortKey === "fg_name" ? "Nama FG" : "Terakhir Update"} sortKey={sortKey} activeSortBy={state.sortBy} activeSortOrder={state.sortOrder} onSort={() => state.onSort(sortKey)} /> };
         }),
-        { id: "actions", header: "", enableSorting: false, cell: ({ row }) => <Can perm={PERMISSIONS.forecastRecipe.write}>
+        { id: "actions", header: "", enableSorting: false, cell: ({ row }) => <div className="flex flex-wrap gap-1">
+            {!missing && <Can perm={PERMISSIONS.forecastRecipe.read}><Button variant="ghost" size="sm" disabled={exports.pending} onClick={() => { void exports.printSingle(row.original.fg_slug); }}>Cetak Resep</Button></Can>}
+            <Can perm={PERMISSIONS.forecastRecipe.write}>
             <div className="flex items-center gap-1">
                 <Button type="button" variant="ghost" size="sm" onClick={() => onEdit(row.original)}>{missing ? "Buat Resep" : "Kelola resep"}</Button>
                 {!missing && <Button type="button" variant="ghost" size="sm" className="text-destructive" onClick={() => onDelete(row.original)}>Hapus resep</Button>}
             </div>
-        </Can> },
+        </Can></div> },
     ];
     return <Card className="rounded-md border-border shadow-none">
-        <CardHeader className="space-y-4 p-4 md:p-6"><CardTitle>{title}</CardTitle><RecipeToolbar title={title} search={state.search} onSearch={state.setSearch} actions={actions} /></CardHeader>
+        <CardHeader className="space-y-4 p-4 md:p-6"><CardTitle>{title}</CardTitle><RecipeToolbar title={title} search={state.search} onSearch={state.setSearch} actions={<>{actions}<RecipeExportActions query={state.queryParams} actions={exports} empty={!meta || meta.total === 0 || isError} /></>} /></CardHeader>
         <CardContent className="border-t border-border p-4 md:p-6">
             {isLoading ? <TableSkeleton /> : isError ? <p role="alert" className="rounded-md border border-destructive/25 p-4 text-destructive">Gagal memuat {title.toLowerCase()}.</p> : <DataTable
                 tableId={missing ? "forecast-recipe-without" : "forecast-recipe-with"}

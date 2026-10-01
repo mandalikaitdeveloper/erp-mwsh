@@ -1231,13 +1231,13 @@ Execution evidence (2026-10-01): RED missing query/hook modules. Initial GREEN: 
 - Modify: `apps/web/src/features/forecast/recipe/use.recipe.ts`, `components/recipe-toolbar.tsx`, `components/table/columns.tsx`.
 - Create: `apps/web/src/test/forecast/recipe/recipe-print.test.ts`, `use.recipe-export.test.tsx`.
 
-- [ ] Write print helper tests for escaped text, all rows independent of
+- [x] Write print helper tests for escaped text, all rows independent of
   collapse, duplicate sequence/booleans, one recipe and missing list column
   sets, null barcode, title/scope, popup-blocked result. Hook tests export
   scope/search/sort but never page/take, download object URL cleanup in finally,
   open popup synchronously before awaiting report, close on failure.
-- [ ] Run web focused tests; record RED.
-- [ ] Define pure `recipeReportOptions(rows,scope,title)` returning
+- [x] Run web focused tests; record RED.
+- [x] Define pure `recipeReportOptions(rows,scope,title)` returning
   PrintReportOptions, using typed shared rows. with_recipe columns all nine,
   no-recipe first3 only; labels in Indonesian, flag Ya/Tidak, quantity numeric.
   Define `singleRecipeReport(recipe)` converting detail items to same report
@@ -1252,7 +1252,7 @@ export const writeRecipePrint = (win:Window, rows:ResponseFGRecipeReportDTO[], s
 };
 ```
 
-- [ ] Extend action hook with `useActionRecipeExport` or separate export hook
+- [x] Extend action hook with `useActionRecipeExport` or separate export hook
   in same feature. Read permissions gate toolbar buttons, print row requires
   read. ExportCsv mutation generic `<Blob,ApiClientError,QueryFGRecipeExportDTO>`;
   report fetch mutation `<ResponseFGRecipeReportDTO[],ApiClientError,...>`.
@@ -1269,14 +1269,17 @@ try {
 } finally { URL.revokeObjectURL(url); }
 ```
 
-- [ ] Wire RecipeExportActions on both toolbars, single print action in
+- [x] Wire RecipeExportActions on both toolbars, single print action in
   Recipes columns; note no-recipe CSV is follow-up list, not import template.
   Plain label “Print PDF” or “Cetak / Simpan PDF” matches approved browser flow.
-- [ ] Run print/action tests + web check. Commit
+- [x] Run print/action tests + web check. Commit
   `feat(recipe): export and print complete filtered recipe data`.
 
 **Verification:** correct scoped all-results output, popup blocked actionable,
 print escaped and complete, no leaking token into URL, URL cleanup.
+
+
+Execution evidence (2026-10-01): focused print/export/list tests 9 pass (7 print/action assertions plus 2 existing list cases). RED missing print helper/action hook; GREEN verifies HTML escaping, duplicates/flags/null barcode, scope-only export, object URL cleanup on failure, synchronous popup, blocked popup and full detail fetch. Web check passed (existing F005 URL-wrapper warning). Actual print/browser rendering remains Task15.
 
 ### TASK 15: Integration contract docs, Postman, and complete UIT matrix
 
