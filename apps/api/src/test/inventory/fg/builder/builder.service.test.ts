@@ -149,6 +149,88 @@ describe("builder.create — success paths", () => {
     });
 });
 
+describe("builder.create — rollback leaves nothing behind", () => {
+    const expectEmpty = async () => {
+        expect(await prisma.finishGood.count()).toBe(0);
+        expect(await prisma.rawMaterial.count()).toBe(0);
+        expect(await prisma.fGRecipe.count()).toBe(0);
+        expect(await prisma.fGRecipeItem.count()).toBe(0);
+        expect(await prisma.supplierMaterial.count()).toBe(0);
+    };
+
+    test("duplicate FG code rolls everything back", async () => {
+        await builderService.create({ fg: baseFG, create_paired_rm: false }, ACTOR);
+        const before = await prisma.finishGood.count();
+
+        await expect(
+            builderService.create({ fg: baseFG, create_paired_rm: true }, ACTOR),
+        ).rejects.toThrow();
+
+        expect(await prisma.finishGood.count()).toBe(before);
+        expect(await prisma.rawMaterial.count()).toBe(0);
+    });
+
+    test("paired RM barcode collision rolls everything back", async () => {
+        const unit = await prisma.unit.create({ data: { name: "PCS2", slug: "pcs2" } });
+        await prisma.rawMaterial.create({
+            data: { slug: "lain", name: "Lain", barcode: "FG_PX_100", unit_id: unit.id },
+        });
+
+        await expect(
+            builderService.create({ fg: baseFG, create_paired_rm: true }, ACTOR),
+        ).rejects.toThrow("Kode produk sudah dipakai sebagai barcode RM lain");
+
+        expect(await prisma.finishGood.count()).toBe(0);
+        expect(await prisma.rawMaterial.count()).toBe(1); // only the pre-existing one
+    });
+
+    test("unknown EXISTING material rolls everything back", async () => {
+        await expect(builderService.create({
+            fg: baseFG, create_paired_rm: false,
+            recipe: { items: [{ mode: "EXISTING", rm_slug: "tidak-ada", quantity: 1, use_size_calc: false }] },
+        }, ACTOR)).rejects.toThrow("Satu atau lebih bahan baku tidak ditemukan atau tidak valid");
+
+        await expectEmpty();
+    });
+
+    test("is_others EXISTING material is rejected and rolls back", async () => {
+        const unit = await prisma.unit.create({ data: { name: "LITER2", slug: "liter2" } });
+        await prisma.rawMaterial.create({
+            data: { slug: "rm-others", name: "RM Others", unit_id: unit.id, is_others: true },
+        });
+
+        await expect(builderService.create({
+            fg: baseFG, create_paired_rm: false,
+            recipe: { items: [{ mode: "EXISTING", rm_slug: "rm-others", quantity: 1, use_size_calc: false }] },
+        }, ACTOR)).rejects.toThrow();
+
+        expect(await prisma.finishGood.count()).toBe(0);
+    });
+
+    test("soft-deleted EXISTING material is rejected and rolls back", async () => {
+        const unit = await prisma.unit.create({ data: { name: "LITER3", slug: "liter3" } });
+        await prisma.rawMaterial.create({
+            data: { slug: "rm-hapus", name: "RM Hapus", unit_id: unit.id, is_others: false, deleted_at: new Date() },
+        });
+
+        await expect(builderService.create({
+            fg: baseFG, create_paired_rm: false,
+            recipe: { items: [{ mode: "EXISTING", rm_slug: "rm-hapus", quantity: 1, use_size_calc: false }] },
+        }, ACTOR)).rejects.toThrow();
+
+        expect(await prisma.finishGood.count()).toBe(0);
+    });
+
+    test("unknown supplier slug rolls everything back", async () => {
+        await expect(builderService.create({
+            fg: baseFG, create_paired_rm: true,
+            paired_rm_suppliers: [{ supplier_slug: "tidak-ada", unit_price: 1000, is_preferred: false }],
+        }, ACTOR)).rejects.toThrow();
+
+        await expectEmpty();
+    });
+});
+
 describe("builder.create — created supplier reporting", () => {
     test("reports only newly created suppliers, not reused ones", async () => {
         await prisma.supplier.create({
