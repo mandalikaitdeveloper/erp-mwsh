@@ -34,3 +34,7 @@ Backend and frontend security/quality reviews remain fixed approval checkpoints.
 - Review created vs appended/replaced checkpoint outcomes, retry progress, and manual-edit race evidence against the approved spec.
 
 TestSprite: skipped — not requested.
+
+## Task16 remediation / Task17 fresh evidence — 2026-10-01
+
+Explicit user approval recorded. S01 lifecycle RED2 -> GREEN6; Q01 outcomes RED2 -> full recipe/RM84 pass250 assertions after worker expectation correction. Fresh owner HTTP regression4 pass26 assertions; API gate pass. Migration14 pass2 errors from existing Purchase guards, recipe migration pass. No new database or env override. Task17 quality review has zero critical and two suggestions; fixed checkpoint awaits approval.

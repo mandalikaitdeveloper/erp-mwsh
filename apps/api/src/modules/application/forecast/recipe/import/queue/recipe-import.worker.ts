@@ -33,7 +33,8 @@ export const processFGRecipeImportJob = async (
   }
   if (!preview) throw new Error("Preview import kedaluwarsa; hasil parsial tetap tersimpan");
 
-  const chunks = chunkRecipeGroups(preview.groups);
+  const completedCodes = new Set(initial.groups.map(group => group.fg_code));
+  const chunks = chunkRecipeGroups(preview.groups.filter(group => !completedCodes.has(group.fg_code)));
   let completedGroups = initial.groups.length;
   for (const chunk of chunks) {
     await ImportCacheService.extendTTL(PREFIX, payload.import_id, 3_600);

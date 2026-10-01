@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../../config/prisma.js";
+import * as recipeService from "../../../../modules/application/forecast/recipe/recipe.service.js";
 import { RecipeImportGroupSchema } from "@erp/shared/forecast/recipe/import/import.schema";
 import * as importService from "../../../../modules/application/forecast/recipe/import/import.service.js";
 import { applyRecipeImportChunk, chunkRecipeGroups } from "../../../../modules/application/forecast/recipe/import/bulk/bulk.upsert.js";
@@ -17,6 +18,53 @@ beforeEach(cleanupImportFixtures);
 afterEach(cleanupImportFixtures);
 
 describe("recipe import bulk apply", () => {
+  for (const action of ["upsert", "delete"] as const) for (const first of ["import", "manual"] as const) {
+    test(`serializes ${first} first against manual ${action} at the FG lock barrier`, async () => {
+      const fg = await createImportFG(`BARRIER-${action}-${first}`);
+      const rm = await createImportRM(`BARRIER-${action}-${first}`, `BARRIER-${action}-${first}`);
+      await recipeService.upsert(fg.slug, { description: "Old", items: [{ rm_slug: rm.slug, quantity: 9 }] }, ACTOR);
+      const preview = await importService.preview(makeRecipeCsv([[fg.code, "CSV", rm.barcode ?? "", "1", "FALSE"]]), ACTOR);
+      trackImportId(preview.import_id);
+      let release!: () => void; let ready!: () => void;
+      const released = new Promise<void>(resolve => { release = resolve; });
+      const locked = new Promise<void>(resolve => { ready = resolve; });
+      const holder = prisma.$transaction(async tx => {
+        await tx.$queryRaw`SELECT id FROM finish_goods WHERE id = ${fg.id} FOR UPDATE`;
+        ready(); await released;
+      }, { timeout: 10000 });
+      await locked;
+      const waitForBlocked = async (minimum: number) => {
+        for (let attempt = 0; attempt < 200; attempt++) {
+          const [state] = await prisma.$queryRaw<Array<{ count: number }>>`
+            SELECT COUNT(*)::int AS count FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock'
+              AND query ILIKE '%finish_goods%' AND query ILIKE '%FOR UPDATE%'
+          `;
+          if ((state?.count ?? 0) >= minimum) return;
+          await Bun.sleep(5);
+        }
+        throw new Error(`Expected ${minimum} writers waiting at FG barrier`);
+      };
+      const runImport = () => applyRecipeImportChunk(preview.import_id, preview.groups, "append", ACTOR);
+      const runManual = async () => {
+        if (action === "delete") await recipeService.destroy(fg.slug);
+        else await recipeService.upsert(fg.slug, { description: "Manual", items: [{ rm_slug: rm.slug, quantity: 5 }] }, ACTOR);
+      };
+      const tasks: Promise<void>[] = [];
+      try {
+        tasks.push((first === "import" ? runImport : runManual)());
+        await waitForBlocked(1);
+        tasks.push((first === "import" ? runManual : runImport)());
+        await waitForBlocked(2);
+      } finally { release(); await holder; await Promise.all(tasks); }
+      const items = await prisma.fGRecipeItem.findMany({ where: { fg_id: fg.id }, orderBy: { id: "asc" } });
+      expect(items.map(item => Number(item.quantity))).toEqual(first === "import" ? action === "delete" ? [] : [5] : action === "delete" ? [1] : [5, 1]);
+      const checkpoint = await prisma.fGRecipeImportCheckpoint.findUnique({ where: { import_id_fg_code: { import_id: preview.import_id, fg_code: fg.code } } });
+      expect(checkpoint?.outcome).toBe(first === "manual" && action === "delete" ? "created" : "appended");
+      await runImport();
+      expect(await prisma.fGRecipeItem.findMany({ where: { fg_id: fg.id }, orderBy: { id: "asc" } })).toEqual(items);
+    });
+  }
   for (const mode of ["replace", "append"] as const) {
     test(`reports created for new/empty recipes and ${mode} for populated recipes`, async () => {
       const fresh = await createImportFG(`OUTCOME-${mode}-NEW`);

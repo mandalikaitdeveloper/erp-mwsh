@@ -19,6 +19,19 @@ beforeEach(cleanupImportFixtures);
 afterEach(cleanupImportFixtures);
 
 describe("recipe import worker", () => {
+  test("retry counts only newly applied groups in progress", async () => {
+    const fgs = await Promise.all(["A", "B", "C"].map(suffix => createImportFG(`PROGRESS-${suffix}`)));
+    const rm = await createImportRM("PROGRESS", "PROGRESS");
+    const preview = await importService.preview(makeRecipeCsv(fgs.flatMap(fg => Array.from({ length: 500 }, () => [fg.code, "R", rm.barcode ?? "", "1", "FALSE"] as const))), ACTOR);
+    trackImportId(preview.import_id);
+    const first = preview.groups[0]; if (!first) throw new Error("Missing first group");
+    await applyRecipeImportChunk(preview.import_id, [first], "append", ACTOR);
+    const payload = FGRecipeImportJobPayloadSchema.parse({ import_id: preview.import_id, actor_email: ACTOR, mode: "append", payload_hash: preview.payload_hash, total_fg: 3, total_rows: 1500, orphan_rows: 0, orphan_errors: [] });
+    const progress: number[] = [];
+    await processFGRecipeImportJob({ data: payload, updateProgress: async value => { if (typeof value === "number") progress.push(value); } });
+    expect(progress).toEqual([66, 99, 100]);
+    expect(await prisma.fGRecipeItem.count({ where: { fg_id: { in: fgs.map(fg => fg.id) } } })).toBe(1500);
+  });
   test("applies all groups and replays committed checkpoints after cache expiry", async () => {
     const fg = await createImportFG("WORKER-REPLAY");
     const rm = await createImportRM("WORKER-REPLAY", "WORKER-REPLAY");

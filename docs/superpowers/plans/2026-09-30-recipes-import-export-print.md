@@ -1431,7 +1431,7 @@ Execution evidence (2026-10-01): backend-security-review and rbac-permissions ap
 **Owner:** BE reviewer/controller. **Depends on:** Task16 approved closure.
 **Files:** verification report; application fixes only when reviewed/authorized.
 
-- [ ] From API run fresh:
+- [x] From API run fresh:
 
 ```bash
 bun test --serial src/test/forecast/recipe/ src/test/forecast/rm/rm-forecast.bom.shared.test.ts
@@ -1439,10 +1439,10 @@ bun run test:migration
 bun run gate
 ```
 
-- [ ] Confirm retry/order/cap/owner scenarios, schema-generated client current,
+- [x] Confirm retry/order/cap/owner scenarios, schema-generated client current,
   no stale cache result mistaken for fresh command. Failed tests enter
   systematic-debugging before review claim.
-- [ ] Announce `Invoking backend-code-review for Backend quality review.`
+- [x] Announce `Invoking backend-code-review for Backend quality review.`
   Apply selected mode and fixed pause after findings. Review SOP rules,
   transaction boundaries, checkpoint uniqueness and no master FK, no per-item
   ORM upserts/N+1, helper ownership, CSV losslessness, reporting counts,
@@ -1452,6 +1452,9 @@ bun run gate
 
 **Verification:** fresh test/migration/gate exit0, no unresolved critical
 findings, explicit gate approval. Does not alone prove deployment readiness.
+
+
+Execution evidence (2026-10-01): recipe/RM84 pass250 assertions; fresh HTTP4 pass26 assertions; API gate pass; migration14 pass2 existing Purchase guards (full exit0 unavailable without forbidden DB override). backend-code-review loaded catalog and all applicable references; zero critical, two suggestions (retry internal progress double count, missing import/manual barrier coverage). Report backend-quality.md records findings. Fixed Task17 checkpoint pending, no suggestion fixes applied.
 
 ### TASK 18: Frontend security gate
 
@@ -1626,3 +1629,7 @@ and after gate findings. Do not interpret a mode number as executor choice.
 ## Task16 approved remediation evidence — 2026-10-01
 
 User approved remediation and continuation. S01 RED2 failures, GREEN6 lifecycle tests; owned session before lock/checkpoint, foreign/missing404, expired owner evidence never enqueues. Q01 RED2 outcomes, GREEN84 recipe/RM tests with250 assertions after intentional worker assertion changes. API gate passed. Migration14 pass/2 unchanged Purchase guards; no DB/env override. Security report re-reviewed and updated PASS for scoped backend inspection; Task17 quality gate remains separate.
+
+## Task17 approved follow-up — 2026-10-01
+
+User “Lanjutkan” approved both suggestions. Retry progress RED/GREEN; four real PostgreSQL FG-lock barrier cases cover import/manual upsert/delete both orders and replay. Focused bulk/worker19 pass65 assertions. Backend quality re-review closes both suggestions; API gate repeated. Browser UIT remains explicitly deferred; Purchase migration guards unchanged.
