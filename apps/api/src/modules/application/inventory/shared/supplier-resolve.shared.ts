@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { BadRequestError, NotFoundError } from "../../../../lib/errors.js";
 import { normalizeSlug } from "../../../../lib/utils/normalize-slug.js";
-import { buildCode } from "../../suppliers/supplier.service.js";
+import { buildSupplierCode } from "../../../../lib/supplier-code.js";
 
 export type SupplierRef = {
     name: string;
@@ -46,7 +46,7 @@ export const getOrCreateSupplier = async (
         }
         return { id: existing.id, slug, created: false };
     }
-    const code = await buildCode(ref.name, tx);
+    const code = await buildSupplierCode(ref.name, tx);
     const created = await tx.supplier.create({
         data: {
             code,

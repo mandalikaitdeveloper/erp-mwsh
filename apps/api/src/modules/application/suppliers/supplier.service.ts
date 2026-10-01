@@ -18,6 +18,7 @@ import {
     SUPPLIER_EXPORT_MAX_ROWS,
 } from "./import/import.schema.js";
 import { enqueueSupplierSheetSync } from "./sheet/sheet.queue.js";
+import { buildSupplierCode } from "../../../lib/supplier-code.js";
 
 // ── Private helpers ──────────────────────────────────────────────────────────
 
@@ -39,25 +40,7 @@ const isUniqueConflict = (err: Prisma.PrismaClientKnownRequestError, field: stri
     return false;
 };
 
-export const buildCode = async (
-    name: string,
-    client: Prisma.TransactionClient | typeof prisma = prisma,
-): Promise<string> => {
-    const prefix = name
-        .replace(/[^A-Za-z0-9]/g, "")
-        .slice(0, 5)
-        .padEnd(5, "X")
-        .toUpperCase();
-    const existing = await client.supplier.findMany({
-        where:  { code: { startsWith: `SUP-${prefix}-` } },
-        select: { code: true },
-    });
-    const maxSeq = existing.reduce((max, s) => {
-        const seq = parseInt(s.code.slice(-4), 10);
-        return isNaN(seq) ? max : Math.max(max, seq);
-    }, 0);
-    return `SUP-${prefix}-${String(maxSeq + 1).padStart(4, "0")}`;
-};
+export const buildCode = (name: string): Promise<string> => buildSupplierCode(name, prisma);
 
 const mapResponse = (row: Supplier): ResponseSupplierDTO => ({
     code:       row.code,

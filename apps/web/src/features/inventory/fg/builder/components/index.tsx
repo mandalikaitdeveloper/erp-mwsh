@@ -9,6 +9,7 @@ import { FGBuilderFormSchema, type FGBuilderFormValues } from "../builder.schema
 import { useFormFGBuilder, visibleSteps, type BuilderStep } from "../use.fg-builder";
 import { StepProduct } from "./step-product";
 import { StepRecipe } from "./step-recipe";
+import { StepMaterials } from "./step-materials";
 
 const STEP_LABELS: Record<BuilderStep, string> = {
   product: "Produk",
@@ -124,7 +125,7 @@ export function FGBuilderShell() {
       <Form methods={form} onSubmit={form.handleSubmit(onSubmit)}>
         {currentStep === "product" && <StepProduct />}
         {currentStep === "recipe" && <StepRecipe />}
-        {currentStep === "materials" && <div>Step 3: Materials (TBD)</div>}
+        {currentStep === "materials" && <StepMaterials />}
         {currentStep === "review" && <div>Step 4: Review (TBD)</div>}
 
         <div className="flex justify-between mt-8 pt-6 border-t border-border">
