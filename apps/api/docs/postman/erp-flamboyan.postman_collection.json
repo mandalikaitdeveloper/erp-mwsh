@@ -3676,9 +3676,20 @@
                 ],
                 "url": {
                   "raw": "{{base_url}}/api/app/forecast?is_others=true",
-                  "host": ["{{base_url}}"],
-                  "path": ["api", "app", "forecast"],
-                  "query": [{"key": "is_others", "value": "true"}]
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast"
+                  ],
+                  "query": [
+                    {
+                      "key": "is_others",
+                      "value": "true"
+                    }
+                  ]
                 }
               },
               "response": []
@@ -3688,14 +3699,37 @@
               "request": {
                 "method": "PATCH",
                 "header": [
-                  {"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"},
-                  {"key": "Content-Type", "value": "application/json", "type": "text"}
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
                 ],
-                "body": {"mode": "raw", "raw": "{\n  \"fg_slug\": \"{{fg_slug}}\",\n  \"month\": 1,\n  \"year\": 2026,\n  \"final_forecast\": 100\n}", "options": {"raw": {"language": "json"}}},
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fg_slug\": \"{{fg_slug}}\",\n  \"month\": 1,\n  \"year\": 2026,\n  \"final_forecast\": 100\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
                 "url": {
                   "raw": "{{base_url}}/api/app/forecast/manual-update",
-                  "host": ["{{base_url}}"],
-                  "path": ["api", "app", "forecast", "manual-update"]
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "manual-update"
+                  ]
                 }
               },
               "response": []
@@ -3705,14 +3739,38 @@
               "request": {
                 "method": "PATCH",
                 "header": [
-                  {"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"},
-                  {"key": "Content-Type", "value": "application/json", "type": "text"}
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
                 ],
-                "body": {"mode": "raw", "raw": "{\n  \"fg_slug\": \"{{fg_slug}}\",\n  \"safety_percentage\": 25\n}", "options": {"raw": {"language": "json"}}},
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fg_slug\": \"{{fg_slug}}\",\n  \"safety_percentage\": 25\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
                 "url": {
                   "raw": "{{base_url}}/api/app/forecast/others/safety-percentage",
-                  "host": ["{{base_url}}"],
-                  "path": ["api", "app", "forecast", "others", "safety-percentage"]
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "others",
+                    "safety-percentage"
+                  ]
                 }
               },
               "response": []
@@ -3722,14 +3780,38 @@
               "request": {
                 "method": "PATCH",
                 "header": [
-                  {"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"},
-                  {"key": "Content-Type", "value": "application/json", "type": "text"}
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
                 ],
-                "body": {"mode": "raw", "raw": "{\n  \"month\": 1,\n  \"year\": 2026\n}", "options": {"raw": {"language": "json"}}},
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"month\": 1,\n  \"year\": 2026\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
                 "url": {
                   "raw": "{{base_url}}/api/app/forecast/others/finalize",
-                  "host": ["{{base_url}}"],
-                  "path": ["api", "app", "forecast", "others", "finalize"]
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "others",
+                    "finalize"
+                  ]
                 }
               },
               "response": []
@@ -3739,14 +3821,624 @@
               "request": {
                 "method": "PATCH",
                 "header": [
-                  {"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"},
-                  {"key": "Content-Type", "value": "application/json", "type": "text"}
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
                 ],
-                "body": {"mode": "raw", "raw": "{\n  \"fg_slugs\": [\"{{fg_slug}}\"],\n  \"month\": 1,\n  \"year\": 2026\n}", "options": {"raw": {"language": "json"}}},
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fg_slugs\": [\"{{fg_slug}}\"],\n  \"month\": 1,\n  \"year\": 2026\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
                 "url": {
                   "raw": "{{base_url}}/api/app/forecast/others/bulk-reset",
-                  "host": ["{{base_url}}"],
-                  "path": ["api", "app", "forecast", "others", "bulk-reset"]
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "others",
+                    "bulk-reset"
+                  ]
+                }
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Recipes",
+          "item": [
+            {
+              "name": "List with_recipe",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/recipe?recipe_state=with_recipe&page=1&take=25&sortBy=updated_at&sortOrder=desc",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "recipe"
+                  ],
+                  "query": [
+                    {
+                      "key": "recipe_state",
+                      "value": "with_recipe"
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "25"
+                    },
+                    {
+                      "key": "sortBy",
+                      "value": "updated_at"
+                    },
+                    {
+                      "key": "sortOrder",
+                      "value": "desc"
+                    }
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "List without_recipe",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/recipe?recipe_state=without_recipe&page=1&take=25&sortBy=updated_at&sortOrder=desc",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "recipe"
+                  ],
+                  "query": [
+                    {
+                      "key": "recipe_state",
+                      "value": "without_recipe"
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "25"
+                    },
+                    {
+                      "key": "sortBy",
+                      "value": "updated_at"
+                    },
+                    {
+                      "key": "sortOrder",
+                      "value": "desc"
+                    }
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Detail recipe",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/recipe/{{fg_slug}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "recipe",
+                    "{{fg_slug}}"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Material lookup",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/recipe/lookup/materials?search=&page=1&take=50",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "recipe",
+                    "lookup",
+                    "materials"
+                  ],
+                  "query": [
+                    {
+                      "key": "search",
+                      "value": ""
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "50"
+                    }
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Save recipe",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/recipe/{{fg_slug}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "recipe",
+                    "{{fg_slug}}"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"description\": \"Recipe\",\n  \"items\": [\n    {\n      \"rm_slug\": \"{{rm_slug}}\",\n      \"quantity\": 1,\n      \"use_size_calc\": false\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Delete recipe",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/recipe/{{fg_slug}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "recipe",
+                    "{{fg_slug}}"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Preview CSV",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/recipe/import/preview",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "recipe",
+                    "import",
+                    "preview"
+                  ]
+                },
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "file",
+                      "type": "file",
+                      "src": []
+                    }
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Get preview",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/recipe/import/preview/{{recipe_import_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "recipe",
+                    "import",
+                    "preview",
+                    "{{recipe_import_id}}"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Execute replace",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/recipe/import/execute",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "recipe",
+                    "import",
+                    "execute"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"import_id\": \"{{recipe_import_id}}\",\n  \"mode\": \"replace\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Execute append",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/recipe/import/execute",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "recipe",
+                    "import",
+                    "execute"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"import_id\": \"{{recipe_import_id}}\",\n  \"mode\": \"append\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Import status",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/recipe/import/status/{{recipe_import_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "recipe",
+                    "import",
+                    "status",
+                    "{{recipe_import_id}}"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Export csv with_recipe",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/recipe/export/csv?recipe_state=with_recipe&sortBy=updated_at&sortOrder=desc",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "recipe",
+                    "export",
+                    "csv"
+                  ],
+                  "query": [
+                    {
+                      "key": "recipe_state",
+                      "value": "with_recipe"
+                    },
+                    {
+                      "key": "sortBy",
+                      "value": "updated_at"
+                    },
+                    {
+                      "key": "sortOrder",
+                      "value": "desc"
+                    }
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Export print with_recipe",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/recipe/export/print?recipe_state=with_recipe&sortBy=updated_at&sortOrder=desc",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "recipe",
+                    "export",
+                    "print"
+                  ],
+                  "query": [
+                    {
+                      "key": "recipe_state",
+                      "value": "with_recipe"
+                    },
+                    {
+                      "key": "sortBy",
+                      "value": "updated_at"
+                    },
+                    {
+                      "key": "sortOrder",
+                      "value": "desc"
+                    }
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Export csv without_recipe",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/recipe/export/csv?recipe_state=without_recipe&sortBy=updated_at&sortOrder=desc",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "recipe",
+                    "export",
+                    "csv"
+                  ],
+                  "query": [
+                    {
+                      "key": "recipe_state",
+                      "value": "without_recipe"
+                    },
+                    {
+                      "key": "sortBy",
+                      "value": "updated_at"
+                    },
+                    {
+                      "key": "sortOrder",
+                      "value": "desc"
+                    }
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Export print without_recipe",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/recipe/export/print?recipe_state=without_recipe&sortBy=updated_at&sortOrder=desc",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "recipe",
+                    "export",
+                    "print"
+                  ],
+                  "query": [
+                    {
+                      "key": "recipe_state",
+                      "value": "without_recipe"
+                    },
+                    {
+                      "key": "sortBy",
+                      "value": "updated_at"
+                    },
+                    {
+                      "key": "sortOrder",
+                      "value": "desc"
+                    }
+                  ]
                 }
               },
               "response": []

@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { z } from "zod";
 import { ResponseFGRecipeReportSchema } from "@erp/shared/forecast/recipe/recipe.schema";
+import { ResponseFGRecipeImportPreviewSchema, ResponseEnqueueFGRecipeImportSchema, ResponseFGRecipeImportStatusSchema } from "@erp/shared/forecast/recipe/import/import.schema";
 import { recipeImportQueue } from "../../../../modules/application/forecast/recipe/import/queue/recipe-import.queue.js";
 import app from "../../../../app.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
@@ -43,7 +44,7 @@ describe("recipe import and export routes", () => {
     const allowed = await app.request("/api/app/forecast/recipe/import/preview", { method: "POST", headers: { Authorization: `Bearer ${writeToken}` }, body: validFd });
     expect(allowed.status).toBe(201);
     const body: unknown = await allowed.json();
-    const importId = z.object({ data: z.object({ import_id: z.uuid() }) }).parse(body).data.import_id;
+    const importId = z.object({ data: ResponseFGRecipeImportPreviewSchema }).parse(body).data.import_id;
     trackImportId(importId);
     expect((await app.request(`/api/app/forecast/recipe/import/preview/${importId}`, { headers: { Authorization: `Bearer ${readToken}` } })).status).toBe(403);
     expect((await app.request(`/api/app/forecast/recipe/import/preview/${importId}`, { headers: { Authorization: `Bearer ${writeToken}` } })).status).toBe(200);
@@ -57,7 +58,9 @@ describe("recipe import and export routes", () => {
     fd.append("file", new File([makeRecipeCsv([[fg.code, "Recipe", rm.barcode ?? "", "1", "FALSE"]]).toString("utf8")], "recipes.csv", { type: "text/csv" }));
     const preview = await app.request("/api/app/forecast/recipe/import/preview", { method: "POST", headers: { Authorization: `Bearer ${writeToken}` }, body: fd });
     const previewBody: unknown = await preview.json();
-    const importId = z.object({ data: z.object({ import_id: z.uuid() }) }).parse(previewBody).data.import_id;
+    const parsedPreview = z.object({ data: ResponseFGRecipeImportPreviewSchema }).parse(previewBody).data;
+    const importId = parsedPreview.import_id;
+    expect(parsedPreview.valid_fg).toBe(1);
     trackImportId(importId);
 
     const invalid = await app.request("/api/app/forecast/recipe/import/execute", {
@@ -70,6 +73,8 @@ describe("recipe import and export routes", () => {
       body: JSON.stringify({ import_id: importId, mode: "append" }),
     });
     expect(executed.status).toBe(202);
+    const enqueueBody: unknown = await executed.json();
+    expect(z.object({ data: ResponseEnqueueFGRecipeImportSchema }).parse(enqueueBody).data.import_id).toBe(importId);
     const modeConflict = await app.request("/api/app/forecast/recipe/import/execute", {
       method: "POST", headers: { Authorization: `Bearer ${writeToken}`, "Content-Type": "application/json" },
       body: JSON.stringify({ import_id: importId, mode: "replace" }),
@@ -77,6 +82,10 @@ describe("recipe import and export routes", () => {
     expect(modeConflict.status).toBe(409);
     const status = await app.request(`/api/app/forecast/recipe/import/status/${importId}`, { headers: { Authorization: `Bearer ${writeToken}` } });
     expect(status.status).toBe(200);
+    const statusBody: unknown = await status.json();
+    const parsedStatus = z.object({ data: ResponseFGRecipeImportStatusSchema }).parse(statusBody).data;
+    expect(parsedStatus.result.total_rows).toBe(1);
+    expect(parsedStatus.state).toBe("queued");
     const denied = await app.request(`/api/app/forecast/recipe/import/status/${importId}`, { headers: { Authorization: `Bearer ${readToken}` } });
     expect(denied.status).toBe(403);
     const wrongOwner = await app.request(`/api/app/forecast/recipe/import/status/${importId}`, { headers: { Authorization: `Bearer ${otherActorToken}` } });

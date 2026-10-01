@@ -1295,7 +1295,7 @@ integration assertions, prepared UI cases; no unrelated application refactor.
 - Create: `docs/superpowers/reviews/2026-09-30-recipes-import-export-print-verification.md`.
 - Modify: `apps/api/src/test/forecast/recipe/import/import.routes.test.ts` for real response parsing.
 
-- [ ] Parse a real serialized response using shared schemas in route tests:
+- [x] Parse a real serialized response using shared schemas in route tests:
 
 ```ts
 const response = await app.request("/api/app/forecast/recipe/import/status/"+importId,{
@@ -1307,17 +1307,17 @@ const envelope = z.object({data:ResponseFGRecipeImportStatusSchema}).parse(body)
 expect(envelope.data.result.total_rows).toBe(3);
 ```
 
-- [ ] READMEs document actual implemented schema verbatim, endpoints/status,
+- [x] READMEs document actual implemented schema verbatim, endpoints/status,
   read/write matrix, grouping/quantity/description rules, missing barcode,
   retry checkpoint role, expiry404, separate follow-up CSV, limits, indexed
   model and additive migration; reference global conventions/auth/errors.
   Integration doc includes actual transport/query/hook functions and shared
   contract commit. Never fabricate errors or describe target as implemented.
-- [ ] Postman scope upsert includes scoped list, detail, preview multipart,
+- [x] Postman scope upsert includes scoped list, detail, preview multipart,
   preview GET, execute JSON explicit mode, status, CSV/report GET, existing
   PUT/DELETE and materials lookup. Preserve root/other scopes and auth vars.
   From API run `bun run postman:validate`; no remote postman:push authorized.
-- [ ] Write complete UIT case matrix BEFORE servers/browser. Authorized
+- [x] Write complete UIT case matrix BEFORE servers/browser. Authorized
   fixtures must be established on dev/test deployment; no production.
   Preparation records concrete real FG/RM IDs and cleanup, without printing
   credentials. Cases requiring unavailable fixtures stay blocked, not passed.
@@ -1382,6 +1382,9 @@ expect(envelope.data.result.total_rows).toBe(3);
 
 **Verification:** Postman JSON validated, real BE response shared safeParse,
 complete matrix evidence (pass/blocked/fail) and no claim from build alone.
+
+
+Execution evidence (2026-10-01): shared response parse route test 4 pass/24 assertions with existing .env.test; documentation includes actual schema and FE service/hooks; Postman Recipes upsert validated. Full U01–U22 case contract recorded in docs/testing/forecast-recipe-fe-uit.md. User explicitly chose “Tunda UIT browser; catat sebagai blocked”: no browser/server lifecycle or dev writes; executable fixture-dependent harness and Excel opening remain deferred/pending. Independent security review proceeds with limitations recorded.
 
 ### TASK 16: Backend security gate
 

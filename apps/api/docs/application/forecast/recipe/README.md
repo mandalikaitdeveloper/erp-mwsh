@@ -1,0 +1,413 @@
+# Forecast Recipes (BOM)
+
+## 0. Meta
+
+Base: `/api/app/forecast/recipe`. Source: `apps/api/src/modules/application/forecast/recipe/`. Tests: `apps/api/src/test/forecast/recipe/`. Models: FGRecipe, FGRecipeItem, FGRecipeImportCheckpoint.
+
+Recipes attach an ordered list of RM ingredient rows to an existing FG. Duplicate ingredients remain separate rows. FG Others are eligible; deleted FG and deleted/Others RM are excluded.
+
+## 1. Scope and endpoints
+
+| Method | Path (relative to base) | Permission | Success | Input |
+| --- | --- | --- | --- | --- |
+| GET | / | read | 200 | QueryFGRecipeSchema |
+| GET | /lookup/materials | write | 200 | QueryFGRecipeSchema |
+| GET | /:fg_slug | read | 200 | ParamFGRecipeSchema |
+| PUT | /:fg_slug | write | 200 | RequestFGRecipeSchema |
+| DELETE | /:fg_slug | write | 200 | ParamFGRecipeSchema |
+| GET | /export/csv | read | 200 CSV attachment | QueryFGRecipeExportSchema |
+| GET | /export/print | read | 200 JSON report rows | QueryFGRecipeExportSchema |
+| POST | /import/preview | write | 201 | multipart file (CSV) |
+| GET | /import/preview/:import_id | write | 200 | UUID |
+| POST | /import/execute | write | 202 | RequestFGRecipeImportSchema |
+| GET | /import/status/:import_id | write | 200 | UUID |
+
+Exports include every matching row rather than only the current page. `without_recipe` CSV is a three-column follow-up list, not an import template. PDF uses the browser print/save dialog; no PDF endpoint. XLSX import is outside this feature.
+
+## 2. Architecture and flow
+
+```mermaid
+flowchart LR
+  CSV --> Preview[Parse and resolve FG/RM]
+  Preview --> Redis[Owned preview cache]
+  Redis --> Execute[Explicit replace or append]
+  Execute --> Queue[BullMQ job keyed by import UUID]
+  Queue --> Worker[Separate worker process]
+  Worker --> Tx[Atomic ingredient mutation and checkpoints]
+  Tx --> Status[Job status and checkpoint summary]
+```
+
+Preview expires after 300 seconds. Execute extends it to 3600 seconds; each chunk renews TTL. BullMQ owns lifecycle state; checkpoints only prevent reapplication of committed FG groups during the same job retry. Completed jobs retain for up to one hour or 100 jobs; failed jobs retain. Missing retained jobs return 404 for status, and existing checkpoints prevent silently re-enqueuing the operation.
+
+Limits: file 10 MiB; multipart 11 MiB; 50,000 nonempty data rows; CSV record 102,400 characters. Export cap 50,000 material rows (or FG rows for missing recipes), counted before materialization in a repeatable-read transaction. Queue: three attempts, exponential backoff starting at 5 seconds; one worker concurrency.
+
+Import groups by exact trimmed FG CODE and resolves exact trimmed RM BARCODE. Quantity is positive, below 1 trillion, at most six decimals; CSV uses a dot. Flags are exactly TRUE/FALSE. Description must be consistent within a group. Any invalid row skips the whole FG group. Missing/overlong FG codes produce orphan row errors. Source row numbers refer to parsed CSV record positions (header is row 1).
+
+Replace removes old ingredients only for valid uploaded groups and takes CSV description. Append preserves old ingredient order and appends CSV rows; populated recipes retain their description, while new/empty recipes take CSV description. A new upload is a new operation and append will append again. Formula-like text is protected by the reversible shared `'ERP-TEXT:` marker; null barcode remains blank on export and fails import with a helpful message.
+
+## 3. DTO/schema (canonical source)
+
+The following blocks are verbatim from `packages/shared/src/forecast/recipe/recipe.schema.ts` and `import/import.schema.ts`. Backend re-exports and frontend directly imports these contracts.
+
+```ts
+import { z } from "zod";
+import { zDate, zQueryNumber } from "../../lib/boundary.js";
+
+const RecipeItemInputSchema = z.object({
+  rm_slug: z.string().trim().min(1, "RM tidak valid").max(255),
+  quantity: z.number({ message: "Kuantitas wajib berupa angka" })
+    .min(0.000001, "Kuantitas minimal 0.000001")
+    .lt(1_000_000_000_000, "Kuantitas harus kurang dari 1 triliun")
+    .refine((value) => Number(value.toFixed(6)) === value, "Kuantitas maksimal 6 angka desimal"),
+  use_size_calc: z.boolean().optional().default(false),
+});
+
+export const RequestFGRecipeSchema = z.object({
+  description: z.string().trim().max(500).nullable().optional(),
+  items: z.array(RecipeItemInputSchema, { message: "Item resep tidak boleh kosong" })
+    .min(1, "Resep minimal punya 1 bahan baku"),
+});
+export type RequestFGRecipeDTO = z.input<typeof RequestFGRecipeSchema>;
+
+export const ResponseFGRecipeSchema = z.object({
+  fg_slug: z.string(),
+  fg_code: z.string(),
+  fg_name: z.string(),
+  fg_unit: z.string().nullable(),
+  description: z.string().nullable(),
+  items: z.array(z.object({
+    rm_slug: z.string(),
+    rm_name: z.string(),
+    rm_barcode: z.string().nullable(),
+    rm_unit: z.string().nullable(),
+    quantity: z.number(),
+    use_size_calc: z.boolean(),
+  })),
+  item_count: z.number().int(),
+  updated_by: z.string().nullable(),
+  updated_at: zDate,
+});
+export type ResponseFGRecipeDTO = z.infer<typeof ResponseFGRecipeSchema>;
+
+export const ResponseFGRecipeMaterialOptionSchema = z.object({
+  slug: z.string(),
+  name: z.string(),
+  barcode: z.string().nullable(),
+});
+export type ResponseFGRecipeMaterialOptionDTO = z.infer<typeof ResponseFGRecipeMaterialOptionSchema>;
+
+export const QueryFGRecipeSchema = z.object({
+  search: z.string().optional(),
+  recipe_state: z.enum(["all", "with_recipe", "without_recipe"]).default("all").optional(),
+  page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
+  take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25).optional(),
+  sortBy: z.enum(["fg_name", "fg_code", "updated_at"]).default("updated_at").optional(),
+  sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
+});
+export type QueryFGRecipeDTO = z.infer<typeof QueryFGRecipeSchema>;
+
+export const QueryFGRecipeExportSchema = z.object({
+  recipe_state: z.enum(["with_recipe", "without_recipe"]),
+  search: z.string().optional(),
+  sortBy: z.enum(["fg_name", "fg_code", "updated_at"]).default("updated_at"),
+  sortOrder: z.enum(["asc", "desc"]).default("desc"),
+});
+export type QueryFGRecipeExportDTO = z.infer<typeof QueryFGRecipeExportSchema>;
+
+export const ResponseFGRecipeReportSchema = z.object({
+  fg_code: z.string(),
+  fg_name: z.string(),
+  fg_unit: z.string().nullable(),
+  description: z.string().nullable(),
+  rm_barcode: z.string().nullable(),
+  rm_name: z.string().nullable(),
+  rm_unit: z.string().nullable(),
+  quantity: z.number().nullable(),
+  use_size_calc: z.boolean().nullable(),
+});
+export type ResponseFGRecipeReportDTO = z.infer<typeof ResponseFGRecipeReportSchema>;
+
+export const ParamFGRecipeSchema = z.object({
+  fg_slug: z.string().trim().min(1).max(150),
+});
+export type ParamFGRecipeDTO = z.infer<typeof ParamFGRecipeSchema>;
+```
+
+```ts
+import { z } from "zod";
+import { RequestFGRecipeSchema } from "../recipe.schema.js";
+
+export const RECIPE_CSV_TEXT_MARKER = "'ERP-TEXT:";
+
+export const encodeRecipeCsvText = (value: string): string =>
+  /^[\s]*[=+\-@]/.test(value) || /^[\t\r\n]/.test(value) || value.startsWith(RECIPE_CSV_TEXT_MARKER)
+    ? RECIPE_CSV_TEXT_MARKER + value
+    : value;
+
+export const decodeRecipeCsvText = (value: string): string =>
+  value.startsWith(RECIPE_CSV_TEXT_MARKER) ? value.slice(RECIPE_CSV_TEXT_MARKER.length) : value;
+
+export const FG_RECIPE_IMPORT_HEADERS = {
+  fg_code: "FG CODE",
+  fg_name: "FG NAME",
+  fg_unit: "FG UNIT",
+  description: "DESCRIPTION",
+  rm_barcode: "RM BARCODE",
+  rm_name: "RM NAME",
+  rm_unit: "RM UNIT",
+  quantity: "QUANTITY",
+  use_size_calc: "USE SIZE CALC",
+} as const;
+
+export const FG_RECIPE_IMPORT_REQUIRED_HEADERS = [
+  "FG CODE",
+  "DESCRIPTION",
+  "RM BARCODE",
+  "QUANTITY",
+  "USE SIZE CALC",
+] as const;
+
+export const RecipeImportModeSchema = z.enum(["replace", "append"]);
+export type RecipeImportModeDTO = z.infer<typeof RecipeImportModeSchema>;
+
+export const RecipeImportStateSchema = z.enum(["queued", "active", "completed", "failed"]);
+export type RecipeImportStateDTO = z.infer<typeof RecipeImportStateSchema>;
+
+const csvText = z.string().transform(decodeRecipeCsvText).pipe(z.string().trim());
+const quantity = z.string().trim()
+  .regex(/^\d+(?:\.\d{1,6})?$/, "Kuantitas harus berupa angka dengan maksimal 6 desimal")
+  .transform(Number)
+  .pipe(RequestFGRecipeSchema.shape.items.element.shape.quantity);
+
+export const FGRecipeImportRowSchema = z.object({
+  "FG CODE": csvText.pipe(z.string().min(1).max(255)),
+  DESCRIPTION: csvText.pipe(z.string().max(500)).transform((value) => value || null),
+  "RM BARCODE": csvText.pipe(z.string().min(1, "Barcode bahan baku belum tersedia. Lengkapi barcode pada master RM sebelum mengimpor resep ini.").max(50)),
+  QUANTITY: quantity,
+  "USE SIZE CALC": z.enum(["TRUE", "FALSE"]).transform((value) => value === "TRUE"),
+});
+export type FGRecipeImportRowDTO = z.infer<typeof FGRecipeImportRowSchema>;
+
+export const RecipeImportIssueSchema = z.object({
+  row_number: z.number().int().min(2),
+  message: z.string(),
+});
+export type RecipeImportIssueDTO = z.infer<typeof RecipeImportIssueSchema>;
+
+export const RecipeImportPreviewRowSchema = z.object({
+  row_number: z.number().int().min(2),
+  fg_code: z.string(),
+  rm_barcode: z.string(),
+  description: z.string().nullable(),
+  quantity_text: z.string(),
+  use_size_calc_text: z.string(),
+  errors: z.array(RecipeImportIssueSchema),
+});
+export type RecipeImportPreviewRowDTO = z.infer<typeof RecipeImportPreviewRowSchema>;
+
+export const RecipeImportGroupSchema = z.object({
+  fg_code: z.string(),
+  fg_id: z.string().nullable(),
+  description: z.string().nullable(),
+  row_numbers: z.array(z.number().int().min(2)),
+  items: z.array(z.object({
+    rm_id: z.string(),
+    rm_barcode: z.string(),
+    quantity: z.number(),
+    use_size_calc: z.boolean(),
+    row_number: z.number().int().min(2),
+  })),
+  errors: z.array(RecipeImportIssueSchema),
+});
+export type RecipeImportGroupDTO = z.infer<typeof RecipeImportGroupSchema>;
+
+export const ResponseFGRecipeImportPreviewSchema = z.object({
+  import_id: z.uuid(),
+  payload_hash: z.string().length(64),
+  total_fg: z.number().int().nonnegative(),
+  total_rows: z.number().int().nonnegative(),
+  valid_fg: z.number().int().nonnegative(),
+  invalid_fg: z.number().int().nonnegative(),
+  orphan_rows: z.number().int().nonnegative(),
+  rows: z.array(RecipeImportPreviewRowSchema),
+  groups: z.array(RecipeImportGroupSchema),
+  orphan_errors: z.array(RecipeImportIssueSchema),
+});
+export type ResponseFGRecipeImportPreviewDTO = z.infer<typeof ResponseFGRecipeImportPreviewSchema>;
+
+export const RequestFGRecipeImportSchema = z.object({
+  import_id: z.uuid(),
+  mode: RecipeImportModeSchema,
+});
+export type RequestFGRecipeImportDTO = z.input<typeof RequestFGRecipeImportSchema>;
+
+export const ParamFGRecipeImportSchema = z.object({ import_id: z.uuid() });
+export type ParamFGRecipeImportDTO = z.infer<typeof ParamFGRecipeImportSchema>;
+
+export const ResponseEnqueueFGRecipeImportSchema = z.object({
+  import_id: z.uuid(),
+  state: RecipeImportStateSchema,
+});
+export type ResponseEnqueueFGRecipeImportDTO = z.infer<typeof ResponseEnqueueFGRecipeImportSchema>;
+
+export const RecipeImportGroupResultSchema = z.object({
+  fg_code: z.string(),
+  outcome: z.enum(["created", "replaced", "appended", "skipped"]),
+  row_count: z.number().int().positive(),
+  reasons: z.array(RecipeImportIssueSchema),
+});
+export type RecipeImportGroupResultDTO = z.infer<typeof RecipeImportGroupResultSchema>;
+
+export const ResponseFGRecipeImportResultSchema = z.object({
+  import_id: z.uuid(),
+  total_fg: z.number().int().nonnegative(),
+  total_rows: z.number().int().nonnegative(),
+  created: z.number().int().nonnegative(),
+  replaced: z.number().int().nonnegative(),
+  appended: z.number().int().nonnegative(),
+  skipped_fg: z.number().int().nonnegative(),
+  rows_applied: z.number().int().nonnegative(),
+  rows_skipped: z.number().int().nonnegative(),
+  groups: z.array(RecipeImportGroupResultSchema),
+  orphan_errors: z.array(RecipeImportIssueSchema),
+});
+export type ResponseFGRecipeImportResultDTO = z.infer<typeof ResponseFGRecipeImportResultSchema>;
+
+export const ResponseFGRecipeImportStatusSchema = z.object({
+  import_id: z.uuid(),
+  state: RecipeImportStateSchema,
+  progress: z.number().min(0).max(100),
+  attempts_made: z.number().int().nonnegative(),
+  failed_reason: z.string().nullable(),
+  result: ResponseFGRecipeImportResultSchema,
+});
+export type ResponseFGRecipeImportStatusDTO = z.infer<typeof ResponseFGRecipeImportStatusSchema>;
+```
+
+| Boundary | Fields |
+| --- | --- |
+| List query | recipe_state (all/with_recipe/without_recipe), search, page, take (max500), sortBy, sortOrder |
+| Export query | required with_recipe/without_recipe, search, sortBy, sortOrder; no pagination |
+| Execute | UUID import_id and required replace/append mode |
+| Preview | UUID/hash, FG/row counts, source rows, groups, orphan errors |
+| Status | state, progress, attempts_made, failed_reason, required result |
+| Result | created/replaced/appended/skipped_fg, rows_applied/rows_skipped, group reasons/orphan errors |
+
+## 4. Routing
+
+| Method | Path (relative to base) | Permission | Success | Input |
+| --- | --- | --- | --- | --- |
+| GET | / | read | 200 | QueryFGRecipeSchema |
+| GET | /lookup/materials | write | 200 | QueryFGRecipeSchema |
+| GET | /:fg_slug | read | 200 | ParamFGRecipeSchema |
+| PUT | /:fg_slug | write | 200 | RequestFGRecipeSchema |
+| DELETE | /:fg_slug | write | 200 | ParamFGRecipeSchema |
+| GET | /export/csv | read | 200 CSV attachment | QueryFGRecipeExportSchema |
+| GET | /export/print | read | 200 JSON report rows | QueryFGRecipeExportSchema |
+| POST | /import/preview | write | 201 | multipart file (CSV) |
+| GET | /import/preview/:import_id | write | 200 | UUID |
+| POST | /import/execute | write | 202 | RequestFGRecipeImportSchema |
+| GET | /import/status/:import_id | write | 200 | UUID |
+
+Each permission above is prefixed `forecast:recipe:`. Import reads require write permission, including owner checks by actor email. Auth/active-account middleware is inherited from application routing. JSON/query/UUID validation returns 422. Missing/foreign sessions return 404 without owner details. Preview/execute log audit activity; status reads do not.
+
+## 5. Database and indexes
+
+```prisma
+model FGRecipe {
+  fg_id       String   @id
+  description String?
+  updated_by  String?
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  fg    FinishGood     @relation(fields: [fg_id], references: [id], onDelete: Cascade)
+  items FGRecipeItem[]
+
+  @@index([updated_at])
+  @@map("fg_recipes")
+}
+
+model FGRecipeItem {
+  id            Int      @id @default(autoincrement())
+  fg_id         String
+  rm_id         String
+  quantity      Decimal  @db.Decimal(18, 6)
+  use_size_calc Boolean  @default(false)
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  recipe FGRecipe    @relation(fields: [fg_id], references: [fg_id], onDelete: Cascade)
+  rm     RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+
+  @@index([fg_id, rm_id])
+  @@index([rm_id])
+  @@map("fg_recipe_items")
+}
+
+model FGRecipeImportCheckpoint {
+  import_id  String   @db.Uuid
+  fg_code    String   @db.VarChar(255)
+  outcome    String   @db.VarChar(16)
+  row_count  Int
+  reasons    Json
+  created_at DateTime @default(now())
+
+  @@id([import_id, fg_code])
+  @@map("fg_recipe_import_checkpoints")
+}```
+
+Checkpoint migration is additive (`fg_recipe_import_checkpoints`): composite primary key import_id/fg_code; outcomes CHECK created/replaced/appended/skipped and positive row_count; no FK to masters. Checkpoint and item mutation commit in the same transaction. FG locks serialize manual edits and imports; RM identity/eligibility is checked under locks. Existing item IDs establish deterministic row order.
+
+## 6. Error catalog
+
+Messages below are copied from implemented service/parser errors; source identifies the trigger location. Global auth, validation and upload errors are defined in the linked conventions.
+
+| Status | Message | Source |
+| --- | --- | --- |
+| 404 | FG tidak ditemukan | `recipe.service.ts` |
+| 404 | FG tidak ditemukan | `recipe.service.ts` |
+| 400 | Satu atau lebih bahan baku tidak ditemukan atau tidak valid | `recipe.service.ts` |
+| 400 | Bahan baku tidak valid | `recipe.service.ts` |
+| 404 | FG tidak ditemukan | `recipe.service.ts` |
+| 400 | Satu atau lebih bahan baku tidak ditemukan atau tidak valid | `recipe.service.ts` |
+| 404 | FG tidak ditemukan | `recipe.service.ts` |
+| 404 | Resep belum ada utk FG ini | `recipe.service.ts` |
+| 400 | Data terlalu besar. Persempit pencarian; maksimal 50.000 baris. | `recipe-export.service.ts` |
+| 404 | Sesi import tidak ditemukan atau sudah kedaluwarsa | `import.service.ts` |
+| 404 | Sesi import tidak ditemukan | `import.service.ts` |
+| 409 | Mode import berbeda dari permintaan sebelumnya | `import.service.ts` |
+| 404 | Sesi import tidak ditemukan | `import.service.ts` |
+| 400 | Import gagal dan tidak dapat dijalankan ulang; unggah file baru | `import.service.ts` |
+| 409 | Import sedang diproses oleh permintaan lain | `import.service.ts` |
+| 409 | Sesi import telah berakhir; gunakan file baru untuk operasi baru | `import.service.ts` |
+| 400 | Preview import tidak ditemukan atau sudah kedaluwarsa | `import.service.ts` |
+| 400 | Tidak ada grup FG valid untuk diimpor | `import.service.ts` |
+| 409 | Permintaan import sebelumnya tidak valid | `import.service.ts` |
+| 409 | Permintaan import berbeda dari permintaan sebelumnya | `import.service.ts` |
+| 404 | Sesi import tidak ditemukan | `import.service.ts` |
+| 404 | Sesi import tidak ditemukan | `import.service.ts` |
+| 404 | Sesi import tidak ditemukan | `import.service.ts` |
+| 413 | Ukuran file maksimal 10 MiB | `import-parse.shared.ts` |
+| 400 | Format CSV tidak valid | `import-parse.shared.ts` |
+| 400 | Format CSV tidak valid | `import-parse.shared.ts` |
+| 400 | File kosong atau hanya berisi header | `import-parse.shared.ts` |
+| 400 | Header CSV duplikat | `import-parse.shared.ts` |
+| 400 | File kosong atau hanya berisi header | `import-parse.shared.ts` |
+
+## 7. Testing
+
+Run from `apps/api`: `NODE_ENV=test bun test --serial src/test/forecast/recipe/`. Bun uses the existing `.env.test`; do not provision a separate DB or override its URL. Suites cover reads, exports, preview, lifecycle, bulk atomicity/retry, workers, and HTTP shared-schema parsing. Migration suite is separate: `bun run test:migration`.
+
+## 8. Change checklist
+
+Update shared contract, scoped logic tests, migration/index evidence, docs and Postman. Run API gate, frontend check/logic/UI suites, then fixed security and quality reviews. Browser/Excel evidence is recorded independently.
+
+## 9. References
+
+- [Conventions](../../../CONVENTIONS.md)
+- [Errors](../../../ERROR_HANDLING.md)
+- [Auth](../../../AUTH.md)
+- [Database](../../../DATABASE.md)
+- [Frontend integration](frontend-integration.md)
+- [Forecast RM](../rm/README.md)
