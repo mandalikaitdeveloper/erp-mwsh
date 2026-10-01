@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { recipeReportOptions, singleRecipeReport, writeRecipePrint } from "@/features/forecast/recipe/components/recipe-print";
+import { recipeReportOptions, singleRecipeReport, writeRecipePrint } from "@/features/forecast/recipe/recipe-print";
 import { renderCanonicalPrintHtml } from "@/lib/utils/print-report";
 import type { ResponseFGRecipeDTO } from "@erp/shared/forecast/recipe/recipe.schema";
 const recipe: ResponseFGRecipeDTO = { fg_slug: "a", fg_code: "A", fg_name: "<script>x</script>", fg_unit: null, description: "a & b", updated_at: new Date(), updated_by: null, item_count: 2, items: [true, false].map(flag => ({ rm_slug: "rm", rm_name: "RM", rm_barcode: null, rm_unit: "KG", quantity: 1, use_size_calc: flag })) };

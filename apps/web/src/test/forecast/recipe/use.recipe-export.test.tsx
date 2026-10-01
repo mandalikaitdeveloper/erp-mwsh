@@ -31,6 +31,15 @@ describe("recipe export actions", () => {
         await act(async () => { await result.current.printList({ recipe_state: "with_recipe" }); });
         expect(service.exportRows).not.toHaveBeenCalled();
     });
+    it("releases pending when opening the popup throws and permits another attempt", async () => {
+        const open = vi.spyOn(window, "open").mockImplementationOnce(() => { throw new Error("popup unavailable"); }).mockReturnValue(null);
+        const { result } = renderHook(() => useActionRecipeExport(), { wrapper });
+        await act(async () => { await result.current.printList({ recipe_state: "with_recipe" }); });
+        expect(result.current.pending).toBe(false);
+        await act(async () => { await result.current.printList({ recipe_state: "with_recipe" }); });
+        expect(open).toHaveBeenCalledTimes(2);
+        expect(service.exportRows).not.toHaveBeenCalled();
+    });
     it("prints current full detail rather than a list row", async () => {
         const write = vi.fn(); const close = vi.fn();
         vi.spyOn(window, "open").mockReturnValue({ document: { open: vi.fn(), write, close: vi.fn() }, close } as unknown as Window);

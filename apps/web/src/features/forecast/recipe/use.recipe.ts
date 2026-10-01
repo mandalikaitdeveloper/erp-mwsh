@@ -16,7 +16,7 @@ import {
     type ResponseFGRecipeReportDTO,
     QueryFGRecipeExportSchema,
 } from "@erp/shared/forecast/recipe/recipe.schema";
-import { singleRecipeReport, writeRecipePrint } from "./components/recipe-print";
+import { singleRecipeReport, writeRecipePrint } from "./recipe-print";
 
 import { RecipePageSearchSchema, patchRecipeTableSearch, recipeTableQuery, type RecipeTableScope } from "./recipe-search.schema";
 
@@ -181,8 +181,9 @@ export function useActionRecipeExport() {
     const print = async (query: QueryFGRecipeDTO | string) => {
         if (busy.current) return;
         busy.current = true; setPending(true);
-        const win = window.open("", "_blank");
+        let win: Window | null = null;
         try {
+            win = window.open("", "_blank");
             if (!win) throw new Error("Popup diblokir. Izinkan popup untuk mencetak laporan.");
             if (typeof query === "string") {
                 const recipe = await detail.mutateAsync(query);

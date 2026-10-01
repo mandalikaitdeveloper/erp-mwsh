@@ -1633,3 +1633,21 @@ User approved remediation and continuation. S01 RED2 failures, GREEN6 lifecycle 
 ## Task17 approved follow-up — 2026-10-01
 
 User “Lanjutkan” approved both suggestions. Retry progress RED/GREEN; four real PostgreSQL FG-lock barrier cases cover import/manual upsert/delete both orders and replay. Focused bulk/worker19 pass65 assertions. Backend quality re-review closes both suggestions; API gate repeated. Browser UIT remains explicitly deferred; Purchase migration guards unchanged.
+
+## Task18 security checkpoint — 2026-10-01
+
+frontend-security-review and rbac-permissions applied inline: route/Can/sidebar, credential persistence, redirects, React text/canonical print escaping, apiFetch auth behavior and env inspected. F01 medium: refetchInterval does not stop on401/403/429 despite retry:false; no review fix applied before approval. Report frontend-security.md. Checkpoint approved by latest user instruction; F01 fixed and re-reviewed; UIT browser remains deferred.
+
+## Final execution authorization — 2026-10-01
+
+User “lanjutkan semua Task hingga selesai kecuali UIT Browser” authorizes every remaining implementation/review remediation checkpoint. FULL / INLINE continues in existing workspace. Browser U01–U22 remain BLOCKED. Task18 F01 RED3 -> GREEN6 and code re-review closed. Task19 FL1-FL3 utility ownership and popup exception recovery fixed; popup RED1 -> GREEN5, combined14 tests pass. Task20 whole-branch review and comprehensive checks executed; final results/limitations in verification report. Historical pending/unchecked entries above remain the original step-level ledger; final status matrix below supersedes checkpoint-pending text without claiming unrun visual checks.
+
+| Tasks | Final status |
+| --- | --- |
+| 1–14 | Implementation complete; scoped contracts/backend/frontend tests recorded in commits/evidence |
+| 15 | Documentation/Postman/integration complete; UIT browser deferred by user; real Excel opening blocked because Excel and Orca CLI unavailable |
+| 16–18 | Scoped security/backend quality findings remediated and re-reviewed |
+| 19 | Frontend quality findings remediated; final automated checks in verification report; browser visual evidence deferred |
+| 20 | Whole-branch review, final checks and evidence completed; branch retained, merge/PR readiness blocked by Purchase suite failures and outstanding visual/Excel evidence |
+
+No new database, .env.test override, dev fixture/account, browser UIT, remote publish, merge or deploy performed. Existing user spec edits are preserved unstaged.

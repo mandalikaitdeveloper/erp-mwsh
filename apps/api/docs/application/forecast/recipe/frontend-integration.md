@@ -166,7 +166,7 @@ import {
     type ResponseFGRecipeReportDTO,
     QueryFGRecipeExportSchema,
 } from "@erp/shared/forecast/recipe/recipe.schema";
-import { singleRecipeReport, writeRecipePrint } from "./components/recipe-print";
+import { singleRecipeReport, writeRecipePrint } from "./recipe-print";
 
 import { RecipePageSearchSchema, patchRecipeTableSearch, recipeTableQuery, type RecipeTableScope } from "./recipe-search.schema";
 
@@ -331,8 +331,9 @@ export function useActionRecipeExport() {
     const print = async (query: QueryFGRecipeDTO | string) => {
         if (busy.current) return;
         busy.current = true; setPending(true);
-        const win = window.open("", "_blank");
+        let win: Window | null = null;
         try {
+            win = window.open("", "_blank");
             if (!win) throw new Error("Popup diblokir. Izinkan popup untuk mencetak laporan.");
             if (typeof query === "string") {
                 const recipe = await detail.mutateAsync(query);
@@ -453,6 +454,7 @@ export const getStatus = async (importId: string): Promise<ResponseFGRecipeImpor
 ```ts
 import { queryOptions, skipToken } from "@tanstack/react-query";
 import * as service from "./import.service";
+import { ApiClientError } from "@/lib/api";
 
 export const recipeImportQueries = {
     preview: (id: string) => queryOptions({
@@ -464,7 +466,12 @@ export const recipeImportQueries = {
         queryKey: ["forecast.recipe.import", "status", id],
         queryFn: id ? () => service.getStatus(id) : skipToken,
         retry: false,
-        refetchInterval: query => !id || query.state.data?.state === "completed" || query.state.data?.state === "failed" ? false : 1000,
+        refetchInterval: query => {
+            if (!id || query.state.data?.state === "completed" || query.state.data?.state === "failed") return false;
+            const error = query.state.error;
+            if (error instanceof ApiClientError && [401, 403, 429].includes(error.status)) return false;
+            return 1000;
+        },
     }),
 };
 ```
