@@ -143,3 +143,9 @@ User expanded scope after PR58 failed CI with30 Purchase HTTP tests. Earlier Pur
 | root | `git diff --check` | 0 |
 
 Raw logs: `/tmp/erp-po-routes.log`, `/tmp/erp-ci-backend.log`, `/tmp/erp-ci-migration.log`, `/tmp/erp-ci-setup.log`, `/tmp/erp-ci-install.log`, `/tmp/erp-ci-gate-fresh.log`, `/tmp/erp-ci-ui.log`, `/tmp/erp-ci-security.log`. Root tooling output inspected directly. Migration cleanup verified the isolated query-plan schema was absent after rollback. Three pre-existing skipped tests cover retired open-lines/open-by-rm queries; they were not newly skipped to obtain a pass. Browser UIT remains deferred; remote CI is tracked separately from these local results.
+
+### Remote-run follow-up: concurrency test rejection handling
+
+Commit `7c7093c9` passed local CI and GitHub SOP/security/UI/migration jobs. GitHub run `36835471209` exposed one remaining timing-sensitive Forecast test failure (2343 pass/1 fail); all30 Purchase failures were resolved. The Forecast lock helper attached only `finally` before awaiting COMMIT, leaving its rejected promise temporarily unhandled when the blocked operation rejected before the holder query completed. Both lock helpers now observe success/rejection immediately, then rethrow the captured error after releasing the lock so the original `.rejects` assertion remains intact. No production logic changed.
+
+Fresh follow-up verification: `bun test --serial src/test/forecast/forecast.service.test.ts`119 pass/420 assertions; `bun run test`2344 pass/0 fail/5200 assertions; `bunx turbo run gate --force`4 successful/0 cached. All exit0, outside sandbox. Logs: `/tmp/erp-ci-forecast.log`, `/tmp/erp-ci-backend-final.log`, `/tmp/erp-ci-gate-final.log`; remote failure log `/tmp/erp-ci-remote-backend.log`. GitHub rerun must be checked after pushing this follow-up.
