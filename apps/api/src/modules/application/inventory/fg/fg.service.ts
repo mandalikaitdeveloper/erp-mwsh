@@ -31,18 +31,18 @@ import {
     EXPORT_COLUMN_KEYS,
 } from "./import/import.schema.js";
 
-const FG_INCLUDE = {
+export const FG_INCLUDE = {
     size: true,
     category: true,
     unit: true,
     forecast_param: { include: { forecast_group: true } },
 } satisfies Prisma.FinishGoodInclude;
 
-type FGWithRelations = Prisma.FinishGoodGetPayload<{
+export type FGWithRelations = Prisma.FinishGoodGetPayload<{
     include: typeof FG_INCLUDE;
 }>;
 
-const mapFGResponse = (fg: FGWithRelations): ResponseFGDTO => ({
+export const mapFGResponse = (fg: FGWithRelations): ResponseFGDTO => ({
     code: fg.code,
     slug: fg.slug,
     name: fg.name,

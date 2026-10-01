@@ -1,0 +1,141 @@
+import { test, expect, describe, beforeEach } from "bun:test";
+import prisma from "../../../../config/prisma.js";
+import { resetDatabase } from "../../../setup.js";
+import * as builderService from "../../../../modules/application/inventory/fg/builder/builder.service.js";
+
+const ACTOR = "tester@example.com";
+
+const baseFG = {
+    code: "FG_PX_100",
+    name: "Parfum X 100ml",
+    size: 100,
+    gender: "UNISEX" as const,
+    status: "ACTIVE" as const,
+    unit: "PCS",
+};
+
+beforeEach(async () => {
+    await resetDatabase();
+});
+
+describe("builder.create — success paths", () => {
+    test("creates a plain FG with no RM and no recipe", async () => {
+        const res = await builderService.create(
+            { fg: baseFG, create_paired_rm: false }, ACTOR,
+        );
+
+        expect(res.paired_rm_slug).toBeNull();
+        expect(res.recipe_item_count).toBe(0);
+        expect(res.created_rm_slugs).toEqual([]);
+        expect(await prisma.rawMaterial.count()).toBe(0);
+        expect(await prisma.fGRecipe.count()).toBe(0);
+    });
+
+    test("creates FG with a recipe of EXISTING materials", async () => {
+        const unit = await prisma.unit.create({ data: { name: "LITER", slug: "liter" } });
+        await prisma.rawMaterial.create({
+            data: { slug: "alkohol-96", name: "Alkohol 96%", unit_id: unit.id, is_others: false },
+        });
+
+        const res = await builderService.create({
+            fg: baseFG,
+            create_paired_rm: false,
+            recipe: { items: [{ mode: "EXISTING", rm_slug: "alkohol-96", quantity: 2, use_size_calc: false }] },
+        }, ACTOR);
+
+        expect(res.recipe_item_count).toBe(1);
+        expect(res.created_rm_slugs).toEqual([]);
+        expect(await prisma.fGRecipeItem.count()).toBe(1);
+    });
+
+    test("creates FG with a NEW material and its supplier", async () => {
+        const res = await builderService.create({
+            fg: baseFG,
+            create_paired_rm: false,
+            recipe: {
+                items: [{
+                    mode: "NEW",
+                    rm: {
+                        name: "Alkohol 96%", unit: "LITER",
+                        suppliers: [{ supplier: { name: "PT Kimia Jaya", country: "Indonesia" }, unit_price: 50000, is_preferred: true }],
+                    },
+                    quantity: 2, use_size_calc: false,
+                }],
+            },
+        }, ACTOR);
+
+        expect(res.created_rm_slugs).toHaveLength(1);
+        expect(await prisma.supplierMaterial.count()).toBe(1);
+    });
+
+    test("creates FG with a paired RM and the automatic 1:1 recipe", async () => {
+        const res = await builderService.create(
+            { fg: baseFG, create_paired_rm: true }, ACTOR,
+        );
+
+        expect(res.paired_rm_slug).not.toBeNull();
+        expect(res.recipe_item_count).toBe(1);
+
+        const fg = await prisma.finishGood.findUniqueOrThrow({ where: { code: "FG_PX_100" } });
+        const rm = await prisma.rawMaterial.findFirstOrThrow({
+            where: { paired_fg_id: fg.id }, include: { unit: true, forecast_param: true },
+        });
+
+        expect(rm.name).toBe("Parfum X 100ml");
+        expect(rm.barcode).toBe("FG_PX_100");
+        expect(rm.unit?.name).toBe("PCS");
+        expect(rm.is_others).toBe(false);
+        expect(Number(rm.forecast_param?.z_value)).toBe(1.65);
+
+        const item = await prisma.fGRecipeItem.findFirstOrThrow({ where: { rm_id: rm.id } });
+        expect(Number(item.quantity)).toBe(1);
+        expect(item.use_size_calc).toBe(false);
+    });
+
+    test("honours paired_rm_quantity on the 1:1 row", async () => {
+        await builderService.create(
+            { fg: baseFG, create_paired_rm: true, paired_rm_quantity: 2 }, ACTOR,
+        );
+        const item = await prisma.fGRecipeItem.findFirstOrThrow({});
+        expect(Number(item.quantity)).toBe(2);
+    });
+
+    test("creates a paired RM with suppliers", async () => {
+        const res = await builderService.create({
+            fg: baseFG,
+            create_paired_rm: true,
+            paired_rm_suppliers: [
+                { supplier: { name: "PT Beli Jadi", country: "Indonesia" }, unit_price: 120000, is_preferred: true },
+            ],
+        }, ACTOR);
+
+        expect(await prisma.supplierMaterial.count()).toBe(1);
+    });
+
+    test("combines a paired RM with additional recipe materials", async () => {
+        const unit = await prisma.unit.create({ data: { name: "LITER", slug: "liter" } });
+        await prisma.rawMaterial.create({
+            data: { slug: "alkohol-96", name: "Alkohol 96%", unit_id: unit.id, is_others: false },
+        });
+
+        const res = await builderService.create({
+            fg: baseFG,
+            create_paired_rm: true,
+            recipe: { items: [{ mode: "EXISTING", rm_slug: "alkohol-96", quantity: 2, use_size_calc: false }] },
+        }, ACTOR);
+
+        expect(res.recipe_item_count).toBe(2);
+    });
+
+    test("pairing works for an is_others FG", async () => {
+        const res = await builderService.create(
+            { fg: { ...baseFG, is_others: true }, create_paired_rm: true }, ACTOR,
+        );
+        const fg = await prisma.finishGood.findUniqueOrThrow({ where: { code: "FG_PX_100" } });
+        expect(fg.is_others).toBe(true);
+
+        const rm = await prisma.rawMaterial.findFirstOrThrow({ where: { paired_fg_id: fg.id } });
+        expect(rm.is_others).toBe(false);
+        expect(res.paired_rm_slug).toBe(rm.slug);
+    });
+});
