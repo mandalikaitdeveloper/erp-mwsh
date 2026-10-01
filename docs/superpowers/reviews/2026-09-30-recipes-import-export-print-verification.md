@@ -90,3 +90,7 @@ Implementation/remediation/documentation tasks completed to available evidence. 
 API full-suite Purchase failures reproduce in isolation; root cause outside Recipes not repaired or proven against a separate base checkout. Purchase migration URL guards require a different disposable database and cannot run under existing .env.test. No new DB, URL override or Redis override made.
 
 finishing-a-development-branch stops integration when full tests fail: branch retained as feature/recipes-import-export; no push/PR/merge/deploy. Implementation completion does not establish merge readiness. User-authored spec changes remain unstaged and excluded from implementation commit. TestSprite/K6 skipped—not requested.
+
+## Committed final content / root gate closure
+
+Implementation/remediation commit: `29f1850162052e9b743221c3ef5d33938ca0e5cd`; hooks passed (strict parity, affected package checks, Conventional Commit). Fresh root check:workflow, check:parity, check:security and git diff --check all exit0 after rename commit. Security-quality PASS:79 changed files,2 scopes. Only preexisting user spec modifications remain unstaged. This evidence-only follow-up does not change tested production code.
