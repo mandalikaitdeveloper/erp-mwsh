@@ -85,11 +85,11 @@ Application router `apps/api/src/modules/application/app.routes.ts:16` applies a
 
 HTTP integration latest run: four tests/24 assertions pass using existing `.env.test` (real DB/Redis). Serialized shared contracts, read/write permissions, retained owner checks, mode conflict,413 and report schemas verified. Existing lifecycle/bulk/worker evidence recorded in implementation plan. No new DB configured or provisioned.
 
-S01 is verified by code-path inspection; a new failing regression and its remediation are pending approval. No browser/Excel checks performed: user deferred UIT. Full migration suite retains two unrelated Purchase URL-guard failures. Security gate is not PASS; this report does not imply final feature completion.
+Initial review found S01 before approval. S01 is now CLOSED with regression tests and remediation below. Browser UIT remains deferred; Excel opening remains unavailable. Full migration suite retains two Purchase URL-guard failures; scoped security PASS does not imply full-suite or visual acceptance.
 
 ## Approval checkpoint
 
-Fixed Task16 checkpoint: findings presented; await explicit go-ahead before remediation or Task17. No review fixes applied in this turn.
+Historical Task16 checkpoint: findings were presented before user approval. Approval, remediation and re-review are recorded below; no approval remains pending.
 
 ## Approved remediation and re-review (2026-10-01)
 

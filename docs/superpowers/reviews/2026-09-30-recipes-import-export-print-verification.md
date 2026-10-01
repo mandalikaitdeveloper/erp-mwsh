@@ -24,7 +24,7 @@ Migration tests used the existing `.env.test`. The Purchase guards demand a diff
 
 Browser U01–U22 and fixture setup: **BLOCKED — explicitly deferred by user 2026-10-01**. No dev fixtures/accounts created. See [UIT](../../testing/forecast-recipe-fe-uit.md). Spreadsheet opening in Excel pending. Real visual print pagination, actual permission redirects, responsive/keyboard behavior and crash harness are not verified by unit tests.
 
-Backend and frontend security/quality reviews remain fixed approval checkpoints. Final comprehensive quality gates and completion/integration are not claimed.
+Historical Task15 status preceded the security/quality checkpoints. Those scoped reviews and final automated gates have since completed; see final verification and the consolidated review issue ledger.
 
 ## Scope caveats for review
 
@@ -37,7 +37,7 @@ TestSprite: skipped — not requested.
 
 ## Task16 remediation / Task17 fresh evidence — 2026-10-01
 
-Explicit user approval recorded. S01 lifecycle RED2 -> GREEN6; Q01 outcomes RED2 -> full recipe/RM84 pass250 assertions after worker expectation correction. Fresh owner HTTP regression4 pass26 assertions; API gate pass. Migration14 pass2 errors from existing Purchase guards, recipe migration pass. No new database or env override. Task17 quality review has zero critical and two suggestions; fixed checkpoint awaits approval.
+Explicit user approval recorded. S01 lifecycle RED2 -> GREEN6; Q01 outcomes RED2 -> full recipe/RM84 pass250 assertions after worker expectation correction. Fresh owner HTTP regression4 pass26 assertions; API gate pass. Migration14 pass2 errors from existing Purchase guards, recipe migration pass. No new database or env override. Task17 quality review has zero critical and two suggestions; checkpoint approved and both suggestions closed in the subsequent remediation.
 
 ## Final verification — Tasks18–20, 2026-10-01
 

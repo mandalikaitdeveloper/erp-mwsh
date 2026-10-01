@@ -17,7 +17,7 @@ File: `apps/web/src/features/forecast/recipe/import/import.queries.ts:14`.
 
 Status query sets retry:false but its refetchInterval stops only for blank ID or terminal state. A403 after permission removal,401 after failed refresh, or429 while last state remains queued/active therefore triggers another getStatus every second. Query retry policy does not disable interval polling. The UI already has “Periksa Status” after errors; repeat polling on auth/rate-limit failures violates auth-error handling contract and can keep hitting a rejected endpoint.
 
-Proposed fix after approval: stop interval polling when query.state.error is ApiClientError with401/403/429; retain transient network recovery or choose explicit manual retry behavior. Add factory regression asserting interval=false for those statuses, plus queued/active/terminal coverage. Do not clear session for429 or implement a new refresh loop.
+Approved and implemented fix: stop interval polling when query.state.error is ApiClientError with401/403/429; retain transient network recovery or choose explicit manual retry behavior. Add factory regression asserting interval=false for those statuses, plus queued/active/terminal coverage. Do not clear session for429 or implement a new refresh loop.
 
 ## Checklist inspection
 
@@ -45,7 +45,7 @@ Proposed fix after approval: stop interval polling when query.state.error is Api
 
 ## Evidence and gate
 
-Previous FE logic751 tests/UI667 tests passed; focused print/action/list9 passed; build/check passed with known F005 FE-only URL wrapper warning. Those checks do not prove real permission redirects or browser visuals. No new test or fix for F01 applied yet. Task18 is a fixed checkpoint: stop after findings and await explicit approval before remediation or Task19.
+Previous FE logic751 tests/UI667 tests passed; focused print/action/list9 passed; build/check passed with known F005 FE-only URL wrapper warning. Those checks do not prove real permission redirects or browser visuals. This was the initial evidence before F01 remediation. F01 is now CLOSED by six passing factory tests and code re-review below; user approval is recorded.
 
 ## Approved closure
 

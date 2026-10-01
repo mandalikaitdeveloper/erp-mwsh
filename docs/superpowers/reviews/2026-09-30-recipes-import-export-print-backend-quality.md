@@ -50,7 +50,7 @@ Existing test covers concurrent imports/retries. Bulk tests invalidate FG/RM bef
 - Migration:14 pass/2 fail/2 errors from existing Purchase URL guards requiring a different DB. Recipe checkpoint migration passed; no DB or .env.test changes. Full migration exit0 is not achieved.
 - UIT browser explicitly deferred by user. No claimed visual/crash-harness/Excel evidence.
 
-Status: AWAITING_TASK17_APPROVAL. No quality-review suggestion fixes applied. Full-suite migration limitation remains recorded. Per executing-plans/backend-dev-flow, stop after findings and await explicit go-ahead before remediation or frontend security Task18.
+Initial checkpoint: Task17 awaited approval at the time of this review. Both suggestions are now CLOSED by the remediation and re-review below; full-suite migration limitation remains recorded.
 
 ## Approved remediation / re-review — 2026-10-01
 
