@@ -1018,7 +1018,7 @@ cast; mode has no default; only Recipes paths used.
 - Modify: `apps/web/src/test/forecast/recipe/recipe.queries.test.ts`, `use.recipe.test.tsx`.
 - Create: `apps/web/src/test/forecast/recipe/recipe-search.test.ts`.
 
-- [ ] Tests use two namespaced states: `recipes` and `missing`; flat URL fields
+- [x] Tests use two namespaced states: `recipes` and `missing`; flat URL fields
   `recipes_search/page/take/sortBy/sortOrder`, `missing_search/page/take/sortBy/sortOrder`.
   Preserve old flat query links by parsing them into recipes namespace when
   explicit namespaced values absent. Query factories include recipe_state:
@@ -1035,15 +1035,15 @@ it("changing recipe pagination preserves missing pagination", () => {
 });
 ```
 
-- [ ] Run queries/hooks/search tests; record RED.
-- [ ] Define wrapper schema using fields from QueryFGRecipeSchema.shape;
+- [x] Run queries/hooks/search tests; record RED.
+- [x] Define wrapper schema using fields from QueryFGRecipeSchema.shape;
   name `RecipePageSearchSchema` and inferred FE-only `RecipePageSearch`.
   Implement `recipeTableQuery(search,scope):QueryFGRecipeDTO` and
   `patchRecipeTableSearch(search,scope,patch):RecipePageSearch` in this file.
   Map namespace fields explicitly; validate through shared Query schema.
   Strip legacy fields on the first change; do not forward wrapper to API.
   Scope union `"recipes"|"missing"` is UI-only and not a wire enum.
-- [ ] Adapt `useRecipeTableState(scope)` to existing debounce/history guards;
+- [x] Adapt `useRecipeTableState(scope)` to existing debounce/history guards;
   write only scope keys, reset page on its search/sort/take. Add page correction
   when fresh result total puts page beyond max, bounded so no refetch loop.
   Use skipToken for unused list/detail queries and retain mutation cache
@@ -1056,18 +1056,21 @@ loader: ({context,deps}) => Promise.all([
 ]),
 ```
 
-- [ ] Convert parent recipe.tsx to layout `createFileRoute(...)( {component:Outlet})`
+- [x] Convert parent recipe.tsx to layout `createFileRoute(...)( {component:Outlet})`
   with no list loader; create index route with read guard/search/loader and
   RecipeList. Create the import route in Task13 after its wizard exists. Keep index URL `/forecast/recipe` normalized by Router;
   update hook route IDs/paths and old link/test references consistently.
   Parent must not impose read requirement on write-only import page.
-- [ ] Generate route tree with existing Vite/router build, then typecheck.
+- [x] Generate route tree with existing Vite/router build, then typecheck.
   Test history restore, search debounce, independent paging, page correction,
   route loader keys, no list rendered on import, read/write guards. Commit
   `feat(recipe): add independent list state and route layout`.
 
 **Verification:** two lists independently restore state; list route no longer
 acts as import UI parent; FE tests operate against shared mocks without BE.
+
+
+Execution evidence (2026-10-01): search module initially missing (RED); legacy debounce assertion then failed after namespace migration. Updated scoped assertions and independent paging/bounded correction coverage: 21 tests pass across search/hooks/query files. Vite build regenerated route tree and succeeded; typecheck passed. Import route and its read/write guard cases remain Task13.
 
 ### TASK 12: Two bordered tables and complete RM collapse
 

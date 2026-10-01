@@ -10,6 +10,10 @@ import { recipeQueries } from "@/features/forecast/recipe/recipe.queries";
 import * as recipeService from "@/features/forecast/recipe/recipe.service";
 
 describe("recipeQueries", () => {
+    it("uses distinct cache keys for recipe presence scopes", () => {
+        expect(recipeQueries.list({ recipe_state: "with_recipe", search: "A" }).queryKey)
+            .not.toEqual(recipeQueries.list({ recipe_state: "without_recipe", search: "A" }).queryKey);
+    });
     it("list() has a deterministic queryKey including params", () => {
         const opts = recipeQueries.list({ search: "abc" });
         expect(opts.queryKey).toEqual(["forecast.recipes", { search: "abc" }]);

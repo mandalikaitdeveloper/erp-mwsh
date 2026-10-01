@@ -24,6 +24,7 @@ import { Route as applicationSettingsIndexRouteImport } from './app/(application
 import { Route as applicationSuppliersIndexRouteImport } from './app/(application)/suppliers/index'
 import { Route as applicationUserIndexRouteImport } from './app/(application)/user/index'
 import { Route as applicationWarehouseIndexRouteImport } from './app/(application)/warehouse/index'
+import { Route as applicationForecastRecipeIndexRouteImport } from './app/(application)/forecast/recipe/index'
 import { Route as applicationInventoryFgIndexRouteImport } from './app/(application)/inventory/fg/index'
 import { Route as applicationInventoryIssuanceIndexRouteImport } from './app/(application)/inventory/issuance/index'
 import { Route as applicationInventoryRmIndexRouteImport } from './app/(application)/inventory/rm/index'
@@ -150,6 +151,12 @@ const applicationWarehouseIndexRoute =
     id: '/warehouse/',
     path: '/warehouse/',
     getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationForecastRecipeIndexRoute =
+  applicationForecastRecipeIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => applicationForecastRecipeRoute,
   } as any)
 const applicationInventoryFgIndexRoute =
   applicationInventoryFgIndexRouteImport.update({
@@ -420,7 +427,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof authLoginRoute
   '/': typeof applicationIndexRoute
   '/forecast/others': typeof applicationForecastOthersRoute
-  '/forecast/recipe': typeof applicationForecastRecipeRoute
+  '/forecast/recipe': typeof applicationForecastRecipeRouteWithChildren
   '/forecast/rm': typeof applicationForecastRmRoute
   '/forecast/settings': typeof applicationForecastSettingsRoute
   '/activity-log/': typeof applicationActivityLogIndexRoute
@@ -432,6 +439,7 @@ export interface FileRoutesByFullPath {
   '/user/': typeof applicationUserIndexRoute
   '/warehouse/': typeof applicationWarehouseIndexRoute
   '/purchase/po/create': typeof applicationPurchasePoCreateRoute
+  '/forecast/recipe/': typeof applicationForecastRecipeIndexRoute
   '/inventory/fg/': typeof applicationInventoryFgIndexRoute
   '/inventory/issuance/': typeof applicationInventoryIssuanceIndexRoute
   '/inventory/rm/': typeof applicationInventoryRmIndexRoute
@@ -480,7 +488,6 @@ export interface FileRoutesByTo {
   '/login': typeof authLoginRoute
   '/': typeof applicationIndexRoute
   '/forecast/others': typeof applicationForecastOthersRoute
-  '/forecast/recipe': typeof applicationForecastRecipeRoute
   '/forecast/rm': typeof applicationForecastRmRoute
   '/forecast/settings': typeof applicationForecastSettingsRoute
   '/activity-log': typeof applicationActivityLogIndexRoute
@@ -492,6 +499,7 @@ export interface FileRoutesByTo {
   '/user': typeof applicationUserIndexRoute
   '/warehouse': typeof applicationWarehouseIndexRoute
   '/purchase/po/create': typeof applicationPurchasePoCreateRoute
+  '/forecast/recipe': typeof applicationForecastRecipeIndexRoute
   '/inventory/fg': typeof applicationInventoryFgIndexRoute
   '/inventory/issuance': typeof applicationInventoryIssuanceIndexRoute
   '/inventory/rm': typeof applicationInventoryRmIndexRoute
@@ -542,7 +550,7 @@ export interface FileRoutesById {
   '/(auth)/login': typeof authLoginRoute
   '/(application)/': typeof applicationIndexRoute
   '/(application)/forecast/others': typeof applicationForecastOthersRoute
-  '/(application)/forecast/recipe': typeof applicationForecastRecipeRoute
+  '/(application)/forecast/recipe': typeof applicationForecastRecipeRouteWithChildren
   '/(application)/forecast/rm': typeof applicationForecastRmRoute
   '/(application)/forecast/settings': typeof applicationForecastSettingsRoute
   '/(application)/activity-log/': typeof applicationActivityLogIndexRoute
@@ -554,6 +562,7 @@ export interface FileRoutesById {
   '/(application)/user/': typeof applicationUserIndexRoute
   '/(application)/warehouse/': typeof applicationWarehouseIndexRoute
   '/(application)/purchase/po/create': typeof applicationPurchasePoCreateRoute
+  '/(application)/forecast/recipe/': typeof applicationForecastRecipeIndexRoute
   '/(application)/inventory/fg/': typeof applicationInventoryFgIndexRoute
   '/(application)/inventory/issuance/': typeof applicationInventoryIssuanceIndexRoute
   '/(application)/inventory/rm/': typeof applicationInventoryRmIndexRoute
@@ -616,6 +625,7 @@ export interface FileRouteTypes {
     | '/user/'
     | '/warehouse/'
     | '/purchase/po/create'
+    | '/forecast/recipe/'
     | '/inventory/fg/'
     | '/inventory/issuance/'
     | '/inventory/rm/'
@@ -664,7 +674,6 @@ export interface FileRouteTypes {
     | '/login'
     | '/'
     | '/forecast/others'
-    | '/forecast/recipe'
     | '/forecast/rm'
     | '/forecast/settings'
     | '/activity-log'
@@ -676,6 +685,7 @@ export interface FileRouteTypes {
     | '/user'
     | '/warehouse'
     | '/purchase/po/create'
+    | '/forecast/recipe'
     | '/inventory/fg'
     | '/inventory/issuance'
     | '/inventory/rm'
@@ -737,6 +747,7 @@ export interface FileRouteTypes {
     | '/(application)/user/'
     | '/(application)/warehouse/'
     | '/(application)/purchase/po/create'
+    | '/(application)/forecast/recipe/'
     | '/(application)/inventory/fg/'
     | '/(application)/inventory/issuance/'
     | '/(application)/inventory/rm/'
@@ -893,6 +904,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/warehouse/'
       preLoaderRoute: typeof applicationWarehouseIndexRouteImport
       parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/forecast/recipe/': {
+      id: '/(application)/forecast/recipe/'
+      path: '/'
+      fullPath: '/forecast/recipe/'
+      preLoaderRoute: typeof applicationForecastRecipeIndexRouteImport
+      parentRoute: typeof applicationForecastRecipeRoute
     }
     '/(application)/inventory/fg/': {
       id: '/(application)/inventory/fg/'
@@ -1205,10 +1223,24 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface applicationForecastRecipeRouteChildren {
+  applicationForecastRecipeIndexRoute: typeof applicationForecastRecipeIndexRoute
+}
+
+const applicationForecastRecipeRouteChildren: applicationForecastRecipeRouteChildren =
+  {
+    applicationForecastRecipeIndexRoute: applicationForecastRecipeIndexRoute,
+  }
+
+const applicationForecastRecipeRouteWithChildren =
+  applicationForecastRecipeRoute._addFileChildren(
+    applicationForecastRecipeRouteChildren,
+  )
+
 interface applicationRouteRouteChildren {
   applicationIndexRoute: typeof applicationIndexRoute
   applicationForecastOthersRoute: typeof applicationForecastOthersRoute
-  applicationForecastRecipeRoute: typeof applicationForecastRecipeRoute
+  applicationForecastRecipeRoute: typeof applicationForecastRecipeRouteWithChildren
   applicationForecastRmRoute: typeof applicationForecastRmRoute
   applicationForecastSettingsRoute: typeof applicationForecastSettingsRoute
   applicationActivityLogIndexRoute: typeof applicationActivityLogIndexRoute
@@ -1268,7 +1300,7 @@ interface applicationRouteRouteChildren {
 const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationIndexRoute: applicationIndexRoute,
   applicationForecastOthersRoute: applicationForecastOthersRoute,
-  applicationForecastRecipeRoute: applicationForecastRecipeRoute,
+  applicationForecastRecipeRoute: applicationForecastRecipeRouteWithChildren,
   applicationForecastRmRoute: applicationForecastRmRoute,
   applicationForecastSettingsRoute: applicationForecastSettingsRoute,
   applicationActivityLogIndexRoute: applicationActivityLogIndexRoute,

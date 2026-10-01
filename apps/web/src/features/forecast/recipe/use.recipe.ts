@@ -9,13 +9,14 @@ import { forecastRmKeys } from "../rm/rm.queries";
 import { recipeQueries } from "./recipe.queries";
 import * as recipeService from "./recipe.service";
 import {
-    QueryFGRecipeSchema,
     type RequestFGRecipeDTO,
     type ResponseFGRecipeDTO,
     type QueryFGRecipeDTO,
 } from "@erp/shared/forecast/recipe/recipe.schema";
 
-const ROUTE_ID = "/(application)/forecast/recipe";
+import { RecipePageSearchSchema, patchRecipeTableSearch, recipeTableQuery, type RecipeTableScope } from "./recipe-search.schema";
+
+const ROUTE_ID = "/(application)/forecast/recipe/";
 const ROUTE_PATH = "/forecast/recipe";
 
 export function useRecipe(params?: QueryFGRecipeDTO, fgSlug?: string) {
@@ -82,13 +83,14 @@ export function useActionRecipe() {
     return { destroy };
 }
 
-export function useRecipeTableState() {
+export function useRecipeTableState(scope: RecipeTableScope = "recipes") {
     const navigate = useNavigate({ from: ROUTE_PATH });
-    const search = QueryFGRecipeSchema.parse(useSearch({ from: ROUTE_ID }));
+    const pageSearch = RecipePageSearchSchema.parse(useSearch({ from: ROUTE_ID }));
+    const search = recipeTableQuery(pageSearch, scope);
     const patch = useCallback(
         (next: Partial<QueryFGRecipeDTO>) =>
-            navigate({ search: (prev) => QueryFGRecipeSchema.parse({ ...prev, ...next }) }),
-        [navigate],
+            navigate({ search: (prev) => patchRecipeTableSearch(RecipePageSearchSchema.parse(prev), scope, next) }),
+        [navigate, scope],
     );
 
     const [searchInput, setSearchInput] = useState(search.search ?? "");
@@ -118,14 +120,26 @@ export function useRecipeTableState() {
     }, [sortBy, sortOrder, patch]);
 
     const queryParams = useMemo<QueryFGRecipeDTO>(() => ({
+        recipe_state: scope === "recipes" ? "with_recipe" : "without_recipe",
         take: search.take ?? 25,
         page: search.page ?? 1,
         search: search.search ?? undefined,
         sortBy, sortOrder,
-    }), [search, sortBy, sortOrder]);
+    }), [search, sortBy, sortOrder, scope]);
+
+    const correction = useRef<string | null>(null);
+    const correctPage = useCallback((total: number) => {
+        const page = queryParams.page ?? 1;
+        const maxPage = Math.max(1, Math.ceil(total / (queryParams.take ?? 25)));
+        if (page <= maxPage) { correction.current = null; return; }
+        const key = `${page}:${maxPage}:${queryParams.take}`;
+        if (correction.current === key) return;
+        correction.current = key;
+        void patch({ page: maxPage });
+    }, [queryParams.page, queryParams.take, patch]);
 
     return {
-        search: searchInput, setSearch: onSearchChange, sortBy, sortOrder, onSort, queryParams,
+        search: searchInput, setSearch: onSearchChange, sortBy, sortOrder, onSort, queryParams, correctPage,
         setPage: (p: number) => patch({ page: p }),
         setPageSize: (t: number) => patch({ take: t, page: 1 }),
     };
