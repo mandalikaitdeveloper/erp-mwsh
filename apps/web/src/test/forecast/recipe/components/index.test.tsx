@@ -58,9 +58,9 @@ describe("RecipeList", () => {
 
         expect(await screen.findByRole("heading", { name: /resep \(bom\)/i })).toBeDefined();
         expect(screen.getByText(/kelola formula bahan baku/i)).toBeDefined();
-        expect(screen.getByPlaceholderText(/cari kode atau nama fg/i)).toBeDefined();
-        expect(screen.getByText(/data fg aktif/i)).toBeDefined();
-        expect(await screen.findByText(/Finish Good A/i)).toBeDefined();
+        expect(screen.getAllByPlaceholderText(/cari kode atau nama fg/i)).toBeDefined();
+        expect(screen.getByText(/FG yang tersedia/i)).toBeDefined();
+        expect(await screen.findAllByText(/Finish Good A/i)).toBeDefined();
         expect(screen.getByRole("button", { name: /kelola resep/i })).toBeDefined();
     });
 
@@ -69,8 +69,8 @@ describe("RecipeList", () => {
 
         renderList();
 
-        expect(await screen.findByText(/tidak ada data ditemukan/i)).toBeDefined();
+        expect(await screen.findAllByText(/tidak ada data ditemukan/i)).toBeDefined();
         expect(screen.getByRole("heading", { name: /resep \(bom\)/i })).toBeDefined();
-        expect(screen.getByPlaceholderText(/cari kode atau nama fg/i)).toBeDefined();
+        expect(screen.getAllByPlaceholderText(/cari kode atau nama fg/i)).toBeDefined();
     });
 });

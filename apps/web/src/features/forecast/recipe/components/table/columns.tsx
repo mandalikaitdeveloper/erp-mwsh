@@ -1,5 +1,17 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import type { ResponseFGRecipeDTO } from "@erp/shared/forecast/recipe/recipe.schema";
+import { ChevronDown } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
+export const recipeExpandColumn: ColumnDef<ResponseFGRecipeDTO> = {
+    id: "expand", header: "", enableHiding: false, enableSorting: false,
+    cell: ({ row }) => <Button type="button" variant="ghost" size="icon"
+        aria-label={row.getIsExpanded() ? "Tutup detail bahan" : "Lihat detail bahan"}
+        aria-expanded={row.getIsExpanded()} onClick={row.getToggleExpandedHandler()}>
+        <ChevronDown className={cn("size-4", row.getIsExpanded() && "rotate-180")} />
+    </Button>,
+};
 
 function formatDate(date: string | Date): string {
     const d = typeof date === "string" ? new Date(date) : date;
@@ -25,12 +37,12 @@ export const recipeColumns: ColumnDef<ResponseFGRecipeDTO>[] = [
     },
     {
         accessorKey: "item_count",
-        header: "Bahan Baku",
+        header: "Baris Bahan",
         cell: ({ row }) => {
             const n = row.original.item_count;
             return n === 0
                 ? <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-muted-foreground">Belum Ada Resep</span>
-                : <span className="rounded-full border border-info/25 bg-info/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-info">{n} Bahan</span>;
+                : <span className="rounded-full border border-info/25 bg-info/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-info">{n} Baris Bahan</span>;
         },
     },
     {

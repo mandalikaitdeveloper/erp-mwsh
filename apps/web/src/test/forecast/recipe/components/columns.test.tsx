@@ -36,6 +36,6 @@ describe("recipeColumns", () => {
 
     it("renders item count badge when item_count > 0", () => {
         render(<TestTable data={[{ ...BASE, item_count: 3 }]} />);
-        expect(screen.getByText("3 Bahan")).toBeDefined();
+        expect(screen.getByText("3 Baris Bahan")).toBeDefined();
     });
 });

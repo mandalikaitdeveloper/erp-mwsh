@@ -1086,7 +1086,7 @@ Execution evidence (2026-10-01): search module initially missing (RED); legacy d
   render Recipes Card first, missing Card second; shared dialog state can
   select either table row. Place Import button under write Can. Toolbar is
   scoped to each table; its export/print props connect Task14 actions.
-- [ ] Use existing DataTable expansion; do not change shared DataTable:
+- [x] Use existing DataTable expansion; do not change shared DataTable:
 
 ```tsx
 <DataTable
@@ -1103,7 +1103,7 @@ Execution evidence (2026-10-01): search module initially missing (RED); legacy d
 />
 ```
 
-- [ ] Add expand column with keyboard Button and aria-expanded, using TanStack
+- [x] Add expand column with keyboard Button and aria-expanded, using TanStack
   row methods; count label “Baris Bahan”. Missing table ID
   `forecast-recipe-without`, no expansion, Can-gated “Buat Resep”:
 
@@ -1118,22 +1118,25 @@ Execution evidence (2026-10-01): search module initially missing (RED); legacy d
 }
 ```
 
-- [ ] Implement RecipeMaterialDetails props `{recipe:ResponseFGRecipeDTO}`,
+- [x] Implement RecipeMaterialDetails props `{recipe:ResponseFGRecipeDTO}`,
   show description, then semantic Table header/body with #, Barcode RM, Nama
   RM, Satuan, Quantity, Gunakan perhitungan ukuran. Iterate items by index
   (duplicates supported); display null as em dash, boolean Ya/Tidak and
   Intl.NumberFormat id-ID maximumFractionDigits6. Every cell bordered,
   horizontal overflow mobile, no arbitrary colored palettes.
-- [ ] Separate loading/error/empty per Card and keep unaffected Card usable;
+- [x] Separate loading/error/empty per Card and keep unaffected Card usable;
   change “aktif” text to “FG yang tersedia, termasuk FG Others”. Existing
   editor/delete remain write-gated; read users use collapse/cetak.
-- [ ] Update existing tests intentionally affected by two-table/count labels.
+- [x] Update existing tests intentionally affected by two-table/count labels.
   New presentation does not require component RED; verify browser matrix in
   Task15. Run web `bun run test:ui`, palette test and `bun run check`.
 - [ ] Commit `feat(recipe): show separate recipe tables and material details`.
 
 **Verification:** two visible tables, full duplicate item details, keyboard
 expand, independent loading/error/empty and distinct persistence IDs.
+
+
+Execution evidence (2026-10-01): two scoped queries/cards, distinct persistence IDs, fresh-total page correction, sortable headers and write-gated edit/delete implemented. Full UI suite: 99 files, 667 tests pass; web check including palette/architecture and typecheck passed (one known F005 warning for the planned FE-only URL wrapper). Import navigation waits for Task13 route; export/print actions wait for Task14. Browser matrix remains Task15.
 
 ### TASK 13: Import query/hooks/state and four-stage wizard
 
