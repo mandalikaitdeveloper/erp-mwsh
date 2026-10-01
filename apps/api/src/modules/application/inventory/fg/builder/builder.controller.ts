@@ -43,5 +43,12 @@ export const createHandler = async (c: Context) => {
         `Created FG ${body.fg.code} via builder (paired RM: ${data.paired_rm_slug ? "ya" : "tidak"}, ` +
         `${data.created_rm_slugs.length} bahan baru, ${data.recipe_item_count} item resep)`,
     );
-    return sendSuccess(c, data, 201);
+
+    // Mirror fg.controller: planning parameters are only returned to callers
+    // holding the FG forecast read permission.
+    const payload = hasPerm(c, "inventory:fg-forecast:read")
+        ? data
+        : { ...data, fg: { ...data.fg, forecast_param: null } };
+
+    return sendSuccess(c, payload, 201);
 };

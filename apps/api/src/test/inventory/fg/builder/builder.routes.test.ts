@@ -132,6 +132,23 @@ describe("POST /inventory/fg/builder", () => {
         expect(JSON.stringify(body)).toContain("unit");
     });
 
+    test("hides forecast parameters from callers without inventory:fg-forecast:read", async () => {
+        const res = await post({ fg: baseFG, create_paired_rm: false }, fgWriteOnly);
+        expect(res.status).toBe(201);
+
+        const body = (await res.json()) as { data: { fg: { forecast_param: unknown } } };
+        expect(body.data.fg.forecast_param).toBeNull();
+    });
+
+    test("returns forecast parameters to callers holding inventory:fg-forecast:read", async () => {
+        const token = await mint(["inventory:fg:write", "inventory:fg-forecast:read"]);
+        const res = await post({ fg: baseFG, create_paired_rm: false }, token);
+        expect(res.status).toBe(201);
+
+        const body = (await res.json()) as { data: { fg: { forecast_param: unknown } } };
+        expect(body.data.fg.forecast_param).not.toBeNull();
+    });
+
     test("/builder is not swallowed by the /:slug route", async () => {
         const res = await post({ fg: baseFG, create_paired_rm: false }, fgWriteOnly);
         expect(res.status).not.toBe(404);
