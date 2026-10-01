@@ -4,6 +4,10 @@ import { normalizeSlug } from "../../../../lib/utils/normalize-slug.js";
 import { getOrCreateUnit, getOrCreateRMCategory } from "../../../../lib/get-or-create.js";
 import { BadRequestError, NotFoundError } from "../../../../lib/errors.js";
 import { isPrismaUniqueError, isPrismaNotFoundError } from "../../../../lib/prisma-errors.js";
+import {
+    resolveSupplierBySlug,
+    getOrCreateSupplier,
+} from "../shared/supplier-resolve.shared.js";
 import { workbookToCsvBuffer } from "../../../../lib/csv.js";
 import { Prisma } from "@prisma/client";
 import type { PaginatedResponse } from "../../../../types/index.js";
@@ -127,44 +131,6 @@ const generateRMSlug = async (tx: Prisma.TransactionClient, name: string): Promi
         slug = `${base}-${counter++}`;
     }
     return slug;
-};
-
-const resolveSupplierBySlug = async (tx: Prisma.TransactionClient, slug: string): Promise<number> => {
-    const supplier = await tx.supplier.findFirst({ where: { slug } });
-    if (!supplier) throw new NotFoundError("Supplier tidak ditemukan");
-    if (supplier.deleted_at !== null) {
-        throw new BadRequestError("Supplier sudah dihapus, restore dulu via halaman Supplier");
-    }
-    return supplier.id;
-};
-
-const getOrCreateSupplier = async (
-    tx: Prisma.TransactionClient,
-    ref: { name: string; country: string; source?: string; currency?: string; addresses?: string | null; phone?: string | null },
-): Promise<number> => {
-    const slug = normalizeSlug(ref.name);
-    const existing = await tx.supplier.findUnique({ where: { slug }, select: { id: true, deleted_at: true } });
-    if (existing) {
-        if (existing.deleted_at !== null) {
-            throw new BadRequestError("Supplier sudah dihapus, restore dulu via halaman Supplier");
-        }
-        return existing.id;
-    }
-    const { buildCode } = await import("../../suppliers/supplier.service.js");
-    const code = await buildCode(ref.name, tx);
-    const created = await tx.supplier.create({
-        data: {
-            code,
-            name: ref.name, slug,
-            country:   ref.country,
-            source:    (ref.source   as "LOCAL" | "IMPORT") ?? "LOCAL",
-            currency:  (ref.currency as "IDR" | "USD" | "CNY" | "EUR" | "JPY") ?? "IDR",
-            addresses: ref.addresses ?? null,
-            phone:     ref.phone     ?? null,
-        },
-        select: { id: true },
-    });
-    return created.id;
 };
 
 const syncSuppliers = async (
