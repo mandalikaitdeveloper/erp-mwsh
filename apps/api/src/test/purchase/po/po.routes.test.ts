@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import app from "../../../app.js";
@@ -107,6 +107,9 @@ async function cleanupPurchaseFixtures() {
 }
 
 beforeEach(async () => {
+    // These lifecycle fixtures belong to September; keep closed-month validation
+    // deterministic when the suite runs in later months. Timers remain real.
+    setSystemTime(new Date("2026-09-11T12:00:00.000Z"));
     await cleanupPurchaseFixtures();
     const supplier = await prisma.supplier.create({
         data: { code: "PO-ROUTE-SUP", slug: SUP_SLUG, name: "PO Route Supplier", source: "LOCAL", currency: "IDR", updated_by: ACTOR },
@@ -139,8 +142,11 @@ beforeEach(async () => {
     workOrderId = wo.id;
 });
 afterEach(cleanupPurchaseFixtures);
+afterAll(() => setSystemTime());
 
 beforeAll(async () => {
+    // Mint tokens on the same clock used by the lifecycle fixtures.
+    setSystemTime(new Date("2026-09-11T12:00:00.000Z"));
     superToken = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], is_system: true, email: "superadmin@test.local" });
     noPermToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: [], is_system: false, email: ACTOR });
     readToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read"], is_system: false, email: ACTOR });
@@ -559,7 +565,7 @@ describe("purchase PO HTTP lifecycle", () => {
         const amended = (await amendRes.json()).data;
         expect(amended).toMatchObject({ expected_delivery_date: "2026-09-20T00:00:00.000Z", notes: null });
         expect(amended.items[0]).toMatchObject({ ordered_qty: 40, unit_price: 1000 });
-        const amendActivity = await prisma.loggingActivity.findFirst({ where: { email: ACTOR, activity: "UPDATE", description: { contains: draft.slug } }, orderBy: { created_at: "desc" } });
+        const amendActivity = await prisma.loggingActivity.findFirst({ where: { email: ACTOR, activity: "UPDATE", description: `Purchase Order di-amend ${draft.slug}` } });
         expect(amendActivity?.description).toBe(`Purchase Order di-amend ${draft.slug}`);
 
         const cancelRes = await app.request(`/api/app/purchase/po/${draft.slug}/cancel`, {

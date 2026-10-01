@@ -18,7 +18,7 @@ Date: 2026-10-01. Implementation branch `feature/recipes-import-export`, base `m
 | Task9 API recipe/upload suites | recorded plan evidence | 75 pass/225 assertions |
 | Migration suite | Task9 recorded run `bun run test:migration` | 14 pass; two existing Purchase test URL guard errors |
 
-Migration tests used the existing `.env.test`. The Purchase guards demand a different dedicated URL; no new DB or environment override is permitted by the user. The final recipe import pipeline has no recipe-specific migration. This remains a full-suite limitation, not a recipe success claim.
+Migration tests used the existing `.env.test`. The historical Purchase guard errors are superseded by the local CI remediation evidence below. The final recipe import pipeline has no recipe-specific migration; no new database or environment override was introduced.
 
 ## Deferred and remaining evidence
 
@@ -121,3 +121,25 @@ Security/backend/frontend quality re-reviewed INLINE. S3 mitigated via gzip-base
 ## DeepSeek committed gate closure
 
 Remediation and current shared-contract commit: `44c68d11aab2244e1c2b04a04cd6d62f02268b63`. Commit hooks passed strict parity, affected-package checks/builds and Conventional Commit. Post-commit root workflow/parity/security/diff checks all exit0; security-quality PASS85 changed files/2 scopes includes renamed frontend evidence. Only preexisting user spec modifications remain unstaged. This evidence follow-up changes no tested source bytes.
+
+## Full local CI remediation — 2026-10-01
+
+User expanded scope after PR58 failed CI with30 Purchase HTTP tests. Earlier Purchase failures and migration guard limitations are historical and superseded by this section. Tests ran outside the sandbox with the existing `apps/api/.env.test`; no database provisioned or connection variables overridden. Test-only changes freeze September fixture dates before minting tokens, restore time after the suite, select the precise amendment audit, and permit the exact existing local test database in isolated-schema Purchase migration tests. Production PO validation is unchanged.
+
+| CWD | Fresh CI command | Exit / result |
+| --- | --- | --- |
+| root | `bun install --frozen-lockfile` | 0; no dependency changes |
+| apps/api | `bun run test:setup` | 0; Prisma generated,71 migrations found,none pending on flamboyan_test |
+| apps/api | `bun test --serial src/test/purchase/po/po.routes.test.ts` | 0;59 pass,158 assertions |
+| apps/api | `bun run test` | 0;2344 pass,0 fail,5200 assertions,176 files |
+| apps/api | `bun run test:migration` | 0;79 pass,3 existing skips,0 fail,229 assertions,6 files |
+| root | `bunx turbo run gate --force` | 0;4 successful tasks,0 cached; API21 architecture tests,shared333 tests/878 assertions,web9 architecture tests and766 logic tests; conventions/typechecks pass |
+| apps/web | `bun run test:ui` | 0;667 pass,99 files |
+| root | `bun run check:workflow` | 0;0 errors |
+| root | `bun run test:scripts` | 0;75 pass,96 assertions |
+| root | `bun run typecheck:scripts` | 0 |
+| root | `bun scripts/check-parity.ts --strict` | 0;0 errors,0 warnings |
+| root | `bun run check:security` | 0;PASS,87 changed files,2 scopes |
+| root | `git diff --check` | 0 |
+
+Raw logs: `/tmp/erp-po-routes.log`, `/tmp/erp-ci-backend.log`, `/tmp/erp-ci-migration.log`, `/tmp/erp-ci-setup.log`, `/tmp/erp-ci-install.log`, `/tmp/erp-ci-gate-fresh.log`, `/tmp/erp-ci-ui.log`, `/tmp/erp-ci-security.log`. Root tooling output inspected directly. Migration cleanup verified the isolated query-plan schema was absent after rollback. Three pre-existing skipped tests cover retired open-lines/open-by-rm queries; they were not newly skipped to obtain a pass. Browser UIT remains deferred; remote CI is tracked separately from these local results.

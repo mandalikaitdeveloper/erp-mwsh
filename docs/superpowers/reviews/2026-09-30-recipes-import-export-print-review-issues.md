@@ -18,10 +18,10 @@ No open code finding remains in the listed Recipes reports. Closed findings reta
 
 - Browser UIT U01–U22: deferred by explicit user instruction; stays BLOCKED.
 - Actual Excel opening: unavailable application/tooling; stays BLOCKED.
-- Whole API suite:30 Purchase failures; isolated Purchase create returns422 instead of201. This is a verification failure, not a closed Recipes review finding. Root cause has not yet been established.
-- Migration suite:two Purchase tests require a separate disposable database, inconsistent with the current user instruction to use existing .env.test. No guard weakened, database created or env overridden.
+- Whole API suite: the historical 30 Purchase failures are CLOSED by the local CI remediation below.
+- Migration suite: the historical two Purchase URL guard errors are CLOSED; exact local `.env.test` and CI database targets are now accepted, with isolated schemas and cleanup preserved.
 
-User confirmed “Fokus review Recipes”. Purchase failures remain outside this remediation scope and continue to be reported as verification limitations.
+User originally confirmed “Fokus review Recipes”. On 2026-10-01 the user expanded scope to fix CI and verify every CI job locally; this supersedes the earlier Purchase exclusion.
 
 ## DeepSeek recap
 
@@ -54,3 +54,11 @@ RECEIVED2026-10-01. Verified against HEAD3cc693ba and working content. Fresh ini
 No scope expanded to Purchase. User spec edits are preserved. No browser UIT executed. Test counts below come from fresh commands, not reviewer estimates.
 
 DeepSeek fixes committed as44c68d11. Fresh post-commit security gate PASS85 files/2 scopes. Final fresh scoped counts: API93,shared333,FE logic766/UI667; gate/build/Postman PASS. Optional S3 global capacity remains documented; N3/N4 retained with rationale.
+
+## Local CI remediation — 2026-10-01
+
+- PO HTTP fixtures use September dates but production correctly rejects PO dates before the current month. October runs therefore returned422 on create and caused30 downstream failures. Freeze the test clock before token minting and fixture setup; restore the real clock after the suite. Production date validation is unchanged.
+- Query the amendment audit by its exact description rather than ordering same-timestamp events under the frozen clock.
+- Purchase migration guards accept only the existing loopback `Flamboyan`/`flamboyan_test`:5432 target (optional `schema=public`) or CI `purchase_test`/`purchase_hardening_test`:55439 target. Other URL options/hosts/databases remain rejected. Unique fixture schemas, rollback/drop cleanup and migration-path discovery guards remain in place. No new database or environment override.
+- Fresh CI-equivalent verification: API2344 pass/0 fail; migrations79 pass/3 existing skips/0 fail; shared333 pass; frontend logic766 pass/UI667 pass; uncached monorepo gate, root tooling75 tests, workflow/typecheck/parity/security all PASS. See verification report for commands and logs.
+- Browser UIT remains explicitly deferred. Local results do not claim remote CI has passed.

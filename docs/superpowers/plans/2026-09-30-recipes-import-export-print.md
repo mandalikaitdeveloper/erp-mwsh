@@ -1657,7 +1657,7 @@ User “lanjutkan semua Task hingga selesai kecuali UIT Browser” authorizes ev
 | 15 | Documentation/Postman/integration complete; UIT browser deferred by user; real Excel opening blocked because Excel and Orca CLI unavailable |
 | 16–18 | Scoped security/backend quality findings remediated and re-reviewed |
 | 19 | Frontend quality findings remediated; final automated checks in verification report; browser visual evidence deferred |
-| 20 | Whole-branch review, final checks and evidence completed; branch retained, merge/PR readiness blocked by Purchase suite failures and outstanding visual/Excel evidence |
+| 20 | Whole-branch review and automated CI verification completed; historical Purchase failures resolved in local CI remediation on2026-10-01. Browser UIT/Excel visual evidence remain deferred; see latest verification section. |
 
 No new database, .env.test override, dev fixture/account, browser UIT, remote publish, merge or deploy performed. Existing user spec edits are preserved unstaged.
 
