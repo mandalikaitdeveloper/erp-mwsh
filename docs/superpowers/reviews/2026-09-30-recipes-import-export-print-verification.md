@@ -94,3 +94,26 @@ finishing-a-development-branch stops integration when full tests fail: branch re
 ## Committed final content / root gate closure
 
 Implementation/remediation commit: `29f1850162052e9b743221c3ef5d33938ca0e5cd`; hooks passed (strict parity, affected package checks, Conventional Commit). Fresh root check:workflow, check:parity, check:security and git diff --check all exit0 after rename commit. Security-quality PASS:79 changed files,2 scopes. Only preexisting user spec modifications remain unstaged. This evidence-only follow-up does not change tested production code.
+
+## DeepSeek recap remediation — fresh evidence2026-10-01
+
+User supplied recap, authorized verified fixes, then instructed continue. Scope remains Recipes; FULL/INLINE, existing workspace. Initial HEAD3cc693ba gate PASS80 files/2 scopes: C1a–c were already closed in committed content, C1d stale hash path corrected. Dedicated FE evidence renamed to -frontend-security-evidence.md, exact PASS preserved. Recap evaluation and residual rationale in review-issues.md.
+
+RED evidence: API audit/PK/completed-result3 failures27 pass; compression1 failure7 pass; FE malformed CRUD4 failures7 pass. Typecheck then found generic Query tag inference and shared missing DTO-pair declarations; actual typed generic query and required shared DTO exports corrected, no casts/suppression.
+
+| CWD | Command | Fresh result |
+| --- | --- | --- |
+| apps/api | bun test --serial src/test/forecast/recipe/ src/test/forecast/rm/rm-forecast.bom.shared.test.ts | 93 pass278 assertions9 files; logs recipes-deepseek-scoped-confirm.log |
+| apps/api | bun run gate | PASS; conventions/21 architecture tests/typecheck; recipes-deepseek-api-confirm.log |
+| packages/shared | bun run gate | PASS333 tests878 assertions26 files; recipes-deepseek-final-shared.log |
+| apps/web | bun run gate | PASS766 logic tests112 files,9 architecture tests,typecheck; one approved F005 UI-state warning |
+| apps/web | bun run test:ui | PASS667 tests99 files |
+| apps/web | bun run build | PASS; final combined web log recipes-deepseek-web-confirm.log |
+| apps/web | focused5 files polling/service/print/dialog/row | PASS37 tests; recipes-deepseek-fe-green.log |
+| apps/web | recipe.service.test.ts after ISO date assertion | PASS11 tests |
+| apps/api | bun run postman:validate | PASS231.6KB JSON |
+| root | check:workflow /check:parity /git diff --check | PASS |
+
+Raw logs under /private/tmp. API/shared gate logs and web/scoped confirmation refer to current production bytes; one test-only date assertion and retained-cache regression added after earlier frontend/shared runs, then rerun their relevant scoped suites. API full suite/Purchase migration not rerun in this Recipes-only batch: previously reported failures remain outside user-authorized remediation scope. No all-branch-green claim.
+
+Security/backend/frontend quality re-reviewed INLINE. S3 mitigated via gzip-base64, full snapshot still stored; no global session quota. Old raw snapshots remain readable; API/worker must roll out together because old workers cannot decode new encoding. No deployment performed. N3 ordinal keys are safe for duplicate stateless detail rows; N4 approved namespaced URL-only schema is retained. No browser UIT, DB provisioning/env override, Purchase edit or user spec overwrite. Security gate is repeated after committing so renamed evidence is evaluated through main..HEAD.

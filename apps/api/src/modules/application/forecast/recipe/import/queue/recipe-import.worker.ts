@@ -1,24 +1,21 @@
 import { Job, Worker } from "bullmq";
 import { bullConnection, QUEUES } from "../../../../../../config/queue.js";
-import { redisClient } from "../../../../../../config/redis.js";
 import { logger } from "../../../../../../lib/logger.js";
 import { ImportCacheService } from "../../../../../../lib/utils/import.cache.js";
 import {
-  ResponseFGRecipeImportPreviewSchema,
   type ResponseFGRecipeImportResultDTO,
 } from "@erp/shared/forecast/recipe/import/import.schema";
 import { chunkRecipeGroups, applyRecipeImportChunk } from "../bulk/bulk.upsert.js";
 import { summarizeImportCheckpoints } from "../import-checkpoint.service.js";
 import { FGRecipeImportJobPayloadSchema, type FGRecipeImportJobPayloadDTO } from "../import.schema.js";
 
-const PREFIX = "recipe:import";
+import { RECIPE_IMPORT_CACHE_PREFIX as PREFIX, getRecipeImportSnapshot } from "../import-cache.shared.js";
 
 export const processFGRecipeImportJob = async (
   job: Pick<Job<FGRecipeImportJobPayloadDTO>, "data" | "updateProgress">,
 ): Promise<ResponseFGRecipeImportResultDTO> => {
   const payload = FGRecipeImportJobPayloadSchema.parse(job.data);
-  const cached: unknown = await ImportCacheService.get<unknown>(PREFIX, payload.import_id, payload.actor_email);
-  const preview = cached ? ResponseFGRecipeImportPreviewSchema.parse(cached) : null;
+  const preview = await getRecipeImportSnapshot(payload.import_id, payload.actor_email);
   if (preview && preview.payload_hash !== payload.payload_hash) {
     throw new Error("Snapshot preview tidak sesuai dengan job import");
   }

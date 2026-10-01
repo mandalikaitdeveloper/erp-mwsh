@@ -269,10 +269,16 @@ describe("PUT /api/app/forecast/recipe/:fg_slug", () => {
         expect(body.data.item_count).toBe(1);
 
         const log = await prisma.loggingActivity.findFirst({
-            where: { activity: "UPDATE", description: { contains: fg.slug } },
+            where: { activity: "CREATE", description: { contains: fg.slug } },
             orderBy: { created_at: "desc" },
         });
         expect(log).not.toBeNull();
+        const updated = await app.request(`/api/app/forecast/recipe/${fg.slug}`, {
+            method: "PUT", headers: { Authorization: `Bearer ${superToken}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ items: [{ rm_slug: rm.slug, quantity: 3 }] }),
+        });
+        expect(updated.status).toBe(200);
+        expect(await prisma.loggingActivity.findFirst({ where: { activity: "UPDATE", description: { contains: fg.slug } } })).not.toBeNull();
     });
 });
 

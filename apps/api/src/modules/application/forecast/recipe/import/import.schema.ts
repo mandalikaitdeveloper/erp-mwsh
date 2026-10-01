@@ -2,6 +2,8 @@ import { z } from "zod";
 import {
   RecipeImportIssueSchema,
   RecipeImportModeSchema,
+  RecipeImportGroupSchema,
+  ResponseFGRecipeImportPreviewSchema,
 } from "@erp/shared/forecast/recipe/import/import.schema";
 
 export * from "@erp/shared/forecast/recipe/import/import.schema";
@@ -17,3 +19,14 @@ export const FGRecipeImportJobPayloadSchema = z.object({
   orphan_errors: z.array(RecipeImportIssueSchema),
 });
 export type FGRecipeImportJobPayloadDTO = z.infer<typeof FGRecipeImportJobPayloadSchema>;
+
+export const RecipeImportSnapshotGroupSchema = RecipeImportGroupSchema.extend({
+  fg_id: z.string().nullable(),
+  items: z.array(RecipeImportGroupSchema.shape.items.element.extend({ rm_id: z.string() })),
+});
+export type RecipeImportSnapshotGroupDTO = z.infer<typeof RecipeImportSnapshotGroupSchema>;
+
+export const RecipeImportSnapshotSchema = ResponseFGRecipeImportPreviewSchema.extend({
+  groups: z.array(RecipeImportSnapshotGroupSchema),
+});
+export type RecipeImportSnapshotDTO = z.infer<typeof RecipeImportSnapshotSchema>;

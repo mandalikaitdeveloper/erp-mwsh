@@ -71,11 +71,9 @@ export type RecipeImportPreviewRowDTO = z.infer<typeof RecipeImportPreviewRowSch
 
 export const RecipeImportGroupSchema = z.object({
   fg_code: z.string(),
-  fg_id: z.string().nullable(),
   description: z.string().nullable(),
   row_numbers: z.array(z.number().int().min(2)),
   items: z.array(z.object({
-    rm_id: z.string(),
     rm_barcode: z.string(),
     quantity: z.number(),
     use_size_calc: z.boolean(),

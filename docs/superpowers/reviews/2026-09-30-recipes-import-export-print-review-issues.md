@@ -25,4 +25,28 @@ User confirmed “Fokus review Recipes”. Purchase failures remain outside this
 
 ## DeepSeek recap
 
-NOT RECEIVED. When provided, verify each point against current code, map duplicates to IDs above, add new verified findings with source/location, and record tests/remediation/re-review. This ledger does not claim review of a report that has not been supplied.
+RECEIVED2026-10-01. Verified against HEAD3cc693ba and working content. Fresh initial security gate PASS80 files/2 scopes; recap gate failures describe an earlier revision.
+
+| Recap ID | Evaluation / resolution | Status |
+| --- | --- | --- |
+| C1a | Combined evidence already covers both scopes; dedicated frontend evidence also renamed to recognized suffix | CLOSED |
+| C1b | Exact Status: PASS already committed | CLOSED / previously fixed |
+| C1c | Helper move already committed29f18501; no missing committed path | CLOSED / previously fixed |
+| C1d | Corrected stale hash path, recalculated current hashes, refreshed contract/integration docs and this ledger | CLOSED |
+| S1 | Use actual typed QueryClient cache queries; no as never in polling/service tests | CLOSED |
+| S2 | CREATE vs UPDATE decided from prior ingredient count under same FG lock; HTTP audit regression | CLOSED |
+| S3 | Compress owned internal snapshot gzip-base64; repeated1000-row regression proves reduced storage and same preview | MITIGATED; full rows remain by design, no global memory quota |
+| S4 | Public group schema removes master PKs; private backend snapshot retains them; shared/HTTP regression | CLOSED |
+| S5 | Completed result uses persisted checkpoints; malformed returnvalue cannot cause parse500; incomplete result409 | CLOSED |
+| S6 | Runtime shared schema parsing for list/detail/upsert/delete/material pagination; malformed4-response regressions | CLOSED |
+| S7 | Remove whole-form items watch; selected RM subscription belongs to row via exact useWatch; memoized saved labels | CLOSED |
+| S8 | Explicit type=button on every non-submit recipe action | CLOSED |
+| N1 | Central RECIPE_IMPORT_CACHE_PREFIX used by service/worker/cache helper | CLOSED |
+| N2 | Remove redundant truncation of fixed orphan messages | CLOSED |
+| N3 | Ordinal key distinguishes allowed duplicate RM rows in stateless read-only detail; no reorder/edit state | RETAINED with rationale |
+| N4 | Local namespaced UI URL schema derives shared fields; approved exception, no wire mirror | RETAINED; advisory warning reported |
+| N5 | Memoize columns; printList/printSingle callbacks stable | CLOSED |
+| N6 | Count join already proves material existence; use base FG filters without redundant EXISTS | CLOSED |
+| R1–R4 | Previously committed fixes remain; scoped tests repeated after this batch | CLOSED |
+
+No scope expanded to Purchase. User spec edits are preserved. No browser UIT executed. Test counts below come from fresh commands, not reviewer estimates.

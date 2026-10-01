@@ -7,14 +7,12 @@ import {
   FGRecipeImportRowSchema,
   RecipeImportIssueSchema,
   ResponseFGRecipeImportPreviewSchema,
-  type RecipeImportGroupDTO,
   type RecipeImportIssueDTO,
   type RecipeImportPreviewRowDTO,
   type ResponseFGRecipeImportPreviewDTO,
   type RecipeImportModeDTO,
   ResponseEnqueueFGRecipeImportSchema,
   ResponseFGRecipeImportStatusSchema,
-  ResponseFGRecipeImportResultSchema,
   type ResponseEnqueueFGRecipeImportDTO,
   type ResponseFGRecipeImportStatusDTO,
 } from "@erp/shared/forecast/recipe/import/import.schema";
@@ -22,10 +20,8 @@ import { parseRecipeCsv } from "./import-parse.shared.js";
 import { redisClient } from "../../../../../config/redis.js";
 import { recipeImportQueue, enqueueFGRecipeImport } from "./queue/recipe-import.queue.js";
 import { hasImportCheckpoints, summarizeImportCheckpoints } from "./import-checkpoint.service.js";
-import { FGRecipeImportJobPayloadSchema } from "./import.schema.js";
-
-const PREFIX = "recipe:import";
-const ORPHAN_ERROR_MAX_LENGTH = 200;
+import { FGRecipeImportJobPayloadSchema, RecipeImportSnapshotSchema, type RecipeImportSnapshotGroupDTO } from "./import.schema.js";
+import { RECIPE_IMPORT_CACHE_PREFIX as PREFIX, getRecipeImportSnapshot, saveRecipeImportSnapshot } from "./import-cache.shared.js";
 
 type PreviewRowWork = {
   preview: RecipeImportPreviewRowDTO;
@@ -54,7 +50,7 @@ export const preview = async (
   actorEmail: string,
 ): Promise<ResponseFGRecipeImportPreviewDTO> => {
   const csv = parseRecipeCsv(buffer);
-  const groupsByCode = new Map<string, RecipeImportGroupDTO>();
+  const groupsByCode = new Map<string, RecipeImportSnapshotGroupDTO>();
   const workRows: PreviewRowWork[] = [];
   const previewRowByNumber = new Map<number, RecipeImportPreviewRowDTO>();
   const orphanErrors: RecipeImportIssueDTO[] = [];
@@ -90,7 +86,7 @@ export const preview = async (
       const message = normalizedFgCode.length > 255
         ? "FG CODE melebihi batas 255 karakter"
         : "FG CODE wajib diisi";
-      const orphan = issue(source.row_number, message.slice(0, ORPHAN_ERROR_MAX_LENGTH));
+      const orphan = issue(source.row_number, message);
       orphanErrors.push(orphan);
       previewRow.errors.push(orphan);
       workRows.push({ preview: previewRow, groupCode: null, parsed: parsed.success ? parsed.data : null });
@@ -185,7 +181,7 @@ export const preview = async (
   const rows = workRows.map((row) => row.preview);
   const validFg = groups.filter((group) => group.errors.length === 0 && group.items.length > 0).length;
   const importId = crypto.randomUUID();
-  const result = ResponseFGRecipeImportPreviewSchema.parse({
+  const result = RecipeImportSnapshotSchema.parse({
     import_id: importId,
     payload_hash: "0".repeat(64),
     total_fg: groups.length,
@@ -198,15 +194,15 @@ export const preview = async (
     orphan_errors: orphanErrors,
   });
   result.payload_hash = fingerprint(result);
-  await ImportCacheService.save(PREFIX, importId, result, actorEmail, 300);
-  return result;
+  await saveRecipeImportSnapshot(result, actorEmail);
+  return ResponseFGRecipeImportPreviewSchema.parse(result);
 };
 
 export const getPreview = async (
   importId: string,
   requesterEmail: string,
 ): Promise<ResponseFGRecipeImportPreviewDTO> => {
-  const cached: unknown = await ImportCacheService.get<unknown>(PREFIX, importId, requesterEmail);
+  const cached = await getRecipeImportSnapshot(importId, requesterEmail);
   if (!cached) throw new NotFoundError("Sesi import tidak ditemukan atau sudah kedaluwarsa");
   return ResponseFGRecipeImportPreviewSchema.parse(cached);
 };
@@ -275,9 +271,8 @@ export const execute = async (
       throw new ConflictError("Sesi import telah berakhir; gunakan file baru untuk operasi baru");
     }
 
-    const cached = await ImportCacheService.get<unknown>(PREFIX, importId, actorEmail);
-    if (!cached) throw new NotFoundError("Sesi import tidak ditemukan atau sudah kedaluwarsa");
-    const previewResult = ResponseFGRecipeImportPreviewSchema.parse(cached);
+    const previewResult = await getRecipeImportSnapshot(importId, actorEmail);
+    if (!previewResult) throw new NotFoundError("Sesi import tidak ditemukan atau sudah kedaluwarsa");
     if (previewResult.valid_fg === 0) throw new BadRequestError("Tidak ada grup FG valid untuk diimpor");
 
     const marker = { actor_email: actorEmail, mode, payload_hash: previewResult.payload_hash };
@@ -324,9 +319,10 @@ export const getStatus = async (importId: string, actorEmail: string): Promise<R
 
   const state = stateFor(await job.getState());
   if (!state) throw new NotFoundError("Sesi import tidak ditemukan");
-  const result = state === "completed"
-    ? ResponseFGRecipeImportResultSchema.parse(job.returnvalue)
-    : await summarizeImportCheckpoints(payload);
+  const result = await summarizeImportCheckpoints(payload);
+  if (state === "completed" && result.groups.length !== payload.total_fg) {
+    throw new ConflictError("Hasil import belum lengkap; periksa status kembali");
+  }
   const progress = state === "completed"
     ? 100
     : payload.total_fg === 0

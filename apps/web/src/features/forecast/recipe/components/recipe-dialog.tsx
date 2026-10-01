@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { FlaskConical, Loader2, Plus } from "lucide-react";
@@ -40,10 +41,9 @@ export function RecipeDialog({ fgSlug, fgName, open, onOpenChange }: Props) {
         resetOptions: { keepDirtyValues: true },
     });
     const { fields, append, remove } = useFieldArray({ control: form.control, name: "items" });
-    const watchedItems = form.watch("items");
-    const labelBySlug = new Map(
+    const labelBySlug = useMemo(() => new Map(
         (recipe?.items ?? []).map((i) => [i.rm_slug, i.rm_barcode ? `${i.rm_barcode} — ${i.rm_name}` : i.rm_name]),
-    );
+    ), [recipe?.items]);
     // Backend answers 200 with `items: []` for an FG without a recipe, so `recipe` is defined once loaded.
     const isReady = recipe !== undefined && !isFetching && !isError;
     const itemsError = form.formState.errors.items?.root?.message ?? form.formState.errors.items?.message;
@@ -130,7 +130,7 @@ export function RecipeDialog({ fgSlug, fgName, open, onOpenChange }: Props) {
                                             index={idx}
                                             onRemove={() => remove(idx)}
                                             readOnly={!canWrite}
-                                            rmLabel={labelBySlug.get(watchedItems[idx]?.rm_slug ?? "")}
+                                            rmLabels={labelBySlug}
                                         />
                                     ))}
                                 </div>

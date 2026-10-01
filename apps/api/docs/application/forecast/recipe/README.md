@@ -37,6 +37,8 @@ flowchart LR
   Tx --> Status[Job status and checkpoint summary]
 ```
 
+Preview HTTP responses contain codes/barcodes and validation rows; internal FG/RM IDs exist only in the backend snapshot. Redis stores the owned snapshot compressed with gzip-base64; legacy uncompressed entries remain readable until expiry. Full rows are retained, with the existing file/row limits and TTL; compression does not guarantee a fixed total memory budget. Roll out API and worker together: updated workers can read legacy snapshots; older workers cannot read the new compressed encoding.
+
 Preview expires after 300 seconds. Execute extends it to 3600 seconds; each chunk renews TTL. BullMQ owns lifecycle state; checkpoints only prevent reapplication of committed FG groups during the same job retry. Completed jobs retain for up to one hour or 100 jobs; failed jobs retain. Missing retained jobs return 404 for status, and existing checkpoints prevent silently re-enqueuing the operation.
 
 Limits: file 10 MiB; multipart 11 MiB; 50,000 nonempty data rows; CSV record 102,400 characters. Export cap 50,000 material rows (or FG rows for missing recipes), counted before materialization in a repeatable-read transaction. Queue: three attempts, exponential backoff starting at 5 seconds; one worker concurrency.
@@ -131,6 +133,19 @@ export const ParamFGRecipeSchema = z.object({
   fg_slug: z.string().trim().min(1).max(150),
 });
 export type ParamFGRecipeDTO = z.infer<typeof ParamFGRecipeSchema>;
+
+const recipePaginationFields = {
+  total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  take: z.number().int().positive(),
+  query: QueryFGRecipeSchema,
+};
+export const ResponseFGRecipeListSchema = z.object({ ...recipePaginationFields, items: z.array(ResponseFGRecipeSchema) });
+export type ResponseFGRecipeListDTO = z.infer<typeof ResponseFGRecipeListSchema>;
+export const ResponseFGRecipeMaterialListSchema = z.object({ ...recipePaginationFields, items: z.array(ResponseFGRecipeMaterialOptionSchema) });
+export type ResponseFGRecipeMaterialListDTO = z.infer<typeof ResponseFGRecipeMaterialListSchema>;
+export const ResponseFGRecipeDeleteSchema = z.object({ message: z.string() });
+export type ResponseFGRecipeDeleteDTO = z.infer<typeof ResponseFGRecipeDeleteSchema>;
 ```
 
 ```ts
@@ -207,11 +222,9 @@ export type RecipeImportPreviewRowDTO = z.infer<typeof RecipeImportPreviewRowSch
 
 export const RecipeImportGroupSchema = z.object({
   fg_code: z.string(),
-  fg_id: z.string().nullable(),
   description: z.string().nullable(),
   row_numbers: z.array(z.number().int().min(2)),
   items: z.array(z.object({
-    rm_id: z.string(),
     rm_barcode: z.string(),
     quantity: z.number(),
     use_size_calc: z.boolean(),
@@ -309,7 +322,7 @@ export type ResponseFGRecipeImportStatusDTO = z.infer<typeof ResponseFGRecipeImp
 | POST | /import/execute | write | 202 | RequestFGRecipeImportSchema |
 | GET | /import/status/:import_id | write | 200 | UUID |
 
-Each permission above is prefixed `forecast:recipe:`. Import reads require write permission, including owner checks by actor email. Auth/active-account middleware is inherited from application routing. JSON/query/UUID validation returns 422. Missing/foreign sessions return 404 without owner details. Preview/execute log audit activity; status reads do not.
+Each permission above is prefixed `forecast:recipe:`. Import reads require write permission, including owner checks by actor email. Auth/active-account middleware is inherited from application routing. JSON/query/UUID validation returns 422. Missing/foreign sessions return 404 without owner details. Preview/execute log audit activity; status reads do not. PUT logs CREATE for a previously empty/missing BOM and UPDATE for a populated BOM; outcome is decided under the FG lock. Completed status is rebuilt from durable checkpoints rather than trusting BullMQ returnvalue; incomplete checkpoints return409.
 
 ## 5. Database and indexes
 
@@ -376,6 +389,7 @@ Messages below are copied from implemented service/parser errors; source identif
 | 400 | Data terlalu besar. Persempit pencarian; maksimal 50.000 baris. | `recipe-export.service.ts` |
 | 404 | Sesi import tidak ditemukan atau sudah kedaluwarsa | `import.service.ts` |
 | 404 | Sesi import tidak ditemukan | `import.service.ts` |
+| 409 | Hasil import belum lengkap; periksa status kembali | `import.service.ts` |
 | 409 | Mode import berbeda dari permintaan sebelumnya | `import.service.ts` |
 | 404 | Sesi import tidak ditemukan | `import.service.ts` |
 | 400 | Import gagal dan tidak dapat dijalankan ulang; unggah file baru | `import.service.ts` |

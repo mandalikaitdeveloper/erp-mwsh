@@ -45,6 +45,9 @@ describe("recipe import and export routes", () => {
     const allowed = await app.request("/api/app/forecast/recipe/import/preview", { method: "POST", headers: { Authorization: `Bearer ${writeToken}` }, body: validFd });
     expect(allowed.status).toBe(201);
     const body: unknown = await allowed.json();
+    if (!body || typeof body !== "object") throw new Error("Missing response");
+    expect(JSON.stringify(body)).not.toContain('"fg_id"');
+    expect(JSON.stringify(body)).not.toContain('"rm_id"');
     const importId = z.object({ data: ResponseFGRecipeImportPreviewSchema }).parse(body).data.import_id;
     trackImportId(importId);
     const foreignExecute = () => app.request("/api/app/forecast/recipe/import/execute", {

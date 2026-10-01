@@ -1636,7 +1636,7 @@ User “Lanjutkan” approved both suggestions. Retry progress RED/GREEN; four r
 
 ## Task18 security checkpoint — 2026-10-01
 
-frontend-security-review and rbac-permissions applied inline: route/Can/sidebar, credential persistence, redirects, React text/canonical print escaping, apiFetch auth behavior and env inspected. F01 medium: refetchInterval does not stop on401/403/429 despite retry:false; no review fix applied before approval. Report frontend-security.md. Checkpoint approved by latest user instruction; F01 fixed and re-reviewed; UIT browser remains deferred.
+frontend-security-review and rbac-permissions applied inline: route/Can/sidebar, credential persistence, redirects, React text/canonical print escaping, apiFetch auth behavior and env inspected. F01 medium: refetchInterval does not stop on401/403/429 despite retry:false; no review fix applied before approval. Report frontend-security-evidence.md. Checkpoint approved by latest user instruction; F01 fixed and re-reviewed; UIT browser remains deferred.
 
 ## Final execution authorization — 2026-10-01
 
@@ -1653,3 +1653,9 @@ User “lanjutkan semua Task hingga selesai kecuali UIT Browser” authorizes ev
 No new database, .env.test override, dev fixture/account, browser UIT, remote publish, merge or deploy performed. Existing user spec edits are preserved unstaged.
 
 Final implementation commit29f1850. Root workflow/parity/security/diff checks PASS after commit; security checker79 files/2 scopes. Existing spec edits preserved. Complete automated counts: shared332; recipe/BOM89; FE logic762/UI667; API whole-suite2311 pass/30 Purchase failures; migration14 pass/2 Purchase guard errors. Scoped implementation complete; integration remains blocked as recorded.
+
+## DeepSeek review remediation — 2026-10-01
+
+**REQUIRED SKILL:** receiving-code-review, systematic-debugging, backend-service, backend-controller-routes, backend-schema-dto, backend-type-safety, backend-import-pipeline, backend-testing, frontend-schema-dto, frontend-service, frontend-query-hooks, frontend-type-safety, frontend-ui-design, frontend-testing, backend-security-review, frontend-security-review, verification-before-completion.
+
+User approved fixing verified review findings; FULL/INLINE and existing workspace continue. Initial HEAD3cc693ba security gate PASS; C1a–c are historical, C1d stale hashes/docs fixed. Public preview schema excludes worker master IDs; internal snapshot schema retains identity for master-lock validation. Snapshot gzip-base64 reduces Redis storage without changing caps/TTL/owner/idempotency. Completed status uses checkpoints and returns409 if incomplete. PUT audit distinguishes missing/empty and populated BOM under same lock. FE shared CRUD response parsing, typed Query test objects, row-only form subscriptions, explicit buttons and stable columns implemented. N3 ordinal stateless row key retained for duplicates; N4 namespaced UI-only schema exception retained. S3 mitigated, full snapshot/session-count memory remains a capacity consideration. Final code/test/review details live in review-issues.md and verification.md. No database/schema migration, env override, Purchase change or browser UIT.

@@ -4,7 +4,7 @@ import { FGRecipeImportJobPayloadSchema } from "../../../../modules/application/
 import { processFGRecipeImportJob } from "../../../../modules/application/forecast/recipe/import/queue/recipe-import.worker.js";
 import { applyRecipeImportChunk } from "../../../../modules/application/forecast/recipe/import/bulk/bulk.upsert.js";
 import prisma from "../../../../config/prisma.js";
-import * as importService from "../../../../modules/application/forecast/recipe/import/import.service.js";
+import { previewSnapshot } from "./fixtures.shared.js";
 import {
   cleanupImportFixtures,
   createImportFG,
@@ -22,7 +22,7 @@ describe("recipe import worker", () => {
   test("retry counts only newly applied groups in progress", async () => {
     const fgs = await Promise.all(["A", "B", "C"].map(suffix => createImportFG(`PROGRESS-${suffix}`)));
     const rm = await createImportRM("PROGRESS", "PROGRESS");
-    const preview = await importService.preview(makeRecipeCsv(fgs.flatMap(fg => Array.from({ length: 500 }, () => [fg.code, "R", rm.barcode ?? "", "1", "FALSE"] as const))), ACTOR);
+    const preview = await previewSnapshot(makeRecipeCsv(fgs.flatMap(fg => Array.from({ length: 500 }, () => [fg.code, "R", rm.barcode ?? "", "1", "FALSE"] as const))), ACTOR);
     trackImportId(preview.import_id);
     const first = preview.groups[0]; if (!first) throw new Error("Missing first group");
     await applyRecipeImportChunk(preview.import_id, [first], "append", ACTOR);
@@ -35,7 +35,7 @@ describe("recipe import worker", () => {
   test("applies all groups and replays committed checkpoints after cache expiry", async () => {
     const fg = await createImportFG("WORKER-REPLAY");
     const rm = await createImportRM("WORKER-REPLAY", "WORKER-REPLAY");
-    const preview = await importService.preview(makeRecipeCsv([[fg.code, "Recipe", rm.barcode ?? "", "1", "TRUE"]]), ACTOR);
+    const preview = await previewSnapshot(makeRecipeCsv([[fg.code, "Recipe", rm.barcode ?? "", "1", "TRUE"]]), ACTOR);
     trackImportId(preview.import_id);
     const payload = FGRecipeImportJobPayloadSchema.parse({
       import_id: preview.import_id,
@@ -64,7 +64,7 @@ describe("recipe import worker", () => {
   test("rejects a cached preview whose immutable hash differs from the job", async () => {
     const fg = await createImportFG("WORKER-HASH");
     const rm = await createImportRM("WORKER-HASH", "WORKER-HASH");
-    const preview = await importService.preview(makeRecipeCsv([[fg.code, "Recipe", rm.barcode ?? "", "1", "FALSE"]]), ACTOR);
+    const preview = await previewSnapshot(makeRecipeCsv([[fg.code, "Recipe", rm.barcode ?? "", "1", "FALSE"]]), ACTOR);
     trackImportId(preview.import_id);
     const payload = FGRecipeImportJobPayloadSchema.parse({
       import_id: preview.import_id, actor_email: ACTOR, mode: "replace", payload_hash: "f".repeat(64),
@@ -77,7 +77,7 @@ describe("recipe import worker", () => {
     const fgA = await createImportFG("WORKER-PARTIAL-A");
     const fgB = await createImportFG("WORKER-PARTIAL-B");
     const rm = await createImportRM("WORKER-PARTIAL", "WORKER-PARTIAL");
-    const preview = await importService.preview(makeRecipeCsv([
+    const preview = await previewSnapshot(makeRecipeCsv([
       [fgA.code, "A", rm.barcode ?? "", "1", "FALSE"],
       [fgB.code, "B", rm.barcode ?? "", "2", "TRUE"],
     ]), ACTOR);

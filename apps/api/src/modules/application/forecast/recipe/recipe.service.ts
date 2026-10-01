@@ -64,11 +64,11 @@ export const detail = async (fgSlug: string): Promise<ResponseFGRecipeDTO> => {
     return mapRecipeResponse(fg);
 };
 
-export const upsert = async (
+export const upsertWithOutcome = async (
     fgSlug: string,
     data: RequestFGRecipeDTO,
     actorEmail: string,
-): Promise<ResponseFGRecipeDTO> => {
+): Promise<{ recipe: ResponseFGRecipeDTO; activity: "CREATE" | "UPDATE" }> => {
     try {
         return await prisma.$transaction(async (tx) => {
             // Parent and material locks serialize recipe edits and block concurrent soft deletion.
@@ -79,6 +79,7 @@ export const upsert = async (
             `);
             if (!fg) throw new NotFoundError("FG tidak ditemukan");
 
+            const previousCount = await tx.fGRecipeItem.count({ where: { fg_id: fg.id } });
             const rmSlugs = data.items.map((item) => item.rm_slug);
             const rms = await tx.$queryRaw<Array<{ id: string; slug: string }>>(Prisma.sql`
                 SELECT id, slug FROM "raw_materials"
@@ -109,7 +110,7 @@ export const upsert = async (
             });
             const saved = await tx.finishGood.findUnique({ where: { id: fg.id }, include: FG_RECIPE_INCLUDE });
             if (!saved) throw new NotFoundError("FG tidak ditemukan");
-            return mapRecipeResponse(saved);
+            return { recipe: mapRecipeResponse(saved), activity: previousCount === 0 ? "CREATE" : "UPDATE" };
         });
     } catch (err) {
         if (isPrismaForeignKeyError(err)) {
@@ -118,6 +119,9 @@ export const upsert = async (
         throw err;
     }
 };
+
+export const upsert = async (fgSlug: string, data: RequestFGRecipeDTO, actorEmail: string): Promise<ResponseFGRecipeDTO> =>
+    (await upsertWithOutcome(fgSlug, data, actorEmail)).recipe;
 
 export const destroy = async (fgSlug: string): Promise<{ message: string }> => {
     try {

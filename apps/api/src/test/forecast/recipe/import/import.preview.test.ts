@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { getRecipeImportSnapshot } from "../../../../modules/application/forecast/recipe/import/import-cache.shared.js";
+import { ImportCacheService } from "../../../../lib/utils/import.cache.js";
 import prisma from "../../../../config/prisma.js";
 import { PayloadTooLargeError } from "../../../../lib/errors.js";
 import * as importService from "../../../../modules/application/forecast/recipe/import/import.service.js";
@@ -17,6 +19,28 @@ beforeEach(cleanupImportFixtures);
 afterEach(cleanupImportFixtures);
 
 describe("recipe import preview", () => {
+  test("compresses the worker snapshot while preserving the public preview", async () => {
+    const fg = await createImportFG("CACHE-SIZE");
+    const rm = await createImportRM("CACHE-SIZE", "CACHE-SIZE");
+    const result = await importService.preview(makeRecipeCsv(Array.from({ length: 1000 }, () => [fg.code, "Recipe", rm.barcode ?? "", "1", "FALSE"] as const)), ACTOR);
+    trackImportId(result.import_id);
+    const cached = await ImportCacheService.get<unknown>("recipe:import", result.import_id, ACTOR);
+    expect(JSON.stringify(cached).length).toBeLessThan(JSON.stringify(result).length / 2);
+    expect(await importService.getPreview(result.import_id, ACTOR)).toEqual(result);
+  });
+
+  test("reads a retained uncompressed worker snapshot during rollout", async () => {
+    const fg = await createImportFG("LEGACY-CACHE");
+    const rm = await createImportRM("LEGACY-CACHE", "LEGACY-CACHE");
+    const result = await importService.preview(makeRecipeCsv([[fg.code, "Recipe", rm.barcode ?? "", "1", "FALSE"]]), ACTOR);
+    trackImportId(result.import_id);
+    const snapshot = await getRecipeImportSnapshot(result.import_id, ACTOR);
+    if (!snapshot) throw new Error("Missing snapshot");
+    await ImportCacheService.save("recipe:import", result.import_id, snapshot, ACTOR);
+    expect(await importService.getPreview(result.import_id, ACTOR)).toEqual(result);
+    expect((await getRecipeImportSnapshot(result.import_id, ACTOR))?.groups[0]?.fg_id).toBe(fg.id);
+  });
+
   test("one invalid material invalidates all rows of its FG", async () => {
     const a = await createImportFG("A");
     const b = await createImportFG("B");

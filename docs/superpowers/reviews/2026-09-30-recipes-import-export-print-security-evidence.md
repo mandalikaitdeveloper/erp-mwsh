@@ -97,13 +97,17 @@ User explicitly approved “Setuju lanjutkan”. S01 fixed with parsed owner req
 
 ## Frontend security closure — Task18
 
-INLINE review and approved F01 remediation are documented in frontend-security.md. Polling stops on ApiClientError401/403/429 (RED3 -> GREEN6). Route/Can permissions, credential handling, apiFetch, fixed navigation, React text and escaped canonical print HTML re-reviewed. Popup throwing now resets busy in finally. Helper moved unchanged from components/recipe-print.ts to recipe-print.ts. This PASS covers code inspection and automated tests; browser UIT is explicitly excluded and is not claimed passed.
+INLINE review and approved F01 remediation are documented in frontend-security-evidence.md. Polling stops on ApiClientError401/403/429 (RED3 -> GREEN6). Route/Can permissions, credential handling, apiFetch, fixed navigation, React text and escaped canonical print HTML re-reviewed. Popup throwing now resets busy in finally. Helper moved unchanged from components/recipe-print.ts to recipe-print.ts. This PASS covers code inspection and automated tests; browser UIT is explicitly excluded and is not claimed passed.
 
 ### Current content hashes
 
 - `apps/web/src/features/forecast/recipe/import/import.queries.ts`: `d54201b18b7e2a2cd0da34139165182e2a939dac0ab5b16d8a0ec24ab164b3a0`
-- `apps/web/src/features/forecast/recipe/use.recipe.ts`: `1809eef8b8cd2d95dbafe87a1c263fc417009ae586a05bb2fd153850014e6851`
+- `apps/web/src/features/forecast/recipe/use.recipe.ts`: `2af3dd6e71537274ff5f6c042121e5b48330a15728ab23ee4ba894a7608ecccc`
 - `apps/web/src/features/forecast/recipe/recipe-print.ts`: `c0b89f2670bad668fe373db7445bf1caf2cda6c41209cb192ef01f050cc08fdb`
-- `apps/api/src/modules/application/forecast/recipe/import/import.service.ts`: `68255c2a4b30474d5d5d9abd0b9da91010723a6528975246f8c3ddb892b4d823`
-- `apps/api/src/modules/application/forecast/recipe/import/bulk/bulk.upsert.ts`: `1d758ea758d2fd74e04d4832075a6a75a05559bb5a6a386a74937d54bf381b5f`
-- `apps/api/src/modules/application/forecast/recipe/import/queue/recipe-import.worker.ts`: `d9e71d9b27a1123b3fa92d884084a99fafa4d0d935df4461656ed40bc70f239b`
+- `apps/api/src/modules/application/forecast/recipe/import/import.service.ts`: `fd24c1b0147b2b4cb0189a19373153fc0fc9fb83d075f4a5182fc596abe73849`
+- `apps/api/src/modules/application/forecast/recipe/import/bulk/bulk.upsert.ts`: `8ee67bda6fd5003e4e5275807dfb85282b80b2261b313366c80bf2b413d9dcf0`
+- `apps/api/src/modules/application/forecast/recipe/import/queue/recipe-import.worker.ts`: `43b8d21fb54e65d303a3c5a271e0542288d38a0a83fdb6bb20e96267c6c20cdd`
+
+## DeepSeek follow-up re-review — 2026-10-01
+
+Shared/public preview no longer exposes fg_id/rm_id; backend-only snapshot schemas retain master identity for locking and realtime checks. Owned Redis snapshot uses gzip-base64; decompression accepts server-generated cache only, validates snapshot shape, and never changes upload/file/row caps or owner checks. Full rows remain available for retry/preview; compression mitigates Redis storage but does not introduce a global/session memory quota. Legacy uncompressed snapshots remain readable during their short TTL. Status builds every result from durable checkpoints; completed with incomplete checkpoints gives domain409. PUT audit action is computed inside the FG-lock transaction. Frontend CRUD/material list responses are parsed with shared schemas; no new credential storage, redirects, HTML injection or RBAC changes. Polling test uses actual typed Query objects. Scoped automated final results recorded in verification report. Browser UIT remains excluded.

@@ -67,3 +67,12 @@ export const cleanupImportFixtures = async (): Promise<void> => {
   await prisma.rawMatCategories.deleteMany({ where: { slug: "rcp-imp-category" } });
   await prisma.unit.deleteMany({ where: { slug: "rcp-imp-unit" } });
 };
+
+export const previewSnapshot = async (buffer: Buffer, actorEmail: string) => {
+  const { preview } = await import("../../../../modules/application/forecast/recipe/import/import.service.js");
+  const { getRecipeImportSnapshot } = await import("../../../../modules/application/forecast/recipe/import/import-cache.shared.js");
+  const result = await preview(buffer, actorEmail);
+  const snapshot = await getRecipeImportSnapshot(result.import_id, actorEmail);
+  if (!snapshot) throw new Error("Missing worker snapshot");
+  return snapshot;
+};

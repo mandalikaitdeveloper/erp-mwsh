@@ -79,3 +79,16 @@ export const ParamFGRecipeSchema = z.object({
   fg_slug: z.string().trim().min(1).max(150),
 });
 export type ParamFGRecipeDTO = z.infer<typeof ParamFGRecipeSchema>;
+
+const recipePaginationFields = {
+  total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  take: z.number().int().positive(),
+  query: QueryFGRecipeSchema,
+};
+export const ResponseFGRecipeListSchema = z.object({ ...recipePaginationFields, items: z.array(ResponseFGRecipeSchema) });
+export type ResponseFGRecipeListDTO = z.infer<typeof ResponseFGRecipeListSchema>;
+export const ResponseFGRecipeMaterialListSchema = z.object({ ...recipePaginationFields, items: z.array(ResponseFGRecipeMaterialOptionSchema) });
+export type ResponseFGRecipeMaterialListDTO = z.infer<typeof ResponseFGRecipeMaterialListSchema>;
+export const ResponseFGRecipeDeleteSchema = z.object({ message: z.string() });
+export type ResponseFGRecipeDeleteDTO = z.infer<typeof ResponseFGRecipeDeleteSchema>;

@@ -12,6 +12,6 @@ export function UploadSection({ file, pending, onFile, onUpload }: { file: File 
         </div>
         <p className="text-sm text-muted-foreground">Maksimal 10 MiB dan 50.000 baris. Header wajib: {FG_RECIPE_IMPORT_REQUIRED_HEADERS.join(", ")}. Quantity memakai titik desimal (maksimal 6 desimal); USE SIZE CALC memakai TRUE atau FALSE.</p>
         <p className="text-sm text-muted-foreground">Simpan FG CODE dan RM BARCODE sebagai teks agar angka nol di awal tetap tersimpan. Barcode RM harus sudah tersedia pada master RM.</p>
-        <Button disabled={!file || pending} onClick={onUpload}>{pending ? "Memproses…" : "Lihat Preview"}</Button>
+        <Button type="button" disabled={!file || pending} onClick={onUpload}>{pending ? "Memproses…" : "Lihat Preview"}</Button>
     </section>;
 }

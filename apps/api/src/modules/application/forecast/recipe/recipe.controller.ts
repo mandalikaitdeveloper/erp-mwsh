@@ -43,9 +43,9 @@ export const upsertHandler = async (c: Context) => {
     const { fg_slug } = getValidated<ParamFGRecipeDTO>(c, "param");
     const body        = getValidated<RequestFGRecipeDTO>(c, "json");
     const actorEmail  = (c.get("user") as RequestUser).email;
-    const data = await recipeService.upsert(fg_slug, body, actorEmail);
-    await logActivity(c, "UPDATE", `Updated recipe for FG ${fg_slug}`);
-    return sendSuccess(c, data, 200);
+    const { recipe, activity } = await recipeService.upsertWithOutcome(fg_slug, body, actorEmail);
+    await logActivity(c, activity, `${activity === "CREATE" ? "Created" : "Updated"} recipe for FG ${fg_slug}`);
+    return sendSuccess(c, recipe, 200);
 };
 
 export const deleteHandler = async (c: Context) => {

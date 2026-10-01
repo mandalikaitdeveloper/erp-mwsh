@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../../config/prisma.js";
 import * as recipeService from "../../../../modules/application/forecast/recipe/recipe.service.js";
-import { RecipeImportGroupSchema } from "@erp/shared/forecast/recipe/import/import.schema";
-import * as importService from "../../../../modules/application/forecast/recipe/import/import.service.js";
+import { RecipeImportSnapshotGroupSchema as RecipeImportGroupSchema } from "../../../../modules/application/forecast/recipe/import/import.schema.js";
+import { previewSnapshot } from "./fixtures.shared.js";
 import { applyRecipeImportChunk, chunkRecipeGroups } from "../../../../modules/application/forecast/recipe/import/bulk/bulk.upsert.js";
 import {
   cleanupImportFixtures,
@@ -23,7 +23,7 @@ describe("recipe import bulk apply", () => {
       const fg = await createImportFG(`BARRIER-${action}-${first}`);
       const rm = await createImportRM(`BARRIER-${action}-${first}`, `BARRIER-${action}-${first}`);
       await recipeService.upsert(fg.slug, { description: "Old", items: [{ rm_slug: rm.slug, quantity: 9 }] }, ACTOR);
-      const preview = await importService.preview(makeRecipeCsv([[fg.code, "CSV", rm.barcode ?? "", "1", "FALSE"]]), ACTOR);
+      const preview = await previewSnapshot(makeRecipeCsv([[fg.code, "CSV", rm.barcode ?? "", "1", "FALSE"]]), ACTOR);
       trackImportId(preview.import_id);
       let release!: () => void; let ready!: () => void;
       const released = new Promise<void>(resolve => { release = resolve; });
@@ -73,7 +73,7 @@ describe("recipe import bulk apply", () => {
       const rm = await createImportRM(`OUTCOME-${mode}`, `OUTCOME-${mode}`);
       await prisma.fGRecipe.createMany({ data: [{ fg_id: empty.id }, { fg_id: populated.id }] });
       await prisma.fGRecipeItem.create({ data: { fg_id: populated.id, rm_id: rm.id, quantity: 9 } });
-      const preview = await importService.preview(makeRecipeCsv([fresh, empty, populated].map(fg => [fg.code, "Incoming", rm.barcode ?? "", "1", "FALSE"])), ACTOR);
+      const preview = await previewSnapshot(makeRecipeCsv([fresh, empty, populated].map(fg => [fg.code, "Incoming", rm.barcode ?? "", "1", "FALSE"])), ACTOR);
       trackImportId(preview.import_id);
       await applyRecipeImportChunk(preview.import_id, preview.groups, mode, ACTOR);
       const checkpoints = await prisma.fGRecipeImportCheckpoint.findMany({ where: { import_id: preview.import_id } });
@@ -87,7 +87,7 @@ describe("recipe import bulk apply", () => {
     const fg = await createImportFG("BULK-RETRY");
     const rmA = await createImportRM("BULK-A", "BULK-A");
     const rmB = await createImportRM("BULK-B", "BULK-B");
-    const preview = await importService.preview(makeRecipeCsv([
+    const preview = await previewSnapshot(makeRecipeCsv([
       [fg.code, "Recipe", rmB.barcode ?? "", "2", "TRUE"],
       [fg.code, "Recipe", rmA.barcode ?? "", "1", "FALSE"],
       [fg.code, "Recipe", rmB.barcode ?? "", "2", "TRUE"],
@@ -113,7 +113,7 @@ describe("recipe import bulk apply", () => {
     await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: rm.id, quantity: 9 } });
     await prisma.fGRecipe.create({ data: { fg_id: otherFg.id, description: "Keep", updated_by: ACTOR } });
     await prisma.fGRecipeItem.create({ data: { fg_id: otherFg.id, rm_id: rm.id, quantity: 7 } });
-    const preview = await importService.preview(makeRecipeCsv([[fg.code, "New", rm.barcode ?? "", "1", "FALSE"]]), ACTOR);
+    const preview = await previewSnapshot(makeRecipeCsv([[fg.code, "New", rm.barcode ?? "", "1", "FALSE"]]), ACTOR);
     trackImportId(preview.import_id);
 
     await applyRecipeImportChunk(preview.import_id, preview.groups, "replace", ACTOR);
@@ -136,7 +136,7 @@ describe("recipe import bulk apply", () => {
     const rmB = await createImportRM("BULK-ORDER-B", "BULK-ORDER-B");
     await prisma.fGRecipe.create({ data: { fg_id: firstFg.id, description: "Existing", updated_by: ACTOR } });
     await prisma.fGRecipeItem.create({ data: { fg_id: firstFg.id, rm_id: rmA.id, quantity: 8 } });
-    const preview = await importService.preview(makeRecipeCsv([
+    const preview = await previewSnapshot(makeRecipeCsv([
       [secondFg.code, "Second", rmB.barcode ?? "", "2", "FALSE"],
       [firstFg.code, "Incoming", rmA.barcode ?? "", "1", "TRUE"],
       [secondFg.code, "Second", rmA.barcode ?? "", "3", "TRUE"],
@@ -159,7 +159,7 @@ describe("recipe import bulk apply", () => {
     const removedFg = await createImportFG("BULK-FG-REMOVED");
     const rm = await createImportRM("BULK-EMPTY-HEADER", "BULK-EMPTY-HEADER");
     await prisma.fGRecipe.create({ data: { fg_id: emptyFg.id, description: "Old empty", updated_by: ACTOR } });
-    const preview = await importService.preview(makeRecipeCsv([
+    const preview = await previewSnapshot(makeRecipeCsv([
       [emptyFg.code, "Incoming", rm.barcode ?? "", "1", "FALSE"],
       [removedFg.code, "Removed", rm.barcode ?? "", "2", "FALSE"],
     ]), ACTOR);
@@ -178,7 +178,7 @@ describe("recipe import bulk apply", () => {
   test("rolls back item writes when checkpoint insert fails, then retry applies once", async () => {
     const fg = await createImportFG("BULK-ROLLBACK");
     const rm = await createImportRM("BULK-ROLLBACK", "BULK-ROLLBACK");
-    const preview = await importService.preview(makeRecipeCsv([[fg.code, "Rollback", rm.barcode ?? "", "3", "FALSE"]]), ACTOR);
+    const preview = await previewSnapshot(makeRecipeCsv([[fg.code, "Rollback", rm.barcode ?? "", "3", "FALSE"]]), ACTOR);
     trackImportId(preview.import_id);
 
     await expect(applyRecipeImportChunk("not-a-uuid", preview.groups, "append", ACTOR)).rejects.toThrow();
@@ -194,7 +194,7 @@ describe("recipe import bulk apply", () => {
     const fg = await createImportFG("BULK-501");
     const rm = await createImportRM("BULK-501", "BULK-501");
     const csvRows = Array.from({ length: 501 }, () => [fg.code, "Large", rm.barcode ?? "", "1", "FALSE"] as const);
-    const preview = await importService.preview(makeRecipeCsv(csvRows), ACTOR);
+    const preview = await previewSnapshot(makeRecipeCsv(csvRows), ACTOR);
     trackImportId(preview.import_id);
 
     await applyRecipeImportChunk(preview.import_id, preview.groups, "append", ACTOR);
@@ -208,8 +208,8 @@ describe("recipe import bulk apply", () => {
     const fg = await createImportFG("BULK-CONCURRENT");
     const rm = await createImportRM("BULK-CONCURRENT", "BULK-CONCURRENT");
     const row = [fg.code, "Concurrent", rm.barcode ?? "", "1", "FALSE"] as const;
-    const first = await importService.preview(makeRecipeCsv([row]), ACTOR);
-    const second = await importService.preview(makeRecipeCsv([row]), ACTOR);
+    const first = await previewSnapshot(makeRecipeCsv([row]), ACTOR);
+    const second = await previewSnapshot(makeRecipeCsv([row]), ACTOR);
     trackImportId(first.import_id);
     trackImportId(second.import_id);
 
@@ -231,7 +231,7 @@ describe("recipe import bulk apply", () => {
   test("skips an entire group when RM identity changes after preview", async () => {
     const fg = await createImportFG("BULK-RM-CHANGED");
     const rm = await createImportRM("BULK-RM-CHANGED", "BULK-RM-CHANGED");
-    const preview = await importService.preview(makeRecipeCsv([[fg.code, "Recipe", rm.barcode ?? "", "1", "FALSE"]]), ACTOR);
+    const preview = await previewSnapshot(makeRecipeCsv([[fg.code, "Recipe", rm.barcode ?? "", "1", "FALSE"]]), ACTOR);
     trackImportId(preview.import_id);
     await prisma.rawMaterial.update({ where: { id: rm.id }, data: { barcode: "BULK-RM-REASSIGNED" } });
 
@@ -247,7 +247,7 @@ describe("recipe import bulk apply", () => {
     const fg = await createImportFG("BULK-50000");
     const rm = await createImportRM("BULK-50000", "BULK-50000");
     const row = [fg.code, "Large boundary", rm.barcode ?? "", "1", "FALSE"] as const;
-    const preview = await importService.preview(makeRecipeCsv(Array.from({ length: 50_000 }, () => row)), ACTOR);
+    const preview = await previewSnapshot(makeRecipeCsv(Array.from({ length: 50_000 }, () => row)), ACTOR);
     trackImportId(preview.import_id);
 
     await applyRecipeImportChunk(preview.import_id, preview.groups, "append", ACTOR);

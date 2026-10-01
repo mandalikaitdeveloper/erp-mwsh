@@ -6,10 +6,17 @@ import {
   FG_RECIPE_IMPORT_REQUIRED_HEADERS,
   FGRecipeImportRowSchema,
   RecipeImportModeSchema,
+  RecipeImportGroupSchema,
   RequestFGRecipeImportSchema,
 } from "./import.schema.ts";
 
 describe("recipe import contract", () => {
+  test("public preview drops worker-only master identity", () => {
+    const group = RecipeImportGroupSchema.parse({ fg_code: "FG-A", fg_id: "private-fg", description: null, row_numbers: [2], errors: [], items: [{ rm_id: "private-rm", rm_barcode: "001", quantity: 1, use_size_calc: false, row_number: 2 }] });
+    expect(group).not.toHaveProperty("fg_id");
+    expect(group.items[0]).not.toHaveProperty("rm_id");
+  });
+
   test("preserves barcode leading zeroes and explicit flags", () => {
     const row = FGRecipeImportRowSchema.parse({
       "FG CODE": "FG-A", DESCRIPTION: "", "RM BARCODE": "00123",

@@ -12,7 +12,10 @@ import {
     QueryFGRecipeSchema,
     QueryFGRecipeExportSchema,
     ResponseFGRecipeReportSchema,
-    ResponseFGRecipeMaterialOptionSchema,
+    ResponseFGRecipeSchema,
+    ResponseFGRecipeListSchema,
+    ResponseFGRecipeMaterialListSchema,
+    ResponseFGRecipeDeleteSchema,
 } from "@erp/shared/forecast/recipe/recipe.schema";
 
 type QueryParams = Record<string, string | number | boolean | null | undefined>;
@@ -28,30 +31,30 @@ const toParams = (query: QueryFGRecipeDTO): QueryParams => ({
     sortOrder: query.sortOrder,
 });
 
-export const list = (
+export const list = async (
     params: QueryFGRecipeDTO = {},
 ): Promise<PaginatedResponse<ResponseFGRecipeDTO, QueryFGRecipeDTO>> =>
-    apiFetch<PaginatedResponse<ResponseFGRecipeDTO, QueryFGRecipeDTO>>(BASE, { searchParams: toParams(params) });
+    ResponseFGRecipeListSchema.parse(await apiFetch<unknown>(BASE, { searchParams: toParams(params) }));
 
 export const materials = async (
     params: QueryFGRecipeDTO = {},
 ): Promise<PaginatedResponse<ResponseFGRecipeMaterialOptionDTO, QueryFGRecipeDTO>> => {
     const query = QueryFGRecipeSchema.parse(params);
-    const response = await apiFetch<PaginatedResponse<ResponseFGRecipeMaterialOptionDTO, QueryFGRecipeDTO>>(
+    const response: unknown = await apiFetch<unknown>(
         `${BASE}/lookup/materials`,
         { searchParams: toParams(query) },
     );
-    return { ...response, items: ResponseFGRecipeMaterialOptionSchema.array().parse(response.items) };
+    return ResponseFGRecipeMaterialListSchema.parse(response);
 };
 
-export const detail = (fgSlug: string): Promise<ResponseFGRecipeDTO> =>
-    apiFetch<ResponseFGRecipeDTO>(`${BASE}/${fgSlug}`);
+export const detail = async (fgSlug: string): Promise<ResponseFGRecipeDTO> =>
+    ResponseFGRecipeSchema.parse(await apiFetch<unknown>(`${BASE}/${fgSlug}`));
 
-export const upsert = (fgSlug: string, body: RequestFGRecipeDTO): Promise<ResponseFGRecipeDTO> =>
-    apiFetch<ResponseFGRecipeDTO>(`${BASE}/${fgSlug}`, { method: "PUT", json: body });
+export const upsert = async (fgSlug: string, body: RequestFGRecipeDTO): Promise<ResponseFGRecipeDTO> =>
+    ResponseFGRecipeSchema.parse(await apiFetch<unknown>(`${BASE}/${fgSlug}`, { method: "PUT", json: body }));
 
-export const destroy = (fgSlug: string): Promise<{ message: string }> =>
-    apiFetch<{ message: string }>(`${BASE}/${fgSlug}`, { method: "DELETE" });
+export const destroy = async (fgSlug: string): Promise<{ message: string }> =>
+    ResponseFGRecipeDeleteSchema.parse(await apiFetch<unknown>(`${BASE}/${fgSlug}`, { method: "DELETE" }));
 
 export const exportCsv = (query: QueryFGRecipeExportDTO): Promise<Blob> => {
     const validated = QueryFGRecipeExportSchema.parse(query);

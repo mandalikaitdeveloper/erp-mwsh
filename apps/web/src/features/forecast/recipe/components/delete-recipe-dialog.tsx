@@ -32,7 +32,7 @@ export function DeleteRecipeDialog({ fgSlug, fgName, open, onOpenChange }: Props
                     <Button type="button" variant="ghost" size="sm" className="font-bold text-muted-foreground" onClick={() => onOpenChange(false)}>
                         Batal
                     </Button>
-                    <Button variant="destructive" size="sm" className="font-bold" disabled={destroy.isPending} onClick={() => destroy.mutate(fgSlug, { onSuccess: () => onOpenChange(false) })}>
+                    <Button type="button" variant="destructive" size="sm" className="font-bold" disabled={destroy.isPending} onClick={() => destroy.mutate(fgSlug, { onSuccess: () => onOpenChange(false) })}>
                         {destroy.isPending ? "Menghapus..." : "Hapus"}
                     </Button>
                 </div>

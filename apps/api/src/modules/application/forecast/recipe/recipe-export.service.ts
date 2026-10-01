@@ -93,7 +93,7 @@ export const exportRows = async (
   query: QueryFGRecipeExportDTO,
 ): Promise<ResponseFGRecipeReportDTO[]> => prisma.$transaction(async (tx) => {
   await tx.$executeRaw`SET TRANSACTION READ ONLY`;
-  const whereSql = recipeWhereSql(query);
+  const whereSql = recipeWhereSql(query.recipe_state === "with_recipe" ? { ...query, recipe_state: "all" } : query);
   const countQuery = query.recipe_state === "with_recipe"
     ? Prisma.sql`SELECT COUNT(*)::bigint AS total FROM "finish_goods" fg JOIN "fg_recipe_items" ri ON ri.fg_id = fg.id ${whereSql}`
     : Prisma.sql`SELECT COUNT(*)::bigint AS total FROM "finish_goods" fg ${whereSql}`;

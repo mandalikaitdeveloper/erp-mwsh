@@ -2,22 +2,23 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../../../../../config/prisma.js";
 import {
   RecipeImportIssueSchema,
-  type RecipeImportGroupDTO,
   type RecipeImportIssueDTO,
   type RecipeImportModeDTO,
 } from "@erp/shared/forecast/recipe/import/import.schema";
 
-type RecipeImportChunk = ReadonlyArray<RecipeImportGroupDTO>;
+import type { RecipeImportSnapshotGroupDTO } from "../import.schema.js";
+
+type RecipeImportChunk = ReadonlyArray<RecipeImportSnapshotGroupDTO>;
 type LockedFinishGood = { id: string; code: string };
 type LockedMaterial = { id: string; barcode: string | null };
 type ExistingRecipeState = { fg_id: string; description: string | null; item_count: number };
 type SequenceRow = { ordinal: number; id: number };
 type ImportItem = { fg_id: string; rm_id: string; quantity: number; use_size_calc: boolean; row_number: number };
 
-export const chunkRecipeGroups = (groups: RecipeImportGroupDTO[], targetRows = 500): RecipeImportGroupDTO[][] => {
+export const chunkRecipeGroups = (groups: RecipeImportSnapshotGroupDTO[], targetRows = 500): RecipeImportSnapshotGroupDTO[][] => {
   if (!Number.isInteger(targetRows) || targetRows < 1) throw new RangeError("targetRows harus berupa bilangan bulat positif");
-  const chunks: RecipeImportGroupDTO[][] = [];
-  let current: RecipeImportGroupDTO[] = [];
+  const chunks: RecipeImportSnapshotGroupDTO[][] = [];
+  let current: RecipeImportSnapshotGroupDTO[] = [];
   let currentRows = 0;
   for (const group of groups) {
     const rowCount = group.row_numbers.length;
@@ -44,7 +45,7 @@ const issue = (rowNumber: number, message: string): RecipeImportIssueDTO =>
 const applyPendingRecipeGroups = async (
   tx: Prisma.TransactionClient,
   importId: string,
-  pending: RecipeImportGroupDTO[],
+  pending: RecipeImportSnapshotGroupDTO[],
   mode: RecipeImportModeDTO,
   actorEmail: string,
 ): Promise<void> => {
@@ -68,7 +69,7 @@ const applyPendingRecipeGroups = async (
       `);
   const materialById = new Map(materials.map((material) => [material.id, material]));
 
-  const valid: RecipeImportGroupDTO[] = [];
+  const valid: RecipeImportSnapshotGroupDTO[] = [];
   const skipped: Array<{ fg_code: string; row_count: number; reasons: RecipeImportIssueDTO[] }> = [];
   for (const group of pending) {
     const reasons = [...group.errors];

@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { ResponseFGRecipeDTO } from "@erp/shared/forecast/recipe/recipe.schema";
 import { Button } from "@/components/ui/button";
@@ -32,7 +32,7 @@ export function RecipeTable({ scope, state, query, onEdit, onDelete, actions }: 
     }, [meta, isFetching, isError, state.correctPage, state.queryParams.page, state.queryParams.take]);
     const missing = scope === "missing";
     const title = missing ? "FG Tanpa Resep" : "Resep";
-    const columns: ColumnDef<ResponseFGRecipeDTO>[] = [
+    const columns = useMemo<ColumnDef<ResponseFGRecipeDTO>[]>(() => [
         ...(missing ? [] : [recipeExpandColumn]),
         ...recipeColumns.map(column => {
             if (!("accessorKey" in column)) return column;
@@ -42,14 +42,14 @@ export function RecipeTable({ scope, state, query, onEdit, onDelete, actions }: 
             return { ...column, header: () => <SortableHeader label={sortKey === "fg_code" ? "Kode FG" : sortKey === "fg_name" ? "Nama FG" : "Terakhir Update"} sortKey={sortKey} activeSortBy={state.sortBy} activeSortOrder={state.sortOrder} onSort={() => state.onSort(sortKey)} /> };
         }),
         { id: "actions", header: "", enableSorting: false, cell: ({ row }) => <div className="flex flex-wrap gap-1">
-            {!missing && <Can perm={PERMISSIONS.forecastRecipe.read}><Button variant="ghost" size="sm" disabled={exports.pending} onClick={() => { void exports.printSingle(row.original.fg_slug); }}>Cetak Resep</Button></Can>}
+            {!missing && <Can perm={PERMISSIONS.forecastRecipe.read}><Button type="button" variant="ghost" size="sm" disabled={exports.pending} onClick={() => { void exports.printSingle(row.original.fg_slug); }}>Cetak Resep</Button></Can>}
             <Can perm={PERMISSIONS.forecastRecipe.write}>
             <div className="flex items-center gap-1">
                 <Button type="button" variant="ghost" size="sm" onClick={() => onEdit(row.original)}>{missing ? "Buat Resep" : "Kelola resep"}</Button>
                 {!missing && <Button type="button" variant="ghost" size="sm" className="text-destructive" onClick={() => onDelete(row.original)}>Hapus resep</Button>}
             </div>
         </Can></div> },
-    ];
+    ], [missing, state.sortBy, state.sortOrder, state.onSort, exports.pending, exports.printSingle, onEdit, onDelete]);
     return <Card className="rounded-md border-border shadow-none">
         <CardHeader className="space-y-4 p-4 md:p-6"><CardTitle>{title}</CardTitle><RecipeToolbar title={title} search={state.search} onSearch={state.setSearch} actions={<>{actions}<RecipeExportActions query={state.queryParams} actions={exports} empty={!meta || meta.total === 0 || isError} /></>} /></CardHeader>
         <CardContent className="border-t border-border p-4 md:p-6">

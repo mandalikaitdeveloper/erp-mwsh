@@ -161,8 +161,8 @@ export function useActionRecipeExport() {
     const csv = useMutation<Blob, ApiClientError, QueryFGRecipeExportDTO>({ mutationKey: ["recipe", "export"], mutationFn: query => recipeService.exportCsv(query) });
     const report = useMutation<ResponseFGRecipeReportDTO[], ApiClientError, QueryFGRecipeExportDTO>({ mutationKey: ["recipe", "print"], mutationFn: query => recipeService.exportRows(query) });
     const detail = useMutation<ResponseFGRecipeDTO, ApiClientError, string>({ mutationKey: ["recipe", "print-single"], mutationFn: slug => recipeService.detail(slug) });
-    const fail = (cause: unknown) => setError({ message: cause instanceof Error ? cause.message : "Gagal menyiapkan laporan." });
-    const params = (query: QueryFGRecipeDTO) => QueryFGRecipeExportSchema.parse({ recipe_state: query.recipe_state, search: query.search, sortBy: query.sortBy, sortOrder: query.sortOrder });
+    const fail = useCallback((cause: unknown) => setError({ message: cause instanceof Error ? cause.message : "Gagal menyiapkan laporan." }), [setError]);
+    const params = useCallback((query: QueryFGRecipeDTO) => QueryFGRecipeExportSchema.parse({ recipe_state: query.recipe_state, search: query.search, sortBy: query.sortBy, sortOrder: query.sortOrder }), []);
     const download = async (query: QueryFGRecipeDTO) => {
         if (busy.current) return;
         busy.current = true; setPending(true);
@@ -178,7 +178,7 @@ export function useActionRecipeExport() {
         } catch (cause) { fail(cause); }
         finally { busy.current = false; setPending(false); }
     };
-    const print = async (query: QueryFGRecipeDTO | string) => {
+    const print = useCallback(async (query: QueryFGRecipeDTO | string) => {
         if (busy.current) return;
         busy.current = true; setPending(true);
         let win: Window | null = null;
@@ -194,6 +194,8 @@ export function useActionRecipeExport() {
             }
         } catch (cause) { win?.close(); fail(cause); }
         finally { busy.current = false; setPending(false); }
-    };
-    return { pending, download, printList: (query: QueryFGRecipeDTO) => print(query), printSingle: (slug: string) => print(slug) };
+    }, [detail.mutateAsync, report.mutateAsync, params, fail]);
+    const printList = useCallback((query: QueryFGRecipeDTO) => print(query), [print]);
+    const printSingle = useCallback((slug: string) => print(slug), [print]);
+    return { pending, download, printList, printSingle };
 }
