@@ -13,6 +13,7 @@ function makeRM(overrides: Partial<RMSheetWithRelations> = {}): RMSheetWithRelat
         min_stock:             new Prisma.Decimal("10"),
         unit_id:               1,
         raw_mat_categories_id: 1,
+        paired_fg_id:          null,
         updated_by:            "user@test.local",
         created_at:            new Date(),
         updated_at:            new Date(),

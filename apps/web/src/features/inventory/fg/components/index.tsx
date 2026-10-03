@@ -1,17 +1,12 @@
 import { useMemo, useState } from "react";
 import {
-    Plus,
-    Upload,
     Search,
     Trash2,
     X,
     Printer,
-    RefreshCw,
-    FileSpreadsheet,
     ToggleLeft,
 } from "lucide-react";
 import type { RowSelectionState } from "@tanstack/react-table";
-import { Link } from "@tanstack/react-router";
 import { usePageTitle } from "@/components/providers/page-title";
 
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
@@ -33,10 +28,8 @@ import { EditFGBody } from "./form/edit";
 import { FGFilterDialog } from "./fg-filter-dialog";
 import type { ResponseFGDTO } from "../fg.schema";
 
-import { FGSheetLinkButton } from "./fg-sheet-link-button";
+import { FGToolbar, FGCreateButton } from "./fg-toolbar";
 import { FGSheetSyncDrawer } from "./fg-sheet-sync-drawer";
-import { FGExportButton } from "./fg-export-button";
-import { FGPrintButton } from "./fg-print-button";
 import { useFGSheetSync } from "../sheet/use.sheet";
 import { useSetAtom } from "jotai";
 import { errorAtom } from "@/shared/store";
@@ -56,6 +49,7 @@ export function FGList() {
     const setError = useSetAtom(errorAtom);
     const { has } = usePermissions();
     const canViewForecast = has(PERMISSIONS.inventory.fgForecastRead);
+    const canWriteFG = has(PERMISSIONS.inventory.fgWrite);
 
     const columns = useMemo(() =>
         FGColumns({
@@ -81,75 +75,20 @@ export function FGList() {
     ].filter((v) => v !== undefined && v !== null).length;
 
     return (
-        <div className="flex flex-col gap-5">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div>
-                    <h1 className="text-2xl font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent uppercase">
-                        Finished Goods
-                    </h1>
-                    <p className="text-sm text-muted-foreground font-medium">
-                        Kelola master data produk jadi dan lifecycle statusnya.
-                    </p>
+        <div className="flex w-full min-w-0 flex-col gap-5">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                    <h1 className="text-2xl font-bold tracking-tight text-foreground">Finished Goods</h1>
+                    <p className="text-sm text-muted-foreground">Kelola master data produk jadi dan lifecycle statusnya.</p>
                 </div>
-
-                <div className="flex flex-wrap items-center gap-2 mt-4 md:mt-0">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        className="font-bold border-border"
-                        disabled={isFetching}
-                        onClick={() => refetch()}
-                    >
-                        <RefreshCw className={cn("h-4 w-4 mr-2", isFetching && "animate-spin")} />
-                        {isFetching ? "Memuat..." : "Refresh"}
-                    </Button>
-                    <FGPrintButton
-                        printAll={printAll}
-                        queryParams={table.queryParams}
-                        onPopupBlocked={() =>
-                            setError({
-                                message: "Popup print diblokir browser. Izinkan popup untuk situs ini.",
-                            })
-                        }
-                    />
-                    <Can perm={PERMISSIONS.inventory.fgRead}>
-                        <FGExportButton exportCsv={exportCsv} queryParams={table.queryParams} />
-                    </Can>
-                    <Can perm={PERMISSIONS.inventory.fgWrite}>
-                        <FGSheetLinkButton />
-                    </Can>
-                    <Can perm={PERMISSIONS.inventory.fgWrite}>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            className="font-bold border-border text-warning"
-                            onClick={() => setSyncDrawerOpen(true)}
-                        >
-                            <FileSpreadsheet className="h-4 w-4 mr-2" /> Sync Sheet
-                        </Button>
-                    </Can>
-                    <Can perm={PERMISSIONS.inventory.fgWrite}>
-                        <Button variant="outline" size="sm" className="font-bold border-border" asChild>
-                            <Link to="/inventory/fg/import" className="flex items-center">
-                                <Upload className="h-4 w-4 mr-2" /> Import
-                            </Link>
-                        </Button>
-                    </Can>
-                    <Can perm={PERMISSIONS.inventory.fgWrite}>
-                        <Button
-                            size="sm"
-                            className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none"
-                            onClick={() => setCreateOpen(true)}
-                        >
-                            <Plus className="h-4 w-4 mr-2" /> Tambah FG
-                        </Button>
-                    </Can>
-                </div>
+                <Can perm={PERMISSIONS.inventory.fgWrite}>
+                    <FGCreateButton onCreate={() => setCreateOpen(true)} />
+                </Can>
             </div>
 
             <Card className="rounded-md border-border shadow-none">
                 <CardHeader className="p-4 md:p-6 space-y-4">
-                    <div className="flex flex-col xl:flex-row gap-3 justify-between items-stretch xl:items-center bg-muted/50 p-4 rounded-md border border-border">
+                    <div className="flex flex-col gap-3 rounded-md border border-border bg-muted/50 p-4 2xl:flex-row 2xl:items-center 2xl:justify-between">
                         <div className="flex flex-1 flex-col md:flex-row items-stretch md:items-center gap-2 min-w-0">
                             <InputGroup className="w-full md:w-72 bg-card">
                                 <InputGroupAddon>
@@ -181,7 +120,15 @@ export function FGList() {
                             )}
                         </div>
 
-                        <div className="flex items-center gap-2 justify-end shrink-0">
+                        <FGToolbar
+                            isFetching={isFetching}
+                            onRefresh={() => void refetch()}
+                            printAll={printAll}
+                            exportCsv={exportCsv}
+                            queryParams={table.queryParams}
+                            onSync={() => setSyncDrawerOpen(true)}
+                            onPopupBlocked={() => setError({ message: "Popup print diblokir browser. Izinkan popup untuk situs ini." })}
+                        >
                             {table.isTrashMode && (
                                 <Can perm={PERMISSIONS.inventory.fgDelete}>
                                     <ConfirmDialog
@@ -190,9 +137,9 @@ export function FGList() {
                                                 variant="outline"
                                                 size="sm"
                                                 disabled={clean.isPending}
-                                                className="h-9 font-bold border-destructive/30 text-destructive hover:bg-destructive/10 shadow-none"
+                                                className="h-9 gap-1 px-2 text-xs font-bold border-destructive/30 text-destructive hover:bg-destructive/10 shadow-none"
                                             >
-                                                <Trash2 className="h-4 w-4 mr-2" />
+                                                <Trash2 className="size-3.5 shrink-0" />
                                                 {clean.isPending ? "Membersihkan..." : "Bersihkan Trash"}
                                             </Button>
                                         }
@@ -209,16 +156,16 @@ export function FGList() {
                                 size="sm"
                                 onClick={table.toggleTrashMode}
                                 className={cn(
-                                    "h-9 font-bold transition-all shadow-none",
+                                    "col-span-full h-9 gap-1 px-2 text-xs font-bold shadow-none sm:col-span-1",
                                     table.isTrashMode
                                         ? "bg-destructive hover:bg-destructive text-destructive-foreground border-destructive/25"
                                         : "bg-destructive/10 hover:bg-destructive/10 text-destructive border-destructive/25",
                                 )}
                             >
-                                <Trash2 className="h-4 w-4 mr-2" />
+                                <Trash2 className="size-3.5 shrink-0" />
                                 {table.isTrashMode ? "Lihat Aktif" : "Trash"}
                             </Button>
-                        </div>
+                        </FGToolbar>
                     </div>
 
                     {hasSelected && (
@@ -229,27 +176,29 @@ export function FGList() {
                                 </span>
                                 <div className="h-4 w-px bg-primary/20" />
                                 <div className="flex items-center gap-2">
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        className="h-8 text-xs font-bold text-success hover:bg-success/10"
-                                        disabled={bulkForecast.isPending}
-                                        onClick={() => bulkForecast.mutate({ slugs: selectedSlugs, is_others: true })}
-                                    >
-                                        <ToggleLeft className="h-3.5 w-3.5 mr-1.5" />
-                                        {bulkForecast.isPending ? "Memproses..." : "Tandai Others"}
-                                    </Button>
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        className="h-8 text-xs font-bold text-foreground hover:bg-muted"
-                                        disabled={bulkForecast.isPending}
-                                        onClick={() => bulkForecast.mutate({ slugs: selectedSlugs, is_others: false })}
-                                    >
-                                        <ToggleLeft className="h-3.5 w-3.5 mr-1.5" />
-                                        {bulkForecast.isPending ? "Memproses..." : "Batal Others"}
-                                    </Button>
-                                    <div className="h-4 w-px bg-primary/20" />
+                                    <Can perm={PERMISSIONS.inventory.fgWrite}>
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            className="h-8 text-xs font-bold text-success hover:bg-success/10"
+                                            disabled={bulkForecast.isPending}
+                                            onClick={() => bulkForecast.mutate({ slugs: selectedSlugs, is_others: true })}
+                                        >
+                                            <ToggleLeft className="h-3.5 w-3.5 mr-1.5" />
+                                            {bulkForecast.isPending ? "Memproses..." : "Tandai Others"}
+                                        </Button>
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            className="h-8 text-xs font-bold text-foreground hover:bg-muted"
+                                            disabled={bulkForecast.isPending}
+                                            onClick={() => bulkForecast.mutate({ slugs: selectedSlugs, is_others: false })}
+                                        >
+                                            <ToggleLeft className="h-3.5 w-3.5 mr-1.5" />
+                                            {bulkForecast.isPending ? "Memproses..." : "Batal Others"}
+                                        </Button>
+                                        <div className="h-4 w-px bg-primary/20" />
+                                    </Can>
                                     <Button
                                         variant="ghost"
                                         size="sm"
@@ -301,7 +250,7 @@ export function FGList() {
                             total={meta?.total ?? 0}
                             onPageChange={table.setPage}
                             onPageSizeChange={table.setPageSize}
-                            enableMultiSelect
+                            enableMultiSelect={canWriteFG}
                             rowSelection={rowSelection}
                             onRowSelectionChange={setRowSelection}
                             getRowId={(row: ResponseFGDTO) => row.slug}

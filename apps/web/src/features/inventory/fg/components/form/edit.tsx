@@ -1,3 +1,4 @@
+import { FGFormSection } from "./fg-form-section";
 import { useForm, type SubmitHandler } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2, RefreshCw } from "lucide-react";
@@ -111,8 +112,8 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
 
     return (
         <Form methods={form} onSubmit={form.handleSubmit(onSubmit)}>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 py-4">
-                <div className="space-y-4">
+            <div className="grid grid-cols-1 items-start gap-4 py-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+                <FGFormSection title="Informasi Produk" description="Identitas, klasifikasi, dan keterangan produk.">
                     <InputForm
                         required
                         control={form.control}
@@ -130,7 +131,7 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
                         placeholder="Nama produk lengkap"
                         error={form.formState.errors.name}
                     />
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <EnhancedCreatableCombobox
                             required
                             name="size"
@@ -150,7 +151,7 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
                             error={form.formState.errors.gender}
                         />
                     </div>
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <EnhancedCreatableCombobox
                             name="category"
                             label="TIPE / KATEGORI"
@@ -185,20 +186,17 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
                         label="DESKRIPSI"
                         placeholder="Keterangan tambahan..."
                         error={form.formState.errors.description}
-                        className="h-[96px]"
+                        className="min-h-24 resize-y"
                     />
                     <div className="flex items-center gap-2">
                         <Checkbox id="fg-edit-others" checked={form.watch("is_others")} onCheckedChange={(v) => form.setValue("is_others", v === true)} />
                         <label htmlFor="fg-edit-others" className="text-xs font-bold text-muted-foreground cursor-pointer">Others</label>
                     </div>
-                </div>
+                </FGFormSection>
 
                 <Can perm={PERMISSIONS.inventory.fgWrite}>
-                    <div className="space-y-4">
-                        <p className="uppercase text-[10px] font-extrabold text-muted-foreground">
-                            Parameter Perencanaan
-                        </p>
-                        <div className="grid grid-cols-2 gap-3">
+                    <FGFormSection title="Parameter Perencanaan" description="Pengaturan kebutuhan dan cadangan stok produk.">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <InputForm
                                 type="number"
                                 step="0.01"
@@ -235,15 +233,15 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
                                 error={form.formState.errors.safety_percentage}
                             />
                         </div>
-                    </div>
+                    </FGFormSection>
                 </Can>
             </div>
 
-            <div className="flex gap-2 pt-4 justify-end border-t mt-4">
-                <Button variant="ghost" size="sm" type="button" onClick={onCancel} className="w-1/4 rounded-md font-bold text-muted-foreground">
+            <div className="sticky bottom-0 z-10 mt-4 flex flex-col-reverse gap-2 border-t border-border bg-background py-4 sm:flex-row sm:justify-end">
+                <Button variant="outline" size="sm" type="button" onClick={onCancel} className="w-full font-semibold sm:w-auto">
                     Batal
                 </Button>
-                <Button size="sm" type="submit" disabled={update.isPending} className="w-1/2 rounded-md font-bold px-8 bg-info hover:bg-info text-info-foreground shadow-none">
+                <Button size="sm" type="submit" disabled={update.isPending} className="w-full font-semibold sm:w-auto bg-success text-success-foreground hover:bg-success/90">
                     {update.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
                     Update Produk
                 </Button>

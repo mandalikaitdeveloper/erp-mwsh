@@ -832,7 +832,7 @@ describe("purchase PO boundary and domain errors", () => {
         expect(PurchaseOrderEnvelopeSchema.safeParse(await res.json()).success).toBe(true);
         const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug }, select: { id: true } });
         expect(await prisma.purchaseOrderChange.count({ where: { po_id: po.id, type: "PAYMENT_TERM_UNPAID" } })).toBe(1);
-        const activities = await prisma.loggingActivity.findMany({ where: { email: ACTOR }, orderBy: { created_at: "asc" } });
+        const activities = await prisma.loggingActivity.findMany({ where: { email: ACTOR }, orderBy: [{ created_at: "asc" }, { id: "asc" }] });
         expect(activities).toHaveLength(activityBefore + 1);
         expect(activities.at(-1)).toMatchObject({ activity: "UPDATE", description: `Termin Purchase Order pembayaran dibatalkan ${term.slug}` });
     });

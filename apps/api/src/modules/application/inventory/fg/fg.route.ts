@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { requirePerm } from "../../../../middleware/permission.js";
 import { validate } from "../../../../lib/validator.js";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import {
     RequestFGSchema,
     QueryFGSchema,
@@ -24,24 +25,26 @@ import type { RequestUser } from "../../../../types/index.js";
 import sheetRoute from "./sheet/sheet.route.js";
 import importRoute from "./import/import.route.js";
 import fgStockRoute from "./stock/stock.route.js";
+import builderRoute from "./builder/builder.route.js";
 
 const fgRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
 // Sub-routers — MUST be before /:slug
+fgRoute.route("/builder", builderRoute);
 fgRoute.route("/sheet", sheetRoute);
 fgRoute.route("/import", importRoute);
 fgRoute.route("/stock", fgStockRoute);
 
 fgRoute.get(
     "/",
-    requirePerm("inventory:fg:read"),
+    requirePerm(PERMISSIONS.inventory.fgRead),
     validate("query", QueryFGSchema),
     listHandler,
 );
 
 fgRoute.post(
     "/",
-    requirePerm("inventory:fg:write"),
+    requirePerm(PERMISSIONS.inventory.fgWrite),
     validate("json", RequestFGSchema),
     createHandler,
 );
@@ -49,7 +52,7 @@ fgRoute.post(
 // MUST be before /:slug
 fgRoute.get(
     "/export",
-    requirePerm("inventory:fg:read"),
+    requirePerm(PERMISSIONS.inventory.fgRead),
     validate("query", QueryFGSchema),
     exportCsvHandler,
 );
@@ -57,14 +60,14 @@ fgRoute.get(
 // JSON counterpart of /export for the FE print column-picker — MUST be before /:slug
 fgRoute.get(
     "/export/print",
-    requirePerm("inventory:fg:read"),
+    requirePerm(PERMISSIONS.inventory.fgRead),
     validate("query", QueryFGSchema),
     exportRowsHandler,
 );
 
 fgRoute.patch(
     "/status/:slug",
-    requirePerm("inventory:fg:write"),
+    requirePerm(PERMISSIONS.inventory.fgWrite),
     validate("param", ParamFGSchema),
     validate("query", QueryFGSchema.pick({ status: true }).required()),
     changeStatusHandler,
@@ -72,43 +75,43 @@ fgRoute.patch(
 
 fgRoute.patch(
     "/forecast-eligibility",
-    requirePerm("inventory:fg:write"),
+    requirePerm(PERMISSIONS.inventory.fgWrite),
     validate("json", RequestFGBulkForecastSchema),
     setForecastEligibilityHandler,
 );
 
 fgRoute.patch(
     "/restore/:slug",
-    requirePerm("inventory:fg:write"),
+    requirePerm(PERMISSIONS.inventory.fgWrite),
     validate("param", ParamFGSchema),
     restoreHandler,
 );
 
 fgRoute.delete(
     "/clean",
-    requirePerm("inventory:fg:delete"),
+    requirePerm(PERMISSIONS.inventory.fgDelete),
     cleanHandler,
 );
 
 // Dynamic routes AFTER specific ones
 fgRoute.get(
     "/:slug",
-    requirePerm("inventory:fg:read"),
+    requirePerm(PERMISSIONS.inventory.fgRead),
     validate("param", ParamFGSchema),
     detailHandler,
 );
 
 fgRoute.patch(
     "/:slug",
-    requirePerm("inventory:fg:write"),
+    requirePerm(PERMISSIONS.inventory.fgWrite),
     validate("param", ParamFGSchema),
-    validate("json", RequestFGSchema.partial()),
+    validate("json", RequestFGSchema.omit({ forecast_group: true }).partial().strict()),
     updateHandler,
 );
 
 fgRoute.delete(
     "/:slug",
-    requirePerm("inventory:fg:delete"),
+    requirePerm(PERMISSIONS.inventory.fgDelete),
     validate("param", ParamFGSchema),
     softDeleteHandler,
 );

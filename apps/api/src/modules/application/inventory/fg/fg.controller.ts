@@ -2,10 +2,12 @@ import type { Context } from "hono";
 import { sendSuccess, csvResponse } from "../../../../lib/api.response.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import { getValidated, hasPerm } from "../../../../lib/validator.js";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import * as fgService from "./fg.service.js";
 import type { RequestFGDTO, QueryFGDTO, ParamFGDTO, ResponseFGDTO, RequestFGBulkForecastDTO } from "./fg.schema.js";
 import type { RequestUser } from "../../../../types/index.js";
 import type { FGStatus } from "@prisma/client";
+import { ForbiddenError } from "../../../../lib/errors.js";
 
 const stripForecast = (item: ResponseFGDTO, can: boolean): ResponseFGDTO => ({
     ...item,
@@ -14,22 +16,25 @@ const stripForecast = (item: ResponseFGDTO, can: boolean): ResponseFGDTO => ({
 
 export const listHandler = async (c: Context) => {
     const query = getValidated<QueryFGDTO>(c, "query");
-    const can = hasPerm(c, "inventory:fg-forecast:read");
+    const can = hasPerm(c, PERMISSIONS.inventory.fgForecastRead);
     const data = await fgService.list(query);
     return sendSuccess(c, { ...data, items: data.items.map(item => stripForecast(item, can)) }, 200);
 };
 
 export const detailHandler = async (c: Context) => {
     const { slug } = getValidated<ParamFGDTO>(c, "param");
-    const can = hasPerm(c, "inventory:fg-forecast:read");
+    const can = hasPerm(c, PERMISSIONS.inventory.fgForecastRead);
     const data = await fgService.detail(slug);
     return sendSuccess(c, stripForecast(data, can), 200);
 };
 
 export const createHandler = async (c: Context) => {
     const body = getValidated<RequestFGDTO>(c, "json");
+    if (body.forecast_group && (!hasPerm(c, PERMISSIONS.forecast.read) || !hasPerm(c, PERMISSIONS.forecast.settingsManage))) {
+        throw new ForbiddenError("Akses ditolak: grouping membutuhkan permission forecast:read dan forecast:settings");
+    }
     const actorEmail = (c.get("user") as RequestUser).email;
-    const can = hasPerm(c, "inventory:fg-forecast:read");
+    const can = hasPerm(c, PERMISSIONS.inventory.fgForecastRead);
     const data = await fgService.create(body, actorEmail);
     await logActivity(c, "CREATE", `Created FG ${data.code}`);
     return sendSuccess(c, stripForecast(data, can), 201);
@@ -39,7 +44,7 @@ export const updateHandler = async (c: Context) => {
     const { slug } = getValidated<ParamFGDTO>(c, "param");
     const body = getValidated<Partial<RequestFGDTO>>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const can = hasPerm(c, "inventory:fg-forecast:read");
+    const can = hasPerm(c, PERMISSIONS.inventory.fgForecastRead);
     const data = await fgService.update(slug, body, actorEmail);
     await logActivity(c, "UPDATE", `Updated FG ${slug}`);
     return sendSuccess(c, stripForecast(data, can), 200);
@@ -86,14 +91,14 @@ export const cleanHandler = async (c: Context) => {
 
 export const exportCsvHandler = async (c: Context) => {
     const query = getValidated<QueryFGDTO>(c, "query");
-    const includeForecast = hasPerm(c, "inventory:fg-forecast:read");
+    const includeForecast = hasPerm(c, PERMISSIONS.inventory.fgForecastRead);
     const buffer = await fgService.exportCsv(query, { includeForecast });
     return csvResponse(buffer, `fg-export-${Date.now()}.csv`);
 };
 
 export const exportRowsHandler = async (c: Context) => {
     const query = getValidated<QueryFGDTO>(c, "query");
-    const includeForecast = hasPerm(c, "inventory:fg-forecast:read");
+    const includeForecast = hasPerm(c, PERMISSIONS.inventory.fgForecastRead);
     const data = await fgService.exportRows(query, { includeForecast });
     return sendSuccess(c, data, 200);
 };

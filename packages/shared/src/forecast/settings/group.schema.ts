@@ -17,6 +17,17 @@ export type ResponseForecastGroupMembershipDTO = z.infer<
   typeof ResponseForecastGroupMembershipSchema
 >;
 
+export const RequestForecastGroupAssignmentSchema = z.object({
+  id: z.guid({ message: "Grup forecast tidak valid" }),
+  version: z.number().int().positive(),
+  role: ForecastRoleEnumSchema.nullable(),
+  mirror_source_fg_slug: z.string().trim().min(1).max(150).nullable(),
+}).strict().refine((value) => value.role === "MIRROR" || value.mirror_source_fg_slug === null, {
+  message: "Sumber mirror hanya berlaku untuk peran MIRROR",
+  path: ["mirror_source_fg_slug"],
+});
+export type RequestForecastGroupAssignmentDTO = z.input<typeof RequestForecastGroupAssignmentSchema>;
+
 export const RequestForecastGroupMemberSchema = z
   .object({
     fg_slug: z.string().trim().min(1).max(150),

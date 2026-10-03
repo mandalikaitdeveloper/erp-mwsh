@@ -16,8 +16,8 @@ interface CreateProps {
 export function CreateFGDialog({ open, onOpenChange, children }: CreateProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-5xl">
-        <DialogHeader className="flex flex-row items-center gap-3">
+      <DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] overflow-y-auto p-4 sm:max-w-5xl sm:p-6">
+        <DialogHeader className="flex flex-row items-center gap-3 border-b border-border pb-4 text-left">
           <div className="p-2.5 bg-primary/10 rounded-md">
             <Package className="w-5 h-5 text-primary" />
           </div>
@@ -46,8 +46,8 @@ interface EditProps {
 export function EditFGDialog({ id, open, onOpenChange, children }: EditProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
-        <DialogHeader className="flex flex-row items-center gap-3">
+      <DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] overflow-y-auto p-4 sm:max-w-5xl sm:p-6">
+        <DialogHeader className="flex flex-row items-center gap-3 border-b border-border pb-4 text-left">
           <div className="p-2.5 bg-info/10 rounded-md">
             <Pencil className="w-5 h-5 text-info" />
           </div>

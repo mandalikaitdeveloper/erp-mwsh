@@ -40,6 +40,7 @@ import { Route as applicationPurchasePoCreateRouteImport } from './app/(applicat
 import { Route as applicationSuppliersFragranceIndexRouteImport } from './app/(application)/suppliers/fragrance/index'
 import { Route as applicationSuppliersImportIndexRouteImport } from './app/(application)/suppliers/import/index'
 import { Route as applicationWarehouseSlugIndexRouteImport } from './app/(application)/warehouse/$slug/index'
+import { Route as applicationInventoryFgBuilderIndexRouteImport } from './app/(application)/inventory/fg/builder/index'
 import { Route as applicationInventoryFgImportIndexRouteImport } from './app/(application)/inventory/fg/import/index'
 import { Route as applicationInventoryFgStockIndexRouteImport } from './app/(application)/inventory/fg/stock/index'
 import { Route as applicationInventoryIssuanceChannelsIndexRouteImport } from './app/(application)/inventory/issuance/channels/index'
@@ -247,6 +248,12 @@ const applicationWarehouseSlugIndexRoute =
   applicationWarehouseSlugIndexRouteImport.update({
     id: '/warehouse/$slug/',
     path: '/warehouse/$slug/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationInventoryFgBuilderIndexRoute =
+  applicationInventoryFgBuilderIndexRouteImport.update({
+    id: '/inventory/fg/builder/',
+    path: '/inventory/fg/builder/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationInventoryFgImportIndexRoute =
@@ -463,6 +470,7 @@ export interface FileRoutesByFullPath {
   '/warehouse/$slug/': typeof applicationWarehouseSlugIndexRoute
   '/purchase/po/$slug/edit': typeof applicationPurchasePoSlugEditRoute
   '/purchase/po/deleted-drafts/$id': typeof applicationPurchasePoDeletedDraftsIdRoute
+  '/inventory/fg/builder/': typeof applicationInventoryFgBuilderIndexRoute
   '/inventory/fg/import/': typeof applicationInventoryFgImportIndexRoute
   '/inventory/fg/stock/': typeof applicationInventoryFgStockIndexRoute
   '/inventory/issuance/channels/': typeof applicationInventoryIssuanceChannelsIndexRoute
@@ -524,6 +532,7 @@ export interface FileRoutesByTo {
   '/warehouse/$slug': typeof applicationWarehouseSlugIndexRoute
   '/purchase/po/$slug/edit': typeof applicationPurchasePoSlugEditRoute
   '/purchase/po/deleted-drafts/$id': typeof applicationPurchasePoDeletedDraftsIdRoute
+  '/inventory/fg/builder': typeof applicationInventoryFgBuilderIndexRoute
   '/inventory/fg/import': typeof applicationInventoryFgImportIndexRoute
   '/inventory/fg/stock': typeof applicationInventoryFgStockIndexRoute
   '/inventory/issuance/channels': typeof applicationInventoryIssuanceChannelsIndexRoute
@@ -588,6 +597,7 @@ export interface FileRoutesById {
   '/(application)/warehouse/$slug/': typeof applicationWarehouseSlugIndexRoute
   '/(application)/purchase/po/$slug/edit': typeof applicationPurchasePoSlugEditRoute
   '/(application)/purchase/po/deleted-drafts/$id': typeof applicationPurchasePoDeletedDraftsIdRoute
+  '/(application)/inventory/fg/builder/': typeof applicationInventoryFgBuilderIndexRoute
   '/(application)/inventory/fg/import/': typeof applicationInventoryFgImportIndexRoute
   '/(application)/inventory/fg/stock/': typeof applicationInventoryFgStockIndexRoute
   '/(application)/inventory/issuance/channels/': typeof applicationInventoryIssuanceChannelsIndexRoute
@@ -652,6 +662,7 @@ export interface FileRouteTypes {
     | '/warehouse/$slug/'
     | '/purchase/po/$slug/edit'
     | '/purchase/po/deleted-drafts/$id'
+    | '/inventory/fg/builder/'
     | '/inventory/fg/import/'
     | '/inventory/fg/stock/'
     | '/inventory/issuance/channels/'
@@ -713,6 +724,7 @@ export interface FileRouteTypes {
     | '/warehouse/$slug'
     | '/purchase/po/$slug/edit'
     | '/purchase/po/deleted-drafts/$id'
+    | '/inventory/fg/builder'
     | '/inventory/fg/import'
     | '/inventory/fg/stock'
     | '/inventory/issuance/channels'
@@ -776,6 +788,7 @@ export interface FileRouteTypes {
     | '/(application)/warehouse/$slug/'
     | '/(application)/purchase/po/$slug/edit'
     | '/(application)/purchase/po/deleted-drafts/$id'
+    | '/(application)/inventory/fg/builder/'
     | '/(application)/inventory/fg/import/'
     | '/(application)/inventory/fg/stock/'
     | '/(application)/inventory/issuance/channels/'
@@ -1028,6 +1041,13 @@ declare module '@tanstack/react-router' {
       path: '/warehouse/$slug'
       fullPath: '/warehouse/$slug/'
       preLoaderRoute: typeof applicationWarehouseSlugIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/inventory/fg/builder/': {
+      id: '/(application)/inventory/fg/builder/'
+      path: '/inventory/fg/builder'
+      fullPath: '/inventory/fg/builder/'
+      preLoaderRoute: typeof applicationInventoryFgBuilderIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/inventory/fg/import/': {
@@ -1289,6 +1309,7 @@ interface applicationRouteRouteChildren {
   applicationWarehouseSlugIndexRoute: typeof applicationWarehouseSlugIndexRoute
   applicationPurchasePoSlugEditRoute: typeof applicationPurchasePoSlugEditRoute
   applicationPurchasePoDeletedDraftsIdRoute: typeof applicationPurchasePoDeletedDraftsIdRoute
+  applicationInventoryFgBuilderIndexRoute: typeof applicationInventoryFgBuilderIndexRoute
   applicationInventoryFgImportIndexRoute: typeof applicationInventoryFgImportIndexRoute
   applicationInventoryFgStockIndexRoute: typeof applicationInventoryFgStockIndexRoute
   applicationInventoryIssuanceChannelsIndexRoute: typeof applicationInventoryIssuanceChannelsIndexRoute
@@ -1354,6 +1375,8 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationPurchasePoSlugEditRoute: applicationPurchasePoSlugEditRoute,
   applicationPurchasePoDeletedDraftsIdRoute:
     applicationPurchasePoDeletedDraftsIdRoute,
+  applicationInventoryFgBuilderIndexRoute:
+    applicationInventoryFgBuilderIndexRoute,
   applicationInventoryFgImportIndexRoute:
     applicationInventoryFgImportIndexRoute,
   applicationInventoryFgStockIndexRoute: applicationInventoryFgStockIndexRoute,

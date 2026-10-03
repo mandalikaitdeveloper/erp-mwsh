@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
-import { describe, test, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
+import { act, cleanup, render, screen, fireEvent } from "@testing-library/react";
+import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
@@ -11,14 +11,20 @@ import { apiFetch } from "@/lib/api";
 import { PurchaseOrderCandidatesCard } from "@/features/purchase/po/candidates/components/candidates-card";
 
 const apiFetchMock = vi.mocked(apiFetch);
+let client: QueryClient;
 
 function wrapper({ children }: { children: ReactNode }) {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
 
 beforeEach(() => {
     apiFetchMock.mockReset();
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+});
+
+afterEach(() => {
+    cleanup();
+    client.clear();
 });
 
 describe("PurchaseOrderCandidatesCard", () => {
@@ -50,12 +56,38 @@ describe("PurchaseOrderCandidatesCard", () => {
     });
 
     test("renders error state with retry", async () => {
-        apiFetchMock.mockRejectedValueOnce(new Error("network"));
+        let rejectRequest!: (reason: Error) => void;
+        const request = new Promise<never>((_resolve, reject) => { rejectRequest = reject; });
+        apiFetchMock.mockReturnValueOnce(request).mockResolvedValueOnce([]);
         render(
             <PurchaseOrderCandidatesCard category="LOCAL" period={undefined} onPeriodChange={vi.fn()} />,
             { wrapper },
         );
-        expect(await screen.findByRole("button", { name: /coba lagi/i })).toBeDefined();
+        expect(screen.queryByRole("button", { name: /coba lagi/i })).toBeNull();
+        await act(async () => {
+            const rejected = new Promise<void>((resolve) => {
+                const unsubscribe = client.getQueryCache().subscribe(event => {
+                    if (event.query.state.status === "error") { unsubscribe(); resolve(); }
+                });
+            });
+            rejectRequest(new Error("network"));
+            await rejected;
+            // Cache settles before its batched observer notification reaches React.
+            await new Promise<void>(resolve => notifyManager.schedule(resolve));
+        });
+        expect(apiFetchMock).toHaveBeenCalledTimes(1);
+        await act(async () => {
+            const recovered = new Promise<void>((resolve) => {
+                const unsubscribe = client.getQueryCache().subscribe(event => {
+                    if (event.query.state.status === "success") { unsubscribe(); resolve(); }
+                });
+            });
+            fireEvent.click(screen.getByRole("button", { name: /coba lagi/i }));
+            await recovered;
+            await new Promise<void>(resolve => notifyManager.schedule(resolve));
+        });
+        expect(screen.getByText(/tidak ada rm/i)).toBeDefined();
+        expect(apiFetchMock).toHaveBeenCalledTimes(2);
     });
 
     test("queries with the given period instead of an internal current-month default", async () => {

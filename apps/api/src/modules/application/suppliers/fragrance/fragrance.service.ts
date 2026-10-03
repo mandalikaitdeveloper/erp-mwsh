@@ -18,6 +18,7 @@ import {
     SUPPLIER_EXPORT_MAX_ROWS,
 } from "../import/import.schema.js";
 import { enqueueSupplierFragranceSheetSync } from "./sheet/sheet.queue.js";
+import { buildSupplierCode } from "../../../../lib/supplier-code.js";
 
 // ── Private helpers ──────────────────────────────────────────────────────────
 
@@ -37,28 +38,6 @@ const isUniqueConflict = (err: Prisma.PrismaClientKnownRequestError, field: stri
         );
     }
     return false;
-};
-
-// Duplicated from supplier.service.ts — S1 compliance (no cross-service import).
-// If code format changes in supplier.service.ts, update here too.
-export const buildCode = async (
-    name: string,
-    client: Prisma.TransactionClient | typeof prisma = prisma,
-): Promise<string> => {
-    const prefix = name
-        .replace(/[^A-Za-z0-9]/g, "")
-        .slice(0, 5)
-        .padEnd(5, "X")
-        .toUpperCase();
-    const existing = await client.supplier.findMany({
-        where:  { code: { startsWith: `SUP-${prefix}-` } },
-        select: { code: true },
-    });
-    const maxSeq = existing.reduce((max, s) => {
-        const seq = parseInt(s.code.slice(-4), 10);
-        return isNaN(seq) ? max : Math.max(max, seq);
-    }, 0);
-    return `SUP-${prefix}-${String(maxSeq + 1).padStart(4, "0")}`;
 };
 
 const mapResponse = (row: Supplier): ResponseFragranceDTO => ({
@@ -129,7 +108,7 @@ export const create = async (
     actorEmail: string,
 ): Promise<ResponseFragranceDTO> => {
     const slug = normalizeSlug(data.name);
-    const code = data.code?.toUpperCase() ?? await buildCode(data.name);
+    const code = data.code?.toUpperCase() ?? await buildSupplierCode(data.name, prisma);
 
     try {
         const row = await prisma.supplier.create({

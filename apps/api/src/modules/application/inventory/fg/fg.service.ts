@@ -1,3 +1,4 @@
+import { assignForecastGroup } from "../shared/fg-group.shared.js";
 import { Prisma } from "@prisma/client";
 import type { FGStatus, GENDER, FinishGood, PrismaClient } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
@@ -31,18 +32,18 @@ import {
     EXPORT_COLUMN_KEYS,
 } from "./import/import.schema.js";
 
-const FG_INCLUDE = {
+export const FG_INCLUDE = {
     size: true,
     category: true,
     unit: true,
     forecast_param: { include: { forecast_group: true } },
 } satisfies Prisma.FinishGoodInclude;
 
-type FGWithRelations = Prisma.FinishGoodGetPayload<{
+export type FGWithRelations = Prisma.FinishGoodGetPayload<{
     include: typeof FG_INCLUDE;
 }>;
 
-const mapFGResponse = (fg: FGWithRelations): ResponseFGDTO => ({
+export const mapFGResponse = (fg: FGWithRelations): ResponseFGDTO => ({
     code: fg.code,
     slug: fg.slug,
     name: fg.name,
@@ -214,8 +215,13 @@ export const create = async (
     try {
     const result = await prisma.$transaction(async (tx) => {
             const sizeRec = await getOrCreateSize(tx, Number(data.size));
-            const categoryRec = await getOrCreateCategory(tx, String(data.category));
-            const unitRec = await getOrCreateUnit(tx, data.unit ?? "PCS");
+            // Never feed blank/null through normalizeSlug: String(null) → "null"
+            // and String("") → "" would create literal junk master rows. An
+            // absent category stays null; an absent unit falls back to PCS.
+            const categoryRec = data.category?.trim()
+                ? await getOrCreateCategory(tx, data.category)
+                : null;
+            const unitRec = await getOrCreateUnit(tx, data.unit?.trim() || "PCS");
             const slug = await generateUniqueFGSlug(tx, data.name);
 
             const fg = await tx.finishGood.create({
@@ -226,7 +232,7 @@ export const create = async (
                     gender: (data.gender ?? "UNISEX") as GENDER,
                     status: (data.status ?? "ACTIVE") as FGStatus,
                     size_id: sizeRec.id,
-                    category_id: categoryRec.id,
+                    category_id: categoryRec?.id ?? null,
                     unit_id: unitRec.id,
                     description: data.description ?? null,
                     is_others: data.is_others ?? false,
@@ -247,6 +253,8 @@ export const create = async (
                         : 0,
                 },
             });
+
+            if (data.forecast_group) await assignForecastGroup(tx, fg.id, data.forecast_group, actorEmail);
 
             const full = await tx.finishGood.findUniqueOrThrow({
                 where: { id: fg.id },
@@ -282,6 +290,7 @@ export const update = async (
         category,
         unit,
         code: _ignored,
+        forecast_group: _creationOnlyGroup,
         z_value,
         lead_time,
         distribution_percentage,
@@ -294,14 +303,21 @@ export const update = async (
             size !== undefined
                 ? (await getOrCreateSize(tx, Number(size))).id
                 : undefined;
+        // undefined = field omitted (leave unchanged); blank/null = explicit
+        // clear (set the FK to NULL). Never String(null)/String("") into
+        // getOrCreate, which would create "null"/"" master rows.
         const categoryId =
-            category !== undefined
-                ? (await getOrCreateCategory(tx, String(category))).id
-                : undefined;
+            category === undefined
+                ? undefined
+                : category?.trim()
+                    ? (await getOrCreateCategory(tx, category)).id
+                    : null;
         const unitId =
-            unit !== undefined
-                ? (await getOrCreateUnit(tx, String(unit))).id
-                : undefined;
+            unit === undefined
+                ? undefined
+                : unit?.trim()
+                    ? (await getOrCreateUnit(tx, unit)).id
+                    : null;
 
         let fg: FinishGood;
         try {

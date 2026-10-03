@@ -320,6 +320,7 @@ model FinishGood {
   unit             Unit?                    @relation(fields: [unit_id], references: [id])
   forecast_param   FinishGoodForecastParam?
   recipe           FGRecipe?
+  paired_rm        RawMaterial?             @relation("FGPairedRM")
   forecasts        Forecast[]
   fg_safety_stocks FGSafetyStock[]
   fg_stocks        FGStock[]
@@ -698,6 +699,7 @@ model RawMaterial {
   unit_id               Int?
   raw_mat_categories_id Int?
   is_others             Boolean   @default(false)
+  paired_fg_id          String?   @unique
   updated_by            String?
   created_at            DateTime  @default(now())
   updated_at            DateTime? @updatedAt
@@ -705,6 +707,7 @@ model RawMaterial {
 
   unit                 Unit?                     @relation(fields: [unit_id], references: [id], onDelete: SetNull)
   raw_mat_category     RawMatCategories?         @relation(fields: [raw_mat_categories_id], references: [id], onDelete: Restrict)
+  paired_fg            FinishGood?               @relation("FGPairedRM", fields: [paired_fg_id], references: [id], onDelete: SetNull)
   supplier_materials   SupplierMaterial[]
   rm_stocks            RMStock[]
   rm_issuances         RMIssuance[]

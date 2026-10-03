@@ -131,6 +131,37 @@ describe("fgService.create", () => {
         const result = await fgService.create({ ...BASE_FG, is_others: true }, ACTOR);
         expect(result.is_others).toBe(true);
     });
+
+    test("blank/null/omitted category stores null instead of junk master rows", async () => {
+        const blank = await fgService.create({ ...BASE_FG, code: "TEST-FG-CAT-BLANK", category: "" }, ACTOR);
+        const nullCat = await fgService.create({ ...BASE_FG, code: "TEST-FG-CAT-NULL", size: 99902, category: null }, ACTOR);
+        const omitted = await fgService.create({ ...BASE_FG, code: "TEST-FG-CAT-OMIT", size: 99903, category: undefined }, ACTOR);
+
+        expect(blank.category).toBeNull();
+        expect(nullCat.category).toBeNull();
+        expect(omitted.category).toBeNull();
+
+        const stored = await prisma.finishGood.findMany({
+            where: { code: { in: ["TEST-FG-CAT-BLANK", "TEST-FG-CAT-NULL", "TEST-FG-CAT-OMIT"] } },
+            select: { category_id: true },
+        });
+        expect(stored).toHaveLength(3);
+        expect(stored.every((row) => row.category_id === null)).toBe(true);
+    });
+
+    test("blank/null unit falls back to PCS instead of an empty unit row", async () => {
+        const blank = await fgService.create({ ...BASE_FG, code: "TEST-FG-UNIT-BLANK", unit: "" }, ACTOR);
+        const nullUnit = await fgService.create({ ...BASE_FG, code: "TEST-FG-UNIT-NULL", size: 99902, unit: null }, ACTOR);
+
+        expect(blank.unit).toBe("PCS");
+        expect(nullUnit.unit).toBe("PCS");
+
+        const stored = await prisma.finishGood.findMany({
+            where: { code: { in: ["TEST-FG-UNIT-BLANK", "TEST-FG-UNIT-NULL"] } },
+            include: { unit: true },
+        });
+        expect(stored.map((row) => row.unit?.name)).toEqual(["PCS", "PCS"]);
+    });
 });
 
 describe("fgService.update", () => {
@@ -235,6 +266,43 @@ describe("fgService.update", () => {
         await fgService.create(BASE_FG, ACTOR);
         const result = await fgService.update("test-fg-one", { is_others: true }, ACTOR);
         expect(result.is_others).toBe(true);
+    });
+
+    test("clearing category sets the FK to null without a 'null'/'' master row", async () => {
+        await fgService.create(BASE_FG, ACTOR);
+        const result = await fgService.update("test-fg-one", { category: null }, ACTOR);
+        expect(result.category).toBeNull();
+
+        const stored = await prisma.finishGood.findUniqueOrThrow({
+            where: { slug: "test-fg-one" },
+            select: { category_id: true },
+        });
+        expect(stored.category_id).toBeNull();
+    });
+
+    test("blank category on update sets the FK to null, not an empty category", async () => {
+        await fgService.create(BASE_FG, ACTOR);
+        const result = await fgService.update("test-fg-one", { category: "   " }, ACTOR);
+        expect(result.category).toBeNull();
+    });
+
+    test("clearing unit sets the FK to null without a 'null' unit row", async () => {
+        await fgService.create(BASE_FG, ACTOR);
+        const result = await fgService.update("test-fg-one", { unit: null }, ACTOR);
+        expect(result.unit).toBeNull();
+
+        const stored = await prisma.finishGood.findUniqueOrThrow({
+            where: { slug: "test-fg-one" },
+            select: { unit_id: true },
+        });
+        expect(stored.unit_id).toBeNull();
+    });
+
+    test("omitting category/unit leaves existing values untouched", async () => {
+        await fgService.create(BASE_FG, ACTOR);
+        const result = await fgService.update("test-fg-one", { name: "Name Only" }, ACTOR);
+        expect(result.category).toBe("Test Category 999");
+        expect(result.unit).toBe("PCS");
     });
 });
 

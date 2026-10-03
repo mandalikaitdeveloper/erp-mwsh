@@ -72,11 +72,11 @@ export function FGPrintButton({ printAll, queryParams, onPopupBlocked }: Props) 
             <Button
                 variant="ghost"
                 size="sm"
-                className="h-9 rounded-r-none font-bold"
+                className="h-9 min-w-0 flex-1 gap-1 rounded-r-none px-2 text-xs font-bold sm:gap-2 sm:px-3"
                 disabled={printAll.isPending || noneSelected}
                 onClick={runPrint}
             >
-                <Printer className="h-4 w-4 mr-2" />
+                <Printer className="size-3.5 shrink-0 sm:size-4" />
                 {printAll.isPending ? "Memuat..." : "Print PDF"}
             </Button>
             <DropdownMenu>
@@ -84,7 +84,7 @@ export function FGPrintButton({ printAll, queryParams, onPopupBlocked }: Props) 
                     <Button
                         variant="ghost"
                         size="sm"
-                        className="h-9 rounded-l-none border-l border-border px-2"
+                        className="h-9 shrink-0 rounded-l-none border-l border-border px-2"
                         aria-label="Pilih kolom cetak"
                     >
                         <ChevronDown className="h-4 w-4" />
@@ -122,7 +122,7 @@ export function FGPrintButton({ printAll, queryParams, onPopupBlocked }: Props) 
                         onSelect={runPrint}
                         className="font-bold"
                     >
-                        <Printer className="h-4 w-4 mr-2" />
+                        <Printer className="size-3.5 shrink-0 sm:size-4" />
                         Cetak {allSelected ? "semua kolom" : `${selected.size} kolom`}
                     </DropdownMenuItem>
                 </DropdownMenuContent>
