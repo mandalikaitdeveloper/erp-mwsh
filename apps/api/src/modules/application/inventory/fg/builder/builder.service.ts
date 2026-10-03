@@ -43,7 +43,9 @@ export const create = async (
         const result = await prisma.$transaction(async (tx) => {
             // --- 1. FG -------------------------------------------------------
             const sizeRec = await getOrCreateSize(tx, Number(data.fg.size));
-            const categoryRec = await getOrCreateCategory(tx, String(data.fg.category));
+            const categoryRec = data.fg.category
+                ? await getOrCreateCategory(tx, data.fg.category)
+                : null;
             const unitRec = await getOrCreateUnit(tx, data.fg.unit ?? "PCS");
             const fgSlug = await generateUniqueFGSlug(tx, data.fg.name);
 
@@ -55,7 +57,7 @@ export const create = async (
                     gender: data.fg.gender ?? "UNISEX",
                     status: data.fg.status ?? "ACTIVE",
                     size_id: sizeRec.id,
-                    category_id: categoryRec.id,
+                    category_id: categoryRec?.id ?? null,
                     unit_id: unitRec.id,
                     description: data.fg.description ?? null,
                     is_others: data.fg.is_others ?? false,

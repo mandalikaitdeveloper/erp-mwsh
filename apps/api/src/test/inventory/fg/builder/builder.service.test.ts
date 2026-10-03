@@ -233,6 +233,29 @@ describe("builder.create — rollback leaves nothing behind", () => {
     });
 });
 
+describe("FG-RM pair database invariant", () => {
+    test("rejects attaching two raw materials to the same FG", async () => {
+        const fg = await prisma.finishGood.create({
+            data: { code: "PAIR-CONFLICT-FG", slug: "pair-conflict-fg", name: "Pair Conflict", updated_by: ACTOR },
+        });
+        const first = await prisma.rawMaterial.create({
+            data: { slug: "pair-conflict-rm-1", name: "Pair Conflict RM 1", paired_fg_id: fg.id },
+        });
+        const second = await prisma.rawMaterial.create({
+            data: { slug: "pair-conflict-rm-2", name: "Pair Conflict RM 2" },
+        });
+
+        let rejected = false;
+        try {
+            await prisma.rawMaterial.update({ where: { id: second.id }, data: { paired_fg_id: fg.id } });
+        } catch {
+            rejected = true;
+        }
+        expect(rejected).toBe(true);
+        expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { id: first.id } })).paired_fg_id).toBe(fg.id);
+    });
+});
+
 describe("builder.create — created supplier reporting", () => {
     test("reports only newly created suppliers, not reused ones", async () => {
         await prisma.supplier.create({

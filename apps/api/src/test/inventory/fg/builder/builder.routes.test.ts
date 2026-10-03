@@ -1,6 +1,7 @@
 import { describe, test, expect, beforeAll, beforeEach, afterAll } from "bun:test";
 import app from "../../../../app.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
+import prisma from "../../../../config/prisma.js";
 import { resetDatabase } from "../../../setup.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
 
@@ -68,6 +69,7 @@ describe("POST /inventory/fg/builder", () => {
     test("403 without inventory:fg:write", async () => {
         const res = await post({ fg: baseFG, create_paired_rm: false }, fgRead);
         expect(res.status).toBe(403);
+        expect(await prisma.loggingActivity.count()).toBe(0);
     });
 
     test("403 when pairing without inventory:rm:write", async () => {
@@ -99,6 +101,7 @@ describe("POST /inventory/fg/builder", () => {
     });
 
     test("201 for a plain FG with only inventory:fg:write", async () => {
+        const activityBefore = await prisma.loggingActivity.count();
         const res = await post({ fg: baseFG, create_paired_rm: false }, fgWriteOnly);
         expect(res.status).toBe(201);
 
@@ -108,6 +111,17 @@ describe("POST /inventory/fg/builder", () => {
         expect(body.data.paired_rm_slug).toBeNull();
         expect(body.data.recipe_item_count).toBe(0);
         expect(Array.isArray(body.data.created_rm_slugs)).toBe(true);
+        expect(await prisma.loggingActivity.count()).toBe(activityBefore + 1);
+        const saved = await prisma.finishGood.findUniqueOrThrow({ where: { code: baseFG.code } });
+        expect(saved.category_id).toBeNull();
+    });
+
+    test("persists an explicit null category without creating a literal null category", async () => {
+        const res = await post({ fg: { ...baseFG, code: "FG_NULL_CATEGORY", category: null } }, fgWriteOnly);
+        expect(res.status).toBe(201);
+        const saved = await prisma.finishGood.findUniqueOrThrow({ where: { code: "FG_NULL_CATEGORY" } });
+        expect(saved.category_id).toBeNull();
+        expect(await prisma.finishGoodCategory.findFirst({ where: { name: "null" } })).toBeNull();
     });
 
     test("201 for a paired FG with the full permission set", async () => {

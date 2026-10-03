@@ -59,9 +59,9 @@ Two route tests added:
 
 ### Re-review
 
-Re-review: completed after remediation — route suite is 12 pass / 0 fail;
-focused supplier + builder suite is 315 pass / 0 fail; API typecheck and
-architecture checks exit 0.
+Re-review: completed after remediation — builder suite is 37 pass / 0 fail;
+focused supplier + builder suite is green; API typecheck and architecture
+checks exit 0; full API regression is 2379 pass / 0 fail.
 
 ## Other property checks
 
@@ -71,6 +71,8 @@ architecture checks exit 0.
 - Sheet-sync enqueues and the activity log run strictly after commit.
 - `builder.service.ts` does not import `rm.service.ts`, `recipe.service.ts`, or `supplier.service.ts` (arch test `S1` passes).
 - Supplier code generation is centralized in `apps/api/src/lib/supplier-code.ts`; supplier, fragrance, and inventory consumers no longer duplicate or cross-import the generator.
+- FG builder now preserves null/omitted FG categories instead of creating literal `null`/`undefined` category records.
+- Route tests assert one activity log on success and no activity log on authorization denial; the pair relation unique invariant is covered directly at the database boundary.
 
 ## Remaining risk
 
