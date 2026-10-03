@@ -4,7 +4,7 @@ import type { RequestForecastGroupAssignmentDTO } from "@erp/shared/forecast/set
 import { useGroup, useGroups } from "@/features/forecast/settings/use.settings";
 import { useDebounce } from "@/shared/hooks";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SelectFilter } from "@/components/ui/form/select";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -42,30 +42,40 @@ export function ForecastGroupFields({ value, onChange, errors = {}, eligible = t
         <div className="flex min-w-0 flex-col gap-3">
             <p className="text-xs text-muted-foreground">Opsional. Pilih grup yang sudah ada; kosongkan untuk membuat FG tanpa grup.</p>
             {!eligible && <p role="status" className="text-xs text-warning">Grouping hanya tersedia untuk status Active atau Favourite.</p>}
-            <Label className={labelClass} htmlFor={`${id}-search`}>Cari grup forecast</Label>
-            <Input id={`${id}-search`} value={search} maxLength={100} placeholder="Cari nama grup..." onChange={e => { setSearch(e.target.value); setPage(1); }} />
             <Label className={labelClass} htmlFor={`${id}-group`}>Grup forecast</Label>
-            <Select value={value?.id ?? "none"} onValueChange={key => {
-                if (key === "none") return onChange(null);
-                const group = options.find(g => g.id === key);
-                if (group) onChange({ id: group.id, version: group.version, role: null, mirror_source_fg_slug: null });
-            }}>
-                <SelectTrigger id={`${id}-group`} className="w-full" aria-invalid={Boolean(errors.id)}><SelectValue placeholder="Pilih grup forecast" /></SelectTrigger>
-                <SelectContent>
-                    <SelectItem value="none">Tanpa grup</SelectItem>
-                    {value && !options.some(g => g.id === value.id) && <SelectItem value={value.id}>{selected?.name ?? "Grup terpilih"}</SelectItem>}
-                    {options.map(g => <SelectItem key={g.id} value={g.id} disabled={!eligible}>{g.name} ({g.member_count} FG)</SelectItem>)}
-                </SelectContent>
-            </Select>
+            <SelectFilter
+                id={`${id}-group`}
+                aria-label="Grup forecast"
+                aria-invalid={Boolean(errors.id)}
+                variant="outline"
+                value={value?.id ?? "none"}
+                placeholder="Pilih grup forecast"
+                canSearching
+                isLoading={groups.isLoading}
+                searchMaxLength={100}
+                onSearchChange={next => { if (next !== search) { setSearch(next); setPage(1); } }}
+                options={[
+                    { value: "none", label: "Tanpa grup" },
+                    ...(value && !options.some(g => g.id === value.id)
+                        ? [{ value: value.id, label: selected?.name ?? "Grup terpilih", disabled: !eligible }]
+                        : []),
+                    ...options.map(g => ({ value: g.id, label: `${g.name} (${g.member_count} FG)`, disabled: !eligible })),
+                ]}
+                footer={Boolean(groups.data && groups.data.total > 25) && <div className="flex items-center justify-between gap-2 border-t border-border p-2">
+                    <Button type="button" variant="outline" size="sm" disabled={page === 1 || groups.isFetching} onClick={() => setPage(p => p - 1)}>Sebelumnya</Button>
+                    <span className="text-xs text-muted-foreground">Halaman {page}</span>
+                    <Button type="button" variant="outline" size="sm" disabled={page * 25 >= (groups.data?.total ?? 0) || groups.isFetching} onClick={() => setPage(p => p + 1)}>Berikutnya</Button>
+                </div>}
+                onChange={key => {
+                    if (key === "none") return onChange(null);
+                    const group = options.find(g => g.id === key);
+                    if (group) onChange({ id: group.id, version: group.version, role: null, mirror_source_fg_slug: null });
+                }}
+            />
             {fieldError(errors.id)}
             {groups.isLoading && <p role="status" className="text-xs text-muted-foreground">Memuat daftar grup...</p>}
             {groups.isError && <div role="alert" className="text-xs text-destructive">Gagal memuat daftar grup. <Button type="button" variant="outline" size="sm" onClick={() => void groups.refetch()}>Coba lagi</Button></div>}
             {!groups.isLoading && !groups.isError && options.length === 0 && <p className="text-xs text-muted-foreground">Tidak ada grup yang cocok.</p>}
-            {Boolean(groups.data && groups.data.total > 25) && <div className="flex items-center justify-between gap-2">
-                <Button type="button" variant="outline" size="sm" disabled={page === 1 || groups.isFetching} onClick={() => setPage(p => p - 1)}>Sebelumnya</Button>
-                <span className="text-xs text-muted-foreground">Halaman {page}</span>
-                <Button type="button" variant="outline" size="sm" disabled={page * 25 >= (groups.data?.total ?? 0) || groups.isFetching} onClick={() => setPage(p => p + 1)}>Berikutnya</Button>
-            </div>}
             {value && <>
                 {detail.isLoading && <p role="status" className="text-xs text-muted-foreground">Memuat anggota grup...</p>}
                 {detail.isError && <p role="alert" className="text-xs text-destructive">Gagal memuat grup terpilih. Muat ulang atau pilih grup lain.</p>}
@@ -80,10 +90,21 @@ export function ForecastGroupFields({ value, onChange, errors = {}, eligible = t
                 {fieldError(errors.role)}
                 {value.role === "MIRROR" && <>
                     <Label className={labelClass} htmlFor={`${id}-source`}>Sumber mirror</Label>
-                    <Select value={value.mirror_source_fg_slug ?? "none"} onValueChange={key => onChange({ ...value, mirror_source_fg_slug: key === "none" ? null : key })}>
-                        <SelectTrigger id={`${id}-source`} className="w-full"><SelectValue /></SelectTrigger>
-                        <SelectContent><SelectItem value="none">Belum ditentukan</SelectItem>{selected?.members.map(m => <SelectItem key={m.fg_slug} value={m.fg_slug}>{m.fg_code} — {m.fg_name}</SelectItem>)}</SelectContent>
-                    </Select>
+                    <SelectFilter
+                        id={`${id}-source`}
+                        aria-label="Sumber mirror"
+                        aria-invalid={Boolean(errors.mirror_source_fg_slug)}
+                        variant="outline"
+                        value={value.mirror_source_fg_slug ?? "none"}
+                        placeholder="Pilih sumber mirror"
+                        canSearching
+                        isLoading={detail.isLoading}
+                        options={[
+                            { value: "none", label: "Belum ditentukan" },
+                            ...(selected?.members.map(m => ({ value: m.fg_slug, label: `${m.fg_code} — ${m.fg_name}` })) ?? []),
+                        ]}
+                        onChange={key => onChange({ ...value, mirror_source_fg_slug: key === "none" ? null : String(key) })}
+                    />
                     {fieldError(errors.mirror_source_fg_slug)}
                 </>}
                 {(!value.role || (value.role === "MIRROR" && !value.mirror_source_fg_slug)) && <p className="text-xs text-warning">Konfigurasi belum lengkap. FG tetap dapat disimpan dan akan muncul dalam diagnostik grup.</p>}

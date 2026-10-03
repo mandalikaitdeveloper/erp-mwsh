@@ -33,3 +33,15 @@ verification is skipped by explicit user choice; source/RTL evidence does not
 certify rendered responsive geometry or browser focus behavior.
 
 Status: PASS
+
+
+Searchable group/source follow-up: SelectFilter gains optional remote-search,
+variant and accessible ID/error props; existing callers keep their defaults.
+ForecastGroupFields reuses it without new requests, permissions or group-write
+logic. Version reload and mirror reset remain unchanged. Scoped interaction
+regressions pass; current full gates are tracked in fg-create-group-fe-uit.md.
+Re-review after preserving the 100-character search boundary and moving paging
+inside the modal dropdown: PASS. Footer stays outside Command to avoid Enter
+selecting a stale option. Optional defaults preserve existing callers. Full
+logic 796/796, UI 702/702, check/typecheck/build pass; browser remains skipped.
+Browser remains skipped. Skills also include frontend-design:frontend-design.

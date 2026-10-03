@@ -193,6 +193,12 @@ type SelectFilterProps = {
     disabled?: boolean;
     size?: ButtonProps["size"];
     "aria-label"?: string;
+    "aria-invalid"?: boolean;
+    id?: string;
+    variant?: ButtonProps["variant"];
+    onSearchChange?: (value: string) => void;
+    searchMaxLength?: number;
+    footer?: React.ReactNode;
 };
 
 export function SelectFilter({
@@ -207,33 +213,47 @@ export function SelectFilter({
     disabled = false,
     size,
     "aria-label": ariaLabel,
+    "aria-invalid": ariaInvalid,
+    id,
+    variant,
+    onSearchChange,
+    searchMaxLength,
+    footer,
 }: SelectFilterProps) {
     const [open, setOpen] = React.useState(false);
     const [search, setSearch] = React.useState("");
 
-    React.useEffect(() => {
-        if (!open) setSearch("");
-    }, [open]);
+    const handleSearchChange = (next: string) => {
+        const text = searchMaxLength === undefined ? next : next.slice(0, searchMaxLength);
+        setSearch(text);
+        onSearchChange?.(text);
+    };
+    const handleOpenChange = (next: boolean) => {
+        setOpen(next);
+        if (!next) handleSearchChange("");
+    };
 
     const selectedOption = options.find((opt) => String(opt.value) === String(value));
     const selectedLabel = selectedOption?.label ?? "";
 
     const filteredOptions = canSearching
-        ? options.filter((opt) => opt.label.toLowerCase().includes(search.toLowerCase()))
+        ? options.filter((opt) => opt.label.toLowerCase().includes(search.trim().toLowerCase()))
         : options;
 
     const isActive = value !== undefined && value !== null && value !== "";
 
     return (
         <div className={cn("relative", className)}>
-            <Popover open={open} onOpenChange={setOpen} modal={true}>
+            <Popover open={open} onOpenChange={handleOpenChange} modal={true}>
                 <PopoverTrigger asChild>
                     <Button
                         size={size}
-                        variant={isActive ? "default" : "outline"}
+                        variant={variant ?? (isActive ? "default" : "outline")}
                         role="combobox"
                         aria-expanded={open}
                         aria-label={ariaLabel}
+                        aria-invalid={ariaInvalid}
+                        id={id}
                         disabled={isLoading || disabled}
                         className={cn("w-full justify-between border-border shadow-none h-9 text-xs font-medium")}
                     >
@@ -248,7 +268,7 @@ export function SelectFilter({
                                         e.preventDefault();
                                         e.stopPropagation();
                                         onReset();
-                                        setOpen(false);
+                                        handleOpenChange(false);
                                     }}
                                 />
                             ) : (
@@ -262,16 +282,17 @@ export function SelectFilter({
                     align="start"
                     side="bottom"
                     sideOffset={4}
-                    className="w-full p-0 max-h-[min(320px,calc(100vh-120px))] overflow-hidden"
+                    className="flex w-full flex-col p-0 max-h-[min(320px,calc(100vh-120px))] overflow-hidden"
                     style={{ width: "var(--radix-popover-trigger-width)" }}
                 >
-                    <Command shouldFilter={false} className="h-full">
+                    <Command shouldFilter={false} className="h-auto min-h-0 flex-1">
                         {canSearching && (
                             <div className="sticky top-0 z-10 bg-popover">
                                 <CommandInput
                                     placeholder="Cari..."
                                     value={search}
-                                    onValueChange={setSearch}
+                                    maxLength={searchMaxLength}
+                                    onValueChange={handleSearchChange}
                                     autoFocus
                                 />
                             </div>
@@ -285,7 +306,7 @@ export function SelectFilter({
                                     <CommandItem
                                         onSelect={() => {
                                             onReset();
-                                            setOpen(false);
+                                            handleOpenChange(false);
                                         }}
                                         className="text-muted-foreground italic flex border-b rounded-none mb-1"
                                     >
@@ -302,7 +323,7 @@ export function SelectFilter({
                                         disabled={option.disabled}
                                         onSelect={() => {
                                             onChange(option.value);
-                                            setOpen(false);
+                                            handleOpenChange(false);
                                         }}
                                         className="flex flex-col items-start"
                                     >
@@ -327,6 +348,7 @@ export function SelectFilter({
                             </CommandGroup>
                         </CommandList>
                     </Command>
+                    {footer && <div className="shrink-0">{footer}</div>}
                 </PopoverContent>
             </Popover>
         </div>

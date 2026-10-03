@@ -28,6 +28,10 @@
 
 ### Changed
 
+- FG forecast-group and mirror-source selectors now reuse searchable selection
+  dropdowns. Group search stays debounced/server-backed, pagination preserves
+  the selected assignment, and mirror options search by FG code/name.
+
 - Reconciled FG Builder specification and plan status with committed backend
   and frontend implementation. Verification reports distinguish historical
   evidence, current read-only browser results and verified isolated Save/grouping,
