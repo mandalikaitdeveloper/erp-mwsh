@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { errorAtom } from "@/shared/store";
 import { ApiClientError } from "@/lib/api";
 import { stepForError } from "../builder.utils";
 import { useForm, type FieldPath } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2 } from "lucide-react";
+import { ArrowLeft, Check, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
 import { handleApiFormError } from "@/lib/utils/error";
@@ -15,18 +15,32 @@ import { useFormFGBuilder, visibleSteps, type BuilderStep } from "../use.fg-buil
 import { StepProduct } from "./step-product";
 import { StepRecipe } from "./step-recipe";
 import { StepMaterials } from "./step-materials";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { PERMISSIONS } from "@/shared/permissions";
+import { StepForecast } from "./step-forecast";
 import { StepReview } from "./step-review";
 
 const STEP_LABELS: Record<BuilderStep, string> = {
   product: "Produk",
   recipe: "Resep",
   materials: "Bahan Baku",
+  forecast: "Forecast",
   review: "Review",
+};
+
+const STEP_DESCRIPTIONS: Record<BuilderStep, string> = {
+  product: "Identitas dan perencanaan",
+  recipe: "Komposisi dan kuantitas",
+  materials: "Supplier bahan baru",
+  forecast: "Grup dan peran produk",
+  review: "Periksa sebelum menyimpan",
 };
 
 export function FGBuilderShell() {
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const navigate = useNavigate();
+  const { hasAll } = usePermissions();
+  const canForecast = hasAll([PERMISSIONS.forecast.read, PERMISSIONS.forecast.settingsManage]);
   const setError = useSetAtom(errorAtom);
 
   const form = useForm<FGBuilderFormValues>({
@@ -59,6 +73,7 @@ export function FGBuilderShell() {
   const watchItems = form.watch("recipe.items") || [];
 
   const steps = visibleSteps({
+    can_forecast: canForecast,
     has_recipe: watchHasRecipe ?? false,
     create_paired_rm: watchCreatePairedRM ?? false,
     items: watchItems,
@@ -76,6 +91,8 @@ export function FGBuilderShell() {
         "fg.unit", "fg.status", "fg.description", "fg.is_others",
         "fg.z_value", "fg.lead_time", "fg.distribution_percentage", "fg.safety_percentage"
       ];
+    } else if (currentStep === "forecast") {
+      fieldsToValidate = ["fg.forecast_group"];
     } else if (currentStep === "recipe") {
       fieldsToValidate = ["recipe.items", "paired_rm_quantity"];
     } else if (currentStep === "materials") {
@@ -106,6 +123,11 @@ export function FGBuilderShell() {
     try {
       await create.mutateAsync(data);
     } catch (error) {
+      if (error instanceof ApiClientError && error.status === 409 && data.fg.forecast_group) {
+        form.setError("fg.forecast_group.version", { message: error.message });
+        jumpToError("fg.forecast_group.version");
+        return;
+      }
       let firstPath: string | undefined;
       const handled = handleApiFormError<FGBuilderFormValues>(error, (path, fieldError) => {
         firstPath ??= path;
@@ -119,54 +141,61 @@ export function FGBuilderShell() {
   };
 
   return (
-    <div className="flex flex-col gap-6 w-full max-w-4xl mx-auto py-6">
-      <div className="flex flex-col gap-2">
+    <div className="flex w-full min-w-0 flex-col gap-5 pb-24">
+      <div className="flex flex-col items-start gap-2">
+        <Button asChild variant="outline" size="sm">
+          <Link to="/inventory/fg"><ArrowLeft className="size-4" />Kembali ke daftar</Link>
+        </Button>
         <h1 className="text-2xl font-bold tracking-tight">Buat Produk Lengkap</h1>
         <p className="text-sm text-muted-foreground">Buat Finished Good beserta Raw Material pasangan, resep, dan supplier dalam satu aksi.</p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 mb-6">
+      <ol aria-label="Langkah pembuatan produk" className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
         {steps.map((step, index) => (
-          <div key={step} className="flex items-center gap-2">
+          <li key={step} aria-current={index === safeStepIndex ? "step" : undefined}
+            className={`flex min-w-0 items-center gap-3 rounded-md border p-3 ${index === safeStepIndex ? "border-primary bg-primary/5" : "border-border bg-card"}`}>
             <div
-              className={`flex items-center justify-center w-8 h-8 rounded-full border-2 text-sm font-semibold
+              className={`flex size-8 shrink-0 items-center justify-center rounded-md border text-sm font-bold
                 ${index === safeStepIndex ? "border-primary bg-primary text-primary-foreground" : 
-                  index < safeStepIndex ? "border-primary text-primary" : "border-muted text-muted-foreground"}`}
+                  index < safeStepIndex ? "border-success/25 bg-success/10 text-success" : "border-border bg-muted text-muted-foreground"}`}
             >
-              {index + 1}
+              {index < safeStepIndex ? <Check aria-label="Selesai" className="size-4" /> : index + 1}
             </div>
-            <span className={`text-sm font-medium ${index === safeStepIndex ? "text-foreground" : "text-muted-foreground"}`}>
-              {STEP_LABELS[step]}
-            </span>
-            {index < steps.length - 1 && <div className="w-8 h-[2px] bg-border" />}
-          </div>
+            <div className="min-w-0">
+              <span className="text-sm font-bold text-foreground">{STEP_LABELS[step]}</span>
+              <p className="text-xs text-muted-foreground">{STEP_DESCRIPTIONS[step]}</p>
+            </div>
+          </li>
         ))}
-      </div>
+      </ol>
 
-      <Form methods={form} onSubmit={form.handleSubmit(onSubmit, (errors) => {
-        if (errors.fg || errors.create_paired_rm) jumpToError("fg");
+      <Form methods={form} className="flex w-full min-w-0 flex-col gap-5" onSubmit={form.handleSubmit(onSubmit, (errors) => {
+        if (errors.fg?.forecast_group) jumpToError("fg.forecast_group");
+        else if (errors.fg || errors.create_paired_rm) jumpToError("fg");
         else if (errors.paired_rm_suppliers) jumpToError("paired_rm_suppliers");
         else jumpToError("recipe");
       })}>
         {currentStep === "product" && <StepProduct />}
         {currentStep === "recipe" && <StepRecipe />}
         {currentStep === "materials" && <StepMaterials />}
+        {currentStep === "forecast" && <StepForecast />}
         {currentStep === "review" && <StepReview />}
 
-        <div className="flex justify-between mt-8 pt-6 border-t border-border">
+        <div role="group" aria-label="Navigasi form produk" className="fixed inset-x-0 bottom-0 z-20 grid min-w-0 grid-cols-2 gap-3 border-t border-border bg-background p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:flex sm:justify-between md:px-6 lg:left-[var(--application-sidebar-width,0px)]">
           <Button
             type="button"
             variant="outline"
             onClick={handleBack}
             disabled={safeStepIndex === 0 || create.isPending}
+            className="min-w-0 w-full sm:w-auto"
           >
             Kembali
           </Button>
 
           {safeStepIndex < steps.length - 1 ? (
-            <Button type="button" onClick={handleNext}>Selanjutnya</Button>
+            <Button type="button" className="min-w-0 w-full sm:w-auto" onClick={handleNext}>Selanjutnya</Button>
           ) : (
-            <Button type="submit" disabled={create.isPending}>
+            <Button type="submit" disabled={create.isPending} className="min-w-0 w-full bg-success text-success-foreground hover:bg-success/90 sm:w-auto">
               {create.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Simpan Produk
             </Button>

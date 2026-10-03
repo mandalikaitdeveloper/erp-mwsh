@@ -1,3 +1,4 @@
+import { FGFormSection } from "../../components/form/fg-form-section";
 import { useFormContext } from "react-hook-form";
 import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
@@ -28,8 +29,8 @@ export function StepProduct() {
   const createPairedRM = form.watch("create_paired_rm");
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 py-4">
-      <div className="space-y-4">
+    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <FGFormSection title="Informasi Produk" description="Lengkapi identitas produk dan pilih data terkait yang ingin dibuat.">
         <InputForm
           required
           control={form.control}
@@ -44,7 +45,7 @@ export function StepProduct() {
           label="NAMA PRODUK"
           placeholder="Nama produk lengkap"
         />
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <EnhancedCreatableCombobox
             required
             name="fg.size"
@@ -63,7 +64,7 @@ export function StepProduct() {
             options={GENDER.map((g) => ({ value: g, label: g }))}
           />
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <EnhancedCreatableCombobox
             name="fg.category"
             label="TIPE / KATEGORI"
@@ -97,54 +98,13 @@ export function StepProduct() {
           name="fg.description"
           label="DESKRIPSI"
           placeholder="Keterangan tambahan..."
-          className="h-[96px]"
+          className="min-h-24 resize-y"
         />
-
-        <div className="flex flex-col gap-3 pt-2">
-          <div className="flex items-center gap-2">
-            <Checkbox id="fg-create-others" checked={form.watch("fg.is_others")} onCheckedChange={(v) => form.setValue("fg.is_others", v === true)} />
-            <label htmlFor="fg-create-others" className="text-sm font-medium cursor-pointer">Others</label>
-          </div>
-          <Can perm={PERMISSIONS.forecastRecipe.write}>
-          <div className="flex items-center gap-2">
-            <Checkbox id="fg-has-recipe" checked={form.watch("has_recipe")} onCheckedChange={(v) => {
-              const next = toggleRecipe(form.getValues(), v === true);
-              form.setValue("has_recipe", next.has_recipe);
-              form.setValue("recipe", next.recipe);
-              form.clearErrors("recipe");
-            }} />
-            <label htmlFor="fg-has-recipe" className="text-sm font-medium cursor-pointer">Punya resep</label>
-          </div>
-          </Can>
-          <Can allOf={[PERMISSIONS.inventory.rmWrite, PERMISSIONS.forecastRecipe.write]}>
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center gap-2">
-              <Checkbox id="fg-create-paired" checked={createPairedRM} onCheckedChange={(v) => {
-                const next = togglePairing(form.getValues(), v === true);
-                form.setValue("create_paired_rm", next.create_paired_rm);
-                form.setValue("paired_rm_quantity", next.paired_rm_quantity);
-                form.setValue("paired_rm_suppliers", next.paired_rm_suppliers);
-                form.setValue("recipe", next.recipe);
-                form.clearErrors(["paired_rm_quantity", "paired_rm_suppliers", "recipe"]);
-              }} />
-              <label htmlFor="fg-create-paired" className="text-sm font-medium cursor-pointer">Buat RM pasangan</label>
-            </div>
-            {createPairedRM && (
-              <p className="text-xs text-muted-foreground ml-6">
-                RM pasangan "{form.watch("fg.name") || "«nama FG»"}" akan dibuat otomatis beserta resep 1:1 (qty default 1, dapat diubah di Step 2). Kode produk dipakai sebagai barcode RM.
-              </p>
-            )}
-          </div>
-          </Can>
-        </div>
-      </div>
+      </FGFormSection>
 
       <Can perm={PERMISSIONS.inventory.fgWrite}>
-        <div className="space-y-4">
-          <p className="uppercase text-[10px] font-extrabold text-muted-foreground">
-            Parameter Perencanaan
-          </p>
-          <div className="grid grid-cols-2 gap-3">
+        <FGFormSection title="Parameter Perencanaan" description="Pengaturan kebutuhan dan cadangan stok produk.">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <InputForm
               type="number"
               step="0.01"
@@ -177,7 +137,44 @@ export function StepProduct() {
               placeholder="0"
             />
           </div>
-        </div>
+          <div className="flex flex-col gap-3 rounded-md border border-border bg-muted/50 p-3">
+            <div className="flex items-center gap-2">
+              <Checkbox id="fg-create-others" checked={form.watch("fg.is_others")} onCheckedChange={(v) => form.setValue("fg.is_others", v === true)} />
+              <label htmlFor="fg-create-others" className="text-sm font-medium cursor-pointer">Others</label>
+            </div>
+            <Can perm={PERMISSIONS.forecastRecipe.write}>
+            <div className="flex items-center gap-2">
+              <Checkbox id="fg-has-recipe" checked={form.watch("has_recipe")} onCheckedChange={(v) => {
+                const next = toggleRecipe(form.getValues(), v === true);
+                form.setValue("has_recipe", next.has_recipe);
+                form.setValue("recipe", next.recipe);
+                form.clearErrors("recipe");
+              }} />
+              <label htmlFor="fg-has-recipe" className="text-sm font-medium cursor-pointer">Punya resep</label>
+            </div>
+            </Can>
+            <Can allOf={[PERMISSIONS.inventory.rmWrite, PERMISSIONS.forecastRecipe.write]}>
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center gap-2">
+                <Checkbox id="fg-create-paired" checked={createPairedRM} onCheckedChange={(v) => {
+                  const next = togglePairing(form.getValues(), v === true);
+                  form.setValue("create_paired_rm", next.create_paired_rm);
+                  form.setValue("paired_rm_quantity", next.paired_rm_quantity);
+                  form.setValue("paired_rm_suppliers", next.paired_rm_suppliers);
+                  form.setValue("recipe", next.recipe);
+                  form.clearErrors(["paired_rm_quantity", "paired_rm_suppliers", "recipe"]);
+                }} />
+                <label htmlFor="fg-create-paired" className="text-sm font-medium cursor-pointer">Buat RM pasangan</label>
+              </div>
+              {createPairedRM && (
+                <p className="text-xs text-muted-foreground ml-6">
+                  RM pasangan "{form.watch("fg.name") || "«nama FG»"}" akan dibuat otomatis beserta resep 1:1 (qty default 1, dapat diubah di Step 2). Kode produk dipakai sebagai barcode RM.
+                </p>
+              )}
+            </div>
+            </Can>
+          </div>
+        </FGFormSection>
       </Can>
     </div>
   );

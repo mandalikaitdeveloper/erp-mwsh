@@ -114,7 +114,10 @@ function AppLayout() {
     }, [toggleSidebar]);
 
     return (
-        <div className="flex h-screen w-full overflow-hidden bg-background">
+        <div className={cn(
+            "flex h-screen w-full overflow-hidden bg-background [--application-sidebar-width:0px]",
+            collapsed ? "lg:[--application-sidebar-width:4rem]" : "lg:[--application-sidebar-width:16rem]",
+        )}>
             {/* Desktop sidebar — fixed column, collapsible to an icon rail (⌘B / Ctrl+B) */}
             <aside
                 className={cn(

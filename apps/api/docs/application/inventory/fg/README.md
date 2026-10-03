@@ -381,3 +381,9 @@ Saat menambah endpoint atau field baru ke modul ini:
 - [Stock module docs](./stock/README.md)
 - [Stock frontend integration](./stock/frontend-integration.md)
 - Postman: folder `Inventory > FG`
+
+## Create-time Forecast Grouping
+
+Create FG and complete builder optionally attach the new FG to an existing group using the canonical shared `forecast_group` assignment. Group version CAS, membership/initial ACUAN and history run inside the existing inventory transaction; no migration or new permission is needed. Grouping requires forecast read/settings in addition to FG write. Update FG rejects this create-only field; existing membership is edited in Forecast Settings.
+
+See [frontend integration contract](./frontend-integration.md#create-time-forecast-grouping-2026-10-03), shared `forecast/settings/group.schema.ts`, and `src/test/inventory/fg/group-assignment.{service,routes}.test.ts`. Run `bun test --serial src/test/inventory/fg/group-assignment.service.test.ts src/test/inventory/fg/group-assignment.routes.test.ts` from apps/api.

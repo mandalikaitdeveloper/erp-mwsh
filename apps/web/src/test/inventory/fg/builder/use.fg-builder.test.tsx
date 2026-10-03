@@ -5,6 +5,10 @@ import { visibleSteps } from "@/features/inventory/fg/builder/use.fg-builder";
 const none = { has_recipe: false, create_paired_rm: false, items: [] };
 
 describe("visibleSteps", () => {
+  test("authorized forecast step appears before review after materials", () => {
+    expect(visibleSteps({ ...none, can_forecast: true, create_paired_rm: true }))
+      .toEqual(["product", "recipe", "materials", "forecast", "review"]);
+  });
   test("plain FG shows only product and review", () => {
     expect(visibleSteps(none)).toEqual(["product", "review"]);
   });
@@ -80,5 +84,8 @@ describe("useFormFGBuilder invalidation", () => {
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["inventory.rm"], type: "all" });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["forecast.recipes"], type: "all" });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["suppliers"], type: "all" });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["forecast"], type: "all" });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["forecast-others"], type: "all" });
+    expect(invalidateSpy).toHaveBeenCalledWith(expect.objectContaining({ predicate: expect.any(Function), type: "all" }));
   });
 });

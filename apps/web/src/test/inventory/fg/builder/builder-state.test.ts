@@ -31,7 +31,7 @@ describe("builder state transitions", () => {
     expect(switchRecipeMode(paired.recipe!.items[0], "EXISTING")).toEqual({ mode: "EXISTING", rm_slug: "", quantity: 2, use_size_calc: false });
   });
   test.each([
-    ["fg.code", "product"], ["create_paired_rm", "product"], ["recipe.items.0.rm_slug", "recipe"],
+    ["fg.forecast_group.version", "forecast"], ["fg.forecast_group.id", "forecast"], ["fg.code", "product"], ["create_paired_rm", "product"], ["recipe.items.0.rm_slug", "recipe"],
     ["paired_rm_quantity", "recipe"], ["recipe.items.0.rm.suppliers.0.unit_price", "materials"],
     ["paired_rm_suppliers", "materials"], ["unexpected", "product"],
   ])("routes %s errors to %s", (path, step) => expect(stepForError(path)).toBe(step));

@@ -1,3 +1,8 @@
+import { ForecastGroupFields } from "./forecast-group-fields";
+import { ApiClientError } from "@/lib/api";
+import { useSetAtom } from "jotai";
+import { errorAtom } from "@/shared/store";
+import { FGFormSection } from "./fg-form-section";
 import { useState } from "react";
 import { useForm, type SubmitHandler } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -34,6 +39,7 @@ interface Props {
 // defaults.
 export function CreateFGBody({ onSuccess, onCancel }: Props) {
     const { create } = useFormInventoryFG();
+    const setError = useSetAtom(errorAtom);
     const [unitSearch, setUnitSearch] = useState("");
     const [categorySearch, setCategorySearch] = useState("");
     const sizeSelector = useSizeSelector();
@@ -63,14 +69,18 @@ export function CreateFGBody({ onSuccess, onCancel }: Props) {
             const res = await create.mutateAsync(data);
             onSuccess?.(res);
         } catch (error) {
-            handleApiFormError(error, form.setError);
+            if (error instanceof ApiClientError && error.status === 409 && data.forecast_group) {
+                form.setError("forecast_group.version", { message: error.message });
+            } else if (!handleApiFormError(error, form.setError)) {
+                setError({ message: error instanceof ApiClientError ? error.message : "Gagal menyimpan produk" });
+            }
         }
     };
 
     return (
         <Form methods={form} onSubmit={form.handleSubmit(onSubmit)}>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 py-4">
-                <div className="space-y-4">
+            <div className="grid grid-cols-1 items-start gap-4 py-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+                <FGFormSection title="Informasi Produk" description="Identitas, klasifikasi, dan keterangan produk.">
                     <InputForm
                         required
                         control={form.control}
@@ -87,7 +97,7 @@ export function CreateFGBody({ onSuccess, onCancel }: Props) {
                         placeholder="Nama produk lengkap"
                         error={form.formState.errors.name}
                     />
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <EnhancedCreatableCombobox
                             required
                             name="size"
@@ -107,7 +117,7 @@ export function CreateFGBody({ onSuccess, onCancel }: Props) {
                             error={form.formState.errors.gender}
                         />
                     </div>
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <EnhancedCreatableCombobox
                             name="category"
                             label="TIPE / KATEGORI"
@@ -142,20 +152,17 @@ export function CreateFGBody({ onSuccess, onCancel }: Props) {
                         label="DESKRIPSI"
                         placeholder="Keterangan tambahan..."
                         error={form.formState.errors.description}
-                        className="h-[96px]"
+                        className="min-h-24 resize-y"
                     />
                     <div className="flex items-center gap-2">
                         <Checkbox id="fg-create-others" checked={form.watch("is_others")} onCheckedChange={(v) => form.setValue("is_others", v === true)} />
                         <label htmlFor="fg-create-others" className="text-xs font-bold text-muted-foreground cursor-pointer">Others</label>
                     </div>
-                </div>
+                </FGFormSection>
 
                 <Can perm={PERMISSIONS.inventory.fgWrite}>
-                    <div className="space-y-4">
-                        <p className="uppercase text-[10px] font-extrabold text-muted-foreground">
-                            Parameter Perencanaan
-                        </p>
-                        <div className="grid grid-cols-2 gap-3">
+                    <FGFormSection title="Parameter Perencanaan" description="Pengaturan kebutuhan dan cadangan stok produk.">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <InputForm
                                 type="number"
                                 step="0.01"
@@ -192,15 +199,24 @@ export function CreateFGBody({ onSuccess, onCancel }: Props) {
                                 error={form.formState.errors.safety_percentage}
                             />
                         </div>
-                    </div>
+                        <Can allOf={[PERMISSIONS.forecast.read, PERMISSIONS.forecast.settingsManage]}>
+                            <div className="border-t border-border pt-4">
+                                <h3 className="mb-3 text-sm font-bold">Forecast Grouping</h3>
+                                <ForecastGroupFields value={form.watch("forecast_group")} eligible={form.watch("status") !== "PENDING"} onChange={value => {
+                                    form.setValue("forecast_group", value, { shouldDirty: true });
+                                    form.clearErrors("forecast_group");
+                                }} errors={{ id: form.formState.errors.forecast_group?.id?.message, version: form.formState.errors.forecast_group?.version?.message, role: form.formState.errors.forecast_group?.role?.message, mirror_source_fg_slug: form.formState.errors.forecast_group?.mirror_source_fg_slug?.message }} />
+                            </div>
+                        </Can>
+                    </FGFormSection>
                 </Can>
             </div>
 
-            <div className="flex gap-2 pt-4 justify-end border-t mt-4">
-                <Button variant="ghost" size="sm" type="button" onClick={onCancel} className="w-1/4 rounded-md font-bold text-muted-foreground">
+            <div className="sticky bottom-0 z-10 mt-4 flex flex-col-reverse gap-2 border-t border-border bg-background py-4 sm:flex-row sm:justify-end">
+                <Button variant="outline" size="sm" type="button" onClick={onCancel} className="w-full font-semibold sm:w-auto">
                     Batal
                 </Button>
-                <Button size="sm" type="submit" disabled={create.isPending} className="w-1/2 rounded-md font-bold px-8 bg-success hover:bg-success text-success-foreground shadow-none">
+                <Button size="sm" type="submit" disabled={create.isPending} className="w-full font-semibold sm:w-auto bg-success text-success-foreground hover:bg-success/90">
                     {create.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
                     Simpan Produk
                 </Button>

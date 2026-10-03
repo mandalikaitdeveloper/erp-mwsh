@@ -6,6 +6,7 @@ import { useDebounce } from "@/shared/hooks";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import type { FGStatusEnumDTO } from "@erp/shared";
+import { invalidateFGForecast } from "./fg-forecast-cache";
 import { inventoryFgQueries } from "./fg.queries";
 import * as fgService from "./fg.service";
 import type {
@@ -53,7 +54,8 @@ export function useFormInventoryFG() {
     const create = useMutation<ResponseFGDTO, ApiClientError, RequestFGDTO>({
         mutationKey: ["inventory.fg", "create"],
         mutationFn: (body) => fgService.create(body),
-        onSuccess: () => {
+        onSuccess: (_data, body) => {
+            if (body.forecast_group) invalidateFGForecast(qc);
             setNotif({ title: "Tambah FG", message: "Produk berhasil ditambahkan" });
             invalidate();
         },

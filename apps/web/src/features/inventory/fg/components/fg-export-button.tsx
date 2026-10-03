@@ -62,11 +62,11 @@ export function FGExportButton({ exportCsv, queryParams }: Props) {
             <Button
                 variant="ghost"
                 size="sm"
-                className="h-9 rounded-r-none font-bold"
+                className="h-9 min-w-0 flex-1 gap-1 rounded-r-none px-2 text-xs font-bold sm:gap-2 sm:px-3"
                 disabled={exportCsv.isPending || noneSelected}
                 onClick={runExport}
             >
-                <Download className="h-4 w-4 mr-2" />
+                <Download className="size-3.5 shrink-0 sm:size-4" />
                 {exportCsv.isPending ? "Mengekspor..." : "Export CSV"}
             </Button>
             <DropdownMenu>
@@ -74,7 +74,7 @@ export function FGExportButton({ exportCsv, queryParams }: Props) {
                     <Button
                         variant="ghost"
                         size="sm"
-                        className="h-9 rounded-l-none border-l border-border px-2"
+                        className="h-9 shrink-0 rounded-l-none border-l border-border px-2"
                         aria-label="Pilih kolom ekspor"
                     >
                         <ChevronDown className="h-4 w-4" />
@@ -112,7 +112,7 @@ export function FGExportButton({ exportCsv, queryParams }: Props) {
                         onSelect={runExport}
                         className="font-bold"
                     >
-                        <Download className="h-4 w-4 mr-2" />
+                        <Download className="size-3.5 shrink-0 sm:size-4" />
                         Ekspor {allSelected ? "semua kolom" : `${selected.size} kolom`}
                     </DropdownMenuItem>
                 </DropdownMenuContent>

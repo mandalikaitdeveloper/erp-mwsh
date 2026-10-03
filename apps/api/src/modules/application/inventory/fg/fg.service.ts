@@ -1,3 +1,4 @@
+import { assignForecastGroup } from "../shared/fg-group.shared.js";
 import { Prisma } from "@prisma/client";
 import type { FGStatus, GENDER, FinishGood, PrismaClient } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
@@ -248,6 +249,8 @@ export const create = async (
                 },
             });
 
+            if (data.forecast_group) await assignForecastGroup(tx, fg.id, data.forecast_group, actorEmail);
+
             const full = await tx.finishGood.findUniqueOrThrow({
                 where: { id: fg.id },
                 include: FG_INCLUDE,
@@ -282,6 +285,7 @@ export const update = async (
         category,
         unit,
         code: _ignored,
+        forecast_group: _creationOnlyGroup,
         z_value,
         lead_time,
         distribution_percentage,

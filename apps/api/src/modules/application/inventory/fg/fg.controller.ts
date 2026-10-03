@@ -6,6 +6,7 @@ import * as fgService from "./fg.service.js";
 import type { RequestFGDTO, QueryFGDTO, ParamFGDTO, ResponseFGDTO, RequestFGBulkForecastDTO } from "./fg.schema.js";
 import type { RequestUser } from "../../../../types/index.js";
 import type { FGStatus } from "@prisma/client";
+import { ForbiddenError } from "../../../../lib/errors.js";
 
 const stripForecast = (item: ResponseFGDTO, can: boolean): ResponseFGDTO => ({
     ...item,
@@ -28,6 +29,9 @@ export const detailHandler = async (c: Context) => {
 
 export const createHandler = async (c: Context) => {
     const body = getValidated<RequestFGDTO>(c, "json");
+    if (body.forecast_group && (!hasPerm(c, "forecast:read") || !hasPerm(c, "forecast:settings"))) {
+        throw new ForbiddenError("Akses ditolak: grouping membutuhkan permission forecast:read dan forecast:settings");
+    }
     const actorEmail = (c.get("user") as RequestUser).email;
     const can = hasPerm(c, "inventory:fg-forecast:read");
     const data = await fgService.create(body, actorEmail);

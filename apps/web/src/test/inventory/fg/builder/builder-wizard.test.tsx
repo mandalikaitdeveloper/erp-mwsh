@@ -4,13 +4,17 @@ import { describe, test, expect, vi, beforeEach } from "vitest";
 import { Provider } from "jotai";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useFormContext } from "react-hook-form";
+import type { ReactNode } from "react";
 import { FGBuilderShell } from "@/features/inventory/fg/builder/components";
 import type { FGBuilderFormValues } from "@/features/inventory/fg/builder/builder.schema";
 import { ApiClientError } from "@/lib/api";
 import * as builderService from "@/features/inventory/fg/builder/builder.service";
 
 const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }));
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => navigate,
+  Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a>,
+}));
 vi.mock("@/features/inventory/fg/builder/builder.service", () => ({ create: vi.fn() }));
 vi.mock("@/features/inventory/fg/builder/components/step-product", () => ({
   StepProduct: () => {

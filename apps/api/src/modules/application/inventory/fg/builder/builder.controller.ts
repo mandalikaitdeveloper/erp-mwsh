@@ -20,6 +20,7 @@ const assertConditionalPerms = (c: Context, body: RequestFGBuilderDTO): void => 
     ];
 
     const need: string[] = [];
+    if (body.fg.forecast_group) need.push("forecast:read", "forecast:settings");
     if (body.create_paired_rm || hasNewRM) need.push("inventory:rm:write");
     if (hasExistingRM) need.push("inventory:rm:read");
     if (body.create_paired_rm || items.length > 0) need.push("forecast:recipe:write");

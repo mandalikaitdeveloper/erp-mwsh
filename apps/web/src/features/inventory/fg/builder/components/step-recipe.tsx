@@ -21,9 +21,9 @@ export function StepRecipe() {
   });
 
   return (
-    <div className="space-y-6 py-4 max-w-2xl mx-auto">
+    <div className="flex w-full min-w-0 flex-col gap-5">
       {createPairedRM && (
-        <div className="space-y-2 p-4 bg-muted/30 border border-border rounded-lg">
+        <div className="space-y-2 p-4 bg-muted/30 border border-border rounded-md">
           <p className="text-sm font-semibold">RM Pasangan</p>
           <p className="text-xs text-muted-foreground mb-2">
             Kuantitas (dalam satuan {form.watch("fg.unit") || "UOM FG"}) dari bahan baku pasangan per 1 produk. Default 1.
@@ -42,8 +42,8 @@ export function StepRecipe() {
       )}
 
       <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-lg font-medium">Bahan Baku Lainnya</h3>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <h3 className="text-sm font-bold">Bahan Baku Lainnya</h3>
           <Can perm={PERMISSIONS.forecastRecipe.write}>
           <Can anyOf={[PERMISSIONS.inventory.rmRead, PERMISSIONS.inventory.rmWrite]}>
           <Button
@@ -62,7 +62,7 @@ export function StepRecipe() {
         </div>
 
         {fields.length === 0 && !createPairedRM ? (
-          <div className="p-8 text-center text-sm text-muted-foreground border-2 border-dashed border-border rounded-lg">
+          <div className="p-8 text-center text-sm text-muted-foreground border border-dashed border-border rounded-md">
             Belum ada bahan baku. Klik tombol tambah di atas.
           </div>
         ) : (

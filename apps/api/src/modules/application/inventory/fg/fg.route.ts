@@ -104,7 +104,7 @@ fgRoute.patch(
     "/:slug",
     requirePerm("inventory:fg:write"),
     validate("param", ParamFGSchema),
-    validate("json", RequestFGSchema.partial()),
+    validate("json", RequestFGSchema.omit({ forecast_group: true }).partial().strict()),
     updateHandler,
 );
 

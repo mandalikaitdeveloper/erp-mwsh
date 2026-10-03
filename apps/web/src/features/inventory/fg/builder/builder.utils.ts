@@ -21,7 +21,8 @@ export const switchRecipeMode = (item: RecipeItemDTO, mode: RecipeItemDTO["mode"
     : { ...common, mode, rm_slug: "" };
 };
 
-export const stepForError = (path: string): "product" | "recipe" | "materials" => {
+export const stepForError = (path: string): "product" | "recipe" | "materials" | "forecast" => {
+  if (path.startsWith("fg.forecast_group")) return "forecast";
   if (path.startsWith("paired_rm_suppliers") || /^recipe\.items\.\d+\.rm\.suppliers(?:\.|$)/.test(path)) return "materials";
   if (path.startsWith("recipe") || path === "paired_rm_quantity") return "recipe";
   return "product";

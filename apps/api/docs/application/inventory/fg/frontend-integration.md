@@ -695,3 +695,29 @@ test("ResponseFGSchema handles null forecast_param", () => {
 - [Global conventions](../../../CONVENTIONS.md)
 - [Master module docs](../../master/README.md)
 - Postman: `Inventory > FG`
+
+## Create-time Forecast Grouping (2026-10-03)
+
+Canonical assignment: `@erp/shared/forecast/settings/group.schema` (`RequestForecastGroupAssignmentSchema` / `RequestForecastGroupAssignmentDTO`). `RequestFGSchema` accepts optional nullable `forecast_group`; `RequestFGBuilderSchema` accepts it at `fg.forecast_group`. Update rejects it with 422; edit existing membership through Forecast Settings.
+
+```ts
+forecast_group: {
+  id: string; // existing group GUID
+  version: number; // current positive integer version
+  role: "ANCHOR" | "MIRROR" | "FULL_ATOM" | "INDEPENDENT" | null;
+  mirror_source_fg_slug: string | null;
+} | null // omission/null creates without membership
+```
+
+| Endpoint | Permissions | Result |
+| --- | --- | --- |
+| POST `/api/app/inventory/fg` | `inventory:fg:write`, plus `forecast:read` and `forecast:settings` when grouping supplied | 201 `ResponseFGDTO` |
+| POST `/api/app/inventory/fg/builder` | Same grouping permissions plus existing conditional RM/recipe/supplier gates | 201 `ResponseFGBuilderDTO` |
+
+Only ACTIVE/FAVOURITE may join. MIRROR source must belong to the selected group; missing role/source is saved as incomplete configuration. ACUAN initially copies EDAR. FG and grouping writes, version increment and GROUP UPDATE history share one transaction. Failure rolls everything back. Missing group or invalid source: 400 with form path; stale version: 409. Refresh group version explicitly before retrying.
+
+Frontend reuses `useGroups`/`useGroup` Settings factories. Picker lives below planning on Create; builder shows Forecast before Review only with both permissions. Successful create invalidates inventory, Settings groups/details/history, FG/others/RM forecast data; RM run polling is excluded. Existing recipe/RM/supplier builder invalidations remain.
+
+Actual serialized response parse tests: `apps/api/src/test/inventory/fg/group-assignment.routes.test.ts`. Postman examples: Inventory > FG > Create FG with Forecast Group / Create Complete FG with Forecast Group.
+
+UIT: [FG create/grouping](../../../../../../docs/testing/fg-create-group-fe-uit.md). Design: [approved spec](../../../../../../docs/superpowers/specs/2026-10-03-fg-create-forecast-group-design.md).
