@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
 import { FG_STATUS, GENDER } from "../../enums.js";
-import { ResponseForecastGroupMembershipSchema } from "../../forecast/settings/group.schema.js";
+import { RequestForecastGroupAssignmentSchema, ResponseForecastGroupMembershipSchema } from "../../forecast/settings/group.schema.js";
 
 export const FG_CODE_SCHEMA = z.string()
   .min(1, "CODE wajib diisi")
@@ -14,6 +14,7 @@ const queryBool = z.preprocess(
 );
 
 export const RequestFGSchema = z.object({
+  forecast_group: RequestForecastGroupAssignmentSchema.nullable().optional(),
   code: FG_CODE_SCHEMA,
   name: z.string({ message: "Nama FG wajib berupa teks" })
     .trim()
