@@ -3,6 +3,7 @@ import { sendSuccess } from "../../../../../lib/api.response.js";
 import { logActivity } from "../../../../../lib/activity-logger.js";
 import { getValidated, hasPerm } from "../../../../../lib/validator.js";
 import { ForbiddenError } from "../../../../../lib/errors.js";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import * as builderService from "./builder.service.js";
 import type { RequestFGBuilderDTO } from "./builder.schema.js";
 import type { RequestUser } from "../../../../../types/index.js";
@@ -20,12 +21,12 @@ const assertConditionalPerms = (c: Context, body: RequestFGBuilderDTO): void => 
     ];
 
     const need: string[] = [];
-    if (body.fg.forecast_group) need.push("forecast:read", "forecast:settings");
-    if (body.create_paired_rm || hasNewRM) need.push("inventory:rm:write");
-    if (hasExistingRM) need.push("inventory:rm:read");
-    if (body.create_paired_rm || items.length > 0) need.push("forecast:recipe:write");
-    if (suppliers.some((s) => s.supplier_slug != null)) need.push("supplier:read");
-    if (suppliers.some((s) => s.supplier != null)) need.push("supplier:create");
+    if (body.fg.forecast_group) need.push(PERMISSIONS.forecast.read, PERMISSIONS.forecast.settingsManage);
+    if (body.create_paired_rm || hasNewRM) need.push(PERMISSIONS.inventory.rmWrite);
+    if (hasExistingRM) need.push(PERMISSIONS.inventory.rmRead);
+    if (body.create_paired_rm || items.length > 0) need.push(PERMISSIONS.forecastRecipe.write);
+    if (suppliers.some((s) => s.supplier_slug != null)) need.push(PERMISSIONS.supplier.read);
+    if (suppliers.some((s) => s.supplier != null)) need.push(PERMISSIONS.supplier.create);
 
     for (const perm of new Set(need)) {
         if (!hasPerm(c, perm)) throw new ForbiddenError(`Akses ditolak: butuh permission ${perm}`);
@@ -47,7 +48,7 @@ export const createHandler = async (c: Context) => {
 
     // Mirror fg.controller: planning parameters are only returned to callers
     // holding the FG forecast read permission.
-    const payload = hasPerm(c, "inventory:fg-forecast:read")
+    const payload = hasPerm(c, PERMISSIONS.inventory.fgForecastRead)
         ? data
         : { ...data, fg: { ...data.fg, forecast_param: null } };
 

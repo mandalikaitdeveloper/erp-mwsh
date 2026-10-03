@@ -314,3 +314,60 @@ describe("builder supplier sheet hooks", () => {
         expect(await prisma.supplier.count()).toBe(0);
     });
 });
+
+describe("builder.create — master data hygiene", () => {
+    test("blank unit falls back to PCS instead of creating an empty unit", async () => {
+        await builderService.create({ fg: { ...baseFG, unit: "" }, create_paired_rm: false }, ACTOR);
+
+        const fg = await prisma.finishGood.findUniqueOrThrow({
+            where: { code: baseFG.code },
+            include: { unit: true },
+        });
+        expect(fg.unit?.name).toBe("PCS");
+        expect(await prisma.unit.findFirst({ where: { slug: "" } })).toBeNull();
+    });
+
+    test("blank category stores null instead of creating an empty category", async () => {
+        await builderService.create({ fg: { ...baseFG, category: "   " }, create_paired_rm: false }, ACTOR);
+
+        const fg = await prisma.finishGood.findUniqueOrThrow({
+            where: { code: baseFG.code },
+            select: { category_id: true },
+        });
+        expect(fg.category_id).toBeNull();
+    });
+});
+
+describe("builder.create — transaction options", () => {
+    // The Prisma client method cannot be spied cleanly (adapter + proxy), so the
+    // option constant is asserted directly and a large batch proves the composite
+    // interactive transaction still executes end-to-end.
+    test("declares an explicit interactive-transaction timeout above the Prisma default", () => {
+        expect(builderService.BUILDER_TRANSACTION_OPTIONS).toEqual({ timeout: 15_000, maxWait: 10_000 });
+        expect(builderService.BUILDER_TRANSACTION_OPTIONS.timeout).toBeGreaterThan(5_000);
+    });
+
+    test("creates a large multi-material batch in one transaction", async () => {
+        const items = Array.from({ length: 8 }, (_, index) => ({
+            mode: "NEW" as const,
+            rm: {
+                name: `Bulk Material ${index}`,
+                unit: "PCS",
+                suppliers: [{ supplier: { name: `Bulk Supplier ${index}`, country: "Indonesia" }, unit_price: 1000 }],
+            },
+            quantity: 1,
+            use_size_calc: false,
+        }));
+
+        const res = await builderService.create({
+            fg: { ...baseFG, code: "FG_BULK_100" },
+            create_paired_rm: false,
+            recipe: { items },
+        }, ACTOR);
+
+        expect(res.created_rm_slugs).toHaveLength(8);
+        expect(res.created_supplier_slugs).toHaveLength(8);
+        expect(res.recipe_item_count).toBe(8);
+        expect(await prisma.fGRecipeItem.count()).toBe(8);
+    });
+});

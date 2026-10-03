@@ -3,8 +3,8 @@ import type { RequestFGBuilderDTO, ResponseFGBuilderDTO } from "@erp/shared/inve
 
 const BASE = "/inventory/fg/builder";
 
-// `has_recipe` drives step visibility only; the server rejects unknown keys,
-// so it is removed here rather than in the component.
+// `has_recipe` drives step visibility only and is not part of the shared wire
+// contract (Zod strips unknown keys), so drop it here rather than in the component.
 type WithFormOnly = RequestFGBuilderDTO & { has_recipe?: boolean };
 
 export const create = (body: WithFormOnly): Promise<ResponseFGBuilderDTO> => {

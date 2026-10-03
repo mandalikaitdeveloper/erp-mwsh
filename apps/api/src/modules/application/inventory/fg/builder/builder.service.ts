@@ -36,6 +36,11 @@ const withFieldError = async <T>(path: Array<string | number>, operation: () => 
 
 type CreatedRM = { id: string; slug: string };
 
+// The composite wizard can write up to 50 NEW materials + suppliers in one
+// atomic transaction. Prisma's default interactive timeout is 5s, which a large
+// payload can exceed (P2028 → full rollback of an otherwise valid request).
+export const BUILDER_TRANSACTION_OPTIONS = { timeout: 15_000, maxWait: 10_000 } as const;
+
 export const create = async (
     data: RequestFGBuilderDTO,
     actorEmail: string,
@@ -44,10 +49,12 @@ export const create = async (
         const result = await prisma.$transaction(async (tx) => {
             // --- 1. FG -------------------------------------------------------
             const sizeRec = await getOrCreateSize(tx, Number(data.fg.size));
-            const categoryRec = data.fg.category
+            const categoryRec = data.fg.category?.trim()
                 ? await getOrCreateCategory(tx, data.fg.category)
                 : null;
-            const unitRec = await getOrCreateUnit(tx, data.fg.unit ?? "PCS");
+            // `?? "PCS"` misses the empty-string case, which would create an
+            // empty unit row; trim+fallback keeps the master data clean.
+            const unitRec = await getOrCreateUnit(tx, data.fg.unit?.trim() || "PCS");
             const fgSlug = await generateUniqueFGSlug(tx, data.fg.name);
 
             const fg = await tx.finishGood.create({
@@ -215,7 +222,7 @@ export const create = async (
                     created_supplier_slugs: [...new Set(createdSupplierSlugs)],
                 },
             };
-        });
+        }, BUILDER_TRANSACTION_OPTIONS);
 
         // Side effects run after commit so a queue failure can never roll back
         // committed master data.

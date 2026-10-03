@@ -49,6 +49,7 @@ export function FGList() {
     const setError = useSetAtom(errorAtom);
     const { has } = usePermissions();
     const canViewForecast = has(PERMISSIONS.inventory.fgForecastRead);
+    const canWriteFG = has(PERMISSIONS.inventory.fgWrite);
 
     const columns = useMemo(() =>
         FGColumns({
@@ -175,27 +176,29 @@ export function FGList() {
                                 </span>
                                 <div className="h-4 w-px bg-primary/20" />
                                 <div className="flex items-center gap-2">
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        className="h-8 text-xs font-bold text-success hover:bg-success/10"
-                                        disabled={bulkForecast.isPending}
-                                        onClick={() => bulkForecast.mutate({ slugs: selectedSlugs, is_others: true })}
-                                    >
-                                        <ToggleLeft className="h-3.5 w-3.5 mr-1.5" />
-                                        {bulkForecast.isPending ? "Memproses..." : "Tandai Others"}
-                                    </Button>
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        className="h-8 text-xs font-bold text-foreground hover:bg-muted"
-                                        disabled={bulkForecast.isPending}
-                                        onClick={() => bulkForecast.mutate({ slugs: selectedSlugs, is_others: false })}
-                                    >
-                                        <ToggleLeft className="h-3.5 w-3.5 mr-1.5" />
-                                        {bulkForecast.isPending ? "Memproses..." : "Batal Others"}
-                                    </Button>
-                                    <div className="h-4 w-px bg-primary/20" />
+                                    <Can perm={PERMISSIONS.inventory.fgWrite}>
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            className="h-8 text-xs font-bold text-success hover:bg-success/10"
+                                            disabled={bulkForecast.isPending}
+                                            onClick={() => bulkForecast.mutate({ slugs: selectedSlugs, is_others: true })}
+                                        >
+                                            <ToggleLeft className="h-3.5 w-3.5 mr-1.5" />
+                                            {bulkForecast.isPending ? "Memproses..." : "Tandai Others"}
+                                        </Button>
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            className="h-8 text-xs font-bold text-foreground hover:bg-muted"
+                                            disabled={bulkForecast.isPending}
+                                            onClick={() => bulkForecast.mutate({ slugs: selectedSlugs, is_others: false })}
+                                        >
+                                            <ToggleLeft className="h-3.5 w-3.5 mr-1.5" />
+                                            {bulkForecast.isPending ? "Memproses..." : "Batal Others"}
+                                        </Button>
+                                        <div className="h-4 w-px bg-primary/20" />
+                                    </Can>
                                     <Button
                                         variant="ghost"
                                         size="sm"
@@ -247,7 +250,7 @@ export function FGList() {
                             total={meta?.total ?? 0}
                             onPageChange={table.setPage}
                             onPageSizeChange={table.setPageSize}
-                            enableMultiSelect
+                            enableMultiSelect={canWriteFG}
                             rowSelection={rowSelection}
                             onRowSelectionChange={setRowSelection}
                             getRowId={(row: ResponseFGDTO) => row.slug}

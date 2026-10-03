@@ -167,6 +167,19 @@ This is evidence-gathering, not a test suite. `bun run test:logic` and
 `bun run test:ui` stay mandatory; browser runs hit the **dev** database, so
 treat any write as destructive and confirm scope first.
 
+### Ask-before-browser gate (required)
+
+Never invoke the `webapp-testing` skill, open a browser, or start/restart the
+dev servers automatically while doing frontend testing. First ask exactly:
+
+`Perlu menjalankan verifikasi browser (webapp-testing) untuk scope ini? (yes/no)`
+
+Run browser verification only after an explicit `yes` (a user request that
+already explicitly asks for browser/E2E verification counts as that yes). If the
+answer is `no`, missing, or ambiguous, skip browser verification and record
+`Browser verification: skipped — not requested` in the verification report.
+The mandatory Vitest suites (`bun run test:logic`, `bun run test:ui`) still run.
+
 ### Plan-before-browser gate (required)
 
 Before starting/restarting servers or opening a browser, read the approved
