@@ -1,5 +1,10 @@
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { useNavigate } from "@tanstack/react-router";
+import { useSetAtom } from "jotai";
+import { errorAtom } from "@/shared/store";
+import { ApiClientError } from "@/lib/api";
+import { stepForError } from "../builder.utils";
+import { useForm, type FieldPath } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -21,13 +26,15 @@ const STEP_LABELS: Record<BuilderStep, string> = {
 
 export function FGBuilderShell() {
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
+  const navigate = useNavigate();
+  const setError = useSetAtom(errorAtom);
 
   const form = useForm<FGBuilderFormValues>({
     resolver: zodResolver(FGBuilderFormSchema),
     defaultValues: {
       has_recipe: false,
       create_paired_rm: false,
-      recipe: { items: [] },
+      recipe: null,
       fg: {
         code: "",
         name: "",
@@ -54,7 +61,7 @@ export function FGBuilderShell() {
   const steps = visibleSteps({
     has_recipe: watchHasRecipe ?? false,
     create_paired_rm: watchCreatePairedRM ?? false,
-    items: watchItems.map(item => ({ mode: item.mode as "EXISTING" | "NEW" })),
+    items: watchItems,
   });
 
   // Ensure index is valid when steps change dynamically
@@ -62,7 +69,7 @@ export function FGBuilderShell() {
   const currentStep = steps[safeStepIndex];
 
   const handleNext = async () => {
-    let fieldsToValidate: string[] = [];
+    let fieldsToValidate: FieldPath<FGBuilderFormValues>[] = [];
     if (currentStep === "product") {
       fieldsToValidate = [
         "fg.code", "fg.name", "fg.size", "fg.gender", "fg.category",
@@ -73,12 +80,12 @@ export function FGBuilderShell() {
       fieldsToValidate = ["recipe.items", "paired_rm_quantity"];
     } else if (currentStep === "materials") {
       fieldsToValidate = ["paired_rm_suppliers"];
-      watchItems.forEach((_, index) => {
-        fieldsToValidate.push(`recipe.items.${index}.rm.suppliers`);
+      watchItems.forEach((item, index) => {
+        if (item.mode === "NEW") fieldsToValidate.push(`recipe.items.${index}.rm.suppliers`);
       });
     }
 
-    const isValid = await form.trigger(fieldsToValidate as Parameters<typeof form.trigger>[0]);
+    const isValid = await form.trigger(fieldsToValidate);
     if (isValid && safeStepIndex < steps.length - 1) {
       setCurrentStepIndex(safeStepIndex + 1);
     }
@@ -90,18 +97,25 @@ export function FGBuilderShell() {
     }
   };
 
+  const jumpToError = (path: string) => {
+    const stepIndex = steps.indexOf(stepForError(path));
+    setCurrentStepIndex(stepIndex >= 0 ? stepIndex : 0);
+  };
+
   const onSubmit = async (data: FGBuilderFormValues) => {
     try {
       await create.mutateAsync(data);
     } catch (error) {
-      handleApiFormError(error, form.setError);
-      setTimeout(() => {
-        const errs = form.formState.errors;
-        if (errs.fg) setCurrentStepIndex(steps.indexOf("product"));
-        else if (errs.recipe || errs.paired_rm_quantity) setCurrentStepIndex(steps.indexOf("recipe"));
-        else if (errs.paired_rm_suppliers) setCurrentStepIndex(steps.indexOf("materials"));
-      }, 0);
+      let firstPath: string | undefined;
+      const handled = handleApiFormError<FGBuilderFormValues>(error, (path, fieldError) => {
+        firstPath ??= path;
+        form.setError(path, fieldError);
+      });
+      if (firstPath) jumpToError(firstPath);
+      if (!handled) setError({ message: error instanceof ApiClientError ? error.message : "Gagal menyimpan produk" });
+      return;
     }
+    await navigate({ to: "/inventory/fg" });
   };
 
   return (
@@ -111,7 +125,7 @@ export function FGBuilderShell() {
         <p className="text-sm text-muted-foreground">Buat Finished Good beserta Raw Material pasangan, resep, dan supplier dalam satu aksi.</p>
       </div>
 
-      <div className="flex items-center gap-2 mb-6">
+      <div className="flex flex-wrap items-center gap-2 mb-6">
         {steps.map((step, index) => (
           <div key={step} className="flex items-center gap-2">
             <div
@@ -129,7 +143,11 @@ export function FGBuilderShell() {
         ))}
       </div>
 
-      <Form methods={form} onSubmit={form.handleSubmit(onSubmit)}>
+      <Form methods={form} onSubmit={form.handleSubmit(onSubmit, (errors) => {
+        if (errors.fg || errors.create_paired_rm) jumpToError("fg");
+        else if (errors.paired_rm_suppliers) jumpToError("paired_rm_suppliers");
+        else jumpToError("recipe");
+      })}>
         {currentStep === "product" && <StepProduct />}
         {currentStep === "recipe" && <StepRecipe />}
         {currentStep === "materials" && <StepMaterials />}

@@ -14,8 +14,14 @@
 
 ## Execution Context
 
-- Execution mode: `PENDING`
-- Executor: `PENDING`
+- Execution mode: `FULL EXECUTION`
+- Executor: `Inline`
+- Scope for this run: **Tasks 1–10 (Shared contract + Backend) only.**
+  Tasks 11–18 (frontend) are deferred — a separate developer owns the
+  frontend track. Task 19/20 run the backend portion only.
+- Contract commit for the frontend track: **`760c2d42`**
+  (`feat(shared): add FG builder request/response contract`). The frontend
+  track forks from this commit.
 
 ---
 
@@ -2469,6 +2475,26 @@ Invoke `finishing-a-development-branch`. PR targets `main`.
 
 ---
 
+## Review remediation — 2026-10-03
+
+User authorized fixing all review findings and committing all uncommitted changes.
+All seven findings are addressed: business-error paths, supplier sheet enqueue,
+plain-FG/inactive payload cleanup, exclusive recipe mode state, conditional
+permission controls and lazy supplier queries, typed supplier form/error paths,
+and success navigation. Backend and frontend regression tests were added.
+
+Verification: monorepo gate passes (web logic 787 tests), web UI passes (675
+tests), web build passes, workflow and strict parity checks report zero errors.
+Backend full regression passes (2,379 tests, zero failures). Security
+re-review is recorded in
+`docs/superpowers/reviews/2026-10-03-fg-builder-remediation-security-evidence.md`.
+
+Browser UIT remains incomplete: authenticated E2E credentials were unavailable;
+the temporary browser harness was interrupted by the server restart before its
+matrix completed. Component regression coverage is verified, but does not
+substitute for authenticated UIT or certify mobile/light/dark visual acceptance.
+The Final Gate below remains the target checklist, not a completed UIT claim.
+
 ## Final Gate
 
 ```text
@@ -2491,8 +2517,6 @@ Whole-branch code review            PASS
 ```
 
 **Implementation is blocked until execution mode is explicitly selected.** Record the choice in the Execution Context block at the top of this file before Task 1.
-
-
 
 
 

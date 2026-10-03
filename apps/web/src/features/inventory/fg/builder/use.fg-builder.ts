@@ -4,7 +4,7 @@ import { notificationAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import * as builderService from "./builder.service";
 import { FG_BUILDER_INVALIDATE_KEYS } from "./builder.queries";
-import type { RequestFGBuilderDTO, ResponseFGBuilderDTO } from "./builder.schema";
+import type { RequestFGBuilderDTO, ResponseFGBuilderDTO } from "@erp/shared/inventory/fg/builder/builder.schema";
 
 export type BuilderStep = "product" | "recipe" | "materials" | "review";
 

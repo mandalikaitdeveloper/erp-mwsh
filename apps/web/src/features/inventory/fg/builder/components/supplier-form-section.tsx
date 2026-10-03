@@ -1,179 +1,113 @@
+import { useState } from "react";
 import { useFieldArray, useFormContext } from "react-hook-form";
 import { Plus, Trash2 } from "lucide-react";
+import { SupplierCurrency, SupplierSource } from "@erp/shared";
 import { Button } from "@/components/ui/button";
 import { InputForm } from "@/components/ui/form/input";
-import { Checkbox } from "@/components/ui/checkbox";
+import { SelectForm } from "@/components/ui/form/select";
+import { Input } from "@/components/ui/input";
+import { Can } from "@/components/auth/can";
+import { PERMISSIONS } from "@/shared/permissions";
 import { useSupplierQuery } from "@/features/suppliers/use.supplier";
-import { useState } from "react";
 import type { FGBuilderFormValues } from "../builder.schema";
 
+type SupplierArrayPath = "paired_rm_suppliers" | `recipe.items.${number}.rm.suppliers`;
+type SupplierRowPath = `${SupplierArrayPath}.${number}`;
+
 interface Props {
-  name: string; // e.g. "paired_rm_suppliers" or "recipe.items.0.rm.suppliers"
-  label: string; // e.g. "Supplier (RM Pasangan)"
+  name: SupplierArrayPath;
+  label: string;
 }
 
 export function SupplierFormSection({ name, label }: Props) {
   const form = useFormContext<FGBuilderFormValues>();
-  
-  const { fields, append, remove } = useFieldArray({
-    control: form.control,
-    // @ts-ignore
-    name, // dynamic array path
-  });
+  const { fields, append, remove } = useFieldArray({ control: form.control, name });
+  const suppliers = form.watch(name) ?? [];
+  const arrayError = form.getFieldState(name, form.formState).error;
 
-  const [search] = useState("");
-  const { data: suppliers } = useSupplierQuery({ search, take: 50 });
-  const options = (suppliers ?? []).map((s) => ({
-    label: `${s.name} ${s.country ? `(${s.country})` : ""}`,
-    value: s.slug,
-  }));
-
-  const setPreferred = (indexToSet: number) => {
-    // @ts-ignore
-    const current = (form.getValues(name) ?? []) as unknown[];
-    const updated = current.map((s: unknown, idx) => ({
-      ...(s as object),
-      is_preferred: idx === indexToSet,
-    }));
-    // @ts-ignore
-    form.setValue(name, updated, { shouldValidate: true });
+  const setPreferred = (index: number) => {
+    form.setValue(name, (form.getValues(name) ?? []).map((supplier, i) => ({
+      ...supplier, is_preferred: i === index,
+    })), { shouldValidate: true });
   };
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h4 className="text-sm font-semibold">{label}</h4>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => append({ supplier_slug: "", unit_price: 0, is_preferred: fields.length === 0 })}
-        >
-          <Plus className="mr-2 h-4 w-4" />
-          Tambah Supplier
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Can perm={PERMISSIONS.supplier.read}>
+            <Button type="button" variant="outline" size="sm" onClick={() => append({ supplier_slug: "", unit_price: 0, is_preferred: fields.length === 0 })}>
+              <Plus className="mr-2 h-4 w-4" />Supplier tersedia
+            </Button>
+          </Can>
+          <Can perm={PERMISSIONS.supplier.create}>
+            <Button type="button" variant="outline" size="sm" onClick={() => append({ supplier: { name: "", country: "Indonesia", source: "LOCAL", currency: "IDR" }, unit_price: 0, is_preferred: fields.length === 0 })}>
+              <Plus className="mr-2 h-4 w-4" />Supplier baru
+            </Button>
+          </Can>
+        </div>
       </div>
-
-      {fields.length === 0 ? (
-        <p className="text-xs text-muted-foreground italic">Belum ada supplier.</p>
-      ) : (
-        <div className="space-y-2">
-          {fields.map((field, index) => {
-            const fieldPath = `${name}.${index}`;
-            // @ts-ignore
-            const isPref = form.watch(`${fieldPath}.is_preferred`);
-
-            const handleSupplierChange = (val: string) => {
-              const matched = options.find((o) => o.value === val);
-              if (matched) {
-                // @ts-ignore
-                form.setValue(`${fieldPath}.supplier_slug`, matched.value, { shouldValidate: true });
-                // @ts-ignore
-                form.setValue(`${fieldPath}.supplier`, undefined, { shouldValidate: true });
-              } else {
-                // @ts-ignore
-                form.setValue(`${fieldPath}.supplier_slug`, undefined, { shouldValidate: true });
-                // @ts-ignore
-                form.setValue(`${fieldPath}.supplier`, { name: val, country: "Indonesia", source: "LOCAL", currency: "IDR" }, { shouldValidate: true });
-              }
-            };
-
-            // @ts-ignore
-            const currentSlug = form.watch(`${fieldPath}.supplier_slug`);
-            // @ts-ignore
-            const currentName = form.watch(`${fieldPath}.supplier`);
-            const comboboxValue = (currentSlug || (currentName as unknown as Record<string, unknown>)?.name || "") as unknown as string;
-
-            return (
-              <div key={field.id} className="grid grid-cols-12 gap-2 items-start bg-muted/20 p-2 rounded-lg border border-border">
-                <div className="col-span-12 md:col-span-4">
-                  <p className="text-[10px] font-bold text-muted-foreground mb-1">NAMA SUPPLIER *</p>
-                  <div className="relative">
-                    <input
-                      type="text"
-                      className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
-                      placeholder="Pilih/ketik ID/nama supplier..."
-                      value={comboboxValue}
-                      onChange={(e) => handleSupplierChange(e.target.value)}
-                      list={`supplier-list-${field.id}`}
-                    />
-                    <datalist id={`supplier-list-${field.id}`}>
-                      {options.map((o) => (
-                        <option key={o.value} value={o.value}>{o.label}</option>
-                      ))}
-                    </datalist>
-                  </div>
-                  {/* @ts-ignore */}
-                  {form.formState.errors?.[name]?.[index]?.supplier_slug && (
-                    <p className="text-[10px] text-destructive mt-1">
-                      {/* @ts-ignore */}
-                      {form.formState.errors[name][index].supplier_slug.message}
-                    </p>
-                  )}
-                  {/* @ts-ignore */}
-                  {form.formState.errors?.[name]?.[index]?.supplier && (
-                    <p className="text-[10px] text-destructive mt-1">
-                      {/* @ts-ignore */}
-                      {form.formState.errors[name][index].supplier.message}
-                    </p>
-                  )}
-                </div>
-                
-                <div className="col-span-4 md:col-span-3">
-                  <InputForm
-                    required
-                    type="number"
-                    step="0.01"
-                    control={form.control}
-                    // @ts-ignore
-                    name={`${fieldPath}.unit_price`}
-                    label="HARGA (IDR) *"
-                    placeholder="0"
-                  />
-                </div>
-
-                <div className="col-span-3 md:col-span-2">
-                  <InputForm
-                    type="number"
-                    control={form.control}
-                    // @ts-ignore
-                    name={`${fieldPath}.min_buy`}
-                    label="MIN BELI"
-                    placeholder="0"
-                  />
-                </div>
-
-                <div className="col-span-3 md:col-span-2">
-                  <InputForm
-                    type="number"
-                    control={form.control}
-                    // @ts-ignore
-                    name={`${fieldPath}.lead_time`}
-                    label="LEAD (HR)"
-                    placeholder="0"
-                  />
-                </div>
-
-                <div className="col-span-2 md:col-span-1 flex flex-col items-center justify-center pt-5 gap-2">
-                  <div className="flex items-center gap-1 cursor-pointer" onClick={() => setPreferred(index)}>
-                    <Checkbox checked={isPref as unknown as boolean} onCheckedChange={() => setPreferred(index)} />
-                    <span className="text-[10px] text-muted-foreground">Utama</span>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="h-6 w-6 text-muted-foreground hover:text-destructive"
-                    onClick={() => remove(index)}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </div>
+      {arrayError?.message && <p role="alert" className="text-xs text-destructive">{arrayError.message}</p>}
+      {fields.length === 0 ? <p className="text-xs text-muted-foreground italic">Belum ada supplier.</p> : (
+        <div role="radiogroup" aria-label={`Supplier utama: ${label}`} className="space-y-3">
+          {fields.map((field, index) => (
+            <div key={field.id} className="space-y-3 rounded-lg border border-border bg-muted/20 p-3">
+              <SupplierRow path={`${name}.${index}`} />
+              <div className="flex items-center justify-between">
+                <label className="flex cursor-pointer items-center gap-2 text-xs">
+                  <input type="radio" name={`${name}-preferred`} checked={suppliers[index]?.is_preferred ?? false} onChange={() => setPreferred(index)} className="h-4 w-4 accent-primary" />
+                  Supplier utama #{index + 1}
+                </label>
+                <Button type="button" variant="ghost" size="icon" aria-label={`Hapus supplier ${index + 1}`} className="h-7 w-7 text-muted-foreground hover:text-destructive" onClick={() => remove(index)}>
+                  <Trash2 className="h-4 w-4" />
+                </Button>
               </div>
-            );
-          })}
+            </div>
+          ))}
         </div>
       )}
+    </div>
+  );
+}
+
+function SupplierRow({ path }: { path: SupplierRowPath }) {
+  const form = useFormContext<FGBuilderFormValues>();
+  const supplier = form.watch(`${path}.supplier`);
+  return (
+    <div className="space-y-3">
+      {supplier ? (
+        <Can perm={PERMISSIONS.supplier.create}>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <InputForm required control={form.control} name={`${path}.supplier.name`} label="NAMA SUPPLIER BARU" />
+            <InputForm required control={form.control} name={`${path}.supplier.country`} label="NEGARA" />
+            <SelectForm control={form.control} name={`${path}.supplier.source`} label="SUMBER" options={SupplierSource.map((source) => ({ value: source, label: source }))} />
+            <SelectForm control={form.control} name={`${path}.supplier.currency`} label="MATA UANG" options={SupplierCurrency.map((currency) => ({ value: currency, label: currency }))} />
+          </div>
+        </Can>
+      ) : (
+        <Can perm={PERMISSIONS.supplier.read}><ExistingSupplier path={path} /></Can>
+      )}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <InputForm required type="number" step="0.01" control={form.control} name={`${path}.unit_price`} label="HARGA" />
+        <InputForm type="number" blankNumberValue={null} control={form.control} name={`${path}.min_buy`} label="MIN BELI" />
+        <InputForm type="number" blankNumberValue={null} control={form.control} name={`${path}.lead_time`} label="LEAD TIME (HARI)" />
+      </div>
+    </div>
+  );
+}
+
+function ExistingSupplier({ path }: { path: SupplierRowPath }) {
+  const form = useFormContext<FGBuilderFormValues>();
+  const [search, setSearch] = useState("");
+  const { data: suppliers, isLoading, isError } = useSupplierQuery({ search, take: 50 });
+  return (
+    <div className="space-y-2">
+      <Input aria-label="Cari supplier" placeholder="Cari nama supplier..." value={search} onChange={(event) => setSearch(event.target.value)} />
+      <SelectForm required control={form.control} name={`${path}.supplier_slug`} label="SUPPLIER TERSEDIA" isLoading={isLoading}
+        options={suppliers.map((supplier) => ({ value: supplier.slug, label: `${supplier.name} (${supplier.country ?? "-"})` }))}
+        error={form.getFieldState(`${path}.supplier_slug`, form.formState).error} />
+      {isError && <p role="alert" className="text-xs text-destructive">Gagal memuat supplier.</p>}
     </div>
   );
 }

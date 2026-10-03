@@ -11,6 +11,7 @@ import { useSizeSelector } from "@/features/master/size/use.size-picker";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useFGCategorySelector } from "@/features/master/fg-category/use.fg-category-picker";
 import { useState } from "react";
+import { toggleRecipe, togglePairing } from "../builder.utils";
 import type { FGBuilderFormValues } from "../builder.schema";
 
 export function StepProduct() {
@@ -104,13 +105,28 @@ export function StepProduct() {
             <Checkbox id="fg-create-others" checked={form.watch("fg.is_others")} onCheckedChange={(v) => form.setValue("fg.is_others", v === true)} />
             <label htmlFor="fg-create-others" className="text-sm font-medium cursor-pointer">Others</label>
           </div>
+          <Can perm={PERMISSIONS.forecastRecipe.write}>
           <div className="flex items-center gap-2">
-            <Checkbox id="fg-has-recipe" checked={form.watch("has_recipe")} onCheckedChange={(v) => form.setValue("has_recipe", v === true)} />
+            <Checkbox id="fg-has-recipe" checked={form.watch("has_recipe")} onCheckedChange={(v) => {
+              const next = toggleRecipe(form.getValues(), v === true);
+              form.setValue("has_recipe", next.has_recipe);
+              form.setValue("recipe", next.recipe);
+              form.clearErrors("recipe");
+            }} />
             <label htmlFor="fg-has-recipe" className="text-sm font-medium cursor-pointer">Punya resep</label>
           </div>
+          </Can>
+          <Can allOf={[PERMISSIONS.inventory.rmWrite, PERMISSIONS.forecastRecipe.write]}>
           <div className="flex flex-col gap-1">
             <div className="flex items-center gap-2">
-              <Checkbox id="fg-create-paired" checked={createPairedRM} onCheckedChange={(v) => form.setValue("create_paired_rm", v === true)} />
+              <Checkbox id="fg-create-paired" checked={createPairedRM} onCheckedChange={(v) => {
+                const next = togglePairing(form.getValues(), v === true);
+                form.setValue("create_paired_rm", next.create_paired_rm);
+                form.setValue("paired_rm_quantity", next.paired_rm_quantity);
+                form.setValue("paired_rm_suppliers", next.paired_rm_suppliers);
+                form.setValue("recipe", next.recipe);
+                form.clearErrors(["paired_rm_quantity", "paired_rm_suppliers", "recipe"]);
+              }} />
               <label htmlFor="fg-create-paired" className="text-sm font-medium cursor-pointer">Buat RM pasangan</label>
             </div>
             {createPairedRM && (
@@ -119,6 +135,7 @@ export function StepProduct() {
               </p>
             )}
           </div>
+          </Can>
         </div>
       </div>
 

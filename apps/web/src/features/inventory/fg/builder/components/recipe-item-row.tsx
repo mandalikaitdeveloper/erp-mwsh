@@ -6,7 +6,10 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { SelectForm } from "@/components/ui/form/select";
 import { RmPicker } from "@/features/inventory/rm/components/rm-picker";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
-import { useState } from "react";
+import { Can } from "@/components/auth/can";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { PERMISSIONS } from "@/shared/permissions";
+import { switchRecipeMode } from "../builder.utils";
 import type { FGBuilderFormValues } from "../builder.schema";
 
 interface Props {
@@ -16,11 +19,14 @@ interface Props {
 
 export function RecipeItemRow({ index, onRemove }: Props) {
   const form = useFormContext<FGBuilderFormValues>();
-  const [unitSearch] = useState("");
-  const unitSelector = useUnitSelector({ search: unitSearch });
+  const { has } = usePermissions();
 
-  const mode = form.watch(`recipe.items.${index}.mode`);
-  const isExisting = mode === "EXISTING";
+  const item = form.watch(`recipe.items.${index}`);
+  const isExisting = item?.mode === "EXISTING";
+  const options = [
+    ...(has(PERMISSIONS.inventory.rmRead) ? [{ value: "EXISTING", label: "Material Tersedia" }] : []),
+    ...(has(PERMISSIONS.inventory.rmWrite) ? [{ value: "NEW", label: "Buat Material Baru" }] : []),
+  ];
 
   return (
     <div className="flex flex-col gap-3 p-4 bg-card border border-border rounded-lg relative">
@@ -39,25 +45,27 @@ export function RecipeItemRow({ index, onRemove }: Props) {
           control={form.control}
           name={`recipe.items.${index}.mode`}
           label="TIPE BAHAN"
-          options={[
-            { value: "EXISTING", label: "Material Tersedia" },
-            { value: "NEW", label: "Buat Material Baru" },
-          ]}
+          options={options}
+          onValueChange={(mode) => {
+            if (!item || (mode !== "NEW" && mode !== "EXISTING")) return;
+            form.setValue(`recipe.items.${index}`, switchRecipeMode(item, mode), { shouldValidate: true });
+            form.clearErrors(`recipe.items.${index}`);
+          }}
         />
       </div>
 
       {isExisting ? (
         <div className="grid grid-cols-1 gap-2">
           <p className="text-xs font-bold text-muted-foreground">PILIH RM TERSESDIA</p>
+          <Can perm={PERMISSIONS.inventory.rmRead}>
           <RmPicker
-            value={form.watch(`recipe.items.${index}.rm_slug`) as string || ""}
+            value={item?.mode === "EXISTING" ? item.rm_slug : ""}
             onChange={(slug) => form.setValue(`recipe.items.${index}.rm_slug`, slug, { shouldValidate: true })}
             placeholder="Cari barcode / nama RM..."
           />
-          {(form.formState.errors.recipe?.items?.[index] as { rm_slug?: { message?: string }, rm?: { unit?: { message?: string } } })?.rm_slug && (
-            <p className="text-[10px] text-destructive">
-              {(form.formState.errors.recipe?.items?.[index] as { rm_slug?: { message?: string }, rm?: { unit?: { message?: string } } }).rm_slug?.message}
-            </p>
+          </Can>
+          {form.getFieldState(`recipe.items.${index}.rm_slug`, form.formState).error?.message && (
+            <p role="alert" className="text-xs text-destructive">{form.getFieldState(`recipe.items.${index}.rm_slug`, form.formState).error?.message}</p>
           )}
         </div>
       ) : (
@@ -69,26 +77,9 @@ export function RecipeItemRow({ index, onRemove }: Props) {
             label="NAMA MATERIAL BARU"
             placeholder="Contoh: Botol Kaca 100ml"
           />
-          <div className="space-y-1">
-            <p className="text-xs font-bold text-muted-foreground">UOM (SATUAN) *</p>
-            <div className="border rounded-md border-input">
-              <select
-                className="w-full bg-transparent p-2 text-sm focus:outline-none"
-                value={(form.watch(`recipe.items.${index}.rm.unit`) as string) || ""}
-                onChange={(e) => form.setValue(`recipe.items.${index}.rm.unit`, e.target.value, { shouldValidate: true })}
-              >
-                <option value="" disabled>Pilih satuan</option>
-                {unitSelector.options.map(u => (
-                  <option key={u.value} value={u.label}>{u.label}</option>
-                ))}
-              </select>
-            </div>
-            {(form.formState.errors.recipe?.items?.[index] as { rm_slug?: { message?: string }, rm?: { unit?: { message?: string } } })?.rm?.unit && (
-              <p className="text-[10px] text-destructive">
-                {(form.formState.errors.recipe?.items?.[index] as { rm_slug?: { message?: string }, rm?: { unit?: { message?: string } } }).rm?.unit?.message}
-              </p>
-            )}
-          </div>
+          <Can perm={PERMISSIONS.inventory.rmWrite}>
+            <NewRMUnit index={index} />
+          </Can>
         </div>
       )}
 
@@ -105,7 +96,7 @@ export function RecipeItemRow({ index, onRemove }: Props) {
         <div className="flex items-center gap-2 pt-6">
           <Checkbox
             id={`use-size-calc-${index}`}
-            checked={form.watch(`recipe.items.${index}.use_size_calc`) as boolean}
+            checked={item?.use_size_calc ?? false}
             onCheckedChange={(v) => form.setValue(`recipe.items.${index}.use_size_calc`, v === true)}
           />
           <label htmlFor={`use-size-calc-${index}`} className="text-xs font-medium cursor-pointer">
@@ -115,4 +106,18 @@ export function RecipeItemRow({ index, onRemove }: Props) {
       </div>
     </div>
   );
+}
+
+
+function NewRMUnit({ index }: { index: number }) {
+  const form = useFormContext<FGBuilderFormValues>();
+  const unitSelector = useUnitSelector({});
+  return <SelectForm
+    required
+    control={form.control}
+    name={`recipe.items.${index}.rm.unit`}
+    label="UOM (SATUAN)"
+    options={unitSelector.options.map((unit) => ({ value: unit.label, label: unit.label }))}
+    error={form.getFieldState(`recipe.items.${index}.rm.unit`, form.formState).error}
+  />;
 }

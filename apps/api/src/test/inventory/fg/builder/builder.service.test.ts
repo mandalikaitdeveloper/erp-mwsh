@@ -1,7 +1,9 @@
-import { test, expect, describe, beforeEach, afterAll } from "bun:test";
+import { test, expect, describe, beforeEach, afterAll, spyOn } from "bun:test";
 import prisma from "../../../../config/prisma.js";
 import { resetDatabase } from "../../../setup.js";
 import * as builderService from "../../../../modules/application/inventory/fg/builder/builder.service.js";
+
+import * as supplierQueue from "../../../../modules/application/suppliers/sheet/sheet.queue.js";
 
 const ACTOR = "tester@example.com";
 
@@ -247,5 +249,45 @@ describe("builder.create — created supplier reporting", () => {
         }, ACTOR);
 
         expect(res.created_supplier_slugs).toEqual(["pt-baru"]);
+    });
+});
+
+
+describe("builder supplier sheet hooks", () => {
+    const enqueue = spyOn(supplierQueue, "enqueueSupplierSheetSync");
+    beforeEach(() => enqueue.mockClear());
+    afterAll(() => enqueue.mockRestore());
+
+    test("syncs each newly created supplier once, after commit, excluding reused suppliers", async () => {
+        const checks: Promise<void>[] = [];
+        enqueue.mockImplementation(({ supplierId }) => {
+            const check = prisma.supplier.findUnique({ where: { id: supplierId } }).then((row) => {
+                expect(row).not.toBeNull();
+            });
+            checks.push(check);
+            return check;
+        });
+        await prisma.supplier.create({ data: { code: "SUP_OLD", slug: "old", name: "Old", country: "Indonesia" } });
+        await builderService.create({
+            fg: baseFG, create_paired_rm: true,
+            paired_rm_suppliers: [
+                { supplier_slug: "old", unit_price: 1 },
+                { supplier: { name: "New", country: "Indonesia" }, unit_price: 1 },
+            ],
+            recipe: { items: [{ mode: "NEW", rm: { name: "Bottle", unit: "PCS", suppliers: [{ supplier: { name: "New", country: "Indonesia" }, unit_price: 2 }] }, quantity: 1 }] },
+        }, ACTOR);
+        await Promise.all(checks);
+        expect(enqueue).toHaveBeenCalledTimes(1);
+        expect(enqueue).toHaveBeenCalledWith(expect.objectContaining({ action: "upsert", slug: "new" }));
+    });
+
+    test("does not enqueue suppliers when the transaction rolls back", async () => {
+        enqueue.mockResolvedValue(undefined);
+        await expect(builderService.create({ fg: baseFG, create_paired_rm: true,
+            paired_rm_suppliers: [{ supplier: { name: "New", country: "Indonesia" }, unit_price: 1 }],
+            recipe: { items: [{ mode: "EXISTING", rm_slug: "missing", quantity: 1 }] },
+        }, ACTOR)).rejects.toThrow();
+        expect(enqueue).not.toHaveBeenCalled();
+        expect(await prisma.supplier.count()).toBe(0);
     });
 });

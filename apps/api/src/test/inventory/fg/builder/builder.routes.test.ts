@@ -154,3 +154,28 @@ describe("POST /inventory/fg/builder", () => {
         expect(res.status).not.toBe(404);
     });
 });
+
+
+describe("builder business errors carry field paths", () => {
+    test("duplicate FG code points at fg.code", async () => {
+        await post({ fg: baseFG }, fgWriteOnly);
+        const res = await post({ fg: baseFG }, fgWriteOnly);
+        expect(res.status).toBe(400);
+        const body = await res.json();
+        expect(body.details).toEqual([{ path: ["fg", "code"], message: "Kode FG sudah digunakan" }]);
+    });
+
+    test("invalid existing RM points at its recipe row", async () => {
+        const token = await mint(["inventory:fg:write", "inventory:rm:read", "forecast:recipe:write"]);
+        const res = await post({ fg: baseFG, recipe: { items: [{ mode: "EXISTING", rm_slug: "missing", quantity: 1 }] } }, token);
+        expect(res.status).toBe(400);
+        expect((await res.json()).details?.[0]?.path).toEqual(["recipe", "items", 0, "rm_slug"]);
+    });
+
+    test("invalid paired supplier points at paired_rm_suppliers", async () => {
+        const token = await mint(["inventory:fg:write", "inventory:rm:write", "forecast:recipe:write", "supplier:read"]);
+        const res = await post({ fg: baseFG, create_paired_rm: true, paired_rm_suppliers: [{ supplier_slug: "missing", unit_price: 1 }] }, token);
+        expect(res.status).toBe(400);
+        expect((await res.json()).details?.[0]?.path).toEqual(["paired_rm_suppliers"]);
+    });
+});

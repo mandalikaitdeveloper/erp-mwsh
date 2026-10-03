@@ -3,11 +3,15 @@ import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InputForm } from "@/components/ui/form/input";
 import { TextareaForm } from "@/components/ui/form/text.area";
+import { Can } from "@/components/auth/can";
+import { PERMISSIONS } from "@/shared/permissions";
+import { usePermissions } from "@/features/auth/use.permissions";
 import { RecipeItemRow } from "./recipe-item-row";
 import type { FGBuilderFormValues } from "../builder.schema";
 
 export function StepRecipe() {
   const form = useFormContext<FGBuilderFormValues>();
+  const { has } = usePermissions();
 
   const createPairedRM = form.watch("create_paired_rm");
 
@@ -40,15 +44,21 @@ export function StepRecipe() {
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="text-lg font-medium">Bahan Baku Lainnya</h3>
+          <Can perm={PERMISSIONS.forecastRecipe.write}>
+          <Can anyOf={[PERMISSIONS.inventory.rmRead, PERMISSIONS.inventory.rmWrite]}>
           <Button
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => append({ mode: "EXISTING", rm_slug: "", quantity: 1, use_size_calc: false })}
+            onClick={() => append(has(PERMISSIONS.inventory.rmRead)
+              ? { mode: "EXISTING", rm_slug: "", quantity: 1, use_size_calc: false }
+              : { mode: "NEW", rm: { name: "", unit: "", is_others: false }, quantity: 1, use_size_calc: false })}
           >
             <Plus className="mr-2 h-4 w-4" />
             Tambah Bahan
           </Button>
+          </Can>
+          </Can>
         </div>
 
         {fields.length === 0 && !createPairedRM ? (

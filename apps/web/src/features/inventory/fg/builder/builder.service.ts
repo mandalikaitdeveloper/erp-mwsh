@@ -1,5 +1,5 @@
 import { apiFetch } from "@/lib/api";
-import type { RequestFGBuilderDTO, ResponseFGBuilderDTO } from "./builder.schema";
+import type { RequestFGBuilderDTO, ResponseFGBuilderDTO } from "@erp/shared/inventory/fg/builder/builder.schema";
 
 const BASE = "/inventory/fg/builder";
 

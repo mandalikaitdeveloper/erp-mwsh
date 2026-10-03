@@ -1,8 +1,7 @@
 import { Prisma } from "@prisma/client";
-import type { GENDER, FGStatus } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
-import { BadRequestError } from "../../../../../lib/errors.js";
-import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
+import { AppError, BadRequestError, ValidationError } from "../../../../../lib/errors.js";
+import { isPrismaUniqueError, isPrismaUniqueErrorOn } from "../../../../../lib/prisma-errors.js";
 import {
     getOrCreateSize,
     getOrCreateCategory,
@@ -10,11 +9,29 @@ import {
 } from "../../../../../lib/get-or-create.js";
 import { generateUniqueFGSlug } from "../fg.utils.js";
 import { FG_INCLUDE, mapFGResponse } from "../fg.service.js";
-import type { FGWithRelations } from "../fg.service.js";
 import { createRMWithParams, syncSuppliers } from "../../shared/rm-write.shared.js";
+import { enqueueSupplierSheetSync } from "../../../suppliers/sheet/sheet.queue.js";
 import { enqueueFGSheetSync } from "../sheet/sheet.queue.js";
 import { enqueueRMSheetSync } from "../../rm/sheet/sheet.queue.js";
 import type { RequestFGBuilderDTO, ResponseFGBuilderDTO } from "./builder.schema.js";
+
+const fieldError = (message: string, path: Array<string | number>): ValidationError =>
+    new ValidationError(message, [{ path, message }], 400);
+
+const withFieldError = async <T>(path: Array<string | number>, operation: () => Promise<T>): Promise<T> => {
+    try {
+        return await operation();
+    } catch (error) {
+        if (error instanceof AppError) throw fieldError(error.message, path);
+        if (isPrismaUniqueError(error)) {
+            const message = isPrismaUniqueErrorOn(error, "barcode")
+                ? "Barcode RM sudah digunakan"
+                : "Nama/kode sudah digunakan";
+            throw fieldError(message, path);
+        }
+        throw error;
+    }
+};
 
 type CreatedRM = { id: string; slug: string };
 
@@ -35,8 +52,8 @@ export const create = async (
                     code: data.fg.code,
                     slug: fgSlug,
                     name: data.fg.name,
-                    gender: (data.fg.gender ?? "UNISEX") as GENDER,
-                    status: (data.fg.status ?? "ACTIVE") as FGStatus,
+                    gender: data.fg.gender ?? "UNISEX",
+                    status: data.fg.status ?? "ACTIVE",
                     size_id: sizeRec.id,
                     category_id: categoryRec.id,
                     unit_id: unitRec.id,
@@ -72,19 +89,21 @@ export const create = async (
                     select: { id: true },
                 });
                 if (existingBarcode) {
-                    throw new BadRequestError("Kode produk sudah dipakai sebagai barcode RM lain");
+                    throw fieldError("Kode produk sudah dipakai sebagai barcode RM lain", ["fg", "code"]);
                 }
 
-                pairedRM = await createRMWithParams(tx, {
+                pairedRM = await withFieldError(["fg", "code"], () => createRMWithParams(tx, {
                     name: data.fg.name,
                     unit: data.fg.unit!,
                     barcode: data.fg.code,
                     is_others: false,
                     paired_fg_id: fg.id,
-                }, actorEmail);
+                }, actorEmail));
 
                 if (data.paired_rm_suppliers?.length) {
-                    createdSupplierSlugs.push(...await syncSuppliers(tx, pairedRM.id, data.paired_rm_suppliers));
+                    const rmId = pairedRM.id;
+                    const suppliers = data.paired_rm_suppliers;
+                    createdSupplierSlugs.push(...await withFieldError(["paired_rm_suppliers"], () => syncSuppliers(tx, rmId, suppliers)));
                 }
             }
 
@@ -95,7 +114,7 @@ export const create = async (
 
             for (const [index, item] of items.entries()) {
                 if (item.mode !== "NEW") continue;
-                const created = await createRMWithParams(tx, {
+                const created = await withFieldError(["recipe", "items", index, "rm", "barcode"], () => createRMWithParams(tx, {
                     name: item.rm.name,
                     unit: item.rm.unit,
                     barcode: item.rm.barcode ?? null,
@@ -103,10 +122,11 @@ export const create = async (
                     raw_mat_category: item.rm.raw_mat_category ?? null,
                     is_others: false,
                     z_value: item.rm.z_value != null ? Number(item.rm.z_value) : null,
-                }, actorEmail);
+                }, actorEmail));
 
                 if (item.rm.suppliers?.length) {
-                    createdSupplierSlugs.push(...await syncSuppliers(tx, created.id, item.rm.suppliers));
+                    const suppliers = item.rm.suppliers;
+                    createdSupplierSlugs.push(...await withFieldError(["recipe", "items", index, "rm", "suppliers"], () => syncSuppliers(tx, created.id, suppliers)));
                 }
                 createdRMs.push(created);
                 newItemRmIds.set(index, created.id);
@@ -126,7 +146,8 @@ export const create = async (
                     ORDER BY id FOR SHARE
                 `);
                 if (rows.length !== new Set(existingSlugs).size) {
-                    throw new BadRequestError("Satu atau lebih bahan baku tidak ditemukan atau tidak valid");
+                    const invalidIndex = items.findIndex((item) => item.mode === "EXISTING" && !rows.some((row) => row.slug === item.rm_slug));
+                    throw fieldError("Satu atau lebih bahan baku tidak ditemukan atau tidak valid", ["recipe", "items", invalidIndex, "rm_slug"]);
                 }
                 for (const row of rows) existingRmIdBySlug.set(row.slug, row.id);
             }
@@ -172,12 +193,17 @@ export const create = async (
                 include: FG_INCLUDE,
             });
 
+            const createdSuppliers = createdSupplierSlugs.length > 0
+                ? await tx.supplier.findMany({ where: { slug: { in: [...new Set(createdSupplierSlugs)] } }, select: { id: true, slug: true } })
+                : [];
+
             return {
+                createdSuppliers,
                 fgId: fg.id,
                 pairedRM,
                 createdRMs,
                 response: {
-                    fg: mapFGResponse(full as FGWithRelations),
+                    fg: mapFGResponse(full),
                     paired_rm_slug: pairedRM?.slug ?? null,
                     recipe_item_count: recipeRows.length,
                     created_rm_slugs: createdRMs.map((rm) => rm.slug),
@@ -196,11 +222,18 @@ export const create = async (
             void enqueueRMSheetSync({ action: "upsert", rawMaterialId: rm.id });
         }
 
+        for (const supplier of result.createdSuppliers) {
+            void enqueueSupplierSheetSync({ action: "upsert", supplierId: supplier.id, slug: supplier.slug });
+        }
+
         return result.response;
     } catch (err) {
         if (err instanceof BadRequestError) throw err;
         if (isPrismaUniqueError(err)) {
-            throw new BadRequestError("Kode FG sudah digunakan");
+            if (isPrismaUniqueErrorOn(err, "paired_fg_id")) {
+                throw fieldError("FG ini sudah punya RM pasangan", ["create_paired_rm"]);
+            }
+            throw fieldError("Kode FG sudah digunakan", ["fg", "code"]);
         }
         throw err;
     }
