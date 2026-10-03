@@ -44,33 +44,40 @@ type Props = ComponentProps<typeof FGPrintButton> & Pick<ComponentProps<typeof F
     isFetching: boolean;
     onRefresh: () => void;
     onSync: () => void;
+    filter?: ReactNode;
     children?: ReactNode;
 };
 
 export function FGToolbar({ isFetching, onRefresh, onSync, ...props }: Props) {
     return (
-        <div role="group" aria-label="Alat data Finished Goods" className="grid w-full min-w-0 grid-cols-1 gap-2 min-[360px]:grid-cols-2 sm:flex sm:flex-wrap sm:items-center 2xl:w-auto 2xl:justify-end [&>div]:min-w-0 [&>div>button:first-child]:flex-1">
-            <Button variant="outline" size="sm" className="h-9 font-bold" disabled={isFetching} onClick={onRefresh}>
-                <RefreshCw className={cn("size-4", isFetching && "animate-spin")} />{isFetching ? "Memuat..." : "Refresh"}
-            </Button>
-            <FGPrintButton printAll={props.printAll} queryParams={props.queryParams} onPopupBlocked={props.onPopupBlocked} />
-            <Can perm={PERMISSIONS.inventory.fgRead}>
-                <FGExportButton exportCsv={props.exportCsv} queryParams={props.queryParams} />
-            </Can>
-            <Can perm={PERMISSIONS.inventory.fgWrite}>
-                <Popover>
+        <div role="group" aria-label="Alat data Finished Goods" className="flex min-w-0 flex-wrap items-center gap-2 border-l border-border pl-3 [&>div]:min-w-0">
+            {props.filter}
+            <Popover>
                     <PopoverTrigger asChild>
-                        <Button variant="outline" size="sm" className="h-9 font-bold"><Settings2 className="size-4" />Alat data<ChevronDown className="size-3" /></Button>
+                        <Button variant="outline" size="sm" className="h-9 gap-1.5 px-3 text-xs font-medium" aria-label="Aksi produk"><Settings2 className="size-3.5" />Aksi<ChevronDown className="size-3" /></Button>
                     </PopoverTrigger>
-                    <PopoverContent align="end" className="flex w-64 flex-col gap-2 p-3 [&>button]:justify-start [&>a]:justify-start [&>span>button]:w-full [&>span>button]:justify-start">
-                        <p className="px-1 text-xs font-semibold text-muted-foreground">Import dan Google Sheet</p>
+                    <PopoverContent align="end" className="flex w-64 flex-col gap-2 p-3 [&>div]:w-full [&>button]:w-full [&>button]:justify-start [&>a]:justify-start [&>span>button]:w-full [&>span>button]:justify-start">
+                      <p className="px-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Unduh dan cetak</p>
+                      <FGPrintButton printAll={props.printAll} queryParams={props.queryParams} onPopupBlocked={props.onPopupBlocked} />
+                      <Can perm={PERMISSIONS.inventory.fgRead}>
+                        <FGExportButton exportCsv={props.exportCsv} queryParams={props.queryParams} />
+                      </Can>
+                      <div className="border-t border-border" />
+                      <Can perm={PERMISSIONS.inventory.fgWrite}>
+                        <p className="px-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Kelola data</p>
                         <FGSheetLinkButton />
                         <Button variant="outline" size="sm" className="text-warning" onClick={onSync}><FileSpreadsheet className="size-4" />Sync Sheet</Button>
                         <Button variant="outline" size="sm" asChild><Link to="/inventory/fg/import"><Upload className="size-4" />Import data FG</Link></Button>
+                        <div className="border-t border-border" />
+                      </Can>
+                      <div className="flex flex-col gap-2 [&>button]:justify-start [&>span>button]:w-full [&>span>button]:justify-start">
+                        {props.children}
+                      </div>
                     </PopoverContent>
                 </Popover>
-            </Can>
-            {props.children}
+            <Button variant="ghost" size="icon" className="size-9 shrink-0 text-muted-foreground" disabled={isFetching} onClick={onRefresh} aria-label={isFetching ? "Memuat produk" : "Refresh"} title="Refresh">
+                <RefreshCw className={cn("size-4", isFetching && "animate-spin")} />
+            </Button>
         </div>
     );
 }

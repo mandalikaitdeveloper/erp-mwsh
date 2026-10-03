@@ -2,8 +2,18 @@
 
 ## Unreleased
 
+### Added
+
+- Finished Goods category/type and size filters use category slug and actual
+  numeric size, persist in URL query parameters, and apply consistently to
+  list totals, CSV and print rows. Existing ID filters remain compatible.
+
 ### Fixed
 
+- FG list toolbar now bounds search width, places result count beside it,
+  separates actions without a 2xl-only breakpoint, and consolidates secondary
+  tools into one Aksi menu. Reduced spacing brings the table closer to filters.
+  Print/export retain column pickers and accessible compact mobile labels.
 - FG Builder cancels the Next button's native click default before asynchronous
   validation, preventing an unintended product submission when navigation
   changes the button to Save. Added a regression test.

@@ -4701,6 +4701,79 @@
               ]
             },
             {
+              "name": "Export FG CSV",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/fg/export?category_slug=parfum&size=50",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "fg",
+                    "export"
+                  ],
+                  "query": [
+                    {
+                      "key": "category_slug",
+                      "value": "parfum"
+                    },
+                    {
+                      "key": "size",
+                      "value": "50"
+                    }
+                  ]
+                },
+                "description": "Requires inventory:fg:read. HTTP 200; 401/403 auth; 422 invalid query. Same optional filters as List FG: category_slug (trimmed, nonempty, max100), size (actual positive integer), legacy IDs and other fields combine with AND. Unknown valid values yield empty results. Existing visibleColumns and CSV/print response contracts remain unchanged."
+              }
+            },
+            {
+              "name": "Export FG Print Rows",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/fg/export/print?category_slug=parfum&size=50",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "fg",
+                    "export",
+                    "print"
+                  ],
+                  "query": [
+                    {
+                      "key": "category_slug",
+                      "value": "parfum"
+                    },
+                    {
+                      "key": "size",
+                      "value": "50"
+                    }
+                  ]
+                },
+                "description": "Requires inventory:fg:read. HTTP 200; 401/403 auth; 422 invalid query. Same optional filters as List FG: category_slug (trimmed, nonempty, max100), size (actual positive integer), legacy IDs and other fields combine with AND. Unknown valid values yield empty results. Existing visibleColumns and CSV/print response contracts remain unchanged."
+              }
+            },
+            {
               "name": "List FG",
               "request": {
                 "method": "GET",
@@ -4722,7 +4795,7 @@
                     "fg?page=1&take=20&sortBy=updated_at&sortOrder=desc"
                   ]
                 },
-                "description": "List FG aktif. Semua query params opsional."
+                "description": "List FG aktif. Requires inventory:fg:read; HTTP 200, 401/403 auth, 422 invalid query. Optional category_slug (trimmed, nonempty, max 100 characters) and size (actual positive integer). Example category_slug=parfum&size=50. All filters combine with AND, including legacy category_id/size_id. Unknown valid or conflicting values return empty results; count and exports apply identical filters."
               }
             },
             {

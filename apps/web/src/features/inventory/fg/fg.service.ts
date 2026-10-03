@@ -18,7 +18,9 @@ export type FGListResult = {
 type QueryParams = Record<string, string | number | boolean | null | undefined>;
 const toParams = (q: QueryFGDTO = {}): QueryParams => ({
     category_id: q.category_id,
+    category_slug: q.category_slug,
     size_id: q.size_id,
+    size: q.size,
     unit_id: q.unit_id,
     gender: q.gender,
     status: q.status,

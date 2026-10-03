@@ -154,17 +154,23 @@ export const ResponseFGSchema = z.object({
 export type ResponseFGDTO = z.infer<typeof ResponseFGSchema>;
 
 export const QueryFGSchema = z.object({
-    category_id: zQueryNumber.pipe(z.number().int().positive()).optional(),
-    size_id:     zQueryNumber.pipe(z.number().int().positive()).optional(),
-    unit_id:     zQueryNumber.pipe(z.number().int().positive()).optional(),
-    gender:      z.nativeEnum(GENDER).optional(),
-    status:      z.nativeEnum(FGStatus).optional(),
-    trash:       zQueryBool.optional(),
-    page:        zQueryNumber.pipe(z.number().int().min(1)).default(1),
-    take:        zQueryNumber.pipe(z.number().int().min(1).max(100)).default(20),
-    search:      z.string().optional(),
-    sortBy:      z.enum(["name", "code", "created_at", "updated_at"]).default("updated_at"),
-    sortOrder:   z.enum(["asc", "desc"]).default("desc"),
+  category_slug: z.string({ message: "Kategori tidak valid" }).trim()
+    .min(1, "Kategori tidak valid").max(100, "Kategori maksimal 100 karakter").optional(),
+  size: zQueryNumber.pipe(z.number()
+    .int("Ukuran wajib bilangan bulat").positive("Ukuran harus lebih besar dari 0")).optional(),
+  category_id: zQueryNumber.pipe(z.number().int().positive()).optional(),
+  size_id: zQueryNumber.pipe(z.number().int().positive()).optional(),
+  unit_id: zQueryNumber.pipe(z.number().int().positive()).optional(),
+  gender: z.enum(GENDER).optional(),
+  status: z.enum(FG_STATUS).optional(),
+  is_others: queryBool.optional(),
+  trash: queryBool.default(false).optional(),
+  page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
+  take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25).optional(),
+  search: z.string().optional(),
+  sortBy: z.enum(["code", "name", "created_at", "updated_at"]).default("updated_at").optional(),
+  sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
+  visibleColumns: z.string().optional(),
 });
 export type QueryFGDTO = z.infer<typeof QueryFGSchema>;
 
@@ -387,3 +393,26 @@ Saat menambah endpoint atau field baru ke modul ini:
 Create FG and complete builder optionally attach the new FG to an existing group using the canonical shared `forecast_group` assignment. Group version CAS, membership/initial ACUAN and history run inside the existing inventory transaction; no migration or new permission is needed. Grouping requires forecast read/settings in addition to FG write. Update FG rejects this create-only field; existing membership is edited in Forecast Settings.
 
 See [frontend integration contract](./frontend-integration.md#create-time-forecast-grouping-2026-10-03), shared `forecast/settings/group.schema.ts`, and `src/test/inventory/fg/group-assignment.{service,routes}.test.ts`. Run `bun test --serial src/test/inventory/fg/group-assignment.service.test.ts src/test/inventory/fg/group-assignment.routes.test.ts` from apps/api.
+
+
+### Category slug and actual size filters (2026-10-04)
+
+`GET /api/app/inventory/fg?category_slug=parfum&size=50` and existing
+`GET /api/app/inventory/fg/export` accept the same optional filters.
+`category_slug` is trimmed, nonempty, at most 100 characters; `size` parses URL
+numbers and must be a positive integer. Invalid values return HTTP 422 through
+existing query validation. Read permission remains `inventory:fg:read`;
+authentication/authorization failures remain 401/403.
+
+Filters combine with AND, including legacy `category_id` and `size_id`.
+Unknown valid values or conflicting filters return an empty list/export.
+Paged rows, total count, CSV and print rows use equivalent predicates. Existing
+CSV columns and response schemas remain unchanged. No migration or master
+response ID is required: category slug and numeric size already have unique
+indexes.
+
+Frontend stores `category_slug` and `size` in URL query parameters. Filter
+dialog uses existing category/size selectors (up to 500 options), retains
+selected values absent from that batch, applies the complete draft with page
+reset to 1, and clears both on reset. Cancel leaves the URL unchanged.
+Manual checklist: [FG toolbar UIT](../../../../../../docs/testing/fg-toolbar-uit.md).

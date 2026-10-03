@@ -83,6 +83,8 @@ const buildFGWhere = (query: QueryFGDTO): Prisma.FinishGoodWhereInput => ({
     ...(typeof query.is_others === "boolean" && { is_others: query.is_others }),
     ...(query.category_id && { category_id: query.category_id }),
     ...(query.size_id && { size_id: query.size_id }),
+    ...(query.category_slug !== undefined && { category: { slug: query.category_slug } }),
+    ...(query.size !== undefined && { size: { size: query.size } }),
     ...(query.unit_id && { unit_id: query.unit_id }),
     ...(query.search && {
         OR: [
@@ -148,6 +150,14 @@ const fgFilterSql = (query: QueryFGDTO): Prisma.Sql => {
         filters.push(Prisma.sql`"fg"."category_id" = ${query.category_id}`);
     if (query.size_id)
         filters.push(Prisma.sql`"fg"."size_id" = ${query.size_id}`);
+    if (query.category_slug !== undefined)
+        filters.push(Prisma.sql`"fg"."category_id" IN (
+            SELECT "id" FROM "finish_good_categories" WHERE "slug" = ${query.category_slug}
+        )`);
+    if (query.size !== undefined)
+        filters.push(Prisma.sql`"fg"."size_id" IN (
+            SELECT "id" FROM "finish_good_sizes" WHERE "size" = ${query.size}
+        )`);
     if (query.unit_id)
         filters.push(Prisma.sql`"fg"."unit_id" = ${query.unit_id}`);
     if (query.search)
