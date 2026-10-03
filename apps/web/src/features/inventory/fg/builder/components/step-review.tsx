@@ -29,7 +29,7 @@ export function StepReview() {
 
       <Can allOf={[PERMISSIONS.forecast.read, PERMISSIONS.forecast.settingsManage]}><ForecastGroupSummary value={data.fg.forecast_group} /></Can>
 
-      {data.has_recipe && (
+      {Boolean(data.recipe?.items.length) && (
         <div className="bg-card border border-border p-4 rounded-md">
           <h3 className="text-sm font-bold mb-4 border-b pb-2">Resep Produksi</h3>
           <p className="text-sm text-muted-foreground mb-4">
@@ -69,7 +69,7 @@ export function StepReview() {
           <div className="space-y-4">
             {data.create_paired_rm && (
               <div>
-                <h4 className="font-medium text-sm">RM Pasangan: {data.fg.name} ({data.paired_rm_quantity} pcs)</h4>
+                <h4 className="font-medium text-sm">RM Pasangan: {data.fg.name} ({data.paired_rm_quantity} {data.fg.unit})</h4>
                 <div className="text-xs text-muted-foreground mt-1">
                   {data.paired_rm_suppliers?.length || 0} supplier diatur
                 </div>

@@ -193,7 +193,11 @@ export function FGBuilderShell() {
           </Button>
 
           {safeStepIndex < steps.length - 1 ? (
-            <Button type="button" className="min-w-0 w-full sm:w-auto" onClick={handleNext}>Selanjutnya</Button>
+            <Button type="button" className="min-w-0 w-full sm:w-auto" onClick={(event) => {
+              // Next can become Submit during this click; cancel its native default first.
+              event.preventDefault();
+              void handleNext();
+            }}>Selanjutnya</Button>
           ) : (
             <Button type="submit" disabled={create.isPending} className="min-w-0 w-full bg-success text-success-foreground hover:bg-success/90 sm:w-auto">
               {create.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

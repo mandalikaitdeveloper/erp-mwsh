@@ -1,6 +1,6 @@
 # FG create grouping final review
 
-Scope: shared assignment commit 14fac75b; pending inventory FG service/controller/routes and helper; Create FG, complete builder, fixed footer and consolidated index toolbar. Reviews: backend-security-review, frontend-security-review, backend-code-review, frontend-code-review; RBAC and type safety applied.
+Historical scope: shared assignment commit `14fac75b` and implemented inventory FG service/controller/routes/helper and FE consumers in `bf4fcd73`; Create FG, complete builder, fixed footer and consolidated index toolbar. Reviews: backend-security-review, frontend-security-review, backend-code-review, frontend-code-review; RBAC and type safety applied. Later hardening commit `e4d43f70` is not implicitly covered by these historical test counts or review conclusions; fresh continuation evidence is in `docs/testing/fg-builder-uit.md`.
 
 ## Backend Code Review Summary
 

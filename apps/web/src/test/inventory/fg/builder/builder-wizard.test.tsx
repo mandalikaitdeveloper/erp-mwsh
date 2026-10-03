@@ -34,6 +34,14 @@ function setup() {
 }
 
 describe("builder submit", () => {
+  test("Next cancels native submission when navigation reaches Review", async () => {
+    setup();
+    const nativeDefaultAllowed = fireEvent.click(screen.getByText("Selanjutnya"));
+    expect(nativeDefaultAllowed).toBe(false);
+    await screen.findByText("Simpan Produk");
+    expect(builderService.create).not.toHaveBeenCalled();
+  });
+
   test("plain FG can submit without visiting Recipe and redirects after success", async () => {
     vi.mocked(builderService.create).mockResolvedValueOnce({ fg: {} as never, paired_rm_slug: null, recipe_item_count: 0, created_rm_slugs: [], created_supplier_slugs: [] });
     setup();

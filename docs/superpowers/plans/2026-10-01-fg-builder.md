@@ -16,9 +16,14 @@
 
 - Execution mode: `FULL EXECUTION`
 - Executor: `Inline`
-- Scope for this run: **Tasks 1–10 (Shared contract + Backend) only.**
-  Tasks 11–18 (frontend) are deferred — a separate developer owns the
-  frontend track. Task 19/20 run the backend portion only.
+- Original execution scope: Tasks 1–10 (shared contract and backend).
+  Frontend Tasks 11–18 subsequently landed on this branch; they are no longer
+  deferred. See the committed implementation record below.
+- Continuation 2026-10-03: user authorized verification and plan reconciliation
+  of existing BE/FE implementation at `e4d43f70`, retaining FULL EXECUTION and
+  Inline execution. Base/PR target: `main`. Subsequent `continue` authorized
+  remaining authenticated acceptance in an owned isolated DB/Redis environment
+  using the latest repository seed. Dev mutation is excluded from those cases.
 - Contract commit for the frontend track: **`760c2d42`**
   (`feat(shared): add FG builder request/response contract`). The frontend
   track forks from this commit.
@@ -2477,6 +2482,9 @@ Invoke `finishing-a-development-branch`. PR targets `main`.
 
 ## Review remediation — 2026-10-03
 
+This section records historical evidence, not fresh verification of current
+HEAD. The continuation report below owns current status.
+
 User authorized fixing all review findings and committing all uncommitted changes.
 All seven findings are addressed: business-error paths, supplier sheet enqueue,
 plain-FG/inactive payload cleanup, exclusive recipe mode state, conditional
@@ -2493,30 +2501,60 @@ Browser UIT remains incomplete: authenticated E2E credentials were unavailable;
 the temporary browser harness was interrupted by the server restart before its
 matrix completed. Component regression coverage is verified, but does not
 substitute for authenticated UIT or certify mobile/light/dark visual acceptance.
-The Final Gate below remains the target checklist, not a completed UIT claim.
+Current verified scope and remaining acceptance work are recorded below;
+this historical entry does not claim completed authenticated UIT.
 
-## Final Gate
+## Committed implementation record
 
-```text
-Prisma migration + generate         PASS
-Shared contract tests (18)          PASS
-API typecheck                       PASS
-API builder service tests           PASS
-API BOM demand tests                PASS
-API route tests (401/403/201/400)   PASS
-API full regression                 PASS
-Web typecheck + gate                PASS
-Web logic tests                     PASS
-Web UI tests                        PASS
-Browser UIT                         PASS
-check:workflow                      PASS
-check:security                      PASS
-Backend security review             PASS
-Frontend security review            PASS
-Whole-branch code review            PASS
-```
+Historical task checkboxes above describe the original execution recipe;
+they do not mean committed implementation must be repeated. They are not
+bulk-checked because they also include baseline/RED/browser steps whose exact
+historical outputs are not all available in this continuation.
 
-**Implementation is blocked until execution mode is explicitly selected.** Record the choice in the Execution Context block at the top of this file before Task 1.
+| Tasks | Committed implementation evidence |
+| --- | --- |
+| 1–5: helpers, DB relation, shared contract, BE re-export | `b25b0495`, `fcfe4bc4`, `4b856302`, `760c2d42`, `7ce11357` |
+| 6–9: composite service, rollback/BOM tests, route/RBAC | `8816f010`, `8c6b03f6`, `bc4f1fde`, forecast exposure fix `e7c085c8` |
+| 11–17: FE transport/hooks/product/recipe/materials/review | `6749362b`, `b1d92262`, `07db7a15`, `ea274887`, `98df4935`, `75bfee93` |
+| Review remediation | `42245419`, `e769253e`; historical security evidence under `docs/superpowers/reviews/` |
+| Create grouping extension and latest hardening | `14fac75b`, `bf4fcd73`, `e4d43f70` |
 
+## Current verification and remaining work
 
+Authoritative fresh commands, exits and limitations:
+[`docs/testing/fg-builder-uit.md`](../../testing/fg-builder-uit.md).
 
+- Task 19: continuation quality gates and authenticated browser acceptance pass.
+  Four live Save cases persist after reload; Independent/Mirror, paired RM,
+  inline/existing suppliers, duplicate 400 and denied 403 are verified. January
+  issuance 50 yields RM demand 50/100 for quantities 1/2; February forecast
+  persists 50/100 with December/January history and preferred-supplier lead time.
+  Latest seed ran in the owned isolated environment; cleanup complete. See the
+  report for exact browser coverage, partial runs and cold-start behavior.
+- Task 20: PR #59 inspected: open/draft, base main, remote head e4d43f70.
+  That remote SOP Gate failed at frozen dependency installation before all five
+  job gates. User subsequently authorized the CI fix and commit/push/delivery.
+  Clean Bun 1.3.14 reproduction confirms the omitted trusted esbuild lock entry;
+  one added line restores frozen installation without dependency upgrades.
+  Independent whole-range backend/frontend reviews are recorded in the current
+  security evidence. Two recipe presentation findings were fixed with meaningful
+  RED/GREEN and desktop/mobile browser proof. Current CI must be inspected on
+  the newly pushed SHA before merge readiness; no merge is authorized here.
+- Final consolidated toolbar additional UIT remains skipped per prior user
+  request. Existing earlier screenshots do not certify that final revision.
+- Execution mode is already FULL EXECUTION. There is no missing-mode blocker.
+
+### Delivery regression follow-up: PO candidates UI test
+
+**REQUIRED SKILL:** systematic-debugging, frontend-testing,
+frontend-type-safety, frontend-code-review, verification-before-completion.
+
+Two complete UI runs fail the retry-button assertion while the candidate card
+still renders loading; the isolated file passes. Diagnose query/test lifecycle,
+preserve the error/retry assertion, and rerun focused plus complete UI coverage.
+Owner: frontend review worker; root owns verification and delivery.
+
+GREEN: focused 5/5, complete UI 692/692 in 104 files, latest frontend
+typecheck exit 0. Real query error/success notifications are awaited inside
+React act; retry recovery and request count 1 to 2 are asserted. No production
+change or timeout increase. Independent re-review found no blocking issue.

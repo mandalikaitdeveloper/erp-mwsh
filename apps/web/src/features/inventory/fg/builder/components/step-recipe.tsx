@@ -19,6 +19,8 @@ export function StepRecipe() {
     control: form.control,
     name: "recipe.items",
   });
+  const itemsError = form.formState.errors.recipe?.items;
+  const itemsErrorMessage = itemsError?.message ?? itemsError?.root?.message;
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-5">
@@ -61,6 +63,7 @@ export function StepRecipe() {
           </Can>
         </div>
 
+        {itemsErrorMessage && <p role="alert" className="text-xs text-destructive">{itemsErrorMessage}</p>}
         {fields.length === 0 && !createPairedRM ? (
           <div className="p-8 text-center text-sm text-muted-foreground border border-dashed border-border rounded-md">
             Belum ada bahan baku. Klik tombol tambah di atas.

@@ -15,8 +15,8 @@ Environment: FG index, Create/Update dialogs, `/inventory/fg/builder`. Staff per
 | Update | Code stays immutable; create-only grouping rejected by PATCH | Browser/route tests PASS |
 | Responsive/accessibility | 1440x1000 and 390x844; no document/dialog overflow; fixed bottom footer; semantic labels, keyboard dropdowns | Browser PASS |
 | Browser sanity | No page/console errors in prepared matrix; literal back/import/builder routes | Browser PASS |
-| Authenticated live network | Signed-in app request/response, real permission refresh and persistent UI create | NOT RUN — E2E credentials unavailable; fixture harness is separate evidence |
+| Authenticated live network | Signed-in app request/response, real permission refresh and persistent UI create | Latest-seed isolated live run: four Save 201 + redirect/reload/search PASS; Independent/Mirror persistence and source confirmed by API/DB; duplicate 400; restricted seeded actor redirected to rendered Dashboard and API 403 |
 
 Latest toolbar revision (single combined search/action panel, Trash in action group): additional UIT skipped at explicit user request; code/type/security checks retained. Earlier toolbar browser captures predate this final consolidation.
 
-Sign-off: component UI and backend integration verified 2026-10-03. Live authenticated E2E remains unverified. [Prepared matrix](../superpowers/reviews/2026-10-03-fg-group-browser-matrix.md).
+Sign-off: historical component UI/backend integration and the scoped authenticated live Builder acceptance are verified 2026-10-03. Latest toolbar additional UIT remains skipped; conditional writer UI permutations/extra recipe combinations are covered by automated tests rather than this live matrix. Additional desktop/mobile read-only proof confirms visible duplicate-recipe errors and pairing-only manual-row Review. Frozen-install defect is reproduced/fixed locally with Bun 1.3.14; newly pushed PR #59 CI must pass before merge. [Prepared fixture matrix](../superpowers/reviews/2026-10-03-fg-group-browser-matrix.md) and [fresh Builder continuation](fg-builder-uit.md) are separate evidence.

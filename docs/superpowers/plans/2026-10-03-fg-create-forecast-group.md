@@ -32,3 +32,24 @@ Constraints: keep hooks enabled; no schema/DTO mirrors, any casts, new permissio
 - Prepared component browser matrix: 14 captures pass at desktop/mobile for grouping and the earlier toolbar; no console/page errors. Authenticated live E2E not run. Latest user then requested one combined filter/action panel with Trash alongside other actions, and explicitly skipped additional UIT. That final presentation revision is code/type/security checked; no additional browser/UIT is claimed.
 - Index: primary Tambah FG plus dropdown Buat Lengkap; one panel in table Card contains search, filter, results, Refresh/Print/Export, Alat data and Trash. Mobile stacks filters and uses an action grid; Print/Export column pickers retained. This reversible presentation scope uses frontend-ui-design; no new execution mode needed.
 - Integration docs and Postman examples updated; JSON validation passes. Security worktree scan passes. TestSprite skipped — not requested.
+
+## Verification continuation — 2026-10-03
+
+User authorized verification/status reconciliation on `feature/master-fg-full`
+at `e4d43f70`, then requested the updated committed seeder dataset. Current
+evidence and remaining work are tracked in
+[`docs/testing/fg-builder-uit.md`](../../testing/fg-builder-uit.md), separately
+from historical counts above. Live read-only grouping now passes on seeded
+dev data at desktop/mobile light/dark. The continuation fixes an observed
+native-submit bug when Next becomes Save on entering Review, with browser and
+durable RED/GREEN evidence. Subsequent authorized isolated latest-seed run
+verified four explicit Save/persistence cases, Independent/Mirror source,
+paired RM with inline/existing suppliers, duplicate 400 and restricted actor
+403/redirect. Issuance 50 yields demand 50/100 for recipe quantities 1/2;
+February forecasts persist with the documented two-month/supplier prerequisites.
+Cleanup complete. Subsequent delivery authorization covers commit/push/CI:
+one trusted-dependency lock entry restores Bun 1.3.14 frozen installation;
+whole-range review findings for recipe validation/Review are fixed and tested.
+PR #59/main remains the delivery target; inspect newly pushed CI before merge.
+Final consolidated toolbar
+additional UIT remains skipped as previously requested.

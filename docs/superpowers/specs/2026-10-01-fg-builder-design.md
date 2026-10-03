@@ -1,6 +1,6 @@
 # FG Builder — Wizard Pembuatan FG Terpadu
 
-> **Status:** design approved, pending implementation plan.
+> **Status:** design and plan approved; shared, backend and frontend implemented. Local authenticated Save/persistence and issuance-to-RM-forecast acceptance verified with isolated latest-seed fixtures; evidence and prerequisites in `docs/testing/fg-builder-uit.md`. Frozen-install defect reproduced and fixed with Bun 1.3.14; whole-branch review findings closed. Delivery targets PR #59/main; current CI and review requirements must pass before merge.
 >
 > **Scope:** satu wizard untuk membuat Finished Good beserta RM pasangan,
 > resep (BOM), bahan baku baru, dan supplier dalam satu transaksi atomik.
