@@ -18,6 +18,13 @@ export const RequestForecastSettingSchema = z.object({
       path: ["auto_mape_threshold"],
     });
   }
+  if (data.forecast_method === "PERCENTAGE" && !data.fg_forecast_active) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Mode Percentage hanya dapat dipakai saat FG Forecast aktif",
+      path: ["forecast_method"],
+    });
+  }
 });
 export type RequestForecastSettingDTO = z.input<typeof RequestForecastSettingSchema>;
 

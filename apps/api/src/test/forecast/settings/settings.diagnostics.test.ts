@@ -112,8 +112,8 @@ describe("settings diagnostics", () => {
         const diagnostics = diagnoseForecastGroup(
             group([
                 member({ fg_slug: "fg-a", distribution_percentage: 43.7, reference_distribution_percentage: 43.7 }),
-                member({ fg_slug: "fg-b", role: "SINGLE", distribution_percentage: 28.1, reference_distribution_percentage: 28.1 }),
-                member({ fg_slug: "fg-c", role: "SINGLE", distribution_percentage: 28.2, reference_distribution_percentage: 28.2 }),
+                member({ fg_slug: "fg-b", distribution_percentage: 28.1, reference_distribution_percentage: 28.1 }),
+                member({ fg_slug: "fg-c", distribution_percentage: 28.2, reference_distribution_percentage: 28.2 }),
             ]),
         );
 
@@ -167,5 +167,69 @@ describe("settings diagnostics", () => {
         expect(diagnostics.map((item) => item.code)).not.toContain(
             "INVALID_MIRROR_SOURCE",
         );
+    });
+
+    describe("EDAR total is checked per role over eligible members", () => {
+        const codes = (input: MemberInput[]) =>
+            diagnoseForecastGroup(group(input)).filter(
+                (item) => item.code === "EDAR_TOTAL_NOT_100",
+            );
+
+        test("Main Bottle and Vial each totalling 100% is valid, not 200%", () => {
+            expect(
+                codes([
+                    member({ fg_slug: "mb-e", distribution_percentage: 60 }),
+                    member({ fg_slug: "mb-p", distribution_percentage: 40 }),
+                    member({ fg_slug: "v-e", role: "VIAL", mirror_source_fg_slug: "mb-e", distribution_percentage: 70 }),
+                    member({ fg_slug: "v-p", role: "VIAL", mirror_source_fg_slug: "mb-p", distribution_percentage: 30 }),
+                ]),
+            ).toEqual([]);
+        });
+
+        test("flags an over-allocated Main Bottle set and names the role", () => {
+            const result = codes([
+                member({ fg_slug: "mb-e", distribution_percentage: 100 }),
+                member({ fg_slug: "mb-p", distribution_percentage: 50 }),
+            ]);
+            expect(result).toHaveLength(1);
+            expect(result[0]!.details).toContain("Main Bottle");
+        });
+
+        test("flags only the role that is off", () => {
+            const result = codes([
+                member({ fg_slug: "mb", distribution_percentage: 100 }),
+                member({ fg_slug: "v", role: "VIAL", mirror_source_fg_slug: "mb", distribution_percentage: 80 }),
+            ]);
+            expect(result).toHaveLength(1);
+            expect(result[0]!.details).toContain("Vial");
+        });
+
+        test("ignores a PENDING member, so a leftover EDAR on it cannot over-allocate", () => {
+            expect(
+                codes([
+                    member({ fg_slug: "mb-active", distribution_percentage: 100 }),
+                    member({ fg_slug: "mb-pending", distribution_percentage: 50, is_forecast_eligible: false }),
+                ]),
+            ).toEqual([]);
+        });
+
+        test("does not flag a role that has no eligible member", () => {
+            expect(
+                codes([
+                    member({ fg_slug: "mb", distribution_percentage: 100 }),
+                    member({ fg_slug: "v", role: "VIAL", mirror_source_fg_slug: "mb", distribution_percentage: 0, is_forecast_eligible: false }),
+                ]),
+            ).toEqual([]);
+        });
+
+        test("Atomizer and Single EDAR never count toward the total", () => {
+            expect(
+                codes([
+                    member({ fg_slug: "mb", distribution_percentage: 100 }),
+                    member({ fg_slug: "atom", role: "ATOMIZER", distribution_percentage: 100 }),
+                    member({ fg_slug: "solo", role: "SINGLE", distribution_percentage: 100 }),
+                ]),
+            ).toEqual([]);
+        });
     });
 });

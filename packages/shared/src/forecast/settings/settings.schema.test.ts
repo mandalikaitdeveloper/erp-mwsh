@@ -65,6 +65,29 @@ describe("Forecast Settings contracts", () => {
     }).success).toBe(false);
   });
 
+  test("rejects PERCENTAGE while FG forecast is inactive, accepts it when active", () => {
+    const base = { use_lead_time: true, sales_history_months: 3, safety_window_months: 4 };
+    const inactive = RequestForecastSettingSchema.safeParse({
+      ...base,
+      forecast_method: "PERCENTAGE",
+      fg_forecast_active: false,
+    });
+    expect(inactive.success).toBe(false);
+    if (!inactive.success) {
+      expect(inactive.error.issues.some((issue) => issue.path[0] === "forecast_method")).toBe(true);
+    }
+    expect(RequestForecastSettingSchema.safeParse({
+      ...base,
+      forecast_method: "PERCENTAGE",
+      fg_forecast_active: true,
+    }).success).toBe(true);
+    expect(RequestForecastSettingSchema.safeParse({
+      ...base,
+      forecast_method: "MODEL",
+      fg_forecast_active: false,
+    }).success).toBe(true);
+  });
+
   test("validates windows, roles, and nullable ACUAN", () => {
     expect(RequestForecastSettingSchema.safeParse({
       forecast_method: "MODEL",

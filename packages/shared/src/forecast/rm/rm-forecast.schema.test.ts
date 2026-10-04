@@ -24,6 +24,11 @@ describe("Forecast RM contracts", () => {
     expect(parsed.success).toBe(true);
   });
 
+  test("RequestForecastRmSchema rejects PERCENTAGE as a run model", () => {
+    expect(RequestForecastRmSchema.safeParse({ model_used: "PERCENTAGE" }).success).toBe(false);
+    expect(RequestForecastRmSchema.safeParse({ model_used: "AUTO" }).success).toBe(true);
+  });
+
   test("RequestForecastRmSchema accepts model_used MA3", () => {
     const parsed = RequestForecastRmSchema.parse({
       rm_slug: "kain-katun",

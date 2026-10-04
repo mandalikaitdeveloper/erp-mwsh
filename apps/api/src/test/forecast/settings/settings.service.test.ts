@@ -585,14 +585,14 @@ describe("forecast settings group aggregate", () => {
     });
 
     test("keeps valid mirror detail and list diagnostics empty", async () => {
-        const anchor = await createFg("PARITY-VALID-A", { edar: 60, acuan: 60 });
-        const mirror = await createFg("PARITY-VALID-B", { edar: 40, acuan: 40 });
+        const anchor = await createFg("PARITY-VALID-A", { edar: 100, acuan: 100 });
+        const mirror = await createFg("PARITY-VALID-B", { edar: 100, acuan: 100 });
         const group = await createGroup(
             {
                 name: `${PREFIX}PARITY-VALID`,
                 members: [
-                    { fg_slug: anchor.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 60, distribution_percentage: 60, safety_percentage: 20 },
-                    { fg_slug: mirror.slug, role: "VIAL", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 40, distribution_percentage: 40, safety_percentage: 20 },
+                    { fg_slug: anchor.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 },
+                    { fg_slug: mirror.slug, role: "VIAL", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 },
                 ],
             },
             ALL_PERMISSIONS,
@@ -608,16 +608,16 @@ describe("forecast settings group aggregate", () => {
     });
 
     test("keeps cycle detail and list warning counts aligned", async () => {
-        const anchor = await createFg("PARITY-CYCLE-A", { edar: 40, acuan: 40 });
-        const first = await createFg("PARITY-CYCLE-B", { edar: 30, acuan: 30 });
-        const second = await createFg("PARITY-CYCLE-C", { edar: 30, acuan: 30 });
+        const anchor = await createFg("PARITY-CYCLE-A", { edar: 100, acuan: 100 });
+        const first = await createFg("PARITY-CYCLE-B", { edar: 50, acuan: 50 });
+        const second = await createFg("PARITY-CYCLE-C", { edar: 50, acuan: 50 });
         const group = await createGroup(
             {
                 name: `${PREFIX}PARITY-CYCLE`,
                 members: [
-                    { fg_slug: anchor.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 40, distribution_percentage: 40, safety_percentage: 20 },
-                    { fg_slug: first.slug, role: "VIAL", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 30, distribution_percentage: 30, safety_percentage: 20 },
-                    { fg_slug: second.slug, role: "VIAL", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 30, distribution_percentage: 30, safety_percentage: 20 },
+                    { fg_slug: anchor.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 },
+                    { fg_slug: first.slug, role: "VIAL", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
+                    { fg_slug: second.slug, role: "VIAL", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
                 ],
             },
             ALL_PERMISSIONS,
@@ -646,14 +646,14 @@ describe("forecast settings group aggregate", () => {
     });
 
     test("counts self-reference as invalid source and cycle in detail and list", async () => {
-        const anchor = await createFg("PARITY-SELF-A", { edar: 50, acuan: 50 });
-        const mirror = await createFg("PARITY-SELF-B", { edar: 50, acuan: 50 });
+        const anchor = await createFg("PARITY-SELF-A", { edar: 100, acuan: 100 });
+        const mirror = await createFg("PARITY-SELF-B", { edar: 100, acuan: 100 });
         const group = await createGroup(
             {
                 name: `${PREFIX}PARITY-SELF`,
                 members: [
-                    { fg_slug: anchor.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
-                    { fg_slug: mirror.slug, role: "VIAL", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
+                    { fg_slug: anchor.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 },
+                    { fg_slug: mirror.slug, role: "VIAL", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 },
                 ],
             },
             ALL_PERMISSIONS,
@@ -760,10 +760,10 @@ describe("forecast settings group aggregate", () => {
 
     test("keeps a long acyclic mirror chain warning-free in detail and list", async () => {
         const fgs = await Promise.all(
-            Array.from({ length: 30 }, (_, index) =>
+            Array.from({ length: 26 }, (_, index) =>
                 createFg(`LONG-CHAIN-${String(index).padStart(2, "0")}`, {
-                    edar: index === 0 ? 3.43 : 3.33,
-                    acuan: index === 0 ? 3.43 : 3.33,
+                    edar: index === 0 ? 100 : 4,
+                    acuan: index === 0 ? 100 : 4,
                     size: 9800 + index,
                 }),
             ),
@@ -775,8 +775,8 @@ describe("forecast settings group aggregate", () => {
                     fg_slug: fg.slug,
                     role: index === 0 ? "MAIN_BOTTLE" as const : "VIAL" as const,
                     mirror_source_fg_slug: index === 0 ? null : fgs[0]!.slug,
-                    reference_distribution_percentage: index === 0 ? 3.43 : 3.33,
-                    distribution_percentage: index === 0 ? 3.43 : 3.33,
+                    reference_distribution_percentage: index === 0 ? 100 : 4,
+                    distribution_percentage: index === 0 ? 100 : 4,
                     safety_percentage: 20,
                 })),
             },

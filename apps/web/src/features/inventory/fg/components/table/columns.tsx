@@ -1,5 +1,5 @@
 import type { ColumnDef } from "@tanstack/react-table";
-import { Pencil, Trash2, History, RefreshCw, ChevronDown, Star, CircleDot, Clock } from "lucide-react";
+import { Pencil, Trash2, History, RefreshCw, ChevronDown, Star, CircleDot, Clock, CircleOff, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StatusPill } from "@/components/ui/status-pill";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -106,6 +106,16 @@ const STATUS_META: Record<
         label: "Favorit",
         className: "bg-warning/10 text-warning border-warning/25",
         icon: Star,
+    },
+    DISCONTINUE: {
+        label: "Discontinue",
+        className: "bg-destructive/10 text-destructive border-destructive/25",
+        icon: CircleOff,
+    },
+    NEW_LAUNCHING: {
+        label: "New Launching",
+        className: "bg-info/10 text-info border-info/25",
+        icon: Sparkles,
     },
 };
 
