@@ -3,6 +3,7 @@ import {
   ForecastRoleEnumSchema,
   ForecastDiagnosticCodeEnumSchema,
   ForecastDiagnosticSeverityEnumSchema,
+  FORECAST_ROLE,
 } from "../../enums.js";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
 
@@ -19,10 +20,12 @@ export type ResponseForecastGroupMembershipDTO = z.infer<
 
 export const RequestForecastGroupAssignmentSchema = z.object({
   id: z.guid({ message: "Grup forecast tidak valid" }),
-  version: z.number().int().positive(),
-  role: ForecastRoleEnumSchema.nullable(),
-  mirror_source_fg_slug: z.string().trim().min(1).max(150).nullable(),
-}).strict().refine((value) => value.role === "MIRROR" || value.mirror_source_fg_slug === null, {
+  version: z.number({ message: "Versi grup wajib berupa angka" })
+    .int("Versi grup harus bilangan bulat").positive("Versi grup harus lebih dari 0"),
+  role: z.enum(FORECAST_ROLE, { message: "Peran forecast tidak valid" }).nullable(),
+  mirror_source_fg_slug: z.string({ message: "Sumber mirror wajib berupa teks" }).trim()
+    .min(1, "Sumber mirror wajib diisi").max(150, "Sumber mirror maksimal 150 karakter").nullable(),
+}, { message: "Pilihan grup forecast tidak valid" }).strict().refine((value) => value.role === "MIRROR" || value.mirror_source_fg_slug === null, {
   message: "Sumber mirror hanya berlaku untuk peran MIRROR",
   path: ["mirror_source_fg_slug"],
 });
