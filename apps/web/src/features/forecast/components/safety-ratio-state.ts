@@ -13,6 +13,7 @@ export function getMutableSafetyAnchor(
     if (
         !anchor ||
         !anchor.is_actionable ||
+        anchor.model_used === "PERCENTAGE" ||
         (anchor.status !== "DRAFT" && anchor.status !== "ADJUSTED")
     ) {
         return null;

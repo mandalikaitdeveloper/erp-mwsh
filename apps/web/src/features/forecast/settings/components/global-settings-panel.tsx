@@ -6,6 +6,7 @@ import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
 import { CheckboxForm } from "@/components/ui/form/checkbox";
+import { handleApiFormError } from "@/lib/utils/error";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -148,18 +149,22 @@ export function GlobalSettingsPanel({
   }
 
   const onSubmit = (values: RequestForecastSettingDTO) => {
-    updateSettings.mutate({
-      ...values,
-      auto_selection_metric: values.fg_forecast_active ? "MAE" : "MAPE",
-      auto_mape_threshold: values.fg_forecast_active
-        ? null
-        : values.auto_mape_threshold,
-    });
+    updateSettings.mutate(
+      {
+        ...values,
+        auto_selection_metric: values.fg_forecast_active ? "MAE" : "MAPE",
+        auto_mape_threshold: values.fg_forecast_active
+          ? null
+          : values.auto_mape_threshold,
+      },
+      { onError: (error) => handleApiFormError(error, form.setError) },
+    );
   };
 
   const handleMethodChange = (method: ForecastMethodUI) => {
+    if (!canWrite || (method === "PERCENTAGE" && !fgForecastActive)) return;
     setMethodUI(method);
-    form.setValue("forecast_method", method, { shouldDirty: true });
+    form.setValue("forecast_method", method, { shouldDirty: true, shouldValidate: true });
     onEngineChange?.(method);
   };
 
@@ -193,9 +198,9 @@ export function GlobalSettingsPanel({
               disabled={!canWrite}
             />
             <p className="ml-7 text-[11px] text-muted-foreground">
-              Non-aktifkan untuk menghentikan proses forecast FG. Pengaturan ini
-              belum menghentikan proses apa pun — disimpan untuk pemakaian
-              mendatang.
+              Percentage memerlukan FG Forecast aktif. Untuk menonaktifkannya,
+              pilih MODEL terlebih dahulu. Pengaturan ini juga menentukan metrik
+              otomatis: MAE saat aktif, MAPE saat tidak aktif.
             </p>
           </section>
 

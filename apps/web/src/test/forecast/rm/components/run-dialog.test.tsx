@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, test, expect, vi, beforeEach } from "vitest";
+import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -24,9 +24,17 @@ function renderDialog(onOpenChange = vi.fn()) {
 
 describe("RunForecastRmDialog", () => {
     beforeEach(() => {
+        Element.prototype.scrollIntoView = vi.fn();
+        vi.stubGlobal("ResizeObserver", class {
+            observe() {}
+            unobserve() {}
+            disconnect() {}
+        });
         runMock.mockReset();
         getRunStatusMock.mockReset();
     });
+
+    afterEach(() => vi.unstubAllGlobals());
 
     test("submits and calls forecastRmService.run", async () => {
         runMock.mockResolvedValue({ jobId: "job-1", state: "queued" });
@@ -38,6 +46,7 @@ describe("RunForecastRmDialog", () => {
         renderDialog();
         fireEvent.click(screen.getByRole("button", { name: /run forecast/i }));
         await waitFor(() => expect(runMock).toHaveBeenCalled());
+        expect(runMock.mock.calls[0][0]).toMatchObject({ model_used: "AUTO", horizon: 12 });
     });
 
     test("shows live progress while active and blocks the close button", async () => {
@@ -88,4 +97,11 @@ describe("RunForecastRmDialog", () => {
         fireEvent.click(screen.getByRole("button", { name: /^tutup$/i }));
         expect(onOpenChange).toHaveBeenCalledWith(false);
     });
+    test("model options exclude persisted Percentage marker", () => {
+        renderDialog();
+        fireEvent.click(screen.getByRole("combobox", { name: /^model$/i }));
+        expect(screen.queryByRole("option", { name: /percentage/i })).toBeNull();
+        expect(screen.getByRole("option", { name: "AUTO" })).toBeTruthy();
+    });
+
 });

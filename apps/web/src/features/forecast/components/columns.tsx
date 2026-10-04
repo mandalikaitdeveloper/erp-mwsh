@@ -218,8 +218,8 @@ export function getForecastColumns({
                     %Safety
                     <FormulaHint
                         title="% Safety Stock"
-                        formula="% Safety = (SS Qty ÷ Forecast Bulan 1) × 100"
-                        description="SS Qty = Z-value × MAE × Faktor Lead Time. Klik nilai untuk tambah rasio manual."
+                        formula="MODEL: % Safety = (SS Qty ÷ Forecast Bulan 1) × 100. Percentage: rasio sistem = 0; SS Qty memakai safety percentage FG."
+                        description="MODEL: SS Qty = Z-value × MAE × Faktor Lead Time; rasio manual dapat diubah. Percentage: SS Qty = rata-rata net requirement pada jendela safety × safety percentage ÷ 100; penyesuaian manual tidak tersedia."
                     />
                 </span>
             ),
@@ -323,8 +323,8 @@ export function getForecastColumns({
                     Safety Stok
                     <FormulaHint
                         title="Safety Stock Quantity"
-                        formula="SS Qty = Z-value × MAE × Faktor Lead Time"
-                        description="Faktor Lead Time = √(lead time ÷ 30) jika toggle 'Gunakan Lead Time' aktif, selain itu 1. MAE dari engine forecast."
+                        formula="MODEL: SS Qty = Z-value × MAE × Faktor Lead Time. Percentage: SS Qty = rata-rata net requirement jendela safety × safety percentage ÷ 100."
+                        description="MODEL: Faktor Lead Time = √(lead time ÷ 30) jika toggle Gunakan Lead Time aktif, selain itu 1. Percentage: SS Qty = rata-rata net requirement pada jendela safety × safety percentage ÷ 100; tidak memakai MAE."
                     />
                 </span>
             ),

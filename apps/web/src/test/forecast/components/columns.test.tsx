@@ -16,6 +16,10 @@ vi.mock("@/features/auth/use.permissions", () => ({
     }),
 }));
 
+vi.mock("@/features/forecast/use.forecast", () => ({
+    useFormForecastManualUpdate: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+
 const ACTIF_COLUMN_IDS = [
     "fg_code",
     "fg_name",
@@ -140,6 +144,23 @@ describe("getForecastColumns", () => {
 
         expect(screen.getByText("Sales History (6 bln)")).toBeTruthy();
     });
+
+    it.each(["ETS", "PERCENTAGE"] as const)(
+        "%s persisted anchor controls additional safety; Reset remains available",
+        (model_used) => {
+            permissionState.permissions = new Set(["forecast:adjust"]);
+            render(<TestTable fgForecastActive row={mockRow({ monthly_data: [{
+                month: 1, year: 2026, base_forecast: 100, final_forecast: 100,
+                trend: "STABLE", status: "DRAFT", is_actionable: true,
+                additional_ratio: 0, safety_stock_ratio: 15, add_ss_ratio: 0,
+                system_ratio: 0, model_used, mape: null, actual_sales: null,
+            }] })} />);
+            const edit = screen.queryByRole("button", { name: /edit tambahan safety/i });
+            if (model_used === "PERCENTAGE") expect(edit).toBeNull();
+            else expect(edit).toBeTruthy();
+            expect(screen.getByRole("button", { name: "Reset" })).toBeTruthy();
+        },
+    );
 
     it("returns 11 columns when fgForecastActive is true", () => {
         const columns = getForecastColumns({

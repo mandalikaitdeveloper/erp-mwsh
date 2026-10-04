@@ -17,8 +17,6 @@ import {
 
 export type ForecastMethodUI = "MODEL" | "PERCENTAGE";
 
-const PERCENTAGE_ENGINE_DISABLED = true;
-
 const MONTH_LABELS = [
   "Jan",
   "Feb",
@@ -137,10 +135,7 @@ export function EngineSettingsSection({
               type="button"
               onClick={() => onMethodChange(method)}
               aria-pressed={methodUI === method}
-              disabled={
-                !canWrite ||
-                (method === "PERCENTAGE" && PERCENTAGE_ENGINE_DISABLED)
-              }
+              disabled={!canWrite || (method === "PERCENTAGE" && !fgForecastActive)}
               className={cn(
                 "h-auto w-full justify-start gap-2 border px-4 py-2.5 sm:w-auto",
                 methodUI === method
@@ -161,6 +156,17 @@ export function EngineSettingsSection({
           );
         })}
       </div>
+
+      {!fgForecastActive && (
+        <p className="mt-2 text-[11px] text-muted-foreground">
+          Aktifkan FG Forecast untuk memilih Percentage.
+        </p>
+      )}
+      {form.formState.errors.forecast_method?.message && (
+        <p role="alert" className="mt-2 text-xs text-destructive">
+          {form.formState.errors.forecast_method.message}
+        </p>
+      )}
 
       {methodUI === "PERCENTAGE" && (
         <div className="mt-4 border-t border-border pt-4">

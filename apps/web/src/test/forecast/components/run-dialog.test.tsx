@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
-import { describe, test, expect, vi, beforeEach } from "vitest";
+import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const runMock = vi.fn();
 const getRunStatusMock = vi.fn();
+const settingsMock = vi.fn();
+vi.mock("@/features/forecast/settings/use.settings", () => ({
+    useGlobalSettings: () => settingsMock(),
+}));
 vi.mock("@/features/forecast/forecast.service", () => ({
     run: (...a: unknown[]) => runMock(...a),
     getRunStatus: (...a: unknown[]) => getRunStatusMock(...a),
@@ -12,11 +16,11 @@ vi.mock("@/features/forecast/forecast.service", () => ({
 
 import { RunForecastDialog } from "@/features/forecast/components/run-dialog";
 
-function renderDialog(onOpenChange = vi.fn()) {
+function renderDialog(onOpenChange = vi.fn(), fg_slug?: string) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
         <QueryClientProvider client={qc}>
-            <RunForecastDialog open onOpenChange={onOpenChange} />
+            <RunForecastDialog open onOpenChange={onOpenChange} fg_slug={fg_slug} fg_name="FG Test" />
         </QueryClientProvider>,
     );
     return { onOpenChange };
@@ -24,9 +28,18 @@ function renderDialog(onOpenChange = vi.fn()) {
 
 describe("RunForecastDialog", () => {
     beforeEach(() => {
+        Element.prototype.scrollIntoView = vi.fn();
+        vi.stubGlobal("ResizeObserver", class {
+            observe() {}
+            unobserve() {}
+            disconnect() {}
+        });
         runMock.mockReset();
         getRunStatusMock.mockReset();
+        settingsMock.mockReturnValue({ data: { forecast_method: "MODEL", fg_forecast_active: true }, isPending: false, isError: false });
     });
+
+    afterEach(() => vi.unstubAllGlobals());
 
     test("submits and calls forecastService.run", async () => {
         runMock.mockResolvedValue({ jobId: "job-1", state: "queued" });
@@ -38,6 +51,7 @@ describe("RunForecastDialog", () => {
         renderDialog();
         fireEvent.click(screen.getByRole("button", { name: /run forecast/i }));
         await waitFor(() => expect(runMock).toHaveBeenCalled());
+        expect(runMock.mock.calls[0][0]).toMatchObject({ model_used: "AUTO", horizon: 12 });
     });
 
     test("shows live progress while active and blocks the close button", async () => {
@@ -88,4 +102,61 @@ describe("RunForecastDialog", () => {
         fireEvent.click(screen.getByRole("button", { name: /^tutup$/i }));
         expect(onOpenChange).toHaveBeenCalledWith(false);
     });
+    test("Percentage hides model and submits group target without model_used", async () => {
+        settingsMock.mockReturnValue({ data: { forecast_method: "PERCENTAGE", fg_forecast_active: true }, isPending: false, isError: false });
+        runMock.mockResolvedValue({ jobId: "percentage", state: "queued" });
+        getRunStatusMock.mockResolvedValue({ jobId: "percentage", state: "queued", progress: { processed_fg_count: 0, processed_record_count: 0 } });
+        renderDialog(vi.fn(), "fg-test");
+        expect(screen.queryByText(/^Model$/)).toBeNull();
+        expect(screen.getByText(/seluruh anggota grup/i)).toBeTruthy();
+        expect(screen.getByText(/draft.*diganti/i)).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: /run forecast/i }));
+        await waitFor(() => expect(runMock).toHaveBeenCalled());
+        expect(runMock.mock.calls[0][0]).toMatchObject({ fg_slug: "fg-test", horizon: 12 });
+        expect(runMock.mock.calls[0][0]).not.toHaveProperty("model_used");
+    });
+
+    test.each(["loading", "error"])("blocks submission when settings %s", async (state) => {
+        settingsMock.mockReturnValue({ data: undefined, isPending: state === "loading", isError: state === "error", refetch: vi.fn() });
+        renderDialog();
+        const submit = screen.getByRole("button", { name: /run forecast/i });
+        expect(submit.hasAttribute("disabled")).toBe(true);
+        fireEvent.click(submit);
+        expect(runMock).not.toHaveBeenCalled();
+        expect(screen.getByText(state === "loading" ? /memuat pengaturan/i : /gagal memuat pengaturan/i)).toBeTruthy();
+    });
+
+    test("inactive Percentage uses MODEL choices and unchanged payload", async () => {
+        settingsMock.mockReturnValue({ data: { forecast_method: "PERCENTAGE", fg_forecast_active: false }, isPending: false, isError: false });
+        runMock.mockResolvedValue({ jobId: "fallback", state: "queued" });
+        getRunStatusMock.mockResolvedValue({ jobId: "fallback", state: "queued", progress: { processed_fg_count: 0, processed_record_count: 0 } });
+        renderDialog();
+        expect(screen.getByText(/^Model$/)).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: /run forecast/i }));
+        await waitFor(() => expect(runMock).toHaveBeenCalled());
+        expect(runMock.mock.calls[0][0]).toHaveProperty("model_used", "AUTO");
+    });
+
+    test("keeps skip reasons visible until explicit close", async () => {
+        runMock.mockResolvedValue({ jobId: "skip", state: "queued" });
+        getRunStatusMock.mockResolvedValue({
+            jobId: "skip", state: "completed", progress: { processed_fg_count: 0, processed_record_count: 0 },
+            result: { message: "FG dilewati", processed_fg_count: 0, processed_record_count: 0, skipped_fg_count: 1, skipped_fgs: ["FG Test"], skipped_details: [{ fg: "FG Test", reason: "GROWTH_NOT_CONFIGURED" }] },
+        });
+        const { onOpenChange } = renderDialog();
+        fireEvent.click(screen.getByRole("button", { name: /run forecast/i }));
+        await waitFor(() => expect(screen.getByText(/growth bulan mulai belum dikonfigurasi/i)).toBeTruthy());
+        await new Promise((resolve) => setTimeout(resolve, 1100));
+        expect(onOpenChange).not.toHaveBeenCalledWith(false);
+        fireEvent.click(screen.getByRole("button", { name: /^tutup$/i }));
+        expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+
+    test("model options exclude persisted Percentage marker", () => {
+        renderDialog();
+        fireEvent.click(screen.getByRole("combobox", { name: /^model$/i }));
+        expect(screen.queryByRole("option", { name: /percentage/i })).toBeNull();
+        expect(screen.getByRole("option", { name: "AUTO" })).toBeTruthy();
+    });
+
 });

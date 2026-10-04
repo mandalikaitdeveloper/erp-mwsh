@@ -35,10 +35,11 @@ export function AddRatioPopover({ fg_slug, fg_name, month, children }: Props) {
         if (open) form.reset({ additional_ratio: month.additional_ratio });
     }, [open, month.additional_ratio, form]);
 
+    const readOnly = month.status === "FINALIZED" || month.model_used === "PERCENTAGE";
     const ratio = Number(form.watch("additional_ratio") ?? 0);
 
     const onSubmit = form.handleSubmit((values) => {
-        if (month.status === "FINALIZED") return;
+        if (readOnly) return;
         manualUpdate.mutate(
             { fg_slug, month: month.month, year: month.year, additional_ratio: values.additional_ratio },
             {
@@ -71,11 +72,11 @@ export function AddRatioPopover({ fg_slug, fg_name, month, children }: Props) {
                         <InputForm
                             name="additional_ratio" control={form.control} label="Add Ratio"
                             type="number" step="0.5" min={-100} max={999.99} autoFocus
-                            placeholder="0"
+                            placeholder="0" readOnly={month.model_used === "PERCENTAGE"}
                             suffix={<span className="text-xs font-bold text-muted-foreground">%</span>}
                             error={form.formState.errors.additional_ratio}
                         />
-                        {ratio !== 0 && (
+                        {ratio !== 0 && month.model_used !== "PERCENTAGE" && (
                             <Button
                                 type="button" variant="outline" size="icon"
                                 aria-label="Reset Add Ratio"
@@ -87,11 +88,13 @@ export function AddRatioPopover({ fg_slug, fg_name, month, children }: Props) {
                         )}
                     </div>
                     <div className="rounded-md border border-border bg-muted/50 p-3 text-[10px] text-muted-foreground">
-                        Final Forecast dihitung dan dikembalikan oleh backend setelah perubahan disimpan.
+                        {month.model_used === "PERCENTAGE"
+                            ? "Forecast Percentage tidak mendukung penyesuaian manual. Ubah growth atau EDAR lalu jalankan ulang."
+                            : "Final Forecast dihitung dan dikembalikan oleh backend setelah perubahan disimpan."}
                     </div>
                     <div className="flex justify-end gap-2 border-t border-border pt-3">
                         <Button type="button" size="sm" variant="ghost" className="font-bold text-muted-foreground" onClick={() => setOpen(false)}>Batal</Button>
-                        {month.status !== "FINALIZED" && (
+                        {!readOnly && (
                             <Button type="submit" size="sm" className="min-w-24 font-bold" disabled={manualUpdate.isPending}>
                                 {manualUpdate.isPending ? "Menyimpan..." : "Simpan"}
                             </Button>

@@ -29,6 +29,8 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
     }
 
     const locked = found.status === "FINALIZED";
+    const isPercentage = found.model_used === "PERCENTAGE";
+    const readOnly = locked || isPercentage || !canAdjust;
     const hasAddRatio = found.additional_ratio !== 0;
     const finalFc = found.final_forecast ?? found.base_forecast;
     const TrendIcon = found.trend === "UP" ? ArrowUp : found.trend === "DOWN" ? ArrowDown : Minus;
@@ -54,7 +56,7 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
     );
     const cellClassName = cn(
         "relative flex items-center justify-center gap-1.5 p-1 rounded-md border min-w-[64px] h-9",
-        locked || !canAdjust ? "cursor-default" : "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+        readOnly ? "cursor-default" : "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
         hasAddRatio ? "bg-primary/5 border-primary/20" : "bg-card border-transparent hover:bg-muted/30",
     );
     const periodLabel = formatForecastPeriod(period.month, period.year);
@@ -69,6 +71,8 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
     );
     const readOnlyCell = (
         <div
+            tabIndex={0}
+            aria-label={`Forecast ${row.fg_name} periode ${periodLabel}, nilai ${formatForecastQty(finalFc)}`}
             className={cn(
                 cellClassName,
                 "hover:bg-card",
@@ -101,9 +105,13 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
 
             <div className="space-y-2 px-3 py-3">
                 <div className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 text-[10px]">
-                    <span className="text-muted-foreground">Base Forecast</span>
+                    <span className="text-muted-foreground">{isPercentage ? "Gross Demand (sebelum stok)" : "Base Forecast"}</span>
                     <span className="font-mono font-bold tabular-nums text-foreground">{formatQty(found.base_forecast)}</span>
-                    {found.is_actionable ? (
+                    {isPercentage ? (
+                        <p className="col-span-2 rounded-md border border-info/25 bg-info/10 px-2 py-1.5 text-[9px] leading-normal text-info">
+                            Gross demand mengikuti growth dan pembagian EDAR sesuai role. Stok dialokasikan berurutan antarbulan. Trend mengikuti gross demand. Safety stock disimpan terpisah, tanpa uplift ke net requirement.
+                        </p>
+                    ) : found.is_actionable ? (
                         <>
                             <span className="text-muted-foreground">Safety Stock Ratio</span>
                             <span className="font-mono font-bold tabular-nums text-warning">{found.safety_stock_ratio >= 0 ? "+" : ""}{found.safety_stock_ratio}%</span>
@@ -115,8 +123,12 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
                             Safety stock tidak berlaku untuk periode non-actionable.
                         </p>
                     )}
-                    <span className="text-muted-foreground">Manual Ratio</span>
-                    <span className={cn("font-mono font-bold tabular-nums", found.additional_ratio >= 0 ? "text-success" : "text-destructive")}>{found.additional_ratio >= 0 ? "+" : ""}{found.additional_ratio}%</span>
+                    {!isPercentage && (
+                        <>
+                            <span className="text-muted-foreground">Manual Ratio</span>
+                            <span className={cn("font-mono font-bold tabular-nums", found.additional_ratio >= 0 ? "text-success" : "text-destructive")}>{found.additional_ratio >= 0 ? "+" : ""}{found.additional_ratio}%</span>
+                        </>
+                    )}
                     {found.actual_sales != null && (
                         <>
                             <span className="text-muted-foreground">Actual Sales</span>
@@ -127,14 +139,19 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
 
                 <div className="flex items-end justify-between border-t border-border pt-2">
                     <div>
-                        <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Final Forecast</p>
-                        {found.model_used && <p className="mt-0.5 text-[9px] font-bold text-info">Model {found.model_used.replace(/_/g, " ")}</p>}
+                        <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">{isPercentage ? "Net Requirement (setelah stok)" : "Final Forecast"}</p>
+                        {found.model_used && <p className="mt-0.5 text-[9px] font-bold text-info">{isPercentage ? "Percentage" : `Model ${found.model_used.replace(/_/g, " ")}`}</p>}
                     </div>
                 <span className="font-mono text-lg font-black tabular-nums text-primary">{formatForecastQty(finalFc)}</span>
                 </div>
             </div>
 
-            {!locked && canAdjust && (
+            {isPercentage && !locked && (
+                <div className="border-t border-border bg-muted/70 px-3 py-2 text-center text-[9px] font-medium text-muted-foreground">
+                    Ubah growth atau EDAR lalu jalankan ulang untuk memperbarui forecast.
+                </div>
+            )}
+            {!readOnly && (
                 <div className="border-t border-border bg-muted/70 px-3 py-2 text-center text-[9px] font-medium text-muted-foreground">
                     Klik nilai untuk mengubah Add Ratio
                 </div>
@@ -149,7 +166,7 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
             </span>
             <TooltipProvider>
                 <Tooltip delayDuration={300}>
-                    {locked || !canAdjust ? (
+                    {readOnly ? (
                         <TooltipTrigger asChild>{readOnlyCell}</TooltipTrigger>
                     ) : (
                         <AddRatioPopover fg_slug={row.fg_slug} fg_name={row.fg_name} month={found}>

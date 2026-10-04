@@ -106,10 +106,20 @@ describe("GlobalSettingsPanel", () => {
         expect(screen.getByRole("button", { name: "PERCENTAGE" }).getAttribute("aria-pressed")).toBe("false");
     });
 
-    test("disables the PERCENTAGE engine and does not show the growth grid", () => {
-        render(<GlobalSettingsPanel />, { wrapper });
-        expect((screen.getByRole("button", { name: "PERCENTAGE" }) as HTMLButtonElement).disabled).toBe(true);
-        expect(screen.queryByText("Growth Bulanan")).toBeNull();
+    test("selects PERCENTAGE, reveals growth controls, and saves the selected engine", async () => {
+        const onEngineChange = vi.fn();
+        render(<GlobalSettingsPanel onEngineChange={onEngineChange} />, { wrapper });
+        const percentage = screen.getByRole("button", { name: "PERCENTAGE" });
+        expect((percentage as HTMLButtonElement).disabled).toBe(false);
+        fireEvent.click(percentage);
+        expect(percentage.getAttribute("aria-pressed")).toBe("true");
+        expect(screen.getByText("Growth Bulanan")).toBeTruthy();
+        expect(screen.getAllByRole("spinbutton")).toHaveLength(12);
+        expect(onEngineChange).toHaveBeenLastCalledWith("PERCENTAGE");
+        expect(updateGlobalSettingsMock).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: /simpan pengaturan/i }));
+        await waitFor(() => expect(updateGlobalSettingsMock).toHaveBeenCalled());
+        expect(updateGlobalSettingsMock.mock.calls[0]?.[0]).toMatchObject({ forecast_method: "PERCENTAGE" });
     });
 
     test("initializes engine toggle from the persisted forecast_method", () => {
@@ -117,6 +127,30 @@ describe("GlobalSettingsPanel", () => {
         render(<GlobalSettingsPanel />, { wrapper });
         expect(screen.getByRole("button", { name: "PERCENTAGE" }).getAttribute("aria-pressed")).toBe("true");
         expect(screen.getByRole("button", { name: "MODEL" }).getAttribute("aria-pressed")).toBe("false");
+    });
+
+    test("disables Percentage while FG Forecast is inactive without changing MODEL", () => {
+        mockSetting.fg_forecast_active = false;
+        render(<GlobalSettingsPanel />, { wrapper });
+        const percentage = screen.getByRole("button", { name: "PERCENTAGE" });
+        expect((percentage as HTMLButtonElement).disabled).toBe(true);
+        fireEvent.click(percentage);
+        expect(screen.getByRole("button", { name: "MODEL" }).getAttribute("aria-pressed")).toBe("true");
+        expect(screen.getByText("Aktifkan FG Forecast untuk memilih Percentage.")).toBeTruthy();
+    });
+
+    test("rejects turning FG off in Percentage and keeps the selected method", async () => {
+        mockSetting.forecast_method = "PERCENTAGE";
+        render(<GlobalSettingsPanel />, { wrapper });
+        fireEvent.click(screen.getByRole("checkbox", { name: /fg forecast aktif/i }));
+        fireEvent.click(screen.getByRole("button", { name: /simpan pengaturan/i }));
+        await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Mode Percentage hanya dapat dipakai saat FG Forecast aktif"));
+        expect(updateGlobalSettingsMock).not.toHaveBeenCalled();
+        expect(screen.getByRole("button", { name: "PERCENTAGE" }).getAttribute("aria-pressed")).toBe("true");
+        fireEvent.click(screen.getByRole("button", { name: "MODEL" }));
+        fireEvent.click(screen.getByRole("button", { name: /simpan pengaturan/i }));
+        await waitFor(() => expect(updateGlobalSettingsMock).toHaveBeenCalled());
+        expect(updateGlobalSettingsMock.mock.calls[0]?.[0]).toMatchObject({ forecast_method: "MODEL", fg_forecast_active: false });
     });
 
     test("submits forecast_method matching the selected engine toggle", async () => {
@@ -178,6 +212,8 @@ describe("GlobalSettingsPanel", () => {
         expect((safetyCombobox as HTMLButtonElement).disabled).toBe(true);
         expect((screen.getByRole("checkbox", { name: /gunakan lead time/i }) as HTMLButtonElement).disabled).toBe(true);
         expect((screen.getByRole("checkbox", { name: /fg forecast aktif/i }) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByRole("button", { name: "MODEL" }) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByRole("button", { name: "PERCENTAGE" }) as HTMLButtonElement).disabled).toBe(true);
         expect(screen.getByText("Metrik aktif: MAPE")).toBeTruthy();
         expect((screen.getByLabelText(/batas ambang mape/i) as HTMLInputElement).disabled).toBe(true);
     });
@@ -232,7 +268,7 @@ describe("GlobalSettingsPanel", () => {
         expect(screen.getByText("Metrik aktif: MAE")).toBeTruthy();
         expect(screen.queryByLabelText(/batas ambang mape/i)).toBeNull();
         expect(screen.queryByRole("button", { name: "MAPE" })).toBeNull();
-        expect((screen.getByRole("button", { name: "PERCENTAGE" }) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByRole("button", { name: "PERCENTAGE" }) as HTMLButtonElement).disabled).toBe(false);
     });
 
     test("shows derived MAPE mode and submits threshold while FG Forecast is inactive", async () => {

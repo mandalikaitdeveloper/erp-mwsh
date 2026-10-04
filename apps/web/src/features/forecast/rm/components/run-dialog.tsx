@@ -5,7 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { CheckCircle2, Loader2, Play, XCircle } from "lucide-react";
 import type { z } from "zod";
 import { RequestForecastRmSchema } from "@erp/shared/forecast/rm/rm-forecast.schema";
-import { FORECAST_MODEL } from "@erp/shared/enums";
+import { FORECAST_RUN_MODEL } from "@erp/shared/enums";
 import { useActionRunForecastRm, useForecastRmRunStatus } from "../use.rm";
 import { getCurrentPeriod } from "../rm.queries";
 import { handleApiFormError } from "@/lib/utils/error";
@@ -20,7 +20,7 @@ const runForecastSchema = RequestForecastRmSchema
     .required({ start_month: true, start_year: true });
 type RunForecastForm = z.infer<typeof runForecastSchema>;
 const HORIZON_OPTIONS = Array.from({ length: 12 }, (_, index) => ({ label: `${index + 1} Bulan`, value: index + 1 }));
-const MODEL_OPTIONS = FORECAST_MODEL.map((model) => ({ label: model.replace(/_/g, " "), value: model }));
+const MODEL_OPTIONS = FORECAST_RUN_MODEL.map((model) => ({ label: model.replace(/_/g, " "), value: model }));
 
 type Props = {
     open: boolean;
