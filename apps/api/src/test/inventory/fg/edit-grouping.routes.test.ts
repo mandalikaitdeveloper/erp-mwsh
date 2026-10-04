@@ -42,7 +42,7 @@ describe("PATCH Edit FG grouping route", () => {
   const fg = await createFG(); const g = await group();
   expect((await patch(fg.slug, { name: "Rejected", forecast_group_change: { current: null, next: assignment(g.id, 9) } })).status).toBe(409);
   expect((await patch(fg.slug, { forecast_group_change: { current: { id: g.id, version: 1 }, next: null } })).status).toBe(409);
-  const res = await patch(fg.slug, { forecast_group_change: { current: null, next: assignment(g.id, 1, "MIRROR", fg.slug) } }); expect(res.status).toBe(400);
+  const res = await patch(fg.slug, { forecast_group_change: { current: null, next: assignment(g.id, 1, "VIAL", fg.slug) } }); expect(res.status).toBe(400);
   const body = await res.json(); expect(JSON.stringify(body)).toContain("forecast_group_change");
   expect(await version(g.id)).toBe(1); expect(await prisma.loggingActivity.count({ where: { email: actor, activity: "UPDATE" } })).toBe(0);
  });

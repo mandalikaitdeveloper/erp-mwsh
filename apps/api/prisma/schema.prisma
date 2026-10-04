@@ -1308,10 +1308,10 @@ enum ForecastAutoMetric {
 }
 
 enum ForecastRole {
-  ANCHOR
-  MIRROR
-  FULL_ATOM
-  INDEPENDENT
+  MAIN_BOTTLE
+  VIAL
+  ATOMIZER
+  SINGLE
 }
 
 enum ForecastHistoryEntity {

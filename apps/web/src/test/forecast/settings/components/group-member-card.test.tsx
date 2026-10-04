@@ -19,7 +19,7 @@ const member: ResponseForecastGroupMemberDTO = {
     fg_slug: "fg-parfum-a",
     fg_code: "FG001",
     fg_name: "Parfum A EDP 100ml",
-    role: "ANCHOR",
+    role: "MAIN_BOTTLE",
     mirror_source_fg_slug: null,
     reference_distribution_percentage: 50,
     distribution_percentage: 50,
@@ -31,7 +31,7 @@ const mirrorSource: ResponseForecastGroupMemberDTO = {
     fg_slug: "fg-sumber",
     fg_code: "FG000",
     fg_name: "Parfum Sumber",
-    role: "ANCHOR",
+    role: "MAIN_BOTTLE",
     mirror_source_fg_slug: null,
     reference_distribution_percentage: 50,
     distribution_percentage: 50,
@@ -130,10 +130,10 @@ describe("GroupMemberCard", () => {
         expect(onPatch).toHaveBeenCalledWith({ reference_distribution_percentage: null });
     });
 
-    test("offers same-group mirror sources for a MIRROR member", () => {
+    test("offers same-group mirror sources for a VIAL member", () => {
         const mirrorMember: ResponseForecastGroupMemberDTO = {
             ...member,
-            role: "MIRROR",
+            role: "VIAL",
             mirror_source_fg_slug: "fg-sumber",
         };
         renderCard({ member: mirrorMember, groupMembers: [mirrorMember, mirrorSource] });
@@ -150,7 +150,7 @@ describe("GroupMemberCard", () => {
         expect(screen.getByText(/EDAR: 50%/)).toBeTruthy();
         expect(screen.getByText(/ACUAN: 50%/)).toBeTruthy();
         expect(screen.getByText(/SAFETY: 20%/)).toBeTruthy();
-        expect(screen.getByText("ANCHOR")).toBeTruthy();
+        expect(screen.getByText("Main Bottle")).toBeTruthy();
     });
 
     test("hides remove button without settings permission", () => {

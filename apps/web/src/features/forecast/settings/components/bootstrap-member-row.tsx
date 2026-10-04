@@ -118,7 +118,7 @@ export function BootstrapMemberRow({ member, groupMembers, onPatch, onRemove, on
                     </Select>
                 </div>
 
-                {member.role === "MIRROR" && (
+                {member.role === "VIAL" && (
                     <div className="space-y-1">
                         <Label className="text-[9px] font-extrabold uppercase text-muted-foreground">
                             Sumber Mirror

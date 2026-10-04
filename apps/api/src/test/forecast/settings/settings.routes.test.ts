@@ -127,7 +127,7 @@ async function createFg(
 function member(fg: { slug: string }, acuan = 100, edar = 100, safety = 20) {
     return {
         fg_slug: fg.slug,
-        role: "ANCHOR" as const,
+        role: "MAIN_BOTTLE" as const,
         mirror_source_fg_slug: null,
         reference_distribution_percentage: acuan,
         distribution_percentage: edar,

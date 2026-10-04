@@ -5347,7 +5347,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"code\": \"PARFUM_NEW_60\",\n  \"name\": \"New Parfum\",\n  \"size\": 60,\n  \"gender\": \"WOMEN\",\n  \"status\": \"ACTIVE\",\n  \"category\": \"Parfum\",\n  \"unit\": \"PCS\",\n  \"description\": \"Parfum baru\",\n  \"z_value\": 1.65,\n  \"lead_time\": 14,\n  \"distribution_percentage\": 30,\n  \"safety_percentage\": 20,\n  \"forecast_group\": {\n    \"id\": \"{{forecast_group_id}}\",\n    \"version\": 1,\n    \"role\": \"INDEPENDENT\",\n    \"mirror_source_fg_slug\": null\n  }\n}",
+                  "raw": "{\n  \"code\": \"PARFUM_NEW_60\",\n  \"name\": \"New Parfum\",\n  \"size\": 60,\n  \"gender\": \"WOMEN\",\n  \"status\": \"ACTIVE\",\n  \"category\": \"Parfum\",\n  \"unit\": \"PCS\",\n  \"description\": \"Parfum baru\",\n  \"z_value\": 1.65,\n  \"lead_time\": 14,\n  \"distribution_percentage\": 30,\n  \"safety_percentage\": 20,\n  \"forecast_group\": {\n    \"id\": \"{{forecast_group_id}}\",\n    \"version\": 1,\n    \"role\": \"SINGLE\",\n    \"mirror_source_fg_slug\": null\n  }\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -5386,7 +5386,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"fg\": {\n    \"code\": \"PARFUM_NEW_60\",\n    \"name\": \"New Parfum\",\n    \"size\": 60,\n    \"gender\": \"WOMEN\",\n    \"status\": \"ACTIVE\",\n    \"category\": \"Parfum\",\n    \"unit\": \"PCS\",\n    \"description\": \"Parfum baru\",\n    \"z_value\": 1.65,\n    \"lead_time\": 14,\n    \"distribution_percentage\": 30,\n    \"safety_percentage\": 20,\n    \"forecast_group\": {\n      \"id\": \"{{forecast_group_id}}\",\n      \"version\": 1,\n      \"role\": \"INDEPENDENT\",\n      \"mirror_source_fg_slug\": null\n    }\n  }\n}",
+                  "raw": "{\n  \"fg\": {\n    \"code\": \"PARFUM_NEW_60\",\n    \"name\": \"New Parfum\",\n    \"size\": 60,\n    \"gender\": \"WOMEN\",\n    \"status\": \"ACTIVE\",\n    \"category\": \"Parfum\",\n    \"unit\": \"PCS\",\n    \"description\": \"Parfum baru\",\n    \"z_value\": 1.65,\n    \"lead_time\": 14,\n    \"distribution_percentage\": 30,\n    \"safety_percentage\": 20,\n    \"forecast_group\": {\n      \"id\": \"{{forecast_group_id}}\",\n      \"version\": 1,\n      \"role\": \"SINGLE\",\n      \"mirror_source_fg_slug\": null\n    }\n  }\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -5425,7 +5425,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"forecast_group_change\": {\n    \"current\": null,\n    \"next\": {\n      \"id\": \"11111111-1111-4111-8111-111111111111\",\n      \"version\": 2,\n      \"role\": \"ANCHOR\",\n      \"mirror_source_fg_slug\": null\n    }\n  }\n}",
+                  "raw": "{\n  \"forecast_group_change\": {\n    \"current\": null,\n    \"next\": {\n      \"id\": \"11111111-1111-4111-8111-111111111111\",\n      \"version\": 2,\n      \"role\": \"MAIN_BOTTLE\",\n      \"mirror_source_fg_slug\": null\n    }\n  }\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -5476,7 +5476,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"forecast_group_change\": {\n    \"current\": {\n      \"id\": \"11111111-1111-4111-8111-111111111111\",\n      \"version\": 2\n    },\n    \"next\": {\n      \"id\": \"11111111-1111-4111-8111-111111111111\",\n      \"version\": 2,\n      \"role\": \"MIRROR\",\n      \"mirror_source_fg_slug\": \"fg-source\"\n    }\n  }\n}",
+                  "raw": "{\n  \"forecast_group_change\": {\n    \"current\": {\n      \"id\": \"11111111-1111-4111-8111-111111111111\",\n      \"version\": 2\n    },\n    \"next\": {\n      \"id\": \"11111111-1111-4111-8111-111111111111\",\n      \"version\": 2,\n      \"role\": \"VIAL\",\n      \"mirror_source_fg_slug\": \"fg-source\"\n    }\n  }\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -5527,7 +5527,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"forecast_group_change\": {\n    \"current\": {\n      \"id\": \"11111111-1111-4111-8111-111111111111\",\n      \"version\": 2\n    },\n    \"next\": {\n      \"id\": \"22222222-2222-4222-8222-222222222222\",\n      \"version\": 3,\n      \"role\": \"ANCHOR\",\n      \"mirror_source_fg_slug\": null\n    }\n  }\n}",
+                  "raw": "{\n  \"forecast_group_change\": {\n    \"current\": {\n      \"id\": \"11111111-1111-4111-8111-111111111111\",\n      \"version\": 2\n    },\n    \"next\": {\n      \"id\": \"22222222-2222-4222-8222-222222222222\",\n      \"version\": 3,\n      \"role\": \"MAIN_BOTTLE\",\n      \"mirror_source_fg_slug\": null\n    }\n  }\n}",
                   "options": {
                     "raw": {
                       "language": "json"

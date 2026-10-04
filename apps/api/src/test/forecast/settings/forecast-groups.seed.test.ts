@@ -68,17 +68,17 @@ describe("buildForecastGroupSeedPlans", () => {
         expect(plans[0]?.members).toEqual([
             {
                 fg_code: "FG-ROSE-002",
-                role: "MIRROR",
+                role: "VIAL",
                 mirror_source_fg_code: "FG-ROSE-100",
             },
             {
                 fg_code: "FG-ROSE-100",
-                role: "ANCHOR",
+                role: "MAIN_BOTTLE",
                 mirror_source_fg_code: null,
             },
             {
                 fg_code: "FG-ROSE-110",
-                role: "MIRROR",
+                role: "VIAL",
                 mirror_source_fg_code: "FG-ROSE-100",
             },
         ]);
@@ -112,8 +112,8 @@ describe("applyForecastGroupSeedPlans", () => {
             name: "Seed Group Rose",
             name_key: nameKey,
             members: [
-                { fg_code: `${TEST_CODE_PREFIX}ANCHOR`, role: "ANCHOR", mirror_source_fg_code: null },
-                { fg_code: `${TEST_CODE_PREFIX}MIRROR`, role: "MIRROR", mirror_source_fg_code: `${TEST_CODE_PREFIX}ANCHOR` },
+                { fg_code: `${TEST_CODE_PREFIX}ANCHOR`, role: "MAIN_BOTTLE", mirror_source_fg_code: null },
+                { fg_code: `${TEST_CODE_PREFIX}MIRROR`, role: "VIAL", mirror_source_fg_code: `${TEST_CODE_PREFIX}ANCHOR` },
             ],
         }];
         const managedCodes = [
@@ -130,7 +130,7 @@ describe("applyForecastGroupSeedPlans", () => {
         });
         await prisma.finishGoodForecastParam.update({
             where: { fg_id: staleId },
-            data: { forecast_group_id: seedGroup.id, forecast_role: "INDEPENDENT" },
+            data: { forecast_group_id: seedGroup.id, forecast_role: "SINGLE" },
         });
 
         await prisma.$transaction((tx) =>
@@ -144,12 +144,12 @@ describe("applyForecastGroupSeedPlans", () => {
         });
         expect(params.find((row) => row.fg_id === anchorId)).toMatchObject({
             forecast_group_id: seedGroup.id,
-            forecast_role: "ANCHOR",
+            forecast_role: "MAIN_BOTTLE",
             mirror_source_fg_id: null,
         });
         expect(params.find((row) => row.fg_id === mirrorId)).toMatchObject({
             forecast_group_id: seedGroup.id,
-            forecast_role: "MIRROR",
+            forecast_role: "VIAL",
             mirror_source_fg_id: anchorId,
         });
         expect(params.find((row) => row.fg_id === staleId)).toMatchObject({
@@ -172,15 +172,15 @@ describe("applyForecastGroupSeedPlans", () => {
         });
         await prisma.finishGoodForecastParam.update({
             where: { fg_id: protectedId },
-            data: { forecast_group_id: userGroup.id, forecast_role: "INDEPENDENT" },
+            data: { forecast_group_id: userGroup.id, forecast_role: "SINGLE" },
         });
 
         const plans: ForecastGroupSeedPlan[] = [{
             name: "Seed Group Protected",
             name_key: `${TEST_NAME_KEY_PREFIX}PROTECTED`,
             members: [
-                { fg_code: `${TEST_CODE_PREFIX}PROTECTED`, role: "ANCHOR", mirror_source_fg_code: null },
-                { fg_code: `${TEST_CODE_PREFIX}NEW`, role: "MIRROR", mirror_source_fg_code: `${TEST_CODE_PREFIX}PROTECTED` },
+                { fg_code: `${TEST_CODE_PREFIX}PROTECTED`, role: "MAIN_BOTTLE", mirror_source_fg_code: null },
+                { fg_code: `${TEST_CODE_PREFIX}NEW`, role: "VIAL", mirror_source_fg_code: `${TEST_CODE_PREFIX}PROTECTED` },
             ],
         }];
 
@@ -197,7 +197,7 @@ describe("applyForecastGroupSeedPlans", () => {
             where: { fg_id: protectedId },
         })).toMatchObject({
             forecast_group_id: userGroup.id,
-            forecast_role: "INDEPENDENT",
+            forecast_role: "SINGLE",
         });
     });
 
@@ -207,8 +207,8 @@ describe("applyForecastGroupSeedPlans", () => {
             name: "Seed Group Missing",
             name_key: nameKey,
             members: [
-                { fg_code: `${TEST_CODE_PREFIX}MISSING-A`, role: "ANCHOR", mirror_source_fg_code: null },
-                { fg_code: `${TEST_CODE_PREFIX}MISSING-B`, role: "MIRROR", mirror_source_fg_code: `${TEST_CODE_PREFIX}MISSING-A` },
+                { fg_code: `${TEST_CODE_PREFIX}MISSING-A`, role: "MAIN_BOTTLE", mirror_source_fg_code: null },
+                { fg_code: `${TEST_CODE_PREFIX}MISSING-B`, role: "VIAL", mirror_source_fg_code: `${TEST_CODE_PREFIX}MISSING-A` },
             ],
         }];
 

@@ -69,13 +69,13 @@ export function diagnoseForecastGroup(
             });
         }
 
-        if (member.role === "MIRROR" && !member.mirror_source_fg_slug) {
+        if (member.role === "VIAL" && !member.mirror_source_fg_slug) {
             diagnostics.push({
                 code: "MISSING_MIRROR_SOURCE",
                 severity: "WARNING",
                 fg_slug: member.fg_slug,
                 field: "mirror_source_fg_slug",
-                details: "Mirror belum punya source",
+                details: "Vial belum punya source",
             });
         }
 
@@ -104,11 +104,11 @@ export function diagnoseForecastGroup(
         }
     }
 
-    if (!group.members.some((member) => member.role === "ANCHOR")) {
+    if (!group.members.some((member) => member.role === "MAIN_BOTTLE")) {
         diagnostics.push({
             code: "NO_ANCHOR",
             severity: "WARNING",
-            details: "Group tidak memiliki anchor",
+            details: "Group tidak memiliki Main Bottle",
         });
     }
 

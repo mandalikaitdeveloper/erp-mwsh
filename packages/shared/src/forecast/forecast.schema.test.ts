@@ -234,7 +234,7 @@ describe("ResponseForecastSchema — nested contracts", () => {
       forecast_group: {
         id: "a1b2c3d4-0000-4000-8000-000000000000",
         name: "ROSE",
-        role: "ANCHOR",
+        role: "MAIN_BOTTLE",
       },
     }).success).toBe(true);
     expect(ResponseForecastSchema.safeParse(base).success).toBe(false);

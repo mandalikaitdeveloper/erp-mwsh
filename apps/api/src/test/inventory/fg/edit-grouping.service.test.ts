@@ -18,7 +18,7 @@ describe("Edit FG grouping atomic mutation", () => {
  });
  test("history retains old FG label/version in before and new label in after", async () => {
   const g = await group(); const fg = await createFG("a", assignment(g.id, 1));
-  await edit(fg.slug, { current: { id: g.id, version: 2 }, next: assignment(g.id, 2, "INDEPENDENT") }, { name: "Renamed FG" });
+  await edit(fg.slug, { current: { id: g.id, version: 2 }, next: assignment(g.id, 2, "SINGLE") }, { name: "Renamed FG" });
   const history = await prisma.forecastConfigHistory.findFirstOrThrow({ where: { actor_email: actor, reason: { contains: "Edit FG" } } });
   expect(history.before).toHaveProperty("version", 2); expect(history.before).toHaveProperty("members.0.fg_name", fg.name);
   expect(history.after).toHaveProperty("version", 3); expect(history.after).toHaveProperty("members.0.fg_name", "Renamed FG");
@@ -49,15 +49,15 @@ describe("Edit FG grouping atomic mutation", () => {
  test("same-group role and source edit preserves every other member and numeric ACUAN", async () => {
   const g = await group(); const source = await createFG("source", assignment(g.id, 1)); const fg = await createFG("member", assignment(g.id, 2));
   const before = await param(source.slug);
-  await edit(fg.slug, { current: { id: g.id, version: 3 }, next: assignment(g.id, 3, "MIRROR", source.slug) }, { distribution_percentage: 41, safety_percentage: 11 });
+  await edit(fg.slug, { current: { id: g.id, version: 3 }, next: assignment(g.id, 3, "VIAL", source.slug) }, { distribution_percentage: 41, safety_percentage: 11 });
   expect(await param(source.slug)).toEqual(before);
-  const changed = await param(fg.slug); expect(changed.mirror_source_fg_id).toBe(before.fg_id); expect(changed.forecast_role).toBe("MIRROR");
+  const changed = await param(fg.slug); expect(changed.mirror_source_fg_id).toBe(before.fg_id); expect(changed.forecast_role).toBe("VIAL");
   expect(Number(changed.reference_distribution_percentage)).toBe(25); expect(Number(changed.distribution_percentage)).toBe(41); expect(Number(changed.safety_percentage)).toBe(11);
   expect(await version(g.id)).toBe(4);
  });
  test("move locks both groups once and detach clears only grouping metadata", async () => {
   const a = await group(); const b = await group("b"); const fg = await createFG("a", assignment(a.id, 1));
-  await edit(fg.slug, { current: { id: a.id, version: 2 }, next: assignment(b.id, 1, "FULL_ATOM") });
+  await edit(fg.slug, { current: { id: a.id, version: 2 }, next: assignment(b.id, 1, "ATOMIZER") });
   expect(await version(a.id)).toBe(3); expect(await version(b.id)).toBe(2);
   expect(await prisma.forecastConfigHistory.count({ where: { actor_email: actor } })).toBe(3);
   const before = await param(fg.slug);
@@ -99,11 +99,11 @@ describe("Edit FG grouping atomic mutation", () => {
   const saved = await param(fg.slug); expect((await service.detail(fg.slug)).name).toBe(saved.forecast_group_id === a.id ? a.name : b.name);
  });
  test("rejects self/cross-group mirror, cycle, and source move/detach", async () => {
-  const g = await group(); const b = await group("b"); const source = await createFG("source", assignment(g.id, 1)); const mirror = await createFG("mirror", assignment(g.id, 2, "MIRROR", source.slug));
-  for (const next of [assignment(g.id, 3, "MIRROR", source.slug), assignment(g.id, 3, "MIRROR", mirror.slug), assignment(b.id, 1), null]) {
+  const g = await group(); const b = await group("b"); const source = await createFG("source", assignment(g.id, 1)); const mirror = await createFG("mirror", assignment(g.id, 2, "VIAL", source.slug));
+  for (const next of [assignment(g.id, 3, "VIAL", source.slug), assignment(g.id, 3, "VIAL", mirror.slug), assignment(b.id, 1), null]) {
    await expect(edit(source.slug, { current: { id: g.id, version: 3 }, next })).rejects.toHaveProperty("statusCode", 400);
   }
-  await expect(edit(mirror.slug, { current: { id: g.id, version: 3 }, next: assignment(b.id, 1, "MIRROR", source.slug) })).rejects.toHaveProperty("statusCode", 400);
+  await expect(edit(mirror.slug, { current: { id: g.id, version: 3 }, next: assignment(b.id, 1, "VIAL", source.slug) })).rejects.toHaveProperty("statusCode", 400);
   expect(await version(g.id)).toBe(3); expect(await version(b.id)).toBe(1);
  });
  test("eligibility uses effective updated status; existing member may remain inactive", async () => {
@@ -123,7 +123,7 @@ describe("Edit FG grouping atomic mutation", () => {
  });
  test("business validation after group locks rolls back product and all aggregates", async () => {
   const g = await group(); const fg = await createFG();
-  await expect(edit(fg.slug, { current: null, next: assignment(g.id, 1, "MIRROR", fg.slug) }, { name: "Must Roll Back", category: `${prefix}rollback`, distribution_percentage: 71 })).rejects.toHaveProperty("details", expect.arrayContaining([expect.objectContaining({ path: ["forecast_group_change", "next", "mirror_source_fg_slug"] })]));
+  await expect(edit(fg.slug, { current: null, next: assignment(g.id, 1, "VIAL", fg.slug) }, { name: "Must Roll Back", category: `${prefix}rollback`, distribution_percentage: 71 })).rejects.toHaveProperty("details", expect.arrayContaining([expect.objectContaining({ path: ["forecast_group_change", "next", "mirror_source_fg_slug"] })]));
   expect((await service.detail(fg.slug)).name).toBe(fg.name); expect(Number((await param(fg.slug)).distribution_percentage)).toBe(25); expect(await version(g.id)).toBe(1);
   expect(await prisma.forecastConfigHistory.count({ where: { actor_email: actor } })).toBe(0);
  });

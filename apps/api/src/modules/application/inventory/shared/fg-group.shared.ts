@@ -49,7 +49,7 @@ export async function assignForecastGroup(
     const source = assignment.mirror_source_fg_slug
         ? before.members.find((member) => member.fg.slug === assignment.mirror_source_fg_slug)
         : undefined;
-    if (assignment.mirror_source_fg_slug && (!source || source.fg_id === fgId || assignment.role !== "MIRROR")) {
+    if (assignment.mirror_source_fg_slug && (!source || source.fg_id === fgId || assignment.role !== "VIAL")) {
         fail("Mirror source harus anggota group yang sama", "mirror_source_fg_slug");
     }
     await tx.finishGoodForecastParam.update({
@@ -141,7 +141,7 @@ export async function applyForecastGroupChange(
         const source = next.mirror_source_fg_slug
             ? target.members.find(member => member.fg.slug === next.mirror_source_fg_slug)
             : undefined;
-        if (next.mirror_source_fg_slug && (!source || source.fg_id === fgId || next.role !== "MIRROR")) {
+        if (next.mirror_source_fg_slug && (!source || source.fg_id === fgId || next.role !== "VIAL")) {
             groupingValidation("Mirror source harus anggota group yang sama dan bukan FG sendiri", ["next", "mirror_source_fg_slug"]);
         }
         sourceId = source?.fg_id ?? null;

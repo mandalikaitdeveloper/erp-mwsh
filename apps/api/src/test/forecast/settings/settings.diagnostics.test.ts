@@ -10,7 +10,7 @@ const member = (overrides: Partial<MemberInput>): MemberInput => ({
     fg_name: overrides.fg_name ?? "Rose 100",
     category_slug:
         overrides.category_slug === undefined ? "parfum" : overrides.category_slug,
-    role: overrides.role === undefined ? "ANCHOR" : overrides.role,
+    role: overrides.role === undefined ? "MAIN_BOTTLE" : overrides.role,
     mirror_source_fg_slug: overrides.mirror_source_fg_slug ?? null,
     reference_distribution_percentage:
         overrides.reference_distribution_percentage ?? 100,
@@ -40,7 +40,7 @@ describe("settings diagnostics", () => {
                 }),
                 member({
                     fg_slug: "fg-source",
-                    role: "MIRROR",
+                    role: "VIAL",
                     mirror_source_fg_slug: null,
                     distribution_percentage: 60,
                     reference_distribution_percentage: 60,
@@ -65,12 +65,12 @@ describe("settings diagnostics", () => {
                 member({ fg_slug: "fg-anchor" }),
                 member({
                     fg_slug: "fg-cross",
-                    role: "MIRROR",
+                    role: "VIAL",
                     mirror_source_fg_slug: "outside-group",
                 }),
                 member({
                     fg_slug: "fg-self",
-                    role: "MIRROR",
+                    role: "VIAL",
                     mirror_source_fg_slug: "fg-self",
                 }),
             ]),
@@ -93,7 +93,7 @@ describe("settings diagnostics", () => {
                 }),
                 member({
                     fg_slug: "fg-b",
-                    role: "INDEPENDENT",
+                    role: "SINGLE",
                     distribution_percentage: 125,
                     reference_distribution_percentage: 200,
                 }),
@@ -112,8 +112,8 @@ describe("settings diagnostics", () => {
         const diagnostics = diagnoseForecastGroup(
             group([
                 member({ fg_slug: "fg-a", distribution_percentage: 43.7, reference_distribution_percentage: 43.7 }),
-                member({ fg_slug: "fg-b", role: "INDEPENDENT", distribution_percentage: 28.1, reference_distribution_percentage: 28.1 }),
-                member({ fg_slug: "fg-c", role: "INDEPENDENT", distribution_percentage: 28.2, reference_distribution_percentage: 28.2 }),
+                member({ fg_slug: "fg-b", role: "SINGLE", distribution_percentage: 28.1, reference_distribution_percentage: 28.1 }),
+                member({ fg_slug: "fg-c", role: "SINGLE", distribution_percentage: 28.2, reference_distribution_percentage: 28.2 }),
             ]),
         );
 
@@ -127,12 +127,12 @@ describe("settings diagnostics", () => {
                 member({ fg_slug: "fg-a" }),
                 member({
                     fg_slug: "fg-b",
-                    role: "MIRROR",
+                    role: "VIAL",
                     mirror_source_fg_slug: "fg-c",
                 }),
                 member({
                     fg_slug: "fg-c",
-                    role: "MIRROR",
+                    role: "VIAL",
                     mirror_source_fg_slug: "fg-b",
                 }),
             ]),
@@ -153,7 +153,7 @@ describe("settings diagnostics", () => {
                 member({ fg_slug: "fg-anchor" }),
                 member({
                     fg_slug: "fg-mirror",
-                    role: "MIRROR",
+                    role: "VIAL",
                     mirror_source_fg_slug: "fg-anchor",
                     distribution_percentage: 0,
                     reference_distribution_percentage: 0,

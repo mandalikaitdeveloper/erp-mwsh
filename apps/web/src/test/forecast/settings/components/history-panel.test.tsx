@@ -91,7 +91,7 @@ const fixtures: ResponseForecastHistoryDTO[] = [
                     fg_slug: "parfum-100",
                     fg_code: "FG100",
                     fg_name: "Parfum 100ml",
-                    role: "ANCHOR",
+                    role: "MAIN_BOTTLE",
                     mirror_source_fg_slug: null,
                     reference_distribution_percentage: 100,
                     distribution_percentage: 100,
@@ -118,7 +118,7 @@ const fixtures: ResponseForecastHistoryDTO[] = [
                     fg_slug: "parfum-100",
                     fg_code: "FG100",
                     fg_name: "Parfum 100ml",
-                    role: "ANCHOR",
+                    role: "MAIN_BOTTLE",
                     mirror_source_fg_slug: null,
                     reference_distribution_percentage: 50,
                     distribution_percentage: 50,
@@ -135,7 +135,7 @@ const fixtures: ResponseForecastHistoryDTO[] = [
                     fg_slug: "parfum-100",
                     fg_code: "FG100",
                     fg_name: "Parfum 100ml",
-                    role: "MIRROR",
+                    role: "VIAL",
                     mirror_source_fg_slug: "parfum-hampers",
                     reference_distribution_percentage: 60,
                     distribution_percentage: 75,
@@ -215,8 +215,8 @@ describe("HistoryPanel", () => {
         expect(screen.getAllByText("50%").length).toBeGreaterThan(0);
         expect(screen.getByText("75%")).toBeTruthy();
         // Role and mirror source changes surface.
-        expect(screen.getByText("ANCHOR")).toBeTruthy();
-        expect(screen.getByText("MIRROR")).toBeTruthy();
+        expect(screen.getByText("Main Bottle")).toBeTruthy();
+        expect(screen.getByText("Vial")).toBeTruthy();
         expect(screen.queryByText("parfum-hampers")).toBeNull();
     });
 

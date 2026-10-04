@@ -125,13 +125,13 @@ const resolveRole = (
 
     if (isOthersCategorySlug(normalizedCategory) === true) {
         return {
-            role: "INDEPENDENT",
+            role: "SINGLE",
             mirrorSourceFgSlug: null,
         };
     }
 
     if (normalizedCategory === "atomizer") {
-        return { role: "FULL_ATOM", mirrorSourceFgSlug: null };
+        return { role: "ATOMIZER", mirrorSourceFgSlug: null };
     }
 
     if (
@@ -144,7 +144,7 @@ const resolveRole = (
             (ANCHOR_SIZES.has(item.size) || item.size === 2)
         ) {
             return {
-                role: "MIRROR",
+                role: "VIAL",
                 mirrorSourceFgSlug: hampersAnchors[0]!.fg_slug,
             };
         }
@@ -154,12 +154,12 @@ const resolveRole = (
         const anchors = matchingAnchors(item, groupMembers, false);
         if (anchors.length > 0) {
             return {
-                role: "MIRROR",
+                role: "VIAL",
                 mirrorSourceFgSlug: anchors[0]!.fg_slug,
             };
         }
         return {
-            role: "INDEPENDENT",
+            role: "SINGLE",
             mirrorSourceFgSlug: null,
             diagnostic: ambiguityDiagnostic(
                 item,
@@ -170,11 +170,11 @@ const resolveRole = (
     }
 
     if (FORECAST_CATEGORY_FAMILIES.has(family) && ANCHOR_SIZES.has(item.size)) {
-        return { role: "ANCHOR", mirrorSourceFgSlug: null };
+        return { role: "MAIN_BOTTLE", mirrorSourceFgSlug: null };
     }
 
     return {
-        role: "INDEPENDENT",
+        role: "SINGLE",
         mirrorSourceFgSlug: null,
         diagnostic: ambiguityDiagnostic(
             item,

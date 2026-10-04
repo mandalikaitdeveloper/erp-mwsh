@@ -426,7 +426,7 @@ export type RequestFGGroupingChangeDTO = z.input<typeof RequestFGGroupingChangeS
     "next": {
       "id": "11111111-1111-4111-8111-111111111111",
       "version": 2,
-      "role": "MIRROR",
+      "role": "VIAL",
       "mirror_source_fg_slug": "fg-source"
     }
   }

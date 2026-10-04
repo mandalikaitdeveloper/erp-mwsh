@@ -97,11 +97,11 @@ describe("suggestForecastGroups", () => {
         expect(
             result.groups.find((group) => group.name === "DISPLAY STAND")
         ).toBeDefined();
-        expect(member("fg-others")?.role).toBe("INDEPENDENT");
-        expect(member("fg-atom")?.role).toBe("FULL_ATOM");
-        expect(member("fg-edp")?.role).toBe("ANCHOR");
-        expect(member("fg-parfum")?.role).toBe("ANCHOR");
-        expect(member("fg-independent")?.role).toBe("INDEPENDENT");
+        expect(member("fg-others")?.role).toBe("SINGLE");
+        expect(member("fg-atom")?.role).toBe("ATOMIZER");
+        expect(member("fg-edp")?.role).toBe("MAIN_BOTTLE");
+        expect(member("fg-parfum")?.role).toBe("MAIN_BOTTLE");
+        expect(member("fg-independent")?.role).toBe("SINGLE");
         expect(
             result.diagnostics.some(
                 (item) => item.fg_slug === "fg-independent",
@@ -148,15 +148,15 @@ describe("suggestForecastGroups", () => {
         ]);
         expect(
             rose.members.find((member) => member.fg_slug === "fg-anchor")?.role,
-        ).toBe("ANCHOR");
+        ).toBe("MAIN_BOTTLE");
         expect(
             rose.members.find((member) => member.fg_slug === "fg-mirror-110")
                 ?.role,
-        ).toBe("MIRROR");
+        ).toBe("VIAL");
         expect(
             rose.members.find((member) => member.fg_slug === "fg-mirror-2")
                 ?.role,
-        ).toBe("MIRROR");
+        ).toBe("VIAL");
         expect(
             rose.members.find((member) => member.fg_slug === "fg-anchor")
                 ?.reference_distribution_percentage,

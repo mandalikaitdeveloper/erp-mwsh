@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/select";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
-import { FORECAST_ROLE, type ForecastRoleDTO } from "@erp/shared";
+import { FORECAST_ROLE, FORECAST_ROLE_LABEL, type ForecastRoleDTO } from "@erp/shared";
 import { z } from "zod";
 import {
     RequestForecastGroupMemberSchema,
@@ -36,10 +36,10 @@ interface GroupMemberCardProps {
 }
 
 const ROLE_STYLES: Record<string, string> = {
-    ANCHOR: "border-primary/30 bg-primary/10 text-primary",
-    MIRROR: "border-info/30 bg-info/10 text-info",
-    FULL_ATOM: "border-success/30 bg-success/10 text-success",
-    INDEPENDENT: "border-border bg-muted text-muted-foreground",
+    MAIN_BOTTLE: "border-primary/30 bg-primary/10 text-primary",
+    VIAL: "border-info/30 bg-info/10 text-info",
+    ATOMIZER: "border-success/30 bg-success/10 text-success",
+    SINGLE: "border-border bg-muted text-muted-foreground",
 };
 
 const FIELD_LABEL = "text-[9px] font-extrabold uppercase text-muted-foreground";
@@ -115,10 +115,10 @@ export function GroupMemberCard({ member, groupMembers, onPatch, onRemove, onVal
                                 <StatusPill
                                     className={cn(
                                         "border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest",
-                                        ROLE_STYLES[member.role] || ROLE_STYLES.INDEPENDENT,
+                                        ROLE_STYLES[member.role] || ROLE_STYLES.SINGLE,
                                     )}
                                 >
-                                    {member.role}
+                                    {FORECAST_ROLE_LABEL[member.role]}
                                 </StatusPill>
                             ) : (
                                 <span className="text-xs text-muted-foreground">—</span>
@@ -131,7 +131,7 @@ export function GroupMemberCard({ member, groupMembers, onPatch, onRemove, onVal
                                 onPatch({
                                     role: value === "none" ? null : (value as ForecastRoleDTO),
                                     // Clearing a non-mirror role drops any stale mirror source.
-                                    ...(value !== "MIRROR" ? { mirror_source_fg_slug: null } : {}),
+                                    ...(value !== "VIAL" ? { mirror_source_fg_slug: null } : {}),
                                 })
                             }
                         >
@@ -142,7 +142,7 @@ export function GroupMemberCard({ member, groupMembers, onPatch, onRemove, onVal
                                 <SelectItem value="none">—</SelectItem>
                                 {FORECAST_ROLE.map((role) => (
                                     <SelectItem key={role} value={role} className="text-xs">
-                                        {role}
+                                        {FORECAST_ROLE_LABEL[role]}
                                     </SelectItem>
                                 ))}
                             </SelectContent>
@@ -150,8 +150,8 @@ export function GroupMemberCard({ member, groupMembers, onPatch, onRemove, onVal
                     </Can>
                 </div>
 
-                {/* Mirror source — only relevant for MIRROR role */}
-                {member.role === "MIRROR" && (
+                {/* Mirror source — only relevant for VIAL role */}
+                {member.role === "VIAL" && (
                     <div className="space-y-1">
                         <Label className={FIELD_LABEL}>Sumber Mirror</Label>
                         <Can

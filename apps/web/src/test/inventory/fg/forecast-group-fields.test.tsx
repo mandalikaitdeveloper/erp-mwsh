@@ -65,7 +65,7 @@ describe("forecast group assignment", () => {
     test("searches mirror source by FG code in the selection dropdown", () => {
         render(<Wrapper />);
         choose("Grup forecast", "Group One (1 FG)");
-        choose("Peran FG", "Mirror");
+        choose("Peran FG", "Vial");
         fireEvent.click(screen.getByRole("combobox", { name: "Sumber mirror" }));
         fireEvent.change(screen.getByPlaceholderText("Cari..."), { target: { value: "FG_SRC" } });
         fireEvent.click(screen.getByRole("option", { name: "FG_SRC — Source FG" }));
@@ -94,13 +94,13 @@ describe("forecast group assignment", () => {
         fixture.total = 26;
         render(<Wrapper />);
         choose("Grup forecast", "Group One (1 FG)");
-        choose("Peran FG", "Mirror");
+        choose("Peran FG", "Vial");
         fireEvent.click(screen.getByRole("combobox", { name: "Grup forecast" }));
         fireEvent.click(screen.getByRole("button", { name: "Berikutnya" }));
         expect(fixture.read).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, take: 25 }));
         fireEvent.keyDown(screen.getByPlaceholderText("Cari..."), { key: "Escape" });
         expect(screen.getByRole("combobox", { name: "Grup forecast" }).textContent).toContain("Group One");
-        expect(screen.getByLabelText("Assignment").textContent).toContain('"role":"MIRROR"');
+        expect(screen.getByLabelText("Assignment").textContent).toContain('"role":"VIAL"');
         fireEvent.click(screen.getByRole("combobox", { name: "Grup forecast" }));
         fireEvent.click(screen.getByRole("button", { name: "Sebelumnya" }));
         expect(fixture.read).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }));
@@ -119,10 +119,10 @@ describe("forecast group assignment", () => {
     test("changing role clears mirror source; changing group resets role and version", async () => {
         render(<Wrapper />);
         choose("Grup forecast", "Group One (1 FG)");
-        choose("Peran FG", "Mirror");
+        choose("Peran FG", "Vial");
         choose("Sumber mirror", "FG_SRC — Source FG");
         expect(screen.getByLabelText("Assignment").textContent).toContain('"mirror_source_fg_slug":"source"');
-        choose("Peran FG", "Independent");
+        choose("Peran FG", "Single");
         expect(screen.queryByRole("combobox", { name: "Sumber mirror" })).toBeNull();
         expect(screen.getByLabelText("Assignment").textContent).toContain('"mirror_source_fg_slug":null');
         choose("Grup forecast", "Group Two (0 FG)");

@@ -171,7 +171,7 @@ describe("getForecastColumns", () => {
                         forecast_group: {
                             id: "0f3f56dc-51ae-4d91-ae77-4419ffca2e94",
                             name: "Rose",
-                            role: "ANCHOR",
+                            role: "MAIN_BOTTLE",
                         },
                     })}
                 />,

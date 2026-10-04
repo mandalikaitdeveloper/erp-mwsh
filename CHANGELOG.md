@@ -36,6 +36,16 @@
 
 ### Changed
 
+- **Breaking:** Forecast group member roles are renamed: `ANCHOR` is now
+  `MAIN_BOTTLE`, `MIRROR` is `VIAL`, `FULL_ATOM` is `ATOMIZER`, and
+  `INDEPENDENT` is `SINGLE`. UI labels are Main Bottle, Vial, Atomizer and
+  Single, from one `FORECAST_ROLE_LABEL` map in `@erp/shared`. The migration
+  `20261004000000_rename_forecast_roles` renames the Postgres enum values in
+  place and rewrites role names inside stored `ForecastConfigHistory` snapshots
+  so existing assignments and audit history stay valid. API clients sending the
+  old names now receive a 422. Diagnostic code `NO_ANCHOR` and the
+  `mirror_source_fg_slug` field keep their names; the source is now accepted only
+  for `VIAL`.
 - FG Create and Edit now share product fields, planning fields, dialog framing,
   and save controls. Create grouping occupies its own section, matching Edit.
   Product identity fields sit side by side on wider screens; required-field and

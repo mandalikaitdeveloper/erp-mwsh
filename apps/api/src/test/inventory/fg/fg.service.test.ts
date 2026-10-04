@@ -343,7 +343,7 @@ describe("fgService.list search", () => {
             select: { id: true, code: true },
         });
         const idByCode = new Map(stored.map((row) => [row.code, row.id]));
-        const roles = ["ANCHOR", "MIRROR", "FULL_ATOM", "INDEPENDENT", null] as const;
+        const roles = ["MAIN_BOTTLE", "VIAL", "ATOMIZER", "SINGLE", null] as const;
         for (const [index, role] of roles.entries()) {
             await prisma.finishGoodForecastParam.update({
                 where: { fg_id: idByCode.get(inputs[index]![0])! },
@@ -352,7 +352,7 @@ describe("fgService.list search", () => {
         }
         await prisma.finishGoodForecastParam.update({
             where: { fg_id: idByCode.get(inputs[5]![0])! },
-            data: { forecast_group_id: beta.id, forecast_role: "ANCHOR" },
+            data: { forecast_group_id: beta.id, forecast_role: "MAIN_BOTTLE" },
         });
 
         const first = await fgService.list({
@@ -375,7 +375,7 @@ describe("fgService.list search", () => {
         expect(items[0]?.forecast_group).toEqual({
             id: alpha.id,
             name: "Alpha",
-            role: "ANCHOR",
+            role: "MAIN_BOTTLE",
         });
         expect(items.at(-1)?.forecast_group).toBeNull();
         expect(first.total).toBe(7);

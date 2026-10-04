@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { FORECAST_ROLE_LABEL } from "@erp/shared";
 import type { ForecastConfigSnapshotDTO } from "@erp/shared/forecast/settings/history.schema";
 
 interface DiffRow {
@@ -21,7 +22,7 @@ function formatPercent(value: number | null): string {
 }
 
 function formatRole(role: SnapshotMember["role"]): string {
-    return role ?? MISSING;
+    return role ? FORECAST_ROLE_LABEL[role] : MISSING;
 }
 
 function formatMirror(source: string | null, labelBySlug: Map<string, string>): string {

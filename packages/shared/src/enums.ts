@@ -34,7 +34,13 @@ export const FORECAST_MODEL = [
 ] as const;
 export const FORECAST_METHOD = ["MODEL", "PERCENTAGE"] as const;
 export const FORECAST_AUTO_METRIC = ["MAE", "MAPE"] as const;
-export const FORECAST_ROLE = ["ANCHOR", "MIRROR", "FULL_ATOM", "INDEPENDENT"] as const;
+export const FORECAST_ROLE = ["MAIN_BOTTLE", "VIAL", "ATOMIZER", "SINGLE"] as const;
+export const FORECAST_ROLE_LABEL = {
+  MAIN_BOTTLE: "Main Bottle",
+  VIAL: "Vial",
+  ATOMIZER: "Atomizer",
+  SINGLE: "Single",
+} as const satisfies Record<(typeof FORECAST_ROLE)[number], string>;
 export const FORECAST_DIAGNOSTIC_CODE = [
   "MISSING_ROLE", "MISSING_MIRROR_SOURCE", "INVALID_MIRROR_SOURCE", "NO_ANCHOR",
   "EDAR_TOTAL_NOT_100", "ACUAN_TOTAL_NOT_100", "FG_NOT_ELIGIBLE", "AMBIGUOUS_SUGGESTION",

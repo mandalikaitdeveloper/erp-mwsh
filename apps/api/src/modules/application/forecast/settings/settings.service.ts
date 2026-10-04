@@ -52,7 +52,7 @@ type GroupMemberInput = {
     fg_slug: string;
     fg_code?: string | null;
     fg_name?: string | null;
-    role: "ANCHOR" | "MIRROR" | "FULL_ATOM" | "INDEPENDENT" | null;
+    role: "MAIN_BOTTLE" | "VIAL" | "ATOMIZER" | "SINGLE" | null;
     mirror_source_fg_slug: string | null;
     reference_distribution_percentage: number | null;
     distribution_percentage: number;
@@ -496,7 +496,7 @@ export async function listGroups(
                     COALESCE(SUM(COALESCE(reference_distribution_percentage, 0)), 0) AS acuan_total,
                     COUNT(*) FILTER (WHERE forecast_role IS NULL)::int AS missing_role_count,
                     COUNT(*) FILTER (
-                        WHERE forecast_role = 'MIRROR' AND mirror_source_fg_id IS NULL
+                        WHERE forecast_role = 'VIAL' AND mirror_source_fg_id IS NULL
                     )::int AS missing_mirror_count,
                     COUNT(*) FILTER (
                         WHERE mirror_source_fg_id IS NOT NULL
@@ -505,7 +505,7 @@ export async function listGroups(
                     COUNT(*) FILTER (
                         WHERE deleted_at IS NOT NULL OR status NOT IN ('ACTIVE', 'FAVOURITE')
                     )::int AS ineligible_count,
-                    COUNT(*) FILTER (WHERE forecast_role = 'ANCHOR')::int AS anchor_count
+                    COUNT(*) FILTER (WHERE forecast_role = 'MAIN_BOTTLE')::int AS anchor_count
                 FROM member_flags
                 GROUP BY forecast_group_id
             )
