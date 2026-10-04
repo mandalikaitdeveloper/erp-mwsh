@@ -4,6 +4,10 @@
 
 ### Added
 
+- FG Create/Edit can create forecast groups inline and select the returned
+  group immediately, preserving product drafts. Existing Settings permissions
+  and validation apply; group creation blocks competing product saves and
+  explains that groups persist independently until the product is saved.
 - Edit FG supports searchable forecast group and mirror-source controls with
   versioned attach, role/source changes, moves and detachment. Product and
   grouping changes save atomically; stale versions, mirror cycles and removing

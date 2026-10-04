@@ -17,7 +17,33 @@ Browser remains skipped by explicit user choice. Desktop/mobile geometry, focus,
 contrast and dropdown placement for this revision remain unverified. The historical
 browser results below do not certify this presentation change.
 
-## Historical verification
+## Inline group creation — 2026-10-04
+
+- [x] Create/Edit offer permission-gated Buat Grup; Builder remains unchanged.
+- [x] Trimmed name creates an empty group through the existing Settings hook;
+  returned ID/version is cached and selected with null role/source.
+- [x] Product draft and Edit baseline version survive creation; normal product
+  Save attaches/moves using the existing atomic grouping payload.
+- [x] Pending creation blocks duplicate requests, product button/programmatic
+  submit and competing grouping reload. Enter does not submit the product.
+- [x] Cancel makes no request; errors preserve input/assignment and allow retry.
+- [x] PENDING disables creation; status changes during an in-flight request
+  prevent automatic assignment. Unmounted forms ignore late selection callbacks.
+- [x] Persistence hint explains that the new group exists even if product entry
+  is cancelled, and membership is written only with product Save.
+
+TDD: initial RED 11 failures/3 passes from the missing feature; initial GREEN
+exposed an incorrect test event for the existing Popover status selector, corrected
+to click. Eligibility race RED 2 failures/14 passes; final scoped GREEN 53/53
+across four files, including 16 new integration cases.
+
+Browser remains excluded. Rendered geometry/focus/popup and live authenticated
+network/persistence are not verified for this revision. Current gate/review
+results: full frontend logic802/802, UI739/739, root75/75; check/typecheck,
+architecture/palette9/9, build, workflow/strict parity and security scan PASS.
+[Independent review and gate evidence](../superpowers/reviews/2026-10-04-fg-inline-group-create-security-evidence.md).
+
+## Earlier verification
 
 Environment: FG index, Create/Update dialogs, `/inventory/fg/builder`. Staff permission cases: FG read/write; grouping additionally requires forecast read/settings. Test records must be isolated. Current browser evidence uses real components and mocked hooks, without dev database writes.
 

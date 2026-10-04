@@ -23,19 +23,21 @@ function sameConfig(left: Assignment, right: Assignment) {
     return left?.id === right?.id && left?.role === right?.role && left?.mirror_source_fg_slug === right?.mirror_source_fg_slug;
 }
 
-export function EditForecastGroupFields({ fg, refetchFG, eligible, errors, onReloaded, onReloadingChange, ref }: {
+export function EditForecastGroupFields({ fg, refetchFG, eligible, errors, onReloaded, onReloadingChange, onCreatingChange, ref }: {
     fg: ResponseFGDTO;
     refetchFG: () => Promise<ResponseFGDTO | undefined>;
     eligible: boolean;
     errors: GroupFieldErrors;
     onReloaded: () => void;
     onReloadingChange: (reloading: boolean) => void;
+    onCreatingChange: (creating: boolean) => void;
     ref: Ref<EditGroupingHandle>;
 }) {
     const current = useGroup(fg.forecast_group?.id);
     const qc = useQueryClient();
     const [draft, setDraft] = useState<Draft>();
     const [reloading, setReloading] = useState(false);
+    const [creating, setCreating] = useState(false);
     const [reloadError, setReloadError] = useState<string>();
     const latestDraft = useRef(draft);
     latestDraft.current = draft;
@@ -76,7 +78,7 @@ export function EditForecastGroupFields({ fg, refetchFG, eligible, errors, onRel
     return <FGFormSection title="Forecast Grouping" description="Ubah grup, peran, atau sumber mirror produk ini.">
         {!draft && !failed && <p role="status" className="text-xs text-muted-foreground">Memuat grouping produk...</p>}
         {!draft && failed && <p role="alert" className="text-xs text-destructive">Gagal memuat grouping produk. Anda tetap dapat menyimpan informasi produk tanpa mengubah grouping.</p>}
-        {draft && <fieldset disabled={reloading} className="min-w-0"><ForecastGroupFields value={draft.next} fgSlug={fg.slug} eligible={eligible} errors={errors} onReloadingChange={busy => { setReloading(busy); onReloadingChange(busy); }} onChange={next => {
+        {draft && <fieldset disabled={reloading} className="min-w-0"><ForecastGroupFields allowCreate onCreatingChange={busy => { setCreating(busy); onCreatingChange(busy); }} value={draft.next} fgSlug={fg.slug} eligible={eligible} errors={errors} onReloadingChange={busy => { setReloading(busy); onReloadingChange(busy); }} onChange={next => {
             reloadSequence.current += 1;
             setDraft(previous => {
                 if (!previous) return previous;
@@ -89,6 +91,6 @@ export function EditForecastGroupFields({ fg, refetchFG, eligible, errors, onRel
         }} /></fieldset>}
         {!draft?.next && errors.version && <p role="alert" className="text-xs text-destructive">{errors.version}</p>}
         {reloadError && <p role="alert" className="text-xs text-destructive">{reloadError}</p>}
-        <Button type="button" variant="outline" size="sm" disabled={reloading} onClick={() => void reload()}>Muat ulang grouping</Button>
+        <Button type="button" variant="outline" size="sm" disabled={reloading || creating} onClick={() => void reload()}>Muat ulang grouping</Button>
     </FGFormSection>;
 }

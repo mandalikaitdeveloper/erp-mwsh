@@ -30,6 +30,7 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
     const canEditGrouping = hasAll([PERMISSIONS.inventory.fgWrite, PERMISSIONS.forecast.read, PERMISSIONS.forecast.settingsManage]);
     const groupingRef = useRef<EditGroupingHandle>(null);
     const [groupingReloading, setGroupingReloading] = useState(false);
+    const [groupCreating, setGroupCreating] = useState(false);
     const initializedSlug = useRef<string | null>(null);
     const canEditForecast = has(PERMISSIONS.inventory.fgWrite);
 
@@ -75,7 +76,7 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
     }, [fg, form, slug]);
 
     const onSubmit: SubmitHandler<RequestFGDTO> = async (data) => {
-        if (groupingReloading) return;
+        if (groupingReloading || groupCreating) return;
         try {
             // Without inventory:fg:write, never send fallback forecast values.
             // response (null), so the form holds only fallback defaults — never
@@ -137,7 +138,7 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
                 </div>
 
                 <Can allOf={[PERMISSIONS.inventory.fgWrite, PERMISSIONS.forecast.read, PERMISSIONS.forecast.settingsManage]}>
-                    {fg && <EditForecastGroupFields key={slug} ref={groupingRef} fg={fg} refetchFG={refetch} onReloadingChange={setGroupingReloading} onReloaded={() => form.clearErrors("forecast_group")} eligible={["ACTIVE", "FAVOURITE"].includes(form.watch("status") ?? fg.status)} errors={{
+                    {fg && <EditForecastGroupFields key={slug} ref={groupingRef} fg={fg} refetchFG={refetch} onReloadingChange={setGroupingReloading} onCreatingChange={setGroupCreating} onReloaded={() => form.clearErrors("forecast_group")} eligible={["ACTIVE", "FAVOURITE"].includes(form.watch("status") ?? fg.status)} errors={{
                         id: form.formState.errors.forecast_group?.id?.message,
                         version: form.formState.errors.forecast_group?.version?.message,
                         role: form.formState.errors.forecast_group?.role?.message,
@@ -146,7 +147,7 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
                 </Can>
 
             </div>
-            <FGFormActions onCancel={onCancel} pending={update.isPending} disabled={update.isPending || groupingReloading} label="Update Produk" />
+            <FGFormActions onCancel={onCancel} pending={update.isPending} disabled={update.isPending || groupingReloading || groupCreating} label="Update Produk" />
         </Form>
     );
 }

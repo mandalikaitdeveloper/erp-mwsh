@@ -1,3 +1,6 @@
+import { CreateForecastGroup } from "./create-forecast-group";
+import { Can } from "@/components/auth/can";
+import { PERMISSIONS } from "@/shared/permissions";
 import { useEffect, useId, useRef, useState } from "react";
 import { ForecastRoleEnumSchema } from "@erp/shared";
 import type { RequestForecastGroupAssignmentDTO } from "@erp/shared/forecast/settings/group.schema";
@@ -15,15 +18,20 @@ type Props = {
     errors?: GroupFieldErrors;
     eligible?: boolean;
     fgSlug?: string;
+    allowCreate?: boolean;
+    onCreatingChange?: (creating: boolean) => void;
     onReloadingChange?: (reloading: boolean) => void;
 };
 const labelClass = "text-[10px] font-extrabold uppercase text-muted-foreground";
 const roleLabels = { ANCHOR: "Anchor", MIRROR: "Mirror", FULL_ATOM: "Full Atom", INDEPENDENT: "Independent" };
 
-export function ForecastGroupFields({ value, onChange, errors = {}, eligible = true, fgSlug, onReloadingChange }: Props) {
+export function ForecastGroupFields({ value, onChange, errors = {}, eligible = true, fgSlug, onReloadingChange, allowCreate = false, onCreatingChange }: Props) {
     const id = useId();
     const currentValue = useRef(value);
     useEffect(() => { currentValue.current = value; }, [value]);
+    const [createOpen, setCreateOpen] = useState(false);
+    const [creating, setCreating] = useState(false);
+    const [createdGroup, setCreatedGroup] = useState<{ id: string; name: string }>();
     const [search, setSearch] = useState("");
     const [page, setPage] = useState(1);
     const [reloadError, setReloadError] = useState<string>();
@@ -48,10 +56,22 @@ export function ForecastGroupFields({ value, onChange, errors = {}, eligible = t
     const fieldError = (message?: string) => message ? <p role="alert" className="text-xs text-destructive">{message}</p> : null;
 
     return (
-        <div className="flex min-w-0 flex-col gap-3">
-            <p className="text-xs text-muted-foreground">Opsional. Pilih grup yang sudah ada atau pilih Tanpa grup.</p>
+        <fieldset disabled={creating} className="flex min-w-0 flex-col gap-3">
+            <p className="text-xs text-muted-foreground">Opsional. Pilih grup forecast atau pilih Tanpa grup.</p>
             {!eligible && <p role="status" className="text-xs text-warning">Grouping hanya tersedia untuk status Active atau Favourite.</p>}
-            <Label className={labelClass} htmlFor={`${id}-group`}>Grup forecast</Label>
+            <div className="flex items-center justify-between gap-3">
+                <Label className={labelClass} htmlFor={`${id}-group`}>Grup forecast</Label>
+                {allowCreate && <Can allOf={[PERMISSIONS.inventory.fgWrite, PERMISSIONS.forecast.read, PERMISSIONS.forecast.settingsManage]}>
+                    <Button type="button" variant="outline" size="sm" disabled={!eligible || creating || detail.isFetching} onClick={() => setCreateOpen(true)}>Buat Grup</Button>
+                </Can>}
+            </div>
+            {allowCreate && createOpen && <Can allOf={[PERMISSIONS.inventory.fgWrite, PERMISSIONS.forecast.read, PERMISSIONS.forecast.settingsManage]}>
+                <CreateForecastGroup disabled={!eligible} onCancel={() => setCreateOpen(false)} onBusyChange={busy => { setCreating(busy); onCreatingChange?.(busy); }} onCreated={group => {
+                    setCreatedGroup({ id: group.id, name: group.name });
+                    setSearch(""); setPage(1); setCreateOpen(false);
+                    if (eligible) onChange({ id: group.id, version: group.version, role: null, mirror_source_fg_slug: null });
+                }} />
+            </Can>}
             <SelectFilter
                 id={`${id}-group`}
                 aria-label="Grup forecast"
@@ -66,7 +86,7 @@ export function ForecastGroupFields({ value, onChange, errors = {}, eligible = t
                 options={[
                     { value: "none", label: "Tanpa grup" },
                     ...(value && !options.some(g => g.id === value.id)
-                        ? [{ value: value.id, label: selected?.name ?? "Grup terpilih", disabled: !eligible }]
+                        ? [{ value: value.id, label: selected?.name ?? (createdGroup?.id === value.id ? createdGroup.name : "Grup terpilih"), disabled: !eligible }]
                         : []),
                     ...options.map(g => ({ value: g.id, label: `${g.name} (${g.member_count} FG)`, disabled: !eligible })),
                 ]}
@@ -126,7 +146,7 @@ export function ForecastGroupFields({ value, onChange, errors = {}, eligible = t
                 {stale && <p role="alert" className="text-xs text-warning">Grup sudah berubah. Muat ulang grup sebelum menyimpan.</p>}
                 <Button type="button" variant="outline" size="sm" disabled={detail.isFetching} onClick={() => void reload()}>Muat ulang grup</Button>
             </>}
-        </div>
+        </fieldset>
     );
 }
 

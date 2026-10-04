@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { FGFormActions } from "./fg-form-actions";
 import { FGProductFields, FGPlanningFields } from "./fg-form-fields";
 import { ForecastGroupFields } from "./forecast-group-fields";
@@ -30,6 +31,7 @@ interface Props {
 export function CreateFGBody({ onSuccess, onCancel }: Props) {
     const { create } = useFormInventoryFG();
     const setError = useSetAtom(errorAtom);
+    const [groupCreating, setGroupCreating] = useState(false);
 
     const form = useForm({
         resolver: zodResolver(RequestFGSchema),
@@ -50,6 +52,7 @@ export function CreateFGBody({ onSuccess, onCancel }: Props) {
     });
 
     const onSubmit: SubmitHandler<RequestFGDTO> = async (data) => {
+        if (groupCreating) return;
         try {
             const res = await create.mutateAsync(data);
             onSuccess?.(res);
@@ -73,7 +76,7 @@ export function CreateFGBody({ onSuccess, onCancel }: Props) {
 
                 <Can allOf={[PERMISSIONS.inventory.fgWrite, PERMISSIONS.forecast.read, PERMISSIONS.forecast.settingsManage]}>
                     <FGFormSection title="Forecast Grouping" description="Pilih grup, peran, dan sumber mirror produk. Bagian ini opsional.">
-                        <ForecastGroupFields value={form.watch("forecast_group")} eligible={form.watch("status") !== "PENDING"} onChange={value => {
+                        <ForecastGroupFields allowCreate onCreatingChange={setGroupCreating} value={form.watch("forecast_group")} eligible={form.watch("status") !== "PENDING"} onChange={value => {
                             form.setValue("forecast_group", value, { shouldDirty: true });
                             form.clearErrors("forecast_group");
                         }} errors={{ id: form.formState.errors.forecast_group?.id?.message, version: form.formState.errors.forecast_group?.version?.message, role: form.formState.errors.forecast_group?.role?.message, mirror_source_fg_slug: form.formState.errors.forecast_group?.mirror_source_fg_slug?.message }} />
@@ -81,7 +84,7 @@ export function CreateFGBody({ onSuccess, onCancel }: Props) {
                 </Can>
 
             </div>
-            <FGFormActions onCancel={onCancel} pending={create.isPending} disabled={create.isPending} label="Simpan Produk" />
+            <FGFormActions onCancel={onCancel} pending={create.isPending} disabled={create.isPending || groupCreating} label="Simpan Produk" />
         </Form>
     );
 }
