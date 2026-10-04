@@ -1,4 +1,5 @@
-import { assignForecastGroup } from "../shared/fg-group.shared.js";
+import type { RequestFGGroupingChangeDTO } from "@erp/shared/inventory/fg/grouping/grouping.schema";
+import { assignForecastGroup, prepareForecastGroupChange, applyForecastGroupChange } from "../shared/fg-group.shared.js";
 import { Prisma } from "@prisma/client";
 import type { FGStatus, GENDER, FinishGood, PrismaClient } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
@@ -83,6 +84,8 @@ const buildFGWhere = (query: QueryFGDTO): Prisma.FinishGoodWhereInput => ({
     ...(typeof query.is_others === "boolean" && { is_others: query.is_others }),
     ...(query.category_id && { category_id: query.category_id }),
     ...(query.size_id && { size_id: query.size_id }),
+    ...(query.category_slug !== undefined && { category: { slug: query.category_slug } }),
+    ...(query.size !== undefined && { size: { size: query.size } }),
     ...(query.unit_id && { unit_id: query.unit_id }),
     ...(query.search && {
         OR: [
@@ -148,6 +151,14 @@ const fgFilterSql = (query: QueryFGDTO): Prisma.Sql => {
         filters.push(Prisma.sql`"fg"."category_id" = ${query.category_id}`);
     if (query.size_id)
         filters.push(Prisma.sql`"fg"."size_id" = ${query.size_id}`);
+    if (query.category_slug !== undefined)
+        filters.push(Prisma.sql`"fg"."category_id" IN (
+            SELECT "id" FROM "finish_good_categories" WHERE "slug" = ${query.category_slug}
+        )`);
+    if (query.size !== undefined)
+        filters.push(Prisma.sql`"fg"."size_id" IN (
+            SELECT "id" FROM "finish_good_sizes" WHERE "size" = ${query.size}
+        )`);
     if (query.unit_id)
         filters.push(Prisma.sql`"fg"."unit_id" = ${query.unit_id}`);
     if (query.search)
@@ -281,7 +292,7 @@ export const create = async (
 
 export const update = async (
     slug: string,
-    data: Partial<RequestFGDTO>,
+    data: Partial<RequestFGDTO> & { forecast_group_change?: RequestFGGroupingChangeDTO },
     actorEmail: string,
 ): Promise<ResponseFGDTO> => {
     // Code and slug are stable identifiers used by URLs, imports, and sheet sync.
@@ -291,6 +302,7 @@ export const update = async (
         unit,
         code: _ignored,
         forecast_group: _creationOnlyGroup,
+        forecast_group_change,
         z_value,
         lead_time,
         distribution_percentage,
@@ -299,6 +311,9 @@ export const update = async (
     } = data;
 
         const result = await prisma.$transaction(async (tx) => {
+        const groupingChange = forecast_group_change !== undefined
+            ? await prepareForecastGroupChange(tx, slug, forecast_group_change, actorEmail)
+            : undefined;
         const sizeId =
             size !== undefined
                 ? (await getOrCreateSize(tx, Number(size))).id
@@ -371,6 +386,8 @@ export const update = async (
                 },
             });
         }
+
+        if (groupingChange) await applyForecastGroupChange(tx, groupingChange, actorEmail);
 
         const full = await tx.finishGood.findUniqueOrThrow({
             where: { id: fg.id },

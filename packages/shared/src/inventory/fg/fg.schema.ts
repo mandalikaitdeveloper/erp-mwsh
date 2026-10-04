@@ -60,6 +60,10 @@ export const ResponseFGSchema = z.object({
 export type ResponseFGDTO = z.infer<typeof ResponseFGSchema>;
 
 export const QueryFGSchema = z.object({
+  category_slug: z.string({ message: "Kategori tidak valid" }).trim()
+    .min(1, "Kategori tidak valid").max(100, "Kategori maksimal 100 karakter").optional(),
+  size: zQueryNumber.pipe(z.number()
+    .int("Ukuran wajib bilangan bulat").positive("Ukuran harus lebih besar dari 0")).optional(),
   category_id: zQueryNumber.pipe(z.number().int().positive()).optional(),
   size_id: zQueryNumber.pipe(z.number().int().positive()).optional(),
   unit_id: zQueryNumber.pipe(z.number().int().positive()).optional(),

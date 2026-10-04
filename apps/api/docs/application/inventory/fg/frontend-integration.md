@@ -1,7 +1,7 @@
 # Frontend Integration: Inventory — Finish Goods
 
-**Status:** 🚧 Contract terkunci, FE belum diimplementasi
-**Diff vs BE:** N/A (FE schema belum ada — saat dibuat, diff wajib = empty)
+**Status:** Implemented; category/size filter verification recorded in the approved plan and UIT.
+**Contract:** Canonical `@erp/shared`; BE and FE consume the same schemas.
 **Base path:** `/api/app/inventory/fg`
 **Perm keys:** `inventory:fg:read`, `inventory:fg:write`, `inventory:fg:delete`, `inventory:fg-forecast:read`, `inventory:fg-forecast:write`
 
@@ -13,116 +13,53 @@
 2. **Param route via `slug`** — tidak ada ID FG yang dipublish ke client. Simpan `slug` untuk operasi update/delete/status.
 3. **`size`, `category`, `unit`** di form menggunakan `EnhancedCreatableCombobox`. Data source-nya dari master endpoints — lihat §6.
 4. **`category` dan `unit`** dikirim sebagai **nama string** (bukan ID) — BE akan getOrCreate otomatis.
-5. **`size`** dikirim sebagai **number integer** (bukan string). FE wajib `coerce` dari input string ke number.
+5. **`size`** dikirim sebagai **number integer** (bukan string). FE mengubah input string menjadi number sebelum validasi strict; tanpa `z.coerce`.
 6. Trash mode: gunakan `?trash=true` untuk list FG yang sudah dihapus.
 
 ---
 
-## 1. Schema Mirror (FE)
+## 1. Canonical shared contract
 
-File: `app/src/features/inventory/fg/fg.schema.ts`
+Source: `packages/shared/src/inventory/fg/fg.schema.ts`.
+Frontend `apps/web/src/features/inventory/fg/fg.schema.ts` re-exports the canonical
+wire schemas and adds only form/UI helpers. Do not create a schema mirror or
+local enum copy. Import enums from `@erp/shared`.
 
 ```ts
-import { z } from "zod";
-
-// Enums — definisi lokal, nilai harus identik dengan BE @prisma/client
-export const GENDER_VALUES = ["WOMEN", "MEN", "UNISEX"] as const;
-export const FG_STATUS_VALUES = ["PENDING", "ACTIVE", "FAVOURITE"] as const;
-export type FGGender = (typeof GENDER_VALUES)[number];
-export type FGStatus = (typeof FG_STATUS_VALUES)[number];
-
-// ─── Request ──────────────────────────────────────────────────────────────
-export const RequestFGSchema = z.object({
-    code: z.string().min(1).max(100),
-    name: z.string().min(1).max(100),
-    size: z.number().int().min(1),
-    gender: z.enum(GENDER_VALUES).default("UNISEX"),
-    status: z.enum(FG_STATUS_VALUES).default("ACTIVE"),
-    category: z.string().min(1),
-    unit: z.string().min(1).default("PCS"),
-    description: z.string().optional(),
-    z_value: z.number().positive().default(1.65),
-    lead_time: z.number().int().min(0).default(14),
-    distribution_percentage: z.number().min(0).max(100).default(0),
-    safety_percentage: z.number().min(0).max(100).default(0),
-});
-export type RequestFGDTO = z.input<typeof RequestFGSchema>;
-
-// ─── Response ─────────────────────────────────────────────────────────────
-export const ForecastParamSchema = z.object({
-    z_value: z.number(),
-    lead_time: z.number(),
-    distribution_percentage: z.number(),
-    safety_percentage: z.number(),
-});
-
-export const ResponseFGSchema = z.object({
-    code: z.string(),
-    slug: z.string(),
-    name: z.string(),
-    gender: z.enum(GENDER_VALUES),
-    status: z.enum(FG_STATUS_VALUES),
-    size: z.number().nullable(),
-    category: z.string().nullable(),
-    unit: z.string().nullable(),
-    description: z.string().nullable(),
-    updated_by: z.string().nullable(),
-    created_at: z.date(), // BE → string ISO; FE coerce ke Date
-    updated_at: z.date(),
-    deleted_at: z.date().nullable(),
-    forecast_param: ForecastParamSchema.nullable(),
-});
-export type ResponseFGDTO = z.infer<typeof ResponseFGSchema>;
-
-// ─── Query ────────────────────────────────────────────────────────────────
-export const QueryFGSchema = z.object({
-    category_id: z.string().optional(),
-    size_id: z.string().optional(),
-    unit_id: z.string().optional(),
-    gender: z.enum(GENDER_VALUES).optional(),
-    status: z.enum(FG_STATUS_VALUES).optional(),
-    trash: z.boolean().optional(),
-    page: z.number().int().min(1).default(1),
-    take: z.number().int().min(1).max(100).default(20),
-    search: z.string().optional(),
-    sortBy: z
-        .enum(["name", "code", "created_at", "updated_at"])
-        .default("updated_at"),
-    sortOrder: z.enum(["asc", "desc"]).default("desc"),
-});
-export type QueryFGDTO = z.input<typeof QueryFGSchema>;
-
-// ─── Master (untuk EnhancedCreatableCombobox) ────────────────────────────
-export const ResponseMasterSizeSchema = z.object({ size: z.number() });
-export const ResponseMasterCategorySchema = z.object({ name: z.string() });
-export const ResponseMasterUnitSchema = z.object({ name: z.string() });
-export type ResponseMasterSizeDTO = z.infer<typeof ResponseMasterSizeSchema>;
-export type ResponseMasterCategoryDTO = z.infer<
-    typeof ResponseMasterCategorySchema
->;
-export type ResponseMasterUnitDTO = z.infer<typeof ResponseMasterUnitSchema>;
+import {
+  RequestFGSchema, QueryFGSchema, ResponseFGSchema,
+  type RequestFGDTO, type QueryFGDTO, type ResponseFGDTO,
+} from "@erp/shared/inventory/fg/fg.schema";
 ```
 
-### Diff vs BE
+Query source excerpt (boundary helpers and enums are defined/imported in the
+canonical source; this is documentation, not another schema implementation):
 
-| Field            | BE                                 | FE                               | Match                  |
-| ---------------- | ---------------------------------- | -------------------------------- | ---------------------- |
-| `code`           | `z.string()`                       | `z.string()`                     | ✅                     |
-| `slug`           | `z.string()`                       | `z.string()`                     | ✅                     |
-| `name`           | `z.string()`                       | `z.string()`                     | ✅                     |
-| `gender`         | `z.nativeEnum(GENDER)`             | `z.enum(GENDER_VALUES)`          | ✅ (nilai identik)     |
-| `status`         | `z.nativeEnum(FGStatus)`           | `z.enum(FG_STATUS_VALUES)`       | ✅ (nilai identik)     |
-| `size`           | `z.number().nullable()`            | `z.number().nullable()`          | ✅                     |
-| `category`       | `z.string().nullable()`            | `z.string().nullable()`          | ✅                     |
-| `unit`           | `z.string().nullable()`            | `z.string().nullable()`          | ✅                     |
-| `description`    | `z.string().nullable()`            | `z.string().nullable()`          | ✅                     |
-| `updated_by`     | `z.string().nullable()`            | `z.string().nullable()`          | ✅                     |
-| `created_at`     | `z.string().datetime()`            | `z.date()`                       | ✅ (coerce ISO string) |
-| `updated_at`     | `z.string().datetime()`            | `z.date()`                       | ✅ (coerce ISO string) |
-| `deleted_at`     | `z.string().datetime().nullable()` | `z.date().nullable()`            | ✅ (coerce ISO string) |
-| `forecast_param` | `z.object({...}).nullable()`       | `ForecastParamSchema.nullable()` | ✅                     |
+```ts
+export const QueryFGSchema = z.object({
+  category_slug: z.string({ message: "Kategori tidak valid" }).trim()
+    .min(1, "Kategori tidak valid").max(100, "Kategori maksimal 100 karakter").optional(),
+  size: zQueryNumber.pipe(z.number()
+    .int("Ukuran wajib bilangan bulat").positive("Ukuran harus lebih besar dari 0")).optional(),
+  category_id: zQueryNumber.pipe(z.number().int().positive()).optional(),
+  size_id: zQueryNumber.pipe(z.number().int().positive()).optional(),
+  unit_id: zQueryNumber.pipe(z.number().int().positive()).optional(),
+  gender: z.enum(GENDER).optional(),
+  status: z.enum(FG_STATUS).optional(),
+  is_others: queryBool.optional(),
+  trash: queryBool.default(false).optional(),
+  page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
+  take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25).optional(),
+  search: z.string().optional(),
+  sortBy: z.enum(["code", "name", "created_at", "updated_at"]).default("updated_at").optional(),
+  sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
+  visibleColumns: z.string().optional(),
+});
+export type QueryFGDTO = z.infer<typeof QueryFGSchema>;
+```
 
-**Diff = empty ✅**
+Read the canonical request/response and master schemas for complete fields and
+wire-date parsing. API tests parse actual serialized output with ResponseFGSchema.
 
 ---
 
@@ -133,7 +70,7 @@ export type ResponseMasterUnitDTO = z.infer<typeof ResponseMasterUnitSchema>;
 | GET    | `/api/app/inventory/fg`               | 200    | `QueryFGDTO` (query)           | `{ items: ResponseFGDTO[]; total: number; page: number; take: number }` |
 | POST   | `/api/app/inventory/fg`               | 201    | `RequestFGDTO` (body)          | `ResponseFGDTO`                                                         |
 | GET    | `/api/app/inventory/fg/:slug`         | 200    | —                              | `ResponseFGDTO`                                                         |
-| PATCH  | `/api/app/inventory/fg/:slug`         | 200    | `Partial<RequestFGDTO>` (body) | `ResponseFGDTO`                                                         |
+| PATCH  | `/api/app/inventory/fg/:slug`         | 200    | Partial FG fields, excluding create-only grouping; optional `forecast_group_change` | `ResponseFGDTO` |
 | PATCH  | `/api/app/inventory/fg/status/:slug`  | 200    | query `?status=FGStatus`       | `ResponseFGDTO`                                                         |
 | DELETE | `/api/app/inventory/fg/:slug`         | 200    | —                              | `{ slug: string }`                                                      |
 | PATCH  | `/api/app/inventory/fg/restore/:slug` | 200    | —                              | `ResponseFGDTO`                                                         |
@@ -151,6 +88,7 @@ File: `app/src/features/inventory/fg/fg.service.ts`
 ```ts
 import { apiFetch } from "@/lib/api";
 import type { RequestFGDTO, ResponseFGDTO, QueryFGDTO } from "./fg.schema";
+import type { RequestFGGroupingChangeDTO } from "@erp/shared/inventory/fg/grouping/grouping.schema";
 import type {
     ResponseMasterSizeDTO,
     ResponseMasterCategoryDTO,
@@ -197,7 +135,7 @@ export const createFG = async (body: RequestFGDTO): Promise<ResponseFGDTO> => {
 
 export const updateFG = async (
     slug: string,
-    body: Partial<RequestFGDTO>,
+    body: Partial<Omit<RequestFGDTO, "forecast_group">> & { forecast_group_change?: RequestFGGroupingChangeDTO },
 ): Promise<ResponseFGDTO> => {
     const { data } = await apiFetch<{ data: ResponseFGDTO }>(
         `/api/app/inventory/fg/${slug}`,
@@ -698,7 +636,30 @@ test("ResponseFGSchema handles null forecast_param", () => {
 
 ## Create-time Forecast Grouping (2026-10-03)
 
-Canonical assignment: `@erp/shared/forecast/settings/group.schema` (`RequestForecastGroupAssignmentSchema` / `RequestForecastGroupAssignmentDTO`). `RequestFGSchema` accepts optional nullable `forecast_group`; `RequestFGBuilderSchema` accepts it at `fg.forecast_group`. Update rejects it with 422; edit existing membership through Forecast Settings.
+Canonical assignment: `@erp/shared/forecast/settings/group.schema` (`RequestForecastGroupAssignmentSchema` / `RequestForecastGroupAssignmentDTO`). `RequestFGSchema` accepts optional nullable `forecast_group`; `RequestFGBuilderSchema` accepts it at `fg.forecast_group`. Update rejects that create-only field with 422; Edit uses `forecast_group_change` below.
+
+### Edit grouping contract
+
+Import `RequestFGGroupingChangeSchema` / `RequestFGGroupingChangeDTO` from
+`@erp/shared/inventory/fg/grouping/grouping.schema`. PATCH body is the partial
+FG request excluding `forecast_group`, plus optional `forecast_group_change`.
+The new field requires `current: {id, version} | null` and
+`next: RequestForecastGroupAssignmentDTO | null`. Omission preserves membership;
+null next detaches; separate old/new versions protect moves. Same-group versions
+must agree. Product and grouping writes are atomic. Response remains unchanged.
+
+Grouping controls and writes require forecast read/settings plus FG write.
+Without grouping permission, omit the field and do not fetch Settings queries.
+Initialize the grouping baseline once; exclude the edited FG from mirror sources.
+Ordinary field drafts survive background refresh and explicit grouping reload.
+Reload rebases only grouping; 400/409 keeps the dialog and draft open. Success
+invalidates existing FG, group/list/history and forecast queries through
+`invalidateFGForecast`. 422 denotes malformed body; source/eligibility errors
+are 400; stale versions/current membership are 409. Source dependencies and cycles
+are rejected. Browser checks remain in the UIT checklist, explicitly skipped
+for this execution per user choice.
+
+### Create-only assignment (unchanged)
 
 ```ts
 forecast_group: {
@@ -721,3 +682,26 @@ Frontend reuses `useGroups`/`useGroup` Settings factories. Picker lives below pl
 Actual serialized response parse tests: `apps/api/src/test/inventory/fg/group-assignment.routes.test.ts`. Postman examples: Inventory > FG > Create FG with Forecast Group / Create Complete FG with Forecast Group.
 
 UIT: [FG create/grouping](../../../../../../docs/testing/fg-create-group-fe-uit.md). Design: [approved spec](../../../../../../docs/superpowers/specs/2026-10-03-fg-create-forecast-group-design.md).
+
+
+### Category slug and actual size filters (2026-10-04)
+
+`GET /api/app/inventory/fg?category_slug=parfum&size=50` and existing
+`GET /api/app/inventory/fg/export` accept the same optional filters.
+`category_slug` is trimmed, nonempty, at most 100 characters; `size` parses URL
+numbers and must be a positive integer. Invalid values return HTTP 422 through
+existing query validation. Read permission remains `inventory:fg:read`;
+authentication/authorization failures remain 401/403.
+
+Filters combine with AND, including legacy `category_id` and `size_id`.
+Unknown valid values or conflicting filters return an empty list/export.
+Paged rows, total count, CSV and print rows use equivalent predicates. Existing
+CSV columns and response schemas remain unchanged. No migration or master
+response ID is required: category slug and numeric size already have unique
+indexes.
+
+Frontend stores `category_slug` and `size` in URL query parameters. Filter
+dialog uses existing category/size selectors (up to 500 options), retains
+selected values absent from that batch, applies the complete draft with page
+reset to 1, and clears both on reset. Cancel leaves the URL unchanged.
+Manual checklist: [FG toolbar UIT](../../../../../../docs/testing/fg-toolbar-uit.md).

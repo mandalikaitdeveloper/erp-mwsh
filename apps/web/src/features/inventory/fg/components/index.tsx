@@ -72,6 +72,8 @@ export function FGList() {
     const activeFilterCount = [
         table.queryParams.gender,
         table.queryParams.status,
+        table.queryParams.category_slug,
+        table.queryParams.size,
     ].filter((v) => v !== undefined && v !== null).length;
 
     return (
@@ -86,41 +88,42 @@ export function FGList() {
                 </Can>
             </div>
 
-            <Card className="rounded-md border-border shadow-none">
-                <CardHeader className="p-4 md:p-6 space-y-4">
-                    <div className="flex flex-col gap-3 rounded-md border border-border bg-muted/50 p-4 2xl:flex-row 2xl:items-center 2xl:justify-between">
-                        <div className="flex flex-1 flex-col md:flex-row items-stretch md:items-center gap-2 min-w-0">
-                            <InputGroup className="w-full md:w-72 bg-card">
+            <Card className="gap-0 rounded-md border-border py-0 shadow-none">
+                <CardHeader className="space-y-3 border-b border-border p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex w-full min-w-0 flex-wrap items-center gap-3 sm:w-auto">
+                          <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
+                            <InputGroup className="min-w-0 flex-1 rounded-md bg-card shadow-none sm:w-72 sm:flex-none lg:w-80">
                                 <InputGroupAddon>
                                     <Search className="h-4 w-4 text-muted-foreground" />
                                 </InputGroupAddon>
                                 <InputGroupInput
                                     placeholder="Cari kode atau nama produk..."
+                                    aria-label="Cari kode atau nama produk"
                                     value={table.search}
                                     className="h-9 text-xs font-medium"
                                     onChange={(e) => table.setSearch(e.target.value)}
                                 />
                             </InputGroup>
-
-                            <FGFilterDialog
-                                gender={table.queryParams.gender}
-                                status={table.queryParams.status}
-                                activeCount={activeFilterCount}
-                                onApply={(filters) => {
-                                    table.setPage(1);
-                                    table.patch(filters);
-                                }}
-                                onReset={() => table.resetFilters()}
-                            />
-
                             {meta?.total !== undefined && (
-                                <span className="text-[11px] font-medium text-muted-foreground whitespace-nowrap md:ml-2">
+                                <span className="shrink-0 whitespace-nowrap rounded-md bg-muted px-2 py-1 text-[11px] font-medium text-muted-foreground">
                                     <span className="font-bold text-foreground">{meta.total}</span> hasil
                                 </span>
                             )}
+                          </div>
+
                         </div>
 
                         <FGToolbar
+                            filter={<FGFilterDialog
+                                gender={table.queryParams.gender}
+                                status={table.queryParams.status}
+                                category_slug={table.queryParams.category_slug}
+                                size={table.queryParams.size}
+                                activeCount={activeFilterCount}
+                                onApply={(filters) => table.patch({ ...filters, page: 1 })}
+                                onReset={() => table.resetFilters()}
+                            />}
                             isFetching={isFetching}
                             onRefresh={() => void refetch()}
                             printAll={printAll}
@@ -129,43 +132,43 @@ export function FGList() {
                             onSync={() => setSyncDrawerOpen(true)}
                             onPopupBlocked={() => setError({ message: "Popup print diblokir browser. Izinkan popup untuk situs ini." })}
                         >
-                            {table.isTrashMode && (
-                                <Can perm={PERMISSIONS.inventory.fgDelete}>
-                                    <ConfirmDialog
-                                        trigger={
-                                            <Button
-                                                variant="outline"
-                                                size="sm"
-                                                disabled={clean.isPending}
-                                                className="h-9 gap-1 px-2 text-xs font-bold border-destructive/30 text-destructive hover:bg-destructive/10 shadow-none"
-                                            >
-                                                <Trash2 className="size-3.5 shrink-0" />
-                                                {clean.isPending ? "Membersihkan..." : "Bersihkan Trash"}
-                                            </Button>
-                                        }
-                                        title="Bersihkan Trash"
-                                        description="Hapus permanen SEMUA produk yang ada di trash? Tindakan ini tidak bisa dibatalkan."
-                                        confirmLabel="Ya, Hapus Permanen"
-                                        variant="destructive"
-                                        onConfirm={() => clean.mutate()}
-                                    />
-                                </Can>
-                            )}
                             <Button
                                 variant={table.isTrashMode ? "default" : "outline"}
                                 size="sm"
                                 onClick={table.toggleTrashMode}
                                 className={cn(
-                                    "col-span-full h-9 gap-1 px-2 text-xs font-bold shadow-none sm:col-span-1",
+                                    "h-9 gap-2 px-2 text-xs font-medium shadow-none",
                                     table.isTrashMode
                                         ? "bg-destructive hover:bg-destructive text-destructive-foreground border-destructive/25"
-                                        : "bg-destructive/10 hover:bg-destructive/10 text-destructive border-destructive/25",
+                                        : "border-border text-muted-foreground hover:bg-muted hover:text-foreground",
                                 )}
                             >
                                 <Trash2 className="size-3.5 shrink-0" />
                                 {table.isTrashMode ? "Lihat Aktif" : "Trash"}
                             </Button>
                         </FGToolbar>
+                        {table.isTrashMode && (
+                            <Can perm={PERMISSIONS.inventory.fgDelete}>
+                                <ConfirmDialog
+                                    trigger={
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            disabled={clean.isPending}
+                                            className="h-9 gap-1 px-2 text-xs font-bold border-destructive/30 text-destructive hover:bg-destructive/10 shadow-none"
+                                        >
+                                            <Trash2 className="size-3.5 shrink-0" />
+                                            {clean.isPending ? "Membersihkan..." : "Bersihkan Trash"}
+                                        </Button>
+                                    }
+                                    title="Bersihkan Trash"
+                                    description="Hapus permanen SEMUA produk yang ada di trash? Tindakan ini tidak bisa dibatalkan."
+                                    confirmLabel="Ya, Hapus Permanen"
+                                    variant="destructive"
+                                    onConfirm={() => clean.mutate()}
+                                />
+                            </Can>
+                        )}
                     </div>
 
                     {hasSelected && (
@@ -237,7 +240,7 @@ export function FGList() {
                     )}
                 </CardHeader>
 
-                <CardContent className="p-6 border-t border-border">
+                <CardContent className="p-3">
                     {isTableLoading ? (
                         <div className="p-6"><TableSkeleton /></div>
                     ) : (

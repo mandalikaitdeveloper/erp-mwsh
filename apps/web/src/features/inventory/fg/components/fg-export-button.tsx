@@ -58,16 +58,17 @@ export function FGExportButton({ exportCsv, queryParams }: Props) {
     };
 
     return (
-        <div className="inline-flex items-center rounded-md border border-border">
+        <div className="inline-flex items-center rounded-md border border-border bg-card">
             <Button
                 variant="ghost"
                 size="sm"
-                className="h-9 min-w-0 flex-1 gap-1 rounded-r-none px-2 text-xs font-bold sm:gap-2 sm:px-3"
+                className="h-9 min-w-0 flex-1 gap-1.5 rounded-r-none px-2 text-xs font-medium"
+                aria-label={exportCsv.isPending ? "Mengekspor CSV" : "Ekspor CSV"}
                 disabled={exportCsv.isPending || noneSelected}
                 onClick={runExport}
             >
                 <Download className="size-3.5 shrink-0 sm:size-4" />
-                {exportCsv.isPending ? "Mengekspor..." : "Export CSV"}
+                {exportCsv.isPending ? "Mengekspor..." : <><span className="sm:hidden">CSV</span><span className="hidden sm:inline">Ekspor CSV</span></>}
             </Button>
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>

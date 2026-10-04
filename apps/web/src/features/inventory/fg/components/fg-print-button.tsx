@@ -68,16 +68,17 @@ export function FGPrintButton({ printAll, queryParams, onPopupBlocked }: Props) 
     };
 
     return (
-        <div className="inline-flex items-center rounded-md border border-border">
+        <div className="inline-flex items-center rounded-md border border-border bg-card">
             <Button
                 variant="ghost"
                 size="sm"
-                className="h-9 min-w-0 flex-1 gap-1 rounded-r-none px-2 text-xs font-bold sm:gap-2 sm:px-3"
+                className="h-9 min-w-0 flex-1 gap-1.5 rounded-r-none px-2 text-xs font-medium"
+                aria-label={printAll.isPending ? "Memuat cetak PDF" : "Cetak PDF"}
                 disabled={printAll.isPending || noneSelected}
                 onClick={runPrint}
             >
                 <Printer className="size-3.5 shrink-0 sm:size-4" />
-                {printAll.isPending ? "Memuat..." : "Print PDF"}
+                {printAll.isPending ? "Memuat..." : <><span className="sm:hidden">Cetak</span><span className="hidden sm:inline">Cetak PDF</span></>}
             </Button>
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>

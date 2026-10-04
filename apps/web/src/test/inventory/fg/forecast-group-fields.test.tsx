@@ -28,7 +28,9 @@ function Wrapper() {
     return <><ForecastGroupFields value={value} onChange={setValue} /><output aria-label="Assignment">{JSON.stringify(value)}</output></>;
 }
 function choose(label: string, option: string) {
-    fireEvent.keyDown(screen.getByRole("combobox", { name: label }), { key: "ArrowDown" });
+    const trigger = screen.getByRole("combobox", { name: label });
+    if (trigger.getAttribute("aria-haspopup") === "dialog") fireEvent.click(trigger);
+    else fireEvent.keyDown(trigger, { key: "ArrowDown" });
     fireEvent.click(screen.getByRole("option", { name: option }));
 }
 beforeEach(() => {
@@ -48,15 +50,58 @@ describe("forecast group assignment", () => {
         expect(screen.queryByRole("combobox", { name: "Grup forecast" })).toBeNull();
         expect(fixture.read).not.toHaveBeenCalled();
     });
+    test("searches groups inside the selection dropdown and preserves selected group", async () => {
+        render(<Wrapper />);
+        expect(screen.queryByLabelText("Cari grup forecast")).toBeNull();
+        fireEvent.click(screen.getByRole("combobox", { name: "Grup forecast" }));
+        expect(screen.getByPlaceholderText("Cari...").getAttribute("maxlength")).toBe("100");
+        fireEvent.change(screen.getByPlaceholderText("Cari..."), { target: { value: " Group Two " } });
+        await waitFor(() => expect(fixture.read).toHaveBeenLastCalledWith(expect.objectContaining({ search: " Group Two ", page: 1 })));
+        expect(screen.queryByRole("option", { name: "Group One (1 FG)" })).toBeNull();
+        fireEvent.click(screen.getByRole("option", { name: "Group Two (0 FG)" }));
+        expect(screen.getByLabelText("Assignment").textContent).toContain(fixture.second.id);
+        await waitFor(() => expect(fixture.read).toHaveBeenLastCalledWith(expect.objectContaining({ search: undefined, page: 1 })));
+    });
+    test("searches mirror source by FG code in the selection dropdown", () => {
+        render(<Wrapper />);
+        choose("Grup forecast", "Group One (1 FG)");
+        choose("Peran FG", "Mirror");
+        fireEvent.click(screen.getByRole("combobox", { name: "Sumber mirror" }));
+        fireEvent.change(screen.getByPlaceholderText("Cari..."), { target: { value: "FG_SRC" } });
+        fireEvent.click(screen.getByRole("option", { name: "FG_SRC — Source FG" }));
+        expect(screen.getByLabelText("Assignment").textContent).toContain('"mirror_source_fg_slug":"source"');
+    });
+    test("limits pasted group search to the API maximum of 100 characters", async () => {
+        render(<Wrapper />);
+        fireEvent.click(screen.getByRole("combobox", { name: "Grup forecast" }));
+        fireEvent.change(screen.getByPlaceholderText("Cari..."), { target: { value: "x".repeat(101) } });
+        await waitFor(() => expect(fixture.read).toHaveBeenLastCalledWith(expect.objectContaining({ search: "x".repeat(100), page: 1 })));
+        expect(screen.getByPlaceholderText("Cari...").getAttribute("value")).toHaveLength(100);
+    });
+    test("keeps server search when paging inside the dropdown", async () => {
+        fixture.total = 26;
+        render(<Wrapper />);
+        fireEvent.click(screen.getByRole("combobox", { name: "Grup forecast" }));
+        fireEvent.change(screen.getByPlaceholderText("Cari..."), { target: { value: "Group" } });
+        await waitFor(() => expect(fixture.read).toHaveBeenLastCalledWith(expect.objectContaining({ search: "Group", page: 1 })));
+        fireEvent.click(screen.getByRole("button", { name: "Berikutnya" }));
+        expect(fixture.read).toHaveBeenLastCalledWith(expect.objectContaining({ search: "Group", page: 2 }));
+        expect(screen.getByPlaceholderText("Cari...").getAttribute("value")).toBe("Group");
+        fireEvent.click(screen.getByRole("option", { name: "Group Two (0 FG)" }));
+        expect(screen.getByLabelText("Assignment").textContent).toContain(fixture.second.id);
+    });
     test("pagination preserves selected assignment even outside the current page", () => {
         fixture.total = 26;
         render(<Wrapper />);
         choose("Grup forecast", "Group One (1 FG)");
         choose("Peran FG", "Mirror");
+        fireEvent.click(screen.getByRole("combobox", { name: "Grup forecast" }));
         fireEvent.click(screen.getByRole("button", { name: "Berikutnya" }));
         expect(fixture.read).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, take: 25 }));
+        fireEvent.keyDown(screen.getByPlaceholderText("Cari..."), { key: "Escape" });
         expect(screen.getByRole("combobox", { name: "Grup forecast" }).textContent).toContain("Group One");
         expect(screen.getByLabelText("Assignment").textContent).toContain('"role":"MIRROR"');
+        fireEvent.click(screen.getByRole("combobox", { name: "Grup forecast" }));
         fireEvent.click(screen.getByRole("button", { name: "Sebelumnya" }));
         expect(fixture.read).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }));
     });

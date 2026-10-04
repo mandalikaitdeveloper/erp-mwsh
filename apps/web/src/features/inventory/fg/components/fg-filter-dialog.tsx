@@ -12,16 +12,16 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { SelectFilter } from "@/components/ui/form/select";
 import { GENDER, FG_STATUS, type FGStatusEnumDTO } from "@erp/shared";
+import { useFGCategorySelector } from "@/features/master/fg-category/use.fg-category-picker";
+import { useSizeSelector } from "@/features/master/size/use.size-picker";
+import type { QueryFGDTO } from "@erp/shared/inventory/fg/fg.schema";
 
 interface Option {
     value: string | number;
     label: string;
 }
 
-interface FilterValues {
-    gender?: (typeof GENDER)[number];
-    status?: FGStatusEnumDTO;
-}
+type FilterValues = Pick<QueryFGDTO, "gender" | "status" | "category_slug" | "size">;
 
 interface Props extends FilterValues {
     activeCount: number;
@@ -29,20 +29,27 @@ interface Props extends FilterValues {
     onReset: () => void;
 }
 
-// category/size/unit filters were dropped: the flamboyan inventory router exposes
-// only `/fg` (no category/size/unit list endpoints to populate id-based dropdowns,
-// and category/unit are free-text strings the BE getOrCreate-s by name).
 const STATUS_OPTIONS: Option[] = FG_STATUS.map((s) => ({ value: s, label: s }));
+
+function retainSelected(options: Option[], selected?: string): Option[] {
+    return selected && !options.some((option) => String(option.value) === selected)
+        ? [{ value: selected, label: selected }, ...options]
+        : options;
+}
 
 export function FGFilterDialog({
     gender,
     status,
+    category_slug,
+    size,
     activeCount,
     onApply,
     onReset,
 }: Props) {
     const [open, setOpen] = useState(false);
-    const initial = (): FilterValues => ({ gender, status });
+    const categories = useFGCategorySelector({ take: 500 });
+    const sizes = useSizeSelector({ take: 500 });
+    const initial = (): FilterValues => ({ gender, status, category_slug, size });
     const [draft, setDraft] = useState<FilterValues>(initial);
 
     const handleOpenChange = (next: boolean) => {
@@ -95,12 +102,58 @@ export function FGFilterDialog({
                             Filter Produk
                         </DialogTitle>
                         <p className="text-[11px] text-muted-foreground">
-                            Saring data berdasarkan status atau gender
+                            Saring data berdasarkan status, gender, kategori, atau ukuran
                         </p>
                     </div>
                 </DialogHeader>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 py-4">
+                    <div className="flex flex-col gap-1.5">
+                        <label className="uppercase text-[10px] font-extrabold text-muted-foreground">
+                            Kategori / tipe produk
+                        </label>
+                        <SelectFilter
+                            aria-label="Kategori / tipe produk"
+                            placeholder="Semua kategori"
+                            className="h-9 text-xs font-bold w-full"
+                            value={draft.category_slug ?? null}
+                            options={retainSelected(categories.options, draft.category_slug)}
+                            isLoading={categories.isLoading}
+                            canSearching
+                            onChange={(value) => setDraft({ ...draft, category_slug: String(value) })}
+                            onReset={() => setDraft({ ...draft, category_slug: undefined })}
+                        />
+                        {categories.isLoading && <p role="status" className="text-xs text-muted-foreground">Memuat kategori...</p>}
+                        {categories.isError && (
+                            <div role="alert" className="text-xs text-destructive">
+                                Gagal memuat kategori.
+                                <Button variant="ghost" size="sm" onClick={() => void categories.refetch()}>Coba lagi kategori</Button>
+                            </div>
+                        )}
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                        <label className="uppercase text-[10px] font-extrabold text-muted-foreground">
+                            Ukuran
+                        </label>
+                        <SelectFilter
+                            aria-label="Ukuran"
+                            placeholder="Semua ukuran"
+                            className="h-9 text-xs font-bold w-full"
+                            value={draft.size ?? null}
+                            options={retainSelected(sizes.options, draft.size === undefined ? undefined : String(draft.size))}
+                            isLoading={sizes.isLoading}
+                            canSearching
+                            onChange={(value) => setDraft({ ...draft, size: Number(value) })}
+                            onReset={() => setDraft({ ...draft, size: undefined })}
+                        />
+                        {sizes.isLoading && <p role="status" className="text-xs text-muted-foreground">Memuat ukuran...</p>}
+                        {sizes.isError && (
+                            <div role="alert" className="text-xs text-destructive">
+                                Gagal memuat ukuran.
+                                <Button variant="ghost" size="sm" onClick={() => void sizes.refetch()}>Coba lagi ukuran</Button>
+                            </div>
+                        )}
+                    </div>
                     <div className="flex flex-col gap-1.5">
                         <label className="uppercase text-[10px] font-extrabold text-muted-foreground">
                             Status

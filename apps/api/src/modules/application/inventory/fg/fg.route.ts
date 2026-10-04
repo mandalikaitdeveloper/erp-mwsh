@@ -1,3 +1,4 @@
+import { RequestFGGroupingChangeSchema } from "@erp/shared/inventory/fg/grouping/grouping.schema";
 import { Hono } from "hono";
 import { requirePerm } from "../../../../middleware/permission.js";
 import { validate } from "../../../../lib/validator.js";
@@ -105,7 +106,7 @@ fgRoute.patch(
     "/:slug",
     requirePerm(PERMISSIONS.inventory.fgWrite),
     validate("param", ParamFGSchema),
-    validate("json", RequestFGSchema.omit({ forecast_group: true }).partial().strict()),
+    validate("json", RequestFGSchema.omit({ forecast_group: true }).partial().extend({ forecast_group_change: RequestFGGroupingChangeSchema.optional() }).strict()),
     updateHandler,
 );
 

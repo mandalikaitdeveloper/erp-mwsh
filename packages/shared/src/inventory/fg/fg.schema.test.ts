@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { RequestFGSchema, ResponseFGSchema } from "./fg.schema.js";
+import { QueryFGSchema, RequestFGSchema, ResponseFGSchema } from "./fg.schema.js";
 import { FGImportRowSchema } from "./import/import.schema.js";
 import { FGIssuanceImportRowSchema } from "./issuance/import/import.schema.js";
 
@@ -185,5 +185,27 @@ describe("FG create forecast group assignment", () => {
   test("allows an incomplete role and mirror source for settings diagnostics", () => {
     const forecast_group = { ...assignment, role: "MIRROR", mirror_source_fg_slug: null };
     expect(RequestFGSchema.parse({ ...fg, forecast_group })).toHaveProperty("forecast_group", forecast_group);
+  });
+});
+
+
+describe("FG category slug and actual size query", () => {
+  test("trims category and parses URL size while preserving legacy IDs", () => {
+    expect(QueryFGSchema.parse({ category_slug: " parfum ", size: "50", category_id: "2", size_id: "3" }))
+      .toMatchObject({ category_slug: "parfum", size: 50, category_id: 2, size_id: 3 });
+  });
+  test("accepts absent filters and numeric size", () => {
+    expect(QueryFGSchema.parse({})).not.toHaveProperty("category_slug");
+    expect(QueryFGSchema.parse({ size: 35 })).toMatchObject({ size: 35 });
+  });
+  test.each(["", "   ", "a".repeat(101)])("rejects invalid category slug %s", (category_slug) => {
+    expect(QueryFGSchema.safeParse({ category_slug }).success).toBe(false);
+  });
+  test.each(["", "abc", "0", "-1", "1.5", 0, -1, 1.5])("rejects invalid actual size %s", (size) => {
+    expect(QueryFGSchema.safeParse({ size }).success).toBe(false);
+  });
+  test("accepts maximum category length and rejects non-string category", () => {
+    expect(QueryFGSchema.parse({ category_slug: "a".repeat(100) }).category_slug).toHaveLength(100);
+    expect(QueryFGSchema.safeParse({ category_slug: 1 }).success).toBe(false);
   });
 });

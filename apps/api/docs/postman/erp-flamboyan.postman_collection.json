@@ -4701,6 +4701,79 @@
               ]
             },
             {
+              "name": "Export FG CSV",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/fg/export?category_slug=parfum&size=50",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "fg",
+                    "export"
+                  ],
+                  "query": [
+                    {
+                      "key": "category_slug",
+                      "value": "parfum"
+                    },
+                    {
+                      "key": "size",
+                      "value": "50"
+                    }
+                  ]
+                },
+                "description": "Requires inventory:fg:read. HTTP 200; 401/403 auth; 422 invalid query. Same optional filters as List FG: category_slug (trimmed, nonempty, max100), size (actual positive integer), legacy IDs and other fields combine with AND. Unknown valid values yield empty results. Existing visibleColumns and CSV/print response contracts remain unchanged."
+              }
+            },
+            {
+              "name": "Export FG Print Rows",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/fg/export/print?category_slug=parfum&size=50",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "fg",
+                    "export",
+                    "print"
+                  ],
+                  "query": [
+                    {
+                      "key": "category_slug",
+                      "value": "parfum"
+                    },
+                    {
+                      "key": "size",
+                      "value": "50"
+                    }
+                  ]
+                },
+                "description": "Requires inventory:fg:read. HTTP 200; 401/403 auth; 422 invalid query. Same optional filters as List FG: category_slug (trimmed, nonempty, max100), size (actual positive integer), legacy IDs and other fields combine with AND. Unknown valid values yield empty results. Existing visibleColumns and CSV/print response contracts remain unchanged."
+              }
+            },
+            {
               "name": "List FG",
               "request": {
                 "method": "GET",
@@ -4722,7 +4795,7 @@
                     "fg?page=1&take=20&sortBy=updated_at&sortOrder=desc"
                   ]
                 },
-                "description": "List FG aktif. Semua query params opsional."
+                "description": "List FG aktif. Requires inventory:fg:read; HTTP 200, 401/403 auth, 422 invalid query. Optional category_slug (trimmed, nonempty, max 100 characters) and size (actual positive integer). Example category_slug=parfum&size=50. All filters combine with AND, including legacy category_id/size_id. Unknown valid or conflicting values return empty results; count and exports apply identical filters."
               }
             },
             {
@@ -4898,7 +4971,7 @@
                     }
                   }
                 },
-                "description": "PATCH /:slug — partial update. slug immutable, code tidak bisa diubah."
+                "description": "PATCH /:slug — partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422."
               }
             },
             {
@@ -5322,6 +5395,210 @@
                 },
                 "description": "201 create with existing group. Requires inventory:fg:write + forecast:read + forecast:settings. Set forecast_group_id and replace version with current group version from Forecast Settings. Stale version: 409; missing group/source or ineligible FG: 400; malformed schema: 422. Assignment, group version and history are atomic."
               }
+            },
+            {
+              "name": "Edit FG — Attach group",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/fg/parfum-rose-60",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "fg",
+                    "parfum-rose-60"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"forecast_group_change\": {\n    \"current\": null,\n    \"next\": {\n      \"id\": \"11111111-1111-4111-8111-111111111111\",\n      \"version\": 2,\n      \"role\": \"ANCHOR\",\n      \"mirror_source_fg_slug\": null\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "PATCH /:slug — partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Edit grouping succeeds\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"FG response keeps slug and membership shape\", () => { const body = pm.response.json(); pm.expect(body.data.slug).to.be.a(\"string\"); pm.expect(body.data).to.have.property(\"forecast_group\"); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Edit FG — Change role/source",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/fg/parfum-rose-60",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "fg",
+                    "parfum-rose-60"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"forecast_group_change\": {\n    \"current\": {\n      \"id\": \"11111111-1111-4111-8111-111111111111\",\n      \"version\": 2\n    },\n    \"next\": {\n      \"id\": \"11111111-1111-4111-8111-111111111111\",\n      \"version\": 2,\n      \"role\": \"MIRROR\",\n      \"mirror_source_fg_slug\": \"fg-source\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "PATCH /:slug — partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Edit grouping succeeds\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"FG response keeps slug and membership shape\", () => { const body = pm.response.json(); pm.expect(body.data.slug).to.be.a(\"string\"); pm.expect(body.data).to.have.property(\"forecast_group\"); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Edit FG — Move group",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/fg/parfum-rose-60",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "fg",
+                    "parfum-rose-60"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"forecast_group_change\": {\n    \"current\": {\n      \"id\": \"11111111-1111-4111-8111-111111111111\",\n      \"version\": 2\n    },\n    \"next\": {\n      \"id\": \"22222222-2222-4222-8222-222222222222\",\n      \"version\": 3,\n      \"role\": \"ANCHOR\",\n      \"mirror_source_fg_slug\": null\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "PATCH /:slug — partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Edit grouping succeeds\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"FG response keeps slug and membership shape\", () => { const body = pm.response.json(); pm.expect(body.data.slug).to.be.a(\"string\"); pm.expect(body.data).to.have.property(\"forecast_group\"); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Edit FG — Detach group",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/fg/parfum-rose-60",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "fg",
+                    "parfum-rose-60"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"forecast_group_change\": {\n    \"current\": {\n      \"id\": \"11111111-1111-4111-8111-111111111111\",\n      \"version\": 2\n    },\n    \"next\": null\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "PATCH /:slug — partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Edit grouping succeeds\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"FG response keeps slug and membership shape\", () => { const body = pm.response.json(); pm.expect(body.data.slug).to.be.a(\"string\"); pm.expect(body.data).to.have.property(\"forecast_group\"); });"
+                    ]
+                  }
+                }
+              ]
             }
           ],
           "description": "Inventory Finish Goods — CRUD, lifecycle status, soft-delete/restore/clean, ForecastParam (RBAC-gated)."

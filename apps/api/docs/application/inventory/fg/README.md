@@ -154,17 +154,23 @@ export const ResponseFGSchema = z.object({
 export type ResponseFGDTO = z.infer<typeof ResponseFGSchema>;
 
 export const QueryFGSchema = z.object({
-    category_id: zQueryNumber.pipe(z.number().int().positive()).optional(),
-    size_id:     zQueryNumber.pipe(z.number().int().positive()).optional(),
-    unit_id:     zQueryNumber.pipe(z.number().int().positive()).optional(),
-    gender:      z.nativeEnum(GENDER).optional(),
-    status:      z.nativeEnum(FGStatus).optional(),
-    trash:       zQueryBool.optional(),
-    page:        zQueryNumber.pipe(z.number().int().min(1)).default(1),
-    take:        zQueryNumber.pipe(z.number().int().min(1).max(100)).default(20),
-    search:      z.string().optional(),
-    sortBy:      z.enum(["name", "code", "created_at", "updated_at"]).default("updated_at"),
-    sortOrder:   z.enum(["asc", "desc"]).default("desc"),
+  category_slug: z.string({ message: "Kategori tidak valid" }).trim()
+    .min(1, "Kategori tidak valid").max(100, "Kategori maksimal 100 karakter").optional(),
+  size: zQueryNumber.pipe(z.number()
+    .int("Ukuran wajib bilangan bulat").positive("Ukuran harus lebih besar dari 0")).optional(),
+  category_id: zQueryNumber.pipe(z.number().int().positive()).optional(),
+  size_id: zQueryNumber.pipe(z.number().int().positive()).optional(),
+  unit_id: zQueryNumber.pipe(z.number().int().positive()).optional(),
+  gender: z.enum(GENDER).optional(),
+  status: z.enum(FG_STATUS).optional(),
+  is_others: queryBool.optional(),
+  trash: queryBool.default(false).optional(),
+  page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
+  take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25).optional(),
+  search: z.string().optional(),
+  sortBy: z.enum(["code", "name", "created_at", "updated_at"]).default("updated_at").optional(),
+  sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
+  visibleColumns: z.string().optional(),
 });
 export type QueryFGDTO = z.infer<typeof QueryFGSchema>;
 
@@ -232,7 +238,7 @@ enum FGStatus { PENDING, ACTIVE, FAVOURITE }
 | GET | `/` | `inventory:fg:read` | `QueryFGSchema` | 200 | 401, 403, 422 |
 | POST | `/` | `inventory:fg:write` | `RequestFGSchema` | 201 | 400 dup code, 401, 403, 422 |
 | GET | `/:slug` | `inventory:fg:read` | — | 200 | 404, 401, 403 |
-| PATCH | `/:slug` | `inventory:fg:write` | `RequestFGSchema.partial()` | 200 | 404, 401, 403, 422 |
+| PATCH | `/:slug` | `inventory:fg:write`; grouping additionally forecast read/settings | Partial FG fields excluding `forecast_group`, optional `forecast_group_change` | 200 | 400, 409, 404, 401, 403, 422 |
 | PATCH | `/status/:slug` | `inventory:fg:write` | query `?status=FGStatus` | 200 | 404, 401, 403, 422 |
 | DELETE | `/:slug` | `inventory:fg:delete` | — | 200 | 404, 401, 403 |
 | PATCH | `/restore/:slug` | `inventory:fg:write` | — | 200 | 404, 401, 403 |
@@ -384,6 +390,106 @@ Saat menambah endpoint atau field baru ke modul ini:
 
 ## Create-time Forecast Grouping
 
-Create FG and complete builder optionally attach the new FG to an existing group using the canonical shared `forecast_group` assignment. Group version CAS, membership/initial ACUAN and history run inside the existing inventory transaction; no migration or new permission is needed. Grouping requires forecast read/settings in addition to FG write. Update FG rejects this create-only field; existing membership is edited in Forecast Settings.
+Create FG and complete builder optionally attach the new FG to an existing group using the canonical shared `forecast_group` assignment. Group version CAS, membership/initial ACUAN and history run inside the existing inventory transaction; no migration or new permission is needed. Grouping requires forecast read/settings in addition to FG write. Update FG rejects this create-only field; Edit uses the separate versioned change contract below.
+
+### Edit grouping contract — 2026-10-04
+
+`PATCH /api/app/inventory/fg/:slug` composes the partial FG request at the route,
+omits create-only `forecast_group`, and accepts optional `forecast_group_change`.
+Canonical source: `@erp/shared/inventory/fg/grouping/grouping.schema`.
+
+Canonical base schema (imports defined in source; derivatives stay in consumers):
+
+```ts
+export const RequestFGGroupingChangeSchema = z.object({
+  current: z.object({
+    id: z.guid({ message: "Grup awal tidak valid" }),
+    version: z.number({ message: "Versi grup wajib berupa angka" })
+      .int("Versi grup harus bilangan bulat")
+      .positive("Versi grup harus lebih dari 0"),
+  }, { message: "Grup awal tidak valid; isi objek grup atau null" }).strict().nullable(),
+  next: RequestForecastGroupAssignmentSchema.nullable(),
+}, { message: "Perubahan grup tidak valid" }).strict().refine((value) => !value.current || !value.next
+  || value.current.id !== value.next.id
+  || value.current.version === value.next.version, {
+  message: "Versi grup yang sama harus konsisten",
+  path: ["next", "version"],
+});
+export type RequestFGGroupingChangeDTO = z.input<typeof RequestFGGroupingChangeSchema>;
+```
+
+```json
+{
+  "name": "Produk diperbarui",
+  "forecast_group_change": {
+    "current": { "id": "11111111-1111-4111-8111-111111111111", "version": 2 },
+    "next": {
+      "id": "11111111-1111-4111-8111-111111111111",
+      "version": 2,
+      "role": "MIRROR",
+      "mirror_source_fg_slug": "fg-source"
+    }
+  }
+}
+```
+
+- Omit the change to preserve membership. When present, both `current` and
+  `next` are required; use explicit null for ungrouped baseline/detachment.
+- Attach: current null, next assignment. Move: current and next different group
+  IDs with their own versions. Same-group edit: both versions must match.
+- Present grouping change requires `forecast:read` and `forecast:settings` in
+  addition to `inventory:fg:write`; ordinary edits keep existing permissions.
+- Product/forecast fields, membership, group versions and history save in one
+  transaction. Every affected group receives canonical before/after history.
+- Preserve ACUAN and other members' numeric values. Detachment clears only
+  grouping fields. Sources must belong to the destination group; self-reference,
+  cycles and removing a source still used by another member are rejected.
+- Existing response/status remain `200` and `ResponseFGSchema` with permission
+  masking. Missing FG:404; permission:401/403; malformed request:422; invalid
+  source/eligibility:400; changed group version/current membership:409.
+
+Spec/plan: `docs/superpowers/specs/2026-10-04-fg-edit-grouping-design.md` and
+`docs/superpowers/plans/2026-10-04-fg-edit-grouping.md`.
+
+Edit domain error messages (source: `inventory/shared/fg-group.shared.ts`):
+
+| HTTP | Message | Trigger |
+| --- | --- | --- |
+| 404 | `Finish Good tidak ditemukan` | FG slug missing |
+| 409 | `Keanggotaan FG sudah berubah. Muat ulang FG lalu coba lagi.` | Expected current group differs; concurrent membership write loses |
+| 409 | `Forecast group version sudah berubah. Muat ulang grup lalu coba lagi.` | Old/target group version CAS fails |
+| 400 | `Grup forecast tidak ditemukan` | Requested group missing |
+| 400 | `Finish Good tidak eligible untuk group` | New/moved member inactive or deleted |
+| 400 | `FG masih digunakan sebagai mirror source anggota lain` | Moving/detaching a source with dependents |
+| 400 | `Mirror source harus anggota group yang sama dan bukan FG sendiri` | Invalid destination source |
+| 400 | `Mirror cycle terdeteksi` | Resulting graph contains a cycle |
+
+400 validation details use `forecast_group_change.current` or `.next` paths.
+Malformed/unknown fields and same-group version mismatch are schema errors422.
+Route regression and response parsing tests: `src/test/inventory/fg/edit-grouping.routes.test.ts`;
+atomicity/history/races: `src/test/inventory/fg/edit-grouping.service.test.ts`.
 
 See [frontend integration contract](./frontend-integration.md#create-time-forecast-grouping-2026-10-03), shared `forecast/settings/group.schema.ts`, and `src/test/inventory/fg/group-assignment.{service,routes}.test.ts`. Run `bun test --serial src/test/inventory/fg/group-assignment.service.test.ts src/test/inventory/fg/group-assignment.routes.test.ts` from apps/api.
+
+
+### Category slug and actual size filters (2026-10-04)
+
+`GET /api/app/inventory/fg?category_slug=parfum&size=50` and existing
+`GET /api/app/inventory/fg/export` accept the same optional filters.
+`category_slug` is trimmed, nonempty, at most 100 characters; `size` parses URL
+numbers and must be a positive integer. Invalid values return HTTP 422 through
+existing query validation. Read permission remains `inventory:fg:read`;
+authentication/authorization failures remain 401/403.
+
+Filters combine with AND, including legacy `category_id` and `size_id`.
+Unknown valid values or conflicting filters return an empty list/export.
+Paged rows, total count, CSV and print rows use equivalent predicates. Existing
+CSV columns and response schemas remain unchanged. No migration or master
+response ID is required: category slug and numeric size already have unique
+indexes.
+
+Frontend stores `category_slug` and `size` in URL query parameters. Filter
+dialog uses existing category/size selectors (up to 500 options), retains
+selected values absent from that batch, applies the complete draft with page
+reset to 1, and clears both on reset. Cancel leaves the URL unchanged.
+Manual checklist: [FG toolbar UIT](../../../../../../docs/testing/fg-toolbar-uit.md).
