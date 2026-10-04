@@ -32,6 +32,12 @@
 
 ### Changed
 
+- FG Create and Edit now share product fields, planning fields, dialog framing,
+  and save controls. Create grouping occupies its own section, matching Edit.
+  Product identity fields sit side by side on wider screens; required-field and
+  code hints clarify entry. The form body scrolls separately from its header and
+  footer, keeping actions accessible in the bounded dialog. Edit headers display
+  product identifiers in uppercase.
 - FG forecast-group and mirror-source selectors now reuse searchable selection
   dropdowns. Group search stays debounced/server-backed, pagination preserves
   the selected assignment, and mirror options search by FG code/name.

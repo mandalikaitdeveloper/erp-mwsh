@@ -1,5 +1,24 @@
 # Finished Goods create and grouping UIT
 
+## Create/Edit presentation parity — 2026-10-04
+
+Create and Edit now share product/planning fields, dialog framing and actions.
+Create grouping has its own section, matching Edit. Wider screens show code/name
+side by side; narrow screens stack fields. Required-field/code hints clarify entry.
+The dialog body scrolls separately from its header and footer. Existing grouping
+selectors, permissions, validation, defaults and mutation behavior are preserved.
+Edit header identifiers display uppercase, for example `#A10M-24H`.
+
+Independent source code/security review PASS, including final shared-dialog review.
+Focused grouping/Edit/permission tests: 37/37 PASS. Full quality-gate evidence is
+recorded in [the current review](../superpowers/reviews/2026-10-04-fg-form-parity-security-evidence.md).
+
+Browser remains skipped by explicit user choice. Desktop/mobile geometry, focus,
+contrast and dropdown placement for this revision remain unverified. The historical
+browser results below do not certify this presentation change.
+
+## Historical verification
+
 Environment: FG index, Create/Update dialogs, `/inventory/fg/builder`. Staff permission cases: FG read/write; grouping additionally requires forecast read/settings. Test records must be isolated. Current browser evidence uses real components and mocked hooks, without dev database writes.
 
 | Flow | Expected behavior | Evidence |

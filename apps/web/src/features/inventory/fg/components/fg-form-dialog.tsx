@@ -3,6 +3,7 @@ import { Package, Pencil } from "lucide-react";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -13,21 +14,21 @@ interface CreateProps {
   children: ReactNode;
 }
 
-export function CreateFGDialog({ open, onOpenChange, children }: CreateProps) {
+function FGFormDialog({ open, onOpenChange, children, title, description, icon }: CreateProps & {
+  title: string;
+  description: string;
+  icon: ReactNode;
+}) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] overflow-y-auto p-4 sm:max-w-5xl sm:p-6">
-        <DialogHeader className="flex flex-row items-center gap-3 border-b border-border pb-4 text-left">
-          <div className="p-2.5 bg-primary/10 rounded-md">
-            <Package className="w-5 h-5 text-primary" />
+      <DialogContent className="flex max-h-[90dvh] w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl">
+        <DialogHeader className="flex shrink-0 flex-row items-center gap-3 border-b border-border px-4 py-4 pr-12 text-left sm:px-6 sm:pr-12">
+          <div className="shrink-0 rounded-md bg-primary/10 p-2.5 text-primary" aria-hidden="true">
+            {icon}
           </div>
-          <div>
-            <DialogTitle className="text-base font-bold text-foreground">
-              Tambah Produk Baru
-            </DialogTitle>
-            <p className="text-[11px] text-muted-foreground">
-              Daftarkan Finished Goods baru ke dalam sistem.
-            </p>
+          <div className="min-w-0 space-y-1">
+            <DialogTitle className="break-words text-base font-bold text-foreground">{title}</DialogTitle>
+            <DialogDescription className="text-xs leading-relaxed text-muted-foreground">{description}</DialogDescription>
           </div>
         </DialogHeader>
         {children}
@@ -36,32 +37,28 @@ export function CreateFGDialog({ open, onOpenChange, children }: CreateProps) {
   );
 }
 
-interface EditProps {
-  id: string | null;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  children: ReactNode;
+export function CreateFGDialog(props: CreateProps) {
+  return (
+    <FGFormDialog
+      {...props}
+      title="Tambah Produk Baru"
+      description="Isi informasi produk, atur perencanaan, lalu pilih grouping bila diperlukan."
+      icon={<Package className="h-5 w-5" />}
+    />
+  );
 }
 
-export function EditFGDialog({ id, open, onOpenChange, children }: EditProps) {
+interface EditProps extends CreateProps {
+  id: string | null;
+}
+
+export function EditFGDialog({ id, ...props }: EditProps) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] overflow-y-auto p-4 sm:max-w-5xl sm:p-6">
-        <DialogHeader className="flex flex-row items-center gap-3 border-b border-border pb-4 text-left">
-          <div className="p-2.5 bg-info/10 rounded-md">
-            <Pencil className="w-5 h-5 text-info" />
-          </div>
-          <div>
-            <DialogTitle className="text-base font-bold text-foreground">
-              Edit Produk {id ? `#${id}` : ""}
-            </DialogTitle>
-            <p className="text-[11px] text-muted-foreground">
-              Perbarui informasi master data produk.
-            </p>
-          </div>
-        </DialogHeader>
-        {children}
-      </DialogContent>
-    </Dialog>
+    <FGFormDialog
+      {...props}
+      title={id ? `Edit Produk #${id.toUpperCase()}` : "Edit Produk"}
+      description="Perbarui informasi produk, parameter perencanaan, dan grouping."
+      icon={<Pencil className="h-5 w-5" />}
+    />
   );
 }
