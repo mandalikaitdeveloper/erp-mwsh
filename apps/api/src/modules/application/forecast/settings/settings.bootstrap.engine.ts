@@ -30,7 +30,21 @@ export const OTHERS_CATEGORY_SLUGS = [
     "box-uk",
     "others",
 ] as const;
-const FORECAST_CATEGORY_FAMILIES = new Set(["edp", "parfum", "perfume"]);
+const FORECAST_CATEGORY_FAMILIES = new Set([
+    "edp",
+    "ext",
+    "parfum",
+    "parfume",
+    "perfume",
+    "perfume-intense",
+    "parfume-intense",
+]);
+// FG code is the authoritative source for bottle roles when it follows the
+// catalogue convention: PP/PW/PU + size + family letter (E/P) are Main Bottles,
+// V + size + family letter are Vials. Category is only a fallback because some
+// records are filed under the wrong category (e.g. V2P-MRF under EXT).
+const MAIN_BOTTLE_CODE = /^(?:PP|PW|PU)(\d+)([A-Z])/i;
+const VIAL_CODE = /^V(\d+)([A-Z])/i;
 const ANCHOR_SIZES = new Set([100, 110, 120]);
 const MIRROR_SIZE_PRIORITY = new Map([
     [100, 0],
@@ -96,6 +110,30 @@ const ambiguityDiagnostic = (
     details,
 });
 
+type CodeBottle = { role: "MAIN_BOTTLE" | "VIAL"; family: string };
+
+const codeBottle = (item: ForecastBootstrapMetadata): CodeBottle | null => {
+    const code = (item.fg_code ?? "").trim();
+    const main = MAIN_BOTTLE_CODE.exec(code);
+    if (main) return { role: "MAIN_BOTTLE", family: main[2]!.toUpperCase() };
+    const vial = VIAL_CODE.exec(code);
+    if (vial) return { role: "VIAL", family: vial[2]!.toUpperCase() };
+    return null;
+};
+
+const codeMainBottles = (
+    item: ForecastBootstrapMetadata,
+    groupMembers: ForecastBootstrapMetadata[],
+    family: string,
+): ForecastBootstrapMetadata[] =>
+    groupMembers
+        .filter((member) => {
+            if (member.fg_slug === item.fg_slug) return false;
+            const bottle = codeBottle(member);
+            return bottle?.role === "MAIN_BOTTLE" && bottle.family === family;
+        })
+        .sort(sortMirrorSources);
+
 const matchingAnchors = (
     item: ForecastBootstrapMetadata,
     groupMembers: ForecastBootstrapMetadata[],
@@ -132,6 +170,26 @@ const resolveRole = (
 
     if (normalizedCategory === "atomizer") {
         return { role: "ATOMIZER", mirrorSourceFgSlug: null };
+    }
+
+    const bottle = codeBottle(item);
+    if (bottle?.role === "MAIN_BOTTLE") {
+        return { role: "MAIN_BOTTLE", mirrorSourceFgSlug: null };
+    }
+    if (bottle?.role === "VIAL") {
+        const mains = codeMainBottles(item, groupMembers, bottle.family);
+        if (mains.length > 0) {
+            return { role: "VIAL", mirrorSourceFgSlug: mains[0]!.fg_slug };
+        }
+        return {
+            role: "VIAL",
+            mirrorSourceFgSlug: null,
+            diagnostic: ambiguityDiagnostic(
+                item,
+                "mirror_source_fg_slug",
+                "Vial tidak punya Main Bottle dengan huruf keluarga yang sama",
+            ),
+        };
     }
 
     if (

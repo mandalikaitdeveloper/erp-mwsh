@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { normalizeSlug } from "../../../lib/utils/normalize-slug.js";
 import {
     normalizeForecastGroupName,
     suggestForecastGroups,
@@ -252,5 +254,142 @@ describe("suggestForecastGroups", () => {
             members.find((member) => member.fg_slug === "fg-200")
                 ?.distribution_percentage,
         ).toBe(200);
+    });
+});
+
+describe("suggestForecastGroups — role from FG code", () => {
+    const roleOf = (
+        items: Parameters<typeof mkFg>[0][],
+        slug: string,
+    ) =>
+        suggestForecastGroups(items.map((item) => mkFg(item)))
+            .groups.flatMap((group) => group.members)
+            .find((member) => member.fg_slug === slug);
+
+    test.each(["PP120E-ROS", "PW110E-ROS", "PU120E-ROS"])(
+        "%s is MAIN_BOTTLE whatever its category says",
+        (code) => {
+            const member = roleOf(
+                [
+                    {
+                        fg_slug: "fg-main",
+                        fg_code: code,
+                        fg_name: "Rose",
+                        category_slug: "ext",
+                        size: 110,
+                    },
+                ],
+                "fg-main",
+            );
+            expect(member?.role).toBe("MAIN_BOTTLE");
+        },
+    );
+
+    test("a V code is always a VIAL, even when it has no Main Bottle", () => {
+        const result = suggestForecastGroups([
+            mkFg({
+                fg_slug: "fg-vial",
+                fg_code: "V2E-LONE",
+                fg_name: "Lone",
+                category_slug: "ext",
+                size: 2,
+            }),
+        ]);
+        const member = result.groups[0]!.members[0]!;
+        expect(member.role).toBe("VIAL");
+        expect(member.mirror_source_fg_slug).toBeNull();
+        expect(
+            result.diagnostics.some((item) => item.fg_slug === "fg-vial"),
+        ).toBe(true);
+    });
+
+    test("a vial mirrors the Main Bottle of the same family letter", () => {
+        const result = suggestForecastGroups([
+            mkFg({ fg_slug: "main-e", fg_code: "PW110E-ROS", fg_name: "Rose", category_slug: "ext", size: 110 }),
+            mkFg({ fg_slug: "main-p", fg_code: "PW110P-ROS", fg_name: "Rose", category_slug: "perfume-intense", size: 110 }),
+            mkFg({ fg_slug: "vial-e", fg_code: "V2E-ROS", fg_name: "Rose", category_slug: "ext", size: 2 }),
+            mkFg({ fg_slug: "vial-p", fg_code: "V2P-ROS", fg_name: "Rose", category_slug: "perfume-intense", size: 2 }),
+        ]);
+        const members = result.groups[0]!.members;
+        const find = (slug: string) => members.find((m) => m.fg_slug === slug)!;
+        expect(find("main-e").role).toBe("MAIN_BOTTLE");
+        expect(find("main-p").role).toBe("MAIN_BOTTLE");
+        expect(find("vial-e")).toMatchObject({ role: "VIAL", mirror_source_fg_slug: "main-e" });
+        expect(find("vial-p")).toMatchObject({ role: "VIAL", mirror_source_fg_slug: "main-p" });
+    });
+
+    test("the family letter in the code wins over a mismatching category", () => {
+        // Real seed data: V2P-MRF is filed under EXT.
+        const result = suggestForecastGroups([
+            mkFg({ fg_slug: "main-p", fg_code: "PW110P-MRF", fg_name: "Mr", category_slug: "perfume-intense", size: 110 }),
+            mkFg({ fg_slug: "vial-p", fg_code: "V2P-MRF", fg_name: "Mr", category_slug: "ext", size: 2 }),
+        ]);
+        const vial = result.groups[0]!.members.find((m) => m.fg_slug === "vial-p")!;
+        expect(vial).toMatchObject({ role: "VIAL", mirror_source_fg_slug: "main-p" });
+    });
+
+    test.each([
+        ["ext", 120],
+        ["parfume", 110],
+        ["parfum", 100],
+        ["perfume-intense", 120],
+    ])("falls back to category %s when the code has no PP/PW/PU/V prefix", (category, size) => {
+        const member = roleOf(
+            [{ fg_slug: "fg-x", fg_code: "ZZ-1", fg_name: "Solo", category_slug: category, size }],
+            "fg-x",
+        );
+        expect(member?.role).toBe("MAIN_BOTTLE");
+    });
+
+    test("display and atomizer codes keep their own roles", () => {
+        const result = suggestForecastGroups([
+            mkFg({ fg_slug: "disp", fg_code: "DW110E-ROS", fg_name: "Rose", category_slug: "display-ext", size: 110 }),
+            mkFg({ fg_slug: "atom", fg_code: "A10M-ROS", fg_name: "Rose", category_slug: "atomizer", size: 10 }),
+        ]);
+        const members = result.groups[0]!.members;
+        expect(members.find((m) => m.fg_slug === "disp")?.role).toBe("SINGLE");
+        expect(members.find((m) => m.fg_slug === "atom")?.role).toBe("ATOMIZER");
+    });
+});
+
+describe("suggestForecastGroups — real seed data (fg.json)", () => {
+    type SeedFg = {
+        code: string; slug: string; name: string; category: string; size: number | null;
+        forecast_param: { distribution_percentage: number; reference_distribution_percentage: number; safety_percentage: number };
+    };
+    const seed = JSON.parse(
+        readFileSync(new URL("../../../../prisma/seed-data/fg.json", import.meta.url), "utf8"),
+    ) as SeedFg[];
+    const roles = new Map(
+        suggestForecastGroups(
+            seed.map((item) => ({
+                fg_slug: item.slug,
+                fg_code: item.code,
+                fg_name: item.name,
+                category_slug: normalizeSlug(item.category),
+                category_name: item.category,
+                size: item.size ?? 0,
+                distribution_percentage: item.forecast_param.distribution_percentage,
+                reference_distribution_percentage: item.forecast_param.reference_distribution_percentage,
+                safety_percentage: item.forecast_param.safety_percentage,
+            })),
+        ).groups.flatMap((group) => group.members.map((m) => [m.fg_slug, m.role] as const)),
+    );
+    const roleByCode = (code: string) =>
+        roles.get(seed.find((item) => item.code === code)!.slug);
+
+    test("every PP/PW/PU code is a MAIN_BOTTLE and every V code is a VIAL", () => {
+        const mains = seed.filter((i) => /^(PP|PW|PU)\d/.test(i.code));
+        const vials = seed.filter((i) => /^V\d/.test(i.code));
+        expect(mains.length).toBe(37);
+        expect(vials.length).toBe(41);
+        for (const item of mains) expect(roles.get(item.slug)).toBe("MAIN_BOTTLE");
+        for (const item of vials) expect(roles.get(item.slug)).toBe("VIAL");
+    });
+
+    test("atomizers, displays and 15ml items keep their roles", () => {
+        expect(roleByCode("A10M-24H")).toBe("ATOMIZER");
+        expect(roleByCode("DW110E-GOR")).toBe("SINGLE");
+        expect(roleByCode("15GL-GOR")).toBe("SINGLE");
     });
 });

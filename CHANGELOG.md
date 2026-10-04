@@ -36,6 +36,15 @@
 
 ### Changed
 
+- Forecast group bootstrap now reads bottle roles from the FG code first: codes
+  starting `PP`, `PW` or `PU` are Main Bottles and codes starting `V` are
+  Vials, each Vial mirroring the Main Bottle with the same family letter
+  (`E`/`P`). Category is only a fallback, and `ext`, `parfume` and
+  `perfume-intense` are now recognised bottle categories. The seed previously
+  produced no Main Bottle or Vial at all (everything fell to Single); it now
+  yields 37 Main Bottles and 41 Vials. Four vials (`V2E-MRF`, `V2P-MRF`,
+  `V2E-THE`, `V2P-THE`) have no Main Bottle in their group and are flagged as
+  ambiguous suggestions.
 - **Breaking:** Forecast group member roles are renamed: `ANCHOR` is now
   `MAIN_BOTTLE`, `MIRROR` is `VIAL`, `FULL_ATOM` is `ATOMIZER`, and
   `INDEPENDENT` is `SINGLE`. UI labels are Main Bottle, Vial, Atomizer and
