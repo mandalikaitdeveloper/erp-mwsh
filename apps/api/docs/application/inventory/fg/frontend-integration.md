@@ -70,7 +70,7 @@ wire-date parsing. API tests parse actual serialized output with ResponseFGSchem
 | GET    | `/api/app/inventory/fg`               | 200    | `QueryFGDTO` (query)           | `{ items: ResponseFGDTO[]; total: number; page: number; take: number }` |
 | POST   | `/api/app/inventory/fg`               | 201    | `RequestFGDTO` (body)          | `ResponseFGDTO`                                                         |
 | GET    | `/api/app/inventory/fg/:slug`         | 200    | —                              | `ResponseFGDTO`                                                         |
-| PATCH  | `/api/app/inventory/fg/:slug`         | 200    | `Partial<RequestFGDTO>` (body) | `ResponseFGDTO`                                                         |
+| PATCH  | `/api/app/inventory/fg/:slug`         | 200    | Partial FG fields, excluding create-only grouping; optional `forecast_group_change` | `ResponseFGDTO` |
 | PATCH  | `/api/app/inventory/fg/status/:slug`  | 200    | query `?status=FGStatus`       | `ResponseFGDTO`                                                         |
 | DELETE | `/api/app/inventory/fg/:slug`         | 200    | —                              | `{ slug: string }`                                                      |
 | PATCH  | `/api/app/inventory/fg/restore/:slug` | 200    | —                              | `ResponseFGDTO`                                                         |
@@ -88,6 +88,7 @@ File: `app/src/features/inventory/fg/fg.service.ts`
 ```ts
 import { apiFetch } from "@/lib/api";
 import type { RequestFGDTO, ResponseFGDTO, QueryFGDTO } from "./fg.schema";
+import type { RequestFGGroupingChangeDTO } from "@erp/shared/inventory/fg/grouping/grouping.schema";
 import type {
     ResponseMasterSizeDTO,
     ResponseMasterCategoryDTO,
@@ -134,7 +135,7 @@ export const createFG = async (body: RequestFGDTO): Promise<ResponseFGDTO> => {
 
 export const updateFG = async (
     slug: string,
-    body: Partial<RequestFGDTO>,
+    body: Partial<Omit<RequestFGDTO, "forecast_group">> & { forecast_group_change?: RequestFGGroupingChangeDTO },
 ): Promise<ResponseFGDTO> => {
     const { data } = await apiFetch<{ data: ResponseFGDTO }>(
         `/api/app/inventory/fg/${slug}`,
@@ -635,7 +636,30 @@ test("ResponseFGSchema handles null forecast_param", () => {
 
 ## Create-time Forecast Grouping (2026-10-03)
 
-Canonical assignment: `@erp/shared/forecast/settings/group.schema` (`RequestForecastGroupAssignmentSchema` / `RequestForecastGroupAssignmentDTO`). `RequestFGSchema` accepts optional nullable `forecast_group`; `RequestFGBuilderSchema` accepts it at `fg.forecast_group`. Update rejects it with 422; edit existing membership through Forecast Settings.
+Canonical assignment: `@erp/shared/forecast/settings/group.schema` (`RequestForecastGroupAssignmentSchema` / `RequestForecastGroupAssignmentDTO`). `RequestFGSchema` accepts optional nullable `forecast_group`; `RequestFGBuilderSchema` accepts it at `fg.forecast_group`. Update rejects that create-only field with 422; Edit uses `forecast_group_change` below.
+
+### Edit grouping contract
+
+Import `RequestFGGroupingChangeSchema` / `RequestFGGroupingChangeDTO` from
+`@erp/shared/inventory/fg/grouping/grouping.schema`. PATCH body is the partial
+FG request excluding `forecast_group`, plus optional `forecast_group_change`.
+The new field requires `current: {id, version} | null` and
+`next: RequestForecastGroupAssignmentDTO | null`. Omission preserves membership;
+null next detaches; separate old/new versions protect moves. Same-group versions
+must agree. Product and grouping writes are atomic. Response remains unchanged.
+
+Grouping controls and writes require forecast read/settings plus FG write.
+Without grouping permission, omit the field and do not fetch Settings queries.
+Initialize the grouping baseline once; exclude the edited FG from mirror sources.
+Ordinary field drafts survive background refresh and explicit grouping reload.
+Reload rebases only grouping; 400/409 keeps the dialog and draft open. Success
+invalidates existing FG, group/list/history and forecast queries through
+`invalidateFGForecast`. 422 denotes malformed body; source/eligibility errors
+are 400; stale versions/current membership are 409. Source dependencies and cycles
+are rejected. Browser checks remain in the UIT checklist, explicitly skipped
+for this execution per user choice.
+
+### Create-only assignment (unchanged)
 
 ```ts
 forecast_group: {

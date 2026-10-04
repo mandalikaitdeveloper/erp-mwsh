@@ -2,7 +2,7 @@ import { FGFormSection } from "./fg-form-section";
 import { useForm, type SubmitHandler } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2, RefreshCw } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
@@ -22,6 +22,9 @@ import { useFGCategorySelector } from "@/features/master/fg-category/use.fg-cate
 
 import { RequestFGSchemaForm as RequestFGSchema, type RequestFGDTO, type ResponseFGDTO } from "../../fg.schema";
 import { useFormInventoryFG, useInventoryFG } from "../../use.fg";
+import { EditForecastGroupFields, type EditGroupingHandle } from "./edit-forecast-group-fields";
+import { RequestFGGroupingChangeSchema } from "@erp/shared/inventory/fg/grouping/grouping.schema";
+import { ApiClientError } from "@/lib/api";
 
 interface Props {
     slug: string;
@@ -30,9 +33,13 @@ interface Props {
 }
 
 export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
-    const { fg, isLoading } = useInventoryFG(undefined, slug);
+    const { fg, isLoading, refetch } = useInventoryFG(undefined, slug);
     const { update } = useFormInventoryFG();
-    const { has } = usePermissions();
+    const { has, hasAll } = usePermissions();
+    const canEditGrouping = hasAll([PERMISSIONS.inventory.fgWrite, PERMISSIONS.forecast.read, PERMISSIONS.forecast.settingsManage]);
+    const groupingRef = useRef<EditGroupingHandle>(null);
+    const [groupingReloading, setGroupingReloading] = useState(false);
+    const initializedSlug = useRef<string | null>(null);
     const canEditForecast = has(PERMISSIONS.inventory.fgWrite);
     const [unitSearch, setUnitSearch] = useState("");
     const [categorySearch, setCategorySearch] = useState("");
@@ -59,7 +66,8 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
     });
 
     useEffect(() => {
-        if (fg) {
+        if (fg?.slug === slug && initializedSlug.current !== slug) {
+            initializedSlug.current = slug;
             // Planning fields are nested under forecast_param (null when the BE
             // omitted them from a legacy response) — fall back to defaults.
             form.reset({
@@ -78,15 +86,17 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
                 safety_percentage: fg.forecast_param?.safety_percentage ?? 0,
             });
         }
-    }, [fg, form]);
+    }, [fg, form, slug]);
 
     const onSubmit: SubmitHandler<RequestFGDTO> = async (data) => {
+        if (groupingReloading) return;
         try {
             // Without inventory:fg:write, never send fallback forecast values.
             // response (null), so the form holds only fallback defaults — never
             // send them back or we'd silently overwrite the stored params.
             const {
                 code: _immutableCode,
+                forecast_group: _createOnlyGroup,
                 z_value,
                 lead_time,
                 distribution_percentage,
@@ -94,19 +104,41 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
                 ...rest
             } = data;
             const body = canEditForecast ? { ...rest, z_value, lead_time, distribution_percentage, safety_percentage } : rest;
-            const res = await update.mutateAsync({ slug, body });
+            const change = canEditGrouping ? groupingRef.current?.getChange() : undefined;
+            const parsed = change === undefined ? undefined : RequestFGGroupingChangeSchema.safeParse(change);
+            if (parsed && !parsed.success) {
+                form.setError("forecast_group.version", { message: parsed.error.issues[0].message });
+                return;
+            }
+            const res = await update.mutateAsync({ slug, body: { ...body, ...(parsed?.success ? { forecast_group_change: parsed.data } : {}) } });
             onSuccess?.(res);
         } catch (error) {
-            handleApiFormError(error, form.setError);
+            if (error instanceof ApiClientError && error.status === 409) {
+                form.setError("forecast_group.version", { message: error.message });
+                return;
+            }
+            handleApiFormError(error, form.setError, {
+                mapPath: path => {
+                    const segments = Array.isArray(path) ? path.map(String) : path.split(".");
+                    if (segments[0] !== "forecast_group_change") return null;
+                    const field = segments.at(-1);
+                    if (field === "role") return "forecast_group.role";
+                    if (field === "mirror_source_fg_slug") return "forecast_group.mirror_source_fg_slug";
+                    if (field === "id") return "forecast_group.id";
+                    return "forecast_group.version";
+                },
+            });
         }
     };
 
-    if (isLoading) {
+    if (isLoading || !fg) {
         return (
             <div className="flex flex-col items-center justify-center py-20 gap-3">
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
                 <span className="text-sm font-medium text-muted-foreground">Memuat data produk...</span>
             </div>
+
+
         );
     }
 
@@ -237,11 +269,20 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
                 </Can>
             </div>
 
+            <Can allOf={[PERMISSIONS.inventory.fgWrite, PERMISSIONS.forecast.read, PERMISSIONS.forecast.settingsManage]}>
+                {fg && <EditForecastGroupFields key={slug} ref={groupingRef} fg={fg} refetchFG={refetch} onReloadingChange={setGroupingReloading} onReloaded={() => form.clearErrors("forecast_group")} eligible={["ACTIVE", "FAVOURITE"].includes(form.watch("status") ?? fg.status)} errors={{
+                    id: form.formState.errors.forecast_group?.id?.message,
+                    version: form.formState.errors.forecast_group?.version?.message,
+                    role: form.formState.errors.forecast_group?.role?.message,
+                    mirror_source_fg_slug: form.formState.errors.forecast_group?.mirror_source_fg_slug?.message,
+                }} />}
+            </Can>
+
             <div className="sticky bottom-0 z-10 mt-4 flex flex-col-reverse gap-2 border-t border-border bg-background py-4 sm:flex-row sm:justify-end">
                 <Button variant="outline" size="sm" type="button" onClick={onCancel} className="w-full font-semibold sm:w-auto">
                     Batal
                 </Button>
-                <Button size="sm" type="submit" disabled={update.isPending} className="w-full font-semibold sm:w-auto bg-success text-success-foreground hover:bg-success/90">
+                <Button size="sm" type="submit" disabled={update.isPending || groupingReloading} className="w-full font-semibold sm:w-auto bg-success text-success-foreground hover:bg-success/90">
                     {update.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
                     Update Produk
                 </Button>

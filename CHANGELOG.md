@@ -4,6 +4,10 @@
 
 ### Added
 
+- Edit FG supports searchable forecast group and mirror-source controls with
+  versioned attach, role/source changes, moves and detachment. Product and
+  grouping changes save atomically; stale versions, mirror cycles and removing
+  sources still used by other members are rejected.
 - Finished Goods category/type and size filters use category slug and actual
   numeric size, persist in URL query parameters, and apply consistently to
   list totals, CSV and print rows. Existing ID filters remain compatible.

@@ -48,7 +48,41 @@ Browser verification skipped by existing explicit user choice. Earlier browser
 captures certify the previous controls, not these new dropdowns. Responsive
 geometry and live focus behavior remain unverified for this revision.
 
-The shared grouping picker currently appears in Create FG and Create Lengkap.
-Edit FG has no grouping picker: its HTTP update route rejects the creation-only
-forecast_group field; the service strips it defensively. This UI change does not add a
-new reassignment flow to Edit; existing grouping management remains in Settings.
+At the searchable-selector revision above, the shared grouping picker appeared in Create FG and Create Lengkap.
+Edit FG had no grouping picker: its HTTP update route rejected the creation-only
+forecast_group field; the service stripped it defensively. That UI revision did not add a
+new reassignment flow to Edit; existing grouping management remained in Settings.
+
+## Edit grouping — 2026-10-04
+
+Approved follow-up adds Edit FG using the same searchable group/source picker.
+Canonical PATCH field `forecast_group_change` is distinct from create-only
+`forecast_group`. Evidence below belongs to this revision; prior browser proof
+does not verify it. Browser remains skipped by explicit user choice.
+
+- [x] Initialize existing group/role/source; exclude this FG from mirror options.
+- [x] Without grouping permissions, hide picker and make no Settings query.
+- [x] Ordinary save omits grouping; explicit attach/move/role/source/detach saves.
+- [x] Product/grouping writes atomic; stale version409 preserves dialog/draft.
+- [x] Explicit grouping reload preserves unrelated unsaved product fields.
+- [x] Backend rejects source dependencies, self/cross-group sources and cycles.
+- [x] Actual serialized API response parses with shared ResponseFGSchema.
+- [x] Record scoped/full gates and independent security/code reviews.
+- [ ] Manual desktop/mobile geometry, keyboard and live request/rendering proof
+  (skipped by user; remains unverified).
+
+Automated evidence: shared402/402, scoped FG329/329 including26 Edit tests;
+final focused Edit26/26 after test typing fixes; full API2448/2448. Frontend
+focused43/43, logic802/802 and full UI723/723. Independent spec review precedes
+security/code-quality review, both PASS. Root scripts75/75 and typecheck PASS;
+workflow/strict parity PASS. Working-tree security scan23files/two scopes,
+zero findings/evidence errors. API/frontend typechecks, checks and builds exit 0. Frontend final check has zero
+convention issues and architecture/palette 9/9. After two frontend typing guards,
+focused Edit 21/21 passes. Cache reversal proof: 1 failed / 3 passed with the
+conditional removed, 4/4 after exact source restoration.
+
+Remediation evidence: full API initially2446passed/2failed because new test log
+counts included other fixtures; counts now actor-scoped. Frontend deferred reload
+tests catch Save during both reload paths; Save/programmatic submit now waits.
+Untouched grouping adopts externally moved membership on explicit reload;
+modified grouping and ordinary unsaved product drafts remain intact.

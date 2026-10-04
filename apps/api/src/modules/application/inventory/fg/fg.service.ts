@@ -1,4 +1,5 @@
-import { assignForecastGroup } from "../shared/fg-group.shared.js";
+import type { RequestFGGroupingChangeDTO } from "@erp/shared/inventory/fg/grouping/grouping.schema";
+import { assignForecastGroup, prepareForecastGroupChange, applyForecastGroupChange } from "../shared/fg-group.shared.js";
 import { Prisma } from "@prisma/client";
 import type { FGStatus, GENDER, FinishGood, PrismaClient } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
@@ -291,7 +292,7 @@ export const create = async (
 
 export const update = async (
     slug: string,
-    data: Partial<RequestFGDTO>,
+    data: Partial<RequestFGDTO> & { forecast_group_change?: RequestFGGroupingChangeDTO },
     actorEmail: string,
 ): Promise<ResponseFGDTO> => {
     // Code and slug are stable identifiers used by URLs, imports, and sheet sync.
@@ -301,6 +302,7 @@ export const update = async (
         unit,
         code: _ignored,
         forecast_group: _creationOnlyGroup,
+        forecast_group_change,
         z_value,
         lead_time,
         distribution_percentage,
@@ -309,6 +311,9 @@ export const update = async (
     } = data;
 
         const result = await prisma.$transaction(async (tx) => {
+        const groupingChange = forecast_group_change !== undefined
+            ? await prepareForecastGroupChange(tx, slug, forecast_group_change, actorEmail)
+            : undefined;
         const sizeId =
             size !== undefined
                 ? (await getOrCreateSize(tx, Number(size))).id
@@ -381,6 +386,8 @@ export const update = async (
                 },
             });
         }
+
+        if (groupingChange) await applyForecastGroupChange(tx, groupingChange, actorEmail);
 
         const full = await tx.finishGood.findUniqueOrThrow({
             where: { id: fg.id },

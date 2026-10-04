@@ -1,3 +1,4 @@
+import type { RequestFGGroupingChangeDTO } from "@erp/shared/inventory/fg/grouping/grouping.schema";
 import type { Context } from "hono";
 import { sendSuccess, csvResponse } from "../../../../lib/api.response.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
@@ -42,7 +43,10 @@ export const createHandler = async (c: Context) => {
 
 export const updateHandler = async (c: Context) => {
     const { slug } = getValidated<ParamFGDTO>(c, "param");
-    const body = getValidated<Partial<RequestFGDTO>>(c, "json");
+    const body = getValidated<Partial<RequestFGDTO> & { forecast_group_change?: RequestFGGroupingChangeDTO }>(c, "json");
+    if (body.forecast_group_change !== undefined && (!hasPerm(c, PERMISSIONS.forecast.read) || !hasPerm(c, PERMISSIONS.forecast.settingsManage))) {
+        throw new ForbiddenError("Akses ditolak: grouping membutuhkan permission forecast:read dan forecast:settings");
+    }
     const actorEmail = (c.get("user") as RequestUser).email;
     const can = hasPerm(c, PERMISSIONS.inventory.fgForecastRead);
     const data = await fgService.update(slug, body, actorEmail);

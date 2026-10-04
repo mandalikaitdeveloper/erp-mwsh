@@ -15,6 +15,7 @@ import type {
     QueryFGDTO,
 } from "./fg.schema";
 import type { ResponseFGExportRowsDTO, RequestFGBulkForecastDTO } from "@erp/shared/inventory/fg/fg.schema";
+import type { RequestFGGroupingChangeDTO } from "@erp/shared/inventory/fg/grouping/grouping.schema";
 
 // `useSearch` resolves `from` against the route ID (group included);
 // `useNavigate` resolves `from` against the fullPath (group stripped).
@@ -37,7 +38,8 @@ export function useInventoryFG(params?: QueryFGDTO, slug?: string) {
         isError: list.isError || detail.isError,
         isFetching: list.isFetching || detail.isFetching,
         refetch: async () => {
-            await Promise.all([list.refetch(), detail.refetch()]);
+            const [, result] = await Promise.all([list.refetch(), detail.refetch()]);
+            return result.isError ? undefined : result.data;
         },
     };
 }
@@ -64,11 +66,12 @@ export function useFormInventoryFG() {
     const update = useMutation<
         ResponseFGDTO,
         ApiClientError,
-        { slug: string; body: Partial<RequestFGDTO> }
+        { slug: string; body: Partial<Omit<RequestFGDTO, "forecast_group">> & { forecast_group_change?: RequestFGGroupingChangeDTO } }
     >({
         mutationKey: ["inventory.fg", "update"],
         mutationFn: ({ slug, body }) => fgService.update(slug, body),
-        onSuccess: () => {
+        onSuccess: (_data, { body }) => {
+            if (body.forecast_group_change !== undefined) invalidateFGForecast(qc);
             setNotif({ title: "Ubah FG", message: "Produk berhasil diperbarui" });
             invalidate();
         },
