@@ -7,7 +7,7 @@ Owner authorized FE to use the evolving workspace shared contract at 22:45 WIB;
 database/shared handoff evidence remains owned by the backend executor.
 
 Skill: frontend-security-review
-Scope: frontend
+Scope: frontend (apps/web/src/features/forecast/**)
 Findings: No security findings in the reviewed production diff.
 Remediation: No security fix required; existing RBAC, transport and error handling
 retained unchanged.
