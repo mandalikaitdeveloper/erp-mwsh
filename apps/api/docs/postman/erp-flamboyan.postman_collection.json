@@ -4998,7 +4998,7 @@
                     "parfum-rose-60?status=FAVOURITE"
                   ]
                 },
-                "description": "PATCH /status/:slug?status=<FGStatus>. FGStatus: PENDING|ACTIVE|FAVOURITE"
+                "description": "PATCH /status/:slug?status=<FGStatus>. FGStatus: PENDING|ACTIVE|FAVOURITE|DISCONTINUE|NEW_LAUNCHING. Requires inventory:fg:write; returns ResponseFGDTO (200), invalid status 422, missing FG 404, unauthenticated 401, forbidden 403."
               }
             },
             {

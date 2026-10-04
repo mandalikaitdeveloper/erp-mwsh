@@ -4,6 +4,9 @@
 
 ### Added
 
+- Finished Goods supports `DISCONTINUE` and `NEW_LAUNCHING` statuses across
+  forms, status changes, filters, badges, CSV and print. Deploy the additive
+  PostgreSQL enum migration before using these values.
 - FG Create/Edit can create forecast groups inline and select the returned
   group immediately, preserving product drafts. Existing Settings permissions
   and validation apply; group creation blocks competing product saves and
@@ -36,6 +39,13 @@
 
 ### Changed
 
+- Forecast FG UI consumes the Percentage method from saved settings: run dialogs
+  omit statistical model selection and explain group recalculation and draft
+  replacement. FG/RM model choices use the statistical subset. Persisted
+  Percentage rows expose gross/net meanings and prevent manual forecast/ratio
+  and additional-safety edits; completed runs can display optional skip reasons.
+  Percentage selection requires active FG Forecast, with visible validation
+  errors when disabling FG while Percentage is selected.
 - Forecast group bootstrap now reads bottle roles from the FG code first: codes
   starting `PP`, `PW` or `PU` are Main Bottles and codes starting `V` are
   Vials, each Vial mirroring the Main Bottle with the same family letter

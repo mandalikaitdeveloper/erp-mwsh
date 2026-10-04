@@ -23,6 +23,20 @@ const responseFG = {
   forecast_param: null,
 };
 
+describe("FG lifecycle statuses", () => {
+  test.each(["PENDING", "ACTIVE", "FAVOURITE", "DISCONTINUE", "NEW_LAUNCHING"])("accepts %s across create, update, query and response", (status) => {
+    expect(RequestFGSchema.safeParse({ code: "FG-001", name: "Test FG", size: 1, status }).success).toBe(true);
+    expect(RequestFGSchema.partial().safeParse({ status }).success).toBe(true);
+    expect(QueryFGSchema.safeParse({ status }).success).toBe(true);
+    expect(ResponseFGSchema.safeParse({ ...responseFG, status, forecast_group: null }).success).toBe(true);
+  });
+
+  test.each(["DISCONTINUED", "NEW LAUNCHING", "discontinue", "INVALID"])("rejects invalid status %s", (status) => {
+    expect(RequestFGSchema.safeParse({ code: "FG-001", name: "Test FG", size: 1, status }).success).toBe(false);
+    expect(QueryFGSchema.safeParse({ status }).success).toBe(false);
+  });
+});
+
 describe("FG response forecast group membership", () => {
   test("requires an explicit grouped or ungrouped value", () => {
     expect(ResponseFGSchema.safeParse({ ...responseFG, forecast_group: null }).success).toBe(true);

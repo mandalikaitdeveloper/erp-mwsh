@@ -452,3 +452,46 @@ pending there and is outside this spec.
 - `erp_v1` ends with roles stored, scaled percentages, and zero per-role EDAR totals
   other than 100%, verified by query.
 - Typecheck, conventions, parity, and the affected test suites pass.
+
+## 15. Planning clarifications and SOP compliance
+
+Implementation tasks and the complete backend/frontend rule matrix are recorded in
+[`2026-10-04-forecast-percentage-engine.md`](../plans/2026-10-04-forecast-percentage-engine.md).
+These clarifications preserve the approved business decisions:
+
+- MODEL regression compares the MODEL branch with its captured baseline; RM
+  regression compares both FG method settings. Selecting Percentage intentionally
+  changes FG outputs, so it is not a promise that FG outputs stay equal across methods.
+- Regression comparisons exclude generated IDs and timestamps, never business values.
+- Seed/dev EDAR correction is scoped to seed-derived rows. Do not zero or rescale
+  unrelated user-entered percentages; preserve user-owned groups and prior results.
+- Saved configurations remain permissive: diagnostic warnings do not automatically
+  normalize EDAR. Eligible Main Bottle/Vial seed and repaired dev sets must total
+  100% separately; subsequent configuration edits are reported by diagnostics.
+
+| SOP rule | How the design satisfies it |
+|---|---|
+| Shared contract and base schema pairs (R005/CS1) | Canonical shared enum/request/response schemas; backend re-exports and consumer-only derived selections. |
+| Mutation activity logging (R002) | Retain existing controller/worker activity calls and permissions. |
+| Multiple mutations transactional (R003) | Preserve existing locked chunk transactions; dev repair uses one scoped transaction. |
+| Single mutation error mapping (R007) | Preserve existing Prisma error mapping; no new unguarded single-mutation endpoint. |
+| Standard responses and default routes (R004/R006) | Existing named success adapter, validators and default Hono exports remain. |
+| Database isolation (D1) | Services own typed DB access; Percentage engine has no Prisma or HTTP dependencies. |
+| Layer direction/naming/cycles (L1–L3/N1/N2/B1/C1/C2/S1) | Colocated pure engine and existing internal service boundaries; no cross-feature service import or repository layer. |
+| Index design | Enum-only database addition; inspect existing group/FG/period indexes for new batch queries. |
+| Raw SQL safety | Typed tagged-template SQL and guarded upserts; no interpolated unsafe SQL. |
+| HTTP status mapping | Existing async 202 and auth statuses, schema 422 and manual-edit 409. |
+| Type safety (R001/R008) | Prisma transaction/row types and explicit DTO outputs; no `any` or unchecked fixture casts. |
+| Strict boundary schemas (R009/F007) | Strict shared JSON numbers/booleans; existing validated URL/date helpers, no coercion. |
+| Backend tests | Pure arithmetic tests and real DB/Redis service/route tests, including rollback and idempotent repair. |
+| Import pipeline | N/A — no new import endpoint; existing run queue retained. |
+| Export CSV | No format change; existing FG export consumes stored gross/net values and is verified during integration. |
+| Frontend type safety (F001/F006) | Shared DTOs and narrowed errors, no `any` or lazy output types. |
+| Hook naming/generics (F002/F004) | Reuse query factories and typed run/settings mutation hooks. |
+| Component size (F003 advisory) | Modify small leaf components; extract only if a touched component exceeds the advisory limit. |
+| No schema mirror (F005) | Direct imports from the tested shared contract. |
+| No cross-feature service/layer violations (FS1/FL1–FL3/FN1) | Existing feature paths and settings hooks; no cross-feature transport copy. |
+| UI tests and visual evidence | Existing behavioral tests plus browser/keyboard/responsive checks in the implementation plan. |
+
+The plan remains `PENDING` for execution mode and executor until the owner approves
+the plan and explicitly selects a mode.

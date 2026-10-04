@@ -11,7 +11,7 @@
 | **Spec** | `docs/superpowers/specs/2026-06-25-inventory-fg-design.md` |
 | **Plan** | `docs/superpowers/plans/2026-06-25-inventory-fg.md` |
 
-Modul inti manajemen produk jadi (Finish Good). Menyediakan CRUD, status lifecycle (`PENDING → ACTIVE → FAVOURITE`), soft-delete / restore / clean trash, dan tabel 1:1 `FinishGoodForecastParam` yang di-gate oleh RBAC terpisah. Tiga endpoint master read-only (`/master/size`, `/master/fg-category`, `/master/unit`) melayani `EnhancedCreatableCombobox` di FE.
+Modul inti manajemen produk jadi (Finish Good). Menyediakan CRUD, status (`PENDING`, `ACTIVE`, `FAVOURITE`, `DISCONTINUE`, `NEW_LAUNCHING`), soft-delete / restore / clean trash, dan tabel 1:1 `FinishGoodForecastParam` yang di-gate oleh RBAC terpisah. Tiga endpoint master read-only (`/master/size`, `/master/fg-category`, `/master/unit`) melayani `EnhancedCreatableCombobox` di FE.
 
 ---
 
@@ -94,11 +94,17 @@ stateDiagram-v2
     [*] --> ACTIVE : create (default)
     ACTIVE --> PENDING : PATCH /status/:slug?status=PENDING
     ACTIVE --> FAVOURITE : PATCH /status/:slug?status=FAVOURITE
+    ACTIVE --> DISCONTINUE : PATCH /status/:slug?status=DISCONTINUE
+    ACTIVE --> NEW_LAUNCHING : PATCH /status/:slug?status=NEW_LAUNCHING
     PENDING --> ACTIVE : PATCH /status/:slug?status=ACTIVE
     FAVOURITE --> ACTIVE : PATCH /status/:slug?status=ACTIVE
+    DISCONTINUE --> ACTIVE : PATCH /status/:slug?status=ACTIVE
+    NEW_LAUNCHING --> ACTIVE : PATCH /status/:slug?status=ACTIVE
     ACTIVE --> Trash : DELETE /:slug (soft delete)
     PENDING --> Trash : DELETE /:slug
     FAVOURITE --> Trash : DELETE /:slug
+    DISCONTINUE --> Trash : DELETE /:slug
+    NEW_LAUNCHING --> Trash : DELETE /:slug
     Trash --> ACTIVE : PATCH /restore/:slug (status kembali ke nilai sebelum delete)
     Trash --> [*] : DELETE /clean (permanent)
 ```
@@ -189,7 +195,7 @@ export type ParamFGDTO = z.infer<typeof ParamFGSchema>;
 | `name` | `string` | ✅ | — | Max 100 char |
 | `size` | `number (int)` | ✅ | — | Min 1. Numeric (ml/gr), untuk kalkulasi BOM/SO |
 | `gender` | `WOMEN\|MEN\|UNISEX` | — | `UNISEX` | |
-| `status` | `PENDING\|ACTIVE\|FAVOURITE` | — | `ACTIVE` | |
+| `status` | `PENDING\|ACTIVE\|FAVOURITE\|DISCONTINUE\|NEW_LAUNCHING` | — | `ACTIVE` | |
 | `category` | `string` | ✅ | — | Nama kategori → getOrCreate |
 | `unit` | `string` | — | `"PCS"` | Nama unit (UOM) → getOrCreate |
 | `description` | `string` | — | — | Optional |
@@ -226,8 +232,15 @@ export type ParamFGDTO = z.infer<typeof ParamFGSchema>;
 ```ts
 // Prisma enum — available from @prisma/client
 enum GENDER   { WOMEN, MEN, UNISEX }
-enum FGStatus { PENDING, ACTIVE, FAVOURITE }
+enum FGStatus { PENDING, ACTIVE, FAVOURITE, DISCONTINUE, NEW_LAUNCHING }
 ```
+
+Migration `20261004204000_add_fg_lifecycle_statuses` adds `DISCONTINUE` and
+`NEW_LAUNCHING` to the PostgreSQL enum before API/UI use. Existing records and
+the `ACTIVE` default are preserved. All five statuses are valid for CRUD and
+`PATCH /status/:slug`; list, CSV and print accept the same status filter.
+Forecast/group eligibility continues to follow its existing ACTIVE/FAVOURITE
+checks; these new lifecycle labels do not add automatic forecast behavior.
 
 ---
 

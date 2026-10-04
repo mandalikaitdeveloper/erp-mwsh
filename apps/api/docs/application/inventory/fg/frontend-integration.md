@@ -79,6 +79,14 @@ wire-date parsing. API tests parse actual serialized output with ResponseFGSchem
 | GET    | `/api/app/master/fg-category`         | 200    | `?search=<string>`             | `ResponseMasterCategoryDTO[]`                                           |
 | GET    | `/api/app/master/unit`                | 200    | `?search=<string>`             | `ResponseMasterUnitDTO[]`                                               |
 
+`FGStatus` accepts `PENDING`, `ACTIVE`, `FAVOURITE`, `DISCONTINUE`, and
+`NEW_LAUNCHING` for create/update, status mutation and list/export filters.
+Default remains `ACTIVE`. Status writes require `inventory:fg:write`; invalid
+status returns 422, missing FG 404, unauthenticated 401 and forbidden 403.
+Apply migration `20261004204000_add_fg_lifecycle_statuses` before using the new
+values. Create/Edit/Builder and filters derive their choices from `FG_STATUS`.
+Table badges and notifications display Discontinue and New Launching.
+
 ---
 
 ## 3. Service
