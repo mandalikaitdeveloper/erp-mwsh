@@ -5,7 +5,7 @@ import { GroupDiagnostics } from "@/features/forecast/settings/components/group-
 import type { ResponseForecastDiagnosticDTO } from "@erp/shared/forecast/settings/group.schema";
 
 const diagnostics: ResponseForecastDiagnosticDTO[] = [
-    { code: "NO_ANCHOR", severity: "WARNING", details: "Grup tidak memiliki ANCHOR" },
+    { code: "NO_ANCHOR", severity: "WARNING", details: "Grup tidak memiliki Main Bottle" },
     { code: "EDAR_TOTAL_NOT_100", severity: "WARNING", fg_slug: "fg-1", details: "Total EDAR tidak 100%" },
     { code: "MISSING_ROLE", severity: "WARNING", fg_slug: "fg-2", details: "Role belum ditentukan" },
 ];
@@ -13,7 +13,7 @@ const diagnostics: ResponseForecastDiagnosticDTO[] = [
 describe("GroupDiagnostics", () => {
     test("renders all diagnostics", () => {
         render(<GroupDiagnostics diagnostics={diagnostics} />);
-        expect(screen.getByText(/Grup tidak memiliki ANCHOR/)).toBeTruthy();
+        expect(screen.getByText(/Grup tidak memiliki Main Bottle/)).toBeTruthy();
         expect(screen.getByText(/Total EDAR tidak 100%/)).toBeTruthy();
         expect(screen.getByText(/Role belum ditentukan/)).toBeTruthy();
     });

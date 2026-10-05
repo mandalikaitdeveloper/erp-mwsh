@@ -4,9 +4,10 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CheckCircle2, Loader2, Play, XCircle } from "lucide-react";
 import type { z } from "zod";
-import { RequestForecastSchema } from "@erp/shared/forecast/forecast.schema";
-import { FORECAST_MODEL } from "@erp/shared/enums";
+import { RequestForecastSchema, type ForecastSkipReasonEnumDTO } from "@erp/shared/forecast/forecast.schema";
+import { FORECAST_RUN_MODEL } from "@erp/shared/enums";
 import { useActionRunForecast, useForecastRunStatus } from "../use.forecast";
+import { useRunForecastSettings } from "../settings/use.settings";
 import { getCurrentPeriod } from "../forecast.queries";
 import { handleApiFormError } from "@/lib/utils/error";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -20,7 +21,16 @@ const runForecastSchema = RequestForecastSchema
     .required({ start_month: true, start_year: true });
 type RunForecastForm = z.infer<typeof runForecastSchema>;
 const HORIZON_OPTIONS = Array.from({ length: 12 }, (_, index) => ({ label: `${index + 1} Bulan`, value: index + 1 }));
-const MODEL_OPTIONS = FORECAST_MODEL.map((model) => ({ label: model.replace(/_/g, " "), value: model }));
+const MODEL_OPTIONS = FORECAST_RUN_MODEL.map((model) => ({ label: model.replace(/_/g, " "), value: model }));
+
+const SKIP_REASON_LABELS: Record<ForecastSkipReasonEnumDTO, string> = {
+    NO_ANCHOR_ISSUANCE: "Pengeluaran FG acuan tidak tersedia.",
+    SYSTEM_RATIO_OUT_OF_RANGE: "Rasio sistem di luar rentang yang didukung.",
+    GROWTH_NOT_CONFIGURED: "Growth bulan mulai belum dikonfigurasi.",
+    NO_SALES_HISTORY: "Histori penjualan sumber perhitungan belum tersedia.",
+    NO_FORECAST_ROLE: "Peran FG dalam grup belum ditentukan.",
+    NO_POOL_SOURCE: "Grup Atomizer belum memiliki Main Bottle yang memenuhi syarat.",
+};
 
 type Props = {
     open: boolean;
@@ -30,12 +40,16 @@ type Props = {
 };
 
 export function RunForecastDialog({ open, onOpenChange, fg_slug, fg_name }: Props) {
+    const settings = useRunForecastSettings(open);
+    const settingsReady = open && !settings.isPending && !settings.isFetching && !settings.isError && settings.data != null;
+    const isPercentage = settingsReady && settings.data?.forecast_method === "PERCENTAGE" && settings.data.fg_forecast_active;
     const runForecast = useActionRunForecast();
     const runStatus = useForecastRunStatus(runForecast.jobId);
     const status = runStatus.data;
     const state = status?.state;
     const isRunning = runForecast.jobId != null && state !== "completed" && state !== "failed";
     const isCompleted = state === "completed";
+    const hasSkipDetails = status?.state === "completed" && (status.result.skipped_details?.length ?? 0) > 0;
 
     const defaults = (): RunForecastForm => {
         const currentPeriod = getCurrentPeriod();
@@ -62,22 +76,25 @@ export function RunForecastDialog({ open, onOpenChange, fg_slug, fg_name }: Prop
 
     const clearJob = runForecast.clearJob;
     useEffect(() => {
-        if (!isCompleted) return;
+        if (!isCompleted || hasSkipDetails) return;
         const timer = setTimeout(() => {
             onOpenChange(false);
             clearJob();
         }, 1000);
         return () => clearTimeout(timer);
-    }, [isCompleted, onOpenChange, clearJob]);
+    }, [isCompleted, hasSkipDetails, onOpenChange, clearJob]);
 
     const onSubmit = form.handleSubmit((values) => {
-        runForecast.mutate(values, {
+        if (!settingsReady || runForecast.isPending) return;
+        const { model_used, ...percentageValues } = values;
+        runForecast.mutate(isPercentage ? percentageValues : { ...percentageValues, model_used }, {
             onError: (err) => handleApiFormError(err, form.setError),
         });
     });
 
     const handleOpenChange = (next: boolean) => {
         if (!next && isRunning) return;
+        if (!next && isCompleted) clearJob();
         onOpenChange(next);
     };
 
@@ -88,7 +105,7 @@ export function RunForecastDialog({ open, onOpenChange, fg_slug, fg_name }: Prop
 
     return (
         <Dialog open={open} onOpenChange={handleOpenChange}>
-            <DialogContent className="max-w-md" showCloseButton={!isRunning}>
+            <DialogContent className="max-h-[90dvh] max-w-md overflow-y-auto" showCloseButton={!isRunning}>
                 <DialogHeader className="flex flex-row items-center gap-3">
                     <div className="p-2.5 bg-primary/10 rounded-md">
                         <Play className="w-5 h-5 text-primary" />
@@ -105,19 +122,38 @@ export function RunForecastDialog({ open, onOpenChange, fg_slug, fg_name }: Prop
 
                 {runForecast.jobId == null && (
                     <Form methods={form} onSubmit={onSubmit} className="flex flex-col gap-4">
+                        {!settingsReady && (
+                            <div role={settings.isError ? "alert" : "status"} className="rounded-md border border-border bg-muted p-3 text-xs text-muted-foreground">
+                                {settings.isError ? "Gagal memuat pengaturan forecast. Coba lagi sebelum menjalankan forecast." : "Memuat pengaturan forecast..."}
+                                {settings.isError && (
+                                    <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => void settings.refetch()}>
+                                        Coba Lagi
+                                    </Button>
+                                )}
+                            </div>
+                        )}
+                        {isPercentage && (
+                            <div className="space-y-1 rounded-md border border-info/25 bg-info/10 p-3 text-xs text-foreground">
+                                <p className="font-bold">Metode Percentage</p>
+                                <p>{fg_slug ? "Run FG ini menghitung ulang seluruh anggota grup yang memenuhi syarat. FG tanpa grup dihitung sendiri." : "Run menghitung seluruh FG yang memenuhi syarat berdasarkan growth bulanan dan EDAR."}</p>
+                                <p>Draft periode yang dihitung dapat diganti. Data FINALIZED tetap dipertahankan.</p>
+                            </div>
+                        )}
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <SelectForm name="start_month" control={form.control} label="Bulan Mulai" options={MONTH_OPTIONS} error={form.formState.errors.start_month} required />
                             <SelectForm name="start_year" control={form.control} label="Tahun Mulai" options={YEAR_OPTIONS} error={form.formState.errors.start_year} canSearching required />
                         </div>
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <SelectForm name="horizon" control={form.control} label="Horizon" options={HORIZON_OPTIONS} error={form.formState.errors.horizon} />
-                            <SelectForm name="model_used" control={form.control} label="Model" options={MODEL_OPTIONS} error={form.formState.errors.model_used} />
+                            {settingsReady && !isPercentage && (
+                                <SelectForm name="model_used" control={form.control} label="Model" options={MODEL_OPTIONS} error={form.formState.errors.model_used} />
+                            )}
                         </div>
                         <div className="flex justify-end gap-2 border-t pt-4">
                             <Button type="button" variant="ghost" size="sm" className="w-1/4 font-bold text-muted-foreground" onClick={() => onOpenChange(false)}>
                                 Batal
                             </Button>
-                            <Button type="submit" size="sm" disabled={runForecast.isPending} className="w-1/2 font-bold">
+                            <Button type="submit" size="sm" disabled={runForecast.isPending || !settingsReady} className="w-1/2 font-bold">
                                 {runForecast.isPending ? "Mengirim..." : "Run Forecast"}
                             </Button>
                         </div>
@@ -161,6 +197,18 @@ export function RunForecastDialog({ open, onOpenChange, fg_slug, fg_name }: Prop
                                 ? `, ${status.result.skipped_fg_count} dilewati`
                                 : ""}
                         </p>
+                        {hasSkipDetails && (
+                            <>
+                                <ul className="w-full space-y-2 text-left text-xs text-muted-foreground" aria-label="FG yang dilewati">
+                                    {status.result.skipped_details?.map((detail, index) => (
+                                        <li key={`${detail.fg}-${detail.reason}-${index}`} className="rounded-md border border-border p-2">
+                                            <span className="font-bold text-foreground">{detail.fg}</span>: {SKIP_REASON_LABELS[detail.reason]}
+                                        </li>
+                                    ))}
+                                </ul>
+                                <Button type="button" size="sm" onClick={handleClose}>Tutup</Button>
+                            </>
+                        )}
                     </div>
                 )}
 

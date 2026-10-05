@@ -31,8 +31,8 @@ const fgOptionResult = {
 };
 
 const members: ResponseForecastGroupMemberDTO[] = [
-    { fg_slug: "fg-1", fg_code: "FG001", fg_name: "Parfum A", role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20, is_forecast_eligible: true },
-    { fg_slug: "fg-2", fg_code: "FG002", fg_name: "Parfum B", role: "MIRROR", mirror_source_fg_slug: "fg-1", reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20, is_forecast_eligible: true },
+    { fg_slug: "fg-1", fg_code: "FG001", fg_name: "Parfum A", role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20, is_forecast_eligible: true },
+    { fg_slug: "fg-2", fg_code: "FG002", fg_name: "Parfum B", role: "VIAL", mirror_source_fg_slug: "fg-1", reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20, is_forecast_eligible: true },
 ];
 
 function renderEditor(props: Partial<React.ComponentProps<typeof GroupMemberEditor>> = {}) {
@@ -121,7 +121,7 @@ describe("GroupMemberEditor", () => {
         expect(onChange).toHaveBeenLastCalledWith([
             expect.objectContaining({
                 fg_slug: "fg-1",
-                role: "ANCHOR",
+                role: "MAIN_BOTTLE",
                 mirror_source_fg_slug: null,
                 reference_distribution_percentage: 125,
                 distribution_percentage: 50,
@@ -134,7 +134,7 @@ describe("GroupMemberEditor", () => {
         expect(onChange).toHaveBeenLastCalledWith([
             expect.objectContaining({
                 fg_slug: "fg-1",
-                role: "ANCHOR",
+                role: "MAIN_BOTTLE",
                 mirror_source_fg_slug: null,
                 reference_distribution_percentage: 50,
                 distribution_percentage: 80,
@@ -147,7 +147,7 @@ describe("GroupMemberEditor", () => {
         expect(onChange).toHaveBeenLastCalledWith([
             expect.objectContaining({
                 fg_slug: "fg-1",
-                role: "ANCHOR",
+                role: "MAIN_BOTTLE",
                 mirror_source_fg_slug: null,
                 reference_distribution_percentage: 50,
                 distribution_percentage: 50,

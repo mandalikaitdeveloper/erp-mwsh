@@ -13,7 +13,7 @@ export async function cleanup() {
   await prisma.loggingActivity.deleteMany({ where: { email: actor } });
 }
 export const group = (suffix = "a") => prisma.forecastGroup.create({ data: { name: `${prefix}${suffix}`, name_key: `${prefix}${suffix}`, created_by: actor, updated_by: actor } });
-export const assignment = (id: string, version: number, role: RequestForecastGroupAssignmentDTO["role"] = "ANCHOR", source: string | null = null): RequestForecastGroupAssignmentDTO => ({ id, version, role, mirror_source_fg_slug: source });
+export const assignment = (id: string, version: number, role: RequestForecastGroupAssignmentDTO["role"] = "MAIN_BOTTLE", source: string | null = null): RequestForecastGroupAssignmentDTO => ({ id, version, role, mirror_source_fg_slug: source });
 export const createFG = (suffix = "a", forecast_group?: RequestForecastGroupAssignmentDTO) => fgService.create({ code: `${prefix}${suffix}`, name: `${prefix}${suffix}`, size: 100, unit: "PCS", distribution_percentage: 25, safety_percentage: 9, forecast_group }, actor);
 export const param = (slug: string) => prisma.finishGoodForecastParam.findFirstOrThrow({ where: { fg: { slug } } });
 export const version = async (id: string) => (await prisma.forecastGroup.findUniqueOrThrow({ where: { id } })).version;

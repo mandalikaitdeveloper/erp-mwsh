@@ -17,8 +17,6 @@ import {
 
 export type ForecastMethodUI = "MODEL" | "PERCENTAGE";
 
-const PERCENTAGE_ENGINE_DISABLED = true;
-
 const MONTH_LABELS = [
   "Jan",
   "Feb",
@@ -92,6 +90,7 @@ interface EngineSettingsSectionProps {
   growthYear: number;
   growthValues: Record<number, string>;
   growthDirty: boolean;
+  growthReady: boolean;
   isSavingGrowth: boolean;
   fgForecastActive: boolean | undefined;
   derivedMetric: "MAE" | "MAPE";
@@ -109,6 +108,7 @@ export function EngineSettingsSection({
   growthYear,
   growthValues,
   growthDirty,
+  growthReady,
   isSavingGrowth,
   fgForecastActive,
   derivedMetric,
@@ -137,10 +137,7 @@ export function EngineSettingsSection({
               type="button"
               onClick={() => onMethodChange(method)}
               aria-pressed={methodUI === method}
-              disabled={
-                !canWrite ||
-                (method === "PERCENTAGE" && PERCENTAGE_ENGINE_DISABLED)
-              }
+              disabled={!canWrite || (method === "PERCENTAGE" && !fgForecastActive)}
               className={cn(
                 "h-auto w-full justify-start gap-2 border px-4 py-2.5 sm:w-auto",
                 methodUI === method
@@ -162,6 +159,17 @@ export function EngineSettingsSection({
         })}
       </div>
 
+      {!fgForecastActive && (
+        <p className="mt-2 text-[11px] text-muted-foreground">
+          Aktifkan FG Forecast untuk memilih Percentage.
+        </p>
+      )}
+      {form.formState.errors.forecast_method?.message && (
+        <p role="alert" className="mt-2 text-xs text-destructive">
+          {form.formState.errors.forecast_method.message}
+        </p>
+      )}
+
       {methodUI === "PERCENTAGE" && (
         <div className="mt-4 border-t border-border pt-4">
           <div className="mb-3 flex items-center justify-between">
@@ -174,7 +182,7 @@ export function EngineSettingsSection({
                 variant="outline"
                 size="xs"
                 aria-label="Tahun sebelumnya"
-                disabled={growthYear <= FORECAST_PERCENTAGE_YEAR_MIN}
+                disabled={isSavingGrowth || growthYear <= FORECAST_PERCENTAGE_YEAR_MIN}
                 onClick={() =>
                   onGrowthYearChange(
                     Math.max(FORECAST_PERCENTAGE_YEAR_MIN, growthYear - 1),
@@ -192,7 +200,7 @@ export function EngineSettingsSection({
                 variant="outline"
                 size="xs"
                 aria-label="Tahun berikutnya"
-                disabled={growthYear >= FORECAST_PERCENTAGE_YEAR_MAX}
+                disabled={isSavingGrowth || growthYear >= FORECAST_PERCENTAGE_YEAR_MAX}
                 onClick={() =>
                   onGrowthYearChange(
                     Math.min(FORECAST_PERCENTAGE_YEAR_MAX, growthYear + 1),
@@ -233,7 +241,7 @@ export function EngineSettingsSection({
                         onGrowthChange(month, event.target.value)
                       }
                       placeholder="-"
-                      disabled={!canWrite}
+                      disabled={!canWrite || !growthReady || isSavingGrowth}
                       className="h-7 text-xs tabular-nums"
                     />
                     <InputGroupAddon align="inline-end">%</InputGroupAddon>
@@ -248,7 +256,7 @@ export function EngineSettingsSection({
               <Button
                 type="button"
                 size="sm"
-                disabled={!growthDirty || isSavingGrowth}
+                disabled={!growthDirty || !growthReady || isSavingGrowth}
                 onClick={onSaveGrowth}
                 className="h-7 bg-success text-xs text-success-foreground hover:bg-success/90"
               >

@@ -16,7 +16,7 @@ import type { ResponseForecastGroupDTO } from "@erp/shared/forecast/settings/gro
 const state = vi.hoisted(() => ({ createGroup: vi.fn(), createFG: vi.fn(), updateFG: vi.fn(), mutationRead: vi.fn() }));
 const existing: ResponseForecastGroupDTO = {
     id: "11111111-1111-4111-8111-111111111111", name: "Existing", version: 2,
-    members: [{ fg_slug: "fg-a", fg_code: "FG_A", fg_name: "Product", role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 20, distribution_percentage: 20, safety_percentage: 0, is_forecast_eligible: true }],
+    members: [{ fg_slug: "fg-a", fg_code: "FG_A", fg_name: "Product", role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 20, distribution_percentage: 20, safety_percentage: 0, is_forecast_eligible: true }],
     totals: { edar: 20, acuan: 20 }, diagnostics: [], created_at: new Date(), updated_at: new Date(),
 };
 const created: ResponseForecastGroupDTO = {
@@ -26,7 +26,7 @@ const created: ResponseForecastGroupDTO = {
 const fg: ResponseFGDTO = {
     slug: "fg-a", code: "FG_A", name: "Product", gender: "UNISEX", status: "ACTIVE", size: 100,
     category: "EDP", unit: "PCS", forecast_param: null,
-    forecast_group: { id: existing.id, name: existing.name, role: "ANCHOR" },
+    forecast_group: { id: existing.id, name: existing.name, role: "MAIN_BOTTLE" },
     description: null, is_others: false, updated_by: null, created_at: new Date(), updated_at: new Date(), deleted_at: null,
 };
 vi.mock("@/features/forecast/settings/use.settings", () => ({

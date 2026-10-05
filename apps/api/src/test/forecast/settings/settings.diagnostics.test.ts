@@ -10,7 +10,7 @@ const member = (overrides: Partial<MemberInput>): MemberInput => ({
     fg_name: overrides.fg_name ?? "Rose 100",
     category_slug:
         overrides.category_slug === undefined ? "parfum" : overrides.category_slug,
-    role: overrides.role === undefined ? "ANCHOR" : overrides.role,
+    role: overrides.role === undefined ? "MAIN_BOTTLE" : overrides.role,
     mirror_source_fg_slug: overrides.mirror_source_fg_slug ?? null,
     reference_distribution_percentage:
         overrides.reference_distribution_percentage ?? 100,
@@ -25,6 +25,25 @@ const group = (members: MemberInput[]): GroupInput => ({
 });
 
 describe("settings diagnostics", () => {
+    test("preserves whole-group ACUAN while EDAR splits by role", () => {
+        const diagnostics = diagnoseForecastGroup(group([
+            member({ fg_slug: "main", reference_distribution_percentage: 60 }),
+            member({ fg_slug: "vial", role: "VIAL", mirror_source_fg_slug: "main", reference_distribution_percentage: 40 }),
+        ]));
+        expect(diagnostics).toEqual([]);
+    });
+
+    test("ACUAN still includes Single, Atomizer and ineligible members", () => {
+        const diagnostics = diagnoseForecastGroup(group([
+            member({ fg_slug: "main", reference_distribution_percentage: 40 }),
+            member({ fg_slug: "single", role: "SINGLE", reference_distribution_percentage: 20 }),
+            member({ fg_slug: "atomizer", role: "ATOMIZER", reference_distribution_percentage: 20 }),
+            member({ fg_slug: "pending", reference_distribution_percentage: 20, is_forecast_eligible: false }),
+        ]));
+        expect(diagnostics.filter((item) => item.code === "ACUAN_TOTAL_NOT_100")).toEqual([]);
+        expect(diagnostics.filter((item) => item.code === "FG_NOT_ELIGIBLE")).toHaveLength(1);
+    });
+
     test("returns no warnings for a ready group", () => {
         expect(diagnoseForecastGroup(group([member({})]))).toEqual([]);
     });
@@ -40,7 +59,7 @@ describe("settings diagnostics", () => {
                 }),
                 member({
                     fg_slug: "fg-source",
-                    role: "MIRROR",
+                    role: "VIAL",
                     mirror_source_fg_slug: null,
                     distribution_percentage: 60,
                     reference_distribution_percentage: 60,
@@ -65,12 +84,12 @@ describe("settings diagnostics", () => {
                 member({ fg_slug: "fg-anchor" }),
                 member({
                     fg_slug: "fg-cross",
-                    role: "MIRROR",
+                    role: "VIAL",
                     mirror_source_fg_slug: "outside-group",
                 }),
                 member({
                     fg_slug: "fg-self",
-                    role: "MIRROR",
+                    role: "VIAL",
                     mirror_source_fg_slug: "fg-self",
                 }),
             ]),
@@ -93,7 +112,7 @@ describe("settings diagnostics", () => {
                 }),
                 member({
                     fg_slug: "fg-b",
-                    role: "INDEPENDENT",
+                    role: "SINGLE",
                     distribution_percentage: 125,
                     reference_distribution_percentage: 200,
                 }),
@@ -112,8 +131,8 @@ describe("settings diagnostics", () => {
         const diagnostics = diagnoseForecastGroup(
             group([
                 member({ fg_slug: "fg-a", distribution_percentage: 43.7, reference_distribution_percentage: 43.7 }),
-                member({ fg_slug: "fg-b", role: "INDEPENDENT", distribution_percentage: 28.1, reference_distribution_percentage: 28.1 }),
-                member({ fg_slug: "fg-c", role: "INDEPENDENT", distribution_percentage: 28.2, reference_distribution_percentage: 28.2 }),
+                member({ fg_slug: "fg-b", distribution_percentage: 28.1, reference_distribution_percentage: 28.1 }),
+                member({ fg_slug: "fg-c", distribution_percentage: 28.2, reference_distribution_percentage: 28.2 }),
             ]),
         );
 
@@ -127,12 +146,12 @@ describe("settings diagnostics", () => {
                 member({ fg_slug: "fg-a" }),
                 member({
                     fg_slug: "fg-b",
-                    role: "MIRROR",
+                    role: "VIAL",
                     mirror_source_fg_slug: "fg-c",
                 }),
                 member({
                     fg_slug: "fg-c",
-                    role: "MIRROR",
+                    role: "VIAL",
                     mirror_source_fg_slug: "fg-b",
                 }),
             ]),
@@ -153,7 +172,7 @@ describe("settings diagnostics", () => {
                 member({ fg_slug: "fg-anchor" }),
                 member({
                     fg_slug: "fg-mirror",
-                    role: "MIRROR",
+                    role: "VIAL",
                     mirror_source_fg_slug: "fg-anchor",
                     distribution_percentage: 0,
                     reference_distribution_percentage: 0,
@@ -167,5 +186,69 @@ describe("settings diagnostics", () => {
         expect(diagnostics.map((item) => item.code)).not.toContain(
             "INVALID_MIRROR_SOURCE",
         );
+    });
+
+    describe("EDAR total is checked per role over eligible members", () => {
+        const codes = (input: MemberInput[]) =>
+            diagnoseForecastGroup(group(input)).filter(
+                (item) => item.code === "EDAR_TOTAL_NOT_100",
+            );
+
+        test("Main Bottle and Vial each totalling 100% is valid, not 200%", () => {
+            expect(
+                codes([
+                    member({ fg_slug: "mb-e", distribution_percentage: 60 }),
+                    member({ fg_slug: "mb-p", distribution_percentage: 40 }),
+                    member({ fg_slug: "v-e", role: "VIAL", mirror_source_fg_slug: "mb-e", distribution_percentage: 70 }),
+                    member({ fg_slug: "v-p", role: "VIAL", mirror_source_fg_slug: "mb-p", distribution_percentage: 30 }),
+                ]),
+            ).toEqual([]);
+        });
+
+        test("flags an over-allocated Main Bottle set and names the role", () => {
+            const result = codes([
+                member({ fg_slug: "mb-e", distribution_percentage: 100 }),
+                member({ fg_slug: "mb-p", distribution_percentage: 50 }),
+            ]);
+            expect(result).toHaveLength(1);
+            expect(result[0]!.details).toContain("Main Bottle");
+        });
+
+        test("flags only the role that is off", () => {
+            const result = codes([
+                member({ fg_slug: "mb", distribution_percentage: 100 }),
+                member({ fg_slug: "v", role: "VIAL", mirror_source_fg_slug: "mb", distribution_percentage: 80 }),
+            ]);
+            expect(result).toHaveLength(1);
+            expect(result[0]!.details).toContain("Vial");
+        });
+
+        test("ignores a PENDING member, so a leftover EDAR on it cannot over-allocate", () => {
+            expect(
+                codes([
+                    member({ fg_slug: "mb-active", distribution_percentage: 100 }),
+                    member({ fg_slug: "mb-pending", distribution_percentage: 50, is_forecast_eligible: false }),
+                ]),
+            ).toEqual([]);
+        });
+
+        test("does not flag a role that has no eligible member", () => {
+            expect(
+                codes([
+                    member({ fg_slug: "mb", distribution_percentage: 100 }),
+                    member({ fg_slug: "v", role: "VIAL", mirror_source_fg_slug: "mb", distribution_percentage: 0, is_forecast_eligible: false }),
+                ]),
+            ).toEqual([]);
+        });
+
+        test("Atomizer and Single EDAR never count toward the total", () => {
+            expect(
+                codes([
+                    member({ fg_slug: "mb", distribution_percentage: 100 }),
+                    member({ fg_slug: "atom", role: "ATOMIZER", distribution_percentage: 100 }),
+                    member({ fg_slug: "solo", role: "SINGLE", distribution_percentage: 100 }),
+                ]),
+            ).toEqual([]);
+        });
     });
 });

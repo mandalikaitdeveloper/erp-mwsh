@@ -159,6 +159,7 @@ export function FGFilterDialog({
                             Status
                         </label>
                         <SelectFilter
+                            aria-label="Status"
                             placeholder="Semua status"
                             className="h-9 text-xs font-bold w-full"
                             value={draft.status ?? null}

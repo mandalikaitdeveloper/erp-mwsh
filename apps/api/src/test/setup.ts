@@ -1,6 +1,7 @@
 import prisma from '../config/prisma.js';
 import { redisClient } from '../config/redis.js';
 import { getAllPermissions } from '../lib/permissions.js';
+import { assertCurrentTestEnvironment } from './test-environment.js';
 
 const ALL_PERM_KEYS = getAllPermissions().map((p) => p.key);
 
@@ -8,6 +9,7 @@ export const TEST_SUPERADMIN_ID = "aaaaaaaa-0000-0000-0000-000000000001";
 export const TEST_STAFF_ID      = "aaaaaaaa-0000-0000-0000-000000000002";
 
 export async function resetDatabase(): Promise<void> {
+  await assertCurrentTestEnvironment();
   await prisma.purchaseOrderDeletionAudit.deleteMany();
   await prisma.purchaseReceiptItem.deleteMany();
   await prisma.purchaseReceipt.deleteMany();
@@ -104,5 +106,6 @@ async function seedPositions(): Promise<void> {
 }
 
 export async function flushRedis(): Promise<void> {
+  await assertCurrentTestEnvironment();
   await redisClient.flushdb();
 }

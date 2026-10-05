@@ -8,6 +8,12 @@ import { beforeAll, afterAll } from 'bun:test';
 const ARCH_ONLY = process.env.ARCH_ONLY === '1';
 const MIGRATION_ONLY = process.argv.some((arg) => arg.includes('src/test/migration/'));
 
+// Reject inherited development env before loading test modules or their hooks.
+if (!ARCH_ONLY) {
+  const { assertCurrentTestEnvironment } = await import('./test-environment.js');
+  await assertCurrentTestEnvironment(MIGRATION_ONLY);
+}
+
 beforeAll(async () => {
   if (ARCH_ONLY || MIGRATION_ONLY) return;
   const { resetDatabase, flushRedis } = await import('./setup.js');

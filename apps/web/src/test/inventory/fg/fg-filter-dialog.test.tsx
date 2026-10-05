@@ -33,6 +33,13 @@ async function select(name: string, label: string) {
 }
 
 describe("FG filter draft", () => {
+    it.each(["DISCONTINUE", "NEW_LAUNCHING"])("selects and applies %s status", async (status) => {
+        const { onApply } = setup();
+        await select("Status", status);
+        expect(onApply).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: "Terapkan" }));
+        expect(onApply).toHaveBeenCalledExactlyOnceWith({ status, gender: undefined, category_slug: undefined, size: undefined });
+    });
     it("maps master slug/name and actual size into a single typed apply draft", async () => {
         const { onApply } = setup({ gender: "MEN", status: "ACTIVE" });
         await select("Kategori / tipe produk", "Parfum");

@@ -116,6 +116,17 @@ export function useGlobalSettings() {
     return useQuery(settingsQueries.global());
 }
 
+export function useRunForecastSettings(open: boolean) {
+    return useQuery({
+        ...settingsQueries.global(),
+        // A run can change from one FG to its entire group. Refresh the
+        // singleton settings before presenting that scope on every open.
+        staleTime: 0,
+        refetchOnMount: "always",
+        enabled: open,
+    });
+}
+
 export function useGroups(params: QueryForecastGroupDTO) {
     return useQuery(settingsQueries.groups(params));
 }

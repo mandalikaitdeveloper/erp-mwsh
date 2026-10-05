@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { RequestFGGroupingChangeSchema } from "./grouping.schema.js";
 
 const current = { id: "11111111-1111-4111-8111-111111111111", version: 2 };
-const next = { ...current, role: "ANCHOR", mirror_source_fg_slug: null };
+const next = { ...current, role: "MAIN_BOTTLE", mirror_source_fg_slug: null };
 
 describe("RequestFGGroupingChangeSchema", () => {
   test.each([
@@ -11,7 +11,7 @@ describe("RequestFGGroupingChangeSchema", () => {
     { current, next: null },
     { current, next },
     { current, next: { ...next, id: "22222222-2222-4222-8222-222222222222", version: 3 } },
-    { current, next: { ...next, role: "MIRROR", mirror_source_fg_slug: " fg-source " } },
+    { current, next: { ...next, role: "VIAL", mirror_source_fg_slug: " fg-source " } },
     { current, next: { ...next, role: null } },
   ])("accepts explicit current/next boundaries: %j", (value) => {
     expect(RequestFGGroupingChangeSchema.safeParse(value).success).toBe(true);

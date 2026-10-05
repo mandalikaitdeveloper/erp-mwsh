@@ -119,10 +119,10 @@ const fgGroupedOrderSql = (query: QueryFGDTO): Prisma.Sql => {
         "fg_group"."id" ASC NULLS LAST,
         CASE
             WHEN "fg_group"."id" IS NULL THEN 4
-            WHEN "fp"."forecast_role" = 'ANCHOR' THEN 0
-            WHEN "fp"."forecast_role" = 'MIRROR' THEN 1
-            WHEN "fp"."forecast_role" = 'FULL_ATOM' THEN 2
-            WHEN "fp"."forecast_role" = 'INDEPENDENT' THEN 3
+            WHEN "fp"."forecast_role" = 'MAIN_BOTTLE' THEN 0
+            WHEN "fp"."forecast_role" = 'VIAL' THEN 1
+            WHEN "fp"."forecast_role" = 'ATOMIZER' THEN 2
+            WHEN "fp"."forecast_role" = 'SINGLE' THEN 3
             ELSE 4
         END ASC,
         ${fgInnerSortSql(query)} ${direction},

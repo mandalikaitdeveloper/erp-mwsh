@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   ForecastModelEnumSchema,
+  ForecastRunModelEnumSchema,
   ForecastStatusEnumSchema,
   ForecastTrendEnumSchema,
 } from "../enums.js";
@@ -25,7 +26,7 @@ export const RequestForecastSchema = z.object({
   start_month: z.number().int().min(1).max(12).optional(),
   start_year: z.number().int().min(2000).max(2100).optional(),
   horizon: z.number().int().min(1).max(12).optional(),
-  model_used: ForecastModelEnumSchema.optional(),
+  model_used: ForecastRunModelEnumSchema.optional(),
   month: z.number().int().min(1).max(12).optional(),
   year: z.number().int().min(2000).max(2100).optional(),
   final_forecast: Decimal18x2Schema.optional(),
@@ -117,12 +118,31 @@ export const ResponseForecastSchema = z.object({
 });
 export type ResponseForecastDTO = z.infer<typeof ResponseForecastSchema>;
 
+export const ForecastSkipReasonEnumSchema = z.enum([
+  "NO_ANCHOR_ISSUANCE",
+  "SYSTEM_RATIO_OUT_OF_RANGE",
+  "GROWTH_NOT_CONFIGURED",
+  "NO_SALES_HISTORY",
+  "NO_FORECAST_ROLE",
+  "NO_POOL_SOURCE",
+]);
+export type ForecastSkipReasonEnumDTO = z.infer<typeof ForecastSkipReasonEnumSchema>;
+
 export const ResponseForecastRunSchema = z.object({
   message: z.string(),
   processed_fg_count: z.number().int().nonnegative(),
   processed_record_count: z.number().int().nonnegative(),
   skipped_fg_count: z.number().int().nonnegative(),
   skipped_fgs: z.array(z.string()),
+  // Additive: per-FG skip reasons. Optional so existing responses still parse.
+  skipped_details: z
+    .array(
+      z.object({
+        fg: z.string(),
+        reason: ForecastSkipReasonEnumSchema,
+      }),
+    )
+    .optional(),
 });
 export type ResponseForecastRunDTO = z.infer<typeof ResponseForecastRunSchema>;
 

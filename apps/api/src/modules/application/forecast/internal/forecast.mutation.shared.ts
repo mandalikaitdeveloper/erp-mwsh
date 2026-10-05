@@ -42,7 +42,11 @@ type LockedForecastRow = {
     additional_ratio: Prisma.Decimal | null;
     is_actionable: boolean;
     status: "DRAFT" | "ADJUSTED" | "FINALIZED";
+    model_used: string;
 };
+
+const PERCENTAGE_MANUAL_EDIT_MESSAGE =
+    "Forecast mode Percentage tidak mendukung penyesuaian manual. Ubah growth atau EDAR lalu jalankan ulang.";
 
 type OthersForecastRowInput = {
     fg_id: string;
@@ -195,7 +199,7 @@ const lockForecast = async (
     year: number,
 ): Promise<LockedForecastRow | null> => {
     const [forecast] = await tx.$queryRaw<LockedForecastRow[]>`
-        SELECT base_forecast, additional_ratio, is_actionable, status
+        SELECT base_forecast, additional_ratio, is_actionable, status, model_used
         FROM "forecasts"
         WHERE fg_id = ${fgId}
           AND month = ${month}
@@ -269,6 +273,9 @@ export const updateManualForecast = async (
                 throw new ConflictError(
                     `Periode ${month}/${year} sudah di-finalize, reopen dulu`,
                 );
+            }
+            if (existing?.model_used === "PERCENTAGE") {
+                throw new ConflictError(PERCENTAGE_MANUAL_EDIT_MESSAGE);
             }
 
             if (lockedOthersFg && final_forecast !== undefined) {
@@ -567,6 +574,9 @@ export const updateSafetyRatio = async (
                 throw new ConflictError(
                     `Periode ${month}/${year} sudah di-finalize, reopen dulu`,
                 );
+            }
+            if (existing.model_used === "PERCENTAGE") {
+                throw new ConflictError(PERCENTAGE_MANUAL_EDIT_MESSAGE);
             }
             const resolvedBase = Number(existing.base_forecast);
             // Read the system ratio before upserting — a brand-new row's

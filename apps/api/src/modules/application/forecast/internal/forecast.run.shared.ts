@@ -10,6 +10,12 @@ import {
     type ForecastModelKey,
 } from "../forecast.engine.js";
 import {
+    runPercentageEngine,
+    type PercentageGroup,
+    type PercentageMember,
+    type PercentageSkipReason,
+} from "../forecast.percentage.engine.js";
+import {
     SYSTEM_RATIO_MAX,
     SYSTEM_RATIO_MIN,
     calculateNeedProduce,
@@ -43,6 +49,8 @@ const DEFAULT_FORECAST_HORIZON = 4;
 const FORECAST_RUN_CHUNK_SIZE = 500;
 const FORECAST_RUN_TRANSACTION_TIMEOUT_MS = 120_000;
 const FORECAST_HISTORY_MONTHS = 14;
+const DEFAULT_SALES_HISTORY_MONTHS = 3;
+const DEFAULT_SAFETY_WINDOW_MONTHS = 4;
 
 export type ForecastSkipReason =
     | "NO_ANCHOR_ISSUANCE"
@@ -54,12 +62,26 @@ export type BatchRow = {
     year: number;
     base_forecast: number;
     trend: ForecastTrend;
-    model_used: ForecastModelKey;
+    model_used: ForecastModelKey | "PERCENTAGE";
     system_ratio: number;
     is_actionable: boolean;
-    absolute_error: number;
+    absolute_error: number | null;
     mape: number | null;
     current_stock: number;
+    /**
+     * Percentage runs precompute the net requirement (stock already allocated);
+     * when present, `processRunChunk` stores it directly instead of applying
+     * the MODEL safety-ratio uplift.
+     */
+    percentage_final_forecast?: number;
+};
+
+export type PercentageSafetySeed = {
+    avg_forecast: number;
+    total_forecast: number;
+    safety_stock_quantity: number;
+    z_value: number;
+    lead_time: number | null;
 };
 
 export type SafetyStockSeed = {
@@ -258,6 +280,8 @@ export type ProcessRunChunkArgs = {
     startYear: number;
     generatedIn: string;
     actorEmail: string;
+    /** PERCENTAGE runs supply per-month safety instead of the MODEL per-FG seed. */
+    percentageSafety?: Map<string, PercentageSafetySeed>;
 };
 
 export type ProcessRunChunkResult = {
@@ -278,6 +302,7 @@ export const processRunChunk = async ({
     startYear,
     generatedIn,
     actorEmail,
+    percentageSafety,
 }: ProcessRunChunkArgs): Promise<ProcessRunChunkResult> => {
     const lockedFgs = await tx.$queryRaw<
         Array<{
@@ -374,31 +399,43 @@ export const processRunChunk = async ({
 
     const needProduceByPeriod = new Map<string, number>();
     const forecastValues = chunkRows.map((r) => {
-        const lockedRatio = lockedByPeriod.get(
-            `${r.fg_id}|${r.year}|${r.month}`,
-        );
+        const isPercentage = r.percentage_final_forecast !== undefined;
         const base = r.base_forecast;
-        const addRatio =
-            lockedRatio !== undefined
-                ? lockedRatio
-                : (existingAdditionalRatios.get(
-                      `${r.fg_id}|${r.month}|${r.year}`,
-                  ) ?? 0);
-        const seed = safetyStockSeeds.get(r.fg_id)!;
-        const baseSsRatio = Math.round(seed.ss_ratio * 100) / 100;
-        const addSsRatio = addSsRatioByFg.get(r.fg_id) ?? 0;
-        const finalForecast = resolveFinalForecast(
-            r.is_actionable,
-            base,
-            baseSsRatio,
-            addSsRatio,
-            addRatio,
-        );
-        const needProduce = calculateNeedProduce(
-            r.is_actionable,
-            finalForecast,
-            r.current_stock,
-        );
+        let addRatio: number;
+        let finalForecast: number;
+        let needProduce: number;
+        if (isPercentage) {
+            // Percentage already allocated stock into the net final value.
+            // Never run the MODEL uplift and never deduct stock again.
+            addRatio = 0;
+            finalForecast = r.percentage_final_forecast!;
+            needProduce = r.is_actionable ? finalForecast : 0;
+        } else {
+            const lockedRatio = lockedByPeriod.get(
+                `${r.fg_id}|${r.year}|${r.month}`,
+            );
+            addRatio =
+                lockedRatio !== undefined
+                    ? lockedRatio
+                    : (existingAdditionalRatios.get(
+                          `${r.fg_id}|${r.month}|${r.year}`,
+                      ) ?? 0);
+            const seed = safetyStockSeeds.get(r.fg_id)!;
+            const baseSsRatio = Math.round(seed.ss_ratio * 100) / 100;
+            const addSsRatio = addSsRatioByFg.get(r.fg_id) ?? 0;
+            finalForecast = resolveFinalForecast(
+                r.is_actionable,
+                base,
+                baseSsRatio,
+                addSsRatio,
+                addRatio,
+            );
+            needProduce = calculateNeedProduce(
+                r.is_actionable,
+                finalForecast,
+                r.current_stock,
+            );
+        }
         // Single source of truth for need_produce — FGSafetyStock's copy
         // (below) reuses this instead of recomputing from a different
         // ratio subset, so the two tables can never drift apart.
@@ -471,9 +508,29 @@ export const processRunChunk = async ({
     const ssValues = chunkRows
         .filter((r) => affected.has(`${r.fg_id}|${r.month}|${r.year}`))
         .map((r) => {
-            const seed = safetyStockSeeds.get(r.fg_id)!;
             const needProduce =
                 needProduceByPeriod.get(`${r.fg_id}|${r.year}|${r.month}`) ?? 0;
+            const percentage = percentageSafety?.get(
+                `${r.fg_id}|${r.year}|${r.month}`,
+            );
+            if (percentage) {
+                return {
+                    fg_id: r.fg_id,
+                    month: r.month,
+                    year: r.year,
+                    mean_absolute_error: 0,
+                    safety_stock_quantity: percentage.safety_stock_quantity,
+                    safety_stock_ratio: 0,
+                    z_value_used: percentage.z_value,
+                    lead_time_used: percentage.lead_time,
+                    avg_forecast: percentage.avg_forecast,
+                    total_forecast: percentage.total_forecast,
+                    need_produce: needProduce,
+                    additional_ratio: 0,
+                };
+            }
+            const seed = safetyStockSeeds.get(r.fg_id);
+            if (!seed) return null;
             return {
                 fg_id: r.fg_id,
                 month: r.month,
@@ -490,7 +547,8 @@ export const processRunChunk = async ({
                     ? (addSsRatioByFg.get(r.fg_id) ?? 0)
                     : 0,
             };
-        });
+        })
+        .filter((row): row is NonNullable<typeof row> => row !== null);
     if (ssValues.length > 0) {
         await tx.$executeRaw`
                 WITH input AS (
@@ -520,6 +578,7 @@ export const processRunChunk = async ({
                     avg_forecast          = EXCLUDED.avg_forecast,
                     total_forecast        = EXCLUDED.total_forecast,
                     need_produce          = EXCLUDED.need_produce,
+                    additional_ratio      = EXCLUDED.additional_ratio,
                     updated_at            = now()
             `;
     }
@@ -531,9 +590,16 @@ export const processRunChunk = async ({
     };
 };
 
-const getRunSetting = async (
-    db: ForecastRunDb,
-): Promise<{ use_lead_time: boolean; fg_forecast_active: boolean; auto_mape_threshold: number | null }> => {
+type RunSetting = {
+    use_lead_time: boolean;
+    fg_forecast_active: boolean;
+    auto_mape_threshold: number | null;
+    forecast_method: "MODEL" | "PERCENTAGE";
+    sales_history_months: number;
+    safety_window_months: number;
+};
+
+const getRunSetting = async (db: ForecastRunDb): Promise<RunSetting> => {
     const setting = await db.forecastSetting.findUnique({ where: { id: 1 } });
     return setting
         ? {
@@ -542,8 +608,305 @@ const getRunSetting = async (
               auto_mape_threshold: setting.auto_mape_threshold === null
                   ? null
                   : Number(setting.auto_mape_threshold),
+              forecast_method: setting.forecast_method,
+              sales_history_months: setting.sales_history_months,
+              safety_window_months: setting.safety_window_months,
           }
-        : { use_lead_time: false, fg_forecast_active: true, auto_mape_threshold: null };
+        : {
+              use_lead_time: false,
+              fg_forecast_active: true,
+              auto_mape_threshold: null,
+              forecast_method: "MODEL",
+              sales_history_months: DEFAULT_SALES_HISTORY_MONTHS,
+              safety_window_months: DEFAULT_SAFETY_WINDOW_MONTHS,
+          };
+};
+
+const runPercentageForecastSnapshot = async (
+    db: Prisma.TransactionClient,
+    body: RunForecastRequest,
+    actorEmail: string,
+    setting: RunSetting,
+): Promise<ResponseForecastRunDTO> => {
+    const fg_slug = body.fg_slug;
+    const start_year = Number(body.start_year);
+    const start_month = Number(body.start_month);
+    const horizon = Number(body.horizon ?? DEFAULT_FORECAST_HORIZON);
+    const monthsRange = Array.from({ length: horizon }, (_, i: number) =>
+        shiftMonth(start_year, start_month, i),
+    );
+    const anchor = shiftMonth(start_year, start_month, -1);
+    const historyMonths = Math.max(1, setting.sales_history_months);
+    const historyPeriods = Array.from({ length: historyMonths }, (_, i) =>
+        shiftMonth(anchor.year, anchor.month, -(historyMonths - 1) + i),
+    );
+
+    const eligibleWhere: Prisma.FinishGoodWhereInput = {
+        deleted_at: null,
+        is_others: false,
+        status: { in: [...FORECAST_ELIGIBLE_FG_STATUSES] },
+    };
+
+    const seedFgs: SelectedFG[] = fg_slug
+        ? await db.finishGood.findMany({
+              where: { ...eligibleWhere, slug: fg_slug },
+              select: FG_SELECT,
+          })
+        : await db.finishGood.findMany({ where: eligibleWhere, select: FG_SELECT });
+    if (seedFgs.length === 0)
+        throw new NotFoundError("FG tidak ditemukan / tidak aktif");
+
+    const groupIds = new Set<string>();
+    const ungroupedIds = new Set<string>();
+    for (const fg of seedFgs) {
+        const gid = fg.forecast_param?.forecast_group?.id ?? null;
+        if (gid) groupIds.add(gid);
+        else ungroupedIds.add(fg.id);
+    }
+
+    // Lock the complete pool, including ineligible members, before computing.
+    // Keep all SQL chunks in one serializable transaction: a concurrent edit
+    // while locks are acquired rejects the stale snapshot without partial rows.
+    if (groupIds.size > 0) {
+        await db.$queryRaw`
+            SELECT id FROM "forecast_groups"
+            WHERE id IN (${Prisma.join([...groupIds])}) ORDER BY id FOR UPDATE
+        `;
+    }
+    const membershipScope = groupIds.size > 0
+        ? Prisma.sql`p.forecast_group_id IN (${Prisma.join([...groupIds])}) OR`
+        : Prisma.empty;
+    await db.$queryRaw`
+        SELECT fg.id FROM "finish_goods" fg
+        LEFT JOIN "finish_good_forecast_params" p ON p.fg_id = fg.id
+        WHERE ${membershipScope} fg.id IN (${Prisma.join(seedFgs.map((fg) => fg.id))})
+        ORDER BY fg.id FOR UPDATE OF fg
+    `;
+    await db.$queryRaw`
+        SELECT p.fg_id FROM "finish_good_forecast_params" p
+        WHERE ${membershipScope} p.fg_id IN (${Prisma.join(seedFgs.map((fg) => fg.id))})
+        ORDER BY p.fg_id FOR UPDATE
+    `;
+
+    // A targeted run recalculates the whole group so members stay consistent.
+    const members: SelectedFG[] = await db.finishGood.findMany({
+        where: {
+            ...eligibleWhere,
+            OR: [
+                ...(groupIds.size
+                    ? [{ forecast_param: { is: { forecast_group_id: { in: [...groupIds] } } } }]
+                    : []),
+                ...(ungroupedIds.size ? [{ id: { in: [...ungroupedIds] } }] : []),
+            ],
+        },
+        select: FG_SELECT,
+    });
+    if (members.length === 0)
+        throw new NotFoundError("FG tidak ditemukan / tidak aktif");
+    const memberIds = members.map((m) => m.id);
+
+    const [issuanceRows, stockRows, growthRows] = await Promise.all([
+        db.fGIssuance.groupBy({
+            by: ["fg_id", "year", "month"] as ["fg_id", "year", "month"],
+            _sum: { qty: true },
+            where: {
+                fg_id: { in: memberIds },
+                OR: historyPeriods.map((p) => ({ year: p.year, month: p.month })),
+            },
+        }),
+        db.fGStock.groupBy({
+            by: ["fg_id"] as ["fg_id"],
+            _sum: { qty: true },
+            where: {
+                fg_id: { in: memberIds },
+                period_month: monthDate(start_year, start_month),
+            },
+        }),
+        db.forecastPercentage.findMany({
+            where: { OR: monthsRange.map((m) => ({ year: m.year, month: m.month })) },
+            select: { year: true, month: true, value: true },
+        }),
+    ]);
+
+    const issuanceMap = new Map<string, number>();
+    for (const row of issuanceRows) {
+        issuanceMap.set(
+            `${row.fg_id}|${row.year}|${row.month}`,
+            Number(row._sum.qty ?? 0),
+        );
+    }
+    const stockMap = new Map<string, number>(
+        stockRows.map((r) => [r.fg_id, Number(r._sum.qty ?? 0)]),
+    );
+    const growthMap = new Map<string, number>(
+        growthRows.map((g) => [`${g.year}-${g.month}`, Number(g.value)]),
+    );
+    const growth = monthsRange.map((m) => {
+        const key = `${m.year}-${m.month}`;
+        return growthMap.has(key) ? growthMap.get(key)! : null;
+    });
+
+    const avgById = new Map<string, number>();
+    for (const member of members) {
+        let sum = 0;
+        for (const p of historyPeriods) {
+            sum += issuanceMap.get(`${member.id}|${p.year}|${p.month}`) ?? 0;
+        }
+        avgById.set(member.id, sum / historyMonths);
+    }
+
+    const byGroup = new Map<string | null, PercentageMember[]>();
+    const codeById = new Map<string, string>();
+    const memberById = new Map(members.map((m) => [m.id, m]));
+    for (const member of members) {
+        codeById.set(member.id, member.code);
+        const gid = member.forecast_param?.forecast_group?.id ?? null;
+        const list = byGroup.get(gid) ?? [];
+        list.push({
+            fg_id: member.id,
+            role: member.forecast_param?.forecast_role ?? null,
+            edar: Number(member.forecast_param?.distribution_percentage ?? 0),
+            avg: avgById.get(member.id) ?? 0,
+            opening_stock: stockMap.get(member.id) ?? 0,
+            safety_percentage: Number(member.forecast_param?.safety_percentage ?? 0),
+            z_value: Number(member.forecast_param?.z_value ?? 1.65),
+            lead_time: member.forecast_param?.lead_time ?? 30,
+        });
+        byGroup.set(gid, list);
+    }
+    const groups: PercentageGroup[] = [...byGroup.entries()].map(
+        ([group_id, list]) => ({ group_id, members: list }),
+    );
+
+    const result = runPercentageEngine({
+        groups,
+        periods: monthsRange,
+        growth,
+        safety_window_months: setting.safety_window_months,
+    });
+
+    const skippedFgs = result.skipped.map((s) => codeById.get(s.fg_id) ?? s.fg_id);
+    const skippedDetails = result.skipped.map((s) => ({
+        fg: codeById.get(s.fg_id) ?? s.fg_id,
+        reason: s.reason,
+    }));
+
+    if (result.rows.length === 0) {
+        const growthMissing = skippedDetails.some(
+            (d) => d.reason === "GROWTH_NOT_CONFIGURED",
+        );
+        return {
+            message: growthMissing
+                ? `Data persentase forecast untuk periode ${start_month}/${start_year} belum diatur — mode Percentage tidak dijalankan.`
+                : `Tidak ada FG yang dihitung pada mode Percentage — ${skippedFgs.length} FG dilewati.`,
+            processed_fg_count: 0,
+            processed_record_count: 0,
+            skipped_fg_count: skippedFgs.length,
+            skipped_fgs: skippedFgs,
+            skipped_details: skippedDetails,
+        };
+    }
+
+    const batch: BatchRow[] = result.rows.map((row) => ({
+        fg_id: row.fg_id,
+        month: row.month,
+        year: row.year,
+        base_forecast: row.base_forecast,
+        trend: row.trend,
+        model_used: "PERCENTAGE",
+        system_ratio: 0,
+        is_actionable: row.is_actionable,
+        absolute_error: null,
+        mape: null,
+        current_stock: stockMap.get(row.fg_id) ?? 0,
+        percentage_final_forecast: row.final_forecast,
+    }));
+
+    const percentageSafety = new Map<string, PercentageSafetySeed>();
+    for (const s of result.safety) {
+        const member = memberById.get(s.fg_id);
+        percentageSafety.set(`${s.fg_id}|${s.year}|${s.month}`, {
+            avg_forecast: s.avg_forecast,
+            total_forecast: s.total_forecast,
+            safety_stock_quantity: s.safety_stock_quantity,
+            z_value: Number(member?.forecast_param?.z_value ?? 1.65),
+            lead_time: member?.forecast_param?.lead_time ?? 30,
+        });
+    }
+
+    const generatedIn = new Date();
+    generatedIn.setUTCHours(0, 0, 0, 0);
+    const generatedInStr = generatedIn.toISOString().slice(0, 10);
+    const fgIdsForRun = [...new Set(batch.map((r) => r.fg_id))].sort();
+    const rowsByFg = groupRowsByFg(batch);
+
+    let processedRecordCount = 0;
+    let processedFgCount = 0;
+    for (let i = 0; i < fgIdsForRun.length; i += FORECAST_RUN_CHUNK_SIZE) {
+        const chunkResult = await processRunChunk({
+            tx: db,
+            chunkFgIds: fgIdsForRun.slice(i, i + FORECAST_RUN_CHUNK_SIZE),
+            isTargetedRun: Boolean(fg_slug),
+            rowsByFg,
+            safetyStockSeeds: new Map(),
+            existingAdditionalRatios: new Map(),
+            monthsRange,
+            startMonth: start_month,
+            startYear: start_year,
+            generatedIn: generatedInStr,
+            actorEmail,
+            percentageSafety,
+        });
+        processedRecordCount += chunkResult.recordCount;
+        processedFgCount += chunkResult.fgCount;
+    }
+
+    return {
+        message: `Forecast Percentage berhasil disimpan: ${processedRecordCount} record.`,
+        processed_fg_count: processedFgCount,
+        processed_record_count: processedRecordCount,
+        skipped_fg_count: skippedFgs.length,
+        skipped_fgs: skippedFgs,
+        skipped_details: skippedDetails,
+    };
+};
+
+const runPercentageForecast = async (
+    db: ForecastRunDb,
+    body: RunForecastRequest,
+    actorEmail: string,
+    setting: RunSetting,
+): Promise<ResponseForecastRunDTO> => {
+    try {
+        return await db.$transaction(
+            (tx) => runPercentageForecastSnapshot(tx, body, actorEmail, setting),
+            {
+                timeout: FORECAST_RUN_TRANSACTION_TIMEOUT_MS,
+                isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+            },
+        );
+    } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError) {
+            // Adapter-pg wraps raw SQL conflicts as P2010, retaining PostgreSQL
+            // SQLSTATE in driverAdapterError.cause instead of Prisma P2034.
+            const adapterError = error.meta?.driverAdapterError;
+            const cause = typeof adapterError === "object" && adapterError !== null && "cause" in adapterError
+                ? adapterError.cause
+                : null;
+            const sqlState = error.meta?.code ?? (
+                typeof cause === "object" && cause !== null && "originalCode" in cause
+                    ? cause.originalCode
+                    : null
+            );
+            const retryableConflict = error.code === "P2034" || (
+                error.code === "P2010" && (sqlState === "40001" || sqlState === "40P01")
+            );
+            if (retryableConflict) {
+                throw new BadRequestError("Data grup forecast berubah selama proses. Jalankan ulang forecast Percentage; tidak ada hasil parsial yang disimpan.");
+            }
+        }
+        throw error;
+    }
 };
 
 export const runForecast = async (
@@ -561,6 +924,18 @@ export const runForecast = async (
     const monthsRange = Array.from({ length: horizon }, (_, i: number) =>
         shiftMonth(start_year, start_month, i),
     );
+
+    const setting = await getRunSetting(db);
+    // PERCENTAGE only runs while the FG forecast is active. An inactive stored
+    // combination falls back to MODEL rather than silently using percentages.
+    if (setting.forecast_method === "PERCENTAGE" && setting.fg_forecast_active) {
+        return runPercentageForecast(db, body, actorEmail, setting);
+    }
+
+    const withFallbackMessage = (result: ResponseForecastRunDTO): ResponseForecastRunDTO =>
+        setting.forecast_method === "PERCENTAGE" && !setting.fg_forecast_active
+            ? { ...result, message: `FG forecast tidak aktif; forecast menggunakan MODEL. ${result.message}` }
+            : result;
 
     const fgs: SelectedFG[] = fg_slug
         ? await db.finishGood.findMany({
@@ -589,7 +964,7 @@ export const runForecast = async (
         shiftMonth(anchor.year, anchor.month, -(FORECAST_HISTORY_MONTHS - 1) + i),
     );
 
-    const [issuanceRows, currentStockRows, existingForecasts, setting] =
+    const [issuanceRows, currentStockRows, existingForecasts] =
         await Promise.all([
             db.fGIssuance.groupBy({
                 by: ["fg_id", "year", "month"] as ["fg_id", "year", "month"],
@@ -625,7 +1000,6 @@ export const runForecast = async (
                     additional_ratio: true,
                 },
             }),
-            getRunSetting(db),
         ]);
 
     const issuanceMap = new Map<string, number>();
@@ -666,12 +1040,12 @@ export const runForecast = async (
         });
 
     if (batch.length === 0) {
-        return resolveEmptyBatchOutcome({
+        return withFallbackMessage(resolveEmptyBatchOutcome({
             isTargetedRun: Boolean(fg_slug),
             skippedFgIds,
             skippedReasons,
             anchor,
-        });
+        }));
     }
 
     const generatedIn = new Date();
@@ -730,11 +1104,11 @@ export const runForecast = async (
         );
     }
 
-    return {
+    return withFallbackMessage({
         message: `Forecast berhasil disimpan: ${processedRecordCount} record.`,
         processed_fg_count: processedFgCount,
         processed_record_count: processedRecordCount,
         skipped_fg_count: skippedFgIds.length,
         skipped_fgs: skippedFgIds,
-    };
+    });
 };

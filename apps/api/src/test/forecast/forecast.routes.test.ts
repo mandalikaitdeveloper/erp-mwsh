@@ -177,7 +177,7 @@ describe("forecast route group sales ordering", () => {
             } });
             await prisma.finishGoodForecastParam.update({
                 where: { fg_id: fg.id },
-                data: { forecast_group_id: group.id, forecast_role: "ANCHOR" },
+                data: { forecast_group_id: group.id, forecast_role: "MAIN_BOTTLE" },
             });
         }
         await prisma.fGIssuance.updateMany({
@@ -193,7 +193,7 @@ describe("forecast route group sales ordering", () => {
             expect(payload.data.items[0]?.fg_code).toBe(expectedFg.code);
             expect(payload.data.total).toBe(2);
             expect(payload.data.items[0]?.forecast_group).toEqual({
-                id: expect.any(String), name: page === 1 ? "Beta" : "Alpha", role: "ANCHOR",
+                id: expect.any(String), name: page === 1 ? "Beta" : "Alpha", role: "MAIN_BOTTLE",
             });
         }
     });
@@ -210,19 +210,19 @@ describe("forecast route group sales ordering", () => {
                 suffix: "MEMBER-Z-MAIN",
                 category: "PERFUME INTENSE",
                 size: 120,
-                role: "INDEPENDENT",
+                role: "SINGLE",
             },
             {
                 suffix: "MEMBER-B-ATOM",
                 category: "Atomizer",
                 size: 10,
-                role: "FULL_ATOM",
+                role: "ATOMIZER",
             },
             {
                 suffix: "MEMBER-A-DISPLAY",
                 category: "Display Parfum",
                 size: 120,
-                role: "ANCHOR",
+                role: "MAIN_BOTTLE",
             },
         ] as const;
         const expected = [];

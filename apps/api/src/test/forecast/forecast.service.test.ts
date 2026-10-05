@@ -256,9 +256,9 @@ async function createGroupSalesFixtures() {
     const first = await createChannel("GROUP-SALES-1");
     const second = await createChannel("GROUP-SALES-2");
     for (const [fg, group, role] of [
-        [a, alpha, "ANCHOR"],
-        [b, beta, "ANCHOR"],
-        [sibling, beta, "MIRROR"],
+        [a, alpha, "MAIN_BOTTLE"],
+        [b, beta, "MAIN_BOTTLE"],
+        [sibling, beta, "VIAL"],
     ] as const) {
         await prisma.finishGoodForecastParam.update({
             where: { fg_id: fg.id },
@@ -291,19 +291,19 @@ async function createMemberOrderFixtures() {
         data: { name: "Member order", name_key: "TEST-GROUP-MEMBER-ORDER" },
     });
     const specs = [
-        { key: "Z-P120", category: "PERFUME INTENSE", size: 120, role: "INDEPENDENT" },
-        { key: "Y-E120", category: "EXT", size: 120, role: "INDEPENDENT" },
-        { key: "X-P110", category: "Parfum", size: 110, role: "INDEPENDENT" },
-        { key: "W-E110", category: "EXT", size: 110, role: "INDEPENDENT" },
-        { key: "V-P-UNKNOWN-SIZE", category: "PERFUME INTENSE", size: null, role: "INDEPENDENT" },
-        { key: "V-V2E", category: "perfume intense", size: 2, role: "INDEPENDENT" },
-        { key: "U-V2P", category: "ext", size: 2, role: "INDEPENDENT" },
-        { key: "T-ATOM", category: "Atomizer", size: 10, role: "FULL_ATOM" },
-        { key: "S-15", category: "Glass Woman", size: 15, role: "INDEPENDENT" },
+        { key: "Z-P120", category: "PERFUME INTENSE", size: 120, role: "SINGLE" },
+        { key: "Y-E120", category: "EXT", size: 120, role: "SINGLE" },
+        { key: "X-P110", category: "Parfum", size: 110, role: "SINGLE" },
+        { key: "W-E110", category: "EXT", size: 110, role: "SINGLE" },
+        { key: "V-P-UNKNOWN-SIZE", category: "PERFUME INTENSE", size: null, role: "SINGLE" },
+        { key: "V-V2E", category: "perfume intense", size: 2, role: "SINGLE" },
+        { key: "U-V2P", category: "ext", size: 2, role: "SINGLE" },
+        { key: "T-ATOM", category: "Atomizer", size: 10, role: "ATOMIZER" },
+        { key: "S-15", category: "Glass Woman", size: 15, role: "SINGLE" },
         { key: "R-OTHER", category: "Unclassified", size: 10, role: null },
         { key: "Q-MISSING", category: null, size: null, role: null },
-        { key: "B-DISPLAY", category: "Display Parfum", size: 120, role: "ANCHOR" },
-        { key: "A-TESTER", category: "Tester EXT", size: 15, role: "MIRROR" },
+        { key: "B-DISPLAY", category: "Display Parfum", size: 120, role: "MAIN_BOTTLE" },
+        { key: "A-TESTER", category: "Tester EXT", size: 15, role: "VIAL" },
     ] as const;
     const rows = [];
     for (const [index, spec] of specs.entries()) {
@@ -641,7 +641,7 @@ describe("forecast.service.get", () => {
                     );
                     expect(codes).toEqual(expected);
                     expect(new Set(codes).size).toBe(rows.length);
-                    expect(full.items.at(-1)?.forecast_group?.role).toBe("MIRROR");
+                    expect(full.items.at(-1)?.forecast_group?.role).toBe("VIAL");
 
                     const filtered = await get({
                         ...query,
@@ -740,7 +740,7 @@ describe("forecast.service.get", () => {
             createFg("GRP-E-BETA"),
             createFg("GRP-0-UNGROUPED"),
         ]);
-        const roles = ["ANCHOR", "MIRROR", "FULL_ATOM", "INDEPENDENT", null] as const;
+        const roles = ["MAIN_BOTTLE", "VIAL", "ATOMIZER", "SINGLE", null] as const;
         for (const [index, role] of roles.entries()) {
             await prisma.finishGoodForecastParam.update({
                 where: { fg_id: rows[index]!.id },
@@ -749,7 +749,7 @@ describe("forecast.service.get", () => {
         }
         await prisma.finishGoodForecastParam.update({
             where: { fg_id: rows[5]!.id },
-            data: { forecast_group_id: beta.id, forecast_role: "ANCHOR" },
+            data: { forecast_group_id: beta.id, forecast_role: "MAIN_BOTTLE" },
         });
 
         const query = {
@@ -777,7 +777,7 @@ describe("forecast.service.get", () => {
         expect(items[0]?.forecast_group).toEqual({
             id: alpha.id,
             name: "Alpha",
-            role: "MIRROR",
+            role: "VIAL",
         });
         expect(items.at(-1)?.forecast_group).toBeNull();
         expect(page1.total).toBe(7);

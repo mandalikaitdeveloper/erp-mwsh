@@ -28,7 +28,7 @@ describe("Forecast Settings contracts", () => {
   test("validates compact forecast group membership", () => {
     const id = "a1b2c3d4-0000-4000-8000-000000000000";
 
-    for (const role of ["ANCHOR", "MIRROR", "FULL_ATOM", "INDEPENDENT", null] as const) {
+    for (const role of ["MAIN_BOTTLE", "VIAL", "ATOMIZER", "SINGLE", null] as const) {
       expect(ResponseForecastGroupMembershipSchema.parse({ id, name: "ROSE", role })).toEqual({
         id,
         name: "ROSE",
@@ -36,10 +36,10 @@ describe("Forecast Settings contracts", () => {
       });
     }
 
-    expect(ResponseForecastGroupMembershipSchema.safeParse({ id: "not-a-guid", name: "ROSE", role: "ANCHOR" }).success).toBe(false);
-    expect(ResponseForecastGroupMembershipSchema.safeParse({ id, name: "", role: "ANCHOR" }).success).toBe(false);
+    expect(ResponseForecastGroupMembershipSchema.safeParse({ id: "not-a-guid", name: "ROSE", role: "MAIN_BOTTLE" }).success).toBe(false);
+    expect(ResponseForecastGroupMembershipSchema.safeParse({ id, name: "", role: "MAIN_BOTTLE" }).success).toBe(false);
     expect(ResponseForecastGroupMembershipSchema.safeParse({ id, name: "ROSE", role: "PRIMARY" }).success).toBe(false);
-    expect(ResponseForecastGroupMembershipSchema.safeParse({ id, name: "ROSE", role: "ANCHOR", extra: true }).success).toBe(false);
+    expect(ResponseForecastGroupMembershipSchema.safeParse({ id, name: "ROSE", role: "MAIN_BOTTLE", extra: true }).success).toBe(false);
   });
 
   test("accepts both MODEL and PERCENTAGE for global updates", () => {
@@ -65,6 +65,29 @@ describe("Forecast Settings contracts", () => {
     }).success).toBe(false);
   });
 
+  test("rejects PERCENTAGE while FG forecast is inactive, accepts it when active", () => {
+    const base = { use_lead_time: true, sales_history_months: 3, safety_window_months: 4 };
+    const inactive = RequestForecastSettingSchema.safeParse({
+      ...base,
+      forecast_method: "PERCENTAGE",
+      fg_forecast_active: false,
+    });
+    expect(inactive.success).toBe(false);
+    if (!inactive.success) {
+      expect(inactive.error.issues.some((issue) => issue.path[0] === "forecast_method")).toBe(true);
+    }
+    expect(RequestForecastSettingSchema.safeParse({
+      ...base,
+      forecast_method: "PERCENTAGE",
+      fg_forecast_active: true,
+    }).success).toBe(true);
+    expect(RequestForecastSettingSchema.safeParse({
+      ...base,
+      forecast_method: "MODEL",
+      fg_forecast_active: false,
+    }).success).toBe(true);
+  });
+
   test("validates windows, roles, and nullable ACUAN", () => {
     expect(RequestForecastSettingSchema.safeParse({
       forecast_method: "MODEL",
@@ -78,7 +101,7 @@ describe("Forecast Settings contracts", () => {
       sales_history_months: 13,
       safety_window_months: 4,
     }).success).toBe(false);
-    expect(ForecastRoleEnumSchema.parse("ANCHOR")).toBe("ANCHOR");
+    expect(ForecastRoleEnumSchema.parse("MAIN_BOTTLE")).toBe("MAIN_BOTTLE");
     expect(RequestForecastGroupSchema.safeParse({
       name: "EDP 100",
       members: [{
@@ -94,7 +117,7 @@ describe("Forecast Settings contracts", () => {
       name: "EDP 100",
       members: [{
         fg_slug: "fg-100",
-        role: "ANCHOR",
+        role: "MAIN_BOTTLE",
         mirror_source_fg_slug: null,
         reference_distribution_percentage: 200.01,
         distribution_percentage: 0,
@@ -164,7 +187,7 @@ describe("Forecast Settings contracts", () => {
       name: "EDP 100",
       members: [{
         fg_slug: "fg-100",
-        role: "ANCHOR",
+        role: "MAIN_BOTTLE",
         mirror_source_fg_slug: null,
         reference_distribution_percentage: value,
         distribution_percentage: value,
@@ -178,7 +201,7 @@ describe("Forecast Settings contracts", () => {
       name: "EDP 100",
       members: [{
         fg_slug: "fg-100",
-        role: "ANCHOR",
+        role: "MAIN_BOTTLE",
         mirror_source_fg_slug: null,
         reference_distribution_percentage: value,
         distribution_percentage: value,
@@ -192,7 +215,7 @@ describe("Forecast Settings contracts", () => {
       fg_slug: "fg-100",
       fg_code: "FG100",
       fg_name: "EDP 100",
-      role: "ANCHOR" as const,
+      role: "MAIN_BOTTLE" as const,
       mirror_source_fg_slug: null,
       reference_distribution_percentage: 200,
       distribution_percentage: 200,
@@ -214,7 +237,7 @@ describe("Forecast Settings contracts", () => {
         fg_slug: "fg-100",
         fg_code: "FG100",
         fg_name: "Parfum EDP 100",
-        role: "ANCHOR",
+        role: "MAIN_BOTTLE",
         mirror_source_fg_slug: null,
         reference_distribution_percentage: 100,
         distribution_percentage: 100,
@@ -323,7 +346,7 @@ describe("Forecast Settings contracts", () => {
   test("bootstrap candidate carries no persisted id/version/timestamps", () => {
     const member = {
       fg_slug: "fg-100",
-      role: "ANCHOR" as const,
+      role: "MAIN_BOTTLE" as const,
       mirror_source_fg_slug: null,
       reference_distribution_percentage: null,
       distribution_percentage: 0,

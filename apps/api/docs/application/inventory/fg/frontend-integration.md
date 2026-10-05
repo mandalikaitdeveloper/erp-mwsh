@@ -79,6 +79,14 @@ wire-date parsing. API tests parse actual serialized output with ResponseFGSchem
 | GET    | `/api/app/master/fg-category`         | 200    | `?search=<string>`             | `ResponseMasterCategoryDTO[]`                                           |
 | GET    | `/api/app/master/unit`                | 200    | `?search=<string>`             | `ResponseMasterUnitDTO[]`                                               |
 
+`FGStatus` accepts `PENDING`, `ACTIVE`, `FAVOURITE`, `DISCONTINUE`, and
+`NEW_LAUNCHING` for create/update, status mutation and list/export filters.
+Default remains `ACTIVE`. Status writes require `inventory:fg:write`; invalid
+status returns 422, missing FG 404, unauthenticated 401 and forbidden 403.
+Apply migration `20261004204000_add_fg_lifecycle_statuses` before using the new
+values. Create/Edit/Builder and filters derive their choices from `FG_STATUS`.
+Table badges and notifications display Discontinue and New Launching.
+
 ---
 
 ## 3. Service
@@ -665,7 +673,7 @@ for this execution per user choice.
 forecast_group: {
   id: string; // existing group GUID
   version: number; // current positive integer version
-  role: "ANCHOR" | "MIRROR" | "FULL_ATOM" | "INDEPENDENT" | null;
+  role: "MAIN_BOTTLE" | "VIAL" | "ATOMIZER" | "SINGLE" | null;
   mirror_source_fg_slug: string | null;
 } | null // omission/null creates without membership
 ```
@@ -675,7 +683,7 @@ forecast_group: {
 | POST `/api/app/inventory/fg` | `inventory:fg:write`, plus `forecast:read` and `forecast:settings` when grouping supplied | 201 `ResponseFGDTO` |
 | POST `/api/app/inventory/fg/builder` | Same grouping permissions plus existing conditional RM/recipe/supplier gates | 201 `ResponseFGBuilderDTO` |
 
-Only ACTIVE/FAVOURITE may join. MIRROR source must belong to the selected group; missing role/source is saved as incomplete configuration. ACUAN initially copies EDAR. FG and grouping writes, version increment and GROUP UPDATE history share one transaction. Failure rolls everything back. Missing group or invalid source: 400 with form path; stale version: 409. Refresh group version explicitly before retrying.
+Only ACTIVE/FAVOURITE may join. VIAL source must belong to the selected group; missing role/source is saved as incomplete configuration. ACUAN initially copies EDAR. FG and grouping writes, version increment and GROUP UPDATE history share one transaction. Failure rolls everything back. Missing group or invalid source: 400 with form path; stale version: 409. Refresh group version explicitly before retrying.
 
 Frontend reuses `useGroups`/`useGroup` Settings factories. Picker lives below planning on Create; builder shows Forecast before Review only with both permissions. Successful create invalidates inventory, Settings groups/details/history, FG/others/RM forecast data; RM run polling is excluded. Existing recipe/RM/supplier builder invalidations remain.
 

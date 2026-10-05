@@ -291,6 +291,31 @@ describe("PATCH /api/app/inventory/fg/:slug", () => {
 });
 
 describe("PATCH /api/app/inventory/fg/status/:slug", () => {
+    test.each(["DISCONTINUE", "NEW_LAUNCHING"])("persists %s and exposes it through status-filtered list and exports", async (status) => {
+        await createFG();
+        const res = await app.request(`/api/app/inventory/fg/status/route-test-fg?status=${status}`, {
+            method: "PATCH",
+            headers: json(superToken),
+        });
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as { data: { status: string } };
+        expect(body.data.status).toBe(status);
+        expect((await prisma.finishGood.findUniqueOrThrow({ where: { slug: "route-test-fg" } })).status).toBe(status);
+
+        const list = await app.request(`/api/app/inventory/fg?status=${status}`, { headers: auth(superToken) });
+        expect(list.status).toBe(200);
+        const listed = await list.json() as { data: { items: Array<{ slug: string; status: string }> } };
+        expect(listed.data.items).toContainEqual(expect.objectContaining({ slug: "route-test-fg", status }));
+
+        const csv = await app.request(`/api/app/inventory/fg/export?status=${status}`, { headers: auth(superToken) });
+        expect(csv.status).toBe(200);
+        expect(await csv.text()).toContain(status);
+
+        const printed = await app.request(`/api/app/inventory/fg/export/print?status=${status}`, { headers: auth(superToken) });
+        expect(printed.status).toBe(200);
+        expect(await printed.text()).toContain(status);
+    });
+
     test("200 changes status", async () => {
         await createFG();
         const res = await app.request("/api/app/inventory/fg/status/route-test-fg?status=FAVOURITE", {

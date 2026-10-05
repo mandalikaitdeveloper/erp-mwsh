@@ -52,7 +52,7 @@ type GroupMemberInput = {
     fg_slug: string;
     fg_code?: string | null;
     fg_name?: string | null;
-    role: "ANCHOR" | "MIRROR" | "FULL_ATOM" | "INDEPENDENT" | null;
+    role: "MAIN_BOTTLE" | "VIAL" | "ATOMIZER" | "SINGLE" | null;
     mirror_source_fg_slug: string | null;
     reference_distribution_percentage: number | null;
     distribution_percentage: number;
@@ -493,10 +493,26 @@ export async function listGroups(
                     forecast_group_id,
                     COUNT(*)::int AS member_count,
                     COALESCE(SUM(distribution_percentage), 0) AS edar_total,
+                    COALESCE(SUM(distribution_percentage) FILTER (
+                        WHERE forecast_role = 'MAIN_BOTTLE'
+                          AND deleted_at IS NULL AND status IN ('ACTIVE', 'FAVOURITE')
+                    ), 0) AS edar_main_bottle,
+                    COUNT(*) FILTER (
+                        WHERE forecast_role = 'MAIN_BOTTLE'
+                          AND deleted_at IS NULL AND status IN ('ACTIVE', 'FAVOURITE')
+                    )::int AS eligible_main_bottle_count,
+                    COALESCE(SUM(distribution_percentage) FILTER (
+                        WHERE forecast_role = 'VIAL'
+                          AND deleted_at IS NULL AND status IN ('ACTIVE', 'FAVOURITE')
+                    ), 0) AS edar_vial,
+                    COUNT(*) FILTER (
+                        WHERE forecast_role = 'VIAL'
+                          AND deleted_at IS NULL AND status IN ('ACTIVE', 'FAVOURITE')
+                    )::int AS eligible_vial_count,
                     COALESCE(SUM(COALESCE(reference_distribution_percentage, 0)), 0) AS acuan_total,
                     COUNT(*) FILTER (WHERE forecast_role IS NULL)::int AS missing_role_count,
                     COUNT(*) FILTER (
-                        WHERE forecast_role = 'MIRROR' AND mirror_source_fg_id IS NULL
+                        WHERE forecast_role = 'VIAL' AND mirror_source_fg_id IS NULL
                     )::int AS missing_mirror_count,
                     COUNT(*) FILTER (
                         WHERE mirror_source_fg_id IS NOT NULL
@@ -505,7 +521,7 @@ export async function listGroups(
                     COUNT(*) FILTER (
                         WHERE deleted_at IS NOT NULL OR status NOT IN ('ACTIVE', 'FAVOURITE')
                     )::int AS ineligible_count,
-                    COUNT(*) FILTER (WHERE forecast_role = 'ANCHOR')::int AS anchor_count
+                    COUNT(*) FILTER (WHERE forecast_role = 'MAIN_BOTTLE')::int AS anchor_count
                 FROM member_flags
                 GROUP BY forecast_group_id
             )
@@ -520,7 +536,8 @@ export async function listGroups(
                     + invalid_mirror_count
                     + ineligible_count
                     + CASE WHEN anchor_count = 0 THEN 1 ELSE 0 END
-                    + CASE WHEN ROUND(edar_total * 100) <> 10000 THEN 1 ELSE 0 END
+                    + CASE WHEN eligible_main_bottle_count > 0 AND ROUND(edar_main_bottle * 100) <> 10000 THEN 1 ELSE 0 END
+                    + CASE WHEN eligible_vial_count > 0 AND ROUND(edar_vial * 100) <> 10000 THEN 1 ELSE 0 END
                     + CASE WHEN ROUND(acuan_total * 100) <> 10000 THEN 1 ELSE 0 END
                 )::int AS warning_count
             FROM grouped

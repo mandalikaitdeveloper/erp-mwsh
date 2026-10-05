@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   ForecastModelEnumSchema,
+  ForecastRunModelEnumSchema,
   ForecastStatusEnumSchema,
   ForecastTrendEnumSchema,
 } from "../../enums.js";
@@ -20,7 +21,7 @@ export const RequestForecastRmSchema = z.object({
   start_month: z.number().int().min(1).max(12).optional(),
   start_year: z.number().int().min(2000).max(2100).optional(),
   horizon: z.number().int().min(1).max(12).optional(),
-  model_used: ForecastModelEnumSchema.optional(),
+  model_used: ForecastRunModelEnumSchema.optional(),
   month: z.number().int().min(1).max(12).optional(),
   year: z.number().int().min(2000).max(2100).optional(),
   total_need_horizon: z.number().int().min(1).max(12).optional(),

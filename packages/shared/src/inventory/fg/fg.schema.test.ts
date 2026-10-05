@@ -23,6 +23,20 @@ const responseFG = {
   forecast_param: null,
 };
 
+describe("FG lifecycle statuses", () => {
+  test.each(["PENDING", "ACTIVE", "FAVOURITE", "DISCONTINUE", "NEW_LAUNCHING"])("accepts %s across create, update, query and response", (status) => {
+    expect(RequestFGSchema.safeParse({ code: "FG-001", name: "Test FG", size: 1, status }).success).toBe(true);
+    expect(RequestFGSchema.partial().safeParse({ status }).success).toBe(true);
+    expect(QueryFGSchema.safeParse({ status }).success).toBe(true);
+    expect(ResponseFGSchema.safeParse({ ...responseFG, status, forecast_group: null }).success).toBe(true);
+  });
+
+  test.each(["DISCONTINUED", "NEW LAUNCHING", "discontinue", "INVALID"])("rejects invalid status %s", (status) => {
+    expect(RequestFGSchema.safeParse({ code: "FG-001", name: "Test FG", size: 1, status }).success).toBe(false);
+    expect(QueryFGSchema.safeParse({ status }).success).toBe(false);
+  });
+});
+
 describe("FG response forecast group membership", () => {
   test("requires an explicit grouped or ungrouped value", () => {
     expect(ResponseFGSchema.safeParse({ ...responseFG, forecast_group: null }).success).toBe(true);
@@ -168,7 +182,7 @@ describe("FG request validation messages", () => {
 
 describe("FG create forecast group assignment", () => {
   const fg = { code: "FG_GROUP", name: "Grouped FG", size: 100 };
-  const assignment = { id: "10000000-0000-4000-8000-000000000001", version: 1, role: "ANCHOR", mirror_source_fg_slug: null };
+  const assignment = { id: "10000000-0000-4000-8000-000000000001", version: 1, role: "MAIN_BOTTLE", mirror_source_fg_slug: null };
   test("preserves assignment in the create contract", () => {
     expect(RequestFGSchema.parse({ ...fg, forecast_group: assignment })).toHaveProperty("forecast_group", assignment);
   });
@@ -183,7 +197,7 @@ describe("FG create forecast group assignment", () => {
     expect(RequestFGSchema.safeParse({ ...fg, forecast_group }).success).toBe(false);
   });
   test("allows an incomplete role and mirror source for settings diagnostics", () => {
-    const forecast_group = { ...assignment, role: "MIRROR", mirror_source_fg_slug: null };
+    const forecast_group = { ...assignment, role: "VIAL", mirror_source_fg_slug: null };
     expect(RequestFGSchema.parse({ ...fg, forecast_group })).toHaveProperty("forecast_group", forecast_group);
   });
 });

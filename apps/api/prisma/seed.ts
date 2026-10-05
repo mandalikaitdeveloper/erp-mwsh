@@ -24,6 +24,11 @@ import {
     applyForecastGroupSeedPlans,
     buildForecastGroupSeedPlans,
 } from "./seed-data/forecast-groups.js";
+import {
+    resolveSeedEdar,
+    toNullablePercentagePoints,
+    toPercentagePoints,
+} from "./seed-data/forecast-percentages.js";
 
 // Master data comes from real production records extracted by
 // `prisma/seed-data/extract-production.ts` (read-only) into the committed JSON
@@ -301,20 +306,27 @@ async function main() {
             });
 
             const param = item.forecast_param;
+            // fg.json uses legacy fractions; store percentage points and zero
+            // EDAR for non-eligible FGs.
+            const distribution_percentage = resolveSeedEdar(param.distribution_percentage, item.status);
+            const safety_percentage = toPercentagePoints(param.safety_percentage);
+            const reference_distribution_percentage = toNullablePercentagePoints(
+                param.reference_distribution_percentage,
+            );
             await tx.finishGoodForecastParam.upsert({
                 where: { fg_id: fg.id },
                 update: {
                     z_value: param.z_value, lead_time: param.lead_time,
-                    distribution_percentage: param.distribution_percentage,
-                    safety_percentage: param.safety_percentage,
-                    reference_distribution_percentage: param.reference_distribution_percentage,
+                    distribution_percentage,
+                    safety_percentage,
+                    reference_distribution_percentage,
                 },
                 create: {
                     fg_id: fg.id,
                     z_value: param.z_value, lead_time: param.lead_time,
-                    distribution_percentage: param.distribution_percentage,
-                    safety_percentage: param.safety_percentage,
-                    reference_distribution_percentage: param.reference_distribution_percentage,
+                    distribution_percentage,
+                    safety_percentage,
+                    reference_distribution_percentage,
                 },
             });
         }
@@ -328,11 +340,16 @@ async function main() {
             category_slug: normalizeSlug(item.category),
             category_name: item.category,
             size: item.size ?? 0,
-            distribution_percentage:
+            distribution_percentage: resolveSeedEdar(
                 item.forecast_param.distribution_percentage,
-            reference_distribution_percentage:
+                item.status,
+            ),
+            reference_distribution_percentage: toNullablePercentagePoints(
                 item.forecast_param.reference_distribution_percentage,
-            safety_percentage: item.forecast_param.safety_percentage,
+            ),
+            safety_percentage: toPercentagePoints(
+                item.forecast_param.safety_percentage,
+            ),
         })),
     );
     console.log("Seeding Forecast Groups (%d)...", forecastGroupPlans.length);

@@ -3,7 +3,7 @@ import { z } from "zod";
 // Canonical enums — value-matched to apps/api/prisma/schema.prisma. Source of
 // truth is Prisma; keep these arrays in sync (SP3 adds a parity check).
 export const STATUS = ["PENDING", "ACTIVE", "SUSPENDED"] as const;
-export const FG_STATUS = ["PENDING", "ACTIVE", "FAVOURITE"] as const;
+export const FG_STATUS = ["PENDING", "ACTIVE", "FAVOURITE", "DISCONTINUE", "NEW_LAUNCHING"] as const;
 export const ROLE = ["STAFF", "SUPER_ADMIN", "OWNER", "DEVELOPER"] as const;
 export const GENDER = ["WOMEN", "MEN", "UNISEX"] as const;
 export const ISSUANCE_TYPE = ["OFFLINE", "ONLINE", "SPIN_WHEEL", "GARANSI_OUT", "B2B", "LAIN_LAIN", "BAGI_VIAL"] as const;
@@ -31,10 +31,31 @@ export const FORECAST_MODEL = [
   "ETS",
   "THETA",
   "AUTO",
+  "PERCENTAGE",
+] as const;
+// Models a run request may ask the statistical engine to use. `PERCENTAGE` is a
+// stored result marker written by the FG percentage engine and is never a
+// runnable model, so run requests validate against this subset instead.
+export const FORECAST_RUN_MODEL = [
+  "SIMPLE_MOVING_AVERAGE",
+  "MA3",
+  "WEIGHTED_MOVING_AVERAGE",
+  "EXPONENTIAL_SMOOTHING",
+  "HOLT_WINTERS",
+  "LINEAR_REGRESSION",
+  "ETS",
+  "THETA",
+  "AUTO",
 ] as const;
 export const FORECAST_METHOD = ["MODEL", "PERCENTAGE"] as const;
 export const FORECAST_AUTO_METRIC = ["MAE", "MAPE"] as const;
-export const FORECAST_ROLE = ["ANCHOR", "MIRROR", "FULL_ATOM", "INDEPENDENT"] as const;
+export const FORECAST_ROLE = ["MAIN_BOTTLE", "VIAL", "ATOMIZER", "SINGLE"] as const;
+export const FORECAST_ROLE_LABEL = {
+  MAIN_BOTTLE: "Main Bottle",
+  VIAL: "Vial",
+  ATOMIZER: "Atomizer",
+  SINGLE: "Single",
+} as const satisfies Record<(typeof FORECAST_ROLE)[number], string>;
 export const FORECAST_DIAGNOSTIC_CODE = [
   "MISSING_ROLE", "MISSING_MIRROR_SOURCE", "INVALID_MIRROR_SOURCE", "NO_ANCHOR",
   "EDAR_TOTAL_NOT_100", "ACUAN_TOTAL_NOT_100", "FG_NOT_ELIGIBLE", "AMBIGUOUS_SUGGESTION",
@@ -77,6 +98,7 @@ export const LogActivitiesEnumSchema = z.enum(LogActivities);
 export const ForecastTrendEnumSchema = z.enum(FORECAST_TREND);
 export const ForecastStatusEnumSchema = z.enum(FORECAST_STATUS);
 export const ForecastModelEnumSchema = z.enum(FORECAST_MODEL);
+export const ForecastRunModelEnumSchema = z.enum(FORECAST_RUN_MODEL);
 export const ForecastMethodEnumSchema = z.enum(FORECAST_METHOD);
 export const ForecastAutoMetricEnumSchema = z.enum(FORECAST_AUTO_METRIC);
 export const ForecastRoleEnumSchema = z.enum(FORECAST_ROLE);
@@ -108,6 +130,7 @@ export type LogActivitiesDTO = z.infer<typeof LogActivitiesEnumSchema>;
 export type ForecastTrendDTO = z.infer<typeof ForecastTrendEnumSchema>;
 export type ForecastStatusDTO = z.infer<typeof ForecastStatusEnumSchema>;
 export type ForecastModelDTO = z.infer<typeof ForecastModelEnumSchema>;
+export type ForecastRunModelDTO = z.infer<typeof ForecastRunModelEnumSchema>;
 export type ForecastMethodDTO = z.infer<typeof ForecastMethodEnumSchema>;
 export type ForecastAutoMetricDTO = z.infer<typeof ForecastAutoMetricEnumSchema>;
 export type ForecastRoleDTO = z.infer<typeof ForecastRoleEnumSchema>;

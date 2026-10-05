@@ -44,6 +44,14 @@ describe("RequestForecastSchema — base contract", () => {
     expect(() => RequestForecastSchema.parse({ model_used: "NOPE" })).toThrow();
   });
 
+  test("rejects PERCENTAGE as a run model (it is a result marker, not runnable)", () => {
+    const result = RequestForecastSchema.safeParse({ model_used: "PERCENTAGE" });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues.some((issue) => issue.path[0] === "model_used")).toBe(true);
+    }
+  });
+
   test("rejects numeric strings in JSON request fields while query numbers stay convertible", () => {
     for (const field of [
       "start_month",
@@ -234,7 +242,7 @@ describe("ResponseForecastSchema — nested contracts", () => {
       forecast_group: {
         id: "a1b2c3d4-0000-4000-8000-000000000000",
         name: "ROSE",
-        role: "ANCHOR",
+        role: "MAIN_BOTTLE",
       },
     }).success).toBe(true);
     expect(ResponseForecastSchema.safeParse(base).success).toBe(false);
@@ -332,6 +340,30 @@ describe("ResponseForecastSchema — nested contracts", () => {
     )).toBe(true);
   });
 
+  test("monthly_data.model_used accepts the PERCENTAGE result marker", () => {
+    const parsed = ResponseForecastSchema.safeParse({
+      fg_slug: FG_SLUG, fg_code: null, fg_name: "FG", fg_category: null, fg_size: null,
+      fg_unit: null, forecast_group: null, z_value: 1.65, lead_time: 30, current_stock: 0,
+      need_produce: 0, total_forecast: 0, safety_stock: 0, total_demand: 0, add_ss_ratio: 0,
+      safety_percentage: 0, mape: null,
+      sales_history: [
+        { month: 10, year: 2025, actual_sales: 1 },
+        { month: 11, year: 2025, actual_sales: 2 },
+        { month: 12, year: 2025, actual_sales: 3 },
+      ],
+      monthly_data: [{
+        month: 1, year: 2026, base_forecast: 10, final_forecast: 12, trend: "STABLE",
+        status: "DRAFT", is_actionable: false, additional_ratio: 0, safety_stock_ratio: 0,
+        add_ss_ratio: 0, system_ratio: 0, model_used: "PERCENTAGE", actual_sales: null, mape: null,
+      }],
+      safety_stock_summary: null,
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.monthly_data[0]?.model_used).toBe("PERCENTAGE");
+    }
+  });
+
 });
 
 describe("Response mutation/run/count/reset contracts", () => {
@@ -359,6 +391,23 @@ describe("Response mutation/run/count/reset contracts", () => {
     };
     expect(ResponseForecastRunSchema.parse(full).skipped_fgs).toEqual([]);
     expect(() => ResponseForecastRunSchema.parse({ message: "x" })).toThrow();
+  });
+  test("ResponseForecastRunSchema keeps skipped_details additive and typed", () => {
+    expect(ResponseForecastRunSchema.parse({
+      message: "done", processed_fg_count: 0, processed_record_count: 0,
+      skipped_fg_count: 0, skipped_fgs: [],
+    }).skipped_details).toBeUndefined();
+    const parsed = ResponseForecastRunSchema.parse({
+      message: "done", processed_fg_count: 0, processed_record_count: 0,
+      skipped_fg_count: 1, skipped_fgs: ["FG-A"],
+      skipped_details: [{ fg: "FG-A", reason: "GROWTH_NOT_CONFIGURED" }],
+    });
+    expect(parsed.skipped_details?.[0]).toEqual({ fg: "FG-A", reason: "GROWTH_NOT_CONFIGURED" });
+    expect(ResponseForecastRunSchema.safeParse({
+      message: "done", processed_fg_count: 0, processed_record_count: 0,
+      skipped_fg_count: 1, skipped_fgs: ["FG-A"],
+      skipped_details: [{ fg: "FG-A", reason: "NOT_A_REASON" }],
+    }).success).toBe(false);
   });
 });
 

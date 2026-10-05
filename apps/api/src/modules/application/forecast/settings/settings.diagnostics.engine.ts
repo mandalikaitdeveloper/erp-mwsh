@@ -23,6 +23,16 @@ const sumPercentage = (
         0,
     );
 
+// EDAR splits a pool among bottles of the same kind, so each of these roles
+// must add up to 100% on its own. A group totalling 200% is therefore correct
+// when its Main Bottles and its Vials each reach 100%. Atomizer and Single
+// carry no share of a pool. Members that are not forecast-eligible are ignored:
+// they receive no forecast, so a leftover EDAR on them must not count.
+const EDAR_SPLIT_ROLES = [
+    { role: "MAIN_BOTTLE", label: "Main Bottle" },
+    { role: "VIAL", label: "Vial" },
+] as const;
+
 const findMirrorCycle = (members: ForecastGroupMember[]): string | null => {
     const memberBySlug = new Map(
         members.map((member) => [member.fg_slug, member]),
@@ -69,13 +79,13 @@ export function diagnoseForecastGroup(
             });
         }
 
-        if (member.role === "MIRROR" && !member.mirror_source_fg_slug) {
+        if (member.role === "VIAL" && !member.mirror_source_fg_slug) {
             diagnostics.push({
                 code: "MISSING_MIRROR_SOURCE",
                 severity: "WARNING",
                 fg_slug: member.fg_slug,
                 field: "mirror_source_fg_slug",
-                details: "Mirror belum punya source",
+                details: "Vial belum punya source",
             });
         }
 
@@ -104,26 +114,32 @@ export function diagnoseForecastGroup(
         }
     }
 
-    if (!group.members.some((member) => member.role === "ANCHOR")) {
+    if (!group.members.some((member) => member.role === "MAIN_BOTTLE")) {
         diagnostics.push({
             code: "NO_ANCHOR",
             severity: "WARNING",
-            details: "Group tidak memiliki anchor",
+            details: "Group tidak memiliki Main Bottle",
         });
     }
 
-    if (sumPercentage(group.members, "distribution_percentage") !== 10000) {
-        diagnostics.push({
-            code: "EDAR_TOTAL_NOT_100",
-            severity: "WARNING",
-            details: "Total EDAR tidak sama dengan 100%",
-        });
+    for (const { role, label } of EDAR_SPLIT_ROLES) {
+        const eligible = group.members.filter(
+            (member) => member.role === role && member.is_forecast_eligible,
+        );
+        if (eligible.length === 0) continue;
+        if (sumPercentage(eligible, "distribution_percentage") !== 10000) {
+            diagnostics.push({
+                code: "EDAR_TOTAL_NOT_100",
+                severity: "WARNING",
+                field: "distribution_percentage",
+                details: `Total EDAR ${label} tidak sama dengan 100%`,
+            });
+        }
     }
 
-    if (
-        sumPercentage(group.members, "reference_distribution_percentage") !==
-        10000
-    ) {
+    // Percentage changes EDAR allocation only. ACUAN retains its historical
+    // whole-group diagnostic, including members outside the eligible pools.
+    if (sumPercentage(group.members, "reference_distribution_percentage") !== 10000) {
         diagnostics.push({
             code: "ACUAN_TOTAL_NOT_100",
             severity: "WARNING",

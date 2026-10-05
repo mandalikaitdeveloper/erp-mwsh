@@ -4444,6 +4444,662 @@
               "response": []
             }
           ]
+        },
+        {
+          "name": "Percentage",
+          "description": "Existing FG endpoints. Requires active FG and saved Percentage method. No RM dispatch change; stored Percentage net finals must not have stock deducted again.",
+          "item": [
+            {
+              "name": "Read engine settings",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/settings",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "settings"
+                  ]
+                },
+                "description": "Percentage contract example. Use isolated fixtures. Saved FG settings choose engine; omit model_used for Percentage. Responses are expected contract fixtures, not captured live evidence."
+              },
+              "response": []
+            },
+            {
+              "name": "Activate Percentage",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/settings",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "settings"
+                  ]
+                },
+                "description": "Percentage contract example. Use isolated fixtures. Saved FG settings choose engine; omit model_used for Percentage. Responses are expected contract fixtures, not captured live evidence.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"forecast_method\": \"PERCENTAGE\",\n  \"use_lead_time\": false,\n  \"sales_history_months\": 3,\n  \"safety_window_months\": 3,\n  \"fg_forecast_active\": true,\n  \"auto_selection_metric\": \"MAE\",\n  \"auto_mape_threshold\": null\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Reject inactive Percentage (422)",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/settings",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "settings"
+                  ]
+                },
+                "description": "Percentage contract example. Use isolated fixtures. Saved FG settings choose engine; omit model_used for Percentage. Responses are expected contract fixtures, not captured live evidence.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"forecast_method\": \"PERCENTAGE\",\n  \"use_lead_time\": false,\n  \"sales_history_months\": 3,\n  \"safety_window_months\": 3,\n  \"fg_forecast_active\": false,\n  \"auto_selection_metric\": \"MAE\",\n  \"auto_mape_threshold\": null\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [
+                {
+                  "name": "422 contract example",
+                  "originalRequest": {
+                    "method": "PUT",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/forecast/settings",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "forecast",
+                        "settings"
+                      ]
+                    },
+                    "description": "Percentage contract example. Use isolated fixtures. Saved FG settings choose engine; omit model_used for Percentage. Responses are expected contract fixtures, not captured live evidence.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"forecast_method\": \"PERCENTAGE\",\n  \"use_lead_time\": false,\n  \"sales_history_months\": 3,\n  \"safety_window_months\": 3,\n  \"fg_forecast_active\": false,\n  \"auto_selection_metric\": \"MAE\",\n  \"auto_mape_threshold\": null\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "status": "Unprocessable Entity",
+                  "code": 422,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ValidationError\",\n  \"message\": \"Validasi gagal\",\n  \"code\": \"VALIDATION_ERROR\",\n  \"details\": [\n    {\n      \"code\": \"custom\",\n      \"message\": \"Mode Percentage hanya dapat dipakai saat FG Forecast aktif\",\n      \"path\": [\n        \"forecast_method\"\n      ]\n    }\n  ]\n}"
+                }
+              ]
+            },
+            {
+              "name": "Run group Percentage (omit model)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/run",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "run"
+                  ]
+                },
+                "description": "Percentage contract example. Use isolated fixtures. Saved FG settings choose engine; omit model_used for Percentage. Responses are expected contract fixtures, not captured live evidence.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"start_month\": 10,\n  \"start_year\": 2026,\n  \"horizon\": 3,\n  \"fg_slug\": \"{{fg_slug}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [
+                {
+                  "name": "202 contract example",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/forecast/run",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "forecast",
+                        "run"
+                      ]
+                    },
+                    "description": "Percentage contract example. Use isolated fixtures. Saved FG settings choose engine; omit model_used for Percentage. Responses are expected contract fixtures, not captured live evidence.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"start_month\": 10,\n  \"start_year\": 2026,\n  \"horizon\": 3,\n  \"fg_slug\": \"{{fg_slug}}\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "status": "Accepted",
+                  "code": 202,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"jobId\": \"example-job\",\n    \"state\": \"queued\"\n  }\n}"
+                }
+              ]
+            },
+            {
+              "name": "Reject Percentage statistical model (422)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/run",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "run"
+                  ]
+                },
+                "description": "Percentage contract example. Use isolated fixtures. Saved FG settings choose engine; omit model_used for Percentage. Responses are expected contract fixtures, not captured live evidence.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"start_month\": 10,\n  \"start_year\": 2026,\n  \"horizon\": 3,\n  \"fg_slug\": \"{{fg_slug}}\",\n  \"model_used\": \"PERCENTAGE\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [
+                {
+                  "name": "422 contract example",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/forecast/run",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "forecast",
+                        "run"
+                      ]
+                    },
+                    "description": "Percentage contract example. Use isolated fixtures. Saved FG settings choose engine; omit model_used for Percentage. Responses are expected contract fixtures, not captured live evidence.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"start_month\": 10,\n  \"start_year\": 2026,\n  \"horizon\": 3,\n  \"fg_slug\": \"{{fg_slug}}\",\n  \"model_used\": \"PERCENTAGE\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "status": "Unprocessable Entity",
+                  "code": 422,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ValidationError\",\n  \"message\": \"Validasi gagal\",\n  \"code\": \"VALIDATION_ERROR\",\n  \"details\": [\n    {\n      \"code\": \"invalid_value\",\n      \"values\": [\n        \"SIMPLE_MOVING_AVERAGE\",\n        \"MA3\",\n        \"WEIGHTED_MOVING_AVERAGE\",\n        \"EXPONENTIAL_SMOOTHING\",\n        \"HOLT_WINTERS\",\n        \"LINEAR_REGRESSION\",\n        \"ETS\",\n        \"THETA\",\n        \"AUTO\"\n      ],\n      \"path\": [\n        \"model_used\"\n      ],\n      \"message\": \"Invalid option: expected one of \\\"SIMPLE_MOVING_AVERAGE\\\"|\\\"MA3\\\"|\\\"WEIGHTED_MOVING_AVERAGE\\\"|\\\"EXPONENTIAL_SMOOTHING\\\"|\\\"HOLT_WINTERS\\\"|\\\"LINEAR_REGRESSION\\\"|\\\"ETS\\\"|\\\"THETA\\\"|\\\"AUTO\\\"\"\n    }\n  ]\n}"
+                }
+              ]
+            },
+            {
+              "name": "Completed run with skip detail",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/run/{{job_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "run",
+                    "{{job_id}}"
+                  ]
+                },
+                "description": "Percentage contract example. Use isolated fixtures. Saved FG settings choose engine; omit model_used for Percentage. Responses are expected contract fixtures, not captured live evidence."
+              },
+              "response": [
+                {
+                  "name": "200 contract example",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/forecast/run/{{job_id}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "forecast",
+                        "run",
+                        "{{job_id}}"
+                      ]
+                    },
+                    "description": "Percentage contract example. Use isolated fixtures. Saved FG settings choose engine; omit model_used for Percentage. Responses are expected contract fixtures, not captured live evidence."
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"jobId\": \"example-job\",\n    \"state\": \"completed\",\n    \"progress\": {\n      \"processed_fg_count\": 0,\n      \"processed_record_count\": 0\n    },\n    \"result\": {\n      \"message\": \"Growth belum dikonfigurasi.\",\n      \"processed_fg_count\": 0,\n      \"processed_record_count\": 0,\n      \"skipped_fg_count\": 1,\n      \"skipped_fgs\": [\n        \"example-fg\"\n      ],\n      \"skipped_details\": [\n        {\n          \"fg\": \"example-fg\",\n          \"reason\": \"GROWTH_NOT_CONFIGURED\"\n        }\n      ]\n    }\n  }\n}"
+                }
+              ]
+            },
+            {
+              "name": "Reject persisted Percentage final edit (409)",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/manual-update",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "manual-update"
+                  ]
+                },
+                "description": "Percentage contract example. Use isolated fixtures. Saved FG settings choose engine; omit model_used for Percentage. Responses are expected contract fixtures, not captured live evidence.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fg_slug\": \"{{fg_slug}}\",\n  \"month\": 10,\n  \"year\": 2026,\n  \"final_forecast\": 700\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [
+                {
+                  "name": "409 contract example",
+                  "originalRequest": {
+                    "method": "PATCH",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/forecast/manual-update",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "forecast",
+                        "manual-update"
+                      ]
+                    },
+                    "description": "Percentage contract example. Use isolated fixtures. Saved FG settings choose engine; omit model_used for Percentage. Responses are expected contract fixtures, not captured live evidence.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"fg_slug\": \"{{fg_slug}}\",\n  \"month\": 10,\n  \"year\": 2026,\n  \"final_forecast\": 700\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "status": "Conflict",
+                  "code": 409,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Forecast mode Percentage tidak mendukung penyesuaian manual. Ubah growth atau EDAR lalu jalankan ulang.\",\n  \"code\": \"CONFLICT\"\n}"
+                }
+              ]
+            },
+            {
+              "name": "Reject persisted Percentage ratio (409)",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/manual-update",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "manual-update"
+                  ]
+                },
+                "description": "Percentage contract example. Use isolated fixtures. Saved FG settings choose engine; omit model_used for Percentage. Responses are expected contract fixtures, not captured live evidence.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fg_slug\": \"{{fg_slug}}\",\n  \"month\": 10,\n  \"year\": 2026,\n  \"additional_ratio\": 10\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [
+                {
+                  "name": "409 contract example",
+                  "originalRequest": {
+                    "method": "PATCH",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/forecast/manual-update",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "forecast",
+                        "manual-update"
+                      ]
+                    },
+                    "description": "Percentage contract example. Use isolated fixtures. Saved FG settings choose engine; omit model_used for Percentage. Responses are expected contract fixtures, not captured live evidence.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"fg_slug\": \"{{fg_slug}}\",\n  \"month\": 10,\n  \"year\": 2026,\n  \"additional_ratio\": 10\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "status": "Conflict",
+                  "code": 409,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Forecast mode Percentage tidak mendukung penyesuaian manual. Ubah growth atau EDAR lalu jalankan ulang.\",\n  \"code\": \"CONFLICT\"\n}"
+                }
+              ]
+            },
+            {
+              "name": "Reject persisted Percentage safety adjustment (409)",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/safety-ratio",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "safety-ratio"
+                  ]
+                },
+                "description": "Percentage contract example. Use isolated fixtures. Saved FG settings choose engine; omit model_used for Percentage. Responses are expected contract fixtures, not captured live evidence.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fg_slug\": \"{{fg_slug}}\",\n  \"month\": 10,\n  \"year\": 2026,\n  \"add_ss_ratio\": 10\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [
+                {
+                  "name": "409 contract example",
+                  "originalRequest": {
+                    "method": "PATCH",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/forecast/safety-ratio",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "forecast",
+                        "safety-ratio"
+                      ]
+                    },
+                    "description": "Percentage contract example. Use isolated fixtures. Saved FG settings choose engine; omit model_used for Percentage. Responses are expected contract fixtures, not captured live evidence.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"fg_slug\": \"{{fg_slug}}\",\n  \"month\": 10,\n  \"year\": 2026,\n  \"add_ss_ratio\": 10\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "status": "Conflict",
+                  "code": 409,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Forecast mode Percentage tidak mendukung penyesuaian manual. Ubah growth atau EDAR lalu jalankan ulang.\",\n  \"code\": \"CONFLICT\"\n}"
+                }
+              ]
+            }
+          ]
         }
       ]
     },
@@ -4998,7 +5654,7 @@
                     "parfum-rose-60?status=FAVOURITE"
                   ]
                 },
-                "description": "PATCH /status/:slug?status=<FGStatus>. FGStatus: PENDING|ACTIVE|FAVOURITE"
+                "description": "PATCH /status/:slug?status=<FGStatus>. FGStatus: PENDING|ACTIVE|FAVOURITE|DISCONTINUE|NEW_LAUNCHING. Requires inventory:fg:write; returns ResponseFGDTO (200), invalid status 422, missing FG 404, unauthenticated 401, forbidden 403."
               }
             },
             {
@@ -5347,7 +6003,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"code\": \"PARFUM_NEW_60\",\n  \"name\": \"New Parfum\",\n  \"size\": 60,\n  \"gender\": \"WOMEN\",\n  \"status\": \"ACTIVE\",\n  \"category\": \"Parfum\",\n  \"unit\": \"PCS\",\n  \"description\": \"Parfum baru\",\n  \"z_value\": 1.65,\n  \"lead_time\": 14,\n  \"distribution_percentage\": 30,\n  \"safety_percentage\": 20,\n  \"forecast_group\": {\n    \"id\": \"{{forecast_group_id}}\",\n    \"version\": 1,\n    \"role\": \"INDEPENDENT\",\n    \"mirror_source_fg_slug\": null\n  }\n}",
+                  "raw": "{\n  \"code\": \"PARFUM_NEW_60\",\n  \"name\": \"New Parfum\",\n  \"size\": 60,\n  \"gender\": \"WOMEN\",\n  \"status\": \"ACTIVE\",\n  \"category\": \"Parfum\",\n  \"unit\": \"PCS\",\n  \"description\": \"Parfum baru\",\n  \"z_value\": 1.65,\n  \"lead_time\": 14,\n  \"distribution_percentage\": 30,\n  \"safety_percentage\": 20,\n  \"forecast_group\": {\n    \"id\": \"{{forecast_group_id}}\",\n    \"version\": 1,\n    \"role\": \"SINGLE\",\n    \"mirror_source_fg_slug\": null\n  }\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -5386,7 +6042,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"fg\": {\n    \"code\": \"PARFUM_NEW_60\",\n    \"name\": \"New Parfum\",\n    \"size\": 60,\n    \"gender\": \"WOMEN\",\n    \"status\": \"ACTIVE\",\n    \"category\": \"Parfum\",\n    \"unit\": \"PCS\",\n    \"description\": \"Parfum baru\",\n    \"z_value\": 1.65,\n    \"lead_time\": 14,\n    \"distribution_percentage\": 30,\n    \"safety_percentage\": 20,\n    \"forecast_group\": {\n      \"id\": \"{{forecast_group_id}}\",\n      \"version\": 1,\n      \"role\": \"INDEPENDENT\",\n      \"mirror_source_fg_slug\": null\n    }\n  }\n}",
+                  "raw": "{\n  \"fg\": {\n    \"code\": \"PARFUM_NEW_60\",\n    \"name\": \"New Parfum\",\n    \"size\": 60,\n    \"gender\": \"WOMEN\",\n    \"status\": \"ACTIVE\",\n    \"category\": \"Parfum\",\n    \"unit\": \"PCS\",\n    \"description\": \"Parfum baru\",\n    \"z_value\": 1.65,\n    \"lead_time\": 14,\n    \"distribution_percentage\": 30,\n    \"safety_percentage\": 20,\n    \"forecast_group\": {\n      \"id\": \"{{forecast_group_id}}\",\n      \"version\": 1,\n      \"role\": \"SINGLE\",\n      \"mirror_source_fg_slug\": null\n    }\n  }\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -5425,7 +6081,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"forecast_group_change\": {\n    \"current\": null,\n    \"next\": {\n      \"id\": \"11111111-1111-4111-8111-111111111111\",\n      \"version\": 2,\n      \"role\": \"ANCHOR\",\n      \"mirror_source_fg_slug\": null\n    }\n  }\n}",
+                  "raw": "{\n  \"forecast_group_change\": {\n    \"current\": null,\n    \"next\": {\n      \"id\": \"11111111-1111-4111-8111-111111111111\",\n      \"version\": 2,\n      \"role\": \"MAIN_BOTTLE\",\n      \"mirror_source_fg_slug\": null\n    }\n  }\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -5476,7 +6132,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"forecast_group_change\": {\n    \"current\": {\n      \"id\": \"11111111-1111-4111-8111-111111111111\",\n      \"version\": 2\n    },\n    \"next\": {\n      \"id\": \"11111111-1111-4111-8111-111111111111\",\n      \"version\": 2,\n      \"role\": \"MIRROR\",\n      \"mirror_source_fg_slug\": \"fg-source\"\n    }\n  }\n}",
+                  "raw": "{\n  \"forecast_group_change\": {\n    \"current\": {\n      \"id\": \"11111111-1111-4111-8111-111111111111\",\n      \"version\": 2\n    },\n    \"next\": {\n      \"id\": \"11111111-1111-4111-8111-111111111111\",\n      \"version\": 2,\n      \"role\": \"VIAL\",\n      \"mirror_source_fg_slug\": \"fg-source\"\n    }\n  }\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -5527,7 +6183,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"forecast_group_change\": {\n    \"current\": {\n      \"id\": \"11111111-1111-4111-8111-111111111111\",\n      \"version\": 2\n    },\n    \"next\": {\n      \"id\": \"22222222-2222-4222-8222-222222222222\",\n      \"version\": 3,\n      \"role\": \"ANCHOR\",\n      \"mirror_source_fg_slug\": null\n    }\n  }\n}",
+                  "raw": "{\n  \"forecast_group_change\": {\n    \"current\": {\n      \"id\": \"11111111-1111-4111-8111-111111111111\",\n      \"version\": 2\n    },\n    \"next\": {\n      \"id\": \"22222222-2222-4222-8222-222222222222\",\n      \"version\": 3,\n      \"role\": \"MAIN_BOTTLE\",\n      \"mirror_source_fg_slug\": null\n    }\n  }\n}",
                   "options": {
                     "raw": {
                       "language": "json"

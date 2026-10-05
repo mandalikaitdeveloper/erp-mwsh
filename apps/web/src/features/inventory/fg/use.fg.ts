@@ -84,6 +84,8 @@ const STATUS_LABEL: Record<FGStatusEnumDTO, string> = {
     PENDING: "Pending",
     ACTIVE: "Aktif",
     FAVOURITE: "Favorit",
+    DISCONTINUE: "Discontinue",
+    NEW_LAUNCHING: "New Launching",
 };
 
 export function useActionInventoryFG() {

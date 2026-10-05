@@ -2,7 +2,7 @@ import { CreateForecastGroup } from "./create-forecast-group";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { useEffect, useId, useRef, useState } from "react";
-import { ForecastRoleEnumSchema } from "@erp/shared";
+import { FORECAST_ROLE_LABEL, ForecastRoleEnumSchema } from "@erp/shared";
 import type { RequestForecastGroupAssignmentDTO } from "@erp/shared/forecast/settings/group.schema";
 import { useGroup, useGroups } from "@/features/forecast/settings/use.settings";
 import { useDebounce } from "@/shared/hooks";
@@ -23,7 +23,6 @@ type Props = {
     onReloadingChange?: (reloading: boolean) => void;
 };
 const labelClass = "text-[10px] font-extrabold uppercase text-muted-foreground";
-const roleLabels = { ANCHOR: "Anchor", MIRROR: "Mirror", FULL_ATOM: "Full Atom", INDEPENDENT: "Independent" };
 
 export function ForecastGroupFields({ value, onChange, errors = {}, eligible = true, fgSlug, onReloadingChange, allowCreate = false, onCreatingChange }: Props) {
     const id = useId();
@@ -114,10 +113,10 @@ export function ForecastGroupFields({ value, onChange, errors = {}, eligible = t
                     onChange({ ...value, role: role.success ? role.data : null, mirror_source_fg_slug: null });
                 }}>
                     <SelectTrigger id={`${id}-role`} className="w-full"><SelectValue /></SelectTrigger>
-                    <SelectContent><SelectItem value="none">Belum ditentukan</SelectItem>{ForecastRoleEnumSchema.options.map(role => <SelectItem key={role} value={role}>{roleLabels[role]}</SelectItem>)}</SelectContent>
+                    <SelectContent><SelectItem value="none">Belum ditentukan</SelectItem>{ForecastRoleEnumSchema.options.map(role => <SelectItem key={role} value={role}>{FORECAST_ROLE_LABEL[role]}</SelectItem>)}</SelectContent>
                 </Select>
                 {fieldError(errors.role)}
-                {value.role === "MIRROR" && <>
+                {value.role === "VIAL" && <>
                     <Label className={labelClass} htmlFor={`${id}-source`}>Sumber mirror</Label>
                     <SelectFilter
                         id={`${id}-source`}
@@ -136,7 +135,7 @@ export function ForecastGroupFields({ value, onChange, errors = {}, eligible = t
                     />
                     {fieldError(errors.mirror_source_fg_slug)}
                 </>}
-                {(!value.role || (value.role === "MIRROR" && !value.mirror_source_fg_slug)) && <p className="text-xs text-warning">Konfigurasi belum lengkap. FG tetap dapat disimpan dan akan muncul dalam diagnostik grup.</p>}
+                {(!value.role || (value.role === "VIAL" && !value.mirror_source_fg_slug)) && <p className="text-xs text-warning">Konfigurasi belum lengkap. FG tetap dapat disimpan dan akan muncul dalam diagnostik grup.</p>}
                 <div className="rounded-md border border-border bg-muted/50 p-3 text-xs text-muted-foreground">
                     {selected && <p>{selected.members.length} anggota · EDAR {selected.totals.edar}% · ACUAN {selected.totals.acuan}%</p>}
                     <p>{fgSlug ? "ACUAN yang tersimpan tetap dipertahankan; ACUAN yang belum ada mengikuti EDAR." : "ACUAN awal FG mengikuti distribusi (EDAR). Anggota lain tetap memakai pengaturan masing-masing."}</p>
@@ -154,6 +153,6 @@ export function ForecastGroupSummary({ value }: Pick<Props, "value">) {
     const group = useGroup(value?.id);
     return <div className="rounded-md border border-border bg-card p-4">
         <h3 className="mb-2 text-sm font-bold">Forecast Grouping</h3>
-        {value ? <div className="space-y-1 text-sm"><p>{group.data?.name ?? "Grup terpilih"} · {value.role ? roleLabels[value.role] : "Peran belum ditentukan"}</p>{value.role === "MIRROR" && <p className="text-muted-foreground">Sumber: {group.data?.members.find(m => m.fg_slug === value.mirror_source_fg_slug)?.fg_name ?? "Belum ditentukan"}</p>}</div> : <p className="text-sm text-muted-foreground">Tanpa grup forecast.</p>}
+        {value ? <div className="space-y-1 text-sm"><p>{group.data?.name ?? "Grup terpilih"} · {value.role ? FORECAST_ROLE_LABEL[value.role] : "Peran belum ditentukan"}</p>{value.role === "VIAL" && <p className="text-muted-foreground">Sumber: {group.data?.members.find(m => m.fg_slug === value.mirror_source_fg_slug)?.fg_name ?? "Belum ditentukan"}</p>}</div> : <p className="text-sm text-muted-foreground">Tanpa grup forecast.</p>}
     </div>;
 }

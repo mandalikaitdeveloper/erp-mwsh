@@ -275,7 +275,7 @@ describe("forecast settings group aggregate", () => {
             members: [
                 {
                     fg_slug: nullAcuan.slug,
-                    role: "ANCHOR" as const,
+                    role: "MAIN_BOTTLE" as const,
                     mirror_source_fg_slug: null,
                  reference_distribution_percentage: 35,
                     distribution_percentage: 45,
@@ -283,7 +283,7 @@ describe("forecast settings group aggregate", () => {
                 },
                 {
                     fg_slug: zeroAcuan.slug,
-                    role: "INDEPENDENT" as const,
+                    role: "SINGLE" as const,
                     mirror_source_fg_slug: null,
                     reference_distribution_percentage: 0,
                     distribution_percentage: 55,
@@ -366,8 +366,8 @@ describe("forecast settings group aggregate", () => {
             {
                 name: `${PREFIX}MIRROR`,
                 members: [
-                    { fg_slug: first.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
-                    { fg_slug: second.slug, role: "MIRROR", mirror_source_fg_slug: first.slug, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
+                    { fg_slug: first.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
+                    { fg_slug: second.slug, role: "VIAL", mirror_source_fg_slug: first.slug, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
                 ],
             },
             ALL_PERMISSIONS,
@@ -427,7 +427,7 @@ describe("forecast settings group aggregate", () => {
                     ...base,
                     members: base.members.map((member) => ({
                         ...member,
-                        role: "MIRROR" as const,
+                        role: "VIAL" as const,
                         mirror_source_fg_slug: member.fg_slug === first.slug ? second.slug : first.slug,
                     })),
                 },
@@ -443,7 +443,7 @@ describe("forecast settings group aggregate", () => {
         const group = await createGroup(
             {
                 name: `${PREFIX}VERSION-RACE`,
-                members: [{ fg_slug: fg.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
+                members: [{ fg_slug: fg.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
             },
             ALL_PERMISSIONS,
             ACTOR,
@@ -485,7 +485,7 @@ describe("forecast settings group aggregate", () => {
         const group = await createGroup(
             {
                 name: `${PREFIX}DELETE-RACE`,
-                members: [{ fg_slug: fg.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
+                members: [{ fg_slug: fg.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
             },
             ALL_PERMISSIONS,
             ACTOR,
@@ -512,8 +512,8 @@ describe("forecast settings group aggregate", () => {
             {
                 name: `${PREFIX}FIELD`,
                 members: [
-                    { fg_slug: anchor.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 60, distribution_percentage: 60, safety_percentage: 20 },
-                    { fg_slug: mirror.slug, role: "MIRROR", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 40, distribution_percentage: 40, safety_percentage: 20 },
+                    { fg_slug: anchor.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 60, distribution_percentage: 60, safety_percentage: 20 },
+                    { fg_slug: mirror.slug, role: "VIAL", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 40, distribution_percentage: 40, safety_percentage: 20 },
                 ],
             },
             ALL_PERMISSIONS,
@@ -571,8 +571,8 @@ describe("forecast settings group aggregate", () => {
             {
                 name: `${PREFIX}DETAIL`,
                 members: [
-                    { fg_slug: anchor.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
-                    { fg_slug: mirror.slug, role: "MIRROR", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
+                    { fg_slug: anchor.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
+                    { fg_slug: mirror.slug, role: "VIAL", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
                 ],
             },
             ALL_PERMISSIONS,
@@ -585,14 +585,14 @@ describe("forecast settings group aggregate", () => {
     });
 
     test("keeps valid mirror detail and list diagnostics empty", async () => {
-        const anchor = await createFg("PARITY-VALID-A", { edar: 60, acuan: 60 });
-        const mirror = await createFg("PARITY-VALID-B", { edar: 40, acuan: 40 });
+        const anchor = await createFg("PARITY-VALID-A", { edar: 100, acuan: 100 });
+        const mirror = await createFg("PARITY-VALID-B", { edar: 100, acuan: 100 });
         const group = await createGroup(
             {
                 name: `${PREFIX}PARITY-VALID`,
                 members: [
-                    { fg_slug: anchor.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 60, distribution_percentage: 60, safety_percentage: 20 },
-                    { fg_slug: mirror.slug, role: "MIRROR", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 40, distribution_percentage: 40, safety_percentage: 20 },
+                    { fg_slug: anchor.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 60, distribution_percentage: 100, safety_percentage: 20 },
+                    { fg_slug: mirror.slug, role: "VIAL", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 40, distribution_percentage: 100, safety_percentage: 20 },
                 ],
             },
             ALL_PERMISSIONS,
@@ -608,16 +608,16 @@ describe("forecast settings group aggregate", () => {
     });
 
     test("keeps cycle detail and list warning counts aligned", async () => {
-        const anchor = await createFg("PARITY-CYCLE-A", { edar: 40, acuan: 40 });
-        const first = await createFg("PARITY-CYCLE-B", { edar: 30, acuan: 30 });
-        const second = await createFg("PARITY-CYCLE-C", { edar: 30, acuan: 30 });
+        const anchor = await createFg("PARITY-CYCLE-A", { edar: 100, acuan: 100 });
+        const first = await createFg("PARITY-CYCLE-B", { edar: 50, acuan: 50 });
+        const second = await createFg("PARITY-CYCLE-C", { edar: 50, acuan: 50 });
         const group = await createGroup(
             {
                 name: `${PREFIX}PARITY-CYCLE`,
                 members: [
-                    { fg_slug: anchor.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 40, distribution_percentage: 40, safety_percentage: 20 },
-                    { fg_slug: first.slug, role: "MIRROR", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 30, distribution_percentage: 30, safety_percentage: 20 },
-                    { fg_slug: second.slug, role: "MIRROR", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 30, distribution_percentage: 30, safety_percentage: 20 },
+                    { fg_slug: anchor.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 0, distribution_percentage: 100, safety_percentage: 20 },
+                    { fg_slug: first.slug, role: "VIAL", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
+                    { fg_slug: second.slug, role: "VIAL", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
                 ],
             },
             ALL_PERMISSIONS,
@@ -646,14 +646,14 @@ describe("forecast settings group aggregate", () => {
     });
 
     test("counts self-reference as invalid source and cycle in detail and list", async () => {
-        const anchor = await createFg("PARITY-SELF-A", { edar: 50, acuan: 50 });
-        const mirror = await createFg("PARITY-SELF-B", { edar: 50, acuan: 50 });
+        const anchor = await createFg("PARITY-SELF-A", { edar: 100, acuan: 100 });
+        const mirror = await createFg("PARITY-SELF-B", { edar: 100, acuan: 100 });
         const group = await createGroup(
             {
                 name: `${PREFIX}PARITY-SELF`,
                 members: [
-                    { fg_slug: anchor.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
-                    { fg_slug: mirror.slug, role: "MIRROR", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
+                    { fg_slug: anchor.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 60, distribution_percentage: 100, safety_percentage: 20 },
+                    { fg_slug: mirror.slug, role: "VIAL", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 40, distribution_percentage: 100, safety_percentage: 20 },
                 ],
             },
             ALL_PERMISSIONS,
@@ -690,7 +690,7 @@ describe("forecast settings group aggregate", () => {
                 await createGroup(
                     {
                         name: `${PREFIX}${suffix}`,
-                        members: [{ fg_slug: fg.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
+                        members: [{ fg_slug: fg.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
                     },
                     ALL_PERMISSIONS,
                     ACTOR,
@@ -718,7 +718,7 @@ describe("forecast settings group aggregate", () => {
         const group = await createGroup(
             {
                 name: `${PREFIX}WHITESPACE-CATEGORY`,
-                members: [{ fg_slug: fg.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
+                members: [{ fg_slug: fg.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
             },
             ALL_PERMISSIONS,
             ACTOR,
@@ -744,7 +744,7 @@ describe("forecast settings group aggregate", () => {
         const group = await createGroup(
             {
                 name: `${PREFIX}CONTROL-WHITESPACE-CATEGORY`,
-                members: [{ fg_slug: fg.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
+                members: [{ fg_slug: fg.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
             },
             ALL_PERMISSIONS,
             ACTOR,
@@ -760,10 +760,10 @@ describe("forecast settings group aggregate", () => {
 
     test("keeps a long acyclic mirror chain warning-free in detail and list", async () => {
         const fgs = await Promise.all(
-            Array.from({ length: 30 }, (_, index) =>
+            Array.from({ length: 26 }, (_, index) =>
                 createFg(`LONG-CHAIN-${String(index).padStart(2, "0")}`, {
-                    edar: index === 0 ? 3.43 : 3.33,
-                    acuan: index === 0 ? 3.43 : 3.33,
+                    edar: index === 0 ? 100 : 4,
+                    acuan: index === 0 ? 100 : 4,
                     size: 9800 + index,
                 }),
             ),
@@ -773,10 +773,10 @@ describe("forecast settings group aggregate", () => {
                 name: `${PREFIX}LONG-CHAIN`,
                 members: fgs.map((fg, index) => ({
                     fg_slug: fg.slug,
-                    role: index === 0 ? "ANCHOR" as const : "MIRROR" as const,
+                    role: index === 0 ? "MAIN_BOTTLE" as const : "VIAL" as const,
                     mirror_source_fg_slug: index === 0 ? null : fgs[0]!.slug,
-                    reference_distribution_percentage: index === 0 ? 3.43 : 3.33,
-                    distribution_percentage: index === 0 ? 3.43 : 3.33,
+                    reference_distribution_percentage: index === 0 ? 0 : 4,
+                    distribution_percentage: index === 0 ? 100 : 4,
                     safety_percentage: 20,
                 })),
             },
@@ -829,7 +829,7 @@ describe("forecast settings group aggregate", () => {
         const second = await createFg("RACE-B", { edar: 100, acuan: 100 });
         const candidate = (name: string, fgSlug: string) => ({
             name,
-            members: [{ fg_slug: fgSlug, role: "ANCHOR" as const, mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
+            members: [{ fg_slug: fgSlug, role: "MAIN_BOTTLE" as const, mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
         });
         const nameRace = await Promise.allSettled([
             createGroup(candidate(`${PREFIX}RACE`, first.slug), ALL_PERMISSIONS, ACTOR),
@@ -854,7 +854,7 @@ describe("forecast settings group aggregate", () => {
         })).toBe(1);
     });
 
-    test("allows staged MIRROR members without a source as a warning", async () => {
+    test("allows staged VIAL members without a source as a warning", async () => {
         const member = await createFg("STAGED", { edar: 100, acuan: 100 });
 
         const group = await createGroup(
@@ -863,7 +863,7 @@ describe("forecast settings group aggregate", () => {
                 members: [
                     {
                         fg_slug: member.slug,
-                        role: "MIRROR",
+                        role: "VIAL",
                         mirror_source_fg_slug: null,
                         reference_distribution_percentage: 100,
                         distribution_percentage: 100,
@@ -905,7 +905,7 @@ describe("forecast settings group aggregate", () => {
                         members: [
                             {
                                 fg_slug: fg.slug,
-                                role: "ANCHOR",
+                                role: "MAIN_BOTTLE",
                                 mirror_source_fg_slug: null,
                                 reference_distribution_percentage: 100,
                                 distribution_percentage: 100,
@@ -933,8 +933,8 @@ describe("forecast settings group aggregate", () => {
             {
                 name: `${PREFIX}INELIGIBLE`,
                 members: [
-                    { fg_slug: inactive.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 60, distribution_percentage: 60, safety_percentage: 20 },
-                    { fg_slug: active.slug, role: "INDEPENDENT", mirror_source_fg_slug: null, reference_distribution_percentage: 40, distribution_percentage: 40, safety_percentage: 20 },
+                    { fg_slug: inactive.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 60, distribution_percentage: 60, safety_percentage: 20 },
+                    { fg_slug: active.slug, role: "SINGLE", mirror_source_fg_slug: null, reference_distribution_percentage: 40, distribution_percentage: 40, safety_percentage: 20 },
                 ],
             },
             ALL_PERMISSIONS,
@@ -1005,14 +1005,14 @@ describe("forecast settings bootstrap and options", () => {
                     {
                         name: `${PREFIX}MULTI-ONE`,
                         members: [
-                            { fg_slug: anchor.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: null, distribution_percentage: 60, safety_percentage: 20 },
-                            { fg_slug: mirror.slug, role: "MIRROR", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: null, distribution_percentage: 40, safety_percentage: 20 },
+                            { fg_slug: anchor.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: null, distribution_percentage: 60, safety_percentage: 20 },
+                            { fg_slug: mirror.slug, role: "VIAL", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: null, distribution_percentage: 40, safety_percentage: 20 },
                         ],
                     },
                     {
                         name: `${PREFIX}MULTI-TWO`,
                         members: [
-                            { fg_slug: solo.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: null, distribution_percentage: 100, safety_percentage: 20 },
+                            { fg_slug: solo.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: null, distribution_percentage: 100, safety_percentage: 20 },
                         ],
                     },
                 ],
@@ -1024,7 +1024,7 @@ describe("forecast settings bootstrap and options", () => {
 
         expect(confirmed.groups).toHaveLength(2);
         const mirrorMember = confirmed.groups.flatMap((group) => group.members).find((member) => member.fg_slug === mirror.slug);
-        expect(mirrorMember).toMatchObject({ role: "MIRROR", mirror_source_fg_slug: anchor.slug });
+        expect(mirrorMember).toMatchObject({ role: "VIAL", mirror_source_fg_slug: anchor.slug });
         // null ACUAN initialized from active EDAR on first grouping
         expect(confirmed.groups.flatMap((group) => group.members).map((member) => Number(member.reference_distribution_percentage)).sort((a, b) => a - b)).toEqual([40, 60, 100]);
         expect(await prisma.forecastConfigHistory.count({
@@ -1044,8 +1044,8 @@ describe("forecast settings bootstrap and options", () => {
             confirmBootstrap(
                 {
                     groups: [
-                        { name: `${PREFIX}DUP`, members: [{ fg_slug: first.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }] },
-                        { name: `hampers ${PREFIX.toLowerCase()}dup 100`, members: [{ fg_slug: second.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }] },
+                        { name: `${PREFIX}DUP`, members: [{ fg_slug: first.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }] },
+                        { name: `hampers ${PREFIX.toLowerCase()}dup 100`, members: [{ fg_slug: second.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }] },
                     ],
                 },
                 ALL_PERMISSIONS,
@@ -1062,7 +1062,7 @@ describe("forecast settings bootstrap and options", () => {
         await createGroup(
             {
                 name: `${PREFIX}BOOT-OWNER`,
-                members: [{ fg_slug: stale.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
+                members: [{ fg_slug: stale.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
             },
             ALL_PERMISSIONS,
             ACTOR,

@@ -93,7 +93,7 @@ const mirrorPreviewPayload = {
             members: [
                 {
                     ...previewPayload.groups[0]!.members[0]!,
-                    role: "MIRROR" as const,
+                    role: "VIAL" as const,
                     mirror_source_fg_slug: "parfum-source",
                 },
                 {
@@ -101,7 +101,7 @@ const mirrorPreviewPayload = {
                     fg_slug: "parfum-source",
                     fg_code: "FG002",
                     fg_name: "Parfum Source",
-                    role: "ANCHOR" as const,
+                    role: "MAIN_BOTTLE" as const,
                 },
             ],
         },

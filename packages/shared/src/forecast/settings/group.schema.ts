@@ -25,8 +25,8 @@ export const RequestForecastGroupAssignmentSchema = z.object({
   role: z.enum(FORECAST_ROLE, { message: "Peran forecast tidak valid" }).nullable(),
   mirror_source_fg_slug: z.string({ message: "Sumber mirror wajib berupa teks" }).trim()
     .min(1, "Sumber mirror wajib diisi").max(150, "Sumber mirror maksimal 150 karakter").nullable(),
-}, { message: "Pilihan grup forecast tidak valid" }).strict().refine((value) => value.role === "MIRROR" || value.mirror_source_fg_slug === null, {
-  message: "Sumber mirror hanya berlaku untuk peran MIRROR",
+}, { message: "Pilihan grup forecast tidak valid" }).strict().refine((value) => value.role === "VIAL" || value.mirror_source_fg_slug === null, {
+  message: "Sumber mirror hanya berlaku untuk peran Vial",
   path: ["mirror_source_fg_slug"],
 });
 export type RequestForecastGroupAssignmentDTO = z.input<typeof RequestForecastGroupAssignmentSchema>;

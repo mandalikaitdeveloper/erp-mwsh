@@ -11,6 +11,7 @@ import { ResetConfirmDialog } from "@/features/forecast/components/reset-confirm
 import { BulkResetConfirmDialog } from "@/features/forecast/components/bulk-reset-confirm-dialog";
 import { RunForecastDialog } from "@/features/forecast/components/run-dialog";
 import { FinalizeForecastDialog } from "@/features/forecast/components/finalize-dialog";
+import { getMutableSafetyAnchor } from "@/features/forecast/components/safety-ratio-state";
 import { ForecastMonthCell } from "@/features/forecast/components/forecast-month-cell";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 
@@ -38,6 +39,14 @@ vi.mock("@/features/auth/use.permissions", () => ({
         has: (permission: string) => permissionState.permissions.has(permission),
         hasAny: (permissions: string[]) => permissions.some((p) => permissionState.permissions.has(p)),
         hasAll: (permissions: string[]) => permissions.every((p) => permissionState.permissions.has(p)),
+    }),
+}));
+
+vi.mock("@/features/forecast/settings/use.settings", () => ({
+    useRunForecastSettings: () => ({
+        data: { forecast_method: "MODEL", fg_forecast_active: true },
+        isPending: false,
+        isError: false,
     }),
 }));
 
@@ -160,6 +169,23 @@ describe("AddRatioPopover", () => {
         );
     });
 
+    test("persisted Percentage blocks manual submission even when mounted directly", async () => {
+        render(
+            <AddRatioPopover fg_slug="fg-1" fg_name="Parfum A" month={{ ...month, model_used: "PERCENTAGE" }}>
+                <button>120</button>
+            </AddRatioPopover>,
+            { wrapper },
+        );
+        fireEvent.click(screen.getByRole("button", { name: "120" }));
+        const input = await screen.findByLabelText("Add Ratio");
+        expect(screen.queryByRole("button", { name: /simpan/i })).toBeNull();
+        expect(input.hasAttribute("readonly")).toBe(true);
+        const form = input.closest("form");
+        if (!form) throw new Error("Add Ratio form not rendered");
+        await act(async () => fireEvent.submit(form));
+        expect(manualMutate).not.toHaveBeenCalled();
+    });
+
     test("read-only when finalized", async () => {
         render(
             <AddRatioPopover fg_slug="fg-1" fg_name="Parfum A" month={{ ...month, status: "FINALIZED" }}>
@@ -216,6 +242,20 @@ describe("SafetyRatioDialog", () => {
         );
         fireEvent.change(screen.getByLabelText(/tambahan safety ratio/i), { target: { value: "1000" } });
         fireEvent.click(screen.getByRole("button", { name: /simpan/i }));
+        expect(safetyMutate).not.toHaveBeenCalled();
+    });
+
+    test("persisted Percentage prevents additional safety regardless of settings", () => {
+        const percentageRow: ResponseForecastDTO = {
+            ...row,
+            monthly_data: [{ ...month, model_used: "PERCENTAGE" }],
+        };
+        expect(getMutableSafetyAnchor(percentageRow, 1, 2026)).toBeNull();
+        render(
+            <SafetyRatioDialog open onOpenChange={() => {}} row={percentageRow} month={1} year={2026} />,
+            { wrapper },
+        );
+        expect(screen.queryByLabelText(/tambahan safety ratio/i)).toBeNull();
         expect(safetyMutate).not.toHaveBeenCalled();
     });
 
@@ -327,6 +367,31 @@ describe("ForecastMonthCell tooltip", () => {
 
         expect(await screen.findByText("Penyesuaian Forecast")).toBeTruthy();
         expect(screen.getByLabelText("Add Ratio")).toBeTruthy();
+    });
+
+    test("Percentage shows gross and net meanings without manual edit controls", async () => {
+        const percentageRow: ResponseForecastDTO = {
+            ...row,
+            monthly_data: [{ ...month, model_used: "PERCENTAGE", additional_ratio: 0 }],
+        };
+        render(<ForecastMonthCell period={{ month: 1, year: 2026 }} row={percentageRow} />, { wrapper });
+        expect(screen.queryByRole("button", { name: /ubah forecast/i })).toBeNull();
+        const readOnlyValue = screen.getByLabelText(/forecast parfum a periode jan 2026, nilai 120/i);
+        await act(async () => readOnlyValue.focus());
+        expect(document.activeElement).toBe(readOnlyValue);
+        const trigger = document.querySelector('[data-slot="tooltip-trigger"]');
+        if (!trigger) throw new Error("Tooltip trigger not rendered");
+        fireEvent.pointerMove(trigger, { pointerType: "mouse" });
+        fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
+        const tooltip = await screen.findByRole("tooltip");
+        expect(within(tooltip).getByText("Percentage")).toBeTruthy();
+        expect(within(tooltip).getByText("Gross Demand (sebelum stok)")).toBeTruthy();
+        expect(within(tooltip).getByText("Net Requirement (setelah stok)")).toBeTruthy();
+        expect(within(tooltip).getByText(/stok dialokasikan berurutan/i)).toBeTruthy();
+        expect(within(tooltip).getByText(/ubah growth atau EDAR/i)).toBeTruthy();
+        expect(within(tooltip).queryByText("Manual Ratio")).toBeNull();
+        expect(within(tooltip).queryByText("Add Safety Ratio")).toBeNull();
+        expect(within(tooltip).queryByText(/klik nilai/i)).toBeNull();
     });
 
     test("renders finalized month content without button semantics", () => {

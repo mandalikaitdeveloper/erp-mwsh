@@ -1,3 +1,4 @@
+import { forecastNeedProduce } from "./need-produce";
 // apps/web/src/features/forecast/components/columns.tsx
 import type { ColumnDef } from "@tanstack/react-table";
 import { TrendingUpDown, CircleHelp } from "lucide-react";
@@ -218,8 +219,8 @@ export function getForecastColumns({
                     %Safety
                     <FormulaHint
                         title="% Safety Stock"
-                        formula="% Safety = (SS Qty ÷ Forecast Bulan 1) × 100"
-                        description="SS Qty = Z-value × MAE × Faktor Lead Time. Klik nilai untuk tambah rasio manual."
+                        formula="MODEL: % Safety = (SS Qty ÷ Forecast Bulan 1) × 100. Percentage: rasio sistem = 0; SS Qty memakai safety percentage FG."
+                        description="MODEL: SS Qty = Z-value × MAE × Faktor Lead Time; rasio manual dapat diubah. Percentage: SS Qty = rata-rata net requirement pada jendela safety × safety percentage ÷ 100; penyesuaian manual tidak tersedia."
                     />
                 </span>
             ),
@@ -323,8 +324,8 @@ export function getForecastColumns({
                     Safety Stok
                     <FormulaHint
                         title="Safety Stock Quantity"
-                        formula="SS Qty = Z-value × MAE × Faktor Lead Time"
-                        description="Faktor Lead Time = √(lead time ÷ 30) jika toggle 'Gunakan Lead Time' aktif, selain itu 1. MAE dari engine forecast."
+                        formula="MODEL: SS Qty = Z-value × MAE × Faktor Lead Time. Percentage: SS Qty = rata-rata net requirement jendela safety × safety percentage ÷ 100."
+                        description="MODEL: Faktor Lead Time = √(lead time ÷ 30) jika toggle Gunakan Lead Time aktif, selain itu 1. Percentage: SS Qty = rata-rata net requirement pada jendela safety × safety percentage ÷ 100; tidak memakai MAE."
                     />
                 </span>
             ),
@@ -356,14 +357,14 @@ export function getForecastColumns({
                     <SortableHeader label="Need Prod." sortKey="need_produce" {...sortProps} />
                     <FormulaHint
                         title="Need Produce"
-                        formula="Need Produce = Final Forecast Bulan 1 − Stok Saat Ini"
+                        formula="Percentage: Final Forecast Bulan 1 (net). MODEL: Final Forecast Bulan 1 − Stok Saat Ini"
                         description="Nilai positif menunjukkan kebutuhan produksi; nilai negatif menunjukkan stok masih tersisa."
                     />
                 </span>
             ),
             cell: ({ row }) => {
                 const anchor = periods[0] ? row.original.monthly_data.find((month) => month.month === periods[0]?.month && month.year === periods[0]?.year) : undefined;
-                const needProduce = anchor ? (anchor.final_forecast ?? anchor.base_forecast) - row.original.current_stock : row.original.need_produce;
+                const needProduce = forecastNeedProduce(anchor, row.original.current_stock, row.original.need_produce);
                 const label = needProduce > 0
                     ? `Produksi ${formatQty(needProduce)}`
                     : needProduce < 0

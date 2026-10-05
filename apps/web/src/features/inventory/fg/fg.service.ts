@@ -48,7 +48,7 @@ export const create = (body: RequestFGDTO): Promise<ResponseFGDTO> =>
 export const update = (slug: string, body: Partial<Omit<RequestFGDTO, "forecast_group">> & { forecast_group_change?: RequestFGGroupingChangeDTO }): Promise<ResponseFGDTO> =>
     apiFetch(`${BASE}/${slug}`, { method: "PATCH", json: body });
 
-// Lifecycle is a status enum (PENDING/ACTIVE/FAVOURITE). The BE takes the target
+// Lifecycle uses the shared FG status enum. The BE takes the target
 // status as a query param on PATCH /status/:slug and returns the updated FG.
 export const changeStatus = (
     slug: string,
