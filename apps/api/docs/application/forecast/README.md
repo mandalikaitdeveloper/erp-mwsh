@@ -89,7 +89,7 @@ Authenticated active user required; every endpoint has its own permission middle
 | Method/path | Permission | Input | Success |
 | --- | --- | --- | --- |
 | GET `/` | `forecast:read` | QueryForecast: pagination/filter/sort/start/horizon | 200 |
-| GET `/export` | `forecast:read` | Same filters plus `export_columns` | 200 text/csv |
+| GET `/export` | `forecast:read` | Same filters plus `export_columns`, `export_mode` | 200 text/csv |
 | GET `/:fg_slug` | `forecast:read` | Param slug; required month/year, optional horizon | 200 |
 | POST `/run` | `forecast:run` | Required start month/year; optional slug/horizon/statistical model | 202 |
 | GET `/run/:jobId` | `forecast:run` | Validated job ID owned by requesting actor | 200 |
@@ -103,11 +103,34 @@ Authenticated active user required; every endpoint has its own permission middle
 
 FINALIZED rows retain mutation/reset guards. General finalization includes Others by approved behavior; the dedicated Others path limits eligibility to Others. A transport retry of run-status polling is GET only; it never resubmits POST `/run`. Queue acceptance is not completion. Global lock ownership transfers to the worker only after successful enqueue; unsuccessful preflight/enqueue releases only its own token.
 
-CSV export is a display report, not a Forecast import format: no Forecast import endpoint exists. Default and selected-column headers are fixed report identifiers. Numeric values remain numeric, untrusted formula-leading text is neutralized, UTF-8 BOM and CRLF are retained. The synchronous row cap is 50,000 and over-cap requests return 400 with filtering instructions.
+CSV export is a forecast report, not a Forecast import format: no Forecast import endpoint exists. Default and selected-column headers are fixed report identifiers. Every numeric CSV cell is rounded to the nearest integer with `Math.round`, serialized without decimal or thousands separators; stored/API quantities retain precision. Numeric values remain numeric, untrusted formula-leading text is neutralized, UTF-8 BOM and CRLF are retained. The synchronous row cap is 50,000 and over-cap requests return 400 with filtering instructions.
+
+`export_mode` is optional: `DISPLAY` (default when omitted) or `PURE`. Unknown modes return 422 with Indonesian validation. The existing `forecast:read` permission applies to both modes.
+
+| Value | MODEL | PERCENTAGE |
+| --- | --- | --- |
+| Persisted `base_forecast` | Raw model output before safety/additional ratios and manual final overrides | Distribution/pool plus chained Growth, before stock |
+| Persisted `final_forecast` | Adjusted gross demand before stock | Current runs store gross; historical rows may store net |
+| API `gross_forecast` / Pure | Persisted final, including adjustments | Persisted base, including distribution and Growth |
+| API `final_forecast` / Display | Gross after opening-stock allocation across the selected horizon | Gross after the same opening-stock allocation |
+
+Pure means **before stock allocation and Need Produce**, not before MODEL adjustments or PERCENTAGE Growth. CSV never derives gross from net values or adds stock back. Both modes preserve filters, periods and selected-column order. Pure report `TOTAL FORECAST` sums monthly gross and `JML FC` adds the existing safety-stock context; safety/current-stock columns remain contextual and are not recalculated. `NEED PRODUCE` is omitted. Selecting only that column in Pure returns 400: choose at least one non-production column.
+
+Default monthly CSV keeps its existing Display headers. Pure replaces `FINAL_FORECAST` with `PURE_FORECAST` and omits `NEED_PRODUCE`, `KETERANGAN_PRODUKSI`, and `RECOMMENDATION_QUANTITY`. BOM, CRLF, escaping, and the 50,000 monthly-row cap apply identically. No import contract or database migration is introduced.
+
+### CSV delivery checklist
+
+- [x] Shared export-mode validation and backward-compatible default.
+- [x] Pure source differs correctly between MODEL and PERCENTAGE.
+- [x] FG and Others offer both modes with pending/error/retry handling.
+- [x] Service, route, transport and existing UI regression tests updated.
+- [x] API, frontend contract, Postman examples and changelog updated.
+- [ ] Manual Excel macOS opening and browser visual verification (not run).
+
 
 ## Database and indexes
 
-Prisma `Forecast`/`FGSafetyStock` period uniqueness, history indexes, and group/member relations remain authoritative in `apps/api/prisma/schema.prisma`. Existing database checks constrain period years to 2000–2100. This remediation does not add a table, column, environment variable, or migration. MODEL uses chunk transactions; Percentage uses its serializable run transaction. Others forecast and safety updates remain atomic and guard finalized state under locks.
+Prisma `Forecast`/`FGSafetyStock` period uniqueness, history indexes, and group/member relations remain authoritative in `apps/api/prisma/schema.prisma`. Existing database checks constrain period years to 2000–2100. The earlier audit remediation added no schema changes. Percentage history now adds three nullable decimal snapshot columns through `20261005163000_add_forecast_percentage_snapshots`; no table or environment variable is added. MODEL uses chunk transactions; Percentage uses its serializable run transaction. Others forecast and safety updates remain atomic and guard finalized state under locks.
 
 ```prisma
 model Forecast {
@@ -170,3 +193,65 @@ From `apps/api`: `bun test --serial --timeout 60000 src/test/forecast/`. Uses gu
 ## Cross-references
 
 [Frontend integration](frontend-integration.md), [Settings](settings/README.md), [Percentage](percentage/README.md), [Others](others/README.md), [RM](rm/README.md), [Recipe](recipe/README.md), [conventions](../../CONVENTIONS.md), [auth](../../AUTH.md), [errors](../../ERROR_HANDLING.md), [database](../../DATABASE.md).
+
+
+## Finalized periods and percentage history
+
+Run persists all generated M1–Mn rows. M1 means the selected start month/year,
+not necessarily the current calendar month. Finalize locks existing DRAFT or
+ADJUSTED rows in the requested month/year only; other periods remain rerunnable.
+Existing General/Others eligibility and permissions remain unchanged.
+
+Each new Percentage run captures `%ACUAN`, `%EDAR`, and `%SAFETY` in its existing
+forecast batch, alongside that period's quantities. Draft reruns refresh those
+snapshots. Both MODEL and PERCENTAGE reruns preserve finalized Forecast rows and
+their existing Safety Stock. Changing master percentages affects subsequent
+unlocked runs; it does not rewrite finalized history. Need Produce retains its
+existing selected-period stock projection and safety formula.
+
+GET list/detail responses use Master percentages for DRAFT/ADJUSTED rows.
+Only FINALIZED Percentage rows use the selected anchor period's snapshots.
+Optional `percentage_snapshot_available` is true for complete finalized snapshots,
+false for finalized legacy rows without snapshots, omitted for MODEL and unlocked
+rows. A null
+ACUAN and explicit zero percentages are valid captured values. For backward
+compatibility, legacy numeric API percentage fields retain master fallback;
+clients must respect the false flag and show unavailable values. Table, selected
+CSV and PDF display blanks/dashes for that case. No historical backfill from
+current master is performed.
+
+Deploy the additive migration and regenerate Prisma Client before using this
+code. Existing FG/period indexes remain sufficient; no query or per-row database
+round trip is added.
+
+### Delivery checklist
+
+- [x] Capture Percentage parameters per generated period with existing batch SQL.
+- [x] Preserve finalized MODEL and PERCENTAGE Forecast/Safety Stock on rerun.
+- [x] Distinguish unavailable legacy parameter history from current master values.
+- [x] Keep selected-period, horizon persistence and Need Produce behavior intact.
+
+
+Unfinalized DRAFT/ADJUSTED Percentage rows display current Master percentages,
+including legacy rows without snapshots. Only FINALIZED Percentage rows select
+stored parameter history and expose snapshot availability. Filtering another
+month selects that month's status/history; table, CSV and PDF share this source.
+
+
+### Finalize snapshot capture and period button state
+
+PATCH `/finalize` copies the displayed Master ACUAN/EDAR/SAFETY for each
+DRAFT/ADJUSTED Percentage row into its snapshot in the same transaction that
+locks the period. This also covers drafts created before the snapshot migration.
+Run snapshots are draft seeds; finalized percentage history is the Master value
+captured at finalization. Already FINALIZED rows are excluded: retry returns
+count 0 and does not recapture percentages, quantities or Safety Stock.
+
+GET `/` (including `is_others=true`) now exposes optional `period_finalized`
+metadata. It is true only when the period has Forecast rows and no remaining
+DRAFT/ADJUSTED row in its finalization scope. General scope includes Others;
+Others scope keeps its existing eligibility checks. Search, status filters and
+pagination do not narrow this aggregate. The page button shows "Sudah Finalized"
+and disables when true; it is also disabled while loading. Existing permissions,
+requests and error codes remain unchanged. A single aggregate read adds one
+constant database call; CSV exports skip that display-only aggregate.

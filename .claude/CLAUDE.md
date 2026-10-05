@@ -56,12 +56,22 @@ running across that fork.
 - An empty tool response does not mean dispatch failed or a worker is idle.
   Inspect agent status or the returned process handle before retrying a
   dispatch, launching a duplicate command or taking over its work.
+- Before stopping a runner, identify its child processes. Stop the identified
+  process tree and confirm all children exited before starting a replacement;
+  killing only the orchestrator can leave tests running and corrupt shared logs.
+- Use the known working execution context for local DB/Redis tests. Prisma CLI
+  children require explicit validated DATABASE_URL, NODE_ENV and Redis targets;
+  NODE_ENV=test alone does not prove that development .env was excluded. Stop
+  before any migration if the resolved target differs from the authorized one.
 - Serialize memory-heavy build/typecheck/architecture/full-suite gates when
   they compete for host resources. Continue independent edits or read-only
   reviews while a gate runs; do not repeat delegated tests merely to stay busy.
 - Handoffs must state changed files, verification commands and exit results,
   unresolved checks, active process IDs and whether the test slot is released.
   A passing focused suite is not a passing full integration gate.
+- Apply the bounded execution rules in `docs/conventions/testing-policy.md`.
+  After a small correction, rerun affected checks, preserve valid unaffected
+  evidence, and report full-suite baseline plus incremental results separately.
 
 ## Backend SOP — design-time
 

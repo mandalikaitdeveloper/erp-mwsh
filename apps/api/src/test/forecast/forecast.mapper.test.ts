@@ -55,6 +55,9 @@ function forecastRow(month: number, gross: number): ForecastRow {
         status: "DRAFT",
         base_forecast: new Prisma.Decimal(gross),
         final_forecast: new Prisma.Decimal(gross),
+        reference_distribution_percentage_snapshot: null,
+        distribution_percentage_snapshot: null,
+        safety_percentage_snapshot: null,
         system_ratio: null,
         additional_ratio: null,
         absolute_error: null,
@@ -135,4 +138,39 @@ describe("Forecast FG read-time stock allocation", () => {
         expect(actual.stock_covered_until).toBeNull();
         expect(ResponseForecastSchema.parse(actual)).toEqual(actual);
     });
+});
+
+
+describe("Percentage historical parameter snapshots", () => {
+    test("preserves snapshot zero and nullable Acuan after master edits", () => {
+        const row: ForecastRow = { ...forecastRow(1, 1000), model_used: "PERCENTAGE", status: "FINALIZED",
+            distribution_percentage_snapshot: new Prisma.Decimal(0),
+            reference_distribution_percentage_snapshot: null,
+            safety_percentage_snapshot: new Prisma.Decimal(0) };
+        const actual = buildForecastResponse(product(70, 55, 15), [{ month: 1, year: 2026 }], [row], new Map(), [{ month: 12, year: 2025, actual_sales: 0 }], 0);
+        expect(actual).toMatchObject({ percentage_snapshot_available: true,
+            distribution_percentage: 0, reference_distribution_percentage: null, safety_percentage: 0 });
+        expect(ResponseForecastSchema.parse(actual)).toEqual(actual);
+    });
+    test("marks legacy Percentage snapshots unavailable without affecting MODEL responses", () => {
+        for (const model_used of ["PERCENTAGE", "LINEAR_REGRESSION"] as const) {
+            const row = { ...forecastRow(1, 1000), status: "FINALIZED" as const, model_used };
+            const actual = buildForecastResponse(product(70, 55, 15), [{ month: 1, year: 2026 }], [row], new Map(), [{ month: 12, year: 2025, actual_sales: 0 }], 0);
+            expect(actual.percentage_snapshot_available).toBe(model_used === "PERCENTAGE" ? false : undefined);
+        }
+    });
+});
+
+
+test.each(["DRAFT", "ADJUSTED"] as const)("%s Percentage rows use current master with or without captured parameters", (status) => {
+    for (const captured of [true, false]) {
+        const row: ForecastRow = { ...forecastRow(1, 1000), status, model_used: "PERCENTAGE",
+            distribution_percentage_snapshot: captured ? new Prisma.Decimal(60) : null,
+            reference_distribution_percentage_snapshot: captured ? new Prisma.Decimal(50) : null,
+            safety_percentage_snapshot: captured ? new Prisma.Decimal(25) : null };
+        const actual = buildForecastResponse(product(70, 55, 15), [{ month: 1, year: 2026 }], [row], new Map(), [{ month: 12, year: 2025, actual_sales: 0 }], 0);
+        expect(actual).toMatchObject({ distribution_percentage: 70, reference_distribution_percentage: 55, safety_percentage: 15 });
+        expect(actual.percentage_snapshot_available).toBeUndefined();
+        expect(ResponseForecastSchema.parse(actual)).toEqual(actual);
+    }
 });

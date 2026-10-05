@@ -28,9 +28,10 @@ export function getPercentageColumns(): ColumnDef<ResponseForecastDTO>[] {
             </span>
         ),
         cell: ({ row }) => {
-            const value = row.original[field];
+            const missingSnapshot = row.original.percentage_snapshot_available === false;
+            const value = missingSnapshot ? null : row.original[field];
             return (
-                <Badge variant="outline" title={description} className={value === null
+                <Badge variant="outline" title={missingSnapshot ? "Snapshot persentase historis belum tersedia untuk data lama." : description} className={value === null
                     ? "rounded-sm border-border bg-muted/30 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-muted-foreground"
                     : "rounded-sm border-warning/25 bg-warning/10 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-warning"}>
                     {value === null ? "—" : `${percentageFormat.format(value)}%`}

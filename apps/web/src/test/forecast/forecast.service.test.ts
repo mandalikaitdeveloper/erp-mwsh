@@ -14,6 +14,7 @@ const apiFetchMock = vi.mocked(apiFetch);
 
 afterEach(() => {
     apiFetchMock.mockReset();
+    vi.mocked(apiFetchBlob).mockReset();
 });
 
 describe("forecastService.list", () => {
@@ -25,8 +26,13 @@ describe("forecastService.list", () => {
             headers: { Accept: "text/csv" },
         });
     });
+    it("forwards Pure mode alongside filters, period and selected columns", async () => {
+        vi.mocked(apiFetchBlob).mockResolvedValueOnce(new Blob(["csv"]));
+        await forecastService.exportCsv({ export_mode: "PURE", is_others: true, start_month: 1, start_year: 2026, export_columns: "fg_code,forecast-values" });
+        expect(apiFetchBlob).toHaveBeenCalledWith("/forecast/export", expect.objectContaining({ searchParams: expect.objectContaining({ export_mode: "PURE", is_others: true, start_month: 1, start_year: 2026, export_columns: "fg_code,forecast-values" }) }));
+    });
     it("serializes the validated shared query contract without forced casts", async () => {
-        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25 } as never);
+        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: {} } as never);
 
         await forecastService.list({
             search: "parfum",

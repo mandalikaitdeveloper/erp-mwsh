@@ -1,10 +1,9 @@
 import { Prisma } from "@prisma/client";
 import { BadRequestError, NotFoundError } from "../../../../lib/errors.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
-import type { PaginatedResponse } from "../../../../types/index.js";
 import type {
     QueryForecastDTO,
-    ResponseForecastDTO,
+    ResponseForecastDTO, ResponseForecastListDTO,
 } from "../forecast.schema.js";
 import type { ForecastReadDb } from "./forecast.db.shared.js";
 import {
@@ -161,7 +160,7 @@ export const getForecast = async (
     db: ForecastReadDb,
     query: QueryForecastDTO,
     maxMonthlyRows?: number,
-): Promise<PaginatedResponse<ResponseForecastDTO, QueryForecastDTO>> => {
+): Promise<ResponseForecastListDTO> => {
     const now = new Date();
     const anchorMonth =
         query.start_month !== undefined
@@ -183,6 +182,17 @@ export const getForecast = async (
     const page = Number(query.page ?? 1);
     const fgWhere = buildFGSearchWhere(query);
     const isOthers = query.is_others ?? false;
+    // Whole-period state follows finalization scope, never pagination/search.
+    const periodState = maxMonthlyRows === undefined ? await db.$queryRaw<Array<{ total: number; pending: number }>>`
+        SELECT COUNT(*)::integer AS total,
+               COUNT(*) FILTER (WHERE f.status IN ('DRAFT', 'ADJUSTED'))::integer AS pending
+        FROM "forecasts" AS f
+        INNER JOIN "finish_goods" AS fg ON fg.id = f.fg_id
+        WHERE f.month = ${anchorMonth} AND f.year = ${anchorYear}
+          AND (${isOthers} = FALSE OR (fg.is_others = TRUE AND fg.deleted_at IS NULL AND fg.status IN ('ACTIVE', 'FAVOURITE')))
+    ` : [];
+    const period_finalized = (periodState[0]?.total ?? 0) > 0 && periodState[0]?.pending === 0;
+
     const salesJoin = groupSalesJoin(shiftMonth(anchorYear, anchorMonth, -1));
 
     let fgIds: string[];
@@ -197,7 +207,7 @@ export const getForecast = async (
         };
         total = await db.forecast.count({ where: forecastWhere });
         assertExportSize(total, horizon, maxMonthlyRows);
-        if (total === 0) return { items: [], total: 0, page, take, query };
+        if (total === 0) return { items: [], total: 0, page, take, query, period_finalized };
         const forecastPage = await db.$queryRaw<ForecastPageIdRow[]>`
             SELECT "fg"."id" AS "fg_id"
             FROM "forecasts" AS "f"
@@ -226,7 +236,7 @@ export const getForecast = async (
         };
         total = await db.forecast.count({ where: forecastWhere });
         assertExportSize(total, horizon, maxMonthlyRows);
-        if (total === 0) return { items: [], total: 0, page, take, query };
+        if (total === 0) return { items: [], total: 0, page, take, query, period_finalized };
         const forecastPage = await db.$queryRaw<ForecastPageIdRow[]>`
             SELECT "fg"."id" AS "fg_id"
             FROM "forecasts" AS "f"
@@ -249,7 +259,7 @@ export const getForecast = async (
     } else {
         total = await db.finishGood.count({ where: fgWhere });
         assertExportSize(total, horizon, maxMonthlyRows);
-        if (total === 0) return { items: [], total: 0, page, take, query };
+        if (total === 0) return { items: [], total: 0, page, take, query, period_finalized };
         const fgPage = await db.$queryRaw<ForecastPageIdRow[]>`
             SELECT "fg"."id" AS "fg_id"
             FROM "finish_goods" AS "fg"
@@ -333,7 +343,7 @@ export const getForecast = async (
         ),
     );
 
-    return { items, total, page, take, query };
+    return { items, total, page, take, query, period_finalized };
 };
 
 export const getForecastDetail = async (

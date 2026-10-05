@@ -4,6 +4,19 @@
 
 ### Added
 
+- Percentage Forecast captures per-period ACUAN, EDAR and SAFETY history at Run.
+  Finalized rows and Safety Stock remain protected across MODEL/PERCENTAGE reruns.
+  Unlocked rows display current Master; finalized legacy rows without snapshots
+  show unavailable parameters in table/CSV/PDF;
+  deploy the additive nullable snapshot migration and regenerate Prisma Client.
+
+- Forecast FG and Others CSV exports offer Pure Forecast (pre-stock gross demand)
+  and Forecast Sesuai Tampilan (stock-allocated values with Need Produce).
+  Existing exports default to display mode; Pure preserves MODEL adjustments
+  and PERCENTAGE distribution/Growth while omitting production fields. All numeric
+  CSV cells are rounded to integers without thousands separators; stored values
+  retain precision.
+
 - Finished Goods supports `DISCONTINUE` and `NEW_LAUNCHING` statuses across
   forms, status changes, filters, badges, CSV and print. Deploy the additive
   PostgreSQL enum migration before using these values.
@@ -25,6 +38,11 @@
 
 ### Fixed
 
+- Finalize captures Master EDAR/ACUAN/SAFETY atomically for Percentage drafts,
+  including rows created before snapshot support. Finalized retries remain no-ops.
+  FG/Others buttons show disabled Sudah Finalized from whole-period metadata,
+  independent of search/pagination. September snapshot-only recovery was verified
+  for 14 local rows after the user confirmed Master parameters had not changed.
 - Forecast group drafts retain their original version during background refresh;
   stale saves conflict instead of overwriting another user's changes. Global
   settings and late save/reload/delete callbacks preserve newer edits/selections.
@@ -84,6 +102,13 @@
 
 ### Changed
 
+- Forecast Others table matches Forecast FG period/history headers, compact
+  quantity cells, computed-column order and Safety/Reset styling. It displays
+  the existing Total Demand response field and preserves Others edit/lock rules.
+- Agent instructions now bound incremental verification to affected scopes,
+  retain valid unaffected evidence, and keep documentation-only work out of
+  application suites. DB/Redis runners require the known working context,
+  explicit Prisma CLI targets and confirmed child-process shutdown before retry.
 - Agent guidance now requires explicit ownership of shared database/Redis test
   slots, dispatch-status checks, runtime preflight and evidence-based gate reruns
   to prevent duplicate verification while retaining mandatory quality gates.

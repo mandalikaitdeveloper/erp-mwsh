@@ -846,7 +846,8 @@ describe("forecast.service.get", () => {
         const manyRowDatabase = createCountingDatabase(prisma);
         await getForecast(manyRowDatabase.db, { ...query, take: 25 });
 
-        expect(oneRowDatabase.callCount()).toBe(8);
+        // Existing batched reads plus one whole-period status aggregate; no per-FG reads.
+        expect(oneRowDatabase.callCount()).toBe(9);
         expect(manyRowDatabase.callCount()).toBe(oneRowDatabase.callCount());
     });
 
@@ -3613,6 +3614,62 @@ describe("forecast.service — read-time Need Produce and stock allocation", () 
         }
     });
 
+    test("Pure chooses MODEL adjusted final and PERCENTAGE base even for historical net rows", async () => {
+        const fg = await seedGrossSeries(300);
+        const query = { search: fg.code ?? undefined, start_month: 1, start_year: 2026, horizon: 4, export_mode: "PURE" as const };
+        await prisma.forecast.updateMany({ where: { fg_id: fg.id, month: 1 }, data: { final_forecast: 600, status: "ADJUSTED" } });
+        const model: Array<Record<string, string>> = parse(await exportCsv(query), { bom: true, columns: true });
+        expect(model[0]?.BASE_FORECAST).toBe("500");
+        expect(model[0]?.PURE_FORECAST).toBe("600");
+        await prisma.forecast.updateMany({ where: { fg_id: fg.id }, data: { model_used: "PERCENTAGE", final_forecast: 0, status: "FINALIZED" } });
+        const percentage: Array<Record<string, string>> = parse(await exportCsv(query), { bom: true, columns: true });
+        expect(percentage.map((row) => Number(row.PURE_FORECAST))).toEqual(GROSS);
+    });
+
+    test("Pure CSV uses pre-stock quantities in both projections and omits production fields", async () => {
+        const fg = await seedGrossSeries(300);
+        const query = { search: fg.code ?? undefined, start_month: 1, start_year: 2026, horizon: 4 };
+        const pure = await exportCsv({ ...query, export_mode: "PURE" });
+        const records: Array<Record<string, string>> = parse(pure, { bom: true, columns: true });
+        expect(records.map((row) => row.PURE_FORECAST)).toEqual(GROSS.map(String));
+        expect(Object.keys(records[0]!)).not.toContain("NEED_PRODUCE");
+        expect(Object.keys(records[0]!)).not.toContain("RECOMMENDATION_QUANTITY");
+        expect(Object.keys(records[0]!)).not.toContain("FINAL_FORECAST");
+        const report = await exportCsv({ ...query, export_mode: "PURE", export_columns: "fg_code,forecast-values,total_forecast,need_produce" });
+        const reportRows: Array<Record<string, string>> = parse(report, { bom: true, columns: true });
+        expect(reportRows[0]?.["FC Jan 2026"]).toBe("500");
+        expect(reportRows[0]?.["TOTAL FORECAST"]).toBe("1500");
+        expect(Object.keys(reportRows[0]!)).not.toContain("NEED PRODUCE");
+        const display = await exportCsv({ ...query, export_mode: "DISPLAY", export_columns: "forecast-values,need_produce" });
+        const displayRows: Array<Record<string, string>> = parse(display, { bom: true, columns: true });
+        expect(displayRows[0]?.["FC Jan 2026"]).toBe("200");
+        expect(displayRows[0]?.["NEED PRODUCE"]).toBe("200");
+        await expect(exportCsv({ ...query, export_mode: "PURE", export_columns: "need_produce" })).rejects.toThrow("Pilih minimal satu kolom selain Need Produce");
+    });
+
+    test("CSV rounds every numeric column in Pure and Display without changing stored precision", async () => {
+        const fg = await seedGrossSeries(300);
+        await prisma.forecast.updateMany({ where: { fg_id: fg.id, month: 1 }, data: { base_forecast: 500.49, final_forecast: 600.5, mape: 2.55 } });
+        await prisma.finishGoodForecastParam.update({ where: { fg_id: fg.id }, data: { distribution_percentage: 25.75, reference_distribution_percentage: 52.6, safety_percentage: 12.4 } });
+        for (const export_mode of ["PURE", "DISPLAY"] as const) {
+            const query = { search: fg.code ?? undefined, start_month: 1, start_year: 2026, horizon: 1, export_mode };
+            const records: Array<Record<string, string>> = parse(await exportCsv(query), { bom: true, columns: true });
+            expect(records[0]?.BASE_FORECAST).toBe("500");
+            expect(records[0]?.GROSS_FORECAST).toBe("601");
+            expect(records[0]?.[export_mode === "PURE" ? "PURE_FORECAST" : "FINAL_FORECAST"]).toBe(export_mode === "PURE" ? "601" : "301");
+            const report: Array<Record<string, string>> = parse(await exportCsv({ ...query, export_columns: "distribution_percentage,reference_distribution_percentage,safety_percentage,forecast-values,total_forecast,mape" }), { bom: true, columns: true });
+            expect(report[0]?.["% EDAR"]).toBe("26");
+            expect(report[0]?.["% ACUAN"]).toBe("53");
+            expect(report[0]?.["% SAFETY"]).toBe("12");
+            expect(report[0]?.MAPE).toBe("3");
+            expect(Object.values(report[0]!)).toEqual(expect.arrayContaining([export_mode === "PURE" ? "601" : "301"]));
+            expect(Object.values(report[0]!).every((value) => /^-?\d+$/.test(value))).toBe(true);
+        }
+        const stored = await prisma.forecast.findFirstOrThrow({ where: { fg_id: fg.id, month: 1 } });
+        expect(Number(stored.base_forecast)).toBe(500.49);
+        expect(Number(stored.final_forecast)).toBe(600.5);
+    });
+
     test("CSV caps monthly output rather than the number of FGs", async () => {
         await prisma.finishGood.createMany({
             data: Array.from({ length: 4167 }, (_, index) => ({
@@ -3681,7 +3738,7 @@ describe("forecast audit remediation boundaries", () => {
             const csv = await exportCsv({ search: fg.code ?? undefined, start_month: 1, start_year: 2026, horizon: 1, export_columns });
             const records: Array<Record<string, string>> = parse(csv, { bom: true, columns: true });
             expect(records[0]?.[export_columns ? "NAMA FG" : "FG_NAME"]).toBe(`'${name}`);
-            if (export_columns) expect(Object.values(records[0] ?? {})).toContain("-5.25");
+            if (export_columns) expect(Object.values(records[0] ?? {})).toContain("-5");
         }
     });
 

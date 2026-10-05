@@ -77,6 +77,11 @@ export type BatchRow = {
     percentage_final_forecast?: number;
     /** Percentage runs supply the legacy M1 Need Produce for the anchor row. */
     percentage_need_produce?: number;
+    percentage_parameters?: {
+        reference_distribution_percentage: number | null;
+        distribution_percentage: number;
+        safety_percentage: number;
+    };
 };
 
 export type PercentageSafetySeed = {
@@ -470,6 +475,9 @@ export const processRunChunk = async ({
             base_forecast: r.base_forecast,
             final_forecast: gross,
             model_used: r.model_used,
+            reference_distribution_percentage_snapshot: r.percentage_parameters?.reference_distribution_percentage ?? null,
+            distribution_percentage_snapshot: r.percentage_parameters?.distribution_percentage ?? null,
+            safety_percentage_snapshot: r.percentage_parameters?.safety_percentage ?? null,
             system_ratio: r.system_ratio,
             additional_ratio: addRatio,
             forecast_for: monthDate(r.year, r.month).toISOString(),
@@ -489,6 +497,8 @@ export const processRunChunk = async ({
                     fg_id uuid, month integer, year integer, trend "ForecastTrend",
                     base_forecast numeric, final_forecast numeric,
                     model_used "ForecastModel", system_ratio numeric, additional_ratio numeric,
+                    reference_distribution_percentage_snapshot numeric,
+                    distribution_percentage_snapshot numeric, safety_percentage_snapshot numeric,
                     forecast_for date, generated_in date, is_actionable boolean,
                     absolute_error numeric, mape numeric, need_produce numeric
                 )
@@ -497,11 +507,13 @@ export const processRunChunk = async ({
                 fg_id, month, year, trend, status,
                 base_forecast, final_forecast,
                 model_used, system_ratio, additional_ratio,
+                reference_distribution_percentage_snapshot, distribution_percentage_snapshot, safety_percentage_snapshot,
                 forecast_for, generated_in,
                 is_actionable, absolute_error, mape, need_produce, updated_by, created_at, updated_at
             )
             SELECT fg_id, month, year, trend, 'DRAFT'::"ForecastStatus",
                    base_forecast, final_forecast, model_used, system_ratio, additional_ratio,
+                   reference_distribution_percentage_snapshot, distribution_percentage_snapshot, safety_percentage_snapshot,
                    forecast_for, generated_in, is_actionable, absolute_error, mape, need_produce,
                    ${actorEmail}, now(), now()
             FROM input
@@ -510,6 +522,9 @@ export const processRunChunk = async ({
                 base_forecast    = EXCLUDED.base_forecast,
                 final_forecast   = EXCLUDED.final_forecast,
                 model_used       = EXCLUDED.model_used,
+                reference_distribution_percentage_snapshot = EXCLUDED.reference_distribution_percentage_snapshot,
+                distribution_percentage_snapshot = EXCLUDED.distribution_percentage_snapshot,
+                safety_percentage_snapshot = EXCLUDED.safety_percentage_snapshot,
                 system_ratio     = EXCLUDED.system_ratio,
                 additional_ratio = EXCLUDED.additional_ratio,
                 forecast_for     = EXCLUDED.forecast_for,
@@ -833,6 +848,12 @@ const runPercentageForecastSnapshot = async (
         current_stock: stockMap.get(row.fg_id) ?? 0,
         percentage_final_forecast: row.final_forecast,
         percentage_need_produce: row.need_produce,
+        percentage_parameters: {
+            reference_distribution_percentage: memberById.get(row.fg_id)?.forecast_param?.reference_distribution_percentage == null
+                ? null : Number(memberById.get(row.fg_id)?.forecast_param?.reference_distribution_percentage),
+            distribution_percentage: Number(memberById.get(row.fg_id)?.forecast_param?.distribution_percentage ?? 0),
+            safety_percentage: Number(memberById.get(row.fg_id)?.forecast_param?.safety_percentage ?? 0),
+        },
     }));
 
     const percentageSafety = new Map<string, PercentageSafetySeed>();

@@ -392,6 +392,10 @@ commit, push, PR, or branch finish:
 
 Schedule verification to prevent avoidable repeats:
 
+Apply `docs/conventions/testing-policy.md` **Bounded execution and verification**
+for incremental corrections, documentation-only changes, runner shutdown and
+explicit test-target enforcement. Preserve required CI and delivery gates.
+
 - Before a long suite, check `bun --version`, the repository's declared runtime,
   and support for the script's CLI flags. Set `NODE_ENV=test` before Bun starts;
   verify isolated database/Redis targets and required backups before writes.

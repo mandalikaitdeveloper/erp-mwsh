@@ -1,5 +1,4 @@
 import type { ColumnDef } from "@tanstack/react-table";
-import { RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { Can } from "@/components/auth/can";
@@ -8,10 +7,13 @@ import { FormulaHint } from "@/features/forecast/rm/components/column-cells";
 import {
     formatForecastPeriod,
     formatQty,
+    formatForecastQty,
 } from "@/features/forecast/components/period-label";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 import { SafetyPercentagePopover } from "./safety-percentage-popover";
 import { ForecastProductLabel } from "@/features/forecast/components/forecast-product-label";
+import { SalesHistoryHeader, SalesHistoryValues } from "@/features/forecast/components/forecast-sales-history";
+import { ForecastPeriodsHeader } from "@/features/forecast/components/forecast-periods-header";
 import { ForecastNeedProduceCell } from "@/features/forecast/components/forecast-need-produce-cell";
 
 type Period = { month: number; year: number };
@@ -41,42 +43,23 @@ export function getForecastOthersColumns({
             enableHiding: false,
             header: () => <SortableHeader label="Kode" sortKey="code" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort ?? (() => {})} />,
             cell: ({ row }) => (
-                <span className="font-mono text-[10px] font-bold">{row.original.fg_code ?? "-"}</span>
+                <span className="font-mono text-sm font-bold text-foreground">{row.original.fg_code ?? "-"}</span>
             ),
         },
         {
             id: "fg_name",
             enableHiding: false,
             header: () => <span className="text-[9px] uppercase">Nama FG</span>,
-            cell: ({ row }) => <ForecastProductLabel row={row.original} />,
+            cell: ({ row }) => <ForecastProductLabel row={row.original} showGroup={false} />,
         },
         {
             id: "sales-history",
-            header: () => (
-                <span className="text-[9px] uppercase">
-                    Riwayat Penjualan ({salesHistoryMonths} bln)
-                </span>
-            ),
-            cell: ({ row }) => (
-                <div className="flex items-center gap-2">
-                    {row.original.sales_history.map((h) => (
-                        <div key={`${h.year}-${h.month}`} className="flex min-w-[64px] flex-col items-center gap-1">
-                            <span className="text-[9px] font-medium text-muted-foreground">
-                                {formatForecastPeriod(h.month, h.year)}
-                            </span>
-                            <div className="flex h-9 w-full items-center justify-center rounded-md border border-info/25 bg-info/10">
-                                <span className="text-[10px] font-bold tabular-nums text-info">
-                                    {formatQty(h.actual_sales)}
-                                </span>
-                            </div>
-                        </div>
-                    ))}
-                </div>
-            ),
+            header: () => <SalesHistoryHeader start={periods[0]} months={salesHistoryMonths} />,
+            cell: ({ row }) => <SalesHistoryValues history={row.original.sales_history} />,
         },
         {
             id: "forecast-values",
-            header: () => <span className="text-[9px] uppercase">Forecast</span>,
+            header: () => <ForecastPeriodsHeader periods={periods} loading={false} showGrowth={false} />,
             cell: ({ row }) => (
                 <div className="flex items-center gap-2">
                     {periods.map((period) => {
@@ -85,16 +68,13 @@ export function getForecastOthersColumns({
                         );
                         const locked = found?.status === "FINALIZED";
                         return (
-                            <div key={`${period.year}-${period.month}`} className="flex min-w-[64px] flex-col items-center gap-1">
-                                <span className="text-[9px] font-medium text-muted-foreground">
-                                    {formatForecastPeriod(period.month, period.year)}
-                                </span>
+                            <div key={`${period.year}-${period.month}`} className="flex min-w-[64px] flex-1 flex-col items-center">
                                 <Can
                                     perm={PERMISSIONS.forecast.adjust}
                                     fallback={
-                                        <div className="flex h-9 w-full items-center justify-center rounded-md border border-border bg-muted/20">
-                                            <span className="text-[10px] font-bold tabular-nums">
-                                                {formatQty(found?.final_forecast ?? found?.base_forecast ?? 0)}
+                                        <div className="flex h-7 w-full items-center justify-center rounded-md border border-transparent bg-card">
+                                            <span className="text-[10px] font-bold tabular-nums text-foreground">
+                                                {formatForecastQty(found?.final_forecast ?? found?.base_forecast ?? 0)}
                                             </span>
                                         </div>
                                     }
@@ -105,10 +85,10 @@ export function getForecastOthersColumns({
                                         title={locked ? "Periode sudah difinalisasi" : "Ubah base forecast"}
                                         aria-label={`Ubah base forecast ${row.original.fg_name} ${formatForecastPeriod(period.month, period.year)}`}
                                         onClick={() => onEditBase(row.original, period)}
-                                        className="flex h-9 w-full items-center justify-center rounded-md border border-border bg-card hover:border-primary disabled:cursor-not-allowed disabled:opacity-50"
+                                        className="flex h-7 w-full items-center justify-center rounded-md border border-transparent bg-card hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:hover:bg-card"
                                     >
-                                        <span className="text-[10px] font-bold tabular-nums">
-                                            {formatQty(found?.final_forecast ?? found?.base_forecast ?? 0)}
+                                        <span className="text-[10px] font-bold tabular-nums text-foreground">
+                                            {formatForecastQty(found?.final_forecast ?? found?.base_forecast ?? 0)}
                                         </span>
                                     </button>
                                 </Can>
@@ -135,6 +115,15 @@ export function getForecastOthersColumns({
             ),
         },
         {
+            id: "total_forecast",
+            header: () => <span className="text-[9px] uppercase">Total Fc</span>,
+            cell: ({ row }) => (
+                <span className="font-mono text-sm tabular-nums">
+                    {formatForecastQty(row.original.total_forecast)}
+                </span>
+            ),
+        },
+        {
             id: "effective_safety_stock",
             header: () => (
                 <span className="flex items-center gap-1 text-[9px] uppercase">
@@ -147,19 +136,20 @@ export function getForecastOthersColumns({
                 </span>
             ),
             cell: ({ row }) => (
-                <span className="font-mono text-sm tabular-nums">
-                    {formatQty(row.original.safety_stock)}
+                <span className="font-mono text-sm font-bold tabular-nums text-success">
+                    {formatForecastQty(row.original.safety_stock)}
                 </span>
             ),
         },
         {
-            id: "total_forecast",
-            header: () => <span className="text-[9px] uppercase">Total Fc</span>,
-            cell: ({ row }) => (
-                <span className="font-mono text-sm tabular-nums">
-                    {formatQty(row.original.total_forecast)}
+            id: "total_demand",
+            header: () => (
+                <span className="flex items-center gap-1 text-[9px] uppercase">
+                    Total Demand
+                    <FormulaHint title="Total Demand" formula="Total Demand = Total Forecast + Safety Stock" description="Angka acuan kebutuhan total: total forecast ditambah stok pengaman." />
                 </span>
             ),
+            cell: ({ row }) => <span className="font-mono text-sm font-bold tabular-nums text-destructive">{formatForecastQty(row.original.total_demand)}</span>,
         },
         {
             id: "current_stock",
@@ -172,7 +162,7 @@ export function getForecastOthersColumns({
         },
         {
             id: "need_produce",
-            header: () => <span className="text-[9px] uppercase">Need Produce</span>,
+            header: () => <span className="flex items-center gap-1 text-[9px] uppercase"><SortableHeader label="Need Prod." sortKey="need_produce" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort ?? (() => {})} /></span>,
             cell: ({ row }) => <ForecastNeedProduceCell row={row.original} />,
         },
         {
@@ -181,13 +171,13 @@ export function getForecastOthersColumns({
             cell: ({ row }) => (
                 <Can perm={PERMISSIONS.forecast.adjust}>
                     <Button
-                        variant="ghost"
+                        variant="outline"
                         size="sm"
                         aria-label={`Reset forecast ${row.original.fg_name}`}
-                        className="h-8 text-destructive hover:bg-destructive/10"
+                        className="h-7 border-destructive/25 px-2 py-0 text-[10px] font-bold text-destructive hover:bg-destructive/10"
                         onClick={() => onResetRow(row.original)}
                     >
-                        <RotateCcw className="size-3.5" />
+                        Reset
                     </Button>
                 </Can>
             ),

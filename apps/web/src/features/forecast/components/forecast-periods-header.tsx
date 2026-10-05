@@ -16,11 +16,12 @@ function GrowthLabel({ value, loading }: { value: number | null | undefined; loa
     );
 }
 
-export function ForecastPeriodsHeader({ periods, growthByPeriod, loading, safetyWindowMonths }: {
+export function ForecastPeriodsHeader({ periods, growthByPeriod, loading, safetyWindowMonths, showGrowth = true }: {
     periods: Period[];
     growthByPeriod?: ReadonlyMap<string, number | null>;
     loading: boolean;
     safetyWindowMonths?: number;
+    showGrowth?: boolean;
 }) {
     return (
         <div className="flex flex-col gap-0.5">
@@ -30,13 +31,13 @@ export function ForecastPeriodsHeader({ periods, growthByPeriod, loading, safety
                     <span className="text-[8px] font-medium normal-case text-success">Horizon Safety: {safetyWindowMonths} bulan</span>
                 )}
             </div>
-            <div className="flex items-start gap-1">
+            <div className="flex items-start gap-2">
                 {periods.map((period) => (
                     <div key={`${period.year}-${period.month}`} className="flex min-w-[64px] flex-1 flex-col items-center normal-case">
                         <span className="whitespace-nowrap text-[9px] font-medium leading-3 text-muted-foreground">
                             {formatForecastPeriod(period.month, period.year)}
                         </span>
-                        <GrowthLabel value={growthByPeriod?.get(`${period.year}-${period.month}`)} loading={loading} />
+                        {showGrowth && <GrowthLabel value={growthByPeriod?.get(`${period.year}-${period.month}`)} loading={loading} />}
                     </div>
                 ))}
             </div>

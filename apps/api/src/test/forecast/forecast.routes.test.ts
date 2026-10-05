@@ -45,6 +45,7 @@ const ForecastListEnvelopeSchema = z.object({
 const endpointAuthCases = [
     { name: "run", path: "/api/app/forecast/run", method: "POST" as const, body: { start_month: 1, start_year: 2026 }, deniedToken: () => readToken },
     { name: "list", path: "/api/app/forecast", method: "GET" as const, deniedToken: () => noPermToken },
+    { name: "Pure CSV export", path: "/api/app/forecast/export?export_mode=PURE&export_columns=fg_code", method: "GET" as const, deniedToken: () => noPermToken },
     { name: "CSV export", path: "/api/app/forecast/export?export_columns=fg_name,fg_code", method: "GET" as const, deniedToken: () => noPermToken },
     { name: "detail", path: "/api/app/forecast/11111111-1111-4111-8111-111111111111?month=1&year=2026", method: "GET" as const, deniedToken: () => runToken },
     { name: "manual update", path: "/api/app/forecast/manual-update", method: "PATCH" as const, body: { fg_id: "11111111-1111-4111-8111-111111111111", month: 1, year: 2026, additional_ratio: 5 }, deniedToken: () => readToken },
@@ -1078,4 +1079,10 @@ test("Forecast CSV over-cap returns a domain 400", async () => {
     const response = await app.request(`/api/app/forecast/export?search=${FG_PREFIX}CAP-&start_year=2026&start_month=1&horizon=12`, { headers: auth(readToken) });
     expect(response.status).toBe(400);
     expect(await response.text()).toContain("50.000 baris bulanan");
+});
+
+test("CSV export rejects unknown modes through query validation", async () => {
+    const response = await app.request("/api/app/forecast/export?export_mode=unknown", { headers: auth(readToken) });
+    expect(response.status).toBe(422);
+    expect(await response.text()).toContain("Mode export forecast tidak valid");
 });

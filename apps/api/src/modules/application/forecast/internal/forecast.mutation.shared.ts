@@ -672,11 +672,18 @@ export const finalizeForecastPeriod = async (
             ORDER BY fg_id ASC
             FOR UPDATE
         `;
-        const updateResult = await tx.forecast.updateMany({
-            where: { month, year, status: { in: ["DRAFT", "ADJUSTED"] } },
-            data: { status: "FINALIZED", updated_by: actorEmail },
-        });
-        return updateResult;
+        const count = await tx.$executeRaw`
+            UPDATE "forecasts" AS f
+            SET status = 'FINALIZED', updated_by = ${actorEmail}, updated_at = now(),
+                distribution_percentage_snapshot = CASE WHEN f.model_used = 'PERCENTAGE' THEN COALESCE(p.distribution_percentage, 0) ELSE f.distribution_percentage_snapshot END,
+                reference_distribution_percentage_snapshot = CASE WHEN f.model_used = 'PERCENTAGE' THEN p.reference_distribution_percentage ELSE f.reference_distribution_percentage_snapshot END,
+                safety_percentage_snapshot = CASE WHEN f.model_used = 'PERCENTAGE' THEN COALESCE(p.safety_percentage, 0) ELSE f.safety_percentage_snapshot END
+            FROM "forecasts" AS selected
+            LEFT JOIN "finish_good_forecast_params" AS p ON p.fg_id = selected.fg_id
+            WHERE f.id = selected.id AND f.month = ${month} AND f.year = ${year}
+              AND f.status IN ('DRAFT', 'ADJUSTED')
+        `;
+        return { count };
     });
     return { count: result.count };
 };

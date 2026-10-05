@@ -170,3 +170,23 @@ model Forecast {
 - [API conventions](../../../CONVENTIONS.md), [database conventions](../../../DATABASE.md), [auth](../../../AUTH.md), [error handling](../../../ERROR_HANDLING.md)
 - [Forecast RM scope](../rm/README.md)
 - Shared schema: `packages/shared/src/forecast/forecast.schema.ts`
+
+
+## Table presentation
+
+Forecast Others uses the same Sales History header/value components and monthly
+Forecast header as Forecast FG. Dates sit in the header; compact rows use the
+same quantity typography, semantic Safety/Total Demand colors and outline Reset.
+The column order is forecast, Safety percentage, Total Forecast, Safety Stock,
+Total Demand, stock and Need Produce. Total Demand displays the existing API
+field; Others does not show statistical Growth, EDAR or ACUAN controls. Existing
+Others base-edit callbacks, finalized locks and permission gates remain intact.
+
+- [x] Align table density, header periods and computed quantity styling with FG.
+- [x] Reuse FG display components without changing Others calculations or API.
+
+Verification: existing FG columns/Others safety UI regressions and Others column
+suite passed (31 tests). Browser verification remains excluded by the existing
+user instruction; automated checks do not claim visual browser approval.
+
+Frontend convention/architecture/typecheck and production build passed. Security-quality, workflow and diff checks passed. No full API or unrelated frontend suites were repeated for this presentation change.

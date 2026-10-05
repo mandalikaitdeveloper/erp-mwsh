@@ -6,13 +6,13 @@ import type { ApiClientError } from "@/lib/api";
 import { errorAtom } from "@/shared/store";
 import * as forecastService from "./forecast.service";
 
-export function useActionForecastExport(onDownload: (blob: Blob) => void) {
+export function useActionForecastExport(onDownload: (blob: Blob, params: QueryForecastDTO) => void) {
     const setError = useSetAtom(errorAtom);
     const pending = useRef(false);
     const mutation = useMutation<Blob, ApiClientError, QueryForecastDTO>({
         mutationKey: ["forecast", "export"],
         mutationFn: (params) => forecastService.exportCsv(params),
-        onSuccess: onDownload,
+        onSuccess: (blob, params) => onDownload(blob, params),
         onError: (error) => setError({ message: error instanceof Error && error.message ? error.message : "Gagal mengekspor forecast" }),
         onSettled: () => { pending.current = false; },
     });

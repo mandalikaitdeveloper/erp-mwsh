@@ -228,3 +228,14 @@ baseline, and record browser/visual evidence for UI work.
 ## Testing scope
 
 Follow `docs/conventions/testing-policy.md` before applying generic TDD rules. Backend TDD remains mandatory. Frontend TDD targets shared schema contracts, service, hooks, and meaningful logic; presentation components use visual/browser verification without mandatory component unit tests. Existing tests and quality gates remain required. This policy is already authorized; do not ask permission to omit presentation-only TDD.
+
+### Bounded execution and verification
+
+Apply the **Bounded execution and verification** section of that policy before
+every runner. Start with affected regressions; schedule broad gates once code
+stabilizes. A follow-up correction invalidates only affected evidence, not every
+package's checks. Documentation-only work uses workflow/reference/diff checks.
+Never launch a known DB/Redis-dependent command in a blocked sandbox, trust
+`NODE_ENV=test` alone for Prisma CLI targeting, or restart a runner while its
+child processes remain active. Follow explicit user instructions to skip
+spec/plan; do not add phases or ask the same authorized question again.

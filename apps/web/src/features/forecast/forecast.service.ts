@@ -1,8 +1,8 @@
 import { apiFetch, apiFetchBlob } from "@/lib/api";
-import type { PaginatedResponse } from "@erp/shared";
 import {
     QueryForecastSchema,
-    ResponseForecastSchema,
+    ResponseForecastListSchema,
+    type ResponseForecastListDTO,
     ResponseForecastRunEnqueueSchema,
     ResponseForecastRunStatusSchema,
     ResponseForecastMutationSchema,
@@ -10,7 +10,6 @@ import {
     ResponseForecastResetSchema,
     type RequestForecastDTO,
     type QueryForecastDTO,
-    type ResponseForecastDTO,
     type ResponseForecastRunEnqueueDTO,
     type ResponseForecastRunStatusDTO,
     type ResponseForecastMutationDTO,
@@ -21,7 +20,7 @@ import {
 const BASE = "/forecast";
 
 type QueryParams = Record<string, string | number | boolean | null | undefined>;
-const toParams = (query: QueryForecastDTO): QueryParams => {
+const toParams = (query: QueryForecastDTO, exportRequest = false): QueryParams => {
     const parsed = QueryForecastSchema.parse(query);
     return {
         search: parsed.search,
@@ -37,15 +36,16 @@ const toParams = (query: QueryForecastDTO): QueryParams => {
         year: parsed.year,
         is_others: parsed.is_others,
         export_columns: parsed.export_columns,
+        ...(exportRequest && parsed.export_mode !== undefined ? { export_mode: parsed.export_mode } : {}),
     };
 };
 
-export const list = (params: QueryForecastDTO): Promise<PaginatedResponse<ResponseForecastDTO, QueryForecastDTO>> =>
-    apiFetch<PaginatedResponse<ResponseForecastDTO, QueryForecastDTO>>(BASE, { searchParams: toParams(params) })
-        .then((response) => ({ ...response, items: ResponseForecastSchema.array().parse(response.items) }));
+export const list = (params: QueryForecastDTO): Promise<ResponseForecastListDTO> =>
+    apiFetch<ResponseForecastListDTO>(BASE, { searchParams: toParams(params) })
+        .then((response) => ResponseForecastListSchema.parse(response));
 
 export const exportCsv = (params: QueryForecastDTO): Promise<Blob> =>
-    apiFetchBlob(`${BASE}/export`, { searchParams: toParams(params), headers: { Accept: "text/csv" } });
+    apiFetchBlob(`${BASE}/export`, { searchParams: toParams(params, true), headers: { Accept: "text/csv" } });
 
 export const run = (
     body: Pick<RequestForecastDTO, "fg_slug" | "horizon" | "model_used"> &

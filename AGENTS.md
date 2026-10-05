@@ -66,3 +66,10 @@ Apply `docs/conventions/testing-policy.md` before generic TDD. Backend/shared
 contracts/FE logic require their scoped tests; presentation uses visual/browser
 verification without mandatory component TDD or additional omission approval.
 Existing tests, reviews and quality gates remain required.
+
+Verification must follow the bounded execution rules in
+`docs/conventions/testing-policy.md` before launching a runner. A small correction
+does not restart every previously passing suite. Use affected tests and reuse
+valid evidence for unchanged scopes; full CI requirements remain mandatory.
+Documentation-only changes do not run application tests or builds. Explicit user
+instructions to skip spec/plan take precedence; do not recreate those phases.

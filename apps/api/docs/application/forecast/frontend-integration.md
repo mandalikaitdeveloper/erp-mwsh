@@ -32,6 +32,7 @@ flowchart LR
 - Run form validates the complete generated range, not just the start year. Omitted server horizon defaults to 4; explicit form selection is sent unchanged.
 - Transport errors never establish that a worker stopped. Status retry does not enqueue another job. Dismissing the status view does not cancel the job.
 - Returned `need_produce` and monthly operational quantities already use selected-period stock projection. Print/CSV must not deduct stock again. Persisted gross demand remains distinct.
+- FG and Others CSV menus offer `PURE` (pre-stock gross; MODEL adjustments and PERCENTAGE Growth retained) and `DISPLAY` (table quantities including Need Produce). Send the mode only for exports; it is not a list filter. FG preserves visible column order; Others preserves its monthly CSV shape. Pure omits production fields. Download filenames contain `pure` or `display`.
 - CSV request failure uses the existing error UI; pending state prevents duplicate clicks and a subsequent retry is allowed.
 - Others PDF builds sorted unique period columns from every row; an empty first row does not erase later rows' monthly values. User text remains escaped.
 - General PDF removes FG/Total Selisih M1 KPI cards and prepares the signature from the signed-in user's name, position/role, and division, consistent with BOM.
@@ -76,7 +77,7 @@ import {
 const BASE = "/forecast";
 
 type QueryParams = Record<string, string | number | boolean | null | undefined>;
-const toParams = (query: QueryForecastDTO): QueryParams => {
+const toParams = (query: QueryForecastDTO, exportRequest = false): QueryParams => {
     const parsed = QueryForecastSchema.parse(query);
     return {
         search: parsed.search,
@@ -92,6 +93,7 @@ const toParams = (query: QueryForecastDTO): QueryParams => {
         year: parsed.year,
         is_others: parsed.is_others,
         export_columns: parsed.export_columns,
+        ...(exportRequest && parsed.export_mode !== undefined ? { export_mode: parsed.export_mode } : {}),
     };
 };
 
@@ -100,7 +102,7 @@ export const list = (params: QueryForecastDTO): Promise<PaginatedResponse<Respon
         .then((response) => ({ ...response, items: ResponseForecastSchema.array().parse(response.items) }));
 
 export const exportCsv = (params: QueryForecastDTO): Promise<Blob> =>
-    apiFetchBlob(`${BASE}/export`, { searchParams: toParams(params), headers: { Accept: "text/csv" } });
+    apiFetchBlob(`${BASE}/export`, { searchParams: toParams(params, true), headers: { Accept: "text/csv" } });
 
 export const run = (
     body: Pick<RequestForecastDTO, "fg_slug" | "horizon" | "model_used"> &
@@ -350,3 +352,40 @@ export function useForecastQuery(params: QueryForecastDTO) {
     };
 }
 ```
+
+
+## Historical percentage parameters
+
+List/detail percent columns follow the selected anchor period. A Percentage row
+with `percentage_snapshot_available: true` returns its saved ACUAN/EDAR/SAFETY;
+master edits do not change finalized values. ACUAN may legitimately be null and
+EDAR/SAFETY may be zero. If the flag is false, render all three values unavailable
+instead of displaying master fallback numbers. The shared report builder uses
+the same rule for selected-column CSV/PDF. MODEL and responses without the flag
+keep their existing percentage-field behavior. No endpoint, request, permission
+or error-code changes are introduced.
+
+
+Unfinalized DRAFT/ADJUSTED Percentage rows display current Master percentages,
+including legacy rows without snapshots. Only FINALIZED Percentage rows select
+stored parameter history and expose snapshot availability. Filtering another
+month selects that month's status/history; table, CSV and PDF share this source.
+
+
+### Finalize snapshot capture and period button state
+
+PATCH `/finalize` copies the displayed Master ACUAN/EDAR/SAFETY for each
+DRAFT/ADJUSTED Percentage row into its snapshot in the same transaction that
+locks the period. This also covers drafts created before the snapshot migration.
+Run snapshots are draft seeds; finalized percentage history is the Master value
+captured at finalization. Already FINALIZED rows are excluded: retry returns
+count 0 and does not recapture percentages, quantities or Safety Stock.
+
+GET `/` (including `is_others=true`) now exposes optional `period_finalized`
+metadata. It is true only when the period has Forecast rows and no remaining
+DRAFT/ADJUSTED row in its finalization scope. General scope includes Others;
+Others scope keeps its existing eligibility checks. Search, status filters and
+pagination do not narrow this aggregate. The page button shows "Sudah Finalized"
+and disables when true; it is also disabled while loading. Existing permissions,
+requests and error codes remain unchanged. A single aggregate read adds one
+constant database call; CSV exports skip that display-only aggregate.

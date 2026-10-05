@@ -207,6 +207,23 @@ describe("ForecastList — fg_forecast_active visibility", () => {
         settingsState.forecastMethod = "MODEL";
     });
 
+    const chooseCsv = async (mode = "Forecast Sesuai Tampilan") => {
+        fireEvent.keyDown(screen.getByRole("button", { name: "CSV" }), { key: "Enter" });
+        fireEvent.click(await screen.findByRole("menuitem", { name: new RegExp(mode) }));
+    };
+
+    test("Pure CSV sends pre-stock mode and keeps selected filters and columns", async () => {
+        const csvSpy = vi.spyOn(forecastService, "exportCsv").mockResolvedValue(new Blob(["csv"]));
+        const downloadSpy = vi.spyOn(printUtils, "downloadCsv").mockImplementation(() => {});
+        try {
+            renderList();
+            await chooseCsv("Pure Forecast");
+            await waitFor(() => expect(csvSpy).toHaveBeenCalledWith(expect.objectContaining({ export_mode: "PURE", start_month: 1, start_year: 2026, export_columns: expect.any(String) })));
+            await waitFor(() => expect(downloadSpy).toHaveBeenCalledOnce());
+            expect(downloadSpy.mock.calls[0]?.[1]).toMatch(/^forecast-fg-pure-\d{4}-\d{2}-\d{2}\.csv$/);
+        } finally { csvSpy.mockRestore(); downloadSpy.mockRestore(); }
+    });
+
     test("disables CSV and prevents duplicate requests until the download settles", async () => {
         let resolveExport: (blob: Blob) => void = () => {};
         const promise = new Promise<Blob>((resolve) => { resolveExport = resolve; });
@@ -215,7 +232,9 @@ describe("ForecastList — fg_forecast_active visibility", () => {
         try {
             renderList();
             const button = screen.getByRole("button", { name: "CSV" });
-            fireEvent.click(button); fireEvent.click(button);
+            fireEvent.keyDown(button, { key: "Enter" });
+            const choice = await screen.findByRole("menuitem", { name: /Forecast Sesuai Tampilan/ });
+            fireEvent.click(choice); fireEvent.click(choice);
             await waitFor(() => expect(csvSpy).toHaveBeenCalledOnce());
             expect(button.hasAttribute("disabled")).toBe(true);
             resolveExport(new Blob(["csv"]));
@@ -230,13 +249,13 @@ describe("ForecastList — fg_forecast_active visibility", () => {
         const downloadSpy = vi.spyOn(printUtils, "downloadCsv").mockImplementation(() => {});
         try {
             renderList();
-            fireEvent.click(screen.getByRole("button", { name: "CSV" }));
+            await chooseCsv();
             await waitFor(() => expect(store.get(errorAtom)).toEqual({ message: "CSV transport failed" }));
             expect(downloadSpy).not.toHaveBeenCalled();
-            fireEvent.click(screen.getByRole("button", { name: "CSV" }));
+            await chooseCsv();
             await waitFor(() => expect(downloadSpy).toHaveBeenCalledOnce());
             expect(csvSpy).toHaveBeenCalledTimes(2);
-            expect(downloadSpy.mock.calls[0]?.[1]).toMatch(/^forecast-fg-\d{4}-\d{2}-\d{2}\.csv$/);
+            expect(downloadSpy.mock.calls[0]?.[1]).toMatch(/^forecast-fg-display-\d{4}-\d{2}-\d{2}\.csv$/);
         } finally { csvSpy.mockRestore(); downloadSpy.mockRestore(); }
     });
 
@@ -255,7 +274,7 @@ describe("ForecastList — fg_forecast_active visibility", () => {
                 columnIds: ["fg_code", "need_produce", "fg_name", "forecast-values"],
                 preparedBy: { fullName: "Budi Santoso", position: "PPIC Lead", division: "Production" },
             }));
-            fireEvent.click(screen.getByRole("button", { name: "CSV" }));
+            await chooseCsv();
             await waitFor(() => expect(csvSpy).toHaveBeenLastCalledWith(expect.objectContaining({ export_columns: "fg_code,need_produce,fg_name,forecast-values" })));
             fireEvent.click(screen.getByRole("button", { name: "Kolom" }));
             fireEvent.click(screen.getByLabelText("forecast-values"));
@@ -305,6 +324,15 @@ describe("ForecastList — fg_forecast_active visibility", () => {
         renderList();
 
         expect(screen.getByRole("button", { name: /finalize periode/i })).toBeTruthy();
+    });
+
+    test("disables finalization using whole-period state instead of visible rows", () => {
+        vi.mocked(hooks.useForecastQuery).mockReturnValue(mockQuery({
+            meta: { items: [FIXTURE_ROW], total: 100, page: 1, take: 25, query: {}, period_finalized: true },
+        }) as never);
+        vi.mocked(hooks.useForecastTableState).mockReturnValue(mockTableState() as never);
+        render(<ForecastList />, { wrapper });
+        expect((screen.getByRole("button", { name: /sudah finalized/i }) as HTMLButtonElement).disabled).toBe(true);
     });
 
     test("hides Status filter when fg_forecast_active is false", () => {

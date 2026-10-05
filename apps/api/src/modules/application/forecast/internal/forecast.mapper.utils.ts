@@ -117,6 +117,11 @@ export function buildForecastResponse(
             x.month === monthsWindow[0]!.month &&
             x.year === monthsWindow[0]!.year,
     );
+    const isFinalizedPercentage = anchorForecast?.model_used === "PERCENTAGE" &&
+        anchorForecast.status === "FINALIZED";
+    const hasPercentageSnapshot = isFinalizedPercentage &&
+        anchorForecast.distribution_percentage_snapshot != null &&
+        anchorForecast.safety_percentage_snapshot != null;
     const safetyStockQty = anchorSs
         ? Number(anchorSs.safety_stock_quantity)
         : 0;
@@ -148,11 +153,16 @@ export function buildForecastResponse(
         safety_stock: safetyStockQty,
         total_demand: totalForecast + safetyStockQty,
         add_ss_ratio: addSsRatioTop,
-        safety_percentage: Number(fg.forecast_param?.safety_percentage ?? 0),
-        distribution_percentage: Number(fg.forecast_param?.distribution_percentage ?? 0),
-        reference_distribution_percentage: fg.forecast_param?.reference_distribution_percentage == null
-            ? null
-            : Number(fg.forecast_param.reference_distribution_percentage),
+        ...(isFinalizedPercentage ? { percentage_snapshot_available: hasPercentageSnapshot } : {}),
+        safety_percentage: hasPercentageSnapshot
+            ? Number(anchorForecast?.safety_percentage_snapshot) : Number(fg.forecast_param?.safety_percentage ?? 0),
+        distribution_percentage: hasPercentageSnapshot
+            ? Number(anchorForecast?.distribution_percentage_snapshot) : Number(fg.forecast_param?.distribution_percentage ?? 0),
+        reference_distribution_percentage: hasPercentageSnapshot
+            ? anchorForecast?.reference_distribution_percentage_snapshot == null
+                ? null : Number(anchorForecast.reference_distribution_percentage_snapshot)
+            : fg.forecast_param?.reference_distribution_percentage == null
+                ? null : Number(fg.forecast_param.reference_distribution_percentage),
         mape: anchorForecast?.mape === null || anchorForecast?.mape === undefined
             ? null
             : Number(anchorForecast.mape),

@@ -187,6 +187,13 @@ describe("getForecastColumns", () => {
         expect(screen.getByText("—")).toBeTruthy();
     });
 
+    it("shows unavailable historical percentages instead of current master values", () => {
+        render(<TestTable fgForecastActive showPercentages row={mockRow({ percentage_snapshot_available: false })} />);
+        expect(screen.getAllByTitle("Snapshot persentase historis belum tersedia untuk data lama.")).toHaveLength(3);
+        expect(screen.queryByText("60,25%")).toBeNull();
+        expect(screen.queryByText("50,5%")).toBeNull();
+    });
+
     it("keeps percentage parameters hidden while Forecast FG is inactive", () => {
         const columns = getForecastColumns({ periods: [{ month: 1, year: 2026 }],
             fgForecastActive: false, showPercentages: true, ...handlers });
