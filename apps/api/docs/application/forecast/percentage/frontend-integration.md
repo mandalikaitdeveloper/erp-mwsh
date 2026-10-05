@@ -33,8 +33,13 @@ The existing route selects these fields from the canonical request:
 ```ts
 RequestForecastSchema.pick({
     fg_slug: true, start_month: true, start_year: true, horizon: true, model_used: true,
-}).required({ start_month: true, start_year: true })
+}).required({ start_month: true, start_year: true }).refine(
+    (value) => isForecastPeriodRangeValid(value.start_year, value.start_month, value.horizon ?? 4),
+    { message: FORECAST_PERIOD_RANGE_ERROR },
+)
 ```
+
+The range helper/message come from `@erp/shared/forecast/forecast-period` and reject generated months beyond December 2100 before enqueueing.
 
 Percentage submission example:
 
@@ -50,7 +55,7 @@ POST `/api/app/forecast/run` returns 202 with `data.jobId` and `data.state="queu
 | --- | --- |
 | `FORECAST_RUN_MODEL` | FG/RM statistical choices; never offer Percentage as run `model_used` |
 | Saved active Percentage settings | Hide statistical controls, omit `model_used`, explain whole-group recalculation and draft replacement |
-| Stored row `model_used=PERCENTAGE` | Gross tooltip for base; net final and Need Produce; block final/ratio/additional-safety edits |
+| Row `model_used=PERCENTAGE` | Persisted final_forecast retains gross demand; returned period values and Need Produce use selected-period stock projection. Show gross tooltip; do not deduct stock again from returned values. Block final/ratio/additional-safety edits. |
 | `distribution_percentage` | Read-only %EDAR column after Nama FG in active Percentage mode |
 | `reference_distribution_percentage` | Read-only %ACUAN; null displays —, zero remains 0% |
 | `safety_percentage` | Read-only %SAFETY from FG parameters; replaces the computed System/Manual ratio column in active Percentage mode |

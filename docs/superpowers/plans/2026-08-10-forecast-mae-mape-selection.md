@@ -1,5 +1,7 @@
 # Forecast MAE/MAPE Selection Implementation Plan
 
+> Historical August 10 plan. Its FG MAE-only statements describe that implementation date. Current active/inactive selection and engine behavior are documented in [Forecast](../../../apps/api/docs/application/forecast/README.md) and [Settings](../../../apps/api/docs/application/forecast/settings/README.md). Preserve this plan as implementation history.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make RM Forecast use MAPE when `fg_forecast_active` is inactive, keep FG Forecast MAE-only, persist RM MAPE, and display MAPE in the RM Forecast table.

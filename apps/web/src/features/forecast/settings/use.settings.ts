@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient, skipToken } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { z } from "zod";
-import { useDebounce } from "@/shared/hooks";
+import { useDebouncedUrlInput } from "@/shared/hooks";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { ApiClientError } from "@/lib/api";
 import {
@@ -318,12 +318,11 @@ export function useGroupTableState() {
         [navigate],
     );
 
-    const [searchInput, setSearchInput] = useState(search.search ?? "");
-    const debouncedSearch = useDebounce(searchInput, 500);
-
-    useEffect(() => {
-        patch({ search: debouncedSearch || undefined, page: 1 });
-    }, [debouncedSearch, patch]);
+    const commitSearch = useCallback((value: string) => {
+        void patch({ search: value || undefined, page: 1 });
+    }, [patch]);
+    const { value: searchInput, setValue: setSearchInput, debounced: debouncedSearch } =
+        useDebouncedUrlInput(search.search ?? "", commitSearch);
 
     const queryParams = useMemo<QueryForecastGroupDTO>(
         () => ({
@@ -356,12 +355,11 @@ export function useHistoryTableState() {
         [navigate],
     );
 
-    const [actorInput, setActorInput] = useState(search.actor ?? "");
-    const debouncedActor = useDebounce(actorInput, 500);
-
-    useEffect(() => {
-        patch({ actor: debouncedActor || undefined, page: 1 });
-    }, [debouncedActor, patch]);
+    const commitActor = useCallback((value: string) => {
+        void patch({ actor: value || undefined, page: 1 });
+    }, [patch]);
+    const { value: actorInput, setValue: setActorInput } =
+        useDebouncedUrlInput(search.actor ?? "", commitActor);
 
     const queryParams = useMemo<QueryForecastHistoryDTO>(
         () => ({

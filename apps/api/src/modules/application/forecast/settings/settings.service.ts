@@ -23,7 +23,7 @@ import type {
 } from "./settings.schema.js";
 import type { FGStatus } from "@prisma/client";
 import type { ResponseForecastCountDTO } from "../forecast.schema.js";
-import { ForecastConfigSnapshotSchema, RequestForecastSettingSchema } from "./settings.schema.js";
+import { ForecastConfigSnapshotSchema, RequestForecastPercentageSchema, RequestForecastSettingSchema } from "./settings.schema.js";
 import prisma from "../../../../config/prisma.js";
 import {
     BadRequestError,
@@ -1262,8 +1262,9 @@ export async function updatePercentages(
     data: RequestForecastPercentageDTO,
     actorEmail: string,
 ): Promise<ResponseForecastPercentageDTO[]> {
-    const year = Number(data.year);
-    const entries = data.values.map((input) => ({
+    const parsed = RequestForecastPercentageSchema.parse(data);
+    const year = parsed.year;
+    const entries = parsed.values.map((input) => ({
         month: Number(input.month),
         value: input.value === null ? null : Number(input.value),
     }));
@@ -1272,6 +1273,20 @@ export async function updatePercentages(
             where: { year, month: { in: entries.map((entry) => entry.month) } },
         });
         const oldByMonth = new Map(existingRows.map((row) => [row.month, row]));
+        // Namespace 0x47524f57 ("GROW") plus year serializes every Growth writer.
+        // Transaction-scoped locks release automatically on commit or rollback.
+        // Retain initial present-row baselines for optimistic conflicts, while
+        // refreshing missing rows so first upserts audit the actual previous save.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(${0x47524f57}::int, ${year}::int)`;
+        const missingMonths = entries
+            .filter((entry) => !oldByMonth.has(entry.month))
+            .map((entry) => entry.month);
+        if (missingMonths.length > 0) {
+            const refreshed = await tx.forecastPercentage.findMany({
+                where: { year, month: { in: missingMonths } },
+            });
+            for (const row of refreshed) oldByMonth.set(row.month, row);
+        }
         const changed = entries.flatMap((entry) => {
             const old = oldByMonth.get(entry.month);
             const oldValue = old ? Number(old.value) : null;
@@ -1380,7 +1395,7 @@ export async function updatePercentages(
                 entries: [{ year, month: entry.month, value: entry.value }],
             }),
             actor_email: actorEmail,
-            reason: data.reason,
+            reason: parsed.reason,
         }));
         await tx.forecastConfigHistory.createMany({ data: historyRows });
     });

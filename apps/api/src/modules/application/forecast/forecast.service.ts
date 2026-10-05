@@ -29,7 +29,6 @@ import {
     bulkResetForecast,
     bulkResetOthersForecast,
 } from "./internal/forecast.reset.shared.js";
-import { BadRequestError } from "../../../lib/errors.js";
 import { buildForecastReportColumns, isForecastReportColumnId } from "@erp/shared/forecast/forecast-report";
 
 export { buildSafetyStockResetWhere } from "./internal/forecast.period.utils.js";
@@ -39,7 +38,11 @@ const EXPORT_MAX_ROWS = 50_000;
 const EXPORT_PAGE_SIZE = 500;
 
 const csvEscape = (value: unknown): string => {
-    const text = value == null ? "" : String(value);
+    const original = value == null ? "" : String(value);
+    // Only text is untrusted spreadsheet input; real negative numeric cells
+    // retain their numeric representation in both report projections.
+    const text = typeof value === "string" && /^(?:[\u0000-\u001f\u007f]|[\s\u0000-\u001f\u007f]*[=+\-@])/u.test(original)
+        ? `'${original}` : original;
     return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 };
 
@@ -80,15 +83,14 @@ const csvProductionNote = (row: ResponseForecastDTO): string => {
 };
 
 export const exportCsv = async (query: QueryForecastDTO): Promise<Buffer> => {
+    const now = new Date();
+    const exportQuery = { ...query, start_year: query.start_year ?? now.getUTCFullYear(), start_month: query.start_month ?? now.getUTCMonth() + 1 };
     const rows: ResponseForecastDTO[] = [];
     let page = 1;
     let total = 0;
     do {
-        const result = await getForecast(prisma, { ...query, page, take: EXPORT_PAGE_SIZE });
+        const result = await getForecast(prisma, { ...exportQuery, page, take: EXPORT_PAGE_SIZE }, EXPORT_MAX_ROWS);
         total = result.total;
-        if (total * (query.horizon ?? DEFAULT_FORECAST_HORIZON) > EXPORT_MAX_ROWS) {
-            throw new BadRequestError("Export melebihi batas 50.000 baris bulanan. Persempit filter atau kurangi horizon.");
-        }
         rows.push(...result.items);
         page += 1;
         if (result.items.length === 0) break;

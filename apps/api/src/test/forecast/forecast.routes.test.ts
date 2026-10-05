@@ -1039,3 +1039,43 @@ describe("PATCH /api/app/forecast/others/bulk-reset", () => {
         expect(invalid.status).toBe(422);
     });
 });
+
+describe("forecast generated-period validation", () => {
+    test("run rejects the final year boundary with the existing 422 validation response before queueing", async () => {
+        const response = await app.request("/api/app/forecast/run", { method: "POST", headers: json(runToken), body: JSON.stringify({ start_year: 2100, start_month: 12, horizon: 2 }) });
+        expect(response.status).toBe(422);
+        expect(await response.text()).toContain("Periode forecast");
+        expect(await redisClient.get(GLOBAL_FORECAST_RUN_LOCK_KEY)).toBeNull();
+    });
+    test.each(["?start_year=2100&start_month=12&horizon=2", "/export?start_year=2100&start_month=12&horizon=2", "/missing?year=2100&month=12&horizon=2"])("rejects invalid read window %s before fetching", async (path) => {
+        const response = await app.request(`/api/app/forecast${path}`, { headers: auth(readToken) });
+        expect(response.status).toBe(422);
+        expect(await response.text()).toContain("Periode forecast");
+    });
+    test("December 2100 horizon one remains a valid list and CSV response", async () => {
+        for (const path of ["", "/export"]) {
+            const response = await app.request(`/api/app/forecast${path}?start_year=2100&start_month=12&horizon=1`, { headers: auth(readToken) });
+            expect(response.status).toBe(200);
+            if (path) expect(response.headers.get("content-type")).toBe("text/csv; charset=utf-8");
+        }
+    });
+    test("Others propagation range returns domain 400 while General December manual edits remain valid", async () => {
+        const others = await seedFgWithHistory("BOUNDARY-OTHERS");
+        await prisma.finishGood.update({ where: { id: others.id }, data: { is_others: true } });
+        const invalid = await app.request("/api/app/forecast/manual-update", { method: "PATCH", headers: json(adjustToken), body: JSON.stringify({ fg_slug: others.slug, year: 2100, month: 2, final_forecast: 10 }) });
+        expect(invalid.status).toBe(400);
+        expect(await invalid.text()).toContain("Periode forecast");
+        expect(await prisma.forecast.count({ where: { fg_id: others.id } })).toBe(0);
+        const fg = await seedFgWithHistory("BOUNDARY-GENERAL");
+        await prisma.forecast.create({ data: { fg_id: fg.id, month: 12, year: 2100, base_forecast: 10, final_forecast: 10, is_actionable: true, forecast_for: new Date("2100-12-01"), generated_in: new Date("2100-12-01") } });
+        const valid = await app.request("/api/app/forecast/manual-update", { method: "PATCH", headers: json(adjustToken), body: JSON.stringify({ fg_slug: fg.slug, year: 2100, month: 12, final_forecast: 15 }) });
+        expect(valid.status).toBe(200);
+    });
+});
+
+test("Forecast CSV over-cap returns a domain 400", async () => {
+    await prisma.finishGood.createMany({ data: Array.from({ length: 4167 }, (_, index) => ({ code: `${FG_PREFIX}CAP-${index}`, slug: `${FG_PREFIX}cap-${index}`.toLowerCase(), name: "Export cap fixture" })) });
+    const response = await app.request(`/api/app/forecast/export?search=${FG_PREFIX}CAP-&start_year=2026&start_month=1&horizon=12`, { headers: auth(readToken) });
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain("50.000 baris bulanan");
+});

@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
-import { useDebounce } from "@/shared/hooks";
+import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import { ApiClientError } from "@/lib/api";
 import {
@@ -53,22 +53,10 @@ export function useForecastOthersTableState() {
         [navigate],
     );
 
-    const urlSearch = search.search ?? "";
-    const [searchInput, setSearchInput] = useState(urlSearch);
-    const observedUrlSearch = useRef(urlSearch);
-    const debouncedSearch = useDebounce(searchInput, 500);
-    const setSearch = useCallback((value: string) => setSearchInput(value), []);
-
-    useEffect(() => {
-        if (urlSearch === observedUrlSearch.current) return;
-        observedUrlSearch.current = urlSearch;
-        setSearchInput(urlSearch);
-    }, [urlSearch]);
-
-    useEffect(() => {
-        if (debouncedSearch === urlSearch) return;
-        patch({ search: debouncedSearch || undefined, page: 1 });
-    }, [debouncedSearch, urlSearch, patch]);
+    const commitSearch = useCallback((value: string) => {
+        void patch({ search: value || undefined, page: 1 });
+    }, [patch]);
+    const { value: searchInput, setValue: setSearch } = useDebouncedUrlInput(search.search ?? "", commitSearch);
 
     const sortBy = search.sortBy ?? "code";
     const sortOrder = search.sortOrder ?? "asc";

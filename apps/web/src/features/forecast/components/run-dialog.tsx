@@ -5,6 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { CheckCircle2, Loader2, Play, XCircle } from "lucide-react";
 import type { z } from "zod";
 import { RequestForecastSchema, type ForecastSkipReasonEnumDTO } from "@erp/shared/forecast/forecast.schema";
+import { isForecastPeriodRangeValid, FORECAST_PERIOD_RANGE_ERROR } from "@erp/shared/forecast/forecast-period";
 import { FORECAST_RUN_MODEL } from "@erp/shared/enums";
 import { useActionRunForecast, useForecastRunStatus } from "../use.forecast";
 import { useRunForecastSettings } from "../settings/use.settings";
@@ -18,7 +19,8 @@ import { MONTH_OPTIONS, YEAR_OPTIONS } from "./period-label";
 
 const runForecastSchema = RequestForecastSchema
     .pick({ fg_slug: true, start_month: true, start_year: true, horizon: true, model_used: true })
-    .required({ start_month: true, start_year: true });
+    .required({ start_month: true, start_year: true })
+    .refine((values) => isForecastPeriodRangeValid(values.start_year, values.start_month, values.horizon ?? 4), { message: FORECAST_PERIOD_RANGE_ERROR, path: ["horizon"] });
 type RunForecastForm = z.infer<typeof runForecastSchema>;
 const HORIZON_OPTIONS = Array.from({ length: 12 }, (_, index) => ({ label: `${index + 1} Bulan`, value: index + 1 }));
 const MODEL_OPTIONS = FORECAST_RUN_MODEL.map((model) => ({ label: model.replace(/_/g, " "), value: model }));
@@ -47,7 +49,9 @@ export function RunForecastDialog({ open, onOpenChange, fg_slug, fg_name }: Prop
     const runStatus = useForecastRunStatus(runForecast.jobId);
     const status = runStatus.data;
     const state = status?.state;
-    const isRunning = runForecast.jobId != null && state !== "completed" && state !== "failed";
+    const outcomeUnknown = runForecast.jobId != null && state !== "completed" && state !== "failed";
+    const pollingFailed = outcomeUnknown && runStatus.isError;
+    const isRunning = outcomeUnknown && !pollingFailed;
     const isCompleted = state === "completed";
     const hasSkipDetails = status?.state === "completed" && (status.result.skipped_details?.length ?? 0) > 0;
 
@@ -85,7 +89,7 @@ export function RunForecastDialog({ open, onOpenChange, fg_slug, fg_name }: Prop
     }, [isCompleted, hasSkipDetails, onOpenChange, clearJob]);
 
     const onSubmit = form.handleSubmit((values) => {
-        if (!settingsReady || runForecast.isPending) return;
+        if (!settingsReady || runForecast.isPending || runForecast.jobId != null) return;
         const { model_used, ...percentageValues } = values;
         runForecast.mutate(isPercentage ? percentageValues : { ...percentageValues, model_used }, {
             onError: (err) => handleApiFormError(err, form.setError),
@@ -158,6 +162,17 @@ export function RunForecastDialog({ open, onOpenChange, fg_slug, fg_name }: Prop
                             </Button>
                         </div>
                     </Form>
+                )}
+
+                {pollingFailed && (
+                    <div role="alert" className="rounded-md border border-destructive/25 bg-destructive/10 p-4 text-xs text-foreground">
+                        <p>Gagal memuat status forecast. Hasil proses belum diketahui.</p>
+                        <p className="mt-2">Menutup dialog tidak membatalkan proses. Buka kembali untuk memeriksa status job yang sama.</p>
+                        <div className="mt-3 flex gap-2">
+                            <Button type="button" variant="outline" size="sm" disabled={runStatus.isFetching} onClick={() => void runStatus.refetch()}>Coba Lagi</Button>
+                            <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>Tutup</Button>
+                        </div>
+                    </div>
                 )}
 
                 {isRunning && (

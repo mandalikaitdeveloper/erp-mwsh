@@ -343,3 +343,20 @@ retain all business assertions. Verify the same full suite without exclusions.
 
 Evidence: `docs/superpowers/reviews/2026-10-05-forecast-stock-allocation-code-review.md`,
 Authorized remediation closure.
+
+### Follow-up: remove FG print summary cards (2026-10-05)
+
+- [x] Remove FG count and Total Selisih M1 cards from default and selected-column
+  Forecast FG print/PDF output, including the empty KPI wrapper.
+- [x] Update existing print assertions and relevant changelog/UI verification docs.
+
+### Follow-up: personalize FG print preparer (2026-10-05)
+
+- [x] Trace BOM's existing authenticated-user identity wiring and Forecast's
+  hardcoded preparer, then reproduce the mismatch with failing tests.
+- [x] Pass the same name, position/role and division mapping from Forecast FG
+  to default and selected-column print output, escaping identity text.
+- [x] Update changelog and UI verification checklist.
+- [x] Fresh web verification: focused Forecast/BOM 48 pass; logic 835 pass;
+  UI 788 pass; conventions 0 errors/0 warnings; architecture 9 pass;
+  typecheck and production build exit 0. Browser skipped, not requested.

@@ -39,7 +39,8 @@ flowchart LR
 - Bulk reset resolves only non-deleted `is_others=true` FG slugs, removes non-finalized rows from the requested period forward, and preserves historical/finalized rows.
 - A manual base edit derives safety reserve from direct FG issuance over the configured safety window (zero months included), updates the selected month, then propagates the base as DRAFT through the following eleven months without overwriting ADJUSTED or FINALIZED rows.
 - Safety percentage changes recompute non-finalized Others rows in one transaction. FINALIZED rows are preserved.
-- Both mutation paths preserve the separation between forecast base and safety reserve. `need_produce` is clamped at zero after reserve and stock are considered.
+- Both mutation paths preserve the separation between forecast base and safety reserve. For actionable rows, `need_produce = max(0, final_forecast - opening stock)`; safety reserve remains separate and is not added to this production need. Non-actionable rows retain their guarded behavior.
+- Manual propagation validates all twelve generated months against the database year range 2000–2100 before any writes. An Others February 2100 edit cannot silently generate January 2101.
 - Finalize locks only DRAFT/ADJUSTED rows joined to non-deleted ACTIVE/FAVOURITE Others FGs; regular FG and PENDING/deleted FG rows are excluded.
 
 ## DTO / Schema (SSOT)
@@ -57,7 +58,7 @@ export const RequestForecastSchema = z.object({
   start_month: z.number().int().min(1).max(12).optional(),
   start_year: z.number().int().min(2000).max(2100).optional(),
   horizon: z.number().int().min(1).max(12).optional(),
-  model_used: ForecastModelEnumSchema.optional(),
+  model_used: ForecastRunModelEnumSchema.optional(),
   month: z.number().int().min(1).max(12).optional(),
   year: z.number().int().min(2000).max(2100).optional(),
   final_forecast: Decimal18x2Schema.optional(),
@@ -114,7 +115,7 @@ Endpoint validation narrows `RequestForecastSchema`: manual update requires `fg_
 | `PATCH /forecast/others/finalize` | `forecast:finalize` | 200 | `{ month, year }`; Others rows only |
 | `PATCH /forecast/others/bulk-reset` | `forecast:adjust` | 200 | `{ fg_slugs, month, year }`; selected Others only, forward non-finalized rows |
 
-The controller wraps JSON results in the standard success envelope. Mutations write activity logs after service success. Errors use the standard API error envelope; see [global error handling](../../../../ERROR_HANDLING.md) and [authorization](../../../../AUTH.md).
+The controller wraps JSON results in the standard success envelope. Mutations write activity logs after service success. Errors use the standard API error envelope; see [global error handling](../../../ERROR_HANDLING.md) and [authorization](../../../AUTH.md).
 
 ## Database / Index
 
@@ -166,6 +167,6 @@ model Forecast {
 
 ## Cross-references
 
-- [API conventions](../../../../CONVENTIONS.md), [database conventions](../../../../DATABASE.md), [auth](../../../../AUTH.md), [error handling](../../../../ERROR_HANDLING.md)
+- [API conventions](../../../CONVENTIONS.md), [database conventions](../../../DATABASE.md), [auth](../../../AUTH.md), [error handling](../../../ERROR_HANDLING.md)
 - [Forecast RM scope](../rm/README.md)
 - Shared schema: `packages/shared/src/forecast/forecast.schema.ts`

@@ -32,6 +32,37 @@ function capturePrint(): { write: ReturnType<typeof vi.fn>; html: () => Document
 }
 
 describe("General flexible print", () => {
+    test("regression: Others print must include periods from later populated rows", () => {
+        const capture = capturePrint();
+        printForecastOthers([fixture([]), { ...fixture([month(2, "ETS")]), fg_code: "FG-LATER" }]);
+        expect(capture.html().querySelector("thead")?.textContent).toContain("Feb 2026");
+    });
+    test("Others periods are chronological unique keys across sparse rows and years", () => {
+        const capture = capturePrint();
+        const first = { ...fixture([{ ...month(2, "ETS"), year: 2027 }, month(12, "ETS")]), fg_name: "<script>bad</script>" };
+        const second = fixture([month(2, "ETS"), month(12, "ETS")]);
+        printForecastOthers([first, second]);
+        const doc = capture.html();
+        const headers = [...doc.querySelectorAll("th")].map((cell) => cell.textContent);
+        expect(headers.filter((value) => value === "Des 2026")).toHaveLength(1);
+        expect(headers.indexOf("Feb 2026")).toBeLessThan(headers.indexOf("Des 2026"));
+        expect(headers.indexOf("Des 2026")).toBeLessThan(headers.indexOf("Feb 2027"));
+        const rows = [...doc.querySelectorAll("tbody tr")];
+        expect(rows[0]?.children[headers.indexOf("Feb 2026")]?.textContent).toBe("—");
+        expect(rows[1]?.children[headers.indexOf("Feb 2027")]?.textContent).toBe("—");
+        expect(doc.querySelector("tbody script")).toBeNull();
+        expect(doc.body.textContent).toContain("<script>bad</script>");
+        expect(headers).toContain("TOTAL FORECAST");
+    });
+
+    test("Others with entirely empty periods retains identity and totals", () => {
+        const capture = capturePrint();
+        printForecastOthers([fixture([]), fixture([])]);
+        const doc = capture.html();
+        expect(doc.querySelectorAll("th.forecast")).toHaveLength(1);
+        expect(doc.body.textContent).toContain("TOTAL FORECAST");
+    });
+
     afterEach(() => vi.restoreAllMocks());
 
     test("prints a compact legacy-style table with models in the subtitle", () => {
@@ -100,6 +131,19 @@ describe("General flexible print", () => {
 });
 
 describe("forecast print utilities", () => {
+    test.each([undefined, ["fg_code", "need_produce"]])("prints escaped preparer identity with columns %s", (columnIds) => {
+        const write = vi.fn();
+        vi.spyOn(window, "open").mockReturnValue({ document: { open: vi.fn(), write, close: vi.fn() } } as unknown as Window);
+        printForecast([fixture([month(1, "PERCENTAGE")])], {
+            columnIds,
+            preparedBy: { fullName: "Budi <Santoso>", position: "PPIC & Lead", division: "Production" },
+        });
+        const html = String(write.mock.calls[0]?.[0]);
+        expect(html).toContain("Budi &lt;Santoso&gt;");
+        expect(html).toContain("PPIC &amp; Lead — Production");
+        expect(html).not.toContain("Staff Produksi &amp; Inventory");
+        expect(html).not.toContain("Budi <Santoso>");
+    });
     test("prints FG barcode before the name with only the barcode bold", () => {
         const write = vi.fn();
         vi.spyOn(window, "open").mockReturnValue({
@@ -126,7 +170,7 @@ describe("forecast print utilities", () => {
         expect(html).toContain('onclick="window.close()"');
     });
 
-    test.each(["PERCENTAGE", "ETS"])("prints %s need and KPI with stock deducted once", (model_used) => {
+    test.each(["PERCENTAGE", "ETS"])("prints %s need with stock deducted once and no summary cards", (model_used) => {
         const write = vi.fn();
         vi.spyOn(window, "open").mockReturnValue({ document: { open: vi.fn(), write, close: vi.fn() } } as unknown as Window);
         const item = {
@@ -138,7 +182,9 @@ describe("forecast print utilities", () => {
         printForecast([item]);
         const html = String(write.mock.calls[0]?.[0]);
         expect(html).toContain("Produksi 200");
-        expect(html).toContain("<b>200</b><span>Total Selisih M1</span>");
+        expect(html).not.toContain("<span>FG</span>");
+        expect(html).not.toContain("Total Selisih M1");
+        expect(html).not.toContain('class="kpis"');
         expect(html).not.toContain("Sisa 600");
     });
 

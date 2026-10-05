@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { ReactNode } from "react";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { describe, expect, test, vi, beforeEach } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
@@ -37,6 +37,7 @@ const groupFormState = vi.hoisted(() => {
     const state = {
         conflict: false,
         updateMutate: vi.fn(),
+        removeMutate: vi.fn(),
         refetchGroup: vi.fn(),
         reset: () => {
             state.conflict = false;
@@ -105,7 +106,7 @@ vi.mock("@/features/forecast/settings/use.settings", () => ({
             },
             reset: groupFormState.reset,
         },
-        remove: { mutate: vi.fn(), isPending: false },
+        remove: { mutate: groupFormState.removeMutate, isPending: false },
     }),
     useGroupTableState: () => ({
         search: "", setSearch: vi.fn(),
@@ -131,10 +132,68 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 describe("GroupWorkspace", () => {
+    test("regression: stale draft must keep original aggregate version", () => {
+        const { rerender } = render(<GroupWorkspace />, { wrapper });
+        fireEvent.click(screen.getByText("Parfum A"));
+        fireEvent.change(screen.getByLabelText(/nama grup/i), { target: { value: "Local draft" } });
+        groupQueryState.data = { ...groupMock, version: 2, name: "Other actor update", members: groupMock.members.map(m => ({ ...m, safety_percentage: 30 })) };
+        rerender(<GroupWorkspace />);
+        fireEvent.click(screen.getByRole("button", { name: /simpan grup/i }));
+        expect(groupFormState.updateMutate.mock.calls[0]?.[0]).toEqual({ id: "g-1", body: expect.objectContaining({ name: "Local draft", version: 1, members: expect.arrayContaining([expect.objectContaining({ fg_slug: "fg-1", safety_percentage: 20 })]) }) });
+    });
+    test("own save replaces the entire draft baseline including version", () => {
+        render(<GroupWorkspace />, { wrapper });
+        fireEvent.click(screen.getByText("Parfum A"));
+        fireEvent.change(screen.getByLabelText(/nama grup/i), { target: { value: "My saved name" } });
+        fireEvent.click(screen.getByRole("button", { name: /simpan grup/i }));
+        const options = groupFormState.updateMutate.mock.calls[0]?.[1] as { onSuccess: (saved: ResponseForecastGroupDTO) => void };
+        act(() => options.onSuccess({ ...groupMock, name: "My saved name", version: 2 }));
+        fireEvent.click(screen.getByRole("button", { name: /simpan grup/i }));
+        expect(groupFormState.updateMutate.mock.calls[1]?.[0].body).toMatchObject({ name: "My saved name", version: 2 });
+    });
+
+    test("preserves edits typed during save while advancing only the own saved version", () => {
+        render(<GroupWorkspace />, { wrapper });
+        fireEvent.click(screen.getByText("Parfum A"));
+        fireEvent.click(screen.getByRole("button", { name: /simpan grup/i }));
+        const options = groupFormState.updateMutate.mock.calls[0]?.[1] as { onSuccess: (saved: ResponseForecastGroupDTO) => void };
+        fireEvent.change(screen.getByLabelText(/nama grup/i), { target: { value: "Later edit" } });
+        fireEvent.change(screen.getByLabelText("SAFETY Parfum A EDP"), { target: { value: "35" } });
+        act(() => options.onSuccess({ ...groupMock, version: 2 }));
+        expect((screen.getByLabelText(/nama grup/i) as HTMLInputElement).value).toBe("Later edit");
+        fireEvent.click(screen.getByRole("button", { name: /simpan grup/i }));
+        expect(groupFormState.updateMutate.mock.calls[1]?.[0].body).toMatchObject({ name: "Later edit", version: 2, members: expect.arrayContaining([expect.objectContaining({ safety_percentage: 35 })]) });
+    });
+
+    test("pending reload cannot overwrite a new group creation draft", async () => {
+        let finish: (value: { data: ResponseForecastGroupDTO }) => void = () => {};
+        groupFormState.refetchGroup.mockReturnValue(new Promise<{ data: ResponseForecastGroupDTO }>((resolve) => { finish = resolve; }));
+        const { rerender } = render(<GroupWorkspace />, { wrapper });
+        fireEvent.click(screen.getByText("Parfum A"));
+        groupFormState.conflict = true; rerender(<GroupWorkspace />);
+        fireEvent.click(screen.getByRole("button", { name: /muat ulang data terbaru/i }));
+        fireEvent.click(screen.getByRole("button", { name: /buat grup/i }));
+        fireEvent.change(screen.getByLabelText(/nama grup/i), { target: { value: "New group draft" } });
+        await act(async () => finish({ data: { ...groupMock, version: 2 } }));
+        expect((screen.getByLabelText(/nama grup/i) as HTMLInputElement).value).toBe("New group draft");
+    });
+
+    test("delete completion does not clear a later creation draft", () => {
+        render(<GroupWorkspace />, { wrapper });
+        fireEvent.click(screen.getByText("Parfum A"));
+        fireEvent.click(screen.getByRole("button", { name: /hapus grup/i }));
+        const options = groupFormState.removeMutate.mock.calls[0]?.[1] as { onSuccess: () => void };
+        fireEvent.click(screen.getByRole("button", { name: /buat grup/i }));
+        fireEvent.change(screen.getByLabelText(/nama grup/i), { target: { value: "New draft" } });
+        act(() => options.onSuccess());
+        expect((screen.getByLabelText(/nama grup/i) as HTMLInputElement).value).toBe("New draft");
+    });
+
     beforeEach(() => {
         permissionState.permissions = new Set(["forecast:read", "forecast:settings"]);
         groupFormState.conflict = false;
         groupFormState.updateMutate.mockReset();
+        groupFormState.removeMutate.mockReset();
         groupFormState.refetchGroup.mockReset();
         groupsQueryState.isLoading = false;
         groupsQueryState.isError = false;
@@ -248,7 +307,7 @@ describe("GroupWorkspace", () => {
         fireEvent.click(screen.getByRole("button", { name: /tambah/i }));
         fireEvent.click(screen.getByRole("button", { name: /simpan grup/i }));
 
-        expect(groupFormState.updateMutate).toHaveBeenCalledWith({
+        expect(groupFormState.updateMutate.mock.calls[0]?.[0]).toEqual({
             id: "g-1",
             body: expect.objectContaining({
                 members: expect.arrayContaining([
@@ -271,7 +330,7 @@ describe("GroupWorkspace", () => {
         });
         fireEvent.click(screen.getByRole("button", { name: /simpan grup/i }));
 
-        expect(groupFormState.updateMutate).toHaveBeenCalledWith({
+        expect(groupFormState.updateMutate.mock.calls[0]?.[0]).toEqual({
             id: "g-1",
             body: {
                 name: "Parfum A",

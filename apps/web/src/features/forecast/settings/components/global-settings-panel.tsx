@@ -25,8 +25,21 @@ import { OperationalSettingsSection } from "./operational-settings-section";
 import {
   RequestForecastSettingSchema,
   type RequestForecastSettingDTO,
+  type ResponseForecastSettingDTO,
 } from "@erp/shared/forecast/settings/settings.schema";
 import type { ResponseForecastPercentageDTO } from "@erp/shared/forecast/settings/percentage.schema";
+
+function settingValues(setting: ResponseForecastSettingDTO): RequestForecastSettingDTO {
+  return {
+    sales_history_months: setting.sales_history_months,
+    safety_window_months: setting.safety_window_months,
+    use_lead_time: setting.use_lead_time,
+    forecast_method: setting.forecast_method,
+    fg_forecast_active: setting.fg_forecast_active,
+    auto_selection_metric: setting.auto_selection_metric,
+    auto_mape_threshold: setting.auto_mape_threshold,
+  };
+}
 
 export function GlobalSettingsPanel({
   onEngineChange,
@@ -137,21 +150,33 @@ export function GlobalSettingsPanel({
     if (fgForecastActive) form.setValue("auto_mape_threshold", null);
   }, [derivedMetric, fgForecastActive, form]);
 
+  const baseline = useRef<string | null>(null);
+  const observedServer = useRef<string | null>(null);
+  const [serverChanged, setServerChanged] = useState(false);
+  const isDirty = form.formState.isDirty;
+  const loadSetting = useCallback((fresh: ResponseForecastSettingDTO) => {
+    const values = settingValues(fresh);
+    baseline.current = JSON.stringify(values);
+    form.reset(values);
+    setMethodUI(fresh.forecast_method);
+    setServerChanged(false);
+    onEngineChangeRef.current?.(fresh.forecast_method);
+  }, [form]);
+
   useEffect(() => {
-    if (setting) {
-      form.reset({
-        sales_history_months: setting.sales_history_months,
-        safety_window_months: setting.safety_window_months,
-        use_lead_time: setting.use_lead_time,
-        forecast_method: setting.forecast_method,
-        fg_forecast_active: setting.fg_forecast_active,
-        auto_selection_metric: setting.auto_selection_metric,
-        auto_mape_threshold: setting.auto_mape_threshold,
-      });
-      setMethodUI(setting.forecast_method);
-      onEngineChangeRef.current?.(setting.forecast_method);
+    if (!setting) return;
+    const key = JSON.stringify(settingValues(setting));
+    if (key === observedServer.current) {
+      if (serverChanged && !isDirty) loadSetting(setting);
+      return;
     }
-  }, [setting, form]);
+    observedServer.current = key;
+    if (baseline.current !== null && isDirty) {
+      setServerChanged(key !== baseline.current);
+      return;
+    }
+    loadSetting(setting);
+  }, [setting, isDirty, serverChanged, loadSetting]);
 
   if (isLoading) {
     return (
@@ -175,6 +200,7 @@ export function GlobalSettingsPanel({
   }
 
   const onSubmit = (values: RequestForecastSettingDTO) => {
+    const submittedValues = JSON.stringify(form.getValues());
     updateSettings.mutate(
       {
         ...values,
@@ -183,7 +209,21 @@ export function GlobalSettingsPanel({
           ? null
           : values.auto_mape_threshold,
       },
-      { onError: (error) => handleApiFormError(error, form.setError) },
+      {
+        onSuccess: (saved) => {
+          if (JSON.stringify(form.getValues()) === submittedValues) {
+            loadSetting(saved);
+            return;
+          }
+          const savedValues = settingValues(saved);
+          baseline.current = JSON.stringify(savedValues);
+          const laterDraft = form.getValues();
+          form.reset(savedValues);
+          form.reset(laterDraft, { keepDefaultValues: true });
+          setServerChanged(false);
+        },
+        onError: (error) => handleApiFormError(error, form.setError),
+      },
     );
   };
 
@@ -215,6 +255,15 @@ export function GlobalSettingsPanel({
           onSubmit={form.handleSubmit(onSubmit)}
           className="contents"
         >
+          {serverChanged && (
+            <div role="alert" className="rounded-md border border-warning/25 bg-warning/10 p-3 text-xs text-foreground">
+              <p>Pengaturan server berubah. Perubahan belum disimpan tetap dipertahankan. Simpan akan mengirim draft Anda.</p>
+              <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => loadSetting(setting)}>
+                Muat Ulang Pengaturan
+              </Button>
+            </div>
+          )}
+
           {/* FG Forecast Active Toggle */}
           <section className="flex flex-col gap-3 rounded-md border border-border bg-muted p-4">
             <CheckboxForm

@@ -1,5 +1,13 @@
 import { Prisma } from "@prisma/client";
+import { isForecastPeriodRangeValid, FORECAST_PERIOD_RANGE_ERROR } from "@erp/shared/forecast/forecast-period";
+import { BadRequestError } from "../../../../lib/errors.js";
 import type { ForecastPeriod, ForecastPeriodKey } from "./forecast.types.shared.js";
+
+export const assertForecastPeriodRange = (year: number, month: number, horizon: number): void => {
+    if (!isForecastPeriodRangeValid(year, month, horizon)) {
+        throw new BadRequestError(FORECAST_PERIOD_RANGE_ERROR);
+    }
+};
 
 export const monthDate = (year: number, month: number) =>
     new Date(Date.UTC(year, month - 1, 1));

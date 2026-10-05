@@ -27,9 +27,10 @@ flowchart LR
   Dispatch -->|Yes| Snapshot[Serializable transaction and group/input locks]
   Snapshot --> Pools[Independent Main Bottle and Vial pools]
   Pools --> Gross[Growth then EDAR; gross horizon]
-  Gross --> Net[Opening stock allocated chronologically per SKU]
-  Net --> Persist[Chunked SQL; net final and separate safety]
+  Gross --> Net[Stock projection for Percentage safety]
+  Net --> Persist[Chunked SQL; gross demand and separate safety]
   Persist --> Commit[Commit complete run]
+  Commit --> Read[Selected-period legacy stock projection for returned results]
   Dispatch -->|No| Model[Existing MODEL path]
 ```
 
@@ -45,12 +46,13 @@ Canonical contracts: `packages/shared/src/forecast/forecast.schema.ts`, `forecas
 | Run `model_used` | Statistical subset only; omit for Percentage; `PERCENTAGE` input returns 422 |
 | Result `model_used` | Stored `PERCENTAGE` marker; controls interpretation and manual-edit guards |
 | `base_forecast` | Gross demand after growth and EDAR |
-| `final_forecast` | Net demand after chronological opening-stock allocation |
-| M1 `need_produce` | Already-net final; never subtract stock again |
+| Stored `final_forecast` | Gross demand, retained for selected-period read projection |
+| Returned `monthly_data.final_forecast` | Operational quantity after the approved legacy stock projection |
+| M1 `need_produce` | `max(0, gross M1 - opening stock)`; surplus is then allocated chronologically starting at M1 again; do not deduct stock a second time from returned need |
 | `absolute_error`, `mape` | Null for Percentage; mandatory safety MAE storage remains 0 |
 | `skipped_details` | Optional `{ fg, reason }[]`; existing responses remain compatible |
 
-Main Bottle and Vial eligible EDAR totals are each 100%; Atomizer/Single do not contribute to EDAR totals. ACUAN retains its whole-group diagnostic. Missing M1 growth produces a zero-write result; missing later growth truncates the horizon. All produced rows are DRAFT; finalized rows are preserved.
+Main Bottle and Vial eligible EDAR totals are each 100%; Atomizer/Single do not contribute to EDAR totals. ACUAN retains its whole-group diagnostic. Missing M1 growth produces a zero-write result; missing later growth truncates the produced horizon without deleting existing later rows. All produced rows are DRAFT; finalized rows are preserved. Growth accepts at most two decimals and records persisted values in transactional history; the entire generated range must remain within 2000–2100.
 
 ## Routing and authorization
 

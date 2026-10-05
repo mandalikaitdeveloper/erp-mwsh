@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const runMock = vi.fn();
@@ -18,15 +18,45 @@ import { RunForecastDialog } from "@/features/forecast/components/run-dialog";
 
 function renderDialog(onOpenChange = vi.fn(), fg_slug?: string) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
+    const view = render(
         <QueryClientProvider client={qc}>
             <RunForecastDialog open onOpenChange={onOpenChange} fg_slug={fg_slug} fg_name="FG Test" />
         </QueryClientProvider>,
     );
-    return { onOpenChange };
+    return { onOpenChange, qc, ...view };
 }
 
 describe("RunForecastDialog", () => {
+    test("regression: polling errors must not trap dialog in queued state", async () => {
+        runMock.mockResolvedValue({ jobId: "poll-error", state: "queued" });
+        getRunStatusMock.mockRejectedValue(new Error("Status transport unavailable"));
+        renderDialog();
+        fireEvent.click(screen.getByRole("button", { name: /run forecast/i }));
+        await waitFor(() => expect(getRunStatusMock).toHaveBeenCalled());
+        await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/status|gagal|unavailable/i));
+    });
+    test("status retry uses GET only and dismissing retains the unknown job for recovery", async () => {
+        runMock.mockResolvedValue({ jobId: "retry-job", state: "queued" });
+        getRunStatusMock.mockRejectedValue(new Error("Status unavailable"));
+        const { onOpenChange, qc, rerender } = renderDialog();
+        fireEvent.click(screen.getByRole("button", { name: /run forecast/i }));
+        await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+        fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
+        expect(onOpenChange).toHaveBeenCalledWith(false);
+        rerender(<QueryClientProvider client={qc}><RunForecastDialog open onOpenChange={onOpenChange} /></QueryClientProvider>);
+        expect(screen.queryByRole("button", { name: /run forecast/i })).toBeNull();
+        getRunStatusMock.mockResolvedValue({ jobId: "retry-job", state: "active", progress: { processed_fg_count: 2, processed_record_count: 10 } });
+        fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+        await waitFor(() => expect(screen.getByText(/2 FG \/ 10 record/i)).toBeTruthy());
+        expect(getRunStatusMock).toHaveBeenLastCalledWith("retry-job");
+        expect(runMock).toHaveBeenCalledOnce();
+        getRunStatusMock.mockRejectedValue(new Error("Status unavailable again"));
+        await act(async () => { await qc.invalidateQueries({ queryKey: ["forecast", "run", "retry-job"] }); });
+        await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+        expect(screen.queryByText("Forecast sedang berjalan")).toBeNull();
+        expect(screen.getByRole("button", { name: "Tutup" })).toBeTruthy();
+    });
+
     beforeEach(() => {
         Element.prototype.scrollIntoView = vi.fn();
         vi.stubGlobal("ResizeObserver", class {
@@ -163,6 +193,25 @@ describe("RunForecastDialog", () => {
         expect(onOpenChange).not.toHaveBeenCalledWith(false);
         fireEvent.click(screen.getByRole("button", { name: /^tutup$/i }));
         expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+
+    test("rejects a generated period beyond 2100 and accepts a final valid month", async () => {
+        runMock.mockResolvedValue({ jobId: "boundary", state: "queued" });
+        getRunStatusMock.mockResolvedValue({ jobId: "boundary", state: "queued", progress: { processed_fg_count: 0, processed_record_count: 0 } });
+        renderDialog();
+        fireEvent.click(screen.getByRole("combobox", { name: /tahun mulai/i }));
+        fireEvent.click(screen.getByRole("option", { name: "2100" }));
+        fireEvent.click(screen.getByRole("combobox", { name: /bulan mulai/i }));
+        fireEvent.click(screen.getByRole("option", { name: "Des" }));
+        fireEvent.click(screen.getByRole("combobox", { name: /^horizon/i }));
+        fireEvent.click(screen.getByRole("option", { name: "2 Bulan" }));
+        fireEvent.click(screen.getByRole("button", { name: /run forecast/i }));
+        await waitFor(() => expect(screen.getByText("Periode forecast harus berada antara tahun 2000 dan 2100")).toBeTruthy());
+        expect(runMock).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("combobox", { name: /^horizon/i }));
+        fireEvent.click(screen.getByRole("option", { name: "1 Bulan" }));
+        fireEvent.click(screen.getByRole("button", { name: /run forecast/i }));
+        await waitFor(() => expect(runMock).toHaveBeenCalledWith(expect.objectContaining({ start_year: 2100, start_month: 12, horizon: 1 })));
     });
 
     test("model options exclude persisted Percentage marker", () => {

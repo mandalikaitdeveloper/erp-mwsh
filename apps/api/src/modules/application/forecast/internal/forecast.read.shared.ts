@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { NotFoundError } from "../../../../lib/errors.js";
+import { BadRequestError, NotFoundError } from "../../../../lib/errors.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import type {
@@ -12,7 +12,7 @@ import {
     buildSalesHistoryMap,
     type SafetyStockRow,
 } from "./forecast.mapper.utils.js";
-import { shiftMonth } from "./forecast.period.utils.js";
+import { assertForecastPeriodRange, shiftMonth } from "./forecast.period.utils.js";
 import { loadOpeningFgStock } from "./forecast.stock.shared.js";
 import {
     FG_SELECT,
@@ -27,6 +27,12 @@ const DEFAULT_FORECAST_HORIZON = 4;
 const DEFAULT_SALES_HISTORY_MONTHS = 3;
 
 type ForecastPageIdRow = { fg_id: string };
+
+const assertExportSize = (total: number, horizon: number, maxMonthlyRows?: number): void => {
+    if (maxMonthlyRows !== undefined && total * horizon > maxMonthlyRows) {
+        throw new BadRequestError("Export melebihi batas 50.000 baris bulanan. Persempit filter atau kurangi horizon.");
+    }
+};
 
 const groupSalesJoin = (period: ForecastPeriod): Prisma.Sql => Prisma.sql`
     LEFT JOIN (
@@ -154,6 +160,7 @@ const fetchSalesHistory = async (
 export const getForecast = async (
     db: ForecastReadDb,
     query: QueryForecastDTO,
+    maxMonthlyRows?: number,
 ): Promise<PaginatedResponse<ResponseForecastDTO, QueryForecastDTO>> => {
     const now = new Date();
     const anchorMonth =
@@ -165,6 +172,7 @@ export const getForecast = async (
             ? Number(query.start_year)
             : now.getUTCFullYear();
     const horizon = Number(query.horizon ?? DEFAULT_FORECAST_HORIZON);
+    assertForecastPeriodRange(anchorYear, anchorMonth, horizon);
     const monthsWindow = Array.from({ length: horizon }, (_, i) =>
         shiftMonth(anchorYear, anchorMonth, i),
     );
@@ -188,6 +196,7 @@ export const getForecast = async (
             fg: fgWhere,
         };
         total = await db.forecast.count({ where: forecastWhere });
+        assertExportSize(total, horizon, maxMonthlyRows);
         if (total === 0) return { items: [], total: 0, page, take, query };
         const forecastPage = await db.$queryRaw<ForecastPageIdRow[]>`
             SELECT "fg"."id" AS "fg_id"
@@ -216,6 +225,7 @@ export const getForecast = async (
             fg: fgWhere,
         };
         total = await db.forecast.count({ where: forecastWhere });
+        assertExportSize(total, horizon, maxMonthlyRows);
         if (total === 0) return { items: [], total: 0, page, take, query };
         const forecastPage = await db.$queryRaw<ForecastPageIdRow[]>`
             SELECT "fg"."id" AS "fg_id"
@@ -238,6 +248,7 @@ export const getForecast = async (
         fgIds = forecastPage.map((p) => p.fg_id);
     } else {
         total = await db.finishGood.count({ where: fgWhere });
+        assertExportSize(total, horizon, maxMonthlyRows);
         if (total === 0) return { items: [], total: 0, page, take, query };
         const fgPage = await db.$queryRaw<ForecastPageIdRow[]>`
             SELECT "fg"."id" AS "fg_id"
@@ -332,6 +343,7 @@ export const getForecastDetail = async (
     year: number,
     horizon = DEFAULT_FORECAST_HORIZON,
 ): Promise<ResponseForecastDTO> => {
+    assertForecastPeriodRange(year, month, horizon);
     const fg = await db.finishGood.findFirst({
         where: {
             slug: fgSlug,

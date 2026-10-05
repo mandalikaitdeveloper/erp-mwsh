@@ -527,6 +527,24 @@ describe("forecast settings group CRUD and field permissions", () => {
 });
 
 describe("forecast settings options, bootstrap, percentages, and history routes", () => {
+    test("rejects excess Growth precision with 422 and preserves authorization before writes", async () => {
+        const body = JSON.stringify({ year: 2095, values: [{ month: 1, value: 1.234 }] });
+        const unauthorized = await app.request(`${BASE}/percentages`, {
+            method: "PUT", headers: { "content-type": "application/json" }, body,
+        });
+        expect(unauthorized.status).toBe(401);
+        const forbidden = await app.request(`${BASE}/percentages`, {
+            method: "PUT", headers: json(readToken), body,
+        });
+        expect(forbidden.status).toBe(403);
+        const invalid = await app.request(`${BASE}/percentages`, {
+            method: "PUT", headers: json(settingsToken), body,
+        });
+        expect(invalid.status).toBe(422);
+        expect(await prisma.forecastPercentage.count({ where: { year: 2095 } })).toBe(0);
+        expect(await prisma.forecastConfigHistory.count({ where: { actor_email: ACTOR } })).toBe(0);
+        expect(await prisma.loggingActivity.count({ where: { email: ACTOR } })).toBe(0);
+    });
     test("lists eligible FG options and performs preview plus authorized confirmation", async () => {
         const fg = await createFg("BOOT", { edar: 100, acuan: null, size: 100 });
         await createFg("PENDING", { status: "PENDING" });

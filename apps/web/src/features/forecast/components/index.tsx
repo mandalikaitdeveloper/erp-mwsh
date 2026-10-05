@@ -1,4 +1,5 @@
 // apps/web/src/features/forecast/components/index.tsx
+import { useAuthQuery } from "@/features/auth/use.auth";
 import { getForecastGroupColors } from "./forecast-group-colors";
 import { useEffect, useMemo, useState } from "react";
 import { Search, Play, Lock, Download, Printer } from "lucide-react";
@@ -28,7 +29,7 @@ import { useForecastGrowth } from "../use.forecast-growth";
 import { FORECAST_MONTH_NAMES, YEAR_OPTIONS } from "./period-label";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 import { isForecastReportColumnId } from "@erp/shared/forecast/forecast-report";
-import * as forecastService from "../forecast.service";
+import { useActionForecastExport } from "../use.forecast-export";
 import { downloadCsv, printForecast } from "./forecast-print";
 
 const STATUS_OPTIONS = [
@@ -60,7 +61,9 @@ function useForecastDialogs() {
 
 export function ForecastList() {
     usePageTitle("Forecast FG");
+    const { user } = useAuthQuery();
     const table = useForecastTableState();
+    const csvExport = useActionForecastExport((blob) => downloadCsv(blob, `forecast-fg-${new Date().toISOString().slice(0, 10)}.csv`));
     const { data: forecasts, meta, isLoading, isError } = useForecastQuery(table.queryParams);
     const {
         runOpen, setRunOpen, runRow, setRunRow,
@@ -137,10 +140,10 @@ export function ForecastList() {
                     </p>
                 </div>
                 <div className="flex items-center gap-2">
-                    <Button size="sm" variant="outline" className="font-bold" onClick={() => void forecastService.exportCsv({ ...table.queryParams, export_columns: reportColumnIds.join(",") }).then((blob) => downloadCsv(blob, `forecast-fg-${new Date().toISOString().slice(0, 10)}.csv`))}>
+                    <Button size="sm" variant="outline" className="font-bold" disabled={csvExport.isPending} onClick={() => csvExport.exportCsv({ ...table.queryParams, export_columns: reportColumnIds.join(",") })}>
                         <Download className="h-4 w-4 mr-2" /> CSV
                     </Button>
-                    <Button size="sm" variant="outline" className="font-bold" onClick={() => printForecast(forecasts ?? [], { fgForecastActive, safetyWindowMonths: showGrowth ? safetyWindowMonths : undefined, periods, columnIds: reportColumnIds })}>
+                    <Button size="sm" variant="outline" className="font-bold" onClick={() => printForecast(forecasts ?? [], { fgForecastActive, safetyWindowMonths: showGrowth ? safetyWindowMonths : undefined, periods, columnIds: reportColumnIds, preparedBy: user ? { fullName: [user.profile.first_name, user.profile.last_name].filter(Boolean).join(" "), position: user.position?.name ?? user.role, division: user.division?.name ?? "" } : undefined })}>
                         <Printer className="h-4 w-4 mr-2" /> Print PDF
                     </Button>
                     {fgForecastActive && <Can perm={PERMISSIONS.forecast.finalize}>

@@ -390,6 +390,30 @@ commit, push, PR, or branch finish:
 4. Distinguish cache hits from fresh execution.
 5. State only what current evidence proves.
 
+Schedule verification to prevent avoidable repeats:
+
+- Before a long suite, check `bun --version`, the repository's declared runtime,
+  and support for the script's CLI flags. Set `NODE_ENV=test` before Bun starts;
+  verify isolated database/Redis targets and required backups before writes.
+  If the installed CLI cannot run the entrypoint, record that failure and prove
+  equivalent test coverage explicitly; do not silently skip files or change
+  project scripts to accommodate an older local runtime.
+- Complete affected type/convention checks and focused regressions before
+  broad integration suites. Root and workers agree which runner owns each
+  check; reuse fresh evidence for unchanged code and the same test environment.
+- Run required broad gates after implementation and blocking review fixes
+  stabilize. Rerun a passing gate only when relevant code, contracts, dependencies,
+  configuration, test environment, or unresolved failures invalidate its evidence.
+  Documentation-only edits use the documentation gates below, without repeating
+  unaffected application suites. Mandatory gates are not waived for speed.
+- Investigate failures before changing assertions. Distinguish production bugs,
+  fixture isolation, runtime mismatch and runner contention; preserve diagnostic
+  logs and rerun the affected check after a demonstrated fix. Do not weaken tests
+  or combine failed/overlapping runs into a full-suite PASS.
+- Keep a compact verification ledger: owner, command, tested content, environment,
+  exit status, evidence path and pending checks. Once the authorized scope and
+  required gates are complete, report completion; avoid speculative scope growth.
+
 For documentation/workflow changes, run `bun run check:workflow`,
 `git diff --check`, reference scans, and the applicable convention/gate command.
 For application changes, add the shared, API, frontend, browser, import/export,

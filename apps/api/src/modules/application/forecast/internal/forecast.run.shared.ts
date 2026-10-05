@@ -28,7 +28,7 @@ import {
     systemRatio,
     type ForecastTrend,
 } from "./forecast.formula.utils.js";
-import { monthDate, shiftMonth } from "./forecast.period.utils.js";
+import { assertForecastPeriodRange, monthDate, shiftMonth } from "./forecast.period.utils.js";
 import { allocateStock } from "./forecast.stock-allocation.utils.js";
 import { loadOpeningFgStock } from "./forecast.stock.shared.js";
 import {
@@ -931,6 +931,7 @@ export const runForecast = async (
     const start_year = Number(body.start_year);
     const start_month = Number(body.start_month);
     const horizon = Number(body.horizon ?? DEFAULT_FORECAST_HORIZON);
+    assertForecastPeriodRange(start_year, start_month, horizon);
     const model_used = body.model_used ?? "AUTO";
 
     const anchor = shiftMonth(start_year, start_month, -1);

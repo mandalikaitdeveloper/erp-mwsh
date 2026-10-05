@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 
 type SearchRecord = Record<string, unknown>;
@@ -14,6 +14,40 @@ export function useDebounce<T>(value: T, delay = 500) {
     }, [value, delay]);
 
     return debounced;
+}
+
+/** Keep user debounce separate from external URL navigation, including pending edits. */
+export function useDebouncedUrlInput(urlValue: string, onCommit: (value: string) => void) {
+    const [input, setInput] = useState(urlValue);
+    const observedUrl = useRef(urlValue);
+    const selfNavigation = useRef<string | null>(null);
+    const externalSync = useRef<string | null>(null);
+    const debounced = useDebounce(input, 500);
+    const setValue = useCallback((value: string) => {
+        externalSync.current = null;
+        setInput(value);
+    }, []);
+    useEffect(() => {
+        if (urlValue === observedUrl.current) return;
+        observedUrl.current = urlValue;
+        if (urlValue === selfNavigation.current) {
+            selfNavigation.current = null;
+            return;
+        }
+        selfNavigation.current = null;
+        externalSync.current = urlValue;
+        setInput(urlValue);
+    }, [urlValue]);
+    useEffect(() => {
+        if (externalSync.current !== null) {
+            if (debounced === externalSync.current) externalSync.current = null;
+            return;
+        }
+        if (debounced !== input || debounced === urlValue) return;
+        selfNavigation.current = debounced;
+        onCommit(debounced);
+    }, [debounced, input, urlValue, onCommit]);
+    return { value: input, setValue, debounced };
 }
 
 /**

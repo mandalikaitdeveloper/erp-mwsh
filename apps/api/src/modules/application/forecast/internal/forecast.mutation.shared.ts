@@ -16,7 +16,7 @@ import {
     getTrend,
     resolveFinalForecast,
 } from "./forecast.formula.utils.js";
-import { monthDate, shiftMonth } from "./forecast.period.utils.js";
+import { assertForecastPeriodRange, monthDate, shiftMonth } from "./forecast.period.utils.js";
 import { loadOpeningFgStock } from "./forecast.stock.shared.js";
 import { FORECAST_ELIGIBLE_FG_STATUSES } from "./forecast.types.shared.js";
 
@@ -240,6 +240,7 @@ export const updateManualForecast = async (
     const fg_id = fg.id;
     const month = Number(body.month);
     const year = Number(body.year);
+    assertForecastPeriodRange(year, month, fg.is_others && body.final_forecast !== undefined ? 12 : 1);
     const final_forecast =
         body.final_forecast !== undefined
             ? Number(body.final_forecast)
@@ -254,11 +255,12 @@ export const updateManualForecast = async (
             let lockedOthersFg = false;
             let safetyPercentage = Number(fg.forecast_param?.safety_percentage ?? 0);
             if (fg.is_others) {
-                const [lockedFg] = await tx.$queryRaw<Array<{ id: string; is_others: boolean; status: string }>>`
-                    SELECT id, is_others, status FROM "finish_goods" WHERE id = ${fg_id} FOR UPDATE
+                const [lockedFg] = await tx.$queryRaw<Array<{ id: string; is_others: boolean; status: string; deleted_at: Date | null }>>`
+                    SELECT id, is_others, status, deleted_at FROM "finish_goods" WHERE id = ${fg_id} FOR UPDATE
                 `;
                 if (
                     !lockedFg ||
+                    lockedFg.deleted_at !== null ||
                     !lockedFg.is_others ||
                     !isEligibleForecastFgStatus(lockedFg.status)
                 ) {
@@ -447,11 +449,12 @@ export const updateOthersSafetyPercentage = async (
     const safetyPercentage = Number(body.safety_percentage);
     try {
         await db.$transaction(async (tx) => {
-            const [lockedFg] = await tx.$queryRaw<Array<{ id: string; is_others: boolean; status: string }>>`
-                SELECT id, is_others, status FROM "finish_goods" WHERE id = ${fg.id} FOR UPDATE
+            const [lockedFg] = await tx.$queryRaw<Array<{ id: string; is_others: boolean; status: string; deleted_at: Date | null }>>`
+                SELECT id, is_others, status, deleted_at FROM "finish_goods" WHERE id = ${fg.id} FOR UPDATE
             `;
             if (
                 !lockedFg ||
+                lockedFg.deleted_at !== null ||
                 !lockedFg.is_others ||
                 !isEligibleForecastFgStatus(lockedFg.status)
             ) {
@@ -463,80 +466,83 @@ export const updateOthersSafetyPercentage = async (
                 update: { safety_percentage: safetyPercentage },
             });
 
-            const forecasts = await tx.forecast.findMany({
-                where: { fg_id: fg.id, status: { not: "FINALIZED" } },
-                orderBy: [{ year: "asc" }, { month: "asc" }],
-                select: {
-                    month: true,
-                    year: true,
-                    final_forecast: true,
-                    is_actionable: true,
-                },
+            // Lock the complete candidate set in period order. Values returned
+            // after waiting are the authoritative final quantities, never a
+            // pre-lock findMany snapshot that a concurrent editor can replace.
+            const forecasts = await tx.$queryRaw<Array<{
+                month: number; year: number; final_forecast: Prisma.Decimal; is_actionable: boolean;
+            }>>`
+                SELECT month, year, final_forecast, is_actionable
+                FROM "forecasts"
+                WHERE fg_id = ${fg.id} AND status <> 'FINALIZED'
+                ORDER BY year ASC, month ASC
+                FOR UPDATE
+            `;
+            if (forecasts.length === 0) return;
+            const setting = await tx.forecastSetting.findUnique({
+                where: { id: 1 }, select: { safety_window_months: true },
             });
+            const safetyWindow = setting?.safety_window_months ?? 4;
+            const historyPeriods = new Map<string, { year: number; month: number }>();
             for (const forecast of forecasts) {
-                const locked = await lockForecast(
-                    tx,
-                    fg.id,
-                    forecast.month,
-                    forecast.year,
-                );
-                if (!locked || locked.status === "FINALIZED") continue;
-
-                const safetyReserve = await getOthersSafetyReserve(
-                    tx,
-                    fg.id,
-                    forecast.year,
-                    forecast.month,
-                    safetyPercentage,
-                );
-                const currentStock = await openingStockFor(
-                    tx,
-                    fg.id,
-                    forecast.month,
-                    forecast.year,
-                );
-                const needProduce = calculateNeedProduce(
-                    locked.is_actionable,
-                    Number(forecast.final_forecast),
-                    currentStock,
-                );
-                const updated = await tx.forecast.updateMany({
-                    where: {
-                        fg_id: fg.id,
-                        month: forecast.month,
-                        year: forecast.year,
-                        status: { not: "FINALIZED" },
-                    },
-                    data: { need_produce: needProduce, updated_by: actorEmail },
-                });
-                if (updated.count === 0) continue;
-
-                await tx.fGSafetyStock.upsert({
-                    where: {
-                        fg_id_month_year: {
-                            fg_id: fg.id,
-                            month: forecast.month,
-                            year: forecast.year,
-                        },
-                    },
-                    create: {
-                        fg_id: fg.id,
-                        month: forecast.month,
-                        year: forecast.year,
-                        mean_absolute_error: 0,
-                        safety_stock_quantity: safetyReserve,
-                        safety_stock_ratio: 0,
-                        z_value_used: 1.65,
-                        additional_ratio: 0,
-                        need_produce: needProduce,
-                    },
-                    update: {
-                        safety_stock_quantity: safetyReserve,
-                        safety_stock_ratio: 0,
-                        additional_ratio: 0,
-                        need_produce: needProduce,
-                    },
-                });
+                for (let offset = 1; offset <= safetyWindow; offset += 1) {
+                    const period = shiftMonth(forecast.year, forecast.month, -offset);
+                    historyPeriods.set(`${period.year}|${period.month}`, period);
+                }
+            }
+            const issuance = safetyPercentage > 0 ? await tx.fGIssuance.groupBy({
+                by: ["year", "month"],
+                where: { fg_id: fg.id, OR: [...historyPeriods.values()] },
+                _sum: { qty: true },
+            }) : [];
+            const issuanceByPeriod = new Map(issuance.map((row) => [`${row.year}|${row.month}`, Number(row._sum.qty ?? 0)]));
+            // One selected-period snapshot per location, preserving the existing
+            // latest <= period semantics even when a later snapshot exists.
+            const stocks = await tx.$queryRaw<Array<{ year: number; month: number; qty: number }>>`
+                SELECT p.year, p.month, COALESCE(SUM(latest.qty), 0)::float8 AS qty
+                FROM (VALUES ${Prisma.join(forecasts.map((row) => Prisma.sql`(${row.year}::int, ${row.month}::int, ${monthDate(row.year, row.month)}::date)`))}) AS p(year, month, period_month)
+                LEFT JOIN LATERAL (
+                    SELECT DISTINCT ON (s.location_id) s.qty
+                    FROM "fg_stocks" AS s
+                    WHERE s.fg_id = ${fg.id} AND s.period_month <= p.period_month
+                    ORDER BY s.location_id, s.period_month DESC
+                ) AS latest ON TRUE
+                GROUP BY p.year, p.month
+            `;
+            const stockByPeriod = new Map(stocks.map((row) => [`${row.year}|${row.month}`, Math.max(0, Number(row.qty))]));
+            const quantities = forecasts.map((forecast) => {
+                let historyTotal = 0;
+                for (let offset = 1; offset <= safetyWindow; offset += 1) {
+                    const period = shiftMonth(forecast.year, forecast.month, -offset);
+                    historyTotal += issuanceByPeriod.get(`${period.year}|${period.month}`) ?? 0;
+                }
+                return {
+                    year: forecast.year, month: forecast.month,
+                    safetyReserve: historyTotal / safetyWindow * safetyPercentage / 100,
+                    needProduce: calculateNeedProduce(forecast.is_actionable, Number(forecast.final_forecast), stockByPeriod.get(`${forecast.year}|${forecast.month}`) ?? 0),
+                };
+            });
+            // Bounded chunks remain within this single atomic transaction.
+            for (let offset = 0; offset < quantities.length; offset += 500) {
+                const chunk = quantities.slice(offset, offset + 500);
+                const written = await tx.$queryRaw<Array<{ year: number; month: number }>>`
+                    UPDATE "forecasts" AS f
+                    SET need_produce = v.need_produce, updated_by = ${actorEmail}, updated_at = NOW()
+                    FROM (VALUES ${Prisma.join(chunk.map((row) => Prisma.sql`(${row.year}::int, ${row.month}::int, ${row.needProduce}::numeric)`))}) AS v(year, month, need_produce)
+                    WHERE f.fg_id = ${fg.id} AND f.year = v.year AND f.month = v.month AND f.status <> 'FINALIZED'
+                    RETURNING f.year, f.month
+                `;
+                const writtenPeriods = new Set(written.map((row) => `${row.year}|${row.month}`));
+                const safetyRows = chunk.filter((row) => writtenPeriods.has(`${row.year}|${row.month}`));
+                if (safetyRows.length === 0) continue;
+                await tx.$executeRaw`
+                    INSERT INTO "fg_safety_stocks" (fg_id, year, month, mean_absolute_error, safety_stock_quantity, safety_stock_ratio, z_value_used, additional_ratio, need_produce, created_at, updated_at)
+                    VALUES ${Prisma.join(safetyRows.map((row) => Prisma.sql`(${fg.id}, ${row.year}, ${row.month}, 0, ${row.safetyReserve}, 0, 1.65, 0, ${row.needProduce}, NOW(), NOW())`))}
+                    ON CONFLICT (fg_id, month, year) DO UPDATE SET
+                        safety_stock_quantity = EXCLUDED.safety_stock_quantity,
+                        safety_stock_ratio = 0, additional_ratio = 0,
+                        need_produce = EXCLUDED.need_produce, updated_at = NOW()
+                `;
             }
         });
     } catch (err) {

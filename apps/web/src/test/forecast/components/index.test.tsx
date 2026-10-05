@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import { errorAtom } from "@/shared/store";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 
 class ResizeObserverMock {
@@ -26,6 +27,12 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 const permissionState = vi.hoisted(() => ({ permissions: new Set<string>() }));
+vi.mock("@/features/auth/use.auth", () => ({
+    useAuthQuery: () => ({ user: {
+        profile: { first_name: "Budi", last_name: "Santoso" },
+        position: { name: "PPIC Lead" }, division: { name: "Production" }, role: "STAFF",
+    } }),
+}));
 const settingsState = vi.hoisted(() => ({ fgForecastActive: true, isLoading: false, forecastMethod: "MODEL", safetyWindowMonths: 2 }));
 const getPercentagesMock = vi.hoisted(() => vi.fn());
 vi.mock("@/features/forecast/settings/settings.service", () => ({
@@ -200,6 +207,39 @@ describe("ForecastList — fg_forecast_active visibility", () => {
         settingsState.forecastMethod = "MODEL";
     });
 
+    test("disables CSV and prevents duplicate requests until the download settles", async () => {
+        let resolveExport: (blob: Blob) => void = () => {};
+        const promise = new Promise<Blob>((resolve) => { resolveExport = resolve; });
+        const csvSpy = vi.spyOn(forecastService, "exportCsv").mockReturnValue(promise);
+        const downloadSpy = vi.spyOn(printUtils, "downloadCsv").mockImplementation(() => {});
+        try {
+            renderList();
+            const button = screen.getByRole("button", { name: "CSV" });
+            fireEvent.click(button); fireEvent.click(button);
+            await waitFor(() => expect(csvSpy).toHaveBeenCalledOnce());
+            expect(button.hasAttribute("disabled")).toBe(true);
+            resolveExport(new Blob(["csv"]));
+            await waitFor(() => expect(downloadSpy).toHaveBeenCalledOnce());
+            await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
+        } finally { csvSpy.mockRestore(); downloadSpy.mockRestore(); }
+    });
+
+    test("handles CSV failure and allows retry with the same selected columns", async () => {
+        store.set(errorAtom, { message: "" });
+        const csvSpy = vi.spyOn(forecastService, "exportCsv").mockRejectedValueOnce(new Error("CSV transport failed")).mockResolvedValueOnce(new Blob(["csv"]));
+        const downloadSpy = vi.spyOn(printUtils, "downloadCsv").mockImplementation(() => {});
+        try {
+            renderList();
+            fireEvent.click(screen.getByRole("button", { name: "CSV" }));
+            await waitFor(() => expect(store.get(errorAtom)).toEqual({ message: "CSV transport failed" }));
+            expect(downloadSpy).not.toHaveBeenCalled();
+            fireEvent.click(screen.getByRole("button", { name: "CSV" }));
+            await waitFor(() => expect(downloadSpy).toHaveBeenCalledOnce());
+            expect(csvSpy).toHaveBeenCalledTimes(2);
+            expect(downloadSpy.mock.calls[0]?.[1]).toMatch(/^forecast-fg-\d{4}-\d{2}-\d{2}\.csv$/);
+        } finally { csvSpy.mockRestore(); downloadSpy.mockRestore(); }
+    });
+
     test("print and CSV follow persisted visibility, order, pinning and checkbox changes", async () => {
         localStorage.setItem("forecast-table-order", JSON.stringify(["need_produce", "fg_name", "fg_code", "forecast-values"]));
         localStorage.setItem("forecast-table-visibility", JSON.stringify({ "sales-history": false, add_ss_ratio: false, total_forecast: false, safety_stock: false, total_demand: false, current_stock: false, actions: false }));
@@ -211,7 +251,10 @@ describe("ForecastList — fg_forecast_active visibility", () => {
             renderList();
             await waitFor(() => expect([...document.querySelectorAll("thead [data-column-id]")].map((cell) => cell.getAttribute("data-column-id"))).toEqual(["select", "fg_code", "need_produce", "fg_name", "forecast-values"]));
             fireEvent.click(screen.getByRole("button", { name: "Print PDF" }));
-            expect(printSpy).toHaveBeenLastCalledWith([FIXTURE_ROW], expect.objectContaining({ columnIds: ["fg_code", "need_produce", "fg_name", "forecast-values"] }));
+            expect(printSpy).toHaveBeenLastCalledWith([FIXTURE_ROW], expect.objectContaining({
+                columnIds: ["fg_code", "need_produce", "fg_name", "forecast-values"],
+                preparedBy: { fullName: "Budi Santoso", position: "PPIC Lead", division: "Production" },
+            }));
             fireEvent.click(screen.getByRole("button", { name: "CSV" }));
             await waitFor(() => expect(csvSpy).toHaveBeenLastCalledWith(expect.objectContaining({ export_columns: "fg_code,need_produce,fg_name,forecast-values" })));
             fireEvent.click(screen.getByRole("button", { name: "Kolom" }));

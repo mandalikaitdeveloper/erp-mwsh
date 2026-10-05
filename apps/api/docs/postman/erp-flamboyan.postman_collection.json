@@ -4447,7 +4447,7 @@
         },
         {
           "name": "Percentage",
-          "description": "Existing FG endpoints. Requires active FG and saved Percentage method. No RM dispatch change; stored Percentage net finals must not have stock deducted again.",
+          "description": "Existing FG endpoints. Requires active FG and saved Percentage method. No RM dispatch change. Persisted Percentage final_forecast retains gross demand; list/detail/export return selected-period stock projection. M1 need_produce=max(0,gross M1-opening stock), then surplus is allocated starting at M1 again by the approved legacy rule. Do not subtract stock again from returned projected quantities. Growth accepts at most two decimals; generated periods remain within years 2000-2100.",
           "item": [
             {
               "name": "Read engine settings",

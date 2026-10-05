@@ -19,6 +19,8 @@ read-only checks. Current settings must already activate Forecast FG Percentages
 | MODEL | Open with existing MODEL settings | Previous ratio column and edit permissions remain | Render tests pass; browser skipped |
 | Inactive | Open with existing inactive settings | No percentage parameters or active forecast controls | Render tests pass; browser skipped |
 | Loading/error/empty | Observe available states without forcing production writes | Existing list fallbacks; Growth error does not hide table | Existing render tests pass |
+| Print summary removal | Open Forecast FG print/PDF | No FG count or Total Selisih M1 cards; table follows report header without an empty KPI row | Print HTML tests pass; browser skipped |
+| Print preparer | Print Forecast FG with default or selected columns | Dibuat Oleh shows current user's full name, position (role fallback), and division; special characters remain text | Regression tests added; browser skipped |
 | Keyboard/mobile | Tab through values and inspect narrow viewport | Focus/tooltip behavior retained; horizontal table scroll | Browser skipped |
 
 ## Network and RBAC

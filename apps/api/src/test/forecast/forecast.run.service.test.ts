@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { Job } from "bullmq";
 import {
     enqueue,
     getStatus,
@@ -24,6 +25,44 @@ describe("forecast run queue service", () => {
     beforeEach(cleanupJobs);
     afterEach(cleanupJobs);
 
+    test.each(["getJob", "getState", "remove", "enqueue"] as const)("releases owned lock after %s failure and permits retry", async (operation) => {
+        const queue = getForecastRunQueue();
+        if (operation === "getState" || operation === "remove") {
+            await queue.add("forecast-run", { request: { start_month: 1, start_year: 2026 }, actorEmail: ACTOR }, { jobId: GLOBAL_FORECAST_RUN_JOB_ID });
+        }
+        const state = operation === "remove" ? spyOn(Job.prototype, "getState").mockResolvedValue("completed") : undefined;
+        const failure = operation === "getJob" ? spyOn(queue, "getJob")
+            : operation === "getState" ? spyOn(Job.prototype, "getState")
+            : operation === "remove" ? spyOn(Job.prototype, "remove") : spyOn(queue, "add");
+        failure.mockRejectedValue(new Error(`forced ${operation} failure`));
+        try {
+            await expect(enqueue({ start_month: 1, start_year: 2026 }, ACTOR)).rejects.toThrow(`forced ${operation} failure`);
+            expect(await redisClient.get(GLOBAL_FORECAST_RUN_LOCK_KEY)).toBeNull();
+        } finally {
+            failure.mockRestore();
+            state?.mockRestore();
+        }
+        await cleanupJobs();
+        expect((await enqueue({ start_month: 1, start_year: 2026 }, ACTOR)).state).toBe("queued");
+    });
+
+    test("failed preflight preserves a replacement owner's token", async () => {
+        const failure = spyOn(getForecastRunQueue(), "getJob").mockImplementation(async () => {
+            await redisClient.set(GLOBAL_FORECAST_RUN_LOCK_KEY, "foreign-owner", "EX", 60);
+            throw new Error("lost ownership");
+        });
+        try {
+            await expect(enqueue({ start_month: 1, start_year: 2026 }, ACTOR)).rejects.toThrow("lost ownership");
+            expect(await redisClient.get(GLOBAL_FORECAST_RUN_LOCK_KEY)).toBe("foreign-owner");
+        } finally { failure.mockRestore(); }
+    });
+
+    test("rejects an out-of-range generated horizon before acquiring a lock", async () => {
+        await expect(enqueue({ start_month: 12, start_year: 2100, horizon: 2 }, ACTOR)).rejects.toThrow("Periode forecast");
+        expect(await redisClient.get(GLOBAL_FORECAST_RUN_LOCK_KEY)).toBeNull();
+        expect(await getForecastRunQueue().getJob(GLOBAL_FORECAST_RUN_JOB_ID)).toBeUndefined();
+    });
+
     test("enqueues a targeted run with a unique job ID and queued status", async () => {
         const response = await enqueue(
             { fg_slug: "parfum-a", start_month: 1, start_year: 2026, horizon: 2 },
@@ -32,6 +71,7 @@ describe("forecast run queue service", () => {
 
         expect(response.state).toBe("queued");
         expect(response.jobId).not.toBe(GLOBAL_FORECAST_RUN_JOB_ID);
+        expect(await redisClient.get(GLOBAL_FORECAST_RUN_LOCK_KEY)).toBeNull();
         expect((await getStatus(response.jobId, ACTOR)).state).toBe("queued");
     });
 
@@ -41,6 +81,7 @@ describe("forecast run queue service", () => {
             ACTOR,
         );
         expect(first.jobId).toBe(GLOBAL_FORECAST_RUN_JOB_ID);
+        expect(await redisClient.get(GLOBAL_FORECAST_RUN_LOCK_KEY)).not.toBeNull();
 
         await expect(
             enqueue({ start_month: 1, start_year: 2026, horizon: 2 }, ACTOR),
@@ -55,6 +96,17 @@ describe("forecast run queue service", () => {
 
         expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
         expect(results.filter((result) => result.status === "rejected")).toHaveLength(1);
+    });
+
+    test("deduplicates an active global job even after its previous lock expired", async () => {
+        await enqueue({ start_month: 1, start_year: 2026, horizon: 2 }, ACTOR);
+        await redisClient.del(GLOBAL_FORECAST_RUN_LOCK_KEY);
+        const state = spyOn(Job.prototype, "getState").mockResolvedValue("active");
+        try {
+            await expect(enqueue({ start_month: 1, start_year: 2026 }, ACTOR)).rejects.toThrow("Global forecast run sedang berjalan");
+            expect(await redisClient.get(GLOBAL_FORECAST_RUN_LOCK_KEY)).toBeNull();
+            expect(await getForecastRunQueue().getJob(GLOBAL_FORECAST_RUN_JOB_ID)).toBeDefined();
+        } finally { state.mockRestore(); }
     });
 
     test("does not expose a job owned by another actor", async () => {
