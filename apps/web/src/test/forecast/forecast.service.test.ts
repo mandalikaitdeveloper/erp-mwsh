@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
+vi.mock("@/lib/api", () => ({ apiFetch: vi.fn(), apiFetchBlob: vi.fn() }));
 
-import { apiFetch } from "@/lib/api";
+import { apiFetch, apiFetchBlob } from "@/lib/api";
 import * as forecastService from "@/features/forecast/forecast.service";
 import type {
     ResponseForecastCountDTO,
@@ -17,6 +17,14 @@ afterEach(() => {
 });
 
 describe("forecastService.list", () => {
+    it("forwards the selected CSV column order without pagination scope changes", async () => {
+        vi.mocked(apiFetchBlob).mockResolvedValueOnce(new Blob(["csv"]));
+        await forecastService.exportCsv({ search: "parfum", horizon: 4, export_columns: "need_produce,fg_name,forecast-values,fg_code" });
+        expect(apiFetchBlob).toHaveBeenCalledWith("/forecast/export", {
+            searchParams: expect.objectContaining({ search: "parfum", horizon: 4, export_columns: "need_produce,fg_name,forecast-values,fg_code" }),
+            headers: { Accept: "text/csv" },
+        });
+    });
     it("serializes the validated shared query contract without forced casts", async () => {
         apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25 } as never);
 

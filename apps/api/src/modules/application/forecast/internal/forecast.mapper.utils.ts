@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import type { ResponseForecastDTO } from "../forecast.schema.js";
+import { allocateStock } from "./forecast.stock-allocation.utils.js";
 import type {
     ForecastPeriod,
     SalesHistory,
@@ -50,7 +51,7 @@ export function buildForecastResponse(
     salesHistory: SalesHistory,
     currentStock: number,
 ): ResponseForecastDTO {
-    const monthly_data: ResponseForecastDTO["monthly_data"] = monthsWindow.map((m) => {
+    const grossByMonth = monthsWindow.map((m) => {
         const f = fgForecasts.find(
             (x) => x.month === m.month && x.year === m.year,
         );
@@ -63,36 +64,51 @@ export function buildForecastResponse(
             f?.is_actionable ??
             (m.month === monthsWindow[0]!.month &&
                 m.year === monthsWindow[0]!.year);
-        const finalFc: number | null = f
-            ? Number(f.final_forecast)
+        // Percentage base is always gross, including historical FINALIZED
+        // rows whose final still stores net. MODEL final includes manual edits.
+        const gross = f
+            ? Number(f.model_used === "PERCENTAGE" ? f.base_forecast : f.final_forecast)
             : (() => {
                   const previewRatio =
                       (isActionable ? ssRatio + addSsRatio : 0) +
                       perMonthAddRatio;
                   return baseFc * (1 + previewRatio / 100);
               })();
-        return {
-            month: m.month,
-            year: m.year,
-            base_forecast: baseFc,
-            final_forecast: finalFc,
-            trend: f?.trend ?? "STABLE",
-            status: f?.status ?? null,
-            is_actionable: isActionable,
-            additional_ratio: perMonthAddRatio,
-            safety_stock_ratio: ssRatio,
-            add_ss_ratio: addSsRatio,
-            system_ratio: Number(f?.system_ratio ?? 0),
-            model_used: f?.model_used ?? null,
-            actual_sales: null,
-            mape: f?.mape === null || f?.mape === undefined ? null : Number(f.mape),
-        };
+        return { f, ssRatio, addSsRatio, baseFc, perMonthAddRatio, isActionable, gross };
     });
 
-    const totalForecast = monthly_data.reduce(
-        (sum, m) => sum + (m.final_forecast ?? 0),
-        0,
+    const allocation = allocateStock(
+        grossByMonth.map((entry) => entry.gross),
+        currentStock,
+        monthsWindow,
     );
+
+    const monthly_data: ResponseForecastDTO["monthly_data"] = monthsWindow.map(
+        (m, index) => {
+            const entry = grossByMonth[index]!;
+            return {
+                month: m.month,
+                year: m.year,
+                base_forecast: entry.baseFc,
+                gross_forecast: entry.gross,
+                final_forecast: allocation.final[index]!,
+                trend: entry.f?.trend ?? "STABLE",
+                status: entry.f?.status ?? null,
+                is_actionable: entry.isActionable,
+                additional_ratio: entry.perMonthAddRatio,
+                safety_stock_ratio: entry.ssRatio,
+                add_ss_ratio: entry.addSsRatio,
+                system_ratio: Number(entry.f?.system_ratio ?? 0),
+                model_used: entry.f?.model_used ?? null,
+                actual_sales: null,
+                mape: entry.f?.mape === null || entry.f?.mape === undefined
+                    ? null
+                    : Number(entry.f.mape),
+            };
+        },
+    );
+
+    const totalForecast = allocation.final.reduce((sum, value) => sum + value, 0);
     const anchorSs = ssByPeriod.get(
         `${monthsWindow[0]!.month}|${monthsWindow[0]!.year}`,
     );
@@ -123,15 +139,11 @@ export function buildForecastResponse(
         z_value: Number(fg.forecast_param?.z_value ?? 1.65),
         lead_time: fg.forecast_param?.lead_time ?? 30,
         current_stock: currentStock,
-        // Forecast.need_produce is the source of truth (full Mother Formula,
-        // manual ratio included); FGSafetyStock's copy is a mirror kept for
-        // safety-stock-summary queries, fall back to it only if the anchor's
-        // Forecast row doesn't exist yet.
-        need_produce: anchorForecast
-            ? Number(anchorForecast.need_produce)
-            : anchorSs
-              ? Number(anchorSs.need_produce)
-              : 0,
+        // Need Produce and surplus come from the read-time projection, not the
+        // stored column, so the display always reflects the current stock.
+        need_produce: allocation.needProduce,
+        stock_surplus: allocation.surplus,
+        stock_covered_until: allocation.coveredUntil,
         total_forecast: totalForecast,
         safety_stock: safetyStockQty,
         total_demand: totalForecast + safetyStockQty,

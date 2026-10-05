@@ -97,6 +97,8 @@ vi.mock("@/components/ui/card", () => ({
 
 import { ForecastList } from "@/features/forecast/components";
 import * as hooks from "@/features/forecast/use.forecast";
+import * as printUtils from "@/features/forecast/components/forecast-print";
+import * as forecastService from "@/features/forecast/forecast.service";
 
 const FIXTURE_ROW: ResponseForecastDTO = {
     fg_slug: "parfum-a",
@@ -113,6 +115,8 @@ const FIXTURE_ROW: ResponseForecastDTO = {
     total_forecast: 999,
     safety_stock: 15,
     total_demand: 135,
+    stock_surplus: 0,
+    stock_covered_until: null,
     add_ss_ratio: 3,
     safety_percentage: 25,
     distribution_percentage: 60.25,
@@ -127,6 +131,7 @@ const FIXTURE_ROW: ResponseForecastDTO = {
         month: 1,
         year: 2026,
         base_forecast: 100,
+        gross_forecast: 100,
         final_forecast: 120,
         trend: "UP",
         status: "DRAFT",
@@ -193,6 +198,30 @@ describe("ForecastList — fg_forecast_active visibility", () => {
         settingsState.fgForecastActive = true;
         settingsState.isLoading = false;
         settingsState.forecastMethod = "MODEL";
+    });
+
+    test("print and CSV follow persisted visibility, order, pinning and checkbox changes", async () => {
+        localStorage.setItem("forecast-table-order", JSON.stringify(["need_produce", "fg_name", "fg_code", "forecast-values"]));
+        localStorage.setItem("forecast-table-visibility", JSON.stringify({ "sales-history": false, add_ss_ratio: false, total_forecast: false, safety_stock: false, total_demand: false, current_stock: false, actions: false }));
+        localStorage.setItem("forecast-table-pinning", JSON.stringify({ left: ["fg_code"], right: [] }));
+        const printSpy = vi.spyOn(printUtils, "printForecast").mockReturnValue(true);
+        const csvSpy = vi.spyOn(forecastService, "exportCsv").mockResolvedValue(new Blob(["csv"]));
+        const downloadSpy = vi.spyOn(printUtils, "downloadCsv").mockImplementation(() => {});
+        try {
+            renderList();
+            await waitFor(() => expect([...document.querySelectorAll("thead [data-column-id]")].map((cell) => cell.getAttribute("data-column-id"))).toEqual(["select", "fg_code", "need_produce", "fg_name", "forecast-values"]));
+            fireEvent.click(screen.getByRole("button", { name: "Print PDF" }));
+            expect(printSpy).toHaveBeenLastCalledWith([FIXTURE_ROW], expect.objectContaining({ columnIds: ["fg_code", "need_produce", "fg_name", "forecast-values"] }));
+            fireEvent.click(screen.getByRole("button", { name: "CSV" }));
+            await waitFor(() => expect(csvSpy).toHaveBeenLastCalledWith(expect.objectContaining({ export_columns: "fg_code,need_produce,fg_name,forecast-values" })));
+            fireEvent.click(screen.getByRole("button", { name: "Kolom" }));
+            fireEvent.click(screen.getByLabelText("forecast-values"));
+            fireEvent.click(screen.getByRole("button", { name: "Print PDF" }));
+            expect(printSpy).toHaveBeenLastCalledWith([FIXTURE_ROW], expect.objectContaining({ columnIds: ["fg_code", "need_produce", "fg_name"] }));
+        } finally {
+            printSpy.mockRestore(); csvSpy.mockRestore(); downloadSpy.mockRestore();
+            for (const suffix of ["order", "visibility", "pinning"]) localStorage.removeItem(`forecast-table-${suffix}`);
+        }
     });
 
     test("renders Alert banner when fg_forecast_active is false", () => {

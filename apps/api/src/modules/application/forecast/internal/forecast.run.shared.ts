@@ -18,7 +18,6 @@ import {
 import {
     SYSTEM_RATIO_MAX,
     SYSTEM_RATIO_MIN,
-    calculateNeedProduce,
     getTrend,
     isSystemRatioOutOfRange,
     leadTimeFactor,
@@ -30,6 +29,8 @@ import {
     type ForecastTrend,
 } from "./forecast.formula.utils.js";
 import { monthDate, shiftMonth } from "./forecast.period.utils.js";
+import { allocateStock } from "./forecast.stock-allocation.utils.js";
+import { loadOpeningFgStock } from "./forecast.stock.shared.js";
 import {
     FG_SELECT,
     FORECAST_ELIGIBLE_FG_STATUSES,
@@ -69,11 +70,13 @@ export type BatchRow = {
     mape: number | null;
     current_stock: number;
     /**
-     * Percentage runs precompute the net requirement (stock already allocated);
-     * when present, `processRunChunk` stores it directly instead of applying
-     * the MODEL safety-ratio uplift.
+     * Percentage runs precompute gross demand per period (stock allocation is
+     * projected at read time); when present, `processRunChunk` stores it
+     * directly instead of applying the MODEL safety-ratio uplift.
      */
     percentage_final_forecast?: number;
+    /** Percentage runs supply the legacy M1 Need Produce for the anchor row. */
+    percentage_need_produce?: number;
 };
 
 export type PercentageSafetySeed = {
@@ -398,44 +401,63 @@ export const processRunChunk = async ({
     );
 
     const needProduceByPeriod = new Map<string, number>();
-    const forecastValues = chunkRows.map((r) => {
-        const isPercentage = r.percentage_final_forecast !== undefined;
-        const base = r.base_forecast;
-        let addRatio: number;
-        let finalForecast: number;
-        let needProduce: number;
-        if (isPercentage) {
-            // Percentage already allocated stock into the net final value.
-            // Never run the MODEL uplift and never deduct stock again.
-            addRatio = 0;
-            finalForecast = r.percentage_final_forecast!;
-            needProduce = r.is_actionable ? finalForecast : 0;
-        } else {
-            const lockedRatio = lockedByPeriod.get(
-                `${r.fg_id}|${r.year}|${r.month}`,
-            );
-            addRatio =
-                lockedRatio !== undefined
-                    ? lockedRatio
-                    : (existingAdditionalRatios.get(
-                          `${r.fg_id}|${r.month}|${r.year}`,
-                      ) ?? 0);
-            const seed = safetyStockSeeds.get(r.fg_id)!;
-            const baseSsRatio = Math.round(seed.ss_ratio * 100) / 100;
-            const addSsRatio = addSsRatioByFg.get(r.fg_id) ?? 0;
-            finalForecast = resolveFinalForecast(
-                r.is_actionable,
-                base,
-                baseSsRatio,
-                addSsRatio,
-                addRatio,
-            );
-            needProduce = calculateNeedProduce(
-                r.is_actionable,
-                finalForecast,
-                r.current_stock,
-            );
+
+    // Resolve gross (pre-stock) demand per row first, then allocate the opening
+    // stock per FG so the MODEL M1 Need Produce follows the general formula.
+    const resolved = chunkRows.map((r) => {
+        if (r.percentage_final_forecast !== undefined) {
+            return { r, addRatio: 0, gross: r.percentage_final_forecast };
         }
+        const lockedRatio = lockedByPeriod.get(
+            `${r.fg_id}|${r.year}|${r.month}`,
+        );
+        const addRatio =
+            lockedRatio !== undefined
+                ? lockedRatio
+                : (existingAdditionalRatios.get(
+                      `${r.fg_id}|${r.month}|${r.year}`,
+                  ) ?? 0);
+        const seed = safetyStockSeeds.get(r.fg_id)!;
+        const baseSsRatio = Math.round(seed.ss_ratio * 100) / 100;
+        const addSsRatio = addSsRatioByFg.get(r.fg_id) ?? 0;
+        const gross = resolveFinalForecast(
+            r.is_actionable,
+            r.base_forecast,
+            baseSsRatio,
+            addSsRatio,
+            addRatio,
+        );
+        return { r, addRatio, gross };
+    });
+
+    const byFg = new Map<string, typeof resolved>();
+    for (const entry of resolved) {
+        const list = byFg.get(entry.r.fg_id) ?? [];
+        list.push(entry);
+        byFg.set(entry.r.fg_id, list);
+    }
+    const needByFg = new Map<string, number>();
+    for (const [fgId, entries] of byFg) {
+        const ordered = [...entries].sort(
+            (a, b) => a.r.year - b.r.year || a.r.month - b.r.month,
+        );
+        const allocation = allocateStock(
+            ordered.map((entry) => entry.gross),
+            ordered[0]?.r.current_stock ?? 0,
+            ordered.map((entry) => ({ month: entry.r.month, year: entry.r.year })),
+        );
+        needByFg.set(fgId, allocation.needProduce);
+    }
+
+    const forecastValues = resolved.map(({ r, addRatio, gross }) => {
+        const isPercentage = r.percentage_final_forecast !== undefined;
+        const needProduce = isPercentage
+            ? r.is_actionable
+                ? (r.percentage_need_produce ?? 0)
+                : 0
+            : r.is_actionable
+              ? (needByFg.get(r.fg_id) ?? 0)
+              : 0;
         // Single source of truth for need_produce — FGSafetyStock's copy
         // (below) reuses this instead of recomputing from a different
         // ratio subset, so the two tables can never drift apart.
@@ -445,8 +467,8 @@ export const processRunChunk = async ({
             month: r.month,
             year: r.year,
             trend: r.trend,
-            base_forecast: base,
-            final_forecast: finalForecast,
+            base_forecast: r.base_forecast,
+            final_forecast: gross,
             model_used: r.model_used,
             system_ratio: r.system_ratio,
             additional_ratio: addRatio,
@@ -705,7 +727,7 @@ const runPercentageForecastSnapshot = async (
         throw new NotFoundError("FG tidak ditemukan / tidak aktif");
     const memberIds = members.map((m) => m.id);
 
-    const [issuanceRows, stockRows, growthRows] = await Promise.all([
+    const [issuanceRows, stockMap, growthRows] = await Promise.all([
         db.fGIssuance.groupBy({
             by: ["fg_id", "year", "month"] as ["fg_id", "year", "month"],
             _sum: { qty: true },
@@ -714,14 +736,7 @@ const runPercentageForecastSnapshot = async (
                 OR: historyPeriods.map((p) => ({ year: p.year, month: p.month })),
             },
         }),
-        db.fGStock.groupBy({
-            by: ["fg_id"] as ["fg_id"],
-            _sum: { qty: true },
-            where: {
-                fg_id: { in: memberIds },
-                period_month: monthDate(start_year, start_month),
-            },
-        }),
+        loadOpeningFgStock(db, memberIds, start_month, start_year),
         db.forecastPercentage.findMany({
             where: { OR: monthsRange.map((m) => ({ year: m.year, month: m.month })) },
             select: { year: true, month: true, value: true },
@@ -735,9 +750,6 @@ const runPercentageForecastSnapshot = async (
             Number(row._sum.qty ?? 0),
         );
     }
-    const stockMap = new Map<string, number>(
-        stockRows.map((r) => [r.fg_id, Number(r._sum.qty ?? 0)]),
-    );
     const growthMap = new Map<string, number>(
         growthRows.map((g) => [`${g.year}-${g.month}`, Number(g.value)]),
     );
@@ -820,6 +832,7 @@ const runPercentageForecastSnapshot = async (
         mape: null,
         current_stock: stockMap.get(row.fg_id) ?? 0,
         percentage_final_forecast: row.final_forecast,
+        percentage_need_produce: row.need_produce,
     }));
 
     const percentageSafety = new Map<string, PercentageSafetySeed>();
@@ -964,7 +977,7 @@ export const runForecast = async (
         shiftMonth(anchor.year, anchor.month, -(FORECAST_HISTORY_MONTHS - 1) + i),
     );
 
-    const [issuanceRows, currentStockRows, existingForecasts] =
+    const [issuanceRows, stockMap, existingForecasts] =
         await Promise.all([
             db.fGIssuance.groupBy({
                 by: ["fg_id", "year", "month"] as ["fg_id", "year", "month"],
@@ -977,14 +990,7 @@ export const runForecast = async (
                     })),
                 },
             }),
-            db.fGStock.groupBy({
-                by: ["fg_id"] as ["fg_id"],
-                _sum: { qty: true },
-                where: {
-                    fg_id: { in: fgIds },
-                    period_month: monthDate(start_year, start_month),
-                },
-            }),
+            loadOpeningFgStock(db, fgIds, start_month, start_year),
             db.forecast.findMany({
                 where: {
                     fg_id: { in: fgIds },
@@ -1009,11 +1015,6 @@ export const runForecast = async (
             Number(row._sum.qty ?? 0),
         );
     }
-    const stockMap = new Map<string, number>(
-        currentStockRows.map(
-            (r) => [r.fg_id, Number(r._sum.qty ?? 0)] as [string, number],
-        ),
-    );
     const addRatioMap = new Map<string, number>();
     for (const f of existingForecasts) {
         addRatioMap.set(

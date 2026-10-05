@@ -101,3 +101,23 @@ sequenceDiagram
 ## UIT and evidence
 
 [UIT checklist](../../../../../../docs/testing/forecast-percentage-fe-uit.md) covers settings, dialog, gross/net rows, guards, print and loading/error states. Browser verification was explicitly declined by the owner; automated checks do not imply browser sign-off. Full regression evidence is recorded in the remediation report.
+# Configurable General Forecast reports
+
+General Forecast Print/PDF and CSV follow the table's visible data-column order,
+including reordered and pinned columns. Checkbox/action columns are excluded.
+History and forecast groups expand to ordered month/year columns. PDF retains
+Legacy color cues and the configured Percentage safety-window background.
+
+`GET /forecast/export` accepts optional `export_columns`, a comma-separated,
+unique allowlisted list of table column IDs (maximum 500 characters). The
+canonical IDs and projection live in `@erp/shared/forecast/forecast-report`.
+With this parameter, CSV has one row per FG and only requested data columns;
+without it, the detailed monthly export remains unchanged. Both modes export
+all rows matching the current filters, not only the current UI page. Print
+continues to use the currently loaded rows.
+
+All selected report headers/fields are display-only: General Forecast has no
+matching CSV import contract. CSV retains numeric values, UTF-8 BOM, CRLF,
+RFC 4180 escaping, `text/csv` response and the existing 50,000 monthly-row cap.
+Unsupported/duplicate column IDs return validation status 422; export access
+still requires `forecast:read`.

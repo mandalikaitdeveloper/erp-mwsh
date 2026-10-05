@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Pool, type PoolClient } from "pg";
+import { Prisma } from "@prisma/client";
+import { parse } from "csv-parse/sync";
 import prisma from "../../config/prisma.js";
 import { env } from "../../config/env.js";
 import {
@@ -610,7 +612,9 @@ describe("forecast.service.get", () => {
         expect(header).toContain("NEED_PRODUCE");
         const forecastRows = dataRows.filter((line) => others.some((fg) => line.includes(fg.code)));
         expect(forecastRows).toHaveLength(6);
-        expect(forecastRows.every((line) => line.split(",")[8] === "10")).toBe(true);
+        const needIndex = header!.split(",").indexOf("NEED_PRODUCE");
+        expect(needIndex).toBeGreaterThan(-1);
+        expect(forecastRows.every((line) => line.split(",")[needIndex] === "10")).toBe(true);
     });
 
     for (const sortBy of ["code", "need_produce"] as const) {
@@ -1038,14 +1042,14 @@ describe("forecast.service.updateManual — FG Others", () => {
             expect(Number(anchor.final_forecast)).toBe(100);
             expect(anchor.status).toBe("ADJUSTED");
             expect(anchor.is_actionable).toBe(true);
-            expect(Number(anchor.need_produce)).toBe(82.5);
+            expect(Number(anchor.need_produce)).toBe(70);
 
             const safety = await prisma.fGSafetyStock.findUniqueOrThrow({
                 where: { fg_id_month_year: { fg_id: fg.id, month: 2, year: 2026 } },
             });
             expect(Number(safety.safety_stock_quantity)).toBe(12.5);
             expect(Number(safety.safety_stock_ratio)).toBe(0);
-            expect(Number(safety.need_produce)).toBe(82.5);
+            expect(Number(safety.need_produce)).toBe(70);
 
             const propagated = await prisma.forecast.findMany({
                 where: {
@@ -1241,7 +1245,7 @@ describe("forecast.service.updateOthersSafetyPercentage", () => {
                 where: { fg_id_month_year: { fg_id: fg.id, month: 4, year: 2026 } },
             });
             expect(Number(april.final_forecast)).toBe(100);
-            expect(Number(april.need_produce)).toBe(86);
+            expect(Number(april.need_produce)).toBe(70);
             expect(april.updated_by).toBe(ACTOR);
             const aprilSafety = await prisma.fGSafetyStock.findUniqueOrThrow({
                 where: { fg_id_month_year: { fg_id: fg.id, month: 4, year: 2026 } },
@@ -3494,5 +3498,136 @@ describe("forecast.service — only ACTIVE/FAVOURITE FGs are eligible", () => {
         );
 
         expect(result.processed_fg_count).toBe(1);
+    });
+});
+
+describe("forecast.service — read-time Need Produce and stock allocation", () => {
+    const STK_PREFIX = "FC-STK-";
+    const GROSS = [500, 300, 200, 500];
+
+    async function cleanupStk() {
+        await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: STK_PREFIX } } } });
+        await prisma.fGSafetyStock.deleteMany({ where: { fg: { code: { startsWith: STK_PREFIX } } } });
+        await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: STK_PREFIX } } } });
+        await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: STK_PREFIX } } } });
+        await prisma.finishGood.deleteMany({ where: { code: { startsWith: STK_PREFIX } } });
+    }
+    beforeEach(cleanupStk);
+    afterEach(cleanupStk);
+
+    async function seedGrossSeries(stock: number) {
+        const fg = await prisma.finishGood.create({
+            data: {
+                code: `${STK_PREFIX}ALLOC`,
+                slug: `${STK_PREFIX}alloc`.toLowerCase(),
+                name: "Stock allocation",
+                updated_by: ACTOR,
+            },
+        });
+        await prisma.finishGoodForecastParam.create({
+            data: { fg_id: fg.id, z_value: 1.65, lead_time: 30 },
+        });
+        await prisma.fGStock.create({
+            data: {
+                fg_id: fg.id,
+                location_id: "WH-1",
+                period_month: new Date("2025-12-01T00:00:00.000Z"),
+                qty: stock,
+            },
+        });
+        await prisma.forecast.createMany({
+            data: GROSS.map((gross, index) => ({
+                fg_id: fg.id,
+                month: index + 1,
+                year: 2026,
+                base_forecast: new Prisma.Decimal(gross),
+                final_forecast: new Prisma.Decimal(gross),
+                is_actionable: index === 0,
+                need_produce: new Prisma.Decimal(0),
+                forecast_for: new Date("2026-01-01T00:00:00.000Z"),
+                generated_in: new Date("2026-01-01T00:00:00.000Z"),
+            })),
+        });
+        return fg;
+    }
+
+    test("list projects gross, allocation, surplus and coverage from the M-1 snapshot", async () => {
+        const fg = await seedGrossSeries(1500);
+        const result = await get({
+            search: fg.code ?? undefined,
+            start_month: 1,
+            start_year: 2026,
+            horizon: 4,
+            page: 1,
+            take: 25,
+            sortBy: "code",
+            sortOrder: "asc",
+        });
+
+        expect(result.items).toHaveLength(1);
+        const item = result.items[0]!;
+        expect(item.monthly_data.map((m) => m.gross_forecast)).toEqual(GROSS);
+        expect(item.monthly_data.map((m) => m.final_forecast)).toEqual([0, 0, 0, 500]);
+        expect(item.need_produce).toBe(0);
+        expect(item.stock_surplus).toBe(1000);
+        expect(item.stock_covered_until).toEqual({ month: 3, year: 2026 });
+        expect(item.current_stock).toBe(1500);
+        expect(ResponseForecastSchema.parse(item)).toEqual(item);
+    });
+
+    test("detail projects the same allocation and Need Produce", async () => {
+        const fg = await seedGrossSeries(300);
+        const detailResult = await detail(fg.slug, 1, 2026, 4);
+        expect(detailResult.monthly_data.map((m) => m.final_forecast)).toEqual([200, 300, 200, 500]);
+        expect(detailResult.need_produce).toBe(200);
+        expect(detailResult.stock_surplus).toBe(0);
+        expect(detailResult.stock_covered_until).toBeNull();
+        expect(ResponseForecastSchema.parse(detailResult)).toEqual(detailResult);
+    });
+
+    test("CSV preserves historical Percentage gross/model and allocated final with RFC 4180 escaping", async () => {
+        const fg = await seedGrossSeries(1500);
+        const name = 'Stock, "Citrus"\r\nAllocation';
+        await prisma.finishGood.update({ where: { id: fg.id }, data: { name } });
+        await prisma.forecast.updateMany({ where: { fg_id: fg.id }, data: { model_used: "PERCENTAGE", status: "FINALIZED", final_forecast: 0 } });
+        const bytes = await exportCsv({ search: fg.code ?? undefined, start_month: 1, start_year: 2026, horizon: 4 });
+        expect([...bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+        expect(bytes.toString("utf8")).toContain("\r\n");
+        const records: Array<Record<string, string>> = parse(bytes, { bom: true, columns: true });
+        expect(records).toHaveLength(4);
+        expect(records.map((row) => Number(row.GROSS_FORECAST))).toEqual(GROSS);
+        expect(records.map((row) => Number(row.FINAL_FORECAST))).toEqual([0, 0, 0, 500]);
+        for (const row of records) {
+            expect(row.FG_NAME).toBe(name);
+            expect(row.MODEL_USED).toBe("PERCENTAGE");
+            expect(row.STATUS).toBe("FINALIZED");
+            expect(row.NEED_PRODUCE).toBe("0");
+            expect(row.KETERANGAN_PRODUKSI).toBe("STOK CUKUP - SISA 1.000 (s/d Mar'26)");
+        }
+    });
+
+    test("CSV caps monthly output rather than the number of FGs", async () => {
+        await prisma.finishGood.createMany({
+            data: Array.from({ length: 4167 }, (_, index) => ({
+                code: `${STK_PREFIX}LIMIT-${index}`, slug: `${STK_PREFIX}limit-${index}`.toLowerCase(),
+                name: "Export limit", updated_by: ACTOR,
+            })),
+        });
+        await expect(exportCsv({ search: `${STK_PREFIX}LIMIT-`, start_month: 1, start_year: 2026, horizon: 12 }))
+            .rejects.toThrow("50.000 baris bulanan");
+    });
+
+    test("CSV table projection follows selected columns and keeps one row per FG", async () => {
+        const fg = await seedGrossSeries(300);
+        const name = 'Selected, "Citrus"\r\nForecast';
+        await prisma.finishGood.update({ where: { id: fg.id }, data: { name } });
+        const bytes = await exportCsv({ search: fg.code ?? undefined, start_month: 1, start_year: 2026, horizon: 4,
+            export_columns: "need_produce,fg_name,forecast-values,fg_code" });
+        const records: string[][] = parse(bytes, { bom: true });
+        expect(records[0]).toEqual(["NEED PRODUCE", "NAMA FG", "FC Jan 2026", "FC Feb 2026", "FC Mar 2026", "FC Apr 2026", "KODE"]);
+        expect(records).toHaveLength(2);
+        expect(records[1]).toEqual(["200", name, "200", "300", "200", "500", fg.code ?? ""]);
+        expect([...bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+        expect(bytes.toString("utf8")).toContain("\r\n");
     });
 });

@@ -36,6 +36,7 @@ const toParams = (query: QueryForecastDTO): QueryParams => {
         month: parsed.month,
         year: parsed.year,
         is_others: parsed.is_others,
+        export_columns: parsed.export_columns,
     };
 };
 

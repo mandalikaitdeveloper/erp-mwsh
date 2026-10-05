@@ -1,6 +1,5 @@
 import { SalesHistoryHeader, SalesHistoryValues } from "./forecast-sales-history";
 import { applyForecastRowColors } from "./forecast-group-colors";
-import { forecastNeedProduce } from "./need-produce";
 // apps/web/src/features/forecast/components/columns.tsx
 import type { ColumnDef } from "@tanstack/react-table";
 import { TrendingUpDown, CircleHelp } from "lucide-react";
@@ -15,6 +14,7 @@ import { getMutableSafetyAnchor } from "./safety-ratio-state";
 import { formatForecastQty, formatQty } from "./period-label";
 import { ForecastProductLabel } from "./forecast-product-label";
 import { getPercentageColumns } from "./forecast-percentage-columns";
+import { ForecastNeedProduceCell } from "./forecast-need-produce-cell";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 
 type Period = { month: number; year: number };
@@ -345,25 +345,12 @@ export function getForecastColumns({
                     <SortableHeader label="Need Prod." sortKey="need_produce" {...sortProps} />
                     <FormulaHint
                         title="Need Produce"
-                        formula="Percentage: Final Forecast Bulan 1 (net). MODEL: Final Forecast Bulan 1 − Stok Saat Ini"
-                        description="Nilai positif menunjukkan kebutuhan produksi; nilai negatif menunjukkan stok masih tersisa."
+                        formula="Produce = Maks(0, Forecast M1 sebelum stok − Stock SO)"
+                        description="Angka hijau adalah sisa stok setelah perhitungan Need Produce. Sisa tersebut dialokasikan lagi mulai Forecast M1 sampai Mn; label menunjukkan bulan terakhir yang tercukupi penuh."
                     />
                 </span>
             ),
-            cell: ({ row }) => {
-                const anchor = periods[0] ? row.original.monthly_data.find((month) => month.month === periods[0]?.month && month.year === periods[0]?.year) : undefined;
-                const needProduce = forecastNeedProduce(anchor, row.original.current_stock, row.original.need_produce);
-                const label = needProduce > 0
-                    ? `Produksi ${formatQty(needProduce)}`
-                    : needProduce < 0
-                        ? `Sisa ${formatQty(Math.abs(needProduce))}`
-                        : "0";
-                return (
-                    <span className={`inline-flex items-center rounded-md border px-2 py-1 font-mono text-xs font-bold tabular-nums ${needProduce > 0 ? "border-destructive/20 bg-destructive/5 text-destructive" : needProduce < 0 ? "border-success/20 bg-success/5 text-success" : "border-border bg-muted text-muted-foreground"}`}>
-                        {label}
-                    </span>
-                );
-            },
+            cell: ({ row }) => <ForecastNeedProduceCell row={row.original} />,
         },
         {
             id: "actions", header: "AKSI",

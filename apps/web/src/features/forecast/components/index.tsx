@@ -27,6 +27,7 @@ import { useGlobalSettings } from "../settings/use.settings";
 import { useForecastGrowth } from "../use.forecast-growth";
 import { FORECAST_MONTH_NAMES, YEAR_OPTIONS } from "./period-label";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
+import { isForecastReportColumnId } from "@erp/shared/forecast/forecast-report";
 import * as forecastService from "../forecast.service";
 import { downloadCsv, printForecast } from "./forecast-print";
 
@@ -69,6 +70,7 @@ export function ForecastList() {
         bulkResetOpen, setBulkResetOpen,
     } = useForecastDialogs();
     const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+    const [visibleColumnIds, setVisibleColumnIds] = useState<string[] | undefined>();
     const selectedIds = getSelectedIds(rowSelection);
     const selectedRows = (forecasts ?? []).filter((r) => selectedIds.includes(r.fg_slug));
     const { data: setting } = useGlobalSettings();
@@ -120,6 +122,8 @@ export function ForecastList() {
             }),
         [periods, safetyWindowMonths, groupColors, fgForecastActive, table.sortBy, table.sortOrder, table.onSort, salesHistoryMonths, showGrowth, growth.growthByPeriod, growth.isLoading],
     );
+    const reportColumnIds = (visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []))
+        .filter(isForecastReportColumnId);
 
     return (
         <div className="flex flex-col gap-5">
@@ -133,10 +137,10 @@ export function ForecastList() {
                     </p>
                 </div>
                 <div className="flex items-center gap-2">
-                    <Button size="sm" variant="outline" className="font-bold" onClick={() => void forecastService.exportCsv(table.queryParams).then((blob) => downloadCsv(blob, `forecast-fg-${new Date().toISOString().slice(0, 10)}.csv`))}>
+                    <Button size="sm" variant="outline" className="font-bold" onClick={() => void forecastService.exportCsv({ ...table.queryParams, export_columns: reportColumnIds.join(",") }).then((blob) => downloadCsv(blob, `forecast-fg-${new Date().toISOString().slice(0, 10)}.csv`))}>
                         <Download className="h-4 w-4 mr-2" /> CSV
                     </Button>
-                    <Button size="sm" variant="outline" className="font-bold" onClick={() => printForecast(forecasts ?? [])}>
+                    <Button size="sm" variant="outline" className="font-bold" onClick={() => printForecast(forecasts ?? [], { fgForecastActive, safetyWindowMonths: showGrowth ? safetyWindowMonths : undefined, periods, columnIds: reportColumnIds })}>
                         <Printer className="h-4 w-4 mr-2" /> Print PDF
                     </Button>
                     {fgForecastActive && <Can perm={PERMISSIONS.forecast.finalize}>
@@ -274,6 +278,7 @@ export function ForecastList() {
                                 key={showGrowth ? "percentage" : "model"}
                                 tableId={showGrowth ? "forecast-percentage-table" : "forecast-table"}
                                 columns={columns}
+                                onVisibleColumnIdsChange={setVisibleColumnIds}
                                 data={forecasts}
                                 page={table.queryParams.page ?? 1}
                                 pageSize={table.queryParams.take ?? 25}

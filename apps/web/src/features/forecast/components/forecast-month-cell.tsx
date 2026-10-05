@@ -111,11 +111,19 @@ export function ForecastMonthCell({ period, row, showPeriod = true, safetyHighli
 
             <div className="space-y-2 px-3 py-3">
                 <div className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 text-[10px]">
-                    <span className="text-muted-foreground">{isPercentage ? "Gross Demand (sebelum stok)" : "Base Forecast"}</span>
+                    <span className="text-muted-foreground">Base Forecast</span>
                     <span className="font-mono font-bold tabular-nums text-foreground">{formatQty(found.base_forecast)}</span>
+                    {!isPercentage && (
+                        <>
+                            <span className="text-muted-foreground">Forecast sebelum stok</span>
+                            <span className="font-mono font-bold tabular-nums text-foreground">{found.gross_forecast == null ? "—" : formatQty(found.gross_forecast)}</span>
+                        </>
+                    )}
+                    <span className="text-muted-foreground">Alokasi stok</span>
+                    <span className="font-mono font-bold tabular-nums text-success">{formatQty(Math.max(0, (found.gross_forecast ?? found.base_forecast) - finalFc))}</span>
                     {isPercentage ? (
                         <p className="col-span-2 rounded-md border border-info/25 bg-info/10 px-2 py-1.5 text-[9px] leading-normal text-info">
-                            Gross demand mengikuti growth dan pembagian EDAR sesuai role. Stok dialokasikan berurutan antarbulan. Trend mengikuti gross demand. Safety stock disimpan terpisah, tanpa uplift ke net requirement.
+                            Gross demand mengikuti growth dan pembagian EDAR sesuai role. Need Produce mengurangi stok dari M1; jika stok cukup, sisanya dialokasikan lagi mulai M1. Trend mengikuti gross demand. Safety stock disimpan terpisah.
                         </p>
                     ) : found.is_actionable ? (
                         <>
@@ -145,7 +153,7 @@ export function ForecastMonthCell({ period, row, showPeriod = true, safetyHighli
 
                 <div className="flex items-end justify-between border-t border-border pt-2">
                     <div>
-                        <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">{isPercentage ? "Net Requirement (setelah stok)" : "Final Forecast"}</p>
+                        <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Final Forecast</p>
                         {found.model_used && <p className="mt-0.5 text-[9px] font-bold text-info">{isPercentage ? "Percentage" : `Model ${found.model_used.replace(/_/g, " ")}`}</p>}
                     </div>
                 <span className="font-mono text-lg font-black tabular-nums text-primary">{formatForecastQty(finalFc)}</span>

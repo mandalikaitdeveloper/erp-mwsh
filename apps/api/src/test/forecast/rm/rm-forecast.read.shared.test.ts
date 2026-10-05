@@ -342,6 +342,7 @@ describe("Forecast RM Open PO batched read", () => {
         }) as ForecastRmReadDb;
 
         const result = await getForecastRm(db, {
+            search: OPEN_PREFIX,
             page: 1,
             take: 25,
             start_year: ANCHOR.year,
@@ -359,6 +360,7 @@ describe("Forecast RM Open PO batched read", () => {
     test("breaks Open PO down by po_date month and reconciles with the total", async () => {
         await seedOpenForecast();
         const result = await getForecastRm(prisma, {
+            search: OPEN_PREFIX,
             page: 1,
             take: 25,
             start_year: ANCHOR.year,

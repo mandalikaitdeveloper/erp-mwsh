@@ -30,6 +30,7 @@ import {
     bulkResetOthersForecast,
 } from "./internal/forecast.reset.shared.js";
 import { BadRequestError } from "../../../lib/errors.js";
+import { buildForecastReportColumns, isForecastReportColumnId } from "@erp/shared/forecast/forecast-report";
 
 export { buildSafetyStockResetWhere } from "./internal/forecast.period.utils.js";
 
@@ -63,6 +64,21 @@ export const get = async (
 ): Promise<PaginatedResponse<ResponseForecastDTO, QueryForecastDTO>> =>
     getForecast(prisma, query);
 
+const CSV_MONTHS_SHORT = [
+    "Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
+    "Jul", "Agu", "Sep", "Okt", "Nov", "Des",
+];
+
+const csvProductionNote = (row: ResponseForecastDTO): string => {
+    if (row.need_produce > 0) return "PERLU PRODUKSI";
+    const surplus = Math.round(row.stock_surplus).toLocaleString("id-ID");
+    const base = `STOK CUKUP - SISA ${surplus}`;
+    const covered = row.stock_covered_until;
+    return covered
+        ? `${base} (s/d ${CSV_MONTHS_SHORT[covered.month - 1]}'${String(covered.year).slice(-2)})`
+        : base;
+};
+
 export const exportCsv = async (query: QueryForecastDTO): Promise<Buffer> => {
     const rows: ResponseForecastDTO[] = [];
     let page = 1;
@@ -70,21 +86,28 @@ export const exportCsv = async (query: QueryForecastDTO): Promise<Buffer> => {
     do {
         const result = await getForecast(prisma, { ...query, page, take: EXPORT_PAGE_SIZE });
         total = result.total;
-        if (total > EXPORT_MAX_ROWS) throw new BadRequestError("Export melebihi batas 50.000 baris");
+        if (total * (query.horizon ?? DEFAULT_FORECAST_HORIZON) > EXPORT_MAX_ROWS) {
+            throw new BadRequestError("Export melebihi batas 50.000 baris bulanan. Persempit filter atau kurangi horizon.");
+        }
         rows.push(...result.items);
         page += 1;
         if (result.items.length === 0) break;
     } while (rows.length < total);
-    const headers = ["FG_SLUG", "FG_CODE", "FG_NAME", "MONTH", "YEAR", "BASE_FORECAST", "FINAL_FORECAST", "STATUS", "NEED_PRODUCE", "CURRENT_STOCK", "RECOMMENDATION_QUANTITY"];
+    if (query.export_columns !== undefined) {
+        const columns = buildForecastReportColumns(rows, query.export_columns.split(",").filter(isForecastReportColumnId));
+        return toCsv(columns.map((column) => column.label), rows.map((row) =>
+            Object.fromEntries(columns.map((column) => [column.label, column.value(row)])),
+        ));
+    }
+    const headers = ["FG_SLUG", "FG_CODE", "FG_NAME", "MONTH", "YEAR", "BASE_FORECAST", "GROSS_FORECAST", "FINAL_FORECAST", "MODEL_USED", "STATUS", "NEED_PRODUCE", "KETERANGAN_PRODUKSI", "CURRENT_STOCK", "RECOMMENDATION_QUANTITY"];
     return toCsv(headers, rows.flatMap((row) => {
-        const anchor = row.monthly_data[0];
-        const needProduce = anchor
-            ? (anchor.final_forecast ?? anchor.base_forecast) - (anchor.model_used === "PERCENTAGE" ? 0 : row.current_stock)
-            : row.need_produce;
+        const note = csvProductionNote(row);
         return row.monthly_data.map((month) => ({
             FG_SLUG: row.fg_slug, FG_CODE: row.fg_code, FG_NAME: row.fg_name,
             MONTH: month.month, YEAR: month.year, BASE_FORECAST: month.base_forecast,
-            FINAL_FORECAST: month.final_forecast, STATUS: month.status, NEED_PRODUCE: needProduce,
+            GROSS_FORECAST: month.gross_forecast, FINAL_FORECAST: month.final_forecast,
+            MODEL_USED: month.model_used, STATUS: month.status, NEED_PRODUCE: row.need_produce,
+            KETERANGAN_PRODUKSI: note,
             CURRENT_STOCK: row.current_stock, RECOMMENDATION_QUANTITY: row.need_produce,
         }));
     }));

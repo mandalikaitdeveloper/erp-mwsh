@@ -45,6 +45,7 @@ const ForecastListEnvelopeSchema = z.object({
 const endpointAuthCases = [
     { name: "run", path: "/api/app/forecast/run", method: "POST" as const, body: { start_month: 1, start_year: 2026 }, deniedToken: () => readToken },
     { name: "list", path: "/api/app/forecast", method: "GET" as const, deniedToken: () => noPermToken },
+    { name: "CSV export", path: "/api/app/forecast/export?export_columns=fg_name,fg_code", method: "GET" as const, deniedToken: () => noPermToken },
     { name: "detail", path: "/api/app/forecast/11111111-1111-4111-8111-111111111111?month=1&year=2026", method: "GET" as const, deniedToken: () => runToken },
     { name: "manual update", path: "/api/app/forecast/manual-update", method: "PATCH" as const, body: { fg_id: "11111111-1111-4111-8111-111111111111", month: 1, year: 2026, additional_ratio: 5 }, deniedToken: () => readToken },
     { name: "safety ratio", path: "/api/app/forecast/safety-ratio", method: "PATCH" as const, body: { fg_id: "11111111-1111-4111-8111-111111111111", month: 1, year: 2026, add_ss_ratio: 5 }, deniedToken: () => readToken },
@@ -141,8 +142,8 @@ async function seedRouteListFixtures() {
                     fg_id: fg.id,
                     ...period,
                     status: index === 0 ? status : index === 1 ? "FINALIZED" : "ADJUSTED",
-                    base_forecast: 100,
-                    final_forecast: 100,
+                    base_forecast: need_produce,
+                    final_forecast: need_produce,
                     system_ratio: 0,
                     additional_ratio: 0,
                     need_produce,
@@ -291,6 +292,19 @@ describe("forecast route authentication and authorization matrix", () => {
     test("system position bypasses permission checks with an empty permission list", async () => {
         const res = await app.request("/api/app/forecast", { headers: auth(superToken) });
         expect(res.status).toBe(200);
+    });
+});
+
+describe("GET /api/app/forecast/export selected columns", () => {
+    test("returns CSV with the requested order", async () => {
+        const response = await app.request("/api/app/forecast/export?search=NO-REPORT-FIXTURE&export_columns=fg_name,fg_code", { headers: auth(readToken) });
+        expect(response.status).toBe(200);
+        expect(response.headers.get("content-type")).toContain("text/csv");
+        expect((await response.text()).trim()).toBe("NAMA FG,KODE");
+    });
+    test.each(["unknown", "fg_name,fg_name", "fg_code,"])("rejects invalid export columns %s", async (columns) => {
+        const response = await app.request(`/api/app/forecast/export?export_columns=${encodeURIComponent(columns)}`, { headers: auth(readToken) });
+        expect(response.status).toBe(422);
     });
 });
 

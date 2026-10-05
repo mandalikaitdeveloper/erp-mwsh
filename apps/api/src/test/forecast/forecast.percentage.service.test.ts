@@ -53,7 +53,7 @@ afterEach(async () => {
 });
 
 describe("runForecast — PERCENTAGE", () => {
-    test("writes gross base, net final, result marker and per-period safety", async () => {
+    test("writes gross base and final, result marker and per-period safety", async () => {
         const group = await prisma.forecastGroup.create({ data: { name: "Pct", name_key: "TEST-PCT-MAIN" } });
         const ext = await createFg("MB-EXT", 60, 25);
         const parfum = await createFg("MB-PARFUM", 40, 25);
@@ -90,7 +90,7 @@ describe("runForecast — PERCENTAGE", () => {
         const byFg = (id: string) => rows.filter((r) => r.fg_id === id).map((r) => r);
         const extRows = byFg(ext.id);
         expect(extRows.map((r) => Number(r.base_forecast))).toEqual([4275, 4403.25]);
-        expect(extRows.map((r) => Number(r.final_forecast))).toEqual([0, 3678.25]);
+        expect(extRows.map((r) => Number(r.final_forecast))).toEqual([4275, 4403.25]);
         expect(extRows.map((r) => r.model_used)).toEqual(["PERCENTAGE", "PERCENTAGE"]);
         expect(extRows.map((r) => r.mape)).toEqual([null, null]);
         expect(extRows.map((r) => r.absolute_error)).toEqual([null, null]);
@@ -106,7 +106,7 @@ describe("runForecast — PERCENTAGE", () => {
         expect(Number(safety[0]!.safety_stock_quantity)).toBeGreaterThan(0);
     });
 
-    test("need_produce on M1 equals net final when stock does not cover it", async () => {
+    test("persists gross final and legacy M1 Need Produce when stock does not cover it", async () => {
         const group = await prisma.forecastGroup.create({ data: { name: "Pct", name_key: "TEST-PCT-NEED" } });
         const mb = await createFg("MB-NEED", 100, 0);
         await prisma.finishGoodForecastParam.update({
@@ -122,7 +122,7 @@ describe("runForecast — PERCENTAGE", () => {
         await run({ fg_slug: mb.slug, start_month: 1, start_year: 2026, horizon: 1 }, ACTOR);
         const row = await prisma.forecast.findFirstOrThrow({ where: { fg_id: mb.id } });
         expect(Number(row.base_forecast)).toBe(1000);
-        expect(Number(row.final_forecast)).toBe(700);
+        expect(Number(row.final_forecast)).toBe(1000);
         expect(row.need_produce.toNumber()).toBe(700);
         const csv = (await exportCsv({ search: mb.code, start_month: 1, start_year: 2026, horizon: 1 })).toString("utf8");
         const [header, values] = csv.trim().split("\r\n");

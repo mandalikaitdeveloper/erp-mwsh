@@ -17,10 +17,19 @@ import {
     resolveFinalForecast,
 } from "./forecast.formula.utils.js";
 import { monthDate, shiftMonth } from "./forecast.period.utils.js";
+import { loadOpeningFgStock } from "./forecast.stock.shared.js";
 import { FORECAST_ELIGIBLE_FG_STATUSES } from "./forecast.types.shared.js";
 
 const isEligibleForecastFgStatus = (status: string): boolean =>
     FORECAST_ELIGIBLE_FG_STATUSES.some((eligibleStatus) => eligibleStatus === status);
+
+const openingStockFor = async (
+    tx: Prisma.TransactionClient,
+    fg_id: string,
+    month: number,
+    year: number,
+): Promise<number> =>
+    (await loadOpeningFgStock(tx, [fg_id], month, year)).get(fg_id) ?? 0;
 
 export type ManualForecastRequest = Required<
     Pick<RequestForecastDTO, "fg_slug" | "month" | "year">
@@ -287,14 +296,12 @@ export const updateManualForecast = async (
                     month,
                     safetyPercentage,
                 );
-                const stockAgg = await tx.fGStock.aggregate({
-                    where: { fg_id, period_month: monthDate(year, month) },
-                    _sum: { qty: true },
-                });
-                const currentStock = Number(stockAgg._sum.qty ?? 0);
+                const currentStock = await openingStockFor(tx, fg_id, month, year);
+                // Others safety reserve is excluded from Need Produce (general
+                // legacy formula); it stays on FGSafetyStock for display.
                 const needProduce = calculateNeedProduce(
                     true,
-                    base + safetyReserve,
+                    base,
                     currentStock,
                 );
                 const written = await upsertOthersForecastRow(tx, {
@@ -367,11 +374,7 @@ export const updateManualForecast = async (
             // need_produce must be recomputed from resolvedFinal on every
             // mutation that changes it — otherwise it goes stale the moment
             // this call diverges from whatever run() last persisted.
-            const stockAgg = await tx.fGStock.aggregate({
-                where: { fg_id, period_month: monthDate(year, month) },
-                _sum: { qty: true },
-            });
-            const currentStock = Number(stockAgg._sum.qty ?? 0);
+            const currentStock = await openingStockFor(tx, fg_id, month, year);
             const needProduce = calculateNeedProduce(
                 existing.is_actionable,
                 resolvedFinal,
@@ -486,17 +489,16 @@ export const updateOthersSafetyPercentage = async (
                     forecast.month,
                     safetyPercentage,
                 );
-                const stockAgg = await tx.fGStock.aggregate({
-                    where: {
-                        fg_id: fg.id,
-                        period_month: monthDate(forecast.year, forecast.month),
-                    },
-                    _sum: { qty: true },
-                });
+                const currentStock = await openingStockFor(
+                    tx,
+                    fg.id,
+                    forecast.month,
+                    forecast.year,
+                );
                 const needProduce = calculateNeedProduce(
                     locked.is_actionable,
-                    Number(forecast.final_forecast) + safetyReserve,
-                    Number(stockAgg._sum.qty ?? 0),
+                    Number(forecast.final_forecast),
+                    currentStock,
                 );
                 const updated = await tx.forecast.updateMany({
                     where: {
@@ -598,11 +600,7 @@ export const updateSafetyRatio = async (
             );
             // need_produce must be recomputed here too — it must match
             // Forecast.need_produce exactly, not the stale value run() left.
-            const stockAgg = await tx.fGStock.aggregate({
-                where: { fg_id, period_month: monthDate(year, month) },
-                _sum: { qty: true },
-            });
-            const currentStock = Number(stockAgg._sum.qty ?? 0);
+            const currentStock = await openingStockFor(tx, fg_id, month, year);
             const needProduce = calculateNeedProduce(
                 existing.is_actionable,
                 resolvedFinal,

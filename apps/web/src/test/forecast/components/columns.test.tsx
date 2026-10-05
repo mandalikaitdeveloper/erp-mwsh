@@ -4,6 +4,7 @@ import { render, screen } from "@testing-library/react";
 import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import { describe, expect, it, vi } from "vitest";
 import { SkuCell, getForecastColumns } from "@/features/forecast/components/columns";
+import { getForecastOthersColumns } from "@/features/forecast/others/components/columns";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 
 const permissionState = vi.hoisted(() => ({ permissions: new Set<string>() }));
@@ -34,6 +35,34 @@ const ACTIF_COLUMN_IDS = [
     "actions",
 ];
 
+function OthersTable({ row }: { row: ResponseForecastDTO }) {
+    const columns = getForecastOthersColumns({
+        periods: [{ month: 1, year: 2026 }],
+        safetyWindowMonths: 4, salesHistoryMonths: 3,
+        onEditBase: () => {}, onResetRow: () => {},
+    });
+    const table = useReactTable({ data: [row], columns: columns.filter((column) => column.id === "forecast-values"), getCoreRowModel: getCoreRowModel() });
+    return <table><tbody>{table.getRowModel().rows.map((r) => <tr key={r.id}>
+        {r.getVisibleCells().map((cell) => <td key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}
+    </tr>)}</tbody></table>;
+}
+
+describe("Others allocated monthly values", () => {
+    it.each([false, true])("shows allocated final with adjust permission=%s", (canAdjust) => {
+        permissionState.permissions = new Set(canAdjust ? ["forecast:adjust"] : []);
+        const month: ResponseForecastDTO["monthly_data"][number] = {
+            month: 1, year: 2026, base_forecast: 500, gross_forecast: 500, final_forecast: 0,
+            trend: "STABLE", status: "DRAFT", is_actionable: true,
+            additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0,
+            system_ratio: 0, model_used: null, mape: null, actual_sales: null,
+        };
+        render(<OthersTable row={mockRow({ monthly_data: [month], need_produce: 0, stock_surplus: 1000 })} />);
+        const cells = screen.getAllByRole("cell");
+        expect(cells[0]?.textContent).toContain("0");
+        expect(cells[0]?.textContent).not.toContain("500");
+    });
+});
+
 function mockRow(overrides: Partial<ResponseForecastDTO> = {}): ResponseForecastDTO {
     return {
         fg_slug: "fg-1",
@@ -50,6 +79,8 @@ function mockRow(overrides: Partial<ResponseForecastDTO> = {}): ResponseForecast
         total_forecast: 120,
         safety_stock: 15,
         total_demand: 135,
+        stock_surplus: 0,
+        stock_covered_until: null,
         add_ss_ratio: 3,
         safety_percentage: overrides.safety_percentage ?? 0,
         distribution_percentage: 60.25,
@@ -187,7 +218,7 @@ describe("getForecastColumns", () => {
         (model_used) => {
             permissionState.permissions = new Set(["forecast:adjust"]);
             render(<TestTable fgForecastActive row={mockRow({ monthly_data: [{
-                month: 1, year: 2026, base_forecast: 100, final_forecast: 100,
+                month: 1, year: 2026, base_forecast: 100, gross_forecast: 100, final_forecast: 100,
                 trend: "STABLE", status: "DRAFT", is_actionable: true,
                 additional_ratio: 0, safety_stock_ratio: 15, add_ss_ratio: 0,
                 system_ratio: 0, model_used, mape: null, actual_sales: null,
@@ -200,17 +231,16 @@ describe("getForecastColumns", () => {
     );
 
     it.each([
-        ["PERCENTAGE", 200, "Produksi 200"],
-        ["PERCENTAGE", 0, "0"],
-        ["ETS", 1000, "Produksi 200"],
-    ] as const)("uses %s persisted need with final %s", (model_used, final_forecast, expected) => {
-        render(<TestTable fgForecastActive row={mockRow({ current_stock: 800, monthly_data: [{
-            month: 1, year: 2026, base_forecast: 1000, final_forecast,
-            trend: "STABLE", status: "DRAFT", is_actionable: true,
-            additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0,
-            system_ratio: 0, model_used, mape: null, actual_sales: null,
-        }] })} />);
-        expect(screen.getAllByRole("cell")[9].textContent).toBe(expected);
+        { need: 200, surplus: 0, covered: null, expected: "Produksi 200" },
+        { need: 0, surplus: 500, covered: null, expected: "✓ 500" },
+        { need: 0, surplus: 1000, covered: { month: 3, year: 2026 }, expected: "s/d Mar 2026" },
+    ])("renders the legacy Need Produce display", ({ need, surplus, covered, expected }) => {
+        render(<TestTable fgForecastActive row={mockRow({
+            need_produce: need,
+            stock_surplus: surplus,
+            stock_covered_until: covered,
+        })} />);
+        expect(screen.getAllByRole("cell")[9]!.textContent).toContain(expected);
     });
 
     it("returns 11 columns when fgForecastActive is true", () => {

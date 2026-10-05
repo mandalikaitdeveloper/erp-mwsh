@@ -12,7 +12,8 @@ import {
     buildSalesHistoryMap,
     type SafetyStockRow,
 } from "./forecast.mapper.utils.js";
-import { monthDate, shiftMonth } from "./forecast.period.utils.js";
+import { shiftMonth } from "./forecast.period.utils.js";
+import { loadOpeningFgStock } from "./forecast.stock.shared.js";
 import {
     FG_SELECT,
     FORECAST_ELIGIBLE_FG_STATUSES,
@@ -271,7 +272,7 @@ export const getForecast = async (
 
     const salesHistoryMonths = await fetchSalesHistoryMonths(db);
 
-    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap] =
+    const [forecasts, safetyStocks, openingStockByFg, salesHistoryMap] =
         await Promise.all([
             db.forecast.findMany({
                 where: {
@@ -291,14 +292,7 @@ export const getForecast = async (
                     })),
                 },
             }),
-            db.fGStock.groupBy({
-                by: ["fg_id"] as ["fg_id"],
-                _sum: { qty: true },
-                where: {
-                    fg_id: { in: fgIds },
-                    period_month: monthDate(anchorYear, anchorMonth),
-                },
-            }),
+            loadOpeningFgStock(db, fgIds, anchorMonth, anchorYear),
             fetchSalesHistory(db, fgIds, anchorYear, anchorMonth, salesHistoryMonths),
         ]);
 
@@ -315,11 +309,7 @@ export const getForecast = async (
         inner.set(`${s.month}|${s.year}`, s);
         ssByFgPeriod.set(s.fg_id, inner);
     }
-    const stockByFg = new Map<string, number>(
-        currentStockRows.map(
-            (r) => [r.fg_id, Number(r._sum.qty ?? 0)] as [string, number],
-        ),
-    );
+    const stockByFg = openingStockByFg;
 
     const items: ResponseForecastDTO[] = orderedFgs.map((fg) =>
         buildForecastResponse(
@@ -370,7 +360,7 @@ export const getForecastDetail = async (
 
     const salesHistoryMonths = await fetchSalesHistoryMonths(db);
 
-    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap] =
+    const [forecasts, safetyStocks, openingStockByFg, salesHistoryMap] =
         await Promise.all([
             db.forecast.findMany({
                 where: {
@@ -390,11 +380,7 @@ export const getForecastDetail = async (
                     })),
                 },
             }),
-            db.fGStock.groupBy({
-                by: ["fg_id"] as ["fg_id"],
-                _sum: { qty: true },
-                where: { fg_id, period_month: monthDate(year, month) },
-            }),
+            loadOpeningFgStock(db, [fg_id], month, year),
             fetchSalesHistory(db, [fg_id], year, month, salesHistoryMonths),
         ]);
 
@@ -409,6 +395,6 @@ export const getForecastDetail = async (
         forecasts,
         ssByPeriod,
         salesHistoryMap.get(fg_id) ?? makeZeroSalesHistory(salesHistoryMonths),
-        Number(currentStockRows[0]?._sum.qty ?? 0),
+        openingStockByFg.get(fg_id) ?? 0,
     );
 };

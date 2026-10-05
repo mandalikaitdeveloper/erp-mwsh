@@ -12,6 +12,7 @@ import {
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 import { SafetyPercentagePopover } from "./safety-percentage-popover";
 import { ForecastProductLabel } from "@/features/forecast/components/forecast-product-label";
+import { ForecastNeedProduceCell } from "@/features/forecast/components/forecast-need-produce-cell";
 
 type Period = { month: number; year: number };
 
@@ -93,7 +94,7 @@ export function getForecastOthersColumns({
                                     fallback={
                                         <div className="flex h-9 w-full items-center justify-center rounded-md border border-border bg-muted/20">
                                             <span className="text-[10px] font-bold tabular-nums">
-                                                {formatQty(found?.base_forecast ?? 0)}
+                                                {formatQty(found?.final_forecast ?? found?.base_forecast ?? 0)}
                                             </span>
                                         </div>
                                     }
@@ -107,7 +108,7 @@ export function getForecastOthersColumns({
                                         className="flex h-9 w-full items-center justify-center rounded-md border border-border bg-card hover:border-primary disabled:cursor-not-allowed disabled:opacity-50"
                                     >
                                         <span className="text-[10px] font-bold tabular-nums">
-                                            {formatQty(found?.base_forecast ?? 0)}
+                                            {formatQty(found?.final_forecast ?? found?.base_forecast ?? 0)}
                                         </span>
                                     </button>
                                 </Can>
@@ -172,20 +173,7 @@ export function getForecastOthersColumns({
         {
             id: "need_produce",
             header: () => <span className="text-[9px] uppercase">Need Produce</span>,
-            cell: ({ row }) => {
-                const anchor = periods[0] ? row.original.monthly_data.find((month) => month.month === periods[0]?.month && month.year === periods[0]?.year) : undefined;
-                const needProduce = anchor ? (anchor.final_forecast ?? anchor.base_forecast) - row.original.current_stock : row.original.need_produce;
-                const label = needProduce > 0
-                    ? `Produksi ${formatQty(needProduce)}`
-                    : needProduce < 0
-                        ? `Sisa ${formatQty(Math.abs(needProduce))}`
-                        : "0";
-                return (
-                    <span className={`inline-flex items-center rounded-md border px-2 py-1 font-mono text-xs font-bold tabular-nums ${needProduce > 0 ? "border-destructive/20 bg-destructive/5 text-destructive" : needProduce < 0 ? "border-success/20 bg-success/5 text-success" : "border-border bg-muted text-muted-foreground"}`}>
-                        {label}
-                    </span>
-                );
-            },
+            cell: ({ row }) => <ForecastNeedProduceCell row={row.original} />,
         },
         {
             id: "actions",

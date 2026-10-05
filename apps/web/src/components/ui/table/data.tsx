@@ -44,6 +44,8 @@ interface DataTableProps<TData, TValue> {
     onSortingChange?: (id: string, desc: boolean) => void;
     columnOrder?: ColumnOrderState;
     onColumnOrderChange?: (order: ColumnOrderState) => void;
+    /** Actual rendered column order after visibility, reordering and pinning. */
+    onVisibleColumnIdsChange?: (ids: string[]) => void;
     enableReorder?: boolean;
     persistState?: boolean;
     renderSelectedActions?: (selectedRows: TData[]) => React.ReactNode;
@@ -83,6 +85,7 @@ export function DataTable<TData, TValue>({
     persistState = true,
     renderSelectedActions,
     renderSubComponent,
+    onVisibleColumnIdsChange,
 }: DataTableProps<TData, TValue>) {
     const { pinning, isReady: pinningReady, setPinning, reset: resetPinning } = useColumnPinning(tableId, persistState);
     const containerRef = useRef<HTMLDivElement>(null);
@@ -246,6 +249,11 @@ export function DataTable<TData, TValue>({
     const pinSignature = JSON.stringify(normalizedPinning);
     useEffect(() => { if (pinningReady) setPinning(normalizedPinning); }, [pinSignature, setPinning, pinningReady]);
     const layoutRevision = JSON.stringify([columnOrder, columnVisibility, page]);
+    const visibleColumnIds = table.getHeaderGroups().at(-1)?.headers.map((header) => header.column.id) ?? [];
+    const visibleColumnSignature = visibleColumnIds.join("|");
+    useEffect(() => {
+        onVisibleColumnIdsChange?.(visibleColumnIds);
+    }, [visibleColumnSignature, onVisibleColumnIdsChange]);
     usePinnedColumnLayout(containerRef, normalizedPinning, layoutRevision, data);
 
     useEffect(() => {
