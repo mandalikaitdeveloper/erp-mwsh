@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { ReactNode } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
@@ -26,7 +26,11 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 const permissionState = vi.hoisted(() => ({ permissions: new Set<string>() }));
-const settingsState = vi.hoisted(() => ({ fgForecastActive: true, isLoading: false }));
+const settingsState = vi.hoisted(() => ({ fgForecastActive: true, isLoading: false, forecastMethod: "MODEL", safetyWindowMonths: 2 }));
+const getPercentagesMock = vi.hoisted(() => vi.fn());
+vi.mock("@/features/forecast/settings/settings.service", () => ({
+    getPercentages: getPercentagesMock,
+}));
 const mutateSpies = vi.hoisted(() => ({
     manualUpdate: vi.fn(),
     safetyRatio: vi.fn(),
@@ -48,7 +52,11 @@ vi.mock("@/features/forecast/use.forecast", () => ({
 
 vi.mock("@/features/forecast/settings/use.settings", () => ({
     useGlobalSettings: () => ({
-        data: settingsState.isLoading ? undefined : { fg_forecast_active: settingsState.fgForecastActive },
+        data: settingsState.isLoading ? undefined : {
+            fg_forecast_active: settingsState.fgForecastActive,
+            forecast_method: settingsState.forecastMethod,
+            safety_window_months: settingsState.safetyWindowMonths,
+        },
         isLoading: settingsState.isLoading,
     }),
 }));
@@ -107,6 +115,8 @@ const FIXTURE_ROW: ResponseForecastDTO = {
     total_demand: 135,
     add_ss_ratio: 3,
     safety_percentage: 25,
+    distribution_percentage: 60.25,
+    reference_distribution_percentage: 50.5,
     mape: null,
     sales_history: [
         { month: 10, year: 2025, actual_sales: 80 },
@@ -182,6 +192,7 @@ describe("ForecastList — fg_forecast_active visibility", () => {
         permissionState.permissions = new Set(["forecast:read", "forecast:run", "forecast:adjust", "forecast:finalize"]);
         settingsState.fgForecastActive = true;
         settingsState.isLoading = false;
+        settingsState.forecastMethod = "MODEL";
     });
 
     test("renders Alert banner when fg_forecast_active is false", () => {
@@ -296,5 +307,171 @@ describe("ForecastList — fg_forecast_active visibility", () => {
 
         expect(screen.queryByRole("button", { name: /bulk reset/i })).toBeNull();
         expect(screen.queryByRole("checkbox", { name: /select row/i })).toBeNull();
+    });
+});
+
+describe("ForecastList — monthly Growth display", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        qc.clear();
+        permissionState.permissions = new Set(["forecast:read"]);
+        settingsState.fgForecastActive = true;
+        settingsState.isLoading = false;
+        settingsState.forecastMethod = "PERCENTAGE";
+        getPercentagesMock.mockReset();
+        vi.mocked(hooks.useForecastQuery).mockReturnValue(mockQuery() as never);
+        vi.mocked(hooks.useForecastTableState).mockReturnValue(mockTableState() as never);
+    });
+
+    test("loads each visible year once and displays signed Growth across a year boundary", async () => {
+        getPercentagesMock.mockImplementation(async ({ year }: { year: number }) =>
+            (year === 2026 ? [
+                { year, month: 10, value: 8 },
+                { year, month: 11, value: -1 },
+                { year, month: 12, value: 0 },
+            ] : [{ year, month: 1, value: 8 }])
+                .map((entry) => ({ ...entry, updated_by: null, updated_at: null })),
+        );
+        vi.mocked(hooks.useForecastQuery).mockReturnValue(mockQuery() as never);
+        vi.mocked(hooks.useForecastTableState).mockReturnValue(mockTableState({
+            start_month: 10, start_year: 2026, horizon: 4,
+        }) as never);
+        render(<ForecastList />, { wrapper });
+        expect((await screen.findAllByText("+8%")).length).toBe(2);
+        expect(screen.getByText("-1%")).toBeTruthy();
+        const forecastHeader = screen.getByRole("columnheader", { name: /Forecast/ });
+        expect(within(forecastHeader).getAllByText("+8%")).toHaveLength(2);
+        expect(within(forecastHeader).getByText("Okt 2026")).toBeTruthy();
+        expect(within(forecastHeader).getByText("Jan 2027")).toBeTruthy();
+        const body = screen.getByRole("table").querySelector("tbody");
+        expect(body?.textContent).not.toContain("Okt 2026");
+        expect(body?.textContent).not.toContain("+8%");
+        expect(within(forecastHeader).getByText("Horizon Safety: 2 bulan")).toBeTruthy();
+        const highlighted = body?.querySelectorAll(".bg-success\\/10");
+        expect(highlighted?.length).toBe(2);
+        const historyHeader = screen.getByRole("columnheader", { name: /Sales History/ });
+        expect(within(historyHeader).getByText("Jul 2026")).toBeTruthy();
+        expect(within(historyHeader).getByText("Sep 2026")).toBeTruthy();
+        expect(body?.textContent).not.toContain("Jul 2026");
+        expect(screen.getByText("0%")).toBeTruthy();
+        expect(getPercentagesMock).toHaveBeenCalledTimes(2);
+        expect(getPercentagesMock).toHaveBeenCalledWith({ year: 2026 });
+        expect(getPercentagesMock).toHaveBeenCalledWith({ year: 2027 });
+    });
+
+    test("colors members of the same grouping alike and leaves ungrouped rows neutral", () => {
+        const rows: ResponseForecastDTO[] = [
+            { ...FIXTURE_ROW, fg_slug: "fg-a1", forecast_group: { id: "group-a", name: "Group A", role: "MAIN_BOTTLE" } },
+            { ...FIXTURE_ROW, fg_slug: "fg-b", forecast_group: { id: "group-b", name: "Group B", role: "MAIN_BOTTLE" } },
+            { ...FIXTURE_ROW, fg_slug: "fg-a2", forecast_group: { id: "group-a", name: "Group A", role: "VIAL" } },
+            { ...FIXTURE_ROW, fg_slug: "fg-none", forecast_group: null },
+        ];
+        vi.mocked(hooks.useForecastQuery).mockReturnValue(mockQuery({ data: rows }) as never);
+        vi.mocked(hooks.useForecastTableState).mockReturnValue(mockTableState() as never);
+        render(<ForecastList />, { wrapper });
+        const cells = [...screen.getByRole("table").querySelectorAll("tbody tr")]
+            .map((row) => row.querySelectorAll("td")[1]!);
+        expect(cells[0]!.classList.contains("bg-primary/5")).toBe(true);
+        expect(cells[2]!.className).toBe(cells[0]!.className);
+        expect(cells[1]!.classList.contains("bg-info/10")).toBe(true);
+        expect(cells[3]!.className).not.toContain("bg-primary/5");
+        expect(cells[3]!.className).not.toContain("bg-info/10");
+        expect(screen.queryByText("Group A")).toBeNull();
+        expect(screen.queryByText("Group B")).toBeNull();
+    });
+
+    test("wires active percentage columns and uses FG safety instead of computed ratios", () => {
+        render(<ForecastList />, { wrapper });
+        expect(screen.getByRole("columnheader", { name: "%EDAR" })).toBeTruthy();
+        expect(screen.getByRole("columnheader", { name: "%ACUAN" })).toBeTruthy();
+        expect(screen.getByRole("columnheader", { name: "%SAFETY" })).toBeTruthy();
+        expect(screen.getByText("60,25%")).toBeTruthy();
+        expect(screen.getByText("50,5%")).toBeTruthy();
+        expect(screen.getByText("25%")).toBeTruthy();
+        expect(screen.queryByText("System")).toBeNull();
+    });
+
+    test("distinguishes configured zero from missing Growth", async () => {
+        getPercentagesMock.mockResolvedValue([
+            { year: 2026, month: 1, value: 0, updated_by: null, updated_at: null },
+            { year: 2026, month: 2, value: null, updated_by: null, updated_at: null },
+        ]);
+        renderList();
+        expect(await screen.findByText("0%")).toBeTruthy();
+        expect(screen.getAllByText("—").length).toBe(11);
+    });
+
+    test("does not load or show Growth when MODEL is selected", () => {
+        settingsState.forecastMethod = "MODEL";
+        renderList();
+        expect(getPercentagesMock).not.toHaveBeenCalled();
+        expect(screen.queryByTitle(/Growth bulanan dari pengaturan saat ini/)).toBeNull();
+    });
+
+    test("keeps the forecast table visible and reports a Growth request failure", async () => {
+        getPercentagesMock.mockRejectedValue(new Error("Growth unavailable"));
+        renderList();
+        await waitFor(() => expect(screen.getByText("Growth bulanan belum dapat dimuat.")).toBeTruthy());
+        expect(screen.getByText("Parfum A")).toBeTruthy();
+        expect(screen.queryByText("0%")).toBeNull();
+    });
+});
+
+describe("ForecastList — mode-switch regression", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        qc.clear();
+        localStorage.clear();
+        permissionState.permissions = new Set(["forecast:read", "forecast:adjust"]);
+        settingsState.fgForecastActive = true;
+        settingsState.isLoading = false;
+        settingsState.forecastMethod = "MODEL";
+        getPercentagesMock.mockReset();
+        getPercentagesMock.mockResolvedValue([]);
+    });
+
+    test("restores MODEL columns and saved visibility after a round trip through Percentages", () => {
+        localStorage.setItem("forecast-table-visibility", JSON.stringify({ current_stock: false }));
+        const { rerender } = renderList();
+        expect(screen.getByText("System")).toBeTruthy();
+        expect(screen.queryByRole("columnheader", { name: "%EDAR" })).toBeNull();
+        expect(screen.queryByRole("columnheader", { name: "Stok" })).toBeNull();
+
+        settingsState.forecastMethod = "PERCENTAGE";
+        rerender(<ForecastList />);
+        const percentageHeaders = screen.getAllByRole("columnheader").map((header) => header.textContent);
+        const nameIndex = percentageHeaders.indexOf("Nama FG");
+        expect(percentageHeaders.slice(nameIndex + 1, nameIndex + 4)).toEqual(["%EDAR", "%ACUAN", "%SAFETY"]);
+        expect(screen.queryByText("System")).toBeNull();
+        expect(screen.getByRole("columnheader", { name: "Stok" })).toBeTruthy();
+
+        settingsState.forecastMethod = "MODEL";
+        rerender(<ForecastList />);
+        expect(screen.getByText("System")).toBeTruthy();
+        expect(screen.queryByRole("columnheader", { name: "%EDAR" })).toBeNull();
+        expect(screen.queryByRole("columnheader", { name: "Stok" })).toBeNull();
+        expect(screen.queryByTitle(/Growth bulanan dari pengaturan saat ini/)).toBeNull();
+        expect(localStorage.getItem("forecast-table-visibility")).toContain('"current_stock":false');
+    });
+
+    test("hides percentage columns and Growth when FG is disabled, then restores them on activation", () => {
+        settingsState.forecastMethod = "PERCENTAGE";
+        const { rerender } = renderList();
+        expect(screen.getByRole("columnheader", { name: "%EDAR" })).toBeTruthy();
+
+        settingsState.fgForecastActive = false;
+        rerender(<ForecastList />);
+        expect(screen.queryByRole("columnheader", { name: "%EDAR" })).toBeNull();
+        expect(screen.queryByRole("columnheader", { name: "%ACUAN" })).toBeNull();
+        expect(screen.queryByRole("columnheader", { name: "%SAFETY" })).toBeNull();
+        expect(screen.queryByRole("columnheader", { name: "Forecast" })).toBeNull();
+        expect(screen.queryByTitle(/Growth bulanan dari pengaturan saat ini/)).toBeNull();
+        expect(screen.getByRole("columnheader", { name: "MAPE" })).toBeTruthy();
+
+        settingsState.fgForecastActive = true;
+        rerender(<ForecastList />);
+        expect(screen.getByRole("columnheader", { name: "%EDAR" })).toBeTruthy();
+        expect(screen.queryByRole("columnheader", { name: "MAPE" })).toBeNull();
+        expect(screen.queryByText("System")).toBeNull();
     });
 });

@@ -51,6 +51,9 @@ POST `/api/app/forecast/run` returns 202 with `data.jobId` and `data.state="queu
 | `FORECAST_RUN_MODEL` | FG/RM statistical choices; never offer Percentage as run `model_used` |
 | Saved active Percentage settings | Hide statistical controls, omit `model_used`, explain whole-group recalculation and draft replacement |
 | Stored row `model_used=PERCENTAGE` | Gross tooltip for base; net final and Need Produce; block final/ratio/additional-safety edits |
+| `distribution_percentage` | Read-only %EDAR column after Nama FG in active Percentage mode |
+| `reference_distribution_percentage` | Read-only %ACUAN; null displays —, zero remains 0% |
+| `safety_percentage` | Read-only %SAFETY from FG parameters; replaces the computed System/Manual ratio column in active Percentage mode |
 | `GROWTH_NOT_CONFIGURED` | Explain missing growth |
 | `NO_SALES_HISTORY` | Explain missing history |
 | `NO_FORECAST_ROLE` | Explain missing role |
@@ -58,6 +61,19 @@ POST `/api/app/forecast/run` returns 202 with `data.jobId` and `data.state="queu
 | Absent `skipped_details` | Remain compatible with MODEL/RM responses |
 
 Other existing skip reasons remain canonical in the shared enum. Manual edit controls depend on the persisted marker, not current settings. Finalize/reset keep their existing permissions and behavior. RM/Others stock interpretation is unchanged.
+
+These percentage values are already stored as percentage points; display them
+without multiplying by 100. In active Percentages, month and Growth appear once
+in the Forecast header, with values/trends below. Sales History months also
+appear once in its header. `safety_window_months` from Forecast Settings labels
+the Safety Horizon and highlights the first visible periods in green, limited
+to the displayed horizon. These are current settings; rerun forecasts to apply
+changed settings to stored results. MODEL calculations and adjustment gates
+remain unchanged. Safety Stock quantity uses green text. Forecast FG suppresses
+repeated grouping badges and uses subtle grouping backgrounds; hovering the FG
+name still identifies its grouping.
+Manual UI checks and browser limitations are recorded in
+[`forecast-fg-parameter-columns-fe-uit.md`](../../../../../../docs/testing/forecast-fg-parameter-columns-fe-uit.md).
 
 ## Existing services and hooks
 

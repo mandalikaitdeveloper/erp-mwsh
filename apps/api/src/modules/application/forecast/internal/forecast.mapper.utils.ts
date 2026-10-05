@@ -137,6 +137,10 @@ export function buildForecastResponse(
         total_demand: totalForecast + safetyStockQty,
         add_ss_ratio: addSsRatioTop,
         safety_percentage: Number(fg.forecast_param?.safety_percentage ?? 0),
+        distribution_percentage: Number(fg.forecast_param?.distribution_percentage ?? 0),
+        reference_distribution_percentage: fg.forecast_param?.reference_distribution_percentage == null
+            ? null
+            : Number(fg.forecast_param.reference_distribution_percentage),
         mape: anchorForecast?.mape === null || anchorForecast?.mape === undefined
             ? null
             : Number(anchorForecast.mape),

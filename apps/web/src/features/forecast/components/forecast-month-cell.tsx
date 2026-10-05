@@ -10,18 +10,23 @@ import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 
 type Period = { month: number; year: number };
 
-export function ForecastMonthCell({ period, row }: { period: Period; row: ResponseForecastDTO }) {
+export function ForecastMonthCell({ period, row, showPeriod = true, safetyHighlighted = false }: {
+    period: Period;
+    row: ResponseForecastDTO;
+    showPeriod?: boolean;
+    safetyHighlighted?: boolean;
+}) {
     const { has } = usePermissions();
     const canAdjust = has(PERMISSIONS.forecast.adjust);
     const found = row.monthly_data.find((m) => m.year === period.year && m.month === period.month);
 
     if (!found) {
         return (
-            <div className="flex min-w-[64px] flex-col items-center gap-1">
-                <span className="text-[9px] font-medium text-muted-foreground">
+            <div className={cn("flex min-w-[64px] flex-col items-center gap-0.5", !showPeriod && "flex-1")}>
+                {showPeriod && <span className="text-[9px] font-medium leading-3 text-muted-foreground">
                     {formatForecastPeriod(period.month, period.year)}
-                </span>
-                <div className="flex h-9 w-full items-center justify-center rounded-md border border-transparent bg-muted/20">
+                </span>}
+                <div className={cn("flex h-7 w-full items-center justify-center rounded-md border border-transparent bg-muted/20", safetyHighlighted && "border-success/25 bg-success/10")}>
                     <span className="text-[10px] text-muted-foreground/50 italic">-</span>
                 </div>
             </div>
@@ -55,9 +60,10 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
         </>
     );
     const cellClassName = cn(
-        "relative flex items-center justify-center gap-1.5 p-1 rounded-md border min-w-[64px] h-9",
+        "relative flex items-center justify-center gap-1.5 p-1 rounded-md border min-w-[64px] h-7",
         readOnly ? "cursor-default" : "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
         hasAddRatio ? "bg-primary/5 border-primary/20" : "bg-card border-transparent hover:bg-muted/30",
+        safetyHighlighted && "border-success/25 bg-success/10 hover:bg-success/15",
     );
     const periodLabel = formatForecastPeriod(period.month, period.year);
     const interactiveCell = (
@@ -75,7 +81,7 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
             aria-label={`Forecast ${row.fg_name} periode ${periodLabel}, nilai ${formatForecastQty(finalFc)}`}
             className={cn(
                 cellClassName,
-                "hover:bg-card",
+                !safetyHighlighted && "hover:bg-card",
             )}
         >
             {cellContent}
@@ -147,12 +153,12 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
             </div>
 
             {isPercentage && !locked && (
-                <div className="border-t border-border bg-muted/70 px-3 py-2 text-center text-[9px] font-medium text-muted-foreground">
+                <div className="border-t border-border bg-muted/70 px-3 py-2 text-center text-[9px] font-medium leading-3 text-muted-foreground">
                     Ubah growth atau EDAR lalu jalankan ulang untuk memperbarui forecast.
                 </div>
             )}
             {!readOnly && (
-                <div className="border-t border-border bg-muted/70 px-3 py-2 text-center text-[9px] font-medium text-muted-foreground">
+                <div className="border-t border-border bg-muted/70 px-3 py-2 text-center text-[9px] font-medium leading-3 text-muted-foreground">
                     Klik nilai untuk mengubah Add Ratio
                 </div>
             )}
@@ -160,10 +166,10 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
     );
 
     return (
-        <div className="flex min-w-[64px] flex-col items-center gap-1">
-            <span className="text-[9px] font-medium text-muted-foreground">
+        <div className={cn("flex min-w-[64px] flex-col items-center gap-0.5", !showPeriod && "flex-1")}>
+            {showPeriod && <span className="text-[9px] font-medium leading-3 text-muted-foreground">
                 {formatForecastPeriod(period.month, period.year)}
-            </span>
+            </span>}
             <TooltipProvider>
                 <Tooltip delayDuration={300}>
                     {readOnly ? (

@@ -111,6 +111,8 @@ export const ResponseForecastSchema = z.object({
   total_demand: z.number(),
   add_ss_ratio: z.number(),
   safety_percentage: z.number().min(0).max(999.99),
+  distribution_percentage: z.number().finite().min(0).max(999.99),
+  reference_distribution_percentage: z.number().finite().min(0).max(999.99).nullable(),
   mape: z.number().nonnegative().nullable(),
   sales_history: z.array(forecastSalesHistorySchema).min(1).max(12),
   monthly_data: z.array(forecastMonthlyDataSchema),

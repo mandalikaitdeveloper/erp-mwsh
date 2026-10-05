@@ -1,3 +1,5 @@
+import { SalesHistoryHeader, SalesHistoryValues } from "./forecast-sales-history";
+import { applyForecastRowColors } from "./forecast-group-colors";
 import { forecastNeedProduce } from "./need-produce";
 // apps/web/src/features/forecast/components/columns.tsx
 import type { ColumnDef } from "@tanstack/react-table";
@@ -7,10 +9,12 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
+import { ForecastPeriodsHeader } from "./forecast-periods-header";
 import { ForecastMonthCell } from "./forecast-month-cell";
 import { getMutableSafetyAnchor } from "./safety-ratio-state";
-import { formatForecastPeriod, formatForecastQty, formatQty } from "./period-label";
+import { formatForecastQty, formatQty } from "./period-label";
 import { ForecastProductLabel } from "./forecast-product-label";
+import { getPercentageColumns } from "./forecast-percentage-columns";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 
 type Period = { month: number; year: number };
@@ -100,6 +104,12 @@ export function getForecastColumns({
     sortOrder,
     onSort,
     salesHistoryMonths = 3,
+    showGrowth = false,
+    showPercentages = false,
+    growthByPeriod,
+    growthLoading = false,
+    safetyWindowMonths,
+    groupColors,
 }: {
     periods: Period[];
     fgForecastActive?: boolean;
@@ -110,12 +120,18 @@ export function getForecastColumns({
     sortOrder?: "asc" | "desc";
     onSort?: (key: string) => void;
     salesHistoryMonths?: number;
+    showGrowth?: boolean;
+    showPercentages?: boolean;
+    growthByPeriod?: ReadonlyMap<string, number | null>;
+    growthLoading?: boolean;
+    safetyWindowMonths?: number;
+    groupColors?: ReadonlyMap<string, string>;
 }): ColumnDef<ResponseForecastDTO>[] {
     const sortProps = { activeSortBy: sortBy, activeSortOrder: sortOrder, onSort: onSort ?? (() => {}) };
     // When nonaktif, return minimal 3-column set for audit only
     const showFull = fgForecastActive !== false;
     if (!showFull) {
-        return [
+        return applyForecastRowColors([
             {
                 id: "fg_code", enableHiding: false,
                 header: () => (
@@ -132,27 +148,12 @@ export function getForecastColumns({
             {
                 id: "fg_name", enableHiding: false,
                 header: () => <span className="text-[9px] uppercase">Nama FG</span>,
-                cell: ({ row }) => <ForecastProductLabel row={row.original} />,
+                cell: ({ row }) => <ForecastProductLabel row={row.original} showGroup={false} />,
             },
             {
                 id: "sales-history",
-                header: () => <span className="text-[9px] uppercase">Sales History ({salesHistoryMonths} bln)</span>,
-                cell: ({ row }) => (
-                    <div className="flex items-center gap-2">
-                        {row.original.sales_history.map((h) => (
-                            <div key={`${h.year}-${h.month}`} className="flex min-w-[64px] flex-col items-center gap-1">
-                                <span className="text-[9px] font-medium text-muted-foreground">
-                                    {formatForecastPeriod(h.month, h.year)}
-                                </span>
-                                <div className="flex h-9 w-full items-center justify-center rounded-md border border-info/25 bg-info/10">
-                                    <span className="text-[10px] font-bold tabular-nums text-info">
-                                        {formatQty(h.actual_sales)}
-                                    </span>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                ),
+                header: () => <SalesHistoryHeader start={periods[0]} months={salesHistoryMonths} />,
+                cell: ({ row }) => <SalesHistoryValues history={row.original.sales_history} />,
             },
             {
                 id: "mape",
@@ -163,10 +164,10 @@ export function getForecastColumns({
                     </span>
                 ),
             },
-        ];
+        ], groupColors);
     }
 
-    return [
+    const columns: ColumnDef<ResponseForecastDTO>[] = [
         {
             id: "fg_code", enableHiding: false,
             header: () => (
@@ -179,35 +180,22 @@ export function getForecastColumns({
         {
             id: "fg_name", enableHiding: false,
             header: () => <span className="text-[9px] uppercase">Nama FG</span>,
-            cell: ({ row }) => <ForecastProductLabel row={row.original} />,
+            cell: ({ row }) => <ForecastProductLabel row={row.original} showGroup={false} />,
         },
+        ...(showPercentages ? getPercentageColumns() : []),
         {
             id: "sales-history",
-            header: () => <span className="text-[9px] uppercase">Sales History ({salesHistoryMonths} bln)</span>,
-            cell: ({ row }) => (
-                <div className="flex items-center gap-2">
-                    {row.original.sales_history.map((h) => (
-                        <div key={`${h.year}-${h.month}`} className="flex min-w-[64px] flex-col items-center gap-1">
-                            <span className="text-[9px] font-medium text-muted-foreground">
-                                {formatForecastPeriod(h.month, h.year)}
-                            </span>
-                            <div className="flex h-9 w-full items-center justify-center rounded-md border border-info/25 bg-info/10">
-                                <span className="text-[10px] font-bold tabular-nums text-info">
-                                    {formatQty(h.actual_sales)}
-                                </span>
-                            </div>
-                        </div>
-                    ))}
-                </div>
-            ),
+            header: () => <SalesHistoryHeader start={periods[0]} months={salesHistoryMonths} />,
+            cell: ({ row }) => <SalesHistoryValues history={row.original.sales_history} />,
         },
         {
             id: "forecast-values",
-            header: () => <span className="text-[9px] uppercase">Forecast</span>,
+            header: () => showGrowth ? <ForecastPeriodsHeader periods={periods} growthByPeriod={growthByPeriod} loading={growthLoading} safetyWindowMonths={safetyWindowMonths} /> : <span className="text-[9px] uppercase">Forecast</span>,
             cell: ({ row }) => (
                 <div className="flex items-center gap-2">
-                    {periods.map((p) => (
-                        <ForecastMonthCell key={`${p.year}-${p.month}`} period={p} row={row.original} />
+                    {periods.map((p, index) => (
+                        <ForecastMonthCell key={`${p.year}-${p.month}`} period={p} row={row.original}
+                            showPeriod={!showGrowth} safetyHighlighted={showGrowth && safetyWindowMonths !== undefined && index < safetyWindowMonths} />
                     ))}
                 </div>
             ),
@@ -324,12 +312,12 @@ export function getForecastColumns({
                     Safety Stok
                     <FormulaHint
                         title="Safety Stock Quantity"
-                        formula="MODEL: SS Qty = Z-value × MAE × Faktor Lead Time. Percentage: SS Qty = rata-rata net requirement jendela safety × safety percentage ÷ 100."
-                        description="MODEL: Faktor Lead Time = √(lead time ÷ 30) jika toggle Gunakan Lead Time aktif, selain itu 1. Percentage: SS Qty = rata-rata net requirement pada jendela safety × safety percentage ÷ 100; tidak memakai MAE."
+                        formula={`MODEL: SS Qty = Z-value × MAE × Faktor Lead Time. Percentage: SS Qty = rata-rata net requirement jendela safety × safety percentage ÷ 100. Horizon Safety = ${safetyWindowMonths === undefined ? "belum dimuat" : `${safetyWindowMonths} bulan`} (Forecast Settings).`}
+                        description={`Horizon Safety: ${safetyWindowMonths === undefined ? "belum dimuat" : `${safetyWindowMonths} bulan`} dari Forecast Settings. Percentage: window mulai bulan acuan, dibatasi periode tersedia; rata-rata net requirement × %Safety ÷ 100. MODEL: Z-value × MAE × faktor lead time. Perubahan pengaturan diterapkan saat forecast dijalankan ulang.`}
                     />
                 </span>
             ),
-            cell: ({ row }) => <span className="font-mono text-sm tabular-nums">{formatForecastQty(row.original.safety_stock)}</span>,
+            cell: ({ row }) => <span className="font-mono text-sm font-bold tabular-nums text-success">{formatForecastQty(row.original.safety_stock)}</span>,
         },
         {
             id: "total_demand",
@@ -382,4 +370,5 @@ export function getForecastColumns({
             cell: ({ row }) => <RowActions row={row.original} onReset={onResetRow} />,
         },
     ];
+    return applyForecastRowColors(columns.filter((column) => !showPercentages || column.id !== "add_ss_ratio"), groupColors);
 }

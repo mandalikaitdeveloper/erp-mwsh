@@ -8,6 +8,7 @@ import {
 } from "../../modules/application/forecast/forecast.service.js";
 import { updateGlobalSettings } from "../../modules/application/forecast/settings/settings.service.js";
 import { getForecast } from "../../modules/application/forecast/internal/forecast.read.shared.js";
+import { ResponseForecastSchema } from "@erp/shared/forecast/forecast.schema";
 
 const ACTOR = "forecast.service@test.local";
 const FG_PREFIX = "FC-SVC-";
@@ -2996,7 +2997,11 @@ describe("forecast.service — default horizon is 4 (contract)", () => {
         const fg = await seedHz("SAFETY-PERCENTAGE");
         await prisma.finishGoodForecastParam.update({
             where: { fg_id: fg.id },
-            data: { safety_percentage: 17.5 },
+            data: {
+                safety_percentage: 17.5,
+                distribution_percentage: 60.25,
+                reference_distribution_percentage: 50.5,
+            },
         });
 
         const result = await get({
@@ -3012,6 +3017,51 @@ describe("forecast.service — default horizon is 4 (contract)", () => {
 
         expect(result.items).toHaveLength(1);
         expect(result.items[0]?.safety_percentage).toBe(17.5);
+        expect(result.items[0]?.distribution_percentage).toBe(60.25);
+        expect(result.items[0]?.reference_distribution_percentage).toBe(50.5);
+        const item = result.items[0];
+        if (!item) throw new Error("Expected a forecast item");
+        expect(ResponseForecastSchema.parse(item)).toEqual(item);
+
+        await run(
+            { fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 1, model_used: "AUTO" },
+            ACTOR,
+        );
+        const detailResult = await detail(fg.slug, 1, 2026, 1);
+        expect(detailResult.safety_percentage).toBe(17.5);
+        expect(detailResult.distribution_percentage).toBe(60.25);
+        expect(detailResult.reference_distribution_percentage).toBe(50.5);
+        expect(ResponseForecastSchema.parse(detailResult)).toEqual(detailResult);
+    });
+
+    test("get response preserves a null Acuan percentage", async () => {
+        const fg = await seedHz("NULL-ACUAN");
+        await prisma.finishGoodForecastParam.update({
+            where: { fg_id: fg.id },
+            data: {
+                safety_percentage: 0,
+                distribution_percentage: 0,
+                reference_distribution_percentage: null,
+            },
+        });
+
+        const result = await get({
+            search: fg.code ?? undefined,
+            start_month: 1,
+            start_year: 2026,
+            horizon: 1,
+            page: 1,
+            take: 25,
+            sortBy: "code",
+            sortOrder: "asc",
+        });
+
+        expect(result.items).toHaveLength(1);
+        expect(result.items[0]?.distribution_percentage).toBe(0);
+        expect(result.items[0]?.reference_distribution_percentage).toBeNull();
+        const item = result.items[0];
+        if (!item) throw new Error("Expected a forecast item");
+        expect(ResponseForecastSchema.parse(item)).toEqual(item);
     });
 
     test("detail() without horizon returns exactly 4 monthly_data entries", async () => {

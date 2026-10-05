@@ -8,7 +8,7 @@ import {
 } from "../src/lib/get-or-create.js";
 import { normalizeSlug } from "../src/lib/utils/normalize-slug.js";
 import { hashPassword } from "../src/lib/password.js";
-import { GENDER, WarehouseType, OutletType, SupplierSource, SupplierCurrency, FGStatus } from "@prisma/client";
+import type { WarehouseType } from "@prisma/client";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import fgFixture from "./seed-data/fg.json" with { type: "json" };
 import rmFixture from "./seed-data/rm.json" with { type: "json" };
@@ -21,6 +21,8 @@ import fgStockFixture from "./seed-data/fg-stocks.json" with { type: "json" };
 import rmStockFixture from "./seed-data/rm-stocks.json" with { type: "json" };
 import fgIssuanceFixture from "./seed-data/fg-issuances.json" with { type: "json" };
 import forecastGrowthFixture from "./seed-data/forecast-growth.json" with { type: "json" };
+import outletWarehouseFixture from "./seed-data/outlet-warehouses.json" with { type: "json" };
+import { validateSeedFixtures } from "./seed-data/validate-fixtures.js";
 import {
     applyForecastGroupSeedPlans,
     buildForecastGroupSeedPlans,
@@ -40,52 +42,27 @@ const ALL_PERM_KEYS = getAllPermissions().map((p) => p.key);
 
 const SYSTEM_ACTOR = "system@flamboyan.local";
 
-const FINISH_GOODS = fgFixture as {
-    code: string; slug: string; name: string; gender: GENDER; status: FGStatus;
-    description: string | null; category: string; size: number | null; unit: string | null;
-    forecast_param: {
-        z_value: number | null; lead_time: number | null;
-        distribution_percentage: number; safety_percentage: number;
-        reference_distribution_percentage: number | null;
-    };
-}[];
-const RAW_MATERIALS = rmFixture as {
-    slug: string; barcode: string | null; name: string; min_stock: number | null;
-    category: string | null; unit: string | null; is_others: boolean;
-}[];
-const SUPPLIERS = supplierFixture as {
-    code: string; slug: string; name: string; addresses: string | null;
-    country: string | null; source: SupplierSource; currency: SupplierCurrency;
-    is_fragrance: boolean;
-}[];
-const SUPPLIER_MATERIALS = supplierMaterialFixture as {
-    supplier_code: string; rm_slug: string; unit_price: number;
-    min_buy: number | null; lead_time: number | null; is_preferred: boolean;
-}[];
-const FG_RECIPES = fgRecipeFixture as {
-    fg_code: string; description: string | null;
-    items: { rm_slug: string; quantity: number; use_size_calc: boolean }[];
-}[];
-const WAREHOUSES = warehouseFixture as {
-    slug: string; code: string; name: string; type: WarehouseType[];
-    address: string | null; latitude: string | null; longitude: string | null;
-}[];
-const OUTLETS = outletFixture as {
-    slug: string; code: string; name: string; type: OutletType;
-    phone: string | null; address: string | null;
-    latitude: string | null; longitude: string | null;
-}[];
-const FG_STOCKS = fgStockFixture as {
-    fg_code: string; warehouse_slug: string; year: number; month: number;
-    qty: number; qty_before: number;
-}[];
-const RM_STOCKS = rmStockFixture as {
-    rm_slug: string; warehouse_slug: string; year: number; month: number;
-    qty: number; qty_before: number;
-}[];
-const FG_ISSUANCES = fgIssuanceFixture as {
-    fg_code: string; channel: string; year: number; month: number; qty: number;
-}[];
+// Validate shape, suffix scope and every reference before the first database write.
+const fixtures = validateSeedFixtures({
+    "fg.json": fgFixture, "rm.json": rmFixture,
+    "suppliers.json": supplierFixture, "supplier-materials.json": supplierMaterialFixture,
+    "fg-recipes.json": fgRecipeFixture, "warehouses.json": warehouseFixture,
+    "outlets.json": outletFixture, "outlet-warehouses.json": outletWarehouseFixture,
+    "fg-stocks.json": fgStockFixture, "rm-stocks.json": rmStockFixture,
+    "fg-issuances.json": fgIssuanceFixture, "forecast-growth.json": forecastGrowthFixture,
+});
+const FINISH_GOODS = fixtures["fg.json"];
+const RAW_MATERIALS = fixtures["rm.json"];
+const SUPPLIERS = fixtures["suppliers.json"];
+const SUPPLIER_MATERIALS = fixtures["supplier-materials.json"];
+const FG_RECIPES = fixtures["fg-recipes.json"];
+const WAREHOUSES = fixtures["warehouses.json"];
+const OUTLETS = fixtures["outlets.json"];
+const FG_STOCKS = fixtures["fg-stocks.json"];
+const RM_STOCKS = fixtures["rm-stocks.json"];
+const FG_ISSUANCES = fixtures["fg-issuances.json"];
+const FORECAST_GROWTH = fixtures["forecast-growth.json"];
+const OUTLET_WAREHOUSES = fixtures["outlet-warehouses.json"];
 
 const seedMonthDate = (year: number, month: number): Date =>
     new Date(Date.UTC(year, month - 1, 1));
@@ -93,8 +70,8 @@ const seedMonthDate = (year: number, month: number): Date =>
 async function main() {
     // Legacy Growth uses fractions (0.25 = 25%); the ERP engine uses points.
     // Upsert only the fixture periods; other years remain user-owned.
-    console.log("Seeding Forecast Growth (%d)...", forecastGrowthFixture.length);
-    for (const row of forecastGrowthFixture) {
+    console.log("Seeding Forecast Growth (%d)...", FORECAST_GROWTH.length);
+    for (const row of FORECAST_GROWTH) {
         const data = { value: toPercentagePoints(row.value), updated_by: SYSTEM_ACTOR };
         await prisma.forecastPercentage.upsert({
             where: { year_month: { year: row.year, month: row.month } },
@@ -397,14 +374,11 @@ async function main() {
 
     for (const recipe of FG_RECIPES) {
         const fgId = fgIdByCode.get(recipe.fg_code);
-        if (!fgId) continue;
+        if (!fgId) throw new Error(`Missing recipe FG: ${recipe.fg_code}`);
         const items = recipe.items
             .map((item) => {
                 const rm_id = rmIdBySlug.get(item.rm_slug);
-                if (!rm_id) {
-                    console.warn("  [skip] Unknown RM slug in recipe for %s: %s", recipe.fg_code, item.rm_slug);
-                    return null;
-                }
+                if (!rm_id) throw new Error(`Missing recipe RM: ${recipe.fg_code}/${item.rm_slug}`);
                 return { rm_id, quantity: item.quantity, use_size_calc: item.use_size_calc };
             })
             .filter((item): item is NonNullable<typeof item> => item !== null);
@@ -447,7 +421,7 @@ async function main() {
     const fgStockRows = FG_STOCKS.flatMap((stock) => {
         const fg_id = fgIdByCode.get(stock.fg_code);
         const location_id = warehouseIdBySlug.get(stock.warehouse_slug);
-        if (!fg_id || !location_id) return [];
+        if (!fg_id || !location_id) throw new Error(`Missing FG stock target: ${stock.fg_code}/${stock.warehouse_slug}`);
         return [{
             fg_id, location_id,
             period_month: seedMonthDate(stock.year, stock.month),
@@ -463,7 +437,7 @@ async function main() {
     const rmStockRows = RM_STOCKS.flatMap((stock) => {
         const rm_id = rmIdBySlug.get(stock.rm_slug);
         const location_id = warehouseIdBySlug.get(stock.warehouse_slug);
-        if (!rm_id || !location_id) return [];
+        if (!rm_id || !location_id) throw new Error(`Missing RM stock target: ${stock.rm_slug}/${stock.warehouse_slug}`);
         return [{
             rm_id, location_id,
             period_month: seedMonthDate(stock.year, stock.month),
@@ -493,25 +467,18 @@ async function main() {
 
     // ─── Outlet ↔ Warehouse junction ───
     console.log("Seeding Outlet-Warehouse links...");
-    const whFG = createdWhs.filter((w) => w.type.includes("FINISH_GOODS"));
-    if (whFG.length > 0) {
-        const n = whFG.length;
-        for (let i = 0; i < createdOuts.length; i++) {
-            const out = createdOuts[i]!;
-            const wh1 = whFG[i % n]!;
-            const wh2 = whFG[(i + 1) % n]!;
-            for (const { warehouse_id, priority } of [
-                { warehouse_id: wh1.id, priority: 1 },
-                { warehouse_id: wh2.id, priority: 2 },
-            ]) {
-                await prisma.outletWarehouse.upsert({
-                    where: { outlet_id_warehouse_id: { outlet_id: out.id, warehouse_id } },
-                    update: { priority },
-                    create: { outlet_id: out.id, warehouse_id, priority },
-                });
-            }
-        }
-    }
+    const outletIdByCode = new Map(createdOuts.map((outlet) => [outlet.code, outlet.id]));
+    const outletWarehouseRows = OUTLET_WAREHOUSES.map((link) => {
+        const outlet_id = outletIdByCode.get(link.outlet_code);
+        const warehouse_id = warehouseIdBySlug.get(link.warehouse_slug);
+        if (!outlet_id || !warehouse_id) throw new Error(`Missing outlet-warehouse target: ${link.outlet_code}/${link.warehouse_slug}`);
+        return prisma.outletWarehouse.upsert({
+            where: { outlet_id_warehouse_id: { outlet_id, warehouse_id } },
+            update: { priority: link.priority },
+            create: { outlet_id, warehouse_id, priority: link.priority },
+        });
+    });
+    await prisma.$transaction(outletWarehouseRows);
 
     // ─── Issuance Channels ───
     console.log("Seeding Issuance Channels...");
@@ -547,7 +514,7 @@ async function main() {
     const fgIssuanceRows = FG_ISSUANCES.flatMap((issuance) => {
         const fg_id = fgIdByCode.get(issuance.fg_code);
         const channel_id = channelIdByCode.get(issuance.channel);
-        if (!fg_id || !channel_id) return [];
+        if (!fg_id || !channel_id) throw new Error(`Missing issuance target: ${issuance.fg_code}/${issuance.channel}`);
         return [{
             fg_id, channel_id,
             year: issuance.year, month: issuance.month, qty: issuance.qty,

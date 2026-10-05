@@ -60,29 +60,9 @@
     "is_fragrance": true
   },
   {
-    "code": "SUP-007",
-    "slug": "sup-007",
-    "name": "PT. MULTISARI INDOPRIMA",
-    "addresses": "-",
-    "country": null,
-    "source": "IMPORT",
-    "currency": "IDR",
-    "is_fragrance": true
-  },
-  {
     "code": "SUP-008",
     "slug": "sup-008",
     "name": "PT. MARFA SARAH INDONESIA",
-    "addresses": "-",
-    "country": null,
-    "source": "IMPORT",
-    "currency": "IDR",
-    "is_fragrance": true
-  },
-  {
-    "code": "SUP-009",
-    "slug": "sup-009",
-    "name": "CV. CIPTA USAHA ADINUSA",
     "addresses": "-",
     "country": null,
     "source": "IMPORT",
@@ -100,29 +80,29 @@
     "is_fragrance": false
   },
   {
+    "code": "SUP-LEGACY-12",
+    "slug": "sup-legacy-12",
+    "name": "DONGGUAN HONGDING PAPER CO., LIMITED",
+    "addresses": "-",
+    "country": null,
+    "source": "IMPORT",
+    "currency": "IDR",
+    "is_fragrance": false
+  },
+  {
+    "code": "SUP-LEGACY-13",
+    "slug": "sup-legacy-13",
+    "name": "MULTI CRAFTINDO",
+    "addresses": "-",
+    "country": null,
+    "source": "LOCAL",
+    "currency": "IDR",
+    "is_fragrance": false
+  },
+  {
     "code": "SUP-011",
     "slug": "sup-011",
     "name": "DONGGUAN PINNUOSHENG PACKAGING MATERIALS CO., LTD",
-    "addresses": "-",
-    "country": null,
-    "source": "IMPORT",
-    "currency": "IDR",
-    "is_fragrance": false
-  },
-  {
-    "code": "SUP-012",
-    "slug": "sup-012",
-    "name": "GUANGZHOU DEVI CO., LTD",
-    "addresses": "-",
-    "country": null,
-    "source": "IMPORT",
-    "currency": "IDR",
-    "is_fragrance": false
-  },
-  {
-    "code": "SUP-013",
-    "slug": "sup-013",
-    "name": "SHENZEN KINGGUAND NAMEPLATE CO., LTD",
     "addresses": "-",
     "country": null,
     "source": "IMPORT",
@@ -146,46 +126,6 @@
     "addresses": "-",
     "country": null,
     "source": "IMPORT",
-    "currency": "IDR",
-    "is_fragrance": false
-  },
-  {
-    "code": "SUP-016",
-    "slug": "sup-016",
-    "name": "UNKNOWN",
-    "addresses": "-",
-    "country": null,
-    "source": "IMPORT",
-    "currency": "IDR",
-    "is_fragrance": true
-  },
-  {
-    "code": "SUP-017",
-    "slug": "sup-017",
-    "name": "PT EURONINDO FRAGRANCE INTERNUSA",
-    "addresses": "Jl. Kartika Plaza, Kuta, Kec. Kuta, Kabupaten Badung, Bali",
-    "country": "Indonesia",
-    "source": "LOCAL",
-    "currency": "IDR",
-    "is_fragrance": true
-  },
-  {
-    "code": "SUP-018",
-    "slug": "sup-018",
-    "name": "PT. MARFA SARAH INDONESIA (LOCAL)",
-    "addresses": "-",
-    "country": null,
-    "source": "LOCAL",
-    "currency": "IDR",
-    "is_fragrance": true
-  },
-  {
-    "code": "SUP-019",
-    "slug": "sup-019",
-    "name": "GUANGZHOU DEVI CO., LTD (LOCAL)",
-    "addresses": "-",
-    "country": null,
-    "source": "LOCAL",
     "currency": "IDR",
     "is_fragrance": false
   },

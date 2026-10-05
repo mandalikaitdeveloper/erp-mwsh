@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { DataTable } from "@/components/ui/table/data";
 
 type Row = { code: string; name: string };
@@ -62,4 +62,122 @@ describe("DataTable grid borders", () => {
         ]);
         expect(JSON.parse(window.localStorage.getItem("forecast-table-visibility") ?? "null")).toEqual({});
     });
+});
+
+describe("DataTable flexible pins", () => {
+    beforeEach(() => window.localStorage.clear());
+    function renderTable(tableId = "pin-grid", enableMultiSelect = false) {
+        return render(<DataTable tableId={tableId} columns={columns} data={[{ code: "FG001", name: "Parfum A" }]}
+            page={1} pageSize={25} total={1} onPageChange={() => {}} onPageSizeChange={() => {}}
+            enableMultiSelect={enableMultiSelect} enableReorder={false} />);
+    }
+    function openSettings() {
+        fireEvent.click(screen.getByRole("button", { name: "Kolom" }));
+    }
+    test("moves left and right pins to the table edges and restores order on unpin", () => {
+        renderTable();
+        fireEvent.click(screen.getByRole("button", { name: "Atur pin Nama" }));
+        fireEvent.click(screen.getByRole("button", { name: "Pin kiri Nama" }));
+        expect(screen.getAllByRole("columnheader").map((header) => header.dataset.columnId)).toEqual(["name", "code"]);
+        expect(screen.getAllByRole("cell").map((cell) => cell.dataset.columnId)).toEqual(["name", "code"]);
+        fireEvent.click(screen.getByRole("button", { name: "Atur pin Nama" }));
+        fireEvent.click(screen.getByRole("button", { name: "Lepas pin Nama" }));
+        expect(screen.getAllByRole("columnheader").map((header) => header.dataset.columnId)).toEqual(["code", "name"]);
+        fireEvent.click(screen.getByRole("button", { name: "Atur pin Kode" }));
+        fireEvent.click(screen.getByRole("button", { name: "Pin kanan Kode" }));
+        expect(screen.getAllByRole("columnheader").map((header) => header.dataset.columnId)).toEqual(["name", "code"]);
+    });
+    test("returns keyboard focus to the current pin trigger after pin and unpin", async () => {
+        renderTable();
+        const trigger = screen.getByRole("button", { name: "Atur pin Kode" });
+        trigger.focus();
+        fireEvent.click(trigger);
+        fireEvent.click(screen.getByRole("button", { name: "Pin kiri Kode" }));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Atur pin Kode" })));
+        fireEvent.click(screen.getByRole("button", { name: "Atur pin Kode" }));
+        fireEvent.click(screen.getByRole("button", { name: "Lepas pin Kode" }));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Atur pin Kode" })));
+    });
+    test("header pin controls do not sort and are absent from column settings", () => {
+        const onSortingChange = vi.fn();
+        render(<DataTable tableId="header-controls" columns={columns} data={[{ code: "FG001", name: "Parfum A" }]}
+            page={1} pageSize={25} total={1} onPageChange={() => {}} onPageSizeChange={() => {}}
+            onSortingChange={onSortingChange} enableReorder={true} />);
+        fireEvent.click(within(screen.getByRole("columnheader", { name: "Kode" })).getByRole("button", { name: "Atur pin Kode" }));
+        fireEvent.click(screen.getByRole("button", { name: "Pin kiri Kode" }));
+        expect(onSortingChange).not.toHaveBeenCalled();
+        expect(screen.queryByRole("dialog", { name: "Pin kolom Kode" })).toBeNull();
+        openSettings();
+        const settings = screen.getByRole("dialog", { name: "Pengaturan kolom" });
+        expect(within(settings).queryByRole("button", { name: /Pin kiri|Pin kanan|Lepas pin/ })).toBeNull();
+        expect(within(settings).getByRole("checkbox", { name: "Kode" })).toBeTruthy();
+    });
+    test("pins both header and body on either side and stores preferences", async () => {
+        renderTable();
+        fireEvent.click(screen.getByRole("button", { name: "Atur pin Kode" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Pin kiri Kode" }));
+        fireEvent.click(screen.getByRole("button", { name: "Atur pin Nama" }));
+        fireEvent.click(screen.getByRole("button", { name: "Pin kanan Nama" }));
+        const codeHeader = screen.getByRole("columnheader", { name: "Kode" });
+        expect(codeHeader.dataset.pinSide).toBe("left");
+        expect(screen.getByRole("cell", { name: "FG001" }).dataset.pinSide).toBe("left");
+        expect(screen.getByRole("cell", { name: "Parfum A" }).dataset.pinSide).toBe("right");
+        await waitFor(() => expect(JSON.parse(localStorage.getItem("pin-grid-pinning")!)).toEqual({ left: ["code"], right: ["name"] }));
+        fireEvent.click(screen.getByRole("button", { name: "Atur pin Kode" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Lepas pin Kode" }));
+        expect(screen.getByRole("columnheader", { name: "Kode" }).dataset.pinSide).toBeUndefined();
+    });
+    test("remount restores pins while another table stays unpinned", () => {
+        localStorage.setItem("pin-grid-pinning", '{"left":["code"],"right":["name"]}');
+        const first = renderTable();
+        expect(screen.getByRole("columnheader", { name: "Kode" }).dataset.pinSide).toBe("left");
+        first.unmount();
+        renderTable("other-grid");
+        expect(screen.getByRole("columnheader", { name: "Kode" }).dataset.pinSide).toBeUndefined();
+    });
+    test("reset clears user pins while keeping the selection column sticky", async () => {
+        localStorage.setItem("pin-grid-pinning", '{"left":["code"],"right":["name"]}');
+        renderTable("pin-grid", true);
+        openSettings();
+        fireEvent.click(await screen.findByRole("button", { name: "Reset ke Default" }));
+        fireEvent.keyDown(screen.getByRole("dialog", { name: "Pengaturan kolom" }), { key: "Escape" });
+        expect(screen.getByRole("cell", { name: "FG001" }).dataset.pinSide).toBeUndefined();
+        expect(screen.getByRole("checkbox", { name: "Select row" }).closest("td")?.dataset.pinSide).toBe("left");
+        expect(JSON.parse(localStorage.getItem("pin-grid-pinning")!)).toEqual({ left: [], right: [] });
+    });
+    test("two left pins include selection width and hidden pins stop contributing", async () => {
+        const bounds = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+            const width = this.dataset.columnId === "select" ? 40 : this.dataset.columnId === "code" ? 90 : 240;
+            return new DOMRect(0, 0, width, 30);
+        });
+        localStorage.setItem("pin-grid-pinning", '{"left":["code","name"],"right":[]}');
+        renderTable("pin-grid", true);
+        expect(screen.getByRole("cell", { name: "Parfum A" }).style.getPropertyValue("--column-pin-offset")).toBe("130px");
+        openSettings();
+        fireEvent.click(await screen.findByRole("checkbox", { name: "Kode" }));
+        fireEvent.keyDown(screen.getByRole("dialog", { name: "Pengaturan kolom" }), { key: "Escape" });
+        expect(screen.queryByRole("cell", { name: "FG001" })).toBeNull();
+        expect(screen.getByRole("cell", { name: "Parfum A" }).style.getPropertyValue("--column-pin-offset")).toBe("40px");
+        openSettings();
+        fireEvent.click(await screen.findByRole("checkbox", { name: "Kode" }));
+        fireEvent.keyDown(screen.getByRole("dialog", { name: "Pengaturan kolom" }), { key: "Escape" });
+        expect(screen.getByRole("cell", { name: "FG001" }).dataset.pinSide).toBe("left");
+        expect(screen.getByRole("cell", { name: "Parfum A" }).style.getPropertyValue("--column-pin-offset")).toBe("130px");
+        bounds.mockRestore();
+    });
+
+    test("changing tableId preserves each table's saved pins", () => {
+        localStorage.setItem("one-pinning", '{"left":["code"],"right":[]}');
+        localStorage.setItem("two-pinning", '{"left":[],"right":["name"]}');
+        const view = (tableId: string) => <DataTable tableId={tableId} columns={columns}
+            data={[{ code: "FG001", name: "Parfum A" }]} page={1} pageSize={25} total={1}
+            onPageChange={() => {}} onPageSizeChange={() => {}} enableReorder={false} />;
+        const hook = render(view("one"));
+        expect(screen.getByRole("cell", { name: "FG001" }).dataset.pinSide).toBe("left");
+        hook.rerender(view("two"));
+        expect(screen.getByRole("cell", { name: "Parfum A" }).dataset.pinSide).toBe("right");
+        expect(JSON.parse(localStorage.getItem("one-pinning")!).left).toEqual(["code"]);
+        expect(JSON.parse(localStorage.getItem("two-pinning")!).right).toEqual(["name"]);
+    });
+
 });

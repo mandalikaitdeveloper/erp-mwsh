@@ -11,14 +11,17 @@
  * no source for (supplier code/currency, RM slug, warehouse address) are
  * derived here and documented at their call site.
  */
-import { Client } from "pg";
+import { Client, type QueryResultRow } from "pg";
+import { publishSeedFixtures } from "./publish-fixtures.js";
+import supplierFixture from "./suppliers.json" with { type: "json" };
+import { validateSeedFixtures } from "./validate-fixtures.js";
 import { normalizeSlug } from "../../src/lib/utils/normalize-slug.js";
 
-/** Fragrance-side FG groups (`product_types.id`) the seed is scoped to. */
-const FG_TYPE_IDS = [1, 2, 3, 4, 6, 10, 11, 12, 13, 46];
+/** Exact user-requested product-code suffixes, across all categories. */
+const FG_CODE_PATTERN = "-(GOR|HOL)$";
 
 const OUT_DIR = new URL(".", import.meta.url).pathname;
-const FG_STATUS = new Set(["PENDING", "ACTIVE", "FAVOURITE"]);
+const stagedFixtures: Record<string, unknown[]> = {};
 
 const url = process.env.PROD_DATABASE_URL;
 if (!url) {
@@ -26,14 +29,23 @@ if (!url) {
     process.exit(1);
 }
 
-const client = new Client({ connectionString: url, ssl: { rejectUnauthorized: false } });
+if (new URL(url).searchParams.get("sslmode") !== "verify-full") {
+    throw new Error("Production extraction requires sslmode=verify-full");
+}
+const client = new Client({ connectionString: url, connectionTimeoutMillis: 15000 });
 
-const query = async <T>(sql: string, params: unknown[] = []): Promise<T[]> => {
-    const result = await client.query(sql, params);
-    return result.rows as T[];
+const query = async <T extends QueryResultRow>(sql: string, params: unknown[] = []): Promise<T[]> => {
+    const result = await client.query<T>(sql, params);
+    return result.rows;
 };
 
-const num = (value: unknown): number => Number(value ?? 0);
+const num = (value: string | number | null): number => {
+    const result = Number(value ?? 0);
+    if (!Number.isFinite(result) || (typeof value === "string" && !value.trim())) {
+        throw new Error("Source contains an invalid numeric value");
+    }
+    return result;
+};
 
 /** Snapshots carry only a closing quantity; qty_before is the prior month. */
 const withQtyBefore = <T extends { year: number; month: number; qty: number }>(
@@ -57,23 +69,24 @@ const withQtyBefore = <T extends { year: number; month: number; qty: number }>(
 };
 
 const write = async (name: string, rows: unknown[]): Promise<void> => {
-    await Bun.write(`${OUT_DIR}${name}`, `${JSON.stringify(rows, null, 2)}\n`);
-    console.log("  %s: %d rows", name, rows.length);
+    stagedFixtures[name] = rows;
 };
 
 async function main(): Promise<void> {
     await client.connect();
-    console.log("Extracting FG groups %s from production (read-only)...", FG_TYPE_IDS.join(","));
+    await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    await client.query("SET LOCAL statement_timeout = 30000");
+    console.log("Extracting FG suffixes -GOR / -HOL (read-only)...");
 
     // ─── Finish Goods (+ forecast params) ───
     const finishGoods = await query<{
-        code: string; name: string; gender: string; status: string; description: string | null;
+        id: number; code: string; name: string; gender: string; status: string; description: string | null;
         category: string; size: number | null; unit: string | null;
         z_value: string | null; lead_time: number | null;
         distribution_percentage: string | null; safety_percentage: string | null;
         reference_distribution_percentage: string | null;
     }>(
-        `SELECT p.code, p.name, p.gender::text AS gender, p.status::text AS status, p.description,
+        `SELECT p.id, p.code, p.name, p.gender::text AS gender, p.status::text AS status, p.description,
                 pt.name AS category, ps.size, u.name AS unit,
                 p.z_value, p.lead_time, p.distribution_percentage, p.safety_percentage,
                 p.reference_distribution_percentage
@@ -81,17 +94,19 @@ async function main(): Promise<void> {
          JOIN product_types pt ON pt.id = p.type_id
          LEFT JOIN product_size ps ON ps.id = p.size_id
          LEFT JOIN unit_of_materials u ON u.id = p.unit_id
-         WHERE p.deleted_at IS NULL AND p.type_id = ANY($1::int[])
+         WHERE p.deleted_at IS NULL AND p.code ~ $1
          ORDER BY p.code`,
-        [FG_TYPE_IDS],
+        [FG_CODE_PATTERN],
     );
+    const productIds = finishGoods.map((fg) => fg.id);
+    if (productIds.length === 0) throw new Error("No FG match the requested suffixes");
     await write("fg.json", finishGoods.map((fg) => ({
         code: fg.code,
         slug: normalizeSlug(fg.code),
         name: fg.name,
         gender: fg.gender,
-        // Legacy STATUS also has BLOCK/DELETE, which the new FGStatus lacks.
-        status: FG_STATUS.has(fg.status) ? fg.status : "PENDING",
+        // Incompatible source statuses fail fixture validation rather than being remapped.
+        status: fg.status,
         description: fg.description,
         category: fg.category,
         size: fg.size,
@@ -120,10 +135,10 @@ async function main(): Promise<void> {
            AND rm.id IN (
                SELECT r.raw_mat_id FROM recipes r
                JOIN products p ON p.id = r.product_id
-               WHERE p.deleted_at IS NULL AND p.type_id = ANY($1::int[])
+               WHERE p.deleted_at IS NULL AND p.id = ANY($1::int[]) AND r.is_active
            )
          ORDER BY rm.id`,
-        [FG_TYPE_IDS],
+        [productIds],
     );
     // Legacy raw_materials has no slug column; name is unique across this set.
     const rmSlugById = new Map(rawMaterials.map((rm) => [rm.id, normalizeSlug(rm.name)]));
@@ -159,11 +174,18 @@ async function main(): Promise<void> {
          ORDER BY s.id`,
         [[...rmSlugById.keys()]],
     );
-    // Legacy has no supplier code; assign a stable one by legacy id order so
-    // the fixture (and every FK below) stays reproducible.
-    const supplierCodeById = new Map(
-        suppliers.map((supplier, index) => [supplier.id, `SUP-${String(index + 1).padStart(3, "0")}`]),
-    );
+    // Preserve codes when narrowing the dataset; filtered row order is unstable.
+    const existingCodes = new Map(supplierFixture.map((supplier) => [supplier.name, supplier.code]));
+    if (existingCodes.size !== supplierFixture.length) throw new Error("Existing supplier names are ambiguous");
+    const reservedCodes = new Set(supplierFixture.map((supplier) => supplier.code));
+    const supplierCodeById = new Map<number, string>();
+    for (const supplier of suppliers) {
+        const retained = existingCodes.get(supplier.name);
+        const code = retained ?? `SUP-LEGACY-${supplier.id}`;
+        if (!retained && reservedCodes.has(code)) throw new Error(`Supplier code collision: ${code}`);
+        reservedCodes.add(code);
+        supplierCodeById.set(supplier.id, code);
+    }
     await write("suppliers.json", suppliers.map((supplier) => ({
         code: supplierCodeById.get(supplier.id)!,
         slug: normalizeSlug(supplierCodeById.get(supplier.id)!),
@@ -210,10 +232,9 @@ async function main(): Promise<void> {
         `SELECT p.code AS fg_code, r.raw_mat_id, r.quantity, r.use_size_calc, r.description
          FROM recipes r
          JOIN products p ON p.id = r.product_id
-         WHERE p.deleted_at IS NULL AND p.type_id = ANY($1::int[]) AND r.is_active
-           AND r.raw_mat_id = ANY($2::int[])
+         WHERE p.deleted_at IS NULL AND p.id = ANY($1::int[]) AND r.is_active
          ORDER BY p.code, r.raw_mat_id`,
-        [FG_TYPE_IDS, [...rmSlugById.keys()]],
+        [productIds],
     );
     const recipeByFg = new Map<string, { fg_code: string; description: string | null; items: { rm_slug: string; quantity: number; use_size_calc: boolean }[] }>();
     for (const row of recipeRows) {
@@ -223,7 +244,7 @@ async function main(): Promise<void> {
             recipeByFg.set(row.fg_code, recipe);
         }
         recipe.items.push({
-            rm_slug: rmSlugById.get(row.raw_mat_id)!,
+            rm_slug: rmSlugById.get(row.raw_mat_id) ?? (() => { throw new Error(`Missing recipe RM for ${row.fg_code}`); })(),
             quantity: num(row.quantity),
             use_size_calc: row.use_size_calc,
         });
@@ -261,6 +282,18 @@ async function main(): Promise<void> {
         longitude: null,
     })));
 
+    const outletWarehouses = await query<{ outlet_code: string; warehouse_code: string; priority: number }>(
+        `SELECT o.code AS outlet_code, w.code AS warehouse_code, ow.priority
+         FROM outlet_warehouses ow
+         JOIN outlets o ON o.id = ow.outlet_id
+         JOIN warehouses w ON w.id = ow.warehouse_id
+         WHERE o.deleted_at IS NULL AND w.deleted_at IS NULL
+         ORDER BY o.code, ow.priority, w.code`,
+    );
+    await write("outlet-warehouses.json", outletWarehouses.map((row) => ({
+        outlet_code: row.outlet_code, warehouse_slug: normalizeSlug(row.warehouse_code), priority: row.priority,
+    })));
+
     const warehouseSlugByCode = new Map(warehouses.map((warehouse) => [warehouse.code, normalizeSlug(warehouse.code)]));
 
     // ─── FG stock snapshots (one snapshot date per month) ───
@@ -269,9 +302,9 @@ async function main(): Promise<void> {
          FROM product_inventories pi
          JOIN products p ON p.id = pi.product_id
          JOIN warehouses w ON w.id = pi.warehouse_id
-         WHERE p.deleted_at IS NULL AND p.type_id = ANY($1::int[]) AND w.deleted_at IS NULL
+         WHERE p.deleted_at IS NULL AND p.id = ANY($1::int[]) AND w.deleted_at IS NULL
          ORDER BY p.code, w.code, pi.year, pi.month`,
-        [FG_TYPE_IDS],
+        [productIds],
     );
     await write("fg-stocks.json", withQtyBefore(
         fgStock.map((row) => ({
@@ -313,9 +346,9 @@ async function main(): Promise<void> {
         `SELECT p.code AS fg_code, pi.type::text AS channel, pi.year, pi.month, pi.quantity AS qty
          FROM product_issuances pi
          JOIN products p ON p.id = pi.product_id
-         WHERE p.deleted_at IS NULL AND p.type_id = ANY($1::int[]) AND pi.type <> 'ALL'
+         WHERE p.deleted_at IS NULL AND p.id = ANY($1::int[]) AND pi.type <> 'ALL'
          ORDER BY p.code, pi.year, pi.month, pi.type`,
-        [FG_TYPE_IDS],
+        [productIds],
     );
     await write("fg-issuances.json", fgIssuance.map((row) => ({
         fg_code: row.fg_code,
@@ -325,12 +358,23 @@ async function main(): Promise<void> {
         qty: Math.round(num(row.qty)),
     })));
 
+    const growth = await query<{ year: number; month: number; value: string }>(
+        "SELECT year, month, value FROM forecasts_percentages ORDER BY year, month",
+    );
+    await write("forecast-growth.json", growth.map((row) => ({ ...row, value: num(row.value) })));
+    const validated = validateSeedFixtures(stagedFixtures);
+    await client.query("COMMIT");
+
+    await publishSeedFixtures(OUT_DIR, validated);
+    for (const [name, rows] of Object.entries(validated)) console.log("  %s: %d rows", name, rows.length);
     console.log("Extraction complete.");
 }
 
 main()
-    .catch((error) => {
-        console.error(error);
-        process.exit(1);
+    .catch(async (error) => {
+        // Do not print driver errors that could expose the supplied connection URL.
+        console.error(error instanceof Error ? error.message.replace(/postgres(?:ql)?:\/\/\S+/g, "[redacted]") : "Extraction failed");
+        await client.query("ROLLBACK").catch(() => undefined);
+        process.exitCode = 1;
     })
     .finally(() => client.end());

@@ -15,6 +15,31 @@ import {
 
 const FG_SLUG = "parfum-a";
 
+describe("Forecast response percentage parameters", () => {
+  const schema = ResponseForecastSchema.pick({
+    distribution_percentage: true,
+    reference_distribution_percentage: true,
+  });
+
+  test.each([
+    [60.25, 50.5], [0, 0], [999.99, null],
+  ] as const)("preserves numeric EDAR %s and nullable Acuan %s", (edar, acuan) => {
+    const fields = { distribution_percentage: edar, reference_distribution_percentage: acuan };
+    expect(schema.parse(fields)).toEqual(fields);
+  });
+
+  test("requires both fields, with null allowed only for Acuan", () => {
+    expect(schema.safeParse({}).success).toBe(false);
+    expect(schema.safeParse({ distribution_percentage: 0 }).success).toBe(false);
+    expect(schema.safeParse({ distribution_percentage: null, reference_distribution_percentage: null }).success).toBe(false);
+  });
+
+  test.each(["25", -0.01, 1000, NaN, Infinity, -Infinity])("rejects invalid percentage %s", (value) => {
+    expect(schema.safeParse({ distribution_percentage: value, reference_distribution_percentage: null }).success).toBe(false);
+    expect(schema.safeParse({ distribution_percentage: 0, reference_distribution_percentage: value }).success).toBe(false);
+  });
+});
+
 describe("RequestForecastSchema — base contract", () => {
   test("accepts base fields", () => {
     const parsed = RequestForecastSchema.parse({
@@ -199,6 +224,8 @@ describe("ResponseForecastSchema — nested contracts", () => {
       total_demand: 0,
       add_ss_ratio: 0,
       safety_percentage: 25,
+      distribution_percentage: 0,
+      reference_distribution_percentage: null,
       mape: null,
       sales_history: [{ month: 1, year: 2026, actual_sales: 0 }],
       monthly_data: [],
@@ -230,6 +257,8 @@ describe("ResponseForecastSchema — nested contracts", () => {
       total_demand: 0,
       add_ss_ratio: 0,
       safety_percentage: 0,
+      distribution_percentage: 0,
+      reference_distribution_percentage: null,
       mape: null,
       sales_history: [{ month: 1, year: 2026, actual_sales: 0 }],
       monthly_data: [],
@@ -266,6 +295,8 @@ describe("ResponseForecastSchema — nested contracts", () => {
       total_demand: 0,
       add_ss_ratio: 0,
       safety_percentage: 0,
+      distribution_percentage: 0,
+      reference_distribution_percentage: null,
       mape: null,
       monthly_data: [],
       safety_stock_summary: null,
@@ -306,7 +337,7 @@ describe("ResponseForecastSchema — nested contracts", () => {
       actual_sales: null,
       mape: null,
     };
-    expect(() => ResponseForecastSchema.parse({ fg_slug: FG_SLUG, fg_code: null, fg_name: "FG", fg_category: null, fg_size: null, fg_unit: null, forecast_group: null, z_value: 1.65, lead_time: 30, current_stock: 0, need_produce: 0, total_forecast: 0, safety_stock: 0, total_demand: 0, add_ss_ratio: 0, safety_percentage: 0, mape: null, sales_history: [{ month: 10, year: 2025, actual_sales: 1 }, { month: 11, year: 2025, actual_sales: 2 }, { month: 12, year: 2025, actual_sales: 3 }], monthly_data: [monthly], safety_stock_summary: null })).not.toThrow();
+    expect(() => ResponseForecastSchema.parse({ fg_slug: FG_SLUG, fg_code: null, fg_name: "FG", fg_category: null, fg_size: null, fg_unit: null, forecast_group: null, z_value: 1.65, lead_time: 30, current_stock: 0, need_produce: 0, total_forecast: 0, safety_stock: 0, total_demand: 0, add_ss_ratio: 0, safety_percentage: 0, distribution_percentage: 0, reference_distribution_percentage: null, mape: null, sales_history: [{ month: 10, year: 2025, actual_sales: 1 }, { month: 11, year: 2025, actual_sales: 2 }, { month: 12, year: 2025, actual_sales: 3 }], monthly_data: [monthly], safety_stock_summary: null })).not.toThrow();
     const invalidModel = ResponseForecastSchema.safeParse({
       fg_slug: FG_SLUG,
       fg_code: null,
@@ -324,6 +355,8 @@ describe("ResponseForecastSchema — nested contracts", () => {
       total_demand: 0,
       add_ss_ratio: 0,
       safety_percentage: 0,
+      distribution_percentage: 0,
+      reference_distribution_percentage: null,
       mape: null,
       sales_history: [
         { month: 10, year: 2025, actual_sales: 1 },
@@ -345,7 +378,7 @@ describe("ResponseForecastSchema — nested contracts", () => {
       fg_slug: FG_SLUG, fg_code: null, fg_name: "FG", fg_category: null, fg_size: null,
       fg_unit: null, forecast_group: null, z_value: 1.65, lead_time: 30, current_stock: 0,
       need_produce: 0, total_forecast: 0, safety_stock: 0, total_demand: 0, add_ss_ratio: 0,
-      safety_percentage: 0, mape: null,
+      safety_percentage: 0, distribution_percentage: 0, reference_distribution_percentage: null, mape: null,
       sales_history: [
         { month: 10, year: 2025, actual_sales: 1 },
         { month: 11, year: 2025, actual_sales: 2 },

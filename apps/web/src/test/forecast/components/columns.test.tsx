@@ -52,6 +52,8 @@ function mockRow(overrides: Partial<ResponseForecastDTO> = {}): ResponseForecast
         total_demand: 135,
         add_ss_ratio: 3,
         safety_percentage: overrides.safety_percentage ?? 0,
+        distribution_percentage: 60.25,
+        reference_distribution_percentage: 50.5,
         sales_history: [
             { month: 10, year: 2025, actual_sales: 80 },
             { month: 11, year: 2025, actual_sales: 90 },
@@ -72,16 +74,19 @@ function mockRow(overrides: Partial<ResponseForecastDTO> = {}): ResponseForecast
 function TestTable({
     fgForecastActive,
     salesHistoryMonths,
+    showPercentages = false,
     row = mockRow(),
 }: {
     fgForecastActive: boolean;
     salesHistoryMonths?: number;
+    showPercentages?: boolean;
     row?: ResponseForecastDTO;
 }) {
     const columns = getForecastColumns({
         periods: [{ month: 1, year: 2026 }],
         fgForecastActive,
         salesHistoryMonths,
+        showPercentages,
         onEditSafetyRatio: vi.fn(),
         onRunRow: vi.fn(),
         onResetRow: vi.fn(),
@@ -124,6 +129,38 @@ describe("getForecastColumns", () => {
         onRunRow: vi.fn(),
         onResetRow: vi.fn(),
     };
+
+    it("shows percentage parameters after Nama FG and replaces System/Manual safety", () => {
+        const columns = getForecastColumns({ periods: [{ month: 1, year: 2026 }],
+            fgForecastActive: true, showPercentages: true, ...handlers });
+        expect(columns.slice(0, 5).map((column) => column.id)).toEqual([
+            "fg_code", "fg_name", "distribution_percentage", "reference_distribution_percentage", "safety_percentage",
+        ]);
+        expect(columns.some((column) => column.id === "add_ss_ratio")).toBe(false);
+        render(<TestTable fgForecastActive showPercentages row={mockRow({ safety_percentage: 25 })} />);
+        expect(screen.getByRole("columnheader", { name: "%EDAR" })).toBeTruthy();
+        expect(screen.getByRole("columnheader", { name: "%ACUAN" })).toBeTruthy();
+        expect(screen.getByRole("columnheader", { name: "%SAFETY" })).toBeTruthy();
+        expect(screen.getByText("60,25%")).toBeTruthy();
+        expect(screen.getByText("50,5%")).toBeTruthy();
+        expect(screen.getByText("25%")).toBeTruthy();
+        expect(screen.queryByText("System")).toBeNull();
+        expect(screen.queryByText("Manual")).toBeNull();
+    });
+
+    it("preserves zero percentages and renders missing Acuan as a dash", () => {
+        render(<TestTable fgForecastActive showPercentages row={mockRow({
+            distribution_percentage: 0, reference_distribution_percentage: null, safety_percentage: 0,
+        })} />);
+        expect(screen.getAllByText("0%")).toHaveLength(2);
+        expect(screen.getByText("—")).toBeTruthy();
+    });
+
+    it("keeps percentage parameters hidden while Forecast FG is inactive", () => {
+        const columns = getForecastColumns({ periods: [{ month: 1, year: 2026 }],
+            fgForecastActive: false, showPercentages: true, ...handlers });
+        expect(columns.map((column) => column.id)).toEqual(["fg_code", "fg_name", "sales-history", "mape"]);
+    });
 
     it("includes backend MAPE when fgForecastActive is false", () => {
         const columns = getForecastColumns({
@@ -197,7 +234,7 @@ describe("getForecastColumns", () => {
     });
 
     it.each([true, false])(
-        "shows Forecast group membership in active=%s mode",
+        "hides Forecast group labels in active=%s mode",
         (fgForecastActive) => {
             render(
                 <TestTable
@@ -212,14 +249,14 @@ describe("getForecastColumns", () => {
                 />,
             );
 
-            expect(screen.getByText("Rose")).toBeTruthy();
+            expect(screen.queryByText("Rose")).toBeNull();
         },
     );
 
-    it("labels ungrouped Forecast rows explicitly", () => {
+    it("does not repeat an ungrouped label in Forecast rows", () => {
         render(<TestTable fgForecastActive row={mockRow()} />);
 
-        expect(screen.getByText("Belum Dikelompokkan")).toBeTruthy();
+        expect(screen.queryByText("Belum Dikelompokkan")).toBeNull();
     });
 
     it.each([true, false])(
