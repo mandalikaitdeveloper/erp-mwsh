@@ -38,6 +38,12 @@
 
 ### Fixed
 
+- Stabilize FG Issuance integration tests by filtering their fixture FG while
+  retaining default period-window and response-contract assertions. Crowded
+  pagination regressions cover interference from other suite fixtures.
+- Normalize Forecast percentage-history security evidence fields so the PR
+  security gate validates the existing backend/frontend review.
+
 - Finalize captures Master EDAR/ACUAN/SAFETY atomically for Percentage drafts,
   including rows created before snapshot support. Finalized retries remain no-ops.
   FG/Others buttons show disabled Sudah Finalized from whole-period metadata,

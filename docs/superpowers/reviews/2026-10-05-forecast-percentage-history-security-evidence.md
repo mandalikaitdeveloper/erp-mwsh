@@ -1,10 +1,14 @@
 # Forecast percentage history review
 
-Scope: Forecast Prisma model/migration; shared Forecast schema/report; existing run
-batch and response mapper; percentage table columns and regression tests.
+Scope: apps/api/prisma Forecast model/migration; apps/api/src/modules/application/forecast run batch and response mapper; packages/shared/src/forecast schema/report; apps/web/src/features/forecast percentage table columns and regression tests.
 Skills: backend-database, backend-service, backend-schema-dto,
 backend-code-review, backend-security-review, frontend-code-review,
 frontend-security-review, frontend-ui-design, verification-before-completion.
+
+Findings: Finalized percentage display previously read mutable Master values. No unresolved security finding remains in the reviewed change; legacy missing snapshot history remains explicitly unavailable.
+Remediation: Capture parameter snapshots within the existing guarded forecast batch, retain finalized-write protection, and display snapshot availability across table/report consumers. Details and verification follow.
+Re-review: backend-security-review and frontend-security-review checked parameterized SQL, finalized guards, row locks, transaction boundaries, constant query count and unchanged authorization. Reviewed diff contains no new credential, permission, route or queue operation.
+Status: PASS
 
 ## Findings and resolution
 
