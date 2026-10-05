@@ -25,6 +25,25 @@ const group = (members: MemberInput[]): GroupInput => ({
 });
 
 describe("settings diagnostics", () => {
+    test("preserves whole-group ACUAN while EDAR splits by role", () => {
+        const diagnostics = diagnoseForecastGroup(group([
+            member({ fg_slug: "main", reference_distribution_percentage: 60 }),
+            member({ fg_slug: "vial", role: "VIAL", mirror_source_fg_slug: "main", reference_distribution_percentage: 40 }),
+        ]));
+        expect(diagnostics).toEqual([]);
+    });
+
+    test("ACUAN still includes Single, Atomizer and ineligible members", () => {
+        const diagnostics = diagnoseForecastGroup(group([
+            member({ fg_slug: "main", reference_distribution_percentage: 40 }),
+            member({ fg_slug: "single", role: "SINGLE", reference_distribution_percentage: 20 }),
+            member({ fg_slug: "atomizer", role: "ATOMIZER", reference_distribution_percentage: 20 }),
+            member({ fg_slug: "pending", reference_distribution_percentage: 20, is_forecast_eligible: false }),
+        ]));
+        expect(diagnostics.filter((item) => item.code === "ACUAN_TOTAL_NOT_100")).toEqual([]);
+        expect(diagnostics.filter((item) => item.code === "FG_NOT_ELIGIBLE")).toHaveLength(1);
+    });
+
     test("returns no warnings for a ready group", () => {
         expect(diagnoseForecastGroup(group([member({})]))).toEqual([]);
     });

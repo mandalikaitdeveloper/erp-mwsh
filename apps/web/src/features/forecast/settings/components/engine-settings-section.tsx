@@ -90,6 +90,7 @@ interface EngineSettingsSectionProps {
   growthYear: number;
   growthValues: Record<number, string>;
   growthDirty: boolean;
+  growthReady: boolean;
   isSavingGrowth: boolean;
   fgForecastActive: boolean | undefined;
   derivedMetric: "MAE" | "MAPE";
@@ -107,6 +108,7 @@ export function EngineSettingsSection({
   growthYear,
   growthValues,
   growthDirty,
+  growthReady,
   isSavingGrowth,
   fgForecastActive,
   derivedMetric,
@@ -180,7 +182,7 @@ export function EngineSettingsSection({
                 variant="outline"
                 size="xs"
                 aria-label="Tahun sebelumnya"
-                disabled={growthYear <= FORECAST_PERCENTAGE_YEAR_MIN}
+                disabled={isSavingGrowth || growthYear <= FORECAST_PERCENTAGE_YEAR_MIN}
                 onClick={() =>
                   onGrowthYearChange(
                     Math.max(FORECAST_PERCENTAGE_YEAR_MIN, growthYear - 1),
@@ -198,7 +200,7 @@ export function EngineSettingsSection({
                 variant="outline"
                 size="xs"
                 aria-label="Tahun berikutnya"
-                disabled={growthYear >= FORECAST_PERCENTAGE_YEAR_MAX}
+                disabled={isSavingGrowth || growthYear >= FORECAST_PERCENTAGE_YEAR_MAX}
                 onClick={() =>
                   onGrowthYearChange(
                     Math.min(FORECAST_PERCENTAGE_YEAR_MAX, growthYear + 1),
@@ -239,7 +241,7 @@ export function EngineSettingsSection({
                         onGrowthChange(month, event.target.value)
                       }
                       placeholder="-"
-                      disabled={!canWrite}
+                      disabled={!canWrite || !growthReady || isSavingGrowth}
                       className="h-7 text-xs tabular-nums"
                     />
                     <InputGroupAddon align="inline-end">%</InputGroupAddon>
@@ -254,7 +256,7 @@ export function EngineSettingsSection({
               <Button
                 type="button"
                 size="sm"
-                disabled={!growthDirty || isSavingGrowth}
+                disabled={!growthDirty || !growthReady || isSavingGrowth}
                 onClick={onSaveGrowth}
                 className="h-7 bg-success text-xs text-success-foreground hover:bg-success/90"
               >

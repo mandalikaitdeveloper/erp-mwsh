@@ -31,6 +31,37 @@ describe("forecast print utilities", () => {
         expect(html).toContain('onclick="window.close()"');
     });
 
+    test.each(["PERCENTAGE", "ETS"])("prints %s need and KPI with stock deducted once", (model_used) => {
+        const write = vi.fn();
+        vi.spyOn(window, "open").mockReturnValue({ document: { open: vi.fn(), write, close: vi.fn() } } as unknown as Window);
+        const item = {
+            fg_code: "FG-NET", fg_name: "Net", sales_history: [], safety_stock: 0,
+            current_stock: 800, need_produce: 200,
+            monthly_data: [{ month: 1, year: 2026, base_forecast: 1000,
+                final_forecast: model_used === "PERCENTAGE" ? 200 : 1000, model_used, status: "DRAFT" }],
+        } as unknown as ResponseForecastDTO;
+        printForecast([item]);
+        const html = String(write.mock.calls[0]?.[0]);
+        expect(html).toContain("Produksi 200");
+        expect(html).toContain("<b>200</b><span>Total Selisih M1</span>");
+        expect(html).not.toContain("Sisa 600");
+    });
+
+    test.each(["RM", "Others"])("keeps %s gross forecast stock deduction", (scope) => {
+        const write = vi.fn();
+        vi.spyOn(window, "open").mockReturnValue({ document: { open: vi.fn(), write, close: vi.fn() } } as unknown as Window);
+        const item = {
+            fg_code: "FG-OTHER", fg_name: "Others", rm_code: "RM-001", rm_name: "RM",
+            sales_history: [], safety_stock: 0, safety_percentage: 0, effective_safety_stock: 0,
+            current_stock: 800, need_produce: 200, open_po_quantity: 0,
+            monthly_data: [{ month: 1, year: 2026, base_forecast: 1000, final_forecast: 1000, status: "DRAFT" }],
+        };
+        if (scope === "RM") printForecastRm([item as unknown as ResponseForecastRmDTO]);
+        else printForecastOthers([item as unknown as ResponseForecastDTO]);
+        expect(String(write.mock.calls[0]?.[0])).toContain(scope === "RM" ? "Pembelian 200" : "Produksi 200");
+        expect(String(write.mock.calls[0]?.[0])).toContain("<b>200</b><span>Total Selisih M1</span>");
+    });
+
     test("keeps the download anchor mounted until the browser starts the download", () => {
         const createObjectURL = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:test");
         const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);

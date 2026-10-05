@@ -591,8 +591,8 @@ describe("forecast settings group aggregate", () => {
             {
                 name: `${PREFIX}PARITY-VALID`,
                 members: [
-                    { fg_slug: anchor.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 },
-                    { fg_slug: mirror.slug, role: "VIAL", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 },
+                    { fg_slug: anchor.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 60, distribution_percentage: 100, safety_percentage: 20 },
+                    { fg_slug: mirror.slug, role: "VIAL", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 40, distribution_percentage: 100, safety_percentage: 20 },
                 ],
             },
             ALL_PERMISSIONS,
@@ -615,7 +615,7 @@ describe("forecast settings group aggregate", () => {
             {
                 name: `${PREFIX}PARITY-CYCLE`,
                 members: [
-                    { fg_slug: anchor.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 },
+                    { fg_slug: anchor.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 0, distribution_percentage: 100, safety_percentage: 20 },
                     { fg_slug: first.slug, role: "VIAL", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
                     { fg_slug: second.slug, role: "VIAL", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
                 ],
@@ -652,8 +652,8 @@ describe("forecast settings group aggregate", () => {
             {
                 name: `${PREFIX}PARITY-SELF`,
                 members: [
-                    { fg_slug: anchor.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 },
-                    { fg_slug: mirror.slug, role: "VIAL", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 },
+                    { fg_slug: anchor.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 60, distribution_percentage: 100, safety_percentage: 20 },
+                    { fg_slug: mirror.slug, role: "VIAL", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 40, distribution_percentage: 100, safety_percentage: 20 },
                 ],
             },
             ALL_PERMISSIONS,
@@ -775,7 +775,7 @@ describe("forecast settings group aggregate", () => {
                     fg_slug: fg.slug,
                     role: index === 0 ? "MAIN_BOTTLE" as const : "VIAL" as const,
                     mirror_source_fg_slug: index === 0 ? null : fgs[0]!.slug,
-                    reference_distribution_percentage: index === 0 ? 100 : 4,
+                    reference_distribution_percentage: index === 0 ? 0 : 4,
                     distribution_percentage: index === 0 ? 100 : 4,
                     safety_percentage: 20,
                 })),

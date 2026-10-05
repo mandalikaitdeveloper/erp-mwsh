@@ -510,14 +510,6 @@ export async function listGroups(
                           AND deleted_at IS NULL AND status IN ('ACTIVE', 'FAVOURITE')
                     )::int AS eligible_vial_count,
                     COALESCE(SUM(COALESCE(reference_distribution_percentage, 0)), 0) AS acuan_total,
-                    COALESCE(SUM(COALESCE(reference_distribution_percentage, 0)) FILTER (
-                        WHERE forecast_role = 'MAIN_BOTTLE'
-                          AND deleted_at IS NULL AND status IN ('ACTIVE', 'FAVOURITE')
-                    ), 0) AS acuan_main_bottle,
-                    COALESCE(SUM(COALESCE(reference_distribution_percentage, 0)) FILTER (
-                        WHERE forecast_role = 'VIAL'
-                          AND deleted_at IS NULL AND status IN ('ACTIVE', 'FAVOURITE')
-                    ), 0) AS acuan_vial,
                     COUNT(*) FILTER (WHERE forecast_role IS NULL)::int AS missing_role_count,
                     COUNT(*) FILTER (
                         WHERE forecast_role = 'VIAL' AND mirror_source_fg_id IS NULL
@@ -546,8 +538,7 @@ export async function listGroups(
                     + CASE WHEN anchor_count = 0 THEN 1 ELSE 0 END
                     + CASE WHEN eligible_main_bottle_count > 0 AND ROUND(edar_main_bottle * 100) <> 10000 THEN 1 ELSE 0 END
                     + CASE WHEN eligible_vial_count > 0 AND ROUND(edar_vial * 100) <> 10000 THEN 1 ELSE 0 END
-                    + CASE WHEN eligible_main_bottle_count > 0 AND ROUND(acuan_main_bottle * 100) <> 10000 THEN 1 ELSE 0 END
-                    + CASE WHEN eligible_vial_count > 0 AND ROUND(acuan_vial * 100) <> 10000 THEN 1 ELSE 0 END
+                    + CASE WHEN ROUND(acuan_total * 100) <> 10000 THEN 1 ELSE 0 END
                 )::int AS warning_count
             FROM grouped
         `,

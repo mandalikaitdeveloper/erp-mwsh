@@ -103,6 +103,21 @@ describe("buildForecastGroupSeedPlans", () => {
 });
 
 describe("applyForecastGroupSeedPlans", () => {
+    test("a repeated apply preserves parameter and group timestamps", async () => {
+        const id = await createFinishGood("NOOP");
+        const plans: ForecastGroupSeedPlan[] = [{
+            name: "Noop", name_key: `${TEST_NAME_KEY_PREFIX}NOOP`,
+            members: [{ fg_code: `${TEST_CODE_PREFIX}NOOP`, role: "SINGLE", mirror_source_fg_code: null }],
+        }];
+        await prisma.$transaction((tx) => applyForecastGroupSeedPlans(tx, plans, [`${TEST_CODE_PREFIX}NOOP`], SEED_ACTOR));
+        const before = await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: id } });
+        const groupBefore = await prisma.forecastGroup.findUniqueOrThrow({ where: { name_key: plans[0]!.name_key } });
+        await prisma.$transaction((tx) => applyForecastGroupSeedPlans(tx, plans, [`${TEST_CODE_PREFIX}NOOP`], SEED_ACTOR));
+        const after = await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: id } });
+        const groupAfter = await prisma.forecastGroup.findUniqueOrThrow({ where: { name_key: plans[0]!.name_key } });
+        expect(after.updated_at).toEqual(before.updated_at);
+        expect(groupAfter.updated_at).toEqual(groupBefore.updated_at);
+    });
     test("is idempotent and clears only stale seed-owned memberships", async () => {
         const anchorId = await createFinishGood("ANCHOR");
         const mirrorId = await createFinishGood("MIRROR");

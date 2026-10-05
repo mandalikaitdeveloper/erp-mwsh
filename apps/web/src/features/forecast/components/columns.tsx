@@ -1,3 +1,4 @@
+import { forecastNeedProduce } from "./need-produce";
 // apps/web/src/features/forecast/components/columns.tsx
 import type { ColumnDef } from "@tanstack/react-table";
 import { TrendingUpDown, CircleHelp } from "lucide-react";
@@ -356,14 +357,14 @@ export function getForecastColumns({
                     <SortableHeader label="Need Prod." sortKey="need_produce" {...sortProps} />
                     <FormulaHint
                         title="Need Produce"
-                        formula="Need Produce = Final Forecast Bulan 1 − Stok Saat Ini"
+                        formula="Percentage: Final Forecast Bulan 1 (net). MODEL: Final Forecast Bulan 1 − Stok Saat Ini"
                         description="Nilai positif menunjukkan kebutuhan produksi; nilai negatif menunjukkan stok masih tersisa."
                     />
                 </span>
             ),
             cell: ({ row }) => {
                 const anchor = periods[0] ? row.original.monthly_data.find((month) => month.month === periods[0]?.month && month.year === periods[0]?.year) : undefined;
-                const needProduce = anchor ? (anchor.final_forecast ?? anchor.base_forecast) - row.original.current_stock : row.original.need_produce;
+                const needProduce = forecastNeedProduce(anchor, row.original.current_stock, row.original.need_produce);
                 const label = needProduce > 0
                     ? `Produksi ${formatQty(needProduce)}`
                     : needProduce < 0

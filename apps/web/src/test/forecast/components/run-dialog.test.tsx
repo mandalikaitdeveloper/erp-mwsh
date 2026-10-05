@@ -7,7 +7,7 @@ const runMock = vi.fn();
 const getRunStatusMock = vi.fn();
 const settingsMock = vi.fn();
 vi.mock("@/features/forecast/settings/use.settings", () => ({
-    useGlobalSettings: () => settingsMock(),
+    useRunForecastSettings: () => settingsMock(),
 }));
 vi.mock("@/features/forecast/forecast.service", () => ({
     run: (...a: unknown[]) => runMock(...a),
@@ -124,6 +124,19 @@ describe("RunForecastDialog", () => {
         fireEvent.click(submit);
         expect(runMock).not.toHaveBeenCalled();
         expect(screen.getByText(state === "loading" ? /memuat pengaturan/i : /gagal memuat pengaturan/i)).toBeTruthy();
+    });
+
+    test("blocks stale cached settings during refresh and after refresh failure", () => {
+        settingsMock.mockReturnValue({ data: { forecast_method: "MODEL", fg_forecast_active: true }, isPending: false, isFetching: true, isError: false });
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const { rerender } = render(<QueryClientProvider client={client}><RunForecastDialog open onOpenChange={vi.fn()} /></QueryClientProvider>);
+        expect(screen.getByRole("button", { name: /run forecast/i }).hasAttribute("disabled")).toBe(true);
+        fireEvent.click(screen.getByRole("button", { name: /run forecast/i }));
+        expect(runMock).not.toHaveBeenCalled();
+        settingsMock.mockReturnValue({ data: { forecast_method: "MODEL", fg_forecast_active: true }, isPending: false, isFetching: false, isError: true, refetch: vi.fn() });
+        rerender(<QueryClientProvider client={client}><RunForecastDialog open onOpenChange={vi.fn()} /></QueryClientProvider>);
+        expect(screen.getByRole("alert").textContent).toContain("Gagal memuat");
+        expect(screen.getByRole("button", { name: /run forecast/i }).hasAttribute("disabled")).toBe(true);
     });
 
     test("inactive Percentage uses MODEL choices and unchanged payload", async () => {

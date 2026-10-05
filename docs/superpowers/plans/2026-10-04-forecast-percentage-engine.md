@@ -13,13 +13,57 @@
 ## Execution Context
 
 - Execution mode: `FULL EXECUTION` (owner chose `1` on 2026-10-04).
-- Executor: `opencode` (inline, backend track first; frontend track deferred).
+- Initial backend executor: `opencode`; frontend and approved review remediation: `Codex`. Frontend is implemented; browser verification remains explicitly declined.
 - Branch: `feature/forecast-percentages`; base/PR target: `main`.
 - Approved specification: `docs/superpowers/specs/2026-10-04-forecast-percentage-engine-design.md`, commit `11e65ac7`.
 - Existing role commits: `d2db1ef0` (rename), `cabbbf1a` (bootstrap from FG code).
-- Worktree/isolation preference: resolve before execution. Preserve existing work on this branch.
+- Worktree/isolation: owner-approved continuation in the existing branch/workspace; preserve unrelated changes.
 - Database gate evidence and shared-contract commit: record after Tasks 1–2; consumers cannot start before both gates pass.
 - No implementation, database repair or additional commit is authorized by plan authoring alone.
+
+### Approved review remediation — 2026-10-05
+
+Owner approved all review fixes (`oke fixed`, then `continue`). Required skills:
+`receiving-code-review`, `systematic-debugging`, BE/FE service/type-safety/testing,
+`backend-export-csv`, `module-documentation`, security/code review and
+`verification-before-completion`. Execution remains FULL. At 09:07 WIB on
+2026-10-05 the owner authorized committing all uncommitted changes, pushing the
+branch, opening a PR to `main`, and waiting for CI.
+
+- [x] Fix Percentage net interpretation in table/print/CSV; preserve MODEL/RM/Others.
+- [x] Make repair parameters/assignments/verification atomic, ownership-scoped,
+  current-status aware, fully previewed and idempotent; real-DB rollback tests.
+- [x] Restore whole-group ACUAN diagnostics with list/detail parity.
+- [x] Persist null Percentage accuracy error and explain inactive MODEL fallback.
+- [x] Lock complete Percentage pool and persist all SQL chunks in one SERIALIZABLE
+  transaction; race conflicts return rerun explanation, 501-FG rollback tested.
+- [x] Refresh run settings on dialog open; prevent stale/error submission.
+- [x] Bind Growth drafts to loaded year; explicit edited blanks save null.
+- [x] Add missing Percentage contract docs and local Postman examples.
+- [x] Add destructive-test DB/Redis isolation guard after the launcher env incident.
+- [x] Record final quality-gate results and unresolved environment prerequisites in
+  `docs/superpowers/reviews/2026-10-05-forecast-percentage-remediation.md`.
+- [ ] Browser verification: owner declined; remains unverified.
+
+Incident: full-suite launcher initially inherited development env. Process stopped;
+owner approved restoring the verified 2026-10-04 23:31 backup after snapshotting
+the impacted state. Restore recovered 198 FG, 335 RM, 3 accounts and 360 forecasts.
+The restored backup predates the Percentage enum migration; development migration
+and repair application are not claimed complete. Redis cache/session data was
+flushed and is outside the PostgreSQL backup. See remediation evidence.
+
+Verification: direct scoped API tests (26/26), settings integration (32/32), shared
+suite (416/416), FE suite (232 files/1578 tests) passed. Full API rerun starts its
+launcher with `NODE_ENV=test` and validates DB/Redis before any reset. Bun 1.3.10
+does not support the package script's ignore flag; equivalent suite uses explicit
+test paths excluding migration, with migration verified separately.
+
+Final isolated full API result: 2506/2506 PASS across 187 files; unchanged
+architecture timeout passed after serializing heavy checks. API/FE builds and
+FE check/typecheck PASS. Migration suite: 13 PASS, 2 pre-existing Purchase suite
+discovery errors from the configured local role not matching their allowlist;
+Percentage enum migration PASS. No ignored env or safety allowlist changed.
+Final API typecheck also PASS after guard refinement with 6144 MB heap.
 
 ## Owner Corrections — Authoritative Implementation Checklist
 

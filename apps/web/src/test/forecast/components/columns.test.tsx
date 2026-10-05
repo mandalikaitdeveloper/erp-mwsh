@@ -162,6 +162,20 @@ describe("getForecastColumns", () => {
         },
     );
 
+    it.each([
+        ["PERCENTAGE", 200, "Produksi 200"],
+        ["PERCENTAGE", 0, "0"],
+        ["ETS", 1000, "Produksi 200"],
+    ] as const)("uses %s persisted need with final %s", (model_used, final_forecast, expected) => {
+        render(<TestTable fgForecastActive row={mockRow({ current_stock: 800, monthly_data: [{
+            month: 1, year: 2026, base_forecast: 1000, final_forecast,
+            trend: "STABLE", status: "DRAFT", is_actionable: true,
+            additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0,
+            system_ratio: 0, model_used, mape: null, actual_sales: null,
+        }] })} />);
+        expect(screen.getAllByRole("cell")[9].textContent).toBe(expected);
+    });
+
     it("returns 11 columns when fgForecastActive is true", () => {
         const columns = getForecastColumns({
             periods: [{ month: 1, year: 2026 }],

@@ -51,6 +51,8 @@ const globalQueryState = vi.hoisted(() => ({
     isError: false,
     isFetching: false,
     refetch: vi.fn(),
+    growthFetching: false,
+    growthError: false,
     percentages: [] as Array<{ month: number; value: number | null }>,
 }));
 
@@ -68,7 +70,7 @@ vi.mock("@/features/forecast/settings/use.settings", () => ({
         mutate: updateGlobalSettingsMock,
         isPending: false,
     }),
-    usePercentages: () => ({ data: globalQueryState.percentages ?? [] }),
+    usePercentages: () => ({ data: globalQueryState.percentages, isFetching: globalQueryState.growthFetching, isError: globalQueryState.growthError, isPending: false }),
     useFormSettingsPercentages: () => ({
         mutate: updatePercentagesMock,
         isPending: false,
@@ -94,6 +96,9 @@ describe("GlobalSettingsPanel", () => {
         globalQueryState.isLoading = false;
         globalQueryState.isError = false;
         globalQueryState.isFetching = false;
+        globalQueryState.growthFetching = false;
+        globalQueryState.growthError = false;
+        globalQueryState.percentages = [];
         mockSetting.forecast_method = "MODEL";
         mockSetting.fg_forecast_active = true;
         mockSetting.auto_selection_metric = "MAE";
@@ -120,6 +125,72 @@ describe("GlobalSettingsPanel", () => {
         fireEvent.click(screen.getByRole("button", { name: /simpan pengaturan/i }));
         await waitFor(() => expect(updateGlobalSettingsMock).toHaveBeenCalled());
         expect(updateGlobalSettingsMock.mock.calls[0]?.[0]).toMatchObject({ forecast_method: "PERCENTAGE" });
+    });
+
+    test.each(["loading", "error"])("does not save previous year's draft while new year is %s", (state) => {
+        mockSetting.forecast_method = "PERCENTAGE";
+        globalQueryState.percentages = [{ month: 1, value: 15 }];
+        const { rerender } = render(<GlobalSettingsPanel />, { wrapper });
+        fireEvent.change(screen.getByRole("spinbutton", { name: "Jan" }), { target: { value: "99" } });
+        expect(screen.getByRole("button", { name: "Simpan Growth" }).hasAttribute("disabled")).toBe(false);
+        globalQueryState.growthFetching = state === "loading";
+        globalQueryState.growthError = state === "error";
+        fireEvent.click(screen.getByRole("button", { name: "Tahun berikutnya" }));
+        rerender(<GlobalSettingsPanel />);
+        expect(screen.getByRole("button", { name: "Simpan Growth" }).hasAttribute("disabled")).toBe(true);
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Growth" }));
+        expect(updatePercentagesMock).not.toHaveBeenCalled();
+        globalQueryState.growthFetching = false;
+        globalQueryState.growthError = false;
+        globalQueryState.percentages = [{ month: 1, value: 22 }];
+        rerender(<GlobalSettingsPanel />);
+        expect((screen.getByRole("spinbutton", { name: "Jan" }) as HTMLInputElement).value).toBe("22");
+        fireEvent.change(screen.getByRole("spinbutton", { name: "Jan" }), { target: { value: "23" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Growth" }));
+        expect(updatePercentagesMock.mock.calls[0][0]).toMatchObject({ year: new Date().getFullYear() + 1, values: [{ month: 1, value: 23 }] });
+    });
+
+    test("clears configured Growth with explicit null even when it is the only edit", () => {
+        mockSetting.forecast_method = "PERCENTAGE";
+        globalQueryState.percentages = [{ month: 1, value: 15 }];
+        render(<GlobalSettingsPanel />, { wrapper });
+        fireEvent.change(screen.getByRole("spinbutton", { name: "Jan" }), { target: { value: "" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Growth" }));
+        expect(updatePercentagesMock).toHaveBeenCalledOnce();
+        expect(updatePercentagesMock.mock.calls[0][0]).toEqual({ year: new Date().getFullYear(), values: [{ month: 1, value: null }] });
+    });
+
+    test("saves mixed numeric and clear edits without rewriting untouched months", () => {
+        mockSetting.forecast_method = "PERCENTAGE";
+        globalQueryState.percentages = [{ month: 1, value: 15 }, { month: 2, value: 20 }, { month: 3, value: 30 }];
+        render(<GlobalSettingsPanel />, { wrapper });
+        fireEvent.change(screen.getByRole("spinbutton", { name: "Jan" }), { target: { value: "" } });
+        fireEvent.change(screen.getByRole("spinbutton", { name: "Feb" }), { target: { value: "0" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Growth" }));
+        expect(updatePercentagesMock.mock.calls[0][0]).toEqual({ year: new Date().getFullYear(), values: [{ month: 1, value: null }, { month: 2, value: 0 }] });
+    });
+
+    test("saves numeric Growth without converting untouched blank months into null updates", () => {
+        mockSetting.forecast_method = "PERCENTAGE";
+        render(<GlobalSettingsPanel />, { wrapper });
+        fireEvent.change(screen.getByRole("spinbutton", { name: "Jan" }), { target: { value: "0" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Growth" }));
+        expect(updatePercentagesMock.mock.calls[0][0]).toEqual({ year: new Date().getFullYear(), values: [{ month: 1, value: 0 }] });
+    });
+
+    test("preserves edited growth for same year during background refresh", () => {
+        mockSetting.forecast_method = "PERCENTAGE";
+        globalQueryState.percentages = [{ month: 1, value: 15 }];
+        const { rerender } = render(<GlobalSettingsPanel />, { wrapper });
+        fireEvent.change(screen.getByRole("spinbutton", { name: "Jan" }), { target: { value: "99" } });
+        globalQueryState.growthFetching = true;
+        rerender(<GlobalSettingsPanel />);
+        expect(screen.getByRole("button", { name: "Simpan Growth" }).hasAttribute("disabled")).toBe(true);
+        globalQueryState.growthFetching = false;
+        globalQueryState.percentages = [{ month: 1, value: 22 }];
+        rerender(<GlobalSettingsPanel />);
+        expect((screen.getByRole("spinbutton", { name: "Jan" }) as HTMLInputElement).value).toBe("99");
+        expect(screen.getByRole("button", { name: "Simpan Growth" }).hasAttribute("disabled")).toBe(false);
     });
 
     test("initializes engine toggle from the persisted forecast_method", () => {

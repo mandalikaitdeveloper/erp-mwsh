@@ -65,7 +65,7 @@ export type BatchRow = {
     model_used: ForecastModelKey | "PERCENTAGE";
     system_ratio: number;
     is_actionable: boolean;
-    absolute_error: number;
+    absolute_error: number | null;
     mape: number | null;
     current_stock: number;
     /**
@@ -622,8 +622,8 @@ const getRunSetting = async (db: ForecastRunDb): Promise<RunSetting> => {
           };
 };
 
-const runPercentageForecast = async (
-    db: ForecastRunDb,
+const runPercentageForecastSnapshot = async (
+    db: Prisma.TransactionClient,
     body: RunForecastRequest,
     actorEmail: string,
     setting: RunSetting,
@@ -663,6 +663,30 @@ const runPercentageForecast = async (
         if (gid) groupIds.add(gid);
         else ungroupedIds.add(fg.id);
     }
+
+    // Lock the complete pool, including ineligible members, before computing.
+    // Keep all SQL chunks in one serializable transaction: a concurrent edit
+    // while locks are acquired rejects the stale snapshot without partial rows.
+    if (groupIds.size > 0) {
+        await db.$queryRaw`
+            SELECT id FROM "forecast_groups"
+            WHERE id IN (${Prisma.join([...groupIds])}) ORDER BY id FOR UPDATE
+        `;
+    }
+    const membershipScope = groupIds.size > 0
+        ? Prisma.sql`p.forecast_group_id IN (${Prisma.join([...groupIds])}) OR`
+        : Prisma.empty;
+    await db.$queryRaw`
+        SELECT fg.id FROM "finish_goods" fg
+        LEFT JOIN "finish_good_forecast_params" p ON p.fg_id = fg.id
+        WHERE ${membershipScope} fg.id IN (${Prisma.join(seedFgs.map((fg) => fg.id))})
+        ORDER BY fg.id FOR UPDATE OF fg
+    `;
+    await db.$queryRaw`
+        SELECT p.fg_id FROM "finish_good_forecast_params" p
+        WHERE ${membershipScope} p.fg_id IN (${Prisma.join(seedFgs.map((fg) => fg.id))})
+        ORDER BY p.fg_id FOR UPDATE
+    `;
 
     // A targeted run recalculates the whole group so members stay consistent.
     const members: SelectedFG[] = await db.finishGood.findMany({
@@ -792,7 +816,7 @@ const runPercentageForecast = async (
         model_used: "PERCENTAGE",
         system_ratio: 0,
         is_actionable: row.is_actionable,
-        absolute_error: 0,
+        absolute_error: null,
         mape: null,
         current_stock: stockMap.get(row.fg_id) ?? 0,
         percentage_final_forecast: row.final_forecast,
@@ -818,48 +842,23 @@ const runPercentageForecast = async (
 
     let processedRecordCount = 0;
     let processedFgCount = 0;
-    let firstChunkError: unknown = null;
     for (let i = 0; i < fgIdsForRun.length; i += FORECAST_RUN_CHUNK_SIZE) {
-        const chunk = fgIdsForRun.slice(i, i + FORECAST_RUN_CHUNK_SIZE);
-        try {
-            const chunkResult = await db.$transaction(
-                (tx) =>
-                    processRunChunk({
-                        tx,
-                        chunkFgIds: chunk,
-                        isTargetedRun: Boolean(fg_slug),
-                        rowsByFg,
-                        safetyStockSeeds: new Map(),
-                        existingAdditionalRatios: new Map(),
-                        monthsRange,
-                        startMonth: start_month,
-                        startYear: start_year,
-                        generatedIn: generatedInStr,
-                        actorEmail,
-                        percentageSafety,
-                    }),
-                { timeout: FORECAST_RUN_TRANSACTION_TIMEOUT_MS },
-            );
-            processedRecordCount += chunkResult.recordCount;
-            processedFgCount += chunkResult.fgCount;
-            for (const skippedId of chunkResult.skippedFgIds) {
-                skippedFgs.push(codeById.get(skippedId) ?? skippedId);
-            }
-        } catch (err) {
-            if (fg_slug && err instanceof NotFoundError) throw err;
-            firstChunkError = err;
-            break;
-        }
-    }
-
-    if (firstChunkError) {
-        throw new Error(
-            `Forecast Percentage gagal pada sebagian FG (sudah tersimpan ${processedRecordCount} record / ${processedFgCount} FG): ${
-                firstChunkError instanceof Error
-                    ? firstChunkError.message
-                    : String(firstChunkError)
-            }`,
-        );
+        const chunkResult = await processRunChunk({
+            tx: db,
+            chunkFgIds: fgIdsForRun.slice(i, i + FORECAST_RUN_CHUNK_SIZE),
+            isTargetedRun: Boolean(fg_slug),
+            rowsByFg,
+            safetyStockSeeds: new Map(),
+            existingAdditionalRatios: new Map(),
+            monthsRange,
+            startMonth: start_month,
+            startYear: start_year,
+            generatedIn: generatedInStr,
+            actorEmail,
+            percentageSafety,
+        });
+        processedRecordCount += chunkResult.recordCount;
+        processedFgCount += chunkResult.fgCount;
     }
 
     return {
@@ -870,6 +869,44 @@ const runPercentageForecast = async (
         skipped_fgs: skippedFgs,
         skipped_details: skippedDetails,
     };
+};
+
+const runPercentageForecast = async (
+    db: ForecastRunDb,
+    body: RunForecastRequest,
+    actorEmail: string,
+    setting: RunSetting,
+): Promise<ResponseForecastRunDTO> => {
+    try {
+        return await db.$transaction(
+            (tx) => runPercentageForecastSnapshot(tx, body, actorEmail, setting),
+            {
+                timeout: FORECAST_RUN_TRANSACTION_TIMEOUT_MS,
+                isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+            },
+        );
+    } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError) {
+            // Adapter-pg wraps raw SQL conflicts as P2010, retaining PostgreSQL
+            // SQLSTATE in driverAdapterError.cause instead of Prisma P2034.
+            const adapterError = error.meta?.driverAdapterError;
+            const cause = typeof adapterError === "object" && adapterError !== null && "cause" in adapterError
+                ? adapterError.cause
+                : null;
+            const sqlState = error.meta?.code ?? (
+                typeof cause === "object" && cause !== null && "originalCode" in cause
+                    ? cause.originalCode
+                    : null
+            );
+            const retryableConflict = error.code === "P2034" || (
+                error.code === "P2010" && (sqlState === "40001" || sqlState === "40P01")
+            );
+            if (retryableConflict) {
+                throw new BadRequestError("Data grup forecast berubah selama proses. Jalankan ulang forecast Percentage; tidak ada hasil parsial yang disimpan.");
+            }
+        }
+        throw error;
+    }
 };
 
 export const runForecast = async (
@@ -894,6 +931,11 @@ export const runForecast = async (
     if (setting.forecast_method === "PERCENTAGE" && setting.fg_forecast_active) {
         return runPercentageForecast(db, body, actorEmail, setting);
     }
+
+    const withFallbackMessage = (result: ResponseForecastRunDTO): ResponseForecastRunDTO =>
+        setting.forecast_method === "PERCENTAGE" && !setting.fg_forecast_active
+            ? { ...result, message: `FG forecast tidak aktif; forecast menggunakan MODEL. ${result.message}` }
+            : result;
 
     const fgs: SelectedFG[] = fg_slug
         ? await db.finishGood.findMany({
@@ -998,12 +1040,12 @@ export const runForecast = async (
         });
 
     if (batch.length === 0) {
-        return resolveEmptyBatchOutcome({
+        return withFallbackMessage(resolveEmptyBatchOutcome({
             isTargetedRun: Boolean(fg_slug),
             skippedFgIds,
             skippedReasons,
             anchor,
-        });
+        }));
     }
 
     const generatedIn = new Date();
@@ -1062,11 +1104,11 @@ export const runForecast = async (
         );
     }
 
-    return {
+    return withFallbackMessage({
         message: `Forecast berhasil disimpan: ${processedRecordCount} record.`,
         processed_fg_count: processedFgCount,
         processed_record_count: processedRecordCount,
         skipped_fg_count: skippedFgIds.length,
         skipped_fgs: skippedFgIds,
-    };
+    });
 };

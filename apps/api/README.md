@@ -124,4 +124,28 @@ Detailed documentation on API contracts, conventions, and error catalogs can be 
 - **[RBAC & Permissions](docs/application/rbac/README.md)**
 
 ---
+## Percentage data repair
+
+Destructive tests require `NODE_ENV=test`, a database named with `_test`, and
+Redis separate from the local `.env` development target. `resetDatabase()` and
+`flushRedis()` verify those boundaries before writes. If a Bun script launches
+`bun test`, set `NODE_ENV=test` on the outer launcher too: inherited process env
+outranks `.env.test` in the child. Do not override database credentials inline.
+
+From `apps/api`, inspect the configured development database and migrations,
+take a fresh `pg_dump` backup and verify it with `pg_restore --list` before
+applying repair. No development repair was executed during review remediation.
+
+```sh
+bun scripts/repair-forecast-percentage-data.ts          # read-only preview
+bun scripts/repair-forecast-percentage-data.ts --apply  # explicit writes
+```
+
+The report includes parameter/group before/after changes and eligible role
+totals. Only fixture rows with seed-managed assignments qualify; individually
+edited values and user-owned groups are preserved. Current database lifecycle
+status determines eligibility. Apply and verification share one transaction;
+repeat apply with no changes performs no writes. Inspect the full preview
+before apply. See [Percentage contract](docs/application/forecast/percentage/README.md).
+
 *Built by the Flamboyan IT Developer Team.*

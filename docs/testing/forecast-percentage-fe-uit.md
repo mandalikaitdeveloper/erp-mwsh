@@ -1,5 +1,23 @@
 # Forecast Percentage — Frontend Verification
 
+## Review remediation — 2026-10-05
+
+Automated FE suite: **232 files / 1578 tests PASS**. Final Growth clear/year
+regressions: **28/28 PASS**. FE check/typecheck and build PASS. Browser remains
+unverified by explicit owner choice; automated results do not close manual cases.
+Full BE/FE evidence and environment recovery:
+[remediation report](../superpowers/reviews/2026-10-05-forecast-percentage-remediation.md).
+
+Additional manual cases, still unverified:
+
+| Case | Expected |
+| --- | --- |
+| Percentage gross 1000, opening stock 300 | Table, print row/KPI and CSV Need Produce agree at 700 |
+| MODEL/RM/Others print | Existing stock deduction unchanged |
+| Settings changed while dialog closed | Each open fetches current settings; fetching/error blocks run; Percentage warning matches fresh method |
+| Dirty Growth draft then change year | Previous-year values cannot save into new year; delayed/failed fetch disables save |
+| Clear configured Growth month | Save sends null only for edited month; zero stays zero and untouched months unchanged |
+
 Date: 2026-10-04. Scope: Task 7 of
 `docs/superpowers/plans/2026-10-04-forecast-percentage-engine.md`.
 Branch: `feature/forecast-percentages`; base/PR target: `main`.

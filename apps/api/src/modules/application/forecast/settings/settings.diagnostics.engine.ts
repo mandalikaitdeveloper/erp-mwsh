@@ -135,16 +135,16 @@ export function diagnoseForecastGroup(
                 details: `Total EDAR ${label} tidak sama dengan 100%`,
             });
         }
-        // ACUAN is checked on the same per-role basis so a valid group (where
-        // each role reallocates its own 100%) is not flagged by a whole-group sum.
-        if (sumPercentage(eligible, "reference_distribution_percentage") !== 10000) {
-            diagnostics.push({
-                code: "ACUAN_TOTAL_NOT_100",
-                severity: "WARNING",
-                field: "reference_distribution_percentage",
-                details: `Total ACUAN ${label} tidak sama dengan 100%`,
-            });
-        }
+    }
+
+    // Percentage changes EDAR allocation only. ACUAN retains its historical
+    // whole-group diagnostic, including members outside the eligible pools.
+    if (sumPercentage(group.members, "reference_distribution_percentage") !== 10000) {
+        diagnostics.push({
+            code: "ACUAN_TOTAL_NOT_100",
+            severity: "WARNING",
+            details: "Total ACUAN tidak sama dengan 100%",
+        });
     }
 
     const cycleSlug = findMirrorCycle(group.members);

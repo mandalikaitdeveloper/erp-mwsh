@@ -21,6 +21,20 @@
 
 ### Fixed
 
+- Destructive API test setup rejects non-test/development PostgreSQL targets and
+  shared development Redis databases before reset/FLUSHDB. Test launchers must
+  set `NODE_ENV=test` before Bun loads environment files.
+- Percentage forecast consumers no longer deduct stock twice in FG Need
+  Produce, print and CSV. Accuracy error remains null. Runs persist atomically
+  across chunks and report retryable concurrent changes; inactive Percentage
+  fallback explains MODEL execution.
+- Seed percentage repair now previews all parameter/group changes, respects
+  current lifecycle status and user-owned groups, applies one verified
+  transaction, and preserves timestamps on repeated no-op application.
+- Restored whole-group ACUAN diagnostics while retaining per-role EDAR checks.
+  Run dialogs refresh settings on opening; Growth drafts cannot save values
+  into a different year while that year's query is pending or failed. Clearing
+  an edited Growth month now saves null without modifying untouched months.
 - FG list toolbar now bounds search width, places result count beside it,
   separates actions without a 2xl-only breakpoint, and consolidates secondary
   tools into one Aksi menu. Reduced spacing brings the table closer to filters.

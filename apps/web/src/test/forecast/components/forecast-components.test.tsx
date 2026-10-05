@@ -43,7 +43,7 @@ vi.mock("@/features/auth/use.permissions", () => ({
 }));
 
 vi.mock("@/features/forecast/settings/use.settings", () => ({
-    useGlobalSettings: () => ({
+    useRunForecastSettings: () => ({
         data: { forecast_method: "MODEL", fg_forecast_active: true },
         isPending: false,
         isError: false,

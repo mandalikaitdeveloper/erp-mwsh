@@ -43,13 +43,18 @@ export function GlobalSettingsPanel({
 
   // Growth Bulanan state (for PERCENTAGE inline summary)
   const [growthYear, setGrowthYear] = useState(() => new Date().getFullYear());
-  const { data: percentages } = usePercentages({ year: growthYear });
+  const growthQuery = usePercentages({ year: growthYear });
+  const percentages = growthQuery.data;
   const updatePercentages = useFormSettingsPercentages();
   const [growthValues, setGrowthValues] = useState<Record<number, string>>({});
   const [growthDirty, setGrowthDirty] = useState(false);
+  const changedGrowthMonths = useRef(new Set<number>());
+  const [loadedGrowthYear, setLoadedGrowthYear] = useState<number | null>(null);
+  const growthReady = loadedGrowthYear === growthYear && !growthQuery.isPending && !growthQuery.isFetching && !growthQuery.isError;
 
   useEffect(() => {
-    if (percentages) {
+    if (loadedGrowthYear === growthYear && growthDirty) return;
+    if (percentages && !growthQuery.isPending && !growthQuery.isFetching && !growthQuery.isError) {
       const values: Record<number, string> = {};
       for (let m = 1; m <= 12; m++) {
         const slot = percentages.find(
@@ -62,29 +67,50 @@ export function GlobalSettingsPanel({
       }
       setGrowthValues(values);
       setGrowthDirty(false);
+      changedGrowthMonths.current.clear();
+      setLoadedGrowthYear(growthYear);
     }
-  }, [percentages]);
+  }, [percentages, growthYear, loadedGrowthYear, growthDirty, growthQuery.isPending, growthQuery.isFetching, growthQuery.isError]);
+
+  const handleGrowthYearChange = useCallback((year: number) => {
+    setLoadedGrowthYear(null);
+    setGrowthValues({});
+    setGrowthDirty(false);
+    changedGrowthMonths.current.clear();
+    setGrowthYear(year);
+  }, []);
 
   const handleGrowthChange = useCallback((month: number, value: string) => {
+    changedGrowthMonths.current.add(month);
     setGrowthValues((prev) => ({ ...prev, [month]: value }));
     setGrowthDirty(true);
   }, []);
 
   const handleSaveGrowth = useCallback(() => {
+    if (!growthReady || !canWrite || updatePercentages.isPending) return;
     const changes: { month: number; value: number | null }[] = [];
     for (let m = 1; m <= 12; m++) {
+      if (!changedGrowthMonths.current.has(m)) continue;
       const raw = growthValues[m];
-      if (raw === undefined || raw === "") continue;
+      if (raw === undefined) return;
+      if (raw === "") {
+        changes.push({ month: m, value: null });
+        continue;
+      }
       const num = Number(raw);
-      if (!Number.isNaN(num)) changes.push({ month: m, value: num });
+      if (!Number.isFinite(num)) return;
+      changes.push({ month: m, value: num });
     }
     if (changes.length > 0) {
       updatePercentages.mutate(
         { year: growthYear, values: changes },
-        { onSuccess: () => setGrowthDirty(false) },
+        { onSuccess: () => {
+          changedGrowthMonths.current.clear();
+          setGrowthDirty(false);
+        } },
       );
     }
-  }, [growthValues, growthYear, updatePercentages]);
+  }, [growthReady, canWrite, growthValues, growthYear, updatePercentages]);
 
   const form = useForm<RequestForecastSettingDTO>({
     resolver: zodResolver(RequestForecastSettingSchema),
@@ -211,12 +237,13 @@ export function GlobalSettingsPanel({
             growthYear={growthYear}
             growthValues={growthValues}
             growthDirty={growthDirty}
+            growthReady={growthReady}
             isSavingGrowth={updatePercentages.isPending}
             fgForecastActive={fgForecastActive}
             derivedMetric={derivedMetric}
             autoMapeThreshold={autoMapeThreshold}
             onMethodChange={handleMethodChange}
-            onGrowthYearChange={setGrowthYear}
+            onGrowthYearChange={handleGrowthYearChange}
             onGrowthChange={handleGrowthChange}
             onSaveGrowth={handleSaveGrowth}
           />

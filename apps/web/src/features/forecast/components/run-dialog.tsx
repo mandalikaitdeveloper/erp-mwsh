@@ -7,7 +7,7 @@ import type { z } from "zod";
 import { RequestForecastSchema, type ForecastSkipReasonEnumDTO } from "@erp/shared/forecast/forecast.schema";
 import { FORECAST_RUN_MODEL } from "@erp/shared/enums";
 import { useActionRunForecast, useForecastRunStatus } from "../use.forecast";
-import { useGlobalSettings } from "../settings/use.settings";
+import { useRunForecastSettings } from "../settings/use.settings";
 import { getCurrentPeriod } from "../forecast.queries";
 import { handleApiFormError } from "@/lib/utils/error";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -40,8 +40,8 @@ type Props = {
 };
 
 export function RunForecastDialog({ open, onOpenChange, fg_slug, fg_name }: Props) {
-    const settings = useGlobalSettings();
-    const settingsReady = !settings.isPending && !settings.isError && settings.data != null;
+    const settings = useRunForecastSettings(open);
+    const settingsReady = open && !settings.isPending && !settings.isFetching && !settings.isError && settings.data != null;
     const isPercentage = settingsReady && settings.data?.forecast_method === "PERCENTAGE" && settings.data.fg_forecast_active;
     const runForecast = useActionRunForecast();
     const runStatus = useForecastRunStatus(runForecast.jobId);

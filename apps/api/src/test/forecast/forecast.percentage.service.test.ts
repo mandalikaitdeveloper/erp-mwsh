@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../config/prisma.js";
-import { run, updateManual, upsertSafetyRatio } from "../../modules/application/forecast/forecast.service.js";
+import { run, exportCsv, updateManual, upsertSafetyRatio } from "../../modules/application/forecast/forecast.service.js";
 
 const ACTOR = "forecast.percentage@test.local";
 const PREFIX = "FP-SVC-";
@@ -93,7 +93,7 @@ describe("runForecast — PERCENTAGE", () => {
         expect(extRows.map((r) => Number(r.final_forecast))).toEqual([0, 3678.25]);
         expect(extRows.map((r) => r.model_used)).toEqual(["PERCENTAGE", "PERCENTAGE"]);
         expect(extRows.map((r) => r.mape)).toEqual([null, null]);
-        expect(extRows.map((r) => Number(r.absolute_error ?? 0))).toEqual([0, 0]);
+        expect(extRows.map((r) => r.absolute_error)).toEqual([null, null]);
         expect(extRows[0]!.need_produce.toNumber()).toBe(0);
         expect(extRows[1]!.need_produce.toNumber()).toBe(0);
         const atomRows = byFg(atom.id);
@@ -124,6 +124,12 @@ describe("runForecast — PERCENTAGE", () => {
         expect(Number(row.base_forecast)).toBe(1000);
         expect(Number(row.final_forecast)).toBe(700);
         expect(row.need_produce.toNumber()).toBe(700);
+        const csv = (await exportCsv({ search: mb.code, start_month: 1, start_year: 2026, horizon: 1 })).toString("utf8");
+        const [header, values] = csv.trim().split("\r\n");
+        const columns = header!.replace(/^\uFEFF/, "").split(",");
+        const cells = values!.split(",");
+        expect(cells[columns.indexOf("NEED_PRODUCE")]).toBe("700");
+        expect(cells[columns.indexOf("RECOMMENDATION_QUANTITY")]).toBe("700");
     });
 
     test("does not overwrite a FINALIZED month", async () => {
@@ -180,9 +186,11 @@ describe("runForecast — PERCENTAGE", () => {
         await prisma.fGIssuance.createMany({ data: [10, 11, 12].map((month) => ({ fg_id: fg.id, channel_id: channel.id, year: 2025, month, qty: 100, created_by: ACTOR })) });
         await setMethod("PERCENTAGE", false);
 
-        await run({ fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 1 }, ACTOR);
+        const result = await run({ fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 1 }, ACTOR);
         const row = await prisma.forecast.findFirstOrThrow({ where: { fg_id: fg.id } });
         expect(row.model_used).not.toBe("PERCENTAGE");
+        expect(result.message).toContain("MODEL");
+        expect(result.message).toContain("FG forecast tidak aktif");
     });
 
     test("rejects manual final/ratio and safety-ratio edits on a PERCENTAGE row", async () => {
@@ -204,6 +212,91 @@ describe("runForecast — PERCENTAGE", () => {
             .rejects.toHaveProperty("statusCode", 409);
         await expect(upsertSafetyRatio({ fg_slug: mb.slug, month: 1, year: 2026, add_ss_ratio: 5 }, ACTOR))
             .rejects.toHaveProperty("statusCode", 409);
+    });
+
+    test("inactive Percentage fallback explains an empty MODEL result", async () => {
+        await createFg("FALLBACK-EMPTY", 100, 0);
+        await setMethod("PERCENTAGE", false);
+        const result = await run({ start_month: 1, start_year: 2026, horizon: 1 }, ACTOR);
+        expect(result.processed_record_count).toBe(0);
+        expect(result.message).toContain("MODEL");
+        expect(result.message).toContain("FG forecast tidak aktif");
+    });
+
+    test("a failure after the first 500 FG SQL chunk rolls back the complete Percentage run", async () => {
+        const group = await prisma.forecastGroup.create({ data: { name: "Chunks", name_key: "TEST-PCT-CHUNKS" } });
+        const fgs = Array.from({ length: 501 }, (_, index) => ({
+            id: `f0000000-0000-0000-0000-${String(index + 1).padStart(12, "0")}`,
+            code: `${PREFIX}CHUNK-${index}`, slug: `${PREFIX}chunk-${index}`.toLowerCase(),
+            name: `Chunk ${index}`, updated_by: ACTOR,
+        }));
+        await prisma.finishGood.createMany({ data: fgs });
+        await prisma.finishGoodForecastParam.createMany({ data: fgs.map((fg) => ({ fg_id: fg.id, forecast_group_id: group.id, forecast_role: "SINGLE" as const, distribution_percentage: 100, safety_percentage: 0 })) });
+        const channel = await prisma.issuanceChannel.create({ data: { code: `${CHANNEL}CHUNKS`, name: "Chunks", created_by: ACTOR } });
+        await prisma.fGIssuance.createMany({ data: [10, 11, 12].flatMap((month) => fgs.map((fg, index) => ({ fg_id: fg.id, channel_id: channel.id, year: 2025, month, qty: index === 500 ? 2_000_000_000 : 1, created_by: ACTOR }))) });
+        const growth = Array.from({ length: 8 }, (_, index) => ({ year: 2026, month: index + 1, value: 999.99 }));
+        await setPercentages(growth);
+        await setMethod("PERCENTAGE", true);
+        try {
+            // Last FG's compounded demand exceeds Decimal(18,2), while every
+            // row in the first 500-FG chunk is valid. No artificial DB mocks.
+            await expect(run({ start_month: 1, start_year: 2026, horizon: 8 }, ACTOR)).rejects.toThrow();
+            expect(await prisma.forecast.count({ where: { fg_id: { in: fgs.map((fg) => fg.id) } } })).toBe(0);
+            expect(await prisma.fGSafetyStock.count({ where: { fg_id: { in: fgs.map((fg) => fg.id) } } })).toBe(0);
+        } finally {
+            await prisma.forecastPercentage.deleteMany({ where: { year: 2026, month: { in: growth.map((row) => row.month) } } });
+        }
+    });
+
+    test("eligibility change while the pooled run waits never persists stale demand", async () => {
+        const group = await prisma.forecastGroup.create({ data: { name: "Race", name_key: "TEST-PCT-RACE" } });
+        const a = await createFg("RACE-A", 50, 0);
+        const b = await createFg("RACE-B", 50, 0);
+        await prisma.finishGoodForecastParam.updateMany({ where: { fg_id: { in: [a.id, b.id] } }, data: { forecast_group_id: group.id, forecast_role: "MAIN_BOTTLE" } });
+        const channel = await prisma.issuanceChannel.create({ data: { code: `${CHANNEL}RACE`, name: "Race", created_by: ACTOR } });
+        await prisma.fGIssuance.createMany({ data: [10, 11, 12].flatMap((month) => [a, b].map((fg) => ({ fg_id: fg.id, channel_id: channel.id, year: 2025, month, qty: 100, created_by: ACTOR }))) });
+        await setPercentages([{ year: 2026, month: 1, value: 0 }]);
+        await setMethod("PERCENTAGE", true);
+
+        const locked = Promise.withResolvers<void>();
+        const release = Promise.withResolvers<void>();
+        const blocker = prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM "finish_goods" WHERE id = ${b.id} FOR UPDATE`;
+            locked.resolve();
+            await release.promise;
+            await tx.finishGood.update({ where: { id: b.id }, data: { status: "PENDING" } });
+        }, { timeout: 15000 });
+        await locked.promise;
+        const running = run({ start_month: 1, start_year: 2026, horizon: 1 }, ACTOR)
+            .then((result) => ({ result, error: null }), (error: unknown) => ({ result: null, error }));
+        try {
+            const deadline = Date.now() + 5000;
+            let waiting = false;
+            while (Date.now() < deadline) {
+                const rows = await prisma.$queryRaw<Array<{ waiting: boolean }>>`
+                    SELECT EXISTS(SELECT 1 FROM pg_stat_activity
+                        WHERE datname = current_database()
+                        AND cardinality(pg_blocking_pids(pid)) > 0
+                        AND query LIKE '%finish_goods%') AS waiting`;
+                if (rows[0]?.waiting) { waiting = true; break; }
+                await new Promise((resolve) => setTimeout(resolve, 20));
+            }
+            expect(waiting).toBe(true);
+        } finally {
+            release.resolve();
+            await blocker;
+        }
+        const outcome = await running;
+        const rows = await prisma.forecast.findMany({ where: { fg_id: { in: [a.id, b.id] } } });
+        if (outcome.error) {
+            expect(outcome.error).toBeInstanceOf(Error);
+            expect(outcome.error instanceof Error ? outcome.error.message : "").toContain("ulang");
+            expect(rows).toHaveLength(0);
+        } else {
+            expect(rows).toHaveLength(1);
+            expect(rows[0]!.fg_id).toBe(a.id);
+            expect(Number(rows[0]!.base_forecast)).toBe(50);
+        }
     });
 
     test("missing M1 growth writes nothing and explains why", async () => {
