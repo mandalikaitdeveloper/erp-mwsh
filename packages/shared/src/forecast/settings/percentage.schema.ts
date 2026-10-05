@@ -18,7 +18,7 @@ export type ResponseForecastPercentageDTO = z.infer<typeof ResponseForecastPerce
 const valueSchema = z.object({
   month: z.number().int().min(1).max(12),
   value: z.number().finite().min(-100).max(999.99)
-    .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8, {
+    .refine((value) => value === Math.round(value * 100) / 100, {
       message: "Growth maksimal 2 angka desimal",
     }).nullable(),
 });
