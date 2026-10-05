@@ -20,6 +20,7 @@ import outletFixture from "./seed-data/outlets.json" with { type: "json" };
 import fgStockFixture from "./seed-data/fg-stocks.json" with { type: "json" };
 import rmStockFixture from "./seed-data/rm-stocks.json" with { type: "json" };
 import fgIssuanceFixture from "./seed-data/fg-issuances.json" with { type: "json" };
+import forecastGrowthFixture from "./seed-data/forecast-growth.json" with { type: "json" };
 import {
     applyForecastGroupSeedPlans,
     buildForecastGroupSeedPlans,
@@ -90,6 +91,18 @@ const seedMonthDate = (year: number, month: number): Date =>
     new Date(Date.UTC(year, month - 1, 1));
 
 async function main() {
+    // Legacy Growth uses fractions (0.25 = 25%); the ERP engine uses points.
+    // Upsert only the fixture periods; other years remain user-owned.
+    console.log("Seeding Forecast Growth (%d)...", forecastGrowthFixture.length);
+    for (const row of forecastGrowthFixture) {
+        const data = { value: toPercentagePoints(row.value), updated_by: SYSTEM_ACTOR };
+        await prisma.forecastPercentage.upsert({
+            where: { year_month: { year: row.year, month: row.month } },
+            update: data,
+            create: { year: row.year, month: row.month, ...data },
+        });
+    }
+
     console.log("Seeding divisions...");
     const systemDiv = await prisma.division.upsert({
         where: { slug: "system" },
