@@ -96,6 +96,30 @@ describe("getRmPlanningReport", () => {
 });
 
 describe("buildRmPlanningTableCsv", () => {
+    test("uses table safety and available stock rather than legacy raw values", async () => {
+        await seedRm("PARITY");
+        const rows = await getRmPlanningReport(prisma, { search: RM_PREFIX, start_month: 10, start_year: 2026 });
+        const row = { ...rows[0]!, current_stock: 100, open_po_quantity: 20, available_stock: 90, effective_safety_stock: 30, recipe_safety_stock_avg: 5 };
+        const csv = buildRmPlanningTableCsv([row], ["current_stock_open_po", "recipe_safety_stock_avg"]).toString("utf8");
+        expect(csv.split("\r\n")[1]).toBe("90,30");
+    });
+
+    test("expands historical PO union and requested horizon even with an empty first row", async () => {
+        await seedRm("PO");
+        const rows = await getRmPlanningReport(prisma, { search: RM_PREFIX, start_month: 12, start_year: 2026 });
+        const first = { ...rows[0]!, open_po_monthly: [] };
+        const second = { ...rows[0]!, open_po_monthly: [
+            { month: 11, year: 2026, quantity: 7 },
+            { month: 1, year: 2027, quantity: 20 },
+            { month: 3, year: 2027, quantity: 99 },
+        ] };
+        const csv = buildRmPlanningTableCsv([first, second], ["open_po_monthly"], { start_month: 12, start_year: 2026, po_months: 2 }).toString("utf8");
+        expect(csv.split("\r\n")).toEqual([
+            "\uFEFFOPEN_PO_11/2026,OPEN_PO_12/2026,OPEN_PO_1/2027", "0,0,0", "7,0,20", "",
+        ]);
+        const empty = buildRmPlanningTableCsv([], ["open_po_monthly"], { start_month: 12, start_year: 2026, po_months: 2 }).toString("utf8");
+        expect(empty).toBe("\uFEFFOPEN_PO_12/2026,OPEN_PO_1/2027\r\n");
+    });
     test("emits ordered headers with month expansion for forecast values", async () => {
         await seedRm("CSV");
         const rows = await getRmPlanningReport(prisma, { search: RM_PREFIX, start_month: ANCHOR.month, start_year: ANCHOR.year, horizon: 2 });

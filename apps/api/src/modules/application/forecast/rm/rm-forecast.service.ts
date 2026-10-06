@@ -83,7 +83,7 @@ export const exportCsv = async (query: QueryForecastRmDTO): Promise<Buffer> => {
             ? (query.export_columns.split(",") as RmPlanningColumnDTO[])
             : DEFAULT_RM_PLANNING_COLUMNS;
         const reportRows = await getRmPlanningReport(prisma, query);
-        return buildRmPlanningTableCsv(reportRows, columns);
+        return buildRmPlanningTableCsv(reportRows, columns, query);
     }
     const rows: ResponseForecastRmDTO[] = [];
     const horizon = query.horizon ?? DEFAULT_FORECAST_HORIZON;

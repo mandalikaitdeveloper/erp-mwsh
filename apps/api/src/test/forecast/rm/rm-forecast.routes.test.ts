@@ -878,6 +878,30 @@ describe("GET /api/app/forecast/rm/workorders", () => {
 });
 
 describe("planning overlay routes", () => {
+    test("large two-decimal override passes HTTP validation and persists exactly", async () => {
+        const rm = await seedRmWithHistory("PLAN-DEC");
+        const res = await app.request("/api/app/forecast/rm/planning/override", {
+            method: "PUT", headers: json(adjustToken),
+            body: JSON.stringify({ rm_slug: rm.slug, month: 1, year: 2026, quantity: 1234567.89 }),
+        });
+        expect(res.status).toBe(200);
+        const row = await prisma.rMNeedOverride.findUnique({
+            where: { rm_id_month_year: { rm_id: rm.id, month: 1, year: 2026 } },
+        });
+        expect(row?.quantity.toString()).toBe("1234567.89");
+    });
+
+    test("table CSV forwards selected PO horizon across the year boundary", async () => {
+        await seedRmWithHistory("PLAN-CSV");
+        const res = await app.request(
+            `/api/app/forecast/rm/export?export_mode=table&export_columns=rm_name,open_po_monthly&search=${encodeURIComponent(RM_PREFIX)}&start_month=12&start_year=2026&po_months=2`,
+            { headers: auth(readToken) },
+        );
+        expect(res.status).toBe(200);
+        expect(res.headers.get("Content-Type")).toContain("text/csv");
+        const csv = await res.text();
+        expect(csv.replace(/^\uFEFF/, "").split("\r\n")[0]).toBe("RM_NAME,OPEN_PO_12/2026,OPEN_PO_1/2027");
+    });
     test("bulk horizon returns count and persists", async () => {
         const rm = await seedRmWithHistory("PLAN-H");
         const res = await app.request("/api/app/forecast/rm/planning/horizon", {

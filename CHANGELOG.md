@@ -4,6 +4,16 @@
 
 ### Fixed
 
+- Bun runtime checks enforce the repository's 1.3.14 pin. CI reads its runtime from
+  root `package.json`; `check:bun`, root installation/gate and API tests reject
+  mismatched versions before unsupported runner flags execute.
+
+- RM Recommendation CSV now uses the same effective safety and available stock
+  as the table/PDF, with historical Open PO periods across every exported row
+  and the selected future horizon. FG-active Need Produce sorting honors monthly
+  overrides, including zero, before pagination. Valid large two-decimal RM
+  quantities no longer fail validation because of floating-point multiplication.
+
 - Pin React Query and its devtools to the tested 5.104.0 versions so frozen
   Bun 1.3.14 CI installs do not resolve a newer `latest` release.
 

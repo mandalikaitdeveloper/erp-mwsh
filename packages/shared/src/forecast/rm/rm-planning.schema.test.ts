@@ -8,6 +8,14 @@ import {
 } from "./rm-planning.schema.ts";
 
 describe("RM planning request contract", () => {
+  test("accepts large two-decimal quantities without accepting extra precision", () => {
+    for (const quantity of [0, 0.01, 1234567.89, 9999999.99, Number.MAX_SAFE_INTEGER / 100]) {
+      expect(RequestRmPlanningSchema.safeParse({ quantity }).success).toBe(true);
+    }
+    for (const quantity of [0.001, 1.234, 1234567.891, -1, Infinity, NaN, Number.MAX_SAFE_INTEGER / 100 + 1]) {
+      expect(RequestRmPlanningSchema.safeParse({ quantity }).success).toBe(false);
+    }
+  });
   test("required pick accepts quantity 0 (zero is a valid present override)", () => {
     const parsed = RequestRmPlanningSchema
       .pick({ rm_slug: true, month: true, year: true, quantity: true })

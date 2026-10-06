@@ -1,9 +1,24 @@
 # Forecast RM — Backend Scope
 
+## Recommendation review corrections (2026-10-06)
+
+- Table-mode `GET /export` maps Recipe Safety Stock to `effective_safety_stock`
+  and Stock + Open PO to `available_stock`, matching the table/PDF quantities.
+- Open PO CSV columns include deduplicated historical buckets across all
+  exported rows followed by `po_months` months from `start_month`/`start_year`.
+  Empty rows still produce horizon headers; future buckets outside the selected
+  horizon are excluded. FE and BE use the same shared period helper.
+- In FG-active mode, `sortBy=need_produce` uses the effective anchor override
+  when present (including zero), otherwise FG/BOM source, before pagination.
+- Planning override quantity accepts valid large two-decimal numeric JSON
+  values without multiplication-rounding errors. Negative/nonfinite values,
+  extra decimal precision and quantities above the safe numeric bound remain
+  invalid (400). No endpoint, permission or response-shape changes.
+
 - **Base path:** `/api/app/forecast/rm`
 - **Source folder:** `apps/api/src/modules/application/forecast/rm/`
-- **Tests path:** `apps/api/src/test/forecast/rm/rm-forecast.*.test.ts`
-- **Prisma model:** `RMWorkOrder`, `RawMaterial`, `RMStock`, `PurchaseOrder`, `PurchaseOrderItem`, `POWorkOrderAllocation`, `PurchaseReceipt`, `PurchaseReceiptItem`
+- **Tests path:** `apps/api/src/test/forecast/rm/`
+- **Prisma model:** `RMForecast`, `RMSafetyStock`, `RMNeedOverride`, `RMWorkOrder`, `RawMaterial`, `RMStock`, `PurchaseOrder`, `PurchaseOrderItem`, `POWorkOrderAllocation`, `PurchaseReceipt`, `PurchaseReceiptItem`
 - **Description:** Forecast RM owns RM forecast list/detail/run/adjust flows, the Work Order list endpoint used by Purchase PO allocation, and server-owned Open PO integration fields on Forecast RM responses.
 
 ## Scope & Features

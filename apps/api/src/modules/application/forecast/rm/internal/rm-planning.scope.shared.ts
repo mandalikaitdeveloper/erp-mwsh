@@ -114,8 +114,13 @@ export const fetchRmPlanningScope = async (
             candidates.map((row) => row.id),
             { month: anchor.month, year: anchor.year, horizon: 2 },
         );
+        const overrides = await db.rMNeedOverride.findMany({
+            where: { rm_id: { in: candidates.map((row) => row.id) }, month: anchor.month, year: anchor.year },
+            select: { rm_id: true, quantity: true },
+        });
+        const overrideByRm = new Map(overrides.map((row) => [row.rm_id, row.quantity.toNumber()]));
         const keyByRm = new Map(
-            candidates.map((row) => [row.id, source.get(row.id)?.monthly[0]?.toNumber() ?? 0]),
+            candidates.map((row) => [row.id, overrideByRm.get(row.id) ?? source.get(row.id)?.monthly[0]?.toNumber() ?? 0]),
         );
         const direction = input.sortOrder === "asc" ? 1 : -1;
         const sorted = [...candidates].sort((left, right) => {

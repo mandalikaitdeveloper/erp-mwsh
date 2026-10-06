@@ -3,6 +3,7 @@ import type {
     ResponseForecastRmDTO,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { RmPlanningColumnDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
+import { deriveOpenPoPeriods } from "@erp/shared/forecast/rm/open-po-periods";
 import { BadRequestError } from "../../../../../lib/errors.js";
 import { getForecastRm } from "./rm-forecast.read.shared.js";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
@@ -100,14 +101,14 @@ const singleValue = (id: string, row: ResponseForecastRmDTO): CsvValue => {
         case "safety_stock": return row.safety_stock;
         case "total_demand": return row.total_demand;
         case "need_produce": return row.need_produce;
-        case "recipe_safety_stock_avg": return row.recipe_safety_stock_avg;
+        case "recipe_safety_stock_avg": return row.effective_safety_stock;
         case "add_ss_ratio": return row.add_ss_ratio;
         case "total_need": return row.planning?.total_need ?? row.total_need;
         case "recommendation": return row.recommendation_quantity;
         case "workorder": return row.work_order_quantity ?? "";
         case "current_stock": return row.current_stock;
         case "net_stock": return row.net_stock;
-        case "current_stock_open_po": return row.current_stock + row.open_po_quantity;
+        case "current_stock_open_po": return row.available_stock;
         case "total_po": return row.open_po_quantity;
         case "supplier_group": return row.planning?.group ?? "";
         case "source": return row.planning?.source ?? "";
@@ -120,7 +121,13 @@ const MONTH_EXPANDING = new Set(["forecast-values", "open_po_monthly", "sales-hi
 
 type ColumnPlan = { header: string; cell: (row: ResponseForecastRmDTO) => CsvValue };
 
-const buildColumnPlan = (columns: RmPlanningColumnDTO[], first?: ResponseForecastRmDTO): ColumnPlan[] => {
+const buildColumnPlan = (columns: RmPlanningColumnDTO[], rows: ResponseForecastRmDTO[], query: QueryForecastRmDTO): ColumnPlan[] => {
+    const first = rows[0];
+    const now = new Date();
+    const anchor = {
+        month: query.start_month ?? first?.planning?.monthly[0]?.month ?? now.getUTCMonth() + 1,
+        year: query.start_year ?? first?.planning?.monthly[0]?.year ?? now.getUTCFullYear(),
+    };
     const plan: ColumnPlan[] = [];
     for (const id of columns) {
         if (id === "forecast-values") {
@@ -133,7 +140,7 @@ const buildColumnPlan = (columns: RmPlanningColumnDTO[], first?: ResponseForecas
                 });
             }
         } else if (id === "open_po_monthly") {
-            for (const month of first?.open_po_monthly ?? []) {
+            for (const month of deriveOpenPoPeriods(rows.map((row) => row.open_po_monthly), anchor, query.po_months ?? 3)) {
                 plan.push({
                     header: `OPEN_PO_${month.month}/${month.year}`,
                     cell: (row) => row.open_po_monthly.find(
@@ -169,8 +176,9 @@ const csvCell = (value: CsvValue): string => {
 export const buildRmPlanningTableCsv = (
     rows: ResponseForecastRmDTO[],
     columns: RmPlanningColumnDTO[],
+    query: QueryForecastRmDTO = {},
 ): Buffer => {
-    const plan = buildColumnPlan(columns, rows[0]);
+    const plan = buildColumnPlan(columns, rows, query);
     const lines = [plan.map((column) => csvCell(column.header)).join(",")];
     for (const row of rows) {
         lines.push(plan.map((column) => csvCell(column.cell(row))).join(","));

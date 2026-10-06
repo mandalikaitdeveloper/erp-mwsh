@@ -96,6 +96,27 @@ async function seedActivePlanningFixture(): Promise<{ rmSlug: string; rmId: stri
 }
 
 describe("getForecastRm active planning overlay", () => {
+    test("sorts effective anchor overrides including zero before pagination", async () => {
+        const { rmId, rmSlug } = await seedActivePlanningFixture();
+        await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
+        const other = await prisma.rawMaterial.create({ data: {
+            barcode: `${RM_PREFIX}SORT`, slug: `${RM_PREFIX}sort`.toLowerCase(), name: "Sort override", is_others: false,
+        } });
+        await prisma.rMNeedOverride.createMany({ data: [
+            { rm_id: rmId, month: 10, year: 2026, quantity: 0, created_by: ACTOR },
+            { rm_id: other.id, month: 10, year: 2026, quantity: 50, created_by: ACTOR },
+        ] });
+        const query = { search: RM_PREFIX, start_month: 10, start_year: 2026, horizon: 2, sortBy: "need_produce" as const, take: 1 };
+        const descending = await getForecastRm(prisma, { ...query, sortOrder: "desc", page: 1 });
+        expect(descending.total).toBe(2);
+        expect(descending.items[0]?.rm_slug).toBe(other.slug);
+        expect(descending.items[0]?.need_produce).toBe(50);
+        const ascending = await getForecastRm(prisma, { ...query, sortOrder: "asc", page: 1 });
+        expect(ascending.items[0]?.rm_slug).toBe(rmSlug);
+        expect(ascending.items[0]?.need_produce).toBe(0);
+        const second = await getForecastRm(prisma, { ...query, sortOrder: "desc", page: 2 });
+        expect(second.items[0]?.rm_slug).toBe(rmSlug);
+    });
     test("derives demand and safety from FG BOM even without an RMForecast row", async () => {
         const { rmSlug } = await seedActivePlanningFixture();
         const result = await getForecastRm(prisma, {
