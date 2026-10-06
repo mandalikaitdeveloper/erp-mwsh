@@ -160,6 +160,8 @@ Findings: 0 critical, 1 suggestion, 2 nits.
 
 | Gate | Command | Result |
 | --- | --- | --- |
+| Full API suite | `NODE_ENV=test bun test --serial --timeout 60000 <all non-migration test dirs>` | **2714 pass / 0 fail**, 8100 expect calls, 205 files, exit 0. |
+| Shared gate | `bun run gate` (from `packages/shared`) | conventions 0 error; tsc clean; **507 pass / 0 fail**. |
 | RM integration | `NODE_ENV=test bun test --serial --timeout 60000 src/test/forecast/rm/` | **190 pass / 0 fail**, 456 expect calls, 15 files. |
 | Migration | `bun test src/test/migration/rm-recommendation.test.ts` | 7 pass / 0 fail. |
 | Conventions | `bun run check:conventions` | 0 error, 0 warn. |
@@ -172,6 +174,8 @@ Findings: 0 critical, 1 suggestion, 2 nits.
 | Diff hygiene | `git diff --check` | clean. |
 
 Scope boundary: this report covers the backend track (plan Tasks 1–7) only. Frontend (Tasks 8–11), integration (12), documentation (13), and whole-branch delivery (14) remain owned by their assigned executors; API endpoints/contracts are ready for the FE track against the fixed shared-contract commit `b5c751d5`.
+
+Runner note: the repo `apps/api` `test` script uses `--path-ignore-patterns '**/migration/**'`, which is unsupported by the installed Bun `1.3.10` (pinned runtime is `1.3.14`). The full suite above was therefore run by passing all non-migration test directories explicitly; migration tests ran separately (`bun test src/test/migration/rm-recommendation.test.ts`, 7 pass).
 
 ## Deviations from the plan (recorded)
 
