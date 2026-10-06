@@ -14,6 +14,13 @@ import {
     type RMSafetyStockRow,
 } from "./rm-forecast.mapper.utils.js";
 import { fetchBomSalesMap } from "./rm-forecast.bom.shared.js";
+import { loadRmPlanningSource } from "./rm-planning.source.shared.js";
+import type { RmPlanningSourceEntry } from "./rm-planning.source.shared.js";
+import {
+    applyRmPlanning,
+    fetchPlanningFinalizedKeys,
+    fetchPlanningOverrideMap,
+} from "./rm-planning.read.shared.js";
 import { monthDate, shiftMonth } from "../../internal/forecast.period.utils.js";
 import {
     RM_SELECT,
@@ -320,6 +327,11 @@ export const getForecastRm = async (
     const monthsWindow = Array.from({ length: horizon }, (_, i) =>
         shiftMonth(anchorYear, anchorMonth, i),
     );
+    // Regular RM needs the first two months for the comparison even when the
+    // displayed horizon (and PIC horizon) is one.
+    const readMonths = Array.from({ length: Math.max(horizon, 2) }, (_, i) =>
+        shiftMonth(anchorYear, anchorMonth, i),
+    );
     const { skip, take } = GetPagination(
         Number(query.page ?? 1),
         Number(query.take ?? 25),
@@ -393,7 +405,7 @@ export const getForecastRm = async (
         .map((id) => rmById.get(id))
         .filter((r): r is SelectedRM => r !== undefined);
 
-    const windowPeriods = monthsWindow.map((m) => ({
+    const windowPeriods = readMonths.map((m) => ({
         year: m.year,
         month: m.month,
     }));
@@ -437,7 +449,7 @@ export const getForecastRm = async (
             fetchRmAvgSales(db, rmIds, anchorYear, anchorMonth, safetyWindowMonths, useDirectIssuance),
             db.rMWorkOrder.findMany({
                 where: { rm_id: { in: rmIds }, month: anchorMonth, year: anchorYear },
-                select: { rm_id: true, status: true, quantity: true },
+                select: { id: true, rm_id: true, status: true, quantity: true, hidden_at: true },
             }),
             fetchOpenPoQuantityMap(db, rmIds),
             fetchOpenPoMonthlyMap(db, rmIds, anchorYear, anchorMonth),
@@ -480,6 +492,53 @@ export const getForecastRm = async (
         ),
     );
 
+    // Others consumers keep the existing engine mapper untouched. Regular RM
+    // gets the planning overlay derived from the selected source mode.
+    if (!useDirectIssuance) {
+        const [overrideMap, lockedKeys, planningSource] = await Promise.all([
+            fetchPlanningOverrideMap(db, rmIds, windowPeriods),
+            fetchPlanningFinalizedKeys(db, rmIds, windowPeriods),
+            fgForecastActive
+                ? loadRmPlanningSource(db, rmIds, {
+                      month: anchorMonth,
+                      year: anchorYear,
+                      horizon,
+                  })
+                : Promise.resolve<Map<string, RmPlanningSourceEntry>>(new Map()),
+        ]);
+        orderedRms.forEach((rm, index) => {
+            const response = items[index];
+            if (!response) return;
+            const mode = fgForecastActive ? "FG_BOM" : "RM_ENGINE";
+            const sourceEntry = planningSource.get(rm.id);
+            const sourceMonthly =
+                mode === "FG_BOM"
+                    ? readMonths.map((_, i) => sourceEntry?.monthly[i]?.toNumber() ?? 0)
+                    : readMonths.map((period) => {
+                          const row = (forecastsByRm.get(rm.id) ?? []).find(
+                              (f) => f.month === period.month && f.year === period.year,
+                          );
+                          return row ? Number(row.final_forecast) : 0;
+                      });
+            applyRmPlanning(response, {
+                rm,
+                monthsWindow,
+                readMonths,
+                sourceMonthly,
+                sourceSafety:
+                    mode === "FG_BOM"
+                        ? sourceEntry?.safety.toNumber() ?? 0
+                        : response.effective_safety_stock,
+                overrides: overrideMap,
+                locked: lockedKeys,
+                workOrder: workOrderByRm.get(rm.id) ?? null,
+                mode,
+                group: null,
+                supplierPriorityValid: false,
+            });
+        });
+    }
+
     return { items, total, page, take, query };
 };
 
@@ -497,25 +556,32 @@ export const getForecastRmDetail = async (
     if (!rm) throw new NotFoundError("RM tidak ditemukan / tidak eligible forecast");
 
     const rm_id = rm.id;
-    const anchorForecast = await db.rMForecast.findFirst({
-        where: { rm_id, month, year },
-    });
-    if (!anchorForecast)
-        throw new NotFoundError("Forecast RM untuk periode ini belum di-run");
-
-    const monthsWindow = Array.from({ length: horizon }, (_, i) =>
-        shiftMonth(year, month, i),
-    );
-    const windowPeriods = monthsWindow.map((m) => ({
-        year: m.year,
-        month: m.month,
-    }));
-
     const [safetyWindowMonths, salesHistoryMonths, fgForecastActive] = await Promise.all([
         fetchSafetyWindowMonths(db),
         fetchSalesHistoryMonths(db),
         fetchFgForecastActive(db),
     ]);
+
+    // Active mode projects from the FG BOM and does not require an RMForecast
+    // row; nonactive keeps the existing "must be run first" behavior.
+    if (!fgForecastActive) {
+        const anchorForecast = await db.rMForecast.findFirst({
+            where: { rm_id, month, year },
+        });
+        if (!anchorForecast)
+            throw new NotFoundError("Forecast RM untuk periode ini belum di-run");
+    }
+
+    const monthsWindow = Array.from({ length: horizon }, (_, i) =>
+        shiftMonth(year, month, i),
+    );
+    const readMonths = Array.from({ length: Math.max(horizon, 2) }, (_, i) =>
+        shiftMonth(year, month, i),
+    );
+    const windowPeriods = readMonths.map((m) => ({
+        year: m.year,
+        month: m.month,
+    }));
 
     const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, preferredMap, recipeAvgMap, workOrder, openPoByRm, openPoMonthlyByRm] =
         await Promise.all([
@@ -547,7 +613,7 @@ export const getForecastRmDetail = async (
             fetchRmAvgSales(db, [rm_id], year, month, safetyWindowMonths, false),
             db.rMWorkOrder.findUnique({
                 where: { rm_id_month_year: { rm_id, month, year } },
-                select: { status: true, quantity: true },
+                select: { id: true, status: true, quantity: true, hidden_at: true },
             }),
             fetchOpenPoQuantityMap(db, [rm_id]),
             fetchOpenPoMonthlyMap(db, [rm_id], year, month),
@@ -558,7 +624,7 @@ export const getForecastRmDetail = async (
         ssByPeriod.set(`${s.month}|${s.year}`, s);
     }
 
-    return buildForecastRmResponse(
+    const response = buildForecastRmResponse(
         rm,
         monthsWindow,
         forecasts,
@@ -573,6 +639,42 @@ export const getForecastRmDetail = async (
         openPoByRm.get(rm_id) ?? 0,
         openPoMonthlyByRm.get(rm_id) ?? [],
     );
+
+    const mode = fgForecastActive ? "FG_BOM" : "RM_ENGINE";
+    const [overrideMap, lockedKeys, planningSource] = await Promise.all([
+        fetchPlanningOverrideMap(db, [rm_id], windowPeriods),
+        fetchPlanningFinalizedKeys(db, [rm_id], windowPeriods),
+        fgForecastActive
+            ? loadRmPlanningSource(db, [rm_id], { month, year, horizon })
+            : Promise.resolve<Map<string, RmPlanningSourceEntry>>(new Map()),
+    ]);
+    const sourceEntry = planningSource.get(rm_id);
+    const sourceMonthly =
+        mode === "FG_BOM"
+            ? readMonths.map((_, i) => sourceEntry?.monthly[i]?.toNumber() ?? 0)
+            : readMonths.map((period) => {
+                  const row = forecasts.find(
+                      (f) => f.month === period.month && f.year === period.year,
+                  );
+                  return row ? Number(row.final_forecast) : 0;
+              });
+    applyRmPlanning(response, {
+        rm,
+        monthsWindow,
+        readMonths,
+        sourceMonthly,
+        sourceSafety:
+            mode === "FG_BOM"
+                ? sourceEntry?.safety.toNumber() ?? 0
+                : response.effective_safety_stock,
+        overrides: overrideMap,
+        locked: lockedKeys,
+        workOrder: workOrder ? { id: workOrder.id, hidden_at: workOrder.hidden_at } : null,
+        mode,
+        group: null,
+        supplierPriorityValid: false,
+    });
+    return response;
 };
 
 type OpenPoLineRow = {

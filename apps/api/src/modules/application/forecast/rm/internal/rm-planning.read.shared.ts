@@ -1,0 +1,130 @@
+import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import type { RmPlanningGroupDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
+import { calculatePlanning } from "./rm-planning.utils.js";
+import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
+import type { SelectedRM } from "./rm-forecast.types.shared.js";
+
+export type PlanningPeriod = { month: number; year: number };
+export type RmPlanningMode = "FG_BOM" | "RM_ENGINE";
+export type RmPlanningWorkOrderInfo = { id: number; hidden_at: Date | null };
+
+export const planningKey = (rmId: string, year: number, month: number): string =>
+    `${rmId}|${year}|${month}`;
+
+const periodFilter = (rmIds: string[], periods: PlanningPeriod[]) => ({
+    rm_id: { in: rmIds },
+    OR: periods.map((period) => ({ year: period.year, month: period.month })),
+});
+
+/** Effective planning overrides, keyed `rm_id|year|month`. */
+export const fetchPlanningOverrideMap = async (
+    db: ForecastRmReadDb,
+    rmIds: string[],
+    periods: PlanningPeriod[],
+): Promise<Map<string, number>> => {
+    if (rmIds.length === 0 || periods.length === 0) return new Map();
+    const rows = await db.rMNeedOverride.findMany({
+        where: periodFilter(rmIds, periods),
+        select: { rm_id: true, year: true, month: true, quantity: true },
+    });
+    return new Map(
+        rows.map((row) => [planningKey(row.rm_id, row.year, row.month), Number(row.quantity)]),
+    );
+};
+
+/** Keys locked by the existing RM lifecycle: only FINALIZED rows lock a month. */
+export const fetchPlanningFinalizedKeys = async (
+    db: ForecastRmReadDb,
+    rmIds: string[],
+    periods: PlanningPeriod[],
+): Promise<Set<string>> => {
+    if (rmIds.length === 0 || periods.length === 0) return new Set();
+    const rows = await db.rMForecast.findMany({
+        where: { ...periodFilter(rmIds, periods), status: "FINALIZED" },
+        select: { rm_id: true, year: true, month: true },
+    });
+    return new Set(rows.map((row) => planningKey(row.rm_id, row.year, row.month)));
+};
+
+export type ApplyRmPlanningContext = {
+    rm: SelectedRM;
+    /** Display window (drives the response monthly array). */
+    monthsWindow: PlanningPeriod[];
+    /** Read window (`>= monthsWindow`, supplies the two-month comparison). */
+    readMonths: PlanningPeriod[];
+    sourceMonthly: number[];
+    sourceSafety: number;
+    overrides: Map<string, number>;
+    locked: Set<string>;
+    workOrder: RmPlanningWorkOrderInfo | null;
+    mode: RmPlanningMode;
+    group: RmPlanningGroupDTO | null;
+    supplierPriorityValid: boolean;
+};
+
+/**
+ * Attach the planning overlay to a regular-RM response and align the top-level
+ * planning summary fields with the effective values. Engine monthly rows are
+ * overridden only in active (FG_BOM) mode.
+ */
+export const applyRmPlanning = (
+    response: ResponseForecastRmDTO,
+    ctx: ApplyRmPlanningContext,
+): void => {
+    const effectiveHorizon = response.total_need_horizon_effective;
+    const overrideArray = ctx.readMonths.map(
+        (month) => ctx.overrides.get(planningKey(ctx.rm.id, month.year, month.month)) ?? null,
+    );
+    const stock = response.current_stock;
+    const openPo = response.open_po_quantity;
+    const calc = calculatePlanning(
+        ctx.sourceMonthly,
+        overrideArray,
+        effectiveHorizon,
+        ctx.sourceSafety,
+        stock,
+        openPo,
+    );
+
+    response.planning = {
+        source: ctx.mode,
+        group: ctx.group,
+        supplier_priority_valid: ctx.supplierPriorityValid,
+        work_order_id: ctx.workOrder?.id ?? null,
+        hidden_at: ctx.workOrder?.hidden_at ?? null,
+        effective_horizon: effectiveHorizon,
+        monthly: ctx.monthsWindow.map((month, index) => ({
+            month: month.month,
+            year: month.year,
+            source_need: ctx.sourceMonthly[index] ?? 0,
+            override_need: overrideArray[index] ?? null,
+            effective_need: calc.effective[index] ?? 0,
+            locked: ctx.locked.has(planningKey(ctx.rm.id, month.year, month.month)),
+        })),
+        safety_stock: ctx.sourceSafety,
+        total_need: calc.totalNeed,
+        total_need_two_months: calc.twoMonths,
+        recommendation_quantity: calc.recommendation,
+    };
+
+    response.total_need = calc.totalNeed;
+    response.effective_safety_stock = ctx.sourceSafety;
+    response.net_stock = stock - ctx.sourceSafety;
+    response.available_stock = response.net_stock + openPo;
+    response.recommendation_quantity = calc.recommendation;
+
+    if (ctx.mode === "FG_BOM") {
+        response.need_produce = calc.effective[0] ?? 0;
+        response.monthly_data = response.monthly_data.map((month, index) => ({
+            ...month,
+            base_forecast: ctx.sourceMonthly[index] ?? 0,
+            final_forecast: calc.effective[index] ?? 0,
+        }));
+        response.total_forecast = response.monthly_data.reduce(
+            (sum, month) => sum + (month.final_forecast ?? 0),
+            0,
+        );
+        response.safety_stock = ctx.sourceSafety;
+        response.total_demand = response.total_forecast + ctx.sourceSafety;
+    }
+};

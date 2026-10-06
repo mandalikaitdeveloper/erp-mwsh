@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, test, expect } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, test, expect } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import {
@@ -69,6 +69,30 @@ describe("fetchDirectIssuanceMap", () => {
 const OPEN_PREFIX = "RMOPEN-";
 const ACTOR = "rm-open-read@test.local";
 const ANCHOR = { year: 2026, month: 8 };
+
+// These fixtures exercise the independent RM engine source; pin the mode so the
+// active FG-BOM projection does not zero out an RM with no FG recipe.
+const FORECAST_SETTING_ID = 1;
+let previousFgForecastActive: boolean | null = null;
+beforeAll(async () => {
+    const setting = await prisma.forecastSetting.findUnique({ where: { id: FORECAST_SETTING_ID } });
+    previousFgForecastActive = setting?.fg_forecast_active ?? null;
+    await prisma.forecastSetting.upsert({
+        where: { id: FORECAST_SETTING_ID },
+        create: { id: FORECAST_SETTING_ID, fg_forecast_active: false },
+        update: { fg_forecast_active: false },
+    });
+});
+afterAll(async () => {
+    if (previousFgForecastActive === null) {
+        await prisma.forecastSetting.deleteMany({ where: { id: FORECAST_SETTING_ID } });
+    } else {
+        await prisma.forecastSetting.update({
+            where: { id: FORECAST_SETTING_ID },
+            data: { fg_forecast_active: previousFgForecastActive },
+        });
+    }
+});
 
 const cleanup = async (): Promise<void> => {
     const rmIds = await prisma.rawMaterial.findMany({

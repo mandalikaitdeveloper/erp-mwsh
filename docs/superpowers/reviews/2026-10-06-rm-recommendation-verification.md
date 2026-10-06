@@ -74,6 +74,23 @@ Contract commit: `b5c751d5` (lefthook ran api build+check, web check+typecheck, 
 | RED | `NODE_ENV=test bun test --serial src/test/forecast/rm/rm-planning.utils.test.ts` | module missing. |
 | GREEN | same | **9 pass / 0 fail**, 20 expect calls. |
 
+## Task 4 — FG source projection and mode-safe reads
+
+New: `internal/rm-planning.source.shared.ts` (`loadRmPlanningSource`), `internal/rm-planning.read.shared.ts` (`fetchPlanningOverrideMap`, `fetchPlanningFinalizedKeys`, `applyRmPlanning`). Modified `internal/rm-forecast.db.shared.ts` (FG projection + `rMNeedOverride` capabilities) and `internal/rm-forecast.read.shared.ts` (list/detail overlay, read window `max(horizon,2)`, detail no longer requires an RMForecast row in active mode).
+
+Behavior: regular RM gets an optional `planning` object; active (`fg_forecast_active=true`) derives monthly/Safety from FG BOM via Recipes helpers; nonactive keeps the independent engine source. Top-level `total_need`, `effective_safety_stock`, `net_stock`, `available_stock`, `recommendation_quantity` align to effective planning values; active also overrides `monthly_data` source/effective. `is_others` keeps the untouched engine mapper.
+
+Mode-isolation note: the existing open-PO read fixtures exercise the engine path, so `rm-forecast.read.shared.test.ts` now pins `fg_forecast_active=false` and restores the prior value (plan Task 4: "explicitly set mode in old engine fixtures").
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Source test | `NODE_ENV=test bun test --serial src/test/forecast/rm/rm-planning.source.test.ts` | **7 pass / 0 fail**. |
+| Read test | `NODE_ENV=test bun test --serial src/test/forecast/rm/rm-planning.read.test.ts` | **5 pass / 0 fail**. |
+| Full RM | `NODE_ENV=test bun test --serial --timeout 60000 src/test/forecast/rm/` | **152 pass / 0 fail**. |
+| Typecheck | `NODE_OPTIONS=--max-old-space-size=4096 bun run typecheck` | clean (default heap OOMs). |
+
+Acceptance #2 verified: FG `[100,100]` + opening stock `150` ⇒ pre-conversion `[0,50]` ⇒ material `[0,100]`; FG safety `9` ⇒ RM safety `18`; stock deducted once (top-level `net_stock`).
+
 ## Deviations from the plan (recorded)
 
 1. **Bun 1.3.10 vs pinned 1.3.14.** Baseline is green; proceeding under the installed runtime per `testing-policy.md` bounded execution. Revisit only if a version-specific failure appears.

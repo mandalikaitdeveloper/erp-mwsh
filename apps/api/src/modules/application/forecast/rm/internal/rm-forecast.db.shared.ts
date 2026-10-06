@@ -7,11 +7,18 @@ export type ForecastRmReadDb = Pick<
     | "rMSafetyStock"
     | "rMStock"
     | "rMIssuance"
+    | "rMNeedOverride"
     | "supplierMaterial"
     | "fGRecipeItem"
     | "fGIssuance"
     | "forecastSetting"
     | "rMWorkOrder"
+    // FG projection capabilities (Recipes BOM source) — the RM read reuses
+    // `loadBomProjection`, which needs these FG delegates.
+    | "finishGood"
+    | "forecast"
+    | "fGSafetyStock"
+    | "fGStock"
     | "$queryRaw"
 >;
 
