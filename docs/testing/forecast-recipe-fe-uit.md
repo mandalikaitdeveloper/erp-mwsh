@@ -1,5 +1,32 @@
 # Forecast Recipes frontend UIT
 
+## BOM calculation extension — 2026-10-06
+
+Frontend scope: Recipes list/expanded ingredients and
+`/forecast/recipe/materials/$rm_slug`. User declined browser verification for this
+scope on 2026-10-06. All cases below remain unverified in a real browser; unit
+tests and build evidence do not constitute browser acceptance. No servers,
+accounts, fixtures or database writes were created by this frontend execution.
+
+| Case | Actor / fixture | Actions and expected evidence | Status |
+| --- | --- | --- | --- |
+| BOM01 | Non-system Recipes reader | Enter list; concrete UTC anchor/default horizon 4 in URL and requests; history 4 months | Skipped — user declined browser |
+| BOM02 | Recipes reader; Forecast horizons 1/4/12 | Navigate from General/Others; inherit horizon, current UTC BOM anchor; verify exact column count and year rollover | Skipped — user declined browser |
+| BOM03 | Recipes reader; duplicate RM ingredient lines | Expand; preserve composition order and distinct line calculations; link valid RM; one aggregate allocation per FG in detail | Skipped — user declined browser |
+| BOM04 | Recipes reader; known stock and fractional requirements | Compare list/detail/request periods and raw response quantities; six decimal display; footer uses BE totals | Skipped — user declined browser |
+| BOM05 | Recipes reader; missing Forecast/Safety and recorded zero | Distinguish missing values from zero; incomplete demand never reports sufficient stock | Skipped — user declined browser |
+| BOM06 | Recipes reader; zero demand | Stock status/progress remain finite; empty allocation explanation appears | Skipped — user declined browser |
+| BOM07 | Recipes reader without inventory RM read; authorized commercial reader | Restricted response has no supplier/price; commercial response renders nullable/zero price correctly | Skipped — user declined browser |
+| BOM08 | Denied non-system actor | Direct material URL redirects or receives API 403; no commercial disclosure | Skipped — user declined browser |
+| BOM09 | Recipes reader; missing RM/network failure | Verify 404/403/error messages, retry and safe return path | Skipped — user declined browser |
+| BOM10 | Recipes reader; scoped filters/page | Detail/back/reload preserve tabs, independent filters, pagination and BOM period | Skipped — user declined browser |
+| BOM11 | Authorized writer; isolated fixtures | Save/delete recipe, partial failed import, Forecast update/reset/finalize/run, FG/RM stock adjustment/import invalidate BOM reads once | Skipped — user declined browser |
+| BOM12 | Recipes reader; wide allocations | Desktop 1280×900/mobile 390×844; table-only overflow, keyboard expand/back/retry, visible focus | Skipped — user declined browser |
+
+Backend serialized-response parity and permission enforcement remain the backend
+handoff's responsibility. Frontend verification tracking:
+[BOM FE report](../superpowers/reviews/2026-10-06-recipe-bom-forecast-fe-verification.md).
+
 ## Scope, environment and authorization
 
 Date: 2026-10-01. Branch `feature/recipes-import-export`; list `/forecast/recipe`, wizard `/forecast/recipe/import`. Intended browser origin `http://localhost:3001` with existing API/Vite proxy and existing dev DB. Unit/integration tests separately use `apps/api/.env.test` without DB overrides.

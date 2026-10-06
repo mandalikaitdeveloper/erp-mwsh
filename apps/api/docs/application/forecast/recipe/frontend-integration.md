@@ -1,11 +1,12 @@
 # Recipes frontend integration
 
-Shared contract commit: `f73ca66`; canonical imports: `@erp/shared/forecast/recipe/recipe.schema` and `@erp/shared/forecast/recipe/import/import.schema`. No frontend wire mirror.
+Recipe CRUD contract commit: `f73ca66`; BOM contract commit: `711da8f9`; canonical imports: `@erp/shared/forecast/recipe/recipe.schema` and `@erp/shared/forecast/recipe/import/import.schema`, plus `@erp/shared/forecast/recipe/materials/materials.schema`. No frontend wire mirror.
 
 | Method | Path (relative to base) | Permission | Success | Input |
 | --- | --- | --- | --- | --- |
-| GET | / | read | 200 | QueryFGRecipeSchema |
+| GET | / | read | 200 | QueryFGRecipeSchema + optional `start_month`/`start_year`/`horizon`; items may include `calculation` |
 | GET | /lookup/materials | write | 200 | QueryFGRecipeSchema |
+| GET | /materials/:rm_slug | read | 200 | ParamRecipeMaterialSchema + QueryRecipeMaterialSchema; commercial fields require `inventory:rm:read` |
 | GET | /:fg_slug | read | 200 | ParamFGRecipeSchema |
 | PUT | /:fg_slug | write | 200 | RequestFGRecipeSchema |
 | DELETE | /:fg_slug | write | 200 | ParamFGRecipeSchema |
@@ -16,7 +17,9 @@ Shared contract commit: `f73ca66`; canonical imports: `@erp/shared/forecast/reci
 | POST | /import/execute | write | 202 | RequestFGRecipeImportSchema |
 | GET | /import/status/:import_id | write | 200 | UUID |
 
-List index has a read guard and prefetches both scoped queries. Parent route is Outlet with no read guard; import child requires write. Scoped URL fields recipes_* and missing_* are FE-only, with legacy flat links mapped into recipes.
+Recipes list and material routes require forecast:recipe:read. The list prefetches both scoped queries; the import child requires forecast:recipe:write. Scoped URL fields recipes_* and missing_* are FE-only, with legacy flat links mapped into recipes.
+
+BOM calculations (implemented): `GET /` items carry an optional `calculation` (`ResponseFGRecipeBOMSchema`) with four history months, horizon Forecast, Safety Stock, and per-ingredient requirements matched by `line_index`. `GET /materials/:rm_slug` returns `ResponseRecipeMaterialSchema`; import `QueryRecipeMaterialSchema`/`ResponseRecipeMaterialSchema` from `@erp/shared/forecast/recipe/materials/materials.schema`. The material response is a discriminated union on `commercial_access`: when false, no `commercial` field is present. Cache keys must include anchor, horizon, scope, and slug.
 
 ```mermaid
 flowchart LR
@@ -66,6 +69,9 @@ const toParams = (query: QueryFGRecipeDTO): QueryParams => ({
     take: query.take != null ? Number(query.take) : undefined,
     sortBy: query.sortBy,
     sortOrder: query.sortOrder,
+    ...(query.start_month === undefined ? {} : { start_month: query.start_month }),
+    ...(query.start_year === undefined ? {} : { start_year: query.start_year }),
+    ...(query.horizon === undefined ? {} : { horizon: query.horizon }),
 });
 
 export const list = async (
@@ -564,3 +570,35 @@ export function useRecipeImportWizard() {
 ## Integration evidence
 
 Real serialized preview/enqueue/status and report responses parse shared schemas in `import.routes.test.ts` (4 tests, 24 assertions pass on 2026-10-01). [UIT matrix](../../../../../../docs/testing/forecast-recipe-fe-uit.md) records browser prerequisites/results. [Scope rules and errors](README.md) own backend edge cases.
+
+## Material detail transport
+
+The material route validates the same explicit anchor/horizon as the list and parses
+serialized data with the canonical shared response schema. Browser acceptance remains
+skipped by user choice; HTTP/schema integration is covered by BE route tests.
+
+```ts
+import { apiFetch } from "@/lib/api";
+import { ResponseRecipeMaterialSchema, type QueryRecipeMaterialDTO, type ResponseRecipeMaterialDTO } from "@erp/shared/forecast/recipe/materials/materials.schema";
+
+export const detail = async (rmSlug: string, params: QueryRecipeMaterialDTO): Promise<ResponseRecipeMaterialDTO> =>
+  ResponseRecipeMaterialSchema.parse(await apiFetch<unknown>(
+    `/forecast/recipe/materials/${encodeURIComponent(rmSlug)}`, { searchParams: params },
+  ));
+```
+
+### BOM review corrections (2026-10-06)
+
+Authorized material responses include nullable `commercial.currency` from the canonical supplier currency enum. Format the native `commercial.price` in that currency; display unavailable when price or currency is null. USD 10 stays USD 10. Restricted actors receive no commercial object, including currency.
+
+Recipe lists and material detail use scoped `staleTime: 0` and `refetchOnWindowFocus: true`; hooks retain factory options. Forecast job status invalidates both BOM namespaces and Forecast read views on completed or failed terminal transitions, including retries and job changes. Failed runs can retain previously committed chunks.
+
+The updated material response requires `commercial.currency` when commercial access is granted. Deploy the API contract before the updated frontend; old API responses without currency fail the new shared response parser.
+
+### Legacy BOM visual alignment
+
+Material detail follows the legacy layout: material/code and authorized supplier/category/source in the header, horizon plus full period range, left inventory/progress/requirement-gap cards and status callout, then material information. The right panel contains allocation rows and monthly totals, with muted issuance history and emphasized Forecast columns. Cards stack on mobile; the table scrolls horizontally. Incomplete values and restricted commercial data retain their existing behavior. Legacy version/explode timestamps are not displayed because the canonical response does not supply them.
+
+### Superseding legacy correction
+
+Effective BOM horizon is at least four months (requested 1–3 normalize to 4); routes replace URL horizon with the effective value. Sales and Forecast occupy grouped columns; expanded material rows group Needs Buy by month alongside BOM quantity and Safety. API performs rounding/flooring; FE formats only. Missing Forecast is zero, Safety derives from latest three actual issuance months, and ACTIVE FG alone contributes. RM stock is exact selected-month stock clamped to zero. See README legacy formula section for full rules and unavailable production bookings.

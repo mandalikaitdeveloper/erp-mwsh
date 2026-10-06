@@ -2,7 +2,27 @@
 
 ## Unreleased
 
+### Fixed
+
+- Pin React Query and its devtools to the tested 5.104.0 versions so frozen
+  Bun 1.3.14 CI installs do not resolve a newer `latest` release.
+
+- Recipes BOM list groups Sales/Forecast/Safety and expanded material Needs Buy like legacy ERP.
+  Opening FG stock is consumed chronologically once. Production booking deduction remains
+  unavailable because Flamboyan has no reservation model.
+
 ### Added
+
+- Recipes BOM integrates forecast-driven calculations with Recipes. `GET /forecast/recipe`
+  accepts optional `start_month`/`start_year`/`horizon` and enriches paged items with an
+  optional `calculation` projection (four issuance-history months, operational Forecast,
+  Safety Stock, and per-ingredient requirements). `GET /forecast/recipe/materials/:rm_slug`
+  returns RM stock, known total requirement, stock gap, coverage completeness and one
+  allocation row per eligible FG; supplier/price metadata requires `inventory:rm:read`.
+  Legacy BOM rounds net Forecast, floors each ingredient line, normalizes horizons to
+  at least four months, treats missing Forecast as zero and derives Safety from three
+  actual issuance months. Exact-month RM stock is clamped to zero. Contracts live in
+  `@erp/shared`; no new migration is required.
 
 - Percentage Forecast captures per-period ACUAN, EDAR and SAFETY history at Run.
   Finalized rows and Safety Stock remain protected across MODEL/PERCENTAGE reruns.
@@ -37,6 +57,11 @@
 - Removed FG count and Total Selisih M1 summary cards from Forecast FG print/PDF reports.
 
 ### Fixed
+
+- Recipes BOM preserves supplier currency for native purchase prices, refreshes active list/material views on focus, and invalidates read caches after partially committed failed Forecast runs. Material metadata and calculations now share one transaction snapshot, including soft-delete checks.
+
+- Recipes BOM API documentation now includes the current shared calculation/material
+  schemas, material routing and error catalog, and period-aware frontend transport.
 
 - Forecast Others PDF and CSV reports now follow visible table column order,
   include Safety Stock and Total Demand, and reuse the Forecast FG report mapper.
@@ -112,6 +137,8 @@
   endpoint; manual spreadsheet verification remains separate.
 
 ### Changed
+
+- BOM material detail follows the legacy ERP layout: identity/supplier header, horizon and period range, paired requirement/gap cards, inventory callout and a separate allocation panel with monthly totals. Responsive layouts retain the Flamboyan semantic palette and authorized commercial fields.
 
 - Forecast Others table matches Forecast FG period/history headers, compact
   quantity cells, computed-column order and Safety/Reset styling. It displays

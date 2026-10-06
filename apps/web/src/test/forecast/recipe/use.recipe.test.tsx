@@ -1,7 +1,8 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, focusManager } from "@tanstack/react-query";
+import { MakeQueryClient } from "@/lib/query";
 import type { ReactNode } from "react";
 
 vi.mock("@/features/forecast/recipe/recipe.service", () => ({
@@ -33,6 +34,22 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 describe("useRecipe", () => {
+    it("refreshes the active BOM list on focus under application cache defaults", async () => {
+        const client = MakeQueryClient();
+        const provider = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+        const hook = renderHook(() => useRecipe({ page: 1 }), { wrapper: provider });
+        try {
+            await waitFor(() => expect(hook.result.current.recipes).toBeDefined());
+            listMock.mockClear();
+            act(() => { focusManager.setFocused(false); });
+            act(() => { focusManager.setFocused(true); });
+            await waitFor(() => expect(listMock).toHaveBeenCalledTimes(1));
+        } finally {
+            hook.unmount();
+            focusManager.setFocused(undefined);
+            client.clear();
+        }
+    });
     beforeEach(() => {
         vi.clearAllMocks();
         routeSearch = { page: 3, take: 25 };
@@ -47,6 +64,13 @@ describe("useRecipe", () => {
         expect(result.current.queryParams.page).toBe(3);
         expect(navigateMock).not.toHaveBeenCalled();
         vi.useRealTimers();
+    });
+
+    it("forwards URL BOM period into both tab queries", () => {
+        routeSearch = { start_month: "12", start_year: "2026", horizon: "2", missing_page: 3 };
+        const { result } = renderHook(() => ({ recipes: useRecipeTableState("recipes"), missing: useRecipeTableState("missing") }));
+        for (const state of [result.current.recipes, result.current.missing]) expect(state.queryParams).toMatchObject({ start_month: 12, start_year: 2026, horizon: 2 });
+        expect(result.current.missing.queryParams).toMatchObject({ recipe_state: "without_recipe", page: 3 });
     });
 
     it("resets to page 1 after a debounced user search change", () => {
@@ -147,6 +171,10 @@ describe("recipe editor regressions", () => {
         const { client, provider } = setup();
         const key = ["forecast-rm", "list", { page: 1 }];
         client.setQueryData(key, { items: [] });
+        const listKey = ["forecast.recipes", { horizon: 1 }];
+        const materialKey = ["forecast.recipe.bom", "material", "rm-a", { horizon: 4 }];
+        client.setQueryData(listKey, {});
+        client.setQueryData(materialKey, {});
         vi.mocked(recipeService.upsert).mockResolvedValue(recipe);
         vi.mocked(recipeService.destroy).mockResolvedValue({ message: "Deleted" });
         const { result } = renderHook(() => ({ form: useFormRecipe(), action: useActionRecipe() }), { wrapper: provider });
@@ -155,6 +183,8 @@ describe("recipe editor regressions", () => {
             else await result.current.action.destroy.mutateAsync("fg-a");
         });
         expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+        expect(client.getQueryState(listKey)?.isInvalidated).toBe(true);
+        expect(client.getQueryState(materialKey)?.isInvalidated).toBe(true);
     });
 });
 

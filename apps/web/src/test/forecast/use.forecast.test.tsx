@@ -4,7 +4,7 @@ import { renderHook, waitFor, act } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
-import type { ReactNode } from "react";
+import { StrictMode, type ReactNode } from "react";
 
 const listMock = vi.fn();
 const runMock = vi.fn();
@@ -306,17 +306,70 @@ describe("forecast mutations — delegation + invalidation", () => {
         await waitFor(() => expect(result.current.jobId).toBe("job-1"));
     });
 
-    it("reads a failed background run through the status query", async () => {
-        const { wrapper } = makeWrapper();
+    it("invalidates BOM and Forecast once after a failed run with committed chunks", async () => {
+        const { wrapper, qc } = makeWrapper();
+        seedForecastCache(qc);
+        const bomKey = ["forecast.recipe.bom", "material", "rm-a"];
+        qc.setQueryData(bomKey, { stock: 10 });
+        const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
         getRunStatusMock.mockResolvedValueOnce({
             jobId: "job-failed",
             state: "failed",
-            progress: { processed_fg_count: 0, processed_record_count: 0 },
+            progress: { processed_fg_count: 500, processed_record_count: 2000 },
             error: "Forecast engine gagal",
         } as never);
-        const { result } = renderHook(() => useForecastRunStatus("job-failed"), { wrapper });
+        const { result, rerender } = renderHook(() => useForecastRunStatus("job-failed"), { wrapper });
         await waitFor(() => expect(getRunStatusMock).toHaveBeenCalledWith("job-failed"));
         await waitFor(() => expect(result.current.data?.state).toBe("failed"));
+        await waitFor(() => expectForecastCacheInvalidated(qc));
+        expect(qc.getQueryState(bomKey)?.isInvalidated).toBe(true);
+        rerender();
+        expect(invalidateSpy).toHaveBeenCalledTimes(3);
+    });
+
+    it("invalidates again when another job reaches the same terminal state", async () => {
+        const { wrapper, qc } = makeWrapper();
+        const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
+        const completed = {
+            state: "completed" as const,
+            progress: { processed_fg_count: 1, processed_record_count: 4 },
+            result: { message: "Selesai", processed_fg_count: 1, processed_record_count: 4, skipped_fg_count: 0, skipped_fgs: [] },
+        };
+        getRunStatusMock.mockImplementation(async (jobId: string) => ({ jobId, ...completed }));
+        const { rerender } = renderHook(({ jobId }) => useForecastRunStatus(jobId), { initialProps: { jobId: "job-a" }, wrapper });
+        await waitFor(() => expect(invalidateSpy).toHaveBeenCalledTimes(3));
+        qc.setQueryData(forecastKeys.runStatus("job-b"), { jobId: "job-b", ...completed });
+        rerender({ jobId: "job-b" });
+        await waitFor(() => expect(invalidateSpy).toHaveBeenCalledTimes(6));
+    });
+
+    it("invalidates after a failed job is retried and fails again", async () => {
+        const { wrapper, qc } = makeWrapper();
+        const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
+        const failed = { jobId: "job-retry", state: "failed", progress: { processed_fg_count: 500, processed_record_count: 2000 }, error: "Chunk gagal" };
+        getRunStatusMock.mockResolvedValue(failed);
+        const { result } = renderHook(() => useForecastRunStatus("job-retry"), { wrapper });
+        await waitFor(() => expect(invalidateSpy).toHaveBeenCalledTimes(3));
+        getRunStatusMock.mockResolvedValue({ ...failed, state: "active" });
+        await act(async () => { await result.current.refetch(); });
+        await waitFor(() => expect(result.current.data?.state).toBe("active"));
+        expect(invalidateSpy).toHaveBeenCalledTimes(3);
+        getRunStatusMock.mockResolvedValue(failed);
+        await act(async () => { await result.current.refetch(); });
+        await waitFor(() => expect(invalidateSpy).toHaveBeenCalledTimes(6));
+    });
+
+    it("invalidates a cached terminal job once under StrictMode", () => {
+        const { wrapper: Wrapper, qc } = makeWrapper();
+        const failed = { jobId: "job-strict", state: "failed", progress: { processed_fg_count: 500, processed_record_count: 2000 }, error: "Chunk gagal" };
+        qc.setQueryData(forecastKeys.runStatus("job-strict"), failed);
+        getRunStatusMock.mockResolvedValue(failed);
+        const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
+        const wrapper = ({ children }: { children: ReactNode }) => <StrictMode><Wrapper>{children}</Wrapper></StrictMode>;
+        const { unmount } = renderHook(() => useForecastRunStatus("job-strict"), { wrapper });
+        expect(invalidateSpy).toHaveBeenCalledTimes(3);
+        unmount();
+        qc.clear();
     });
 
     it("invalidates the forecast cache exactly once when the run completes", async () => {
@@ -336,7 +389,9 @@ describe("forecast mutations — delegation + invalidation", () => {
         await waitFor(() => expectForecastCacheInvalidated(qc));
         rerender();
         rerender();
-        expect(invalidateSpy).toHaveBeenCalledTimes(1);
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["forecast.recipes"], type: "all" });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["forecast.recipe.bom"], type: "all" });
+        expect(invalidateSpy).toHaveBeenCalledTimes(3);
     });
 
     it("manual-update delegates the exact variable", async () => {

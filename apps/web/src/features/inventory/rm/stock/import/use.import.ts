@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
+import { invalidateRecipeBom } from "@/lib/recipe-bom-cache";
 import { FetchError } from "@/lib/utils/error";
 import { rmStockImportQueries } from "./import.queries";
 import * as rmStockImportService from "./import.service";
@@ -53,7 +54,7 @@ export function useRMStockImportActions() {
     preview,
     execute,
     invalidateRMStock: () =>
-      qc.invalidateQueries({ queryKey: ["inventory.rm.stock"], type: "all" }),
+      Promise.all([qc.invalidateQueries({ queryKey: ["inventory.rm.stock"], type: "all" }), invalidateRecipeBom(qc)]),
   };
 }
 

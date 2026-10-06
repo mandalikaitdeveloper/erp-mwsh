@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
+import { invalidateRecipeBom } from "@/lib/recipe-bom-cache";
 import { FetchError } from "@/lib/utils/error";
 import { fgStockImportQueries } from "./import.queries";
 import * as fgStockImportService from "./import.service";
@@ -53,7 +54,7 @@ export function useFGStockImportActions() {
     preview,
     execute,
     invalidateFGStock: () =>
-      qc.invalidateQueries({ queryKey: ["inventory.fg.stock"], type: "all" }),
+      Promise.all([qc.invalidateQueries({ queryKey: ["inventory.fg.stock"], type: "all" }), invalidateRecipeBom(qc)]),
   };
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, type ReactNode } from "react";
-import { FlaskConical, Printer, Trash2 } from "lucide-react";
-import type { ColumnDef } from "@tanstack/react-table";
+import { ChevronRight, FlaskConical, Printer, Trash2 } from "lucide-react";
+import type { ColumnDef, Row } from "@tanstack/react-table";
 import type { ResponseFGRecipeDTO } from "@erp/shared/forecast/recipe/recipe.schema";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -14,7 +14,8 @@ import { RecipeMaterialDetails } from "./recipe-material-details";
 import { RecipeToolbar } from "./recipe-toolbar";
 import { useActionRecipeExport, type useRecipeQuery, type useRecipeTableState } from "../use.recipe";
 import { RecipeExportActions } from "./recipe-export-actions";
-import type { RecipeTableScope } from "../recipe-search";
+import { recipePeriod, type RecipeTableScope } from "../recipe-search";
+import { recipeBomColumns } from "./recipe-bom-columns";
 
 type Props = {
     scope: RecipeTableScope;
@@ -34,14 +35,15 @@ export function RecipeTable({ scope, state, query, onEdit, onDelete, actions }: 
     const missing = scope === "missing";
     const title = missing ? "FG Tanpa Resep" : "Resep";
     const columns = useMemo<ColumnDef<ResponseFGRecipeDTO>[]>(() => [
-        ...(missing ? [] : [recipeExpandColumn]),
-        ...recipeColumns.map(column => {
+        ...recipeColumns.filter(column => missing || ("accessorKey" in column && column.accessorKey === "fg_name")).map(column => {
             if (!("accessorKey" in column)) return column;
             const key = column.accessorKey;
             if (key !== "fg_code" && key !== "fg_name" && key !== "updated_at") return column;
             const sortKey = key === "fg_code" ? "fg_code" : key === "fg_name" ? "fg_name" : "updated_at";
-            return { ...column, header: () => <SortableHeader label={sortKey === "fg_code" ? "Kode FG" : sortKey === "fg_name" ? "Nama FG" : "Terakhir Update"} sortKey={sortKey} activeSortBy={state.sortBy} activeSortOrder={state.sortOrder} onSort={() => state.onSort(sortKey)} /> };
+            return { ...column, ...(!missing && key === "fg_name" ? { cell: ({ row }: { row: Row<ResponseFGRecipeDTO> }) => <div className="min-w-44 space-y-2 py-2"><p className="text-sm font-bold uppercase text-foreground">{row.original.fg_name}</p><div className="flex flex-wrap gap-1"><span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[9px] font-bold">{row.original.fg_code}</span>{row.original.fg_unit && <span className="rounded-full border border-info/25 bg-info/10 px-2 py-0.5 text-[9px] font-bold text-info">{row.original.fg_unit}</span>}</div></div> } : {}), header: () => <SortableHeader label={!missing ? "Produk" : sortKey === "fg_code" ? "Kode FG" : sortKey === "fg_name" ? "Nama FG" : "Terakhir Update"} sortKey={sortKey} activeSortBy={state.sortBy} activeSortOrder={state.sortOrder} onSort={() => state.onSort(sortKey)} /> };
         }),
+        ...(missing ? [] : [{ ...recipeExpandColumn, header: "Materials", cell: ({ row }) => <Button type="button" variant="outline" size="sm" className="gap-1.5 border-primary/25 bg-primary/10 text-xs font-bold text-primary" aria-label={row.getIsExpanded() ? "Tutup detail bahan" : "Lihat detail bahan"} aria-expanded={row.getIsExpanded()} onClick={row.getToggleExpandedHandler()}><ChevronRight className={`size-3 transition-transform ${row.getIsExpanded() ? "rotate-90" : ""}`} aria-hidden />{row.original.items.length} material</Button> } satisfies ColumnDef<ResponseFGRecipeDTO>]),
+        ...(missing || state.pageSearch.start_month === undefined || state.pageSearch.start_year === undefined || state.pageSearch.horizon === undefined ? [] : recipeBomColumns(recipePeriod(state.pageSearch))),
         { id: "actions", header: "Aksi", enableSorting: false, cell: ({ row }) => <div className="flex items-center justify-end gap-1">
             {!missing && <Can perm={PERMISSIONS.forecastRecipe.read}><Button type="button" variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-info" disabled={exports.pending} onClick={() => { void exports.printSingle(row.original.fg_slug); }} title="Cetak resep" aria-label={`Cetak resep ${row.original.fg_name}`}><Printer className="size-4" aria-hidden /></Button></Can>}
             <Can perm={PERMISSIONS.forecastRecipe.write}>
@@ -50,8 +52,8 @@ export function RecipeTable({ scope, state, query, onEdit, onDelete, actions }: 
                 {!missing && <Button type="button" variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-destructive" onClick={() => onDelete(row.original)} title="Hapus resep" aria-label={`Hapus resep ${row.original.fg_name}`}><Trash2 className="size-4" aria-hidden /></Button>}
             </div>
         </Can></div> },
-    ], [missing, state.sortBy, state.sortOrder, state.onSort, exports.pending, exports.printSingle, onEdit, onDelete]);
-    return <Card className="rounded-md border-border shadow-none">
+    ], [missing, state.pageSearch, state.sortBy, state.sortOrder, state.onSort, exports.pending, exports.printSingle, onEdit, onDelete]);
+    return <Card className="min-w-0 overflow-hidden rounded-md border-border shadow-none">
         <CardHeader className="p-4 md:p-6"><RecipeToolbar title={title} search={state.search} onSearch={state.setSearch} actions={<>{actions}<RecipeExportActions query={state.queryParams} actions={exports} empty={!meta || meta.total === 0 || isError} /></>} /></CardHeader>
         <CardContent className="border-t border-border p-4 md:p-6">
             {isLoading ? <TableSkeleton /> : isError ? <p role="alert" className="rounded-md border border-destructive/25 p-4 text-destructive">Gagal memuat {title.toLowerCase()}.</p> : <DataTable
@@ -59,7 +61,7 @@ export function RecipeTable({ scope, state, query, onEdit, onDelete, actions }: 
                 getRowId={row => row.fg_slug} columns={columns} data={data}
                 page={meta?.page ?? 1} pageSize={meta?.take ?? 25} total={meta?.total ?? 0}
                 onPageChange={state.setPage} onPageSizeChange={state.setPageSize}
-                renderSubComponent={missing ? undefined : recipe => <RecipeMaterialDetails recipe={recipe} />}
+                renderSubComponent={missing ? undefined : recipe => <RecipeMaterialDetails recipe={recipe} search={state.pageSearch} />}
             />}
         </CardContent>
     </Card>;

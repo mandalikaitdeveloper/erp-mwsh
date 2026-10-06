@@ -46,6 +46,8 @@ describe("useFormForecastOthersSafetyPercentage", () => {
         const invalidatedKeys = invalidateSpy.mock.calls.map((call) => JSON.stringify(call[0]));
         expect(invalidatedKeys.some((key) => key.includes("forecast-others"))).toBe(true);
         expect(invalidatedKeys.some((key) => key.includes('["forecast"]'))).toBe(true);
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["forecast.recipes"], type: "all" });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["forecast.recipe.bom"], type: "all" });
     });
 });
 
@@ -67,5 +69,7 @@ describe("useActionFinalizeForecastOthers", () => {
         const invalidatedKeys = invalidateSpy.mock.calls.map((call) => JSON.stringify(call[0]));
         expect(invalidatedKeys.some((key) => key.includes("forecast-others"))).toBe(true);
         expect(invalidatedKeys.some((key) => key.includes('["forecast"]'))).toBe(true);
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["forecast.recipes"], type: "all" });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["forecast.recipe.bom"], type: "all" });
     });
 });

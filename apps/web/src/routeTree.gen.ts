@@ -40,6 +40,7 @@ import { Route as applicationPurchasePoCreateRouteImport } from './app/(applicat
 import { Route as applicationSuppliersFragranceIndexRouteImport } from './app/(application)/suppliers/fragrance/index'
 import { Route as applicationSuppliersImportIndexRouteImport } from './app/(application)/suppliers/import/index'
 import { Route as applicationWarehouseSlugIndexRouteImport } from './app/(application)/warehouse/$slug/index'
+import { Route as applicationForecastRecipeMaterialsRm_slugRouteImport } from './app/(application)/forecast/recipe/materials/$rm_slug'
 import { Route as applicationInventoryFgBuilderIndexRouteImport } from './app/(application)/inventory/fg/builder/index'
 import { Route as applicationInventoryFgImportIndexRouteImport } from './app/(application)/inventory/fg/import/index'
 import { Route as applicationInventoryFgStockIndexRouteImport } from './app/(application)/inventory/fg/stock/index'
@@ -249,6 +250,12 @@ const applicationWarehouseSlugIndexRoute =
     id: '/warehouse/$slug/',
     path: '/warehouse/$slug/',
     getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationForecastRecipeMaterialsRm_slugRoute =
+  applicationForecastRecipeMaterialsRm_slugRouteImport.update({
+    id: '/materials/$rm_slug',
+    path: '/materials/$rm_slug',
+    getParentRoute: () => applicationForecastRecipeRoute,
   } as any)
 const applicationInventoryFgBuilderIndexRoute =
   applicationInventoryFgBuilderIndexRouteImport.update({
@@ -468,6 +475,7 @@ export interface FileRoutesByFullPath {
   '/suppliers/fragrance/': typeof applicationSuppliersFragranceIndexRoute
   '/suppliers/import/': typeof applicationSuppliersImportIndexRoute
   '/warehouse/$slug/': typeof applicationWarehouseSlugIndexRoute
+  '/forecast/recipe/materials/$rm_slug': typeof applicationForecastRecipeMaterialsRm_slugRoute
   '/purchase/po/$slug/edit': typeof applicationPurchasePoSlugEditRoute
   '/purchase/po/deleted-drafts/$id': typeof applicationPurchasePoDeletedDraftsIdRoute
   '/inventory/fg/builder/': typeof applicationInventoryFgBuilderIndexRoute
@@ -530,6 +538,7 @@ export interface FileRoutesByTo {
   '/suppliers/fragrance': typeof applicationSuppliersFragranceIndexRoute
   '/suppliers/import': typeof applicationSuppliersImportIndexRoute
   '/warehouse/$slug': typeof applicationWarehouseSlugIndexRoute
+  '/forecast/recipe/materials/$rm_slug': typeof applicationForecastRecipeMaterialsRm_slugRoute
   '/purchase/po/$slug/edit': typeof applicationPurchasePoSlugEditRoute
   '/purchase/po/deleted-drafts/$id': typeof applicationPurchasePoDeletedDraftsIdRoute
   '/inventory/fg/builder': typeof applicationInventoryFgBuilderIndexRoute
@@ -595,6 +604,7 @@ export interface FileRoutesById {
   '/(application)/suppliers/fragrance/': typeof applicationSuppliersFragranceIndexRoute
   '/(application)/suppliers/import/': typeof applicationSuppliersImportIndexRoute
   '/(application)/warehouse/$slug/': typeof applicationWarehouseSlugIndexRoute
+  '/(application)/forecast/recipe/materials/$rm_slug': typeof applicationForecastRecipeMaterialsRm_slugRoute
   '/(application)/purchase/po/$slug/edit': typeof applicationPurchasePoSlugEditRoute
   '/(application)/purchase/po/deleted-drafts/$id': typeof applicationPurchasePoDeletedDraftsIdRoute
   '/(application)/inventory/fg/builder/': typeof applicationInventoryFgBuilderIndexRoute
@@ -660,6 +670,7 @@ export interface FileRouteTypes {
     | '/suppliers/fragrance/'
     | '/suppliers/import/'
     | '/warehouse/$slug/'
+    | '/forecast/recipe/materials/$rm_slug'
     | '/purchase/po/$slug/edit'
     | '/purchase/po/deleted-drafts/$id'
     | '/inventory/fg/builder/'
@@ -722,6 +733,7 @@ export interface FileRouteTypes {
     | '/suppliers/fragrance'
     | '/suppliers/import'
     | '/warehouse/$slug'
+    | '/forecast/recipe/materials/$rm_slug'
     | '/purchase/po/$slug/edit'
     | '/purchase/po/deleted-drafts/$id'
     | '/inventory/fg/builder'
@@ -786,6 +798,7 @@ export interface FileRouteTypes {
     | '/(application)/suppliers/fragrance/'
     | '/(application)/suppliers/import/'
     | '/(application)/warehouse/$slug/'
+    | '/(application)/forecast/recipe/materials/$rm_slug'
     | '/(application)/purchase/po/$slug/edit'
     | '/(application)/purchase/po/deleted-drafts/$id'
     | '/(application)/inventory/fg/builder/'
@@ -1043,6 +1056,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationWarehouseSlugIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/forecast/recipe/materials/$rm_slug': {
+      id: '/(application)/forecast/recipe/materials/$rm_slug'
+      path: '/materials/$rm_slug'
+      fullPath: '/forecast/recipe/materials/$rm_slug'
+      preLoaderRoute: typeof applicationForecastRecipeMaterialsRm_slugRouteImport
+      parentRoute: typeof applicationForecastRecipeRoute
+    }
     '/(application)/inventory/fg/builder/': {
       id: '/(application)/inventory/fg/builder/'
       path: '/inventory/fg/builder'
@@ -1266,12 +1286,15 @@ declare module '@tanstack/react-router' {
 interface applicationForecastRecipeRouteChildren {
   applicationForecastRecipeImportRoute: typeof applicationForecastRecipeImportRoute
   applicationForecastRecipeIndexRoute: typeof applicationForecastRecipeIndexRoute
+  applicationForecastRecipeMaterialsRm_slugRoute: typeof applicationForecastRecipeMaterialsRm_slugRoute
 }
 
 const applicationForecastRecipeRouteChildren: applicationForecastRecipeRouteChildren =
   {
     applicationForecastRecipeImportRoute: applicationForecastRecipeImportRoute,
     applicationForecastRecipeIndexRoute: applicationForecastRecipeIndexRoute,
+    applicationForecastRecipeMaterialsRm_slugRoute:
+      applicationForecastRecipeMaterialsRm_slugRoute,
   }
 
 const applicationForecastRecipeRouteWithChildren =

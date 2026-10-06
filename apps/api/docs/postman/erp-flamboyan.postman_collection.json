@@ -3875,7 +3875,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/forecast/recipe?recipe_state=with_recipe&page=1&take=25&sortBy=updated_at&sortOrder=desc",
+                  "raw": "{{base_url}}/api/app/forecast/recipe?recipe_state=with_recipe&page=1&take=25&sortBy=updated_at&sortOrder=desc&start_month=10&start_year=2026&horizon=4",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -3905,9 +3905,22 @@
                     {
                       "key": "sortOrder",
                       "value": "desc"
+                    },
+                    {
+                      "key": "start_month",
+                      "value": "10"
+                    },
+                    {
+                      "key": "start_year",
+                      "value": "2026"
+                    },
+                    {
+                      "key": "horizon",
+                      "value": "4"
                     }
                   ]
-                }
+                },
+                "description": " Legacy BOM: minimum effective horizon 4; ACTIVE only; chronological FG stock allocation; round net Forecast then floor per ingredient; missing Forecast zero; Safety from latest 3 actual issuance months (Others fallback 25%). Exact-month RM stock clamped zero; production bookings unavailable. Native supplier currency and commercial permission preserved."
               },
               "response": []
             },
@@ -3923,7 +3936,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/forecast/recipe?recipe_state=without_recipe&page=1&take=25&sortBy=updated_at&sortOrder=desc",
+                  "raw": "{{base_url}}/api/app/forecast/recipe?recipe_state=without_recipe&page=1&take=25&sortBy=updated_at&sortOrder=desc&start_month=10&start_year=2026&horizon=4",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -3953,9 +3966,22 @@
                     {
                       "key": "sortOrder",
                       "value": "desc"
+                    },
+                    {
+                      "key": "start_month",
+                      "value": "10"
+                    },
+                    {
+                      "key": "start_year",
+                      "value": "2026"
+                    },
+                    {
+                      "key": "horizon",
+                      "value": "4"
                     }
                   ]
-                }
+                },
+                "description": " Legacy BOM: minimum effective horizon 4; ACTIVE only; chronological FG stock allocation; round net Forecast then floor per ingredient; missing Forecast zero; Safety from latest 3 actual issuance months (Others fallback 25%). Exact-month RM stock clamped zero; production bookings unavailable. Native supplier currency and commercial permission preserved."
               },
               "response": []
             },
@@ -4022,6 +4048,49 @@
                     {
                       "key": "take",
                       "value": "50"
+                    }
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Material detail",
+              "request": {
+                "description": "Forecast BOM material detail. Requires forecast:recipe:read. Commercial fields additionally require inventory:rm:read. commercial.price is native supplier unit price; commercial.currency is IDR/USD/CNY/EUR/JPY or null without a preferred supplier. No FX conversion. Material metadata and calculations share one RepeatableRead snapshot. Legacy BOM: minimum effective horizon 4; ACTIVE only; chronological FG stock allocation; round net Forecast then floor per ingredient; missing Forecast zero; Safety from latest 3 actual issuance months (Others fallback 25%). Exact-month RM stock clamped zero; production bookings unavailable. Native supplier currency and commercial permission preserved.",
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/recipe/materials/{{rm_slug}}?start_month=10&start_year=2026&horizon=4",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "recipe",
+                    "materials",
+                    "{{rm_slug}}"
+                  ],
+                  "query": [
+                    {
+                      "key": "start_month",
+                      "value": "10"
+                    },
+                    {
+                      "key": "start_year",
+                      "value": "2026"
+                    },
+                    {
+                      "key": "horizon",
+                      "value": "4"
                     }
                   ]
                 }

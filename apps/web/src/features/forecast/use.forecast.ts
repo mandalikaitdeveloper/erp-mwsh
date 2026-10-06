@@ -5,6 +5,7 @@ import { useSetAtom } from "jotai";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import { ApiClientError } from "@/lib/api";
+import { invalidateRecipeBom } from "@/lib/recipe-bom-cache";
 import {
     QueryForecastSchema,
     type QueryForecastDTO,
@@ -132,6 +133,7 @@ function useInvalidateForecast() {
     const qc = useQueryClient();
     return useCallback(
         () => {
+            void invalidateRecipeBom(qc);
             void qc.invalidateQueries({
                 predicate: (query) =>
                     (query.queryKey[0] === forecastKeys.all[0] ||
@@ -175,8 +177,10 @@ export function useForecastRunStatus(jobId: string | null) {
         enabled: jobId !== null,
     });
     useEffect(() => {
-        if (query.data?.state === "completed") invalidate();
-    }, [query.data?.state, invalidate]);
+        // Failed runs can retain already committed chunks. Each terminal
+        // transition (including a retry or another job) refreshes the read views.
+        if (jobId !== null && (query.data?.state === "completed" || query.data?.state === "failed")) invalidate();
+    }, [jobId, query.data?.state, invalidate]);
     return query;
 }
 

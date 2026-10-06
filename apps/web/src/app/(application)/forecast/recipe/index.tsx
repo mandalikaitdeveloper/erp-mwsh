@@ -1,5 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { RecipePageSearchSchema, recipeTableQuery } from "@/features/forecast/recipe/recipe-search";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { RecipePageSearchSchema, recipeTableQuery, resolveRecipePeriod } from "@/features/forecast/recipe/recipe-search";
 import { recipeQueries } from "@/features/forecast/recipe/recipe.queries";
 import { RecipeList } from "@/features/forecast/recipe/components";
 import { requirePermission } from "@/features/auth/require-permission";
@@ -12,6 +12,12 @@ export const Route = createFileRoute("/(application)/forecast/recipe/")({
     context.queryClient.ensureQueryData(recipeQueries.list(recipeTableQuery(deps.search, "recipes"))),
     context.queryClient.ensureQueryData(recipeQueries.list(recipeTableQuery(deps.search, "missing"))),
   ]),
-  beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.forecastRecipe.read),
+  beforeLoad: ({ context, search }) => {
+    requirePermission(context.store, PERMISSIONS.forecastRecipe.read);
+    const period = resolveRecipePeriod(search, new Date());
+    if (search.start_month === undefined || search.start_year === undefined || search.horizon === undefined || search.horizon !== period.horizon) {
+      throw redirect({ to: "/forecast/recipe", search: { ...search, ...period }, replace: true });
+    }
+  },
   component: RecipeList,
 });

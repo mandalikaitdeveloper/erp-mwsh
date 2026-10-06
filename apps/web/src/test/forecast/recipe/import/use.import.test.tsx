@@ -32,7 +32,8 @@ describe("recipe import hooks", () => {
         await waitFor(() => expect(result.current.failed).toBe(true));
         expect(invalidate).toHaveBeenCalledWith({ queryKey: ["forecast.recipes"], type: "all" });
         expect(invalidate).toHaveBeenCalledWith({ queryKey: forecastRmKeys.all, type: "all" });
-        await act(async () => { await result.current.refetch(); }); expect(invalidate).toHaveBeenCalledTimes(2);
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: ["forecast.recipe.bom"], type: "all" });
+        await act(async () => { await result.current.refetch(); }); expect(invalidate).toHaveBeenCalledTimes(3);
     });
     it.each(["replace", "append"] as const)("requires explicit mode and sends %s exactly", async mode => {
         const { wrapper } = setup(); const { result } = renderHook(() => useRecipeImportWizard(), { wrapper });
