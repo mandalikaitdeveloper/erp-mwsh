@@ -726,3 +726,12 @@ Mode FULL EXECUTION, Inline, current checkout. Source and rules: spec §12. Prio
 Test resource owner remains /root; each DB runner backs up and restores isolated flamboyan_test / Redis DB1, with no overlapping lease. No legacy/dev DB mutation. Missing production booking model remains an explicit parity limitation.
 
 Fresh closure: Recipes BE 131/13, final material/route/math 34/3 (overlap), latest math 14/1; shared 490/32; FE logic 75/14 and UI 26/6. API conventions 0 issues, architecture 21/7, typecheck/build exit 0. FE conventions 0 issues, architecture 9/4, typecheck/build exit 0. Security gate PASS and working-tree scan 79 files with zero findings/evidence errors. Workflow/parity/Postman JSON/diff checks PASS. No browser or identical-row KTP-PEL comparison; booking model gap remains. Unchanged full-suite baseline is historical, not a fresh full CI run.
+
+## CI frozen-install correction — 2026-10-06
+
+- [x] Reproduce GitHub Actions frozen-lockfile failure with Bun 1.3.14 locally.
+- [x] Identify floating React Query/devtools `latest` resolving 5.104.1 against tested 5.104.0 lock entries.
+- [x] Pin both manifests to 5.104.0 and synchronize only workspace lock metadata; no resolved package version changes.
+- [x] Validate full `bunx bun@1.3.14 install --frozen-lockfile` (exit 0).
+
+Original CI run 37430501752 failed all jobs at dependency installation before application tests. Replacement run is tracked on PR #64 after push. No test threshold/gate bypass or dependency upgrade.

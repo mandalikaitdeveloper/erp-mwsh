@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- Pin React Query and its devtools to the tested 5.104.0 versions so frozen
+  Bun 1.3.14 CI installs do not resolve a newer `latest` release.
+
 - Recipes BOM list groups Sales/Forecast/Safety and expanded material Needs Buy like legacy ERP.
   Opening FG stock is consumed chronologically once. Production booking deduction remains
   unavailable because Flamboyan has no reservation model.
