@@ -128,6 +128,25 @@ New: `internal/rm-planning.mutation.shared.ts` (`setPlanningHorizon`, `savePlann
 
 Acceptance #5/#8/#9 (mutation portion): override zero distinct, reset restores, finalized writes fail, bulk horizon atomic (unknown RM → no partial writes), hide preserves quantity/status/approval, period-scoped hide.
 
+## Task 7 — Routes, reports, backend review
+
+New: `internal/rm-planning.report.shared.ts` (`getRmPlanningReport`, `buildRmPlanningTableCsv`, `DEFAULT_RM_PLANNING_COLUMNS`). Modified `rm-forecast.controller.ts` (5 planning handlers + report), `rm-forecast.route.ts` (5 static routes before `/:rm_slug`, explicit 400 validation, list/export/report query 400), `rm-forecast.service.ts` (`exportCsv` table branch + `planningReport`).
+
+Contract endpoints added: `PATCH /planning/horizon`, `PUT /planning/override`, `DELETE /planning/override/:rm_slug`, `PATCH /planning/visibility`, `GET /planning/report`; `GET /export?export_mode=table&export_columns=…&selected_rm_slugs=…` CSV path; legacy `/export` unchanged.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Route test | `NODE_ENV=test bun test --serial --timeout 60000 src/test/forecast/rm/rm-forecast.routes.test.ts` | **81 pass / 0 fail** (auth matrix + behavior incl. 400/404/409/401/403). |
+| Report test | `NODE_ENV=test bun test --serial src/test/forecast/rm/rm-planning.report.test.ts` | **6 pass / 0 fail** (selection, stale 400, backend planning values, CSV order/expansion/injection/escaping). |
+| Full RM | `NODE_ENV=test bun test --serial --timeout 60000 src/test/forecast/rm/` | **190 pass / 0 fail**, 456 expect calls. |
+| Conventions | `bun run check` | 0 error, 0 warn. |
+| Arch | `bun run check:arch` (ARCH_ONLY) | 21 pass / 0 fail. |
+| Typecheck | `NODE_OPTIONS=--max-old-space-size=4096 bun run typecheck` | clean. |
+
+Not automated (documented): the 50,000-row export cap path (requires >50k fixtures) — the guard is a plain `total > 50_000` check and fails before any partial report.
+
+Security review: `docs/superpowers/reviews/2026-10-06-rm-recommendation-be-security-evidence.md` — PASS, no findings.
+
 ## Deviations from the plan (recorded)
 
 1. **Bun 1.3.10 vs pinned 1.3.14.** Baseline is green; proceeding under the installed runtime per `testing-policy.md` bounded execution. Revisit only if a version-specific failure appears.

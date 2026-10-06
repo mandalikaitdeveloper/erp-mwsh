@@ -40,6 +40,12 @@ import {
     setPlanningVisibility as setPlanningVisibilityShared,
 } from "./internal/rm-planning.mutation.shared.js";
 import type { RequestRmPlanningDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
+import type { RmPlanningColumnDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
+import {
+    buildRmPlanningTableCsv,
+    DEFAULT_RM_PLANNING_COLUMNS,
+    getRmPlanningReport,
+} from "./internal/rm-planning.report.shared.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/errors.js";
 import { isPrismaNotFoundError } from "../../../../lib/prisma-errors.js";
 
@@ -70,6 +76,15 @@ export const get = async (
     getForecastRm(prisma, query);
 
 export const exportCsv = async (query: QueryForecastRmDTO): Promise<Buffer> => {
+    // Explicit table mode: honor filters, selection and exported columns. The
+    // legacy request (no export_mode) keeps its original row-per-month shape.
+    if (query.export_mode === "table") {
+        const columns = query.export_columns
+            ? (query.export_columns.split(",") as RmPlanningColumnDTO[])
+            : DEFAULT_RM_PLANNING_COLUMNS;
+        const reportRows = await getRmPlanningReport(prisma, query);
+        return buildRmPlanningTableCsv(reportRows, columns);
+    }
     const rows: ResponseForecastRmDTO[] = [];
     const horizon = query.horizon ?? DEFAULT_FORECAST_HORIZON;
     let page = 1;
@@ -107,6 +122,10 @@ export const detail = async (
     horizon = DEFAULT_FORECAST_HORIZON,
 ): Promise<ResponseForecastRmDTO> =>
     getForecastRmDetail(prisma, rm_slug, month, year, horizon);
+
+export const planningReport = async (
+    query: QueryForecastRmDTO,
+): Promise<ResponseForecastRmDTO[]> => getRmPlanningReport(prisma, query);
 
 export const listOpenPo = async (
     rm_slug: string,

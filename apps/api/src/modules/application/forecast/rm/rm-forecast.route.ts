@@ -10,6 +10,11 @@ import {
     QueryForecastRmOpenPoSchema,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import {
+    RequestRmPlanningSchema,
+    ParamRmPlanningSchema,
+    QueryRmPlanningSchema,
+} from "@erp/shared/forecast/rm/rm-planning.schema";
+import {
     listHandler,
     exportCsvHandler,
     detailHandler,
@@ -26,6 +31,11 @@ import {
     resetWorkOrderHandler,
     listWorkOrdersHandler,
     listOpenPoHandler,
+    planningHorizonHandler,
+    planningOverrideHandler,
+    planningOverrideResetHandler,
+    planningVisibilityHandler,
+    planningReportHandler,
 } from "./rm-forecast.controller.js";
 import type { RequestUser } from "../../../../types/index.js";
 import runRmRoute from "./run/run.route.js";
@@ -157,8 +167,53 @@ rmForecastRoute.patch(
     safetyPercentageHandler,
 );
 
-rmForecastRoute.get("/", requirePerm("forecast:rm:read"), validate("query", QueryForecastRmSchema), listHandler);
-rmForecastRoute.get("/export", requirePerm("forecast:rm:read"), validate("query", QueryForecastRmSchema), exportCsvHandler);
+// Planning overlay routes — static, must precede /:rm_slug.
+rmForecastRoute.patch(
+    "/planning/horizon",
+    requirePerm("forecast:rm:adjust"),
+    validate(
+        "json",
+        RequestRmPlanningSchema.pick({ rm_slugs: true, total_need_horizon: true }).required(),
+        400,
+    ),
+    planningHorizonHandler,
+);
+rmForecastRoute.put(
+    "/planning/override",
+    requirePerm("forecast:rm:adjust"),
+    validate(
+        "json",
+        RequestRmPlanningSchema.pick({ rm_slug: true, month: true, year: true, quantity: true }).required(),
+        400,
+    ),
+    planningOverrideHandler,
+);
+rmForecastRoute.delete(
+    "/planning/override/:rm_slug",
+    requirePerm("forecast:rm:adjust"),
+    validate("param", ParamRmPlanningSchema, 400),
+    validate("query", QueryRmPlanningSchema.pick({ month: true, year: true }).required(), 400),
+    planningOverrideResetHandler,
+);
+rmForecastRoute.patch(
+    "/planning/visibility",
+    requirePerm("forecast:rm:adjust"),
+    validate(
+        "json",
+        RequestRmPlanningSchema.pick({ rm_slugs: true, month: true, year: true, hidden: true }).required(),
+        400,
+    ),
+    planningVisibilityHandler,
+);
+rmForecastRoute.get(
+    "/planning/report",
+    requirePerm("forecast:rm:read"),
+    validate("query", QueryForecastRmSchema, 400),
+    planningReportHandler,
+);
+
+rmForecastRoute.get("/", requirePerm("forecast:rm:read"), validate("query", QueryForecastRmSchema, 400), listHandler);
+rmForecastRoute.get("/export", requirePerm("forecast:rm:read"), validate("query", QueryForecastRmSchema, 400), exportCsvHandler);
 
 rmForecastRoute.get(
     "/workorders",

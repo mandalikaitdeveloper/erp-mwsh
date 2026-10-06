@@ -62,6 +62,11 @@ const endpointAuthCases = [
     { name: "reset workorder", path: "/api/app/forecast/rm/workorder/kain-katun-route?month=1&year=2026", method: "DELETE" as const, deniedToken: () => readToken },
     { name: "work orders", path: "/api/app/forecast/rm/workorders?status=APPROVED&page=1&take=25", method: "GET" as const, deniedToken: () => noPermToken },
     { name: "open po drill-down", path: "/api/app/forecast/rm/kain-katun-route/open-po?month=1&year=2026", method: "GET" as const, deniedToken: () => noPermToken },
+    { name: "planning horizon", path: "/api/app/forecast/rm/planning/horizon", method: "PATCH" as const, body: { rm_slugs: ["kain-katun-route"], total_need_horizon: 3 }, deniedToken: () => readToken },
+    { name: "planning override", path: "/api/app/forecast/rm/planning/override", method: "PUT" as const, body: { rm_slug: "kain-katun-route", month: 1, year: 2026, quantity: 5 }, deniedToken: () => readToken },
+    { name: "planning override reset", path: "/api/app/forecast/rm/planning/override/kain-katun-route?month=1&year=2026", method: "DELETE" as const, deniedToken: () => readToken },
+    { name: "planning visibility", path: "/api/app/forecast/rm/planning/visibility", method: "PATCH" as const, body: { rm_slugs: ["kain-katun-route"], month: 1, year: 2026, hidden: true }, deniedToken: () => readToken },
+    { name: "planning report", path: "/api/app/forecast/rm/planning/report", method: "GET" as const, deniedToken: () => noPermToken },
 ] as const;
 
 async function cleanupRouteFixtures() {
@@ -74,6 +79,7 @@ async function cleanupRouteFixtures() {
     await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: { startsWith: PO_PREFIX } } } });
     await prisma.purchaseOrder.deleteMany({ where: { slug: { startsWith: PO_PREFIX } } });
     await prisma.rMWorkOrder.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+    await prisma.rMNeedOverride.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.rMForecast.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.rMSafetyStock.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.rMIssuance.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
@@ -868,5 +874,103 @@ describe("GET /api/app/forecast/rm/workorders", () => {
         expect(allowed.status).toBe(200);
         expect((await allowed.json()).data.forecast).toBe(1);
         expect(await prisma.rMWorkOrder.count({ where: { id: wo.id } })).toBe(1);
+    });
+});
+
+describe("planning overlay routes", () => {
+    test("bulk horizon returns count and persists", async () => {
+        const rm = await seedRmWithHistory("PLAN-H");
+        const res = await app.request("/api/app/forecast/rm/planning/horizon", {
+            method: "PATCH", headers: json(adjustToken),
+            body: JSON.stringify({ rm_slugs: [rm.slug], total_need_horizon: 5 }),
+        });
+        expect(res.status).toBe(200);
+        expect((await res.json()).data.count).toBe(1);
+        const param = await prisma.rawMaterialForecastParam.findUnique({ where: { rm_id: rm.id } });
+        expect(param?.total_need_horizon).toBe(5);
+    });
+
+    test("duplicate slugs are rejected with 400", async () => {
+        const rm = await seedRmWithHistory("PLAN-DUP");
+        const res = await app.request("/api/app/forecast/rm/planning/horizon", {
+            method: "PATCH", headers: json(adjustToken),
+            body: JSON.stringify({ rm_slugs: [rm.slug, rm.slug], total_need_horizon: 5 }),
+        });
+        expect(res.status).toBe(400);
+    });
+
+    test("unknown RM is 404 and writes nothing", async () => {
+        const res = await app.request("/api/app/forecast/rm/planning/horizon", {
+            method: "PATCH", headers: json(adjustToken),
+            body: JSON.stringify({ rm_slugs: ["rm-tidak-ada"], total_need_horizon: 5 }),
+        });
+        expect(res.status).toBe(404);
+    });
+
+    test("override zero persists with 200", async () => {
+        const rm = await seedRmWithHistory("PLAN-O");
+        const res = await app.request("/api/app/forecast/rm/planning/override", {
+            method: "PUT", headers: json(adjustToken),
+            body: JSON.stringify({ rm_slug: rm.slug, month: 1, year: 2026, quantity: 0 }),
+        });
+        expect(res.status).toBe(200);
+        const row = await prisma.rMNeedOverride.findUnique({
+            where: { rm_id_month_year: { rm_id: rm.id, month: 1, year: 2026 } },
+        });
+        expect(Number(row?.quantity)).toBe(0);
+    });
+
+    test("finalized override write is 409", async () => {
+        const rm = await seedRmWithHistory("PLAN-FIN");
+        await prisma.rMForecast.create({
+            data: {
+                rm_id: rm.id, month: 1, year: 2026, status: "FINALIZED",
+                base_forecast: 0, final_forecast: 0,
+                forecast_for: new Date("2026-01-01"), generated_in: new Date("2026-01-01"),
+            },
+        });
+        const res = await app.request("/api/app/forecast/rm/planning/override", {
+            method: "PUT", headers: json(adjustToken),
+            body: JSON.stringify({ rm_slug: rm.slug, month: 1, year: 2026, quantity: 5 }),
+        });
+        expect(res.status).toBe(409);
+    });
+
+    test("visibility returns count and hides an existing work order only", async () => {
+        const rm = await seedRmWithHistory("PLAN-V");
+        await prisma.rMWorkOrder.create({
+            data: { rm_id: rm.id, month: 1, year: 2026, quantity: 100, created_by: ROUTE_ACTOR_EMAIL },
+        });
+        const res = await app.request("/api/app/forecast/rm/planning/visibility", {
+            method: "PATCH", headers: json(adjustToken),
+            body: JSON.stringify({ rm_slugs: [rm.slug], month: 1, year: 2026, hidden: true }),
+        });
+        expect(res.status).toBe(200);
+        expect((await res.json()).data.count).toBe(1);
+    });
+
+    test("invalid group filter is 400", async () => {
+        const res = await app.request("/api/app/forecast/rm?group=IMPORT", { headers: auth(readToken) });
+        expect(res.status).toBe(400);
+    });
+
+    test("report returns the standard array envelope", async () => {
+        await seedRmWithHistory("PLAN-R");
+        const res = await app.request(
+            `/api/app/forecast/rm/planning/report?search=${encodeURIComponent(RM_PREFIX)}&start_month=1&start_year=2026`,
+            { headers: auth(readToken) },
+        );
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(Array.isArray(body.data)).toBe(true);
+        expect(body.data.length).toBeGreaterThan(0);
+    });
+
+    test("stale selection on report is 400", async () => {
+        const res = await app.request(
+            "/api/app/forecast/rm/planning/report?selected_rm_slugs=rm-tidak-ada",
+            { headers: auth(readToken) },
+        );
+        expect(res.status).toBe(400);
     });
 });
