@@ -142,7 +142,7 @@ export function useForecastRmTableState() {
         externalSyncSearch.current = "";
         selfNavigationSearch.current = null;
         setSearchInput("");
-        patch({ group: undefined, visibility: "VISIBLE", status: undefined, search: undefined, page: 1 });
+        patch({ visibility: "VISIBLE", status: undefined, search: undefined, page: 1 });
     }, [patch]);
 
     const queryParams = useMemo<z.infer<typeof QueryForecastRmSchema>>(

@@ -38,6 +38,7 @@ const VALID_ID = "11111111-1111-4111-8111-111111111111";
 let systemToken: string;
 let noPermToken: string;
 let readToken: string;
+let rmReadToken: string;
 let settingsToken: string;
 let acuanToken: string;
 let edarToken: string;
@@ -158,6 +159,7 @@ beforeAll(async () => {
         is_system: isSystem,
         email: systemAccount ? "superadmin@test.local" : ACTOR,
     });
+    rmReadToken = await mint(["forecast:rm:read"]);
     [systemToken, noPermToken, readToken, settingsToken, acuanToken, edarToken, acuanEdarToken, settingsAcuanToken, allToken, historyClearToken] = await Promise.all([
         mint([], true, true),
         mint([]),
@@ -193,6 +195,13 @@ const endpointCases = [
 ] as const;
 
 describe("forecast settings route authentication and explicit permissions", () => {
+    test("RM-only reader can read mode but cannot update settings or read FG groups", async () => {
+        const response = await app.request(BASE, { headers: auth(rmReadToken) });
+        expect(response.status).toBe(200);
+        expect(successEnvelope(ResponseForecastSettingSchema).safeParse(await response.json()).success).toBe(true);
+        expect((await app.request(BASE, { method: "PUT", headers: json(rmReadToken), body: JSON.stringify({ fg_forecast_active: false }) })).status).toBe(403);
+        expect((await app.request(`${BASE}/groups`, { headers: auth(rmReadToken) })).status).toBe(403);
+    });
     for (const endpoint of endpointCases) {
         test(`${endpoint.name}: 401 without authentication`, async () => {
             const hasBody = "body" in endpoint;

@@ -13,6 +13,7 @@ import {
 } from "@/features/forecast/components/period-label";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { OpenPoPeriod } from "./open-po-columns";
+import { isMasterRmColumn } from "../master-columns";
 
 type Period = { month: number; year: number };
 
@@ -59,7 +60,7 @@ export function getForecastRmColumns({
       id: "rm_code",
       enableHiding: false,
       header: () => (
-        <span className="flex items-center gap-1 text-[9px] uppercase">
+        <span className="flex items-center gap-1">
           <SortableHeader label="Kode" sortKey="code" {...sortProps} />
         </span>
       ),
@@ -131,11 +132,21 @@ export function getForecastRmColumns({
           if (!planning) return <span className="text-muted-foreground">Planning tidak tersedia</span>;
           return <div className="flex gap-2">{periods.map((period) => {
             const month = planning.monthly.find((item) => item.month === period.month && item.year === period.year);
-            return <div key={`${period.year}-${period.month}`} className="flex min-w-24 flex-col gap-1 rounded-md border border-border p-2">
-              {!fgForecastActive && <ForecastMonthCell period={period} row={row.original} fgForecastActive={false} inTotalNeedHorizon={periods.indexOf(period) < planning.effective_horizon} needBuy={row.original.monthly_data.find((item) => item.month === period.month && item.year === period.year)?.need_buy ?? false} />}
-              <span className="text-[9px] text-muted-foreground">{formatForecastPeriod(period.month, period.year)} · Kebutuhan</span>
-              <span className="font-mono text-sm font-bold">{month ? formatQty(month.effective_need) : "Tidak tersedia"}</span>
-              {month && <><span className="text-[9px] text-muted-foreground">Sumber: {formatQty(month.source_need)}</span>{month.override_need !== null && <span className="text-[9px] text-warning">Override</span>}{month.locked ? <span className="text-[9px] text-muted-foreground">Terkunci</span> : onEditNeed && <Can perm={PERMISSIONS.forecastRm.adjust}><button type="button" className="text-xs text-primary" aria-label={`Ubah kebutuhan ${row.original.rm_name} ${formatForecastPeriod(period.month, period.year)}`} onClick={() => onEditNeed(row.original, period)}>Ubah</button></Can>}</>}
+            const overridden = month ? month.override_need !== null : false;
+            const inHorizon = periods.indexOf(period) < planning.effective_horizon;
+            return <div key={`${period.year}-${period.month}`} className="flex min-w-20 flex-col gap-1 rounded-md border border-border p-2">
+              {!fgForecastActive && <ForecastMonthCell period={period} row={row.original} fgForecastActive={false} inTotalNeedHorizon={inHorizon} needBuy={row.original.monthly_data.find((item) => item.month === period.month && item.year === period.year)?.need_buy ?? false} />}
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[9px] text-muted-foreground">{formatForecastPeriod(period.month, period.year)}{overridden ? " *" : ""}</span>
+                {month?.locked && <span className="text-[8px] font-bold uppercase text-muted-foreground">Kunci</span>}
+              </div>
+              <span
+                className={`font-mono text-sm font-bold ${month ? (overridden ? "text-warning" : "text-foreground") : "text-muted-foreground"}`}
+                title={month ? `Sumber: ${formatQty(month.source_need)}${overridden ? " · Override manual" : " · Mengikuti sumber"}` : "Tidak tersedia"}
+              >
+                {month ? formatQty(month.effective_need) : "—"}
+              </span>
+              {month && !month.locked && onEditNeed && <Can perm={PERMISSIONS.forecastRm.adjust}><button type="button" className="text-left text-[10px] font-bold text-primary" aria-label={`Ubah kebutuhan ${row.original.rm_name} ${formatForecastPeriod(period.month, period.year)}`} onClick={() => onEditNeed(row.original, period)}>Ubah</button></Can>}
             </div>;
           })}</div>;
         }
@@ -239,11 +250,11 @@ export function getForecastRmColumns({
         </span>
       ),
     },
-    ...getPlanningColumns({ planningMode, periodsLength: periods.length, onWorkOrder, openPoPeriods, onOpenPoCell }),
+    ...getPlanningColumns({ planningMode, periodsLength: periods.length, onWorkOrder, openPoPeriods, onOpenPoCell }).filter((column) => planningMode || !column.id || isMasterRmColumn(column.id)),
     {
       id: "need_produce",
       header: () => (
-        <span className="flex items-center gap-1 text-[9px] uppercase">
+        <span className="flex items-center gap-1">
           <SortableHeader
             label="Need Purch."
             sortKey="need_produce"

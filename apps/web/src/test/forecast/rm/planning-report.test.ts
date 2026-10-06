@@ -2,24 +2,70 @@ import { describe, expect, it } from "vitest";
 import { buildRmPlanningReportQuery, renderRmPlanningReport } from "@/features/forecast/rm/planning-report";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 describe("RM planning report", () => {
+ it("omits planning and all Open PO columns from Master table exports despite stale preferences", () => {
+  const ids = ["rm_code", "current_stock", "total_need", "total_need_two_months", "recommendation", "workorder", "net_stock", "current_stock_open_po", "open_po_monthly", "total_po"];
+  expect(buildRmPlanningReportQuery({}, ids, []).export_columns).toBe("rm_code,current_stock");
+  expect(buildRmPlanningReportQuery({ group: "FFO" }, ids, []).export_columns).toBe(ids.join(","));
+ });
+ it("retains zero overrides and row horizon while printing integer quantities", () => {
+  const row = { rm_name: "Oil", rm_code: "RM-001", planning: { effective_horizon: 1, total_need: 0.25,
+   monthly: [{ month: 12, year: 2026, effective_need: 0, override_need: 0 }, { month: 1, year: 2027, effective_need: 0.25, override_need: null }] }, sales_history: [], open_po_monthly: [] } as unknown as ResponseForecastRmDTO;
+  const html = renderRmPlanningReport([row], { group: "FFO", start_month: 12, start_year: 2026, horizon: 2 }, ["forecast-values", "total_need"]);
+  expect(html).toContain('class="num forecast in-horizon manual-override">0 *</td>');
+  expect(html).toContain('class="num forecast">0</td>');
+  expect(html).toContain("0 (1 bln)");
+  expect(html).not.toContain("0,25");
+ });
+ it("rounds quantities, percentages and work-order values without decimal commas in all four PDFs", () => {
+  const row = { rm_name: "Oil", current_stock: 1234.6, mape: 12.6, work_order_status: "DRAFT", work_order_quantity: 2.75,
+   planning: { total_need: 2.75 }, total_need: 2.75, sales_history: [], open_po_monthly: [] } as unknown as ResponseForecastRmDTO;
+  for (const group of [undefined, "FFO", "FP_IMPORT", "FP_LOCAL"] as const) {
+   const html = renderRmPlanningReport([row], { group }, ["current_stock", "mape", "workorder", "total_need"]);
+   expect(html).toContain(">1.235</td>"); expect(html).toContain(">13%</td>");
+   if (group) { expect(html).toContain("DRAFT: 3"); expect(html).toContain(">3</td>"); }
+   else { expect(html).not.toContain("DRAFT:"); expect(html).not.toContain("Total Need</th>"); }
+   expect(html).not.toContain("2,75"); expect(html).not.toContain("1.234,6");
+  }
+ });
+ it("prints Master Need Purchase with the same remaining-stock meaning as its engine table", () => {
+  const row = { current_stock: 10, need_produce: 0, monthly_data: [{ month: 12, year: 2026, final_forecast: 7, base_forecast: 5 }], sales_history: [], open_po_monthly: [] } as unknown as ResponseForecastRmDTO;
+  expect(renderRmPlanningReport([row], { start_month: 12, start_year: 2026 }, ["need_produce"])).toContain("Sisa 3");
+ });
+ it("identifies all four reports and separates master engine values from recommendation overrides", () => {
+  const row = { rm_code: "RM-001", rm_name: "Oil", safety_stock: 12, total_need: 7,
+   monthly_data: [{ month: 12, year: 2026, final_forecast: 7, base_forecast: 5 }],
+   planning: { source: "RM_ENGINE", safety_stock: 45, total_need: 99, monthly: [{ month: 12, year: 2026, effective_need: 99 }] },
+   sales_history: [], open_po_monthly: [],
+  } as unknown as ResponseForecastRmDTO;
+  const master = renderRmPlanningReport([row], { start_month: 12, start_year: 2026, horizon: 1 }, ["rm_name", "forecast-values", "safety_stock"]);
+  expect(master).toContain("<h1>Master RM</h1>");
+  expect(master).toContain(">7</td>"); expect(master).toContain(">12</td>"); expect(master).not.toContain(">99</td>");
+  for (const [group, title] of [["FFO", "Rekomendasi FFO"], ["FP_IMPORT", "Rekomendasi FP Import"], ["FP_LOCAL", "Rekomendasi FP Local"]] as const) {
+   const html = renderRmPlanningReport([row], { group, start_month: 12, start_year: 2026, horizon: 1 }, ["rm_name", "forecast-values"]);
+   expect(html).toContain(`<h1>${title}</h1>`); expect(html).toContain(">99</td>");
+   expect(html).toContain("<strong>RM-001</strong>");
+   expect(html).toContain('class="print-exact rm-report"'); expect(html).toContain("size:A4 landscape");
+   expect(html).toContain("Dibuat Oleh:"); expect(html).toContain("Diketahui Oleh:"); expect(html).toContain("Disetujui Oleh:");
+  }
+ });
  it("keeps filters and ordered visible columns while removing pagination and stale selection", () => {
   expect(buildRmPlanningReportQuery({ page: 2, take: 25, group: "FP_LOCAL", visibility: "HIDDEN", start_month: 12, start_year: 2026, horizon: 4, po_months: 2, search: "oil", sortBy: "code", sortOrder: "desc", selected_rm_slugs: "stale" }, ["select", "rm_name", "actions", "source", "total_need_two_months", "rm_name"], [])).toEqual({ group: "FP_LOCAL", visibility: "HIDDEN", start_month: 12, start_year: 2026, horizon: 4, po_months: 2, search: "oil", sortBy: "code", sortOrder: "desc", export_mode: "table", export_columns: "rm_name,source,total_need_two_months" });
   expect(buildRmPlanningReportQuery({}, ["rm_code"], ["a", "b", "a"]).selected_rm_slugs).toBe("a,b");
  });
  it("escapes text and prints server planning values without legacy substitutions", () => {
   const row = { rm_name: "<img src=x onerror=alert(1)>", total_need: 999, planning: { total_need: 123, safety_stock: 45, total_need_two_months: 67, recommendation_quantity: 89 } } as ResponseForecastRmDTO;
-  const html = renderRmPlanningReport([row], { start_month: 12, start_year: 2026 }, ["rm_name", "total_need", "safety_stock", "total_need_two_months", "recommendation"], { fullName: "<script>bad()</script>", position: "PPIC", division: "Ops" });
+  const html = renderRmPlanningReport([row], { group: "FFO", start_month: 12, start_year: 2026 }, ["rm_name", "total_need", "safety_stock", "total_need_two_months", "recommendation"], { fullName: "<script>bad()</script>", position: "PPIC", division: "Ops" });
   expect(html).toContain("&lt;img"); expect(html).not.toContain("<img"); expect(html).toContain("&lt;script&gt;"); expect(html).toContain("Des 2026");
   for (const value of [123,45,67,89]) expect(html).toContain(`>${value}</td>`);
   expect(html).not.toContain(">999</td>");
-  expect(renderRmPlanningReport([{ rm_name: "Legacy", total_need: 999 } as ResponseForecastRmDTO], {}, ["total_need"])).not.toContain(">999</td>");
+  expect(renderRmPlanningReport([{ rm_name: "Legacy", total_need: 999 } as ResponseForecastRmDTO], { group: "FFO" }, ["total_need"])).not.toContain(">999</td>");
  });
  it("expands visible month groups in order across years using effective server needs", () => {
   const row = { rm_name: "Oil", planning: { monthly: [{ month: 12, year: 2026, effective_need: 321 }, { month: 1, year: 2027, effective_need: 654 }] }, open_po_monthly: [{ month: 11, year: 2026, quantity: 11 }, { month: 1, year: 2027, quantity: 22 }], sales_history: [] } as unknown as ResponseForecastRmDTO;
-  const html = renderRmPlanningReport([row], { start_month: 12, start_year: 2026, horizon: 2, po_months: 2 }, ["rm_name", "forecast-values", "open_po_monthly"]);
-  expect(html.indexOf("Nama RM</th>")).toBeLessThan(html.indexOf("Kebutuhan / Bulan Des 2026</th>"));
-  expect(html.indexOf("Kebutuhan / Bulan Des 2026</th>")).toBeLessThan(html.indexOf("Kebutuhan / Bulan Jan 2027</th>"));
-  expect(html).toContain("Open PO / Bulan Nov 2026</th>"); expect(html).toContain("Open PO / Bulan Jan 2027</th>");
+  const html = renderRmPlanningReport([row], { group: "FFO", start_month: 12, start_year: 2026, horizon: 2, po_months: 2 }, ["rm_name", "forecast-values", "open_po_monthly"]);
+  expect(html.indexOf("Material / Kode</th>")).toBeLessThan(html.indexOf("NEED Des 2026</th>"));
+  expect(html.indexOf("NEED Des 2026</th>")).toBeLessThan(html.indexOf("NEED Jan 2027</th>"));
+  expect(html).toContain("PO Nov 2026</th>"); expect(html).toContain("PO Jan 2027</th>");
   expect(html).toContain(">321</td>"); expect(html).toContain(">654</td>"); expect(html).not.toContain("Safety Stock</th>");
  });
 
@@ -30,8 +76,8 @@ describe("RM planning report", () => {
    { rm_name: "C", planning: { source: "FG_BOM" } },
   ] as ResponseForecastRmDTO[];
   const html = renderRmPlanningReport(rows, { group: "FP_LOCAL" }, ["rm_name"]);
-  expect(html).toContain("Mode: FG_BOM, RM_ENGINE");
-  expect(html).not.toContain("FG_BOM, RM_ENGINE, FG_BOM");
+  expect(html).toContain("Mode: Forecast FG / BOM, Forecast RM");
+  expect(html).not.toContain("Forecast FG / BOM, Forecast RM, Forecast FG / BOM");
   expect(html).not.toContain("Sumber</th>");
  });
  it("states unavailable mode for absent planning instead of guessing from group", () => {

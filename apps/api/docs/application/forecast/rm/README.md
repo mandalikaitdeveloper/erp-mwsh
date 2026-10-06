@@ -5,11 +5,40 @@ before reading the planning list. It adds `rm_work_orders.hidden_at` and
 `rm_need_overrides`; an older database otherwise returns HTTP 500 for the list.
 Use the existing migration deployment procedure against the intended target.
 
-Frontend grouping uses Semua RM / FFO / FP Import / FP Local tabs and matching
-sidebar entries. Views share `/forecast/rm` with canonical `group` query values;
-supplier-priority classification and API contracts remain unchanged.
+Frontend categories use sidebar entries for FFO / FP Import / FP Local and
+category-specific headings. Views share `/forecast/rm` with canonical `group`
+query values; supplier-priority classification remains unchanged. Master RM
+is available only when FG Forecast is inactive. While FG Forecast is active,
+an ungrouped URL redirects to FFO, preserving period and filters. Global Forecast
+settings GET accepts `forecast:rm:read` for resolving this mode.
+
+Recommendation table follows Material → MOQ → Safety Stock → Net Stock →
+Stock + Open PO → Sales History → LT → Needs Buy → Total Need → Recommendation →
+Open PO → Total Open PO → Work Order. Identity combines material name and code.
+Monthly Needs Buy cells open existing planning override controls; Total Need
+opens the existing horizon mutation for one material, initialized from its saved
+effective horizon. The two-month comparison is secondary information within
+Total Need. Master table and recommendation table retain separate preferences.
+Master RM uses the original engine table renderer with engine monthly
+forecasts without Total Need, recommendation, work order, Net Stock or Open PO
+columns. These columns and associated planning actions belong to grouped pages.
+Master CSV/PDF filters stale preferences to the same supported columns. Its PDF prints engine monthly
+forecasts and Need Purchase semantics; grouped PDFs print effective planning
+needs. All four reports reuse Forecast FG document framing with category titles,
+compact month headers and preparer signatures. Filter/selection scope is retained
+across all fetched report rows. Numeric PDF values use whole-number rounding
+with dot thousands separators; calculation precision remains unchanged.
+PDF rendering changes do not alter API contracts.
+MOQ/LT remain read-only; Tester/Discontinue, ranking, unit/special-paper conversion
+and unsupported material links are not introduced by this frontend refinement.
 
 ## Recommendation review corrections (2026-10-06)
+
+Planning list, detail, report and both CSV modes read source, stock, overrides and
+all pages from a bounded RepeatableRead snapshot. FG-active monthly `need_buy`
+is recalculated from cumulative effective FG needs and effective net stock; the
+independent RM engine keeps its existing flags. No endpoint or request changes.
+
 
 - Table-mode `GET /export` maps Recipe Safety Stock to `effective_safety_stock`
   and Stock + Open PO to `available_stock`, matching the table/PDF quantities.

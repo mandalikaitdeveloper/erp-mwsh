@@ -6,15 +6,26 @@ import { PlanningToolbar } from "@/features/forecast/rm/components/planning-tool
 vi.mock("@/components/auth/can", () => ({ Can: ({ children }: { children: React.ReactNode }) => children }));
 afterEach(cleanup);
 
-describe("RM planning group tabs", () => {
-    it("shows four groups, selects URL group, and changes group through existing callback", () => {
-        const onGroupChange = vi.fn();
-        render(<PlanningToolbar group="FP_IMPORT" visibility="VISIBLE" onGroupChange={onGroupChange} onVisibilityChange={vi.fn()} selectedCount={0} hideCount={0} unhideCount={0} onHorizon={vi.fn()} onVisibility={vi.fn()} />);
-        expect(screen.getAllByRole("tab")).toHaveLength(4);
-        expect(screen.getByRole("tab", { name: "FP Import" }).getAttribute("aria-selected")).toBe("true");
-        fireEvent.mouseDown(screen.getByRole("tab", { name: "FFO" }), { button: 0, ctrlKey: false });
-        expect(onGroupChange).toHaveBeenLastCalledWith("FFO");
-        fireEvent.mouseDown(screen.getByRole("tab", { name: "Semua RM" }), { button: 0, ctrlKey: false });
-        expect(onGroupChange).toHaveBeenLastCalledWith(undefined);
+describe("RM contextual bulk actions", () => {
+    it("keeps engine reset while removing planning actions from Master RM", () => {
+        render(<PlanningToolbar planningActions={false} selectedCount={2} hideCount={1} unhideCount={1} onHorizon={vi.fn()} onVisibility={vi.fn()} onClear={vi.fn()} onReset={vi.fn()} />);
+        expect(screen.queryByRole("button", { name: "Atur horizon" })).toBeNull();
+        expect(screen.queryByRole("button", { name: /WO/ })).toBeNull();
+        expect(screen.getByRole("button", { name: "Bulk Reset" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Batal pilih" })).toBeTruthy();
+    });
+    it("shows no panel or disabled action clutter without selection", () => {
+        render(<PlanningToolbar selectedCount={0} hideCount={0} unhideCount={0} onHorizon={vi.fn()} onVisibility={vi.fn()} onClear={vi.fn()} />);
+        expect(screen.queryByRole("button")).toBeNull();
+    });
+    it("shows only eligible WO actions and allows clearing selection", () => {
+        const onVisibility = vi.fn(), onClear = vi.fn();
+        render(<PlanningToolbar selectedCount={2} hideCount={1} unhideCount={0} onHorizon={vi.fn()} onVisibility={onVisibility} onClear={onClear} />);
+        expect(screen.queryByRole("tab")).toBeNull();
+        expect(screen.queryByRole("button", { name: /Tampilkan WO/ })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Sembunyikan WO (1)" }));
+        expect(onVisibility).toHaveBeenCalledWith(true);
+        fireEvent.click(screen.getByRole("button", { name: "Batal pilih" }));
+        expect(onClear).toHaveBeenCalledOnce();
     });
 });

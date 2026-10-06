@@ -307,7 +307,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         perm: PERMISSIONS.forecastRm.read,
         items: [
           {
-            title: "Semua RM",
+            title: "Master RM",
             rmPlanningGroup: "ALL",
             url: "/forecast/rm",
             icon: TrendingUpDown,
@@ -594,6 +594,7 @@ function pruneOrphanLabels(items: SidebarItemConfig[]): SidebarItemConfig[] {
 export function filterSidebarItems(
   items: SidebarItemConfig[],
   can: PermPredicate,
+  fgForecastActive = false,
 ): SidebarItemConfig[] {
   const kept: SidebarItemConfig[] = [];
 
@@ -603,9 +604,10 @@ export function filterSidebarItems(
       continue;
     }
     if (!isItemAllowed(item, can)) continue;
+    if (fgForecastActive && item.rmPlanningGroup === "ALL") continue;
 
     if (item.items?.length) {
-      const children = filterSidebarItems(item.items, can);
+      const children = filterSidebarItems(item.items, can, fgForecastActive);
       if (children.some((c) => c.url || c.items?.length)) {
         kept.push({ ...item, items: children });
       }
@@ -621,8 +623,9 @@ export function filterSidebarItems(
 export function filterSidebarGroups(
   groups: SidebarGroupConfig[],
   can: PermPredicate,
+  fgForecastActive = false,
 ): SidebarGroupConfig[] {
   return groups
-    .map((group) => ({ ...group, items: filterSidebarItems(group.items, can) }))
+    .map((group) => ({ ...group, items: filterSidebarItems(group.items, can, fgForecastActive) }))
     .filter((group) => group.items.some((i) => i.url || i.items?.length));
 }

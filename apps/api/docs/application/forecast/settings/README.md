@@ -83,7 +83,7 @@ Authenticated active user required. Success status shown below; input validation
 
 | Method/path | Permission | Input | Success |
 | --- | --- | --- | --- |
-| GET `/` | `forecast:read` | None | 200 |
+| GET `/` | `forecast:read` or `forecast:rm:read` | None | 200 |
 | PUT `/` | `forecast:settings` | RequestForecastSetting | 200 |
 | GET `/groups` | `forecast:read` | QueryForecastGroup | 200 |
 | POST `/groups` | `forecast:settings` | RequestForecastGroup omitting version | 201 |

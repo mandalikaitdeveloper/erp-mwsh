@@ -1,4 +1,5 @@
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import { Prisma } from "@prisma/client";
 import type { RmPlanningGroupDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import { calculatePlanning } from "./rm-planning.utils.js";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
@@ -115,11 +116,17 @@ export const applyRmPlanning = (
 
     if (ctx.mode === "FG_BOM") {
         response.need_produce = calc.effective[0] ?? 0;
-        response.monthly_data = response.monthly_data.map((month, index) => ({
-            ...month,
-            base_forecast: ctx.sourceMonthly[index] ?? 0,
-            final_forecast: calc.effective[index] ?? 0,
-        }));
+        let cumulativeNeed = new Prisma.Decimal(0);
+        response.monthly_data = response.monthly_data.map((month, index) => {
+            const effectiveNeed = calc.effective[index] ?? 0;
+            cumulativeNeed = cumulativeNeed.plus(effectiveNeed);
+            return {
+                ...month,
+                base_forecast: ctx.sourceMonthly[index] ?? 0,
+                final_forecast: effectiveNeed,
+                need_buy: cumulativeNeed.gt(new Prisma.Decimal(stock).minus(ctx.sourceSafety)),
+            };
+        });
         response.total_forecast = response.monthly_data.reduce(
             (sum, month) => sum + (month.final_forecast ?? 0),
             0,

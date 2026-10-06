@@ -40,7 +40,7 @@ export function getPlanningColumns({
         </div>
       ),
       cell: ({ row }) => (
-        <div className="flex flex-col items-center justify-center rounded-xl border border-warning/25 bg-warning/10 px-2 py-1.5 min-w-[90px]">
+        <div className="flex flex-col items-center justify-center rounded-md border border-warning/25 bg-warning/10 px-2 py-1.5 min-w-[90px]">
           {planningMode ? <><span className="font-mono text-sm font-bold">{row.original.planning ? formatQty(row.original.planning.total_need) : "Tidak tersedia"}</span>{row.original.planning && <span className="text-[9px]">{row.original.planning.effective_horizon} Bln</span>}</> : <TotalNeedDialog row={row.original} maxHorizon={periodsLength} />}
         </div>
       ),

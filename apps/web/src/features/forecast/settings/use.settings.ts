@@ -112,8 +112,9 @@ export function useSettingsSearch() {
 
 /* ─── READ ─────────────────────────────────────────────────────────────────── */
 
-export function useGlobalSettings() {
-    return useQuery(settingsQueries.global());
+export function useGlobalSettings(allowed = true) {
+    const options = settingsQueries.global();
+    return useQuery({ ...options, queryFn: allowed ? options.queryFn : skipToken });
 }
 
 export function useRunForecastSettings(open: boolean) {

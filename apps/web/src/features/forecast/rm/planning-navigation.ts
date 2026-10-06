@@ -3,6 +3,10 @@ import type { RmPlanningGroupDTO } from "@erp/shared/forecast/rm/rm-planning.sch
 
 export type RmNavigationGroup = RmPlanningGroupDTO | "ALL";
 
+export function rmMasterRedirectGroup(group: RmPlanningGroupDTO | undefined, fgForecastActive: boolean) {
+    return fgForecastActive && !group ? "FFO" as const : undefined;
+}
+
 export function rmPlanningNavigation(pathname: string, search: unknown, group: RmNavigationGroup) {
     const parsed = QueryForecastRmSchema.safeParse(search);
     const current = pathname === "/forecast/rm" && parsed.success ? parsed.data : {};

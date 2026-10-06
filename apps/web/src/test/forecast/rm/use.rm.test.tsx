@@ -148,6 +148,6 @@ describe("useForecastRmTableState", () => {
     const { result } = renderHook(() => useForecastRmTableState(), { wrapper });
     result.current.resetFilters();
     const call = navigateMock.mock.calls.at(-1)![0];
-    expect(call.search(searchState)).toMatchObject({ group: undefined, visibility: "VISIBLE", search: undefined, page: 1, start_month: 12, start_year: 2026 });
+    expect(call.search(searchState)).toMatchObject({ group: "FP_LOCAL", visibility: "VISIBLE", search: undefined, page: 1, start_month: 12, start_year: 2026 });
   });
 });

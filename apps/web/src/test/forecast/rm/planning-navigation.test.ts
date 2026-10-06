@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { rmPlanningNavigation, rmPlanningGroupActive } from "@/features/forecast/rm/planning-navigation";
+import { rmPlanningNavigation, rmPlanningGroupActive, rmMasterRedirectGroup } from "@/features/forecast/rm/planning-navigation";
 
 describe("RM group navigation", () => {
+    it("redirects only the master view when FG Forecast is active", () => {
+        expect(rmMasterRedirectGroup(undefined, true)).toBe("FFO");
+        expect(rmMasterRedirectGroup(undefined, false)).toBeUndefined();
+        for (const group of ["FFO", "FP_IMPORT", "FP_LOCAL"] as const) expect(rmMasterRedirectGroup(group, true)).toBeUndefined();
+    });
     it("preserves RM period and filters while resetting pagination", () => {
         expect(rmPlanningNavigation("/forecast/rm", { start_year: 2026, start_month: 10, horizon: 4, visibility: "HIDDEN", page: 8 }, "FP_IMPORT"))
             .toMatchObject({ start_year: 2026, start_month: 10, horizon: 4, visibility: "HIDDEN", page: 1, group: "FP_IMPORT" });

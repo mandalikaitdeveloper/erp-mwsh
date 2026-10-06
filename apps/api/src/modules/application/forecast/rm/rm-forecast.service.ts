@@ -1,4 +1,5 @@
 import prisma from "../../../../config/prisma.js";
+import { withRmPlanningSnapshot } from "./internal/rm-planning.snapshot.shared.js";
 import { Prisma } from "@prisma/client";
 import type {
     RequestForecastRmDTO,
@@ -73,7 +74,7 @@ export const run = async (
 export const get = async (
     query: QueryForecastRmDTO,
 ): Promise<PaginatedResponse<ResponseForecastRmDTO, QueryForecastRmDTO>> =>
-    getForecastRm(prisma, query);
+    withRmPlanningSnapshot(prisma, (db) => getForecastRm(db, query));
 
 export const exportCsv = async (query: QueryForecastRmDTO): Promise<Buffer> => {
     // Explicit table mode: honor filters, selection and exported columns. The
@@ -82,24 +83,26 @@ export const exportCsv = async (query: QueryForecastRmDTO): Promise<Buffer> => {
         const columns = query.export_columns
             ? (query.export_columns.split(",") as RmPlanningColumnDTO[])
             : DEFAULT_RM_PLANNING_COLUMNS;
-        const reportRows = await getRmPlanningReport(prisma, query);
+        const reportRows = await withRmPlanningSnapshot(prisma, (db) => getRmPlanningReport(db, query), 120_000);
         return buildRmPlanningTableCsv(reportRows, columns, query);
     }
-    const rows: ResponseForecastRmDTO[] = [];
     const horizon = query.horizon ?? DEFAULT_FORECAST_HORIZON;
-    let page = 1;
-    let total = 0;
-    do {
-        const result = await getForecastRm(prisma, { ...query, page, take: EXPORT_PAGE_SIZE });
-        total = result.total;
-        // One exported line represents one RM-period, not one RM card.
-        if (total * horizon > EXPORT_MAX_ROWS) {
-            throw new BadRequestError("Export melebihi batas 50.000 baris");
-        }
-        rows.push(...result.items);
-        page += 1;
-        if (result.items.length === 0) break;
-    } while (rows.length < total);
+    const rows = await withRmPlanningSnapshot(prisma, async (db) => {
+        const items: ResponseForecastRmDTO[] = [];
+        let page = 1;
+        let total = 0;
+        do {
+            const result = await getForecastRm(db, { ...query, page, take: EXPORT_PAGE_SIZE });
+            total = result.total;
+            if (total * horizon > EXPORT_MAX_ROWS) {
+                throw new BadRequestError("Export melebihi batas 50.000 baris");
+            }
+            items.push(...result.items);
+            page += 1;
+            if (result.items.length === 0) break;
+        } while (items.length < total);
+        return items;
+    }, 120_000);
     const headers = ["RM_SLUG", "RM_CODE", "RM_NAME", "MONTH", "YEAR", "BASE_FORECAST", "FINAL_FORECAST", "STATUS", "NEED_BUY", "NEED_PURCHASE", "CURRENT_STOCK", "OPEN_PO_QUANTITY", "RECOMMENDATION_QUANTITY"];
     return toCsv(headers, rows.flatMap((row) => {
         const needPurchase = row.monthly_data[0]
@@ -121,11 +124,11 @@ export const detail = async (
     year: number,
     horizon = DEFAULT_FORECAST_HORIZON,
 ): Promise<ResponseForecastRmDTO> =>
-    getForecastRmDetail(prisma, rm_slug, month, year, horizon);
+    withRmPlanningSnapshot(prisma, (db) => getForecastRmDetail(db, rm_slug, month, year, horizon));
 
 export const planningReport = async (
     query: QueryForecastRmDTO,
-): Promise<ResponseForecastRmDTO[]> => getRmPlanningReport(prisma, query);
+): Promise<ResponseForecastRmDTO[]> => withRmPlanningSnapshot(prisma, (db) => getRmPlanningReport(db, query), 120_000);
 
 export const listOpenPo = async (
     rm_slug: string,

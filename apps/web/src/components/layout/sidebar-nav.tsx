@@ -7,6 +7,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { usePermissions } from "@/features/auth/use.permissions";
 import { recipeForecastHandoff } from "@/features/forecast/recipe/recipe-search";
 import { rmPlanningNavigation, rmPlanningGroupActive } from "@/features/forecast/rm/planning-navigation";
+import { useGlobalSettings } from "@/features/forecast/settings/use.settings";
+import { PERMISSIONS } from "@/shared/permissions";
 import {
     type SidebarItemConfig,
     SIDEBAR_GROUPS,
@@ -227,10 +229,12 @@ export function SidebarNav({
 }) {
     const pathname = useRouterState({ select: (s) => s.location.pathname });
     const { hasAny } = usePermissions();
+    const { data: settings } = useGlobalSettings(hasAny([PERMISSIONS.forecastRm.read]));
+    const fgForecastActive = settings?.fg_forecast_active ?? true;
 
     const groups = useMemo(
-        () => filterSidebarGroups(SIDEBAR_GROUPS, (perm) => hasAny(Array.isArray(perm) ? perm : [perm])),
-        [hasAny],
+        () => filterSidebarGroups(SIDEBAR_GROUPS, (perm) => hasAny(Array.isArray(perm) ? perm : [perm]), fgForecastActive),
+        [hasAny, fgForecastActive],
     );
 
     return (

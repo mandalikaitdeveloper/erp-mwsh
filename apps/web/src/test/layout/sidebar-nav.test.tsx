@@ -5,7 +5,8 @@ import type { AnchorHTMLAttributes } from "react";
 import { SidebarNav } from "@/components/layout/sidebar-nav";
 import { PERMISSIONS } from "@/shared/permissions";
 
-const state = vi.hoisted(() => ({ location: { pathname: "/", search: {} as Record<string, unknown> }, permissions: [] as string[] }));
+const state = vi.hoisted(() => ({ location: { pathname: "/", search: {} as Record<string, unknown> }, permissions: [] as string[], fgActive: false }));
+vi.mock("@/features/forecast/settings/use.settings", () => ({ useGlobalSettings: () => ({ data: { fg_forecast_active: state.fgActive } }) }));
 vi.mock("@tanstack/react-router", () => ({
     useRouterState: ({ select }: { select: (router: { location: typeof state.location }) => unknown }) => select(state),
     Link: ({ to, search, onClick, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { to: string; search?: Record<string, unknown> }) => {
@@ -17,9 +18,19 @@ vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({ hasAny: (keys: string[]) => keys.some(key => state.permissions.includes(key)) }),
 }));
 afterEach(cleanup);
-beforeEach(() => { state.location = { pathname: "/", search: {} }; state.permissions = [PERMISSIONS.inventory.fgStockRead]; });
+beforeEach(() => { state.location = { pathname: "/", search: {} }; state.permissions = [PERMISSIONS.inventory.fgStockRead]; state.fgActive = false; });
 
 describe("collapsed sidebar navigation", () => {
+    it("removes master but keeps recommendations when FG activates", () => {
+        state.location = { pathname: "/forecast/rm", search: { group: "FFO" } };
+        state.permissions = [PERMISSIONS.forecastRm.read];
+        const view = render(<SidebarNav />);
+        expect(screen.getByRole("link", { name: "Master RM" })).toBeTruthy();
+        state.fgActive = true;
+        view.rerender(<SidebarNav />);
+        expect(screen.queryByRole("link", { name: "Master RM" })).toBeNull();
+        for (const name of ["FFO", "FP Import", "FP Local"]) expect(screen.getByRole("link", { name })).toBeTruthy();
+    });
     it("splits RM sidebar groups and highlights only the selected group", () => {
         state.location = { pathname: "/forecast/rm", search: { group: "FP_IMPORT", start_year: 2026, start_month: 10, page: 4 } };
         state.permissions = [PERMISSIONS.forecastRm.read];
@@ -30,10 +41,10 @@ describe("collapsed sidebar navigation", () => {
         expect(query.get("group")).toBe("FP_IMPORT");
         expect(query.get("page")).toBe("1");
         expect(query.get("start_month")).toBe("10");
-        for (const name of ["Semua RM", "FFO", "FP Local"]) {
+        for (const name of ["Master RM", "FFO", "FP Local"]) {
             expect(screen.getByRole("link", { name }).getAttribute("aria-current")).toBeNull();
         }
-        expect(new URL(screen.getByRole("link", { name: "Semua RM" }).getAttribute("href")!, "http://localhost").searchParams.has("group")).toBe(false);
+        expect(new URL(screen.getByRole("link", { name: "Master RM" }).getAttribute("href")!, "http://localhost").searchParams.has("group")).toBe(false);
     });
     it.each([1, 4, 12])("passes Forecast horizon %s into Recipes navigation", horizon => {
         state.location = { pathname: "/forecast", search: { horizon, start_year: 2020, start_month: 1 } };

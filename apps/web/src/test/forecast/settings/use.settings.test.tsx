@@ -250,6 +250,12 @@ describe("useActionClearHistory", () => {
 });
 
 describe("useGlobalSettings / useGroups / useGroup query key scoping", () => {
+    it("does not fetch global settings for a navigation actor without RM permission", async () => {
+        const { wrapper } = makeWrapper();
+        const { result } = renderHook(() => useGlobalSettings(false), { wrapper });
+        await act(async () => { await result.current.refetch(); });
+        expect(getGlobalSettingsMock).not.toHaveBeenCalled();
+    });
     it("useGlobalSettings reads the global key", async () => {
         getGlobalSettingsMock.mockResolvedValueOnce(settingResponse);
         const { wrapper } = makeWrapper();

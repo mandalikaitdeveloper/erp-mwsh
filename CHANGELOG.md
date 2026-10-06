@@ -4,6 +4,46 @@
 
 ### Fixed
 
+- Master RM removes Total Need, recommendation, work order, Net Stock and all
+  Open PO columns from its table and PDF/CSV, including stale column preferences.
+  Related planning actions and the Open PO horizon filter remain grouped-only.
+- Master RM, FFO, FP Import and FP Local PDF reports reuse Forecast FG document
+  framing with category titles, compact month columns, material identity and
+  preparer signatures. Master prints engine values; recommendations retain
+  effective backend needs, overrides and row horizons. All four PDFs display
+  rounded whole numbers with dot thousands separators, preserving calculation precision.
+- Ungrouped `/forecast/rm` restores its original independent-engine table instead
+  of planning overlay cells. Its sidebar/page label is now Master RM; grouped
+  recommendations retain their separate table and FG-active visibility rules.
+- RM Total Need displays its amount and horizon on one line; the first-two-month
+  comparison moves into an explanatory tooltip instead of stacking in every row.
+- RM Sales History, Needs Buy and monthly Open PO show month labels once in
+  table headers, with aligned quantity cells and preserved period-specific actions.
+- RM Needs Buy tooltips use bounded width, padding, separated source/status
+  details and a wrapping shortage message.
+- RM recommendation quantities retain two decimal places on screen. Page actions
+  and filters occupy separate rows; recommendation columns use consistent cells
+  independent of the Master Forecast renderer. Work Order defaults preserve
+  fractional quantities; cumulative coverage avoids floating-point shortages.
+- Horizon Total Need identifies the selected material, offers quick month choices
+  and previews its period range, including year rollover. Override dialogs group
+  source/effective quantities with input guidance and clearer action placement.
+- FG-active RM monthly buy flags follow effective FG needs and Safety Stock.
+  RM list/detail/report/CSV reads use a bounded consistent database snapshot.
+
+- FFO/FP recommendations now use the legacy operational table order, combined
+  material identity, compact Sales/Needs Buy/Open PO tiles and per-material
+  Total Need horizon editing. Engine diagnostics remain in the master layout.
+  Recommendation table preferences are stored separately from master settings.
+
+- RM recommendations use category-specific headings and compact legacy-inspired
+  controls. Redundant group tabs and visibility dropdown are removed; selection
+  actions appear only for selected RM. FG-active mode hides the master view and
+  its sidebar item while retaining all three recommendation categories.
+- Global Forecast settings can be read with `forecast:rm:read` as well as
+  `forecast:read`, allowing RM-only users to resolve FG mode. Write and FG group
+  permissions remain unchanged.
+
 - Forecast RM exposes supplier-priority groups as visible tabs and dedicated
   sidebar entries. Group navigation preserves the selected period and filters,
   resets pagination, and highlights only the selected sidebar entry.

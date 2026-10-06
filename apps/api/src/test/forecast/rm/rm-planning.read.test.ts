@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
+import { withRmPlanningSnapshot } from "../../../modules/application/forecast/rm/internal/rm-planning.snapshot.shared.js";
 import {
     getForecastRm,
     getForecastRmDetail,
@@ -96,6 +97,25 @@ async function seedActivePlanningFixture(): Promise<{ rmSlug: string; rmId: stri
 }
 
 describe("getForecastRm active planning overlay", () => {
+    test("keeps planning reads coherent while concurrent stock and overrides change", async () => {
+        const { rmSlug, rmId } = await seedActivePlanningFixture();
+        const query = { search: RM_PREFIX, start_month: 10, start_year: 2026, horizon: 2 };
+        const rows = await withRmPlanningSnapshot(prisma, async (db) => {
+            const before = await getForecastRm(db, query);
+            await prisma.$transaction([
+                prisma.rMStock.create({ data: { rm_id: rmId, location_id: "RMPR-LOC", period_month: monthDate(10, 2026), qty: 200 } }),
+                prisma.rMNeedOverride.create({ data: { rm_id: rmId, month: 11, year: 2026, quantity: 50, created_by: ACTOR } }),
+            ]);
+            const after = await getForecastRm(db, query);
+            return [before.items[0]!, after.items[0]!];
+        });
+        expect(rows[0]!.rm_slug).toBe(rmSlug);
+        expect(rows[1]!.current_stock).toBe(rows[0]!.current_stock);
+        expect(rows[1]!.planning?.total_need).toBe(rows[0]!.planning?.total_need);
+        const fresh = await getForecastRm(prisma, query);
+        expect(fresh.items[0]!.current_stock).toBe(200);
+        expect(fresh.items[0]!.planning?.total_need).toBe(50);
+    });
     test("sorts effective anchor overrides including zero before pagination", async () => {
         const { rmId, rmSlug } = await seedActivePlanningFixture();
         await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
@@ -135,6 +155,8 @@ describe("getForecastRm active planning overlay", () => {
         expect(planning!.total_need_two_months).toBe(100);
         expect(row!.safety_stock).toBe(18);
         expect(row!.monthly_data.map((month) => month.final_forecast)).toEqual([0, 100]);
+        // FG safety creates negative net stock even when first-month need is zero.
+        expect(row!.monthly_data.map((month) => month.need_buy)).toEqual([true, true]);
     });
 
     test("detail works without an RMForecast row in active mode", async () => {

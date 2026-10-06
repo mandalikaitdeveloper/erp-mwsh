@@ -5,7 +5,49 @@ implementation belongs to OpenCode; this checklist covers frontend consumption.
 Browser verification explicitly declined by user on 2026-10-06. Items below are
 manual acceptance scenarios, not claimed browser passes.
 
+## UI and calculation corrections (2026-10-06)
+
+- [x] Restore the ungrouped Master RM table to independent-engine columns/cells; rename its sidebar/page label to Master RM.
+- [x] Align all four RM PDF layouts with Forecast FG and supported Legacy print behavior; verify distinct titles, engine/planning sources, whole-number display, overrides and horizon metadata. PDF rounding preserves underlying calculation precision.
+- [x] Separate page actions from full-width responsive filters.
+- [x] Use dedicated recommendation renderers and consistent semantic table cells.
+- [x] Preserve fractional quantities in recommendations, override source and WO.
+- [x] Compare cumulative RM coverage in exact hundredths.
+- [x] Recalculate FG-active monthly buy flags from the effective source.
+- [x] Read planning source/stock/overrides/pages from one bounded snapshot.
+- [x] Horizon dialog identifies the material, offers quick choices, and previews the selected period range, including year rollover.
+- [x] Needs Buy tooltip uses bounded width, spacing, source/status hierarchy and wrapping warning text.
+- [x] Monthly Sales/Needs Buy/Open PO labels appear once in headers; body values align with their periods and keep period-specific controls.
+- [x] Total Need displays amount/horizon inline; its tooltip explains the two-month comparison and recommendation horizon.
+- [ ] Browser visual verification excluded by user again for this scope.
+
+## Legacy table follow-up (2026-10-06)
+
+- [x] Review complete legacy Recommendation page and table interactions.
+- [x] Separate recommendation columns from master engine columns.
+- [x] Match supported legacy column sequence and compact month tiles.
+- [x] Preserve backend values; show horizon, override and cumulative Net Stock indicators.
+- [x] Open override through monthly tile and initialize per-row horizon from saved value.
+- [x] Scope row horizon mutation to one RM; keep bulk selection independent.
+- [x] Open existing PO details for positive and zero month quantities.
+- [x] Verify recommendation export consumes actual recommendation column order.
+- [ ] Browser/mobile/keyboard visual verification remains excluded by user.
+
+Evidence: [table verification](../superpowers/reviews/2026-10-06-rm-legacy-table-verification.md).
+
 ## Group navigation follow-up (2026-10-06)
+
+Latest refinement supersedes inline tabs below: categories now live only in
+sidebar navigation; the page uses a category heading. Legacy-inspired selection
+actions are contextual. WO hidden view is accessed through a compact action.
+
+- [x] Remove redundant inline group tabs and visibility dropdown.
+- [x] Hide master sidebar and redirect its URL while FG Forecast is active.
+- [x] Preserve FFO/FP Import/FP Local categories in active and inactive modes.
+- [x] Preserve category on search reset; show bulk actions only after selection.
+- [x] Verify RM-only reader can resolve FG mode without gaining write/FG-group access.
+
+Latest evidence: [layout verification](../superpowers/reviews/2026-10-06-rm-layout-verification.md).
 
 - [x] Replace group dropdown with Semua RM / FFO / FP Import / FP Local tabs.
 - [x] Add matching permission-gated sidebar entries with exclusive active state.
@@ -35,3 +77,4 @@ Evidence: [group navigation verification](../superpowers/reviews/2026-10-06-rm-g
 
 Automated results and outstanding quality gates are recorded in
 [`rm-recommendation-fe-verification`](../superpowers/reviews/2026-10-06-rm-recommendation-fe-verification.md).
+- [x] Master RM omits Total Need, recommendation, WO, Net Stock and every Open PO column/filter/action; grouped recommendations retain them. Stale PDF/CSV preferences cannot restore removed columns.

@@ -8,6 +8,14 @@ vi.mock("@/components/auth/can", () => ({ Can: ({ children }: { children: React.
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
 const row = { rm_name: "Test RM", planning: { monthly: [{ month: 1, year: 2026, source_need: 20, effective_need: 0, override_need: 0, locked: false }] } } as ResponseForecastRmDTO;
 describe("RM planning dialogs", () => {
+  test("horizon quick choice preserves single-material scope and shows year rollover", async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    render(<BulkHorizonDialog rmSlugs={["rm-a"]} materialName="Test RM" startPeriod={{ month: 12, year: 2026 }} open onOpenChange={vi.fn()} onSubmit={save} />);
+    fireEvent.click(screen.getByRole("button", { name: "3 bulan" }));
+    expect(screen.getByText("Des 2026 – Feb 2027")).toBeTruthy();
+    fireEvent.click(screen.getByText("Simpan horizon"));
+    await waitFor(() => expect(save).toHaveBeenCalledWith(3));
+  });
   test("shows reset for zero override and hides it when no override exists", () => {
     const props = { period: { month: 1, year: 2026 }, open: true, onOpenChange: vi.fn(), onSubmit: vi.fn(), onReset: vi.fn() };
     const view = render(<NeedOverrideDialog row={row} {...props} />);

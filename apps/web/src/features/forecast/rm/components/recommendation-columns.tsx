@@ -1,0 +1,112 @@
+import type { ColumnDef } from "@tanstack/react-table";
+import { LockKeyhole } from "lucide-react";
+import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import { Button } from "@/components/ui/button";
+import { Can } from "@/components/auth/can";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { PERMISSIONS } from "@/shared/permissions";
+import { cn } from "@/lib/utils";
+import { formatForecastPeriod } from "@/features/forecast/components/period-label";
+import { formatRmQuantity, planningNeedCells } from "../recommendation-state";
+import type { getForecastRmColumns } from "./columns";
+import { FormulaHint } from "./column-cells";
+
+function Quantity({ value, danger = false }: { value: number | null; danger?: boolean }) {
+    return <span className={cn("text-sm font-bold tabular-nums", danger ? "text-destructive" : "text-foreground")}>{value === null ? "—" : formatRmQuantity(value)}</span>;
+}
+
+function MonthLabels({ periods }: { periods: readonly { month: number; year: number }[] }) {
+    return <div className="mt-2 flex gap-2 border-t border-border pt-2">{periods.map(period =>
+        <span key={`${period.year}-${period.month}`} className="w-20 shrink-0 text-center text-[9px] font-semibold text-muted-foreground">{formatForecastPeriod(period.month, period.year)}</span>
+    )}</div>;
+}
+
+function NeedCells({ row, periods, onEdit }: {
+    row: ResponseForecastRmDTO;
+    periods: { month: number; year: number }[];
+    onEdit?: (row: ResponseForecastRmDTO, period: { month: number; year: number }) => void;
+}) {
+    const canAdjust = usePermissions().has(PERMISSIONS.forecastRm.adjust);
+    if (!row.planning) return <span className="text-xs text-muted-foreground">Planning tidak tersedia</span>;
+    const cells = planningNeedCells(row.planning.monthly, periods, row.planning.effective_horizon, row.net_stock);
+    return <div className="flex gap-2">{cells.map(cell => <Tooltip key={`${cell.year}-${cell.month}`}>
+        <TooltipTrigger asChild>
+            <Button variant="ghost" type="button" disabled={!canAdjust || cell.locked || !onEdit || cell.amount === undefined}
+                onClick={() => onEdit?.(row, cell)} aria-label={`Ubah kebutuhan ${row.rm_name} ${formatForecastPeriod(cell.month, cell.year)}`}
+                className={cn("flex h-9 w-20 shrink-0 items-center justify-center gap-1 rounded-md border px-2 py-1.5 text-sm tabular-nums disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    cell.overridden ? "border-warning/25 bg-warning/10" : cell.inHorizon ? "border-border bg-muted/50" : "border-transparent bg-card")}>
+                <span className={cn("font-bold", cell.insufficient ? "text-destructive" : "text-foreground")}>{cell.amount === undefined ? "—" : formatRmQuantity(cell.amount)}{cell.overridden && <span className="ml-0.5 text-warning">*</span>}</span>
+                {cell.locked && cell.amount !== undefined && <LockKeyhole className="size-3 shrink-0 text-muted-foreground" aria-label="Periode terkunci" />}
+            </Button>
+        </TooltipTrigger>
+        <TooltipContent variant="light" sideOffset={6} collisionPadding={12}
+            className="w-64 max-w-[calc(100vw-1.5rem)] space-y-2 whitespace-normal px-3 py-2.5 text-left text-xs leading-5">
+            <div className="flex items-baseline justify-between gap-3">
+                <span className="text-muted-foreground">Kebutuhan sumber</span>
+                <span className="font-bold tabular-nums text-foreground">{cell.source === undefined ? "Tidak tersedia" : formatRmQuantity(cell.source)}</span>
+            </div>
+            <div className="border-t border-border pt-2 text-muted-foreground">
+                <p>{cell.overridden ? "Override manual" : "Mengikuti sumber"}</p>
+                <p>{cell.inHorizon ? "Termasuk dalam horizon" : "Di luar horizon"}</p>
+                {cell.locked && cell.amount !== undefined && <p>Periode terkunci</p>}
+            </div>
+            {cell.insufficient && <p className="border-t border-border pt-2 text-destructive">Kebutuhan kumulatif melebihi Net Stock.</p>}
+        </TooltipContent>
+    </Tooltip>)}</div>;
+}
+
+export function getRmRecommendationColumns(options: Parameters<typeof getForecastRmColumns>[0] & {
+    onEditHorizon: (row: ResponseForecastRmDTO) => void;
+}): ColumnDef<ResponseForecastRmDTO>[] {
+    const columns: ColumnDef<ResponseForecastRmDTO>[] = [
+        { id: "rm_name", enableHiding: false, header: "Material", size: 220, cell: ({ row }) => <div className="min-w-44">
+            <p className="text-sm font-bold text-foreground">{row.original.rm_name}</p>
+            <p className="text-[9px] text-muted-foreground">{row.original.rm_code ?? "Tanpa kode"}</p>
+            {row.original.planning && !row.original.planning.supplier_priority_valid && <p className="text-[9px] text-destructive">Supplier prioritas tidak valid</p>}
+        </div> },
+        { id: "moq", header: "MOQ", cell: ({ row }) => <Quantity value={row.original.moq} /> },
+        { id: "recipe_safety_stock_avg", header: () => <span className="flex items-center text-[9px] uppercase">Safety Stock<FormulaHint title="Safety Stock" formula="Safety Stock efektif dari backend" description="Nilai sesuai sumber Forecast aktif; tidak menghitung ulang engine atau BOM di frontend." /></span>, cell: ({ row }) => <span className="text-sm font-bold tabular-nums text-foreground">{formatRmQuantity(row.original.effective_safety_stock)}</span> },
+        { id: "net_stock", header: "Net Stock", cell: ({ row }) => <div><Quantity value={row.original.net_stock} danger={row.original.net_stock < 0} /><p className="text-[9px] text-muted-foreground">Stok fisik: {formatRmQuantity(row.original.current_stock)}</p></div> },
+        { id: "current_stock_open_po", header: "Stok + Open PO", cell: ({ row }) => <span className="text-sm font-bold tabular-nums text-foreground">{formatRmQuantity(row.original.available_stock)}</span> },
+        { id: "sales-history", header: ({ table }) => <div><span className="text-[9px] font-bold uppercase">Sales History</span><p className="text-[9px] font-normal text-muted-foreground">{options.salesHistoryMonths ?? 3} bulan terakhir</p><MonthLabels periods={table.options.data[0]?.sales_history ?? []} /></div>, cell: ({ row, table }) => <div className="flex gap-2">{(table.options.data[0]?.sales_history ?? []).map(period => {
+            const actual = row.original.sales_history.find(item => item.month === period.month && item.year === period.year)?.actual_sales;
+            return <span key={`${period.year}-${period.month}`} aria-label={`Sales ${row.original.rm_name} ${formatForecastPeriod(period.month, period.year)}`} className="flex h-9 w-20 shrink-0 items-center justify-center rounded-md border border-border bg-muted/50 text-sm font-bold tabular-nums text-foreground">{actual === undefined ? "—" : formatRmQuantity(actual)}</span>;
+        })}</div> },
+        { id: "lead_time", header: "LT", cell: ({ row }) => <div><Quantity value={row.original.lead_time} /><p className="text-[9px] text-muted-foreground">Hari</p></div> },
+        { id: "forecast-values", header: () => <div><span className="text-[9px] font-bold uppercase">Needs Buy</span><p className="text-[9px] font-normal text-muted-foreground">{options.periods.length} bulan<Can perm={PERMISSIONS.forecastRm.adjust}> · klik untuk ubah</Can></p><MonthLabels periods={options.periods} /></div>, size: options.periods.length * 88, cell: ({ row }) => <NeedCells row={row.original} periods={options.periods} onEdit={options.onEditNeed} /> },
+        { id: "total_need", enableHiding: false, header: "Total Need", cell: ({ row }) => {
+            const planning = row.original.planning;
+            if (!planning) return <span className="text-xs text-muted-foreground">Tidak tersedia</span>;
+            const value = <span className="inline-flex items-center gap-2 whitespace-nowrap"><span className="text-sm font-bold tabular-nums text-foreground">{formatRmQuantity(planning.total_need)}</span><span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[9px] font-semibold text-muted-foreground">{planning.effective_horizon} bln</span></span>;
+            const anchor = options.periods[0];
+            const locked = anchor && planning.monthly.find(month => month.month === anchor.month && month.year === anchor.year)?.locked;
+            return <Tooltip>
+                <Can perm={PERMISSIONS.forecastRm.adjust} fallback={<TooltipTrigger asChild><span tabIndex={0} className="inline-flex h-9 items-center">{value}</span></TooltipTrigger>}>
+                    <TooltipTrigger asChild><Button variant="ghost" className="h-9 px-1.5" disabled={locked} aria-label={`Ubah horizon Total Need ${row.original.rm_name}`} onClick={() => options.onEditHorizon(row.original)}>{value}</Button></TooltipTrigger>
+                </Can>
+                <TooltipContent variant="light" sideOffset={6} collisionPadding={12} className="w-64 max-w-[calc(100vw-1.5rem)] space-y-2 whitespace-normal px-3 py-2.5 text-left text-xs leading-5">
+                    <p>Total Need: kebutuhan selama {planning.effective_horizon} bulan dari periode mulai.</p>
+                    <p className="border-t border-border pt-2"><span className="text-muted-foreground">Pembanding 2 bulan pertama: </span><span className="font-bold tabular-nums">{formatRmQuantity(planning.total_need_two_months)}</span></p>
+                    <p className="text-muted-foreground">Rekomendasi memakai Total Need sesuai horizon RM, kemudian memperhitungkan Safety Stock, stok, dan Open PO.</p>
+                </TooltipContent>
+            </Tooltip>;
+        } },
+        { id: "recommendation", header: "Rekomendasi", cell: ({ row }) => {
+            if (!row.original.planning) return <span className="text-xs text-muted-foreground">Tidak tersedia</span>;
+            const quantity = row.original.planning.recommendation_quantity;
+            return <div className="space-y-1"><Quantity value={quantity} /><p><span className={cn("rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest", quantity > 0 ? "border-warning/25 bg-warning/10 text-warning" : "border-success/25 bg-success/10 text-success")}>{quantity > 0 ? "Perlu beli" : "Cukup"}</span></p></div>;
+        } },
+        { id: "open_po_monthly", header: () => <div><span>Open PO</span><MonthLabels periods={options.openPoPeriods ?? []} /></div>, cell: ({ row }) => <div className="flex gap-2">{(options.openPoPeriods ?? []).map(period => {
+            const quantity = row.original.open_po_monthly.find(item => item.month === period.month && item.year === period.year)?.quantity ?? 0;
+            return <Button variant="ghost" key={`${period.year}-${period.month}`} type="button" disabled={!options.onOpenPoCell} aria-label={`Open PO ${row.original.rm_name} ${formatForecastPeriod(period.month, period.year)}: ${formatRmQuantity(quantity)}`} onClick={() => options.onOpenPoCell?.(row.original, period)} className="flex h-9 w-20 shrink-0 items-center justify-center rounded-md border border-border bg-card px-2 py-1.5 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><span className="text-sm font-bold tabular-nums">{formatRmQuantity(quantity)}</span></Button>;
+        })}</div> },
+        { id: "total_po", header: "Total Open PO", cell: ({ row }) => <Quantity value={row.original.open_po_quantity} /> },
+        { id: "workorder", header: "Work Order", cell: ({ row }) => {
+            const { work_order_status: status, work_order_quantity: quantity } = row.original;
+            const label = status && quantity !== null ? `${status}: ${formatRmQuantity(quantity)}` : "Buat WO";
+            return <Can perm={PERMISSIONS.forecastRm.adjust} fallback={<span className="text-xs text-muted-foreground">{status ? label : "Belum ada"}</span>}><Button size="sm" variant="outline" aria-label={status ? `Buka Workorder ${label}` : "Buat Workorder"} onClick={() => options.onWorkOrder(row.original)} className="h-8 text-xs">{label}</Button></Can>;
+        } },
+    ];
+    return columns.map(column => ({ ...column, meta: { ...column.meta, headerClassName: "px-3 py-2 text-[9px] uppercase", getCellClassName: () => "px-3 py-2 align-top" } }));
+}

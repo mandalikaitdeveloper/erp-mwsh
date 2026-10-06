@@ -11,6 +11,10 @@ const needDifference = (periods: { month: number; year: number; base_forecast: n
     const anchor = periods[0];
     return anchor ? (anchor.final_forecast ?? anchor.base_forecast) - currentStock : fallback;
 };
+/** The original RM engine table/print meaning: first-month forecast minus stock. */
+export function formatRmEngineNeedPurchase(item: Pick<ResponseForecastRmDTO, "monthly_data" | "current_stock" | "need_produce">): string {
+    return needLabel(needDifference(item.monthly_data, item.current_stock, item.need_produce), "Pembelian");
+}
 const needProduceLabel = (item: ResponseForecastDTO): string => {
     if (item.need_produce > 0) return `Produksi ${forecastNumber(item.need_produce)}`;
     const base = `Sisa ${forecastNumber(item.stock_surplus)}`;
@@ -38,10 +42,12 @@ td.name{text-align:left;font-weight:400;white-space:normal;overflow-wrap:anywher
 td.name strong{font-weight:800}
 tbody tr:nth-child(even){background:#f5f5f5}
 .need-positive,.need-negative{font-weight:800}
-.fg-report table{font-size:8px}
-.fg-report th,.fg-report td{padding:4px 3px}
-.fg-report th{font-size:8px;letter-spacing:0}
-.fg-report td.name{min-width:100px;max-width:160px}
+.fg-report table,.rm-report table{font-size:8px}
+.fg-report th,.fg-report td,.rm-report th,.rm-report td{padding:4px 3px}
+.fg-report th,.rm-report th{font-size:8px;letter-spacing:0}
+.fg-report td.name,.rm-report td.name{min-width:100px;max-width:160px}
+.rm-report td.in-horizon{background:#eee}
+.rm-report td.manual-override{font-weight:900}
 /* General print follows Legacy's color cues at the user's request. */
 .fg-report{color:oklch(20.8% 0.042 265.755)}
 .fg-report table,.fg-report th,.fg-report td{border-color:oklch(86.9% 0.022 252.894)}
@@ -100,7 +106,18 @@ const renderCell = (cell: Cell): string => {
     return content;
 };
 const renderTable = (headers: Cell[], rows: Cell[][]): string => `<table class="print-exact"><thead><tr><th class="row-number">#</th>${headers.map((cell) => `<th class="${cell.className ?? ""}">${renderCell(cell)}</th>`).join("")}</tr></thead><tbody>${rows.map((row, index) => `<tr><td class="num">${index + 1}</td>${row.map((cell) => `<td class="${cell.className ?? ""}">${renderCell(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
-const render = (title: string, subtitle: string, headers: Cell[], rows: Cell[][], kpis: string[], preparedBy?: PrintReportIdentity): string => `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${escape(title)}</title><style>${style}</style></head><body class="print-exact${(title === "Forecast FG" || title === "Forecast Others") ? " fg-report" : ""}"><div class="toolbar"><button class="primary" onclick="window.print()">Print / Simpan PDF</button><button onclick="window.close()">Tutup</button></div><div class="header"><div><h1>${escape(title)}</h1><div class="muted">${escape(subtitle)}</div></div><div style="text-align:right"><b>Tanggal Cetak</b><br>${escape(new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeStyle: "short" }).format(new Date()))}<br><span class="muted">ERP SYSTEM - AUTO GENERATED</span></div></div>${kpis.length > 0 ? `<div class="kpis">${kpis.map((kpi) => `<div class="kpi">${kpi}</div>`).join("")}</div>` : ""}${renderTable(headers, rows)}<div class="signature-area"><div class="sig-box"><p class="sig-title">Dibuat Oleh:</p><div class="sig-line"></div><span class="sig-role">${escape(preparedBy?.fullName ?? "Staff Produksi & Inventory")}</span>${preparedBy ? `<br><span class="sig-role">${escape(`${preparedBy.position} — ${preparedBy.division}`)}</span>` : ""}</div><div class="sig-box"><p class="sig-title">Diketahui Oleh:</p><div class="sig-line"></div><span class="sig-role">Kepala Bagian / Manager</span></div><div class="sig-box"><p class="sig-title">Disetujui Oleh:</p><div class="sig-line"></div><span class="sig-role">Direktur / COO</span></div></div><script>window.addEventListener("load",()=>setTimeout(()=>window.print(),200));</script></body></html>`;
+const render = (title: string, subtitle: string, headers: Cell[], rows: Cell[][], kpis: string[], preparedBy?: PrintReportIdentity, materialReport = false): string => `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${escape(title)}</title><style>${style}</style></head><body class="print-exact${(title === "Forecast FG" || title === "Forecast Others") ? " fg-report" : materialReport ? " rm-report" : ""}"><div class="toolbar"><button class="primary" onclick="window.print()">Print / Simpan PDF</button><button onclick="window.close()">Tutup</button></div><div class="header"><div><h1>${escape(title)}</h1><div class="muted">${escape(subtitle)}</div></div><div style="text-align:right"><b>Tanggal Cetak</b><br>${escape(new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeStyle: "short" }).format(new Date()))}<br><span class="muted">ERP SYSTEM - AUTO GENERATED</span></div></div>${kpis.length > 0 ? `<div class="kpis">${kpis.map((kpi) => `<div class="kpi">${kpi}</div>`).join("")}</div>` : ""}${renderTable(headers, rows)}<div class="signature-area"><div class="sig-box"><p class="sig-title">Dibuat Oleh:</p><div class="sig-line"></div><span class="sig-role">${escape(preparedBy?.fullName ?? "Staff Produksi & Inventory")}</span>${preparedBy ? `<br><span class="sig-role">${escape(`${preparedBy.position} — ${preparedBy.division}`)}</span>` : ""}</div><div class="sig-box"><p class="sig-title">Diketahui Oleh:</p><div class="sig-line"></div><span class="sig-role">Kepala Bagian / Manager</span></div><div class="sig-box"><p class="sig-title">Disetujui Oleh:</p><div class="sig-line"></div><span class="sig-role">Direktur / COO</span></div></div><script>window.addEventListener("load",()=>setTimeout(()=>window.print(),200));</script></body></html>`;
+/** Reuse Forecast FG document framing without opening a window or recomputing quantities. */
+export function renderMaterialForecastPrint(
+    title: string,
+    subtitle: string,
+    headers: Cell[],
+    rows: Cell[][],
+    preparedBy?: PrintReportIdentity,
+): string {
+    return render(title, subtitle, headers, rows, [], preparedBy, true);
+}
+
 const openPrint = (html: string): boolean => { const win = window.open("", "_blank", "width=1400,height=900"); if (!win) return false; win.document.open(); win.document.write(html); win.document.close(); return true; };
 
 type PrintForecastOptions = { preparedBy?: PrintReportIdentity; fgForecastActive?: boolean; safetyWindowMonths?: number; columnIds?: string[]; periods?: PrintPeriod[] };
