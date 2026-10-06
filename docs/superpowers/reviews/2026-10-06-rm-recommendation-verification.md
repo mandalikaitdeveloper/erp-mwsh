@@ -156,6 +156,23 @@ Findings: 0 critical, 1 suggestion, 2 nits.
 - Nit 2 (applied): merged duplicate schema imports in `rm-planning.report.shared.ts`.
 - Re-verified: 190 RM tests pass, conventions 0 error, arch 21 pass, typecheck clean.
 
+## Final BE gates (Tasks 1–7)
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| RM integration | `NODE_ENV=test bun test --serial --timeout 60000 src/test/forecast/rm/` | **190 pass / 0 fail**, 456 expect calls, 15 files. |
+| Migration | `bun test src/test/migration/rm-recommendation.test.ts` | 7 pass / 0 fail. |
+| Conventions | `bun run check:conventions` | 0 error, 0 warn. |
+| Architecture | `NODE_ENV=test ARCH_ONLY=1 bun test src/test/arch/` | 21 pass / 0 fail. |
+| Typecheck | `NODE_OPTIONS=--max-old-space-size=4096 bun run typecheck` | clean. |
+| Build | `NODE_OPTIONS=--max-old-space-size=4096 bun run build` | exit 0. |
+| Workflow | `bun run check:workflow` | 0 error. |
+| Parity | `bun run check:parity` | 0 error, 0 warn. |
+| Security | `bun run check:security` | PASS, 0 findings. |
+| Diff hygiene | `git diff --check` | clean. |
+
+Scope boundary: this report covers the backend track (plan Tasks 1–7) only. Frontend (Tasks 8–11), integration (12), documentation (13), and whole-branch delivery (14) remain owned by their assigned executors; API endpoints/contracts are ready for the FE track against the fixed shared-contract commit `b5c751d5`.
+
 ## Deviations from the plan (recorded)
 
 1. **Bun 1.3.10 vs pinned 1.3.14.** Baseline is green; proceeding under the installed runtime per `testing-policy.md` bounded execution. Revisit only if a version-specific failure appears.
