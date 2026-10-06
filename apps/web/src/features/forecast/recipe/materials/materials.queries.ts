@@ -7,5 +7,6 @@ export const materialQueries = {
     queryKey: ["forecast.recipe.bom", "material", rmSlug, params],
     queryFn: () => materialService.detail(rmSlug, params),
     refetchOnWindowFocus: true,
+    staleTime: 0,
   }),
 };

@@ -178,9 +178,9 @@ describe("QueryFGRecipeSchema / ParamFGRecipeSchema", () => {
 });
 
 describe("QueryFGRecipeBOMSchema", () => {
-  test("accepts exact horizon and rejects invalid bounds", () => {
+  test("normalizes minimum four-month horizon and rejects invalid bounds", () => {
     expect(QueryFGRecipeBOMSchema.parse({ start_month: "12", start_year: "2026", horizon: "1" }))
-      .toEqual({ start_month: 12, start_year: 2026, horizon: 1 });
+      .toEqual({ start_month: 12, start_year: 2026, horizon: 4 });
     expect(QueryFGRecipeBOMSchema.safeParse({ start_month: "12", start_year: "2100", horizon: "2" }).success).toBe(false);
     expect(QueryFGRecipeBOMSchema.safeParse({ start_month: "10", start_year: "2026", horizon: "0" }).success).toBe(false);
   });

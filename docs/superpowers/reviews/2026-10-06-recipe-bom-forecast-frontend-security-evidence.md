@@ -4,7 +4,7 @@ Scope: apps/web/src/app/(application)/forecast/recipe, apps/web/src/features/for
 Skill: frontend-security-review
 Findings: No blocking frontend security findings in the original scoped code review.
 Remediation: No security remediation required. The separate quality-review import timer finding was approved and fixed, with 8 affected tests passing.
-Re-review: This document normalizes the already completed review recorded in 2026-10-06-recipe-bom-forecast-fe-verification.md for the security evidence checker. No new frontend security review or browser verification is claimed. Backend HTTP tests now independently prove the shared commercial-field boundary.
+Re-review: Fresh 2026-10-06 working-tree review covers MaterialSummary currency formatting, scoped query policy, list factory propagation and Forecast terminal invalidation. Commercial fields remain discriminator-gated React text; no token storage, HTML injection, unsafe navigation or new credential path. Updated HTTP tests prove commercial omission. Browser remains explicitly skipped.
 Status: PASS
 
 Original security checkpoint approved by user at 11:20 WIB on 2026-10-06.
@@ -28,3 +28,15 @@ and business acceptance remain unverified; browser explicitly skipped by user.
 
 Source: [FE verification and approved review](2026-10-06-recipe-bom-forecast-fe-verification.md).
 Final gates: [BE closure verification](2026-10-06-recipe-bom-forecast-verification.md).
+
+## Fresh approved remediation review — 2026-10-06
+
+Currency is read only inside `commercial_access=true`; null price/currency displays unavailable. Currency is enum-validated by the shared DTO and passed to Intl.NumberFormat, not interpreted as HTML or navigation. Focus policy is scoped to BOM queries; terminal invalidation handles partially persisted failed runs, retry and job changes. Existing auth/route/service boundaries remain unchanged. No blocking frontend security finding remains. Original baseline evidence above is historical; current remediation checks are recorded separately in the deep-review report.
+
+## Legacy visual follow-up review — 2026-10-06, 13:52 WIB
+
+Reviewed material page header, inventory summary and allocation presentation after the user requested legacy alignment. Supplier/category/source moved into the header only under commercial_access=true. Purchase price retains the same guard and canonical native currency. React text output, fixed internal Link, preserved search and keyboard-accessible formula hints add no unsafe HTML, external href, token storage or new auth path. Restricted-header and year-rollover DOM regressions pass; browser remains skipped. No blocking frontend security finding.
+
+## Superseding legacy parity correction review — 2026-10-06
+
+Current calculation/UI correction reviewed after explicit legacy-rule approval. Canonical shared query normalizes short horizon to four and validates year overflow. ACTIVE eligibility, chronological BOM stock allocation, per-line flooring and actual-derived Safety remain read-only, batched and inside the existing RepeatableRead response boundary. RM stock uses typed Prisma aggregate for exact anchor month. Raw identifier interpolation was not added. Fixed typed internal redirects normalize URL horizon; React renders supplier/material text safely. Existing per-route permission and commercial omission gates remain enforced; no token storage, secret/env, upload or write path changes. No blocking security finding found. Fresh scoped suites and gates appear in the deep-review report; previous evidence remains historical. Booking deduction and live KTP-PEL/browser parity remain explicitly unverified/unavailable.

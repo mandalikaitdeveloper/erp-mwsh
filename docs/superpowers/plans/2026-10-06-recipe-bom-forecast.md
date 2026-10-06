@@ -691,3 +691,38 @@ Coverage: spec acceptance 1/6 → Tasks 7–10; 2/7 → Tasks 2/4/5; 3–5 → T
 No application code changed during planning. All code tasks name layer skills,
 owner, files, dependencies and verification; shared contracts precede parallel consumers.
 Execution mode and executor were selected by user as recorded in Execution Context.
+
+## Approved focused review remediation — 2026-10-06
+
+User approved all four concrete findings in `2026-10-06-recipe-bom-forecast-deep-review.md`, with systematic-debugging. Existing FULL EXECUTION / Inline / current checkout remains in force. Native supplier currency was the approved recommendation; no conversion rule added.
+
+- [x] Preserve native supplier price/currency in shared contract, BE response and FE formatting.
+- [x] Refresh active recipe list and material BOM on focus with scoped cache policy.
+- [x] Invalidate BOM/Forecast caches on failed/completed terminal transitions, including retry/job changes.
+- [x] Read RM metadata, deletion state, supplier and calculations in one RepeatableRead snapshot.
+- [x] Final remediation quality/security checks, build and review evidence closure.
+
+Browser remains skipped per user decision. Prior full-suite evidence for unchanged scopes is retained; only affected regressions and required gates are rerun. No unrelated refactor, schema migration, env, lockfile or deployment work.
+
+## User-requested legacy BOM visual alignment — 2026-10-06
+
+- [x] Read actual legacy ERP BOM detail component and compare with supplied KTP-PEL screenshot.
+- [x] Align material identity/supplier header, horizon/date range, inventory summary metrics/callout and allocation panel. Preserve canonical Forecast values, incomplete states, native currency and commercial authorization.
+- [x] Close scoped FE verification and design checklist evidence.
+
+Presentation-only FE scope; browser remains skipped under the existing user decision. No new BE/contract or calculation changes.
+
+
+## Superseding legacy parity correction — user approved 14:09 WIB
+
+Mode FULL EXECUTION, Inline, current checkout. Source and rules: spec §12. Prior completed gates remain historical; new calculation changes require affected fresh checks.
+
+- [x] Shared period normalization / schema tests (backend-schema-dto).
+- [x] Legacy net allocation, rounding, size and Safety helpers with RED/GREEN (backend-service/backend-testing).
+- [x] Batched BOM projection, ACTIVE eligibility and exact-period stock (backend-service).
+- [x] Grouped product/material/Sales/Forecast/Safety list and expand UI (frontend-ui-design/frontend-dev-flow).
+- [x] Service/route/shared/FE regressions; final checks/build, reviews and documentation.
+
+Test resource owner remains /root; each DB runner backs up and restores isolated flamboyan_test / Redis DB1, with no overlapping lease. No legacy/dev DB mutation. Missing production booking model remains an explicit parity limitation.
+
+Fresh closure: Recipes BE 131/13, final material/route/math 34/3 (overlap), latest math 14/1; shared 490/32; FE logic 75/14 and UI 26/6. API conventions 0 issues, architecture 21/7, typecheck/build exit 0. FE conventions 0 issues, architecture 9/4, typecheck/build exit 0. Security gate PASS and working-tree scan 79 files with zero findings/evidence errors. Workflow/parity/Postman JSON/diff checks PASS. No browser or identical-row KTP-PEL comparison; booking model gap remains. Unchanged full-suite baseline is historical, not a fresh full CI run.

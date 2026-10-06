@@ -1,7 +1,8 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, focusManager } from "@tanstack/react-query";
+import { MakeQueryClient } from "@/lib/query";
 import type { ReactNode } from "react";
 
 vi.mock("@/features/forecast/recipe/recipe.service", () => ({
@@ -33,6 +34,22 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 describe("useRecipe", () => {
+    it("refreshes the active BOM list on focus under application cache defaults", async () => {
+        const client = MakeQueryClient();
+        const provider = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+        const hook = renderHook(() => useRecipe({ page: 1 }), { wrapper: provider });
+        try {
+            await waitFor(() => expect(hook.result.current.recipes).toBeDefined());
+            listMock.mockClear();
+            act(() => { focusManager.setFocused(false); });
+            act(() => { focusManager.setFocused(true); });
+            await waitFor(() => expect(listMock).toHaveBeenCalledTimes(1));
+        } finally {
+            hook.unmount();
+            focusManager.setFocused(undefined);
+            client.clear();
+        }
+    });
     beforeEach(() => {
         vi.clearAllMocks();
         routeSearch = { page: 3, take: 25 };

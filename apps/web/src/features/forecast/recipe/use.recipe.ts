@@ -27,7 +27,7 @@ const ROUTE_PATH = "/forecast/recipe";
 
 export function useRecipe(params?: QueryFGRecipeDTO, fgSlug?: string) {
     const list = useQuery({
-        queryKey: recipeQueries.list(params ?? {}).queryKey,
+        ...recipeQueries.list(params ?? {}),
         queryFn: params && !fgSlug ? recipeQueries.list(params).queryFn : skipToken,
     });
     const detail = useQuery({

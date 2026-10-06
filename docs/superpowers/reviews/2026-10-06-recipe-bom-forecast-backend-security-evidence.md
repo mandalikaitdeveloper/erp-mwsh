@@ -8,9 +8,7 @@ Skills: backend-security-review; backend-controller-routes; rbac-permissions; ba
 
 Findings: No blocking security issue found in the reviewed backend changes.
 
-Remediation: None required. The review confirmed explicit per-route authorization,
-parameterized raw SQL, validated query/param boundaries, commercial-field omission,
-and read-only behavior; no fix was applied.
+Remediation: The user-approved 2026-10-06 correctness fixes add native supplier currency to the commercial contract and move the RM/deletion/supplier read inside the existing RepeatableRead transaction. Authorization, commercial omission, parameterized SQL and read-only behavior remain verified.
 
 Re-review: Reviewed the actual diff of `recipe.route.ts`, `materials.route.ts`,
 `materials.controller.ts`, `materials.service.ts`, `recipe.service.ts`,
@@ -94,3 +92,11 @@ Status: PASS
 - API `tsc --noEmit`: exit 0.
 - `bun run check:security`: no scan findings for the changed backend files;
   evidence gate satisfied.
+
+## Fresh approved remediation review — 2026-10-06
+
+Reviewed current working-tree changes after `7bc7dc13`: shared material DTO, material service and service/HTTP tests. Currency uses the canonical five-value supplier enum and remains inside the permission-gated commercial object. Existing 401/403, restricted actor omission and authorized response parsing pass with the updated contract. SQL stays parameterized; transaction now includes identity, soft-delete check and preferred supplier metadata. No credentials, upload, mutation or queue behavior added. No blocking backend security finding remains. See deep-review remediation evidence for fresh checks and resource restoration.
+
+## Superseding legacy parity correction review — 2026-10-06
+
+Current calculation/UI correction reviewed after explicit legacy-rule approval. Canonical shared query normalizes short horizon to four and validates year overflow. ACTIVE eligibility, chronological BOM stock allocation, per-line flooring and actual-derived Safety remain read-only, batched and inside the existing RepeatableRead response boundary. RM stock uses typed Prisma aggregate for exact anchor month. Raw identifier interpolation was not added. Fixed typed internal redirects normalize URL horizon; React renders supplier/material text safely. Existing per-route permission and commercial omission gates remain enforced; no token storage, secret/env, upload or write path changes. No blocking security finding found. Fresh scoped suites and gates appear in the deep-review report; previous evidence remains historical. Booking deduction and live KTP-PEL/browser parity remain explicitly unverified/unavailable.

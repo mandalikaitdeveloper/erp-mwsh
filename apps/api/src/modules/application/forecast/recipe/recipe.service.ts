@@ -90,7 +90,7 @@ export const list = async (
     const period: QueryFGRecipeBOMDTO = {
         start_month: query.start_month !== undefined ? Number(query.start_month) : now.getUTCMonth() + 1,
         start_year: query.start_year !== undefined ? Number(query.start_year) : now.getUTCFullYear(),
-        horizon: query.horizon !== undefined ? Number(query.horizon) : DEFAULT_BOM_HORIZON,
+        horizon: query.horizon !== undefined ? Math.max(4, Number(query.horizon)) : DEFAULT_BOM_HORIZON,
     };
     assertForecastPeriodRange(period.start_year, period.start_month, period.horizon);
     const shouldCalculate = query.recipe_state !== "without_recipe";

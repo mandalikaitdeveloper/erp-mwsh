@@ -8,7 +8,7 @@ export type BomAmount = ResponseFGRecipeBOMDTO["safety_stock"];
 const MAX_BOM_MAGNITUDE = Number.MAX_SAFE_INTEGER;
 
 const multiplier = (useSize: boolean, size: number | null): number =>
-  useSize ? (size ?? 1) : 1;
+  useSize ? (size ?? 0) : 1;
 
 export const decimalProduct = (
   value: number,
@@ -33,7 +33,7 @@ export const convertBomAmount = (
   size: number | null,
 ): BomAmount => {
   if (!amount.available) return amount;
-  return { available: true, value: toWireNumber(decimalProduct(amount.value, quantity, useSize, size)) };
+  return { available: true, value: toWireNumber(decimalProduct(Math.round(amount.value), quantity, useSize, size).floor()) };
 };
 
 export const bomDecimalToNumber = (value: Prisma.Decimal): number => toWireNumber(value);
@@ -53,10 +53,10 @@ export type BomConvertedAllocation = {
   safety_stock: BomConvertedValue;
 };
 
-const sumLines = (lines: BomLine[], amount: BomAmount, size: number | null): BomConvertedValue => {
+const sumLines = (lines: BomLine[], amount: BomAmount, size: number | null, roundInput = true): BomConvertedValue => {
   if (!amount.available) return { known: new Prisma.Decimal(0), complete: false };
   const known = lines.reduce(
-    (acc, line) => acc.add(decimalProduct(amount.value, line.quantity, line.use_size_calc, size)),
+    (acc, line) => acc.add(decimalProduct(roundInput ? Math.round(amount.value) : amount.value, line.quantity, line.use_size_calc, size).floor()),
     new Prisma.Decimal(0),
   );
   return { known, complete: true };
@@ -78,7 +78,7 @@ export const convertFgAllocation = (
   size: number | null,
 ): BomConvertedAllocation => ({
   history: projection.history.map((period) => ({
-    month: period.month, year: period.year, ...sumLines(lines, period.amount, size),
+    month: period.month, year: period.year, ...sumLines(lines, period.amount, size, false),
   })),
   monthly: projection.forecast.map((period) => ({
     month: period.month, year: period.year, ...sumLines(lines, period.amount, size),
@@ -134,3 +134,20 @@ export const bomTotalsToWire = (totals: BomTotals): ResponseRecipeMaterialDTO["t
   })),
   safety_stock: { value: toWireNumber(totals.safety_stock.known), complete: totals.safety_stock.complete },
 });
+
+/** Legacy BOM consumes stock once, in chronological order. */
+export const allocateBomForecast = (gross: number[], stock: number): number[] => {
+  let remaining = Math.max(0, stock);
+  return gross.map(value => {
+    const demand = Math.max(0, value);
+    const allocated = Math.min(remaining, demand);
+    remaining -= allocated;
+    return Math.round(demand - allocated);
+  });
+};
+
+export const calculateBomSafety = (actual: number[], percentage: number, isOthers: boolean): number => {
+  const fraction = percentage > 0 ? percentage / 100 : isOthers ? 0.25 : 0;
+  const latest = actual.slice(-3);
+  return Math.round(latest.reduce((sum, value) => sum + value, 0) / 3 * fraction);
+};

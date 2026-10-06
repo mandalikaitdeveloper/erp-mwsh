@@ -335,3 +335,19 @@ and supplier/price permission gate.
 Written review approved. Next artifact: execution plan through `writing-plans`.
 Execution mode and executor remain unselected until that plan is complete and
 approved. This spec approval does not select an execution mode.
+
+
+## 12. Superseding user correction — 2026-10-06, 14:09 WIB
+
+User explicitly approved: “Ya, ikuti perhitungan legacy penuh”. This section supersedes the prior precision, horizon, safety-source and eligibility decisions above. Authority: `/Users/mikaeladityan/Documents/DEVELOPMENT/mandalika`; its BOM service/detail UI are byte-identical to the earlier projects checkout. Continue FULL EXECUTION / Inline; no executor/branch restart.
+
+- Legacy grouped list: Product, Materials expand, Sales 4 months, Forecast grouped months, Safety target and retained authorized editing actions. Expanded material panel: identity/code, BOM Qty, grouped Needs Buy, Safety × BOM. Material detail follows the supplied legacy hierarchy.
+- Effective horizon = max(4, requested horizon), with selected anchor preserved. Display and requests use the effective horizon.
+- Forecast input uses Flamboyan's canonical gross MODEL/PERCENTAGE semantics, then legacy chronological opening-FG-stock allocation once. Legacy final_forecast already stores the net result; Flamboyan raw final/base columns cannot be blindly treated as net. Scope correction to BOM, record the different existing shared Forecast behavior for a separate cross-module audit.
+- Round net Forecast to nearest integer, then floor quantity × optional FG size per recipe line before aggregating. Flagged absent/zero size uses 0, matching legacy. Historical material equivalents floor the product per line without rounding actual issuance first.
+- Safety = round(latest three actual issuance months average × safety fraction). Convert Flamboyan percentage points to fraction; use Others 25% when no positive explicit safety percentage. Display separately; floor safety × each recipe line.
+- Missing Forecast/history yields available zero as legacy; Safety derives from actual history even without persisted FGSafetyStock. ACTIVE, non-deleted FG contribute; FAVOURITE remains visible but does not contribute legacy BOM demand. Distinct FG and repeated-line aggregation remains stable.
+- Detail RM stock = max(0, sum exact anchor-month location stock). Legacy subtracts RELEASED production booking; Flamboyan has no corresponding production reservation model. Booking parity is an explicit unsupported domain gap; do not fabricate a booking total or add a production module. Purchase currency and commercial authorization remain verified.
+- Preserve validated shared contracts, pure services, coherent transaction reads, safe SQL, and previous cache corrections. Native supplier currency remains approved; do not restore legacy's misleading IDR label.
+
+Verification: source-grounded examples and RED/GREEN per calculation rule, real DB Recipes scope, shared gate and affected FE tests; fresh FE/API typecheck/check/build after final stabilization. Existing browser no remains in force; do not claim pixel or live cross-ERP database parity. Local erp_v1 currently contains no KTP-PEL or Peluru RM/FG; legacy checkout has no .env, so live same-row numeric parity is unavailable.

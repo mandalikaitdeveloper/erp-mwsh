@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { Prisma } from "@prisma/client";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { Prisma, PrismaClient } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { detail } from "../../../modules/application/forecast/recipe/materials/materials.service.js";
 
@@ -11,6 +11,18 @@ const UNIT_SLUG = "bom-ms-unit";
 const CAT_SLUG = "bom-ms-cat";
 const PERIOD = { start_month: 10, start_year: 2026, horizon: 4 };
 const anchorDate = (month: number, year: number) => new Date(Date.UTC(year, month - 1, 1));
+
+type TransactionCoordinator = {
+  _transactionWithCallback: (input: {
+    callback: (tx: Prisma.TransactionClient) => Promise<unknown>;
+    options?: Parameters<typeof prisma.$transaction>[1];
+  }) => Promise<unknown>;
+};
+
+function isTransactionCoordinator(value: unknown): value is TransactionCoordinator {
+  return value instanceof PrismaClient && "_transactionWithCallback" in value &&
+    typeof value._transactionWithCallback === "function";
+}
 
 async function cleanup() {
   await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
@@ -100,6 +112,23 @@ async function setStock(rmId: string, locationId: string, month: number, year: n
 const monthly = (entry: { month: number; year: number; amount: { available: boolean; value: number | null } }) => entry;
 
 describe("materialsService.detail", () => {
+  test("checks material deletion in the same snapshot as its allocations", async () => {
+    const rm = await createRM("SNAPSHOT");
+    const originalClient: unknown = Reflect.get(prisma, "_originalClient");
+    if (!isTransactionCoordinator(originalClient)) throw new Error("Prisma transaction coordinator unavailable");
+    const runTransaction = originalClient._transactionWithCallback.bind(originalClient);
+    // Coordinate a real concurrent write at transaction entry; all reads and
+    // writes still execute against PostgreSQL, without substituted DB results.
+    const entry = spyOn(originalClient, "_transactionWithCallback").mockImplementationOnce(async (input) => {
+      await prisma.rawMaterial.update({ where: { id: rm.id }, data: { deleted_at: new Date() } });
+      return runTransaction(input);
+    });
+    try {
+      await expect(detail(rm.slug, PERIOD)).rejects.toThrow("RM tidak ditemukan");
+    } finally {
+      entry.mockRestore();
+    }
+  });
   test("throws NotFoundError for a missing or deleted RM", async () => {
     await expect(detail("does-not-exist", PERIOD)).rejects.toThrow("RM tidak ditemukan");
     const deleted = await createRM("DELETED", { deleted: true });
@@ -126,7 +155,7 @@ describe("materialsService.detail", () => {
     expect(result.complete).toBe(true);
     const fgARow = result.allocations.find((row) => row.fg_slug === fgA.slug);
     expect(monthly(fgARow!.monthly[0]!)).toEqual({ month: 10, year: 2026, amount: { available: true, value: 25 } });
-    expect(fgARow!.safety_stock).toEqual({ available: true, value: 2 });
+    expect(fgARow!.safety_stock).toEqual({ available: true, value: 0 });
   });
 
   test("counts duplicate lines of one FG as a single allocation and sums their demand", async () => {
@@ -146,7 +175,7 @@ describe("materialsService.detail", () => {
     expect(result.stock_gap).toBe(-85);
   });
 
-  test("keeps known sums in an incomplete total and hides the incomplete allocation month", async () => {
+  test("missing Forecast contributes zero and keeps totals complete", async () => {
     const rm = await createRM("INCOMPLETE");
     const fgA = await createFG("INC-A");
     await setRecipe(fgA.id, [{ rmId: rm.id, quantity: 1 }]);
@@ -159,10 +188,10 @@ describe("materialsService.detail", () => {
 
     const result = await detail(rm.slug, { ...PERIOD, horizon: 2 });
     const fgARow = result.allocations.find((row) => row.fg_slug === fgA.slug);
-    expect(fgARow!.monthly[1]?.amount).toEqual({ available: false, value: null });
+    expect(fgARow!.monthly[1]?.amount).toEqual({ available: true, value: 0 });
     expect(result.totals.monthly[0]).toEqual({ month: 10, year: 2026, value: 140, complete: true });
-    expect(result.totals.monthly[1]).toEqual({ month: 11, year: 2026, value: 40, complete: false });
-    expect(result.complete).toBe(false);
+    expect(result.totals.monthly[1]).toEqual({ month: 11, year: 2026, value: 40, complete: true });
+    expect(result.complete).toBe(true);
   });
 
   test("empty usages are complete with zero demand", async () => {
@@ -192,7 +221,7 @@ describe("materialsService.detail", () => {
     expect(result.allocations).toEqual([]);
   });
 
-  test("sums the latest stock per location at or before the anchor and ignores future snapshots", async () => {
+  test("uses only stock from the selected month", async () => {
     const rm = await createRM("STOCK");
     const fg = await createFG("STOCK");
     await setRecipe(fg.id, [{ rmId: rm.id, quantity: 1 }]);
@@ -203,14 +232,14 @@ describe("materialsService.detail", () => {
     await setStock(rm.id, "LOC-1", 12, 2026, 999);
 
     const result = await detail(rm.slug, { ...PERIOD, horizon: 1 });
-    expect(result.stock).toBe(13);
-    expect(result.stock_gap).toBe(-87);
+    expect(result.stock).toBe(10);
+    expect(result.stock_gap).toBe(-90);
   });
 
   test("uses the preferred supplier row and keeps missing price null", async () => {
     const rm = await createRM("SUPPLIER");
     const supplierA = await prisma.supplier.create({ data: { code: `${SUP_PREFIX}A`, name: "Supplier A", slug: `${SUP_PREFIX}a`.toLowerCase(), source: "LOCAL" } });
-    const supplierB = await prisma.supplier.create({ data: { code: `${SUP_PREFIX}B`, name: "Supplier B", slug: `${SUP_PREFIX}b`.toLowerCase(), source: "IMPORT" } });
+    const supplierB = await prisma.supplier.create({ data: { code: `${SUP_PREFIX}B`, name: "Supplier B", slug: `${SUP_PREFIX}b`.toLowerCase(), source: "IMPORT", currency: "USD" } });
     await prisma.supplierMaterial.create({ data: { supplier_id: supplierA.id, raw_material_id: rm.id, unit_price: new Prisma.Decimal(111), is_preferred: false } });
     await prisma.supplierMaterial.create({ data: { supplier_id: supplierB.id, raw_material_id: rm.id, unit_price: new Prisma.Decimal(222), is_preferred: true } });
     const fg = await createFG("SUPPLIER");
@@ -221,6 +250,7 @@ describe("materialsService.detail", () => {
     expect(result.commercial.supplier).toBe("Supplier B");
     expect(result.commercial.source).toBe("IMPORT");
     expect(result.commercial.price).toBe(222);
+    expect(result.commercial.currency).toBe("USD");
     expect(result.commercial.category).toBe("BOM MS Category");
   });
 
@@ -228,7 +258,7 @@ describe("materialsService.detail", () => {
     const rm = await createRM("NOPREF", { barcode: null });
     const result = await detail(rm.slug, PERIOD);
     expect(result.material.barcode).toBeNull();
-    expect(result.commercial).toEqual({ supplier: null, category: "BOM MS Category", source: null, price: null });
+    expect(result.commercial).toEqual({ supplier: null, category: "BOM MS Category", source: null, price: null, currency: null });
   });
 
   test("repeated reads do not mutate RM, Forecast or stock timestamps", async () => {
@@ -252,4 +282,17 @@ describe("materialsService.detail", () => {
     };
     expect(after).toEqual(before);
   });
+});
+
+test("negative exact-month stock clamps to zero and gap floors fractional stock", async () => {
+  const rm = await createRM("STOCK-CLAMP");
+  await setStock(rm.id, "BOM-MS-CLAMP", 10, 2026, -2);
+  await setStock(rm.id, "BOM-MS-OLD", 9, 2026, 999);
+  let result = await detail(rm.slug, { ...PERIOD, horizon: 1 });
+  expect(result.period.horizon).toBe(4);
+  expect(result.stock).toBe(0);
+  await prisma.rMStock.updateMany({ where: { rm_id: rm.id, period_month: anchorDate(10, 2026) }, data: { qty: new Prisma.Decimal(2.5) } });
+  result = await detail(rm.slug, PERIOD);
+  expect(result.stock).toBe(2.5);
+  expect(result.stock_gap).toBe(2);
 });

@@ -586,3 +586,19 @@ export const detail = async (rmSlug: string, params: QueryRecipeMaterialDTO): Pr
     `/forecast/recipe/materials/${encodeURIComponent(rmSlug)}`, { searchParams: params },
   ));
 ```
+
+### BOM review corrections (2026-10-06)
+
+Authorized material responses include nullable `commercial.currency` from the canonical supplier currency enum. Format the native `commercial.price` in that currency; display unavailable when price or currency is null. USD 10 stays USD 10. Restricted actors receive no commercial object, including currency.
+
+Recipe lists and material detail use scoped `staleTime: 0` and `refetchOnWindowFocus: true`; hooks retain factory options. Forecast job status invalidates both BOM namespaces and Forecast read views on completed or failed terminal transitions, including retries and job changes. Failed runs can retain previously committed chunks.
+
+The updated material response requires `commercial.currency` when commercial access is granted. Deploy the API contract before the updated frontend; old API responses without currency fail the new shared response parser.
+
+### Legacy BOM visual alignment
+
+Material detail follows the legacy layout: material/code and authorized supplier/category/source in the header, horizon plus full period range, left inventory/progress/requirement-gap cards and status callout, then material information. The right panel contains allocation rows and monthly totals, with muted issuance history and emphasized Forecast columns. Cards stack on mobile; the table scrolls horizontally. Incomplete values and restricted commercial data retain their existing behavior. Legacy version/explode timestamps are not displayed because the canonical response does not supply them.
+
+### Superseding legacy correction
+
+Effective BOM horizon is at least four months (requested 1–3 normalize to 4); routes replace URL horizon with the effective value. Sales and Forecast occupy grouped columns; expanded material rows group Needs Buy by month alongside BOM quantity and Safety. API performs rounding/flooring; FE formats only. Missing Forecast is zero, Safety derives from latest three actual issuance months, and ACTIVE FG alone contributes. RM stock is exact selected-month stock clamped to zero. See README legacy formula section for full rules and unavailable production bookings.

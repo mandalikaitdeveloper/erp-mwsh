@@ -27,9 +27,9 @@ Exports include every matching row rather than only the current page. `without_r
 
 ### 1.1 BOM forecast calculations (implemented)
 
-Read-only period-aware calculations sit on top of the recipe base. `GET /` accepts optional `start_month`, `start_year`, `horizon` (defaults: current UTC month, 4; range 1–12; validated against `isForecastPeriodRangeValid`) and enriches each paged item with an optional `calculation` (`ResponseFGRecipeBOMSchema`). Existing composition-only payloads stay valid because `calculation` is optional, and the `without_recipe` tab performs no Forecast/Safety/stock/issuance reads.
+Read-only period-aware calculations sit on top of the recipe base. `GET /` accepts optional `start_month`, `start_year`, `horizon` (defaults: current UTC month, 4; input range 1–12, normalized to at least 4 months; validated against `isForecastPeriodRangeValid`) and enriches each paged item with an optional `calculation` (`ResponseFGRecipeBOMSchema`). Existing composition-only payloads stay valid because `calculation` is optional, and the `without_recipe` tab performs no Forecast/Safety/stock/issuance reads.
 
-`GET /materials/:rm_slug` returns `ResponseRecipeMaterialSchema`, a discriminated union on `commercial_access`. It aggregates every eligible FG using the RM, deducts the latest RM stock at or before the anchor once, and returns `stock`, `total_requirement`, `stock_gap`, `complete`, `affected_fg_count`, per-FG `allocations`, and period `totals`. Supplier/price metadata is omitted unless the actor holds `inventory:rm:read`. Register `/materials/:rm_slug` before the dynamic `/:fg_slug` route.
+`GET /materials/:rm_slug` returns `ResponseRecipeMaterialSchema`, a discriminated union on `commercial_access`. It aggregates every eligible FG using the RM, uses RM stock from the exact selected month, clamped to zero, once, and returns `stock`, `total_requirement`, `stock_gap`, `complete`, `affected_fg_count`, per-FG `allocations`, and period `totals`. Supplier/price/currency metadata is omitted unless the actor holds `inventory:rm:read`. `commercial.price` remains the native supplier unit price; `commercial.currency` is IDR/USD/CNY/EUR/JPY, or null when no preferred supplier exists. No exchange-rate conversion is applied. RM identity, deletion check, supplier, allocations and stock share one RepeatableRead snapshot. Register `/materials/:rm_slug` before the dynamic `/:fg_slug` route.
 
 Status codes: 200 standard `sendSuccess` envelope (empty allocations still 200); 401 unauthenticated/inactive; 403 missing `forecast:recipe:read`; 404 RM absent or deleted (`RM tidak ditemukan`); 422 invalid query/slug/period range. Validation messages are Bahasa Indonesia. Missing Forecast (`Belum ada Forecast`) is distinct from a stored zero; incomplete totals keep their known sums and set `complete=false`.
 
@@ -88,7 +88,7 @@ const bomPeriodFields = {
   horizon: zQueryNumber.pipe(z.number().int().min(1).max(12)),
 };
 
-export const QueryFGRecipeBOMSchema = z.object(bomPeriodFields).refine(
+export const QueryFGRecipeBOMSchema = z.object(bomPeriodFields).transform(value => ({ ...value, horizon: Math.max(4, value.horizon) })).refine(
   (value) => isForecastPeriodRangeValid(value.start_year, value.start_month, value.horizon),
   { message: FORECAST_PERIOD_RANGE_ERROR },
 );
@@ -371,6 +371,7 @@ Canonical source: `packages/shared/src/forecast/recipe/materials/materials.schem
 
 ```ts
 import { z } from "zod";
+import { SupplierCurrency } from "../../../enums.js";
 import {
   QueryFGRecipeBOMSchema,
   ResponseFGRecipeBOMSchema,
@@ -389,6 +390,7 @@ const commercialSchema = z.object({
   category: z.string().nullable(),
   source: z.string().nullable(),
   price: z.number().finite().nullable(),
+  currency: z.enum(SupplierCurrency).nullable(),
 });
 
 const totalsEntrySchema = z.object({
@@ -546,3 +548,11 @@ Update shared contract, scoped logic tests, migration/index evidence, docs and P
 - [Database](../../../DATABASE.md)
 - [Frontend integration](frontend-integration.md)
 - [Forecast RM](../rm/README.md)
+
+### Legacy BOM calculation correction (2026-10-06)
+
+BOM uses ACTIVE FG only. Canonical gross Forecast (MODEL/percentage mapper semantics) is reduced by opening FG stock once, chronologically, then rounded with `Math.round`. Missing Forecast contributes zero. Each ingredient requirement is `floor(round(net Forecast) × quantity × size factor)`; flagged missing/zero size has factor zero. Duplicate lines are floored separately before aggregation. Historical material usage floors actual issuance directly without rounding actual first.
+
+Safety target uses actual issuance from the last three months (missing months = 0): `round(sum(actual)/3 × percentage)`. Positive configured safety percentage takes precedence; Others defaults to 25%, other FG to 0%. Persisted Forecast Safety Stock is not used. Safety material conversion also floors per ingredient. Total requirement excludes the separate Safety target. Stock gap is `floor(max(0, exact-month RM stock) - total requirement)`.
+
+Legacy RELEASED production bookings cannot be deducted because Flamboyan has no corresponding reservation model. This remains an explicit parity gap. Global Forecast engine behavior is unchanged; legacy stock allocation is scoped to BOM. Existing authentication, commercial permission and native supplier currency remain enforced.

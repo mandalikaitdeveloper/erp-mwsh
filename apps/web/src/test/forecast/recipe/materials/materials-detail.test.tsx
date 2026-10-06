@@ -16,6 +16,16 @@ const fixture: ResponseRecipeMaterialDTO = {
 afterEach(cleanup);
 
 describe("BOM material decisions", () => {
+  it("shows native USD supplier price without relabeling it as rupiah", () => {
+    render(<MaterialSummary data={{ ...fixture, commercial_access: true, commercial: { supplier: "Import", source: "IMPORT", category: null, price: 10, currency: "USD" } }} />);
+    expect(screen.getByText(/US\$.*10/)).toBeTruthy();
+    expect(screen.queryByText(/Rp.*10/)).toBeNull();
+  });
+  it("shows an unavailable purchase price when no preferred supplier exists", () => {
+    render(<MaterialSummary data={{ ...fixture, commercial_access: true, commercial: { supplier: null, source: null, category: null, price: null, currency: null } }} />);
+    expect(screen.getByText("Harga beli").nextElementSibling?.textContent).toBe("—");
+    expect(screen.queryByText(/Rp|US\$/)).toBeNull();
+  });
   it("never calls incomplete positive stock gap sufficient, and omits commercial metadata", () => {
     render(<MaterialSummary data={fixture} />);
     expect(screen.getByRole("status").textContent).toBe("Data Forecast belum lengkap");
@@ -24,7 +34,7 @@ describe("BOM material decisions", () => {
     expect(screen.queryByText("Supplier")).toBeNull();
   });
   it("handles complete zero demand and authorized zero price", () => {
-    render(<MaterialSummary data={{ ...fixture, complete: true, commercial_access: true, commercial: { supplier: null, source: null, category: null, price: 0 } }} />);
+    render(<MaterialSummary data={{ ...fixture, complete: true, commercial_access: true, commercial: { supplier: null, source: null, category: null, price: 0, currency: "IDR" } }} />);
     expect(screen.getByRole("status").textContent).toBe("Stok mencukupi");
     expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("100");
     expect(screen.getByText("Harga beli")).toBeTruthy();

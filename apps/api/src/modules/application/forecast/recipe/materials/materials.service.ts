@@ -2,8 +2,7 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
 import { NotFoundError } from "../../../../../lib/errors.js";
 import { monthDate, shiftMonth } from "../../internal/forecast.period.utils.js";
-import { FORECAST_ELIGIBLE_FG_STATUSES } from "../../internal/forecast.types.shared.js";
-import { loadBomProjection } from "../recipe-bom.shared.js";
+import { loadBomProjection, BOM_ELIGIBLE_FG_STATUSES } from "../recipe-bom.shared.js";
 import {
     accumulateBomAllocation,
     bomDecimalToNumber,
@@ -24,33 +23,34 @@ export const detail = async (
     rmSlug: string,
     query: QueryRecipeMaterialDTO,
 ): Promise<MaterialDetailData> => {
-    const rm = await prisma.rawMaterial.findFirst({
-        where: { slug: rmSlug, deleted_at: null },
-        select: {
-            id: true,
-            slug: true,
-            barcode: true,
-            name: true,
-            unit: { select: { name: true } },
-            raw_mat_category: { select: { name: true } },
-            supplier_materials: {
-                where: { is_preferred: true },
-                orderBy: { id: "asc" },
-                take: 1,
-                select: { unit_price: true, supplier: { select: { name: true, source: true } } },
-            },
-        },
-    });
-    if (!rm) throw new NotFoundError("RM tidak ditemukan");
-
+    query = { ...query, horizon: Math.max(4, query.horizon) };
     return prisma.$transaction(async (tx) => {
+        const rm = await tx.rawMaterial.findFirst({
+            where: { slug: rmSlug, deleted_at: null },
+            select: {
+                id: true,
+                slug: true,
+                barcode: true,
+                name: true,
+                unit: { select: { name: true } },
+                raw_mat_category: { select: { name: true } },
+                supplier_materials: {
+                    where: { is_preferred: true },
+                    orderBy: { id: "asc" },
+                    take: 1,
+                    select: { unit_price: true, supplier: { select: { name: true, source: true, currency: true } } },
+                },
+            },
+        });
+        if (!rm) throw new NotFoundError("RM tidak ditemukan");
+
         // Every eligible FG using this RM contributes, regardless of the list page
         // the user came from. Duplicate ingredient lines stay separate here and are
         // aggregated into one allocation row per FG.
         const usages = await tx.fGRecipeItem.findMany({
             where: {
                 rm_id: rm.id,
-                recipe: { fg: { deleted_at: null, status: { in: [...FORECAST_ELIGIBLE_FG_STATUSES] } } },
+                recipe: { fg: { deleted_at: null, status: { in: [...BOM_ELIGIBLE_FG_STATUSES] } } },
             },
             select: {
                 fg_id: true,
@@ -73,17 +73,12 @@ export const detail = async (
 
         const projection = await loadBomProjection(tx, fgIds, query);
 
-        // Latest RMStock snapshot at or before the anchor month per location, summed
-        // across locations. Signed values are preserved and no Open PO is deducted.
-        const stockRows = await tx.$queryRaw<Array<{ qty: number }>>(Prisma.sql`
-            SELECT COALESCE(SUM(latest.qty), 0)::float8 AS qty FROM (
-                SELECT DISTINCT ON (location_id) qty
-                FROM rm_stocks
-                WHERE rm_id = ${rm.id} AND period_month <= ${monthDate(query.start_year, query.start_month)}
-                ORDER BY location_id, period_month DESC
-            ) AS latest
-        `);
-        const stock = Number(stockRows[0]?.qty ?? 0);
+        // Legacy detail uses the selected month only; booking is unavailable in this domain.
+        const stockTotal = await tx.rMStock.aggregate({
+            where: { rm_id: rm.id, period_month: monthDate(query.start_year, query.start_month) },
+            _sum: { qty: true },
+        });
+        const stock = Math.max(0, Number(stockTotal._sum.qty ?? 0));
 
         const historyPeriods = Array.from({ length: HISTORY_MONTHS }, (_, index) =>
             shiftMonth(query.start_year, query.start_month, index - HISTORY_MONTHS));
@@ -126,7 +121,7 @@ export const detail = async (
             period: query,
             stock,
             total_requirement: totalRequirement,
-            stock_gap: stock - totalRequirement,
+            stock_gap: Math.floor(stock - totalRequirement),
             complete: totals.monthly.every((period) => period.complete),
             affected_fg_count: totals.fgIds.size,
             allocations,
@@ -136,6 +131,7 @@ export const detail = async (
                 category: rm.raw_mat_category?.name ?? null,
                 source: preferred?.supplier.source ?? null,
                 price: preferred ? Number(preferred.unit_price) : null,
+                currency: preferred?.supplier.currency ?? null,
             },
         };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });

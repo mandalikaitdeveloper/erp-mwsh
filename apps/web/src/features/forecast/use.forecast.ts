@@ -177,8 +177,10 @@ export function useForecastRunStatus(jobId: string | null) {
         enabled: jobId !== null,
     });
     useEffect(() => {
-        if (query.data?.state === "completed") invalidate();
-    }, [query.data?.state, invalidate]);
+        // Failed runs can retain already committed chunks. Each terminal
+        // transition (including a retry or another job) refreshes the read views.
+        if (jobId !== null && (query.data?.state === "completed" || query.data?.state === "failed")) invalidate();
+    }, [jobId, query.data?.state, invalidate]);
     return query;
 }
 

@@ -8,7 +8,7 @@ const FG_PREFIX = "BOM-LS-FG-";
 const RM_PREFIX = "bom-ls-rm-";
 const UNIT_SLUG = "bom-ls-unit";
 const CAT_SLUG = "bom-ls-cat";
-const PERIOD = { start_month: 10, start_year: 2026, horizon: 2 };
+const PERIOD = { start_month: 10, start_year: 2026, horizon: 4 };
 const anchorDate = (month: number, year: number) => new Date(Date.UTC(year, month - 1, 1));
 
 async function cleanup() {
@@ -104,7 +104,7 @@ describe("recipeService.list BOM enrichment", () => {
     }
   });
 
-  test("computes per-line requirements with size and safety, missing safety distinct from zero", async () => {
+  test("computes per-line requirements; ignores persisted Forecast Safety", async () => {
     const rm = await createRM("CALC");
     const fg = await createFG("CALC", { size: 2 });
     await setRecipe(fg.id, [{ rmId: rm.id, quantity: 0.125, useSize: true }]);
@@ -118,16 +118,20 @@ describe("recipeService.list BOM enrichment", () => {
     expect(item.calculation?.forecast.map((entry) => entry.amount)).toEqual([
       { available: true, value: 100 },
       { available: true, value: 200 },
+      { available: true, value: 0 },
+      { available: true, value: 0 },
     ]);
-    expect(item.calculation?.safety_stock).toEqual({ available: true, value: 8 });
+    expect(item.calculation?.safety_stock).toEqual({ available: true, value: 0 });
     const ingredient = item.calculation?.ingredients[0];
     expect(ingredient?.line_index).toBe(0);
     expect(ingredient?.valid).toBe(true);
     expect(ingredient?.monthly.map((entry) => entry.amount)).toEqual([
       { available: true, value: 25 },
       { available: true, value: 50 },
+      { available: true, value: 0 },
+      { available: true, value: 0 },
     ]);
-    expect(ingredient?.safety_stock).toEqual({ available: true, value: 2 });
+    expect(ingredient?.safety_stock).toEqual({ available: true, value: 0 });
   });
 
   test("skips calculation for the without_recipe tab", async () => {
@@ -158,7 +162,7 @@ describe("recipeService.list BOM enrichment", () => {
     }
   });
 
-  test("shows zero safety as available and absent safety as missing", async () => {
+  test("missing actual history yields zero Safety regardless of persisted Safety", async () => {
     const rm = await createRM("SAFETY");
     const zeroFg = await createFG("SAFETY-ZERO");
     await setRecipe(zeroFg.id, [{ rmId: rm.id, quantity: 1 }]);
@@ -170,7 +174,7 @@ describe("recipeService.list BOM enrichment", () => {
 
     const result = await recipeService.list({ search: `${FG_PREFIX}SAFETY`, recipe_state: "with_recipe", ...PERIOD });
     expect(result.items.find((row) => row.fg_slug === zeroFg.slug)?.calculation?.safety_stock).toEqual({ available: true, value: 0 });
-    expect(result.items.find((row) => row.fg_slug === missingFg.slug)?.calculation?.safety_stock).toEqual({ available: false, value: null });
+    expect(result.items.find((row) => row.fg_slug === missingFg.slug)?.calculation?.safety_stock).toEqual({ available: true, value: 0 });
   });
 
   test("list reads do not mutate FG or forecast timestamps", async () => {

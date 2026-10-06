@@ -24,7 +24,7 @@ const bomPeriodFields = {
   horizon: zQueryNumber.pipe(z.number().int().min(1).max(12)),
 };
 
-export const QueryFGRecipeBOMSchema = z.object(bomPeriodFields).refine(
+export const QueryFGRecipeBOMSchema = z.object(bomPeriodFields).transform(value => ({ ...value, horizon: Math.max(4, value.horizon) })).refine(
   (value) => isForecastPeriodRangeValid(value.start_year, value.start_month, value.horizon),
   { message: FORECAST_PERIOD_RANGE_ERROR },
 );

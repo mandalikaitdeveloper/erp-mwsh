@@ -59,10 +59,10 @@ async function createRM(suffix: string, options: { deleted?: boolean } = {}) {
   });
 }
 
-async function withPreferredSupplier(rmId: string, price: number) {
+async function withPreferredSupplier(rmId: string, price: number, currency: "IDR" | "USD" = "IDR") {
   const suffix = Math.random().toString(36).slice(2, 8);
   const supplier = await prisma.supplier.create({
-    data: { code: `BRT-${suffix}`, name: "BOM RT Supplier", slug: `${SUP_PREFIX}${suffix}`, source: "LOCAL" },
+    data: { code: `BRT-${suffix}`, name: "BOM RT Supplier", slug: `${SUP_PREFIX}${suffix}`, source: "LOCAL", currency },
   });
   await prisma.supplierMaterial.create({
     data: { supplier_id: supplier.id, raw_material_id: rmId, unit_price: new Prisma.Decimal(price), is_preferred: true },
@@ -70,6 +70,21 @@ async function withPreferredSupplier(rmId: string, price: number) {
 }
 
 describe("GET /api/app/forecast/recipe/materials/:rm_slug", () => {
+  test("authorized response preserves native USD price and currency", async () => {
+    const rm = await createRM("USD");
+    await withPreferredSupplier(rm.id, 10, "USD");
+    const res = await app.request(`/api/app/forecast/recipe/materials/${rm.slug}?${QUERY}`, {
+      headers: { Authorization: `Bearer ${recipeAndInventoryToken}` },
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    const parsed = ResponseRecipeMaterialSchema.parse(body.data);
+    expect(parsed.commercial_access).toBe(true);
+    if (parsed.commercial_access) {
+      expect(parsed.commercial.price).toBe(10);
+      expect(parsed.commercial.currency).toBe("USD");
+    }
+  });
   test("401 without a token and 403 without forecast:recipe:read", async () => {
     const rm = await createRM("AUTH");
     expect((await app.request(`/api/app/forecast/recipe/materials/${rm.slug}?${QUERY}`)).status).toBe(401);
@@ -102,7 +117,7 @@ describe("GET /api/app/forecast/recipe/materials/:rm_slug", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.data.commercial_access).toBe(true);
-    expect(body.data.commercial).toMatchObject({ supplier: "BOM RT Supplier", category: "BOM RT Category", source: "LOCAL", price: 750 });
+    expect(body.data.commercial).toMatchObject({ supplier: "BOM RT Supplier", category: "BOM RT Category", source: "LOCAL", price: 750, currency: "IDR" });
     const parsed = ResponseRecipeMaterialSchema.parse(body.data);
     if (parsed.commercial_access) expect(parsed.commercial.price).toBe(750);
   });
@@ -150,7 +165,7 @@ describe("GET /api/app/forecast/recipe/materials/:rm_slug", () => {
     expect(csv.status).toBe(200);
   });
 
-  test("serializes as-of stock, forecast parity and incomplete totals through the HTTP boundary", async () => {
+  test("serializes exact-period stock, minimum horizon and missing Forecast as zero", async () => {
     const rm = await createRM("PROOF");
     const fg = await prisma.finishGood.create({
       data: { code: `${FG_PREFIX}PROOF`, slug: `${FG_PREFIX}PROOF`.toLowerCase(), name: "BOM RT FG PROOF", updated_by: "seed@test.local" },
@@ -173,13 +188,15 @@ describe("GET /api/app/forecast/recipe/materials/:rm_slug", () => {
     });
     expect(res.status).toBe(200);
     const parsed = ResponseRecipeMaterialSchema.parse((await res.json()).data);
+    expect(parsed.period.horizon).toBe(4);
+    expect(parsed.allocations[0]?.monthly).toHaveLength(4);
     expect(parsed.stock).toBe(15);
     expect(parsed.total_requirement).toBe(50);
     expect(parsed.stock_gap).toBe(-35);
-    expect(parsed.complete).toBe(false);
+    expect(parsed.complete).toBe(true);
     expect(parsed.allocations).toHaveLength(1);
     expect(parsed.allocations[0]?.monthly[0]?.amount).toEqual({ available: true, value: 50 });
-    expect(parsed.allocations[0]?.monthly[1]?.amount).toEqual({ available: false, value: null });
-    expect(parsed.totals.monthly[1]).toEqual({ month: 11, year: 2026, value: 0, complete: false });
+    expect(parsed.allocations[0]?.monthly[1]?.amount).toEqual({ available: true, value: 0 });
+    expect(parsed.totals.monthly[1]).toEqual({ month: 11, year: 2026, value: 0, complete: true });
   });
 });

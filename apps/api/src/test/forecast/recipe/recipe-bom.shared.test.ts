@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { loadBomProjection } from "../../../modules/application/forecast/recipe/recipe-bom.shared.js";
-import type { BomProjectionMonth } from "../../../modules/application/forecast/recipe/recipe-bom.utils.js";
 import { getForecast } from "../../../modules/application/forecast/internal/forecast.read.shared.js";
 
 const ACTOR = "bom.shared@test.local";
@@ -86,15 +85,8 @@ async function createSafety(fgId: string, month: number, year: number, qty: numb
   });
 }
 
-const expectedFromForecast = (item: { monthly_data: Array<{ month: number; year: number; status: string | null; final_forecast: number | null }> }): BomProjectionMonth[] =>
-  item.monthly_data.map((month) => ({
-    month: month.month,
-    year: month.year,
-    amount: month.status === null ? { available: false as const, value: null } : { available: true as const, value: month.final_forecast ?? 0 },
-  }));
-
 describe("loadBomProjection", () => {
-  test("matches the canonical getForecast projection for a General FG", async () => {
+  test("uses canonical gross Forecast with legacy allocation and zero defaults", async () => {
     const fg = await createFG("GENERAL");
     await createForecast(fg.id, 10, 2026, { base: 100, final: 100 });
     await createForecast(fg.id, 11, 2026, { base: 200, final: 200, status: "FINALIZED" });
@@ -110,10 +102,10 @@ describe("loadBomProjection", () => {
     const item = list.items.find((row) => row.fg_slug === fg.slug);
     expect(item).toBeDefined();
 
-    expect(entry!.projection.forecast).toEqual(expectedFromForecast(item!));
+    expect(entry!.projection.forecast.map(row => row.amount)).toEqual([70, 200, 0, 50].map(value => ({ available: true, value })));
     expect(entry!.projection.forecast[0]?.amount).toEqual({ available: true, value: 70 });
-    expect(entry!.projection.forecast[2]?.amount).toEqual({ available: false, value: null });
-    expect(entry!.projection.safety_stock).toEqual({ available: true, value: item!.safety_stock });
+    expect(entry!.projection.forecast[2]?.amount).toEqual({ available: true, value: 0 });
+    expect(entry!.projection.safety_stock).toEqual({ available: true, value: 0 });
   });
 
   test("projects Others FG and PERCENTAGE-model demand through the canonical mapper", async () => {
@@ -127,10 +119,11 @@ describe("loadBomProjection", () => {
     expect(entry!.projection.forecast[0]?.amount).toEqual({ available: true, value: 80 });
 
     const list = await getForecast(prisma, { start_month: 10, start_year: 2026, horizon: 4, is_others: true, search: fg.code });
-    expect(entry!.projection.forecast).toEqual(expectedFromForecast(list.items.find((row) => row.fg_slug === fg.slug)!));
+    expect(entry!.projection.forecast.map(row => row.amount)).toEqual([80, 0, 0, 0].map(value => ({ available: true, value })));
+    expect(list.items[0]?.monthly_data[0]?.gross_forecast).toBe(80);
   });
 
-  test("distinguishes missing safety from a stored zero", async () => {
+  test("ignores Forecast Safety and derives zero from absent actual history", async () => {
     const missingFg = await createFG("SAFETY-MISSING");
     await createForecast(missingFg.id, 10, 2026, { base: 10 });
     const zeroFg = await createFG("SAFETY-ZERO");
@@ -138,7 +131,7 @@ describe("loadBomProjection", () => {
     await createSafety(zeroFg.id, 10, 2026, 0);
 
     const projection = await loadBomProjection(prisma, [missingFg.id, zeroFg.id], ANCHOR);
-    expect(projection.get(missingFg.id)?.projection.safety_stock).toEqual({ available: false, value: null });
+    expect(projection.get(missingFg.id)?.projection.safety_stock).toEqual({ available: true, value: 0 });
     expect(projection.get(zeroFg.id)?.projection.safety_stock).toEqual({ available: true, value: 0 });
   });
 
@@ -179,4 +172,21 @@ describe("loadBomProjection", () => {
     expect(oneCounter.callCount()).toBeGreaterThan(0);
     expect(manyCounter.callCount()).toBe(oneCounter.callCount());
   });
+});
+
+test("legacy Safety and chronological stock use real persisted rows", async () => {
+  const fg = await createFG("LEGACY", { isOthers: true });
+  const channel = await prisma.issuanceChannel.create({ data: { code: `${CHANNEL_PREFIX}LEGACY`, name: "BOM actual", created_by: ACTOR } });
+  await prisma.fGIssuance.createMany({ data: [999, 100, 80, 60].map((qty, index) => ({ fg_id: fg.id, channel_id: channel.id, year: 2026, month: 6 + index, qty, created_by: ACTOR })) });
+  await createForecast(fg.id, 10, 2026, { base: 100 });
+  await createForecast(fg.id, 11, 2026, { base: 100 });
+  await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "BOM-FC-LEGACY", period_month: anchorDate(10, 2026), qty: 150 } });
+  let result = await loadBomProjection(prisma, [fg.id], ANCHOR);
+  expect(result.get(fg.id)?.projection.forecast.map(row => row.amount.value)).toEqual([0, 50, 0, 0]);
+  expect(result.get(fg.id)?.projection.safety_stock).toEqual({ available: true, value: 20 });
+  await prisma.finishGoodForecastParam.create({ data: { fg_id: fg.id, z_value: 1.65, lead_time: 30, safety_percentage: 10 } });
+  result = await loadBomProjection(prisma, [fg.id], ANCHOR);
+  expect(result.get(fg.id)?.projection.safety_stock).toEqual({ available: true, value: 8 });
+  await prisma.finishGood.update({ where: { id: fg.id }, data: { status: "FAVOURITE" } });
+  expect((await loadBomProjection(prisma, [fg.id], ANCHOR)).size).toBe(0);
 });

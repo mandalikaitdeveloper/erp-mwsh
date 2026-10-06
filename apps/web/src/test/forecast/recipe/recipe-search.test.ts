@@ -5,7 +5,7 @@ describe("independent recipe table search", () => {
   it("resolves UTC anchor once and preserves an explicit period", () => {
     const now = new Date("2026-12-31T23:30:00Z");
     expect(resolveRecipePeriod(RecipePageSearchSchema.parse({}), now)).toEqual({ start_month: 12, start_year: 2026, horizon: 4 });
-    expect(resolveRecipePeriod(RecipePageSearchSchema.parse({ start_month: 1, start_year: 2027, horizon: 1 }), now)).toEqual({ start_month: 1, start_year: 2027, horizon: 1 });
+    expect(resolveRecipePeriod(RecipePageSearchSchema.parse({ start_month: 1, start_year: 2027, horizon: 1 }), now)).toEqual({ start_month: 1, start_year: 2027, horizon: 4 });
     expect(() => resolveRecipePeriod(RecipePageSearchSchema.parse({ start_month: 12, start_year: 2100, horizon: 12 }), now)).toThrow();
   });
   it.each([1, 4, 12])("inherits Forecast horizon %s without inheriting its historical anchor", horizon => {

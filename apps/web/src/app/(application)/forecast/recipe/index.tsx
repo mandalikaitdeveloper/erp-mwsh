@@ -15,7 +15,7 @@ export const Route = createFileRoute("/(application)/forecast/recipe/")({
   beforeLoad: ({ context, search }) => {
     requirePermission(context.store, PERMISSIONS.forecastRecipe.read);
     const period = resolveRecipePeriod(search, new Date());
-    if (search.start_month === undefined || search.start_year === undefined || search.horizon === undefined) {
+    if (search.start_month === undefined || search.start_year === undefined || search.horizon === undefined || search.horizon !== period.horizon) {
       throw redirect({ to: "/forecast/recipe", search: { ...search, ...period }, replace: true });
     }
   },

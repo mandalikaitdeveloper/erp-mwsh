@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixed
+
+- Recipes BOM list groups Sales/Forecast/Safety and expanded material Needs Buy like legacy ERP.
+  Opening FG stock is consumed chronologically once. Production booking deduction remains
+  unavailable because Flamboyan has no reservation model.
+
 ### Added
 
 - Recipes BOM integrates forecast-driven calculations with Recipes. `GET /forecast/recipe`
@@ -10,8 +16,9 @@
   Safety Stock, and per-ingredient requirements). `GET /forecast/recipe/materials/:rm_slug`
   returns RM stock, known total requirement, stock gap, coverage completeness and one
   allocation row per eligible FG; supplier/price metadata requires `inventory:rm:read`.
-  Decimal arithmetic preserves precision until display, a missing Forecast stays distinct
-  from a stored zero, and incomplete totals never imply sufficient stock. Contracts live in
+  Legacy BOM rounds net Forecast, floors each ingredient line, normalizes horizons to
+  at least four months, treats missing Forecast as zero and derives Safety from three
+  actual issuance months. Exact-month RM stock is clamped to zero. Contracts live in
   `@erp/shared`; no new migration is required.
 
 - Percentage Forecast captures per-period ACUAN, EDAR and SAFETY history at Run.
@@ -47,6 +54,8 @@
 - Removed FG count and Total Selisih M1 summary cards from Forecast FG print/PDF reports.
 
 ### Fixed
+
+- Recipes BOM preserves supplier currency for native purchase prices, refreshes active list/material views on focus, and invalidates read caches after partially committed failed Forecast runs. Material metadata and calculations now share one transaction snapshot, including soft-delete checks.
 
 - Recipes BOM API documentation now includes the current shared calculation/material
   schemas, material routing and error catalog, and period-aware frontend transport.
@@ -125,6 +134,8 @@
   endpoint; manual spreadsheet verification remains separate.
 
 ### Changed
+
+- BOM material detail follows the legacy ERP layout: identity/supplier header, horizon and period range, paired requirement/gap cards, inventory callout and a separate allocation panel with monthly totals. Responsive layouts retain the Flamboyan semantic palette and authorized commercial fields.
 
 - Forecast Others table matches Forecast FG period/history headers, compact
   quantity cells, computed-column order and Safety/Reset styling. It displays

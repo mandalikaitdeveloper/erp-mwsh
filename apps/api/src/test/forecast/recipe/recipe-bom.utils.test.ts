@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
+  allocateBomForecast,
+  calculateBomSafety,
   convertBomAmount,
   convertFgAllocation,
   createBomTotals,
@@ -25,15 +27,15 @@ const projection = {
 };
 
 describe("convertBomAmount", () => {
-  test("retains fractional BOM demand", () => {
+  test("floors demand after rounding Forecast", () => {
     expect(convertBomAmount(available(100), "0.125", true, 2)).toEqual(available(25));
-    expect(convertBomAmount(available(1), "0.000001", false, null)).toEqual(available(0.000001));
+    expect(convertBomAmount(available(1), "0.000001", false, null)).toEqual(available(0));
     expect(convertBomAmount(missing, "0.125", true, 2)).toEqual(missing);
   });
 
-  test("ignores size when the flag is false and falls back to 1 when size is null", () => {
-    expect(convertBomAmount(available(100), "0.125", false, 2)).toEqual(available(12.5));
-    expect(convertBomAmount(available(100), "0.125", true, null)).toEqual(available(12.5));
+  test("ignores size when the flag is false and uses zero when flagged size is null", () => {
+    expect(convertBomAmount(available(100), "0.125", false, 2)).toEqual(available(12));
+    expect(convertBomAmount(available(100), "0.125", true, null)).toEqual(available(0));
   });
 
   test("an explicit size of zero zeroes the requirement", () => {
@@ -52,7 +54,7 @@ describe("convertBomAmount", () => {
 });
 
 describe("convertFgAllocation", () => {
-  test("sums repeated lines with decimal arithmetic before any display rounding", () => {
+  test("floors each repeated line before adding", () => {
     const unit = {
       history: [],
       forecast: [{ month: 10, year: 2026, amount: available(1) }],
@@ -63,8 +65,8 @@ describe("convertFgAllocation", () => {
       unit,
       null,
     );
-    expect(result.monthly[0]?.known.equals(0.3)).toBe(true);
-    expect(result.monthly[0]?.known.toFixed(6)).toBe("0.300000");
+    expect(result.monthly[0]?.known.equals(0)).toBe(true);
+    expect(result.monthly[0]?.known.toFixed(6)).toBe("0.000000");
     expect(result.monthly[0]?.complete).toBe(true);
   });
 
@@ -107,4 +109,28 @@ describe("BOM totals accumulation", () => {
     expect(wire.monthly[1]).toEqual({ month: 11, year: 2026, value: 0, complete: false });
     expect(wire.safety_stock).toEqual({ value: 8, complete: true });
   });
+});
+
+test("rounds Forecast before converting each ingredient", () => {
+ expect(convertBomAmount(available(112.6), "1", false, null)).toEqual(available(113));
+ expect(convertBomAmount(available(112.6), "0.125", true, 2)).toEqual(available(28));
+});
+
+test("allocates opening stock chronologically once", () => {
+  expect(allocateBomForecast([100, 100], 150)).toEqual([0, 50]);
+  expect(allocateBomForecast([112.6, 0], 0)).toEqual([113, 0]);
+});
+test("Safety uses latest three actual months and Others fallback", () => {
+  expect(calculateBomSafety([999, 100, 80, 60], 10, false)).toBe(8);
+  expect(calculateBomSafety([999, 100, 80, 60], 0, true)).toBe(20);
+  expect(calculateBomSafety([0, 0, 0, 0], 10, false)).toBe(0);
+});
+
+test("actual material usage floors without rounding actual first", () => {
+  const result = convertFgAllocation([{ quantity: "0.6", use_size_calc: false }], {
+    history: [{ month: 9, year: 2026, amount: available(1.6) }],
+    forecast: [{ month: 10, year: 2026, amount: available(1.6) }], safety_stock: available(0),
+  }, null);
+  expect(result.history[0]?.known.toNumber()).toBe(0);
+  expect(result.monthly[0]?.known.toNumber()).toBe(1);
 });

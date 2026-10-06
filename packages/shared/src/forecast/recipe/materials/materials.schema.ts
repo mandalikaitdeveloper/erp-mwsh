@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SupplierCurrency } from "../../../enums.js";
 import {
   QueryFGRecipeBOMSchema,
   ResponseFGRecipeBOMSchema,
@@ -17,6 +18,7 @@ const commercialSchema = z.object({
   category: z.string().nullable(),
   source: z.string().nullable(),
   price: z.number().finite().nullable(),
+  currency: z.enum(SupplierCurrency).nullable(),
 });
 
 const totalsEntrySchema = z.object({

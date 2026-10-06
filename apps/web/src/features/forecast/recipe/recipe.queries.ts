@@ -7,6 +7,8 @@ export const recipeQueries = {
         queryOptions({
             queryKey: ["forecast.recipes", params],
             queryFn: () => recipeService.list(params),
+            staleTime: 0,
+            refetchOnWindowFocus: true,
         }),
     detail: (fgSlug: string) =>
         queryOptions({

@@ -65,6 +65,12 @@ describe("QueryRecipeMaterialSchema / ParamRecipeMaterialSchema", () => {
 });
 
 describe("ResponseRecipeMaterialSchema", () => {
+  test("preserves supplier currency and rejects an unsupported currency", () => {
+    const response = { ...base, commercial_access: true, commercial: { supplier: "S", category: null, source: "IMPORT", price: 10, currency: "USD" as const } };
+    const parsed = ResponseRecipeMaterialSchema.parse(response);
+    expect(parsed.commercial_access && parsed.commercial).toEqual(response.commercial);
+    expect(ResponseRecipeMaterialSchema.safeParse({ ...response, commercial: { ...response.commercial, currency: "INVALID" } }).success).toBe(false);
+  });
   test("omits commercial metadata when access is false and rejects smuggled fields", () => {
     const parsed = ResponseRecipeMaterialSchema.parse({ ...base, commercial_access: false });
     expect("commercial" in parsed).toBe(false);
@@ -78,7 +84,7 @@ describe("ResponseRecipeMaterialSchema", () => {
     expect(ResponseRecipeMaterialSchema.safeParse({ ...base, commercial_access: true }).success).toBe(false);
     const parsed = ResponseRecipeMaterialSchema.parse({
       ...base, commercial_access: true,
-      commercial: { supplier: "S", category: null, source: "LOCAL", price: null },
+      commercial: { supplier: "S", category: null, source: "LOCAL", price: null, currency: null },
     });
     expect(parsed.commercial_access).toBe(true);
     if (parsed.commercial_access) expect(parsed.commercial.price).toBeNull();

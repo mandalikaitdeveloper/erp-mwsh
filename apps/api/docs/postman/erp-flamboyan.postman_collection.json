@@ -3919,7 +3919,8 @@
                       "value": "4"
                     }
                   ]
-                }
+                },
+                "description": " Legacy BOM: minimum effective horizon 4; ACTIVE only; chronological FG stock allocation; round net Forecast then floor per ingredient; missing Forecast zero; Safety from latest 3 actual issuance months (Others fallback 25%). Exact-month RM stock clamped zero; production bookings unavailable. Native supplier currency and commercial permission preserved."
               },
               "response": []
             },
@@ -3979,7 +3980,8 @@
                       "value": "4"
                     }
                   ]
-                }
+                },
+                "description": " Legacy BOM: minimum effective horizon 4; ACTIVE only; chronological FG stock allocation; round net Forecast then floor per ingredient; missing Forecast zero; Safety from latest 3 actual issuance months (Others fallback 25%). Exact-month RM stock clamped zero; production bookings unavailable. Native supplier currency and commercial permission preserved."
               },
               "response": []
             },
@@ -4055,6 +4057,7 @@
             {
               "name": "Material detail",
               "request": {
+                "description": "Forecast BOM material detail. Requires forecast:recipe:read. Commercial fields additionally require inventory:rm:read. commercial.price is native supplier unit price; commercial.currency is IDR/USD/CNY/EUR/JPY or null without a preferred supplier. No FX conversion. Material metadata and calculations share one RepeatableRead snapshot. Legacy BOM: minimum effective horizon 4; ACTIVE only; chronological FG stock allocation; round net Forecast then floor per ingredient; missing Forecast zero; Safety from latest 3 actual issuance months (Others fallback 25%). Exact-month RM stock clamped zero; production bookings unavailable. Native supplier currency and commercial permission preserved.",
                 "method": "GET",
                 "header": [
                   {
