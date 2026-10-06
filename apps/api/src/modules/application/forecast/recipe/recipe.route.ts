@@ -11,6 +11,7 @@ import {
 } from "@erp/shared/forecast/recipe/recipe.schema";
 import { listHandler, detailHandler, materialOptionsHandler, upsertHandler, deleteHandler, exportCsvHandler, exportPrintHandler } from "./recipe.controller.js";
 import importRoute from "./import/import.route.js";
+import materialsRoute from "./materials/materials.route.js";
 import type { RequestUser } from "../../../../types/index.js";
 
 const recipeRoute = new Hono<{ Variables: { user: RequestUser } }>();
@@ -41,6 +42,9 @@ recipeRoute.get("/export/print",
     exportPrintHandler,
 );
 recipeRoute.route("/import", importRoute);
+// Register the specific material subroute before the dynamic FG route so
+// /materials/:rm_slug never falls through to /:fg_slug.
+recipeRoute.route("/materials", materialsRoute);
 recipeRoute.get("/:fg_slug",
     requirePerm("forecast:recipe:read"),
     validate("param", ParamFGRecipeSchema),

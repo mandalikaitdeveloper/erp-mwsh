@@ -1,0 +1,152 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { Prisma } from "@prisma/client";
+import app from "../../../app.js";
+import prisma from "../../../config/prisma.js";
+import { encryptAccess } from "../../../lib/paseto.js";
+import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
+import { ResponseRecipeMaterialSchema } from "@erp/shared/forecast/recipe/materials/materials.schema";
+
+const RM_PREFIX = "bom-rt-rm-";
+const FG_PREFIX = "BOM-RT-FG-";
+const SUP_PREFIX = "bom-rt-sup-";
+const UNIT_SLUG = "bom-rt-unit";
+const CAT_SLUG = "bom-rt-cat";
+const QUERY = "start_month=10&start_year=2026&horizon=1";
+
+let superToken: string;
+let noPermToken: string;
+let recipeReadToken: string;
+let recipeAndInventoryToken: string;
+
+beforeAll(async () => {
+  superToken = await encryptAccess({
+    sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: ["forecast:recipe:read", "forecast:recipe:write"],
+    is_system: true, email: "superadmin@test.local",
+  });
+  noPermToken = await encryptAccess({
+    sub: TEST_STAFF_ID, role: "staff", perms: [], is_system: false, email: "staff@test.local",
+  });
+  recipeReadToken = await encryptAccess({
+    sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:recipe:read"], is_system: false, email: "staff@test.local",
+  });
+  recipeAndInventoryToken = await encryptAccess({
+    sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:recipe:read", "inventory:rm:read"], is_system: false, email: "staff@test.local",
+  });
+});
+
+async function cleanup() {
+  await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
+  await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: RM_PREFIX } } });
+  await prisma.supplier.deleteMany({ where: { slug: { startsWith: SUP_PREFIX } } });
+  await prisma.rawMatCategories.deleteMany({ where: { slug: CAT_SLUG } });
+  await prisma.unit.deleteMany({ where: { slug: UNIT_SLUG } });
+}
+beforeEach(cleanup);
+afterEach(cleanup);
+
+async function createRM(suffix: string, options: { deleted?: boolean } = {}) {
+  const unit = await prisma.unit.upsert({ where: { slug: UNIT_SLUG }, create: { name: "BOM RT Unit", slug: UNIT_SLUG }, update: {} });
+  const category = await prisma.rawMatCategories.upsert({ where: { slug: CAT_SLUG }, create: { name: "BOM RT Category", slug: CAT_SLUG }, update: {} });
+  return prisma.rawMaterial.create({
+    data: {
+      name: `BOM RT RM ${suffix}`,
+      slug: `${RM_PREFIX}${suffix}`.toLowerCase(),
+      unit_id: unit.id,
+      raw_mat_categories_id: category.id,
+      deleted_at: options.deleted ? new Date() : null,
+      updated_by: "seed@test.local",
+    },
+  });
+}
+
+async function withPreferredSupplier(rmId: string, price: number) {
+  const suffix = Math.random().toString(36).slice(2, 8);
+  const supplier = await prisma.supplier.create({
+    data: { code: `BRT-${suffix}`, name: "BOM RT Supplier", slug: `${SUP_PREFIX}${suffix}`, source: "LOCAL" },
+  });
+  await prisma.supplierMaterial.create({
+    data: { supplier_id: supplier.id, raw_material_id: rmId, unit_price: new Prisma.Decimal(price), is_preferred: true },
+  });
+}
+
+describe("GET /api/app/forecast/recipe/materials/:rm_slug", () => {
+  test("401 without a token and 403 without forecast:recipe:read", async () => {
+    const rm = await createRM("AUTH");
+    expect((await app.request(`/api/app/forecast/recipe/materials/${rm.slug}?${QUERY}`)).status).toBe(401);
+    const forbidden = await app.request(`/api/app/forecast/recipe/materials/${rm.slug}?${QUERY}`, {
+      headers: { Authorization: `Bearer ${noPermToken}` },
+    });
+    expect(forbidden.status).toBe(403);
+  });
+
+  test("recipe-read actor gets the detail without commercial metadata", async () => {
+    const rm = await createRM("READ");
+    await withPreferredSupplier(rm.id, 500);
+    const res = await app.request(`/api/app/forecast/recipe/materials/${rm.slug}?${QUERY}`, {
+      headers: { Authorization: `Bearer ${recipeReadToken}` },
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data.commercial_access).toBe(false);
+    expect("commercial" in body.data).toBe(false);
+    const parsed = ResponseRecipeMaterialSchema.parse(body.data);
+    expect(parsed.commercial_access).toBe(false);
+  });
+
+  test("inventory-RM-read additionally unlocks commercial metadata", async () => {
+    const rm = await createRM("COMMERCIAL");
+    await withPreferredSupplier(rm.id, 750);
+    const res = await app.request(`/api/app/forecast/recipe/materials/${rm.slug}?${QUERY}`, {
+      headers: { Authorization: `Bearer ${recipeAndInventoryToken}` },
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data.commercial_access).toBe(true);
+    expect(body.data.commercial).toMatchObject({ supplier: "BOM RT Supplier", category: "BOM RT Category", source: "LOCAL", price: 750 });
+    const parsed = ResponseRecipeMaterialSchema.parse(body.data);
+    if (parsed.commercial_access) expect(parsed.commercial.price).toBe(750);
+  });
+
+  test("422 on an invalid or missing period", async () => {
+    const rm = await createRM("PERIOD");
+    const invalid = await app.request(`/api/app/forecast/recipe/materials/${rm.slug}?start_month=10&start_year=2026&horizon=0`, {
+      headers: { Authorization: `Bearer ${recipeReadToken}` },
+    });
+    expect(invalid.status).toBe(422);
+    const missing = await app.request(`/api/app/forecast/recipe/materials/${rm.slug}`, {
+      headers: { Authorization: `Bearer ${recipeReadToken}` },
+    });
+    expect(missing.status).toBe(422);
+  });
+
+  test("404 for a missing or deleted RM", async () => {
+    const missing = await app.request(`/api/app/forecast/recipe/materials/does-not-exist?${QUERY}`, {
+      headers: { Authorization: `Bearer ${recipeReadToken}` },
+    });
+    expect(missing.status).toBe(404);
+    const deleted = await createRM("DELETED", { deleted: true });
+    const res = await app.request(`/api/app/forecast/recipe/materials/${deleted.slug}?${QUERY}`, {
+      headers: { Authorization: `Bearer ${recipeReadToken}` },
+    });
+    expect(res.status).toBe(404);
+  });
+
+  test("keeps existing recipe subroutes working", async () => {
+    const fg = await prisma.finishGood.create({
+      data: { code: `${FG_PREFIX}MAT`, slug: "materials", name: "BOM RT FG materials", updated_by: "seed@test.local" },
+    });
+    const lookup = await app.request("/api/app/forecast/recipe/lookup/materials?take=1", {
+      headers: { Authorization: `Bearer ${superToken}` },
+    });
+    expect(lookup.status).toBe(200);
+    const detail = await app.request("/api/app/forecast/recipe/materials", {
+      headers: { Authorization: `Bearer ${superToken}` },
+    });
+    expect(detail.status).toBe(200);
+    expect((await detail.json()).data.fg_slug).toBe(fg.slug);
+    const csv = await app.request("/api/app/forecast/recipe/export/csv?recipe_state=with_recipe", {
+      headers: { Authorization: `Bearer ${superToken}` },
+    });
+    expect(csv.status).toBe(200);
+  });
+});
