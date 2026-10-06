@@ -36,6 +36,8 @@ export const convertBomAmount = (
   return { available: true, value: toWireNumber(decimalProduct(amount.value, quantity, useSize, size)) };
 };
 
+export const bomDecimalToNumber = (value: Prisma.Decimal): number => toWireNumber(value);
+
 export type BomLine = { quantity: string; use_size_calc: boolean };
 export type BomProjectionMonth = { month: number; year: number; amount: BomAmount };
 export type BomFgProjection = {
@@ -59,6 +61,16 @@ const sumLines = (lines: BomLine[], amount: BomAmount, size: number | null): Bom
   );
   return { known, complete: true };
 };
+
+export const bomPeriodToAmount = (period: BomConvertedPeriod): BomAmount =>
+  period.complete
+    ? { available: true, value: toWireNumber(period.known) }
+    : { available: false, value: null };
+
+export const bomValueToAmount = (value: BomConvertedValue): BomAmount =>
+  value.complete
+    ? { available: true, value: toWireNumber(value.known) }
+    : { available: false, value: null };
 
 export const convertFgAllocation = (
   lines: BomLine[],

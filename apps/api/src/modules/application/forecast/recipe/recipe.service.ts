@@ -4,9 +4,70 @@ import { NotFoundError, BadRequestError } from "../../../../lib/errors.js";
 import { isPrismaNotFoundError, isPrismaForeignKeyError } from "../../../../lib/prisma-errors.js";
 import { Prisma } from "@prisma/client";
 import type { PaginatedResponse } from "../../../../types/index.js";
-import type { RequestFGRecipeDTO, ResponseFGRecipeDTO, QueryFGRecipeDTO, ResponseFGRecipeMaterialOptionDTO } from "./recipe.schema.js";
+import type { RequestFGRecipeDTO, ResponseFGRecipeDTO, QueryFGRecipeDTO, ResponseFGRecipeMaterialOptionDTO, QueryFGRecipeBOMDTO, ResponseFGRecipeBOMDTO } from "./recipe.schema.js";
 import { FG_RECIPE_INCLUDE, mapRecipeResponse, recipeOrderSql, recipeWhereSql } from "./recipe-read.shared.js";
 import type { FGWithRecipe } from "./recipe-read.shared.js";
+import { loadBomProjection, type BomFgProjectionEntry } from "./recipe-bom.shared.js";
+import { convertBomAmount, type BomAmount } from "./recipe-bom.utils.js";
+import { assertForecastPeriodRange, shiftMonth } from "../internal/forecast.period.utils.js";
+
+const DEFAULT_BOM_HORIZON = 4;
+const HISTORY_MONTHS = 4;
+const MISSING_BOM_AMOUNT: BomAmount = { available: false, value: null };
+
+const buildBomCalculation = (
+    fg: FGWithRecipe,
+    entry: BomFgProjectionEntry | undefined,
+    period: QueryFGRecipeBOMDTO,
+): ResponseFGRecipeBOMDTO => {
+    const items = fg.recipe?.items ?? [];
+    const historyPeriods = Array.from({ length: HISTORY_MONTHS }, (_, index) =>
+        shiftMonth(period.start_year, period.start_month, index - HISTORY_MONTHS));
+    const forecastPeriods = Array.from({ length: period.horizon }, (_, index) =>
+        shiftMonth(period.start_year, period.start_month, index));
+
+    if (!entry) {
+        return {
+            period,
+            eligible: false,
+            history: historyPeriods.map((month) => ({ ...month, amount: MISSING_BOM_AMOUNT })),
+            forecast: forecastPeriods.map((month) => ({ ...month, amount: MISSING_BOM_AMOUNT })),
+            safety_stock: MISSING_BOM_AMOUNT,
+            ingredients: items.map((item, index) => ({
+                line_index: index,
+                rm_slug: item.rm.slug,
+                valid: item.rm.deleted_at === null,
+                monthly: forecastPeriods.map((month) => ({ ...month, amount: MISSING_BOM_AMOUNT })),
+                safety_stock: MISSING_BOM_AMOUNT,
+            })),
+        };
+    }
+
+    const { projection, size } = entry;
+    return {
+        period,
+        eligible: true,
+        history: projection.history,
+        forecast: projection.forecast,
+        safety_stock: projection.safety_stock,
+        ingredients: items.map((item, index) => {
+            const valid = item.rm.deleted_at === null;
+            const quantity = item.quantity.toString();
+            return {
+                line_index: index,
+                rm_slug: item.rm.slug,
+                valid,
+                monthly: projection.forecast.map((month) => ({
+                    ...month,
+                    amount: valid ? convertBomAmount(month.amount, quantity, item.use_size_calc, size) : MISSING_BOM_AMOUNT,
+                })),
+                safety_stock: valid
+                    ? convertBomAmount(projection.safety_stock, quantity, item.use_size_calc, size)
+                    : MISSING_BOM_AMOUNT,
+            };
+        }),
+    };
+};
 
 export const list = async (
     query: QueryFGRecipeDTO,
@@ -23,36 +84,66 @@ export const list = async (
     // hence raw SQL for the ordering pass only (detail/upsert/destroy stay pure Prisma).
     const orderSql = recipeOrderSql(query);
 
-    const countRows = await prisma.$queryRaw<Array<{ total: bigint }>>(Prisma.sql`
-        SELECT COUNT(*)::bigint AS total
-        FROM "finish_goods" fg
-        LEFT JOIN "fg_recipes" fr ON fr.fg_id = fg.id
-        ${whereSql}
-    `);
-    const total = Number(countRows[0]?.total ?? 0);
-    const page = Number(query.page ?? 1);
-    if (total === 0) return { items: [], total: 0, page, take, query };
+    // Resolve the BOM anchor once through the request boundary; a single resolved
+    // period drives the list calculation so the browser and server cannot disagree.
+    const now = new Date();
+    const period: QueryFGRecipeBOMDTO = {
+        start_month: query.start_month !== undefined ? Number(query.start_month) : now.getUTCMonth() + 1,
+        start_year: query.start_year !== undefined ? Number(query.start_year) : now.getUTCFullYear(),
+        horizon: query.horizon !== undefined ? Number(query.horizon) : DEFAULT_BOM_HORIZON,
+    };
+    assertForecastPeriodRange(period.start_year, period.start_month, period.horizon);
+    const shouldCalculate = query.recipe_state !== "without_recipe";
 
-    const idRows = await prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-        SELECT fg.id
-        FROM "finish_goods" fg
-        LEFT JOIN "fg_recipes" fr ON fr.fg_id = fg.id
-        ${whereSql}
-        ORDER BY ${orderSql}
-        LIMIT ${take} OFFSET ${skip}
-    `);
-    const orderedIds = idRows.map((r) => r.id);
+    // Count/page/ingredients/projection reads form one coherent response, so they
+    // share a repeatable-read transaction. `without_recipe` skips the projection
+    // entirely and performs no Forecast/Safety/stock/issuance reads.
+    return prisma.$transaction(async (tx) => {
+        const countRows = await tx.$queryRaw<Array<{ total: bigint }>>(Prisma.sql`
+            SELECT COUNT(*)::bigint AS total
+            FROM "finish_goods" fg
+            LEFT JOIN "fg_recipes" fr ON fr.fg_id = fg.id
+            ${whereSql}
+        `);
+        const total = Number(countRows[0]?.total ?? 0);
+        const page = Number(query.page ?? 1);
+        if (total === 0) return { items: [], total: 0, page, take, query };
 
-    const rows = await prisma.finishGood.findMany({
-        where: { id: { in: orderedIds } },
-        include: FG_RECIPE_INCLUDE,
-    });
-    const byId = new Map(rows.map((r) => [r.id, r]));
-    const ordered = orderedIds
-        .map((id) => byId.get(id))
-        .filter((row): row is FGWithRecipe => row != null);
+        const idRows = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+            SELECT fg.id
+            FROM "finish_goods" fg
+            LEFT JOIN "fg_recipes" fr ON fr.fg_id = fg.id
+            ${whereSql}
+            ORDER BY ${orderSql}
+            LIMIT ${take} OFFSET ${skip}
+        `);
+        const orderedIds = idRows.map((r) => r.id);
 
-    return { items: ordered.map(mapRecipeResponse), total, page, take, query };
+        const rows = await tx.finishGood.findMany({
+            where: { id: { in: orderedIds } },
+            include: FG_RECIPE_INCLUDE,
+        });
+        const byId = new Map(rows.map((r) => [r.id, r]));
+        const ordered = orderedIds
+            .map((id) => byId.get(id))
+            .filter((row): row is FGWithRecipe => row != null);
+
+        if (!shouldCalculate) {
+            return { items: ordered.map(mapRecipeResponse), total, page, take, query };
+        }
+
+        const projection = await loadBomProjection(tx, orderedIds, period);
+        return {
+            items: ordered.map((fg) => ({
+                ...mapRecipeResponse(fg),
+                calculation: buildBomCalculation(fg, projection.get(fg.id), period),
+            })),
+            total,
+            page,
+            take,
+            query,
+        };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 };
 
 export const detail = async (fgSlug: string): Promise<ResponseFGRecipeDTO> => {

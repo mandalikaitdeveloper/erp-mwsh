@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { loadBomProjection } from "../../../modules/application/forecast/recipe/recipe-bom.shared.js";
+import type { BomProjectionMonth } from "../../../modules/application/forecast/recipe/recipe-bom.utils.js";
 import { getForecast } from "../../../modules/application/forecast/internal/forecast.read.shared.js";
 
 const ACTOR = "bom.shared@test.local";
@@ -85,11 +86,11 @@ async function createSafety(fgId: string, month: number, year: number, qty: numb
   });
 }
 
-const expectedFromForecast = (item: { monthly_data: Array<{ month: number; year: number; status: string | null; final_forecast: number | null }> }) =>
+const expectedFromForecast = (item: { monthly_data: Array<{ month: number; year: number; status: string | null; final_forecast: number | null }> }): BomProjectionMonth[] =>
   item.monthly_data.map((month) => ({
     month: month.month,
     year: month.year,
-    amount: month.status === null ? { available: false, value: null } : { available: true, value: month.final_forecast ?? 0 },
+    amount: month.status === null ? { available: false as const, value: null } : { available: true as const, value: month.final_forecast ?? 0 },
   }));
 
 describe("loadBomProjection", () => {

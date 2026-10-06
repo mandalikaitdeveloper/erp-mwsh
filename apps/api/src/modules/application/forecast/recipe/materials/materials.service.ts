@@ -1,0 +1,142 @@
+import { Prisma } from "@prisma/client";
+import prisma from "../../../../../config/prisma.js";
+import { NotFoundError } from "../../../../../lib/errors.js";
+import { monthDate, shiftMonth } from "../../internal/forecast.period.utils.js";
+import { FORECAST_ELIGIBLE_FG_STATUSES } from "../../internal/forecast.types.shared.js";
+import { loadBomProjection } from "../recipe-bom.shared.js";
+import {
+    accumulateBomAllocation,
+    bomDecimalToNumber,
+    bomPeriodToAmount,
+    bomTotalsToWire,
+    bomValueToAmount,
+    convertFgAllocation,
+    createBomTotals,
+    type BomLine,
+} from "../recipe-bom.utils.js";
+import type { QueryRecipeMaterialDTO, ResponseRecipeMaterialDTO } from "./materials.schema.js";
+
+const HISTORY_MONTHS = 4;
+
+type MaterialDetailData = Omit<Extract<ResponseRecipeMaterialDTO, { commercial_access: true }>, "commercial_access">;
+
+export const detail = async (
+    rmSlug: string,
+    query: QueryRecipeMaterialDTO,
+): Promise<MaterialDetailData> => {
+    const rm = await prisma.rawMaterial.findFirst({
+        where: { slug: rmSlug, deleted_at: null },
+        select: {
+            id: true,
+            slug: true,
+            barcode: true,
+            name: true,
+            unit: { select: { name: true } },
+            raw_mat_category: { select: { name: true } },
+            supplier_materials: {
+                where: { is_preferred: true },
+                orderBy: { id: "asc" },
+                take: 1,
+                select: { unit_price: true, supplier: { select: { name: true, source: true } } },
+            },
+        },
+    });
+    if (!rm) throw new NotFoundError("RM tidak ditemukan");
+
+    return prisma.$transaction(async (tx) => {
+        // Every eligible FG using this RM contributes, regardless of the list page
+        // the user came from. Duplicate ingredient lines stay separate here and are
+        // aggregated into one allocation row per FG.
+        const usages = await tx.fGRecipeItem.findMany({
+            where: {
+                rm_id: rm.id,
+                recipe: { fg: { deleted_at: null, status: { in: [...FORECAST_ELIGIBLE_FG_STATUSES] } } },
+            },
+            select: {
+                fg_id: true,
+                quantity: true,
+                use_size_calc: true,
+                recipe: { select: { fg: { select: { slug: true, code: true, name: true } } } },
+            },
+        });
+
+        const linesByFg = new Map<string, BomLine[]>();
+        const identityByFg = new Map<string, { slug: string; code: string; name: string }>();
+        for (const usage of usages) {
+            const lines = linesByFg.get(usage.fg_id) ?? [];
+            lines.push({ quantity: usage.quantity.toString(), use_size_calc: usage.use_size_calc });
+            linesByFg.set(usage.fg_id, lines);
+            identityByFg.set(usage.fg_id, usage.recipe.fg);
+        }
+        const fgIds = [...linesByFg.keys()].sort((a, b) =>
+            (identityByFg.get(a)?.code ?? "").localeCompare(identityByFg.get(b)?.code ?? ""));
+
+        const projection = await loadBomProjection(tx, fgIds, query);
+
+        // Latest RMStock snapshot at or before the anchor month per location, summed
+        // across locations. Signed values are preserved and no Open PO is deducted.
+        const stockRows = await tx.$queryRaw<Array<{ qty: number }>>(Prisma.sql`
+            SELECT COALESCE(SUM(latest.qty), 0)::float8 AS qty FROM (
+                SELECT DISTINCT ON (location_id) qty
+                FROM rm_stocks
+                WHERE rm_id = ${rm.id} AND period_month <= ${monthDate(query.start_year, query.start_month)}
+                ORDER BY location_id, period_month DESC
+            ) AS latest
+        `);
+        const stock = Number(stockRows[0]?.qty ?? 0);
+
+        const historyPeriods = Array.from({ length: HISTORY_MONTHS }, (_, index) =>
+            shiftMonth(query.start_year, query.start_month, index - HISTORY_MONTHS));
+        const monthlyPeriods = Array.from({ length: query.horizon }, (_, index) =>
+            shiftMonth(query.start_year, query.start_month, index));
+        const totals = createBomTotals(historyPeriods, monthlyPeriods);
+
+        const allocations = fgIds.flatMap((fgId) => {
+            const entry = projection.get(fgId);
+            const identity = identityByFg.get(fgId);
+            if (!entry || !identity) return [];
+            const allocation = convertFgAllocation(linesByFg.get(fgId) ?? [], entry.projection, entry.size);
+            accumulateBomAllocation(totals, fgId, allocation);
+            return [{
+                fg_slug: identity.slug,
+                fg_code: identity.code,
+                fg_name: identity.name,
+                history: allocation.history.map((period) => ({
+                    month: period.month, year: period.year, amount: bomPeriodToAmount(period),
+                })),
+                monthly: allocation.monthly.map((period) => ({
+                    month: period.month, year: period.year, amount: bomPeriodToAmount(period),
+                })),
+                safety_stock: bomValueToAmount(allocation.safety_stock),
+            }];
+        });
+
+        const totalRequirement = bomDecimalToNumber(
+            totals.monthly.reduce((acc, period) => acc.add(period.known), new Prisma.Decimal(0)),
+        );
+        const preferred = rm.supplier_materials[0];
+
+        return {
+            material: {
+                slug: rm.slug,
+                barcode: rm.barcode,
+                name: rm.name,
+                unit: rm.unit?.name ?? null,
+            },
+            period: query,
+            stock,
+            total_requirement: totalRequirement,
+            stock_gap: stock - totalRequirement,
+            complete: totals.monthly.every((period) => period.complete),
+            affected_fg_count: totals.fgIds.size,
+            allocations,
+            totals: bomTotalsToWire(totals),
+            commercial: {
+                supplier: preferred?.supplier.name ?? null,
+                category: rm.raw_mat_category?.name ?? null,
+                source: preferred?.supplier.source ?? null,
+                price: preferred ? Number(preferred.unit_price) : null,
+            },
+        };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+};
