@@ -4,6 +4,19 @@
 
 ### Added
 
+- Percentage Forecast captures per-period ACUAN, EDAR and SAFETY history at Run.
+  Finalized rows and Safety Stock remain protected across MODEL/PERCENTAGE reruns.
+  Unlocked rows display current Master; finalized legacy rows without snapshots
+  show unavailable parameters in table/CSV/PDF;
+  deploy the additive nullable snapshot migration and regenerate Prisma Client.
+
+- Forecast FG and Others CSV exports offer Pure Forecast (pre-stock gross demand)
+  and Forecast Sesuai Tampilan (stock-allocated values with Need Produce).
+  Existing exports default to display mode; Pure preserves MODEL adjustments
+  and PERCENTAGE distribution/Growth while omitting production fields. All numeric
+  CSV cells are rounded to integers without thousands separators; stored values
+  retain precision.
+
 - Finished Goods supports `DISCONTINUE` and `NEW_LAUNCHING` statuses across
   forms, status changes, filters, badges, CSV and print. Deploy the additive
   PostgreSQL enum migration before using these values.
@@ -19,8 +32,44 @@
   numeric size, persist in URL query parameters, and apply consistently to
   list totals, CSV and print rows. Existing ID filters remain compatible.
 
+### Removed
+
+- Removed FG count and Total Selisih M1 summary cards from Forecast FG print/PDF reports.
+
 ### Fixed
 
+- Stabilize FG Issuance integration tests by filtering their fixture FG while
+  retaining default period-window and response-contract assertions. Crowded
+  pagination regressions cover interference from other suite fixtures.
+- Normalize Forecast percentage-history security evidence fields so the PR
+  security gate validates the existing backend/frontend review.
+
+- Finalize captures Master EDAR/ACUAN/SAFETY atomically for Percentage drafts,
+  including rows created before snapshot support. Finalized retries remain no-ops.
+  FG/Others buttons show disabled Sudah Finalized from whole-period metadata,
+  independent of search/pagination. September snapshot-only recovery was verified
+  for 14 local rows after the user confirmed Master parameters had not changed.
+- Forecast group drafts retain their original version during background refresh;
+  stale saves conflict instead of overwriting another user's changes. Global
+  settings and late save/reload/delete callbacks preserve newer edits/selections.
+- Forecast table search preserves deep-link pages and external navigation.
+  Failed run-status polling supports retry/dismissal while retaining the same
+  job; CSV exports handle failures and prevent duplicate clicks. Others PDF
+  builds monthly columns from every row.
+- Growth accepts at most two decimal places and serializes concurrent first
+  saves with accurate before/after history; repeated equal saves remain no-ops.
+- Forecast validates the entire generated period range before reads, writes or
+  enqueueing. Global queue preflight failures release only their own lock.
+- Others safety updates batch issuance/stock reads and guarded writes, retain
+  FINALIZED protection, and recheck current quantities and soft-deleted FG under
+  row locks. Export row limits are checked before fetching report data.
+- Forecast/Settings documentation and safety formula explanations now match
+  MODEL/PERCENTAGE behavior, persisted gross demand, projected stock allocation,
+  permissions, concurrency and errors; superseded designs remain historical.
+- Supplier Sheet resync regression now checks clearing starts after all published
+  rows, preserving the assertion when shared test fixtures add other suppliers.
+- Forecast FG print/PDF uses the signed-in user's name, position (or role),
+  and division in Dibuat Oleh, matching BOM reports, including selected-column output.
 - Destructive API test setup rejects non-test/development PostgreSQL targets and
   shared development Redis databases before reset/FLUSHDB. Test launchers must
   set `NODE_ENV=test` before Bun loads environment files.
@@ -51,8 +100,24 @@
 - FG Builder now displays recipe-array validation errors and includes extra
   recipe materials in pairing-only Review. Paired quantities show the FG unit.
 
+### Security
+
+- Forecast FG CSV neutralizes formula-leading text while preserving numeric
+  values, headers, UTF-8 BOM and RFC 4180 escaping. This report has no import
+  endpoint; manual spreadsheet verification remains separate.
+
 ### Changed
 
+- Forecast Others table matches Forecast FG period/history headers, compact
+  quantity cells, computed-column order and Safety/Reset styling. It displays
+  the existing Total Demand response field and preserves Others edit/lock rules.
+- Agent instructions now bound incremental verification to affected scopes,
+  retain valid unaffected evidence, and keep documentation-only work out of
+  application suites. DB/Redis runners require the known working context,
+  explicit Prisma CLI targets and confirmed child-process shutdown before retry.
+- Agent guidance now requires explicit ownership of shared database/Redis test
+  slots, dispatch-status checks, runtime preflight and evidence-based gate reruns
+  to prevent duplicate verification while retaining mandatory quality gates.
 - Forecast FG UI consumes the Percentage method from saved settings: run dialogs
   omit statistical model selection and explain group recalculation and draft
   replacement. FG/RM model choices use the statistical subset. Persisted

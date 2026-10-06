@@ -54,39 +54,24 @@ export function OperationalSettingsSection({
           label="Gunakan lead time dalam formula safety stock"
           disabled={!canWrite}
         />
-        <div className="ml-7 text-[11px] text-muted-foreground">
-          {form.watch("use_lead_time") ? (
-            <div className="flex flex-col gap-2">
-              <div className="rounded border border-info/25 bg-info/5 px-3 py-2 font-mono text-xs text-info">
-                <span className="font-bold">SS = Z × σ × √LT</span>
-                <span className="ml-2 text-muted-foreground">
-                  (dengan lead time)
-                </span>
+        <div className="ml-7 flex flex-col gap-2 text-[11px] text-muted-foreground">
+          {form.watch("forecast_method") === "PERCENTAGE" ? (
+            <>
+              <div className="rounded border border-info/25 bg-info/5 px-3 py-2 text-xs text-info">
+                <span className="font-bold">FG: SS = rata-rata projected net demand × %SAFETY FG / 100</span>
               </div>
-              <p>
-                Safety stock memperhitungkan variabilitas permintaan selama lead
-                time. Semakin panjang lead time supplier, semakin besar buffer
-                yang dibutuhkan.
-              </p>
-            </div>
+              <p>Percentage menghitung safety stock FG dari rata-rata kebutuhan neto setelah alokasi stok dalam window safety. Lead time tidak dipakai pada perhitungan Percentage FG.</p>
+            </>
           ) : (
-            <div className="flex flex-col gap-2">
-              <div className="rounded border border-border bg-card px-3 py-2 font-mono text-xs text-muted-foreground">
-                <span className="font-bold">SS = Z × σ × √1</span>
-                <span className="ml-2">(tanpa lead time, LT = 1 periode)</span>
+            <>
+              <div className="rounded border border-info/25 bg-info/5 px-3 py-2 text-xs text-info">
+                <span className="font-bold">FG MODEL: SS = Z × MAE{form.watch("use_lead_time") ? " × √(lead_time_days / 30)" : " × 1"}</span>
               </div>
-              <p>
-                Safety stock hanya berdasarkan standar deviasi permintaan per
-                periode tanpa memperhitungkan durasi lead time. Cocok bila lead
-                time supplier konsisten pendek atau tidak diketahui.
-              </p>
-            </div>
+              <p>MODEL memakai MAE (rata-rata galat absolut), dengan deviasi terhadap aktual terakhir bila MAE model nol. Lead time FG dinyatakan dalam hari; tanpa lead time, faktor pengali adalah 1.</p>
+            </>
           )}
+          <p>Forecast RM memakai alur perhitungan tersendiri dari pengeluaran FG dan recipe. Toggle lead time ini juga mengatur faktor √(lead_time_days / 30) pada safety MODEL RM saat FG Forecast aktif. Rumus Percentage FG di atas tidak diterapkan langsung ke RM.</p>
         </div>
-        <p className="text-[10px] italic text-muted-foreground">
-          Berlaku juga untuk Forecast RM — satu pengaturan global untuk kedua
-          modul.
-        </p>
       </div>
     </section>
   );

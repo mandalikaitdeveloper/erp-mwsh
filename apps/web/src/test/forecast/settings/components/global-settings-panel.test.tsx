@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { ReactNode } from "react";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { describe, expect, test, vi, beforeEach } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
@@ -47,6 +47,7 @@ const mockSetting: {
 };
 
 const globalQueryState = vi.hoisted(() => ({
+    setting: undefined as typeof mockSetting | undefined,
     isLoading: false,
     isError: false,
     isFetching: false,
@@ -60,7 +61,7 @@ const updatePercentagesMock = vi.fn();
 
 vi.mock("@/features/forecast/settings/use.settings", () => ({
     useGlobalSettings: () => ({
-        data: globalQueryState.isLoading || globalQueryState.isError ? undefined : mockSetting,
+        data: globalQueryState.isLoading || globalQueryState.isError ? undefined : (globalQueryState.setting ?? mockSetting),
         isLoading: globalQueryState.isLoading,
         isError: globalQueryState.isError,
         isFetching: globalQueryState.isFetching,
@@ -77,6 +78,7 @@ vi.mock("@/features/forecast/settings/use.settings", () => ({
     }),
 }));
 
+import { ApiClientError } from "@/lib/api";
 import { GlobalSettingsPanel } from "@/features/forecast/settings/components/global-settings-panel";
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -90,9 +92,78 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 describe("GlobalSettingsPanel", () => {
+    test("preserves dirty engine draft on server refresh and reloads explicitly", () => {
+        const onEngineChange = vi.fn();
+        const { rerender } = render(<GlobalSettingsPanel onEngineChange={onEngineChange} />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "PERCENTAGE" }));
+        globalQueryState.setting = { ...mockSetting, use_lead_time: false };
+        rerender(<GlobalSettingsPanel onEngineChange={onEngineChange} />);
+        expect(screen.getByRole("button", { name: "PERCENTAGE" }).getAttribute("aria-pressed")).toBe("true");
+        expect(onEngineChange).toHaveBeenLastCalledWith("PERCENTAGE");
+        expect(screen.getByRole("alert").textContent).toContain("Perubahan belum disimpan");
+        fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Pengaturan" }));
+        expect(screen.getByRole("button", { name: "MODEL" }).getAttribute("aria-pressed")).toBe("true");
+    });
+
+    test("pristine settings follow server refresh without a conflict message", () => {
+        const { rerender } = render(<GlobalSettingsPanel />, { wrapper });
+        globalQueryState.setting = { ...mockSetting, forecast_method: "PERCENTAGE" };
+        rerender(<GlobalSettingsPanel />);
+        expect(screen.getByRole("button", { name: "PERCENTAGE" }).getAttribute("aria-pressed")).toBe("true");
+        expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    test("own successful save clears dirty baseline; failed save retains draft", async () => {
+        const { rerender } = render(<GlobalSettingsPanel />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "PERCENTAGE" }));
+        fireEvent.click(screen.getByRole("button", { name: /simpan pengaturan/i }));
+        await waitFor(() => expect(updateGlobalSettingsMock).toHaveBeenCalled());
+        const options = updateGlobalSettingsMock.mock.calls[0]?.[1] as { onSuccess: (saved: typeof mockSetting) => void };
+        const saved = { ...mockSetting, forecast_method: "PERCENTAGE" as const };
+        act(() => options.onSuccess(saved));
+        globalQueryState.setting = { ...saved, use_lead_time: false };
+        rerender(<GlobalSettingsPanel />);
+        expect(screen.queryByRole("alert")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "MODEL" }));
+        fireEvent.click(screen.getByRole("button", { name: /simpan pengaturan/i }));
+        await waitFor(() => expect(updateGlobalSettingsMock).toHaveBeenCalledTimes(2));
+        const failedOptions = updateGlobalSettingsMock.mock.calls[1]?.[1] as { onError: (error: ApiClientError) => void };
+        act(() => failedOptions.onError(new ApiClientError(409, "Settings conflict")));
+        globalQueryState.setting = { ...saved, safety_window_months: 5 };
+        rerender(<GlobalSettingsPanel />);
+        expect(screen.getByRole("button", { name: "MODEL" }).getAttribute("aria-pressed")).toBe("true");
+        expect(screen.getByRole("alert").textContent).toContain("Perubahan belum disimpan");
+    });
+
+    test("reverting a dirty draft to clean adopts the already observed latest server settings", () => {
+        const { rerender } = render(<GlobalSettingsPanel />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "PERCENTAGE" }));
+        globalQueryState.setting = { ...mockSetting, use_lead_time: false };
+        rerender(<GlobalSettingsPanel />);
+        expect(screen.getByRole("alert")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "MODEL" }));
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(screen.getByRole("checkbox", { name: /gunakan lead time/i }).getAttribute("data-state")).toBe("unchecked");
+    });
+
+    test("own global save completion preserves edits made during the request", async () => {
+        const { rerender } = render(<GlobalSettingsPanel />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "PERCENTAGE" }));
+        fireEvent.click(screen.getByRole("button", { name: /simpan pengaturan/i }));
+        await waitFor(() => expect(updateGlobalSettingsMock).toHaveBeenCalled());
+        const options = updateGlobalSettingsMock.mock.calls[0]?.[1] as { onSuccess: (saved: typeof mockSetting) => void };
+        fireEvent.click(screen.getByRole("button", { name: "MODEL" }));
+        const saved = { ...mockSetting, forecast_method: "PERCENTAGE" as const };
+        act(() => options.onSuccess(saved));
+        globalQueryState.setting = saved; rerender(<GlobalSettingsPanel />);
+        expect(screen.getByRole("button", { name: "MODEL" }).getAttribute("aria-pressed")).toBe("true");
+        expect(screen.queryByRole("alert")).toBeNull();
+    });
+
     beforeEach(() => {
         vi.clearAllMocks();
         permissionState.permissions = new Set(["forecast:read", "forecast:settings"]);
+        globalQueryState.setting = undefined;
         globalQueryState.isLoading = false;
         globalQueryState.isError = false;
         globalQueryState.isFetching = false;
@@ -100,6 +171,7 @@ describe("GlobalSettingsPanel", () => {
         globalQueryState.growthError = false;
         globalQueryState.percentages = [];
         mockSetting.forecast_method = "MODEL";
+        mockSetting.use_lead_time = true;
         mockSetting.fg_forecast_active = true;
         mockSetting.auto_selection_metric = "MAE";
         mockSetting.auto_mape_threshold = null;
@@ -310,7 +382,7 @@ describe("GlobalSettingsPanel", () => {
 
     test("shows a caption noting the lead-time toggle also applies to Forecast RM", () => {
         render(<GlobalSettingsPanel />, { wrapper });
-        expect(screen.getByText(/berlaku juga untuk forecast rm/i)).toBeTruthy();
+        expect(screen.getByText(/Forecast RM memakai alur perhitungan tersendiri/i)).toBeTruthy();
     });
 
     test("submits fg_forecast_active toggled off", async () => {

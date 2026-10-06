@@ -45,6 +45,34 @@ Task numbers express readability, not dependencies; consumer tracks may run in
 parallel after both prerequisite gates. Required database work is never left
 running across that fork.
 
+### Shared test resources
+
+- One controller assigns an exclusive test slot for each PostgreSQL database /
+  Redis database pair. Record the owner, target, command and agent/session ID in
+  the active plan or verification report before starting a runner. Root and
+  workers must not run overlapping suites against the same pair, even with
+  disjoint code ownership. Release the slot only after the process exits and
+  cleanup completes; restore the backup after every dependent runner exits.
+- An empty tool response does not mean dispatch failed or a worker is idle.
+  Inspect agent status or the returned process handle before retrying a
+  dispatch, launching a duplicate command or taking over its work.
+- Before stopping a runner, identify its child processes. Stop the identified
+  process tree and confirm all children exited before starting a replacement;
+  killing only the orchestrator can leave tests running and corrupt shared logs.
+- Use the known working execution context for local DB/Redis tests. Prisma CLI
+  children require explicit validated DATABASE_URL, NODE_ENV and Redis targets;
+  NODE_ENV=test alone does not prove that development .env was excluded. Stop
+  before any migration if the resolved target differs from the authorized one.
+- Serialize memory-heavy build/typecheck/architecture/full-suite gates when
+  they compete for host resources. Continue independent edits or read-only
+  reviews while a gate runs; do not repeat delegated tests merely to stay busy.
+- Handoffs must state changed files, verification commands and exit results,
+  unresolved checks, active process IDs and whether the test slot is released.
+  A passing focused suite is not a passing full integration gate.
+- Apply the bounded execution rules in `docs/conventions/testing-policy.md`.
+  After a small correction, rerun affected checks, preserve valid unaffected
+  evidence, and report full-suite baseline plus incremental results separately.
+
 ## Backend SOP — design-time
 
 For any backend brainstorming/spec/plan under `apps/api/src/modules/**`, follow

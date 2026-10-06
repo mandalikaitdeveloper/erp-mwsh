@@ -10,18 +10,23 @@ import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 
 type Period = { month: number; year: number };
 
-export function ForecastMonthCell({ period, row }: { period: Period; row: ResponseForecastDTO }) {
+export function ForecastMonthCell({ period, row, showPeriod = true, safetyHighlighted = false }: {
+    period: Period;
+    row: ResponseForecastDTO;
+    showPeriod?: boolean;
+    safetyHighlighted?: boolean;
+}) {
     const { has } = usePermissions();
     const canAdjust = has(PERMISSIONS.forecast.adjust);
     const found = row.monthly_data.find((m) => m.year === period.year && m.month === period.month);
 
     if (!found) {
         return (
-            <div className="flex min-w-[64px] flex-col items-center gap-1">
-                <span className="text-[9px] font-medium text-muted-foreground">
+            <div className={cn("flex min-w-[64px] flex-col items-center gap-0.5", !showPeriod && "flex-1")}>
+                {showPeriod && <span className="text-[9px] font-medium leading-3 text-muted-foreground">
                     {formatForecastPeriod(period.month, period.year)}
-                </span>
-                <div className="flex h-9 w-full items-center justify-center rounded-md border border-transparent bg-muted/20">
+                </span>}
+                <div className={cn("flex h-7 w-full items-center justify-center rounded-md border border-transparent bg-muted/20", safetyHighlighted && "border-success/25 bg-success/10")}>
                     <span className="text-[10px] text-muted-foreground/50 italic">-</span>
                 </div>
             </div>
@@ -55,9 +60,10 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
         </>
     );
     const cellClassName = cn(
-        "relative flex items-center justify-center gap-1.5 p-1 rounded-md border min-w-[64px] h-9",
+        "relative flex items-center justify-center gap-1.5 p-1 rounded-md border min-w-[64px] h-7",
         readOnly ? "cursor-default" : "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
         hasAddRatio ? "bg-primary/5 border-primary/20" : "bg-card border-transparent hover:bg-muted/30",
+        safetyHighlighted && "border-success/25 bg-success/10 hover:bg-success/15",
     );
     const periodLabel = formatForecastPeriod(period.month, period.year);
     const interactiveCell = (
@@ -75,7 +81,7 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
             aria-label={`Forecast ${row.fg_name} periode ${periodLabel}, nilai ${formatForecastQty(finalFc)}`}
             className={cn(
                 cellClassName,
-                "hover:bg-card",
+                !safetyHighlighted && "hover:bg-card",
             )}
         >
             {cellContent}
@@ -105,11 +111,19 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
 
             <div className="space-y-2 px-3 py-3">
                 <div className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 text-[10px]">
-                    <span className="text-muted-foreground">{isPercentage ? "Gross Demand (sebelum stok)" : "Base Forecast"}</span>
+                    <span className="text-muted-foreground">Base Forecast</span>
                     <span className="font-mono font-bold tabular-nums text-foreground">{formatQty(found.base_forecast)}</span>
+                    {!isPercentage && (
+                        <>
+                            <span className="text-muted-foreground">Forecast sebelum stok</span>
+                            <span className="font-mono font-bold tabular-nums text-foreground">{found.gross_forecast == null ? "—" : formatQty(found.gross_forecast)}</span>
+                        </>
+                    )}
+                    <span className="text-muted-foreground">Alokasi stok</span>
+                    <span className="font-mono font-bold tabular-nums text-success">{formatQty(Math.max(0, (found.gross_forecast ?? found.base_forecast) - finalFc))}</span>
                     {isPercentage ? (
                         <p className="col-span-2 rounded-md border border-info/25 bg-info/10 px-2 py-1.5 text-[9px] leading-normal text-info">
-                            Gross demand mengikuti growth dan pembagian EDAR sesuai role. Stok dialokasikan berurutan antarbulan. Trend mengikuti gross demand. Safety stock disimpan terpisah, tanpa uplift ke net requirement.
+                            Gross demand mengikuti growth dan pembagian EDAR sesuai role. Need Produce mengurangi stok dari M1; jika stok cukup, sisanya dialokasikan lagi mulai M1. Trend mengikuti gross demand. Safety stock disimpan terpisah.
                         </p>
                     ) : found.is_actionable ? (
                         <>
@@ -139,7 +153,7 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
 
                 <div className="flex items-end justify-between border-t border-border pt-2">
                     <div>
-                        <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">{isPercentage ? "Net Requirement (setelah stok)" : "Final Forecast"}</p>
+                        <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Final Forecast</p>
                         {found.model_used && <p className="mt-0.5 text-[9px] font-bold text-info">{isPercentage ? "Percentage" : `Model ${found.model_used.replace(/_/g, " ")}`}</p>}
                     </div>
                 <span className="font-mono text-lg font-black tabular-nums text-primary">{formatForecastQty(finalFc)}</span>
@@ -147,12 +161,12 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
             </div>
 
             {isPercentage && !locked && (
-                <div className="border-t border-border bg-muted/70 px-3 py-2 text-center text-[9px] font-medium text-muted-foreground">
+                <div className="border-t border-border bg-muted/70 px-3 py-2 text-center text-[9px] font-medium leading-3 text-muted-foreground">
                     Ubah growth atau EDAR lalu jalankan ulang untuk memperbarui forecast.
                 </div>
             )}
             {!readOnly && (
-                <div className="border-t border-border bg-muted/70 px-3 py-2 text-center text-[9px] font-medium text-muted-foreground">
+                <div className="border-t border-border bg-muted/70 px-3 py-2 text-center text-[9px] font-medium leading-3 text-muted-foreground">
                     Klik nilai untuk mengubah Add Ratio
                 </div>
             )}
@@ -160,10 +174,10 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
     );
 
     return (
-        <div className="flex min-w-[64px] flex-col items-center gap-1">
-            <span className="text-[9px] font-medium text-muted-foreground">
+        <div className={cn("flex min-w-[64px] flex-col items-center gap-0.5", !showPeriod && "flex-1")}>
+            {showPeriod && <span className="text-[9px] font-medium leading-3 text-muted-foreground">
                 {formatForecastPeriod(period.month, period.year)}
-            </span>
+            </span>}
             <TooltipProvider>
                 <Tooltip delayDuration={300}>
                     {readOnly ? (

@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState, useMemo, Fragment } from "react";
+import { useEffect, useRef, useState, useMemo } from "react";
 import {
     type ColumnDef,
-    flexRender,
     getCoreRowModel,
     getExpandedRowModel,
     type ExpandedState,
@@ -12,26 +11,14 @@ import {
     type Updater,
     type ColumnOrderState,
 } from "@tanstack/react-table";
-import {
-    GripVertical,
-    Settings2,
-    ChevronDown,
-    ArrowUp,
-    ArrowDown,
-} from "lucide-react";
-import { ArrowRightLeft as SwipeIcon, Inbox } from "lucide-react";
-import { Reorder } from "framer-motion";
+import { ArrowRightLeft as SwipeIcon } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuTrigger,
-    DropdownMenuSeparator,
-} from "@/components/ui/dropdown-menu";
-import { cn } from "@/lib/utils";
+import { ColumnSettings } from "./column-settings";
+import { DataTableGrid } from "./data-table-grid";
+import { normalizePinning } from "./column-pinning";
+import { useColumnPinning, usePinnedColumnLayout } from "./use-column-pinning";
 import { DataTablePagination } from "./data-table-pagination";
 import { useLocalStorage } from "@/hooks/use-local-storage";
 
@@ -57,6 +44,8 @@ interface DataTableProps<TData, TValue> {
     onSortingChange?: (id: string, desc: boolean) => void;
     columnOrder?: ColumnOrderState;
     onColumnOrderChange?: (order: ColumnOrderState) => void;
+    /** Actual rendered column order after visibility, reordering and pinning. */
+    onVisibleColumnIdsChange?: (ids: string[]) => void;
     enableReorder?: boolean;
     persistState?: boolean;
     renderSelectedActions?: (selectedRows: TData[]) => React.ReactNode;
@@ -96,7 +85,9 @@ export function DataTable<TData, TValue>({
     persistState = true,
     renderSelectedActions,
     renderSubComponent,
+    onVisibleColumnIdsChange,
 }: DataTableProps<TData, TValue>) {
+    const { pinning, isReady: pinningReady, setPinning, reset: resetPinning } = useColumnPinning(tableId, persistState);
     const containerRef = useRef<HTMLDivElement>(null);
     const [isOverflowing, setIsOverflowing] = useState(false);
     const [internalRowSelection, setInternalRowSelection] = useState<RowSelectionState>({});
@@ -206,6 +197,7 @@ export function DataTable<TData, TValue>({
             pagination: { pageIndex: page - 1, pageSize },
             columnVisibility,
             columnOrder,
+            columnPinning: pinning,
             rowSelection,
             sorting: sorting ? [{ id: sorting.id, desc: sorting.desc }] : [],
             ...(renderSubComponent && { expanded }),
@@ -215,6 +207,7 @@ export function DataTable<TData, TValue>({
             getRowCanExpand: () => true,
             getExpandedRowModel: getExpandedRowModel(),
         }),
+        onColumnPinningChange: setPinning,
         enableRowSelection: enableMultiSelect,
         onRowSelectionChange: setRowSelection,
         onSortingChange: (updater) => {
@@ -250,6 +243,18 @@ export function DataTable<TData, TValue>({
         },
         getCoreRowModel: getCoreRowModel(),
     });
+
+    const normalizedPinning = normalizePinning(pinning, table.getAllLeafColumns().map((column) => column.id), enableMultiSelect);
+    table.setOptions((options) => ({ ...options, state: { ...options.state, columnPinning: normalizedPinning } }));
+    const pinSignature = JSON.stringify(normalizedPinning);
+    useEffect(() => { if (pinningReady) setPinning(normalizedPinning); }, [pinSignature, setPinning, pinningReady]);
+    const layoutRevision = JSON.stringify([columnOrder, columnVisibility, page]);
+    const visibleColumnIds = table.getHeaderGroups().at(-1)?.headers.map((header) => header.column.id) ?? [];
+    const visibleColumnSignature = visibleColumnIds.join("|");
+    useEffect(() => {
+        onVisibleColumnIdsChange?.(visibleColumnIds);
+    }, [visibleColumnSignature, onVisibleColumnIdsChange]);
+    usePinnedColumnLayout(containerRef, normalizedPinning, layoutRevision, data);
 
     useEffect(() => {
         if (!containerRef.current) return;
@@ -315,104 +320,8 @@ export function DataTable<TData, TValue>({
                     )}
                 </div>
 
-                {/* Column Settings & Reordering */}
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            className="z-1 bg-card text-muted-foreground hover:text-primary transition-all rounded"
-                        >
-                            <Settings2 className="mr-2 h-4 w-4" />
-                            Kolom
-                            <ChevronDown className="ml-2 h-3 w-3 opacity-50" />
-                        </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent
-                        align="end"
-                        className="w-64 p-2 z-50 rounded shadow-md border bg-card"
-                    >
-                        <div className="px-3 py-2 text-[10px] font-bold text-muted-foreground uppercase tracking-widest border-b mb-1">
-                            Urutan & Visibilitas
-                        </div>
-                        <Reorder.Group
-                            axis="y"
-                            values={columnOrder}
-                            onReorder={(newOrder) => {
-                                const withoutSelect = newOrder.filter((id) => id !== "select");
-                                setColumnOrder(
-                                    newOrder.includes("select") ? ["select", ...withoutSelect] : newOrder,
-                                );
-                            }}
-                            className="max-h-[350px] overflow-auto py-1 space-y-0.5"
-                        >
-                            {columnOrder.map((columnId) => {
-                                // Safe lookup to prevent crash
-                                const column = table
-                                    .getAllLeafColumns()
-                                    .find((c) => c.id === columnId);
-                                if (!column) return null;
-                                const isHidable = column.getCanHide();
-                                const header =
-                                    typeof column.columnDef.header === "string"
-                                        ? column.columnDef.header
-                                        : column.id === "select"
-                                          ? "Selection"
-                                          : column.id || "Action";
-
-                                // Skip select column from reordering in UI if needed, or allow it
-                                if (column.id === "select") return null;
-
-                                return (
-                                    <Reorder.Item
-                                        key={columnId}
-                                        value={columnId}
-                                        drag={enableReorder ? "y" : false}
-                                        className={cn(
-                                            "flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-muted transition-colors group",
-                                            enableReorder ? "cursor-default" : "cursor-pointer"
-                                        )}
-                                    >
-                                        {enableReorder && (
-                                            <div className="cursor-grab active:cursor-grabbing p-1 text-muted-foreground group-hover:text-muted-foreground transition-colors">
-                                                <GripVertical className="size-3.5" />
-                                            </div>
-                                        )}
-                                        <div className="flex items-center gap-2 flex-1">
-                                            <Checkbox
-                                                id={`col-vis-${columnId}`}
-                                                checked={column.getIsVisible()}
-                                                onCheckedChange={(val) =>
-                                                    column.toggleVisibility(!!val)
-                                                }
-                                                disabled={!isHidable}
-                                                className="size-4 rounded border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
-                                            />
-                                            <label
-                                                htmlFor={`col-vis-${columnId}`}
-                                                className="text-xs font-semibold text-foreground flex-1 truncate cursor-pointer select-none"
-                                            >
-                                                {header}
-                                            </label>
-                                        </div>
-                                    </Reorder.Item>
-                                );
-                            })}
-                        </Reorder.Group>
-                        <DropdownMenuSeparator className="my-1 bg-muted" />
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            className="w-full text-xs font-semibold text-primary hover:bg-primary/5 rounded-lg py-2 h-auto"
-                            onClick={() => {
-                                setColumnOrder(table.getAllLeafColumns().map((d) => d.id));
-                                setColumnVisibility({});
-                            }}
-                        >
-                            Reset ke Default
-                        </Button>
-                    </DropdownMenuContent>
-                </DropdownMenu>
+                <ColumnSettings table={table} columnOrder={columnOrder} enableReorder={enableReorder}
+                    onOrderChange={setColumnOrder} onResetPinning={resetPinning} />
             </div>
 
             {/* MAIN TABLE CONTAINER */}
@@ -442,120 +351,8 @@ export function DataTable<TData, TValue>({
                     ref={containerRef}
                     className="overflow-auto max-h-[600px] scrollbar-thin scrollbar-thumb-border"
                 >
-                    <table className="w-full border-collapse border border-border">
-                        <thead className="sticky top-0 z-30 bg-card border-b shadow-sm">
-                            {table.getHeaderGroups().map((headerGroup) => (
-                                <Reorder.Group
-                                    key={headerGroup.id}
-                                    axis="x"
-                                    values={columnOrder}
-                                    onReorder={(newOrder) => {
-                                        if (!enableReorder) return;
-                                        const withoutSelect = newOrder.filter((id) => id !== "select");
-                                        setColumnOrder(
-                                            newOrder.includes("select") ? ["select", ...withoutSelect] : newOrder,
-                                        );
-                                    }}
-                                    as="tr"
-                                >
-                                    {headerGroup.headers.map((header, index) => (
-                                        <Reorder.Item
-                                            key={header.id}
-                                            value={header.column.id}
-                                            drag={enableReorder && header.column.id !== "select" ? "x" : false}
-                                            as="th"
-                                            className={cn(
-                                                "sticky top-0 whitespace-nowrap px-4 py-3 text-left text-[10px] font-black uppercase tracking-wider",
-                                                "border-b border-r border-border bg-muted text-muted-foreground",
-                                                "transition-colors duration-200",
-                                                enableReorder && "cursor-grab active:cursor-grabbing",
-                                                header.column.id === "select" ?
-                                                    "w-10 px-2 text-center sticky left-0 z-10 bg-muted" :
-                                                    "z-1",
-                                                index === 0 && "rounded-tl",
-                                                index === headerGroup.headers.length - 1 &&
-                                                    "rounded-tr",
-                                            )}
-                                        >
-                                            {header.isPlaceholder ? null : (
-                                                <div
-                                                    className={cn(
-                                                        "flex items-center gap-1",
-                                                        header.column.getCanSort() &&
-                                                            "cursor-pointer select-none",
-                                                    )}
-                                                    onClick={header.column.getToggleSortingHandler()}
-                                                >
-                                                    {flexRender(
-                                                        header.column.columnDef.header,
-                                                        header.getContext(),
-                                                    )}
-                                                    {{
-                                                        asc: <ArrowUp className="size-3" />,
-                                                        desc: <ArrowDown className="size-3" />,
-                                                    }[header.column.getIsSorted() as string] ??
-                                                        null}
-                                                </div>
-                                            )}
-                                        </Reorder.Item>
-                                    ))}
-                                </Reorder.Group>
-                            ))}
-                        </thead>
-                        <tbody className="bg-background">
-                            {table.getRowModel().rows.length ? (
-                                table.getRowModel().rows.map((row) => (
-                                    <Fragment key={row.id}>
-                                        <tr
-                                            className="group transition-colors hover:bg-muted/50"
-                                        >
-                                            {row.getVisibleCells().map((cell) => (
-                                                <td
-                                                    key={cell.id}
-                                                    className={cn(
-                                                        "border-b border-r border-border px-4 py-3 text-[11px] whitespace-nowrap text-foreground/80",
-                                                        cell.column.id === "select" ?
-                                                            "w-10 px-2 text-center sticky left-0 z-5 bg-card group-hover:bg-muted transition-colors shadow-card" :
-                                                            "",
-                                                        (cell.column.columnDef.meta as { getCellClassName?: (...args: unknown[]) => string })?.getCellClassName?.(row.original, cell),
-                                                    )}
-                                                >
-                                                    {flexRender(
-                                                        cell.column.columnDef.cell,
-                                                        cell.getContext(),
-                                                    )}
-                                                </td>
-                                            ))}
-                                        </tr>
-                                        {renderSubComponent && row.getIsExpanded() && (
-                                            <tr>
-                                                <td
-                                                    colSpan={row.getVisibleCells().length}
-                                                    className="border-b border-r border-border bg-muted/50 p-0"
-                                                >
-                                                    {renderSubComponent(row.original)}
-                                                </td>
-                                            </tr>
-                                        )}
-                                    </Fragment>
-                                ))
-                            ) : (
-                                <tr>
-                                    <td
-                                        colSpan={table.getAllLeafColumns().length}
-                                        className="h-40 border-b border-r border-border text-center"
-                                    >
-                                        <div className="flex flex-col items-center justify-center gap-2 text-muted-foreground">
-                                            <Inbox className="h-8 w-8 opacity-30" />
-                                            <p className="text-sm font-medium">
-                                                Tidak ada data ditemukan.
-                                            </p>
-                                        </div>
-                                    </td>
-                                </tr>
-                            )}
-                        </tbody>
-                    </table>
+                    <DataTableGrid table={table} columnOrder={columnOrder} enableReorder={enableReorder}
+                        setColumnOrder={setColumnOrder} renderSubComponent={renderSubComponent} />
                 </div>
             </div>
 

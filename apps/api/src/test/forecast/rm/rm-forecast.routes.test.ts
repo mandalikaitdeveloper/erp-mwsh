@@ -285,7 +285,7 @@ describe("GET /api/app/forecast/rm", () => {
         });
 
         const res = await app.request(
-            "/api/app/forecast/rm?start_month=1&start_year=2026",
+            `/api/app/forecast/rm?start_month=1&start_year=2026&search=${encodeURIComponent(RM_PREFIX)}`,
             { headers: auth(readToken) },
         );
         expect(res.status).toBe(200);
@@ -420,7 +420,7 @@ describe("PATCH /api/app/forecast/rm/finalize", () => {
 describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", () => {
     test("explodes FG ACT history through the recipe for the Riwayat Pemakaian column", async () => {
         const { rm } = await seedRecipeLinkedRm("BOM-A", { quantity: 2 });
-        const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
+        const res = await app.request(`/api/app/forecast/rm?start_month=1&start_year=2026&search=${encodeURIComponent(RM_PREFIX)}`, { headers: auth(readToken) });
         expect(res.status).toBe(200);
         const body = await res.json();
         const row = findRow(body.data.items, rm.slug);
@@ -433,7 +433,7 @@ describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", 
 
     test("applies the use_size_calc multiplier (fg.size.size) in the BOM sales", async () => {
         const { rm } = await seedRecipeLinkedRm("BOM-SIZE", { quantity: 1, useSizeCalc: true });
-        const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
+        const res = await app.request(`/api/app/forecast/rm?start_month=1&start_year=2026&search=${encodeURIComponent(RM_PREFIX)}`, { headers: auth(readToken) });
         const body = await res.json();
         const row = findRow(body.data.items, rm.slug);
         expect(row?.sales_history[2]!.actual_sales).toBeCloseTo(212 * RECIPE_SIZE, 5);
@@ -441,7 +441,7 @@ describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", 
 
     test("excludes a deleted FG from the BOM sales", async () => {
         const { rm } = await seedRecipeLinkedRm("BOM-DEL", { fgDeleted: true });
-        const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
+        const res = await app.request(`/api/app/forecast/rm?start_month=1&start_year=2026&search=${encodeURIComponent(RM_PREFIX)}`, { headers: auth(readToken) });
         const body = await res.json();
         const row = findRow(body.data.items, rm.slug);
         expect(row?.sales_history[0]!.actual_sales).toBe(0);
@@ -449,7 +449,7 @@ describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", 
 
     test("includes an is_others FG in the BOM sales", async () => {
         const { rm } = await seedRecipeLinkedRm("BOM-OTH", { fgIsOthers: true });
-        const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
+        const res = await app.request(`/api/app/forecast/rm?start_month=1&start_year=2026&search=${encodeURIComponent(RM_PREFIX)}`, { headers: auth(readToken) });
         expect(res.status).toBe(200);
         const body = await res.json();
         const row = findRow(body.data.items, rm.slug);
@@ -460,7 +460,7 @@ describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", 
 
     test("RM with no recipe linkage returns zero BOM sales and zero safety avg", async () => {
         const rm = await seedRmWithHistory("NORECIPE");
-        const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
+        const res = await app.request(`/api/app/forecast/rm?start_month=1&start_year=2026&search=${encodeURIComponent(RM_PREFIX)}`, { headers: auth(readToken) });
         const body = await res.json();
         const row = findRow(body.data.items, rm.slug);
         expect(row?.sales_history[0]!.actual_sales).toBe(0);
@@ -469,7 +469,7 @@ describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", 
 
     test("recipe_safety_stock_avg is the BOM average over the default 4-month window, independent of the RM's own RMIssuance", async () => {
         const { rm } = await seedRecipeLinkedRm("SS-BOM", { quantity: 3, seedOwnRmIssuance: true });
-        const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
+        const res = await app.request(`/api/app/forecast/rm?start_month=1&start_year=2026&search=${encodeURIComponent(RM_PREFIX)}`, { headers: auth(readToken) });
         const body = await res.json();
         const row = findRow(body.data.items, rm.slug);
         // FG issuance 2025 last 4 months: 209+210+211+212 = 842; quantity 3 → 2526 / 4 = 631.5
@@ -483,7 +483,7 @@ describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", 
             update: { safety_window_months: 3, updated_by: null },
         });
         const { rm } = await seedRecipeLinkedRm("SS-WIN", { quantity: 3 });
-        const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
+        const res = await app.request(`/api/app/forecast/rm?start_month=1&start_year=2026&search=${encodeURIComponent(RM_PREFIX)}`, { headers: auth(readToken) });
         const body = await res.json();
         const row = findRow(body.data.items, rm.slug);
         // FG issuance 2025 last 3 months: 210+211+212 = 633; quantity 3 → 1899 / 3 = 633
@@ -497,7 +497,7 @@ describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", 
             update: { sales_history_months: 2, updated_by: null },
         });
         const { rm } = await seedRecipeLinkedRm("SH-WIN", { quantity: 2 });
-        const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
+        const res = await app.request(`/api/app/forecast/rm?start_month=1&start_year=2026&search=${encodeURIComponent(RM_PREFIX)}`, { headers: auth(readToken) });
         const body = await res.json();
         const row = findRow(body.data.items, rm.slug);
         // FG issuance 2025 last 2 months: month 11 = 211, month 12 = 212; recipe qty 2 → 422 / 424.
@@ -526,7 +526,7 @@ describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", 
                 is_preferred: false,
             },
         });
-        const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
+        const res = await app.request(`/api/app/forecast/rm?start_month=1&start_year=2026&search=${encodeURIComponent(RM_PREFIX)}`, { headers: auth(readToken) });
         const body = await res.json();
         const row = findRow(body.data.items, rm.slug);
         expect(row?.lead_time).toBe(14);
@@ -640,7 +640,7 @@ describe("PATCH /api/app/forecast/rm/total-need-horizon", () => {
             body: JSON.stringify({ rm_slug: rm.slug, total_need_horizon: 3 }),
         });
         expect(patchRes.status).toBe(200);
-        const getRes = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
+        const getRes = await app.request(`/api/app/forecast/rm?start_month=1&start_year=2026&search=${encodeURIComponent(RM_PREFIX)}`, { headers: auth(readToken) });
         const body = await getRes.json();
         const row = findRow(body.data.items, rm.slug);
         expect(row?.total_need_horizon).toBe(3);
@@ -695,7 +695,7 @@ describe("Forecast RM Workorder", () => {
         expect(overwriteRes.status).toBe(400);
 
         const listRes = await app.request(
-            "/api/app/forecast/rm?start_month=1&start_year=2026",
+            `/api/app/forecast/rm?start_month=1&start_year=2026&search=${encodeURIComponent(RM_PREFIX)}`,
             { headers: auth(readToken) },
         );
         const row = findRow((await listRes.json()).data.items, rm.slug);

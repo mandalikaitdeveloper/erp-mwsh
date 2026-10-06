@@ -1,0 +1,170 @@
+import { Fragment, useId, type ReactNode } from "react";
+import { flexRender, type Cell, type ColumnOrderState, type RowData, type Table, type Updater } from "@tanstack/react-table";
+import { ArrowUp, ArrowDown, Inbox } from "lucide-react";
+import { Reorder } from "framer-motion";
+import { ColumnPinControl } from "./column-pin-control";
+import { cn } from "@/lib/utils";
+
+declare module "@tanstack/react-table" {
+    interface ColumnMeta<TData extends RowData, TValue> {
+        getCellClassName?: (row: TData, cell: Cell<TData, TValue>) => string;
+        /** Optional static class applied to this column's header cell, e.g. table-scoped vertical padding. */
+        headerClassName?: string;
+    }
+}
+
+function pinClass(side: false | "left" | "right", header: boolean): string {
+    return cn(side && "sticky", side === "left" && "left-[var(--column-pin-offset,0px)]", side === "right" && "right-[var(--column-pin-offset,0px)]",
+        side && (header ? "z-20" : "z-10 bg-[linear-gradient(var(--column-pin-tint,transparent),var(--column-pin-tint,transparent)),linear-gradient(var(--card),var(--card))]"));
+}
+
+function ColumnHeader({ pinned, value, drag, children, ...props }: {
+    pinned: boolean;
+    value: string;
+    drag: false | "x";
+    className: string;
+    "aria-labelledby"?: string;
+    "data-column-id": string;
+    "data-pin-side"?: string;
+    children: ReactNode;
+}) {
+    return pinned ? <th {...props}>{children}</th> : <Reorder.Item as="th" value={value} drag={drag} {...props}>{children}</Reorder.Item>;
+}
+
+export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setColumnOrder, renderSubComponent }: {
+    table: Table<TData>;
+    columnOrder: ColumnOrderState;
+    enableReorder: boolean;
+    setColumnOrder: (updater: Updater<ColumnOrderState>) => void;
+    renderSubComponent?: (row: TData) => ReactNode;
+}) {
+    const headerId = useId();
+    return (
+        <table className="w-full border-collapse border border-border">
+            <thead className="sticky top-0 z-30 bg-card border-b shadow-sm">
+                {table.getHeaderGroups().map((headerGroup, groupIndex) => (
+                    <Reorder.Group
+                        key={headerGroup.id}
+                        axis="x"
+                        values={columnOrder}
+                        onReorder={(newOrder) => {
+                            if (!enableReorder) return;
+                            const withoutSelect = newOrder.filter((id) => id !== "select");
+                            setColumnOrder(
+                                newOrder.includes("select") ? ["select", ...withoutSelect] : newOrder,
+                            );
+                        }}
+                        as="tr"
+                    >
+                        {headerGroup.headers.map((header, index) => (
+                            <ColumnHeader
+                                key={header.id}
+                                value={header.column.id}
+                                pinned={!!header.column.getIsPinned()}
+                                drag={enableReorder && !header.column.getIsPinned() ? "x" : false}
+                                aria-labelledby={header.isPlaceholder ? undefined : `${headerId}-${groupIndex}-${index}`}
+                                data-column-id={header.column.id}
+                                data-pin-side={header.column.getIsPinned() || undefined}
+                                className={cn(
+                                    "sticky top-0 whitespace-nowrap px-4 py-3 text-left text-[10px] font-black uppercase tracking-wider",
+                                    "border-b border-r border-border bg-muted text-muted-foreground",
+                                    "transition-colors duration-200",
+                                    enableReorder && !header.column.getIsPinned() && "cursor-grab active:cursor-grabbing",
+                                    header.column.id === "select" ?
+                                        "w-10 px-2 text-center bg-muted" :
+                                        "z-1",
+                                    index === 0 && "rounded-tl",
+                                    index === headerGroup.headers.length - 1 &&
+                                        "rounded-tr",
+                                    header.column.columnDef.meta?.headerClassName,
+                                    pinClass(header.column.getIsPinned(), true),
+                                )}
+                            >
+                                {header.isPlaceholder ? null : (
+                                    <div className="flex items-center gap-1.5">
+                                        <div
+                                            id={`${headerId}-${groupIndex}-${index}`}
+                                            className={cn(
+                                                "flex flex-1 items-center gap-1",
+                                                header.column.getCanSort() &&
+                                                    "cursor-pointer select-none",
+                                            )}
+                                            onClick={header.column.getToggleSortingHandler()}
+                                        >
+                                            {flexRender(
+                                                header.column.columnDef.header,
+                                                header.getContext(),
+                                            )}
+                                            {{
+                                                asc: <ArrowUp className="size-3" />,
+                                                desc: <ArrowDown className="size-3" />,
+                                            }[header.column.getIsSorted() as string] ??
+                                                null}
+                                        </div>
+                                        {header.column.id !== "select" && header.column.columns.length === 0 && header.column.getCanPin() && <ColumnPinControl column={header.column} />}
+                                    </div>
+                                )}
+                            </ColumnHeader>
+                        ))}
+                    </Reorder.Group>
+                ))}
+            </thead>
+            <tbody className="bg-background">
+                {table.getRowModel().rows.length ? (
+                    table.getRowModel().rows.map((row) => (
+                        <Fragment key={row.id}>
+                            <tr
+                                className="group transition-colors hover:bg-muted/50"
+                            >
+                                {row.getVisibleCells().map((cell) => (
+                                    <td
+                                        key={cell.id}
+                                        data-column-id={cell.column.id}
+                                        data-pin-side={cell.column.getIsPinned() || undefined}
+                                        className={cn(
+                                            "border-b border-r border-border px-4 py-3 text-[11px] whitespace-nowrap text-foreground/80",
+                                            cell.column.id === "select" ?
+                                                "w-10 px-2 text-center bg-card group-hover:bg-muted transition-colors shadow-card" :
+                                                "",
+                                            cell.column.columnDef.meta?.getCellClassName?.(row.original, cell),
+                                            pinClass(cell.column.getIsPinned(), false),
+                                        )}
+                                    >
+                                        {flexRender(
+                                            cell.column.columnDef.cell,
+                                            cell.getContext(),
+                                        )}
+                                    </td>
+                                ))}
+                            </tr>
+                            {renderSubComponent && row.getIsExpanded() && (
+                                <tr>
+                                    <td
+                                        colSpan={row.getVisibleCells().length}
+                                        className="border-b border-r border-border bg-muted/50 p-0"
+                                    >
+                                        {renderSubComponent(row.original)}
+                                    </td>
+                                </tr>
+                            )}
+                        </Fragment>
+                    ))
+                ) : (
+                    <tr>
+                        <td
+                            colSpan={table.getAllLeafColumns().length}
+                            className="h-40 border-b border-r border-border text-center"
+                        >
+                            <div className="flex flex-col items-center justify-center gap-2 text-muted-foreground">
+                                <Inbox className="h-8 w-8 opacity-30" />
+                                <p className="text-sm font-medium">
+                                    Tidak ada data ditemukan.
+                                </p>
+                            </div>
+                        </td>
+                    </tr>
+                )}
+            </tbody>
+        </table>
+    );
+}

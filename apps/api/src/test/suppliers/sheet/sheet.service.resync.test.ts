@@ -176,8 +176,12 @@ describe("processResyncAll", () => {
 
     test("clearRange dipanggil A{total+2}:H", async () => {
         await processResyncAll({ updateProgress: async () => {} } as any);
-        // total=1 → data at A2:H2 → clear A3:H
-        expect(clearRangeSpy.mock.calls[0]![0]).toBe("A3:H");
+        // Resync includes every eligible supplier, including shared fixtures.
+        // Clear must begin immediately after the actual published data rows.
+        const publishedRows = writeRangeSpy.mock.calls.slice(1).flatMap(([, rows]) => rows);
+        expect(publishedRows.some((row) => row[0] === s.slug)).toBe(true);
+        expect(clearRangeSpy).toHaveBeenCalledTimes(1);
+        expect(clearRangeSpy.mock.calls[0]![0]).toBe(`A${publishedRows.length + 2}:H`);
     });
 
     test("resolve open failures is_fragrance:false", async () => {

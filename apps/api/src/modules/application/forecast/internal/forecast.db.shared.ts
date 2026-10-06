@@ -34,5 +34,6 @@ export type ForecastRunDb = Pick<
     | "fGStock"
     | "forecast"
     | "forecastPercentage"
+    | "$queryRaw"
     | "$transaction"
 >;

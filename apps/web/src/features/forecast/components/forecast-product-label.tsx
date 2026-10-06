@@ -3,8 +3,10 @@ import { ForecastGroupLabel } from "./forecast-group-label";
 
 export function ForecastProductLabel({
     row,
+    showGroup = true,
 }: {
     row: ResponseForecastDTO;
+    showGroup?: boolean;
 }) {
     const metadata = [
         row.fg_category ?? "Tanpa Kategori",
@@ -13,14 +15,14 @@ export function ForecastProductLabel({
     ].join(" · ");
 
     return (
-        <div className="flex min-w-44 flex-col items-start gap-1">
+        <div className="flex min-w-44 flex-col items-start gap-1" title={!showGroup && row.forecast_group ? `Grup Forecast: ${row.forecast_group.name}` : undefined}>
             <span className="text-sm font-bold leading-tight text-foreground">
                 {row.fg_name}
             </span>
             <span className="text-[10px] font-medium leading-tight text-muted-foreground">
                 {metadata}
             </span>
-            <ForecastGroupLabel group={row.forecast_group} />
+            {showGroup && <ForecastGroupLabel group={row.forecast_group} />}
         </div>
     );
 }

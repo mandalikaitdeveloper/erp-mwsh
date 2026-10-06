@@ -1,10 +1,9 @@
 import { Prisma } from "@prisma/client";
-import { NotFoundError } from "../../../../lib/errors.js";
+import { BadRequestError, NotFoundError } from "../../../../lib/errors.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
-import type { PaginatedResponse } from "../../../../types/index.js";
 import type {
     QueryForecastDTO,
-    ResponseForecastDTO,
+    ResponseForecastDTO, ResponseForecastListDTO,
 } from "../forecast.schema.js";
 import type { ForecastReadDb } from "./forecast.db.shared.js";
 import {
@@ -12,7 +11,8 @@ import {
     buildSalesHistoryMap,
     type SafetyStockRow,
 } from "./forecast.mapper.utils.js";
-import { monthDate, shiftMonth } from "./forecast.period.utils.js";
+import { assertForecastPeriodRange, shiftMonth } from "./forecast.period.utils.js";
+import { loadOpeningFgStock } from "./forecast.stock.shared.js";
 import {
     FG_SELECT,
     FORECAST_ELIGIBLE_FG_STATUSES,
@@ -26,6 +26,12 @@ const DEFAULT_FORECAST_HORIZON = 4;
 const DEFAULT_SALES_HISTORY_MONTHS = 3;
 
 type ForecastPageIdRow = { fg_id: string };
+
+const assertExportSize = (total: number, horizon: number, maxMonthlyRows?: number): void => {
+    if (maxMonthlyRows !== undefined && total * horizon > maxMonthlyRows) {
+        throw new BadRequestError("Export melebihi batas 50.000 baris bulanan. Persempit filter atau kurangi horizon.");
+    }
+};
 
 const groupSalesJoin = (period: ForecastPeriod): Prisma.Sql => Prisma.sql`
     LEFT JOIN (
@@ -153,7 +159,8 @@ const fetchSalesHistory = async (
 export const getForecast = async (
     db: ForecastReadDb,
     query: QueryForecastDTO,
-): Promise<PaginatedResponse<ResponseForecastDTO, QueryForecastDTO>> => {
+    maxMonthlyRows?: number,
+): Promise<ResponseForecastListDTO> => {
     const now = new Date();
     const anchorMonth =
         query.start_month !== undefined
@@ -164,6 +171,7 @@ export const getForecast = async (
             ? Number(query.start_year)
             : now.getUTCFullYear();
     const horizon = Number(query.horizon ?? DEFAULT_FORECAST_HORIZON);
+    assertForecastPeriodRange(anchorYear, anchorMonth, horizon);
     const monthsWindow = Array.from({ length: horizon }, (_, i) =>
         shiftMonth(anchorYear, anchorMonth, i),
     );
@@ -174,6 +182,17 @@ export const getForecast = async (
     const page = Number(query.page ?? 1);
     const fgWhere = buildFGSearchWhere(query);
     const isOthers = query.is_others ?? false;
+    // Whole-period state follows finalization scope, never pagination/search.
+    const periodState = maxMonthlyRows === undefined ? await db.$queryRaw<Array<{ total: number; pending: number }>>`
+        SELECT COUNT(*)::integer AS total,
+               COUNT(*) FILTER (WHERE f.status IN ('DRAFT', 'ADJUSTED'))::integer AS pending
+        FROM "forecasts" AS f
+        INNER JOIN "finish_goods" AS fg ON fg.id = f.fg_id
+        WHERE f.month = ${anchorMonth} AND f.year = ${anchorYear}
+          AND (${isOthers} = FALSE OR (fg.is_others = TRUE AND fg.deleted_at IS NULL AND fg.status IN ('ACTIVE', 'FAVOURITE')))
+    ` : [];
+    const period_finalized = (periodState[0]?.total ?? 0) > 0 && periodState[0]?.pending === 0;
+
     const salesJoin = groupSalesJoin(shiftMonth(anchorYear, anchorMonth, -1));
 
     let fgIds: string[];
@@ -187,7 +206,8 @@ export const getForecast = async (
             fg: fgWhere,
         };
         total = await db.forecast.count({ where: forecastWhere });
-        if (total === 0) return { items: [], total: 0, page, take, query };
+        assertExportSize(total, horizon, maxMonthlyRows);
+        if (total === 0) return { items: [], total: 0, page, take, query, period_finalized };
         const forecastPage = await db.$queryRaw<ForecastPageIdRow[]>`
             SELECT "fg"."id" AS "fg_id"
             FROM "forecasts" AS "f"
@@ -215,7 +235,8 @@ export const getForecast = async (
             fg: fgWhere,
         };
         total = await db.forecast.count({ where: forecastWhere });
-        if (total === 0) return { items: [], total: 0, page, take, query };
+        assertExportSize(total, horizon, maxMonthlyRows);
+        if (total === 0) return { items: [], total: 0, page, take, query, period_finalized };
         const forecastPage = await db.$queryRaw<ForecastPageIdRow[]>`
             SELECT "fg"."id" AS "fg_id"
             FROM "forecasts" AS "f"
@@ -237,7 +258,8 @@ export const getForecast = async (
         fgIds = forecastPage.map((p) => p.fg_id);
     } else {
         total = await db.finishGood.count({ where: fgWhere });
-        if (total === 0) return { items: [], total: 0, page, take, query };
+        assertExportSize(total, horizon, maxMonthlyRows);
+        if (total === 0) return { items: [], total: 0, page, take, query, period_finalized };
         const fgPage = await db.$queryRaw<ForecastPageIdRow[]>`
             SELECT "fg"."id" AS "fg_id"
             FROM "finish_goods" AS "fg"
@@ -271,7 +293,7 @@ export const getForecast = async (
 
     const salesHistoryMonths = await fetchSalesHistoryMonths(db);
 
-    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap] =
+    const [forecasts, safetyStocks, openingStockByFg, salesHistoryMap] =
         await Promise.all([
             db.forecast.findMany({
                 where: {
@@ -291,14 +313,7 @@ export const getForecast = async (
                     })),
                 },
             }),
-            db.fGStock.groupBy({
-                by: ["fg_id"] as ["fg_id"],
-                _sum: { qty: true },
-                where: {
-                    fg_id: { in: fgIds },
-                    period_month: monthDate(anchorYear, anchorMonth),
-                },
-            }),
+            loadOpeningFgStock(db, fgIds, anchorMonth, anchorYear),
             fetchSalesHistory(db, fgIds, anchorYear, anchorMonth, salesHistoryMonths),
         ]);
 
@@ -315,11 +330,7 @@ export const getForecast = async (
         inner.set(`${s.month}|${s.year}`, s);
         ssByFgPeriod.set(s.fg_id, inner);
     }
-    const stockByFg = new Map<string, number>(
-        currentStockRows.map(
-            (r) => [r.fg_id, Number(r._sum.qty ?? 0)] as [string, number],
-        ),
-    );
+    const stockByFg = openingStockByFg;
 
     const items: ResponseForecastDTO[] = orderedFgs.map((fg) =>
         buildForecastResponse(
@@ -332,7 +343,7 @@ export const getForecast = async (
         ),
     );
 
-    return { items, total, page, take, query };
+    return { items, total, page, take, query, period_finalized };
 };
 
 export const getForecastDetail = async (
@@ -342,6 +353,7 @@ export const getForecastDetail = async (
     year: number,
     horizon = DEFAULT_FORECAST_HORIZON,
 ): Promise<ResponseForecastDTO> => {
+    assertForecastPeriodRange(year, month, horizon);
     const fg = await db.finishGood.findFirst({
         where: {
             slug: fgSlug,
@@ -370,7 +382,7 @@ export const getForecastDetail = async (
 
     const salesHistoryMonths = await fetchSalesHistoryMonths(db);
 
-    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap] =
+    const [forecasts, safetyStocks, openingStockByFg, salesHistoryMap] =
         await Promise.all([
             db.forecast.findMany({
                 where: {
@@ -390,11 +402,7 @@ export const getForecastDetail = async (
                     })),
                 },
             }),
-            db.fGStock.groupBy({
-                by: ["fg_id"] as ["fg_id"],
-                _sum: { qty: true },
-                where: { fg_id, period_month: monthDate(year, month) },
-            }),
+            loadOpeningFgStock(db, [fg_id], month, year),
             fetchSalesHistory(db, [fg_id], year, month, salesHistoryMonths),
         ]);
 
@@ -409,6 +417,6 @@ export const getForecastDetail = async (
         forecasts,
         ssByPeriod,
         salesHistoryMap.get(fg_id) ?? makeZeroSalesHistory(salesHistoryMonths),
-        Number(currentStockRows[0]?._sum.qty ?? 0),
+        openingStockByFg.get(fg_id) ?? 0,
     );
 };

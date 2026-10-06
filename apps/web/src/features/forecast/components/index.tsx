@@ -1,6 +1,8 @@
 // apps/web/src/features/forecast/components/index.tsx
+import { useAuthQuery } from "@/features/auth/use.auth";
+import { getForecastGroupColors } from "./forecast-group-colors";
 import { useEffect, useMemo, useState } from "react";
-import { Search, Play, Lock, Download, Printer } from "lucide-react";
+import { Search, Play, Lock, Printer } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -23,10 +25,12 @@ import { BulkResetConfirmDialog } from "./bulk-reset-confirm-dialog";
 import { ResetConfirmDialog } from "./reset-confirm-dialog";
 import { getForecastColumns } from "./columns";
 import { useGlobalSettings } from "../settings/use.settings";
+import { useForecastGrowth } from "../use.forecast-growth";
 import { FORECAST_MONTH_NAMES, YEAR_OPTIONS } from "./period-label";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
-import * as forecastService from "../forecast.service";
-import { downloadCsv, printForecast } from "./forecast-print";
+import { isForecastReportColumnId } from "@erp/shared/forecast/forecast-report";
+import { ForecastCsvExportButton } from "./csv-export-button";
+import { printForecast } from "./forecast-print";
 
 const STATUS_OPTIONS = [
     { label: "Draft", value: "DRAFT" },
@@ -57,6 +61,7 @@ function useForecastDialogs() {
 
 export function ForecastList() {
     usePageTitle("Forecast FG");
+    const { user } = useAuthQuery();
     const table = useForecastTableState();
     const { data: forecasts, meta, isLoading, isError } = useForecastQuery(table.queryParams);
     const {
@@ -67,10 +72,13 @@ export function ForecastList() {
         bulkResetOpen, setBulkResetOpen,
     } = useForecastDialogs();
     const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+    const [visibleColumnIds, setVisibleColumnIds] = useState<string[] | undefined>();
     const selectedIds = getSelectedIds(rowSelection);
     const selectedRows = (forecasts ?? []).filter((r) => selectedIds.includes(r.fg_slug));
     const { data: setting } = useGlobalSettings();
     const fgForecastActive = setting?.fg_forecast_active ?? true; // default to aktif while loading
+    const groupColors = useMemo(() => getForecastGroupColors(forecasts ?? []), [forecasts]);
+    const safetyWindowMonths = setting?.safety_window_months;
     const salesHistoryMonths = setting?.sales_history_months ?? 3;
 
     useEffect(() => {
@@ -92,6 +100,9 @@ export function ForecastList() {
         [table.horizon, table.start_month, table.start_year],
     );
 
+    const showGrowth = fgForecastActive && setting?.forecast_method === "PERCENTAGE";
+    const growth = useForecastGrowth(periods, showGrowth);
+
     const columns = useMemo(
         () =>
             getForecastColumns({
@@ -104,9 +115,17 @@ export function ForecastList() {
                 sortOrder: table.sortOrder,
                 onSort: table.onSort,
                 salesHistoryMonths,
+                safetyWindowMonths,
+                groupColors,
+                showGrowth,
+                showPercentages: showGrowth,
+                growthByPeriod: growth.growthByPeriod,
+                growthLoading: growth.isLoading,
             }),
-        [periods, fgForecastActive, table.sortBy, table.sortOrder, table.onSort, salesHistoryMonths],
+        [periods, safetyWindowMonths, groupColors, fgForecastActive, table.sortBy, table.sortOrder, table.onSort, salesHistoryMonths, showGrowth, growth.growthByPeriod, growth.isLoading],
     );
+    const reportColumnIds = (visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []))
+        .filter(isForecastReportColumnId);
 
     return (
         <div className="flex flex-col gap-5">
@@ -120,15 +139,13 @@ export function ForecastList() {
                     </p>
                 </div>
                 <div className="flex items-center gap-2">
-                    <Button size="sm" variant="outline" className="font-bold" onClick={() => void forecastService.exportCsv(table.queryParams).then((blob) => downloadCsv(blob, `forecast-fg-${new Date().toISOString().slice(0, 10)}.csv`))}>
-                        <Download className="h-4 w-4 mr-2" /> CSV
-                    </Button>
-                    <Button size="sm" variant="outline" className="font-bold" onClick={() => printForecast(forecasts ?? [])}>
+                    <ForecastCsvExportButton params={{ ...table.queryParams, export_columns: reportColumnIds.join(",") }} filenamePrefix="forecast-fg" />
+                    <Button size="sm" variant="outline" className="font-bold" onClick={() => printForecast(forecasts ?? [], { fgForecastActive, safetyWindowMonths: showGrowth ? safetyWindowMonths : undefined, periods, columnIds: reportColumnIds, preparedBy: user ? { fullName: [user.profile.first_name, user.profile.last_name].filter(Boolean).join(" "), position: user.position?.name ?? user.role, division: user.division?.name ?? "" } : undefined })}>
                         <Printer className="h-4 w-4 mr-2" /> Print PDF
                     </Button>
                     {fgForecastActive && <Can perm={PERMISSIONS.forecast.finalize}>
-                        <Button size="sm" variant="outline" className="font-bold text-warning hover:bg-warning/10 border-warning/25" onClick={() => setFinalizeOpen(true)}>
-                            <Lock className="h-4 w-4 mr-2" /> Finalize Periode
+                        <Button size="sm" variant="outline" className="font-bold text-warning hover:bg-warning/10 border-warning/25" disabled={isLoading || meta?.period_finalized === true} onClick={() => setFinalizeOpen(true)}>
+                            <Lock className="h-4 w-4 mr-2" /> {meta?.period_finalized ? "Sudah Finalized" : "Finalize Periode"}
                         </Button>
                     </Can>}
                     {fgForecastActive && <Can perm={PERMISSIONS.forecast.run}>
@@ -138,6 +155,12 @@ export function ForecastList() {
                     </Can>}
                 </div>
             </div>
+
+            {showGrowth && growth.isError && (
+                <Alert>
+                    <AlertDescription>Growth bulanan belum dapat dimuat.</AlertDescription>
+                </Alert>
+            )}
 
             <Card className="rounded-md border-border shadow-none">
                 <CardHeader className="p-4 md:p-6">
@@ -252,8 +275,10 @@ export function ForecastList() {
                                 </div>
                             )}
                             <DataTable
-                                tableId="forecast-table"
+                                key={showGrowth ? "percentage" : "model"}
+                                tableId={showGrowth ? "forecast-percentage-table" : "forecast-table"}
                                 columns={columns}
+                                onVisibleColumnIdsChange={setVisibleColumnIds}
                                 data={forecasts}
                                 page={table.queryParams.page ?? 1}
                                 pageSize={table.queryParams.take ?? 25}

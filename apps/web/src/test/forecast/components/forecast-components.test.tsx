@@ -70,6 +70,7 @@ const month = {
     month: 1,
     year: 2026,
     base_forecast: 100,
+    gross_forecast: 100,
     final_forecast: 120,
     trend: "UP" as const,
     status: "DRAFT" as const,
@@ -98,8 +99,12 @@ const row: ResponseForecastDTO = {
     total_forecast: 120,
     safety_stock: 15,
     total_demand: 135,
+    stock_surplus: 0,
+    stock_covered_until: null,
     add_ss_ratio: 3,
     safety_percentage: 25,
+    distribution_percentage: 60.25,
+    reference_distribution_percentage: 50.5,
     mape: null,
     sales_history: [
         { month: 10, year: 2025, actual_sales: 80 },
@@ -329,7 +334,10 @@ describe("ForecastMonthCell tooltip", () => {
         expect(within(tooltip).getByText("Safety Stock Ratio")).toBeTruthy();
         expect(within(tooltip).getByText("Add Safety Ratio")).toBeTruthy();
         expect(within(tooltip).getByText("Manual Ratio")).toBeTruthy();
+        expect(within(tooltip).getByText("Base Forecast")).toBeTruthy();
         expect(within(tooltip).getByText("Final Forecast")).toBeTruthy();
+        expect(within(tooltip).getByText("Forecast sebelum stok")).toBeTruthy();
+        expect(within(tooltip).getByText("Alokasi stok")).toBeTruthy();
         expect(within(tooltip).getByText(/Model ETS/i)).toBeTruthy();
     });
 
@@ -385,9 +393,11 @@ describe("ForecastMonthCell tooltip", () => {
         fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
         const tooltip = await screen.findByRole("tooltip");
         expect(within(tooltip).getByText("Percentage")).toBeTruthy();
-        expect(within(tooltip).getByText("Gross Demand (sebelum stok)")).toBeTruthy();
-        expect(within(tooltip).getByText("Net Requirement (setelah stok)")).toBeTruthy();
-        expect(within(tooltip).getByText(/stok dialokasikan berurutan/i)).toBeTruthy();
+        expect(within(tooltip).getByText("Base Forecast")).toBeTruthy();
+        expect(within(tooltip).getByText("Final Forecast")).toBeTruthy();
+        expect(within(tooltip).queryByText("Gross Demand (sebelum stok)")).toBeNull();
+        expect(within(tooltip).queryByText("Forecast sebelum stok")).toBeNull();
+        expect(within(tooltip).getByText(/sisanya dialokasikan lagi mulai M1/i)).toBeTruthy();
         expect(within(tooltip).getByText(/ubah growth atau EDAR/i)).toBeTruthy();
         expect(within(tooltip).queryByText("Manual Ratio")).toBeNull();
         expect(within(tooltip).queryByText("Add Safety Ratio")).toBeNull();

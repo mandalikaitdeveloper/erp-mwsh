@@ -27,9 +27,10 @@ flowchart LR
   Dispatch -->|Yes| Snapshot[Serializable transaction and group/input locks]
   Snapshot --> Pools[Independent Main Bottle and Vial pools]
   Pools --> Gross[Growth then EDAR; gross horizon]
-  Gross --> Net[Opening stock allocated chronologically per SKU]
-  Net --> Persist[Chunked SQL; net final and separate safety]
+  Gross --> Net[Stock projection for Percentage safety]
+  Net --> Persist[Chunked SQL; gross demand and separate safety]
   Persist --> Commit[Commit complete run]
+  Commit --> Read[Selected-period legacy stock projection for returned results]
   Dispatch -->|No| Model[Existing MODEL path]
 ```
 
@@ -45,12 +46,13 @@ Canonical contracts: `packages/shared/src/forecast/forecast.schema.ts`, `forecas
 | Run `model_used` | Statistical subset only; omit for Percentage; `PERCENTAGE` input returns 422 |
 | Result `model_used` | Stored `PERCENTAGE` marker; controls interpretation and manual-edit guards |
 | `base_forecast` | Gross demand after growth and EDAR |
-| `final_forecast` | Net demand after chronological opening-stock allocation |
-| M1 `need_produce` | Already-net final; never subtract stock again |
+| Stored `final_forecast` | Gross demand, retained for selected-period read projection |
+| Returned `monthly_data.final_forecast` | Operational quantity after the approved legacy stock projection |
+| M1 `need_produce` | `max(0, gross M1 - opening stock)`; surplus is then allocated chronologically starting at M1 again; do not deduct stock a second time from returned need |
 | `absolute_error`, `mape` | Null for Percentage; mandatory safety MAE storage remains 0 |
 | `skipped_details` | Optional `{ fg, reason }[]`; existing responses remain compatible |
 
-Main Bottle and Vial eligible EDAR totals are each 100%; Atomizer/Single do not contribute to EDAR totals. ACUAN retains its whole-group diagnostic. Missing M1 growth produces a zero-write result; missing later growth truncates the horizon. All produced rows are DRAFT; finalized rows are preserved.
+Main Bottle and Vial eligible EDAR totals are each 100%; Atomizer/Single do not contribute to EDAR totals. ACUAN retains its whole-group diagnostic. Missing M1 growth produces a zero-write result; missing later growth truncates the produced horizon without deleting existing later rows. All produced rows are DRAFT; finalized rows are preserved. Growth accepts at most two decimals and records persisted values in transactional history; the entire generated range must remain within 2000–2100.
 
 ## Routing and authorization
 
@@ -112,3 +114,41 @@ Service/repair tests use real isolated PostgreSQL/Redis test configuration. See 
 - [Frontend integration](frontend-integration.md)
 - [Conventions](../../../CONVENTIONS.md), [authentication](../../../AUTH.md), [error handling](../../../ERROR_HANDLING.md)
 - [RM](../rm/README.md), [Others](../others/README.md)
+
+
+## Parameter history and finalization
+
+Each generated period captures nullable ACUAN plus EDAR and SAFETY percentages
+at Run time, using the existing atomic batch. Finalize protects the requested
+period only. Rerunning either MODEL or PERCENTAGE cannot change that finalized
+Forecast row or its Safety Stock. Other draft periods capture current parameters
+on rerun. All generated M1–Mn remain persisted; stock projection is unchanged.
+Deploy `20261005163000_add_forecast_percentage_snapshots` and regenerate Prisma
+Client. Legacy rows have no reconstructed history: list/detail flag
+`percentage_snapshot_available: false` tells the UI/report to show unavailable
+percentages. See [Forecast contract](../README.md#finalized-periods-and-percentage-history).
+
+
+Unfinalized DRAFT/ADJUSTED Percentage rows display current Master percentages,
+including legacy rows without snapshots. Only FINALIZED Percentage rows select
+stored parameter history and expose snapshot availability. Filtering another
+month selects that month's status/history; table, CSV and PDF share this source.
+
+
+### Finalize snapshot capture and period button state
+
+PATCH `/finalize` copies the displayed Master ACUAN/EDAR/SAFETY for each
+DRAFT/ADJUSTED Percentage row into its snapshot in the same transaction that
+locks the period. This also covers drafts created before the snapshot migration.
+Run snapshots are draft seeds; finalized percentage history is the Master value
+captured at finalization. Already FINALIZED rows are excluded: retry returns
+count 0 and does not recapture percentages, quantities or Safety Stock.
+
+GET `/` (including `is_others=true`) now exposes optional `period_finalized`
+metadata. It is true only when the period has Forecast rows and no remaining
+DRAFT/ADJUSTED row in its finalization scope. General scope includes Others;
+Others scope keeps its existing eligibility checks. Search, status filters and
+pagination do not narrow this aggregate. The page button shows "Sudah Finalized"
+and disables when true; it is also disabled while loading. Existing permissions,
+requests and error codes remain unchanged. A single aggregate read adds one
+constant database call; CSV exports skip that display-only aggregate.

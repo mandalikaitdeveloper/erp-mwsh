@@ -1,0 +1,162 @@
+[
+  {
+    "outlet_code": "ALSUT",
+    "warehouse_slug": "gfg-cbb",
+    "priority": 1
+  },
+  {
+    "outlet_code": "BOTANI",
+    "warehouse_slug": "gfg-cbb",
+    "priority": 1
+  },
+  {
+    "outlet_code": "BSD",
+    "warehouse_slug": "gfg-cbb",
+    "priority": 1
+  },
+  {
+    "outlet_code": "BXC",
+    "warehouse_slug": "gfg-cbb",
+    "priority": 1
+  },
+  {
+    "outlet_code": "CCM",
+    "warehouse_slug": "gfg-cbb",
+    "priority": 1
+  },
+  {
+    "outlet_code": "DELTAMAS",
+    "warehouse_slug": "gfg-cbb",
+    "priority": 1
+  },
+  {
+    "outlet_code": "DMB",
+    "warehouse_slug": "gfg-sby",
+    "priority": 1
+  },
+  {
+    "outlet_code": "DPM",
+    "warehouse_slug": "gfg-sby",
+    "priority": 1
+  },
+  {
+    "outlet_code": "DPM",
+    "warehouse_slug": "gfg-cbb",
+    "priority": 2
+  },
+  {
+    "outlet_code": "KARAWACI",
+    "warehouse_slug": "gfg-cbb",
+    "priority": 1
+  },
+  {
+    "outlet_code": "KOKAS",
+    "warehouse_slug": "gfg-cbb",
+    "priority": 1
+  },
+  {
+    "outlet_code": "KUNCIT",
+    "warehouse_slug": "gfg-cbb",
+    "priority": 1
+  },
+  {
+    "outlet_code": "LMK",
+    "warehouse_slug": "gfg-cbb",
+    "priority": 1
+  },
+  {
+    "outlet_code": "LWB",
+    "warehouse_slug": "gfg-sby",
+    "priority": 1
+  },
+  {
+    "outlet_code": "MKG",
+    "warehouse_slug": "gfg-cbb",
+    "priority": 1
+  },
+  {
+    "outlet_code": "MKS",
+    "warehouse_slug": "gfg-sby",
+    "priority": 1
+  },
+  {
+    "outlet_code": "MP-DPK",
+    "warehouse_slug": "gfg-cbb",
+    "priority": 1
+  },
+  {
+    "outlet_code": "MP-KMG",
+    "warehouse_slug": "gfg-cbb",
+    "priority": 1
+  },
+  {
+    "outlet_code": "MP-KWC",
+    "warehouse_slug": "gfg-cbb",
+    "priority": 1
+  },
+  {
+    "outlet_code": "O-SBY",
+    "warehouse_slug": "gfg-sby",
+    "priority": 1
+  },
+  {
+    "outlet_code": "PASKAL",
+    "warehouse_slug": "gfg-bdg",
+    "priority": 1
+  },
+  {
+    "outlet_code": "PMB",
+    "warehouse_slug": "gfg-cbb",
+    "priority": 1
+  },
+  {
+    "outlet_code": "PMJ",
+    "warehouse_slug": "gfg-sby",
+    "priority": 1
+  },
+  {
+    "outlet_code": "PMJ",
+    "warehouse_slug": "gfg-cbb",
+    "priority": 2
+  },
+  {
+    "outlet_code": "PMS",
+    "warehouse_slug": "gfg-sby",
+    "priority": 1
+  },
+  {
+    "outlet_code": "PVJ",
+    "warehouse_slug": "gfg-bdg",
+    "priority": 1
+  },
+  {
+    "outlet_code": "QUEEN",
+    "warehouse_slug": "gfg-sby",
+    "priority": 1
+  },
+  {
+    "outlet_code": "QUEEN",
+    "warehouse_slug": "gfg-cbb",
+    "priority": 2
+  },
+  {
+    "outlet_code": "SENTUL",
+    "warehouse_slug": "gfg-cbb",
+    "priority": 1
+  },
+  {
+    "outlet_code": "SMB",
+    "warehouse_slug": "gfg-cbb",
+    "priority": 1
+  },
+  {
+    "outlet_code": "SMS",
+    "warehouse_slug": "gfg-cbb",
+    "priority": 1
+  },
+  {
+    "outlet_code": "TSM-CBB",
+    "warehouse_slug": "gfg-cbb",
+    "priority": 1
+  }
+]

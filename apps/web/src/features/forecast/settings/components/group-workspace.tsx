@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useForm } from "react-hook-form";
 import { Layers } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -26,6 +26,7 @@ export function GroupWorkspace() {
     const { queryParams, search: groupSearch, setSearch, setPage, setPageSize } = useGroupTableState();
     const { data: groups, meta: groupsMeta, isLoading, isError } = useGroupsQuery(queryParams);
     const [selectedId, setSelectedId] = useState<string | null>(null);
+    const activeSelection = useRef<string | null>(null);
     const {
         data: selectedGroup,
         isLoading: isGroupLoading,
@@ -40,6 +41,9 @@ export function GroupWorkspace() {
     });
 
     const [draftMembers, setDraftMembers] = useState<ResponseForecastGroupMemberDTO[]>([]);
+    const draftMembersRef = useRef(draftMembers);
+    useEffect(() => { draftMembersRef.current = draftMembers; }, [draftMembers]);
+    const [draftVersion, setDraftVersion] = useState<number | null>(null);
     const [draftInitialized, setDraftInitialized] = useState(false);
     const [isCreating, setIsCreating] = useState(false);
     const [membersValid, setMembersValid] = useState(true);
@@ -50,20 +54,24 @@ export function GroupWorkspace() {
         if (selectedGroup?.id === selectedId && !draftInitialized && !isCreating) {
             nameForm.reset({ name: selectedGroup.name, reason: "" });
             setDraftMembers(selectedGroup.members);
+            setDraftVersion(selectedGroup.version);
             setDraftInitialized(true);
         }
     }, [selectedGroup, selectedId, draftInitialized, isCreating, nameForm]);
 
     const handleSelect = useCallback((id: string) => {
+        activeSelection.current = id;
         setSelectedId(id);
         setIsCreating(false);
         setDraftInitialized(false);
+        setDraftVersion(null);
         setDraftMembers([]);
         setMembersValid(true);
         update.reset();
     }, [update]);
 
     const handleCreateNew = useCallback(() => {
+        activeSelection.current = null;
         setSelectedId(null);
         setIsCreating(true);
         nameForm.reset({ name: "", reason: "" });
@@ -78,6 +86,7 @@ export function GroupWorkspace() {
         const name = values.name.trim();
         if (!name || !membersValid) return;
         const reason = values.reason.trim() || undefined;
+        const submittedDraft = JSON.stringify({ values, members: draftMembers });
         const members = draftMembers.map((m) => ({
             fg_slug: m.fg_slug,
             role: m.role,
@@ -89,18 +98,25 @@ export function GroupWorkspace() {
 
         if (isCreating) {
             create.mutate({ name, members, reason });
-        } else if (selectedId && selectedGroup?.id === selectedId && draftInitialized) {
+        } else if (selectedId && selectedGroup?.id === selectedId && draftInitialized && draftVersion !== null) {
             update.mutate({
                 id: selectedId,
                 body: {
                     name,
-                    version: selectedGroup.version,
+                    version: draftVersion,
                     members,
                     reason,
                 },
-            });
+            }, { onSuccess: (saved) => {
+                if (activeSelection.current !== saved.id) return;
+                setDraftVersion(saved.version);
+                if (JSON.stringify({ values: nameForm.getValues(), members: draftMembersRef.current }) !== submittedDraft) return;
+                nameForm.reset({ name: saved.name, reason: "" });
+                setDraftMembers(saved.members);
+                setEditorRevision((revision) => revision + 1);
+            } });
         }
-    }, [nameForm, draftMembers, isCreating, selectedId, selectedGroup, draftInitialized, membersValid, create, update]);
+    }, [nameForm, draftMembers, isCreating, selectedId, selectedGroup, draftInitialized, draftVersion, membersValid, create, update]);
 
     // Clear the selection/draft only after the delete succeeds so a failed
     // mutation preserves unsaved form state (design §12.6).
@@ -110,9 +126,12 @@ export function GroupWorkspace() {
                 { id: selectedId },
                 {
                     onSuccess: () => {
+                        if (activeSelection.current !== selectedId) return;
+                        activeSelection.current = null;
                         setSelectedId(null);
                         setIsCreating(false);
                         setDraftInitialized(false);
+                        setDraftVersion(null);
                     },
                 },
             );
@@ -134,14 +153,15 @@ export function GroupWorkspace() {
     const handleReloadLatest = useCallback(async () => {
         update.reset();
         const fresh = await refetchGroup();
-        if (fresh.data) {
+        if (fresh.data?.id === selectedId && activeSelection.current === selectedId) {
             nameForm.reset({ name: fresh.data.name, reason: "" });
             setDraftMembers(fresh.data.members);
+            setDraftVersion(fresh.data.version);
             setDraftInitialized(true);
             setMembersValid(true);
             setEditorRevision((revision) => revision + 1);
         }
-    }, [nameForm, refetchGroup, update]);
+    }, [nameForm, refetchGroup, update, selectedId]);
 
     const handleMemberChange = useCallback((members: ResponseForecastGroupMemberDTO[]) => {
         setDraftMembers(members);

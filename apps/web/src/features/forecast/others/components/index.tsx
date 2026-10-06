@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Search, Download, Printer } from "lucide-react";
+import { Search, Printer } from "lucide-react";
 import { useSetAtom } from "jotai";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
@@ -21,9 +21,8 @@ import { FinalizeOthersDialog } from "./finalize-others-dialog";
 import { BulkResetOthersConfirmDialog } from "./bulk-reset-confirm-dialog";
 import { FORECAST_MONTH_NAMES, YEAR_OPTIONS } from "@/features/forecast/components/period-label";
 import type { ResponseForecastDTO, QueryForecastDTO } from "@erp/shared/forecast/forecast.schema";
-import * as forecastService from "@/features/forecast/forecast.service";
-import { downloadCsv, printForecastOthers } from "@/features/forecast/components/forecast-print";
-import { ApiClientError } from "@/lib/api";
+import { ForecastCsvExportButton } from "@/features/forecast/components/csv-export-button";
+import { printForecastOthers } from "@/features/forecast/components/forecast-print";
 import { errorAtom } from "@/shared/store";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { RowSelectionState } from "@tanstack/react-table";
@@ -82,19 +81,6 @@ export function ForecastOthersList() {
         [periods, safetyWindowMonths, salesHistoryMonths, table.sortBy, table.sortOrder, table.onSort],
     );
 
-    const handleExport = async () => {
-        try {
-            const blob = await forecastService.exportCsv(table.queryParams);
-            downloadCsv(blob, `forecast-others-${new Date().toISOString().slice(0, 10)}.csv`);
-        } catch (err) {
-            setError({
-                message: err instanceof ApiClientError
-                    ? err.message
-                    : "Gagal mengekspor Forecast Others.",
-            });
-        }
-    };
-
     const handlePrint = () => {
         if (!printForecastOthers(forecasts ?? [])) {
             setError({ message: "Tidak ada data Forecast Others untuk dicetak." });
@@ -113,14 +99,7 @@ export function ForecastOthersList() {
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                        size="sm"
-                        variant="outline"
-                        className="font-bold"
-                        onClick={() => void handleExport()}
-                    >
-                        <Download className="h-4 w-4 mr-2" /> CSV
-                    </Button>
+                    <ForecastCsvExportButton params={table.queryParams} filenamePrefix="forecast-others" />
                     <Button
                         size="sm"
                         variant="outline"
@@ -131,8 +110,8 @@ export function ForecastOthersList() {
                         <Printer className="h-4 w-4 mr-2" /> Print PDF
                     </Button>
                     <Can perm={PERMISSIONS.forecast.finalize}>
-                        <Button size="sm" variant="destructive" className="font-bold" onClick={() => setFinalizeOpen(true)}>
-                            Finalize Periode
+                        <Button size="sm" variant="outline" className="font-bold text-warning hover:bg-warning/10 border-warning/25" disabled={isLoading || meta?.period_finalized === true} onClick={() => setFinalizeOpen(true)}>
+                            {meta?.period_finalized ? "Sudah Finalized" : "Finalize Periode"}
                         </Button>
                     </Can>
                 </div>

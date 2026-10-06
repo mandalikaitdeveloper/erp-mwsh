@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import {
-    allocateOpeningStock,
     runPercentageEngine,
     type PercentageGroup,
     type PercentageMember,
@@ -26,16 +25,6 @@ const member = (overrides: Partial<PercentageMember> & { fg_id: string }): Perce
 const group = (members: PercentageMember[], group_id: string | null = "g-1"): PercentageGroup => ({
     group_id,
     members,
-});
-
-describe("allocateOpeningStock", () => {
-    test("allocates legacy gross 1000/1400/1200 with stock 2000 -> 0/400/1200", () => {
-        expect(allocateOpeningStock([1000, 1400, 1200], 2000)).toEqual([0, 400, 1200]);
-    });
-    test("clamps negative stock to zero and never goes negative", () => {
-        expect(allocateOpeningStock([100, 100], -50)).toEqual([100, 100]);
-        expect(allocateOpeningStock([100, 100], 150)).toEqual([0, 50]);
-    });
 });
 
 describe("runPercentageEngine — worked example", () => {
@@ -75,7 +64,7 @@ describe("runPercentageEngine — worked example", () => {
         expect(atom.base_forecast).toBe(4500);
     });
 
-    test("stock allocation is per FG, chronological, and carried over", () => {
+    test("persists gross per FG and derives legacy M1 Need Produce", () => {
         const result = runPercentageEngine({
             groups: [group([member({ fg_id: "mb-ext", role: "MAIN_BOTTLE", edar: 60, avg: 4500, opening_stock: 5000 }), member({ fg_id: "mb-parfum", role: "MAIN_BOTTLE", edar: 40, avg: 3000 })])],
             periods: periods2,
@@ -83,11 +72,11 @@ describe("runPercentageEngine — worked example", () => {
             safety_window_months: 4,
         });
         const ext = result.rows.filter((r) => r.fg_id === "mb-ext");
-        expect(ext.map((r) => r.base_forecast)).toEqual([4275, 4403.25]);
-        expect(ext.map((r) => r.final_forecast)).toEqual([0, 3678.25]);
+        expect(ext.map((r) => r.final_forecast)).toEqual([4275, 4403.25]);
         expect(ext[0]!.need_produce).toBe(0);
         const parfum = result.rows.filter((r) => r.fg_id === "mb-parfum");
         expect(parfum.map((r) => r.final_forecast)).toEqual([2850, 2935.5]);
+        expect(parfum[0]!.need_produce).toBe(2850);
     });
 });
 
@@ -217,7 +206,7 @@ describe("runPercentageEngine — trend and safety", () => {
         expect(result.rows.map((r) => r.trend)).toEqual(["UP", "DOWN"]);
     });
 
-    test("need_produce is set on M1 only and equals net final (not deducted twice)", () => {
+    test("need_produce is the legacy M1 value while gross is persisted", () => {
         const result = runPercentageEngine({
             groups: [group([member({ fg_id: "s", role: "SINGLE", avg: 100, opening_stock: 30 })])],
             periods: periods2,
@@ -226,7 +215,7 @@ describe("runPercentageEngine — trend and safety", () => {
         });
         const r0 = result.rows.find((r) => r.month === 1)!;
         const r1 = result.rows.find((r) => r.month === 2)!;
-        expect(r0.final_forecast).toBe(70);
+        expect(r0.final_forecast).toBe(100);
         expect(r0.need_produce).toBe(70);
         expect(r0.is_actionable).toBe(true);
         expect(r1.need_produce).toBe(0);

@@ -360,7 +360,15 @@ describe("issuanceService.list", () => {
             ],
         });
 
-        const result = await issuanceService.list({ page: 1, take: 10, sortBy: "total_qty", sortOrder: "desc" });
+        // Other suites can leave enough larger totals to fill the first page.
+        for (let index = 0; index < 11; index += 1) {
+            const other = await createFg(`WINDOW_OTHER_${index}`);
+            await prisma.fGIssuance.create({
+                data: { fg_id: other.id, channel_id: channel.id, ...current, qty: 200, created_by: ACTOR, updated_by: ACTOR },
+            });
+        }
+
+        const result = await issuanceService.list({ fg_slug: fg.slug, page: 1, take: 10, sortBy: "total_qty", sortOrder: "desc" });
         const item = result.items.find((candidate) => candidate.fg_slug === fg.slug);
 
         expect(item?.total_qty).toBe(20);

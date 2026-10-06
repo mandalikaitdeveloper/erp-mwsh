@@ -6,6 +6,7 @@ import {
     ForecastRunJobResultSchema,
 } from "./run.schema.js";
 import { z } from "zod";
+import { isForecastPeriodRangeValid, FORECAST_PERIOD_RANGE_ERROR } from "@erp/shared/forecast/forecast-period";
 import {
     RequestForecastSchema,
     type ResponseForecastRunEnqueueDTO,
@@ -61,6 +62,7 @@ export async function enqueue(
             start_year: true,
         })
         .required({ start_month: true, start_year: true })
+        .refine((body) => isForecastPeriodRangeValid(body.start_year, body.start_month, body.horizon ?? 4), { message: FORECAST_PERIOD_RANGE_ERROR })
         .parse(request);
 
     let lockToken: string | undefined;
@@ -76,20 +78,19 @@ export async function enqueue(
         if (!locked) {
             throw new ConflictError("Global forecast run sedang berjalan");
         }
-        const existing = await getForecastRunQueue().getJob(
+    }
+
+    try {
+        const existing = lockToken ? await getForecastRunQueue().getJob(
             GLOBAL_FORECAST_RUN_JOB_ID,
-        );
+        ) : undefined;
         if (existing) {
             const state = await existing.getState();
             if (["waiting", "active", "delayed", "prioritized"].includes(state)) {
-                await releaseGlobalLock(lockToken);
                 throw new ConflictError("Global forecast run sedang berjalan");
             }
             await existing.remove();
         }
-    }
-
-    try {
         const jobId = await enqueueForecastRun({ request: parsedRequest, actorEmail, lockToken });
         return { jobId, state: "queued" };
     } catch (error) {

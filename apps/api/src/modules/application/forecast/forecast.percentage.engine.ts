@@ -5,10 +5,12 @@
  * Vials each use their own pool of historical averages grown by the monthly
  * percentage, Atomizers receive the grown Main Bottle pool, and Singles grow
  * on their own. Opening stock is then allocated month by month to produce the
- * net `final_forecast`. The chain always stays gross; stock never feeds back
+ * operational read projection. Both persisted forecast fields stay gross;
+ * stock never feeds back
  * into a pool.
  */
 import { getTrend, type ForecastTrend } from "./internal/forecast.formula.utils.js";
+import { allocateStock } from "./internal/forecast.stock-allocation.utils.js";
 
 export type PercentageRole = "MAIN_BOTTLE" | "VIAL" | "ATOMIZER" | "SINGLE";
 
@@ -73,23 +75,6 @@ export type PercentageEngineResult = {
     rows: PercentageForecastRow[];
     safety: PercentageSafetyRow[];
     skipped: Array<{ fg_id: string; reason: PercentageSkipReason }>;
-};
-
-/**
- * Spend opening stock on demand in month order, carrying the remainder into the
- * next month. Returns the net requirement for each month.
- */
-export const allocateOpeningStock = (
-    grossByPeriod: number[],
-    openingStock: number,
-): number[] => {
-    let remaining = Math.max(0, openingStock);
-    return grossByPeriod.map((gross) => {
-        const demand = Math.max(0, gross);
-        const allocated = Math.min(remaining, demand);
-        remaining -= allocated;
-        return gross - allocated;
-    });
 };
 
 const effectiveRole = (
@@ -221,7 +206,11 @@ export function runPercentageEngine(
         for (const entry of active) {
             const { member } = entry;
             const series = grossByFg.get(member.fg_id) ?? [];
-            const finals = allocateOpeningStock(series, member.opening_stock);
+            const allocation = allocateStock(
+                series,
+                member.opening_stock,
+                periods.slice(0, horizon),
+            );
 
             for (let i = 0; i < horizon; i++) {
                 const period = periods[i]!;
@@ -233,13 +222,15 @@ export function runPercentageEngine(
                     month: period.month,
                     year: period.year,
                     base_forecast: gross,
-                    final_forecast: finals[i]!,
+                    // Persisted value is gross; operational allocation is
+                    // projected at read time, matching the legacy GET path.
+                    final_forecast: gross,
                     trend: getTrend(gross, previous),
                     is_actionable: isActionable,
-                    need_produce: isActionable ? finals[0]! : 0,
+                    need_produce: isActionable ? allocation.needProduce : 0,
                 });
 
-                const tail = finals.slice(i, i + window);
+                const tail = allocation.final.slice(i, i + window);
                 const totalForecast = tail.reduce((sum, value) => sum + value, 0);
                 const avgForecast = totalForecast / tail.length;
                 safetyRows.push({

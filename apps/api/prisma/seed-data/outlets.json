@@ -134,7 +134,7 @@
     "code": "O-SBY",
     "name": "MP SURABAYA (PUSAT)",
     "type": "ONLINE",
-    "phone": "",
+    "phone": null,
     "address": null,
     "latitude": null,
     "longitude": null
@@ -144,7 +144,7 @@
     "code": "MP-DPK",
     "name": "MP DEPOK",
     "type": "ONLINE",
-    "phone": "",
+    "phone": null,
     "address": null,
     "latitude": null,
     "longitude": null
@@ -274,7 +274,7 @@
     "code": "MP-KMG",
     "name": "MP KEMANG",
     "type": "ONLINE",
-    "phone": "",
+    "phone": null,
     "address": null,
     "latitude": null,
     "longitude": null
@@ -284,7 +284,7 @@
     "code": "MP-KWC",
     "name": "MP KARAWACI",
     "type": "ONLINE",
-    "phone": "",
+    "phone": null,
     "address": null,
     "latitude": null,
     "longitude": null

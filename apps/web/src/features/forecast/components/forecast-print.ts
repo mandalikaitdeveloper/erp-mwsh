@@ -1,6 +1,7 @@
-import { forecastNeedProduce } from "./need-produce";
+import type { PrintReportIdentity } from "@/lib/utils/print-report";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import { buildForecastReportColumns, isForecastReportColumnId } from "@erp/shared/forecast/forecast-report";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 const number = (value: number | null | undefined): string => value == null ? "—" : new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(value);
@@ -10,10 +11,83 @@ const needDifference = (periods: { month: number; year: number; base_forecast: n
     const anchor = periods[0];
     return anchor ? (anchor.final_forecast ?? anchor.base_forecast) - currentStock : fallback;
 };
+const needProduceLabel = (item: ResponseForecastDTO): string => {
+    if (item.need_produce > 0) return `Produksi ${forecastNumber(item.need_produce)}`;
+    const base = `Sisa ${forecastNumber(item.stock_surplus)}`;
+    return item.stock_covered_until
+        ? `${base} s/d ${MONTHS[item.stock_covered_until.month - 1]} ${item.stock_covered_until.year}`
+        : base;
+};
 const escape = (value: unknown): string => String(value ?? "—").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-const style = `*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff;color:#0f172a;font-family:ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:10px}body{padding:32px}.header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #0f172a;padding-bottom:16px;margin-bottom:24px}.header h1{font-size:20px;font-weight:700;margin:0 0 4px;text-transform:uppercase;letter-spacing:-.025em}.muted{color:#64748b;font-size:10px;font-weight:500}.kpis{display:flex;gap:8px;margin:0 0 16px}.kpi{border:1px solid #cbd5e1;border-radius:4px;padding:5px 8px;min-width:115px}.kpi b{display:block;font-size:12px}.kpi span{font-size:8px;color:#64748b;text-transform:uppercase;font-weight:700}table{width:100%;border-collapse:collapse;font-size:9px;border:1px solid #cbd5e1}th,td{border:1px solid #cbd5e1;padding:4px 6px;white-space:nowrap;vertical-align:middle;font-weight:700}th{background:#f1f5f9;color:#0f172a;font-weight:900;font-size:9px;letter-spacing:.05em;text-transform:uppercase;text-align:center}td.num{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}td.name{text-align:left;font-weight:400;white-space:normal;color:#1e293b}td.name strong{font-weight:800}.sales{background:#f8fafc;color:#475569}.forecast{background:#eef2ff;color:#4338ca}.safety{background:#fffbeb;color:#a16207}.stock{background:#f8fafc;color:#475569}.openpo{background:#ecfdf5;color:#047857}.need-positive{background:#fef2f2;color:#b91c1c}.need-negative{background:#f0fdf4;color:#15803d}.need-zero{background:#f8fafc;color:#475569}.need{background:#f8fafc;color:#475569}.recommendation{background:#fff1f2;color:#be123c}.status-draft{background:#fff7ed;color:#9a3412}.status-adjusted{background:#eef2ff;color:#3730a3}.status-finalized{background:#ecfdf5;color:#047857}.signature-area{display:flex;justify-content:space-between;margin-top:48px;padding:0 40px;break-inside:avoid;page-break-inside:avoid}.sig-box{text-align:center;width:200px}.sig-title{font-size:10px;font-weight:700;margin:0 0 56px;text-transform:uppercase;letter-spacing:.1em;color:#1e293b;text-decoration:underline;text-underline-offset:4px}.sig-line{border-top:1px solid #0f172a;margin:0 auto 4px;width:180px}.sig-role{font-size:8px;color:#64748b;font-weight:700;text-transform:uppercase}.toolbar{display:flex;gap:8px;margin-bottom:16px}.toolbar button{font-family:inherit;font-size:12px;font-weight:600;padding:6px 14px;border:1px solid #cbd5e1;background:#fff;border-radius:4px;cursor:pointer}.toolbar button.primary{background:#0f172a;color:#fff;border-color:#0f172a}.print-exact{-webkit-print-color-adjust:exact;print-color-adjust:exact}@media print{@page{size:A4 landscape;margin:10mm}body{padding:0;font-size:10px}.toolbar{display:none!important}.print-exact,table,th,td{ -webkit-print-color-adjust:exact; print-color-adjust:exact }thead{display:table-header-group}tr{break-inside:avoid!important;page-break-inside:avoid!important}}`
-type CellPart = { value: unknown; bold?: boolean };
-type Cell = { value?: unknown; className?: string; parts?: CellPart[] };
+const style = `
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:#fff;color:#222;font-family:Poppins,ui-sans-serif,system-ui,sans-serif;font-size:10px}
+body{padding:32px}
+.header{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;border-bottom:2px solid #222;padding-bottom:16px;margin-bottom:24px}
+.header h1{font-size:20px;font-weight:700;margin:0 0 4px;text-transform:uppercase;letter-spacing:-.025em}
+.muted{color:#555;font-size:10px;line-height:1.5}
+.kpis{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.kpi{border:1px solid #888;border-radius:4px;padding:5px 8px;min-width:115px}
+.kpi b{display:block;font-size:12px}
+.kpi span{font-size:8px;color:#555;text-transform:uppercase;font-weight:700}
+table{width:100%;border-collapse:collapse;font-size:9px;border:1px solid #888}
+th,td{border:1px solid #888;padding:4px 6px;vertical-align:middle}
+th{background:#eee;color:#222;font-weight:900;font-size:9px;letter-spacing:.05em;text-transform:uppercase;text-align:center;white-space:normal}
+td.num{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
+td.name{text-align:left;font-weight:400;white-space:normal;overflow-wrap:anywhere}
+td.name strong{font-weight:800}
+tbody tr:nth-child(even){background:#f5f5f5}
+.need-positive,.need-negative{font-weight:800}
+.fg-report table{font-size:8px}
+.fg-report th,.fg-report td{padding:4px 3px}
+.fg-report th{font-size:8px;letter-spacing:0}
+.fg-report td.name{min-width:100px;max-width:160px}
+/* General print follows Legacy's color cues at the user's request. */
+.fg-report{color:oklch(20.8% 0.042 265.755)}
+.fg-report table,.fg-report th,.fg-report td{border-color:oklch(86.9% 0.022 252.894)}
+.fg-report th{background:oklch(96.8% 0.007 247.896);color:oklch(20.8% 0.042 265.755)}
+.fg-report tbody tr:nth-child(even){background:oklch(98.4% 0.003 247.858 / .3)}
+.fg-report td.name{color:oklch(27.9% 0.041 260.031)}
+.fg-report td.name strong,.fg-report td.stock{color:oklch(44.6% 0.043 257.281)}
+.fg-report td.code{color:oklch(44.6% 0.043 257.281)}
+.fg-report th.sales,.fg-report th.stock{background:oklch(98.4% 0.003 247.858)}
+.fg-report th.sales,.fg-report td.sales{color:oklch(55.4% 0.046 257.417)}
+.fg-report th.forecast{background:oklch(96.2% 0.018 272.314 / .6)}
+.fg-report td.forecast{background:oklch(96.2% 0.018 272.314 / .05);color:oklch(45.7% 0.24 277.023)}
+.fg-report td.forecast.safety-window{background:oklch(97.9% 0.021 166.113 / .6)}
+.fg-report th.total-forecast{background:oklch(96.9% 0.016 293.756 / .6)}
+.fg-report td.total-forecast{color:oklch(49.1% 0.27 292.581)}
+.fg-report th.demand{background:oklch(96.9% 0.015 12.422 / .6)}
+.fg-report td.demand{color:oklch(51.4% 0.222 16.935)}
+.fg-report th.safety{background:oklch(97.9% 0.021 166.113 / .6)}
+.fg-report td.safety,.fg-report .need-negative{color:oklch(50.8% 0.118 165.612)}
+.fg-report td.distribution{color:oklch(45.7% 0.24 277.023)}
+.fg-report th.reference,.fg-report th.safety-percentage{background:oklch(98.7% 0.022 95.277 / .6)}
+.fg-report th.reference,.fg-report td.reference,.fg-report td.safety-percentage{color:oklch(55.5% 0.163 48.998)}
+.fg-report td.reference{background:oklch(98.7% 0.022 95.277 / .1)}
+.fg-report th.need{background:oklch(98% 0.016 73.684 / .6)}
+.fg-report .need-positive{color:oklch(55.3% 0.195 38.402)}
+.row-number{width:26px}
+.signature-area{display:flex;justify-content:space-between;gap:20px;margin-top:48px;break-inside:avoid;page-break-inside:avoid}
+.sig-box{text-align:center;width:30%}
+.sig-title{font-size:10px;font-weight:700;margin:0 0 56px;text-transform:uppercase;letter-spacing:.1em;color:#222;text-decoration:underline;text-underline-offset:4px}
+.sig-line{border-top:1px solid #222;margin:0 auto 4px;width:90%}
+.sig-role{font-size:8px;color:#555;font-weight:700;text-transform:uppercase}
+.toolbar{display:flex;gap:8px;margin-bottom:16px}
+.toolbar button{font-family:inherit;font-size:12px;font-weight:600;padding:6px 14px;border:1px solid #888;background:#fff;border-radius:4px;cursor:pointer}
+.toolbar button.primary{background:#222;color:#fff;border-color:#222}
+.print-exact{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+@media print{
+@page{size:A4 landscape;margin:10mm}
+body{padding:0;font-size:10px}
+.toolbar{display:none!important}
+.print-exact,table,th,td{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+thead{display:table-header-group}
+tr{break-inside:avoid!important;page-break-inside:avoid!important}
+}
+`;
+type CellPart = { value: string | number | null; bold?: boolean };
+type Cell = { value?: string | number | null; className?: string; parts?: CellPart[] };
 const renderCell = (cell: Cell): string => {
     const content = cell.parts
         ? cell.parts.map((part) => part.bold ? `<strong>${escape(part.value)}</strong>` : escape(part.value)).join("")
@@ -25,16 +99,88 @@ const renderCell = (cell: Cell): string => {
     }
     return content;
 };
-const render = (title: string, subtitle: string, headers: Cell[], rows: Cell[][], kpis: string[]): string => `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${escape(title)}</title><style>${style}</style></head><body class="print-exact"><div class="toolbar"><button class="primary" onclick="window.print()">Print / Simpan PDF</button><button onclick="window.close()">Tutup</button></div><div class="header"><div><h1>${escape(title)}</h1><div class="muted">${escape(subtitle)}</div></div><div style="text-align:right"><b>Tanggal Cetak</b><br>${escape(new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeStyle: "short" }).format(new Date()))}<br><span class="muted">ERP SYSTEM - AUTO GENERATED</span></div></div><div class="kpis">${kpis.map((kpi) => `<div class="kpi">${kpi}</div>`).join("")}</div><table class="print-exact"><thead><tr><th style="width:26px">#</th>${headers.map((cell) => `<th class="${cell.className ?? ""}">${renderCell(cell)}</th>`).join("")}</tr></thead><tbody>${rows.map((row, index) => `<tr><td class="num">${index + 1}</td>${row.map((cell) => `<td class="${cell.className ?? ""}">${renderCell(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table><div class="signature-area"><div class="sig-box"><p class="sig-title">Dibuat Oleh:</p><div class="sig-line"></div><span class="sig-role">Staff Produksi &amp; Inventory</span></div><div class="sig-box"><p class="sig-title">Diketahui Oleh:</p><div class="sig-line"></div><span class="sig-role">Kepala Bagian / Manager</span></div><div class="sig-box"><p class="sig-title">Disetujui Oleh:</p><div class="sig-line"></div><span class="sig-role">Direktur / COO</span></div></div><script>window.addEventListener("load",()=>setTimeout(()=>window.print(),200));</script></body></html>`;
+const renderTable = (headers: Cell[], rows: Cell[][]): string => `<table class="print-exact"><thead><tr><th class="row-number">#</th>${headers.map((cell) => `<th class="${cell.className ?? ""}">${renderCell(cell)}</th>`).join("")}</tr></thead><tbody>${rows.map((row, index) => `<tr><td class="num">${index + 1}</td>${row.map((cell) => `<td class="${cell.className ?? ""}">${renderCell(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+const render = (title: string, subtitle: string, headers: Cell[], rows: Cell[][], kpis: string[], preparedBy?: PrintReportIdentity): string => `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${escape(title)}</title><style>${style}</style></head><body class="print-exact${title === "Forecast FG" ? " fg-report" : ""}"><div class="toolbar"><button class="primary" onclick="window.print()">Print / Simpan PDF</button><button onclick="window.close()">Tutup</button></div><div class="header"><div><h1>${escape(title)}</h1><div class="muted">${escape(subtitle)}</div></div><div style="text-align:right"><b>Tanggal Cetak</b><br>${escape(new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeStyle: "short" }).format(new Date()))}<br><span class="muted">ERP SYSTEM - AUTO GENERATED</span></div></div>${kpis.length > 0 ? `<div class="kpis">${kpis.map((kpi) => `<div class="kpi">${kpi}</div>`).join("")}</div>` : ""}${renderTable(headers, rows)}<div class="signature-area"><div class="sig-box"><p class="sig-title">Dibuat Oleh:</p><div class="sig-line"></div><span class="sig-role">${escape(preparedBy?.fullName ?? "Staff Produksi & Inventory")}</span>${preparedBy ? `<br><span class="sig-role">${escape(`${preparedBy.position} — ${preparedBy.division}`)}</span>` : ""}</div><div class="sig-box"><p class="sig-title">Diketahui Oleh:</p><div class="sig-line"></div><span class="sig-role">Kepala Bagian / Manager</span></div><div class="sig-box"><p class="sig-title">Disetujui Oleh:</p><div class="sig-line"></div><span class="sig-role">Direktur / COO</span></div></div><script>window.addEventListener("load",()=>setTimeout(()=>window.print(),200));</script></body></html>`;
 const openPrint = (html: string): boolean => { const win = window.open("", "_blank", "width=1400,height=900"); if (!win) return false; win.document.open(); win.document.write(html); win.document.close(); return true; };
 
-export const printForecast = (items: ResponseForecastDTO[]): boolean => {
+type PrintForecastOptions = { preparedBy?: PrintReportIdentity; fgForecastActive?: boolean; safetyWindowMonths?: number; columnIds?: string[]; periods?: PrintPeriod[] };
+type PrintPeriod = { month: number; year: number };
+
+const orderedPeriods = (periods: PrintPeriod[]): PrintPeriod[] => {
+    const unique = new Map(periods.map((period) => [`${period.year}|${period.month}`, period]));
+    return [...unique.values()].sort((a, b) => a.year - b.year || a.month - b.month);
+};
+const periodLabel = (period: PrintPeriod): string => `${MONTHS[period.month - 1]} ${period.year}`;
+const samePeriod = (a: PrintPeriod, b: PrintPeriod): boolean => a.year === b.year && a.month === b.month;
+const identityCell = (item: ResponseForecastDTO): Cell => ({
+    parts: [{ value: item.fg_code ?? "—", bold: true }, { value: ` ${item.fg_name}` }], className: "name",
+});
+export const printForecast = (items: ResponseForecastDTO[], options: PrintForecastOptions = {}): boolean => {
     if (items.length === 0) return false;
-    const history = items[0]?.sales_history ?? [];
-    const periods = items[0]?.monthly_data ?? [];
-    const headers: Cell[] = [{ value: "BARCODE / FG" }, ...history.map((p) => ({ value: `${MONTHS[p.month - 1]} ${p.year}`, className: "sales" })), ...periods.map((p) => ({ value: `${MONTHS[p.month - 1]} ${p.year}`, className: "forecast" })), { value: "TOTAL FORECAST", className: "forecast" }, { value: "SAFETY STOCK", className: "safety" }, { value: "CURRENT STOCK", className: "stock" }, { value: "NEED PRODUCE", className: "need" }, { value: "STATUS", className: "status-finalized" }];
-    const rows = items.map((item) => { const itemPeriods = item.monthly_data; const total = itemPeriods.reduce((sum, p) => sum + (p.final_forecast ?? p.base_forecast), 0); const need = forecastNeedProduce(itemPeriods[0], item.current_stock, item.need_produce); return [{ parts: [{ value: item.fg_code ?? "—", bold: true }, { value: ` ${item.fg_name}` }], className: "name" }, ...history.map((p) => ({ value: number(item.sales_history.find((h) => h.month === p.month && h.year === p.year)?.actual_sales), className: "num sales" })), ...periods.map((p) => ({ value: forecastNumber(itemPeriods.find((value) => value.month === p.month && value.year === p.year)?.final_forecast ?? itemPeriods.find((value) => value.month === p.month && value.year === p.year)?.base_forecast), className: "num forecast" })), { value: forecastNumber(total), className: "num forecast" }, { value: forecastNumber(item.safety_stock), className: "num safety" }, { value: number(item.current_stock), className: "num stock" }, { value: needLabel(need), className: "num need" }, { value: item.monthly_data[0]?.status ?? "—", className: `status-${(item.monthly_data[0]?.status ?? "draft").toLowerCase()}` }]; });
-    return openPrint(render("Forecast FG", "Laporan hasil perhitungan forecast Finished Goods", headers, rows, [`<b>${items.length}</b><span>FG</span>`, `<b>${number(items.reduce((sum, item) => sum + forecastNeedProduce(item.monthly_data[0], item.current_stock, item.need_produce), 0))}</b><span>Total Selisih M1</span>`]));
+    const active = options.fgForecastActive !== false;
+    const history = orderedPeriods(items.flatMap((item) => item.sales_history));
+    const periods = orderedPeriods(items.flatMap((item) => item.monthly_data));
+    const hasPercentage = items.some((item) => item.monthly_data.some((entry) => entry.model_used === "PERCENTAGE"));
+    const percentageHeaders: Cell[] = hasPercentage && active
+        ? [{ value: "% EDAR", className: "distribution" }, { value: "% ACUAN", className: "reference" }, { value: "% SAFETY", className: "safety-percentage" }]
+        : [];
+    const headers: Cell[] = [
+        { value: "BARCODE / FG" }, ...percentageHeaders,
+        ...history.map((period) => ({ value: `ACT ${periodLabel(period)}`, className: "sales" })),
+        ...(active ? [
+            ...periods.map((period) => ({ value: `FC ${periodLabel(period)}`, className: "forecast" })),
+            { value: "TOTAL FORECAST", className: "total-forecast" }, { value: "SAFETY STOCK", className: "safety" }, { value: "JML FC", className: "demand" },
+            { value: "CURRENT STOCK", className: "stock" }, { value: "NEED PRODUCE", className: "need" },
+        ] : [{ value: "MAPE" }]),
+    ];
+    const rows = items.map((item): Cell[] => {
+        const percentage = item.monthly_data.some((entry) => entry.model_used === "PERCENTAGE");
+        const identity: Cell[] = [identityCell(item), ...(hasPercentage && active ? [
+            { value: percentage ? number(item.distribution_percentage) : "—", className: "num distribution" },
+            { value: percentage ? number(item.reference_distribution_percentage) : "—", className: "num reference" },
+            { value: percentage ? number(item.safety_percentage) : "—", className: "num safety-percentage" },
+        ] : [])];
+        const sales: Cell[] = history.map((period) => ({
+            value: number(item.sales_history.find((entry) => samePeriod(entry, period))?.actual_sales), className: "num sales",
+        }));
+        if (!active) return [...identity, ...sales, { value: item.mape == null ? "—" : `${number(item.mape)}%`, className: "num" }];
+        const forecast: Cell[] = periods.map((period, index) => {
+            const entry = item.monthly_data.find((entry) => samePeriod(entry, period));
+            const safetyHighlighted = options.safetyWindowMonths !== undefined && index < options.safetyWindowMonths;
+            return { value: forecastNumber(entry?.final_forecast ?? entry?.base_forecast), className: `num forecast${safetyHighlighted ? " safety-window" : ""}` };
+        });
+        return [
+            ...identity, ...sales, ...forecast,
+            { value: forecastNumber(item.monthly_data.reduce((sum, entry) => sum + (entry.final_forecast ?? entry.base_forecast), 0)), className: "num total-forecast" },
+            { value: forecastNumber(item.safety_stock), className: "num safety" },
+            { value: forecastNumber(item.total_demand), className: "num demand" },
+            { value: number(item.current_stock), className: "num stock" },
+            { value: needProduceLabel(item), className: "num need" },
+        ];
+    });
+    const models = [...new Set(items.flatMap((item) => item.monthly_data.flatMap((entry) => entry.model_used ? [entry.model_used] : [])))];
+    const subtitle = active
+        ? `Forecast Finished Goods · Model: ${models.join(", ") || "Belum dihitung"}. Need Produce = Maks(0, gross M1 − stok); sisa stok dialokasikan lagi mulai M1.`
+        : "Forecast nonaktif · Histori penjualan dan evaluasi MAPE";
+    if (options.columnIds !== undefined) {
+        const columns = buildForecastReportColumns(items, options.columnIds.filter(isForecastReportColumnId), options.periods);
+        const selectedHeaders: Cell[] = columns.map((column) => ({ value: column.label, className: column.tone }));
+        const selectedRows: Cell[][] = items.map((item) => columns.map((column) => {
+            const raw = column.value(item);
+            const safetyHighlighted = column.periodIndex !== undefined && options.safetyWindowMonths !== undefined && column.periodIndex < options.safetyWindowMonths;
+            const value = column.tone === "need" ? needProduceLabel(item)
+                : typeof raw === "number" ? (["percentage", "safety-percentage", "distribution", "reference"].includes(column.tone) ? `${number(raw)}%`
+                    : ["forecast", "total-forecast", "safety", "demand"].includes(column.tone) ? forecastNumber(raw) : number(raw))
+                : raw;
+            return {
+                value,
+                className: `${column.tone === "name" || column.tone === "code" ? "" : "num "}${column.tone}${safetyHighlighted ? " safety-window" : ""}`,
+                ...(column.tone === "code" ? { parts: [{ value: raw, bold: true }] } : {}),
+            };
+        }));
+        return openPrint(render("Forecast FG", subtitle, selectedHeaders, selectedRows, [], options.preparedBy));
+    }
+    return openPrint(render("Forecast FG", subtitle, headers, rows, [], options.preparedBy));
 };
 
 export const printForecastRm = (items: ResponseForecastRmDTO[]): boolean => {
@@ -49,10 +195,14 @@ export const printForecastRm = (items: ResponseForecastRmDTO[]): boolean => {
 export const printForecastOthers = (items: ResponseForecastDTO[]): boolean => {
     if (items.length === 0) return false;
     const history = items[0]?.sales_history ?? [];
-    const periods = items[0]?.monthly_data ?? [];
+    const periodMap = new Map<string, { year: number; month: number }>();
+    for (const item of items) for (const period of item.monthly_data) {
+        periodMap.set(`${period.year}-${period.month}`, { year: period.year, month: period.month });
+    }
+    const periods = [...periodMap.values()].sort((a, b) => a.year - b.year || a.month - b.month);
     const headers: Cell[] = [{ value: "BARCODE / FG" }, ...history.map((p) => ({ value: `${MONTHS[p.month - 1]} ${p.year}`, className: "sales" })), ...periods.map((p) => ({ value: `${MONTHS[p.month - 1]} ${p.year}`, className: "forecast" })), { value: "TOTAL FORECAST", className: "forecast" }, { value: "% SAFETY", className: "safety" }, { value: "SAFETY STOCK", className: "safety" }, { value: "CURRENT STOCK", className: "stock" }, { value: "NEED PRODUCE", className: "need" }];
-    const rows = items.map((item) => { const itemPeriods = item.monthly_data; const total = itemPeriods.reduce((sum, p) => sum + (p.final_forecast ?? p.base_forecast), 0); const need = needDifference(itemPeriods, item.current_stock, item.need_produce); return [{ parts: [{ value: item.fg_code ?? "—", bold: true }, { value: ` ${item.fg_name}` }], className: "name" }, ...history.map((p) => ({ value: number(item.sales_history.find((h) => h.month === p.month && h.year === p.year)?.actual_sales), className: "num sales" })), ...periods.map((p) => ({ value: forecastNumber(itemPeriods.find((value) => value.month === p.month && value.year === p.year)?.final_forecast ?? itemPeriods.find((value) => value.month === p.month && value.year === p.year)?.base_forecast), className: "num forecast" })), { value: forecastNumber(total), className: "num forecast" }, { value: number(item.safety_percentage), className: "num safety" }, { value: forecastNumber(item.safety_stock), className: "num safety" }, { value: number(item.current_stock), className: "num stock" }, { value: needLabel(need), className: "num need" }]; });
-    return openPrint(render("Forecast Others", "Laporan manual forecast Finish Good Others", headers, rows, [`<b>${items.length}</b><span>FG Others</span>`, `<b>${number(items.reduce((sum, item) => sum + needDifference(item.monthly_data, item.current_stock, item.need_produce), 0))}</b><span>Total Selisih M1</span>`]));
+    const rows = items.map((item) => { const itemPeriods = item.monthly_data; const total = itemPeriods.reduce((sum, p) => sum + (p.final_forecast ?? p.base_forecast), 0); return [{ parts: [{ value: item.fg_code ?? "—", bold: true }, { value: ` ${item.fg_name}` }], className: "name" }, ...history.map((p) => ({ value: number(item.sales_history.find((h) => h.month === p.month && h.year === p.year)?.actual_sales), className: "num sales" })), ...periods.map((p) => ({ value: forecastNumber(itemPeriods.find((value) => value.month === p.month && value.year === p.year)?.final_forecast ?? itemPeriods.find((value) => value.month === p.month && value.year === p.year)?.base_forecast), className: "num forecast" })), { value: forecastNumber(total), className: "num forecast" }, { value: number(item.safety_percentage), className: "num safety" }, { value: forecastNumber(item.safety_stock), className: "num safety" }, { value: number(item.current_stock), className: "num stock" }, { value: needProduceLabel(item), className: "num need" }]; });
+    return openPrint(render("Forecast Others", "Laporan manual forecast Finish Good Others", headers, rows, [`<b>${items.length}</b><span>FG Others</span>`, `<b>${number(items.reduce((sum, item) => sum + item.need_produce, 0))}</b><span>Total Selisih M1</span>`]));
 };
 
 export const downloadCsv = (blob: Blob, filename: string): void => {

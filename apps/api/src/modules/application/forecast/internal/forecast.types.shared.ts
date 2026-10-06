@@ -16,6 +16,7 @@ export const FG_SELECT = {
             lead_time: true,
             safety_percentage: true,
             distribution_percentage: true,
+            reference_distribution_percentage: true,
             forecast_role: true,
             forecast_group: { select: { id: true, name: true } },
         },

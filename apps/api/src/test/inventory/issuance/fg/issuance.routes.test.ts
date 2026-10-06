@@ -267,7 +267,22 @@ describe("FG Issuance routes", () => {
     });
 
     test("GET / lists issuance → 200 with valid ResponseFGIssuance shape", async () => {
-        const res = await app.request(BASE, { headers: auth(superToken) });
+        // Response validation must target this fixture, even on a crowded page.
+        for (let index = 0; index < 11; index += 1) {
+            const other = await prisma.finishGood.create({
+                data: {
+                    code: `RT-ISS-OTHER-${index}`, slug: `rt-iss-other-${index}`,
+                    name: `RT Issuance Other ${index}`, updated_by: "test",
+                },
+            });
+            await prisma.fGIssuance.create({
+                data: {
+                    fg_id: other.id, channel_id: channelId, year: testYear, month: testMonth,
+                    qty: 200, created_by: "test", updated_by: "test",
+                },
+            });
+        }
+        const res = await app.request(`${BASE}?fg_slug=${fgSlug}`, { headers: auth(superToken) });
         expect(res.status).toBe(200);
         const body = await res.json();
         expect(body.data.items.length).toBeGreaterThanOrEqual(1);

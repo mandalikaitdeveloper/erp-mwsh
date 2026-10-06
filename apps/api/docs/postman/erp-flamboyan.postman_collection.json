@@ -3659,6 +3659,7 @@
     },
     {
       "name": "Forecast",
+      "description": "Percentage history: Run seeds ACUAN/EDAR/SAFETY per generated period; Finalize captures displayed Master percentages atomically for DRAFT/ADJUSTED Percentage rows. Finalized retries do not recapture values. GET list metadata period_finalized describes whole-period state independently of filters and pagination. Finalize locks the requested existing period for MODEL and PERCENTAGE. List/detail DRAFT/ADJUSTED percentages use current Master. Only FINALIZED Percentage rows use snapshots: percentage_snapshot_available true for captured history, false for legacy unavailable history; omitted for MODEL and unlocked rows. Legacy numeric fields retain master fallback; display unavailable when false. Selected CSV/PDF omit unavailable percentages. Requests, permissions and error codes unchanged.",
       "item": [
         {
           "name": "Others FG",
@@ -4447,7 +4448,7 @@
         },
         {
           "name": "Percentage",
-          "description": "Existing FG endpoints. Requires active FG and saved Percentage method. No RM dispatch change; stored Percentage net finals must not have stock deducted again.",
+          "description": "Existing FG endpoints. Requires active FG and saved Percentage method. No RM dispatch change. Persisted Percentage final_forecast retains gross demand; list/detail/export return selected-period stock projection. M1 need_produce=max(0,gross M1-opening stock), then surplus is allocated starting at M1 again by the approved legacy rule. Do not subtract stock again from returned projected quantities. Growth accepts at most two decimals; generated periods remain within years 2000-2100.",
           "item": [
             {
               "name": "Read engine settings",
@@ -5098,6 +5099,127 @@
                   "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Forecast mode Percentage tidak mendukung penyesuaian manual. Ubah growth atau EDAR lalu jalankan ulang.\",\n  \"code\": \"CONFLICT\"\n}"
                 }
               ]
+            }
+          ]
+        },
+        {
+          "name": "CSV Reports",
+          "item": [
+            {
+              "name": "Export Forecast CSV PURE",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "text/csv"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/export?start_month=1&start_year=2026&horizon=4&export_mode=PURE",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "export"
+                  ],
+                  "query": [
+                    {
+                      "key": "start_month",
+                      "value": "1"
+                    },
+                    {
+                      "key": "start_year",
+                      "value": "2026"
+                    },
+                    {
+                      "key": "horizon",
+                      "value": "4"
+                    },
+                    {
+                      "key": "export_mode",
+                      "value": "PURE"
+                    },
+                    {
+                      "key": "export_columns",
+                      "value": "fg_code,fg_name,forecast-values,total_forecast,need_produce",
+                      "disabled": true
+                    },
+                    {
+                      "key": "is_others",
+                      "value": "true",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "Requires forecast:read. PURE uses pre-stock demand: MODEL persisted final including ratios/manual corrections; PERCENTAGE persisted base including Growth. Omits production columns. DISPLAY retains stock-allocated output and Need Produce; omission defaults to DISPLAY. 200 text/csv UTF-8 BOM/CRLF; 401 unauthenticated; 403 denied; 422 invalid query/mode; 400 >50,000 monthly rows or Pure selection containing only Need Produce. All numeric CSV cells are rounded to integers without decimal or thousands separators; stored values retain precision. This CSV is a report, not an import template."
+              },
+              "response": []
+            },
+            {
+              "name": "Export Forecast CSV DISPLAY",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "text/csv"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/export?start_month=1&start_year=2026&horizon=4&export_mode=DISPLAY",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "export"
+                  ],
+                  "query": [
+                    {
+                      "key": "start_month",
+                      "value": "1"
+                    },
+                    {
+                      "key": "start_year",
+                      "value": "2026"
+                    },
+                    {
+                      "key": "horizon",
+                      "value": "4"
+                    },
+                    {
+                      "key": "export_mode",
+                      "value": "DISPLAY"
+                    },
+                    {
+                      "key": "export_columns",
+                      "value": "fg_code,fg_name,forecast-values,total_forecast,need_produce",
+                      "disabled": true
+                    },
+                    {
+                      "key": "is_others",
+                      "value": "true",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "Requires forecast:read. PURE uses pre-stock demand: MODEL persisted final including ratios/manual corrections; PERCENTAGE persisted base including Growth. Omits production columns. DISPLAY retains stock-allocated output and Need Produce; omission defaults to DISPLAY. 200 text/csv UTF-8 BOM/CRLF; 401 unauthenticated; 403 denied; 422 invalid query/mode; 400 >50,000 monthly rows or Pure selection containing only Need Produce. All numeric CSV cells are rounded to integers without decimal or thousands separators; stored values retain precision. This CSV is a report, not an import template."
+              },
+              "response": []
             }
           ]
         }

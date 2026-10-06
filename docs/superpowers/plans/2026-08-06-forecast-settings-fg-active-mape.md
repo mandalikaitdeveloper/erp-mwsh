@@ -1,5 +1,7 @@
 # Forecast Settings — FG Forecast Active + AUTO MAE/MAPE Metric + Threshold Implementation Plan
 
+> Historical configuration-only plan. These fields now participate in current engine dispatch/selection; this plan's no-enforcement goal is not the current capability. See [Settings](../../../apps/api/docs/application/forecast/settings/README.md) and [Forecast](../../../apps/api/docs/application/forecast/README.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add three persisted-only fields to the shared `ForecastSetting` singleton — `fg_forecast_active` (boolean), `auto_selection_metric` (enum `MAE`/`MAPE`), and `auto_mape_threshold` (nullable %) — with form UI and audit-diff display, no enforcement logic.

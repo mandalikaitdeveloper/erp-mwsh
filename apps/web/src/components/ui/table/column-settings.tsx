@@ -1,0 +1,117 @@
+import type { ColumnOrderState, Table, Updater } from "@tanstack/react-table";
+import { GripVertical, Settings2, ChevronDown } from "lucide-react";
+import { Reorder } from "framer-motion";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
+
+export function ColumnSettings<TData>({ table, columnOrder, enableReorder, onOrderChange, onResetPinning }: {
+    table: Table<TData>;
+    columnOrder: ColumnOrderState;
+    enableReorder: boolean;
+    onOrderChange: (updater: Updater<ColumnOrderState>) => void;
+    onResetPinning: () => void;
+}) {
+    return (
+        <Popover>
+            <PopoverTrigger asChild>
+                <Button
+                    variant="outline"
+                    size="sm"
+                    className="z-1 bg-card text-muted-foreground hover:text-primary transition-all rounded"
+                >
+                    <Settings2 className="mr-2 h-4 w-4" />
+                    Kolom
+                    <ChevronDown className="ml-2 h-3 w-3 opacity-50" />
+                </Button>
+            </PopoverTrigger>
+            <PopoverContent
+                aria-label="Pengaturan kolom"
+                align="end"
+                className="w-64 p-2 z-50 rounded shadow-md border bg-card"
+            >
+                <div className="px-3 py-2 text-[10px] font-bold text-muted-foreground uppercase tracking-widest border-b mb-1">
+                    Urutan & Visibilitas
+                </div>
+                <Reorder.Group
+                    axis="y"
+                    values={columnOrder}
+                    onReorder={(newOrder) => {
+                        const withoutSelect = newOrder.filter((id) => id !== "select");
+                        onOrderChange(
+                            newOrder.includes("select") ? ["select", ...withoutSelect] : newOrder,
+                        );
+                    }}
+                    className="max-h-[350px] overflow-auto py-1 space-y-0.5"
+                >
+                    {columnOrder.map((columnId) => {
+                        // Safe lookup to prevent crash
+                        const column = table
+                            .getAllLeafColumns()
+                            .find((c) => c.id === columnId);
+                        if (!column) return null;
+                        const isHidable = column.getCanHide();
+                        const header =
+                            typeof column.columnDef.header === "string"
+                                ? column.columnDef.header
+                                : column.id === "select"
+                                  ? "Selection"
+                                  : column.id || "Action";
+
+                        // Skip select column from reordering in UI if needed, or allow it
+                        if (column.id === "select") return null;
+
+                        return (
+                            <Reorder.Item
+                                key={columnId}
+                                value={columnId}
+                                drag={enableReorder ? "y" : false}
+                                className={cn(
+                                    "flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-muted transition-colors group",
+                                    enableReorder ? "cursor-default" : "cursor-pointer"
+                                )}
+                            >
+                                {enableReorder && (
+                                    <div className="cursor-grab active:cursor-grabbing p-1 text-muted-foreground group-hover:text-muted-foreground transition-colors">
+                                        <GripVertical className="size-3.5" />
+                                    </div>
+                                )}
+                                <div className="flex items-center gap-2 flex-1">
+                                    <Checkbox
+                                        id={`col-vis-${columnId}`}
+                                        checked={column.getIsVisible()}
+                                        onCheckedChange={(val) =>
+                                            column.toggleVisibility(!!val)
+                                        }
+                                        disabled={!isHidable}
+                                        className="size-4 rounded border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
+                                    />
+                                    <label
+                                        htmlFor={`col-vis-${columnId}`}
+                                        className="text-xs font-semibold text-foreground flex-1 truncate cursor-pointer select-none"
+                                    >
+                                        {header}
+                                    </label>
+                                </div>
+                            </Reorder.Item>
+                        );
+                    })}
+                </Reorder.Group>
+                <div role="separator" className="my-1 border-t border-border" />
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    className="w-full text-xs font-semibold text-primary hover:bg-primary/5 rounded-lg py-2 h-auto"
+                    onClick={() => {
+                        onOrderChange(table.getAllLeafColumns().map((d) => d.id));
+                        table.resetColumnVisibility();
+                        onResetPinning();
+                    }}
+                >
+                    Reset ke Default
+                </Button>
+            </PopoverContent>
+        </Popover>
+    );
+}

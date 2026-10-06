@@ -381,14 +381,14 @@ describe("suggestForecastGroups — real seed data (fg.json)", () => {
     test("every PP/PW/PU code is a MAIN_BOTTLE and every V code is a VIAL", () => {
         const mains = seed.filter((i) => /^(PP|PW|PU)\d/.test(i.code));
         const vials = seed.filter((i) => /^V\d/.test(i.code));
-        expect(mains.length).toBe(37);
-        expect(vials.length).toBe(41);
+        expect(mains.length).toBe(4);
+        expect(vials.length).toBe(4);
         for (const item of mains) expect(roles.get(item.slug)).toBe("MAIN_BOTTLE");
         for (const item of vials) expect(roles.get(item.slug)).toBe("VIAL");
     });
 
     test("atomizers, displays and 15ml items keep their roles", () => {
-        expect(roleByCode("A10M-24H")).toBe("ATOMIZER");
+        expect(roleByCode("A10M-GOR")).toBe("ATOMIZER");
         expect(roleByCode("DW110E-GOR")).toBe("SINGLE");
         expect(roleByCode("15GL-GOR")).toBe("SINGLE");
     });

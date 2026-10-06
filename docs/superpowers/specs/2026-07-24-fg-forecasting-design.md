@@ -5,8 +5,11 @@
 Implemented — brainstormed 2026-07-24 on `feature/fg-forecasting` (off `main`), amended
 2026-07-27 to add **ETS and THETA** and the **FE Reference-Alignment** design.
 Reconciled through 2026-07-30. The original body and embedded snippets remain
-implementation history; **the Current Implementation Contract addendum at the
-end of this file is authoritative wherever older text conflicts with it**.
+implementation history. The July 30 addendum describes that dated implementation;
+its fixed history length and persisted production-need claims are superseded by
+the [current Forecast contract](../../../apps/api/docs/application/forecast/README.md)
+and [current Settings contract](../../../apps/api/docs/application/forecast/settings/README.md),
+including configurable windows and the October 5 gross-demand/read-projection allocation.
 Reference
 implementation analyzed: `/Users/mandalika/Documents/PERFORMENCE/api/src/module/application/forecast`
 (a prior, working codebase's forecast engine — port + adapt, not reuse directly).
@@ -1210,10 +1213,12 @@ Also see the separate addendum in
 `actorEmail` parameter removal from `resetByFg`/`deleteByPeriod`, found in
 the same review pass.
 
-## Addendum (2026-07-30): Current Implementation Contract
+## Addendum (2026-07-30): Implementation Contract at That Date
 
 This addendum supersedes conflicting pre-2026-07-30 architecture, schema,
-endpoint, transaction, and frontend lifecycle snippets above.
+endpoint, transaction, and frontend lifecycle snippets above. It is retained as
+historical evidence, not the current contract; follow the current module docs
+linked in Status for later changes.
 
 ### Boundaries and identifiers
 

@@ -47,6 +47,7 @@ export const FORECAST_RUN_MODEL = [
   "THETA",
   "AUTO",
 ] as const;
+export const FORECAST_EXPORT_MODE = ["PURE", "DISPLAY"] as const;
 export const FORECAST_METHOD = ["MODEL", "PERCENTAGE"] as const;
 export const FORECAST_AUTO_METRIC = ["MAE", "MAPE"] as const;
 export const FORECAST_ROLE = ["MAIN_BOTTLE", "VIAL", "ATOMIZER", "SINGLE"] as const;
@@ -99,6 +100,7 @@ export const ForecastTrendEnumSchema = z.enum(FORECAST_TREND);
 export const ForecastStatusEnumSchema = z.enum(FORECAST_STATUS);
 export const ForecastModelEnumSchema = z.enum(FORECAST_MODEL);
 export const ForecastRunModelEnumSchema = z.enum(FORECAST_RUN_MODEL);
+export const ForecastExportModeEnumSchema = z.enum(FORECAST_EXPORT_MODE, { error: "Mode export forecast tidak valid" });
 export const ForecastMethodEnumSchema = z.enum(FORECAST_METHOD);
 export const ForecastAutoMetricEnumSchema = z.enum(FORECAST_AUTO_METRIC);
 export const ForecastRoleEnumSchema = z.enum(FORECAST_ROLE);

@@ -1,10 +1,149 @@
 // @vitest-environment jsdom
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { downloadCsv, printForecast, printForecastOthers, printForecastRm } from "@/features/forecast/components/forecast-print";
 
+function fixture(monthly_data: ResponseForecastDTO["monthly_data"] = []): ResponseForecastDTO {
+    return {
+        fg_slug: "print-test", fg_code: "FG-PRINT", fg_name: "Print <Test>",
+        fg_category: null, fg_size: null, fg_unit: null, forecast_group: null,
+        z_value: 1.65, lead_time: 30, current_stock: 1500, need_produce: 0,
+        total_forecast: 500, safety_stock: 12, total_demand: 512,
+        stock_surplus: 1000, stock_covered_until: { month: 3, year: 2026 },
+        add_ss_ratio: 0, safety_percentage: 20, distribution_percentage: 60,
+        reference_distribution_percentage: 50, mape: 4.25,
+        sales_history: [{ month: 12, year: 2025, actual_sales: 100 }],
+        monthly_data, safety_stock_summary: null,
+    };
+}
+function month(month: number, model_used: ResponseForecastDTO["monthly_data"][number]["model_used"]): ResponseForecastDTO["monthly_data"][number] {
+    return {
+        month, year: 2026, base_forecast: 500, gross_forecast: 500, final_forecast: 0,
+        trend: "STABLE", status: "DRAFT", is_actionable: month === 1,
+        additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0,
+        system_ratio: 0, model_used, mape: null, actual_sales: null,
+    };
+}
+function capturePrint(): { write: ReturnType<typeof vi.fn>; html: () => Document } {
+    const write = vi.fn();
+    vi.spyOn(window, "open").mockReturnValue({ document: { open: vi.fn(), write, close: vi.fn() } } as unknown as Window);
+    return { write, html: () => new DOMParser().parseFromString(String(write.mock.calls[0]?.[0]), "text/html") };
+}
+
+describe("General flexible print", () => {
+    test("regression: Others print must include periods from later populated rows", () => {
+        const capture = capturePrint();
+        printForecastOthers([fixture([]), { ...fixture([month(2, "ETS")]), fg_code: "FG-LATER" }]);
+        expect(capture.html().querySelector("thead")?.textContent).toContain("Feb 2026");
+    });
+    test("Others periods are chronological unique keys across sparse rows and years", () => {
+        const capture = capturePrint();
+        const first = { ...fixture([{ ...month(2, "ETS"), year: 2027 }, month(12, "ETS")]), fg_name: "<script>bad</script>" };
+        const second = fixture([month(2, "ETS"), month(12, "ETS")]);
+        printForecastOthers([first, second]);
+        const doc = capture.html();
+        const headers = [...doc.querySelectorAll("th")].map((cell) => cell.textContent);
+        expect(headers.filter((value) => value === "Des 2026")).toHaveLength(1);
+        expect(headers.indexOf("Feb 2026")).toBeLessThan(headers.indexOf("Des 2026"));
+        expect(headers.indexOf("Des 2026")).toBeLessThan(headers.indexOf("Feb 2027"));
+        const rows = [...doc.querySelectorAll("tbody tr")];
+        expect(rows[0]?.children[headers.indexOf("Feb 2026")]?.textContent).toBe("—");
+        expect(rows[1]?.children[headers.indexOf("Feb 2027")]?.textContent).toBe("—");
+        expect(doc.querySelector("tbody script")).toBeNull();
+        expect(doc.body.textContent).toContain("<script>bad</script>");
+        expect(headers).toContain("TOTAL FORECAST");
+    });
+
+    test("Others with entirely empty periods retains identity and totals", () => {
+        const capture = capturePrint();
+        printForecastOthers([fixture([]), fixture([])]);
+        const doc = capture.html();
+        expect(doc.querySelectorAll("th.forecast")).toHaveLength(1);
+        expect(doc.body.textContent).toContain("TOTAL FORECAST");
+    });
+
+    afterEach(() => vi.restoreAllMocks());
+
+    test("prints a compact legacy-style table with models in the subtitle", () => {
+        const capture = capturePrint();
+        printForecast([fixture([month(1, "PERCENTAGE"), month(2, "ETS")])]);
+        const doc = capture.html();
+        expect(doc.body.textContent).toContain("PERCENTAGE");
+        expect(doc.body.textContent).toContain("ETS");
+        expect(doc.body.textContent).not.toContain("Forecast sebelum stok");
+        expect(doc.body.textContent).toContain("Sisa 1.000 s/d Mar 2026");
+        expect(doc.querySelectorAll("table")).toHaveLength(1);
+        expect(doc.querySelectorAll(".cell-detail")).toHaveLength(0);
+        const headers = [...doc.querySelectorAll("th")].map((cell) => cell.textContent);
+        expect(headers.indexOf("ACT Des 2025")).toBeLessThan(headers.indexOf("FC Jan 2026"));
+        expect(headers.indexOf("FC Feb 2026")).toBeLessThan(headers.indexOf("TOTAL FORECAST"));
+        expect(headers).toContain("JML FC");
+    });
+
+    test("includes later rows' periods instead of silently dropping their forecast", () => {
+        const capture = capturePrint();
+        printForecast([fixture([month(1, "ETS")]), { ...fixture([month(2, "PERCENTAGE")]), fg_code: "FG-LATER" }]);
+        const doc = capture.html();
+        expect(doc.body.textContent).toContain("Feb 2026");
+        expect(doc.body.textContent).toContain("FG-LATER");
+    });
+
+    test("prints only selected data columns in their table order", () => {
+        const capture = capturePrint();
+        printForecast([fixture([month(1, "PERCENTAGE")])], { columnIds: ["need_produce", "fg_name", "forecast-values", "fg_code"] });
+        const doc = capture.html();
+        expect([...doc.querySelectorAll("th")].map((cell) => cell.textContent)).toEqual(["#", "NEED PRODUCE", "NAMA FG", "FC Jan 2026", "KODE"]);
+        expect([...doc.querySelectorAll("tbody td")].map((cell) => cell.textContent)).toEqual(["1", "Sisa 1.000 s/d Mar 2026", "Print <Test>", "0", "FG-PRINT"]);
+    });
+
+    test.each([undefined, 0, 2, 12])("highlights only the configured safety window (%s months)", (safetyWindowMonths) => {
+        const capture = capturePrint();
+        printForecast([fixture([month(3, "PERCENTAGE"), month(1, "PERCENTAGE"), month(2, "PERCENTAGE")])], { safetyWindowMonths });
+        const cells = [...capture.html().querySelectorAll("tbody td.forecast")];
+        expect(cells.map((cell) => cell.classList.contains("safety-window"))).toEqual(
+            [0, 1, 2].map((index) => safetyWindowMonths !== undefined && index < safetyWindowMonths),
+        );
+        expect(cells.map((cell) => cell.textContent)).toEqual(["0", "0", "0"]);
+    });
+
+    test("keeps twelve months of history and forecast aligned in one product row", () => {
+        const capture = capturePrint();
+        const item = fixture(Array.from({ length: 12 }, (_, i) => month(i + 1, "ETS")));
+        item.sales_history = Array.from({ length: 12 }, (_, i) => ({ month: i + 1, year: 2025, actual_sales: i }));
+        printForecast([item]);
+        const doc = capture.html();
+        expect(doc.querySelectorAll("table")).toHaveLength(1);
+        expect(doc.querySelectorAll("tbody tr")).toHaveLength(1);
+        expect(doc.querySelectorAll("thead th")).toHaveLength(doc.querySelectorAll("tbody td").length);
+        expect(doc.body.textContent).toContain("Des 2026");
+    });
+
+    test("inactive mode prints history and MAPE without production data", () => {
+        const capture = capturePrint();
+        printForecast([fixture([month(1, "ETS")])], { fgForecastActive: false });
+        const doc = capture.html();
+        expect(doc.body.textContent).toContain("MAPE");
+        expect(doc.body.textContent).toContain("4,25%");
+        expect(doc.body.textContent).not.toContain("NEED PRODUCE");
+        expect(doc.body.textContent).not.toContain("SAFETY STOCK");
+    });
+});
+
 describe("forecast print utilities", () => {
+    test.each([undefined, ["fg_code", "need_produce"]])("prints escaped preparer identity with columns %s", (columnIds) => {
+        const write = vi.fn();
+        vi.spyOn(window, "open").mockReturnValue({ document: { open: vi.fn(), write, close: vi.fn() } } as unknown as Window);
+        printForecast([fixture([month(1, "PERCENTAGE")])], {
+            columnIds,
+            preparedBy: { fullName: "Budi <Santoso>", position: "PPIC & Lead", division: "Production" },
+        });
+        const html = String(write.mock.calls[0]?.[0]);
+        expect(html).toContain("Budi &lt;Santoso&gt;");
+        expect(html).toContain("PPIC &amp; Lead — Production");
+        expect(html).not.toContain("Staff Produksi &amp; Inventory");
+        expect(html).not.toContain("Budi <Santoso>");
+    });
     test("prints FG barcode before the name with only the barcode bold", () => {
         const write = vi.fn();
         vi.spyOn(window, "open").mockReturnValue({
@@ -31,7 +170,7 @@ describe("forecast print utilities", () => {
         expect(html).toContain('onclick="window.close()"');
     });
 
-    test.each(["PERCENTAGE", "ETS"])("prints %s need and KPI with stock deducted once", (model_used) => {
+    test.each(["PERCENTAGE", "ETS"])("prints %s need with stock deducted once and no summary cards", (model_used) => {
         const write = vi.fn();
         vi.spyOn(window, "open").mockReturnValue({ document: { open: vi.fn(), write, close: vi.fn() } } as unknown as Window);
         const item = {
@@ -43,7 +182,9 @@ describe("forecast print utilities", () => {
         printForecast([item]);
         const html = String(write.mock.calls[0]?.[0]);
         expect(html).toContain("Produksi 200");
-        expect(html).toContain("<b>200</b><span>Total Selisih M1</span>");
+        expect(html).not.toContain("<span>FG</span>");
+        expect(html).not.toContain("Total Selisih M1");
+        expect(html).not.toContain('class="kpis"');
         expect(html).not.toContain("Sisa 600");
     });
 

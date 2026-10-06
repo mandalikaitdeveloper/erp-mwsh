@@ -79,6 +79,6 @@ describe("forecast seed data totals per role", () => {
         }
         // sanity: role lookup works
         expect(codeBySlug.size).toBeGreaterThan(0);
-        expect(roleOf("A10M-24H")).toBe("ATOMIZER");
+        expect(roleOf("A10M-GOR")).toBe("ATOMIZER");
     });
 });

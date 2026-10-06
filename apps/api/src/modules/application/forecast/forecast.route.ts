@@ -16,6 +16,12 @@ import runRoute from "./run/run.route.js";
 import settingsRoute from "./settings/settings.route.js";
 import rmForecastRoute from "./rm/rm-forecast.route.js";
 import recipeRoute from "./recipe/recipe.route.js";
+import { isForecastPeriodRangeValid, FORECAST_PERIOD_RANGE_ERROR } from "@erp/shared/forecast/forecast-period";
+
+const forecastReadQuery = QueryForecastSchema.refine((query) => {
+    const now = new Date();
+    return isForecastPeriodRangeValid(query.start_year ?? now.getUTCFullYear(), query.start_month ?? now.getUTCMonth() + 1, query.horizon ?? 4);
+}, { message: FORECAST_PERIOD_RANGE_ERROR });
 
 const forecastRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
@@ -121,8 +127,8 @@ forecastRoute.delete(
     resetHandler,
 );
 
-forecastRoute.get("/", requirePerm("forecast:read"), validate("query", QueryForecastSchema), listHandler);
-forecastRoute.get("/export", requirePerm("forecast:read"), validate("query", QueryForecastSchema), exportCsvHandler);
+forecastRoute.get("/", requirePerm("forecast:read"), validate("query", forecastReadQuery), listHandler);
+forecastRoute.get("/export", requirePerm("forecast:read"), validate("query", forecastReadQuery), exportCsvHandler);
 
 // Parameterized routes last
 forecastRoute.get(
@@ -131,7 +137,10 @@ forecastRoute.get(
     validate("param", ParamForecastSchema),
     validate(
         "query",
-        QueryForecastSchema.pick({ month: true, year: true, horizon: true }).required({ month: true, year: true }),
+        QueryForecastSchema.pick({ month: true, year: true, horizon: true }).required({ month: true, year: true }).refine(
+            (query) => isForecastPeriodRangeValid(query.year, query.month, query.horizon ?? 4),
+            { message: FORECAST_PERIOD_RANGE_ERROR },
+        ),
     ),
     detailHandler,
 );

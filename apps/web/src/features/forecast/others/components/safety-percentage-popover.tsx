@@ -27,7 +27,7 @@ export function SafetyPercentagePopover({
     }, [open, row.safety_percentage]);
 
     const display = (
-        <span className="font-mono text-[10px] font-black tabular-nums text-primary">
+        <span className="font-mono text-[10px] font-bold tabular-nums text-warning">
             {row.safety_percentage.toFixed(1)}%
         </span>
     );
@@ -48,13 +48,13 @@ export function SafetyPercentagePopover({
     };
 
     return (
-        <Can perm={PERMISSIONS.forecast.adjust} fallback={display}>
+        <Can perm={PERMISSIONS.forecast.adjust} fallback={<span className="inline-flex justify-center rounded-md border border-border bg-muted px-2 py-1">{display}</span>}>
             <Popover open={open} onOpenChange={setOpen}>
                 <PopoverTrigger asChild>
                     <button
                         type="button"
                         aria-label={`Ubah % Safety ${row.fg_name}`}
-                        className="flex items-center gap-1"
+                        className="inline-flex items-center justify-center gap-1 rounded-md border border-warning/25 bg-warning/10 px-2 py-1 hover:bg-warning/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                         {display}
                         <Percent className="size-2.5 text-muted-foreground" />

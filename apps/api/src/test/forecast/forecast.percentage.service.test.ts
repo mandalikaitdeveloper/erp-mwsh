@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../config/prisma.js";
-import { run, exportCsv, updateManual, upsertSafetyRatio } from "../../modules/application/forecast/forecast.service.js";
+import { run, get, detail, finalize, exportCsv, updateManual, upsertSafetyRatio } from "../../modules/application/forecast/forecast.service.js";
 
 const ACTOR = "forecast.percentage@test.local";
 const PREFIX = "FP-SVC-";
@@ -53,7 +53,7 @@ afterEach(async () => {
 });
 
 describe("runForecast — PERCENTAGE", () => {
-    test("writes gross base, net final, result marker and per-period safety", async () => {
+    test("writes gross base and final, result marker and per-period safety", async () => {
         const group = await prisma.forecastGroup.create({ data: { name: "Pct", name_key: "TEST-PCT-MAIN" } });
         const ext = await createFg("MB-EXT", 60, 25);
         const parfum = await createFg("MB-PARFUM", 40, 25);
@@ -90,7 +90,7 @@ describe("runForecast — PERCENTAGE", () => {
         const byFg = (id: string) => rows.filter((r) => r.fg_id === id).map((r) => r);
         const extRows = byFg(ext.id);
         expect(extRows.map((r) => Number(r.base_forecast))).toEqual([4275, 4403.25]);
-        expect(extRows.map((r) => Number(r.final_forecast))).toEqual([0, 3678.25]);
+        expect(extRows.map((r) => Number(r.final_forecast))).toEqual([4275, 4403.25]);
         expect(extRows.map((r) => r.model_used)).toEqual(["PERCENTAGE", "PERCENTAGE"]);
         expect(extRows.map((r) => r.mape)).toEqual([null, null]);
         expect(extRows.map((r) => r.absolute_error)).toEqual([null, null]);
@@ -106,7 +106,7 @@ describe("runForecast — PERCENTAGE", () => {
         expect(Number(safety[0]!.safety_stock_quantity)).toBeGreaterThan(0);
     });
 
-    test("need_produce on M1 equals net final when stock does not cover it", async () => {
+    test("persists gross final and legacy M1 Need Produce when stock does not cover it", async () => {
         const group = await prisma.forecastGroup.create({ data: { name: "Pct", name_key: "TEST-PCT-NEED" } });
         const mb = await createFg("MB-NEED", 100, 0);
         await prisma.finishGoodForecastParam.update({
@@ -122,7 +122,7 @@ describe("runForecast — PERCENTAGE", () => {
         await run({ fg_slug: mb.slug, start_month: 1, start_year: 2026, horizon: 1 }, ACTOR);
         const row = await prisma.forecast.findFirstOrThrow({ where: { fg_id: mb.id } });
         expect(Number(row.base_forecast)).toBe(1000);
-        expect(Number(row.final_forecast)).toBe(700);
+        expect(Number(row.final_forecast)).toBe(1000);
         expect(row.need_produce.toNumber()).toBe(700);
         const csv = (await exportCsv({ search: mb.code, start_month: 1, start_year: 2026, horizon: 1 })).toString("utf8");
         const [header, values] = csv.trim().split("\r\n");
@@ -130,6 +130,71 @@ describe("runForecast — PERCENTAGE", () => {
         const cells = values!.split(",");
         expect(cells[columns.indexOf("NEED_PRODUCE")]).toBe("700");
         expect(cells[columns.indexOf("RECOMMENDATION_QUANTITY")]).toBe("700");
+    });
+
+    test("captures percentage parameters per period and preserves finalized results across both engine modes", async () => {
+        const group = await prisma.forecastGroup.create({ data: { name: "History", name_key: "TEST-PCT-HISTORY" } });
+        const first = await createFg("HISTORY-A", 60, 25);
+        const second = await createFg("HISTORY-B", 40, 10);
+        for (const [fg, reference] of [[first, 50], [second, 50]] as const) {
+            await prisma.finishGoodForecastParam.update({ where: { fg_id: fg.id }, data: { forecast_group_id: group.id, forecast_role: "MAIN_BOTTLE", reference_distribution_percentage: reference } });
+        }
+        const channel = await prisma.issuanceChannel.create({ data: { code: `${CHANNEL}HISTORY`, name: "History", created_by: ACTOR } });
+        await prisma.fGIssuance.createMany({ data: [first, second].flatMap((fg) => [10, 11, 12].map((month) => ({ fg_id: fg.id, channel_id: channel.id, year: 2025, month, qty: 1000, created_by: ACTOR }))) });
+        await setPercentages([{ year: 2026, month: 1, value: 0 }, { year: 2026, month: 2, value: 0 }]);
+        await setMethod("PERCENTAGE", true);
+        await run({ fg_slug: first.slug, start_month: 1, start_year: 2026, horizon: 2 }, ACTOR);
+        await finalize({ month: 1, year: 2026 }, ACTOR);
+        const locked = await prisma.forecast.findFirstOrThrow({ where: { fg_id: first.id, month: 1 } });
+        const lockedSafety = await prisma.fGSafetyStock.findFirstOrThrow({ where: { fg_id: first.id, month: 1 } });
+        await prisma.finishGoodForecastParam.update({ where: { fg_id: first.id }, data: { distribution_percentage: 70, reference_distribution_percentage: 55, safety_percentage: 15 } });
+        await prisma.finishGoodForecastParam.update({ where: { fg_id: second.id }, data: { distribution_percentage: 30, reference_distribution_percentage: 45 } });
+        const unlocked = await detail(first.slug, 2, 2026, 1);
+        expect(unlocked).toMatchObject({ distribution_percentage: 70, reference_distribution_percentage: 55, safety_percentage: 15 });
+        expect(unlocked.percentage_snapshot_available).toBeUndefined();
+        for (const forecast_method of ["PERCENTAGE", "MODEL"] as const) {
+            await setMethod(forecast_method, true);
+            await run({ fg_slug: first.slug, start_month: 1, start_year: 2026, horizon: 2 }, ACTOR);
+            const historical = await detail(first.slug, 1, 2026, 2);
+            expect(historical.distribution_percentage).toBe(60);
+            expect(historical.reference_distribution_percentage).toBe(50);
+            expect(historical.safety_percentage).toBe(25);
+            expect(historical.percentage_snapshot_available).toBe(true);
+            expect(await prisma.forecast.findFirstOrThrow({ where: { fg_id: first.id, month: 1 } })).toEqual(locked);
+            expect(await prisma.fGSafetyStock.findFirstOrThrow({ where: { fg_id: first.id, month: 1 } })).toEqual(lockedSafety);
+            if (forecast_method === "PERCENTAGE") {
+                const next = await detail(first.slug, 2, 2026, 1);
+                expect(next.distribution_percentage).toBe(70);
+                expect(next.reference_distribution_percentage).toBe(55);
+                expect(next.safety_percentage).toBe(15);
+                const list = await get({ search: first.code, start_month: 1, start_year: 2026, horizon: 2 });
+                expect(list.items[0]?.distribution_percentage).toBe(60);
+                const csv = (await exportCsv({ search: first.code, start_month: 1, start_year: 2026, horizon: 2, export_columns: "distribution_percentage,reference_distribution_percentage,safety_percentage", export_mode: "PURE" })).toString("utf8");
+                expect(csv).toContain("60,50,25");
+            }
+        }
+    });
+
+    test("finalize captures displayed Master percentages for old drafts and remains idempotent", async () => {
+        const fg = await createFg("FINALIZE-SNAPSHOT", 60, 25);
+        await prisma.finishGoodForecastParam.update({ where: { fg_id: fg.id }, data: { reference_distribution_percentage: 50 } });
+        await prisma.forecast.create({ data: {
+            fg_id: fg.id, month: 1, year: 2026, base_forecast: 111, final_forecast: 111,
+            status: "DRAFT", model_used: "PERCENTAGE", need_produce: 111,
+            forecast_for: new Date("2026-01-01T00:00:00.000Z"), generated_in: new Date("2025-12-01T00:00:00.000Z"),
+        } });
+        expect((await get({ start_month: 1, start_year: 2026, search: "not-found", take: 1 })).period_finalized).toBe(false);
+        expect((await finalize({ month: 1, year: 2026 }, ACTOR)).count).toBeGreaterThan(0);
+        const locked = await prisma.forecast.findFirstOrThrow({ where: { fg_id: fg.id, month: 1 } });
+        expect(Number(locked.distribution_percentage_snapshot)).toBe(60);
+        expect(Number(locked.reference_distribution_percentage_snapshot)).toBe(50);
+        expect(Number(locked.safety_percentage_snapshot)).toBe(25);
+        await prisma.finishGoodForecastParam.update({ where: { fg_id: fg.id }, data: { distribution_percentage: 70, reference_distribution_percentage: 55, safety_percentage: 15 } });
+        expect((await finalize({ month: 1, year: 2026 }, ACTOR)).count).toBe(0);
+        expect((await get({ start_month: 1, start_year: 2026, search: "not-found", take: 1 })).period_finalized).toBe(true);
+        expect(await prisma.forecast.findFirstOrThrow({ where: { fg_id: fg.id, month: 1 } })).toEqual(locked);
+        expect(await detail(fg.slug, 1, 2026, 1)).toMatchObject({ distribution_percentage: 60,
+            reference_distribution_percentage: 50, safety_percentage: 25, percentage_snapshot_available: true });
     });
 
     test("does not overwrite a FINALIZED month", async () => {
@@ -149,11 +214,14 @@ describe("runForecast — PERCENTAGE", () => {
         await setPercentages([{ year: 2026, month: 1, value: 0 }]);
         await setMethod("PERCENTAGE", true);
 
-        await run({ fg_slug: mb.slug, start_month: 1, start_year: 2026, horizon: 1 }, ACTOR);
-        const row = await prisma.forecast.findFirstOrThrow({ where: { fg_id: mb.id, month: 1 } });
-        expect(Number(row.base_forecast)).toBe(111);
-        expect(row.status).toBe("FINALIZED");
-        expect(row.model_used).toBe("LINEAR_REGRESSION");
+        const before = await prisma.forecast.findFirstOrThrow({ where: { fg_id: mb.id, month: 1 } });
+        for (const method of ["PERCENTAGE", "MODEL"] as const) {
+            await setMethod(method, true);
+            await run({ fg_slug: mb.slug, start_month: 1, start_year: 2026, horizon: 1 }, ACTOR);
+            const row = await prisma.forecast.findFirstOrThrow({ where: { fg_id: mb.id, month: 1 } });
+            expect(row).toEqual(before);
+            expect(await prisma.fGSafetyStock.count({ where: { fg_id: mb.id, month: 1, year: 2026 } })).toBe(0);
+        }
     });
 
     test("a targeted FG run recalculates its whole group", async () => {

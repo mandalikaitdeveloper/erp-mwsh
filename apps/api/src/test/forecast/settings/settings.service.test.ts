@@ -17,6 +17,8 @@ import {
     clearHistory,
 } from "../../../modules/application/forecast/settings/settings.service.js";
 
+import { concurrentPercentageSaves } from "./settings.race-fixture.js";
+
 const PREFIX = "FG-SET-SVC-";
 const ACTOR = "forecast-settings-service@test.local";
 const ALL_PERMISSIONS = {
@@ -1131,10 +1133,7 @@ describe("forecast settings percentages and history", () => {
             ],
         };
 
-        const results = await Promise.allSettled([
-            updatePercentages(firstPayload, ACTOR),
-            updatePercentages(secondPayload, ACTOR),
-        ]);
+        const results = await concurrentPercentageSaves([firstPayload, secondPayload], ACTOR);
 
         expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
         const rejected = results.filter((result) => result.status === "rejected");
@@ -1151,6 +1150,11 @@ describe("forecast settings percentages and history", () => {
         expect(await prisma.forecastConfigHistory.count({
             where: { actor_email: ACTOR, entity_type: "PERCENTAGE", entity_id: { in: ["2096-02", "2096-03"] } },
         })).toBe(2);
+        // The losing transaction must release its advisory lock on rollback.
+        await updatePercentages({ year: 2096, values: [{ month: 2, value: 30 }] }, ACTOR);
+        expect(Number((await prisma.forecastPercentage.findUniqueOrThrow({
+            where: { year_month: { year: 2096, month: 2 } },
+        })).value)).toBe(30);
     });
 
     test("returns typed, filtered, deterministic paginated history", async () => {

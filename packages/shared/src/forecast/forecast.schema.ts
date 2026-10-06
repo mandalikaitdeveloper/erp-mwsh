@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  ForecastExportModeEnumSchema,
   ForecastModelEnumSchema,
   ForecastRunModelEnumSchema,
   ForecastStatusEnumSchema,
@@ -7,6 +8,7 @@ import {
 } from "../enums.js";
 import { zDate, zQueryBool, zQueryNumber } from "../lib/boundary.js";
 import { ResponseForecastGroupMembershipSchema } from "./settings/group.schema.js";
+import { isForecastReportColumnId } from "./forecast-report.js";
 
 const Decimal18x2Schema = z.number()
   .finite()
@@ -54,6 +56,11 @@ export const QueryForecastSchema = z.object({
   month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
   year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)).optional(),
   is_others: zQueryBool.optional(),
+  export_mode: ForecastExportModeEnumSchema.optional(),
+  export_columns: z.string().max(500).refine((value) => {
+    const ids = value.split(",");
+    return ids.length > 0 && ids.every(isForecastReportColumnId) && new Set(ids).size === ids.length;
+  }, "Kolom export tidak valid atau duplikat").optional(),
 });
 export type QueryForecastDTO = z.infer<typeof QueryForecastSchema>;
 
@@ -74,6 +81,7 @@ const forecastMonthlyDataSchema = z.object({
   month: z.number(),
   year: z.number(),
   base_forecast: z.number(),
+  gross_forecast: z.number().finite().nullable(),
   final_forecast: z.number().nullable(),
   trend: ForecastTrendEnumSchema,
   status: ForecastStatusEnumSchema.nullable(),
@@ -109,14 +117,32 @@ export const ResponseForecastSchema = z.object({
   total_forecast: z.number(),
   safety_stock: z.number(),
   total_demand: z.number(),
+  stock_surplus: z.number().finite().nonnegative(),
+  stock_covered_until: z
+    .object({ month: z.number().int().min(1).max(12), year: z.number().int() })
+    .nullable(),
   add_ss_ratio: z.number(),
   safety_percentage: z.number().min(0).max(999.99),
+  percentage_snapshot_available: z.boolean().optional(),
+  distribution_percentage: z.number().finite().min(0).max(999.99),
+  reference_distribution_percentage: z.number().finite().min(0).max(999.99).nullable(),
   mape: z.number().nonnegative().nullable(),
   sales_history: z.array(forecastSalesHistorySchema).min(1).max(12),
   monthly_data: z.array(forecastMonthlyDataSchema),
   safety_stock_summary: forecastSafetyStockSummarySchema.nullable(),
 });
 export type ResponseForecastDTO = z.infer<typeof ResponseForecastSchema>;
+
+export const ResponseForecastListSchema = z.object({
+  items: ResponseForecastSchema.array(),
+  total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  take: z.number().int().positive(),
+  query: QueryForecastSchema,
+  period_finalized: z.boolean().optional(),
+});
+export type ResponseForecastListDTO = z.infer<typeof ResponseForecastListSchema>;
+
 
 export const ForecastSkipReasonEnumSchema = z.enum([
   "NO_ANCHOR_ISSUANCE",

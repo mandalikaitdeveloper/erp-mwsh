@@ -15,6 +15,101 @@ import {
 
 const FG_SLUG = "parfum-a";
 
+describe("Forecast report column query", () => {
+  test("preserves ordered report columns", () => {
+    expect(QueryForecastSchema.parse({ export_columns: "need_produce,fg_code,forecast-values" }).export_columns)
+      .toBe("need_produce,fg_code,forecast-values");
+  });
+  test.each(["", "actions", "select", "fg_code,fg_code", "fg_code,unknown", "fg_code,", "x".repeat(501)])("rejects invalid selection %s", (export_columns) => {
+    expect(QueryForecastSchema.safeParse({ export_columns }).success).toBe(false);
+  });
+});
+
+describe("Forecast response percentage parameters", () => {
+  const schema = ResponseForecastSchema.pick({
+    distribution_percentage: true,
+    reference_distribution_percentage: true,
+  });
+
+  test.each([
+    [60.25, 50.5], [0, 0], [999.99, null],
+  ] as const)("preserves numeric EDAR %s and nullable Acuan %s", (edar, acuan) => {
+    const fields = { distribution_percentage: edar, reference_distribution_percentage: acuan };
+    expect(schema.parse(fields)).toEqual(fields);
+  });
+
+  test("requires both fields, with null allowed only for Acuan", () => {
+    expect(schema.safeParse({}).success).toBe(false);
+    expect(schema.safeParse({ distribution_percentage: 0 }).success).toBe(false);
+    expect(schema.safeParse({ distribution_percentage: null, reference_distribution_percentage: null }).success).toBe(false);
+  });
+
+  test.each(["25", -0.01, 1000, NaN, Infinity, -Infinity])("rejects invalid percentage %s", (value) => {
+    expect(schema.safeParse({ distribution_percentage: value, reference_distribution_percentage: null }).success).toBe(false);
+    expect(schema.safeParse({ distribution_percentage: 0, reference_distribution_percentage: value }).success).toBe(false);
+  });
+});
+
+describe("Forecast response stock allocation fields", () => {
+  const baseResponse = {
+    fg_slug: FG_SLUG,
+    fg_code: null,
+    fg_name: "FG",
+    fg_category: null,
+    fg_size: null,
+    fg_unit: null,
+    forecast_group: null,
+    z_value: 1.65,
+    lead_time: 30,
+    current_stock: 0,
+    need_produce: 0,
+    total_forecast: 0,
+    safety_stock: 0,
+    total_demand: 0,
+    add_ss_ratio: 0,
+    safety_percentage: 0,
+    distribution_percentage: 0,
+    reference_distribution_percentage: null,
+    mape: null,
+    sales_history: [{ month: 1, year: 2026, actual_sales: 0 }],
+    monthly_data: [{
+      month: 1, year: 2026, base_forecast: 0, gross_forecast: 500, final_forecast: 0,
+      trend: "STABLE" as const, status: null, is_actionable: false, additional_ratio: 0,
+      safety_stock_ratio: 0, add_ss_ratio: 0, system_ratio: 0, model_used: null,
+      mape: null, actual_sales: null,
+    }],
+    stock_surplus: 1000,
+    stock_covered_until: { month: 3, year: 2026 },
+    safety_stock_summary: null,
+  };
+
+  test("preserves gross, surplus and covered-until", () => {
+    const parsed = ResponseForecastSchema.parse(baseResponse);
+    expect(parsed.monthly_data[0]?.gross_forecast).toBe(500);
+    expect(parsed.stock_surplus).toBe(1000);
+    expect(parsed.stock_covered_until).toEqual({ month: 3, year: 2026 });
+  });
+
+  test("requires the new fields; gross and covered-until may be null", () => {
+    expect(ResponseForecastSchema.safeParse({ ...baseResponse, stock_surplus: undefined }).success).toBe(false);
+    expect(ResponseForecastSchema.safeParse({ ...baseResponse, stock_covered_until: undefined }).success).toBe(false);
+    expect(ResponseForecastSchema.safeParse({ ...baseResponse, stock_covered_until: null }).success).toBe(true);
+    expect(ResponseForecastSchema.safeParse({ ...baseResponse, monthly_data: [{ ...baseResponse.monthly_data[0], gross_forecast: undefined }] }).success).toBe(false);
+    expect(ResponseForecastSchema.safeParse({ ...baseResponse, monthly_data: [{ ...baseResponse.monthly_data[0], gross_forecast: null }] }).success).toBe(true);
+  });
+
+  test.each(["1", NaN, Infinity, -Infinity])("rejects non-finite values %s", (value) => {
+    expect(ResponseForecastSchema.safeParse({ ...baseResponse, stock_surplus: value }).success).toBe(false);
+    expect(ResponseForecastSchema.safeParse({ ...baseResponse, monthly_data: [{ ...baseResponse.monthly_data[0], gross_forecast: value }] }).success).toBe(false);
+  });
+
+  test("rejects negative surplus and out-of-range covered month", () => {
+    expect(ResponseForecastSchema.safeParse({ ...baseResponse, stock_surplus: -1 }).success).toBe(false);
+    expect(ResponseForecastSchema.safeParse({ ...baseResponse, stock_covered_until: { month: 13, year: 2026 } }).success).toBe(false);
+    expect(ResponseForecastSchema.safeParse({ ...baseResponse, stock_covered_until: { month: 0, year: 2026 } }).success).toBe(false);
+  });
+});
+
 describe("RequestForecastSchema — base contract", () => {
   test("accepts base fields", () => {
     const parsed = RequestForecastSchema.parse({
@@ -197,8 +292,12 @@ describe("ResponseForecastSchema — nested contracts", () => {
       total_forecast: 0,
       safety_stock: 0,
       total_demand: 0,
+      stock_surplus: 0,
+      stock_covered_until: null,
       add_ss_ratio: 0,
       safety_percentage: 25,
+      distribution_percentage: 0,
+      reference_distribution_percentage: null,
       mape: null,
       sales_history: [{ month: 1, year: 2026, actual_sales: 0 }],
       monthly_data: [],
@@ -228,8 +327,12 @@ describe("ResponseForecastSchema — nested contracts", () => {
       total_forecast: 0,
       safety_stock: 0,
       total_demand: 0,
+      stock_surplus: 0,
+      stock_covered_until: null,
       add_ss_ratio: 0,
       safety_percentage: 0,
+      distribution_percentage: 0,
+      reference_distribution_percentage: null,
       mape: null,
       sales_history: [{ month: 1, year: 2026, actual_sales: 0 }],
       monthly_data: [],
@@ -264,8 +367,12 @@ describe("ResponseForecastSchema — nested contracts", () => {
       total_forecast: 0,
       safety_stock: 0,
       total_demand: 0,
+      stock_surplus: 0,
+      stock_covered_until: null,
       add_ss_ratio: 0,
       safety_percentage: 0,
+      distribution_percentage: 0,
+      reference_distribution_percentage: null,
       mape: null,
       monthly_data: [],
       safety_stock_summary: null,
@@ -294,6 +401,7 @@ describe("ResponseForecastSchema — nested contracts", () => {
       month: 1,
       year: 2026,
       base_forecast: 10,
+      gross_forecast: 10,
       final_forecast: 12,
       trend: "STABLE",
       status: "DRAFT",
@@ -306,7 +414,7 @@ describe("ResponseForecastSchema — nested contracts", () => {
       actual_sales: null,
       mape: null,
     };
-    expect(() => ResponseForecastSchema.parse({ fg_slug: FG_SLUG, fg_code: null, fg_name: "FG", fg_category: null, fg_size: null, fg_unit: null, forecast_group: null, z_value: 1.65, lead_time: 30, current_stock: 0, need_produce: 0, total_forecast: 0, safety_stock: 0, total_demand: 0, add_ss_ratio: 0, safety_percentage: 0, mape: null, sales_history: [{ month: 10, year: 2025, actual_sales: 1 }, { month: 11, year: 2025, actual_sales: 2 }, { month: 12, year: 2025, actual_sales: 3 }], monthly_data: [monthly], safety_stock_summary: null })).not.toThrow();
+    expect(() => ResponseForecastSchema.parse({ fg_slug: FG_SLUG, fg_code: null, fg_name: "FG", fg_category: null, fg_size: null, fg_unit: null, forecast_group: null, z_value: 1.65, lead_time: 30, current_stock: 0, need_produce: 0, total_forecast: 0, safety_stock: 0, total_demand: 0, stock_surplus: 0, stock_covered_until: null, add_ss_ratio: 0, safety_percentage: 0, distribution_percentage: 0, reference_distribution_percentage: null, mape: null, sales_history: [{ month: 10, year: 2025, actual_sales: 1 }, { month: 11, year: 2025, actual_sales: 2 }, { month: 12, year: 2025, actual_sales: 3 }], monthly_data: [monthly], safety_stock_summary: null })).not.toThrow();
     const invalidModel = ResponseForecastSchema.safeParse({
       fg_slug: FG_SLUG,
       fg_code: null,
@@ -322,8 +430,12 @@ describe("ResponseForecastSchema — nested contracts", () => {
       total_forecast: 0,
       safety_stock: 0,
       total_demand: 0,
+      stock_surplus: 0,
+      stock_covered_until: null,
       add_ss_ratio: 0,
       safety_percentage: 0,
+      distribution_percentage: 0,
+      reference_distribution_percentage: null,
       mape: null,
       sales_history: [
         { month: 10, year: 2025, actual_sales: 1 },
@@ -344,15 +456,15 @@ describe("ResponseForecastSchema — nested contracts", () => {
     const parsed = ResponseForecastSchema.safeParse({
       fg_slug: FG_SLUG, fg_code: null, fg_name: "FG", fg_category: null, fg_size: null,
       fg_unit: null, forecast_group: null, z_value: 1.65, lead_time: 30, current_stock: 0,
-      need_produce: 0, total_forecast: 0, safety_stock: 0, total_demand: 0, add_ss_ratio: 0,
-      safety_percentage: 0, mape: null,
+      need_produce: 0, total_forecast: 0, safety_stock: 0, total_demand: 0, stock_surplus: 0, stock_covered_until: null, add_ss_ratio: 0,
+      safety_percentage: 0, distribution_percentage: 0, reference_distribution_percentage: null, mape: null,
       sales_history: [
         { month: 10, year: 2025, actual_sales: 1 },
         { month: 11, year: 2025, actual_sales: 2 },
         { month: 12, year: 2025, actual_sales: 3 },
       ],
       monthly_data: [{
-        month: 1, year: 2026, base_forecast: 10, final_forecast: 12, trend: "STABLE",
+        month: 1, year: 2026, base_forecast: 10, gross_forecast: 10, final_forecast: 12, trend: "STABLE",
         status: "DRAFT", is_actionable: false, additional_ratio: 0, safety_stock_ratio: 0,
         add_ss_ratio: 0, system_ratio: 0, model_used: "PERCENTAGE", actual_sales: null, mape: null,
       }],

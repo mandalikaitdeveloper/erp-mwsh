@@ -365,6 +365,9 @@ model FinishGoodForecastParam {
 }
 
 model Forecast {
+  reference_distribution_percentage_snapshot Decimal? @db.Decimal(5, 2)
+  distribution_percentage_snapshot           Decimal? @db.Decimal(5, 2)
+  safety_percentage_snapshot                 Decimal? @db.Decimal(5, 2)
   id               Int            @id @default(autoincrement())
   fg_id            String         @db.VarChar(36)
   month            Int            @db.SmallInt

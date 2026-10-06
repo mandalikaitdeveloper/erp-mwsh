@@ -1,8 +1,8 @@
-import { useEffect, useState, useCallback, useMemo, useRef } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
-import { useDebounce } from "@/shared/hooks";
+import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import { ApiClientError } from "@/lib/api";
 import {
@@ -56,40 +56,10 @@ export function useForecastTableState() {
         [navigate],
     );
 
-    const urlSearch = search.search ?? "";
-    const [searchInput, setSearchInput] = useState(urlSearch);
-    const observedUrlSearch = useRef(urlSearch);
-    const selfNavigationSearch = useRef<string | null>(null);
-    const externalSyncSearch = useRef<string | null>(null);
-    const debouncedSearch = useDebounce(searchInput, 500);
-    const setSearch = useCallback((value: string) => {
-        externalSyncSearch.current = null;
-        setSearchInput(value);
-    }, []);
-
-    useEffect(() => {
-        if (urlSearch === observedUrlSearch.current) return;
-        observedUrlSearch.current = urlSearch;
-        if (urlSearch === selfNavigationSearch.current) {
-            selfNavigationSearch.current = null;
-            return;
-        }
-        selfNavigationSearch.current = null;
-        externalSyncSearch.current = urlSearch;
-        setSearchInput(urlSearch);
-    }, [urlSearch]);
-
-    useEffect(() => {
-        if (externalSyncSearch.current !== null) {
-            if (debouncedSearch === externalSyncSearch.current) {
-                externalSyncSearch.current = null;
-            }
-            return;
-        }
-        if (debouncedSearch === urlSearch) return;
-        selfNavigationSearch.current = debouncedSearch;
-        patch({ search: debouncedSearch || undefined, page: 1 });
-    }, [debouncedSearch, urlSearch, patch]);
+    const commitSearch = useCallback((value: string) => {
+        void patch({ search: value || undefined, page: 1 });
+    }, [patch]);
+    const { value: searchInput, setValue: setSearch } = useDebouncedUrlInput(search.search ?? "", commitSearch);
 
     const sortBy = search.sortBy ?? "code";
     const sortOrder = search.sortOrder ?? "asc";
