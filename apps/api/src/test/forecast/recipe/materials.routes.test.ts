@@ -149,4 +149,37 @@ describe("GET /api/app/forecast/recipe/materials/:rm_slug", () => {
     });
     expect(csv.status).toBe(200);
   });
+
+  test("serializes as-of stock, forecast parity and incomplete totals through the HTTP boundary", async () => {
+    const rm = await createRM("PROOF");
+    const fg = await prisma.finishGood.create({
+      data: { code: `${FG_PREFIX}PROOF`, slug: `${FG_PREFIX}PROOF`.toLowerCase(), name: "BOM RT FG PROOF", updated_by: "seed@test.local" },
+    });
+    await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: "seed@test.local" } });
+    await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: rm.id, quantity: new Prisma.Decimal(0.5) } });
+    await prisma.forecast.create({
+      data: {
+        fg_id: fg.id, month: 10, year: 2026,
+        base_forecast: new Prisma.Decimal(100), final_forecast: new Prisma.Decimal(100),
+        forecast_for: new Date(Date.UTC(2026, 9, 1)), generated_in: new Date(Date.UTC(2026, 9, 1)),
+      },
+    });
+    await prisma.rMStock.create({
+      data: { rm_id: rm.id, location_id: "BOM-RT-LOC", period_month: new Date(Date.UTC(2026, 9, 1)), qty: new Prisma.Decimal(15) },
+    });
+
+    const res = await app.request(`/api/app/forecast/recipe/materials/${rm.slug}?start_month=10&start_year=2026&horizon=2`, {
+      headers: { Authorization: `Bearer ${recipeReadToken}` },
+    });
+    expect(res.status).toBe(200);
+    const parsed = ResponseRecipeMaterialSchema.parse((await res.json()).data);
+    expect(parsed.stock).toBe(15);
+    expect(parsed.total_requirement).toBe(50);
+    expect(parsed.stock_gap).toBe(-35);
+    expect(parsed.complete).toBe(false);
+    expect(parsed.allocations).toHaveLength(1);
+    expect(parsed.allocations[0]?.monthly[0]?.amount).toEqual({ available: true, value: 50 });
+    expect(parsed.allocations[0]?.monthly[1]?.amount).toEqual({ available: false, value: null });
+    expect(parsed.totals.monthly[1]).toEqual({ month: 11, year: 2026, value: 0, complete: false });
+  });
 });
