@@ -100,7 +100,7 @@ const renderCell = (cell: Cell): string => {
     return content;
 };
 const renderTable = (headers: Cell[], rows: Cell[][]): string => `<table class="print-exact"><thead><tr><th class="row-number">#</th>${headers.map((cell) => `<th class="${cell.className ?? ""}">${renderCell(cell)}</th>`).join("")}</tr></thead><tbody>${rows.map((row, index) => `<tr><td class="num">${index + 1}</td>${row.map((cell) => `<td class="${cell.className ?? ""}">${renderCell(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
-const render = (title: string, subtitle: string, headers: Cell[], rows: Cell[][], kpis: string[], preparedBy?: PrintReportIdentity): string => `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${escape(title)}</title><style>${style}</style></head><body class="print-exact${title === "Forecast FG" ? " fg-report" : ""}"><div class="toolbar"><button class="primary" onclick="window.print()">Print / Simpan PDF</button><button onclick="window.close()">Tutup</button></div><div class="header"><div><h1>${escape(title)}</h1><div class="muted">${escape(subtitle)}</div></div><div style="text-align:right"><b>Tanggal Cetak</b><br>${escape(new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeStyle: "short" }).format(new Date()))}<br><span class="muted">ERP SYSTEM - AUTO GENERATED</span></div></div>${kpis.length > 0 ? `<div class="kpis">${kpis.map((kpi) => `<div class="kpi">${kpi}</div>`).join("")}</div>` : ""}${renderTable(headers, rows)}<div class="signature-area"><div class="sig-box"><p class="sig-title">Dibuat Oleh:</p><div class="sig-line"></div><span class="sig-role">${escape(preparedBy?.fullName ?? "Staff Produksi & Inventory")}</span>${preparedBy ? `<br><span class="sig-role">${escape(`${preparedBy.position} — ${preparedBy.division}`)}</span>` : ""}</div><div class="sig-box"><p class="sig-title">Diketahui Oleh:</p><div class="sig-line"></div><span class="sig-role">Kepala Bagian / Manager</span></div><div class="sig-box"><p class="sig-title">Disetujui Oleh:</p><div class="sig-line"></div><span class="sig-role">Direktur / COO</span></div></div><script>window.addEventListener("load",()=>setTimeout(()=>window.print(),200));</script></body></html>`;
+const render = (title: string, subtitle: string, headers: Cell[], rows: Cell[][], kpis: string[], preparedBy?: PrintReportIdentity): string => `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${escape(title)}</title><style>${style}</style></head><body class="print-exact${(title === "Forecast FG" || title === "Forecast Others") ? " fg-report" : ""}"><div class="toolbar"><button class="primary" onclick="window.print()">Print / Simpan PDF</button><button onclick="window.close()">Tutup</button></div><div class="header"><div><h1>${escape(title)}</h1><div class="muted">${escape(subtitle)}</div></div><div style="text-align:right"><b>Tanggal Cetak</b><br>${escape(new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeStyle: "short" }).format(new Date()))}<br><span class="muted">ERP SYSTEM - AUTO GENERATED</span></div></div>${kpis.length > 0 ? `<div class="kpis">${kpis.map((kpi) => `<div class="kpi">${kpi}</div>`).join("")}</div>` : ""}${renderTable(headers, rows)}<div class="signature-area"><div class="sig-box"><p class="sig-title">Dibuat Oleh:</p><div class="sig-line"></div><span class="sig-role">${escape(preparedBy?.fullName ?? "Staff Produksi & Inventory")}</span>${preparedBy ? `<br><span class="sig-role">${escape(`${preparedBy.position} — ${preparedBy.division}`)}</span>` : ""}</div><div class="sig-box"><p class="sig-title">Diketahui Oleh:</p><div class="sig-line"></div><span class="sig-role">Kepala Bagian / Manager</span></div><div class="sig-box"><p class="sig-title">Disetujui Oleh:</p><div class="sig-line"></div><span class="sig-role">Direktur / COO</span></div></div><script>window.addEventListener("load",()=>setTimeout(()=>window.print(),200));</script></body></html>`;
 const openPrint = (html: string): boolean => { const win = window.open("", "_blank", "width=1400,height=900"); if (!win) return false; win.document.open(); win.document.write(html); win.document.close(); return true; };
 
 type PrintForecastOptions = { preparedBy?: PrintReportIdentity; fgForecastActive?: boolean; safetyWindowMonths?: number; columnIds?: string[]; periods?: PrintPeriod[] };
@@ -115,7 +115,7 @@ const samePeriod = (a: PrintPeriod, b: PrintPeriod): boolean => a.year === b.yea
 const identityCell = (item: ResponseForecastDTO): Cell => ({
     parts: [{ value: item.fg_code ?? "—", bold: true }, { value: ` ${item.fg_name}` }], className: "name",
 });
-export const printForecast = (items: ResponseForecastDTO[], options: PrintForecastOptions = {}): boolean => {
+const printForecastReport = (items: ResponseForecastDTO[], options: PrintForecastOptions, reportTitle: "Forecast FG" | "Forecast Others"): boolean => {
     if (items.length === 0) return false;
     const active = options.fgForecastActive !== false;
     const history = orderedPeriods(items.flatMap((item) => item.sales_history));
@@ -159,7 +159,9 @@ export const printForecast = (items: ResponseForecastDTO[], options: PrintForeca
         ];
     });
     const models = [...new Set(items.flatMap((item) => item.monthly_data.flatMap((entry) => entry.model_used ? [entry.model_used] : [])))];
-    const subtitle = active
+    const subtitle = reportTitle === "Forecast Others"
+        ? "Laporan manual forecast Finished Good Others"
+        : active
         ? `Forecast Finished Goods · Model: ${models.join(", ") || "Belum dihitung"}. Need Produce = Maks(0, gross M1 − stok); sisa stok dialokasikan lagi mulai M1.`
         : "Forecast nonaktif · Histori penjualan dan evaluasi MAPE";
     if (options.columnIds !== undefined) {
@@ -178,10 +180,13 @@ export const printForecast = (items: ResponseForecastDTO[], options: PrintForeca
                 ...(column.tone === "code" ? { parts: [{ value: raw, bold: true }] } : {}),
             };
         }));
-        return openPrint(render("Forecast FG", subtitle, selectedHeaders, selectedRows, [], options.preparedBy));
+        return openPrint(render(reportTitle, subtitle, selectedHeaders, selectedRows, [], options.preparedBy));
     }
-    return openPrint(render("Forecast FG", subtitle, headers, rows, [], options.preparedBy));
+    return openPrint(render(reportTitle, subtitle, headers, rows, [], options.preparedBy));
 };
+
+export const printForecast = (items: ResponseForecastDTO[], options: PrintForecastOptions = {}): boolean =>
+    printForecastReport(items, options, "Forecast FG");
 
 export const printForecastRm = (items: ResponseForecastRmDTO[]): boolean => {
     if (items.length === 0) return false;
@@ -192,18 +197,14 @@ export const printForecastRm = (items: ResponseForecastRmDTO[]): boolean => {
     return openPrint(render("Forecast RM", "Laporan hasil perhitungan forecast Raw Material dan Open PO", headers, rows, [`<b>${items.length}</b><span>RM</span>`, `<b>${number(items.reduce((sum, item) => sum + needDifference(item.monthly_data, item.current_stock, item.need_produce), 0))}</b><span>Total Selisih M1</span>`, `<b>${number(items.reduce((sum, item) => sum + item.open_po_quantity, 0))}</b><span>Total Open PO</span>`]));
 };
 
-export const printForecastOthers = (items: ResponseForecastDTO[]): boolean => {
-    if (items.length === 0) return false;
-    const history = items[0]?.sales_history ?? [];
-    const periodMap = new Map<string, { year: number; month: number }>();
-    for (const item of items) for (const period of item.monthly_data) {
-        periodMap.set(`${period.year}-${period.month}`, { year: period.year, month: period.month });
-    }
-    const periods = [...periodMap.values()].sort((a, b) => a.year - b.year || a.month - b.month);
-    const headers: Cell[] = [{ value: "BARCODE / FG" }, ...history.map((p) => ({ value: `${MONTHS[p.month - 1]} ${p.year}`, className: "sales" })), ...periods.map((p) => ({ value: `${MONTHS[p.month - 1]} ${p.year}`, className: "forecast" })), { value: "TOTAL FORECAST", className: "forecast" }, { value: "% SAFETY", className: "safety" }, { value: "SAFETY STOCK", className: "safety" }, { value: "CURRENT STOCK", className: "stock" }, { value: "NEED PRODUCE", className: "need" }];
-    const rows = items.map((item) => { const itemPeriods = item.monthly_data; const total = itemPeriods.reduce((sum, p) => sum + (p.final_forecast ?? p.base_forecast), 0); return [{ parts: [{ value: item.fg_code ?? "—", bold: true }, { value: ` ${item.fg_name}` }], className: "name" }, ...history.map((p) => ({ value: number(item.sales_history.find((h) => h.month === p.month && h.year === p.year)?.actual_sales), className: "num sales" })), ...periods.map((p) => ({ value: forecastNumber(itemPeriods.find((value) => value.month === p.month && value.year === p.year)?.final_forecast ?? itemPeriods.find((value) => value.month === p.month && value.year === p.year)?.base_forecast), className: "num forecast" })), { value: forecastNumber(total), className: "num forecast" }, { value: number(item.safety_percentage), className: "num safety" }, { value: forecastNumber(item.safety_stock), className: "num safety" }, { value: number(item.current_stock), className: "num stock" }, { value: needProduceLabel(item), className: "num need" }]; });
-    return openPrint(render("Forecast Others", "Laporan manual forecast Finish Good Others", headers, rows, [`<b>${items.length}</b><span>FG Others</span>`, `<b>${number(items.reduce((sum, item) => sum + item.need_produce, 0))}</b><span>Total Selisih M1</span>`]));
-};
+export const printForecastOthers = (items: ResponseForecastDTO[], options: PrintForecastOptions = {}): boolean =>
+    printForecastReport(items, {
+        ...options,
+        columnIds: options.columnIds ?? [
+            "fg_code", "fg_name", "sales-history", "forecast-values", "safety_percentage",
+            "total_forecast", "safety_stock", "total_demand", "current_stock", "need_produce",
+        ],
+    }, "Forecast Others");
 
 export const downloadCsv = (blob: Blob, filename: string): void => {
     const url = URL.createObjectURL(blob);

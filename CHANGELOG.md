@@ -38,6 +38,11 @@
 
 ### Fixed
 
+- Forecast Others PDF and CSV reports now follow visible table column order,
+  include Safety Stock and Total Demand, and reuse the Forecast FG report mapper.
+  PDF keeps the selected horizon, all rows' sales history, API totals, and the
+  signed-in preparer identity.
+
 - Stabilize FG Issuance integration tests by filtering their fixture FG while
   retaining default period-window and response-contract assertions. Crowded
   pagination regressions cover interference from other suite fixtures.

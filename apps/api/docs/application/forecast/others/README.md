@@ -174,6 +174,23 @@ model Forecast {
 
 ## Table presentation
 
+### PDF / CSV report consistency
+
+- [x] PDF and CSV use the shared Forecast FG report-column mapper and the visible
+  table column order; selection/actions never enter the report.
+- [x] Safety Stock uses column ID `safety_stock`; Total Demand exports as `JML FC`.
+- [x] PDF uses API `total_forecast` / `total_demand`, the selected horizon (including
+  empty periods), combined sales-history periods, and signed-in preparer identity.
+- [x] CSV calls existing `GET /api/app/forecast/export` with `is_others=true`,
+  current filters, and comma-separated `export_columns`. PURE/DISPLAY retain
+  existing semantics; PURE omits Need Produce. CSV exports all filtered rows;
+  PDF prints the current page, matching General's existing behavior.
+
+These are display-only report columns. Forecast has no CSV import contract;
+export/import round-trip validation does not apply. Existing backend CSV BOM,
+CRLF, formula escaping, read permission and 50,000-row cap remain authoritative.
+Browser verification and manual Excel opening were skipped; browser was declined.
+
 Forecast Others uses the same Sales History header/value components and monthly
 Forecast header as Forecast FG. Dates sit in the header; compact rows use the
 same quantity typography, semantic Safety/Total Demand colors and outline Reset.

@@ -75,3 +75,12 @@ flowchart TD
 ## UI hand-off
 
 The frontend follows the shared schema and endpoint table above. A separate UAT/browser checklist was intentionally not created per user request.
+
+## Report exports
+
+Forecast Others forwards visible data-column IDs as `export_columns` to the
+existing Forecast CSV endpoint, alongside `is_others=true` and current query
+filters. Safety Stock uses `safety_stock`, matching the shared report mapper.
+PDF uses the same selected column order with explicit horizon periods and
+signed-in preparer identity. `JML FC` displays the API's `total_demand`.
+CSV includes all filtered rows; PDF includes the current page, as in General.
