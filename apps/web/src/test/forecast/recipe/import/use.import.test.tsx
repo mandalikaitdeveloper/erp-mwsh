@@ -1,13 +1,12 @@
 /** @vitest-environment jsdom */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, matchQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponseFGRecipeImportPreviewDTO, ResponseFGRecipeImportStatusDTO } from "@erp/shared/forecast/recipe/import/import.schema";
 vi.mock("@/features/forecast/recipe/import/import.service", () => ({ preview: vi.fn(), execute: vi.fn(), getPreview: vi.fn(), getStatus: vi.fn() }));
 import * as service from "@/features/forecast/recipe/import/import.service";
 import { useRecipeImportWizard, useRecipeImportStatus } from "@/features/forecast/recipe/import/use.import";
-import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 const id = "00000000-0000-4000-8000-000000000001";
 const preview: ResponseFGRecipeImportPreviewDTO = { import_id: id, payload_hash: "a".repeat(64), total_fg: 1, total_rows: 1, valid_fg: 1, invalid_fg: 0, orphan_rows: 0, rows: [], groups: [], orphan_errors: [] };
 const status: ResponseFGRecipeImportStatusDTO = { import_id: id, state: "failed", progress: 50, attempts_made: 3, failed_reason: "Gagal", result: { import_id: id, total_fg: 1, total_rows: 1, created: 1, replaced: 0, appended: 0, skipped_fg: 0, rows_applied: 1, rows_skipped: 0, groups: [], orphan_errors: [] } };
@@ -31,7 +30,14 @@ describe("recipe import hooks", () => {
         const { result } = renderHook(() => useRecipeImportStatus(id), { wrapper });
         await waitFor(() => expect(result.current.failed).toBe(true));
         expect(invalidate).toHaveBeenCalledWith({ queryKey: ["forecast.recipes"], type: "all" });
-        expect(invalidate).toHaveBeenCalledWith({ queryKey: forecastRmKeys.all, type: "all" });
+        for (const section of ["list", "workorders", "open-po"]) {
+            const query = client.getQueryCache().build(client, { queryKey: ["forecast-rm", section] });
+            expect(invalidate.mock.calls.filter(([filter]) => matchQuery(filter ?? {}, query))).toHaveLength(1);
+        }
+        for (const queryKey of [["forecast-rm", "run", "job"], ["unrelated", "list"]]) {
+            const query = client.getQueryCache().build(client, { queryKey });
+            expect(invalidate.mock.calls.filter(([filter]) => matchQuery(filter ?? {}, query))).toHaveLength(0);
+        }
         expect(invalidate).toHaveBeenCalledWith({ queryKey: ["forecast.recipe.bom"], type: "all" });
         await act(async () => { await result.current.refetch(); }); expect(invalidate).toHaveBeenCalledTimes(3);
     });

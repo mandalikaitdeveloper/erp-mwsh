@@ -18,15 +18,8 @@ export type RmPlanningScopeInput = {
     sortOrder: "asc" | "desc";
     anchor: { month: number; year: number };
     activeMode: boolean;
-};
-
-type ScopeRow = {
-    id: string;
-    barcode: string | null;
-    updated_at: Date | null;
-    preferred_group: string | null;
-    hidden: boolean;
-    persisted_need: Prisma.Decimal;
+    skip: number;
+    take: number;
 };
 
 const PREFERRED_SUPPLIER_CTE = Prisma.sql`
@@ -42,11 +35,26 @@ const PREFERRED_SUPPLIER_CTE = Prisma.sql`
     GROUP BY sm.raw_material_id
 `;
 
+const orderSql = (input: RmPlanningScopeInput): Prisma.Sql => {
+    const direction = input.sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+    if (input.sortBy === "code") {
+        return Prisma.sql`ORDER BY base.barcode ${direction} NULLS LAST, base.id ASC`;
+    }
+    if (input.sortBy === "need_produce") {
+        return Prisma.sql`ORDER BY base.persisted_need ${direction}, base.id ASC`;
+    }
+    return Prisma.sql`ORDER BY base.updated_at ${direction} NULLS LAST, base.id ASC`;
+};
+
 /**
  * Resolve the regular-RM page scope. Supplier grouping, visibility, search and
- * status filters are applied before ordering/pagination, and the supplier
+ * status filters are applied before ordering/pagination. The supplier
  * classification only assigns a group when exactly one valid preferred supplier
  * exists — otherwise the RM stays in All and out of every group.
+ *
+ * Database-side pagination is used for every sort mode except active
+ * `need_produce`, whose FG-BOM anchor source is not SQL-expressible and is
+ * resolved in one batched call before a global sort/slice.
  */
 export const fetchRmPlanningScope = async (
     db: ForecastRmReadDb,
@@ -69,7 +77,7 @@ export const fetchRmPlanningScope = async (
         ? Prisma.sql`AND base.rm_status = ${input.status}::"ForecastStatus"`
         : Prisma.empty;
 
-    const rows = await db.$queryRaw<ScopeRow[]>(Prisma.sql`
+    const baseCte = Prisma.sql`
         WITH preferred AS (${PREFERRED_SUPPLIER_CTE}),
         visibility AS (
             SELECT rm_id, BOOL_OR(hidden_at IS NOT NULL) AS hidden
@@ -93,57 +101,45 @@ export const fetchRmPlanningScope = async (
             WHERE rm.deleted_at IS NULL AND rm.is_others = false
             ${search}
         )
-        SELECT base.id, base.barcode, base.updated_at, base.preferred_group, base.hidden, base.persisted_need
-        FROM base
-        WHERE true
-        ${groupFilter}
-        ${visibilityFilter}
-        ${statusFilter}
-    `);
+    `;
+    const filters = Prisma.sql`WHERE true ${groupFilter} ${visibilityFilter} ${statusFilter}`;
 
-    if (rows.length === 0) return { rmIds: [], total: 0 };
-
-    let sortKeyByRm: Map<string, number> | null = null;
     if (input.sortBy === "need_produce" && input.activeMode) {
+        const candidates = await db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+            ${baseCte} SELECT base.id FROM base ${filters}
+        `);
+        if (candidates.length === 0) return { rmIds: [], total: 0 };
         const source = await loadRmPlanningSource(
             db,
-            rows.map((row) => row.id),
+            candidates.map((row) => row.id),
             { month: anchor.month, year: anchor.year, horizon: 2 },
         );
-        sortKeyByRm = new Map(
-            rows.map((row) => [row.id, source.get(row.id)?.monthly[0]?.toNumber() ?? 0]),
+        const keyByRm = new Map(
+            candidates.map((row) => [row.id, source.get(row.id)?.monthly[0]?.toNumber() ?? 0]),
         );
+        const direction = input.sortOrder === "asc" ? 1 : -1;
+        const sorted = [...candidates].sort((left, right) => {
+            const delta = (keyByRm.get(left.id) ?? 0) - (keyByRm.get(right.id) ?? 0);
+            if (delta !== 0) return delta * direction;
+            return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
+        });
+        return {
+            rmIds: sorted.slice(input.skip, input.skip + input.take).map((row) => row.id),
+            total: sorted.length,
+        };
     }
 
-    const direction = input.sortOrder === "asc" ? 1 : -1;
-    const compareText = (a: string | null, b: string | null): number => {
-        if (a === b) return 0;
-        if (a === null) return 1;
-        if (b === null) return -1;
-        return a < b ? -1 : 1;
-    };
-    const sorted = [...rows].sort((left, right) => {
-        let delta = 0;
-        if (input.sortBy === "code") {
-            delta = compareText(left.barcode, right.barcode);
-        } else if (input.sortBy === "need_produce") {
-            const leftNeed = sortKeyByRm
-                ? sortKeyByRm.get(left.id) ?? 0
-                : Number(left.persisted_need);
-            const rightNeed = sortKeyByRm
-                ? sortKeyByRm.get(right.id) ?? 0
-                : Number(right.persisted_need);
-            delta = leftNeed - rightNeed;
-        } else {
-            const leftTime = left.updated_at?.getTime() ?? 0;
-            const rightTime = right.updated_at?.getTime() ?? 0;
-            delta = leftTime - rightTime;
-        }
-        if (delta !== 0) return delta * direction;
-        return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
-    });
+    const countRows = await db.$queryRaw<Array<{ total: number }>>(Prisma.sql`
+        ${baseCte} SELECT COUNT(*)::int AS total FROM base ${filters}
+    `);
+    const total = countRows[0]?.total ?? 0;
+    if (total === 0) return { rmIds: [], total: 0 };
 
-    return { rmIds: sorted.map((row) => row.id), total: sorted.length };
+    const pageRows = await db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+        ${baseCte} SELECT base.id FROM base ${filters} ${orderSql(input)}
+        LIMIT ${input.take} OFFSET ${input.skip}
+    `);
+    return { rmIds: pageRows.map((row) => row.id), total };
 };
 
 export type RmPlanningGroupInfo = {

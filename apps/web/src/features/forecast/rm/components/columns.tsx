@@ -1,6 +1,8 @@
 // apps/web/src/features/forecast/rm/components/columns.tsx
 import type { ColumnDef } from "@tanstack/react-table";
 import { SortableHeader } from "@/components/ui/table/sortable";
+import { Can } from "@/components/auth/can";
+import { PERMISSIONS } from "@/shared/permissions";
 import { ForecastMonthCell } from "./forecast-month-cell";
 import { FormulaHint, RowActions, SkuCell } from "./column-cells";
 import { getPlanningColumns } from "./planning-columns";
@@ -28,7 +30,11 @@ export function getForecastRmColumns({
   salesHistoryMonths = 3,
   openPoPeriods = [],
   onOpenPoCell,
+  planningMode = false,
+  onEditNeed,
 }: {
+  planningMode?: boolean;
+  onEditNeed?: (row: ResponseForecastRmDTO, period: Period) => void;
   periods: Period[];
   onEditSafetyRatio: (row: ResponseForecastRmDTO) => void;
   onRunRow: (row: ResponseForecastRmDTO) => void;
@@ -120,9 +126,23 @@ export function getForecastRmColumns({
       id: "forecast-values",
       header: () => <span className="text-[9px] uppercase">Forecast</span>,
       cell: ({ row }) => {
+        if (planningMode && (row.original.planning || fgForecastActive)) {
+          const planning = row.original.planning;
+          if (!planning) return <span className="text-muted-foreground">Planning tidak tersedia</span>;
+          return <div className="flex gap-2">{periods.map((period) => {
+            const month = planning.monthly.find((item) => item.month === period.month && item.year === period.year);
+            return <div key={`${period.year}-${period.month}`} className="flex min-w-24 flex-col gap-1 rounded-md border border-border p-2">
+              {!fgForecastActive && <ForecastMonthCell period={period} row={row.original} fgForecastActive={false} inTotalNeedHorizon={periods.indexOf(period) < planning.effective_horizon} needBuy={row.original.monthly_data.find((item) => item.month === period.month && item.year === period.year)?.need_buy ?? false} />}
+              <span className="text-[9px] text-muted-foreground">{formatForecastPeriod(period.month, period.year)} · Kebutuhan</span>
+              <span className="font-mono text-sm font-bold">{month ? formatQty(month.effective_need) : "Tidak tersedia"}</span>
+              {month && <><span className="text-[9px] text-muted-foreground">Sumber: {formatQty(month.source_need)}</span>{month.override_need !== null && <span className="text-[9px] text-warning">Override</span>}{month.locked ? <span className="text-[9px] text-muted-foreground">Terkunci</span> : onEditNeed && <Can perm={PERMISSIONS.forecastRm.adjust}><button type="button" className="text-xs text-primary" aria-label={`Ubah kebutuhan ${row.original.rm_name} ${formatForecastPeriod(period.month, period.year)}`} onClick={() => onEditNeed(row.original, period)}>Ubah</button></Can>}</>}
+            </div>;
+          })}</div>;
+        }
         const rowHorizon = row.original.total_need_horizon_effective;
         return (
           <div className="flex items-center gap-2">
+            {planningMode && <span className="text-muted-foreground">Planning tidak tersedia</span>}
             {periods.map((p, i) => (
               <ForecastMonthCell
                 key={`${p.year}-${p.month}`}
@@ -158,7 +178,7 @@ export function getForecastRmColumns({
         );
       },
     },
-    ...(fgForecastActive
+    ...(fgForecastActive && !planningMode
       ? [getSafetyRatioColumn({ periods, onEditSafetyRatio })]
       : []),
     {
@@ -188,14 +208,14 @@ export function getForecastRmColumns({
                 Safety Stok
                 <FormulaHint
                   title="Safety Stock Quantity"
-                  formula="SS Qty = Z-value × MAE × Faktor Lead Time"
-                  description="Faktor Lead Time = √(lead time ÷ 30) jika toggle 'Gunakan Lead Time' aktif, selain itu 1. MAE dari engine forecast."
+                  formula={planningMode ? "Safety Stock dari planning aktif" : "SS Qty = Z-value × MAE × Faktor Lead Time"}
+                  description={planningMode ? "Safety Stock menggunakan sumber aktual legacy 3 bulan." : "Faktor Lead Time = √(lead time ÷ 30) jika toggle 'Gunakan Lead Time' aktif, selain itu 1. MAE dari engine forecast."}
                 />
               </span>
             ),
             cell: ({ row }) => (
               <span className="font-mono text-sm tabular-nums">
-                {formatQty(row.original.safety_stock)}
+                {planningMode ? (row.original.planning ? formatQty(row.original.planning.safety_stock) : "Tidak tersedia") : formatQty(row.original.safety_stock)}
               </span>
             ),
           },
@@ -219,7 +239,7 @@ export function getForecastRmColumns({
         </span>
       ),
     },
-    ...getPlanningColumns({ periodsLength: periods.length, onWorkOrder, openPoPeriods, onOpenPoCell }),
+    ...getPlanningColumns({ planningMode, periodsLength: periods.length, onWorkOrder, openPoPeriods, onOpenPoCell }),
     {
       id: "need_produce",
       header: () => (
@@ -231,14 +251,14 @@ export function getForecastRmColumns({
           />
           <FormulaHint
             title="Need Purchase"
-            formula="Need Purchase = Final Forecast Bulan 1 − Stok Saat Ini"
-            description="Nilai positif menunjukkan kebutuhan pembelian; nilai negatif menunjukkan stok masih tersisa."
+            formula={planningMode ? "Need Purchase dari perencanaan backend" : "Need Purchase = Final Forecast Bulan 1 − Stok Saat Ini"}
+            description={planningMode ? "Nilai kebutuhan mengikuti hasil backend sesuai mode dan periode pilihan." : "Nilai positif menunjukkan kebutuhan pembelian; nilai negatif menunjukkan stok masih tersisa."}
           />
         </span>
       ),
       cell: ({ row }) => {
         const anchor = periods[0] ? row.original.monthly_data.find((month) => month.month === periods[0]?.month && month.year === periods[0]?.year) : undefined;
-        const needProduce = anchor ? (anchor.final_forecast ?? anchor.base_forecast) - row.original.current_stock : row.original.need_produce;
+        const needProduce = planningMode ? row.original.need_produce : anchor ? (anchor.final_forecast ?? anchor.base_forecast) - row.original.current_stock : row.original.need_produce;
         const label = needProduce > 0
           ? `Pembelian ${formatQty(needProduce)}`
           : needProduce < 0
@@ -276,7 +296,7 @@ export function getForecastRmColumns({
     {
       id: "actions",
       header: "AKSI",
-      cell: ({ row }) => <RowActions row={row.original} onReset={onResetRow} />,
+      cell: ({ row }) => planningMode && fgForecastActive ? null : <RowActions row={row.original} onReset={onResetRow} />,
     },
   ];
 }

@@ -1,6 +1,6 @@
-import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type {
     QueryForecastRmDTO,
+    ResponseForecastRmDTO,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { RmPlanningColumnDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import { BadRequestError } from "../../../../../lib/errors.js";

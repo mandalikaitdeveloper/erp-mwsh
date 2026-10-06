@@ -133,4 +133,21 @@ describe("useForecastRmTableState", () => {
     expect(result.current.queryParams).not.toHaveProperty("recipe_sales_months");
     expect(result.current.queryParams).not.toHaveProperty("recipe_horizon_months");
   });
+
+  test("planning filters survive reload and share route defaults", () => {
+    searchState = { group: "FP_IMPORT", visibility: "HIDDEN", start_month: 12, start_year: 2026 };
+    const { result } = renderHook(() => useForecastRmTableState(), { wrapper });
+    expect(result.current.queryParams).toMatchObject({ group: "FP_IMPORT", visibility: "HIDDEN", start_month: 12, start_year: 2026 });
+    result.current.setGroup("FFO");
+    const call = navigateMock.mock.calls.at(-1)![0];
+    expect(call.search(searchState)).toMatchObject({ group: "FFO", visibility: "HIDDEN", page: 1 });
+  });
+
+  test("reset planning filters preserves selected period and resets page", () => {
+    searchState = { group: "FP_LOCAL", visibility: "HIDDEN", search: "oil", page: 4, start_month: 12, start_year: 2026 };
+    const { result } = renderHook(() => useForecastRmTableState(), { wrapper });
+    result.current.resetFilters();
+    const call = navigateMock.mock.calls.at(-1)![0];
+    expect(call.search(searchState)).toMatchObject({ group: undefined, visibility: "VISIBLE", search: undefined, page: 1, start_month: 12, start_year: 2026 });
+  });
 });

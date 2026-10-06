@@ -6,6 +6,7 @@ import { useDebounce } from "@/shared/hooks";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import type { FGStatusEnumDTO } from "@erp/shared";
+import { invalidateRecipeBom } from "@/lib/recipe-bom-cache";
 import { invalidateFGForecast } from "./fg-forecast-cache";
 import { inventoryFgQueries } from "./fg.queries";
 import * as fgService from "./fg.service";
@@ -48,6 +49,7 @@ export function useFormInventoryFG() {
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
     const invalidate = () => {
+        void invalidateRecipeBom(qc);
         qc.invalidateQueries({ queryKey: ["inventory.fg"], type: "all" });
         qc.invalidateQueries({ queryKey: ["master.fg"], type: "all" });
         qc.invalidateQueries({ queryKey: ["forecast"], type: "all" });
@@ -93,6 +95,7 @@ export function useActionInventoryFG() {
     const setError = useSetAtom(errorAtom);
     const qc = useQueryClient();
     const invalidate = () => {
+        void invalidateRecipeBom(qc);
         qc.invalidateQueries({ queryKey: ["inventory.fg"], type: "all" });
         qc.invalidateQueries({ queryKey: ["master.fg"], type: "all" });
         qc.invalidateQueries({ queryKey: ["forecast"], type: "all" });

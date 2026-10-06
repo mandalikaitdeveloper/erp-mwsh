@@ -52,6 +52,7 @@ describe("normalizeForecastRmQuery", () => {
             start_month: 7,
             start_year: 2026,
             po_months: 3,
+            visibility: "VISIBLE",
         });
         expect(input).toEqual({});
     });
@@ -66,6 +67,7 @@ describe("normalizeForecastRmQuery", () => {
             start_month: 1,
             start_year: 2026,
             po_months: 3,
+            visibility: "VISIBLE",
         });
     });
 
@@ -112,5 +114,20 @@ const listWorkOrdersMock = vi.mocked(forecastRmService.listWorkOrders).mockResol
         const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         await qc.fetchQuery(forecastRmQueries.workOrders(workOrderQuery));
         expect(listWorkOrdersMock).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("planning queries", () => {
+    it("defaults RM visibility but preserves Others behavior", () => {
+        expect(normalizeForecastRmQuery({}).visibility).toBe("VISIBLE");
+        expect(normalizeForecastRmQuery({ visibility: "HIDDEN" }).visibility).toBe("HIDDEN");
+        expect(normalizeForecastRmQuery({ is_others: true })).not.toHaveProperty("visibility");
+    });
+    it("isolates list cache by grouping, visibility and period", () => {
+        const params = { group: "FFO" as const, visibility: "ALL" as const, start_month: 12, start_year: 2026 };
+        expect(forecastRmQueries.list(params).queryKey).toEqual(["forecast-rm", "list", params]);
+        expect(forecastRmQueries.list(params).queryKey).not.toEqual(forecastRmQueries.list({ ...params, group: "FP_LOCAL" }).queryKey);
+        expect(forecastRmQueries.list(params).queryKey).not.toEqual(forecastRmQueries.list({ ...params, visibility: "HIDDEN" }).queryKey);
+        expect(forecastRmQueries.list(params).queryKey).not.toEqual(forecastRmQueries.list({ ...params, start_year: 2027 }).queryKey);
     });
 });

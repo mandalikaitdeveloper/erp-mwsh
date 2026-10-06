@@ -40,20 +40,23 @@ const row: ResponseForecastRmDTO = {
     work_order_quantity: null,
 };
 
-function PlanningTable({ openPoQuantity, openPoMonthly = [], openPoPeriods = [], onOpenPoCell }: {
+function PlanningTable({ planningMode = false, planning, openPoQuantity, openPoMonthly = [], openPoPeriods = [], onOpenPoCell }: {
+    planningMode?: boolean;
+    planning?: ResponseForecastRmDTO["planning"];
     openPoQuantity: number;
     openPoMonthly?: ResponseForecastRmDTO["open_po_monthly"];
     openPoPeriods?: { month: number; year: number }[];
     onOpenPoCell?: (row: ResponseForecastRmDTO, period: { month: number; year: number }) => void;
 }) {
     const columns = getPlanningColumns({
+        planningMode,
         periodsLength: 1,
         onWorkOrder: vi.fn(),
         openPoPeriods,
         onOpenPoCell,
     });
     const table = useReactTable({
-        data: [{ ...row, open_po_quantity: openPoQuantity, open_po_monthly: openPoMonthly, available_stock: 40 + openPoQuantity }],
+        data: [{ ...row, planning, open_po_quantity: openPoQuantity, open_po_monthly: openPoMonthly, available_stock: 40 + openPoQuantity }],
         columns,
         getCoreRowModel: getCoreRowModel(),
     });
@@ -94,3 +97,11 @@ describe("getPlanningColumns Open PO grid", () => {
         expect(screen.getByLabelText("Open PO RM Open Sep 2026: 0").tagName).not.toBe("BUTTON");
     });
 });
+
+ test("planning uses backend totals and marks absent planning unavailable", () => {
+    const { rerender } = render(<PlanningTable planningMode openPoQuantity={0} />);
+    expect(screen.getAllByText("Tidak tersedia").length).toBeGreaterThan(0);
+    rerender(<PlanningTable planningMode openPoQuantity={0} planning={{ source: "FG_BOM", group: null, supplier_priority_valid: false, work_order_id: null, hidden_at: null, effective_horizon: 2, monthly: [{ month: 1, year: 2026, source_need: 10, override_need: 0, effective_need: 0, locked: false }], safety_stock: 11, total_need: 432, total_need_two_months: 321, recommendation_quantity: 0 }} />);
+    expect(screen.getByText("432")).toBeTruthy(); expect(screen.getByText("321")).toBeTruthy();
+    expect(screen.getByText("Supplier prioritas tidak valid")).toBeTruthy(); expect(screen.getByText("FG → BOM")).toBeTruthy();
+ });

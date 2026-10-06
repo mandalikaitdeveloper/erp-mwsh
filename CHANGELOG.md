@@ -13,6 +13,13 @@
 
 ### Added
 
+- Forecast RM planning frontend adds supplier-priority groups, period visibility,
+  selected-material horizons, separate monthly need overrides and two-month
+  comparison. Table CSV/PDF honors filters, selection and visible column order.
+  FG-active planning consumes backend FG/BOM projections; independent RM engine
+  controls remain available when FG Forecast is inactive. Requires the matching
+  RM planning backend endpoints and shared contract.
+
 - Recipes BOM integrates forecast-driven calculations with Recipes. `GET /forecast/recipe`
   accepts optional `start_month`/`start_year`/`horizon` and enriches paged items with an
   optional `calculation` projection (four issuance-history months, operational Forecast,

@@ -9,4 +9,11 @@ describe("BOM invalidation", () => {
     await invalidateRecipeBom(client);
     expect(keys.map(key => client.getQueryState(key)?.isInvalidated)).toEqual([true, true, false]);
   });
+  it("refreshes RM projections after FG inputs change without restarting run polling", async () => {
+    const client = new QueryClient();
+    const keys = [["forecast-rm", "list", { group: "FFO" }], ["forecast-rm", "workorders"], ["forecast-rm", "run", "job"]];
+    keys.forEach(key => client.setQueryData(key, {}));
+    await invalidateRecipeBom(client);
+    expect(keys.map(key => client.getQueryState(key)?.isInvalidated)).toEqual([true, true, false]);
+  });
 });

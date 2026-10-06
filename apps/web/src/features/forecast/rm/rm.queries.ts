@@ -26,6 +26,7 @@ export function normalizeForecastRmQuery(
     const current = getCurrentPeriod(now);
     return {
         ...params,
+        ...(!params.is_others ? { visibility: params.visibility ?? "VISIBLE" } : {}),
         page: params.page ?? 1,
         take: params.take ?? 25,
         sortBy: params.sortBy ?? "code",

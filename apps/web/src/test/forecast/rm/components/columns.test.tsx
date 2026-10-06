@@ -35,8 +35,8 @@ const rowData: ResponseForecastRmDTO = {
     work_order_quantity: null,
 };
 
-function TestTable({ fgForecastActive = true, safetyWindowMonths = 4, salesHistoryMonths = 3, moq = 0, currentStock = 50, workOrderStatus = null, workOrderQuantity = null, mape = 12.3456, periods = [{ month: 1, year: 2026 }], monthlyData = rowData.monthly_data, rowOverrides = {} }: { fgForecastActive?: boolean; safetyWindowMonths?: number; salesHistoryMonths?: number; moq?: number; currentStock?: number; workOrderStatus?: ResponseForecastRmDTO["work_order_status"]; workOrderQuantity?: number | null; mape?: number | null; periods?: { month: number; year: number }[]; monthlyData?: ResponseForecastRmDTO["monthly_data"]; rowOverrides?: Partial<ResponseForecastRmDTO> }) {
-    const columns = getForecastRmColumns({ periods, onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn(), onWorkOrder: vi.fn(), fgForecastActive, safetyWindowMonths, salesHistoryMonths });
+function TestTable({ planningMode = false, fgForecastActive = true, safetyWindowMonths = 4, salesHistoryMonths = 3, moq = 0, currentStock = 50, workOrderStatus = null, workOrderQuantity = null, mape = 12.3456, periods = [{ month: 1, year: 2026 }], monthlyData = rowData.monthly_data, rowOverrides = {} }: { planningMode?: boolean; fgForecastActive?: boolean; safetyWindowMonths?: number; salesHistoryMonths?: number; moq?: number; currentStock?: number; workOrderStatus?: ResponseForecastRmDTO["work_order_status"]; workOrderQuantity?: number | null; mape?: number | null; periods?: { month: number; year: number }[]; monthlyData?: ResponseForecastRmDTO["monthly_data"]; rowOverrides?: Partial<ResponseForecastRmDTO> }) {
+    const columns = getForecastRmColumns({ planningMode, periods, onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn(), onWorkOrder: vi.fn(), fgForecastActive, safetyWindowMonths, salesHistoryMonths });
     const table = useReactTable({ data: [{ ...rowData, moq, current_stock: currentStock, work_order_status: workOrderStatus, work_order_quantity: workOrderQuantity, mape, monthly_data: monthlyData, ...rowOverrides }], columns, getCoreRowModel: getCoreRowModel() });
     return (
         <table>
@@ -65,6 +65,21 @@ function TestTable({ fgForecastActive = true, safetyWindowMonths = 4, salesHisto
 }
 
 describe("getForecastRmColumns", () => {
+    test("keeps independent engine controls when optional planning is absent", () => {
+        const client = new QueryClient();
+        const view = render(<QueryClientProvider client={client}><TestTable planningMode fgForecastActive={false} /></QueryClientProvider>);
+        expect(screen.getByRole("button", { name: "NEED BUY Forecast Jan 2026" })).toBeTruthy();
+        expect(screen.getAllByText("Planning tidak tersedia").length).toBeGreaterThan(0);
+        view.rerender(<QueryClientProvider client={client}><TestTable planningMode fgForecastActive /></QueryClientProvider>);
+        expect(screen.queryByRole("button", { name: "NEED BUY Forecast Jan 2026" })).toBeNull();
+        expect(screen.getAllByText("Planning tidak tersedia").length).toBeGreaterThan(0);
+    });
+    test("planning Need Purchase uses the server amount without subtracting stock again", () => {
+        render(<QueryClientProvider client={new QueryClient()}><TestTable planningMode rowOverrides={{ need_produce: 123 }} /></QueryClientProvider>);
+        expect(screen.getByText("Pembelian 123")).toBeTruthy();
+        expect(screen.queryByText("Pembelian 50")).toBeNull();
+    });
+
     test("renders the RM code and name", () => {
         render(
             <QueryClientProvider client={new QueryClient()}>

@@ -358,10 +358,12 @@ export const getForecastRm = async (
             sortOrder: query.sortOrder ?? "asc",
             anchor: { month: anchorMonth, year: anchorYear },
             activeMode: fgForecastActive,
+            skip,
+            take,
         });
         total = scope.total;
         if (total === 0) return { items: [], total: 0, page, take, query };
-        rmIds = scope.rmIds.slice(skip, skip + take);
+        rmIds = scope.rmIds;
     } else if (query.sortBy === "need_produce") {
         const forecastWhere: Prisma.RMForecastWhereInput = {
             year: anchorYear,
@@ -424,7 +426,7 @@ export const getForecastRm = async (
         .map((id) => rmById.get(id))
         .filter((r): r is SelectedRM => r !== undefined);
 
-    const windowPeriods = readMonths.map((m) => ({
+    const readPeriods = readMonths.map((m) => ({
         year: m.year,
         month: m.month,
     }));
@@ -439,7 +441,7 @@ export const getForecastRm = async (
             db.rMForecast.findMany({
                 where: {
                     rm_id: { in: rmIds },
-                    OR: windowPeriods.map((m) => ({
+                    OR: readPeriods.map((m) => ({
                         year: m.year,
                         month: m.month,
                     })),
@@ -448,7 +450,7 @@ export const getForecastRm = async (
             db.rMSafetyStock.findMany({
                 where: {
                     rm_id: { in: rmIds },
-                    OR: windowPeriods.map((m) => ({
+                    OR: readPeriods.map((m) => ({
                         year: m.year,
                         month: m.month,
                     })),
@@ -514,8 +516,8 @@ export const getForecastRm = async (
     // gets the planning overlay derived from the selected source mode.
     if (!useDirectIssuance) {
         const [overrideMap, lockedKeys, planningSource, groupMap] = await Promise.all([
-            fetchPlanningOverrideMap(db, rmIds, windowPeriods),
-            fetchPlanningFinalizedKeys(db, rmIds, windowPeriods),
+            fetchPlanningOverrideMap(db, rmIds, readPeriods),
+            fetchPlanningFinalizedKeys(db, rmIds, readPeriods),
             fgForecastActive
                 ? loadRmPlanningSource(db, rmIds, {
                       month: anchorMonth,
@@ -598,7 +600,7 @@ export const getForecastRmDetail = async (
     const readMonths = Array.from({ length: Math.max(horizon, 2) }, (_, i) =>
         shiftMonth(year, month, i),
     );
-    const windowPeriods = readMonths.map((m) => ({
+    const readPeriods = readMonths.map((m) => ({
         year: m.year,
         month: m.month,
     }));
@@ -608,7 +610,7 @@ export const getForecastRmDetail = async (
             db.rMForecast.findMany({
                 where: {
                     rm_id,
-                    OR: windowPeriods.map((m) => ({
+                    OR: readPeriods.map((m) => ({
                         year: m.year,
                         month: m.month,
                     })),
@@ -617,7 +619,7 @@ export const getForecastRmDetail = async (
             db.rMSafetyStock.findMany({
                 where: {
                     rm_id,
-                    OR: windowPeriods.map((m) => ({
+                    OR: readPeriods.map((m) => ({
                         year: m.year,
                         month: m.month,
                     })),
@@ -662,8 +664,8 @@ export const getForecastRmDetail = async (
 
     const mode = fgForecastActive ? "FG_BOM" : "RM_ENGINE";
     const [overrideMap, lockedKeys, planningSource, groupMap] = await Promise.all([
-        fetchPlanningOverrideMap(db, [rm_id], windowPeriods),
-        fetchPlanningFinalizedKeys(db, [rm_id], windowPeriods),
+        fetchPlanningOverrideMap(db, [rm_id], readPeriods),
+        fetchPlanningFinalizedKeys(db, [rm_id], readPeriods),
         fgForecastActive
             ? loadRmPlanningSource(db, [rm_id], { month, year, horizon })
             : Promise.resolve<Map<string, RmPlanningSourceEntry>>(new Map()),

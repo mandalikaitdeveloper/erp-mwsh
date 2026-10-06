@@ -27,8 +27,15 @@ import { deriveOpenPoPeriods } from "./open-po-columns";
 import { getForecastRmColumns } from "./columns";
 import { FORECAST_MONTH_NAMES, YEAR_OPTIONS } from "@/features/forecast/components/period-label";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
-import * as forecastRmService from "../rm.service";
-import { downloadCsv, printForecastRm } from "../../components/forecast-print";
+import { useAuthQuery } from "@/features/auth/use.auth";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { useActionRmPlanningHorizon, useActionRmPlanningReset, useActionRmPlanningVisibility, useFormRmPlanningOverride } from "../use.planning";
+import { planningSelectionKey, selectPlanningRows } from "../planning-state";
+import { useActionRmPlanningReport } from "../use.planning-report";
+import { visibleRmPlanningColumns } from "../planning-report";
+import { PlanningToolbar } from "./planning-toolbar";
+import { NeedOverrideDialog } from "./need-override-dialog";
+import { BulkHorizonDialog } from "./bulk-horizon-dialog";
 
 const STATUS_OPTIONS = [
     { label: "Draft", value: "DRAFT" },
@@ -58,6 +65,16 @@ function useForecastRmDialogs() {
 export function ForecastRmList() {
     usePageTitle("Forecast RM");
     const table = useForecastRmTableState();
+    const { user } = useAuthQuery();
+    const canAdjust = usePermissions().has(PERMISSIONS.forecastRm.adjust);
+    const horizonMutation = useActionRmPlanningHorizon();
+    const overrideMutation = useFormRmPlanningOverride();
+    const resetMutation = useActionRmPlanningReset();
+    const visibilityMutation = useActionRmPlanningVisibility();
+    const report = useActionRmPlanningReport();
+    const [horizonOpen, setHorizonOpen] = useState(false);
+    const [needTarget, setNeedTarget] = useState<{ row: ResponseForecastRmDTO; period: { month: number; year: number } } | null>(null);
+    const [visibleColumnIds, setVisibleColumnIds] = useState<string[] | undefined>();
     const { data: forecasts, meta, isLoading, isError } = useForecastRmQuery(table.queryParams);
     const { data: settings } = useGlobalSettings();
     const fgForecastActive = settings?.fg_forecast_active ?? true;
@@ -76,9 +93,18 @@ export function ForecastRmList() {
     const selectedIds = getSelectedIds(rowSelection);
     const selectedRows = (forecasts ?? []).filter((r) => selectedIds.includes(r.rm_slug));
 
+    const selection = selectPlanningRows(forecasts ?? [], rowSelection);
+    const selectionKey = planningSelectionKey(table.queryParams, fgForecastActive);
     useEffect(() => {
-        setRowSelection({});
-    }, [table.start_month, table.start_year, table.queryParams.page]);
+        setRowSelection({}); setNeedTarget(null); setHorizonOpen(false);
+        setOpenPoTarget(null); setWorkOrderRow(null); setSafetyRatioRow(null);
+        setResetRow(null); setBulkResetOpen(false); setRunOpen(false); setRunRow(null); setFinalizeOpen(false);
+    }, [selectionKey]);
+    const changeVisibility = (hidden: boolean) => {
+        const slugs = hidden ? selection.hideSlugs : selection.unhideSlugs;
+        if (!canAdjust || !slugs.length || slugs.length > 500 || visibilityMutation.isPending) return;
+        visibilityMutation.mutate({ rm_slugs: slugs, month: table.start_month, year: table.start_year, hidden }, { onSuccess: () => setRowSelection({}) });
+    };
 
     const periods = useMemo(
         () => Array.from({ length: table.horizon }, (_, i) => {
@@ -99,6 +125,8 @@ export function ForecastRmList() {
     const columns = useMemo(
         () => getForecastRmColumns({
             periods,
+            planningMode: true,
+            onEditNeed: (row, period) => setNeedTarget({ row, period }),
             onEditSafetyRatio: setSafetyRatioRow,
             onRunRow: (row) => { setRunRow(row); setRunOpen(true); },
             onResetRow: setResetRow,
@@ -115,18 +143,23 @@ export function ForecastRmList() {
         [periods, openPoPeriods, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, safetyWindowMonths, salesHistoryMonths],
     );
 
+    const reportColumnIds = visibleRmPlanningColumns(visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []));
+    const reportOptions = {
+        query: table.queryParams, columnIds: reportColumnIds, selectedSlugs: selection.slugs,
+        preparedBy: user ? { fullName: [user.profile.first_name, user.profile.last_name].filter(Boolean).join(" "), position: user.position?.name ?? user.role, division: user.division?.name ?? "" } : undefined,
+    };
     return (
-        <div className="flex flex-col gap-5">
+        <div className="flex w-full flex-col gap-5">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent uppercase">Forecast RM</h1>
                     <p className="text-sm text-muted-foreground font-medium">Demand forecasting engine + safety stock + manual override untuk Raw Material.</p>
                 </div>
                 <div className="flex items-center gap-2">
-                    <Button size="sm" variant="outline" className="font-bold" onClick={() => void forecastRmService.exportCsv(table.queryParams).then((blob) => downloadCsv(blob, `forecast-rm-${new Date().toISOString().slice(0, 10)}.csv`))}>
+                    <Button size="sm" variant="outline" className="font-bold" disabled={report.isPending || isLoading || isError || !forecasts?.length || !visibleColumnIds} onClick={() => void report.exportCsv(reportOptions)}>
                         <Download className="h-4 w-4 mr-2" /> CSV
                     </Button>
-                    <Button size="sm" variant="outline" className="font-bold" onClick={() => printForecastRm(forecasts ?? [])}>
+                    <Button size="sm" variant="outline" className="font-bold" disabled={report.isPending || isLoading || isError || !forecasts?.length || !visibleColumnIds} onClick={() => void report.printPdf(reportOptions)}>
                         <Printer className="h-4 w-4 mr-2" /> Print PDF
                     </Button>
                     <Can perm={PERMISSIONS.forecastRm.finalize}>
@@ -144,6 +177,8 @@ export function ForecastRmList() {
 
             <Card className="rounded-md border-border shadow-none">
                 <CardHeader className="p-4 md:p-6">
+                    <PlanningToolbar group={table.group} visibility={table.visibility} onGroupChange={table.setGroup} onVisibilityChange={table.setVisibility} selectedCount={selection.slugs.length} hideCount={selection.hideSlugs.length} unhideCount={selection.unhideSlugs.length} onHorizon={() => setHorizonOpen(true)} onVisibility={changeVisibility} isPending={visibilityMutation.isPending || horizonMutation.isPending} />
+                    {(table.group || table.visibility !== "VISIBLE" || table.status || table.search) && <Button className="self-start" size="sm" variant="outline" onClick={table.resetFilters}>Reset filter</Button>}
                     <div role="group" aria-label="Filter Forecast RM" className="flex flex-col gap-4 rounded-md border border-border bg-muted/50 p-4 lg:flex-row lg:items-end">
                         <div role="group" aria-label="Filter Data" className="flex w-full flex-col gap-3 sm:flex-row lg:w-auto lg:items-end">
                             <InputGroup className="w-full bg-card sm:min-w-64 lg:w-72">
@@ -195,7 +230,7 @@ export function ForecastRmList() {
                         <p className="text-sm text-muted-foreground text-center py-10">Tidak ada data forecast RM untuk periode ini.</p>
                     ) : (
                         <>
-                            {selectedIds.length > 0 && (
+                            {!fgForecastActive && selectedIds.length > 0 && (
                                 <div className="flex items-center justify-between p-3 mb-4 bg-primary/5 border border-primary/20 rounded-md">
                                     <div className="flex items-center gap-3">
                                         <span className="text-xs font-bold text-primary px-2 py-1 bg-card border border-primary/30 rounded-md">{selectedIds.length} terpilih</span>
@@ -208,6 +243,7 @@ export function ForecastRmList() {
                             <DataTable
                                 tableId="forecast-rm-table-v2"
                                 columns={columns}
+                                onVisibleColumnIdsChange={setVisibleColumnIds}
                                 data={forecasts}
                                 page={table.queryParams.page ?? 1}
                                 pageSize={table.queryParams.take ?? 25}
@@ -228,8 +264,10 @@ export function ForecastRmList() {
             <FinalizeForecastRmDialog open={finalizeOpen} onOpenChange={setFinalizeOpen} defaultMonth={table.start_month} defaultYear={table.start_year} />
             <SafetyRatioDialog open={!!safetyRatioRow} onOpenChange={(o) => !o && setSafetyRatioRow(null)} row={safetyRatioRow} month={table.start_month} year={table.start_year} />
             <ResetConfirmDialog open={!!resetRow} onOpenChange={(o) => !o && setResetRow(null)} rm_slug={resetRow?.rm_slug ?? ""} rm_name={resetRow?.rm_name ?? ""} month={table.start_month} year={table.start_year} />
-            <BulkResetConfirmDialog open={bulkResetOpen} onOpenChange={setBulkResetOpen} rows={selectedRows.map((r) => ({ rm_slug: r.rm_slug, rm_code: r.rm_code }))} month={table.start_month} year={table.start_year} onSuccess={() => setRowSelection({})} />
+            {!fgForecastActive && <BulkResetConfirmDialog open={bulkResetOpen} onOpenChange={setBulkResetOpen} rows={selectedRows.map((r) => ({ rm_slug: r.rm_slug, rm_code: r.rm_code }))} month={table.start_month} year={table.start_year} onSuccess={() => setRowSelection({})} />}
             <WorkOrderDialog row={workOrderRow} month={table.start_month} year={table.start_year} onOpenChange={(open) => !open && setWorkOrderRow(null)} />
+            <BulkHorizonDialog rmSlugs={selection.slugs} open={horizonOpen} onOpenChange={setHorizonOpen} onSubmit={async (horizon) => { await horizonMutation.mutateAsync({ rm_slugs: selection.slugs, total_need_horizon: horizon }); }} />
+            {needTarget && <NeedOverrideDialog row={needTarget.row} period={needTarget.period} open onOpenChange={(open) => { if (!open) setNeedTarget(null); }} onSubmit={async (quantity) => { await overrideMutation.mutateAsync({ rm_slug: needTarget.row.rm_slug, ...needTarget.period, quantity }); }} onReset={async () => { await resetMutation.mutateAsync({ rm_slug: needTarget.row.rm_slug, ...needTarget.period }); }} />}
             <OpenPoDialog target={openPoTarget} onOpenChange={(open) => !open && setOpenPoTarget(null)} />
         </div>
     );

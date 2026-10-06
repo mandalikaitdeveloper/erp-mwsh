@@ -147,6 +147,15 @@ Not automated (documented): the 50,000-row export cap path (requires >50k fixtur
 
 Security review: `docs/superpowers/reviews/2026-10-06-rm-recommendation-be-security-evidence.md` — PASS, no findings.
 
+### Code review (backend-code-review fixed gate)
+
+Findings: 0 critical, 1 suggestion, 2 nits.
+
+- Suggestion (applied): `fetchRmPlanningScope` now SQL-paginates `code`/default/`need_produce` (non-active) with a `COUNT(*)` + `LIMIT/OFFSET`; only active `need_produce` keeps the batched global JS sort. Removed the in-memory full-set materialization for ordinary list requests.
+- Nit 1 (applied): renamed the read window `windowPeriods` → `readPeriods`.
+- Nit 2 (applied): merged duplicate schema imports in `rm-planning.report.shared.ts`.
+- Re-verified: 190 RM tests pass, conventions 0 error, arch 21 pass, typecheck clean.
+
 ## Deviations from the plan (recorded)
 
 1. **Bun 1.3.10 vs pinned 1.3.14.** Baseline is green; proceeding under the installed runtime per `testing-policy.md` bounded execution. Revisit only if a version-specific failure appears.

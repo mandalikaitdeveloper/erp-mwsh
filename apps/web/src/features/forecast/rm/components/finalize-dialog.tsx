@@ -48,14 +48,14 @@ export function FinalizeForecastRmDialog({ open, onOpenChange, defaultMonth, def
                             Finalize Periode Forecast RM
                         </DialogTitle>
                         <p className="text-[11px] text-muted-foreground">
-                            Lock semua forecast RM DRAFT/ADJUSTED — tidak bisa di-run ulang.
+                            Lock periode RM DRAFT/ADJUSTED yang sudah tersimpan.
                         </p>
                     </div>
                 </DialogHeader>
                 <Alert className="border-warning/25 bg-warning/10 text-warning">
                     <Lock className="h-4 w-4" />
                     <AlertDescription className="text-xs">
-                        Finalisasi bersifat permanen. Periode ini tidak dapat di-run ulang, di-adjust, dihapus, atau direset pada aplikasi saat ini.
+                        Finalisasi mengunci record periode RM yang sudah ada. Proyeksi kebutuhan FG melalui BOM tanpa record periode RM tidak ikut difinalisasi. Record yang dikunci tidak dapat di-run ulang, di-adjust, dihapus, atau direset pada aplikasi saat ini.
                     </AlertDescription>
                 </Alert>
                 <Form methods={form} onSubmit={onSubmit} className="space-y-4">

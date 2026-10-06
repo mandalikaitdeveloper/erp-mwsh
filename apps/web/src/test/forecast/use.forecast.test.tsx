@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, matchQuery } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import { StrictMode, type ReactNode } from "react";
@@ -98,6 +98,18 @@ function seedForecastCache(qc: QueryClient): void {
 
 function expectForecastCacheInvalidated(qc: QueryClient): void {
     expect(qc.getQueryState(forecastCacheKey)?.isInvalidated).toBe(true);
+}
+
+function expectProjectionInvalidations(qc: QueryClient, calls: readonly (readonly unknown[])[], events: number): void {
+    expect(calls).toHaveLength(4 * events);
+    for (const namespace of ["forecast", "forecast-others", "forecast-rm", "forecast.recipes", "forecast.recipe.bom"]) {
+        const query = qc.getQueryCache().build(qc, { queryKey: [namespace, "list"] });
+        expect(calls.filter(([filter]) => matchQuery(filter as Parameters<typeof matchQuery>[0], query)), namespace).toHaveLength(events);
+    }
+    for (const queryKey of [["forecast", "run", "job"], ["forecast-others", "run", "job"], ["forecast-rm", "run", "job"], ["unrelated", "list"]]) {
+        const query = qc.getQueryCache().build(qc, { queryKey });
+        expect(calls.filter(([filter]) => matchQuery(filter as Parameters<typeof matchQuery>[0], query)), queryKey.join("/")).toHaveLength(0);
+    }
 }
 
 afterEach(() => {
@@ -324,7 +336,7 @@ describe("forecast mutations — delegation + invalidation", () => {
         await waitFor(() => expectForecastCacheInvalidated(qc));
         expect(qc.getQueryState(bomKey)?.isInvalidated).toBe(true);
         rerender();
-        expect(invalidateSpy).toHaveBeenCalledTimes(3);
+        expectProjectionInvalidations(qc, invalidateSpy.mock.calls, 1);
     });
 
     it("invalidates again when another job reaches the same terminal state", async () => {
@@ -337,10 +349,10 @@ describe("forecast mutations — delegation + invalidation", () => {
         };
         getRunStatusMock.mockImplementation(async (jobId: string) => ({ jobId, ...completed }));
         const { rerender } = renderHook(({ jobId }) => useForecastRunStatus(jobId), { initialProps: { jobId: "job-a" }, wrapper });
-        await waitFor(() => expect(invalidateSpy).toHaveBeenCalledTimes(3));
+        await waitFor(() => expectProjectionInvalidations(qc, invalidateSpy.mock.calls, 1));
         qc.setQueryData(forecastKeys.runStatus("job-b"), { jobId: "job-b", ...completed });
         rerender({ jobId: "job-b" });
-        await waitFor(() => expect(invalidateSpy).toHaveBeenCalledTimes(6));
+        await waitFor(() => expectProjectionInvalidations(qc, invalidateSpy.mock.calls, 2));
     });
 
     it("invalidates after a failed job is retried and fails again", async () => {
@@ -349,14 +361,14 @@ describe("forecast mutations — delegation + invalidation", () => {
         const failed = { jobId: "job-retry", state: "failed", progress: { processed_fg_count: 500, processed_record_count: 2000 }, error: "Chunk gagal" };
         getRunStatusMock.mockResolvedValue(failed);
         const { result } = renderHook(() => useForecastRunStatus("job-retry"), { wrapper });
-        await waitFor(() => expect(invalidateSpy).toHaveBeenCalledTimes(3));
+        await waitFor(() => expectProjectionInvalidations(qc, invalidateSpy.mock.calls, 1));
         getRunStatusMock.mockResolvedValue({ ...failed, state: "active" });
         await act(async () => { await result.current.refetch(); });
         await waitFor(() => expect(result.current.data?.state).toBe("active"));
-        expect(invalidateSpy).toHaveBeenCalledTimes(3);
+        expectProjectionInvalidations(qc, invalidateSpy.mock.calls, 1);
         getRunStatusMock.mockResolvedValue(failed);
         await act(async () => { await result.current.refetch(); });
-        await waitFor(() => expect(invalidateSpy).toHaveBeenCalledTimes(6));
+        await waitFor(() => expectProjectionInvalidations(qc, invalidateSpy.mock.calls, 2));
     });
 
     it("invalidates a cached terminal job once under StrictMode", () => {
@@ -367,7 +379,7 @@ describe("forecast mutations — delegation + invalidation", () => {
         const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
         const wrapper = ({ children }: { children: ReactNode }) => <StrictMode><Wrapper>{children}</Wrapper></StrictMode>;
         const { unmount } = renderHook(() => useForecastRunStatus("job-strict"), { wrapper });
-        expect(invalidateSpy).toHaveBeenCalledTimes(3);
+        expectProjectionInvalidations(qc, invalidateSpy.mock.calls, 1);
         unmount();
         qc.clear();
     });
@@ -391,7 +403,7 @@ describe("forecast mutations — delegation + invalidation", () => {
         rerender();
         expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["forecast.recipes"], type: "all" });
         expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["forecast.recipe.bom"], type: "all" });
-        expect(invalidateSpy).toHaveBeenCalledTimes(3);
+        expectProjectionInvalidations(qc, invalidateSpy.mock.calls, 1);
     });
 
     it("manual-update delegates the exact variable", async () => {

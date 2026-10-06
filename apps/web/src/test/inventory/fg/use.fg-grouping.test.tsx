@@ -26,7 +26,7 @@ test.each([true, false])("update forecast invalidation requires change present: 
     const extra = invalidate.mock.calls.some(([options]) => options?.queryKey?.[0] === "forecast-others");
     expect(extra).toBe(changed);
     const rmFilter = invalidate.mock.calls.find(([options]) => Boolean(options?.predicate))?.[0]?.predicate;
-    expect(Boolean(rmFilter)).toBe(changed);
+    expect(Boolean(rmFilter)).toBe(true);
 });
 test.each([400, 409])("failed grouping update %i does not invalidate caches", async status => {
     vi.mocked(service.update).mockRejectedValue(new ApiClientError(status, "Conflict"));

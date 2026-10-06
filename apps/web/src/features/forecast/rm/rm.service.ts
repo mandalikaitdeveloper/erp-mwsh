@@ -32,7 +32,7 @@ const BASE = "/forecast/rm";
 
 type QueryParams = Record<string, string | number | boolean | null | undefined>;
 const toParams = (query: QueryForecastRmDTO): QueryParams => {
-    // `po_months` sengaja tidak diteruskan: murni state kolom UI, backend mengabaikannya.
+    // List and legacy endpoints omit the display-only PO horizon.
     const parsed = QueryForecastRmSchema.parse(query);
     return {
         search: parsed.search,
@@ -47,6 +47,8 @@ const toParams = (query: QueryForecastRmDTO): QueryParams => {
         month: parsed.month,
         year: parsed.year,
         is_others: parsed.is_others,
+        group: parsed.group,
+        visibility: parsed.visibility,
     };
 };
 
@@ -54,8 +56,19 @@ export const list = (params: QueryForecastRmDTO): Promise<PaginatedResponse<Resp
     apiFetch<PaginatedResponse<ResponseForecastRmDTO, QueryForecastRmDTO>>(BASE, { searchParams: toParams(params) })
         .then((response) => ({ ...response, items: ResponseForecastRmSchema.array().parse(response.items) }));
 
-export const exportCsv = (params: QueryForecastRmDTO): Promise<Blob> =>
-    apiFetchBlob(`${BASE}/export`, { searchParams: toParams(params), headers: { Accept: "text/csv" } });
+export const exportCsv = (params: QueryForecastRmDTO): Promise<Blob> => {
+    const parsed = QueryForecastRmSchema.parse(params);
+    return apiFetchBlob(`${BASE}/export`, {
+        searchParams: {
+            ...toParams(parsed),
+            export_mode: parsed.export_mode,
+            export_columns: parsed.export_columns,
+            selected_rm_slugs: parsed.selected_rm_slugs,
+            ...(parsed.export_mode === "table" ? { po_months: parsed.po_months } : {}),
+        },
+        headers: { Accept: "text/csv" },
+    });
+};
 
 export const run = (
     body: Pick<RequestForecastRmDTO, "rm_slug" | "horizon" | "model_used"> &

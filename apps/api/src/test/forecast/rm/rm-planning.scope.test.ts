@@ -66,7 +66,7 @@ async function seedGroupedRms() {
     return { ffo, imp, loc, none, deleted };
 }
 
-const base = { visibility: "ALL" as const, sortBy: "code" as const, sortOrder: "asc" as const, anchor: DEC, activeMode: false };
+const base = { visibility: "ALL" as const, sortBy: "code" as const, sortOrder: "asc" as const, anchor: DEC, activeMode: false, skip: 0, take: 100 };
 
 describe("fetchPlanningGroupMap", () => {
     test("resolves exclusive groups and flags invalid priority", async () => {
