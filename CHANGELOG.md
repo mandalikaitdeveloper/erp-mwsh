@@ -4,6 +4,10 @@
 
 ### Fixed
 
+- Forecast RM exposes supplier-priority groups as visible tabs and dedicated
+  sidebar entries. Group navigation preserves the selected period and filters,
+  resets pagination, and highlights only the selected sidebar entry.
+
 - Bun runtime checks enforce the repository's 1.3.14 pin. CI reads its runtime from
   root `package.json`; `check:bun`, root installation/gate and API tests reject
   mismatched versions before unsupported runner flags execute.

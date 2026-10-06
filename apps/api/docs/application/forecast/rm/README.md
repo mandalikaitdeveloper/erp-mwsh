@@ -1,5 +1,14 @@
 # Forecast RM — Backend Scope
 
+Development prerequisite: deploy migration `20261006090000_rm_recommendation_planning`
+before reading the planning list. It adds `rm_work_orders.hidden_at` and
+`rm_need_overrides`; an older database otherwise returns HTTP 500 for the list.
+Use the existing migration deployment procedure against the intended target.
+
+Frontend grouping uses Semua RM / FFO / FP Import / FP Local tabs and matching
+sidebar entries. Views share `/forecast/rm` with canonical `group` query values;
+supplier-priority classification and API contracts remain unchanged.
+
 ## Recommendation review corrections (2026-10-06)
 
 - Table-mode `GET /export` maps Recipe Safety Stock to `effective_safety_stock`

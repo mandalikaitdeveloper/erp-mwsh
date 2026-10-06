@@ -28,6 +28,7 @@ import {
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { anyPurchaseApprovePermission } from "@/features/purchase/po/po-permissions";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
+import type { RmNavigationGroup } from "@/features/forecast/rm/planning-navigation";
 
 export const SYSTEM_ADMIN_PERMS: PermissionKey[] = [
   PERMISSIONS.system.divisionManage,
@@ -39,6 +40,7 @@ export type SidebarItemConfig = {
   /** Section divider label rendered as an uppercase heading, not a link. */
   label?: string;
   url?: string;
+  rmPlanningGroup?: RmNavigationGroup;
   icon?: LucideIcon;
   badge?: number;
   /** Extra path prefixes that also mark this item active (e.g. sibling tabs). */
@@ -305,11 +307,15 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         perm: PERMISSIONS.forecastRm.read,
         items: [
           {
-            title: "Master Forecast",
+            title: "Semua RM",
+            rmPlanningGroup: "ALL",
             url: "/forecast/rm",
             icon: TrendingUpDown,
             perm: PERMISSIONS.forecastRm.read,
           },
+          { title: "FFO", url: "/forecast/rm", rmPlanningGroup: "FFO", icon: FlaskConical, perm: PERMISSIONS.forecastRm.read },
+          { title: "FP Import", url: "/forecast/rm", rmPlanningGroup: "FP_IMPORT", icon: TruckElectric, perm: PERMISSIONS.forecastRm.read },
+          { title: "FP Local", url: "/forecast/rm", rmPlanningGroup: "FP_LOCAL", icon: Store, perm: PERMISSIONS.forecastRm.read },
         ],
       },
     ],

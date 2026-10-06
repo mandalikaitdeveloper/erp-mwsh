@@ -6,6 +6,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { recipeForecastHandoff } from "@/features/forecast/recipe/recipe-search";
+import { rmPlanningNavigation, rmPlanningGroupActive } from "@/features/forecast/rm/planning-navigation";
 import {
     type SidebarItemConfig,
     SIDEBAR_GROUPS,
@@ -39,15 +40,17 @@ function LeafItem({
 }) {
     const currentSearch = useRouterState({ select: (state) => state.location.search });
     if (!item.url) return null;
-    const active =
+    const pathActive =
         isPathActive(pathname, item.url) ||
         (item.match?.some((m) => isPathActive(pathname, m)) ?? false);
+    const active = pathActive && (item.rmPlanningGroup === undefined || rmPlanningGroupActive(currentSearch, item.rmPlanningGroup));
     const Icon = item.icon;
 
     return (
         <Link
             to={item.url}
-            search={item.url === "/forecast/recipe" ? recipeForecastHandoff(pathname, currentSearch) : undefined}
+            search={item.rmPlanningGroup !== undefined ? rmPlanningNavigation(pathname, currentSearch, item.rmPlanningGroup) : item.url === "/forecast/recipe" ? recipeForecastHandoff(pathname, currentSearch) : undefined}
+            aria-current={active ? "page" : undefined}
             onClick={onNavigate}
             title={collapsed ? item.title : undefined}
             className={cn(

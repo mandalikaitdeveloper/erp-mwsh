@@ -221,7 +221,10 @@ describe("sidebar permission filtering", () => {
     it("keeps Forecast Others out of the RM-only permission domain", () => {
         const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.forecastRm.read]));
         expect(itemsOf(groups, "Forecast RM")[0]?.items).toEqual([
-            expect.objectContaining({ title: "Master Forecast", url: "/forecast/rm" }),
+            expect.objectContaining({ title: "Semua RM", url: "/forecast/rm", rmPlanningGroup: "ALL" }),
+            expect.objectContaining({ title: "FFO", rmPlanningGroup: "FFO" }),
+            expect.objectContaining({ title: "FP Import", rmPlanningGroup: "FP_IMPORT" }),
+            expect.objectContaining({ title: "FP Local", rmPlanningGroup: "FP_LOCAL" }),
         ]);
         expect(itemsOf(groups, "Forecast Others")).toHaveLength(0);
         expect(itemsOf(groups, "Pengaturan")).toHaveLength(0);
