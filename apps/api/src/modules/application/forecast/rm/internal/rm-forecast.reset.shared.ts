@@ -1,3 +1,4 @@
+import { guardHistoryPeriods } from "../../history/history.transaction.shared.js";
 import { Prisma } from "@prisma/client";
 import { logActivityForTransaction } from "../../../../../lib/activity-logger.js";
 import { ConflictError, NotFoundError } from "../../../../../lib/errors.js";
@@ -96,6 +97,7 @@ const lockResetRmForecasts = async (
         select: { rm_id: true, month: true, year: true },
         orderBy: [{ rm_id: "asc" }, { year: "asc" }, { month: "asc" }],
     });
+    await guardHistoryPeriods(tx, rows.map((row) => ({ scope: "RM", year: row.year, month: row.month })));
     if (rows.length === 0) return [];
     return tx.$queryRaw<ForecastRmPeriodKey[]>`
         SELECT rm_id, month, year
@@ -121,6 +123,7 @@ export const deleteForecastRmByPeriod = async (
     const month = Number(data.month);
     const year = Number(data.year);
     return db.$transaction(async (tx) => {
+        await guardHistoryPeriods(tx, [{ scope: "RM", month, year }]);
         const periodWhere: Prisma.RMForecastWhereInput = { month, year };
         await assertNoPurchaseAllocations(tx, month, year, undefined, true);
         const where: Prisma.RMForecastWhereInput = {
@@ -170,6 +173,7 @@ export const resetForecastRmByRm = async (
     if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
     const rm_id = rm.id;
     return db.$transaction(async (tx) => {
+        await guardHistoryPeriods(tx, [{ scope: "RM", month, year }]);
         await assertNoPurchaseAllocations(tx, month, year, [rm_id]);
         const scopedWhere: Prisma.RMForecastWhereInput = {
             rm_id,
@@ -223,6 +227,7 @@ export const bulkResetForecastRm = async (
     });
     const requestedRmIds = rms.map((rm) => rm.id);
     return db.$transaction(async (tx) => {
+        await guardHistoryPeriods(tx, [{ scope: "RM", month, year }]);
         await assertNoPurchaseAllocations(tx, month, year, requestedRmIds);
         const where: Prisma.RMForecastWhereInput = {
             rm_id: { in: requestedRmIds },

@@ -210,7 +210,7 @@ const fetchPreferredSupplierMap = async (
 ): Promise<Map<string, PreferredSupplierInfo>> => {
     if (rmIds.length === 0) return new Map();
     const preferred = await db.supplierMaterial.findMany({
-        where: { raw_material_id: { in: rmIds }, is_preferred: true },
+        where: { raw_material_id: { in: rmIds }, is_preferred: true, supplier: { deleted_at: null } },
         orderBy: { id: "asc" },
     });
     const map = new Map<string, PreferredSupplierInfo>();

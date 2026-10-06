@@ -213,3 +213,34 @@ Plan: `docs/superpowers/plans/2026-10-06-forecast-finalized-history.md`
   after migration leaves captured values intact (no cascading FK).
 - Migration applied to the development database: **not** applied (test targets
   only). `resetDatabase()` clears rows → headers → gates before engine cleanup.
+
+## Completion continuation — Codex, 23:35 WIB
+
+User authorized remaining BE+FE implementation in FULL mode. Current base e83e9c77. Root owns exclusive flamboyan_test / Redis 1 integration slot; no active Bun test process observed. Validated PostgreSQL 18 custom backup `/private/tmp/forecast-history-test-backup.dump`, TOC readable. Dev database untouched. Workers may prepare tests but cannot run DB suites. First runner: history export/provenance/contract RED tests; root records process and restores backup after exit.
+
+## Completion verification — 2026-10-07
+
+Latest completion scope supersedes the historical FE-only handoff above. Codex owns remaining BE+FE work under the user’s finish instruction; historical deferred notes describe earlier checkpoints, not the final state.
+
+- Finalize HTTP FG General/Others/RM now publishes immutable history and returns canonical context. Engine transition count remains backward compatible. Horizon and PO windows are validated and retained.
+- All period-specific manual, reset/delete, WO and delayed run writes acquire sorted gates. Mixed runs retain archived months and persist only live months without shifting projection indices. Global master maintenance remains available for later anchors; RM Others stays outside regular RM archive scope.
+- Capture now records persisted engine facts, per-period BOM inputs/contributions, preferred active supplier parameters, and exact PO ordered/cancelled/net receipt/missing inputs. Missing engine rows stay absent. FG monthly-cell and RM entity caps are 50,000; oversized capture rolls back.
+- Original CSV endpoints use captured report mappers, filters, selections and horizons; COMPLETE detail returns canonical history context. Corrupt payload/context returns FORECAST_HISTORY_UNAVAILABLE. General live detail retains its existing General-only contract; archived Others is resolved by captured membership.
+- RED evidence: export/provenance/contract 7 fail; Finalize HTTP 3 fail; integrity 6 fail; mixed-run/cap 3 fail. Focused checkpoint: 388 pass, 0 fail.
+- Shared check passed; initial full shared suite 521 pass. API check passed: 0 convention errors/warnings, 21 architecture tests. API 4GB typecheck passed before final cap/mixed-run additions; final rerun pending.
+- FE check passed; full FE logic 967 pass. UI and builds pending. Root workflow/parity clean after documenting the existing FE-only forecast/lib cache helper; scripts 79 pass and script typecheck passed.
+- First full API suite: 2803 pass, 2 test-fixture failures. Fixtures corrected with nonempty captured-material CSV assertions and malformed known provenance source; broad rerun pending.
+- Every DB runner uses exclusive flamboyan_test / Redis 1; root restores validated PostgreSQL backup after exit. Development erp_v1 / Redis 0 untouched.
+
+Final gates and reviewed commit range will be recorded below after completion. Browser remains excluded; no remote CI or deployment claim.
+
+## Final local results — 2026-10-07
+
+- Shared: check 0 errors/warnings; 521 tests pass.
+- API: conventions 0 errors/warnings; architecture 21 tests pass; 4GB typecheck and production build exit 0. Full suite **2,810 pass, 0 fail, 8,751 assertions, 222 files**. Final capture limits, corruption, exact allocation/BOM988 example, receipt/reversal57 example, mixed-run index retention, direct WO guards and deterministic manual→capture barrier all included.
+- Migration suite **95 pass, 3 skip, 0 fail, 288 assertions, 9 files**. Three pre-existing optional measured purchase-planner tests are skipped by their normal runner configuration; all eight history migration tests pass. First migration invocation exposed hardcoded local username guards in unrelated purchase tests; corrected to configured nonempty local account/default port plus shared database-only test-environment guard, retaining exact local/CI target allowlists. Migration rerun passes.
+- Web: check/conventions/typecheck and architecture exit 0; logic **967 pass / 142 files**; UI **852 pass / 115 files**; production build exit 0. Browser verification excluded.
+- Root: workflow 0 errors; parity 0 errors/warnings; scripts **79 pass, 0 fail**; scripts typecheck exit 0; diff --check clean.
+- BE code/security review PASS: 2026-10-07-forecast-history-security-evidence.md. Exported security-quality scanner and evidence validator inspected actual dirty/untracked source relative to base e83e9c77119a62ee55d63ae3157307bb4f03c9b4: 57 paths, zero source findings, zero evidence errors. This is a worktree scan, not a committed-range claim. The delivery commit-range gate remains conditional on commit authorization.
+- Every database runner exited; validated backup restored after final API and migration runs. Exclusive database lease released. PostgreSQL development/production and Redis 0 untouched. Test Redis 1 is ephemeral; no Redis baseline restore claim.
+- Implementation and local verification complete. No commit, push, remote CI, browser or deployment requested/claimed. Development/production migration not applied by this continuation.

@@ -10,6 +10,9 @@ import type {
     ResponseForecastHistoryRowDTO,
     ResponseForecastHistoryRowsDTO,
 } from "@erp/shared/forecast/history/history.schema";
+import { buildForecastReportColumns, FORECAST_REPORT_COLUMN_IDS, isForecastReportColumnId } from "@erp/shared/forecast/forecast-report";
+import { RmPlanningColumnSchema } from "@erp/shared/forecast/rm/rm-planning.schema";
+import { buildRmPlanningTableCsv, DEFAULT_RM_PLANNING_COLUMNS } from "../rm/internal/rm-planning.report.shared.js";
 import { BadRequestError, NotFoundError } from "../../../../lib/errors.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import {
@@ -92,6 +95,10 @@ export const index = async (
     const where: Prisma.ForecastArchiveWhereInput = { scope: { in: scopes } };
     if (query.year) where.year = query.year;
     if (query.month) where.month = query.month;
+    if (query.search) where.rows = { some: { OR: [
+        { captured_code: { startsWith: query.search, mode: "insensitive" } },
+        { captured_name: { contains: query.search, mode: "insensitive" } },
+    ] } };
 
     const [headers, total] = await Promise.all([
         prisma.forecastArchive.findMany({
@@ -113,13 +120,9 @@ export const index = async (
 };
 
 /** Single authorized archive header as an index item. */
-export const detail = async (archiveId: string): Promise<ForecastHistoryIndexItemDTO> => {
-    const header = await prisma.forecastArchive.findUnique({
-        where: { id: archiveId },
-        include: { _count: { select: { rows: true } } },
-    });
-    if (!header) throw new NotFoundError("Arsip periode tidak ditemukan");
-    return toIndexItem(header, header._count.rows);
+export const detail = async (archiveId: string): Promise<ForecastHistoryContextDTO> => {
+    const header = await requireHeader(archiveId);
+    return parseHistoryContext(header);
 };
 
 /** Resolve the period context. Live when no archive exists. */
@@ -171,74 +174,80 @@ export const row = async (
 };
 
 const escapeCsv = (value: unknown): string => {
-    const text = value == null ? "" : String(value);
+    const original = value == null ? "" : String(typeof value === "number" ? Math.round(value) : value);
+    const text = typeof value === "string" && /^(?:[\u0000-\u001f\u007f]|[\s\u0000-\u001f\u007f]*[=+\-@])/u.test(original)
+        ? `'${original}` : original;
     return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 };
 
-const csvNumber = (value: unknown): string =>
-    typeof value === "number" && Number.isFinite(value) ? String(value) : "";
+const csvBuffer = (headers: string[], values: unknown[][]): Buffer =>
+    Buffer.from(`\uFEFF${[headers, ...values].map((line) => line.map(escapeCsv).join(",")).join("\r\n")}\r\n`, "utf8");
 
-/**
- * Stored-value snapshot CSV (RFC 4180, UTF-8 BOM, CRLF). Legacy archives keep
- * blank cells for unknown context — no live substitution.
- */
-export const exportCsv = async (archiveId: string, _query: QueryForecastHistoryDTO): Promise<Buffer> => {
+/** Export all filtered stored rows, never a current-master projection. */
+export const exportCsv = async (archiveId: string, query: QueryForecastHistoryDTO, selectedSlugs?: string[]): Promise<Buffer> => {
     const header = await requireHeader(archiveId);
+    const context = parseHistoryContext(header);
     const scope = header.scope as ForecastArchiveScopeDTO;
-    const records = await prisma.forecastArchiveRow.findMany({
-        where: { archive_id: archiveId },
-        orderBy: [{ ordinal: "asc" }, { entity_key: "asc" }],
-        take: EXPORT_MAX_ROWS + 1,
+    const records: Parameters<typeof mapStoredRow>[0][] = [];
+    let page = 1;
+    let total = 0;
+    do {
+        const result = await listArchiveRows(prisma, archiveId, { ...query, page, take: 500 });
+        total = result.total;
+        if (total > EXPORT_MAX_ROWS) throw new BadRequestError("Export melebihi batas 50.000 baris. Persempit filter arsip.");
+        records.push(...result.rows);
+        page += 1;
+        if (!result.rows.length) break;
+    } while (records.length < total);
+    let stored = records.map((record) => mapStoredRow(record, scope));
+    if (selectedSlugs) {
+        const present = new Set(stored.map((row) => row.slug));
+        if (selectedSlugs.some((slug) => !present.has(slug))) throw new BadRequestError("Pilihan RM tidak sesuai dengan filter saat ini");
+        const wanted = new Set(selectedSlugs);
+        stored = stored.filter((row) => row.slug !== null && wanted.has(row.slug));
+    }
+    if (context.state === "LEGACY_INCOMPLETE") {
+        return csvBuffer(["STORED_CODE", "STORED_NAME", "STORED_GROUP", "STORED_HIDDEN", "STORED_NEED_QUANTITY", "UNKNOWN_FORECAST", "UNKNOWN_SAFETY_STOCK"],
+            stored.map((row) => [row.code, row.name, row.supplier_group, row.hidden, row.need_quantity, null, null]));
+    }
+    if (context.state !== "COMPLETE") throw new BadRequestError("Konteks arsip tidak valid");
+    const requested = query.export_columns?.split(",");
+    if (requested && (requested.length === 0 || new Set(requested).size !== requested.length)) {
+        throw new BadRequestError("Kolom export tidak valid");
+    }
+    if (scope === "RM") {
+        const columns = requested ? requested.map((id) => {
+            const parsed = RmPlanningColumnSchema.safeParse(id);
+            if (!parsed.success) throw new BadRequestError("Kolom export tidak valid");
+            return parsed.data;
+        }) : DEFAULT_RM_PLANNING_COLUMNS;
+        const rows = stored.map((row) => {
+            if (row.payload.kind !== "RM") throw new BadRequestError("Payload arsip RM tidak valid");
+            return { ...row.payload.forecast, history: context };
+        });
+        return buildRmPlanningTableCsv(rows, columns, {
+            group: query.group, start_month: context.month, start_year: context.year,
+            horizon: context.horizon ?? undefined, po_months: context.po_months ?? undefined,
+        });
+    }
+    const columns = requested ? requested.map((id) => {
+        if (!isForecastReportColumnId(id)) throw new BadRequestError("Kolom export tidak valid");
+        return id;
+    }) : [...FORECAST_REPORT_COLUMN_IDS];
+    if (query.export_mode === "PURE" && columns.every((id) => id === "need_produce")) {
+        throw new BadRequestError("Pilih minimal satu kolom selain Need Produce untuk Pure Forecast.");
+    }
+    const rows = stored.map((row) => {
+        if (row.payload.kind !== "FG") throw new BadRequestError("Payload arsip FG tidak valid");
+        return row.payload.forecast;
     });
-    if (records.length > EXPORT_MAX_ROWS) {
-        throw new BadRequestError("Export melebihi batas 50.000 baris. Persempit arsip.");
+    const periods = Array.from({ length: context.horizon }, (_, offset) => {
+        const index = context.year * 12 + context.month - 1 + offset;
+        return { month: index % 12 + 1, year: Math.floor(index / 12) };
+    });
+    const plan = buildForecastReportColumns(rows, columns, periods, query.export_mode);
+    if (rows.reduce((count, row) => count + row.monthly_data.length, 0) > EXPORT_MAX_ROWS) {
+        throw new BadRequestError("Export melebihi batas 50.000 baris bulanan. Persempit filter arsip.");
     }
-    const headers =
-        scope === "RM"
-            ? ["KODE RM", "NAMA RM", "GRUP", "TERSEMBUNYI", "NEED PRODUCE", "TOTAL FORECAST", "SAFETY STOCK", "REKOMENDASI"]
-            : ["KODE FG", "NAMA FG", "NEED PRODUCE", "TOTAL FORECAST", "SAFETY STOCK", "STOK SAAT INI"];
-
-    const lines: string[] = [headers.map(escapeCsv).join(",")];
-    for (const record of records) {
-        const stored = mapStoredRow(record, scope);
-        if (stored.payload.kind === "RM") {
-            const forecast = stored.payload.forecast;
-            lines.push(
-                [
-                    escapeCsv(stored.code),
-                    escapeCsv(stored.name),
-                    escapeCsv(stored.supplier_group),
-                    escapeCsv(stored.hidden),
-                    csvNumber(forecast.need_produce),
-                    csvNumber(forecast.total_forecast),
-                    csvNumber(forecast.safety_stock),
-                    csvNumber(forecast.recommendation_quantity),
-                ].join(","),
-            );
-        } else if (stored.payload.kind === "FG") {
-            const forecast = stored.payload.forecast;
-            lines.push(
-                [
-                    escapeCsv(stored.code),
-                    escapeCsv(stored.name),
-                    csvNumber(forecast.need_produce),
-                    csvNumber(forecast.total_forecast),
-                    csvNumber(forecast.safety_stock),
-                    csvNumber(forecast.current_stock),
-                ].join(","),
-            );
-        } else {
-            lines.push(
-                [
-                    escapeCsv(stored.code),
-                    escapeCsv(stored.name),
-                    csvNumber(stored.need_quantity),
-                    "",
-                    "",
-                    "",
-                ].join(","),
-            );
-        }
-    }
-    return Buffer.from(`\uFEFF${lines.join("\r\n")}`, "utf8");
+    return csvBuffer(plan.map((column) => column.label), rows.map((row) => plan.map((column) => column.value(row))));
 };

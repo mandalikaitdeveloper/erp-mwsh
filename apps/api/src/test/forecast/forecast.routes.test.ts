@@ -59,6 +59,7 @@ const endpointAuthCases = [
 ] as const;
 
 async function cleanupRouteFixtures() {
+    await prisma.forecastArchive.deleteMany({ where: { finalized_by: ROUTE_ACTOR_EMAIL } });
     await redisClient.del(GLOBAL_FORECAST_RUN_LOCK_KEY);
     const runJobs = await getForecastRunQueue().getJobs(["waiting", "active", "completed", "failed", "delayed"]);
     await Promise.all(runJobs.map((job) => job.remove().catch(() => undefined)));
@@ -881,15 +882,12 @@ describe("PATCH /api/app/forecast/finalize", () => {
         await assertActivity("UPDATE", "Forecast Finalize:");
     });
 
-    test("200 finalize-on-empty is a no-op returning count 0", async () => {
+    test("409 empty scope cannot produce a complete archive", async () => {
         const res = await app.request("/api/app/forecast/finalize", {
-            method: "PATCH", headers: json(finalizeToken),
-            body: JSON.stringify({ month: 9, year: 2026 }),
+            method: "PATCH", headers: json(finalizeToken), body: JSON.stringify({ month: 9, year: 2026 }),
         });
-        expect(res.status).toBe(200);
-        const body = await res.json() as unknown;
-        expect(ResponseForecastCountSchema.safeParse((body as { data: unknown }).data).success).toBe(true);
-        expect((body as { data: { count: number } }).data.count).toBe(0);
+        expect(res.status).toBe(409);
+        expect(await res.text()).toContain("FORECAST_HISTORY_EMPTY");
     });
 
     test("422 when month missing", async () => {

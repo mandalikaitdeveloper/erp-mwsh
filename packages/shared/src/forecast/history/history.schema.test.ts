@@ -205,3 +205,19 @@ describe("forecast history request/query/param", () => {
     expect(ParamForecastHistorySchema.safeParse({ archive_id: "not-a-uuid" }).success).toBe(false);
   });
 });
+
+describe("captured BOM provenance", () => {
+  test("retains optional period and recipe lineage while accepting old rows", async () => {
+    const { ForecastArchiveRecipeLineSchema, ForecastArchiveRmContributionSchema } = await import("./history-payload.schema.js");
+    const line = { rm_id: "rm-1", rm_slug: "rm-one", rm_code: null, rm_name: "RM", quantity: 0.5, size_factor: 2 };
+    expect(ForecastArchiveRecipeLineSchema.safeParse(line).success).toBe(true);
+    expect(ForecastArchiveRecipeLineSchema.parse({ ...line, fg_id: "fg-1", fg_slug: "fg-one", use_size_calc: true }).fg_id).toBe("fg-1");
+    expect(ForecastArchiveRecipeLineSchema.parse({ ...line, monthly: [{ month: 10, year: 2098, net_quantity: 500, rm_need: 250 }], safety_stock: 12 }).monthly?.[0]?.rm_need).toBe(250);
+    expect(ForecastArchiveRecipeLineSchema.safeParse({ ...line, monthly: [{ month: "10", year: 2098, net_quantity: 500, rm_need: 250 }] }).success).toBe(false);
+    const contribution = { fg_id: "fg-1", fg_slug: "fg-one", fg_name: "FG", net_quantity: 500, rm_need: 500 };
+    expect(ForecastArchiveRmContributionSchema.safeParse(contribution).success).toBe(true);
+    expect(ForecastArchiveRmContributionSchema.parse({ ...contribution, month: 12, year: 2098, safety_stock: 12 }).safety_stock).toBe(12);
+    expect(ForecastArchiveRmContributionSchema.safeParse({ ...contribution, month: "12" }).success).toBe(false);
+    expect(ForecastArchiveRmContributionSchema.safeParse({ ...contribution, safety_stock: -1 }).success).toBe(false);
+  });
+});

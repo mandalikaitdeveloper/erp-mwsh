@@ -1,4 +1,8 @@
-import { BadRequestError } from "../../../lib/errors.js";
+import { finalizeHistory } from "./history/history.capture.shared.js";
+import type { RequestForecastHistoryDTO } from "@erp/shared/forecast/history/history.schema";
+import { findHistoryHeader, parseHistoryContext } from "./history/history.read.shared.js";
+import { exportCsv as exportHistoryCsv } from "./history/history.service.js";
+import { BadRequestError, ConflictError } from "../../../lib/errors.js";
 import prisma from "../../../config/prisma.js";
 import type {
     RequestForecastDTO,
@@ -21,8 +25,6 @@ import {
     updateManualForecast,
     updateOthersSafetyPercentage as updateOthersSafetyPercentageMutation,
     updateSafetyRatio,
-    finalizeForecastPeriod,
-    finalizeOthersForecastPeriod,
 } from "./internal/forecast.mutation.shared.js";
 import {
     deleteForecastByPeriod,
@@ -84,6 +86,17 @@ const csvProductionNote = (row: ResponseForecastDTO): string => {
 };
 
 export const exportCsv = async (query: QueryForecastDTO): Promise<Buffer> => {
+    const current = new Date();
+    const archived = await findHistoryHeader(prisma, query.is_others ? "FG_OTHERS" : "FG_GENERAL",
+        query.start_year ?? current.getUTCFullYear(), query.start_month ?? current.getUTCMonth() + 1);
+    if (archived) {
+        const context = parseHistoryContext(archived);
+        if (context.state !== "COMPLETE") throw new ConflictError("Snapshot lengkap untuk periode ini tidak tersedia", "FORECAST_HISTORY_INCOMPLETE");
+        return exportHistoryCsv(archived.id, {
+            search: query.search, sortBy: query.sortBy, sortOrder: query.sortOrder,
+            export_columns: query.export_columns, export_mode: query.export_mode,
+        });
+    }
     const pure = query.export_mode === "PURE";
     const selectedIds = query.export_columns?.split(",").filter(isForecastReportColumnId);
     if (pure && selectedIds?.every((id) => id === "need_produce")) {
@@ -153,16 +166,20 @@ export const upsertSafetyRatio = async (
     updateSafetyRatio(prisma, body, actorEmail);
 
 export const finalize = async (
-    data: Required<Pick<RequestForecastDTO, "month" | "year">>,
+    data: Pick<RequestForecastHistoryDTO, "month" | "year"> & Partial<Pick<RequestForecastHistoryDTO, "horizon">>,
     actorEmail: string,
-): Promise<ResponseForecastCountDTO> =>
-    finalizeForecastPeriod(prisma, data, actorEmail);
+): Promise<ResponseForecastCountDTO> => {
+    const result = await finalizeHistory(prisma, { scope: "FG_GENERAL", month: data.month, year: data.year, horizon: data.horizon ?? 4 }, actorEmail);
+    return { count: result.finalizedCount, history: result.context };
+};
 
 export const finalizeOthers = async (
-    data: Required<Pick<RequestForecastDTO, "month" | "year">>,
+    data: Pick<RequestForecastHistoryDTO, "month" | "year"> & Partial<Pick<RequestForecastHistoryDTO, "horizon">>,
     actorEmail: string,
-): Promise<ResponseForecastCountDTO> =>
-    finalizeOthersForecastPeriod(prisma, data, actorEmail);
+): Promise<ResponseForecastCountDTO> => {
+    const result = await finalizeHistory(prisma, { scope: "FG_OTHERS", month: data.month, year: data.year, horizon: data.horizon ?? 4 }, actorEmail);
+    return { count: result.finalizedCount, history: result.context };
+};
 
 export const deleteByPeriod = async (
     data: Required<Pick<QueryForecastDTO, "month" | "year">>,

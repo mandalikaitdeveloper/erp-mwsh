@@ -50,6 +50,16 @@ export const ForecastArchiveSalesPeriodSchema = z.object({
 export type ForecastArchiveSalesPeriodDTO = z.infer<typeof ForecastArchiveSalesPeriodSchema>;
 
 export const ForecastArchiveRecipeLineSchema = z.object({
+  fg_id: z.string().min(1).max(36).optional(),
+  fg_slug: z.string().min(1).max(255).nullable().optional(),
+  use_size_calc: z.boolean().optional(),
+  monthly: z.array(z.object({
+    month: z.number().int().min(1).max(12),
+    year: z.number().int().min(2000).max(2100),
+    net_quantity: z.number().finite(),
+    rm_need: z.number().finite(),
+  })).max(12).optional(),
+  safety_stock: z.number().finite().nonnegative().optional(),
   rm_id: z.string().min(1).max(36),
   rm_slug: z.string().min(1).max(255).nullable(),
   rm_code: z.string().max(100).nullable(),
@@ -60,6 +70,9 @@ export const ForecastArchiveRecipeLineSchema = z.object({
 export type ForecastArchiveRecipeLineDTO = z.infer<typeof ForecastArchiveRecipeLineSchema>;
 
 export const ForecastArchiveRmContributionSchema = z.object({
+  month: z.number().int().min(1).max(12).optional(),
+  year: z.number().int().min(2000).max(2100).optional(),
+  safety_stock: z.number().finite().nonnegative().optional(),
   fg_id: z.string().min(1).max(36),
   fg_slug: z.string().min(1).max(255).nullable(),
   fg_name: z.string().max(255).nullable(),
@@ -100,7 +113,11 @@ export const ForecastArchiveProvenanceSchema = z.object({
   sales_history: z.array(ForecastArchiveSalesPeriodSchema).max(24).optional(),
   recipe_lines: z.array(ForecastArchiveRecipeLineSchema).max(1000).optional(),
   rm_contributions: z.array(ForecastArchiveRmContributionSchema).max(1000).optional(),
-  po_details: z.array(ResponseForecastRmOpenPoSchema).max(1000).optional(),
+  po_details: z.array(ResponseForecastRmOpenPoSchema.extend({
+    original_ordered_qty: z.number().finite().nonnegative().optional(),
+    cancelled_qty: z.number().finite().nonnegative().optional(),
+    net_missing_qty: z.number().finite().optional(),
+  })).max(1000).optional(),
   work_order: ForecastArchiveWorkOrderSchema.nullable().optional(),
   row_parameters: ForecastArchiveRowParametersSchema.optional(),
 });

@@ -272,3 +272,7 @@ pagination do not narrow this aggregate. The page button shows "Sudah Finalized"
 and disables when true; it is also disabled while loading. Existing permissions,
 requests and error codes remain unchanged. A single aggregate read adds one
 constant database call; CSV exports skip that display-only aggregate.
+
+## Immutable finalized periods
+
+Finalize now publishes a scope-wide period snapshot. Saved context overrides current mode/windows; later anchor periods remain writable. See [history contract](history/README.md) for requests, scoped permissions, provenance, legacy behavior and recovery. Ordinary archived reads/exports use saved values; malformed or incomplete archives never fall back to current calculations.

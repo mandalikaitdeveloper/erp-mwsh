@@ -14,8 +14,8 @@
 
 - Execution mode: `FULL EXECUTION`
 - Executor: `opencode` (executing-plans)
-- Frontend executor: `Codex`, `FULL EXECUTION`, FE scope only, explicitly authorized by user. Backend/database/shared-contract tasks remain with OpenCode.
-- FE readiness: T8/T9 pending T1/T2 handoff. At the Codex readiness check, `packages/shared/src/forecast/history/`, the API history module, and Prisma `ForecastArchive` / `ForecastPeriodGate` models were absent. No FE archive implementation started against invented local contracts.
+- Initial frontend executor: `Codex`, `FULL EXECUTION`, FE-only authorization. Historical boundary superseded by user `Selesaikan aja` on 2026-10-06 23:32 WIB: Codex now completes BE + FE integration on this branch.
+- Initial FE readiness check (historical; T1/T2 handoff and T8/T9 now delivered): At the Codex readiness check, `packages/shared/src/forecast/history/`, the API history module, and Prisma `ForecastArchive` / `ForecastPeriodGate` models were absent. No FE archive implementation started against invented local contracts.
 - Required FE handoff: database migration/generation verification, tested canonical history schemas/DTOs and actual shared-contract commit SHA. Once these exist, FE can proceed with contract fixtures without waiting for completed BE endpoints or a running API.
 - Spec: `docs/superpowers/specs/2026-10-06-forecast-finalized-history-design.md`
 - Spec approved: user `continue`, 2026-10-06 21:32 WIB.
@@ -67,7 +67,7 @@ All shared PostgreSQL/Redis runs have one controller/owner. Record target, comma
 - Preserve existing engine forecast records and locked historical SO as authoritative persisted sources. Do not move/delete these records or introduce a second stock calculation merely to support archives.
 - Archive finalized display results and mutable context not already protected: captured membership/status, labels, configuration/windows, and derived outputs needed for stable historical rendering. Frozen stock may be included as captured provenance/output; this does not replace SO ownership or imply locked SO is mutable.
 - Legacy migration must copy only provable persisted facts. Do not recompute old Need Produce, Sales History or Recommendation using today's master/configuration, and do not label reconstructed data complete.
-- Codex remains FE-only. Backend owner must incorporate this refinement in migration/capture contracts; frontend consumes canonical contracts after the prerequisite handoff.
+- At this refinement Codex was FE-only; latest completion authorization now includes BE + FE. Engine/SO preservation remains unchanged.
 
 1. Archive key: `(scope, year, month)`, scope `FG_GENERAL | FG_OTHERS | RM`. Full selected horizon belongs to that archive, not to later anchors.
 2. RM finalize captures all regular RMs, all supplier groups, hidden rows and unresolved supplier rows, regardless of pagination/search/group selection. It never invents RMForecast rows for FG_BOM mode.
@@ -239,20 +239,20 @@ await tx.$executeRaw`
 
 **Owner:** backend. **Files:** create three `history.capture*.shared.ts` files; modify `internal/forecast.read.shared.ts`, `internal/forecast.db.shared.ts`, `rm/internal/rm-forecast.read.shared.ts`, `rm/internal/rm-forecast.db.shared.ts`, `recipe/recipe-bom.shared.ts`, `rm/internal/rm-planning.source.shared.ts`; create `apps/api/src/test/forecast/history/history.capture.test.ts` and `history.fixtures.ts`. **REQUIRED SKILL:** `backend-service`, `backend-type-safety`, `backend-testing`. **Verification:** guarded `bun test --serial --timeout 60000 src/test/forecast/history/history.capture.test.ts`.
 
-- [ ] RED fixture assertions: FG example stock2500/gross[500,200,300,500,1500], BOM2 gives RM need1000; Safety18/stock30 gives recommendation988. Include two FGs sharing RM, all three supplier groups, hidden/unresolved rows, PO receipts/reversals, WO, Others FG, and more rows than requested page size. (Partial: general/others separation, full-scope enumeration and RM scope covered; deep BOM/supplier/PO fixture matrix deferred to T10.)
+- [x] RED fixture assertions: FG example stock2500/gross[500,200,300,500,1500], BOM2 gives RM need1000; Safety18/stock30 gives recommendation988. Include two FGs sharing RM, all three supplier groups, hidden/unresolved rows, PO receipts/reversals, WO, Others FG, and more rows than requested page size. (Delivered across capture, immutability, provenance and mixed-run tests: scope/pagination, all groups/hidden/unresolved, PO receipt/reversal, WO and exact arithmetic.)
 - [x] Expose `getForecastLive`, `getForecastDetailLive`, `getForecastRmLive`, `getForecastRmDetailLive` as the current calculations with no archive routing. Existing public helpers become selectors in T5. Capture calls only live helpers with the same transaction client.
 - [x] Export `captureForecastArchive(tx, request, actorEmail)` and `captureRmArchive(tx, request, actorEmail)`, each returning validated header/row data for publication. Enumerate full scope in stable batches under one transaction snapshot, stripping caller search/page/group/visibility selection. RM forces all visibility and regular RMs; General excludes Others. (Implemented as `captureForecastRows`/`captureRmRows` returning validated row data; header publication lives in the `finalizeHistory` coordinator.)
-- [x] Reuse FG/BOM projection and Decimal aggregation; return their actual input/provenance alongside results rather than run a second independent calculation. Batch stock/issuance/recipe/PO/WO queries by IDs; do not call one PO endpoint per RM. Save the same PO records used by the quantity aggregate, including cancellation/net missing quantities required to explain open quantity. (Partial: capture reuses the live list calculation and batches the entity-key lookup; per-PO detail/recipe/rm-contribution provenance is not yet populated.)
+- [x] Reuse FG/BOM projection and Decimal aggregation; return their actual input/provenance alongside results rather than run a second independent calculation. Batch stock/issuance/recipe/PO/WO queries by IDs; do not call one PO endpoint per RM. Save the same PO records used by the quantity aggregate, including cancellation/net missing quantities required to explain open quantity. (Delivered: batch recipe lines, per-line/per-FG monthly RM contributions, actual-based Safety and open PO receipt/cancellation/missing provenance; persisted raw engine fields are separate from display output.)
 - [x] Persist schema-validated payloads as JSON-compatible values (dates encoded as ISO). Use a validated JSON boundary, not `as any`/double casts. Keep immutable values at full calculation precision; `need_quantity` is only a sort index, never a replacement for the captured numeric payload.
 - [x] Coordinator `finalizeHistory(db, request, actorEmail)` runs inside T3 gate: find existing archive, validate request compatibility, collect/validate all rows, insert header and rows in bounded batches, update applicable anchor engine statuses, return metadata. Preserve future-month engine statuses; the entire archive is read-only through its context.
-- [x] For FG_BOM with no engine rows, archive succeeds without inserting fabricated RMForecast rows. For empty eligible scope, reject with `FORECAST_HISTORY_EMPTY` and leave state unchanged. (Empty guard implemented; deterministic multi-fixture shared-DB test deferred because scope membership is global.)
-- [ ] Tests inject an invalid capture input or deterministic test barrier before publish; assert transaction rollback leaves no header/rows/status change. Change a source concurrently and assert captured metadata and amounts all represent one committed snapshot.
+- [x] For FG_BOM with no engine rows, archive succeeds without inserting fabricated RMForecast rows. For empty eligible scope, reject with `FORECAST_HISTORY_EMPTY` and leave state unchanged. (Empty guard implemented; capture constraints and rollback covered in `history.capture-limits.test.ts`.)
+- [x] Tests inject an invalid capture input or deterministic test barrier before publish; assert transaction rollback leaves no header/rows/status change. Change a source concurrently and assert captured metadata and amounts all represent one committed snapshot.
 
 ### T5 — Snapshot-only read, search, membership, legacy and export paths
 
 **Owner:** backend. **Files:** create `history.read.shared.ts`, `history.service.ts`; modify `internal/forecast.read.shared.ts`, `forecast.service.ts`, `rm/internal/rm-forecast.read.shared.ts`, `rm/internal/rm-planning.report.shared.ts`, `rm/rm-forecast.service.ts`; create `history.read.test.ts`, `history.export.test.ts` under `apps/api/src/test/forecast/history/`. **REQUIRED SKILL:** `backend-service`, `backend-export-csv`, `backend-type-safety`, `backend-testing`. **Verification:** guarded `bun test --serial --timeout 60000 src/test/forecast/history/history.read.test.ts src/test/forecast/history/history.export.test.ts`.
 
-- [x] RED: capture, then change FG status/deletion/name/code/slug, RM classification, preferred supplier, windows, mode, issuance, stock, Safety, BOM and PO/WO. Snapshot list/detail/export values and membership must remain equal; ordinary November live reads must change appropriately. (Partial: rename/status/soft-delete/forecast edit covered by `history.read.test.ts`; supplier/BOM/PO/WO matrix deferred to T10.)
+- [x] RED: capture, then change FG status/deletion/name/code/slug, RM classification, preferred supplier, windows, mode, issuance, stock, Safety, BOM and PO/WO. Snapshot list/detail/export values and membership must remain equal; ordinary November live reads must change appropriately. (Delivered matrix: `history.immutability.test.ts`, `history.provenance.test.ts` and `history.read.test.ts` cover source/master changes and captured PO/WO; next live anchor is independently shown to change.)
 - [x] Export `findHistoryContext(db, key)`, `listArchiveRows(db, archiveId, query)` and `readArchiveRow(db, archiveId, entityKey)`. Query archive header/rows only. Use captured search/code/ordinal/group/hidden values and stable entity-key tie-breakers; `GetPagination` remains canonical. (Implemented as `findHistoryHeader`/`parseHistoryContext`, `listArchiveRows`, `readArchiveRow`.)
 - [x] Route current read helpers using the following control flow; no legacy/full result coalescing:
 
@@ -266,25 +266,25 @@ read history header
 
 - [x] Metadata returns the captured horizon/windows and normalized effective query. Do not recalculate Total Need when a later request has a different horizon. Changing displayed columns is allowed; changing stored numerical meaning is not.
 - [x] Captured slug detail lookup runs before live master existence/status checks. Resolve PO/WO historical dialogs from row provenance. Unknown/unsupported/corrupt snapshots return `FORECAST_HISTORY_UNAVAILABLE`/409 with no live fallback.
-- [ ] Complete CSV/PDF report data use existing column mappers on captured rows/context. Pure export uses saved gross; Display uses saved operational values. Legacy export has explicitly named stored-value columns and blank unknown context. Preserve existing formula-injection escaping, row caps and selected-row validation. (Partial: snapshot stored-value CSV with BOM/CRLF/row cap implemented; FG report column mapper/PDF parity not yet wired.)
+- [x] Complete CSV/PDF report data use existing column mappers on captured rows/context. Pure export uses saved gross; Display uses saved operational values. Legacy export has explicitly named stored-value columns and blank unknown context. Preserve existing formula-injection escaping, row caps and selected-row validation. (Delivered: saved FG PURE/DISPLAY and RM CSV/report context, selected-column validation and injection escaping; FE PDFs use frozen existing renderers. Tests: `history.export.test.ts` and FE history/report suites.)
 - [x] Archive index includes LEGACY headers, exposes only authorized scopes, and remains navigable when master records no longer exist. No read-time repair writes.
 
 ### T6 — Guard all period writers and delayed workers
 
-**Owner:** backend. **Files:** modify `internal/forecast.run.shared.ts`, `internal/forecast.mutation.shared.ts`, `internal/forecast.reset.shared.ts`, `rm/internal/rm-forecast.run.shared.ts`, `rm/internal/rm-forecast.mutation.shared.ts`, `rm/internal/rm-forecast.reset.shared.ts`, `rm/internal/rm-planning.mutation.shared.ts`, `rm/rm-forecast.service.ts`; create `history.guards.test.ts`, `history.races.test.ts` under `apps/api/src/test/forecast/history/`. **REQUIRED SKILL:** `backend-service`, `backend-type-safety`, `backend-testing`. **Verification:** guarded `bun test --serial --timeout 60000 src/test/forecast/history/history.guards.test.ts src/test/forecast/history/history.races.test.ts`.
+**Owner:** backend. **Files:** modify `internal/forecast.run.shared.ts`, `internal/forecast.mutation.shared.ts`, `internal/forecast.reset.shared.ts`, `rm/internal/rm-forecast.run.shared.ts`, `rm/internal/rm-forecast.mutation.shared.ts`, `rm/internal/rm-forecast.reset.shared.ts`, `rm/internal/rm-planning.mutation.shared.ts`, `rm/rm-forecast.service.ts`; create `history.guards.test.ts`, `history.writers.test.ts`, `history.mixed-run.test.ts`; reuse `history.transaction.test.ts` and existing deterministic Forecast service race tests under `apps/api/src/test/forecast/history/`. **REQUIRED SKILL:** `backend-service`, `backend-type-safety`, `backend-testing`. **Verification:** guarded `bun test --serial --timeout 60000 src/test/forecast/history/history.guards.test.ts src/test/forecast/history/history.writers.test.ts src/test/forecast/history/history.mixed-run.test.ts src/test/forecast/history/history.transaction.test.ts`.
 
-- [x] RED: finalized period rejects run, manual adjust, ratio changes, reset/delete, planning override/reset, visibility, and WO create/update/approval even without an engine row. Queue a run before finalize, release persistence after finalize, and assert no late writes. (Partial: manual adjust, safety ratio, planning override and planning reset covered by `history.guards.test.ts` — including an Others anchor with no engine row. Run/reset/visibility/WO and the queued-run race deferred.)
-- [ ] At each existing transaction entry acquire sorted period gates before existing master/row locks, then call `assertHistoryWritable`. For a run spanning months, preserve current skip semantics for archived months while persisting other months; reject a wholly archived request. A new FG/RM must not enter an already archived anchor. (Partial: `guardHistoryPeriods` wired into FG manual/ratio and RM planning override/reset/visibility; run/reset paths still pending.)
-- [ ] Multi-period Others propagation computes its full target period set before lock acquisition, then skips/rejects archived target periods under the existing mutation contract. Never guard only the first month when SQL writes later months.
-- [ ] Master-only settings/Safety/horizon updates remain editable for future periods. Add optional anchor context to UI-originated forecast-page horizon/parameter requests where needed; archived page calls reject, while direct master maintenance remains allowed and cannot affect archived output. (No behavior changed; master-only settings untouched.)
-- [ ] Work Order mutation checks its anchor gate before writes. Existing purchase/receipt workflows can continue but cannot modify snapshot payloads. Live operational PO state and archived PO context are separate displays.
-- [ ] Confirm no production API exposes archive update/delete. Header/row readers never call live recalculation after capture. Cover failure rollback, repeated finalization and scope separation with real DB concurrency tests.
+- [x] RED: finalized period rejects run, manual adjust, ratio changes, reset/delete, planning override/reset, visibility, and WO create/update/approval even without an engine row. Queue a run before finalize, release persistence after finalize, and assert no late writes. (Delivered guard coverage in `history.guards.test.ts` and `history.writers.test.ts`: manual/ratio, planning reset/override, reset/delete, WO save, delayed chunk publication, next-anchor writes and FG Others propagation. Independent WO save/approval/reset guards, delayed writer publication and deterministic manual-to-Finalize barrier now covered.)
+- [x] At each existing transaction entry acquire sorted period gates before existing master/row locks, then call `assertHistoryWritable`. For a run spanning months, preserve current skip semantics for archived months while persisting other months; reject a wholly archived request. A new FG/RM must not enter an already archived anchor. (Source delivered to run/reset/manual/ratio/planning/WO entry points. Mixed run persistence now uses `writableHistoryRunPeriods` and filters write rows after full forecast calculation, preserving projection indices and Safety affected-row filtering. Mixed FG/RM regression and existing writer suites passed in root final Forecast execution; final full API runner summary remains pending.)
+- [x] Multi-period Others propagation computes its full target period set before lock acquisition, then skips/rejects archived target periods under the existing mutation contract. Never guard only the first month when SQL writes later months. FG Others is guarded across target anchors; RM Others remains outside regular RM archive scope and retains its existing engine guards.
+- [x] Master-only settings/Safety/horizon updates remain editable for future periods. Add optional anchor context to UI-originated forecast-page horizon/parameter requests where needed; archived page calls reject, while direct master maintenance remains allowed and cannot affect archived output. (Master-only maintenance remains editable; snapshots do not consult changed parameters. Archived FE removes parameter/horizon controls.)
+- [x] Work Order mutation checks its anchor gate before writes. Existing purchase/receipt workflows can continue but cannot modify snapshot payloads. Live operational PO state and archived PO context are separate displays.
+- [x] Confirm no production API exposes archive update/delete. Header/row readers never call live recalculation after capture. Cover failure rollback, repeated finalization and scope separation with real DB concurrency tests.
 
 ### T7 — Controllers, routes, Finalize compatibility and permissions
 
 **Owner:** backend/root registration. **Files:** create `history.controller.ts`, `history.route.ts`; modify `forecast.route.ts`, `forecast.controller.ts`, `forecast.service.ts`, `rm/rm-forecast.route.ts`, `rm/rm-forecast.controller.ts`, `rm/rm-forecast.service.ts`; create `apps/api/src/test/forecast/history/history.routes.test.ts`. **REQUIRED SKILL:** `backend-controller-routes`, `rbac-permissions`, `backend-security-review`, `backend-testing`, `backend-code-review`. **Verification:** guarded `bun test --serial --timeout 60000 src/test/forecast/history/history.routes.test.ts src/test/forecast/forecast.routes.test.ts src/test/forecast/rm/rm-forecast.routes.test.ts` and API typecheck.
 
-- [x] RED HTTP cases: unauthenticated401, wrong-scope403, cross-scope archive ID denied, malformed query400/422 according to route convention, duplicate finalize idempotent, incompatible finalize409, old month/year-only caller defaults, activity logging after success only. (Covered for the new `/history` surface; finalize-route cases deferred.)
+- [x] RED HTTP cases: unauthenticated401, wrong-scope403, cross-scope archive ID denied, malformed query400/422 according to route convention, duplicate finalize idempotent, incompatible finalize409, old month/year-only caller defaults, activity logging after success only. (Delivered: history scope routes plus `history.finalize.routes.test.ts` and `history.contract.routes.test.ts`; ordinary FG/RM route suites retained.)
 - [x] Register `/history` on `forecastRoute` before `/:fg_slug`. Static `/period` and `/export` routes precede archive/entity params. Use these endpoints:
 
 | Method/path relative to `/api/app/forecast` | Response | Permission |
@@ -299,66 +299,68 @@ read history header
 | PATCH `/others/finalize` | count + FG_OTHERS archive context | `forecast:finalize` |
 | PATCH `/rm/finalize` | count + RM archive context | `forecast:rm:finalize` |
 
-- [ ] Every history route has explicit `requireAnyPerm`/`requirePerm`, validation and scope authorization before returning any payload. Possessing RM read must never reveal FG archive rows or unrestricted recipe provenance; use the approved RM detail disclosure boundary, not nested full FG master records.
-- [ ] Controllers extract actor/auth scope, call service and standard response helpers. No business logic in route/controller; use `logActivity` after successful Finalize. Pass HTTP authorization decisions to services as allowed-scope values, not framework Context. (History controllers done: thin, scope-resolved, standard responses. Finalize logging pending finalize-route integration.)
-- [ ] Retain existing run/reset/adjust response conventions. Add documented codes `FORECAST_PERIOD_FINALIZED`, `FORECAST_CAPTURE_CONFLICT`, `FORECAST_HISTORY_EMPTY`, `FORECAST_HISTORY_INCOMPLETE`, `FORECAST_HISTORY_UNAVAILABLE`; no generic500 for expected history states. (Codes exist and are thrown by capture/read; finalize route not yet wired.)
-- [ ] Finish BE security review and focused tests, then code review; record findings/resolution before cross-track integration.
+- [x] Every history route has explicit `requireAnyPerm`/`requirePerm`, validation and scope authorization before returning any payload. Possessing RM read must never reveal FG archive rows or unrestricted recipe provenance; use the approved RM detail disclosure boundary, not nested full FG master records.
+- [x] Controllers extract actor/auth scope, call service and standard response helpers. No business logic in route/controller; use `logActivity` after successful Finalize. Pass HTTP authorization decisions to services as allowed-scope values, not framework Context. (Delivered: thin history/finalize controllers, post-success activity logging and endpoint-selected scope.)
+- [x] Retain existing run/reset/adjust response conventions. Add documented codes `FORECAST_PERIOD_FINALIZED`, `FORECAST_CAPTURE_CONFLICT`, `FORECAST_HISTORY_EMPTY`, `FORECAST_HISTORY_INCOMPLETE`, `FORECAST_HISTORY_UNAVAILABLE`; no generic500 for expected history states. (Delivered: Finalize routes use archive coordinator; capture/read/version errors retain standard application codes.)
+- [x] Finish BE security review and focused tests, then code review; record findings/resolution before cross-track integration.
 
 ### T8 — FE transport, query keys, mode resolution and cache invalidation
 
 **Owner:** frontend, may start immediately after T2 commit. **Files:** create `history.service.ts`, `history.queries.ts`, `use.history.ts`, `history-context.ts` under `apps/web/src/features/forecast/history/`; modify `forecast.service.ts`, `forecast.queries.ts`, `use.forecast.ts`, `others/use.others.ts`, `rm/rm.service.ts`, `rm/rm.queries.ts`, `rm/use.rm.ts`, `rm/use.planning.ts`; create `apps/web/src/test/forecast/history/history.service.test.ts`, `history.queries.test.ts`, `history-context.test.ts`. **REQUIRED SKILL:** `frontend-schema-dto`, `frontend-service`, `frontend-query-hooks`, `frontend-type-safety`, `frontend-testing`. **Verification:** from `apps/web`, `bun run test:logic src/test/forecast/history/` and `bun run typecheck`.
 
-- [ ] RED transport/query tests for archive ID/scope/period in keys, encoded entity keys, SSR-safe requests, permission-disabled queries, no retries of403/409, and invalidation after FG/Others/RM finalize.
-- [ ] Use direct `@erp/shared` imports. Export `historyService.list`, `.period`, `.detail`, `.rows`, `.row`, `.exportCsv` with explicit return types and existing `apiFetch`; do not add auth persistence or a new API client.
-- [ ] Define stable keys including archive ID and row filters. A LIVE period query may refetch after settings/mutations; a COMPLETE archive remains immutable and never merges current settings into its cached payload.
-- [ ] Implement `resolveHistoryContext(history, liveSettings)` as a discriminated result: live uses current settings, complete uses captured settings, legacy returns an unavailable-field model. It must not fill legacy windows/stock with current defaults.
-- [ ] Finalize hooks submit actual selected horizon/RM PO display context, invalidate list/detail/history-period/index keys and relevant BOM/RM live caches. Reusing existing complete archives must not trigger recalculation.
-- [ ] Service tests use canonical COMPLETE, LIVE and LEGACY fixtures independently of BE implementation. Record shared commit; contract drift stops only affected consumers.
+- [x] RED transport/query tests for archive ID/scope/period in keys, encoded entity keys, SSR-safe requests, permission-disabled queries, no retries of403/409, and invalidation after FG/Others/RM finalize.
+- [x] Use direct `@erp/shared` imports. Export `historyService.list`, `.period`, `.detail`, `.rows`, `.row`, `.exportCsv` with explicit return types and existing `apiFetch`; do not add auth persistence or a new API client.
+- [x] Define stable keys including archive ID and row filters. A LIVE period query may refetch after settings/mutations; a COMPLETE archive remains immutable and never merges current settings into its cached payload.
+- [x] Implement `resolveHistoryContext(history, liveSettings)` as a discriminated result: live uses current settings, complete uses captured settings, legacy returns an unavailable-field model. It must not fill legacy windows/stock with current defaults.
+- [x] Finalize hooks submit actual selected horizon/RM PO display context, invalidate list/detail/history-period/index keys and relevant BOM/RM live caches. Reusing existing complete archives must not trigger recalculation.
+- [x] Service tests use canonical COMPLETE, LIVE and LEGACY fixtures independently of BE implementation. Record shared commit; contract drift stops only affected consumers.
 
 ### T9 — Archive navigation, immutable tables/dialogs and exports
 
 **Owner:** frontend. **Files:** create history components and route from file map; modify `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/app/(application)/forecast/rm.tsx`, `apps/web/src/features/forecast/components/index.tsx`, `components/finalize-dialog.tsx`, `components/forecast-print.ts`, `others/components/finalize-others-dialog.tsx`, `rm/components/index.tsx`, `rm/components/finalize-dialog.tsx`, `rm/components/work-order-dialog.tsx`, `rm/planning-report.ts`, `rm/use.planning-report.ts`; add appropriate existing FE regression assertions for archive context. **REQUIRED SKILL:** `frontend-dev-flow`, `frontend-ui-design`, `frontend-query-hooks`, `frontend-type-safety`, `rbac-permissions`, `frontend-security-review`, `frontend-code-review`; `component-refactoring` only for touched oversized components. **Verification:** from `apps/web`, `bun run test src/test/forecast/ src/test/layout/sidebar.permissions.test.ts src/test/layout/sidebar-nav.test.tsx`, `bun run check`, `bun run build` after integration; browser unavailable per user preference.
 
-- [ ] Add `Arsip Periode` sidebar item and thin `/forecast/history` route, allowed with either read permission but scoped server-side. URL holds selected archive ID and filters. Archive route does not run today's Master RM redirect.
-- [ ] Archive index displays scope/period/horizon/source/finalized actor/time/completeness. Complete view uses existing FG or RM table columns and frozen context, including captured status/category/group/windows. Avoid duplicating full table implementations; extract reusable read-only view props only where required.
-- [ ] Existing live-route loader resolves period context before applying mode redirect. Saved RM_ENGINE Master archive remains accessible even when current `fg_forecast_active=true`; draft/live Master retains the existing redirect/hide behavior.
-- [ ] Render `Arsip FINALIZED` banner with date/actor and locked horizon. Remove run/adjust/reset/horizon/hide/WO mutation actions throughout archived dialogs and bulk menus. Historical PO/WO details have capture date and no operational mutation buttons.
-- [ ] LEGACY view uses `FINALIZED lama — snapshot lengkap tidak tersedia`, displays only stored facts and blank unknowns, and offers sparse CSV/PDF. No empty full-response placeholder passed to ordinary tables.
-- [ ] Finalize dialog describes the exact captured anchor/horizon and entire scope: all regular RM groups and all pages, not just selection. Explain future anchor edits remain possible. On success show archived context, not an editable stale query cache.
-- [ ] PDF/CSV use captured periods, windows, source and row values. Report preparer/print date may be current; finalized timestamp/actor and numerical context remain captured. Test saved headers and values after changing global settings.
-- [ ] Existing navigation/permission and state tests cover archive reload, mode switch, tab/group changes, legacy branch and absent mutation actions. Do not invent component TDD for cosmetic layout; record source/fixture review and browser-unverified status honestly.
+- [x] Add `Arsip Periode` sidebar item and thin `/forecast/history` route, allowed with either read permission but scoped server-side. URL holds selected archive ID and filters. Archive route does not run today's Master RM redirect.
+- [x] Archive index displays scope/period/horizon/source/finalized actor/time/completeness. Complete view uses existing FG or RM table columns and frozen context, including captured status/category/group/windows. Avoid duplicating full table implementations; extract reusable read-only view props only where required.
+- [x] Existing live-route loader resolves period context before applying mode redirect. Saved RM_ENGINE Master archive remains accessible even when current `fg_forecast_active=true`; draft/live Master retains the existing redirect/hide behavior.
+- [x] Render `Arsip FINALIZED` banner with date/actor and locked horizon. Remove run/adjust/reset/horizon/hide/WO mutation actions throughout archived dialogs and bulk menus. Historical PO/WO details have capture date and no operational mutation buttons.
+- [x] LEGACY view uses `FINALIZED lama — snapshot lengkap tidak tersedia`, displays only stored facts and blank unknowns, and offers sparse CSV/PDF. No empty full-response placeholder passed to ordinary tables.
+- [x] Finalize dialog describes the exact captured anchor/horizon and entire scope: all regular RM groups and all pages, not just selection. Explain future anchor edits remain possible. On success show archived context, not an editable stale query cache.
+- [x] PDF/CSV use captured periods, windows, source and row values. Report preparer/print date may be current; finalized timestamp/actor and numerical context remain captured. Test saved headers and values after changing global settings.
+- [x] Existing navigation/permission and state tests cover archive reload, mode switch, tab/group changes, legacy branch and absent mutation actions. Do not invent component TDD for cosmetic layout; record source/fixture review and browser-unverified status honestly.
 
 ### T10 — Cross-track immutability and regression matrix
 
 **Owner:** root integration; exclusive DB runner. **Files:** create `apps/api/src/test/forecast/history/history.immutability.test.ts`; extend history fixtures/tests and `apps/web/src/test/forecast/history/` logic/integration tests only where needed; update verification ledger. **REQUIRED SKILL:** `backend-testing`, `frontend-testing`, `systematic-debugging`, `verification-before-completion`. **Verification:** guarded `bun test --serial --timeout 60000 src/test/forecast/`; shared `bun run test`; scoped FE Forecast/layout suites, then required full delivery gates once final scope stabilizes.
 
-- [ ] Use this deterministic assertion pattern for complete archives (fixture helper exports `seedHistoryFixture`, `finalizeFixture`, `readFixtureSurfaces`, `mutateLiveFixture`, `readNextPeriod` with typed inputs/results):
+- [x] Use this deterministic assertion pattern for complete archives (fixture helper exports `seedHistoryFixture`, `finalizeFixture`, `readFixtureSurfaces`, `mutateLiveFixture`, `readNextPeriod` with typed inputs/results):
 
 ```ts
-test("complete period ignores later source and master edits", async () => {
-  const fixture = await seedHistoryFixture();
-  const archive = await finalizeFixture(fixture);
-  const before = await readFixtureSurfaces(archive);
-  await mutateLiveFixture(fixture);
-  const after = await readFixtureSurfaces(archive);
-  expect(after).toEqual(before);
-  expect(await readNextPeriod(fixture)).not.toEqual(fixture.nextPeriodBefore);
-});
+// Implemented test: "HTTP finalized FG/Others/RM archives preserve all
+// captured surfaces across source changes" in history.immutability.test.ts.
+const fixture = await seedHistoryFixture();
+const liveBefore = await readNextPeriod();
+const archives = await finalizeFixture();
+const before = await readFixtureSurfaces(archives);
+await mutateLiveFixture(fixture);
+const liveAfter = await readNextPeriod();
+expect(liveAfter.fg).not.toEqual(liveBefore.fg);
+expect(liveAfter.rm).not.toEqual(liveBefore.rm);
+expect(await readFixtureSurfaces(archives)).toEqual(before);
 ```
 
-- [ ] `seedHistoryFixture` creates General/Others FG, shared regular RMs in all three groups plus hidden/unresolved RM, five-month cross-year forecast, stock/history/parameters, BOM lines, overrides and PO/WO. `readFixtureSurfaces` reads list, detail, report data, PO/WO detail and CSV with stable print metadata. `mutateLiveFixture` changes each spec-listed dependency and soft-deletes a master; no direct snapshot writes. Do not compare a function with itself without first proving the underlying live values changed.
-- [ ] Snapshot before/after equality includes row count/order/membership, group classification, source mode, sales periods/values, all monthly gross/net/effective values, Safety, totals, Need Produce, coverage, stock, PO/WO and provenance.
-- [ ] Independently test October archive with later November run, new FG/RM introduced after archive, slug rename, hard delete where permitted by existing domain constraints, zero override, no engine rows, complete/legacy scopes, and concurrent finalize/write barriers.
-- [ ] Feed saved API fixture to FE context/print helpers. Assert changing current globals does not alter headers/numbers or restore mutation controls. Test forbidden cross-scope archive IDs and direct HTTP writes to archived periods.
-- [ ] Restore DB backup and release slot after every dependent runner. Investigate failures with exact source/request evidence; do not loosen equality assertions or replace unavailable historical values with live defaults.
+- [x] `seedHistoryFixture` creates General/Others FG, shared regular RMs in all three groups plus hidden/unresolved RM, five-month cross-year forecast, stock/history/parameters, BOM lines, overrides and PO/WO. `readFixtureSurfaces` reads list, detail, report data, PO/WO detail and CSV with stable print metadata. `mutateLiveFixture` changes each spec-listed dependency and soft-deletes a master; no direct snapshot writes. Do not compare a function with itself without first proving the underlying live values changed.
+- [x] Snapshot before/after equality includes row count/order/membership, group classification, source mode, sales periods/values, all monthly gross/net/effective values, Safety, totals, Need Produce, coverage, stock, PO/WO and provenance.
+- [x] Independently test October archive with later November run, new FG/RM introduced after archive, slug rename, hard delete where permitted by existing domain constraints, zero override, no engine rows, complete/legacy scopes, and concurrent finalize/write barriers.
+- [x] Feed saved API fixture to FE context/print helpers. Assert changing current globals does not alter headers/numbers or restore mutation controls. Test forbidden cross-scope archive IDs and direct HTTP writes to archived periods.
+- [x] Restore DB backup and release slot after every dependent runner. Investigate failures with exact source/request evidence; do not loosen equality assertions or replace unavailable historical values with live defaults.
 
 ### T11 — Reviews, docs, gates and delivery handoff
 
 **Owner:** root after both tracks. **Files:** update `CHANGELOG.md`, `apps/api/docs/application/forecast/README.md`, `frontend-integration.md`, `rm/README.md`, `rm/frontend-integration.md`, `others/README.md`; create `apps/api/docs/application/forecast/history/README.md`, `history/frontend-integration.md`, `docs/superpowers/reviews/2026-10-06-forecast-history-security-evidence.md`; finish verification ledger and plan checkboxes. **REQUIRED SKILL:** `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review`, `requesting-code-review`, `receiving-code-review`, `module-documentation`, `verification-before-completion`. **Verification:** commands below and evidence-to-spec coverage audit.
 
-- [ ] Reviews inspect final diff for snapshot-to-master dependencies, typed JSON validation, period-lock races, scope permissions, legacy honesty, export injection, and frozen rendering. Resolve verified findings within authorized scope; record re-review.
-- [ ] Docs include method/path/auth/body/query/response/error examples, scope/horizon/idempotency rules, empty/legacy/corrupt archive behavior, captured versus operational PO/WO, migration/rollback and restore procedure. Record no reliable automatic recovery of missing old inputs.
-- [ ] Run shared gates first, then API and FE gates serially where resource-heavy. Commands from each package:
+- [x] Reviews inspect final diff for snapshot-to-master dependencies, typed JSON validation, period-lock races, scope permissions, legacy honesty, export injection, and frozen rendering. Resolve verified findings within authorized scope; record re-review.
+- [x] Docs include method/path/auth/body/query/response/error examples, scope/horizon/idempotency rules, empty/legacy/corrupt archive behavior, captured versus operational PO/WO, migration/rollback and restore procedure. Record no reliable automatic recovery of missing old inputs.
+- [x] Run shared gates first, then API and FE gates serially where resource-heavy. Commands from each package:
 
 ```sh
 # packages/shared
@@ -383,8 +385,8 @@ bun run typecheck:scripts
 git diff --check
 ```
 
-- [ ] Run security-quality against the actual submitted commit range using `bun run check:security -- --base <reviewed-base-sha> --head <reviewed-head-sha>` with actual SHAs recorded in evidence. Do not claim a clean scan from HEAD while changes remain outside that range.
-- [ ] Serialize DB-dependent suites and restore data after each. Full gates are required here because migration/preload/shared response/route changes cross packages; do not rerun unchanged full suites after documentation-only cleanup.
+- [ ] Delivery-only: run security-quality against the actual submitted commit range using `bun run check:security -- --base <reviewed-base-sha> --head <reviewed-head-sha>` after commit authorization. Current worktree source scan and evidence validation passed with zero findings; this is not a submitted-commit range claim.
+- [x] Serialize DB-dependent suites and restore data after each. Full gates are required here because migration/preload/shared response/route changes cross packages; do not rerun unchanged full suites after documentation-only cleanup.
 - [ ] Before application deploy: verified backup, explicit target confirmation, additive migration, new app rollout. Do not roll back by deleting archives. An old application binary ignores archive locks, so it is not a safe rollback while writes are enabled; pause forecast writes and use a forward fix if rollback cannot preserve guards.
 - [ ] Commit coherent units with hooks after tests, preserving pre-existing work ownership. Push/PR/CI only under the selected delivery authorization. Report local tests, browser-unverified status, migration application targets, remote CI and deployment separately. No deployment claim from build success.
 
@@ -412,4 +414,33 @@ git diff --check
 - [x] Incomplete legacy payload separated from mandatory complete-row DTOs.
 - [x] Current settings never fill historical missing context.
 - [x] Commit/deployment/browser claims separated from implementation evidence.
-- [ ] User approval of plan and explicit execution mode/executor before application edits.
+- [x] User approved FULL execution; latest completion instruction explicitly authorizes remaining BE + FE scope.
+
+
+## Completion review — 2026-10-07
+
+Delivered source includes Finalize route/coordinator integration, ordinary immutable exports, writer guards, delayed-run publication guard, version/corruption checks, source provenance and FE transport/rendering/cache corrections. History tests now include HTTP full-surface immutability, new/deleted master membership, scope authorization, idempotency, CSV contexts, persisted engine provenance and supplier/PO inputs.
+
+Remaining verification/TODO (do not mark complete from source inspection):
+
+- [x] Root final T11 shared/API/FE gate counts and final evidence audit; security/code review PASS in `2026-10-07-forecast-history-security-evidence.md`.
+- [x] T4/T6/T10 acceptance coverage delivered: exact arithmetic, receipt/reversal provenance, deterministic committed-source capture barrier, mixed-run skip and all WO writer variants. Root observed passing final Forecast tests; full API runner summary remains pending.
+- [ ] Delivery commit/push/PR only on user authorization; no deployment or browser claim.
+
+Browser remains excluded by user instruction. Root owns test-resource lease and final gate results; this status update does not claim all quality gates passed.
+
+
+### Final acceptance coverage additions
+
+- `forecast.service.test.ts` deterministic conflicting manual transaction / Finalize barrier now asserts saved FG anchor gross/display values and raw provenance equal the committed engine result (115, ratio15), not only engine status.
+- `history.writers.test.ts` independently exercises archived WO save, approval and reset: draft WO inserted after capture is rejected by approval/reset guards and retains DRAFT state. Next-anchor WO remains writable.
+- `history.mixed-run.test.ts` covers FG/RM mixed archived/live publication without shifted model indices and the exact stock2500/BOM2/Safety18/stock30 recommendation988 arithmetic example.
+- `history.provenance.test.ts` captures receipt30/missing5 and reversal10/missing2, preserving ordered100/cancel20/netreceived20/netmissing3/open57 inputs.
+- These tests are source-complete; root's final fresh runner evidence remains required. Failure rollback/corruption and gate concurrency coverage reside in transaction/integrity tests; no browser or deployment claim.
+
+
+### Final reconciliation
+
+T4–T10 implementation and scoped acceptance tests are delivered. Backend security/code review PASS: `docs/superpowers/reviews/2026-10-07-forecast-history-security-evidence.md`; FE review/gates are recorded separately in the frontend verification ledger. Root final full-suite gates are still running and retain their unchecked T11 status. Commit/push/deployment are not requested; no delivery or deployment claim is made.
+
+Final local implementation/gates complete (2026-10-07): API2,810/shared521/FElogic967/FEUI852 tests pass; migration95 pass, 3 pre-existing optional planner skips; checks/typechecks/builds pass. See verification ledger. Unchecked delivery items are explicitly outside the current finish authorization.

@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { BadRequestError, NotFoundError } from "../../../../lib/errors.js";
+import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/errors.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type {
     QueryForecastDTO,
@@ -23,6 +23,7 @@ import {
 } from "./forecast.types.shared.js";
 import type { ForecastArchiveScopeDTO } from "@erp/shared/forecast/history/history.schema";
 import {
+    parseHistoryContext,
     findHistoryHeader,
     findScopeHeaders,
     readForecastDetailFromHistory,
@@ -493,6 +494,13 @@ export const getForecastDetail = async (
     if (headers.length > 0) {
         const archived = await readForecastDetailFromHistory(db, headers, fgSlug);
         if (archived) return archived;
+        const generalHeader = headers.find((header) => header.scope === "FG_GENERAL");
+        if (generalHeader) {
+            if (parseHistoryContext(generalHeader).state === "LEGACY_INCOMPLETE") {
+                throw new ConflictError("Snapshot lengkap untuk periode ini tidak tersedia", "FORECAST_HISTORY_INCOMPLETE");
+            }
+            throw new NotFoundError("FG tidak ditemukan pada arsip periode ini");
+        }
     }
     const live = await getForecastDetailLive(db, fgSlug, month, year, horizon);
     return { ...live, history: { state: "LIVE", scope: "FG_GENERAL", month, year } };

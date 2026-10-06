@@ -1,3 +1,4 @@
+import { HISTORY_SCHEMA_VERSION } from "./history.version.shared.js";
 import type { Prisma } from "@prisma/client";
 import type {
     ForecastArchivePayloadDTO,
@@ -10,6 +11,7 @@ import {
     ForecastArchivePayloadSchema,
     ForecastArchiveProvenanceSchema,
     ForecastHistoryContextSchema,
+    isForecastArchivePayloadCompatible,
 } from "@erp/shared/forecast/history/history.schema";
 import type {
     ResponseForecastRmDTO,
@@ -88,7 +90,11 @@ export const parseHistoryContext = (header: HistoryHeader): ForecastHistoryConte
         };
     }
     const parsed = ForecastHistoryContextSchema.safeParse(header.context);
-    if (!parsed.success || parsed.data.state !== "COMPLETE") {
+    if (!parsed.success || parsed.data.state !== "COMPLETE" ||
+        parsed.data.schema_version !== HISTORY_SCHEMA_VERSION || header.schema_version !== HISTORY_SCHEMA_VERSION ||
+        parsed.data.archive_id !== header.id || parsed.data.scope !== header.scope ||
+        parsed.data.year !== header.year || parsed.data.month !== header.month ||
+        parsed.data.horizon !== header.horizon || parsed.data.po_months !== header.po_months) {
         throw new ConflictError(
             "Snapshot arsip tidak dapat dibaca",
             "FORECAST_HISTORY_UNAVAILABLE",
@@ -112,19 +118,26 @@ const readClassificationBasis = (
     return "CURRENT_MASTER_AT_MIGRATION";
 };
 
-export const mapStoredRow = (row: HistoryRowRecord, scope: ForecastArchiveScopeDTO): MappedStoredRow => ({
-    scope,
-    entity_key: row.entity_key,
-    slug: row.captured_slug,
-    code: row.captured_code,
-    name: row.captured_name,
-    supplier_group: row.supplier_group as SupplierGroup | null,
-    hidden: row.hidden,
-    ordinal: row.ordinal,
-    need_quantity: row.need_quantity != null ? Number(row.need_quantity) : null,
-    payload: ForecastArchivePayloadSchema.parse(row.payload),
-    provenance: ForecastArchiveProvenanceSchema.parse(row.provenance),
-});
+export const mapStoredRow = (row: HistoryRowRecord, scope: ForecastArchiveScopeDTO): MappedStoredRow => {
+    const payload = ForecastArchivePayloadSchema.safeParse(row.payload);
+    const provenance = ForecastArchiveProvenanceSchema.safeParse(row.provenance);
+    if (!payload.success || !provenance.success || !isForecastArchivePayloadCompatible(payload.data.kind, scope)) {
+        throw new ConflictError("Snapshot arsip tidak dapat dibaca", "FORECAST_HISTORY_UNAVAILABLE");
+    }
+    return {
+        scope,
+        entity_key: row.entity_key,
+        slug: row.captured_slug,
+        code: row.captured_code,
+        name: row.captured_name,
+        supplier_group: row.supplier_group as SupplierGroup | null,
+        hidden: row.hidden,
+        ordinal: row.ordinal,
+        need_quantity: row.need_quantity != null ? Number(row.need_quantity) : null,
+        payload: payload.data,
+        provenance: provenance.data,
+    };
+};
 
 export type ArchivedRowsPage = {
     rows: HistoryRowRecord[];
@@ -236,22 +249,14 @@ export const readForecastDetailFromHistory = async (
         const row = await db.forecastArchiveRow.findFirst({
             where: { archive_id: header.id, captured_slug: slug },
         });
+        if (!row) continue;
         const context = parseHistoryContext(header);
-        if (!row) {
-            if (context.state === "LEGACY_INCOMPLETE") {
-                throw new ConflictError(
-                    "Snapshot lengkap untuk periode ini tidak tersedia",
-                    "FORECAST_HISTORY_INCOMPLETE",
-                );
-            }
-            continue;
+        if (context.state === "LEGACY_INCOMPLETE") {
+            throw new ConflictError("Snapshot lengkap untuk periode ini tidak tersedia", "FORECAST_HISTORY_INCOMPLETE");
         }
         const stored = mapStoredRow(row, header.scope as ForecastArchiveScopeDTO);
         if (stored.payload.kind !== "FG") return unavailable();
         return { ...stored.payload.forecast, history: context };
-    }
-    if (headers.length > 0) {
-        throw new NotFoundError("FG tidak ditemukan pada arsip periode ini");
     }
     return null;
 };

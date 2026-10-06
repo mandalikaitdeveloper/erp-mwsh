@@ -1,3 +1,4 @@
+import { RequestForecastHistorySchema } from "@erp/shared/forecast/history/history.schema";
 import { Hono } from "hono";
 import { requirePerm } from "../../../middleware/permission.js";
 import { validate } from "../../../lib/validator.js";
@@ -74,7 +75,7 @@ forecastRoute.patch(
     requirePerm("forecast:finalize"),
     validate(
         "json",
-        RequestForecastSchema.pick({ month: true, year: true }).required({ month: true, year: true }),
+        RequestForecastHistorySchema.omit({ scope: true }).partial({ horizon: true }),
     ),
     othersFinalizeHandler,
 );
@@ -83,7 +84,7 @@ forecastRoute.patch(
     requirePerm("forecast:finalize"),
     validate(
         "json",
-        RequestForecastSchema.pick({ month: true, year: true }).required({ month: true, year: true }),
+        RequestForecastHistorySchema.omit({ scope: true }).partial({ horizon: true }),
     ),
     finalizeHandler,
 );

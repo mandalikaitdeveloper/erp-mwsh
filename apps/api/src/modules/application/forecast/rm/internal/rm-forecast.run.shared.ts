@@ -1,3 +1,4 @@
+import { writableHistoryRunPeriods } from "../../history/history.transaction.shared.js";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { BadRequestError, NotFoundError } from "../../../../../lib/errors.js";
 import type {
@@ -359,6 +360,7 @@ export const processRmRunChunk = async ({
     actorEmail,
     fgForecastActive,
 }: ProcessRmRunChunkArgs): Promise<ProcessRmRunChunkResult> => {
+    const writablePeriods = await writableHistoryRunPeriods(tx, monthsRange.map((period) => ({ scope: "RM", year: period.year, month: period.month })));
     const lockedRms = await tx.$queryRaw<
         Array<{ id: string; deleted_at: Date | null; is_others: boolean }>
     >`
@@ -450,7 +452,7 @@ export const processRmRunChunk = async ({
             mape: r.mape,
             need_produce: needProduce,
         };
-    });
+    }).filter(row => writablePeriods.has(`RM|${row.year}|${row.month}`));
 
     const result = await tx.$queryRaw<
         Array<{ rm_id: string; month: number; year: number }>
@@ -634,7 +636,7 @@ export const runRmForecast = async (
             }),
             getRunSetting(db),
             db.supplierMaterial.findMany({
-                where: { raw_material_id: { in: rmIds }, is_preferred: true },
+                where: { raw_material_id: { in: rmIds }, is_preferred: true, supplier: { deleted_at: null } },
                 orderBy: { id: "asc" },
             }),
             db.rawMaterialForecastParam.findMany({

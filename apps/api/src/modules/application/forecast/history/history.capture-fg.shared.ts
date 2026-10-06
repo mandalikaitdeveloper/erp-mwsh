@@ -1,10 +1,12 @@
-import type { Prisma } from "@prisma/client";
+import { assertHistoryCaptureSize, HISTORY_CAPTURE_MAX_ROWS } from "./history.capture-limits.shared.js";
+import type { Prisma, Forecast } from "@prisma/client";
 import type {
     ForecastHistoryCapturedSettingsDTO,
     ForecastHistorySourceDTO,
 } from "@erp/shared/forecast/history/history.schema";
 import type { ResponseForecastDTO } from "../forecast.schema.js";
 import { getForecastLive } from "../internal/forecast.read.shared.js";
+import { captureRawForecast } from "./history.capture-provenance.shared.js";
 import type { CaptureHistoryRow } from "./history.capture.types.shared.js";
 
 export type CaptureFgRequest = {
@@ -24,10 +26,8 @@ const buildFgRow = (
     entityKey: string,
     ordinal: number,
     request: CaptureFgRequest,
+    raw: Forecast | undefined,
 ): CaptureHistoryRow => {
-    const anchor = item.monthly_data.find(
-        (month) => month.month === request.month && month.year === request.year,
-    );
     return {
         entity_key: entityKey,
         captured_slug: item.fg_slug,
@@ -53,23 +53,7 @@ const buildFgRow = (
                 year: entry.year,
                 actual_sales: entry.actual_sales,
             })),
-            ...(anchor
-                ? {
-                      raw_forecast: {
-                          month: anchor.month,
-                          year: anchor.year,
-                          base_forecast: anchor.base_forecast,
-                          final_forecast: anchor.final_forecast ?? 0,
-                          need_produce: item.need_produce,
-                          system_ratio: anchor.system_ratio,
-                          additional_ratio: anchor.additional_ratio,
-                          trend: anchor.trend,
-                          model_used: anchor.model_used ?? "LINEAR_REGRESSION",
-                          status: anchor.status ?? "FINALIZED",
-                          is_actionable: anchor.is_actionable,
-                      },
-                  }
-                : {}),
+            ...(raw ? { raw_forecast: captureRawForecast(raw) } : {}),
             row_parameters: {
                 z_value: item.z_value,
                 total_need_horizon: null,
@@ -103,8 +87,9 @@ export const captureForecastRows = async (
                 page,
                 take: CAPTURE_PAGE_SIZE,
             },
-            undefined,
+            HISTORY_CAPTURE_MAX_ROWS,
         );
+        assertHistoryCaptureSize(request.scope, result.total, request.horizon);
         items.push(...result.items);
         if (result.items.length === 0 || items.length >= result.total) break;
         page += 1;
@@ -118,7 +103,13 @@ export const captureForecastRows = async (
     });
     const idBySlug = new Map(masters.map((master) => [master.slug, master.id]));
 
-    return items.map((item, index) =>
-        buildFgRow(item, idBySlug.get(item.fg_slug) ?? item.fg_slug, index, request),
-    );
+
+    const ids = masters.map(master => master.id);
+    const rawRows = await tx.forecast.findMany({ where: { fg_id: { in: ids }, month: request.month, year: request.year } });
+    const rawById = new Map(rawRows.map(row => [row.fg_id, row]));
+    return items.map((item, index) => {
+        const id = idBySlug.get(item.fg_slug) ?? item.fg_slug;
+        const captured = buildFgRow(item, id, index, request, rawById.get(id));
+        return captured;
+    });
 };

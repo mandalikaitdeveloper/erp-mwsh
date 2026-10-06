@@ -1,10 +1,12 @@
-import type { Prisma } from "@prisma/client";
+import { assertHistoryCaptureSize } from "./history.capture-limits.shared.js";
+import type { Prisma, RMForecast } from "@prisma/client";
 import type {
     ForecastHistoryCapturedSettingsDTO,
     ForecastHistorySourceDTO,
 } from "@erp/shared/forecast/history/history.schema";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { getForecastRmLive } from "../rm/internal/rm-forecast.read.shared.js";
+import { captureRawForecast, captureRmRecipeProvenance, captureRmPoProvenance } from "./history.capture-provenance.shared.js";
 import type { CaptureHistoryRow } from "./history.capture.types.shared.js";
 
 export type CaptureRmRequest = {
@@ -24,10 +26,8 @@ const buildRmRow = (
     entityKey: string,
     ordinal: number,
     request: CaptureRmRequest,
+    raw: RMForecast | undefined,
 ): CaptureHistoryRow => {
-    const anchor = item.monthly_data.find(
-        (month) => month.month === request.month && month.year === request.year,
-    );
     const hidden = item.planning?.hidden_at != null;
     return {
         entity_key: entityKey,
@@ -54,23 +54,7 @@ const buildRmRow = (
                 year: entry.year,
                 actual_sales: entry.actual_sales,
             })),
-            ...(anchor
-                ? {
-                      raw_forecast: {
-                          month: anchor.month,
-                          year: anchor.year,
-                          base_forecast: anchor.base_forecast,
-                          final_forecast: anchor.final_forecast ?? 0,
-                          need_produce: item.need_produce,
-                          system_ratio: anchor.system_ratio,
-                          additional_ratio: anchor.additional_ratio,
-                          trend: anchor.trend,
-                          model_used: anchor.model_used ?? "LINEAR_REGRESSION",
-                          status: anchor.status ?? "FINALIZED",
-                          is_actionable: anchor.is_actionable,
-                      },
-                  }
-                : {}),
+            ...(raw ? { raw_forecast: captureRawForecast(raw) } : {}),
             work_order: item.work_order_status
                 ? {
                       status: item.work_order_status,
@@ -109,6 +93,7 @@ export const captureRmRows = async (
             page,
             take: CAPTURE_PAGE_SIZE,
         });
+        assertHistoryCaptureSize("RM", result.total, request.horizon);
         items.push(...result.items);
         if (result.items.length === 0 || items.length >= result.total) break;
         page += 1;
@@ -122,7 +107,20 @@ export const captureRmRows = async (
     });
     const idBySlug = new Map(masters.map((master) => [master.slug, master.id]));
 
-    return items.map((item, index) =>
-        buildRmRow(item, idBySlug.get(item.rm_slug) ?? item.rm_slug, index, request),
-    );
+
+    const ids = masters.map(master => master.id);
+    const rawRows = await tx.rMForecast.findMany({ where: { rm_id: { in: ids }, month: request.month, year: request.year } });
+    const rawById = new Map(rawRows.map(row => [row.rm_id, row]));
+    const [recipes, pos] = await Promise.all([
+        captureRmRecipeProvenance(tx, ids, request.month, request.year, Math.max(request.horizon, 2)),
+        captureRmPoProvenance(tx, ids),
+    ]);
+    return items.map((item, index) => {
+        const id = idBySlug.get(item.rm_slug) ?? item.rm_slug;
+        const captured = buildRmRow(item, id, index, request, rawById.get(id));
+        const recipe = recipes.get(id);
+        const recipeLines = request.source === "FG_BOM" ? recipe?.recipe_lines ?? [] : (recipe?.recipe_lines ?? []).map(({ monthly: _monthly, safety_stock: _safety, ...line }) => line);
+        Object.assign(captured.provenance, { recipe_lines: recipeLines, ...(request.source === "FG_BOM" ? { rm_contributions: recipe?.rm_contributions ?? [] } : {}), po_details: pos.get(id) ?? [] });
+        return captured;
+    });
 };

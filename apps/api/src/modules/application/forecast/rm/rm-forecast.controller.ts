@@ -1,3 +1,4 @@
+import type { RequestForecastHistoryDTO } from "@erp/shared/forecast/history/history.schema";
 import type { Context } from "hono";
 import { sendSuccess, csvResponse } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
@@ -78,7 +79,7 @@ export const safetyRatioHandler = async (c: Context) => {
 };
 
 export const finalizeHandler = async (c: Context) => {
-    const body = getValidated<Required<Pick<RequestForecastRmDTO, "month" | "year">>>(c, "json");
+    const body = getValidated<Pick<RequestForecastHistoryDTO, "month" | "year"> & Partial<Pick<RequestForecastHistoryDTO, "horizon" | "po_months">>>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
     const result = await rmForecastService.finalize(body, actorEmail);
     await logActivity(

@@ -1,3 +1,4 @@
+import { assertHistoryCaptureSize } from "./history.capture-limits.shared.js";
 import { Prisma } from "@prisma/client";
 import type {
     ForecastArchiveScopeDTO,
@@ -22,8 +23,8 @@ import { captureForecastRows } from "./history.capture-fg.shared.js";
 import { captureRmRows } from "./history.capture-rm.shared.js";
 import type { CaptureHistoryRow } from "./history.capture.types.shared.js";
 
-export const HISTORY_SCHEMA_VERSION = 1;
-export const HISTORY_CALCULATION_VERSION = "forecast-history-v1";
+import { HISTORY_SCHEMA_VERSION, HISTORY_CALCULATION_VERSION } from "./history.version.shared.js";
+export { HISTORY_SCHEMA_VERSION, HISTORY_CALCULATION_VERSION } from "./history.version.shared.js";
 
 export type { CaptureHistoryRow } from "./history.capture.types.shared.js";
 
@@ -39,6 +40,7 @@ export type FinalizeHistoryResult = {
     count: number;
     context: ForecastHistoryCompleteContextDTO;
     reused: boolean;
+    finalizedCount: number;
 };
 
 /** JSON-safe boundary: JSON round-trip guarantees a Prisma InputJsonValue. */
@@ -91,10 +93,22 @@ const resolveSource = (
 };
 
 const existingContext = (
-    context: Prisma.JsonValue,
+    header: Prisma.ForecastArchiveGetPayload<object>,
 ): ForecastHistoryCompleteContextDTO | null => {
-    const parsed = ForecastHistoryCompleteContextSchema.safeParse(context);
-    return parsed.success ? parsed.data : null;
+    if (header.completeness !== "COMPLETE") return null;
+    const parsed = ForecastHistoryCompleteContextSchema.safeParse(header.context);
+    if (!parsed.success || parsed.data.schema_version !== HISTORY_SCHEMA_VERSION ||
+        header.schema_version !== HISTORY_SCHEMA_VERSION ||
+        parsed.data.calculation_version !== HISTORY_CALCULATION_VERSION ||
+        header.calculation_version !== parsed.data.calculation_version ||
+        parsed.data.archive_id !== header.id || parsed.data.scope !== header.scope ||
+        parsed.data.year !== header.year || parsed.data.month !== header.month ||
+        parsed.data.horizon !== header.horizon || parsed.data.po_months !== header.po_months ||
+        parsed.data.finalized_by !== header.finalized_by ||
+        parsed.data.finalized_at.getTime() !== header.finalized_at?.getTime()) {
+        throw new ConflictError("Snapshot arsip tidak dapat dibaca", "FORECAST_HISTORY_UNAVAILABLE");
+    }
+    return parsed.data;
 };
 
 /**
@@ -125,7 +139,7 @@ export const finalizeHistory = async (
             },
         });
         if (existing) {
-            const context = existingContext(existing.context);
+            const context = existingContext(existing);
             if (
                 context &&
                 existing.horizon === request.horizon &&
@@ -134,11 +148,23 @@ export const finalizeHistory = async (
                 const count = await tx.forecastArchiveRow.count({
                     where: { archive_id: existing.id },
                 });
-                return { count, context, reused: true };
+                return { count, context, reused: true, finalizedCount: 0 };
             }
             throw new ConflictError("Periode sudah difinalisasi", "FORECAST_PERIOD_FINALIZED");
         }
 
+        // Lock persisted anchor facts before reading outputs. A concurrent
+        // engine writer must finish before capture; Serializable retry then
+        // reloads its committed facts instead of saving a stale projection.
+        if (request.scope === "RM") {
+            await tx.$queryRaw(Prisma.sql`SELECT f.id FROM "rm_forecasts" f JOIN raw_materials rm ON rm.id = f.rm_id
+                WHERE f.month = ${request.month} AND f.year = ${request.year} AND rm.is_others = FALSE
+                ORDER BY f.rm_id FOR UPDATE OF f`);
+        } else {
+            await tx.$queryRaw(Prisma.sql`SELECT f.id FROM "forecasts" f JOIN finish_goods fg ON fg.id = f.fg_id
+                WHERE f.month = ${request.month} AND f.year = ${request.year} AND fg.is_others = ${request.scope === "FG_OTHERS"}
+                ORDER BY f.fg_id FOR UPDATE OF f`);
+        }
         const settings = await readCapturedSettings(tx);
         const source = resolveSource(request.scope, settings);
         const capturedAt = new Date();
@@ -152,6 +178,7 @@ export const finalizeHistory = async (
                       source,
                       capturedAt,
                   });
+        assertHistoryCaptureSize(request.scope, rows.length, request.horizon);
         if (rows.length === 0) {
             throw new ConflictError(
                 "Tidak ada data untuk difinalisasi pada periode ini",
@@ -212,9 +239,9 @@ export const finalizeHistory = async (
             })),
         });
 
-        await markAnchorFinalized(tx, request, actorEmail);
+        const finalizedCount = await markAnchorFinalized(tx, request, actorEmail);
 
-        return { count: rows.length, context, reused: false };
+        return { count: rows.length, context, reused: false, finalizedCount };
     });
 };
 
@@ -222,11 +249,11 @@ const markAnchorFinalized = async (
     tx: Prisma.TransactionClient,
     request: FinalizeHistoryRequest,
     actorEmail: string,
-): Promise<void> => {
+): Promise<number> => {
     if (request.scope === "RM") {
         // Only mark existing engine rows; never fabricate RMForecast rows for
         // FG_BOM mode.
-        await tx.rMForecast.updateMany({
+        const updated = await tx.rMForecast.updateMany({
             where: {
                 month: request.month,
                 year: request.year,
@@ -235,19 +262,18 @@ const markAnchorFinalized = async (
             },
             data: { status: "FINALIZED", updated_by: actorEmail },
         });
-        return;
+        return updated.count;
     }
-    await tx.forecast.updateMany({
-        where: {
-            month: request.month,
-            year: request.year,
-            status: { in: ["DRAFT", "ADJUSTED"] },
-            fg: {
-                is_others: request.scope === "FG_OTHERS",
-                deleted_at: null,
-                status: { in: ["ACTIVE", "FAVOURITE"] },
-            },
-        },
-        data: { status: "FINALIZED", updated_by: actorEmail },
-    });
+    return tx.$executeRaw(Prisma.sql`
+        UPDATE forecasts AS f SET status = 'FINALIZED', updated_by = ${actorEmail}, updated_at = now(),
+            distribution_percentage_snapshot = CASE WHEN f.model_used = 'PERCENTAGE' THEN COALESCE(p.distribution_percentage, 0) ELSE f.distribution_percentage_snapshot END,
+            reference_distribution_percentage_snapshot = CASE WHEN f.model_used = 'PERCENTAGE' THEN p.reference_distribution_percentage ELSE f.reference_distribution_percentage_snapshot END,
+            safety_percentage_snapshot = CASE WHEN f.model_used = 'PERCENTAGE' THEN COALESCE(p.safety_percentage, 0) ELSE f.safety_percentage_snapshot END
+        FROM forecasts AS selected
+        JOIN finish_goods AS fg ON fg.id = selected.fg_id
+        LEFT JOIN finish_good_forecast_params AS p ON p.fg_id = selected.fg_id
+        WHERE f.id = selected.id AND f.month = ${request.month} AND f.year = ${request.year}
+            AND f.status IN ('DRAFT', 'ADJUSTED') AND fg.is_others = ${request.scope === "FG_OTHERS"}
+            AND fg.deleted_at IS NULL AND fg.status IN ('ACTIVE', 'FAVOURITE')
+    `);
 };

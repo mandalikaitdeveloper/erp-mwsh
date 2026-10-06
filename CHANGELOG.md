@@ -2,7 +2,21 @@
 
 ## Unreleased
 
+### Added
+
+- Finalize FG General, FG Others and regular RM publishes immutable period archives with captured membership, settings, horizon, stock, sales, Safety, BOM contributions, recommendation and PO/WO context. Dedicated history endpoints and sparse legacy archives retain data across master/source changes.
+
+### Security
+
+- Shared period gates guard Finalize and forecast/planning/WO writes, including delayed run publication. History reads authorize resolved scope and reject unsupported or corrupt snapshots instead of falling back to current calculations.
+
 ### Fixed
+
+- Local migration test guards accept the configured database account and default PostgreSQL port while retaining explicit test-environment and development-database isolation checks.
+
+- Module parity recognizes shared Forecast cache helpers as a deliberate FE utility surface, avoiding a false missing-backend-module warning.
+
+- Finalize forwards selected horizon and RM PO window, returns captured context, and accepts zero-engine-row FG_BOM archives. Regular RM supplier LT/MOQ and run Safety ignore deleted preferred suppliers. Raw provenance preserves persisted engine values without inventing model/status; archive PO provenance retains cancellation and net missing quantities.
 
 - Forecast archives clear protected caches when account or permissions change; General FG historical tables and PDF use captured Forecast mode.
 

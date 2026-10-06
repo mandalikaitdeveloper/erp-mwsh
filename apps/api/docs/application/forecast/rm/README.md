@@ -192,3 +192,7 @@ Coverage must prove one batched Open PO aggregate for list/detail and shared-sch
 - Purchase frontend contract: `../../purchase/po/frontend-integration.md`
 - Forecast frontend contract: `frontend-integration.md`
 - Global docs: `apps/api/docs/CONVENTIONS.md`, `apps/api/docs/AUTH.md`, `apps/api/docs/ERROR_HANDLING.md`, `apps/api/docs/DATABASE.md`
+
+## Immutable finalized periods
+
+Finalize now publishes a scope-wide period snapshot. Saved context overrides current mode/windows; later anchor periods remain writable. See [history contract](../history/README.md) for requests, scoped permissions, provenance, legacy behavior and recovery. Ordinary archived reads/exports use saved values; malformed or incomplete archives never fall back to current calculations.

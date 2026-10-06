@@ -58,15 +58,18 @@ export const acquireHistoryGates = async (
     tx: Prisma.TransactionClient,
     keys: HistoryPeriodKey[],
 ): Promise<void> => {
-    for (const key of sortHistoryKeys(keys)) {
-        await tx.forecastPeriodGate.upsert({
-            where: {
-                scope_year_month: { scope: key.scope, year: key.year, month: key.month },
-            },
-            create: { scope: key.scope, year: key.year, month: key.month, revision: 1n },
-            update: { revision: { increment: 1n } },
-        });
-    }
+    const sorted = sortHistoryKeys(keys);
+    if (sorted.length === 0) return;
+    // ORDER BY fixes acquisition order; one statement avoids a query per period.
+    await tx.$executeRaw(Prisma.sql`
+        INSERT INTO forecast_period_gates (scope, year, month, revision)
+        SELECT scope, year, month, 1 FROM (VALUES ${Prisma.join(sorted.map(key =>
+            Prisma.sql`(${key.scope}::varchar, ${key.year}::smallint, ${key.month}::smallint)`
+        ))}) AS requested(scope, year, month)
+        ORDER BY scope, year, month
+        ON CONFLICT (scope, year, month) DO UPDATE
+        SET revision = forecast_period_gates.revision + 1
+    `);
 };
 
 /**
@@ -142,4 +145,25 @@ export const withHistoryTransaction = async <T>(
             throw err;
         }
     }
+};
+
+/**
+ * Run persistence locks the entire requested window, then skips immutable
+ * anchors without shifting model/percentage projections. Unlike a manual
+ * mutation, a mixed run may still publish its remaining writable months.
+ */
+export const writableHistoryRunPeriods = async (
+    tx: Prisma.TransactionClient,
+    keys: HistoryPeriodKey[],
+): Promise<Set<string>> => {
+    const sorted = sortHistoryKeys(keys);
+    await acquireHistoryGates(tx, sorted);
+    const archived = await tx.forecastArchive.findMany({
+        where: { OR: sorted.map(key => ({ scope: key.scope, year: key.year, month: key.month })) },
+        select: { scope: true, year: true, month: true },
+    });
+    const archivedKeys = new Set(archived.map(key => `${key.scope}|${key.year}|${key.month}`));
+    const writable = new Set(sorted.filter(key => !archivedKeys.has(keyId(key))).map(keyId));
+    if (writable.size === 0) throw new ConflictError("Periode sudah difinalisasi", "FORECAST_PERIOD_FINALIZED");
+    return writable;
 };
