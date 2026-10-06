@@ -1,0 +1,74 @@
+import { describe, expect, test } from "bun:test";
+import {
+  calculatePlanning,
+  resolvePlanningGroup,
+} from "../../../modules/application/forecast/rm/internal/rm-planning.utils.js";
+
+describe("calculatePlanning", () => {
+  test("override 0 is applied, horizon 1 uses only the first month, comparison stays two months", () => {
+    expect(calculatePlanning([40, 60], [0, null], 1, 10, 20, 5)).toEqual({
+      effective: [0, 60],
+      totalNeed: 0,
+      twoMonths: 60,
+      recommendation: 0,
+    });
+  });
+
+  test("without override the horizon sum and recommendation use the source values", () => {
+    const result = calculatePlanning([40, 60], [null, null], 2, 10, 20, 5);
+    expect(result.totalNeed).toBe(100);
+    expect(result.twoMonths).toBe(100);
+    // 100 + 10 safety - 20 stock - 5 open po
+    expect(result.recommendation).toBe(85);
+  });
+
+  test("recommendation never drops below zero", () => {
+    expect(calculatePlanning([10], [null], 1, 0, 1000, 0).recommendation).toBe(0);
+  });
+
+  test("horizon slices the total but the two-month comparison is fixed", () => {
+    const result = calculatePlanning([1, 2, 3, 4], [null, null, null, null], 1, 0, 0, 0);
+    expect(result.totalNeed).toBe(1);
+    expect(result.twoMonths).toBe(3);
+  });
+
+  test("keeps decimal precision with fractional source values", () => {
+    const result = calculatePlanning([1.25, 2.5], [null, 0], 2, 0.25, 0, 0);
+    expect(result.effective).toEqual([1.25, 0]);
+    expect(result.totalNeed).toBe(1.25);
+    expect(result.recommendation).toBe(1.5);
+  });
+
+  test("supports horizon 12 with zero-valued overrides", () => {
+    const source = Array.from({ length: 12 }, (_, i) => i + 1);
+    const overrides = source.map(() => 0);
+    const result = calculatePlanning(source, overrides, 12, 0, 0, 0);
+    expect(result.effective).toEqual(source.map(() => 0));
+    expect(result.totalNeed).toBe(0);
+    expect(result.recommendation).toBe(0);
+  });
+});
+
+describe("resolvePlanningGroup", () => {
+  test("preferred fragrance maps to FFO regardless of source", () => {
+    expect(resolvePlanningGroup([{ is_fragrance: true, source: "IMPORT" }])).toBe("FFO");
+    expect(resolvePlanningGroup([{ is_fragrance: true, source: "LOCAL" }])).toBe("FFO");
+  });
+
+  test("non-fragrance import and local map to their groups", () => {
+    expect(resolvePlanningGroup([{ is_fragrance: false, source: "IMPORT" }])).toBe("FP_IMPORT");
+    expect(resolvePlanningGroup([{ is_fragrance: false, source: "LOCAL" }])).toBe("FP_LOCAL");
+  });
+
+  test("zero or multiple valid preferred suppliers are invalid", () => {
+    expect(resolvePlanningGroup([])).toBeNull();
+    expect(resolvePlanningGroup([
+      { is_fragrance: false, source: "LOCAL" },
+      { is_fragrance: false, source: "IMPORT" },
+    ])).toBeNull();
+    expect(resolvePlanningGroup([
+      { is_fragrance: true, source: "LOCAL" },
+      { is_fragrance: true, source: "LOCAL" },
+    ])).toBeNull();
+  });
+});

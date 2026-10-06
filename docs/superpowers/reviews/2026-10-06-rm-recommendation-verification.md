@@ -60,7 +60,19 @@ Contract design note: the plan's literal `.extend(QueryRmPlanningSchema.shape)` 
 | Shared gate | `bun run check` (R005+R009+tsc) | 0 error, 0 warn. |
 | API regression | `NODE_ENV=test bun test --serial --timeout 60000 src/test/forecast/rm/` | **131 pass / 0 fail**. |
 
-Contract commit: `PENDING_COMMIT`.
+Contract commit: `b5c751d5` (lefthook ran api build+check, web check+typecheck, shared check, parity: 0 error).
+
+## Task 3 — Pure planning overlay and supplier resolver
+
+`apps/api/src/modules/application/forecast/rm/internal/rm-planning.utils.ts`:
+
+- `calculatePlanning(source, overrides, horizon, safety, stock, openPo)` → `{ effective, totalNeed, twoMonths, recommendation }` using `Prisma.Decimal`; override 0 wins, two-month comparison fixed at first two months, recommendation clamped at 0, safety added once.
+- `resolvePlanningGroup(preferred)` → `FFO | FP_IMPORT | FP_LOCAL | null`; requires exactly one valid preferred supplier.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| RED | `NODE_ENV=test bun test --serial src/test/forecast/rm/rm-planning.utils.test.ts` | module missing. |
+| GREEN | same | **9 pass / 0 fail**, 20 expect calls. |
 
 ## Deviations from the plan (recorded)
 
