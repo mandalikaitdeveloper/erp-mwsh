@@ -21,6 +21,7 @@ export async function resetDatabase(): Promise<void> {
   await prisma.purchaseOrder.deleteMany();
   await prisma.purchaseDocumentSequence.deleteMany();
   await prisma.rMWorkOrder.deleteMany();
+  await prisma.rMNeedOverride.deleteMany();
   await prisma.supplierMaterial.deleteMany();
   await prisma.rMIssuance.deleteMany();
   // Forecast/stock/recipe residue must be cleared before their rawMaterial /

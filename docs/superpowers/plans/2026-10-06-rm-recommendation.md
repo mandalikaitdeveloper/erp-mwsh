@@ -12,10 +12,10 @@
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1 = FULL EXECUTION` (chosen by user 2026-10-06).
 - Executor: OpenCode owns database, shared contract and BE; Codex owns FE. User assigned these roles on 2026-10-06; do not substitute Codex for the BE executor.
 - Plan approval: user approved on 2026-10-06 after second review.
-- Start authorization: handoff preparation only. User explicitly requested no immediate implementation; FE waits for an explicit start instruction and prerequisite evidence.
+- Start authorization: user authorized BE-scope execution in FULL mode on 2026-10-06. FE track still waits for an explicit start instruction and the committed shared-contract handoff.
 - Working directory: `/Users/mikaeladityan/Documents/projects/mandalika/erp-flamboyan`
 - Branch: `feature/rm-recommendation`; base and PR target: `main`.
 - Spec: `docs/superpowers/specs/2026-10-06-rm-recommendation-design.md`.
