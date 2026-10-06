@@ -130,7 +130,6 @@
     },
   },
   "trustedDependencies": [
-    "esbuild",
     "lightningcss",
   ],
   "packages": {

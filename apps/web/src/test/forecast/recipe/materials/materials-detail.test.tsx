@@ -1,0 +1,39 @@
+/** @vitest-environment jsdom */
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import type { ResponseRecipeMaterialDTO } from "@erp/shared/forecast/recipe/materials/materials.schema";
+import { MaterialSummary } from "@/features/forecast/recipe/materials/components/material-summary";
+import { MaterialAllocations } from "@/features/forecast/recipe/materials/components/material-allocations";
+
+const fixture: ResponseRecipeMaterialDTO = {
+  material: { slug: "rm-a", barcode: "RM-A", name: "Material A", unit: "pcs" },
+  period: { start_month: 10, start_year: 2026, horizon: 1 },
+  stock: 100, total_requirement: 0, stock_gap: 100, complete: false, affected_fg_count: 1,
+  commercial_access: false,
+  allocations: [{ fg_slug: "fg-a", fg_code: "FG-A", fg_name: "Produk A", history: Array.from({ length: 4 }, (_, index) => ({ month: 6 + index, year: 2026, amount: { available: true, value: 0 } })), monthly: [{ month: 10, year: 2026, amount: { available: false, value: null } }], safety_stock: { available: false, value: null } }],
+  totals: { history: [], monthly: [{ month: 10, year: 2026, value: 0, complete: false }], safety_stock: { value: 0, complete: false } },
+};
+afterEach(cleanup);
+
+describe("BOM material decisions", () => {
+  it("never calls incomplete positive stock gap sufficient, and omits commercial metadata", () => {
+    render(<MaterialSummary data={fixture} />);
+    expect(screen.getByRole("status").textContent).toBe("Data Forecast belum lengkap");
+    expect(screen.queryByText("Stok mencukupi")).toBeNull();
+    expect(screen.queryByText("Harga beli")).toBeNull();
+    expect(screen.queryByText("Supplier")).toBeNull();
+  });
+  it("handles complete zero demand and authorized zero price", () => {
+    render(<MaterialSummary data={{ ...fixture, complete: true, commercial_access: true, commercial: { supplier: null, source: null, category: null, price: 0 } }} />);
+    expect(screen.getByRole("status").textContent).toBe("Stok mencukupi");
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("100");
+    expect(screen.getByText("Harga beli")).toBeTruthy();
+    expect(screen.getByText(/Rp.*0/)).toBeTruthy();
+  });
+  it("renders one BE allocation and labels known totals while missing values remain missing", () => {
+    render(<MaterialAllocations data={fixture} />);
+    expect(screen.getAllByText("FG-A")).toHaveLength(1);
+    expect(screen.getByText("Belum ada Forecast")).toBeTruthy();
+    expect(screen.getAllByText("Diketahui")).toHaveLength(2);
+  });
+});

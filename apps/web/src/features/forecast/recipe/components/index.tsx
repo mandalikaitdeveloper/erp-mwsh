@@ -23,11 +23,12 @@ export function RecipeList() {
     const [deleteTarget, setDeleteTarget] = useState<ResponseFGRecipeDTO | null>(null);
 
     return (
-        <div className="flex w-full flex-col gap-5">
+        <div className="flex min-w-0 w-full flex-col gap-5">
             <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
                 <div className="space-y-1">
                     <h1 className="text-2xl font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent uppercase">Resep (BOM)</h1>
                     <p className="text-sm font-medium text-muted-foreground">Kelola formula bahan baku per Finish Good untuk kebutuhan forecast dan produksi.</p>
+                    {search.start_month && search.start_year && search.horizon && <p className="text-xs text-muted-foreground">Periode {search.start_month}/{search.start_year} · Horizon {search.horizon} bulan · Riwayat 4 bulan</p>}
                 </div>
                 <div className="flex w-full flex-wrap items-center gap-2 md:w-auto">
                     <Can perm={PERMISSIONS.forecastRecipe.write}>

@@ -336,7 +336,9 @@ describe("forecast mutations — delegation + invalidation", () => {
         await waitFor(() => expectForecastCacheInvalidated(qc));
         rerender();
         rerender();
-        expect(invalidateSpy).toHaveBeenCalledTimes(1);
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["forecast.recipes"], type: "all" });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["forecast.recipe.bom"], type: "all" });
+        expect(invalidateSpy).toHaveBeenCalledTimes(3);
     });
 
     it("manual-update delegates the exact variable", async () => {

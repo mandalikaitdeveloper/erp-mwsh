@@ -49,6 +49,13 @@ describe("useRecipe", () => {
         vi.useRealTimers();
     });
 
+    it("forwards URL BOM period into both tab queries", () => {
+        routeSearch = { start_month: "12", start_year: "2026", horizon: "2", missing_page: 3 };
+        const { result } = renderHook(() => ({ recipes: useRecipeTableState("recipes"), missing: useRecipeTableState("missing") }));
+        for (const state of [result.current.recipes, result.current.missing]) expect(state.queryParams).toMatchObject({ start_month: 12, start_year: 2026, horizon: 2 });
+        expect(result.current.missing.queryParams).toMatchObject({ recipe_state: "without_recipe", page: 3 });
+    });
+
     it("resets to page 1 after a debounced user search change", () => {
         vi.useFakeTimers();
         const { result } = renderHook(() => useRecipeTableState());
@@ -147,6 +154,10 @@ describe("recipe editor regressions", () => {
         const { client, provider } = setup();
         const key = ["forecast-rm", "list", { page: 1 }];
         client.setQueryData(key, { items: [] });
+        const listKey = ["forecast.recipes", { horizon: 1 }];
+        const materialKey = ["forecast.recipe.bom", "material", "rm-a", { horizon: 4 }];
+        client.setQueryData(listKey, {});
+        client.setQueryData(materialKey, {});
         vi.mocked(recipeService.upsert).mockResolvedValue(recipe);
         vi.mocked(recipeService.destroy).mockResolvedValue({ message: "Deleted" });
         const { result } = renderHook(() => ({ form: useFormRecipe(), action: useActionRecipe() }), { wrapper: provider });
@@ -155,6 +166,8 @@ describe("recipe editor regressions", () => {
             else await result.current.action.destroy.mutateAsync("fg-a");
         });
         expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+        expect(client.getQueryState(listKey)?.isInvalidated).toBe(true);
+        expect(client.getQueryState(materialKey)?.isInvalidated).toBe(true);
     });
 });
 

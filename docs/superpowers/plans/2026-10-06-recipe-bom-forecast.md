@@ -12,9 +12,10 @@
 
 ## Execution Context
 
-- Execution mode: `PENDING`
-- Executor: `PENDING`
-- Plan approval: awaiting user review
+- Execution mode: `FULL EXECUTION` — selected 2026-10-06 10:49 WIB
+- Executor: `Inline` — selected 2026-10-06 10:49 WIB; user choice overrides parallel dispatch preference
+- Plan approval: approved through execution selection
+- Workspace choice: existing folder/branch; no new worktree, explicitly selected by user
 - Spec: `docs/superpowers/specs/2026-10-06-recipe-bom-forecast-design.md`, approved 2026-10-06 10:42 WIB
 - Branch: `feature/recipe-bom-forecast`
 - Base/PR target: `main`
@@ -677,4 +678,4 @@ Coverage: spec acceptance 1/6 → Tasks 7–10; 2/7 → Tasks 2/4/5; 3–5 → T
 8 → Task 5; 9 → Tasks 4/6; 10 → Task 10; 11 → Tasks 1/11/12; 12 → Task 11.
 No application code changed during planning. All code tasks name layer skills,
 owner, files, dependencies and verification; shared contracts precede parallel consumers.
-Execution mode and executor intentionally remain `PENDING` until selected by user.
+Execution mode and executor were selected by user as recorded in Execution Context.

@@ -6,6 +6,7 @@ import { useDebounce } from "@/shared/hooks";
 import type { ApiClientError } from "@/lib/api";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import { useAuthQuery } from "@/features/auth/use.auth";
+import { invalidateRecipeBom } from "@/lib/recipe-bom-cache";
 import { forecastRmKeys } from "../rm/rm.queries";
 import { recipeQueries } from "./recipe.queries";
 import * as recipeService from "./recipe.service";
@@ -61,7 +62,7 @@ export function useFormRecipe() {
         mutationFn: ({ fgSlug, body }) => recipeService.upsert(fgSlug, body),
         onSuccess: () => {
             setNotif({ title: "Simpan Resep", message: "Resep berhasil disimpan" });
-            void qc.invalidateQueries({ queryKey: ["forecast.recipes"], type: "all" });
+            void invalidateRecipeBom(qc);
             void qc.invalidateQueries({ queryKey: forecastRmKeys.all, type: "all" });
         },
     });
@@ -80,7 +81,7 @@ export function useActionRecipe() {
         onError: (err) => setError({ message: err.message || "Gagal menghapus resep" }),
         onSuccess: () => {
             setNotif({ title: "Hapus Resep", message: "Resep berhasil dihapus" });
-            void qc.invalidateQueries({ queryKey: ["forecast.recipes"], type: "all" });
+            void invalidateRecipeBom(qc);
             void qc.invalidateQueries({ queryKey: forecastRmKeys.all, type: "all" });
         },
     });
@@ -125,6 +126,7 @@ export function useRecipeTableState(scope: RecipeTableScope = "recipes") {
     }, [sortBy, sortOrder, patch]);
 
     const queryParams = useMemo<QueryFGRecipeDTO>(() => ({
+        start_month: search.start_month, start_year: search.start_year, horizon: search.horizon,
         recipe_state: scope === "recipes" ? "with_recipe" : "without_recipe",
         take: search.take ?? 25,
         page: search.page ?? 1,
@@ -144,7 +146,7 @@ export function useRecipeTableState(scope: RecipeTableScope = "recipes") {
     }, [queryParams.page, queryParams.take, patch]);
 
     return {
-        search: searchInput, setSearch: onSearchChange, sortBy, sortOrder, onSort, queryParams, correctPage,
+        pageSearch, search: searchInput, setSearch: onSearchChange, sortBy, sortOrder, onSort, queryParams, correctPage,
         setPage: (p: number) => patch({ page: p }),
         setPageSize: (t: number) => patch({ take: t, page: 1 }),
     };

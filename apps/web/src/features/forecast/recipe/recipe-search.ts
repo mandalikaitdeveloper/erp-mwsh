@@ -1,9 +1,12 @@
 /** Route-local search state adapter for the two recipe tabs; API DTOs remain in @erp/shared. */
 import { z } from "zod";
-import { QueryFGRecipeSchema, type QueryFGRecipeDTO } from "@erp/shared/forecast/recipe/recipe.schema";
+import { QueryFGRecipeSchema, QueryFGRecipeBOMSchema, type QueryFGRecipeDTO, type QueryFGRecipeBOMDTO } from "@erp/shared/forecast/recipe/recipe.schema";
 
 const fields = QueryFGRecipeSchema.shape;
 const pageFields = z.object({
+  start_month: fields.start_month,
+  start_year: fields.start_year,
+  horizon: fields.horizon,
   tab: z.enum(["recipes", "missing"]).catch("recipes").default("recipes"),
   recipes_search: fields.search, recipes_page: fields.page, recipes_take: fields.take,
   recipes_sortBy: fields.sortBy, recipes_sortOrder: fields.sortOrder,
@@ -28,11 +31,32 @@ export const RecipePageSearchSchema = z.preprocess((input) => {
 export type RecipePageSearch = z.output<typeof RecipePageSearchSchema>;
 export type RecipeTableScope = "recipes" | "missing";
 
+export function resolveRecipePeriod(search: RecipePageSearch, now: Date): QueryFGRecipeBOMDTO {
+  return QueryFGRecipeBOMSchema.parse({
+    start_month: search.start_month ?? now.getUTCMonth() + 1,
+    start_year: search.start_year ?? now.getUTCFullYear(),
+    horizon: search.horizon ?? 4,
+  });
+}
+
+export function recipePeriod(search: RecipePageSearch): QueryFGRecipeBOMDTO {
+  return QueryFGRecipeBOMSchema.parse(search);
+}
+
+export function recipeForecastHandoff(pathname: string, search: unknown): { horizon?: number } | undefined {
+  if (!["/forecast", "/forecast/", "/forecast/others", "/forecast/others/"].includes(pathname)) return undefined;
+  const record = z.record(z.string(), z.unknown()).safeParse(search);
+  const horizon = fields.horizon.safeParse(record.success ? record.data.horizon : undefined);
+  return horizon.success && horizon.data !== undefined ? { horizon: horizon.data } : {};
+}
+
 export const recipeTableQuery = (search: RecipePageSearch, scope: RecipeTableScope): QueryFGRecipeDTO =>
   QueryFGRecipeSchema.parse(scope === "recipes" ? {
+    start_month: search.start_month, start_year: search.start_year, horizon: search.horizon,
     recipe_state: "with_recipe", search: search.recipes_search, page: search.recipes_page,
     take: search.recipes_take, sortBy: search.recipes_sortBy, sortOrder: search.recipes_sortOrder,
   } : {
+    start_month: search.start_month, start_year: search.start_year, horizon: search.horizon,
     recipe_state: "without_recipe", search: search.missing_search, page: search.missing_page,
     take: search.missing_take, sortBy: search.missing_sortBy, sortOrder: search.missing_sortOrder,
   });

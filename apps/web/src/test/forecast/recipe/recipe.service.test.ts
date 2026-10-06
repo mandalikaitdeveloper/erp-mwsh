@@ -12,6 +12,11 @@ const apiFetchBlobMock = vi.mocked(apiFetchBlob);
 afterEach(() => { apiFetchMock.mockReset(); apiFetchBlobMock.mockReset(); });
 
 describe("recipeService", () => {
+    it("forwards the complete BOM period to the list API", async () => {
+        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: {} });
+        await recipeService.list({ start_month: 12, start_year: 2026, horizon: 2 });
+        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/recipe", { searchParams: expect.objectContaining({ start_month: 12, start_year: 2026, horizon: 2 }) });
+    });
     it.each(["list", "detail", "upsert", "destroy"] as const)("rejects malformed %s responses", async action => {
         apiFetchMock.mockResolvedValueOnce({});
         const request = action === "list" ? recipeService.list() : action === "detail" ? recipeService.detail("fg-a") : action === "upsert" ? recipeService.upsert("fg-a", { items: [{ rm_slug: "rm-a", quantity: 1 }] }) : recipeService.destroy("fg-a");

@@ -14,7 +14,8 @@ import { RecipeMaterialDetails } from "./recipe-material-details";
 import { RecipeToolbar } from "./recipe-toolbar";
 import { useActionRecipeExport, type useRecipeQuery, type useRecipeTableState } from "../use.recipe";
 import { RecipeExportActions } from "./recipe-export-actions";
-import type { RecipeTableScope } from "../recipe-search";
+import { recipePeriod, type RecipeTableScope } from "../recipe-search";
+import { recipeBomColumns } from "./recipe-bom-columns";
 
 type Props = {
     scope: RecipeTableScope;
@@ -42,6 +43,7 @@ export function RecipeTable({ scope, state, query, onEdit, onDelete, actions }: 
             const sortKey = key === "fg_code" ? "fg_code" : key === "fg_name" ? "fg_name" : "updated_at";
             return { ...column, header: () => <SortableHeader label={sortKey === "fg_code" ? "Kode FG" : sortKey === "fg_name" ? "Nama FG" : "Terakhir Update"} sortKey={sortKey} activeSortBy={state.sortBy} activeSortOrder={state.sortOrder} onSort={() => state.onSort(sortKey)} /> };
         }),
+        ...(missing || state.pageSearch.start_month === undefined || state.pageSearch.start_year === undefined || state.pageSearch.horizon === undefined ? [] : recipeBomColumns(recipePeriod(state.pageSearch))),
         { id: "actions", header: "Aksi", enableSorting: false, cell: ({ row }) => <div className="flex items-center justify-end gap-1">
             {!missing && <Can perm={PERMISSIONS.forecastRecipe.read}><Button type="button" variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-info" disabled={exports.pending} onClick={() => { void exports.printSingle(row.original.fg_slug); }} title="Cetak resep" aria-label={`Cetak resep ${row.original.fg_name}`}><Printer className="size-4" aria-hidden /></Button></Can>}
             <Can perm={PERMISSIONS.forecastRecipe.write}>
@@ -50,8 +52,8 @@ export function RecipeTable({ scope, state, query, onEdit, onDelete, actions }: 
                 {!missing && <Button type="button" variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-destructive" onClick={() => onDelete(row.original)} title="Hapus resep" aria-label={`Hapus resep ${row.original.fg_name}`}><Trash2 className="size-4" aria-hidden /></Button>}
             </div>
         </Can></div> },
-    ], [missing, state.sortBy, state.sortOrder, state.onSort, exports.pending, exports.printSingle, onEdit, onDelete]);
-    return <Card className="rounded-md border-border shadow-none">
+    ], [missing, state.pageSearch, state.sortBy, state.sortOrder, state.onSort, exports.pending, exports.printSingle, onEdit, onDelete]);
+    return <Card className="min-w-0 overflow-hidden rounded-md border-border shadow-none">
         <CardHeader className="p-4 md:p-6"><RecipeToolbar title={title} search={state.search} onSearch={state.setSearch} actions={<>{actions}<RecipeExportActions query={state.queryParams} actions={exports} empty={!meta || meta.total === 0 || isError} /></>} /></CardHeader>
         <CardContent className="border-t border-border p-4 md:p-6">
             {isLoading ? <TableSkeleton /> : isError ? <p role="alert" className="rounded-md border border-destructive/25 p-4 text-destructive">Gagal memuat {title.toLowerCase()}.</p> : <DataTable
@@ -59,7 +61,7 @@ export function RecipeTable({ scope, state, query, onEdit, onDelete, actions }: 
                 getRowId={row => row.fg_slug} columns={columns} data={data}
                 page={meta?.page ?? 1} pageSize={meta?.take ?? 25} total={meta?.total ?? 0}
                 onPageChange={state.setPage} onPageSizeChange={state.setPageSize}
-                renderSubComponent={missing ? undefined : recipe => <RecipeMaterialDetails recipe={recipe} />}
+                renderSubComponent={missing ? undefined : recipe => <RecipeMaterialDetails recipe={recipe} search={state.pageSearch} />}
             />}
         </CardContent>
     </Card>;

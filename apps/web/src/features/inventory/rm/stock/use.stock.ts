@@ -5,6 +5,7 @@ import { useSetAtom } from "jotai";
 import { useDebounce } from "@/shared/hooks";
 import { notificationAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
+import { invalidateRecipeBom } from "@/lib/recipe-bom-cache";
 import { stockQueries } from "./stock.queries";
 import * as stockService from "./stock.service";
 import type {
@@ -41,7 +42,7 @@ export function useRMStockSummary(params: QueryRMStockSummaryDTO) {
 export function useFormRMStockAdjust() {
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
-    const invalidate = () => qc.invalidateQueries({ queryKey: ["inventory.rm.stock"], type: "all" });
+    const invalidate = () => Promise.all([qc.invalidateQueries({ queryKey: ["inventory.rm.stock"], type: "all" }), invalidateRecipeBom(qc)]);
 
     return useMutation<ResponseRMStockAdjustDTO, ApiClientError, RequestAdjustRMStockDTO>({
         mutationKey: ["inventory.rm.stock", "adjust"],

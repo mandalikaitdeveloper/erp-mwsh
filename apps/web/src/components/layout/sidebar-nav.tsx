@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { usePermissions } from "@/features/auth/use.permissions";
+import { recipeForecastHandoff } from "@/features/forecast/recipe/recipe-search";
 import {
     type SidebarItemConfig,
     SIDEBAR_GROUPS,
@@ -36,6 +37,7 @@ function LeafItem({
     onNavigate?: () => void;
     collapsed?: boolean;
 }) {
+    const currentSearch = useRouterState({ select: (state) => state.location.search });
     if (!item.url) return null;
     const active =
         isPathActive(pathname, item.url) ||
@@ -45,6 +47,7 @@ function LeafItem({
     return (
         <Link
             to={item.url}
+            search={item.url === "/forecast/recipe" ? recipeForecastHandoff(pathname, currentSearch) : undefined}
             onClick={onNavigate}
             title={collapsed ? item.title : undefined}
             className={cn(

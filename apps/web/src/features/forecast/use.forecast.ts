@@ -5,6 +5,7 @@ import { useSetAtom } from "jotai";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import { ApiClientError } from "@/lib/api";
+import { invalidateRecipeBom } from "@/lib/recipe-bom-cache";
 import {
     QueryForecastSchema,
     type QueryForecastDTO,
@@ -132,6 +133,7 @@ function useInvalidateForecast() {
     const qc = useQueryClient();
     return useCallback(
         () => {
+            void invalidateRecipeBom(qc);
             void qc.invalidateQueries({
                 predicate: (query) =>
                     (query.queryKey[0] === forecastKeys.all[0] ||

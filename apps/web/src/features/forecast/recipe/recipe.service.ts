@@ -29,6 +29,9 @@ const toParams = (query: QueryFGRecipeDTO): QueryParams => ({
     take: query.take != null ? Number(query.take) : undefined,
     sortBy: query.sortBy,
     sortOrder: query.sortOrder,
+    ...(query.start_month === undefined ? {} : { start_month: query.start_month }),
+    ...(query.start_year === undefined ? {} : { start_year: query.start_year }),
+    ...(query.horizon === undefined ? {} : { horizon: query.horizon }),
 });
 
 export const list = async (

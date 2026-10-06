@@ -37,7 +37,14 @@ export function RMStockImportWizard() {
   } = useRMStockImportStatus(importId || "");
 
   const [shown, setShown] = useState(0);
+  const invalidated = useRef(new Set<string>());
   const transitioned = useRef(false);
+
+  useEffect(() => {
+    if (!importId || (statusData?.state !== "completed" && statusData?.state !== "failed") || invalidated.current.has(importId)) return;
+    invalidated.current.add(importId);
+    void invalidateRMStock();
+  }, [importId, statusData?.state, invalidateRMStock]);
 
   useEffect(() => {
     if (step !== "execute") return;
@@ -57,11 +64,10 @@ export function RMStockImportWizard() {
   useEffect(() => {
     if (done && shown >= 100 && !transitioned.current) {
       transitioned.current = true;
-      invalidateRMStock();
       const t = setTimeout(() => setStep("result"), 600);
       return () => clearTimeout(t);
     }
-  }, [done, shown, invalidateRMStock]);
+  }, [done, shown]);
 
   const onUpload = async (e: React.ChangeEvent<HTMLInputElement> | File) => {
     const selectedFile = e instanceof File ? e : e.target.files?.[0];
