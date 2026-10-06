@@ -6,14 +6,8 @@ import {
   ForecastTrendEnumSchema,
 } from "../../enums.js";
 import { zDate, zQueryBool, zQueryNumber } from "../../lib/boundary.js";
-
-const Decimal18x2Schema = z.number()
-  .finite()
-  .min(0)
-  .max(Number.MAX_SAFE_INTEGER / 100)
-  .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8, {
-    message: "Maksimal 2 angka desimal",
-  });
+import { Decimal18x2Schema } from "./rm-forecast.numeric.js";
+import { RmPlanningQueryFields, ResponseRmPlanningSchema } from "./rm-planning.schema.js";
 
 export const RequestForecastRmSchema = z.object({
   rm_slug: z.string().trim().min(1).max(150).optional(),
@@ -43,14 +37,14 @@ export const QueryForecastRmSchema = z.object({
   horizon: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
   start_month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
   start_year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)).optional(),
-  month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
-  year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)).optional(),
+  // `month`/`year` are supplied by RmPlanningQueryFields below (single source).
   // Jumlah kolom bulan Open PO yang dirender, inklusif bulan anchor. Murni state UI:
   // `QueryForecastRmSchema` juga dipakai sebagai `validateSearch` route FE, jadi field ini
   // hidup di URL. Backend sengaja MENGABAIKANNYA — window bulanan ditentukan cap 24 bulan
   // historis di SQL, bukan oleh nilai ini. Default 3 diterapkan di FE `normalizeForecastRmQuery`.
   po_months: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
   is_others: zQueryBool.optional(),
+  ...RmPlanningQueryFields,
 });
 export type QueryForecastRmDTO = z.infer<typeof QueryForecastRmSchema>;
 
@@ -134,6 +128,7 @@ export const ResponseForecastRmSchema = z.object({
   total_need_horizon: z.number().int().min(1).max(12).nullable(),
   work_order_status: z.enum(["DRAFT", "APPROVED"]).nullable(),
   work_order_quantity: z.number().nullable(),
+  planning: ResponseRmPlanningSchema.optional(),
 });
 export type ResponseForecastRmDTO = z.infer<typeof ResponseForecastRmSchema>;
 

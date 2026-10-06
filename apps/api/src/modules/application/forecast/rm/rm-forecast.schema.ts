@@ -16,3 +16,18 @@ export {
     type ParamForecastRmOpenPoDTO,
     type ResponseForecastRmOpenPoDTO,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
+
+export {
+    RequestRmPlanningSchema,
+    ParamRmPlanningSchema,
+    QueryRmPlanningSchema,
+    ResponseRmPlanningSchema,
+    RmPlanningGroupSchema,
+    RmPlanningVisibilitySchema,
+    RmPlanningColumnSchema,
+    type RequestRmPlanningDTO,
+    type ParamRmPlanningDTO,
+    type QueryRmPlanningDTO,
+    type ResponseRmPlanningDTO,
+    type RmPlanningColumnDTO,
+} from "@erp/shared/forecast/rm/rm-planning.schema";

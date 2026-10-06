@@ -40,6 +40,28 @@ Environment notes:
 
 Delivered: `RMNeedOverride` model (unique `rm_id,month,year`; index `year,month`; cascade delete; CHECK month 1–12, year 2000–2100, quantity ≥ 0), `RMWorkOrder.hidden_at` + index `(year, month, hidden_at, rm_id)`, migration `20261006090000_rm_recommendation_planning`, and `resetDatabase()` clearing `rMNeedOverride`.
 
+Database-gate commit: `67782d58` (lefthook pre-commit ran api `check`, web `check`+typecheck, parity: 0 error).
+
+## Task 2 — Shared planning contract
+
+Delivered in `packages/shared/src/forecast/rm/`:
+
+- `rm-forecast.numeric.ts` — `Decimal18x2Schema` moved out of `rm-forecast.schema.ts` (breaks the would-be import cycle).
+- `rm-planning.schema.ts` — `RmPlanningGroupSchema`, `RmPlanningVisibilitySchema`, `RmPlanningColumnSchema`, `RequestRmPlanningSchema`, `ParamRmPlanningSchema`, `QueryRmPlanningSchema`, `ResponseRmPlanningSchema` (each with its `*DTO`), plus `RmPlanningQueryFields` shared field map.
+- `rm-forecast.schema.ts` — `QueryForecastRmSchema` now mixes in `RmPlanningQueryFields` (via a plain field map, **not** `.extend()`/`.merge()`, so the schema file stays base-only); `ResponseForecastRmSchema.planning` is optional.
+- `rm-planning.schema.test.ts` + additions to `rm-forecast.schema.test.ts`.
+- API `rm-forecast.schema.ts` re-exports the planning schema/DTO pair.
+
+Contract design note: the plan's literal `.extend(QueryRmPlanningSchema.shape)` in the schema file would violate the backend-schema-dto Iron Law (no schema-derivative methods in a schema file). Replaced with a shared `RmPlanningQueryFields` map spread into both base schemas — same single source, no exported derivative. R005-compliant.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Shared tests | `bun test src/forecast/rm/` | **40 pass / 0 fail** (was 23; +17 planning/back-compat). |
+| Shared gate | `bun run check` (R005+R009+tsc) | 0 error, 0 warn. |
+| API regression | `NODE_ENV=test bun test --serial --timeout 60000 src/test/forecast/rm/` | **131 pass / 0 fail**. |
+
+Contract commit: `PENDING_COMMIT`.
+
 ## Deviations from the plan (recorded)
 
 1. **Bun 1.3.10 vs pinned 1.3.14.** Baseline is green; proceeding under the installed runtime per `testing-policy.md` bounded execution. Revisit only if a version-specific failure appears.

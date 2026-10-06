@@ -369,4 +369,33 @@ describe("Forecast RM contracts", () => {
     expect(ResponseForecastRmOpenPoSchema.safeParse({ ...base, po_number: null }).success).toBe(true);
   });
 
+  test("QueryForecastRmSchema carries the planning group/visibility filters", () => {
+    const parsed = QueryForecastRmSchema.parse({ group: "FP_LOCAL", visibility: "HIDDEN", month: "12", year: "2026" });
+    expect(parsed.group).toBe("FP_LOCAL");
+    expect(parsed.visibility).toBe("HIDDEN");
+    expect(parsed.month).toBe(12);
+    expect(parsed.year).toBe(2026);
+    expect(QueryForecastRmSchema.safeParse({ group: "NOPE" }).success).toBe(false);
+  });
+
+  test("ResponseForecastRmSchema accepts an optional planning overlay", () => {
+    const base = {
+      rm_slug: "kain-katun", rm_code: null, rm_name: "Kain Katun", z_value: 1.65, lead_time: null, moq: 0,
+      current_stock: 0, need_produce: 0, total_forecast: 0, safety_stock: 0, total_demand: 0, add_ss_ratio: 0,
+      safety_percentage: 0, mape: null, sales_history: [{ month: 1, year: 2026, actual_sales: 0 }],
+      monthly_data: [], safety_stock_summary: null, recipe_safety_stock_avg: 0, effective_safety_stock: 0,
+      total_need: 0, total_need_horizon_effective: 1, net_stock: 0, recommendation_quantity: 0,
+      open_po_quantity: 0, open_po_monthly: [], available_stock: 0, total_need_horizon: null,
+      work_order_status: null, work_order_quantity: null,
+    };
+    expect(ResponseForecastRmSchema.safeParse(base).success).toBe(true);
+    const planning = {
+      source: "RM_ENGINE", group: null, supplier_priority_valid: false, work_order_id: null, hidden_at: null,
+      effective_horizon: 1,
+      monthly: [{ month: 1, year: 2026, source_need: 0, override_need: null, effective_need: 0, locked: false }],
+      safety_stock: 0, total_need: 0, total_need_two_months: 0, recommendation_quantity: 0,
+    };
+    expect(ResponseForecastRmSchema.safeParse({ ...base, planning }).success).toBe(true);
+  });
+
 });
