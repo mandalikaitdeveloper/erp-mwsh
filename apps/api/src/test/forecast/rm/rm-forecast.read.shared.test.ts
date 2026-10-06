@@ -376,8 +376,9 @@ describe("Forecast RM Open PO batched read", () => {
         const bySlug = new Map(result.items.map((row) => [row.rm_slug, row]));
         expect(bySlug.get("rm-open-a")?.open_po_quantity).toBe(90);
         expect(bySlug.get("rm-open-b")?.open_po_quantity).toBe(35);
-        // 1 = agregat Open PO total, 1 = agregat Open PO per bulan. Keduanya batched per halaman.
-        expect(rawCalls).toBe(2);
+        // 1 = scope page resolution, 1 = agregat Open PO total, 1 = agregat Open PO
+        // per bulan. Semuanya batched per halaman (tidak tumbuh per RM).
+        expect(rawCalls).toBe(3);
         void rmA;
     });
 

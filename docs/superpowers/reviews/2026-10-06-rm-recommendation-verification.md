@@ -91,6 +91,26 @@ Mode-isolation note: the existing open-PO read fixtures exercise the engine path
 
 Acceptance #2 verified: FG `[100,100]` + opening stock `150` ⇒ pre-conversion `[0,50]` ⇒ material `[0,100]`; FG safety `9` ⇒ RM safety `18`; stock deducted once (top-level `net_stock`).
 
+## Task 5 — Supplier/visibility scope and authoritative sorting
+
+New: `internal/rm-planning.scope.shared.ts` (`fetchRmPlanningScope`, `fetchPlanningGroupMap`). `getForecastRm` now resolves the regular-RM page through one parameterized SQL scope (preferred-supplier CTE, work-order visibility CTE, search/group/visibility/status filters) *before* ordering/pagination; `is_others` keeps the legacy branches.
+
+- Group classification: `COUNT(*) = 1` over valid (`is_preferred = true AND deleted_at IS NULL`) preferred suppliers; missing/invalid ⇒ NULL ⇒ All only.
+- Visibility: `VISIBLE` = no WO or `hidden_at IS NULL`; `HIDDEN` = `hidden_at IS NOT NULL`; absent ⇒ ALL. Scoped by the selected period's `(year, month)`.
+- Sorting: `code`, `need_produce`, default `updated_at`; stable `id` tie-breaker. Active `need_produce` resolves the FG-BOM anchor source in one batched `loadRmPlanningSource` call (constant query count, not per-row).
+- The RM list response now carries the resolved `planning.group`/`supplier_priority_valid`.
+
+DB reality note: a partial unique index `supplier_materials_one_preferred_per_rm` prevents persisting two preferred suppliers, so the "multiple preferred" invalid case is covered by the pure `resolvePlanningGroup` unit test; the integration fixture simulates the invalid case via a soft-deleted preferred supplier.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Scope test | `NODE_ENV=test bun test --serial src/test/forecast/rm/rm-planning.scope.test.ts` | **5 pass / 0 fail**. |
+| Full RM | `NODE_ENV=test bun test --serial --timeout 60000 src/test/forecast/rm/` | **157 pass / 0 fail**. |
+| Typecheck | `NODE_OPTIONS=--max-old-space-size=4096 bun run typecheck` | clean. |
+| EXPLAIN | `EXPLAIN SELECT rm_id, BOOL_OR(hidden_at IS NOT NULL) FROM rm_work_orders WHERE year=… AND month=… GROUP BY rm_id` | index `rm_work_orders_year_month_hidden_at_rm_id_idx` present; tiny table ⇒ Seq Scan (expected), query shape index-compatible. |
+
+Acceptance #7/#9 (scope portion): groups exclusive, invalid never leaks, Dec hide does not hide Jan, totals reflect the full filtered set across pages.
+
 ## Deviations from the plan (recorded)
 
 1. **Bun 1.3.10 vs pinned 1.3.14.** Baseline is green; proceeding under the installed runtime per `testing-policy.md` bounded execution. Revisit only if a version-specific failure appears.
