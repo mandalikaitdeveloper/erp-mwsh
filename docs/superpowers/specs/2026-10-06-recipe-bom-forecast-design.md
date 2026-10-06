@@ -2,7 +2,7 @@
 
 Date: 2026-10-06
 Branch: `feature/recipe-bom-forecast` (base: `main`)
-Status: Design direction approved; written specification awaiting user review.
+Status: Written specification approved by user on 2026-10-06 at 10:42 WIB.
 
 ## 1. Outcome and approved decisions
 
@@ -332,6 +332,6 @@ requirements remain. Written review must specifically cover the technical defaul
 URL-based horizon handoff, Forecast eligibility, RM inventory snapshot semantics,
 and supplier/price permission gate.
 
-Next gate: user reviews this written spec. Only after approval create the execution
-plan with `writing-plans`. Execution mode and executor remain unselected until that
-plan is complete and approved. This spec does not authorize implementation.
+Written review approved. Next artifact: execution plan through `writing-plans`.
+Execution mode and executor remain unselected until that plan is complete and
+approved. This spec approval does not select an execution mode.
