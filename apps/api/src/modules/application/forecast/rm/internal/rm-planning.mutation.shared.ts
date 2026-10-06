@@ -14,6 +14,7 @@ import type {
     ResponseForecastRmMutationDTO,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { ForecastRmPlanningMutationDb } from "./rm-forecast.db.shared.js";
+import { guardHistoryPeriods } from "../../history/history.transaction.shared.js";
 
 export type PlanningHorizonRequest = Required<
     Pick<RequestRmPlanningDTO, "rm_slugs" | "total_need_horizon">
@@ -118,6 +119,7 @@ export const savePlanningOverride = async (
     try {
         return await db.$transaction(
             async (tx) => {
+                await guardHistoryPeriods(tx, [{ scope: "RM", year, month }]);
                 const rmIds = await lockRegularRms(tx, [body.rm_slug]);
                 const rmId = rmIds[0]!;
                 await lockForecastStatus(tx, rmId, month, year);
@@ -145,6 +147,7 @@ export const resetPlanningOverride = async (
     try {
         return await db.$transaction(
             async (tx) => {
+                await guardHistoryPeriods(tx, [{ scope: "RM", year, month }]);
                 const rmIds = await lockRegularRms(tx, [body.rm_slug]);
                 const rmId = rmIds[0]!;
                 await lockForecastStatus(tx, rmId, month, year);
@@ -166,6 +169,7 @@ export const setPlanningVisibility = async (
     const month = Number(body.month);
     const year = Number(body.year);
     return db.$transaction(async (tx) => {
+        await guardHistoryPeriods(tx, [{ scope: "RM", year, month }]);
         const rmIds = await lockRegularRms(tx, body.rm_slugs);
         // Lock the existing Work Orders for the exact period before updating.
         // RM without a Work Order is simply untouched (no implicit WO created).

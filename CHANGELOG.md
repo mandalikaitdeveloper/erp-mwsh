@@ -4,6 +4,14 @@
 
 ### Fixed
 
+- Forecast archives clear protected caches when account or permissions change; General FG historical tables and PDF use captured Forecast mode.
+
+- Forecast FG consumes opening stock once across consecutive months, keeping
+  operational demand, Need Produce, stock coverage and newly generated
+  PERCENTAGE Safety consistent. Recipes and FG-active RM recommendations share
+  the same allocation helper while retaining BOM rounding and RM engine behavior.
+- RM sidebar shows "Rekomendasi" when FG
+  Forecast is active, and retains "Forecast RM" when inactive.
 - Grouped RM recommendation quantities display rounded whole numbers; source
   calculation precision and purchasing-status decisions remain unchanged.
 - RM bulk controls align to the right inside the filter panel, with visibility

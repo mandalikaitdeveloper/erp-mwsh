@@ -33,7 +33,9 @@ export function getForecastRmColumns({
   onOpenPoCell,
   planningMode = false,
   onEditNeed,
+  readOnly = false,
 }: {
+  readOnly?: boolean;
   planningMode?: boolean;
   onEditNeed?: (row: ResponseForecastRmDTO, period: Period) => void;
   periods: Period[];
@@ -55,7 +57,7 @@ export function getForecastRmColumns({
     activeSortOrder: sortOrder,
     onSort: onSort ?? (() => {}),
   };
-  return [
+  const columns: ColumnDef<ResponseForecastRmDTO>[] = [
     {
       id: "rm_code",
       enableHiding: false,
@@ -64,7 +66,7 @@ export function getForecastRmColumns({
           <SortableHeader label="Kode" sortKey="code" {...sortProps} />
         </span>
       ),
-      cell: ({ row }) => <SkuCell row={row.original} onRun={fgForecastActive ? undefined : onRunRow} />,
+      cell: ({ row }) => <SkuCell row={row.original} onRun={readOnly || fgForecastActive ? undefined : onRunRow} />,
     },
     {
       id: "rm_name",
@@ -135,7 +137,7 @@ export function getForecastRmColumns({
             const overridden = month ? month.override_need !== null : false;
             const inHorizon = periods.indexOf(period) < planning.effective_horizon;
             return <div key={`${period.year}-${period.month}`} className="flex min-w-20 flex-col gap-1 rounded-md border border-border p-2">
-              {!fgForecastActive && <ForecastMonthCell period={period} row={row.original} fgForecastActive={false} inTotalNeedHorizon={inHorizon} needBuy={row.original.monthly_data.find((item) => item.month === period.month && item.year === period.year)?.need_buy ?? false} />}
+              {!fgForecastActive && <ForecastMonthCell period={period} row={row.original} readOnly={readOnly} fgForecastActive={false} inTotalNeedHorizon={inHorizon} needBuy={row.original.monthly_data.find((item) => item.month === period.month && item.year === period.year)?.need_buy ?? false} />}
               <div className="flex items-center justify-between gap-1">
                 <span className="text-[9px] text-muted-foreground">{formatForecastPeriod(period.month, period.year)}{overridden ? " *" : ""}</span>
                 {month?.locked && <span className="text-[8px] font-bold uppercase text-muted-foreground">Kunci</span>}
@@ -146,7 +148,7 @@ export function getForecastRmColumns({
               >
                 {month ? formatQty(month.effective_need) : "—"}
               </span>
-              {month && !month.locked && onEditNeed && <Can perm={PERMISSIONS.forecastRm.adjust}><button type="button" className="text-left text-[10px] font-bold text-primary" aria-label={`Ubah kebutuhan ${row.original.rm_name} ${formatForecastPeriod(period.month, period.year)}`} onClick={() => onEditNeed(row.original, period)}>Ubah</button></Can>}
+              {!readOnly && month && !month.locked && onEditNeed && <Can perm={PERMISSIONS.forecastRm.adjust}><button type="button" className="text-left text-[10px] font-bold text-primary" aria-label={`Ubah kebutuhan ${row.original.rm_name} ${formatForecastPeriod(period.month, period.year)}`} onClick={() => onEditNeed(row.original, period)}>Ubah</button></Can>}
             </div>;
           })}</div>;
         }
@@ -159,6 +161,7 @@ export function getForecastRmColumns({
                 key={`${p.year}-${p.month}`}
                 period={p}
                 row={row.original}
+                readOnly={readOnly}
                 fgForecastActive={fgForecastActive}
                 inTotalNeedHorizon={i < rowHorizon}
                 needBuy={row.original.monthly_data.find((month) => month.month === p.month && month.year === p.year)?.need_buy ?? false}
@@ -189,7 +192,7 @@ export function getForecastRmColumns({
         );
       },
     },
-    ...(fgForecastActive && !planningMode
+    ...(!readOnly && fgForecastActive && !planningMode
       ? [getSafetyRatioColumn({ periods, onEditSafetyRatio })]
       : []),
     {
@@ -250,7 +253,7 @@ export function getForecastRmColumns({
         </span>
       ),
     },
-    ...getPlanningColumns({ planningMode, periodsLength: periods.length, onWorkOrder, openPoPeriods, onOpenPoCell }).filter((column) => planningMode || !column.id || isMasterRmColumn(column.id)),
+    ...getPlanningColumns({ readOnly, planningMode, periodsLength: periods.length, onWorkOrder, openPoPeriods, onOpenPoCell }).filter((column) => planningMode || !column.id || isMasterRmColumn(column.id)),
     {
       id: "need_produce",
       header: () => (
@@ -269,7 +272,7 @@ export function getForecastRmColumns({
       ),
       cell: ({ row }) => {
         const anchor = periods[0] ? row.original.monthly_data.find((month) => month.month === periods[0]?.month && month.year === periods[0]?.year) : undefined;
-        const needProduce = planningMode ? row.original.need_produce : anchor ? (anchor.final_forecast ?? anchor.base_forecast) - row.original.current_stock : row.original.need_produce;
+        const needProduce = readOnly || planningMode ? row.original.need_produce : anchor ? (anchor.final_forecast ?? anchor.base_forecast) - row.original.current_stock : row.original.need_produce;
         const label = needProduce > 0
           ? `Pembelian ${formatQty(needProduce)}`
           : needProduce < 0
@@ -310,4 +313,5 @@ export function getForecastRmColumns({
       cell: ({ row }) => planningMode && fgForecastActive ? null : <RowActions row={row.original} onReset={onResetRow} />,
     },
   ];
+    return columns.filter((column) => !readOnly || column.id !== "actions");
 }

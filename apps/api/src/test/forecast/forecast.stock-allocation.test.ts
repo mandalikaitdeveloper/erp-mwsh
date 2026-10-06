@@ -7,16 +7,16 @@ import {
 const periods = (count: number): StockPeriod[] =>
     Array.from({ length: count }, (_, index) => ({ month: index + 1, year: 2026 }));
 
-describe("allocateStock — legacy Need Produce and remaining-stock allocation", () => {
+describe("allocateStock — chronological opening-stock allocation", () => {
     test.each([
         {
-            label: "stock covers M1 with surplus re-allocated from M1 again",
+            label: "exact stock covers the whole horizon once",
             stock: 1500,
             gross: [500, 300, 200, 500],
-            final: [0, 0, 0, 500],
+            final: [0, 0, 0, 0],
             needProduce: 0,
             surplus: 1000,
-            coveredMonth: 3,
+            coveredMonth: 4,
         },
         {
             label: "need produce when stock is short",
@@ -28,19 +28,19 @@ describe("allocateStock — legacy Need Produce and remaining-stock allocation",
             coveredMonth: null,
         },
         {
-            label: "surplus partially covers M1 (legacy test #2)",
+            label: "surplus after M1 partially covers M2",
             stock: 10336,
             gross: [7522.56, 7447.33],
-            final: [4709.12, 7447.33],
+            final: [0, 4633.89],
             needProduce: 0,
             surplus: 2813.44,
-            coveredMonth: null,
+            coveredMonth: 1,
         },
         {
-            label: "surplus covers only M1 (legacy test #3)",
+            label: "stock covers M1 and part of M2",
             stock: 2000,
             gross: [1000, 1400, 1200],
-            final: [0, 1400, 1200],
+            final: [0, 400, 1200],
             needProduce: 0,
             surplus: 1000,
             coveredMonth: 1,
@@ -58,10 +58,10 @@ describe("allocateStock — legacy Need Produce and remaining-stock allocation",
             label: "legacy durability example",
             stock: 8649,
             gross: [7203, 7419],
-            final: [5757, 7419],
+            final: [0, 5973],
             needProduce: 0,
             surplus: 1446,
-            coveredMonth: null,
+            coveredMonth: 1,
         },
         {
             label: "stock covers the whole horizon",
@@ -82,13 +82,13 @@ describe("allocateStock — legacy Need Produce and remaining-stock allocation",
             coveredMonth: 2,
         },
         {
-            label: "horizon 1 keeps legacy double allocation",
+            label: "horizon 1 consumes stock once",
             stock: 500,
             gross: [300],
-            final: [100],
+            final: [0],
             needProduce: 0,
             surplus: 200,
-            coveredMonth: null,
+            coveredMonth: 1,
         },
     ] as const)("$label", ({ stock, gross, final, needProduce, surplus, coveredMonth }) => {
         const result = allocateStock([...gross], stock, periods(gross.length));
@@ -105,6 +105,20 @@ describe("allocateStock — legacy Need Produce and remaining-stock allocation",
         expect(result.needProduce).toBe(100);
         expect(result.surplus).toBe(0);
         expect(result.coveredUntil).toBeNull();
+    });
+
+    test("user example carries 2500 stock forward until M5 needs 500", () => {
+        const result = allocateStock([500, 200, 300, 500, 1500], 2500, periods(5));
+        expect(result).toEqual({ final: [0, 0, 0, 0, 500], needProduce: 0,
+            surplus: 2000, coveredUntil: { month: 4, year: 2026 } });
+    });
+
+    test.each([0, 50, 100, 150, 200, 250])("conserves demand with opening stock %s", (stock) => {
+        const gross = [100, 100];
+        const result = allocateStock(gross, stock, periods(2));
+        expect(result.final.reduce((sum, value) => sum + value, 0)).toBe(Math.max(0, 200 - stock));
+        expect(result.final[0]).toBe(result.needProduce);
+        expect(gross).toEqual([100, 100]);
     });
 
     test("negative gross is clamped for allocation", () => {

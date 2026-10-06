@@ -422,6 +422,7 @@ describe("forecast mutations — delegation + invalidation", () => {
         const response: ResponseForecastCountDTO = { count: 1 };
         const body = { month: 1, year: 2026 } satisfies Required<Pick<RequestForecastDTO, "month" | "year">>;
         seedForecastCache(qc);
+        qc.setQueryData(["forecast.history", "list"], {});
         finalizeMock.mockResolvedValueOnce(response);
         const { result } = renderHook(() => useActionFinalizeForecast(), { wrapper });
 
@@ -433,6 +434,7 @@ describe("forecast mutations — delegation + invalidation", () => {
         expect(result.current.data).toEqual(response);
         expect(store.get(notificationAtom)).toEqual({ title: "Finalize", message: "1 periode di-lock" });
         expectForecastCacheInvalidated(qc);
+        expect(qc.getQueryState(["forecast.history", "list"])?.isInvalidated).toBe(true);
     });
 
     it("delete-period delegates the exact period and invalidates Forecast cache", async () => {

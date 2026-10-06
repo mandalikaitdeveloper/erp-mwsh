@@ -27,30 +27,32 @@ Inputs per FG: gross demand per period M1..Mn (`gross[]`) and opening stock.
 gross       = gross[].map(v => max(0, v))
 stock       = max(0, openingStock)
 needProduce = max(0, gross[0] − stock)
-remaining   = max(0, stock − gross[0])
+remaining   = stock
 for i in 0..n−1:
-    if i == 0 and needProduce > 0: final[0] = needProduce; continue
     allocated = min(remaining, gross[i])
     final[i]  = gross[i] − allocated
     remaining = remaining − allocated
 surplus     = needProduce > 0 ? 0 : stock − gross[0]
-coveredUntil: start r = surplus; walk M1..Mn on gross; while r ≥ gross[i]:
+coveredUntil: start r = stock; walk M1..Mn on gross; while r ≥ gross[i]:
               r −= gross[i]; coveredUntil = period i; stop at first shortfall
 ```
 
-The double use of M1 when stock covers it is intentional legacy behavior
-("sisa dialokasikan lagi mulai Forecast M1 sampai Mn").
+Superseding user correction, 2026-10-06 21:08–21:09: opening stock is consumed
+once, chronologically, matching the current Legacy checkout. The earlier
+instruction to restart from M1 after deducting its demand was incorrect.
+FG reads/runs and BOM share one allocation helper; BOM retains its own rounding.
 
 Acceptance examples (all must be unit tests):
 
 | Stock | Gross M1..Mn | Need | Surplus | Covered until | Final M1..Mn |
 | --- | --- | --- | --- | --- | --- |
-| 1500 | 500, 300, 200, 500 | 0 | 1000 | M3 | 0, 0, 0, 500 |
+| 1500 | 500, 300, 200, 500 | 0 | 1000 | M4 | 0, 0, 0, 0 |
 | 300 | 500, 300, 200, 500 | 200 | 0 | — | 200, 300, 200, 500 |
-| 10336 | 7522.56, 7447.33 | 0 | 2813.44 | — | 4709.12, 7447.33 |
-| 2000 | 1000, 1400, 1200 | 0 | 1000 | M1 | 0, 1400, 1200 |
+| 10336 | 7522.56, 7447.33 | 0 | 2813.44 | M1 | 0, 4633.89 |
+| 2000 | 1000, 1400, 1200 | 0 | 1000 | M1 | 0, 400, 1200 |
 | 0 | 100, 100 | 100 | 0 | — | 100, 100 |
-| 8649 | 7203, 7419 | 0 | 1446 | — | 5757, 7419 |
+| 8649 | 7203, 7419 | 0 | 1446 | M1 | 0, 5973 |
+| 2500 | 500, 200, 300, 500, 1500 | 0 | 2000 | M4 | 0, 0, 0, 0, 500 |
 
 ## Gross source per mode
 
@@ -222,8 +224,8 @@ locations, and decimal gross values.
 
 ## Acceptance
 
-- Stock 1500, gross [500,300,200,500] shows Need Prod. `✓ 1.000 s/d Mar` and
-  month cells `0, 0, 0, 500` in MODEL, PERCENTAGE and Others.
+- Stock 1500, gross [500,300,200,500] shows Need Prod. `✓ 1.000 s/d Apr` and
+  month cells `0, 0, 0, 0` in MODEL, PERCENTAGE and Others.
 - Need > 0 shows the number and M1 = Need Produce, M2..Mn = gross.
 - Stock uses the latest snapshot ≤ M1 per location.
 - Others Need Produce excludes the safety reserve.

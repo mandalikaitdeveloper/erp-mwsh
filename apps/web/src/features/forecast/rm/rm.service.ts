@@ -1,9 +1,11 @@
+import type { RequestForecastHistoryDTO } from "@erp/shared/forecast/history/history.schema";
 import { apiFetch, apiFetchBlob } from "@/lib/api";
 import type { PaginatedResponse } from "@erp/shared";
 import {
     ForecastRmWorkOrderQuerySchema,
     QueryForecastRmSchema,
-    ResponseForecastRmSchema,
+    ResponseForecastRmListSchema,
+    type ResponseForecastRmListDTO,
     ResponseForecastRmRunEnqueueSchema,
     ResponseForecastRmRunStatusSchema,
     ResponseForecastRmMutationSchema,
@@ -16,7 +18,6 @@ import {
     type ForecastRmWorkOrderQueryDTO,
     type RequestForecastRmDTO,
     type QueryForecastRmDTO,
-    type ResponseForecastRmDTO,
     type ResponseForecastRmRunEnqueueDTO,
     type ResponseForecastRmRunStatusDTO,
     type ResponseForecastRmMutationDTO,
@@ -52,9 +53,9 @@ const toParams = (query: QueryForecastRmDTO): QueryParams => {
     };
 };
 
-export const list = (params: QueryForecastRmDTO): Promise<PaginatedResponse<ResponseForecastRmDTO, QueryForecastRmDTO>> =>
-    apiFetch<PaginatedResponse<ResponseForecastRmDTO, QueryForecastRmDTO>>(BASE, { searchParams: toParams(params) })
-        .then((response) => ({ ...response, items: ResponseForecastRmSchema.array().parse(response.items) }));
+export const list = (params: QueryForecastRmDTO): Promise<ResponseForecastRmListDTO> =>
+    apiFetch<ResponseForecastRmListDTO>(BASE, { searchParams: toParams(params) })
+        .then((response) => ResponseForecastRmListSchema.parse(response));
 
 export const exportCsv = (params: QueryForecastRmDTO): Promise<Blob> => {
     const parsed = QueryForecastRmSchema.parse(params);
@@ -102,7 +103,7 @@ export const upsertSafetyRatio = (
     apiFetch<ResponseForecastRmMutationDTO>(`${BASE}/safety-ratio`, { method: "PATCH", json: body }).then((response) => ResponseForecastRmMutationSchema.parse(response));
 
 export const finalize = (
-    body: Required<Pick<RequestForecastRmDTO, "month" | "year">>,
+    body: Pick<RequestForecastHistoryDTO, "month" | "year"> & Partial<Pick<RequestForecastHistoryDTO, "horizon" | "po_months">>,
 ): Promise<ResponseForecastRmCountDTO> =>
     apiFetch<ResponseForecastRmCountDTO>(`${BASE}/finalize`, { method: "PATCH", json: body }).then((response) => ResponseForecastRmCountSchema.parse(response));
 

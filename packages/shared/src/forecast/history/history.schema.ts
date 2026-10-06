@@ -15,6 +15,11 @@ import {
   isForecastArchivePayloadCompatible,
 } from "./history-payload.schema.js";
 
+// Single shared entry point: re-export the leaf metadata and payload contracts
+// so consumers (BE re-export, FE services) import one module.
+export * from "./history-meta.schema.js";
+export * from "./history-payload.schema.js";
+
 // RequestForecastHistorySchema/DTO: finalize capture request. Scope is bound by
 // each finalize route; the client cannot escalate scope through the body.
 export const RequestForecastHistorySchema = z.object({

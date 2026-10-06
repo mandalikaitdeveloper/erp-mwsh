@@ -1,3 +1,4 @@
+import type { ForecastHistoryCompleteContextDTO } from "@erp/shared/forecast/history/history-meta.schema";
 import type { PrintReportIdentity } from "@/lib/utils/print-report";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
@@ -120,7 +121,7 @@ export function renderMaterialForecastPrint(
 
 const openPrint = (html: string): boolean => { const win = window.open("", "_blank", "width=1400,height=900"); if (!win) return false; win.document.open(); win.document.write(html); win.document.close(); return true; };
 
-type PrintForecastOptions = { preparedBy?: PrintReportIdentity; fgForecastActive?: boolean; safetyWindowMonths?: number; columnIds?: string[]; periods?: PrintPeriod[] };
+type PrintForecastOptions = { history?: ForecastHistoryCompleteContextDTO; preparedBy?: PrintReportIdentity; fgForecastActive?: boolean; safetyWindowMonths?: number; columnIds?: string[]; periods?: PrintPeriod[] };
 type PrintPeriod = { month: number; year: number };
 
 const orderedPeriods = (periods: PrintPeriod[]): PrintPeriod[] => {
@@ -136,7 +137,7 @@ const printForecastReport = (items: ResponseForecastDTO[], options: PrintForecas
     if (items.length === 0) return false;
     const active = options.fgForecastActive !== false;
     const history = orderedPeriods(items.flatMap((item) => item.sales_history));
-    const periods = orderedPeriods(items.flatMap((item) => item.monthly_data));
+    const periods = options.periods ?? orderedPeriods(items.flatMap((item) => item.monthly_data));
     const hasPercentage = items.some((item) => item.monthly_data.some((entry) => entry.model_used === "PERCENTAGE"));
     const percentageHeaders: Cell[] = hasPercentage && active
         ? [{ value: "% EDAR", className: "distribution" }, { value: "% ACUAN", className: "reference" }, { value: "% SAFETY", className: "safety-percentage" }]
@@ -168,7 +169,7 @@ const printForecastReport = (items: ResponseForecastDTO[], options: PrintForecas
         });
         return [
             ...identity, ...sales, ...forecast,
-            { value: forecastNumber(item.monthly_data.reduce((sum, entry) => sum + (entry.final_forecast ?? entry.base_forecast), 0)), className: "num total-forecast" },
+            { value: forecastNumber(item.total_forecast), className: "num total-forecast" },
             { value: forecastNumber(item.safety_stock), className: "num safety" },
             { value: forecastNumber(item.total_demand), className: "num demand" },
             { value: number(item.current_stock), className: "num stock" },
@@ -176,7 +177,7 @@ const printForecastReport = (items: ResponseForecastDTO[], options: PrintForecas
         ];
     });
     const models = [...new Set(items.flatMap((item) => item.monthly_data.flatMap((entry) => entry.model_used ? [entry.model_used] : [])))];
-    const subtitle = reportTitle === "Forecast Others"
+    const subtitle = options.history ? `Arsip FINALIZED · ${periodLabel(options.history)} · Horizon ${options.history.horizon} bulan · ${options.history.source} · Sales Window ${options.history.captured_settings.sales_history_months ?? "tidak tersedia"} · Safety Window ${options.history.captured_settings.safety_window_months ?? "tidak tersedia"} · ${options.history.finalized_at.toLocaleString("id-ID")} · ${options.history.finalized_by}` : reportTitle === "Forecast Others"
         ? "Laporan manual forecast Finished Good Others"
         : active
         ? `Forecast Finished Goods · Model: ${models.join(", ") || "Belum dihitung"}. Need Produce = Maks(0, gross M1 − stok); sisa stok dialokasikan lagi mulai M1.`
@@ -197,9 +198,9 @@ const printForecastReport = (items: ResponseForecastDTO[], options: PrintForecas
                 ...(column.tone === "code" ? { parts: [{ value: raw, bold: true }] } : {}),
             };
         }));
-        return openPrint(render(reportTitle, subtitle, selectedHeaders, selectedRows, [], options.preparedBy));
+        return openPrint(render(options.history ? `Arsip FINALIZED · ${reportTitle}` : reportTitle, subtitle, selectedHeaders, selectedRows, [], options.preparedBy));
     }
-    return openPrint(render(reportTitle, subtitle, headers, rows, [], options.preparedBy));
+    return openPrint(render(options.history ? `Arsip FINALIZED · ${reportTitle}` : reportTitle, subtitle, headers, rows, [], options.preparedBy));
 };
 
 export const printForecast = (items: ResponseForecastDTO[], options: PrintForecastOptions = {}): boolean =>

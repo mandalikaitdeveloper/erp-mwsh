@@ -110,7 +110,9 @@ export function getForecastColumns({
     growthLoading = false,
     safetyWindowMonths,
     groupColors,
+    readOnly = false,
 }: {
+    readOnly?: boolean;
     periods: Period[];
     fgForecastActive?: boolean;
     onEditSafetyRatio: (row: ResponseForecastDTO) => void;
@@ -175,7 +177,7 @@ export function getForecastColumns({
                     <SortableHeader label="Kode" sortKey="code" {...sortProps} />
                 </span>
             ),
-            cell: ({ row }) => <SkuCell row={row.original} onRun={onRunRow} fgForecastActive />,
+            cell: ({ row }) => <SkuCell row={row.original} onRun={onRunRow} fgForecastActive={!readOnly} />,
         },
         {
             id: "fg_name", enableHiding: false,
@@ -195,7 +197,7 @@ export function getForecastColumns({
                 <div className="flex items-center gap-2">
                     {periods.map((p, index) => (
                         <ForecastMonthCell key={`${p.year}-${p.month}`} period={p} row={row.original}
-                            showPeriod={!showGrowth} safetyHighlighted={showGrowth && safetyWindowMonths !== undefined && index < safetyWindowMonths} />
+                            readOnly={readOnly} showPeriod={!showGrowth} safetyHighlighted={showGrowth && safetyWindowMonths !== undefined && index < safetyWindowMonths} />
                     ))}
                 </div>
             ),
@@ -273,7 +275,7 @@ export function getForecastColumns({
                         {content}
                     </span>
                 );
-                if (!canEdit) return value;
+                if (readOnly || !canEdit) return value;
                 return (
                     <Can
                     perm={PERMISSIONS.forecast.adjust}
@@ -357,5 +359,5 @@ export function getForecastColumns({
             cell: ({ row }) => <RowActions row={row.original} onReset={onResetRow} />,
         },
     ];
-    return applyForecastRowColors(columns.filter((column) => !showPercentages || column.id !== "add_ss_ratio"), groupColors);
+    return applyForecastRowColors(columns.filter((column) => (!readOnly || column.id !== "actions") && (!showPercentages || column.id !== "add_ss_ratio")), groupColors);
 }

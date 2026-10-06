@@ -1,3 +1,4 @@
+import { ArchivedPeriodView } from "@/features/forecast/history/components/period-view";
 // apps/web/src/features/forecast/rm/components/index.tsx
 import { useEffect, useMemo, useState } from "react";
 import { Search, Play, Lock, Download, Printer, FilterX, CalendarRange, Eye, EyeOff, RotateCcw } from "lucide-react";
@@ -170,6 +171,8 @@ export function ForecastRmList() {
         query: table.queryParams, columnIds: reportColumnIds, selectedSlugs: selection.slugs,
         preparedBy: user ? { fullName: [user.profile.first_name, user.profile.last_name].filter(Boolean).join(" "), position: user.position?.name ?? user.role, division: user.division?.name ?? "" } : undefined,
     };
+    if (meta?.history && meta.history.state !== "LIVE") return <ArchivedPeriodView context={meta.history} filters={{ search: table.queryParams.search, page: table.queryParams.page, take: table.queryParams.take, sortBy: table.sortBy, sortOrder: table.sortOrder, group: table.group, visibility: table.visibility }} />;
+
     return (
         <div className="flex min-w-0 w-full flex-col gap-5">
             <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
@@ -302,7 +305,7 @@ export function ForecastRmList() {
             </Card>
 
             {!fgForecastActive && <RunForecastRmDialog open={runOpen} onOpenChange={setRunOpen} rm_slug={runRow?.rm_slug} rm_name={runRow?.rm_name} />}
-            <FinalizeForecastRmDialog open={finalizeOpen} onOpenChange={setFinalizeOpen} defaultMonth={table.start_month} defaultYear={table.start_year} />
+            <FinalizeForecastRmDialog open={finalizeOpen} onOpenChange={setFinalizeOpen} defaultMonth={table.start_month} defaultYear={table.start_year} defaultHorizon={table.horizon} defaultPoMonths={table.po_months} />
             <SafetyRatioDialog open={!!safetyRatioRow} onOpenChange={(o) => !o && setSafetyRatioRow(null)} row={safetyRatioRow} month={table.start_month} year={table.start_year} />
             <ResetConfirmDialog open={!!resetRow} onOpenChange={(o) => !o && setResetRow(null)} rm_slug={resetRow?.rm_slug ?? ""} rm_name={resetRow?.rm_name ?? ""} month={table.start_month} year={table.start_year} />
             <BulkMaterialDialog action={bulkAction} rows={bulkMaterials} onClose={() => setBulkAction(null)} onChoose={chooseBulkMaterials} />

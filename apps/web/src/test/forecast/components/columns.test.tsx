@@ -327,3 +327,12 @@ describe("SkuCell", () => {
         expect(screen.getByText("FG001")).toBeTruthy();
     });
 });
+
+
+describe("archived Forecast controls", () => {
+    it("removes reset columns independently of captured row status", () => {
+        const options = { readOnly: true, periods: [{ month: 1, year: 2026 }], onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn() };
+        expect(getForecastColumns(options).some((column) => column.id === "actions")).toBe(false);
+        expect(getForecastOthersColumns({ ...options, onEditBase: vi.fn(), safetyWindowMonths: 4, salesHistoryMonths: 3 }).some((column) => column.id === "actions")).toBe(false);
+    });
+});

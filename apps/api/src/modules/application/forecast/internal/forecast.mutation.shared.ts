@@ -11,6 +11,7 @@ import type {
     ResponseForecastMutationDTO,
 } from "../forecast.schema.js";
 import type { ForecastMutationDb } from "./forecast.db.shared.js";
+import { guardHistoryPeriods } from "../history/history.transaction.shared.js";
 import {
     calculateNeedProduce,
     getTrend,
@@ -252,6 +253,9 @@ export const updateManualForecast = async (
 
     try {
         await db.$transaction(async (tx) => {
+            await guardHistoryPeriods(tx, [
+                { scope: fg.is_others ? "FG_OTHERS" : "FG_GENERAL", year, month },
+            ]);
             let lockedOthersFg = false;
             let safetyPercentage = Number(fg.forecast_param?.safety_percentage ?? 0);
             if (fg.is_others) {
@@ -563,7 +567,7 @@ export const updateSafetyRatio = async (
 ): Promise<ResponseForecastMutationDTO> => {
     const fg = await db.finishGood.findFirst({
         where: { slug: body.fg_slug, deleted_at: null },
-        select: { id: true },
+        select: { id: true, is_others: true },
     });
     if (!fg) throw new NotFoundError("FG tidak ditemukan / sudah dihapus");
     const fg_id = fg.id;
@@ -573,6 +577,9 @@ export const updateSafetyRatio = async (
 
     try {
         await db.$transaction(async (tx) => {
+            await guardHistoryPeriods(tx, [
+                { scope: fg.is_others ? "FG_OTHERS" : "FG_GENERAL", year, month },
+            ]);
             const existing = await lockForecast(tx, fg_id, month, year);
             if (!existing)
                 throw new NotFoundError(

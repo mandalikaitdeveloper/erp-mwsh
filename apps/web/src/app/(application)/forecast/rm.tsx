@@ -1,3 +1,5 @@
+import { historyQueries } from "@/features/forecast/history/history.queries";
+import { useHistoryPeriod } from "@/features/forecast/history/use.history";
 import { createFileRoute, Navigate, redirect } from "@tanstack/react-router";
 import { settingsQueries } from "@/features/forecast/settings/settings.queries";
 import { useGlobalSettings } from "@/features/forecast/settings/use.settings";
@@ -12,6 +14,8 @@ export const Route = createFileRoute("/(application)/forecast/rm")({
     validateSearch: (search) => normalizeForecastRmQuery(QueryForecastRmSchema.parse(search)),
     loaderDeps: ({ search }) => ({ search }),
     loader: async ({ context, deps }) => {
+        const history = await context.queryClient.ensureQueryData(historyQueries.period({ scope: "RM", month: deps.search.start_month ?? new Date().getMonth() + 1, year: deps.search.start_year ?? new Date().getFullYear() }));
+        if (history.state !== "LIVE") return context.queryClient.ensureQueryData(forecastRmQueries.list(deps.search));
         const settings = await context.queryClient.ensureQueryData(settingsQueries.global());
         const group = rmMasterRedirectGroup(deps.search.group, settings.fg_forecast_active);
         if (group) throw redirect({ to: "/forecast/rm", search: { ...deps.search, group, page: 1 }, replace: true });
@@ -23,8 +27,9 @@ export const Route = createFileRoute("/(application)/forecast/rm")({
 
 function ForecastRmListPage() {
     const search = Route.useSearch();
+    const { data: history } = useHistoryPeriod({ scope: "RM", month: search.start_month ?? new Date().getMonth() + 1, year: search.start_year ?? new Date().getFullYear() });
     const { data: settings } = useGlobalSettings();
     const group = rmMasterRedirectGroup(search.group, settings?.fg_forecast_active ?? true);
-    if (group) return <Navigate to="/forecast/rm" search={{ ...search, group, page: 1 }} replace />;
+    if (history?.state === "LIVE" && group) return <Navigate to="/forecast/rm" search={{ ...search, group, page: 1 }} replace />;
     return <ForecastRmList />;
 }

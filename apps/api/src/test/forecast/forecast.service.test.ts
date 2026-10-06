@@ -846,8 +846,9 @@ describe("forecast.service.get", () => {
         const manyRowDatabase = createCountingDatabase(prisma);
         await getForecast(manyRowDatabase.db, { ...query, take: 25 });
 
-        // Existing batched reads plus one whole-period status aggregate; no per-FG reads.
-        expect(oneRowDatabase.callCount()).toBe(9);
+        // Existing batched reads, one whole-period status aggregate and one
+        // history-header lookup; still no per-FG reads.
+        expect(oneRowDatabase.callCount()).toBe(10);
         expect(manyRowDatabase.callCount()).toBe(oneRowDatabase.callCount());
     });
 
@@ -3575,10 +3576,10 @@ describe("forecast.service — read-time Need Produce and stock allocation", () 
         expect(result.items).toHaveLength(1);
         const item = result.items[0]!;
         expect(item.monthly_data.map((m) => m.gross_forecast)).toEqual(GROSS);
-        expect(item.monthly_data.map((m) => m.final_forecast)).toEqual([0, 0, 0, 500]);
+        expect(item.monthly_data.map((m) => m.final_forecast)).toEqual([0, 0, 0, 0]);
         expect(item.need_produce).toBe(0);
         expect(item.stock_surplus).toBe(1000);
-        expect(item.stock_covered_until).toEqual({ month: 3, year: 2026 });
+        expect(item.stock_covered_until).toEqual({ month: 4, year: 2026 });
         expect(item.current_stock).toBe(1500);
         expect(ResponseForecastSchema.parse(item)).toEqual(item);
     });
@@ -3604,13 +3605,13 @@ describe("forecast.service — read-time Need Produce and stock allocation", () 
         const records: Array<Record<string, string>> = parse(bytes, { bom: true, columns: true });
         expect(records).toHaveLength(4);
         expect(records.map((row) => Number(row.GROSS_FORECAST))).toEqual(GROSS);
-        expect(records.map((row) => Number(row.FINAL_FORECAST))).toEqual([0, 0, 0, 500]);
+        expect(records.map((row) => Number(row.FINAL_FORECAST))).toEqual([0, 0, 0, 0]);
         for (const row of records) {
             expect(row.FG_NAME).toBe(name);
             expect(row.MODEL_USED).toBe("PERCENTAGE");
             expect(row.STATUS).toBe("FINALIZED");
             expect(row.NEED_PRODUCE).toBe("0");
-            expect(row.KETERANGAN_PRODUKSI).toBe("STOK CUKUP - SISA 1.000 (s/d Mar'26)");
+            expect(row.KETERANGAN_PRODUKSI).toBe("STOK CUKUP - SISA 1.000 (s/d Apr'26)");
         }
     });
 
@@ -3682,7 +3683,7 @@ describe("forecast.service — read-time Need Produce and stock allocation", () 
         const countingDb = createCountingDatabase(prisma);
         await expect(getForecast(countingDb.db, { search: `${STK_PREFIX}LIMIT-`, start_month: 1, start_year: 2026, horizon: 12 }, 50_000))
             .rejects.toThrow("50.000 baris bulanan");
-        expect(countingDb.callCount()).toBe(1);
+        expect(countingDb.callCount()).toBe(2);
     });
 
     test("CSV table projection follows selected columns and keeps one row per FG", async () => {

@@ -15,7 +15,9 @@ export function getPlanningColumns({
   onWorkOrder,
   openPoPeriods = [],
   onOpenPoCell,
+  readOnly = false,
 }: {
+  readOnly?: boolean;
   planningMode?: boolean;
   periodsLength: number;
   onWorkOrder: (row: ResponseForecastRmDTO) => void;
@@ -41,7 +43,7 @@ export function getPlanningColumns({
       ),
       cell: ({ row }) => (
         <div className="flex flex-col items-center justify-center rounded-md border border-warning/25 bg-warning/10 px-2 py-1.5 min-w-[90px]">
-          {planningMode ? <><span className="font-mono text-sm font-bold">{row.original.planning ? formatQty(row.original.planning.total_need) : "Tidak tersedia"}</span>{row.original.planning && <span className="text-[9px]">{row.original.planning.effective_horizon} Bln</span>}</> : <TotalNeedDialog row={row.original} maxHorizon={periodsLength} />}
+          {planningMode ? <><span className="font-mono text-sm font-bold">{row.original.planning ? formatQty(row.original.planning.total_need) : "Tidak tersedia"}</span>{row.original.planning && <span className="text-[9px]">{row.original.planning.effective_horizon} Bln</span>}</> : readOnly ? <span className="font-mono text-sm font-bold">{formatQty(row.original.total_need)}</span> : <TotalNeedDialog row={row.original} maxHorizon={periodsLength} />}
         </div>
       ),
     },
@@ -89,6 +91,7 @@ export function getPlanningColumns({
           status && quantity !== null
             ? `Buka Workorder ${status} ${formatQty(quantity)}`
             : "Buat Workorder";
+        if (readOnly) return <span className="text-xs">{status && quantity !== null ? label : "Belum ada"}</span>;
         return (
           <Can perm={PERMISSIONS.forecastRm.adjust}>
             <Button

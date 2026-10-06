@@ -22,18 +22,20 @@ function MonthLabels({ periods }: { periods: readonly { month: number; year: num
     )}</div>;
 }
 
-function NeedCells({ row, periods, onEdit }: {
+function NeedCells({ row, periods, onEdit, readOnly = false }: {
     row: ResponseForecastRmDTO;
     periods: { month: number; year: number }[];
+    readOnly?: boolean;
     onEdit?: (row: ResponseForecastRmDTO, period: { month: number; year: number }) => void;
 }) {
     const canAdjust = usePermissions().has(PERMISSIONS.forecastRm.adjust);
     if (!row.planning) return <span className="text-xs text-muted-foreground">Planning tidak tersedia</span>;
     const cells = planningNeedCells(row.planning.monthly, periods, row.planning.effective_horizon, row.net_stock);
+    if (readOnly) return <div className="flex gap-2">{cells.map(cell => <span key={`${cell.year}-${cell.month}`} aria-label={`Kebutuhan arsip ${row.rm_name} ${formatForecastPeriod(cell.month, cell.year)}`} title={cell.source === undefined ? "Sumber tidak tersedia" : `Kebutuhan sumber: ${formatRmQuantity(cell.source)}${cell.overridden ? " · Override manual" : ""}`} className={cn("flex h-9 w-20 shrink-0 items-center justify-center rounded-md border border-border text-sm font-bold tabular-nums", cell.insufficient ? "text-destructive" : "text-foreground", cell.inHorizon ? "bg-muted/50" : "bg-card")}>{cell.amount === undefined ? "—" : formatRmQuantity(cell.amount)}{cell.overridden ? " *" : ""}</span>)}</div>;
     return <div className="flex gap-2">{cells.map(cell => <Tooltip key={`${cell.year}-${cell.month}`}>
         <TooltipTrigger asChild>
-            <Button variant="ghost" type="button" disabled={!canAdjust || cell.locked || !onEdit || cell.amount === undefined}
-                onClick={() => onEdit?.(row, cell)} aria-label={`Ubah kebutuhan ${row.rm_name} ${formatForecastPeriod(cell.month, cell.year)}`}
+            <Button variant="ghost" type="button" disabled={readOnly || !canAdjust || cell.locked || !onEdit || cell.amount === undefined}
+                onClick={() => onEdit?.(row, cell)} aria-label={`${readOnly ? "Kebutuhan arsip" : "Ubah kebutuhan"} ${row.rm_name} ${formatForecastPeriod(cell.month, cell.year)}`}
                 className={cn("flex h-9 w-20 shrink-0 items-center justify-center gap-1 rounded-md border px-2 py-1.5 text-sm tabular-nums disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     cell.overridden ? "border-warning/25 bg-warning/10" : cell.inHorizon ? "border-border bg-muted/50" : "border-transparent bg-card")}>
                 <span className={cn("font-bold", cell.insufficient ? "text-destructive" : "text-foreground")}>{cell.amount === undefined ? "—" : formatRmQuantity(cell.amount)}{cell.overridden && <span className="ml-0.5 text-warning">*</span>}</span>
@@ -74,13 +76,14 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
             return <span key={`${period.year}-${period.month}`} aria-label={`Sales ${row.original.rm_name} ${formatForecastPeriod(period.month, period.year)}`} className="flex h-9 w-20 shrink-0 items-center justify-center rounded-md border border-border bg-muted/50 text-sm font-bold tabular-nums text-foreground">{actual === undefined ? "—" : formatRmQuantity(actual)}</span>;
         })}</div> },
         { id: "lead_time", header: "LT", cell: ({ row }) => <div><Quantity value={row.original.lead_time} /><p className="text-[9px] text-muted-foreground">Hari</p></div> },
-        { id: "forecast-values", header: () => <div><span className="text-[9px] font-bold uppercase">Needs Buy</span><p className="text-[9px] font-normal text-muted-foreground">{options.periods.length} bulan<Can perm={PERMISSIONS.forecastRm.adjust}> · klik untuk ubah</Can></p><MonthLabels periods={options.periods} /></div>, size: options.periods.length * 88, cell: ({ row }) => <NeedCells row={row.original} periods={options.periods} onEdit={options.onEditNeed} /> },
+        { id: "forecast-values", header: () => <div><span className="text-[9px] font-bold uppercase">Needs Buy</span><p className="text-[9px] font-normal text-muted-foreground">{options.periods.length} bulan{!options.readOnly && <Can perm={PERMISSIONS.forecastRm.adjust}> · klik untuk ubah</Can>}</p><MonthLabels periods={options.periods} /></div>, size: options.periods.length * 88, cell: ({ row }) => <NeedCells row={row.original} periods={options.periods} readOnly={options.readOnly} onEdit={options.readOnly ? undefined : options.onEditNeed} /> },
         { id: "total_need", enableHiding: false, header: "Total Need", cell: ({ row }) => {
             const planning = row.original.planning;
             if (!planning) return <span className="text-xs text-muted-foreground">Tidak tersedia</span>;
             const value = <span className="inline-flex items-center gap-2 whitespace-nowrap"><span className="text-sm font-bold tabular-nums text-foreground">{formatRmQuantity(planning.total_need)}</span><span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[9px] font-semibold text-muted-foreground">{planning.effective_horizon} bln</span></span>;
             const anchor = options.periods[0];
             const locked = anchor && planning.monthly.find(month => month.month === anchor.month && month.year === anchor.year)?.locked;
+            if (options.readOnly) return value;
             return <Tooltip>
                 <Can perm={PERMISSIONS.forecastRm.adjust} fallback={<TooltipTrigger asChild><span tabIndex={0} className="inline-flex h-9 items-center">{value}</span></TooltipTrigger>}>
                     <TooltipTrigger asChild><Button variant="ghost" className="h-9 px-1.5" disabled={locked} aria-label={`Ubah horizon Total Need ${row.original.rm_name}`} onClick={() => options.onEditHorizon(row.original)}>{value}</Button></TooltipTrigger>
@@ -105,6 +108,7 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
         { id: "workorder", header: "Work Order", cell: ({ row }) => {
             const { work_order_status: status, work_order_quantity: quantity } = row.original;
             const label = status && quantity !== null ? `${status}: ${formatRmQuantity(quantity)}` : "Buat WO";
+            if (options.readOnly) return <span className="text-xs text-muted-foreground">{status ? label : "Belum ada"}</span>;
             return <Can perm={PERMISSIONS.forecastRm.adjust} fallback={<span className="text-xs text-muted-foreground">{status ? label : "Belum ada"}</span>}><Button size="sm" variant="outline" aria-label={status ? `Buka Workorder ${label}` : "Buat Workorder"} onClick={() => options.onWorkOrder(row.original)} className="h-8 text-xs">{label}</Button></Can>;
         } },
     ];

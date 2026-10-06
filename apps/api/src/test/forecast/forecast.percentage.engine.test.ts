@@ -196,6 +196,16 @@ describe("runPercentageEngine — skips and roles", () => {
 });
 
 describe("runPercentageEngine — trend and safety", () => {
+    test("safety uses demand after opening stock is consumed once", () => {
+        const result = runPercentageEngine({
+            groups: [group([member({ fg_id: "s", avg: 100, opening_stock: 150, safety_percentage: 10 })])],
+            periods: periods2, growth: [0, 0], safety_window_months: 2,
+        });
+        expect(result.rows.map(row => row.final_forecast)).toEqual([100, 100]);
+        expect(result.rows[0]!.need_produce).toBe(0);
+        expect(result.safety.map(row => row.total_forecast)).toEqual([50, 50]);
+        expect(result.safety.map(row => row.safety_stock_quantity)).toEqual([2.5, 5]);
+    });
     test("trend follows gross demand and is unaffected by stock", () => {
         const result = runPercentageEngine({
             groups: [group([member({ fg_id: "s", role: "SINGLE", avg: 100, opening_stock: 10000 })])],

@@ -94,9 +94,10 @@ stock_covered_until: z.object({ month: z.number().int().min(1).max(12), year: z.
 **Verification (apps/api):** `ARCH_ONLY=1 bun test --serial src/test/forecast/forecast.stock-allocation.test.ts` → all pass
 
 - [ ] RED: table test with every spec acceptance example (1500/[500,300,200,500] →
-  need 0, surplus 1000, covered M3, final [0,0,0,500]; 300 → [200,300,200,500];
-  10336 → [4709.12, 7447.33]; 2000 → [0,1400,1200]; 0 stock; 8649 → surplus 1446,
-  covered null) plus negative stock, zero gross, horizon 1, full coverage.
+  need 0, surplus 1000, covered M4, final [0,0,0,0]; 300 → [200,300,200,500];
+  10336 → [0, 4633.89]; 2000 → [0,400,1200]; 0 stock; 8649 → surplus 1446,
+  covered M1) plus negative stock, zero gross, horizon 1, full coverage.
+  Expectations corrected by the user's 2026-10-06 chronological-allocation approval.
 - [ ] GREEN:
 
 ```ts
@@ -109,16 +110,15 @@ export const allocateStock = (grossInput: number[], openingStock: number, period
     const gross = grossInput.map((value) => Math.max(0, value));
     const stock = Math.max(0, openingStock);
     const first = gross[0] ?? 0;
-    const needProduce = Math.max(0, first - stock);
-    let remaining = Math.max(0, stock - first);
-    const final = gross.map((value, index) => {
-        if (index === 0 && needProduce > 0) return needProduce;
+    let remaining = stock;
+    const final = gross.map((value) => {
         const allocated = Math.min(remaining, value);
         remaining -= allocated;
         return value - allocated;
     });
-    const surplus = needProduce > 0 ? 0 : stock - first;
-    let left = surplus;
+    const needProduce = final[0] ?? 0;
+    const surplus = Math.max(0, stock - first);
+    let left = stock;
     let coveredUntil: StockPeriod | null = null;
     for (let index = 0; index < gross.length; index++) {
         if (left < gross[index]!) break;
@@ -213,7 +213,7 @@ export const loadOpeningFgStock = async (
 
 - [ ] RED: header ends with `GROSS_FORECAST`, `KETERANGAN_PRODUKSI`; stock 1500
   case yields `FINAL_FORECAST` 0,0,0,500, `NEED_PRODUCE` 0 and
-  `STOK CUKUP - SISA 1.000 (s/d Mar'26)`; need>0 yields `PERLU PRODUKSI`.
+  `STOK CUKUP - SISA 1.000 (s/d Apr'26)`; need>0 yields `PERLU PRODUKSI`.
 - [ ] GREEN: use `row.need_produce`, `month.gross_forecast`, label from
   `stock_surplus` / `stock_covered_until` (Indonesian short months).
 

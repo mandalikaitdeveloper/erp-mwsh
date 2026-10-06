@@ -1,11 +1,9 @@
 /**
- * Pure Need Produce + remaining-stock allocation, copied from legacy
- * `erp-v0.1.1` `ForecastService.applyOpeningStockToForecastBatch`.
+ * Pure chronological opening-stock allocation shared by Forecast FG and BOM.
  *
- * Rule: Need Produce consumes M1 first (`max(0, gross M1 − opening stock)`).
- * The stock surplus after M1 is then allocated chronologically starting again
- * at M1 — the deliberate legacy behavior. When Need Produce > 0 the surplus is
- * zero, so M1 becomes the Need Produce and M2..Mn stay gross.
+ * Consume the full opening stock once, carrying the remainder to the next
+ * month. Need Produce is M1's unmet demand; surplus is stock left after M1.
+ * Callers apply any domain-specific rounding after allocation.
  */
 
 export type StockPeriod = { month: number; year: number };
@@ -17,7 +15,7 @@ export type StockAllocation = {
     needProduce: number;
     /** Stock left after the M1 Need Produce step (0 when production is needed). */
     surplus: number;
-    /** Last period fully covered by the surplus, or null. */
+    /** Last consecutive period fully covered by opening stock, or null. */
     coveredUntil: StockPeriod | null;
 };
 
@@ -30,18 +28,17 @@ export const allocateStock = (
     const stock = Math.max(0, openingStock);
     const first = gross[0] ?? 0;
 
-    const needProduce = Math.max(0, first - stock);
-    let remaining = Math.max(0, stock - first);
+    let remaining = stock;
 
-    const final = gross.map((value, index) => {
-        if (index === 0 && needProduce > 0) return needProduce;
+    const final = gross.map((value) => {
         const allocated = Math.min(remaining, value);
         remaining -= allocated;
         return value - allocated;
     });
 
-    const surplus = needProduce > 0 ? 0 : stock - first;
-    let left = surplus;
+    const needProduce = final[0] ?? 0;
+    const surplus = Math.max(0, stock - first);
+    let left = stock;
     let coveredUntil: StockPeriod | null = null;
     for (let index = 0; index < gross.length; index++) {
         if (left < gross[index]!) break;

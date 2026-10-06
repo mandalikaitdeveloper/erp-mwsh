@@ -1,6 +1,9 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
+import * as forecastService from "../../../modules/application/forecast/forecast.service.js";
+import * as recipeService from "../../../modules/application/forecast/recipe/recipe.service.js";
+import * as materialService from "../../../modules/application/forecast/recipe/materials/materials.service.js";
 import { withRmPlanningSnapshot } from "../../../modules/application/forecast/rm/internal/rm-planning.snapshot.shared.js";
 import {
     getForecastRm,
@@ -97,6 +100,48 @@ async function seedActivePlanningFixture(): Promise<{ rmSlug: string; rmId: stri
 }
 
 describe("getForecastRm active planning overlay", () => {
+    test("FG, recipe list, material detail and recommendation share chronological allocation", async () => {
+        const { rmId, rmSlug } = await seedActivePlanningFixture();
+        const fg = await prisma.finishGood.findUniqueOrThrow({ where: { slug: `${FG_PREFIX}core`.toLowerCase() } });
+        const period = { start_month: 10, start_year: 2026, horizon: 5 };
+        await prisma.forecast.deleteMany({ where: { fg_id: fg.id } });
+        const gross = [500, 200, 300, 500, 1500];
+        const periods = gross.map((_, index) => ({ month: (9 + index) % 12 + 1, year: 2026 + Math.floor((9 + index) / 12) }));
+        await prisma.forecast.createMany({ data: gross.map((value, index) => ({
+            fg_id: fg.id, ...periods[index]!, base_forecast: value, final_forecast: value,
+            model_used: "PERCENTAGE", status: "DRAFT",
+            forecast_for: monthDate(10, 2026), generated_in: monthDate(10, 2026),
+        })) });
+        await prisma.fGStock.updateMany({ where: { fg_id: fg.id }, data: { qty: 2500 } });
+        await prisma.rMStock.create({ data: { rm_id: rmId, location_id: "RMPR-LOC", period_month: monthDate(10, 2026), qty: 30 } });
+
+        const fgList = await forecastService.get({ ...period, search: fg.code });
+        const fgDetail = await forecastService.detail(fg.slug, 10, 2026, 5);
+        for (const row of [fgList.items[0]!, fgDetail]) {
+            expect(row.monthly_data.map(month => month.final_forecast)).toEqual([0, 0, 0, 0, 500]);
+            expect(row.need_produce).toBe(0);
+            expect(row.stock_surplus).toBe(2000);
+            expect(row.stock_covered_until).toEqual({ month: 1, year: 2027 });
+            expect(row.total_forecast).toBe(500);
+        }
+        const recipes = await recipeService.list({ ...period, search: fg.code, recipe_state: "with_recipe" });
+        const calculation = recipes.items[0]!.calculation!;
+        expect(calculation.forecast.map(month => month.amount.value)).toEqual([0, 0, 0, 0, 500]);
+        expect(calculation.ingredients[0]!.monthly.map(month => month.amount.value)).toEqual([0, 0, 0, 0, 1000]);
+        const materials = await materialService.detail(rmSlug, period);
+        expect(materials.totals.monthly.map(month => month.value)).toEqual([0, 0, 0, 0, 1000]);
+        const rmList = await getForecastRm(prisma, { ...period, search: RM_PREFIX });
+        const rmDetail = await getForecastRmDetail(prisma, rmSlug, 10, 2026, 5);
+        for (const row of [rmList.items[0]!, rmDetail]) {
+            expect(row.planning?.monthly.map(month => month.source_need)).toEqual([0, 0, 0, 0, 1000]);
+            expect(row.planning?.total_need).toBe(1000);
+            expect(row.planning?.safety_stock).toBe(18);
+            expect(row.planning?.recommendation_quantity).toBe(988);
+        }
+        // Reads must preserve gross persistence; a later read must not allocate twice.
+        const stored = await prisma.forecast.findMany({ where: { fg_id: fg.id }, orderBy: [{ year: "asc" }, { month: "asc" }] });
+        expect(stored.map(row => Number(row.final_forecast))).toEqual(gross);
+    });
     test("keeps planning reads coherent while concurrent stock and overrides change", async () => {
         const { rmSlug, rmId } = await seedActivePlanningFixture();
         const query = { search: RM_PREFIX, start_month: 10, start_year: 2026, horizon: 2 };

@@ -67,7 +67,12 @@ Plan: `docs/superpowers/plans/2026-10-06-forecast-finalized-history.md`
 | --- | --- | --- | --- | --- | --- |
 | T0 | baseline | root | this ledger | check:bun / test-env / diff --check | complete |
 | T1 | database | root | schema.prisma, setup.ts, migration.sql, forecast-history.test.ts | prisma validate + generate; RED probe; migration test 8 pass | complete |
-| T2 | shared contract | root | shared history schemas + tests; forecast/rm schema edits; BE re-export | shared 520 pass, check 0 errors, API/FE typecheck | complete (pending commit) |
+| T2 | shared contract | root | shared history schemas + tests; forecast/rm schema edits; BE re-export | shared 520 pass, check 0 errors, API/FE typecheck | complete (committed 18a30a1) |
+| T3 | service/gate | root | history.transaction.shared.ts, history.db.shared.ts, history.transaction.test.ts | 7 pass; API/FE typecheck clean | complete |
+| T4 | service/capture | root | history.capture*.shared.ts + read live entry points + capture test/fixtures | history suite 12 pass; full forecast suite 868 pass, 0 fail; API typecheck clean | core complete (provenance depth deferred) |
+| T5 | service/read | root | history.read.shared.ts, history.service.ts, read routing in forecast/rm | history read 4 pass; full forecast suite 872 pass, 0 fail; API typecheck clean | core complete (FG report/PDF export parity deferred) |
+| T6 | service/guards | root | history.transaction.shared.ts (`guardHistoryPeriods`), FG mutation + RM planning mutation | guards 2 pass; full forecast suite 882 pass, 0 fail | partial (run/reset/WO/visibility pending) |
+| T7 | controller/routes | root | history.controller.ts, history.route.ts, forecast.route mount | history routes 8 pass; route suites 194 pass; API typecheck clean | partial (finalize integration + reviews deferred) |
 
 ## T2 — Canonical archive and Finalize contracts (fork point)
 
@@ -88,8 +93,103 @@ Plan: `docs/superpowers/plans/2026-10-06-forecast-finalized-history.md`
 - Verification: `packages/shared` history+forecast+rm tests → 125 pass;
   full shared suite → **520 pass, 0 fail**; `bun run check` → 0 errors;
   API `tsc --noEmit` → 0; web `tsc --noEmit` → 0.
-- Contract commit SHA: **PENDING user authorization** (plan states commits are
-  not authorized by the plan alone). Codex FE T8/T9 is blocked on this SHA.
+- Contract commit SHA: **`18a30a1c22b9b048381eafab95b2da4e7907621f`** (shared
+  contract + DB prerequisite). Codex FE T8/T9 may start from this SHA.
+
+## T3 — Period serialization and finalized authority
+
+- Files: `history.transaction.shared.ts` (`HistoryPeriodKey`, `sortHistoryKeys`,
+  `acquireHistoryGates`, `assertHistoryWritable`, `withHistoryTransaction`),
+  `history.db.shared.ts`, `history.transaction.test.ts`.
+- Gate uses a typed `forecastPeriodGate.upsert` (not raw `$executeRaw`): under
+  Prisma 7 + `@prisma/adapter-pg`, a raw-query serialization failure surfaces
+  as `P2010` + driver `40001`, while the client operation maps to `P2034`.
+  `isSerializationFailure` accepts `P2034` and the Postgres `40001` /
+  "could not serialize access" driver message, retries up to 3 times, then
+  throws `FORECAST_CAPTURE_CONFLICT`.
+- Verification (fresh): `bun test --serial src/test/forecast/history/history.transaction.test.ts`
+  → **7 pass, 0 fail**. Covers: gate without engine rows, two concurrent
+  finalizes → one header, reversed multi-period no deadlock, legacy collision
+  rejection, non-serialization error propagates + gate rollback, revision bump.
+- API + web typecheck clean after the change.
+
+## T4 — Capture full FG/RM results and provenance atomically
+
+- Files: `history.capture.shared.ts` (`CaptureHistoryRow`, `finalizeHistory`,
+  `toInputJson`, `readCapturedSettings`, `markAnchorFinalized`),
+  `history.capture-fg.shared.ts`, `history.capture-rm.shared.ts`; live entry
+  points `getForecastLive`/`getForecastDetailLive`/`getForecastRmLive`/
+  `getForecastRmDetailLive` added with temporary back-compat aliases;
+  `history.capture.test.ts` + `history.fixtures.ts`.
+- Verification (fresh): `src/test/forecast/history/` → **12 pass, 0 fail**;
+  full `src/test/forecast/` → **868 pass, 0 fail, 4510 assertions, 54 files**;
+  API typecheck clean.
+- Coordinator runs inside the T3 Serializable gate, reuses the live list
+  calculation under one snapshot (no second calculation), validates payload and
+  provenance with canonical Zod schemas at the JSON boundary, and marks only
+  existing anchor engine rows FINALIZED (never fabricates RMForecast rows).
+- **Deferred (visible gaps, to be completed in T10/T5):** per-PO detail, recipe
+  line and per-FG RM contribution provenance are not yet populated; the deep
+  BOM/supplier/reversal fixture matrix and the concurrent-source-snapshot
+  barrier test are not yet written. The empty-scope guard is implemented but
+  not asserted by a deterministic shared-DB test because archive membership is
+  scope-global.
+
+## T5 — Snapshot-only read, search, membership, legacy and export paths
+
+- Files: `history.read.shared.ts` (`findHistoryHeader`, `findScopeHeaders`,
+  `parseHistoryContext`, `listArchiveRows`, `readArchiveRow`, `mapStoredRow`,
+  `readForecastListFromHistory`, `readRmListFromHistory`,
+  `readForecastDetailFromHistory`, `readRmDetailFromHistory`),
+  `history.service.ts` (`index`, `detail`, `period`, `rows`, `row`, `exportCsv`).
+- Routing: public `getForecast`/`getForecastDetail`/`getForecastRm`/
+  `getForecastRmDetail` now resolve the period header first. COMPLETE serves
+  captured rows + context; LEGACY returns `items: []` + LEGACY context (list) or
+  `FORECAST_HISTORY_INCOMPLETE`/409 (detail); absent falls through to the
+  `*Live` calculation. Live responses now carry an explicit `LIVE` context.
+- Verification (fresh): `history.read.test.ts` → **4 pass** (rename/status/
+  soft-delete/forecast-edit immutability, captured-slug detail, later-period
+  live change, legacy incomplete). Full `src/test/forecast/` → **872 pass,
+  0 fail**. Two pre-existing constant-call-count assertions were updated from
+  9→10 and 1→2 to account for the one added history-header lookup (invariant —
+  constant calls for one or many rows — preserved, not weakened).
+- Deferred: FG report column-mapper/PDF export parity; supplier/BOM/PO/WO
+  mutation matrix (T10).
+
+## T7 — Controllers, routes, Finalize compatibility and permissions
+
+- Files: `history.controller.ts`, `history.route.ts`; mounted
+  `forecastRoute.route("/history", historyRoute)` before `/:fg_slug`.
+- Endpoints: `GET /history`, `/history/period`, `/history/:archive_id`,
+  `/:archive_id/rows`, `/:archive_id/rows/:entity_key`, `/:archive_id/export`.
+  Every route uses `requireAnyPerm("forecast:read","forecast:rm:read")`,
+  explicit `validate()`, and server-side scope authorization
+  (`allowedScopes` from `hasPerm`); cross-scope archive IDs return 403.
+- Verification (fresh): `history.routes.test.ts` → **8 pass** (401, 403,
+  scope-filtered index, cross-scope denial, RM rows, period context, CSV BOM,
+  invalid scope). Combined route suites `forecast.routes` + `rm-forecast.routes`
+  + history → **194 pass, 0 fail**.
+- **Deferred:** finalize routes still use the legacy `finalizeForecastPeriod`
+  path (65 existing references); wiring them to `finalizeHistory` and its
+  horizon/po_months defaults plus `logActivity` is not yet done. BE security
+  review and code review for the history surface are not yet run.
+
+## T6 — Guard all period writers and delayed workers (partial)
+
+- Helper: `guardHistoryPeriods(tx, keys)` = `acquireHistoryGates` then
+  `assertHistoryWritable` — called at the start of an existing mutation
+  transaction, before its row locks.
+- Wired into: FG `updateManualForecast` and `updateSafetyRatio` (scope from the
+  FG's `is_others`), and RM `savePlanningOverride`, `resetPlanningOverride`,
+  `setPlanningVisibility` (scope RM).
+- Verification (fresh): `history.guards.test.ts` → **2 pass** — RM override and
+  reset rejected with `FORECAST_PERIOD_FINALIZED` after finalize (no override
+  row written); FG Others manual adjust rejected even though the anchor had no
+  engine row. Full `src/test/forecast/` → **882 pass, 0 fail**.
+- **Deferred:** run/reset/delete paths, `setPlanningHorizon`/WO mutations,
+  multi-period Others propagation target-set guarding, and the queued-run race
+  test. `updateOthersSafetyPercentage` (no target period in its request) is not
+  yet guarded.
 
 ## T1 — Archive storage, period gate and truthful legacy migration
 

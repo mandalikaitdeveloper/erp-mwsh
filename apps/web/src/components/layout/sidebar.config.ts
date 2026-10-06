@@ -292,6 +292,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
           //   icon: TrendingUpDown,
           //   perm: PERMISSIONS.forecastRm.read,
           // },
+          { title: "Arsip Periode", url: "/forecast/history", icon: History, perm: [PERMISSIONS.forecast.read, PERMISSIONS.forecastRm.read] },
           {
             title: "Resep (BOM)",
             url: "/forecast/recipe",
@@ -548,6 +549,7 @@ const BLOCKED_SUBMODULES = new Set([
   // "Forecast FG" (/forecast) inside the Forecast group must not stay
   // active on its /others child — that child has its own "Forecast Others" nav item.
   "others",
+  "history",
 ]);
 
 export function isPathActive(pathname: string, target: string) {
@@ -609,7 +611,13 @@ export function filterSidebarItems(
     if (item.items?.length) {
       const children = filterSidebarItems(item.items, can, fgForecastActive);
       if (children.some((c) => c.url || c.items?.length)) {
-        kept.push({ ...item, items: children });
+        kept.push({
+          ...item,
+          title: fgForecastActive && item.items.some((child) => child.rmPlanningGroup === "ALL")
+            ? "Rekomendasi"
+            : item.title,
+          items: children,
+        });
       }
       continue;
     }
