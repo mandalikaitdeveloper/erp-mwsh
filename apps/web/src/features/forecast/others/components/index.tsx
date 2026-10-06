@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { useAuthQuery } from "@/features/auth/use.auth";
+import { isForecastReportColumnId } from "@erp/shared/forecast/forecast-report";
 import { Search, Printer } from "lucide-react";
 import { useSetAtom } from "jotai";
 import { usePageTitle } from "@/components/providers/page-title";
@@ -39,6 +41,7 @@ const STATUS_OPTIONS: Array<{
 
 export function ForecastOthersList() {
     usePageTitle("Forecast Others");
+    const { user } = useAuthQuery();
     const table = useForecastOthersTableState();
     const { data: forecasts, meta, isLoading, isError } = useForecastOthersQuery(table.queryParams);
     const { data: settings } = useGlobalSettings();
@@ -51,6 +54,7 @@ export function ForecastOthersList() {
     const [finalizeOpen, setFinalizeOpen] = useState(false);
     const [bulkResetOpen, setBulkResetOpen] = useState(false);
     const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+    const [visibleColumnIds, setVisibleColumnIds] = useState<string[] | undefined>();
     const selectedIds = getSelectedIds(rowSelection);
     const selectedRows = (forecasts ?? []).filter((row) => selectedIds.includes(row.fg_slug));
     const canAdjust = usePermissions().has(PERMISSIONS.forecast.adjust);
@@ -81,8 +85,19 @@ export function ForecastOthersList() {
         [periods, safetyWindowMonths, salesHistoryMonths, table.sortBy, table.sortOrder, table.onSort],
     );
 
+    const reportColumnIds = (visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []))
+        .filter(isForecastReportColumnId);
+
     const handlePrint = () => {
-        if (!printForecastOthers(forecasts ?? [])) {
+        if (!printForecastOthers(forecasts ?? [], {
+            columnIds: reportColumnIds,
+            periods,
+            preparedBy: user ? {
+                fullName: [user.profile.first_name, user.profile.last_name].filter(Boolean).join(" "),
+                position: user.position?.name ?? user.role,
+                division: user.division?.name ?? "",
+            } : undefined,
+        })) {
             setError({ message: "Tidak ada data Forecast Others untuk dicetak." });
         }
     };
@@ -99,7 +114,7 @@ export function ForecastOthersList() {
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                    <ForecastCsvExportButton params={table.queryParams} filenamePrefix="forecast-others" />
+                    <ForecastCsvExportButton params={{ ...table.queryParams, export_columns: reportColumnIds.join(",") }} filenamePrefix="forecast-others" />
                     <Button
                         size="sm"
                         variant="outline"
@@ -179,6 +194,7 @@ export function ForecastOthersList() {
                         )}
                         <DataTable
                             tableId="forecast-others-table-v1"
+                            onVisibleColumnIdsChange={setVisibleColumnIds}
                             columns={columns}
                             data={forecasts}
                             page={table.queryParams.page ?? 1}

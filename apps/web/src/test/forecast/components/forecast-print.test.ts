@@ -32,6 +32,34 @@ function capturePrint(): { write: ReturnType<typeof vi.fn>; html: () => Document
 }
 
 describe("General flexible print", () => {
+    test("Others report uses table columns, API totals and selected empty horizon", () => {
+        const capture = capturePrint();
+        printForecastOthers([fixture([month(1, "ETS")])], {
+            columnIds: ["fg_code", "safety_percentage", "total_forecast", "safety_stock", "total_demand", "forecast-values"],
+            periods: [{ month: 1, year: 2026 }, { month: 2, year: 2026 }],
+            preparedBy: { fullName: "Budi <PPIC>", position: "Lead", division: "Produksi" },
+        });
+        const doc = capture.html();
+        expect([...doc.querySelectorAll("th")].map((cell) => cell.textContent)).toEqual([
+            "#", "KODE", "% SAFETY", "TOTAL FORECAST", "SAFETY STOCK", "JML FC", "FC Jan 2026", "FC Feb 2026",
+        ]);
+        expect([...doc.querySelectorAll("tbody td")].map((cell) => cell.textContent)).toEqual([
+            "1", "FG-PRINT", "20%", "500", "12", "512", "0", "—",
+        ]);
+        expect(doc.body.textContent).toContain("Budi <PPIC>");
+        expect(doc.querySelector(".kpis")).toBeNull();
+    });
+
+    test("Others report includes history from later rows and omits hidden columns", () => {
+        const capture = capturePrint();
+        printForecastOthers([{ ...fixture(), sales_history: [] }, fixture()], {
+            columnIds: ["fg_code", "sales-history"],
+        });
+        const doc = capture.html();
+        expect([...doc.querySelectorAll("th")].map((cell) => cell.textContent)).toEqual(["#", "KODE", "ACT Des 2025"]);
+        expect(doc.querySelectorAll("tbody tr")[0]?.lastElementChild?.textContent).toBe("—");
+        expect(doc.body.textContent).not.toContain("NEED PRODUCE");
+    });
     test("regression: Others print must include periods from later populated rows", () => {
         const capture = capturePrint();
         printForecastOthers([fixture([]), { ...fixture([month(2, "ETS")]), fg_code: "FG-LATER" }]);
@@ -44,12 +72,12 @@ describe("General flexible print", () => {
         printForecastOthers([first, second]);
         const doc = capture.html();
         const headers = [...doc.querySelectorAll("th")].map((cell) => cell.textContent);
-        expect(headers.filter((value) => value === "Des 2026")).toHaveLength(1);
-        expect(headers.indexOf("Feb 2026")).toBeLessThan(headers.indexOf("Des 2026"));
-        expect(headers.indexOf("Des 2026")).toBeLessThan(headers.indexOf("Feb 2027"));
+        expect(headers.filter((value) => value === "FC Des 2026")).toHaveLength(1);
+        expect(headers.indexOf("FC Feb 2026")).toBeLessThan(headers.indexOf("FC Des 2026"));
+        expect(headers.indexOf("FC Des 2026")).toBeLessThan(headers.indexOf("FC Feb 2027"));
         const rows = [...doc.querySelectorAll("tbody tr")];
-        expect(rows[0]?.children[headers.indexOf("Feb 2026")]?.textContent).toBe("—");
-        expect(rows[1]?.children[headers.indexOf("Feb 2027")]?.textContent).toBe("—");
+        expect(rows[0]?.children[headers.indexOf("FC Feb 2026")]?.textContent).toBe("—");
+        expect(rows[1]?.children[headers.indexOf("FC Feb 2027")]?.textContent).toBe("—");
         expect(doc.querySelector("tbody script")).toBeNull();
         expect(doc.body.textContent).toContain("<script>bad</script>");
         expect(headers).toContain("TOTAL FORECAST");
@@ -59,7 +87,7 @@ describe("General flexible print", () => {
         const capture = capturePrint();
         printForecastOthers([fixture([]), fixture([])]);
         const doc = capture.html();
-        expect(doc.querySelectorAll("th.forecast")).toHaveLength(1);
+        expect(doc.querySelectorAll("th.forecast")).toHaveLength(0);
         expect(doc.body.textContent).toContain("TOTAL FORECAST");
     });
 
@@ -200,7 +228,8 @@ describe("forecast print utilities", () => {
         if (scope === "RM") printForecastRm([item as unknown as ResponseForecastRmDTO]);
         else printForecastOthers([item as unknown as ResponseForecastDTO]);
         expect(String(write.mock.calls[0]?.[0])).toContain(scope === "RM" ? "Pembelian 200" : "Produksi 200");
-        expect(String(write.mock.calls[0]?.[0])).toContain("<b>200</b><span>Total Selisih M1</span>");
+        if (scope === "RM") expect(String(write.mock.calls[0]?.[0])).toContain("<b>200</b><span>Total Selisih M1</span>");
+        else expect(String(write.mock.calls[0]?.[0])).not.toContain('class="kpis"');
     });
 
     test("keeps the download anchor mounted until the browser starts the download", () => {
@@ -239,9 +268,9 @@ describe("forecast print utilities", () => {
 
         expect(printForecastOthers([item])).toBe(true);
         const html = String(write.mock.calls[0]?.[0]);
-        expect(html).toContain("BARCODE / FG");
+        expect(html).toContain("NAMA FG");
         expect(html).toContain("FG-OTH-1");
-        expect(html).toContain("FG Others");
+        expect(html).toContain("Forecast Others");
         expect(html).toContain("NEED PRODUCE");
         expect(html).not.toContain("OPEN PO");
     });

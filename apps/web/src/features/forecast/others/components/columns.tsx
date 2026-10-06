@@ -124,7 +124,7 @@ export function getForecastOthersColumns({
             ),
         },
         {
-            id: "effective_safety_stock",
+            id: "safety_stock",
             header: () => (
                 <span className="flex items-center gap-1 text-[9px] uppercase">
                     Safety Stok

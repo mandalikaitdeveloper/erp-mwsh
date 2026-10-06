@@ -15,13 +15,13 @@ describe("getForecastOthersColumns", () => {
         const ids = columns().map((column) => column.id);
         expect(ids).not.toContain("mape");
         expect(ids).not.toContain("work_order");
-        expect(ids).not.toContain("safety_stock");
+        expect(ids).not.toContain("add_ss_ratio");
     });
 
     it("renders the Others-specific columns", () => {
         const ids = columns().map((column) => column.id);
         expect(ids).toContain("safety_percentage");
-        expect(ids).toContain("effective_safety_stock");
+        expect(ids).toContain("safety_stock");
         expect(ids).toContain("sales-history");
         expect(ids).toContain("forecast-values");
     });
