@@ -1,6 +1,6 @@
 # Recipes frontend integration
 
-Shared contract commit: `f73ca66`; canonical imports: `@erp/shared/forecast/recipe/recipe.schema` and `@erp/shared/forecast/recipe/import/import.schema`. No frontend wire mirror.
+Recipe CRUD contract commit: `f73ca66`; BOM contract commit: `711da8f9`; canonical imports: `@erp/shared/forecast/recipe/recipe.schema` and `@erp/shared/forecast/recipe/import/import.schema`, plus `@erp/shared/forecast/recipe/materials/materials.schema`. No frontend wire mirror.
 
 | Method | Path (relative to base) | Permission | Success | Input |
 | --- | --- | --- | --- | --- |
@@ -17,7 +17,7 @@ Shared contract commit: `f73ca66`; canonical imports: `@erp/shared/forecast/reci
 | POST | /import/execute | write | 202 | RequestFGRecipeImportSchema |
 | GET | /import/status/:import_id | write | 200 | UUID |
 
-List index has a read guard and prefetches both scoped queries. Parent route is Outlet with no read guard; import child requires write. Scoped URL fields recipes_* and missing_* are FE-only, with legacy flat links mapped into recipes.
+Recipes list and material routes require forecast:recipe:read. The list prefetches both scoped queries; the import child requires forecast:recipe:write. Scoped URL fields recipes_* and missing_* are FE-only, with legacy flat links mapped into recipes.
 
 BOM calculations (implemented): `GET /` items carry an optional `calculation` (`ResponseFGRecipeBOMSchema`) with four history months, horizon Forecast, Safety Stock, and per-ingredient requirements matched by `line_index`. `GET /materials/:rm_slug` returns `ResponseRecipeMaterialSchema`; import `QueryRecipeMaterialSchema`/`ResponseRecipeMaterialSchema` from `@erp/shared/forecast/recipe/materials/materials.schema`. The material response is a discriminated union on `commercial_access`: when false, no `commercial` field is present. Cache keys must include anchor, horizon, scope, and slug.
 
@@ -69,6 +69,9 @@ const toParams = (query: QueryFGRecipeDTO): QueryParams => ({
     take: query.take != null ? Number(query.take) : undefined,
     sortBy: query.sortBy,
     sortOrder: query.sortOrder,
+    ...(query.start_month === undefined ? {} : { start_month: query.start_month }),
+    ...(query.start_year === undefined ? {} : { start_year: query.start_year }),
+    ...(query.horizon === undefined ? {} : { horizon: query.horizon }),
 });
 
 export const list = async (
@@ -567,3 +570,19 @@ export function useRecipeImportWizard() {
 ## Integration evidence
 
 Real serialized preview/enqueue/status and report responses parse shared schemas in `import.routes.test.ts` (4 tests, 24 assertions pass on 2026-10-01). [UIT matrix](../../../../../../docs/testing/forecast-recipe-fe-uit.md) records browser prerequisites/results. [Scope rules and errors](README.md) own backend edge cases.
+
+## Material detail transport
+
+The material route validates the same explicit anchor/horizon as the list and parses
+serialized data with the canonical shared response schema. Browser acceptance remains
+skipped by user choice; HTTP/schema integration is covered by BE route tests.
+
+```ts
+import { apiFetch } from "@/lib/api";
+import { ResponseRecipeMaterialSchema, type QueryRecipeMaterialDTO, type ResponseRecipeMaterialDTO } from "@erp/shared/forecast/recipe/materials/materials.schema";
+
+export const detail = async (rmSlug: string, params: QueryRecipeMaterialDTO): Promise<ResponseRecipeMaterialDTO> =>
+  ResponseRecipeMaterialSchema.parse(await apiFetch<unknown>(
+    `/forecast/recipe/materials/${encodeURIComponent(rmSlug)}`, { searchParams: params },
+  ));
+```

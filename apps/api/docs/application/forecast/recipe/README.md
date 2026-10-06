@@ -59,11 +59,12 @@ Replace removes old ingredients only for valid uploaded groups and takes CSV des
 
 ## 3. DTO/schema (canonical source)
 
-The following blocks are verbatim from `packages/shared/src/forecast/recipe/recipe.schema.ts` and `import/import.schema.ts`. Backend re-exports and frontend directly imports these contracts.
+The following blocks are verbatim from `packages/shared/src/forecast/recipe/recipe.schema.ts` and `import/import.schema.ts`, plus `materials/materials.schema.ts`. Backend re-exports and frontend directly imports these contracts.
 
 ```ts
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { isForecastPeriodRangeValid, FORECAST_PERIOD_RANGE_ERROR } from "../forecast-period.js";
 
 const RecipeItemInputSchema = z.object({
   rm_slug: z.string().trim().min(1, "RM tidak valid").max(255),
@@ -80,6 +81,50 @@ export const RequestFGRecipeSchema = z.object({
     .min(1, "Resep minimal punya 1 bahan baku"),
 });
 export type RequestFGRecipeDTO = z.input<typeof RequestFGRecipeSchema>;
+
+const bomPeriodFields = {
+  start_month: zQueryNumber.pipe(z.number().int().min(1).max(12)),
+  start_year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)),
+  horizon: zQueryNumber.pipe(z.number().int().min(1).max(12)),
+};
+
+export const QueryFGRecipeBOMSchema = z.object(bomPeriodFields).refine(
+  (value) => isForecastPeriodRangeValid(value.start_year, value.start_month, value.horizon),
+  { message: FORECAST_PERIOD_RANGE_ERROR },
+);
+export type QueryFGRecipeBOMDTO = z.infer<typeof QueryFGRecipeBOMSchema>;
+
+const bomPeriodSchema = z.object({
+  month: z.number().int().min(1).max(12),
+  year: z.number().int(),
+});
+
+const bomAmountSchema = z.discriminatedUnion("available", [
+  z.object({ available: z.literal(true), value: z.number().finite() }),
+  z.object({ available: z.literal(false), value: z.null() }),
+]);
+
+const bomMonthlySchema = z.object({
+  month: bomPeriodSchema.shape.month,
+  year: bomPeriodSchema.shape.year,
+  amount: bomAmountSchema,
+});
+
+export const ResponseFGRecipeBOMSchema = z.object({
+  period: QueryFGRecipeBOMSchema,
+  eligible: z.boolean(),
+  history: z.array(bomMonthlySchema).length(4),
+  forecast: z.array(bomMonthlySchema).min(1).max(12),
+  safety_stock: bomAmountSchema,
+  ingredients: z.array(z.object({
+    line_index: z.number().int().nonnegative(),
+    rm_slug: z.string(),
+    valid: z.boolean(),
+    monthly: z.array(bomMonthlySchema).min(1).max(12),
+    safety_stock: bomAmountSchema,
+  })),
+});
+export type ResponseFGRecipeBOMDTO = z.infer<typeof ResponseFGRecipeBOMSchema>;
 
 export const ResponseFGRecipeSchema = z.object({
   fg_slug: z.string(),
@@ -98,6 +143,7 @@ export const ResponseFGRecipeSchema = z.object({
   item_count: z.number().int(),
   updated_by: z.string().nullable(),
   updated_at: zDate,
+  calculation: ResponseFGRecipeBOMSchema.optional(),
 });
 export type ResponseFGRecipeDTO = z.infer<typeof ResponseFGRecipeSchema>;
 
@@ -115,6 +161,9 @@ export const QueryFGRecipeSchema = z.object({
   take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25).optional(),
   sortBy: z.enum(["fg_name", "fg_code", "updated_at"]).default("updated_at").optional(),
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
+  start_month: bomPeriodFields.start_month.optional(),
+  start_year: bomPeriodFields.start_year.optional(),
+  horizon: bomPeriodFields.horizon.optional(),
 });
 export type QueryFGRecipeDTO = z.infer<typeof QueryFGRecipeSchema>;
 
@@ -316,12 +365,83 @@ export type ResponseFGRecipeImportStatusDTO = z.infer<typeof ResponseFGRecipeImp
 | Status | state, progress, attempts_made, failed_reason, required result |
 | Result | created/replaced/appended/skipped_fg, rows_applied/rows_skipped, group reasons/orphan errors |
 
+### Material detail contract
+
+Canonical source: `packages/shared/src/forecast/recipe/materials/materials.schema.ts`.
+
+```ts
+import { z } from "zod";
+import {
+  QueryFGRecipeBOMSchema,
+  ResponseFGRecipeBOMSchema,
+} from "../recipe.schema.js";
+
+export const QueryRecipeMaterialSchema = QueryFGRecipeBOMSchema;
+export type QueryRecipeMaterialDTO = z.infer<typeof QueryRecipeMaterialSchema>;
+
+export const ParamRecipeMaterialSchema = z.object({
+  rm_slug: z.string().trim().min(1).max(255),
+});
+export type ParamRecipeMaterialDTO = z.infer<typeof ParamRecipeMaterialSchema>;
+
+const commercialSchema = z.object({
+  supplier: z.string().nullable(),
+  category: z.string().nullable(),
+  source: z.string().nullable(),
+  price: z.number().finite().nullable(),
+});
+
+const totalsEntrySchema = z.object({
+  month: z.number().int().min(1).max(12),
+  year: z.number().int(),
+  value: z.number().finite(),
+  complete: z.boolean(),
+});
+
+const allocationSchema = z.object({
+  fg_slug: z.string(),
+  fg_code: z.string(),
+  fg_name: z.string(),
+  history: ResponseFGRecipeBOMSchema.shape.history,
+  monthly: ResponseFGRecipeBOMSchema.shape.forecast,
+  safety_stock: ResponseFGRecipeBOMSchema.shape.safety_stock,
+});
+
+const materialFields = {
+  material: z.object({
+    slug: z.string(),
+    barcode: z.string().nullable(),
+    name: z.string(),
+    unit: z.string().nullable(),
+  }),
+  period: QueryFGRecipeBOMSchema,
+  stock: z.number().finite(),
+  total_requirement: z.number().finite(),
+  stock_gap: z.number().finite(),
+  complete: z.boolean(),
+  affected_fg_count: z.number().int().nonnegative(),
+  allocations: z.array(allocationSchema),
+  totals: z.object({
+    history: z.array(totalsEntrySchema),
+    monthly: z.array(totalsEntrySchema),
+    safety_stock: z.object({ value: z.number().finite(), complete: z.boolean() }),
+  }),
+};
+
+export const ResponseRecipeMaterialSchema = z.discriminatedUnion("commercial_access", [
+  z.object({ ...materialFields, commercial_access: z.literal(false) }).strict(),
+  z.object({ ...materialFields, commercial_access: z.literal(true), commercial: commercialSchema }).strict(),
+]);
+export type ResponseRecipeMaterialDTO = z.infer<typeof ResponseRecipeMaterialSchema>;
+```
+
 ## 4. Routing
 
 | Method | Path (relative to base) | Permission | Success | Input |
 | --- | --- | --- | --- | --- |
-| GET | / | read | 200 | QueryFGRecipeSchema |
+| GET | / | read | 200 | QueryFGRecipeSchema; optional BOM anchor/horizon |
 | GET | /lookup/materials | write | 200 | QueryFGRecipeSchema |
+| GET | /materials/:rm_slug | read | 200 | ParamRecipeMaterialSchema + QueryRecipeMaterialSchema; commercial metadata additionally requires inventory:rm:read |
 | GET | /:fg_slug | read | 200 | ParamFGRecipeSchema |
 | PUT | /:fg_slug | write | 200 | RequestFGRecipeSchema |
 | DELETE | /:fg_slug | write | 200 | ParamFGRecipeSchema |
@@ -368,7 +488,7 @@ model FGRecipeItem {
   @@map("fg_recipe_items")
 }
 
-}```
+```
 
 No import-specific migration is required. Ingredient mutation remains transactional; the advisory import lock serializes concurrent work and Redis/BullMQ retain temporary lifecycle/result state.
 
@@ -378,6 +498,8 @@ Messages below are copied from implemented service/parser errors; source identif
 
 | Status | Message | Source |
 | --- | --- | --- |
+| 404 | RM tidak ditemukan | `materials.service.ts`: missing/deleted RM |
+| 400 | Hasil perhitungan BOM melebihi batas angka yang didukung | `recipe-bom.utils.ts`: non-finite or unsafe magnitude |
 | 404 | FG tidak ditemukan | `recipe.service.ts` |
 | 404 | FG tidak ditemukan | `recipe.service.ts` |
 | 400 | Satu atau lebih bahan baku tidak ditemukan atau tidak valid | `recipe.service.ts` |

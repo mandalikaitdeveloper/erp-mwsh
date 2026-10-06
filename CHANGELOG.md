@@ -48,6 +48,9 @@
 
 ### Fixed
 
+- Recipes BOM API documentation now includes the current shared calculation/material
+  schemas, material routing and error catalog, and period-aware frontend transport.
+
 - Forecast Others PDF and CSV reports now follow visible table column order,
   include Safety Stock and Total Demand, and reuse the Forecast FG report mapper.
   PDF keeps the selected horizon, all rows' sales history, API totals, and the

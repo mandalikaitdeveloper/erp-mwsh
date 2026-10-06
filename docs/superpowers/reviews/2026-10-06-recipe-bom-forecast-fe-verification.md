@@ -149,4 +149,17 @@ No commit/push performed.
 - [x] Present frontend-code-review findings and obtain its fixed checkpoint approval (11:47 WIB).
 - [x] Fix the import completion dependency finding; 8 affected tests passed, including both timing regressions.
 - [ ] Coordinate real BE response integration and browser/business acceptance separately.
-- [ ] Commit only owned FE/docs changes after gates; preserve externally staged BE files.
+- [x] Commit after gates: user explicitly requested all uncommitted files; `20cd110a`.
+
+## Subsequent delivery / BE handoff
+
+User requested commit-all; commit `20cd110a` includes FE implementation, docs,
+plan context and the original lockfile change. Hook checks passed; working tree
+was clean after commit. Earlier statements about pending commits describe the
+state at their review checkpoints. No push performed.
+
+BE closure subsequently confirmed that the material route had landed and that
+actual serialized Hono responses pass the shared schema in BE route tests. See
+`2026-10-06-recipe-bom-forecast-verification.md`. This completes the BE response
+contract prerequisite; live FE-origin request/browser/business acceptance remains
+unverified and browser remains explicitly skipped.
