@@ -2,7 +2,7 @@
 
 Date: 2026-10-06
 Branch/base/PR target: `feature/rm-recommendation` / `main` / `main`.
-Status: Design sections approved; written specification awaiting user review.
+Status: Design approved; user authorized a second review and progression to planning on 2026-10-06.
 
 ## Outcome and approved scope
 
@@ -133,3 +133,50 @@ Update relevant TODO, API documentation, CHANGELOG and architecture documentatio
 ## Review and handoff
 
 Self-review checks scope, source-mode isolation, legacy formula ambiguity, period consistency, decimal/override semantics, visibility/Purchase separation, transaction integrity, permissions, and acceptance coverage. All design sections received explicit approval in this discussion. Written-spec review remains required before `writing-plans`; implementation awaits approved plan and explicit execution mode. No implementation mode is inferred from previous tasks.
+
+### Second review findings and resolution
+
+- Add the missing mandatory backend/frontend SOP matrices below. This repairs documentation completeness; business scope is unchanged.
+- Active-mode data and sorting must not depend on an independently generated `RMForecast` row. Existing row status remains lifecycle metadata; missing row means no RM lifecycle status, never a fabricated finalized status.
+- Planning overrides are separate from engine manual adjustments. Preserve the nonactive engine's existing controls and values; effective planning need applies overrides afterward. Run/reset engine operations do not silently delete planning overrides.
+- Projected active values follow current Recipes missing-input semantics. Do not silently introduce a different Forecast completeness or eligibility rule in this feature.
+- Existing RM finalize locks existing rows; this feature does not create a new period-wide snapshot/lock system. Active projections without RM rows therefore have no existing RM finalized status. The UI must not claim that a zero-count finalize locked those projections.
+- Keep old CSV behavior available for existing consumers; the enhanced table report is an explicit export mode. Direct-issuance Others consumers do not acquire supplier grouping or FG projection behavior accidentally.
+- Supplier priority, visibility and selected-ID predicates apply before count/pagination in all sort branches, including active mode without RM records. Source, overrides and stock used for an active projection are read consistently within a bounded transaction.
+
+## SOP Compliance — backend
+
+| Rule (ID) | Applies? | Satisfaction |
+| --- | --- | --- |
+| Shared schemas / re-exports (R005/CS1) | Yes | Canonical RM schemas in shared; API re-exports only. |
+| Four base pairs / Iron Law (R005) | Yes | Retain Request/Response/Query/Param pairs; derive operation schemas with pick/partial/required. |
+| Mutation logging (R002) | Yes | Every new mutation controller logs actor, RM selection and period. |
+| Multiple mutations / transaction (R003) | Yes | Bulk horizon/visibility and override lock-check-write are atomic. |
+| Single mutation errors (R007) | Yes | Narrow and map Prisma P2002/P2025 using project helpers. |
+| Standard response (R004) | Yes | sendSuccess for JSON and existing CSV response utility. |
+| Default route export (R006) | Yes | Existing Hono route instance remains default-exported. |
+| DB isolation (D1) | Yes | Prisma singleton only in service; internal helpers accept typed DB clients. |
+| Layers/naming/cycles (L1-L3,N1/N2,B1,C1,C2,S1) | Yes | Existing module with focused internal shared/utils files; reuse recipe helpers, never cross-feature services. |
+| Indexes | Yes | Override unique (rm_id,month,year), index (year,month); Work Order visibility index (year,month,hidden_at,rm_id), retaining existing unique period key. |
+| SQL safety | Yes | Tagged parameters, typed rows, whitelisted sorting, batched queries. |
+| HTTP statuses | Yes | 200 update/read/reset; 400 validation/duplicate; 401/403 auth; 404 missing RM/WO; 409 finalized/concurrent conflict. |
+| Type safety (R001/R008) | Yes | Concrete DTOs, Prisma.TransactionClient, no any/double assertions. |
+| No coercion (R009/F007) | Yes | Strict JSON, shared URL boundary helpers and zDate. |
+| Service/route tests | Yes | Calculation, persistence/races, app.request and permissions. |
+| Import pipeline | N/A | No new import endpoint or worker. Existing engine worker preserved. |
+| CSV | Yes | Explicit table mode, BOM/CRLF, bounded export; no import round-trip because this is a planning report. |
+
+## SOP Compliance — frontend
+
+| Rule (ID) | Applies? | Satisfaction |
+| --- | --- | --- |
+| Type safety (F001) | Yes | Concrete shared DTOs and typed table/form callbacks. |
+| Specific return types (F006) | Yes | Typed service/report/mutation results. |
+| Mutation names (F002) | Yes | useForm/useAction prefixes. |
+| Component size (F003) | Yes | Separate toolbar, override/bulk dialogs and print helper; each under 400 lines. |
+| Mutation generics (F004) | Yes | ResponseDTO, ApiClientError, RequestDTO at every mutation. |
+| Shared schemas (F005) | Yes | Direct shared imports, no local wire mirrors. |
+| Strict boundary (F007) | Yes | Form strings converted before strict schema parsing; no z.coerce. |
+| Cross-feature services (FS1) | Yes | Reuse keys/hooks/cache helpers, no cross-feature service imports. |
+| Layer direction (FL1-FL3) | Yes | Service → queries → hooks → presentation. |
+| Leaf names (FN1) | Yes | Planning helpers/dialogs use leaf names within features/forecast/rm. |
