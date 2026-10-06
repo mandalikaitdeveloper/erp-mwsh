@@ -38,3 +38,7 @@ export function isPrismaForeignKeyError(err: unknown): boolean {
     if (err instanceof Error && err.message.includes("violates") && err.message.includes("foreign key constraint")) return true;
     return false;
 }
+
+export function isPrismaSerializationError(err: unknown): boolean {
+    return isPrismaError(err) && (err.code === "P2034" || err.code === "P2028");
+}

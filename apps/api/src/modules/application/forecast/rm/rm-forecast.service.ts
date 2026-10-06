@@ -33,6 +33,13 @@ import {
     resetForecastRmByRm,
     bulkResetForecastRm,
 } from "./internal/rm-forecast.reset.shared.js";
+import {
+    resetPlanningOverride as resetPlanningOverrideShared,
+    savePlanningOverride as savePlanningOverrideShared,
+    setPlanningHorizon as setPlanningHorizonShared,
+    setPlanningVisibility as setPlanningVisibilityShared,
+} from "./internal/rm-planning.mutation.shared.js";
+import type { RequestRmPlanningDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/errors.js";
 import { isPrismaNotFoundError } from "../../../../lib/prisma-errors.js";
 
@@ -161,6 +168,30 @@ export const upsertSafetyPercentage = async (
     actorEmail: string,
 ): Promise<ResponseForecastRmMutationDTO> =>
     upsertSafetyPercentageRm(prisma, body, actorEmail);
+
+export const setPlanningHorizon = async (
+    body: Required<Pick<RequestRmPlanningDTO, "rm_slugs" | "total_need_horizon">>,
+    actorEmail: string,
+): Promise<ResponseForecastRmCountDTO> =>
+    setPlanningHorizonShared(prisma, body, actorEmail);
+
+export const savePlanningOverride = async (
+    body: Required<Pick<RequestRmPlanningDTO, "rm_slug" | "month" | "year" | "quantity">>,
+    actorEmail: string,
+): Promise<ResponseForecastRmMutationDTO> =>
+    savePlanningOverrideShared(prisma, body, actorEmail);
+
+export const resetPlanningOverride = async (
+    body: Required<Pick<RequestRmPlanningDTO, "rm_slug" | "month" | "year">>,
+    actorEmail: string,
+): Promise<ResponseForecastRmMutationDTO> =>
+    resetPlanningOverrideShared(prisma, body, actorEmail);
+
+export const setPlanningVisibility = async (
+    body: Required<Pick<RequestRmPlanningDTO, "rm_slugs" | "month" | "year" | "hidden">>,
+    actorEmail: string,
+): Promise<ResponseForecastRmCountDTO> =>
+    setPlanningVisibilityShared(prisma, body, actorEmail);
 
 type WorkOrderKey = { rm_slug: string; month: number; year: number };
 type WorkOrderSaveInput = WorkOrderKey & { work_order_quantity: number };

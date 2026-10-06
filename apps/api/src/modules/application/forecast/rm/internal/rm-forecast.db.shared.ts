@@ -24,6 +24,11 @@ export type ForecastRmReadDb = Pick<
 
 export type ForecastRmMutationDb = Pick<PrismaClient, "rawMaterial" | "rawMaterialForecastParam" | "$transaction">;
 
+export type ForecastRmPlanningMutationDb = Pick<
+    PrismaClient,
+    "rawMaterial" | "rawMaterialForecastParam" | "rMNeedOverride" | "rMWorkOrder" | "$queryRaw" | "$transaction"
+>;
+
 export type ForecastRmResetDb = Pick<PrismaClient, "rawMaterial" | "$transaction">;
 
 export type ForecastRmRunDb = Pick<

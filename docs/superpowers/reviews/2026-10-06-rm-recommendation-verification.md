@@ -111,6 +111,23 @@ DB reality note: a partial unique index `supplier_materials_one_preferred_per_rm
 
 Acceptance #7/#9 (scope portion): groups exclusive, invalid never leaks, Dec hide does not hide Jan, totals reflect the full filtered set across pages.
 
+## Task 6 — Planning mutations with finalized guard
+
+New: `internal/rm-planning.mutation.shared.ts` (`setPlanningHorizon`, `savePlanningOverride`, `resetPlanningOverride`, `setPlanningVisibility`) + service facade in `rm-forecast.service.ts`. Added `isPrismaSerializationError` (P2034/P2028) to `lib/prisma-errors.ts` and `ForecastRmPlanningMutationDb` capability.
+
+- Horizon: one transaction; locks selected regular RMs ordered by id; `createMany({ skipDuplicates })` + `updateMany` (no awaited upsert loop).
+- Override/reset: RM row lock → RMForecast `FOR UPDATE` → FINALIZED guard, inside Serializable; P2002/P2034 → `ConflictError`. Reset is idempotent and deletes only the override.
+- Visibility: locks selected Work Orders for the exact period, then `updateMany` sets only `hidden_at`/`updated_by`; missing WO untouched (no implicit WO).
+- Missing/deleted RM or any Others RM fails the whole request; no partial writes.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Mutation test | `NODE_ENV=test bun test --serial src/test/forecast/rm/rm-planning.mutation.test.ts` | **8 pass / 0 fail**. |
+| Full RM | `NODE_ENV=test bun test --serial --timeout 60000 src/test/forecast/rm/` | **165 pass / 0 fail**, 416 expect calls. |
+| Typecheck | `NODE_OPTIONS=--max-old-space-size=4096 bun run typecheck` | clean. |
+
+Acceptance #5/#8/#9 (mutation portion): override zero distinct, reset restores, finalized writes fail, bulk horizon atomic (unknown RM → no partial writes), hide preserves quantity/status/approval, period-scoped hide.
+
 ## Deviations from the plan (recorded)
 
 1. **Bun 1.3.10 vs pinned 1.3.14.** Baseline is green; proceeding under the installed runtime per `testing-policy.md` bounded execution. Revisit only if a version-specific failure appears.
