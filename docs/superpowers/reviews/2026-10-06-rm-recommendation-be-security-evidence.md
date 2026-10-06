@@ -13,7 +13,7 @@ Skill: backend-security-review (backend-dev-flow fixed gate, Task 7)
   `rm-planning.read.shared.ts`, `rm-planning.mutation.shared.ts`,
   `rm-planning.report.shared.ts`, `rm-forecast.read.shared.ts`.
 
-## Findings
+Findings:
 
 - BSEC001 (authorization): PASS — every new/changed route declares an explicit
   `requirePerm` (`forecast:rm:adjust` for mutations, `forecast:rm:read` for
@@ -33,11 +33,11 @@ Skill: backend-security-review (backend-dev-flow fixed gate, Task 7)
 - Data scope: mutations operate only on explicitly selected, non-deleted,
   non-Others RM; missing/deleted/Others selections fail the whole request.
 
-## Remediation
+Remediation:
 
 None required — no high/medium/low security findings.
 
-## Re-review
+Re-review:
 
 Self re-check after all findings: no code change required; scan and evidence
 gate re-run at final verification.
