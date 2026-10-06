@@ -24,6 +24,17 @@ Recipes attach an ordered list of RM ingredient rows to an existing FG. Duplicat
 
 Exports include every matching row rather than only the current page. `without_recipe` CSV is a three-column follow-up list, not an import template. PDF uses the browser print/save dialog; no PDF endpoint. The report signature identifies the active `/me` user by full name, position, and division. XLSX import is outside this feature.
 
+### 1.1 Planned (BOM forecast calculations — not yet implemented)
+
+The approved BOM design adds read-only period-aware calculations on top of the existing recipe base. These rows are planned behavior, not implemented endpoints.
+
+| Method | Path (relative to base) | Permission | Planned success | Input |
+| --- | --- | --- | --- | --- |
+| GET | / | read | 200 | `QueryFGRecipeSchema` plus optional `start_month`, `start_year`, `horizon`; enriched `calculation` projection on each item |
+| GET | /materials/:rm_slug | read | 200 | `ParamRecipeMaterialSchema` + `QueryRecipeMaterialSchema`; `inventory:rm:read` additionally gates supplier/price metadata |
+
+`GET /` calculation projection is `ResponseFGRecipeBOMSchema` (optional, so existing composition-only payloads stay valid). `GET /materials/:rm_slug` returns `ResponseRecipeMaterialSchema`, a discriminated union on `commercial_access`. Register the specific `/materials/:rm_slug` route before the dynamic `/:fg_slug` route.
+
 ## 2. Architecture and flow
 
 ```mermaid

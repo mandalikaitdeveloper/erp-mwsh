@@ -3,10 +3,39 @@ import {
   RequestFGRecipeSchema,
   ResponseFGRecipeSchema,
   QueryFGRecipeSchema,
+  QueryFGRecipeBOMSchema,
+  ResponseFGRecipeBOMSchema,
   ParamFGRecipeSchema,
   ResponseFGRecipeMaterialOptionSchema,
   ResponseFGRecipeReportSchema,
 } from "./recipe.schema.ts";
+
+const bomAmount = (value: number) => ({ available: true as const, value });
+const bomMissing = { available: false as const, value: null };
+const bomMonthly = (month: number, year: number, amount: ReturnType<typeof bomAmount> | typeof bomMissing) =>
+  ({ month, year, amount });
+const bomFixture = {
+  period: { start_month: 10, start_year: 2026, horizon: 2 },
+  eligible: true,
+  history: [
+    bomMonthly(6, 2026, bomAmount(1)),
+    bomMonthly(7, 2026, bomMissing),
+    bomMonthly(8, 2026, bomAmount(0)),
+    bomMonthly(9, 2026, bomAmount(3)),
+  ],
+  forecast: [
+    bomMonthly(10, 2026, bomAmount(5)),
+    bomMonthly(11, 2026, bomMissing),
+  ],
+  safety_stock: bomAmount(2),
+  ingredients: [{
+    line_index: 0,
+    rm_slug: "rm-a",
+    valid: true,
+    monthly: [bomMonthly(10, 2026, bomAmount(5)), bomMonthly(11, 2026, bomMissing)],
+    safety_stock: bomAmount(2),
+  }],
+};
 
 describe("RequestFGRecipeSchema", () => {
   test("rejects quantities that cannot be stored in Decimal(18,6)", () => {
@@ -139,5 +168,64 @@ describe("QueryFGRecipeSchema / ParamFGRecipeSchema", () => {
 
   test("Param rejects empty slug", () => {
     expect(ParamFGRecipeSchema.safeParse({ fg_slug: "" }).success).toBe(false);
+  });
+
+  test("list query accepts optional BOM period fields and defaults remain", () => {
+    expect(QueryFGRecipeSchema.parse({ start_month: "10", start_year: "2026", horizon: "4" }))
+      .toMatchObject({ start_month: 10, start_year: 2026, horizon: 4 });
+    expect(QueryFGRecipeSchema.parse({}).start_month).toBeUndefined();
+  });
+});
+
+describe("QueryFGRecipeBOMSchema", () => {
+  test("accepts exact horizon and rejects invalid bounds", () => {
+    expect(QueryFGRecipeBOMSchema.parse({ start_month: "12", start_year: "2026", horizon: "1" }))
+      .toEqual({ start_month: 12, start_year: 2026, horizon: 1 });
+    expect(QueryFGRecipeBOMSchema.safeParse({ start_month: "12", start_year: "2100", horizon: "2" }).success).toBe(false);
+    expect(QueryFGRecipeBOMSchema.safeParse({ start_month: "10", start_year: "2026", horizon: "0" }).success).toBe(false);
+  });
+
+  test("rejects a cross-year range that spills past 2100 and accepts the lower bound", () => {
+    expect(QueryFGRecipeBOMSchema.safeParse({ start_month: "12", start_year: "2100", horizon: "12" }).success).toBe(false);
+    expect(QueryFGRecipeBOMSchema.safeParse({ start_month: "1", start_year: "2000", horizon: "12" }).success).toBe(true);
+  });
+
+  test("requires every period field", () => {
+    expect(QueryFGRecipeBOMSchema.safeParse({ start_month: "10", start_year: "2026" }).success).toBe(false);
+  });
+});
+
+describe("ResponseFGRecipeSchema calculation projection", () => {
+  const baseResponse = {
+    fg_slug: "fg-a", fg_code: "FG-A", fg_name: "FG A", fg_unit: null,
+    description: null, items: [], item_count: 0,
+    updated_by: null, updated_at: new Date().toISOString(),
+  };
+
+  test("stays optional so existing mutation and detail payloads still parse", () => {
+    expect(ResponseFGRecipeSchema.safeParse(baseResponse).success).toBe(true);
+  });
+
+  test("parses an enriched payload with the BOM calculation", () => {
+    const result = ResponseFGRecipeSchema.safeParse({ ...baseResponse, calculation: bomFixture });
+    expect(result.success).toBe(true);
+  });
+});
+
+describe("ResponseFGRecipeBOMSchema", () => {
+  test("distinguishes a missing amount from a recorded zero", () => {
+    const parsed = ResponseFGRecipeBOMSchema.parse(bomFixture);
+    expect(parsed.forecast[1]?.amount).toEqual({ available: false, value: null });
+    expect(parsed.history[2]?.amount).toEqual({ available: true, value: 0 });
+  });
+
+  test("requires exactly four history periods and a bounded forecast horizon", () => {
+    expect(ResponseFGRecipeBOMSchema.safeParse({ ...bomFixture, history: bomFixture.history.slice(0, 3) }).success).toBe(false);
+    expect(ResponseFGRecipeBOMSchema.safeParse({ ...bomFixture, forecast: [] }).success).toBe(false);
+    expect(ResponseFGRecipeBOMSchema.safeParse({ ...bomFixture, forecast: Array.from({ length: 13 }, (_, i) => bomMonthly(1, 2026 + i, bomAmount(1))) }).success).toBe(false);
+  });
+
+  test("rejects non-finite amounts", () => {
+    expect(ResponseFGRecipeBOMSchema.safeParse({ ...bomFixture, safety_stock: { available: true, value: Number.POSITIVE_INFINITY } }).success).toBe(false);
   });
 });

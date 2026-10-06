@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { isForecastPeriodRangeValid, FORECAST_PERIOD_RANGE_ERROR } from "../forecast-period.js";
 
 const RecipeItemInputSchema = z.object({
   rm_slug: z.string().trim().min(1, "RM tidak valid").max(255),
@@ -16,6 +17,50 @@ export const RequestFGRecipeSchema = z.object({
     .min(1, "Resep minimal punya 1 bahan baku"),
 });
 export type RequestFGRecipeDTO = z.input<typeof RequestFGRecipeSchema>;
+
+const bomPeriodFields = {
+  start_month: zQueryNumber.pipe(z.number().int().min(1).max(12)),
+  start_year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)),
+  horizon: zQueryNumber.pipe(z.number().int().min(1).max(12)),
+};
+
+export const QueryFGRecipeBOMSchema = z.object(bomPeriodFields).refine(
+  (value) => isForecastPeriodRangeValid(value.start_year, value.start_month, value.horizon),
+  { message: FORECAST_PERIOD_RANGE_ERROR },
+);
+export type QueryFGRecipeBOMDTO = z.infer<typeof QueryFGRecipeBOMSchema>;
+
+const bomPeriodSchema = z.object({
+  month: z.number().int().min(1).max(12),
+  year: z.number().int(),
+});
+
+const bomAmountSchema = z.discriminatedUnion("available", [
+  z.object({ available: z.literal(true), value: z.number().finite() }),
+  z.object({ available: z.literal(false), value: z.null() }),
+]);
+
+const bomMonthlySchema = z.object({
+  month: bomPeriodSchema.shape.month,
+  year: bomPeriodSchema.shape.year,
+  amount: bomAmountSchema,
+});
+
+export const ResponseFGRecipeBOMSchema = z.object({
+  period: QueryFGRecipeBOMSchema,
+  eligible: z.boolean(),
+  history: z.array(bomMonthlySchema).length(4),
+  forecast: z.array(bomMonthlySchema).min(1).max(12),
+  safety_stock: bomAmountSchema,
+  ingredients: z.array(z.object({
+    line_index: z.number().int().nonnegative(),
+    rm_slug: z.string(),
+    valid: z.boolean(),
+    monthly: z.array(bomMonthlySchema).min(1).max(12),
+    safety_stock: bomAmountSchema,
+  })),
+});
+export type ResponseFGRecipeBOMDTO = z.infer<typeof ResponseFGRecipeBOMSchema>;
 
 export const ResponseFGRecipeSchema = z.object({
   fg_slug: z.string(),
@@ -34,6 +79,7 @@ export const ResponseFGRecipeSchema = z.object({
   item_count: z.number().int(),
   updated_by: z.string().nullable(),
   updated_at: zDate,
+  calculation: ResponseFGRecipeBOMSchema.optional(),
 });
 export type ResponseFGRecipeDTO = z.infer<typeof ResponseFGRecipeSchema>;
 
@@ -51,6 +97,9 @@ export const QueryFGRecipeSchema = z.object({
   take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25).optional(),
   sortBy: z.enum(["fg_name", "fg_code", "updated_at"]).default("updated_at").optional(),
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
+  start_month: bomPeriodFields.start_month.optional(),
+  start_year: bomPeriodFields.start_year.optional(),
+  horizon: bomPeriodFields.horizon.optional(),
 });
 export type QueryFGRecipeDTO = z.infer<typeof QueryFGRecipeSchema>;
 
