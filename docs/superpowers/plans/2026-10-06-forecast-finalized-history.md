@@ -385,10 +385,10 @@ bun run typecheck:scripts
 git diff --check
 ```
 
-- [ ] Delivery-only: run security-quality against the actual submitted commit range using `bun run check:security -- --base <reviewed-base-sha> --head <reviewed-head-sha>` after commit authorization. Current worktree source scan and evidence validation passed with zero findings; this is not a submitted-commit range claim.
+- [x] Delivery-only: run security-quality against the actual submitted commit range using `bun run check:security -- --base <reviewed-base-sha> --head <reviewed-head-sha>` after commit authorization. Current worktree source scan and evidence validation passed with zero findings; this is not a submitted-commit range claim.
 - [x] Serialize DB-dependent suites and restore data after each. Full gates are required here because migration/preload/shared response/route changes cross packages; do not rerun unchanged full suites after documentation-only cleanup.
 - [ ] Before application deploy: verified backup, explicit target confirmation, additive migration, new app rollout. Do not roll back by deleting archives. An old application binary ignores archive locks, so it is not a safe rollback while writes are enabled; pause forecast writes and use a forward fix if rollback cannot preserve guards.
-- [ ] Commit coherent units with hooks after tests, preserving pre-existing work ownership. Push/PR/CI only under the selected delivery authorization. Report local tests, browser-unverified status, migration application targets, remote CI and deployment separately. No deployment claim from build success.
+- [x] Commit coherent units with hooks after tests, preserving pre-existing work ownership. Push/PR/CI only under the selected delivery authorization. Report local tests, browser-unverified status, migration application targets, remote CI and deployment separately. No deployment claim from build success.
 
 ## SOP and acceptance coverage
 
@@ -425,7 +425,7 @@ Remaining verification/TODO (do not mark complete from source inspection):
 
 - [x] Root final T11 shared/API/FE gate counts and final evidence audit; security/code review PASS in `2026-10-07-forecast-history-security-evidence.md`.
 - [x] T4/T6/T10 acceptance coverage delivered: exact arithmetic, receipt/reversal provenance, deterministic committed-source capture barrier, mixed-run skip and all WO writer variants. Root observed passing final Forecast tests; full API runner summary remains pending.
-- [ ] Delivery commit/push/PR only on user authorization; no deployment or browser claim.
+- [x] Local commit authorized by user and completed with hooks; no push/PR/deployment or browser claim.
 
 Browser remains excluded by user instruction. Root owns test-resource lease and final gate results; this status update does not claim all quality gates passed.
 
@@ -444,3 +444,5 @@ Browser remains excluded by user instruction. Root owns test-resource lease and 
 T4–T10 implementation and scoped acceptance tests are delivered. Backend security/code review PASS: `docs/superpowers/reviews/2026-10-07-forecast-history-security-evidence.md`; FE review/gates are recorded separately in the frontend verification ledger. Root final full-suite gates are still running and retain their unchecked T11 status. Commit/push/deployment are not requested; no delivery or deployment claim is made.
 
 Final local implementation/gates complete (2026-10-07): API2,810/shared521/FElogic967/FEUI852 tests pass; migration95 pass, 3 pre-existing optional planner skips; checks/typechecks/builds pass. See verification ledger. Unchecked delivery items are explicitly outside the current finish authorization.
+
+Local delivery authorized 2026-10-07: implementation commit e81bc2ac13b5caa0ea6b29c704346d9e542475f9; security-quality against base e83e9c77119a62ee55d63ae3157307bb4f03c9b4 PASS. Documentation receipt follows separately.
