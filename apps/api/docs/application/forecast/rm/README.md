@@ -19,6 +19,12 @@ Monthly Needs Buy cells open existing planning override controls; Total Need
 opens the existing horizon mutation for one material, initialized from its saved
 effective horizon. The two-month comparison is secondary information within
 Total Need. Master table and recommendation table retain separate preferences.
+Bulk controls can open a current-page material picker without table selection;
+the existing selected-row controls remain available. Hide/Show RM follows Legacy:
+it updates visibility only for existing Work Orders in the selected month/year.
+Materials without a Work Order remain visible and are excluded from the Hide
+picker. No implicit Work Order or global material hiding is introduced.
+
 Master RM uses the original engine table renderer with engine monthly
 forecasts without Total Need, recommendation, work order, Net Stock or Open PO
 columns. These columns and associated planning actions belong to grouped pages.

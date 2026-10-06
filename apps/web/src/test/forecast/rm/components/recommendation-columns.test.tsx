@@ -52,11 +52,12 @@ test("month labels live in headers while body quantities keep period-specific ac
     expect(screen.getByRole("button", { name: "Ubah kebutuhan Kain Katun Jan 2026" })).toBeTruthy();
 });
 
-test("renders fractional recommendation and submits the selected need period", () => {
+test("rounds displayed recommendation while retaining its source status and selected need period", () => {
     permission.adjust = true;
     onEditNeed.mockClear();
     render(<Table />);
-    expect(screen.getByTestId("recommendation").textContent).toContain("0,25");
+    expect(screen.getByTestId("recommendation").textContent).toBe("0Perlu beli");
+    expect(screen.getByTestId("recommendation").textContent).not.toContain(",");
     expect(screen.getByTestId("recommendation").textContent).toContain("Perlu beli");
     fireEvent.click(screen.getByRole("button", { name: "Ubah kebutuhan Kain Katun Jan 2026" }));
     expect(onEditNeed).toHaveBeenCalledWith(expect.objectContaining({ rm_slug: "kain-katun" }), expect.objectContaining({ month: 1, year: 2026 }));

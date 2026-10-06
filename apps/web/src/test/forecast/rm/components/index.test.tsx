@@ -83,6 +83,40 @@ function renderList() {
 }
 
 describe("ForecastRmList", () => {
+    test("offers bulk actions without table selection and hides exact-period eligible RM", async () => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        renderList(); await screen.findByText("RM-001");
+        expect(screen.queryByText(/Daftar bahan baku/)).toBeNull();
+        const filters = screen.getByRole("group", { name: "Filter Forecast RM" });
+        expect(within(filters).getByRole("button", { name: "Bulk horizon" })).toBeTruthy();
+        expect(within(filters).getByRole("group", { name: "Aksi bulk RM" })).toBeTruthy();
+        expect(within(filters).queryByRole("button", { name: "Print PDF" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Hide RM" }));
+        const dialog = screen.getByRole("dialog");
+        fireEvent.click(within(dialog).getByRole("button", { name: "Pilih semua di halaman" }));
+        fireEvent.click(within(dialog).getByRole("button", { name: "Lanjut" }));
+        expect(planningMocks.visibility).toHaveBeenCalledWith({ rm_slugs: ["kain-katun"], month: 1, year: 2026, hidden: true });
+    });
+    test("retains selected Hide RM action alongside bulk picker", async () => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        renderList(); await screen.findByText("RM-001");
+        fireEvent.click(screen.getByRole("checkbox", { name: "Select row" }));
+        fireEvent.click(screen.getByRole("button", { name: "Hide RM (1)" }));
+        expect(planningMocks.visibility.mock.calls[0]?.[0]).toEqual({ rm_slugs: ["kain-katun"], month: 1, year: 2026, hidden: true });
+    });
+    test("bulk horizon picker preserves table selection and uses its explicit material targets", async () => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        renderList(); await screen.findByText("RM-001");
+        fireEvent.click(screen.getByRole("checkbox", { name: "Select row" }));
+        fireEvent.click(screen.getByRole("button", { name: "Bulk horizon" }));
+        fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Pilih semua di halaman" }));
+        fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Lanjut" }));
+        fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "3 bulan" }));
+        fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Simpan horizon" }));
+        await waitFor(() => expect(planningMocks.horizon).toHaveBeenCalledWith({ rm_slugs: ["kain-katun"], total_need_horizon: 3 }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(screen.getByRole("checkbox", { name: "Select row" }).getAttribute("aria-checked")).toBe("true");
+    });
     beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); planningMocks.search = {}; planningMocks.fgActive = true; });
     test("master RM restores engine forecast cells without recommendation overlays", async () => {
         planningMocks.fgActive = false;

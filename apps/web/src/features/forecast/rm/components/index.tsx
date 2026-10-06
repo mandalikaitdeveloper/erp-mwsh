@@ -1,6 +1,6 @@
 // apps/web/src/features/forecast/rm/components/index.tsx
 import { useEffect, useMemo, useState } from "react";
-import { Search, Play, Lock, Download, Printer, FilterX } from "lucide-react";
+import { Search, Play, Lock, Download, Printer, FilterX, CalendarRange, Eye, EyeOff, RotateCcw } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -35,6 +35,7 @@ import { planningSelectionKey, selectPlanningRows } from "../planning-state";
 import { useActionRmPlanningReport } from "../use.planning-report";
 import { visibleRmPlanningColumns } from "../planning-report";
 import { PlanningToolbar } from "./planning-toolbar";
+import { BulkMaterialDialog, type RmBulkAction } from "./bulk-material-dialog";
 import { NeedOverrideDialog } from "./need-override-dialog";
 import { BulkHorizonDialog } from "./bulk-horizon-dialog";
 
@@ -91,6 +92,8 @@ export function ForecastRmList() {
         workOrderRow, setWorkOrderRow,
     } = useForecastRmDialogs();
     const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+    const [bulkAction, setBulkAction] = useState<RmBulkAction | null>(null);
+    const [bulkRows, setBulkRows] = useState<ResponseForecastRmDTO[] | null>(null);
     const [openPoTarget, setOpenPoTarget] = useState<OpenPoTarget | null>(null);
     const selectedIds = getSelectedIds(rowSelection);
     const selectedRows = (forecasts ?? []).filter((r) => selectedIds.includes(r.rm_slug));
@@ -98,6 +101,7 @@ export function ForecastRmList() {
     const selection = selectPlanningRows(forecasts ?? [], rowSelection);
     const selectionKey = planningSelectionKey(table.queryParams, fgForecastActive);
     useEffect(() => {
+        setBulkAction(null); setBulkRows(null);
         setRowSelection({}); setNeedTarget(null); setHorizonOpen(false); setHorizonRow(null);
         setOpenPoTarget(null); setWorkOrderRow(null); setSafetyRatioRow(null);
         setResetRow(null); setBulkResetOpen(false); setRunOpen(false); setRunRow(null); setFinalizeOpen(false);
@@ -106,6 +110,19 @@ export function ForecastRmList() {
         const slugs = hidden ? selection.hideSlugs : selection.unhideSlugs;
         if (!canAdjust || !slugs.length || slugs.length > 500 || visibilityMutation.isPending) return;
         visibilityMutation.mutate({ rm_slugs: slugs, month: table.start_month, year: table.start_year, hidden }, { onSuccess: () => setRowSelection({}) });
+    };
+    const bulkMaterials = useMemo(() => (forecasts ?? []).filter(row => bulkAction === "hide"
+        ? row.planning?.work_order_id != null && row.planning.hidden_at === null
+        : bulkAction === "show" ? row.planning?.work_order_id != null && row.planning.hidden_at !== null : true), [forecasts, bulkAction]);
+    const chooseBulkMaterials = (rows: ResponseForecastRmDTO[], action: RmBulkAction) => {
+        if (!canAdjust || !rows.length || rows.length > 500) return;
+        setBulkAction(null);
+        if (action === "horizon") { setBulkRows(rows); setHorizonRow(null); setHorizonOpen(true); }
+        else if (action === "reset") { setBulkRows(rows); setBulkResetOpen(true); }
+        else {
+            setBulkRows(null);
+            if (!visibilityMutation.isPending) visibilityMutation.mutate({ rm_slugs: rows.map(row => row.rm_slug), month: table.start_month, year: table.start_year, hidden: action === "hide" });
+        }
     };
 
     const periods = useMemo(
@@ -154,19 +171,13 @@ export function ForecastRmList() {
         preparedBy: user ? { fullName: [user.profile.first_name, user.profile.last_name].filter(Boolean).join(" "), position: user.position?.name ?? user.role, division: user.division?.name ?? "" } : undefined,
     };
     return (
-        <div className="flex w-full flex-col gap-5">
-            <div>
+        <div className="flex min-w-0 w-full flex-col gap-5">
+            <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+                <div className="min-w-0 space-y-1">
                 <h1 className="text-2xl font-bold tracking-tight text-foreground">{table.group ? `Rekomendasi ${table.group === "FP_IMPORT" ? "FP Import" : table.group === "FP_LOCAL" ? "FP Local" : "FFO"}` : "Master RM"}</h1>
                 <p className="text-sm text-muted-foreground">{table.group ? (fgForecastActive ? "Kebutuhan bahan dari Forecast FG dan resep, Safety Stock, stok, serta Open PO." : "Forecast bahan baku dari Sales, Safety Stock, stok, serta Open PO.") : "Forecast bahan baku dari Sales, Safety Stock, dan stok."}</p>
-            </div>
-
-            <Card className="gap-0 rounded-md border-border py-0 shadow-none">
-                <CardHeader className="gap-4 p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-sm font-bold text-foreground">{table.visibility === "HIDDEN" ? "Work Order tersembunyi" : "Daftar bahan baku"} <span className="font-normal text-muted-foreground">({meta?.total ?? 0} RM)</span></p>
-                        <Button size="sm" variant="ghost" onClick={() => table.setVisibility(table.visibility === "HIDDEN" ? "VISIBLE" : "HIDDEN")}>{table.visibility === "HIDDEN" ? "Kembali ke rekomendasi" : "Lihat WO tersembunyi"}</Button>
-                    </div>
-                        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                </div>
+                        <div aria-label="Aksi Forecast RM" className="flex w-full shrink-0 flex-wrap items-center gap-2 md:w-auto md:justify-end">
                             <Button size="sm" variant="outline" className="font-bold shadow-none" disabled={report.isPending || isLoading || isError || !forecasts?.length || !visibleColumnIds} onClick={() => void report.exportCsv(reportOptions)}>
                                 <Download className="h-4 w-4 mr-2" /> CSV
                             </Button>
@@ -184,12 +195,19 @@ export function ForecastRmList() {
                                 </Button>
                             </Can>}
                         </div>
-                    <div role="group" aria-label="Filter Forecast RM" className="flex flex-col gap-4 rounded-md border border-border bg-muted/50 p-4 md:flex-row md:items-center md:justify-between">
-                        <div className="grid min-w-0 flex-1 grid-cols-1 items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(12rem,2fr)_minmax(8rem,1fr)_minmax(12rem,1.5fr)_minmax(8rem,1fr)_minmax(8rem,1fr)]">
-                            <InputGroup className="w-full bg-card">
+            </div>
+
+            <Card className="min-w-0 rounded-md border-border shadow-none">
+                <CardHeader className="gap-4 p-4 md:p-6">
+                    <div role="group" aria-label="Filter Forecast RM" className="flex flex-col gap-4 rounded-md border border-border bg-muted/50 p-4">
+                        <div className={`grid min-w-0 flex-1 grid-cols-1 items-end gap-3 sm:grid-cols-2 ${table.group ? "xl:grid-cols-[minmax(12rem,2fr)_minmax(8rem,1fr)_minmax(12rem,1.5fr)_minmax(8rem,1fr)_minmax(8rem,1fr)]" : "xl:grid-cols-[minmax(12rem,2fr)_minmax(8rem,1fr)_minmax(12rem,1.5fr)_minmax(8rem,1fr)]"}`}>
+                            <div className="min-w-0">
+                            <Label htmlFor="rm-forecast-search" className="mb-1 block text-[10px] font-extrabold uppercase text-muted-foreground">Cari bahan baku</Label>
+                            <InputGroup className="h-9 w-full bg-card">
                                 <InputGroupAddon><Search className="h-4 w-4 text-muted-foreground" /></InputGroupAddon>
-                                <InputGroupInput aria-label="Cari Forecast RM" placeholder="Cari kode atau nama RM..." value={table.search} className="h-9 text-xs font-medium" onChange={(e) => table.setSearch(e.target.value)} />
+                                <InputGroupInput id="rm-forecast-search" aria-label="Cari Forecast RM" placeholder="Cari kode atau nama RM..." value={table.search} className="h-9 text-xs font-medium" onChange={(e) => table.setSearch(e.target.value)} />
                             </InputGroup>
+                            </div>
                             <div className="w-full">
                                 <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Status</Label>
                                 <SelectFilter value={table.status} options={STATUS_OPTIONS} placeholder="Semua Status" onChange={(value) => table.setStatus(value as ResponseForecastRmDTO["monthly_data"][number]["status"])} onReset={() => table.setStatus(undefined)} />
@@ -208,7 +226,7 @@ export function ForecastRmList() {
                                 </div>
                             </div>
                             <div className="w-full">
-                                <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Horizon kebutuhan</Label>
+                                <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">{table.group ? "Horizon kebutuhan" : "Horizon forecast"}</Label>
                                 <Select value={String(table.horizon)} onValueChange={(v) => table.setHorizon(Number(v))}>
                                     <SelectTrigger className="h-9 w-full bg-card text-xs font-bold"><SelectValue /></SelectTrigger>
                                     <SelectContent>{Array.from({ length: 12 }, (_, i) => i + 1).map((h) => <SelectItem key={h} value={String(h)}>{h} Bulan</SelectItem>)}</SelectContent>
@@ -227,11 +245,27 @@ export function ForecastRmList() {
                                 </Button>
                             )}
                         </div>
-
-
+                        {(table.group || !fgForecastActive) && <div className="flex flex-col gap-3 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between">
+                            {table.group && <Button size="sm" variant="ghost" className="h-9 self-start px-2 text-xs font-semibold" onClick={() => table.setVisibility(table.visibility === "HIDDEN" ? "VISIBLE" : "HIDDEN")}>
+                                {table.visibility === "HIDDEN" ? <Eye className="size-4" aria-hidden /> : <EyeOff className="size-4" aria-hidden />}
+                                {table.visibility === "HIDDEN" ? "Kembali ke rekomendasi" : "Lihat RM tersembunyi"}
+                            </Button>}
+                            <div role="group" aria-label="Aksi bulk RM" className="flex flex-wrap items-center gap-2 sm:ml-auto sm:justify-end">
+                                <Can perm={PERMISSIONS.forecastRm.adjust}>
+                                    {table.group && <>
+                                        <Button size="sm" variant="outline" className="h-9 bg-card text-xs font-bold" disabled={isLoading || isError || !forecasts?.length} onClick={() => setBulkAction("horizon")}><CalendarRange className="size-4" aria-hidden />Bulk horizon</Button>
+                                        <Button size="sm" variant="outline" className="h-9 bg-card text-xs font-bold" disabled={isLoading || isError || visibilityMutation.isPending} onClick={() => setBulkAction(table.visibility === "HIDDEN" ? "show" : "hide")}>
+                                            {table.visibility === "HIDDEN" ? <Eye className="size-4" aria-hidden /> : <EyeOff className="size-4" aria-hidden />}
+                                            {table.visibility === "HIDDEN" ? "Tampilkan RM" : "Hide RM"}
+                                        </Button>
+                                    </>}
+                                    {!fgForecastActive && <Button size="sm" variant="outline" className="h-9 border-destructive/25 bg-card text-xs font-bold text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={isLoading || isError || !forecasts?.length} onClick={() => setBulkAction("reset")}><RotateCcw className="size-4" aria-hidden />Bulk Reset</Button>}
+                                </Can>
+                            </div>
+                        </div>}
                     </div>
                 </CardHeader>
-                <CardContent className="p-4 md:p-6 border-t border-border space-y-3">
+                <CardContent className="min-w-0 space-y-4 px-4 md:px-6">
                     <PlanningToolbar planningActions={Boolean(table.group)} selectedCount={selection.slugs.length} hideCount={selection.hideSlugs.length} unhideCount={selection.unhideSlugs.length} onHorizon={() => setHorizonOpen(true)} onVisibility={changeVisibility} onClear={() => setRowSelection({})} onReset={!fgForecastActive ? () => setBulkResetOpen(true) : undefined} isPending={visibilityMutation.isPending || horizonMutation.isPending} />
                     {isLoading ? (
                         <div className="p-6"><TableSkeleton /></div>
@@ -271,9 +305,10 @@ export function ForecastRmList() {
             <FinalizeForecastRmDialog open={finalizeOpen} onOpenChange={setFinalizeOpen} defaultMonth={table.start_month} defaultYear={table.start_year} />
             <SafetyRatioDialog open={!!safetyRatioRow} onOpenChange={(o) => !o && setSafetyRatioRow(null)} row={safetyRatioRow} month={table.start_month} year={table.start_year} />
             <ResetConfirmDialog open={!!resetRow} onOpenChange={(o) => !o && setResetRow(null)} rm_slug={resetRow?.rm_slug ?? ""} rm_name={resetRow?.rm_name ?? ""} month={table.start_month} year={table.start_year} />
-            {!fgForecastActive && <BulkResetConfirmDialog open={bulkResetOpen} onOpenChange={setBulkResetOpen} rows={selectedRows.map((r) => ({ rm_slug: r.rm_slug, rm_code: r.rm_code }))} month={table.start_month} year={table.start_year} onSuccess={() => setRowSelection({})} />}
+            <BulkMaterialDialog action={bulkAction} rows={bulkMaterials} onClose={() => setBulkAction(null)} onChoose={chooseBulkMaterials} />
+            {!fgForecastActive && <BulkResetConfirmDialog open={bulkResetOpen} onOpenChange={open => { setBulkResetOpen(open); if (!open) setBulkRows(null); }} rows={(bulkRows ?? selectedRows).map((r) => ({ rm_slug: r.rm_slug, rm_code: r.rm_code }))} month={table.start_month} year={table.start_year} onSuccess={() => { if (!bulkRows) setRowSelection({}); setBulkRows(null); }} />}
             <WorkOrderDialog row={workOrderRow} month={table.start_month} year={table.start_year} onOpenChange={(open) => !open && setWorkOrderRow(null)} />
-            <BulkHorizonDialog rmSlugs={horizonRow ? [horizonRow.rm_slug] : selection.slugs} materialName={horizonRow?.rm_name} startPeriod={{ month: table.start_month, year: table.start_year }} initialHorizon={horizonRow?.planning?.effective_horizon ?? table.horizon} open={horizonOpen} onOpenChange={(open) => { setHorizonOpen(open); if (!open) setHorizonRow(null); }} onSubmit={async (horizon) => { await horizonMutation.mutateAsync({ rm_slugs: horizonRow ? [horizonRow.rm_slug] : selection.slugs, total_need_horizon: horizon }); }} />
+            <BulkHorizonDialog rmSlugs={horizonRow ? [horizonRow.rm_slug] : bulkRows ? bulkRows.map(row => row.rm_slug) : selection.slugs} materialName={horizonRow?.rm_name} startPeriod={{ month: table.start_month, year: table.start_year }} initialHorizon={horizonRow?.planning?.effective_horizon ?? table.horizon} open={horizonOpen} onOpenChange={(open) => { setHorizonOpen(open); if (!open) { setHorizonRow(null); setBulkRows(null); } }} onSubmit={async (horizon) => { await horizonMutation.mutateAsync({ rm_slugs: horizonRow ? [horizonRow.rm_slug] : bulkRows ? bulkRows.map(row => row.rm_slug) : selection.slugs, total_need_horizon: horizon }); }} />
             {needTarget && <NeedOverrideDialog row={needTarget.row} period={needTarget.period} open onOpenChange={(open) => { if (!open) setNeedTarget(null); }} onSubmit={async (quantity) => { await overrideMutation.mutateAsync({ rm_slug: needTarget.row.rm_slug, ...needTarget.period, quantity }); }} onReset={async () => { await resetMutation.mutateAsync({ rm_slug: needTarget.row.rm_slug, ...needTarget.period }); }} />}
             <OpenPoDialog target={openPoTarget} onOpenChange={(open) => !open && setOpenPoTarget(null)} />
         </div>

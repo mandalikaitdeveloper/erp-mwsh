@@ -11,8 +11,9 @@ export function PlanningToolbar({ selectedCount, hideCount, unhideCount, onHoriz
     <span className="mr-auto text-xs font-bold text-primary">{selectedCount} RM dipilih</span>
     <Can perm={PERMISSIONS.forecastRm.adjust}>
       {planningActions && <Button size="sm" variant="outline" disabled={isPending || selectedCount > 500} onClick={onHorizon}>Atur horizon</Button>}
-      {planningActions && hideCount > 0 && <Button size="sm" variant="outline" disabled={isPending || hideCount > 500} onClick={() => onVisibility(true)}>Sembunyikan WO ({hideCount})</Button>}
-      {planningActions && unhideCount > 0 && <Button size="sm" variant="outline" disabled={isPending || unhideCount > 500} onClick={() => onVisibility(false)}>Tampilkan WO ({unhideCount})</Button>}
+      {planningActions && <Button size="sm" variant="outline" disabled={isPending || !hideCount || hideCount > 500} onClick={() => onVisibility(true)}>Hide RM ({hideCount})</Button>}
+      {planningActions && unhideCount > 0 && <Button size="sm" variant="outline" disabled={isPending || unhideCount > 500} onClick={() => onVisibility(false)}>Tampilkan RM ({unhideCount})</Button>}
+      {planningActions && !hideCount && !unhideCount && <span className="text-xs text-muted-foreground">Hide RM memerlukan WO pada periode ini.</span>}
       {onReset && <Button size="sm" variant="ghost" className="text-destructive hover:bg-destructive/10" disabled={isPending} onClick={onReset}>Bulk Reset</Button>}
     </Can>
     <Button size="sm" variant="ghost" onClick={onClear}>Batal pilih</Button>

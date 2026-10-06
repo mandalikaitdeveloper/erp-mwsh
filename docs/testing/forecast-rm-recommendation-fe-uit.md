@@ -78,3 +78,7 @@ Evidence: [group navigation verification](../superpowers/reviews/2026-10-06-rm-g
 Automated results and outstanding quality gates are recorded in
 [`rm-recommendation-fe-verification`](../superpowers/reviews/2026-10-06-rm-recommendation-fe-verification.md).
 - [x] Master RM omits Total Need, recommendation, WO, Net Stock and every Open PO column/filter/action; grouped recommendations retain them. Stale PDF/CSV preferences cannot restore removed columns.
+- [x] Align RM page heading/actions, filter card spacing and table density with Forecast FG; retain responsive wrapping and Master/group-specific controls. Browser verification remains declined.
+- [x] Remove RM list-count banner; expose bulk material picker without table selection, retain selected actions and verify exact-period Hide RM payload and preservation of table selection after bulk horizon.
+- [x] Place bulk controls inside the filter panel, right-aligned on desktop; keep visibility navigation left and selected actions above the table. Verify export actions remain in the page heading.
+- [x] Round the displayed recommendation quantity to whole numbers, matching RM PDF formatting; retain backend precision and raw-quantity purchase status.

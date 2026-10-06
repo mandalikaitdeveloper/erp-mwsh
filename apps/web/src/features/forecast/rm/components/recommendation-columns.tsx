@@ -95,7 +95,7 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
         { id: "recommendation", header: "Rekomendasi", cell: ({ row }) => {
             if (!row.original.planning) return <span className="text-xs text-muted-foreground">Tidak tersedia</span>;
             const quantity = row.original.planning.recommendation_quantity;
-            return <div className="space-y-1"><Quantity value={quantity} /><p><span className={cn("rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest", quantity > 0 ? "border-warning/25 bg-warning/10 text-warning" : "border-success/25 bg-success/10 text-success")}>{quantity > 0 ? "Perlu beli" : "Cukup"}</span></p></div>;
+            return <div className="flex flex-wrap items-center gap-2"><Quantity value={Math.round(quantity)} /><span className={cn("whitespace-nowrap rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest", quantity > 0 ? "border-warning/25 bg-warning/10 text-warning" : "border-success/25 bg-success/10 text-success")}>{quantity > 0 ? "Perlu beli" : "Cukup"}</span></div>;
         } },
         { id: "open_po_monthly", header: () => <div><span>Open PO</span><MonthLabels periods={options.openPoPeriods ?? []} /></div>, cell: ({ row }) => <div className="flex gap-2">{(options.openPoPeriods ?? []).map(period => {
             const quantity = row.original.open_po_monthly.find(item => item.month === period.month && item.year === period.year)?.quantity ?? 0;
@@ -108,5 +108,5 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
             return <Can perm={PERMISSIONS.forecastRm.adjust} fallback={<span className="text-xs text-muted-foreground">{status ? label : "Belum ada"}</span>}><Button size="sm" variant="outline" aria-label={status ? `Buka Workorder ${label}` : "Buat Workorder"} onClick={() => options.onWorkOrder(row.original)} className="h-8 text-xs">{label}</Button></Can>;
         } },
     ];
-    return columns.map(column => ({ ...column, meta: { ...column.meta, headerClassName: "px-3 py-2 text-[9px] uppercase", getCellClassName: () => "px-3 py-2 align-top" } }));
+    return columns.map(column => ({ ...column, meta: { ...column.meta, headerClassName: "px-3 py-2 text-[9px] uppercase", getCellClassName: () => "px-3 py-2 align-middle" } }));
 }

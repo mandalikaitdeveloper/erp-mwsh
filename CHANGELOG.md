@@ -4,6 +4,17 @@
 
 ### Fixed
 
+- Grouped RM recommendation quantities display rounded whole numbers; source
+  calculation precision and purchasing-status decisions remain unchanged.
+- RM bulk controls align to the right inside the filter panel, with visibility
+  navigation on the left and contextual selected actions above the table.
+- RM bulk horizon/reset and Hide/Show RM are available without table selection
+  through an explicit current-page material picker; selected-row actions remain.
+  Hide RM follows Legacy's existing-period Work Order visibility and explains
+  why materials without a Work Order cannot be hidden. Removed list-count banner.
+- RM pages follow Forecast FG page framing: actions beside the heading, one
+  filter/table card, aligned filter labels and compact centered table cells.
+  Master and recommendation filters retain their distinct supported controls.
 - Master RM removes Total Need, recommendation, work order, Net Stock and all
   Open PO columns from its table and PDF/CSV, including stale column preferences.
   Related planning actions and the Open PO horizon filter remain grouped-only.
