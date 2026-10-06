@@ -10,8 +10,9 @@ Recipes attach an ordered list of RM ingredient rows to an existing FG. Duplicat
 
 | Method | Path (relative to base) | Permission | Success | Input |
 | --- | --- | --- | --- | --- |
-| GET | / | read | 200 | QueryFGRecipeSchema |
+| GET | / | read | 200 | QueryFGRecipeSchema plus optional `start_month`/`start_year`/`horizon`; items carry an optional `calculation` projection |
 | GET | /lookup/materials | write | 200 | QueryFGRecipeSchema |
+| GET | /materials/:rm_slug | read | 200 | ParamRecipeMaterialSchema + QueryRecipeMaterialSchema; supplier/price also require `inventory:rm:read` |
 | GET | /:fg_slug | read | 200 | ParamFGRecipeSchema |
 | PUT | /:fg_slug | write | 200 | RequestFGRecipeSchema |
 | DELETE | /:fg_slug | write | 200 | ParamFGRecipeSchema |
@@ -24,16 +25,13 @@ Recipes attach an ordered list of RM ingredient rows to an existing FG. Duplicat
 
 Exports include every matching row rather than only the current page. `without_recipe` CSV is a three-column follow-up list, not an import template. PDF uses the browser print/save dialog; no PDF endpoint. The report signature identifies the active `/me` user by full name, position, and division. XLSX import is outside this feature.
 
-### 1.1 Planned (BOM forecast calculations — not yet implemented)
+### 1.1 BOM forecast calculations (implemented)
 
-The approved BOM design adds read-only period-aware calculations on top of the existing recipe base. These rows are planned behavior, not implemented endpoints.
+Read-only period-aware calculations sit on top of the recipe base. `GET /` accepts optional `start_month`, `start_year`, `horizon` (defaults: current UTC month, 4; range 1–12; validated against `isForecastPeriodRangeValid`) and enriches each paged item with an optional `calculation` (`ResponseFGRecipeBOMSchema`). Existing composition-only payloads stay valid because `calculation` is optional, and the `without_recipe` tab performs no Forecast/Safety/stock/issuance reads.
 
-| Method | Path (relative to base) | Permission | Planned success | Input |
-| --- | --- | --- | --- | --- |
-| GET | / | read | 200 | `QueryFGRecipeSchema` plus optional `start_month`, `start_year`, `horizon`; enriched `calculation` projection on each item |
-| GET | /materials/:rm_slug | read | 200 | `ParamRecipeMaterialSchema` + `QueryRecipeMaterialSchema`; `inventory:rm:read` additionally gates supplier/price metadata |
+`GET /materials/:rm_slug` returns `ResponseRecipeMaterialSchema`, a discriminated union on `commercial_access`. It aggregates every eligible FG using the RM, deducts the latest RM stock at or before the anchor once, and returns `stock`, `total_requirement`, `stock_gap`, `complete`, `affected_fg_count`, per-FG `allocations`, and period `totals`. Supplier/price metadata is omitted unless the actor holds `inventory:rm:read`. Register `/materials/:rm_slug` before the dynamic `/:fg_slug` route.
 
-`GET /` calculation projection is `ResponseFGRecipeBOMSchema` (optional, so existing composition-only payloads stay valid). `GET /materials/:rm_slug` returns `ResponseRecipeMaterialSchema`, a discriminated union on `commercial_access`. Register the specific `/materials/:rm_slug` route before the dynamic `/:fg_slug` route.
+Status codes: 200 standard `sendSuccess` envelope (empty allocations still 200); 401 unauthenticated/inactive; 403 missing `forecast:recipe:read`; 404 RM absent or deleted (`RM tidak ditemukan`); 422 invalid query/slug/period range. Validation messages are Bahasa Indonesia. Missing Forecast (`Belum ada Forecast`) is distinct from a stored zero; incomplete totals keep their known sums and set `complete=false`.
 
 ## 2. Architecture and flow
 

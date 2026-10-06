@@ -4,8 +4,9 @@ Shared contract commit: `f73ca66`; canonical imports: `@erp/shared/forecast/reci
 
 | Method | Path (relative to base) | Permission | Success | Input |
 | --- | --- | --- | --- | --- |
-| GET | / | read | 200 | QueryFGRecipeSchema |
+| GET | / | read | 200 | QueryFGRecipeSchema + optional `start_month`/`start_year`/`horizon`; items may include `calculation` |
 | GET | /lookup/materials | write | 200 | QueryFGRecipeSchema |
+| GET | /materials/:rm_slug | read | 200 | ParamRecipeMaterialSchema + QueryRecipeMaterialSchema; commercial fields require `inventory:rm:read` |
 | GET | /:fg_slug | read | 200 | ParamFGRecipeSchema |
 | PUT | /:fg_slug | write | 200 | RequestFGRecipeSchema |
 | DELETE | /:fg_slug | write | 200 | ParamFGRecipeSchema |
@@ -17,6 +18,8 @@ Shared contract commit: `f73ca66`; canonical imports: `@erp/shared/forecast/reci
 | GET | /import/status/:import_id | write | 200 | UUID |
 
 List index has a read guard and prefetches both scoped queries. Parent route is Outlet with no read guard; import child requires write. Scoped URL fields recipes_* and missing_* are FE-only, with legacy flat links mapped into recipes.
+
+BOM calculations (implemented): `GET /` items carry an optional `calculation` (`ResponseFGRecipeBOMSchema`) with four history months, horizon Forecast, Safety Stock, and per-ingredient requirements matched by `line_index`. `GET /materials/:rm_slug` returns `ResponseRecipeMaterialSchema`; import `QueryRecipeMaterialSchema`/`ResponseRecipeMaterialSchema` from `@erp/shared/forecast/recipe/materials/materials.schema`. The material response is a discriminated union on `commercial_access`: when false, no `commercial` field is present. Cache keys must include anchor, horizon, scope, and slug.
 
 ```mermaid
 flowchart LR

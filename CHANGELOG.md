@@ -4,6 +4,16 @@
 
 ### Added
 
+- Recipes BOM integrates forecast-driven calculations with Recipes. `GET /forecast/recipe`
+  accepts optional `start_month`/`start_year`/`horizon` and enriches paged items with an
+  optional `calculation` projection (four issuance-history months, operational Forecast,
+  Safety Stock, and per-ingredient requirements). `GET /forecast/recipe/materials/:rm_slug`
+  returns RM stock, known total requirement, stock gap, coverage completeness and one
+  allocation row per eligible FG; supplier/price metadata requires `inventory:rm:read`.
+  Decimal arithmetic preserves precision until display, a missing Forecast stays distinct
+  from a stored zero, and incomplete totals never imply sufficient stock. Contracts live in
+  `@erp/shared`; no new migration is required.
+
 - Percentage Forecast captures per-period ACUAN, EDAR and SAFETY history at Run.
   Finalized rows and Safety Stock remain protected across MODEL/PERCENTAGE reruns.
   Unlocked rows display current Master; finalized legacy rows without snapshots
