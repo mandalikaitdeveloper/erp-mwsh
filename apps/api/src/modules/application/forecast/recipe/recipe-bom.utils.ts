@@ -1,0 +1,124 @@
+import { Prisma } from "@prisma/client";
+import type { ResponseRecipeMaterialDTO } from "@erp/shared/forecast/recipe/materials/materials.schema";
+import { BadRequestError } from "../../../../lib/errors.js";
+import type { ResponseFGRecipeBOMDTO } from "./recipe.schema.js";
+
+export type BomAmount = ResponseFGRecipeBOMDTO["safety_stock"];
+
+const MAX_BOM_MAGNITUDE = Number.MAX_SAFE_INTEGER;
+
+const multiplier = (useSize: boolean, size: number | null): number =>
+  useSize ? (size ?? 1) : 1;
+
+export const decimalProduct = (
+  value: number,
+  quantity: string,
+  useSize: boolean,
+  size: number | null,
+): Prisma.Decimal =>
+  new Prisma.Decimal(value).mul(quantity).mul(multiplier(useSize, size));
+
+const toWireNumber = (value: Prisma.Decimal): number => {
+  const num = value.toNumber();
+  if (!value.isFinite() || !Number.isFinite(num) || Math.abs(num) > MAX_BOM_MAGNITUDE) {
+    throw new BadRequestError("Hasil perhitungan BOM melebihi batas angka yang didukung");
+  }
+  return num;
+};
+
+export const convertBomAmount = (
+  amount: BomAmount,
+  quantity: string,
+  useSize: boolean,
+  size: number | null,
+): BomAmount => {
+  if (!amount.available) return amount;
+  return { available: true, value: toWireNumber(decimalProduct(amount.value, quantity, useSize, size)) };
+};
+
+export type BomLine = { quantity: string; use_size_calc: boolean };
+export type BomProjectionMonth = { month: number; year: number; amount: BomAmount };
+export type BomFgProjection = {
+  history: BomProjectionMonth[];
+  forecast: BomProjectionMonth[];
+  safety_stock: BomAmount;
+};
+export type BomConvertedPeriod = { month: number; year: number; known: Prisma.Decimal; complete: boolean };
+export type BomConvertedValue = { known: Prisma.Decimal; complete: boolean };
+export type BomConvertedAllocation = {
+  history: BomConvertedPeriod[];
+  monthly: BomConvertedPeriod[];
+  safety_stock: BomConvertedValue;
+};
+
+const sumLines = (lines: BomLine[], amount: BomAmount, size: number | null): BomConvertedValue => {
+  if (!amount.available) return { known: new Prisma.Decimal(0), complete: false };
+  const known = lines.reduce(
+    (acc, line) => acc.add(decimalProduct(amount.value, line.quantity, line.use_size_calc, size)),
+    new Prisma.Decimal(0),
+  );
+  return { known, complete: true };
+};
+
+export const convertFgAllocation = (
+  lines: BomLine[],
+  projection: BomFgProjection,
+  size: number | null,
+): BomConvertedAllocation => ({
+  history: projection.history.map((period) => ({
+    month: period.month, year: period.year, ...sumLines(lines, period.amount, size),
+  })),
+  monthly: projection.forecast.map((period) => ({
+    month: period.month, year: period.year, ...sumLines(lines, period.amount, size),
+  })),
+  safety_stock: sumLines(lines, projection.safety_stock, size),
+});
+
+export type BomTotals = {
+  history: BomConvertedPeriod[];
+  monthly: BomConvertedPeriod[];
+  safety_stock: BomConvertedValue;
+  fgIds: Set<string>;
+};
+
+export const createBomTotals = (
+  historyPeriods: Array<{ month: number; year: number }>,
+  monthlyPeriods: Array<{ month: number; year: number }>,
+): BomTotals => ({
+  history: historyPeriods.map((period) => ({ ...period, known: new Prisma.Decimal(0), complete: true })),
+  monthly: monthlyPeriods.map((period) => ({ ...period, known: new Prisma.Decimal(0), complete: true })),
+  safety_stock: { known: new Prisma.Decimal(0), complete: true },
+  fgIds: new Set<string>(),
+});
+
+const addValue = (target: BomConvertedValue, source: BomConvertedValue): void => {
+  target.known = target.known.add(source.known);
+  target.complete = target.complete && source.complete;
+};
+
+export const accumulateBomAllocation = (
+  totals: BomTotals,
+  fgId: string,
+  allocation: BomConvertedAllocation,
+): void => {
+  totals.fgIds.add(fgId);
+  allocation.history.forEach((period, index) => {
+    const target = totals.history[index];
+    if (target) addValue(target, period);
+  });
+  allocation.monthly.forEach((period, index) => {
+    const target = totals.monthly[index];
+    if (target) addValue(target, period);
+  });
+  addValue(totals.safety_stock, allocation.safety_stock);
+};
+
+export const bomTotalsToWire = (totals: BomTotals): ResponseRecipeMaterialDTO["totals"] => ({
+  history: totals.history.map((period) => ({
+    month: period.month, year: period.year, value: toWireNumber(period.known), complete: period.complete,
+  })),
+  monthly: totals.monthly.map((period) => ({
+    month: period.month, year: period.year, value: toWireNumber(period.known), complete: period.complete,
+  })),
+  safety_stock: { value: toWireNumber(totals.safety_stock.known), complete: totals.safety_stock.complete },
+});
