@@ -13,7 +13,9 @@
 ## Execution Context
 
 - Execution mode: `PENDING`
-- Executor: `PENDING`
+- Executor: OpenCode owns database, shared contract and BE; Codex owns FE. User assigned these roles on 2026-10-06; do not substitute Codex for the BE executor.
+- Plan approval: user approved on 2026-10-06 after second review.
+- Start authorization: handoff preparation only. User explicitly requested no immediate implementation; FE waits for an explicit start instruction and prerequisite evidence.
 - Working directory: `/Users/mikaeladityan/Documents/projects/mandalika/erp-flamboyan`
 - Branch: `feature/rm-recommendation`; base and PR target: `main`.
 - Spec: `docs/superpowers/specs/2026-10-06-rm-recommendation-design.md`.
@@ -55,6 +57,36 @@ Expected: pinned Bun 1.3.14, inspected working tree, workflow zero errors. If Bu
 | Integration owner | Cross-layer verification, documentation, security evidence and CI handoff |
 
 Dependency graph: Task 0 → 1 → 2 → fork. BE: 3 → 4 → 5 → 6 → 7. FE: 8 → 9 → 10 → 11. Both tracks join at 12 → 13 → 14. FE starts from the committed shared contract; it does not wait for HTTP implementation. Same-file edits serialize. Task 2 owns all schema changes; reopen shared gate if contracts change later.
+
+### OpenCode / Codex handoff
+
+- OpenCode owns Tasks 1–7, API baseline in Task 0, database/shared tests and backend review/documentation. OpenCode is the exclusive database/shared-contract writer and the initial PostgreSQL/Redis test owner.
+- Codex owns Tasks 8–11, FE baseline in Task 0, frontend tests and frontend review/documentation. Codex does not edit API, Prisma or shared contract files concurrently with OpenCode.
+- Tasks 12–14 are coordinated after both track reports. OpenCode supplies BE evidence; Codex supplies FE evidence. Root plan, spec, CHANGELOG and shared documentation edits serialize; each executor reports changes rather than staging another executor's files.
+- Before Codex starts FE, OpenCode hands off: database migration/generation verification, shared-contract commit hash, changed contract paths, exact exported DTOs/endpoints, passing schema tests, unresolved issues, and active test process/lease status. FE can then proceed against that contract while OpenCode builds services/routes.
+- Execution mode remains PENDING until the user chooses it. Role assignment or plan approval does not choose mode or authorize immediate implementation.
+- Shared working folder: never switch branches, reset, clean or stage all changes while the other executor is active. Worktree choice remains for execution setup; any independent checkout must contain the prerequisite contract commit and preserve ignored environment files.
+
+Prompt to give OpenCode:
+
+```text
+You own database, shared contract and backend for Forecast RM Recommendation.
+Read AGENTS.md, CLAUDE.md, .claude/CLAUDE.md, docs/ai-development-flow.md,
+docs/product-context.md and .agents/prompt-execution.md.
+Spec: docs/superpowers/specs/2026-10-06-rm-recommendation-design.md
+Plan: docs/superpowers/plans/2026-10-06-rm-recommendation.md
+Use the approved plan; do not restart brainstorming or redesign agreed formulas.
+Codex owns frontend. Do not implement frontend tasks.
+Before implementation, resolve PENDING execution mode and start authorization
+with the user; do not infer either from this handoff.
+Complete database gate then tested shared-contract commit (Tasks 1–2).
+Send the user the contract hash, migration/generation/test evidence, exact DTOs,
+endpoints and resource-lease status so they can hand off to Codex.
+Then continue BE Tasks 3–7 under the approved mode.
+Preserve independent RM nonactive behavior; active source follows legacy Recipes.
+Own the test DB/Redis exclusively; do not overlap another executor's runners.
+Stage only your intended files and coordinate root/shared documents explicitly.
+```
 
 New internal BE files use `.shared.ts` for database helpers and `.utils.ts` for pure logic. The table/report shares effective values from backend; no duplicated frontend financial calculation.
 
@@ -526,4 +558,4 @@ const exportQuery = QueryForecastRmSchema.parse({
 | Database → shared → parallel consumers | 1 → 2 → 3–7 / 8–11 |
 | Skills, SOP, auth, security, docs, gates | All tasks; 7,10,13,14 |
 
-Self-review before commit: validate exact existing paths; scan placeholder phrases; verify DTO/function names and source-mode boundaries; ensure every code task has owner/dependency/required skills and test evidence. Only Execution Context remains PENDING until user handoff. No implementation is performed by authoring this plan.
+Self-review before commit: validate exact existing paths; scan placeholder phrases; verify DTO/function names and source-mode boundaries; ensure every code task has owner/dependency/required skills and test evidence. Execution mode remains PENDING until user choice; executor ownership is assigned above. No implementation is performed by authoring this plan.
