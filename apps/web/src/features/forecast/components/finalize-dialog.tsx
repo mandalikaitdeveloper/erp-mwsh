@@ -48,7 +48,7 @@ export function FinalizeForecastDialog({ open, onOpenChange, defaultMonth, defau
                             Finalize Periode Forecast
                         </DialogTitle>
                         <p className="text-[11px] text-muted-foreground">
-                            Lock semua forecast DRAFT/ADJUSTED — tidak bisa di-run ulang.
+                            Lock forecast M1 DRAFT/ADJUSTED. FG, Need Produce dan %Safety periode ini dibekukan; M2+ tetap mengikuti run berikutnya.
                         </p>
                     </div>
                 </DialogHeader>

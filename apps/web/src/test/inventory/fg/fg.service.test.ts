@@ -118,13 +118,18 @@ describe("fgService.exportCsv", () => {
 });
 
 describe("fgService.clean", () => {
-    it("DELETEs /inventory/fg/clean and returns the purge count", async () => {
-        apiFetchMock.mockResolvedValueOnce({ count: 5 } as never);
+    it("DELETEs /inventory/fg/clean and parses purge and skipped counts", async () => {
+        apiFetchMock.mockResolvedValueOnce({ count: 5, skipped_count: 2 } as never);
 
         const res = await fgService.clean();
 
         expect(apiFetchMock).toHaveBeenCalledWith("/inventory/fg/clean", { method: "DELETE" });
-        expect(res).toEqual({ count: 5 });
+        expect(res).toEqual({ count: 5, skipped_count: 2 });
+    });
+
+    it("rejects a malformed response", async () => {
+        apiFetchMock.mockResolvedValueOnce({ count: 5 } as never);
+        await expect(fgService.clean()).rejects.toThrow();
     });
 });
 

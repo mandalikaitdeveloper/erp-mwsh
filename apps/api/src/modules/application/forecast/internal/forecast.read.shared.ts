@@ -111,24 +111,48 @@ const fetchSalesHistoryMonths = async (db: ForecastReadDb): Promise<number> => {
     return setting?.sales_history_months ?? DEFAULT_SALES_HISTORY_MONTHS;
 };
 
+const searchWhere = (query: QueryForecastDTO): Prisma.FinishGoodWhereInput =>
+    query.search
+        ? {
+              OR: [
+                  { name: { contains: query.search, mode: "insensitive" as const } },
+                  { code: { startsWith: query.search, mode: "insensitive" as const } },
+              ],
+          }
+        : {};
+
 const buildFGSearchWhere = (
     query: QueryForecastDTO,
 ): Prisma.FinishGoodWhereInput => ({
     deleted_at: null,
     is_others: query.is_others ?? false,
     status: { in: [...FORECAST_ELIGIBLE_FG_STATUSES] },
-    ...(query.search && {
-        OR: [
-            { name: { contains: query.search, mode: "insensitive" as const } },
-            {
-                code: {
-                    startsWith: query.search,
-                    mode: "insensitive" as const,
-                },
-            },
-        ],
-    }),
+    ...searchWhere(query),
 });
+
+/**
+ * FGs frozen into this anchor month for the tab. A FINALIZED period keeps the
+ * captured FG set (any master status/delete/classification) so old periods do
+ * not change when master data moves on. Empty when the month is not frozen.
+ */
+const loadFrozenFgIds = async (
+    db: ForecastReadDb,
+    month: number,
+    year: number,
+    isOthers: boolean,
+): Promise<string[]> => {
+    const rows = await db.$queryRaw<Array<{ fg_id: string }>>`
+        SELECT fg_id FROM "forecasts"
+        WHERE month = ${month} AND year = ${year}
+          AND status = 'FINALIZED' AND is_others_snapshot = ${isOthers}
+    `;
+    return rows.map((row) => row.fg_id);
+};
+
+const membershipSql = (frozenFgIds: string[], isOthers: boolean): Prisma.Sql =>
+    frozenFgIds.length > 0
+        ? Prisma.sql`"fg"."id" IN (${Prisma.join(frozenFgIds)})`
+        : Prisma.sql`"fg"."deleted_at" IS NULL AND "fg"."is_others" = ${isOthers} AND "fg"."status" IN ('ACTIVE', 'FAVOURITE')`;
 
 const fetchSalesHistory = async (
     db: ForecastReadDb,
@@ -180,16 +204,24 @@ export const getForecast = async (
         Number(query.take ?? 25),
     );
     const page = Number(query.page ?? 1);
-    const fgWhere = buildFGSearchWhere(query);
     const isOthers = query.is_others ?? false;
+    const frozenFgIds = await loadFrozenFgIds(db, anchorMonth, anchorYear, isOthers);
+    const membership = membershipSql(frozenFgIds, isOthers);
+    const fgWhere: Prisma.FinishGoodWhereInput = frozenFgIds.length > 0
+        ? { id: { in: frozenFgIds }, ...searchWhere(query) }
+        : buildFGSearchWhere(query);
     // Whole-period state follows finalization scope, never pagination/search.
+    // FINALIZED rows count by their captured classification so an FG that left
+    // the tab after finalization cannot re-open the period.
     const periodState = maxMonthlyRows === undefined ? await db.$queryRaw<Array<{ total: number; pending: number }>>`
         SELECT COUNT(*)::integer AS total,
                COUNT(*) FILTER (WHERE f.status IN ('DRAFT', 'ADJUSTED'))::integer AS pending
         FROM "forecasts" AS f
         INNER JOIN "finish_goods" AS fg ON fg.id = f.fg_id
         WHERE f.month = ${anchorMonth} AND f.year = ${anchorYear}
-          AND (${isOthers} = FALSE OR (fg.is_others = TRUE AND fg.deleted_at IS NULL AND fg.status IN ('ACTIVE', 'FAVOURITE')))
+          AND (${isOthers} = FALSE OR (
+                (f.status = 'FINALIZED' AND COALESCE(f.is_others_snapshot, fg.is_others) = TRUE)
+                OR (f.status <> 'FINALIZED' AND fg.is_others = TRUE AND fg.deleted_at IS NULL AND fg.status IN ('ACTIVE', 'FAVOURITE'))))
     ` : [];
     const period_finalized = (periodState[0]?.total ?? 0) > 0 && periodState[0]?.pending === 0;
 
@@ -218,9 +250,7 @@ export const getForecast = async (
             ${salesJoin}
             WHERE "f"."year" = ${anchorYear}
               AND "f"."month" = ${anchorMonth}
-              AND "fg"."deleted_at" IS NULL
-              AND "fg"."is_others" = ${isOthers}
-              AND "fg"."status" IN ('ACTIVE', 'FAVOURITE')
+              AND ${membership}
               ${forecastStatusSql(query)}
               ${forecastSearchSql(query)}
             ORDER BY ${groupedOrder(Prisma.sql`"f"."need_produce"`, query.sortOrder)}
@@ -247,9 +277,7 @@ export const getForecast = async (
             ${salesJoin}
             WHERE "f"."year" = ${anchorYear}
               AND "f"."month" = ${anchorMonth}
-              AND "fg"."deleted_at" IS NULL
-              AND "fg"."is_others" = ${isOthers}
-              AND "fg"."status" IN ('ACTIVE', 'FAVOURITE')
+              AND ${membership}
               ${forecastStatusSql(query)}
               ${forecastSearchSql(query)}
             ORDER BY ${groupedOrder(Prisma.sql`"fg"."code"`, query.sortOrder)}
@@ -267,9 +295,7 @@ export const getForecast = async (
             LEFT JOIN "forecast_groups" AS "fg_group" ON "fg_group"."id" = "fp"."forecast_group_id"
             ${productMetadataJoin}
             ${salesJoin}
-            WHERE "fg"."deleted_at" IS NULL
-              AND "fg"."is_others" = ${isOthers}
-              AND "fg"."status" IN ('ACTIVE', 'FAVOURITE')
+            WHERE ${membership}
               ${forecastSearchSql(query)}
             ORDER BY ${groupedOrder(Prisma.sql`"fg"."code"`, query.sortOrder)}
             LIMIT ${take} OFFSET ${skip}
@@ -354,13 +380,21 @@ export const getForecastDetail = async (
     horizon = DEFAULT_FORECAST_HORIZON,
 ): Promise<ResponseForecastDTO> => {
     assertForecastPeriodRange(year, month, horizon);
+    // A frozen anchor keeps its detail even if the FG later left eligibility or
+    // was soft-deleted; otherwise the normal live rule applies.
+    const frozenRow = await db.forecast.findFirst({
+        where: { month, year, status: "FINALIZED", is_others_snapshot: false, fg: { slug: fgSlug } },
+        select: { fg_id: true },
+    });
     const fg = await db.finishGood.findFirst({
-        where: {
-            slug: fgSlug,
-            deleted_at: null,
-            is_others: false,
-            status: { in: [...FORECAST_ELIGIBLE_FG_STATUSES] },
-        },
+        where: frozenRow
+            ? { id: frozenRow.fg_id }
+            : {
+                  slug: fgSlug,
+                  deleted_at: null,
+                  is_others: false,
+                  status: { in: [...FORECAST_ELIGIBLE_FG_STATUSES] },
+              },
         select: { ...FG_SELECT },
     });
     if (!fg) throw new NotFoundError("FG tidak ditemukan / tidak aktif");

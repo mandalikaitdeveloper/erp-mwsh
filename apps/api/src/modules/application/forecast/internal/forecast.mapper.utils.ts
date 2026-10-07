@@ -122,6 +122,12 @@ export function buildForecastResponse(
     const hasPercentageSnapshot = isFinalizedPercentage &&
         anchorForecast.distribution_percentage_snapshot != null &&
         anchorForecast.safety_percentage_snapshot != null;
+    // A FINALIZED anchor freezes %SAFETY for every model (MODEL has no EDAR/
+    // ACUAN but still owns its Safety percentage).
+    const finalizedSafetySnapshot = anchorForecast?.status === "FINALIZED" &&
+        anchorForecast.safety_percentage_snapshot != null
+        ? Number(anchorForecast.safety_percentage_snapshot)
+        : null;
     const safetyStockQty = anchorSs
         ? Number(anchorSs.safety_stock_quantity)
         : 0;
@@ -155,7 +161,8 @@ export function buildForecastResponse(
         add_ss_ratio: addSsRatioTop,
         ...(isFinalizedPercentage ? { percentage_snapshot_available: hasPercentageSnapshot } : {}),
         safety_percentage: hasPercentageSnapshot
-            ? Number(anchorForecast?.safety_percentage_snapshot) : Number(fg.forecast_param?.safety_percentage ?? 0),
+            ? Number(anchorForecast?.safety_percentage_snapshot)
+            : finalizedSafetySnapshot ?? Number(fg.forecast_param?.safety_percentage ?? 0),
         distribution_percentage: hasPercentageSnapshot
             ? Number(anchorForecast?.distribution_percentage_snapshot) : Number(fg.forecast_param?.distribution_percentage ?? 0),
         reference_distribution_percentage: hasPercentageSnapshot

@@ -291,3 +291,71 @@ describe("frozen month rejects new rows", () => {
         })).toBeNull();
     });
 });
+
+describe("finalized period view is frozen", () => {
+    test("master changes after finalize keep FG in the same tab with same M1, Need Produce and safety", async () => {
+        const fg = await createFg("VIEW-GEN", { safety: 10 });
+        await prisma.fGStock.create({
+            data: { fg_id: fg.id, location_id: "WH-1", period_month: forecastFor(2026, 3), qty: 30 },
+        });
+        await seedRow(fg.id, 3, 2026, 100);
+        await seedRow(fg.id, 4, 2026, 80);
+        await finalize({ month: 3, year: 2026 }, ACTOR);
+        const before = (await get(listQuery(fg.code))).items[0]!;
+
+        await prisma.finishGood.update({
+            where: { id: fg.id },
+            data: { status: "DISCONTINUE", is_others: true, deleted_at: new Date() },
+        });
+        await prisma.finishGoodForecastParam.update({
+            where: { fg_id: fg.id },
+            data: { safety_percentage: 99 },
+        });
+
+        const general = await get(listQuery(fg.code));
+        expect(general.total).toBe(1);
+        const after = general.items[0]!;
+        expect(after.monthly_data[0]).toEqual(before.monthly_data[0]);
+        expect(after.need_produce).toBe(before.need_produce);
+        expect(after.need_produce).toBe(70);
+        expect(after.safety_percentage).toBe(10);
+        expect((await get(listQuery(fg.code, true))).total).toBe(0);
+        expect((await detail(fg.slug, 3, 2026, 2)).need_produce).toBe(70);
+        const csv = (
+            await exportCsv({ search: fg.code, start_month: 3, start_year: 2026, horizon: 2 })
+        ).toString("utf8");
+        expect(csv).toContain(fg.code);
+    });
+
+    test("frozen period lists only finalized FGs; new eligible FG is hidden", async () => {
+        const fg = await createFg("VIEW-ONLY");
+        await seedRow(fg.id, 3, 2026, 10);
+        await finalize({ month: 3, year: 2026 }, ACTOR);
+        await createFg("VIEW-NEWBIE");
+
+        const result = await get(listQuery(`${PREFIX}VIEW-`));
+        expect(result.items.map((item) => item.fg_code)).toEqual([fg.code]);
+        expect(result.period_finalized).toBe(true);
+    });
+
+    test("Others finalized FG made PENDING stays in Others tab", async () => {
+        const fg = await createFg("VIEW-OTH", { is_others: true });
+        await seedRow(fg.id, 3, 2026, 10);
+        await finalizeOthers({ month: 3, year: 2026 }, ACTOR);
+        await prisma.finishGood.update({ where: { id: fg.id }, data: { status: "PENDING" } });
+
+        const result = await get(listQuery(fg.code, true));
+        expect(result.total).toBe(1);
+        expect(result.period_finalized).toBe(true);
+    });
+
+    test("after unfinalize the period returns to live membership", async () => {
+        const fg = await createFg("VIEW-REOPEN");
+        await seedRow(fg.id, 3, 2026, 10);
+        await finalize({ month: 3, year: 2026 }, ACTOR);
+        await prisma.finishGood.update({ where: { id: fg.id }, data: { status: "PENDING" } });
+
+        await unfinalize({ month: 3, year: 2026 }, ACTOR);
+        expect((await get(listQuery(fg.code))).total).toBe(0);
+    });
+});

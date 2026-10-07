@@ -886,8 +886,9 @@ describe("forecast.service.get", () => {
         const manyRowDatabase = createCountingDatabase(prisma);
         await getForecast(manyRowDatabase.db, { ...query, take: 25 });
 
-        // Existing batched reads plus one whole-period status aggregate; no per-FG reads.
-        expect(oneRowDatabase.callCount()).toBe(9);
+        // Existing batched reads plus one whole-period status aggregate and one
+        // finalized-membership read; no per-FG reads.
+        expect(oneRowDatabase.callCount()).toBe(10);
         expect(manyRowDatabase.callCount()).toBe(oneRowDatabase.callCount());
     });
 
@@ -3722,7 +3723,9 @@ describe("forecast.service — read-time Need Produce and stock allocation", () 
         const countingDb = createCountingDatabase(prisma);
         await expect(getForecast(countingDb.db, { search: `${STK_PREFIX}LIMIT-`, start_month: 1, start_year: 2026, horizon: 12 }, 50_000))
             .rejects.toThrow("50.000 baris bulanan");
-        expect(countingDb.callCount()).toBe(1);
+        // Frozen-membership read + membership-aware count, then the size guard;
+        // pagination reads never run.
+        expect(countingDb.callCount()).toBe(2);
     });
 
     test("CSV table projection follows selected columns and keeps one row per FG", async () => {
