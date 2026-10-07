@@ -189,8 +189,10 @@ const propagateOthersBaseForward = async (
             .filter((row) => row.status !== "DRAFT")
             .map((row) => `${row.year}|${row.month}`),
     );
+    const frozen = await findFrozenMonths(tx, periods, true);
     for (const period of periods) {
         if (blocked.has(`${period.year}|${period.month}`)) continue;
+        if (frozen.has(`${period.year}|${period.month}`)) continue;
         const written = await upsertOthersForecastRow(tx, {
             fg_id,
             month: period.month,
@@ -257,6 +259,15 @@ export const updateManualForecast = async (
 
     try {
         await db.$transaction(async (tx) => {
+            // Others base edits also seed the next 11 months; lock every touched
+            // month before the finish_goods row lock (lock order: advisory →
+            // finish_goods → forecasts).
+            await lockForecastMonthsShared(
+                tx,
+                fg.is_others && final_forecast !== undefined
+                    ? Array.from({ length: 12 }, (_, index) => shiftMonth(year, month, index))
+                    : [{ month, year }],
+            );
             let lockedOthersFg = false;
             let safetyPercentage = Number(fg.forecast_param?.safety_percentage ?? 0);
             if (fg.is_others) {
@@ -292,6 +303,14 @@ export const updateManualForecast = async (
             }
             if (existing?.model_used === "PERCENTAGE") {
                 throw new ConflictError(PERCENTAGE_MANUAL_EDIT_MESSAGE);
+            }
+            if (!existing && lockedOthersFg) {
+                const frozen = await findFrozenMonths(tx, [{ month, year }], true);
+                if (frozen.size > 0) {
+                    throw new ConflictError(
+                        `Periode ${month}/${year} sudah di-finalize, reopen dulu`,
+                    );
+                }
             }
 
             if (lockedOthersFg && final_forecast !== undefined) {

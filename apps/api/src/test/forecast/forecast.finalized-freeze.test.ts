@@ -192,3 +192,102 @@ describe("finalize captures the freeze snapshot", () => {
         expect(generalRow.is_others_snapshot).toBeNull();
     });
 });
+
+async function seedIssuance(fgId: string, throughYear: number, throughMonth: number) {
+    const channel = await prisma.issuanceChannel.upsert({
+        where: { code: CHANNEL },
+        update: {},
+        create: { code: CHANNEL, name: "Freeze", created_by: ACTOR },
+    });
+    for (let offset = 0; offset < 14; offset++) {
+        const d = new Date(Date.UTC(throughYear, throughMonth - 1 - offset, 1));
+        await prisma.fGIssuance.create({
+            data: {
+                fg_id: fgId,
+                channel_id: channel.id,
+                year: d.getUTCFullYear(),
+                month: d.getUTCMonth() + 1,
+                qty: 100 + offset,
+                created_by: ACTOR,
+            },
+        });
+    }
+}
+
+describe("frozen month rejects new rows", () => {
+    test("run after finalize does not insert a new FG's M1 row but still updates M2", async () => {
+        const finalized = await createFg("RUN-FIN");
+        await seedIssuance(finalized.id, 2026, 2);
+        await run(
+            { fg_slug: finalized.slug, start_month: 3, start_year: 2026, horizon: 2, model_used: "SIMPLE_MOVING_AVERAGE" },
+            ACTOR,
+        );
+        await finalize({ month: 3, year: 2026 }, ACTOR);
+
+        const newcomer = await createFg("RUN-NEW");
+        await seedIssuance(newcomer.id, 2026, 2);
+        await prisma.fGIssuance.updateMany({ where: { fg_id: finalized.id }, data: { qty: 900 } });
+        const aprilBefore = await prisma.forecast.findUniqueOrThrow({
+            where: { fg_id_month_year: { fg_id: finalized.id, month: 4, year: 2026 } },
+        });
+
+        await run({ start_month: 3, start_year: 2026, horizon: 2, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
+
+        expect(await prisma.forecast.findUnique({
+            where: { fg_id_month_year: { fg_id: newcomer.id, month: 3, year: 2026 } },
+        })).toBeNull();
+        expect(await prisma.forecast.findUnique({
+            where: { fg_id_month_year: { fg_id: newcomer.id, month: 4, year: 2026 } },
+        })).not.toBeNull();
+        const aprilAfter = await prisma.forecast.findUniqueOrThrow({
+            where: { fg_id_month_year: { fg_id: finalized.id, month: 4, year: 2026 } },
+        });
+        expect(Number(aprilAfter.base_forecast)).not.toBe(Number(aprilBefore.base_forecast));
+    });
+
+    test("Others manual edit creating a row in a frozen month returns 409; propagation skips frozen months", async () => {
+        const frozen = await createFg("OTH-FROZEN", { is_others: true });
+        await seedRow(frozen.id, 5, 2026, 10);
+        await finalizeOthers({ month: 5, year: 2026 }, ACTOR);
+
+        const editor = await createFg("OTH-EDIT", { is_others: true });
+        await expect(
+            updateManual({ fg_slug: editor.slug, month: 5, year: 2026, final_forecast: 50 }, ACTOR),
+        ).rejects.toThrow("sudah di-finalize");
+
+        await updateManual({ fg_slug: editor.slug, month: 4, year: 2026, final_forecast: 50 }, ACTOR);
+        expect(await prisma.forecast.findUnique({
+            where: { fg_id_month_year: { fg_id: editor.id, month: 5, year: 2026 } },
+        })).toBeNull();
+        expect(await prisma.forecast.findUnique({
+            where: { fg_id_month_year: { fg_id: editor.id, month: 6, year: 2026 } },
+        })).not.toBeNull();
+    });
+
+    test("run waiting behind finalize inserts nothing into the finalized month", async () => {
+        const finalized = await createFg("RACE-FIN");
+        await seedRow(finalized.id, 3, 2026, 10, "FINALIZED", false);
+        const newcomer = await createFg("RACE-NEW");
+        await seedIssuance(newcomer.id, 2026, 2);
+
+        const pool = new Pool({ connectionString: env.DATABASE_URL, max: 1 });
+        const holder = await pool.connect();
+        try {
+            await holder.query("BEGIN");
+            await holder.query("SELECT pg_advisory_xact_lock(hashtext('forecast_fg_period'), $1)", [2026 * 12 + 2]);
+            const pending = run(
+                { fg_slug: newcomer.slug, start_month: 3, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" },
+                ACTOR,
+            );
+            await Bun.sleep(300);
+            await holder.query("COMMIT");
+            await pending.catch(() => undefined);
+        } finally {
+            holder.release();
+            await pool.end();
+        }
+        expect(await prisma.forecast.findUnique({
+            where: { fg_id_month_year: { fg_id: newcomer.id, month: 3, year: 2026 } },
+        })).toBeNull();
+    });
+});
