@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { QueryFGSchema, RequestFGSchema, ResponseFGSchema } from "./fg.schema.js";
+import { QueryFGSchema, RequestFGSchema, ResponseFGCleanSchema, ResponseFGSchema } from "./fg.schema.js";
 import { FGImportRowSchema } from "./import/import.schema.js";
 import { FGIssuanceImportRowSchema } from "./issuance/import/import.schema.js";
 
@@ -221,5 +221,23 @@ describe("FG category slug and actual size query", () => {
   test("accepts maximum category length and rejects non-string category", () => {
     expect(QueryFGSchema.parse({ category_slug: "a".repeat(100) }).category_slug).toHaveLength(100);
     expect(QueryFGSchema.safeParse({ category_slug: 1 }).success).toBe(false);
+  });
+});
+
+describe("ResponseFGCleanSchema", () => {
+  test("accepts purge and skipped counts", () => {
+    expect(ResponseFGCleanSchema.parse({ count: 3, skipped_count: 1 })).toEqual({ count: 3, skipped_count: 1 });
+  });
+  test("accepts a zero purge with skips", () => {
+    expect(ResponseFGCleanSchema.parse({ count: 0, skipped_count: 4 })).toEqual({ count: 0, skipped_count: 4 });
+  });
+  test.each([
+    { count: -1, skipped_count: 0 },
+    { count: 1 },
+    { count: 1.5, skipped_count: 0 },
+    { count: "1", skipped_count: 0 },
+    { count: 1, skipped_count: -1 },
+  ])("rejects %o", (value) => {
+    expect(ResponseFGCleanSchema.safeParse(value).success).toBe(false);
   });
 });
