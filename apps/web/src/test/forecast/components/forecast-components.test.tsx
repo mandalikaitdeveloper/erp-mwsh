@@ -295,14 +295,15 @@ describe("Forecast form dialogs", () => {
         expect(screen.queryByRole("spinbutton")).toBeNull();
     });
 
-    test("Finalize explains the frozen scope and editable next anchor", () => {
+    test("Finalize explains the selected period lock and authorized reopening", () => {
         render(<FinalizeForecastDialog open onOpenChange={() => {}} defaultMonth={1} defaultYear={2026} />, { wrapper });
 
         expect(
             screen.getByText(
-                "Arsip menyimpan seluruh scope FG General dan semua halaman untuk 4 bulan. Anchor ini dikunci; anchor bulan berikutnya tetap dapat diedit.",
+                "Finalisasi mengunci forecast pada periode yang dipilih. Untuk mengubah atau menjalankan ulang forecast, buka kembali periode melalui Unfinalize dengan permission yang sesuai.",
             ),
         ).toBeTruthy();
+        expect(screen.queryByText(/Arsip menyimpan/i)).toBeNull();
         expect(screen.queryByText(/sampai periode dihapus/i)).toBeNull();
     });
 });
