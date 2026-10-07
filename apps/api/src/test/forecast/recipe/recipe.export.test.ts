@@ -51,18 +51,24 @@ async function createRM(suffix: string, barcode: string | null) {
 }
 
 describe("recipe export", () => {
-  test("excludes Discontinue FG from recipe and no-recipe CSV and print reports", async () => {
+  test("excludes Discontinue and New Launching FG from recipe and no-recipe CSV and print reports", async () => {
     const visible = await createFG("STATUS-VISIBLE");
     const discontinued = await createFG("STATUS-DISCONTINUE");
     const discontinuedEmpty = await createFG("STATUS-DISCONTINUE-EMPTY");
+    const launching = await createFG("STATUS-NEW-LAUNCHING");
+    const launchingEmpty = await createFG("STATUS-NEW-LAUNCHING-EMPTY");
     const rm = await createRM("STATUS", "RCP-EXP-STATUS");
-    for (const fg of [visible, discontinued]) {
+    for (const fg of [visible, discontinued, launching]) {
       await prisma.fGRecipe.create({ data: { fg_id: fg.id } });
       await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: rm.id, quantity: 1 } });
     }
     await prisma.finishGood.updateMany({
       where: { id: { in: [discontinued.id, discontinuedEmpty.id] } },
       data: { status: "DISCONTINUE" },
+    });
+    await prisma.finishGood.updateMany({
+      where: { id: { in: [launching.id, launchingEmpty.id] } },
+      data: { status: "NEW_LAUNCHING" },
     });
     for (const recipe_state of ["with_recipe", "without_recipe"] as const) {
       const query = { ...DEFAULT_SORT, recipe_state, search: `${FG_PREFIX}STATUS-` };
@@ -71,6 +77,8 @@ describe("recipe export", () => {
       const csv = await recipeExportService.exportCsv(query);
       expect(csv.toString("utf8")).not.toContain(discontinued.code);
       expect(csv.toString("utf8")).not.toContain(discontinuedEmpty.code);
+      expect(csv.toString("utf8")).not.toContain(launching.code);
+      expect(csv.toString("utf8")).not.toContain(launchingEmpty.code);
     }
   });
 

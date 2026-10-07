@@ -19,6 +19,10 @@ Recipe CRUD contract commit: `f73ca66`; BOM contract commit: `711da8f9`; canonic
 
 Recipes list and material routes require forecast:recipe:read. The list prefetches both scoped queries; the import child requires forecast:recipe:write. Scoped URL fields recipes_* and missing_* are FE-only, with legacy flat links mapped into recipes.
 
+List/count/detail and CSV/print browsing omit `DISCONTINUE` and `NEW_LAUNCHING`
+FGs. Opening their detail directly returns404; no recipe data is deleted.
+Material calculations and RM/Recommendation allocations consume only ACTIVE FG.
+
 BOM calculations (implemented): `GET /` items carry an optional `calculation` (`ResponseFGRecipeBOMSchema`) with four history months, horizon Forecast, Safety Stock, and per-ingredient requirements matched by `line_index`. `GET /materials/:rm_slug` returns `ResponseRecipeMaterialSchema`; import `QueryRecipeMaterialSchema`/`ResponseRecipeMaterialSchema` from `@erp/shared/forecast/recipe/materials/materials.schema`. The material response is a discriminated union on `commercial_access`: when false, no `commercial` field is present. Cache keys must include anchor, horizon, scope, and slug.
 
 ```mermaid

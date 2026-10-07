@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { loadRmPlanningSource } from "../../../modules/application/forecast/rm/internal/rm-planning.source.shared.js";
+import { fetchBomSalesMap } from "../../../modules/application/forecast/rm/internal/rm-forecast.bom.shared.js";
 
 const ACTOR = "rm-planning-source@test.local";
 const RM_PREFIX = "RMPS-";
@@ -28,7 +29,7 @@ beforeEach(cleanup);
 afterEach(cleanup);
 
 let fgCounter = 0;
-async function createFg(options: { status?: "ACTIVE" | "FAVOURITE" | "PENDING"; deleted?: boolean; size?: number; safety?: number } = {}) {
+async function createFg(options: { status?: "ACTIVE" | "FAVOURITE" | "PENDING" | "NEW_LAUNCHING" | "DISCONTINUE"; deleted?: boolean; size?: number; safety?: number } = {}) {
     fgCounter += 1;
     let sizeId: number | undefined;
     if (options.size !== undefined) {
@@ -173,9 +174,17 @@ describe("loadRmPlanningSource", () => {
         await createRecipe(pending.id, [{ rm_id: rm.id, quantity: 2 }]);
         await createForecast(deleted.id, 10, 2026, 100);
         await createForecast(pending.id, 10, 2026, 100);
+        for (const status of ["NEW_LAUNCHING", "DISCONTINUE"] as const) {
+            const fg = await createFg({ status, safety: 20 });
+            await createRecipe(fg.id, [{ rm_id: rm.id, quantity: 2 }]);
+            await createForecast(fg.id, 10, 2026, 100);
+            await createIssuance(fg.id, 9, 2026, 100);
+        }
 
         const source = await loadRmPlanningSource(prisma, [rm.id], ANCHOR);
         expect(source.has(rm.id)).toBe(false);
+        const history = await fetchBomSalesMap(prisma, [rm.id], [{ month: 9, year: 2026 }]);
+        expect(history.has(`${rm.id}|2026|9`)).toBe(false);
     });
 
     test("empty input performs no database calls", async () => {

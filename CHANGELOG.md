@@ -4,6 +4,11 @@
 
 ### Changed
 
+- Product Size displays use lowercase `ml` consistently across FG, Forecast,
+  size selectors, retained filters, builder review, import preview and FG print
+  reports, independently of UOM or product category. Stored/API/CSV numeric size
+  values and calculations remain unchanged.
+
 - Position access dialogs use a scrollable module navigator with selection counts,
   readable permission cards, clear search/reset controls, and a persistent save
   footer. Permission selection and self-lockout confirmation retain existing rules.
@@ -15,6 +20,13 @@
 
 ### Added
 
+- FG Issuance imports support one wide CSV with `SKU` and active channel-code
+  columns. Blank cells preserve quantities; explicit zero replaces them. Preview
+  and results show channel-level write counts, while legacy `CODE,QTY` imports
+  retain their single-channel selection. Wide files exclude `ALL`, validate
+  channel headers and cap expansion at 50,000 entries; locked quantities remain
+  protected by the existing bulk-write guard.
+
 - Finalize Forecast FG freezes the finalized period view without a new table or module: `forecasts.is_others_snapshot` captures the General/Others tab, `safety_percentage_snapshot` is captured for every model, and `need_produce` is rewritten to the displayed value. A finalized FG keeps showing in its captured tab even after Discontinue/PENDING/soft-delete or an `is_others` change, and new FGs or reruns cannot insert M1 rows into a finalized month (per-month advisory locks; no lock table). Unfinalize clears the snapshot and returns the period to live behavior. M2–Mn stay live forecasts; opening stock and Sales History remain live reads by design.
 - Cleaning FG trash keeps FGs that own a FINALIZED forecast and reports `{ count, skipped_count }`, so a purge can no longer cascade-delete finalized period rows.
 
@@ -23,6 +35,11 @@
 - Finalize/unfinalize and Forecast/Safety writers serialize on a transaction-scoped PostgreSQL advisory lock per month (exclusive for finalize/unfinalize, shared for writers), with a fixed lock order (advisory → finish_goods → forecasts → fg_safety_stocks), so a late Run or manual edit cannot enter a finalized period.
 
 ### Fixed
+
+- Recipes BOM browsing, counts, direct detail and CSV/print exports exclude
+  New Launching FG alongside Discontinue. Existing live Forecast FG and BOM
+  sources for RM/Recommendation already exclude these statuses; stored recipes
+  and finalized Forecast membership retain their existing behavior.
 
 - Local migration test guards accept the configured database account and default PostgreSQL port while retaining explicit test-environment and development-database isolation checks.
 

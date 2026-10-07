@@ -1,3 +1,4 @@
+import { formatProductSize } from "@/lib/utils/product-size";
 import { CheckCircle2, AlertCircle, ArrowRight, Loader2 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -108,7 +109,7 @@ export function PreviewSection({ data, isLoading, mode, isPending, canExecute, o
                                         <td className="p-3 text-sm font-bold text-foreground tracking-tight">{row.name}</td>
                                         <td className="p-3 text-xs text-muted-foreground uppercase whitespace-nowrap">{row.gender || "—"}</td>
                                         <td className="p-3 text-xs text-muted-foreground capitalize">{row.category ?? "—"}</td>
-                                        <td className="p-3 text-xs font-bold text-foreground uppercase tracking-tighter">{row.size}</td>
+                                        <td className="p-3 text-xs font-bold text-foreground tracking-tighter">{formatProductSize(row.size)}</td>
                                         <td className="p-3 text-xs text-muted-foreground uppercase">{row.uom ?? "—"}</td>
                                         <td className="p-3 max-w-[200px]">
                                             {row.errors.map((err, j) => (

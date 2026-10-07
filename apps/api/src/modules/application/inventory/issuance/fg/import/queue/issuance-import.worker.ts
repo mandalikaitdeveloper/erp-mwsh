@@ -8,7 +8,8 @@ import { applyFGIssuanceImport, type BulkFGIssuanceRow } from "../bulk/bulk.upse
 import {
     FGIssuanceImportJobPayloadSchema,
     type FGIssuanceImportJobPayload,
-    type ResponseFGIssuanceImportPreviewDTO,
+    ResponseFGIssuanceImportPreviewSchema,
+    ResponseFGIssuanceImportResultSchema,
     type ResponseFGIssuanceImportResultDTO,
 } from "../import.schema.js";
 
@@ -25,27 +26,26 @@ export const processFGIssuanceImportJob = async (
     const payload = FGIssuanceImportJobPayloadSchema.parse(job.data);
     await job.updateProgress(10);
     await ImportCacheService.extendTTL(PREFIX, payload.import_id, 1800);
-    const cache = await ImportCacheService.get<ResponseFGIssuanceImportPreviewDTO>(
-        PREFIX,
-        payload.import_id,
-        payload.actorEmail,
-    );
-    if (!cache || cache.valid <= 0) throw new Error("Cache tidak ditemukan atau tidak ada baris valid");
-
-    const rowMap = new Map<string, (typeof cache.rows)[number]>();
-    for (const row of cache.rows) {
-        if (row.errors.length === 0) rowMap.set(row.code, row);
-    }
-    const validRows = [...rowMap.values()];
+    const rawCache = await ImportCacheService.get<unknown>(PREFIX, payload.import_id, payload.actorEmail);
+    const cache = ResponseFGIssuanceImportPreviewSchema.parse(rawCache);
+    if (cache.import_id !== payload.import_id || cache.valid <= 0) throw new Error("Cache tidak ditemukan atau tidak ada entry valid");
+    const multi = cache.mode === "multi";
+    if (multi !== (payload.mode === "multi")) throw new Error("Mode cache tidak sesuai job import");
+    const validRows = cache.rows.filter((row) => row.errors.length === 0);
     const codes = [...new Set(validRows.map((row) => row.code))];
-    const [finishGoods, channel] = await Promise.all([
+    const channelCodes = multi ? cache.channels!.map((channel) => channel.code) : [payload.channel_code!];
+    const [finishGoods, channels] = await Promise.all([
         prisma.finishGood.findMany({
             where: { code: { in: codes }, deleted_at: null, status: { not: "PENDING" } },
             select: { id: true, code: true },
         }),
-        prisma.issuanceChannel.findUnique({ where: { code: payload.channel_code } }),
+        prisma.issuanceChannel.findMany({ where: { code: { in: channelCodes } }, select: { id: true, code: true, is_active: true } }),
     ]);
-    if (!channel || !channel.is_active) throw new Error("Channel import tidak ditemukan atau tidak aktif");
+    const channelMap = new Map(channels.map((channel) => [channel.code, channel]));
+    for (const code of channelCodes) {
+        const channel = channelMap.get(code);
+        if (!channel || !channel.is_active) throw new Error("Channel import tidak ditemukan atau tidak aktif");
+    }
     const fgMap = new Map(finishGoods.map((fg) => [fg.code, fg.id]));
     const rows: BulkFGIssuanceRow[] = [];
     const warnings: string[] = [];
@@ -59,7 +59,7 @@ export const processFGIssuanceImportJob = async (
         }
         rows.push({
             fg_id: fgId,
-            channel_id: channel.id,
+            channel_id: channelMap.get(multi ? row.channel_code! : payload.channel_code!)!.id,
             year: payload.year,
             month: payload.month,
             qty: row.qty,
@@ -69,16 +69,20 @@ export const processFGIssuanceImportJob = async (
     const result = await applyFGIssuanceImport(rows, payload.actorEmail);
     warnings.push(...result.warnings);
     await job.updateProgress(100);
-    return {
+    return ResponseFGIssuanceImportResultSchema.parse({
         import_id: payload.import_id,
         year: payload.year,
         month: payload.month,
-        channel_code: payload.channel_code,
+        mode: multi ? "multi" : "single",
+        ...(cache.source_rows !== undefined && { source_rows: cache.source_rows }),
+        ...(cache.empty_cells !== undefined && { empty_cells: cache.empty_cells }),
+        ...(multi ? { channel_codes: channelCodes }
+            : { channel_code: payload.channel_code }),
         total: cache.total,
         applied: result.applied,
         skipped: skipped + result.skipped + cache.invalid,
         warnings,
-    };
+    });
 };
 
 export const createFGIssuanceImportWorker = (): Worker<FGIssuanceImportJobPayload, ResponseFGIssuanceImportResultDTO> => {

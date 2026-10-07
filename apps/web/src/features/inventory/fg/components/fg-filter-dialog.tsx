@@ -1,3 +1,4 @@
+import { formatProductSize } from "@/lib/utils/product-size";
 import { useState } from "react";
 import { SlidersHorizontal, Check, RotateCcw } from "lucide-react";
 import {
@@ -31,9 +32,9 @@ interface Props extends FilterValues {
 
 const STATUS_OPTIONS: Option[] = FG_STATUS.map((s) => ({ value: s, label: s }));
 
-function retainSelected(options: Option[], selected?: string): Option[] {
+function retainSelected(options: Option[], selected?: string, label = selected): Option[] {
     return selected && !options.some((option) => String(option.value) === selected)
-        ? [{ value: selected, label: selected }, ...options]
+        ? [{ value: selected, label: label ?? selected }, ...options]
         : options;
 }
 
@@ -140,7 +141,7 @@ export function FGFilterDialog({
                             placeholder="Semua ukuran"
                             className="h-9 text-xs font-bold w-full"
                             value={draft.size ?? null}
-                            options={retainSelected(sizes.options, draft.size === undefined ? undefined : String(draft.size))}
+                            options={retainSelected(sizes.options, draft.size === undefined ? undefined : String(draft.size), formatProductSize(draft.size))}
                             isLoading={sizes.isLoading}
                             canSearching
                             onChange={(value) => setDraft({ ...draft, size: Number(value) })}

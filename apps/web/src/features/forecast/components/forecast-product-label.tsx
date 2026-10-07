@@ -1,3 +1,4 @@
+import { formatProductSize } from "@/lib/utils/product-size";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 import { ForecastGroupLabel } from "./forecast-group-label";
 
@@ -10,7 +11,7 @@ export function ForecastProductLabel({
 }) {
     const metadata = [
         row.fg_category ?? "Tanpa Kategori",
-        row.fg_size == null ? "Tanpa Ukuran" : String(row.fg_size),
+        row.fg_size == null ? "Tanpa Ukuran" : formatProductSize(row.fg_size),
         row.fg_unit ?? "Tanpa UOM",
     ].join(" · ");
 

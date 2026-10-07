@@ -301,7 +301,7 @@ describe("getForecastColumns", () => {
         (fgForecastActive) => {
             render(<TestTable fgForecastActive={fgForecastActive} />);
 
-            expect(screen.getByText("Parfum · 100 · ML")).toBeTruthy();
+            expect(screen.getByText("Parfum · 100 ml · ML")).toBeTruthy();
         },
     );
 });

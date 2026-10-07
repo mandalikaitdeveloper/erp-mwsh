@@ -5,9 +5,10 @@ describe("fg-print (Finished Goods canonical print)", () => {
     const mockColumns = [
         { key: "code", label: "KODE" },
         { key: "name", label: "NAMA" },
+        { key: "size", label: "SIZE" },
     ];
     const mockRows = [
-        { code: "FG-001", name: "Parfum EDP Rose 50ml" },
+        { code: "FG-001", name: "Parfum EDP Rose 50ml", size: 50 },
     ];
 
     test("rowsFromResponseFG transforms items cleanly into columns and rows", () => {
@@ -17,6 +18,7 @@ describe("fg-print (Finished Goods canonical print)", () => {
                 code: "FG-100",
                 name: "Test FG",
                 gender: "UNISEX",
+                size: 100,
                 status: "ACTIVE",
                 created_at: "2026-07-17",
                 updated_at: "2026-07-17",
@@ -24,6 +26,7 @@ describe("fg-print (Finished Goods canonical print)", () => {
         ]);
         expect(columns.length).toBeGreaterThan(0);
         expect(rows[0].code).toBe("FG-100");
+        expect(rows[0].size).toBe("100 ml");
     });
 
     test("returns false if rows or columns are empty", () => {
@@ -53,6 +56,8 @@ describe("fg-print (Finished Goods canonical print)", () => {
 
         expect(writtenHtml).toContain("Daftar Finished Goods - ERP SYSTEM");
         expect(writtenHtml).toContain("Laporan Master Data Finished Goods");
+        expect(writtenHtml).toContain("50 ml");
+        expect(mockRows[0].size).toBe(50);
         expect(writtenHtml).toContain("ERP SYSTEM - AUTO GENERATED");
         expect(writtenHtml).toContain("Dibuat Oleh:");
         expect(writtenHtml).toContain("( PPIC )");

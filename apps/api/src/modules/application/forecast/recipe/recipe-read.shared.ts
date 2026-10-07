@@ -34,7 +34,7 @@ export const mapRecipeResponse = (fg: FGWithRecipe): ResponseFGRecipeDTO => ({
 export const recipeWhereSql = (query: QueryFGRecipeDTO): Prisma.Sql => {
   const conditions: Prisma.Sql[] = [
     Prisma.sql`fg.deleted_at IS NULL`,
-    Prisma.sql`fg.status <> 'DISCONTINUE'`,
+    Prisma.sql`fg.status NOT IN ('DISCONTINUE', 'NEW_LAUNCHING')`,
   ];
   if (query.search) {
     const pattern = `%${query.search}%`;

@@ -1,3 +1,4 @@
+import { formatProductSize } from "@/lib/utils/product-size";
 import { FGFormSection } from "../../components/form/fg-form-section";
 import { useFormContext } from "react-hook-form";
 import { InputForm } from "@/components/ui/form/input";
@@ -25,6 +26,10 @@ export function StepProduct() {
   const unitSelector = useUnitSelector({ search: unitSearch });
 
   const sizeSelector = useSizeSelector();
+  const selectedSize = form.watch("fg.size");
+  const sizeOptions = selectedSize == null || sizeSelector.options.some((option) => option.value === String(selectedSize))
+    ? sizeSelector.options
+    : [...sizeSelector.options, { value: String(selectedSize), label: formatProductSize(selectedSize) }];
 
   const createPairedRM = form.watch("create_paired_rm");
 
@@ -51,7 +56,7 @@ export function StepProduct() {
             name="fg.size"
             label="UKURAN (ML)"
             placeholder="Pilih atau buat ukuran"
-            options={sizeSelector.options}
+            options={sizeOptions}
             isLoading={sizeSelector.isLoading}
             isError={sizeSelector.isError}
             refetch={sizeSelector.refetch}

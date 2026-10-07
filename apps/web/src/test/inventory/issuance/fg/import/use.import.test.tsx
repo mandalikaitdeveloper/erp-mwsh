@@ -109,4 +109,36 @@ describe("useFGIssuanceImportStatus", () => {
         await new Promise((resolve) => setTimeout(resolve, 20));
         expect(invalidate).toHaveBeenCalledTimes(2);
     });
+    it("invalidates each completed import once and never invalidates active multi jobs", async () => {
+        const { wrapper, queryClient } = makeWrapper();
+        const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+        getStatusMock.mockResolvedValue({ import_id: "multi", state: "active", progress: 50 });
+        const { result, rerender } = renderHook(({ id }) => useFGIssuanceImportStatus(id), { wrapper, initialProps: { id: "multi" } });
+        await waitFor(() => expect(result.current.data?.state).toBe("active"));
+        expect(invalidate).not.toHaveBeenCalled();
+        getStatusMock.mockResolvedValue({ import_id: "multi", state: "completed", progress: 100 });
+        await result.current.refetch();
+        await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(2));
+        await result.current.refetch();
+        expect(invalidate).toHaveBeenCalledTimes(2);
+        rerender({ id: "next" });
+        await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(4));
+        rerender({ id: "multi" });
+        await waitFor(() => expect(result.current.data?.state).toBe("completed"));
+        expect(invalidate).toHaveBeenCalledTimes(4);
+        queryClient.clear();
+    });
+
+    it("polls active jobs until completion then stops polling", async () => {
+        const { wrapper, queryClient } = makeWrapper();
+        getStatusMock.mockResolvedValueOnce({ import_id: "poll", state: "active", progress: 50 }).mockResolvedValue({ import_id: "poll", state: "completed", progress: 100 });
+        const { result } = renderHook(() => useFGIssuanceImportStatus("poll"), { wrapper });
+        await waitFor(() => expect(result.current.data?.state).toBe("active"));
+        await waitFor(() => expect(result.current.data?.state).toBe("completed"), { timeout: 2500 });
+        expect(getStatusMock).toHaveBeenCalledTimes(2);
+        await new Promise((resolve) => setTimeout(resolve, 1600));
+        expect(getStatusMock).toHaveBeenCalledTimes(2);
+        queryClient.clear();
+    });
+
 });

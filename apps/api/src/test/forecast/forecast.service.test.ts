@@ -556,6 +556,15 @@ describe("forecast.service.run", () => {
 });
 
 describe("forecast.service.get", () => {
+    test("excludes New Launching and Discontinue FG from live Forecast", async () => {
+        for (const status of ["NEW_LAUNCHING", "DISCONTINUE"] as const) {
+            const fg = await createFg(`LIVE-EXCLUDED-${status}`);
+            await prisma.finishGood.update({ where: { id: fg.id }, data: { status } });
+            const result = await get({ search: fg.code, start_month: 1, start_year: 2026, horizon: 2 });
+            expect(result.total).toBe(0);
+            expect(result.items).toEqual([]);
+        }
+    });
     async function createOthersReadFixtures() {
         const regular = [
             await createFg("FG-OTHERS-FILTER-REGULAR-A"),

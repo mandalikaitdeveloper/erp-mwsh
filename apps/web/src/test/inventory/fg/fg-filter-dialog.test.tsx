@@ -43,7 +43,7 @@ describe("FG filter draft", () => {
     it("maps master slug/name and actual size into a single typed apply draft", async () => {
         const { onApply } = setup({ gender: "MEN", status: "ACTIVE" });
         await select("Kategori / tipe produk", "Parfum");
-        await select("Ukuran", "50");
+        await select("Ukuran", "50 ml");
         expect(onApply).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole("button", { name: "Terapkan" }));
         expect(onApply).toHaveBeenCalledExactlyOnceWith({ gender: "MEN", status: "ACTIVE", category_slug: "parfum", size: 50 });
@@ -57,7 +57,7 @@ describe("FG filter draft", () => {
         expect(onApply).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole("button", { name: /Filter/ }));
         expect(screen.getByRole("combobox", { name: "Kategori / tipe produk" }).textContent).toContain("outside-batch");
-        expect(screen.getByRole("combobox", { name: "Ukuran" }).textContent).toContain("150");
+        expect(screen.getByRole("combobox", { name: "Ukuran" }).textContent).toContain("150 ml");
         fireEvent.click(screen.getByRole("button", { name: "Terapkan" }));
         expect(onApply).toHaveBeenCalledExactlyOnceWith({ category_slug: "outside-batch", size: 150, gender: undefined, status: undefined });
     });
@@ -90,6 +90,6 @@ describe("FG filter draft", () => {
         await waitFor(() => expect(sizes.list).toHaveBeenCalledTimes(2));
         await waitFor(() => expect(screen.queryByText("Gagal memuat kategori.")).toBeNull());
         expect(screen.getByRole("combobox", { name: "Kategori / tipe produk" }).textContent).toContain("outside-batch");
-        expect(screen.getByRole("combobox", { name: "Ukuran" }).textContent).toContain("150");
+        expect(screen.getByRole("combobox", { name: "Ukuran" }).textContent).toContain("150 ml");
     });
 });

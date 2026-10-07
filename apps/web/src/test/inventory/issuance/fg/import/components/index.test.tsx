@@ -22,6 +22,7 @@ vi.mock("@/features/inventory/issuance/fg/use.issuance", () => ({
     useActiveChannels: () => ({ options: [{ value: "ALL", label: "ALL" }], isLoading: false }),
 }));
 
+import { ProgressPanel } from "@/features/inventory/issuance/fg/import/components/progress-panel";
 import { IssuanceImport } from "@/features/inventory/issuance/fg/import/components";
 import * as hooks from "@/features/inventory/issuance/fg/import/use.import";
 import { ApiClientError } from "@/lib/api";
@@ -519,4 +520,37 @@ describe("IssuanceImport", () => {
         expect((await screen.findByRole("alert")).textContent).toContain("Import masih diproses");
         expect(screen.getByRole("button", { name: "Jalankan Import" })).toBeTruthy();
     });
+    test("multi preview hides selector and submits only import ID and period", async () => {
+        const multi = { ...previewResult, mode: "multi", source_rows: 1, empty_cells: 1, channels: [{ code: "ONLINE", name: "Online" }, { code: "OFFLINE", name: "Offline" }], rows: [{ code: "FG-001", qty: 0, errors: [], channel_code: "ONLINE", source_row: 2 }] };
+        vi.mocked(hooks.useFormFGIssuanceImportUpload).mockReturnValue({ mutate: vi.fn((_file, options) => options.onSuccess(multi)), isPending: false, isError: false, error: null } as never);
+        const execute = vi.fn().mockResolvedValue({ import_id: previewResult.import_id, jobId: "job", state: "queued" });
+        vi.mocked(hooks.useFormFGIssuanceImportExecute).mockReturnValue({ mutateAsync: execute, isPending: false } as never);
+        render(<IssuanceImport />);
+        fireEvent.change(screen.getByLabelText("File CSV Pengeluaran FG"), { target: { files: [new File(["SKU,ONLINE,OFFLINE\nFG-001,0,"], "multi.csv")] } });
+        expect(await screen.findByText("1 Entry Tulis")).toBeTruthy();
+        expect(screen.getByText("1 Baris CSV")).toBeTruthy();
+        expect(screen.getByText("1 Sel Kosong")).toBeTruthy();
+        expect(screen.queryByRole("combobox")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Jalankan Import" }));
+        await waitFor(() => expect(execute).toHaveBeenCalledWith({ import_id: previewResult.import_id, year: new Date().getFullYear(), month: new Date().getMonth() + 1 }));
+    });
+
+    test("legacy preview still submits its selected channel", async () => {
+        vi.mocked(hooks.useFormFGIssuanceImportUpload).mockReturnValue({ mutate: vi.fn((_file, options) => options.onSuccess(previewResult)), isPending: false } as never);
+        const execute = vi.fn().mockResolvedValue({ import_id: previewResult.import_id, jobId: "job", state: "queued" });
+        vi.mocked(hooks.useFormFGIssuanceImportExecute).mockReturnValue({ mutateAsync: execute, isPending: false } as never);
+        render(<IssuanceImport />);
+        await enterExecuteStep();
+        expect(execute).toHaveBeenCalledWith({ import_id: previewResult.import_id, year: new Date().getFullYear(), month: new Date().getMonth() + 1, channel_code: "ALL" });
+    });
+
+    test("multi result displays actual channels, period and empty cells", () => {
+        vi.mocked(hooks.useFGIssuanceImportStatus).mockReturnValue({ data: { import_id: previewResult.import_id, state: "completed", progress: 100, result: { import_id: previewResult.import_id, year: 2026, month: 7, total: 2, applied: 1, skipped: 1, warnings: [], mode: "multi", channel_codes: ["ONLINE", "OFFLINE"], source_rows: 2, empty_cells: 2 } }, isLoading: false, isError: false } as never);
+        render(<ProgressPanel importId={previewResult.import_id} phase="result" onCompleted={vi.fn()} onRestart={vi.fn()} onBack={vi.fn()} />);
+        expect(screen.getByText("Periode: 07/2026")).toBeTruthy();
+        expect(screen.getByText("Channel: ONLINE, OFFLINE")).toBeTruthy();
+        expect(screen.getByText("2 Baris CSV · 2 Entry Tulis · 2 Sel Kosong (tidak diubah)")).toBeTruthy();
+        expect(screen.queryByText(/Channel: ALL/)).toBeNull();
+    });
+
 });

@@ -1,3 +1,4 @@
+import { formatProductSize } from "@/lib/utils/product-size";
 import { useId, useState } from "react";
 import { useFormContext } from "react-hook-form";
 import { InputForm } from "@/components/ui/form/input";
@@ -20,6 +21,10 @@ export function FGProductFields({ codeReadOnly = false }: { codeReadOnly?: boole
     const [unitSearch, setUnitSearch] = useState("");
     const [categorySearch, setCategorySearch] = useState("");
     const sizeSelector = useSizeSelector();
+    const selectedSize = form.watch("size");
+    const sizeOptions = selectedSize == null || sizeSelector.options.some((option) => option.value === String(selectedSize))
+        ? sizeSelector.options
+        : [...sizeSelector.options, { value: String(selectedSize), label: formatProductSize(selectedSize) }];
     const unitSelector = useUnitSelector({ take: 50, search: unitSearch || undefined });
     const categorySelector = useFGCategorySelector({ take: 50, search: categorySearch || undefined });
     return (
@@ -54,7 +59,7 @@ export function FGProductFields({ codeReadOnly = false }: { codeReadOnly?: boole
                     name="size"
                     label="UKURAN (ML)"
                     placeholder="Pilih atau buat ukuran"
-                    options={sizeSelector.options}
+                    options={sizeOptions}
                     isLoading={sizeSelector.isLoading}
                     isError={sizeSelector.isError}
                     refetch={sizeSelector.refetch}

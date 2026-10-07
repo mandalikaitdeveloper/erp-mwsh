@@ -7627,6 +7627,203 @@
               }
             }
           ]
+        },
+        {
+          "name": "FG Issuance",
+          "item": [
+            {
+              "name": "Import",
+              "item": [
+                {
+                  "name": "Preview Wide or Legacy CSV",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/inventory/issuance/fg/import/preview",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "inventory",
+                        "issuance",
+                        "fg",
+                        "import",
+                        "preview"
+                      ]
+                    },
+                    "description": "Requires inventory:fg-issuance:import. Upload file CSV. Wide: SKU,<active channel codes> (exclude ALL), nonblank cells become write entries; blank preserves qty and explicit 0 writes zero. Legacy CODE,QTY uses execute channel selector. 10 MB / 5000 source rows / 50000 expanded entries. 201 preview; structural 400; bounds413; auth401/403. Replace sample SKU and quantities before execution.",
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "file",
+                          "type": "file",
+                          "src": []
+                        }
+                      ]
+                    }
+                  },
+                  "response": []
+                },
+                {
+                  "name": "Get Owner Preview",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/inventory/issuance/fg/import/preview/{{import_id}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "inventory",
+                        "issuance",
+                        "fg",
+                        "import",
+                        "preview",
+                        "{{import_id}}"
+                      ]
+                    }
+                  },
+                  "response": []
+                },
+                {
+                  "name": "Execute Multi-channel Import",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/inventory/issuance/fg/import/execute",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "inventory",
+                        "issuance",
+                        "fg",
+                        "import",
+                        "execute"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"import_id\": \"{{import_id}}\",\n  \"year\": 2026,\n  \"month\": 10\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    },
+                    "description": "Multi preview channels are authoritative; omit channel_code. Supplied selector rejected400. 202 queued; lock409; invalid/expired preview400. Worker replaces quantities, preserves locked rows, returns channel_codes and entry counts; no syntheticALL."
+                  },
+                  "response": []
+                },
+                {
+                  "name": "Execute Legacy Single-channel Import",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/inventory/issuance/fg/import/execute",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "inventory",
+                        "issuance",
+                        "fg",
+                        "import",
+                        "execute"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"import_id\": \"{{import_id}}\",\n  \"year\": 2026,\n  \"month\": 10,\n  \"channel_code\": \"OFFLINE\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "response": []
+                },
+                {
+                  "name": "Get Owner Import Status",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/inventory/issuance/fg/import/status/{{import_id}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "inventory",
+                        "issuance",
+                        "fg",
+                        "import",
+                        "status",
+                        "{{import_id}}"
+                      ]
+                    }
+                  },
+                  "response": []
+                }
+              ]
+            }
+          ]
         }
       ],
       "description": "Modul Inventory — Finish Goods (CRUD + master selectors)"

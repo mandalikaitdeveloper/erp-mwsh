@@ -1,3 +1,4 @@
+import { formatProductSize } from "@/lib/utils/product-size";
 import { useFormContext } from "react-hook-form";
 import type { FGBuilderFormValues } from "../builder.schema";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -23,7 +24,7 @@ export function StepReview() {
           <div className="text-muted-foreground">Kategori:</div>
           <div className="font-medium">{data.fg.category || "-"}</div>
           <div className="text-muted-foreground">Ukuran / Gender:</div>
-          <div className="font-medium">{data.fg.size} / {data.fg.gender || "-"}</div>
+          <div className="font-medium">{formatProductSize(data.fg.size)} / {data.fg.gender || "-"}</div>
         </div>
       </div>
 
