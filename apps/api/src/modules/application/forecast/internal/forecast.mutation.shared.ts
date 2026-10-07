@@ -17,6 +17,11 @@ import {
     resolveFinalForecast,
 } from "./forecast.formula.utils.js";
 import { assertForecastPeriodRange, monthDate, shiftMonth } from "./forecast.period.utils.js";
+import {
+    findFrozenMonths,
+    lockForecastMonthsExclusive,
+    lockForecastMonthsShared,
+} from "./forecast.period-lock.shared.js";
 import { loadOpeningFgStock } from "./forecast.stock.shared.js";
 import { FORECAST_ELIGIBLE_FG_STATUSES } from "./forecast.types.shared.js";
 
@@ -657,6 +662,49 @@ export const updateSafetyRatio = async (
     return { message: "Safety ratio berhasil diperbarui." };
 };
 
+type FinalizedRow = {
+    fg_id: string;
+    model_used: string;
+    base_forecast: Prisma.Decimal;
+    final_forecast: Prisma.Decimal;
+    is_actionable: boolean;
+};
+
+/**
+ * Freeze Need Produce to the value the read projection returns right after a
+ * finalize (max(0, gross M1 − opening stock)). Mirrors the same value into the
+ * FGSafetyStock copy so sort order and the mirror never drift from the display.
+ */
+const syncFinalizedNeedProduce = async (
+    tx: Prisma.TransactionClient,
+    rows: FinalizedRow[],
+    month: number,
+    year: number,
+): Promise<void> => {
+    if (rows.length === 0) return;
+    const stock = await loadOpeningFgStock(tx, rows.map((row) => row.fg_id), month, year);
+    const values = rows.map((row) => {
+        const gross = Number(row.model_used === "PERCENTAGE" ? row.base_forecast : row.final_forecast);
+        return Prisma.sql`(${row.fg_id}::text, ${calculateNeedProduce(row.is_actionable, gross, stock.get(row.fg_id) ?? 0)}::numeric)`;
+    });
+    await tx.$executeRaw`
+        UPDATE "forecasts" AS f
+        SET need_produce = v.need_produce
+        FROM (VALUES ${Prisma.join(values)}) AS v(fg_id, need_produce)
+        WHERE f.fg_id = v.fg_id AND f.month = ${month} AND f.year = ${year}
+    `;
+    await tx.$executeRaw`
+        UPDATE "fg_safety_stocks" AS s
+        SET need_produce = v.need_produce, updated_at = now()
+        FROM (VALUES ${Prisma.join(values)}) AS v(fg_id, need_produce)
+        WHERE s.fg_id = v.fg_id AND s.month = ${month} AND s.year = ${year}
+    `;
+};
+
+const FINALIZED_ROW_RETURNING = Prisma.sql`
+    RETURNING f.fg_id, f.model_used::text AS model_used, f.base_forecast, f.final_forecast, f.is_actionable
+`;
+
 export const finalizeForecastPeriod = async (
     db: ForecastMutationDb,
     data: Required<Pick<RequestForecastDTO, "month" | "year">>,
@@ -664,7 +712,8 @@ export const finalizeForecastPeriod = async (
 ): Promise<ResponseForecastCountDTO> => {
     const month = Number(data.month);
     const year = Number(data.year);
-    const result = await db.$transaction(async (tx) => {
+    const count = await db.$transaction(async (tx) => {
+        await lockForecastMonthsExclusive(tx, { month, year });
         await tx.$queryRaw<Array<{ id: number }>>`
             SELECT id FROM "forecasts"
             WHERE month = ${month} AND year = ${year}
@@ -672,20 +721,23 @@ export const finalizeForecastPeriod = async (
             ORDER BY fg_id ASC
             FOR UPDATE
         `;
-        const count = await tx.$executeRaw`
+        const rows = await tx.$queryRaw<FinalizedRow[]>`
             UPDATE "forecasts" AS f
             SET status = 'FINALIZED', updated_by = ${actorEmail}, updated_at = now(),
+                is_others_snapshot = fg.is_others,
+                safety_percentage_snapshot = COALESCE(p.safety_percentage, 0),
                 distribution_percentage_snapshot = CASE WHEN f.model_used = 'PERCENTAGE' THEN COALESCE(p.distribution_percentage, 0) ELSE f.distribution_percentage_snapshot END,
-                reference_distribution_percentage_snapshot = CASE WHEN f.model_used = 'PERCENTAGE' THEN p.reference_distribution_percentage ELSE f.reference_distribution_percentage_snapshot END,
-                safety_percentage_snapshot = CASE WHEN f.model_used = 'PERCENTAGE' THEN COALESCE(p.safety_percentage, 0) ELSE f.safety_percentage_snapshot END
-            FROM "forecasts" AS selected
-            LEFT JOIN "finish_good_forecast_params" AS p ON p.fg_id = selected.fg_id
-            WHERE f.id = selected.id AND f.month = ${month} AND f.year = ${year}
+                reference_distribution_percentage_snapshot = CASE WHEN f.model_used = 'PERCENTAGE' THEN p.reference_distribution_percentage ELSE f.reference_distribution_percentage_snapshot END
+            FROM "finish_goods" AS fg
+            LEFT JOIN "finish_good_forecast_params" AS p ON p.fg_id = fg.id
+            WHERE fg.id = f.fg_id AND f.month = ${month} AND f.year = ${year}
               AND f.status IN ('DRAFT', 'ADJUSTED')
+            ${FINALIZED_ROW_RETURNING}
         `;
-        return { count };
+        await syncFinalizedNeedProduce(tx, rows, month, year);
+        return rows.length;
     });
-    return { count: result.count };
+    return { count };
 };
 
 export const finalizeOthersForecastPeriod = async (
@@ -695,7 +747,8 @@ export const finalizeOthersForecastPeriod = async (
 ): Promise<ResponseForecastCountDTO> => {
     const month = Number(data.month);
     const year = Number(data.year);
-    const result = await db.$transaction(async (tx) => {
+    const count = await db.$transaction(async (tx) => {
+        await lockForecastMonthsExclusive(tx, { month, year });
         await tx.$queryRaw<Array<{ id: number }>>`
             SELECT f.id
             FROM "forecasts" AS f
@@ -708,28 +761,31 @@ export const finalizeOthersForecastPeriod = async (
             ORDER BY f.fg_id ASC
             FOR UPDATE OF f
         `;
-        return tx.forecast.updateMany({
-            where: {
-                month,
-                year,
-                status: { in: ["DRAFT", "ADJUSTED"] },
-                fg: {
-                    is_others: true,
-                    deleted_at: null,
-                    status: { in: ["ACTIVE", "FAVOURITE"] },
-                },
-            },
-            data: { status: "FINALIZED", updated_by: actorEmail },
-        });
+        const rows = await tx.$queryRaw<FinalizedRow[]>`
+            UPDATE "forecasts" AS f
+            SET status = 'FINALIZED', updated_by = ${actorEmail}, updated_at = now(),
+                is_others_snapshot = TRUE,
+                safety_percentage_snapshot = COALESCE(p.safety_percentage, 0)
+            FROM "finish_goods" AS fg
+            LEFT JOIN "finish_good_forecast_params" AS p ON p.fg_id = fg.id
+            WHERE fg.id = f.fg_id AND f.month = ${month} AND f.year = ${year}
+              AND f.status IN ('DRAFT', 'ADJUSTED')
+              AND fg.is_others = TRUE
+              AND fg.deleted_at IS NULL
+              AND fg.status IN ('ACTIVE', 'FAVOURITE')
+            ${FINALIZED_ROW_RETURNING}
+        `;
+        await syncFinalizedNeedProduce(tx, rows, month, year);
+        return rows.length;
     });
-    return { count: result.count };
+    return { count };
 };
 
 // Unfinalize mirrors finalize scope: General covers every FINALIZED row of the
-// period, Others only FG Others rows. Rows return to ADJUSTED when a manual
-// adjustment was recorded (adjusted_at), otherwise DRAFT — so manual edits and
-// re-runs are allowed again. Percentage snapshots are left in place; they are
-// only read while FINALIZED and are overwritten by the next run/finalize.
+// period, Others only rows captured as Others. Rows return to ADJUSTED when a
+// manual adjustment was recorded (adjusted_at), otherwise DRAFT. The freeze
+// snapshot is cleared so the period reads live again; Percentage snapshots are
+// left in place (only read while FINALIZED, overwritten by the next run).
 export const unfinalizeForecastPeriod = async (
     db: ForecastMutationDb,
     data: Required<Pick<RequestForecastDTO, "month" | "year">>,
@@ -738,6 +794,7 @@ export const unfinalizeForecastPeriod = async (
     const month = Number(data.month);
     const year = Number(data.year);
     const count = await db.$transaction(async (tx) => {
+        await lockForecastMonthsExclusive(tx, { month, year });
         await tx.$queryRaw<Array<{ id: number }>>`
             SELECT id FROM "forecasts"
             WHERE month = ${month} AND year = ${year}
@@ -748,7 +805,7 @@ export const unfinalizeForecastPeriod = async (
         return tx.$executeRaw`
             UPDATE "forecasts"
             SET status = CASE WHEN adjusted_at IS NULL THEN 'DRAFT'::"ForecastStatus" ELSE 'ADJUSTED'::"ForecastStatus" END,
-                updated_by = ${actorEmail}, updated_at = now()
+                is_others_snapshot = NULL, updated_by = ${actorEmail}, updated_at = now()
             WHERE month = ${month} AND year = ${year}
               AND status = 'FINALIZED'
         `;
@@ -764,29 +821,26 @@ export const unfinalizeOthersForecastPeriod = async (
     const month = Number(data.month);
     const year = Number(data.year);
     const count = await db.$transaction(async (tx) => {
+        await lockForecastMonthsExclusive(tx, { month, year });
         await tx.$queryRaw<Array<{ id: number }>>`
             SELECT f.id
             FROM "forecasts" AS f
             INNER JOIN "finish_goods" AS fg ON fg.id = f.fg_id
             WHERE f.month = ${month} AND f.year = ${year}
               AND f.status = 'FINALIZED'
-              AND fg.is_others = TRUE
-              AND fg.deleted_at IS NULL
-              AND fg.status IN ('ACTIVE', 'FAVOURITE')
+              AND COALESCE(f.is_others_snapshot, fg.is_others) = TRUE
             ORDER BY f.fg_id ASC
             FOR UPDATE OF f
         `;
         return tx.$executeRaw`
             UPDATE "forecasts" AS f
             SET status = CASE WHEN f.adjusted_at IS NULL THEN 'DRAFT'::"ForecastStatus" ELSE 'ADJUSTED'::"ForecastStatus" END,
-                updated_by = ${actorEmail}, updated_at = now()
+                is_others_snapshot = NULL, updated_by = ${actorEmail}, updated_at = now()
             FROM "finish_goods" AS fg
             WHERE fg.id = f.fg_id
               AND f.month = ${month} AND f.year = ${year}
               AND f.status = 'FINALIZED'
-              AND fg.is_others = TRUE
-              AND fg.deleted_at IS NULL
-              AND fg.status IN ('ACTIVE', 'FAVOURITE')
+              AND COALESCE(f.is_others_snapshot, fg.is_others) = TRUE
         `;
     });
     return { count };
