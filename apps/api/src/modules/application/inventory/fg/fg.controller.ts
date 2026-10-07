@@ -88,9 +88,13 @@ export const restoreHandler = async (c: Context) => {
 };
 
 export const cleanHandler = async (c: Context) => {
-    const { count } = await fgService.clean();
-    await logActivity(c, "CLEAN", `Cleaned ${count} deleted FG records`);
-    return sendSuccess(c, { count }, 200);
+    const result = await fgService.clean();
+    await logActivity(
+        c,
+        "CLEAN",
+        `Cleaned ${result.count} deleted FG records, skipped ${result.skipped_count} with finalized forecast`,
+    );
+    return sendSuccess(c, result, 200);
 };
 
 export const exportCsvHandler = async (c: Context) => {

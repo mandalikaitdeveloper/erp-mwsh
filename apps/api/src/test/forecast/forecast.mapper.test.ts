@@ -58,6 +58,7 @@ function forecastRow(month: number, gross: number): ForecastRow {
         reference_distribution_percentage_snapshot: null,
         distribution_percentage_snapshot: null,
         safety_percentage_snapshot: null,
+        is_others_snapshot: null,
         system_ratio: null,
         additional_ratio: null,
         absolute_error: null,

@@ -11,6 +11,8 @@ const CHANNEL_CODE = "FG_CLEAN_ISS";
 let guardToken: string;
 
 async function cleanup() {
+    await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
+    await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
     await prisma.fGIssuance.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
     await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: CHANNEL_CODE } });
@@ -86,5 +88,28 @@ describe("FG clean with issuance cascade", () => {
         );
         expect(response.status).toBe(404);
         expect(await prisma.fGIssuance.count({ where: { fg_id: fg.id } })).toBe(2);
+    });
+});
+
+describe("FG clean preserves finalized forecasts", () => {
+    test("skips trashed FG with a FINALIZED forecast and reports skipped_count", async () => {
+        const kept = await createFixture("FINALIZED");
+        const purged = await createFixture("PURGED");
+        await prisma.forecast.create({
+            data: {
+                fg_id: kept.id, month: 1, year: 2026, status: "FINALIZED", is_others_snapshot: false,
+                base_forecast: 10, final_forecast: 10,
+                forecast_for: new Date(Date.UTC(2026, 0, 1)), generated_in: new Date(Date.UTC(2026, 0, 1)),
+            },
+        });
+        await fgService.softDelete(kept.slug, ACTOR);
+        await fgService.softDelete(purged.slug, ACTOR);
+
+        const result = await fgService.clean();
+
+        expect(result.skipped_count).toBeGreaterThanOrEqual(1);
+        expect(await prisma.finishGood.findUnique({ where: { id: kept.id } })).not.toBeNull();
+        expect(await prisma.forecast.count({ where: { fg_id: kept.id } })).toBe(1);
+        expect(await prisma.finishGood.findUnique({ where: { id: purged.id } })).toBeNull();
     });
 });
