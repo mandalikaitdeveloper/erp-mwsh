@@ -103,9 +103,9 @@ describe("Forecast FG read-time stock allocation", () => {
         ];
         const actual = buildForecastResponse(product(60, 50, 25), months, mixed, new Map(), history, 1500);
         expect(actual.monthly_data.map((m) => m.gross_forecast)).toEqual([500, 300, 200, 500]);
-        expect(actual.monthly_data.map((m) => m.final_forecast)).toEqual([0, 0, 0, 500]);
+        expect(actual.monthly_data.map((m) => m.final_forecast)).toEqual([0, 0, 0, 0]);
         expect(actual.stock_surplus).toBe(1000);
-        expect(actual.stock_covered_until).toEqual({ month: 3, year: 2026 });
+        expect(actual.stock_covered_until).toEqual({ month: 4, year: 2026 });
     });
 
     test("MODEL preserves manual gross overrides rather than replacing them with base", () => {
@@ -120,11 +120,11 @@ describe("Forecast FG read-time stock allocation", () => {
             product(60, 50, 25), months, rows, new Map(), history, 1500,
         );
         expect(actual.monthly_data.map((m) => m.gross_forecast)).toEqual([500, 300, 200, 500]);
-        expect(actual.monthly_data.map((m) => m.final_forecast)).toEqual([0, 0, 0, 500]);
+        expect(actual.monthly_data.map((m) => m.final_forecast)).toEqual([0, 0, 0, 0]);
         expect(actual.need_produce).toBe(0);
         expect(actual.stock_surplus).toBe(1000);
-        expect(actual.stock_covered_until).toEqual({ month: 3, year: 2026 });
-        expect(actual.total_forecast).toBe(500);
+        expect(actual.stock_covered_until).toEqual({ month: 4, year: 2026 });
+        expect(actual.total_forecast).toBe(0);
         expect(ResponseForecastSchema.parse(actual)).toEqual(actual);
     });
 

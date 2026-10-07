@@ -10,7 +10,8 @@ import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 
 type Period = { month: number; year: number };
 
-export function ForecastMonthCell({ period, row, showPeriod = true, safetyHighlighted = false }: {
+export function ForecastMonthCell({ period, row, showPeriod = true, safetyHighlighted = false, readOnly: archiveReadOnly = false }: {
+    readOnly?: boolean;
     period: Period;
     row: ResponseForecastDTO;
     showPeriod?: boolean;
@@ -35,7 +36,7 @@ export function ForecastMonthCell({ period, row, showPeriod = true, safetyHighli
 
     const locked = found.status === "FINALIZED";
     const isPercentage = found.model_used === "PERCENTAGE";
-    const readOnly = locked || isPercentage || !canAdjust;
+    const readOnly = archiveReadOnly || locked || isPercentage || !canAdjust;
     const hasAddRatio = found.additional_ratio !== 0;
     const finalFc = found.final_forecast ?? found.base_forecast;
     const TrendIcon = found.trend === "UP" ? ArrowUp : found.trend === "DOWN" ? ArrowDown : Minus;

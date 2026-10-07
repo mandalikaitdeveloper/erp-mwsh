@@ -2,7 +2,94 @@
 
 ## Unreleased
 
+### Added
+
+- Finalize FG General, FG Others and regular RM publishes immutable period archives with captured membership, settings, horizon, stock, sales, Safety, BOM contributions, recommendation and PO/WO context. Dedicated history endpoints and sparse legacy archives retain data across master/source changes.
+
+### Security
+
+- Shared period gates guard Finalize and forecast/planning/WO writes, including delayed run publication. History reads authorize resolved scope and reject unsupported or corrupt snapshots instead of falling back to current calculations.
+
 ### Fixed
+
+- Local migration test guards accept the configured database account and default PostgreSQL port while retaining explicit test-environment and development-database isolation checks.
+
+- Module parity recognizes shared Forecast cache helpers as a deliberate FE utility surface, avoiding a false missing-backend-module warning.
+
+- Finalize forwards selected horizon and RM PO window, returns captured context, and accepts zero-engine-row FG_BOM archives. Regular RM supplier LT/MOQ and run Safety ignore deleted preferred suppliers. Raw provenance preserves persisted engine values without inventing model/status; archive PO provenance retains cancellation and net missing quantities.
+
+- Forecast archives clear protected caches when account or permissions change; General FG historical tables and PDF use captured Forecast mode.
+
+- Forecast FG consumes opening stock once across consecutive months, keeping
+  operational demand, Need Produce, stock coverage and newly generated
+  PERCENTAGE Safety consistent. Recipes and FG-active RM recommendations share
+  the same allocation helper while retaining BOM rounding and RM engine behavior.
+- RM sidebar shows "Rekomendasi" when FG
+  Forecast is active, and retains "Forecast RM" when inactive.
+- Grouped RM recommendation quantities display rounded whole numbers; source
+  calculation precision and purchasing-status decisions remain unchanged.
+- RM bulk controls align to the right inside the filter panel, with visibility
+  navigation on the left and contextual selected actions above the table.
+- RM bulk horizon/reset and Hide/Show RM are available without table selection
+  through an explicit current-page material picker; selected-row actions remain.
+  Hide RM follows Legacy's existing-period Work Order visibility and explains
+  why materials without a Work Order cannot be hidden. Removed list-count banner.
+- RM pages follow Forecast FG page framing: actions beside the heading, one
+  filter/table card, aligned filter labels and compact centered table cells.
+  Master and recommendation filters retain their distinct supported controls.
+- Master RM removes Total Need, recommendation, work order, Net Stock and all
+  Open PO columns from its table and PDF/CSV, including stale column preferences.
+  Related planning actions and the Open PO horizon filter remain grouped-only.
+- Master RM, FFO, FP Import and FP Local PDF reports reuse Forecast FG document
+  framing with category titles, compact month columns, material identity and
+  preparer signatures. Master prints engine values; recommendations retain
+  effective backend needs, overrides and row horizons. All four PDFs display
+  rounded whole numbers with dot thousands separators, preserving calculation precision.
+- Ungrouped `/forecast/rm` restores its original independent-engine table instead
+  of planning overlay cells. Its sidebar/page label is now Master RM; grouped
+  recommendations retain their separate table and FG-active visibility rules.
+- RM Total Need displays its amount and horizon on one line; the first-two-month
+  comparison moves into an explanatory tooltip instead of stacking in every row.
+- RM Sales History, Needs Buy and monthly Open PO show month labels once in
+  table headers, with aligned quantity cells and preserved period-specific actions.
+- RM Needs Buy tooltips use bounded width, padding, separated source/status
+  details and a wrapping shortage message.
+- RM recommendation quantities retain two decimal places on screen. Page actions
+  and filters occupy separate rows; recommendation columns use consistent cells
+  independent of the Master Forecast renderer. Work Order defaults preserve
+  fractional quantities; cumulative coverage avoids floating-point shortages.
+- Horizon Total Need identifies the selected material, offers quick month choices
+  and previews its period range, including year rollover. Override dialogs group
+  source/effective quantities with input guidance and clearer action placement.
+- FG-active RM monthly buy flags follow effective FG needs and Safety Stock.
+  RM list/detail/report/CSV reads use a bounded consistent database snapshot.
+
+- FFO/FP recommendations now use the legacy operational table order, combined
+  material identity, compact Sales/Needs Buy/Open PO tiles and per-material
+  Total Need horizon editing. Engine diagnostics remain in the master layout.
+  Recommendation table preferences are stored separately from master settings.
+
+- RM recommendations use category-specific headings and compact legacy-inspired
+  controls. Redundant group tabs and visibility dropdown are removed; selection
+  actions appear only for selected RM. FG-active mode hides the master view and
+  its sidebar item while retaining all three recommendation categories.
+- Global Forecast settings can be read with `forecast:rm:read` as well as
+  `forecast:read`, allowing RM-only users to resolve FG mode. Write and FG group
+  permissions remain unchanged.
+
+- Forecast RM exposes supplier-priority groups as visible tabs and dedicated
+  sidebar entries. Group navigation preserves the selected period and filters,
+  resets pagination, and highlights only the selected sidebar entry.
+
+- Bun runtime checks enforce the repository's 1.3.14 pin. CI reads its runtime from
+  root `package.json`; `check:bun`, root installation/gate and API tests reject
+  mismatched versions before unsupported runner flags execute.
+
+- RM Recommendation CSV now uses the same effective safety and available stock
+  as the table/PDF, with historical Open PO periods across every exported row
+  and the selected future horizon. FG-active Need Produce sorting honors monthly
+  overrides, including zero, before pagination. Valid large two-decimal RM
+  quantities no longer fail validation because of floating-point multiplication.
 
 - Pin React Query and its devtools to the tested 5.104.0 versions so frozen
   Bun 1.3.14 CI installs do not resolve a newer `latest` release.
@@ -12,6 +99,13 @@
   unavailable because Flamboyan has no reservation model.
 
 ### Added
+
+- Forecast RM planning frontend adds supplier-priority groups, period visibility,
+  selected-material horizons, separate monthly need overrides and two-month
+  comparison. Table CSV/PDF honors filters, selection and visible column order.
+  FG-active planning consumes backend FG/BOM projections; independent RM engine
+  controls remain available when FG Forecast is inactive. Requires the matching
+  RM planning backend endpoints and shared contract.
 
 - Recipes BOM integrates forecast-driven calculations with Recipes. `GET /forecast/recipe`
   accepts optional `start_month`/`start_year`/`horizon` and enriches paged items with an

@@ -1,0 +1,45 @@
+/** @vitest-environment jsdom */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderHook, act } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+const mocks = vi.hoisted(() => ({ report: vi.fn(), csv: vi.fn(), error: vi.fn() }));
+vi.mock("@/features/forecast/rm/planning.service", () => ({ report: mocks.report }));
+vi.mock("@/features/forecast/rm/rm.service", () => ({ exportCsv: mocks.csv }));
+vi.mock("jotai", () => ({ useSetAtom: () => mocks.error, atom: vi.fn() }));
+import { useActionRmPlanningReport } from "@/features/forecast/rm/use.planning-report";
+const options = { query: { page: 2, take: 25, start_month: 12, start_year: 2026 }, columnIds: ["rm_name"], selectedSlugs: [] };
+function wrapper({ children }: { children: ReactNode }) { return <QueryClientProvider client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}>{children}</QueryClientProvider>; }
+describe("RM report actions", () => {
+ beforeEach(() => { vi.restoreAllMocks(); vi.clearAllMocks(); });
+ it("opens synchronously and fetches all filtered rows", async () => {
+  const popup = { document: { write: vi.fn(), close: vi.fn() }, close: vi.fn(), focus: vi.fn(), closed: false };
+  const open = vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
+  mocks.report.mockResolvedValue([{ rm_name: "Outside page" }]);
+  const { result } = renderHook(useActionRmPlanningReport, { wrapper });
+  let promise: Promise<void> = Promise.resolve();
+  act(() => { promise = result.current.printPdf(options); expect(open).toHaveBeenCalledOnce(); });
+  await act(async () => { await promise; });
+  expect(mocks.report).toHaveBeenCalledWith({ start_month: 12, start_year: 2026, export_mode: "table", export_columns: "rm_name" });
+  expect(popup.document.write).toHaveBeenCalledWith(expect.stringContaining("Outside page"));
+ });
+ it("handles blocked popup and closes popup on rejection", async () => {
+  const open = vi.spyOn(window, "open").mockReturnValue(null);
+  const { result } = renderHook(useActionRmPlanningReport, { wrapper });
+  await act(async () => { await result.current.printPdf(options); });
+  expect(mocks.error).toHaveBeenCalledWith({ message: expect.stringContaining("pop-up") });
+  expect(mocks.report).not.toHaveBeenCalled();
+  const popup = { close: vi.fn(), document: { write: vi.fn(), close: vi.fn() } };
+  open.mockReturnValue(popup as unknown as Window); mocks.report.mockRejectedValue(new Error("request failed"));
+  await act(async () => { await result.current.printPdf(options); });
+  expect(popup.close).toHaveBeenCalledOnce(); expect(mocks.error).toHaveBeenCalledWith({ message: "request failed" });
+ });
+ it("downloads server blob and revokes its URL", async () => {
+  mocks.csv.mockResolvedValue(new Blob(["csv"]));
+  const revoke = vi.fn(); vi.stubGlobal("URL", { createObjectURL: vi.fn().mockReturnValue("blob:csv"), revokeObjectURL: revoke });
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  const { result } = renderHook(useActionRmPlanningReport, { wrapper });
+  await act(async () => { await result.current.exportCsv({ ...options, selectedSlugs: ["rm-a"] }); });
+  expect(mocks.csv).toHaveBeenCalledWith(expect.objectContaining({ selected_rm_slugs: "rm-a" })); expect(revoke).toHaveBeenCalledWith("blob:csv"); vi.unstubAllGlobals();
+ });
+});

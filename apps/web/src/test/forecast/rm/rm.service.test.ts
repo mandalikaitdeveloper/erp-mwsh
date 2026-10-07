@@ -31,6 +31,18 @@ describe("forecastRmService", () => {
         expect(apiFetchMock).toHaveBeenCalledWith("/forecast/rm", expect.objectContaining({ searchParams: expect.any(Object) }));
     });
 
+    test("list() validates archive metadata at the canonical boundary", async () => {
+        apiFetchMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {}, history: { state: "COMPLETE" } } as never);
+        await expect(forecastRmService.list({})).rejects.toThrow();
+    });
+
+    test("finalize() forwards selected capture windows", async () => {
+        apiFetchMock.mockResolvedValue({ count: 1 } as never);
+        const body = { month: 10, year: 2026, horizon: 6, po_months: 2 };
+        await forecastRmService.finalize(body);
+        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/rm/finalize", { method: "PATCH", json: body });
+    });
+
     test("list() rejects items that violate the shared response schema", async () => {
         apiFetchMock.mockResolvedValue({ items: [{ rm_slug: "invalid" }], total: 1, page: 1, take: 25, query: {} } as never);
         await expect(forecastRmService.list({ page: 1, take: 25 })).rejects.toThrow();
@@ -149,5 +161,24 @@ describe("forecastRmService", () => {
         await expect(
             forecastRmService.listOpenPo("kain-katun", { month: 7, year: 2026 }),
         ).rejects.toThrow();
+    });
+});
+
+describe("planning list and export filters", () => {
+    test("list forwards group and visibility", async () => {
+        apiFetchMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} });
+        await forecastRmService.list({ group: "FP_IMPORT", visibility: "HIDDEN" });
+        expect(apiFetchMock).toHaveBeenLastCalledWith("/forecast/rm", { searchParams: expect.objectContaining({ group: "FP_IMPORT", visibility: "HIDDEN" }) });
+    });
+    test("table export forwards ordered columns, selection and PO horizon", async () => {
+        apiFetchBlobMock.mockResolvedValue(new Blob());
+        const params = { export_mode: "table" as const, export_columns: "rm_name,rm_code", selected_rm_slugs: "a,b", po_months: 6, group: "FFO" as const, visibility: "ALL" as const };
+        await forecastRmService.exportCsv(params);
+        expect(apiFetchBlobMock).toHaveBeenLastCalledWith("/forecast/rm/export", { searchParams: expect.objectContaining(params), headers: { Accept: "text/csv" } });
+    });
+    test("legacy export omits UI-only PO horizon", async () => {
+        apiFetchBlobMock.mockResolvedValue(new Blob());
+        await forecastRmService.exportCsv({ is_others: true, po_months: 6 });
+        expect(apiFetchBlobMock.mock.calls.at(-1)?.[1]?.searchParams).not.toHaveProperty("po_months");
     });
 });

@@ -1,3 +1,4 @@
+import type { RequestForecastHistoryDTO } from "@erp/shared/forecast/history/history.schema";
 import { apiFetch, apiFetchBlob } from "@/lib/api";
 import {
     QueryForecastSchema,
@@ -79,12 +80,12 @@ export const upsertSafetyRatio = (
     apiFetch<ResponseForecastMutationDTO>(`${BASE}/safety-ratio`, { method: "PATCH", json: body }).then((response) => ResponseForecastMutationSchema.parse(response));
 
 export const finalize = (
-    body: Required<Pick<RequestForecastDTO, "month" | "year">>,
+    body: Pick<RequestForecastHistoryDTO, "month" | "year"> & Partial<Pick<RequestForecastHistoryDTO, "horizon" | "po_months">>,
 ): Promise<ResponseForecastCountDTO> =>
     apiFetch<ResponseForecastCountDTO>(`${BASE}/finalize`, { method: "PATCH", json: body }).then((response) => ResponseForecastCountSchema.parse(response));
 
 export const finalizeOthers = (
-    body: Required<Pick<RequestForecastDTO, "month" | "year">>,
+    body: Pick<RequestForecastHistoryDTO, "month" | "year"> & Partial<Pick<RequestForecastHistoryDTO, "horizon" | "po_months">>,
 ): Promise<ResponseForecastCountDTO> =>
     apiFetch<ResponseForecastCountDTO>(`${BASE}/others/finalize`, { method: "PATCH", json: body }).then((response) => ResponseForecastCountSchema.parse(response));
 

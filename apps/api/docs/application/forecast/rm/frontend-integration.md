@@ -110,3 +110,7 @@ Inventory RM stock invalidation is also required for receipt/reversal because re
 - Stale PO mutations return 409; frontend refetches detail and asks the user to reapply edits.
 - Receipt/reversal retry must reuse the original `idempotency_key`; changing payload under the same key receives 409.
 - Non-system roles are not auto-granted Purchase or Forecast permissions; sidebar, routes, and actions must check permission keys explicitly.
+
+## Immutable finalized periods
+
+Finalize now publishes a scope-wide period snapshot. Saved context overrides current mode/windows; later anchor periods remain writable. See [history contract](../history/frontend-integration.md) for requests, scoped permissions, provenance, legacy behavior and recovery. Ordinary archived reads/exports use saved values; malformed or incomplete archives never fall back to current calculations.

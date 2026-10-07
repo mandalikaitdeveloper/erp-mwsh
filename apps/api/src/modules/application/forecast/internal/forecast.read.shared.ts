@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { BadRequestError, NotFoundError } from "../../../../lib/errors.js";
+import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/errors.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type {
     QueryForecastDTO,
@@ -21,6 +21,14 @@ import {
     type SalesHistory,
     type SelectedFG,
 } from "./forecast.types.shared.js";
+import type { ForecastArchiveScopeDTO } from "@erp/shared/forecast/history/history.schema";
+import {
+    parseHistoryContext,
+    findHistoryHeader,
+    findScopeHeaders,
+    readForecastDetailFromHistory,
+    readForecastListFromHistory,
+} from "../history/history.read.shared.js";
 
 const DEFAULT_FORECAST_HORIZON = 4;
 const DEFAULT_SALES_HISTORY_MONTHS = 3;
@@ -156,7 +164,7 @@ const fetchSalesHistory = async (
     return buildSalesHistoryMap(fgIds, periods, rows);
 };
 
-export const getForecast = async (
+export const getForecastLive = async (
     db: ForecastReadDb,
     query: QueryForecastDTO,
     maxMonthlyRows?: number,
@@ -346,7 +354,7 @@ export const getForecast = async (
     return { items, total, page, take, query, period_finalized };
 };
 
-export const getForecastDetail = async (
+export const getForecastDetailLive = async (
     db: ForecastReadDb,
     fgSlug: string,
     month: number,
@@ -419,4 +427,81 @@ export const getForecastDetail = async (
         salesHistoryMap.get(fg_id) ?? makeZeroSalesHistory(salesHistoryMonths),
         openingStockByFg.get(fg_id) ?? 0,
     );
+};
+
+// Live-only aliases retained until the T5 read selector routes archived
+// anchors through history. Capture must call the *Live entry points directly.
+const resolveForecastAnchor = (query: QueryForecastDTO): { month: number; year: number } => {
+    const now = new Date();
+    return {
+        month: query.start_month !== undefined ? Number(query.start_month) : now.getUTCMonth() + 1,
+        year: query.start_year !== undefined ? Number(query.start_year) : now.getUTCFullYear(),
+    };
+};
+
+/**
+ * History-aware list selector. A finalized anchor is served from its captured
+ * snapshot; otherwise the live calculation runs unchanged.
+ */
+export const getForecast = async (
+    db: ForecastReadDb,
+    query: QueryForecastDTO,
+    maxMonthlyRows?: number,
+): Promise<ResponseForecastListDTO> => {
+    const anchor = resolveForecastAnchor(query);
+    const scope: ForecastArchiveScopeDTO = (query.is_others ?? false) ? "FG_OTHERS" : "FG_GENERAL";
+    const header = await findHistoryHeader(db, scope, anchor.year, anchor.month);
+    if (!header) {
+        const live = await getForecastLive(db, query, maxMonthlyRows);
+        return {
+            ...live,
+            history: { state: "LIVE", scope, month: anchor.month, year: anchor.year },
+        };
+    }
+    const archived = await readForecastListFromHistory(db, header, {
+        scope,
+        year: anchor.year,
+        month: anchor.month,
+        search: query.search,
+        sortBy: query.sortBy,
+        sortOrder: query.sortOrder,
+        page: query.page,
+        take: query.take,
+    });
+    return {
+        items: archived.items,
+        total: archived.total,
+        page: archived.page,
+        take: archived.take,
+        query,
+        period_finalized: true,
+        history: archived.context,
+    };
+};
+
+/**
+ * History-aware detail selector. Captured slug resolves before live master
+ * existence/status checks; legacy anchors report incomplete history.
+ */
+export const getForecastDetail = async (
+    db: ForecastReadDb,
+    fgSlug: string,
+    month: number,
+    year: number,
+    horizon = DEFAULT_FORECAST_HORIZON,
+): Promise<ResponseForecastDTO> => {
+    const headers = await findScopeHeaders(db, ["FG_GENERAL", "FG_OTHERS"], year, month);
+    if (headers.length > 0) {
+        const archived = await readForecastDetailFromHistory(db, headers, fgSlug);
+        if (archived) return archived;
+        const generalHeader = headers.find((header) => header.scope === "FG_GENERAL");
+        if (generalHeader) {
+            if (parseHistoryContext(generalHeader).state === "LEGACY_INCOMPLETE") {
+                throw new ConflictError("Snapshot lengkap untuk periode ini tidak tersedia", "FORECAST_HISTORY_INCOMPLETE");
+            }
+            throw new NotFoundError("FG tidak ditemukan pada arsip periode ini");
+        }
+    }
+    const live = await getForecastDetailLive(db, fgSlug, month, year, horizon);
+    return { ...live, history: { state: "LIVE", scope: "FG_GENERAL", month, year } };
 };

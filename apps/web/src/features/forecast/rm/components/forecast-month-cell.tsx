@@ -16,7 +16,9 @@ export function ForecastMonthCell({
     fgForecastActive = true,
     inTotalNeedHorizon = false,
     needBuy = false,
+    readOnly = false,
 }: {
+    readOnly?: boolean;
     period: Period;
     row: ResponseForecastRmDTO;
     fgForecastActive?: boolean;
@@ -40,7 +42,7 @@ export function ForecastMonthCell({
         );
     }
 
-    const locked = found.status === "FINALIZED";
+    const locked = readOnly || found.status === "FINALIZED";
     const hasAddRatio = found.additional_ratio !== 0;
     const finalFc = found.final_forecast ?? found.base_forecast;
     const TrendIcon = found.trend === "UP" ? ArrowUp : found.trend === "DOWN" ? ArrowDown : Minus;

@@ -18,13 +18,14 @@ describe("FinalizeOthersDialog", () => {
                 onOpenChange={vi.fn()}
                 month={9}
                 year={2026}
+                defaultHorizon={6}
             />,
         );
 
-        expect(screen.getByText(/Hanya forecast FG Others/i)).toBeTruthy();
+        expect(screen.getByText(/Arsip menyimpan seluruh scope FG Others/i)).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: /finalize others/i }));
         expect(mutate).toHaveBeenCalledWith(
-            { month: 9, year: 2026 },
+            { month: 9, year: 2026, horizon: 6 },
             expect.objectContaining({ onSuccess: expect.any(Function) }),
         );
     });

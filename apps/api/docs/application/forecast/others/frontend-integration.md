@@ -84,3 +84,7 @@ filters. Safety Stock uses `safety_stock`, matching the shared report mapper.
 PDF uses the same selected column order with explicit horizon periods and
 signed-in preparer identity. `JML FC` displays the API's `total_demand`.
 CSV includes all filtered rows; PDF includes the current page, as in General.
+
+## Immutable finalized periods
+
+Finalize now publishes a scope-wide period snapshot. Saved context overrides current mode/windows; later anchor periods remain writable. See [history contract](../history/frontend-integration.md) for requests, scoped permissions, provenance, legacy behavior and recovery. Ordinary archived reads/exports use saved values; malformed or incomplete archives never fall back to current calculations.

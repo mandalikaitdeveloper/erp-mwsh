@@ -1,9 +1,68 @@
 # Forecast RM — Backend Scope
 
+Development prerequisite: deploy migration `20261006090000_rm_recommendation_planning`
+before reading the planning list. It adds `rm_work_orders.hidden_at` and
+`rm_need_overrides`; an older database otherwise returns HTTP 500 for the list.
+Use the existing migration deployment procedure against the intended target.
+
+Frontend categories use sidebar entries for FFO / FP Import / FP Local and
+category-specific headings. Views share `/forecast/rm` with canonical `group`
+query values; supplier-priority classification remains unchanged. Master RM
+is available only when FG Forecast is inactive. While FG Forecast is active,
+an ungrouped URL redirects to FFO, preserving period and filters. Global Forecast
+settings GET accepts `forecast:rm:read` for resolving this mode.
+
+Recommendation table follows Material → MOQ → Safety Stock → Net Stock →
+Stock + Open PO → Sales History → LT → Needs Buy → Total Need → Recommendation →
+Open PO → Total Open PO → Work Order. Identity combines material name and code.
+Monthly Needs Buy cells open existing planning override controls; Total Need
+opens the existing horizon mutation for one material, initialized from its saved
+effective horizon. The two-month comparison is secondary information within
+Total Need. Master table and recommendation table retain separate preferences.
+Bulk controls can open a current-page material picker without table selection;
+the existing selected-row controls remain available. Hide/Show RM follows Legacy:
+it updates visibility only for existing Work Orders in the selected month/year.
+Materials without a Work Order remain visible and are excluded from the Hide
+picker. No implicit Work Order or global material hiding is introduced.
+
+Master RM uses the original engine table renderer with engine monthly
+forecasts without Total Need, recommendation, work order, Net Stock or Open PO
+columns. These columns and associated planning actions belong to grouped pages.
+Master CSV/PDF filters stale preferences to the same supported columns. Its PDF prints engine monthly
+forecasts and Need Purchase semantics; grouped PDFs print effective planning
+needs. All four reports reuse Forecast FG document framing with category titles,
+compact month headers and preparer signatures. Filter/selection scope is retained
+across all fetched report rows. Numeric PDF values use whole-number rounding
+with dot thousands separators; calculation precision remains unchanged.
+PDF rendering changes do not alter API contracts.
+MOQ/LT remain read-only; Tester/Discontinue, ranking, unit/special-paper conversion
+and unsupported material links are not introduced by this frontend refinement.
+
+## Recommendation review corrections (2026-10-06)
+
+Planning list, detail, report and both CSV modes read source, stock, overrides and
+all pages from a bounded RepeatableRead snapshot. FG-active monthly `need_buy`
+is recalculated from cumulative effective FG needs and effective net stock; the
+independent RM engine keeps its existing flags. No endpoint or request changes.
+
+
+- Table-mode `GET /export` maps Recipe Safety Stock to `effective_safety_stock`
+  and Stock + Open PO to `available_stock`, matching the table/PDF quantities.
+- Open PO CSV columns include deduplicated historical buckets across all
+  exported rows followed by `po_months` months from `start_month`/`start_year`.
+  Empty rows still produce horizon headers; future buckets outside the selected
+  horizon are excluded. FE and BE use the same shared period helper.
+- In FG-active mode, `sortBy=need_produce` uses the effective anchor override
+  when present (including zero), otherwise FG/BOM source, before pagination.
+- Planning override quantity accepts valid large two-decimal numeric JSON
+  values without multiplication-rounding errors. Negative/nonfinite values,
+  extra decimal precision and quantities above the safe numeric bound remain
+  invalid (400). No endpoint, permission or response-shape changes.
+
 - **Base path:** `/api/app/forecast/rm`
 - **Source folder:** `apps/api/src/modules/application/forecast/rm/`
-- **Tests path:** `apps/api/src/test/forecast/rm/rm-forecast.*.test.ts`
-- **Prisma model:** `RMWorkOrder`, `RawMaterial`, `RMStock`, `PurchaseOrder`, `PurchaseOrderItem`, `POWorkOrderAllocation`, `PurchaseReceipt`, `PurchaseReceiptItem`
+- **Tests path:** `apps/api/src/test/forecast/rm/`
+- **Prisma model:** `RMForecast`, `RMSafetyStock`, `RMNeedOverride`, `RMWorkOrder`, `RawMaterial`, `RMStock`, `PurchaseOrder`, `PurchaseOrderItem`, `POWorkOrderAllocation`, `PurchaseReceipt`, `PurchaseReceiptItem`
 - **Description:** Forecast RM owns RM forecast list/detail/run/adjust flows, the Work Order list endpoint used by Purchase PO allocation, and server-owned Open PO integration fields on Forecast RM responses.
 
 ## Scope & Features
@@ -133,3 +192,7 @@ Coverage must prove one batched Open PO aggregate for list/detail and shared-sch
 - Purchase frontend contract: `../../purchase/po/frontend-integration.md`
 - Forecast frontend contract: `frontend-integration.md`
 - Global docs: `apps/api/docs/CONVENTIONS.md`, `apps/api/docs/AUTH.md`, `apps/api/docs/ERROR_HANDLING.md`, `apps/api/docs/DATABASE.md`
+
+## Immutable finalized periods
+
+Finalize now publishes a scope-wide period snapshot. Saved context overrides current mode/windows; later anchor periods remain writable. See [history contract](../history/README.md) for requests, scoped permissions, provenance, legacy behavior and recovery. Ordinary archived reads/exports use saved values; malformed or incomplete archives never fall back to current calculations.

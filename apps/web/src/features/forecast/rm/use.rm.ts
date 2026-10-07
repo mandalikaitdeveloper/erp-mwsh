@@ -1,3 +1,5 @@
+import { invalidateFinalizedForecast } from "../lib/forecast-history-cache";
+import type { RequestForecastHistoryDTO } from "@erp/shared/forecast/history/history.schema";
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -17,7 +19,7 @@ import {
     type ResponseForecastRmWorkOrderDTO,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { z } from "zod";
-import { forecastRmQueries, forecastRmKeys, getCurrentPeriod } from "./rm.queries";
+import { forecastRmQueries, forecastRmKeys, getCurrentPeriod, normalizeForecastRmQuery } from "./rm.queries";
 import * as forecastRmService from "./rm.service";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { forecastOthersKeys } from "@/features/forecast/others/others.queries";
@@ -136,9 +138,17 @@ export function useForecastRmTableState() {
             patch({ start_month, start_year, page: 1 }),
         [patch],
     );
+    const setGroup = useCallback((group: QueryForecastRmDTO["group"]) => patch({ group, page: 1 }), [patch]);
+    const setVisibility = useCallback((visibility: QueryForecastRmDTO["visibility"]) => patch({ visibility, page: 1 }), [patch]);
+    const resetFilters = useCallback(() => {
+        externalSyncSearch.current = "";
+        selfNavigationSearch.current = null;
+        setSearchInput("");
+        patch({ visibility: "VISIBLE", status: undefined, search: undefined, page: 1 });
+    }, [patch]);
 
     const queryParams = useMemo<z.infer<typeof QueryForecastRmSchema>>(
-        () => ({
+        () => normalizeForecastRmQuery({
             page: search.page ?? 1,
             take: search.take ?? 25,
             search: search.search ?? undefined,
@@ -151,6 +161,8 @@ export function useForecastRmTableState() {
             month: search.month,
             year: search.year,
             po_months: search.po_months ?? 3,
+            group: search.group,
+            visibility: search.visibility ?? "VISIBLE",
         }),
         [search, sortBy, sortOrder],
     );
@@ -173,6 +185,11 @@ export function useForecastRmTableState() {
         setHorizon,
         setPoMonths,
         setStartPeriod,
+        group: search.group,
+        visibility: search.visibility ?? "VISIBLE",
+        setGroup,
+        setVisibility,
+        resetFilters,
     };
 }
 
@@ -234,17 +251,17 @@ export function useForecastRmRunStatus(jobId: string | null) {
 export function useActionFinalizeForecastRm() {
     const setNotif = useSetAtom(notificationAtom);
     const setError = useSetAtom(errorAtom);
-    const invalidate = useInvalidateForecastRm();
+    const qc = useQueryClient();
     return useMutation<
         ResponseForecastRmCountDTO,
         ApiClientError,
-        Required<Pick<RequestForecastRmDTO, "month" | "year">>
+        Pick<RequestForecastHistoryDTO, "month" | "year"> & Partial<Pick<RequestForecastHistoryDTO, "horizon" | "po_months">>
     >({
         mutationKey: ["forecast-rm", "finalize"],
         mutationFn: (body) => forecastRmService.finalize(body),
         onSuccess: (data) => {
-            setNotif({ title: "Finalize", message: `${data.count} periode di-lock` });
-            invalidate();
+            setNotif({ title: "Finalize", message: data.history?.state === "COMPLETE" ? "Arsip periode RM berhasil disimpan" : data.count > 0 ? `${data.count} periode di-lock` : "Tidak ada periode RM yang dapat difinalize" });
+            void invalidateFinalizedForecast(qc);
         },
         onError: (err) => setError({ message: err.message || "Gagal finalize periode" }),
     });

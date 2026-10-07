@@ -484,6 +484,69 @@ model ForecastConfigHistory {
   @@map("forecast_config_histories")
 }
 
+/// Immutable finalized-period archive header. Scope strings carry SQL CHECK
+/// constraints (FG_GENERAL | FG_OTHERS | RM) instead of a new lifecycle enum.
+/// No FK cascades from mutable masters; entity ids/slugs/labels are values.
+model ForecastArchive {
+  id                  String   @id @default(uuid()) @db.VarChar(36)
+  scope               String   @db.VarChar(16)
+  year                Int      @db.SmallInt
+  month               Int      @db.SmallInt
+  completeness        String   @db.VarChar(20)
+  horizon             Int?     @db.SmallInt
+  po_months           Int?     @db.SmallInt
+  schema_version      Int
+  calculation_version String?  @db.VarChar(50)
+  context             Json
+  finalized_at        DateTime?
+  finalized_by        String?  @db.VarChar(100)
+  created_at          DateTime @default(now())
+  rows                ForecastArchiveRow[]
+
+  @@unique([scope, year, month])
+  @@index([year, month, scope])
+  @@map("forecast_archives")
+}
+
+/// Immutable archived result/provenance row. Child rows cascade only from the
+/// archive header, never from mutable FG/RM/supplier masters.
+model ForecastArchiveRow {
+  id             String          @id @default(uuid()) @db.VarChar(36)
+  archive_id     String          @db.VarChar(36)
+  entity_key     String          @db.VarChar(36)
+  captured_slug  String?         @db.VarChar(255)
+  captured_code  String?         @db.VarChar(100)
+  captured_name  String?         @db.VarChar(255)
+  supplier_group String?         @db.VarChar(16)
+  hidden         Boolean         @default(false)
+  ordinal        Int
+  need_quantity  Decimal?        @db.Decimal(24, 6)
+  payload        Json
+  provenance     Json
+  archive        ForecastArchive @relation(fields: [archive_id], references: [id], onDelete: Cascade)
+
+  @@unique([archive_id, entity_key])
+  @@unique([archive_id, captured_slug])
+  @@index([archive_id, ordinal])
+  @@index([archive_id, supplier_group, hidden, ordinal])
+  @@index([archive_id, captured_code, entity_key])
+  @@index([archive_id, need_quantity, entity_key])
+  @@map("forecast_archive_rows")
+}
+
+/// Persistent per-scope/period serialization gate. A write-based revision bump
+/// is acquired in sorted order before FG/RM row locks to prevent stale
+/// Serializable snapshots and late writes to a finalized anchor.
+model ForecastPeriodGate {
+  scope    String @db.VarChar(16)
+  year     Int    @db.SmallInt
+  month    Int    @db.SmallInt
+  revision BigInt @default(0)
+
+  @@id([scope, year, month])
+  @@map("forecast_period_gates")
+}
+
 model FGRecipe {
   fg_id       String   @id
   description String?
@@ -719,6 +782,7 @@ model RawMaterial {
   forecast_param       RawMaterialForecastParam?
   rm_forecasts         RMForecast[]
   rm_safety_stocks     RMSafetyStock[]
+  need_overrides       RMNeedOverride[]
   recipe_items         FGRecipeItem[]
   work_orders          RMWorkOrder[]
   purchase_order_items PurchaseOrderItem[]
@@ -745,6 +809,7 @@ model RMWorkOrder {
   status      RMWorkOrderStatus @default(DRAFT)
   approved_by String?           @db.VarChar(100)
   approved_at DateTime?
+  hidden_at   DateTime?
   created_by  String            @db.VarChar(100)
   updated_by  String?           @db.VarChar(100)
   created_at  DateTime          @default(now())
@@ -756,6 +821,7 @@ model RMWorkOrder {
 
   @@unique([rm_id, month, year])
   @@index([year, month, status])
+  @@index([year, month, hidden_at, rm_id])
   @@map("rm_work_orders")
 }
 
@@ -1276,6 +1342,24 @@ model RMSafetyStock {
 
   @@unique([rm_id, month, year])
   @@map("rm_safety_stocks")
+}
+
+model RMNeedOverride {
+  id         Int      @id @default(autoincrement())
+  rm_id      String   @db.VarChar(36)
+  month      Int      @db.SmallInt
+  year       Int      @db.SmallInt
+  quantity   Decimal  @db.Decimal(18, 2)
+  created_by String   @db.VarChar(100)
+  updated_by String?  @db.VarChar(100)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Cascade)
+
+  @@unique([rm_id, month, year])
+  @@index([year, month])
+  @@map("rm_need_overrides")
 }
 
 enum ForecastTrend {

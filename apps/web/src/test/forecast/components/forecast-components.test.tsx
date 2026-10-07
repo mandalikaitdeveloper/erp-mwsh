@@ -295,12 +295,12 @@ describe("Forecast form dialogs", () => {
         expect(screen.queryByRole("spinbutton")).toBeNull();
     });
 
-    test("Finalize warns that the period cannot be reopened or reset", () => {
+    test("Finalize explains the frozen scope and editable next anchor", () => {
         render(<FinalizeForecastDialog open onOpenChange={() => {}} defaultMonth={1} defaultYear={2026} />, { wrapper });
 
         expect(
             screen.getByText(
-                "Finalisasi bersifat permanen. Periode ini tidak dapat di-run ulang, di-adjust, dihapus, atau direset pada aplikasi saat ini.",
+                "Arsip menyimpan seluruh scope FG General dan semua halaman untuk 4 bulan. Anchor ini dikunci; anchor bulan berikutnya tetap dapat diedit.",
             ),
         ).toBeTruthy();
         expect(screen.queryByText(/sampai periode dihapus/i)).toBeNull();

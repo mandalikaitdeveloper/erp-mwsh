@@ -4521,6 +4521,7 @@
           "item": [
             {
               "name": "Read engine settings",
+              "description": "GET global Forecast settings requires forecast:read OR forecast:rm:read. RM-only users may read fg_forecast_active; settings PUT still requires forecast:settings, and FG group reads retain forecast:read.",
               "request": {
                 "method": "GET",
                 "header": [

@@ -1,0 +1,21 @@
+import { Can } from "@/components/auth/can";
+import { Button } from "@/components/ui/button";
+import { PERMISSIONS } from "@/shared/permissions";
+
+export function PlanningToolbar({ selectedCount, hideCount, unhideCount, onHorizon, onVisibility, onClear, onReset, isPending = false, planningActions = true }: {
+  selectedCount: number; hideCount: number; unhideCount: number;
+  onHorizon: () => void; onVisibility: (hidden: boolean) => void; onClear: () => void; onReset?: () => void; isPending?: boolean; planningActions?: boolean;
+}) {
+  if (!selectedCount) return null;
+  return <div aria-label="Aksi RM terpilih" className="flex flex-wrap items-center gap-2 rounded-md border border-primary/20 bg-primary/5 p-3">
+    <span className="mr-auto text-xs font-bold text-primary">{selectedCount} RM dipilih</span>
+    <Can perm={PERMISSIONS.forecastRm.adjust}>
+      {planningActions && <Button size="sm" variant="outline" disabled={isPending || selectedCount > 500} onClick={onHorizon}>Atur horizon</Button>}
+      {planningActions && <Button size="sm" variant="outline" disabled={isPending || !hideCount || hideCount > 500} onClick={() => onVisibility(true)}>Hide RM ({hideCount})</Button>}
+      {planningActions && unhideCount > 0 && <Button size="sm" variant="outline" disabled={isPending || unhideCount > 500} onClick={() => onVisibility(false)}>Tampilkan RM ({unhideCount})</Button>}
+      {planningActions && !hideCount && !unhideCount && <span className="text-xs text-muted-foreground">Hide RM memerlukan WO pada periode ini.</span>}
+      {onReset && <Button size="sm" variant="ghost" className="text-destructive hover:bg-destructive/10" disabled={isPending} onClick={onReset}>Bulk Reset</Button>}
+    </Can>
+    <Button size="sm" variant="ghost" onClick={onClear}>Batal pilih</Button>
+  </div>;
+}

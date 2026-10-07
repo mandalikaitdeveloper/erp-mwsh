@@ -1,3 +1,4 @@
+import { RequestForecastHistorySchema } from "@erp/shared/forecast/history/history.schema";
 import { Hono } from "hono";
 import { requirePerm } from "../../../middleware/permission.js";
 import { validate } from "../../../lib/validator.js";
@@ -16,6 +17,7 @@ import runRoute from "./run/run.route.js";
 import settingsRoute from "./settings/settings.route.js";
 import rmForecastRoute from "./rm/rm-forecast.route.js";
 import recipeRoute from "./recipe/recipe.route.js";
+import historyRoute from "./history/history.route.js";
 import { isForecastPeriodRangeValid, FORECAST_PERIOD_RANGE_ERROR } from "@erp/shared/forecast/forecast-period";
 
 const forecastReadQuery = QueryForecastSchema.refine((query) => {
@@ -30,6 +32,7 @@ forecastRoute.route("/settings", settingsRoute);
 forecastRoute.route("/run", runRoute);
 forecastRoute.route("/rm", rmForecastRoute);
 forecastRoute.route("/recipe", recipeRoute);
+forecastRoute.route("/history", historyRoute);
 forecastRoute.patch(
     "/manual-update",
     requirePerm("forecast:adjust"),
@@ -72,7 +75,7 @@ forecastRoute.patch(
     requirePerm("forecast:finalize"),
     validate(
         "json",
-        RequestForecastSchema.pick({ month: true, year: true }).required({ month: true, year: true }),
+        RequestForecastHistorySchema.omit({ scope: true }).partial({ horizon: true }),
     ),
     othersFinalizeHandler,
 );
@@ -81,7 +84,7 @@ forecastRoute.patch(
     requirePerm("forecast:finalize"),
     validate(
         "json",
-        RequestForecastSchema.pick({ month: true, year: true }).required({ month: true, year: true }),
+        RequestForecastHistorySchema.omit({ scope: true }).partial({ horizon: true }),
     ),
     finalizeHandler,
 );

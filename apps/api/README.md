@@ -31,11 +31,22 @@
 
 Ensure you have the following installed on your machine:
 
-- **[Bun](https://bun.sh)** >= 1.x
+- **[Bun](https://bun.sh)** exact version from root `package.json` → `packageManager` (currently 1.3.14).
 - **PostgreSQL** >= 14
 - **Redis** >= 7
 
 ## 🚀 Quick Start
+
+From the monorepo root, run `bun run check:bun` before installation or quality
+gates. If the version differs, install the pinned runtime:
+
+```sh
+curl -fsSL https://bun.sh/install | bash -s "bun-v1.3.14"
+bun run check:bun
+```
+
+CI reads the same `package.json` pin. Root `prepare`/`gate` and API `test`
+reject mismatched runtimes before invoking tools or newer test-runner flags.
 
 Follow these steps to get the project up and running locally:
 

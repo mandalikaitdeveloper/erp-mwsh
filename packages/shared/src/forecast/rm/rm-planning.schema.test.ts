@@ -1,0 +1,140 @@
+import { describe, test, expect } from "bun:test";
+import {
+  RequestRmPlanningSchema,
+  ParamRmPlanningSchema,
+  QueryRmPlanningSchema,
+  ResponseRmPlanningSchema,
+  RmPlanningColumnSchema,
+} from "./rm-planning.schema.ts";
+
+describe("RM planning request contract", () => {
+  test("accepts large two-decimal quantities without accepting extra precision", () => {
+    for (const quantity of [0, 0.01, 1234567.89, 9999999.99, Number.MAX_SAFE_INTEGER / 100]) {
+      expect(RequestRmPlanningSchema.safeParse({ quantity }).success).toBe(true);
+    }
+    for (const quantity of [0.001, 1.234, 1234567.891, -1, Infinity, NaN, Number.MAX_SAFE_INTEGER / 100 + 1]) {
+      expect(RequestRmPlanningSchema.safeParse({ quantity }).success).toBe(false);
+    }
+  });
+  test("required pick accepts quantity 0 (zero is a valid present override)", () => {
+    const parsed = RequestRmPlanningSchema
+      .pick({ rm_slug: true, month: true, year: true, quantity: true })
+      .required()
+      .parse({ rm_slug: "oil", month: 12, year: 2026, quantity: 0 });
+    expect(parsed.quantity).toBe(0);
+  });
+
+  test("rejects string numbers in JSON request fields", () => {
+    expect(RequestRmPlanningSchema.safeParse({ quantity: "1" }).success).toBe(false);
+    expect(RequestRmPlanningSchema.safeParse({ month: "12" }).success).toBe(false);
+    expect(RequestRmPlanningSchema.safeParse({ total_need_horizon: "4" }).success).toBe(false);
+  });
+
+  test("rejects duplicate slugs and empty selections", () => {
+    expect(RequestRmPlanningSchema.safeParse({ rm_slugs: ["oil", "oil"] }).success).toBe(false);
+    expect(RequestRmPlanningSchema.safeParse({ rm_slugs: [] }).success).toBe(false);
+    expect(RequestRmPlanningSchema.safeParse({ rm_slugs: ["oil", "resin"] }).success).toBe(true);
+  });
+
+  test("ParamRmPlanningSchema requires a non-empty slug", () => {
+    expect(ParamRmPlanningSchema.safeParse({ rm_slug: "" }).success).toBe(false);
+    expect(ParamRmPlanningSchema.parse({ rm_slug: "oil" }).rm_slug).toBe("oil");
+  });
+});
+
+describe("RM planning query contract", () => {
+  test("converts string month/year from the URL boundary", () => {
+    const parsed = QueryRmPlanningSchema.parse({ month: "12", year: "2026" });
+    expect(parsed.month).toBe(12);
+    expect(parsed.year).toBe(2026);
+  });
+
+  test("rejects an unknown supplier group", () => {
+    expect(QueryRmPlanningSchema.safeParse({ group: "IMPORT" }).success).toBe(false);
+    expect(QueryRmPlanningSchema.safeParse({ group: "FP_IMPORT" }).success).toBe(true);
+    expect(QueryRmPlanningSchema.safeParse({ group: "FFO" }).success).toBe(true);
+  });
+
+  test("accepts only VISIBLE/HIDDEN/ALL visibility", () => {
+    expect(QueryRmPlanningSchema.safeParse({ visibility: "ALL" }).success).toBe(true);
+    expect(QueryRmPlanningSchema.safeParse({ visibility: "HIDDEN" }).success).toBe(true);
+    expect(QueryRmPlanningSchema.safeParse({ visibility: "GONE" }).success).toBe(false);
+  });
+
+  test("accepts table export mode with valid unique columns", () => {
+    const parsed = QueryRmPlanningSchema.parse({
+      export_mode: "table",
+      export_columns: "rm_code,rm_name,total_need",
+    });
+    expect(parsed.export_mode).toBe("table");
+    expect(parsed.export_columns).toBe("rm_code,rm_name,total_need");
+  });
+
+  test("rejects unknown or duplicate export columns and non-table modes", () => {
+    expect(QueryRmPlanningSchema.safeParse({ export_columns: "rm_code,not_a_column" }).success).toBe(false);
+    expect(QueryRmPlanningSchema.safeParse({ export_columns: "rm_code,rm_code" }).success).toBe(false);
+    expect(QueryRmPlanningSchema.safeParse({ export_mode: "legacy" }).success).toBe(false);
+  });
+
+  test("validates comma-separated selected slugs for uniqueness", () => {
+    expect(QueryRmPlanningSchema.safeParse({ selected_rm_slugs: "oil,resin" }).success).toBe(true);
+    expect(QueryRmPlanningSchema.safeParse({ selected_rm_slugs: "oil,oil" }).success).toBe(false);
+  });
+
+  test("every documented export column id is a valid enum member", () => {
+    for (const column of [
+      "rm_code", "rm_name", "lead_time", "moq", "sales-history", "forecast-values",
+      "mape", "total_forecast", "safety_stock", "total_demand", "need_produce",
+      "recipe_safety_stock_avg", "add_ss_ratio", "total_need", "recommendation",
+      "workorder", "current_stock", "net_stock", "current_stock_open_po",
+      "open_po_monthly", "total_po", "supplier_group", "source", "total_need_two_months",
+    ]) {
+      expect(RmPlanningColumnSchema.safeParse(column).success).toBe(true);
+    }
+  });
+});
+
+describe("RM planning response contract", () => {
+  const valid = {
+    source: "FG_BOM",
+    group: "FFO",
+    supplier_priority_valid: true,
+    work_order_id: 12,
+    hidden_at: null,
+    effective_horizon: 2,
+    monthly: [
+      { month: 12, year: 2026, source_need: 40, override_need: 0, effective_need: 0, locked: false },
+      { month: 1, year: 2027, source_need: 60, override_need: null, effective_need: 60, locked: false },
+    ],
+    safety_stock: 10,
+    total_need: 60,
+    total_need_two_months: 60,
+    recommendation_quantity: 25,
+  };
+
+  test("accepts override 0 and null side by side", () => {
+    const parsed = ResponseRmPlanningSchema.parse(valid);
+    expect(parsed.monthly[0]!.override_need).toBe(0);
+    expect(parsed.monthly[1]!.override_need).toBeNull();
+  });
+
+  test("accepts a null group and invalid supplier flag", () => {
+    const parsed = ResponseRmPlanningSchema.parse({
+      ...valid, group: null, supplier_priority_valid: false,
+    });
+    expect(parsed.group).toBeNull();
+    expect(parsed.supplier_priority_valid).toBe(false);
+  });
+
+  test("rejects negative override, safety and recommendation values", () => {
+    expect(ResponseRmPlanningSchema.safeParse({
+      ...valid, monthly: [{ ...valid.monthly[0], override_need: -1 }],
+    }).success).toBe(false);
+    expect(ResponseRmPlanningSchema.safeParse({ ...valid, recommendation_quantity: -1 }).success).toBe(false);
+    expect(ResponseRmPlanningSchema.safeParse({ ...valid, safety_stock: -1 }).success).toBe(true);
+  });
+
+  test("rejects an empty monthly array", () => {
+    expect(ResponseRmPlanningSchema.safeParse({ ...valid, monthly: [] }).success).toBe(false);
+  });
+});

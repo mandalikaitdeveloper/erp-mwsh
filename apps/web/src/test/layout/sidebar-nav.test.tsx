@@ -5,18 +5,54 @@ import type { AnchorHTMLAttributes } from "react";
 import { SidebarNav } from "@/components/layout/sidebar-nav";
 import { PERMISSIONS } from "@/shared/permissions";
 
-const state = vi.hoisted(() => ({ location: { pathname: "/", search: {} as Record<string, unknown> }, permissions: [] as string[] }));
+const state = vi.hoisted(() => ({ location: { pathname: "/", search: {} as Record<string, unknown> }, permissions: [] as string[], fgActive: false }));
+vi.mock("@/features/forecast/settings/use.settings", () => ({ useGlobalSettings: () => ({ data: { fg_forecast_active: state.fgActive } }) }));
 vi.mock("@tanstack/react-router", () => ({
     useRouterState: ({ select }: { select: (router: { location: typeof state.location }) => unknown }) => select(state),
-    Link: ({ to, search, onClick, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { to: string; search?: { horizon?: number } }) => <a href={`${to}${search?.horizon ? `?horizon=${search.horizon}` : ""}`} {...props} onClick={(event) => { event.preventDefault(); onClick?.(event); }} />,
+    Link: ({ to, search, onClick, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { to: string; search?: Record<string, unknown> }) => {
+        const query = new URLSearchParams(Object.entries(search ?? {}).filter(([, value]) => value !== undefined).map(([key, value]) => [key, String(value)])).toString();
+        return <a href={`${to}${query ? `?${query}` : ""}`} {...props} onClick={(event) => { event.preventDefault(); onClick?.(event); }} />;
+    },
 }));
 vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({ hasAny: (keys: string[]) => keys.some(key => state.permissions.includes(key)) }),
 }));
 afterEach(cleanup);
-beforeEach(() => { state.location = { pathname: "/", search: {} }; state.permissions = [PERMISSIONS.inventory.fgStockRead]; });
+beforeEach(() => { state.location = { pathname: "/", search: {} }; state.permissions = [PERMISSIONS.inventory.fgStockRead]; state.fgActive = false; });
 
 describe("collapsed sidebar navigation", () => {
+    it("removes master but keeps recommendations when FG activates", () => {
+        state.location = { pathname: "/forecast/rm", search: { group: "FFO" } };
+        state.permissions = [PERMISSIONS.forecastRm.read];
+        const view = render(<SidebarNav />);
+        expect(screen.getByRole("button", { name: "Forecast RM" })).toBeTruthy();
+        expect(screen.getByRole("link", { name: "Master RM" })).toBeTruthy();
+        state.fgActive = true;
+        view.rerender(<SidebarNav />);
+        expect(screen.getByRole("button", { name: "Rekomendasi" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Forecast RM" })).toBeNull();
+        expect(screen.queryByRole("link", { name: "Master RM" })).toBeNull();
+        for (const name of ["FFO", "FP Import", "FP Local"]) expect(screen.getByRole("link", { name })).toBeTruthy();
+        state.fgActive = false;
+        view.rerender(<SidebarNav />);
+        expect(screen.getByRole("button", { name: "Forecast RM" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Rekomendasi" })).toBeNull();
+    });
+    it("splits RM sidebar groups and highlights only the selected group", () => {
+        state.location = { pathname: "/forecast/rm", search: { group: "FP_IMPORT", start_year: 2026, start_month: 10, page: 4 } };
+        state.permissions = [PERMISSIONS.forecastRm.read];
+        render(<SidebarNav />);
+        const selected = screen.getByRole("link", { name: "FP Import" });
+        expect(selected.getAttribute("aria-current")).toBe("page");
+        const query = new URL(selected.getAttribute("href")!, "http://localhost").searchParams;
+        expect(query.get("group")).toBe("FP_IMPORT");
+        expect(query.get("page")).toBe("1");
+        expect(query.get("start_month")).toBe("10");
+        for (const name of ["Master RM", "FFO", "FP Local"]) {
+            expect(screen.getByRole("link", { name }).getAttribute("aria-current")).toBeNull();
+        }
+        expect(new URL(screen.getByRole("link", { name: "Master RM" }).getAttribute("href")!, "http://localhost").searchParams.has("group")).toBe(false);
+    });
     it.each([1, 4, 12])("passes Forecast horizon %s into Recipes navigation", horizon => {
         state.location = { pathname: "/forecast", search: { horizon, start_year: 2020, start_month: 1 } };
         state.permissions = [PERMISSIONS.forecastRecipe.read];

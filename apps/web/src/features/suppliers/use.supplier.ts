@@ -1,3 +1,4 @@
+import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
 import { useSearch, useNavigate } from "@tanstack/react-router";
@@ -43,7 +44,13 @@ export function useSupplier(params?: QuerySupplierDTO, slug?: string) {
 export function useSupplierForm() {
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
-    const invalidate = () => qc.invalidateQueries({ queryKey: ["suppliers"], type: "all" });
+    const invalidate = () => {
+        void qc.invalidateQueries({ queryKey: ["suppliers"], type: "all" });
+        void qc.invalidateQueries({
+            predicate: query => query.queryKey[0] === forecastRmKeys.all[0] && query.queryKey[1] !== "run",
+            type: "all",
+        });
+    };
 
     const create = useMutation<ResponseSupplierDTO, ApiClientError, RequestSupplierDTO>({
         mutationKey: ["suppliers", "create"],
@@ -74,7 +81,13 @@ export function useSupplierActions() {
     const setNotif = useSetAtom(notificationAtom);
     const setError = useSetAtom(errorAtom);
     const qc = useQueryClient();
-    const invalidate = () => qc.invalidateQueries({ queryKey: ["suppliers"], type: "all" });
+    const invalidate = () => {
+        void qc.invalidateQueries({ queryKey: ["suppliers"], type: "all" });
+        void qc.invalidateQueries({
+            predicate: query => query.queryKey[0] === forecastRmKeys.all[0] && query.queryKey[1] !== "run",
+            type: "all",
+        });
+    };
 
     // Soft-delete moves the supplier to trash (recoverable via restore).
     const remove = useMutation<{ deleted: boolean }, ApiClientError, string>({

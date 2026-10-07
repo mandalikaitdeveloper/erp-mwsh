@@ -34,7 +34,7 @@ import {
 
 const settingsRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
-settingsRoute.get("/", requirePerm("forecast:read"), getGlobalSettingsHandler);
+settingsRoute.get("/", requireAnyPerm("forecast:read", "forecast:rm:read"), getGlobalSettingsHandler);
 settingsRoute.put(
     "/",
     requirePerm("forecast:settings"),

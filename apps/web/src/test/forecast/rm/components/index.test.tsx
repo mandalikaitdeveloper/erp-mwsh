@@ -1,27 +1,40 @@
 // @vitest-environment jsdom
-import { describe, test, expect, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { describe, test, expect, vi, beforeEach } from "vitest";
+import { fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
+const planningMocks = vi.hoisted(() => ({
+    exportCsv: vi.fn(), printPdf: vi.fn(), visibility: vi.fn(),
+    horizon: vi.fn().mockResolvedValue(undefined),
+    search: {} as Record<string, string | number>, navigate: vi.fn(), fgActive: true,
+}));
+vi.mock("@/features/auth/use.auth", () => ({ useAuthQuery: () => ({ user: { profile: { first_name: "Test", last_name: "Planner" }, position: { name: "Planner" }, division: { name: "Operations" }, role: "staff" } }) }));
+vi.mock("@/features/forecast/rm/use.planning-report", () => ({ useActionRmPlanningReport: () => ({ exportCsv: planningMocks.exportCsv, printPdf: planningMocks.printPdf, isPending: false }) }));
+vi.mock("@/features/forecast/rm/use.planning", () => ({
+    useActionRmPlanningHorizon: () => ({ mutateAsync: planningMocks.horizon, isPending: false }),
+    useFormRmPlanningOverride: () => ({ mutateAsync: vi.fn(), isPending: false }),
+    useActionRmPlanningReset: () => ({ mutateAsync: vi.fn(), isPending: false }),
+    useActionRmPlanningVisibility: () => ({ mutate: planningMocks.visibility, isPending: false }),
+}));
 vi.mock("@tanstack/react-router", () => ({
-    useNavigate: () => vi.fn(),
-    useSearch: () => ({}),
+    useNavigate: () => planningMocks.navigate,
+    useSearch: () => planningMocks.search,
 }));
 vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({ has: () => true, hasAny: () => true }),
 }));
 vi.mock("@/features/forecast/settings/settings.service", () => ({
-    getGlobalSettings: vi.fn().mockResolvedValue({
+    getGlobalSettings: vi.fn().mockImplementation(async () => ({
         forecast_method: "AUTO",
         use_lead_time: false,
         sales_history_months: 6,
         safety_window_months: 12,
-        fg_forecast_active: true,
+        fg_forecast_active: planningMocks.fgActive,
         auto_selection_metric: "MAE",
         auto_mape_threshold: null,
         updated_by: null,
         updated_at: new Date("2026-01-01"),
-    }),
+    })),
 }));
 vi.mock("@/features/forecast/rm/rm.service", () => ({
     list: vi.fn().mockResolvedValue({
@@ -35,6 +48,7 @@ vi.mock("@/features/forecast/rm/rm.service", () => ({
                 { month: 1, year: 2026, actual_sales: 100 },
             ],
             monthly_data: [{ month: 1, year: 2026, base_forecast: 100, final_forecast: 100, trend: "STABLE", status: "DRAFT", is_actionable: true, additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0, system_ratio: 0, model_used: "AUTO", actual_sales: null, need_buy: true }],
+            planning: { source: "FG_BOM", group: "FFO", supplier_priority_valid: true, work_order_id: 12, hidden_at: null, effective_horizon: 2, monthly: [{ month: 1, year: 2026, source_need: 100, effective_need: 100, override_need: null, locked: false }], safety_stock: 10, total_need: 100, total_need_two_months: 100, recommendation_quantity: 60 },
             safety_stock_summary: null,
             recipe_safety_stock_avg: 55.5,
             effective_safety_stock: 10,
@@ -53,6 +67,7 @@ vi.mock("@/features/forecast/rm/rm.service", () => ({
     }),
     run: vi.fn(), getRunStatus: vi.fn(), finalize: vi.fn(), resetByRm: vi.fn(), bulkReset: vi.fn(), manualUpdate: vi.fn(), upsertSafetyRatio: vi.fn(),
     saveWorkOrder: vi.fn(), approveWorkOrder: vi.fn(), resetWorkOrder: vi.fn(),
+    listOpenPo: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} }),
 }));
 
 import { ForecastRmList } from "@/features/forecast/rm/components";
@@ -68,6 +83,127 @@ function renderList() {
 }
 
 describe("ForecastRmList", () => {
+    test("offers bulk actions without table selection and hides exact-period eligible RM", async () => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        renderList(); await screen.findByText("RM-001");
+        expect(screen.queryByText(/Daftar bahan baku/)).toBeNull();
+        const filters = screen.getByRole("group", { name: "Filter Forecast RM" });
+        expect(within(filters).getByRole("button", { name: "Bulk horizon" })).toBeTruthy();
+        expect(within(filters).getByRole("group", { name: "Aksi bulk RM" })).toBeTruthy();
+        expect(within(filters).queryByRole("button", { name: "Print PDF" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Hide RM" }));
+        const dialog = screen.getByRole("dialog");
+        fireEvent.click(within(dialog).getByRole("button", { name: "Pilih semua di halaman" }));
+        fireEvent.click(within(dialog).getByRole("button", { name: "Lanjut" }));
+        expect(planningMocks.visibility).toHaveBeenCalledWith({ rm_slugs: ["kain-katun"], month: 1, year: 2026, hidden: true });
+    });
+    test("retains selected Hide RM action alongside bulk picker", async () => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        renderList(); await screen.findByText("RM-001");
+        fireEvent.click(screen.getByRole("checkbox", { name: "Select row" }));
+        fireEvent.click(screen.getByRole("button", { name: "Hide RM (1)" }));
+        expect(planningMocks.visibility.mock.calls[0]?.[0]).toEqual({ rm_slugs: ["kain-katun"], month: 1, year: 2026, hidden: true });
+    });
+    test("bulk horizon picker preserves table selection and uses its explicit material targets", async () => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        renderList(); await screen.findByText("RM-001");
+        fireEvent.click(screen.getByRole("checkbox", { name: "Select row" }));
+        fireEvent.click(screen.getByRole("button", { name: "Bulk horizon" }));
+        fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Pilih semua di halaman" }));
+        fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Lanjut" }));
+        fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "3 bulan" }));
+        fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Simpan horizon" }));
+        await waitFor(() => expect(planningMocks.horizon).toHaveBeenCalledWith({ rm_slugs: ["kain-katun"], total_need_horizon: 3 }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(screen.getByRole("checkbox", { name: "Select row" }).getAttribute("aria-checked")).toBe("true");
+    });
+    beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); planningMocks.search = {}; planningMocks.fgActive = true; });
+    test("master RM restores engine forecast cells without recommendation overlays", async () => {
+        planningMocks.fgActive = false;
+        planningMocks.search = { start_month: 1, start_year: 2026 };
+        renderList();
+        await screen.findByText("RM-001");
+        const headers = screen.getAllByRole("columnheader").map(header => header.textContent);
+        expect(headers.some(header => header?.includes("Grup Supplier"))).toBe(false);
+        expect(headers.some(header => header?.includes("Benchmark 2 Bulan"))).toBe(false);
+        for (const label of ["Total Need", "Rekomendasi", "Workorder", "Net Stock", "Open PO", "Total PO"]) {
+            expect(headers.some(header => header?.includes(label))).toBe(false);
+        }
+        expect(screen.queryByRole("button", { name: /^Ubah kebutuhan/ })).toBeNull();
+        expect(screen.queryByLabelText("Horizon Open PO")).toBeNull();
+        expect((await screen.findAllByRole("button", { name: /^NEED BUY Forecast/ })).length).toBeGreaterThan(0);
+    });
+    test("recommendations follow legacy column order and per-row horizon targets only that RM", async () => {
+        planningMocks.search = { group: "FFO" };
+        renderList();
+        await screen.findByText("RM-001");
+        expect(screen.getByRole("heading", { name: "Rekomendasi FFO" })).toBeTruthy();
+        const headers = screen.getAllByRole("columnheader").map(header => header.textContent);
+        for (const label of ["Material", "MOQ", "Safety Stock", "Net Stock", "Needs Buy", "Total Need", "Rekomendasi", "Open PO", "Work Order"]) expect(headers.some(header => header?.includes(label))).toBe(true);
+        const positions = ["Material", "MOQ", "Safety Stock", "Net Stock", "Stok + Open PO", "Sales History", "LT", "Needs Buy", "Total Need", "Rekomendasi", "Open PO", "Total Open PO", "Work Order"].map(label => headers.findIndex(header => header?.startsWith(label)));
+        expect(positions.every(position => position >= 0)).toBe(true);
+        expect(positions).toEqual([...positions].sort((a, b) => a - b));
+        expect(headers.some(header => header?.includes("MAPE"))).toBe(false);
+        expect(headers.some(header => header?.includes("Total Fc"))).toBe(false);
+        fireEvent.click(screen.getByRole("button", { name: "Ubah horizon Total Need Kain Katun" }));
+        expect(screen.getByLabelText<HTMLInputElement>("Horizon (bulan)").value).toBe("2");
+        fireEvent.change(screen.getByLabelText("Horizon (bulan)"), { target: { value: "3" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan horizon" }));
+        await waitFor(() => expect(planningMocks.horizon).toHaveBeenCalledWith({ rm_slugs: ["kain-katun"], total_need_horizon: 3 }));
+    });
+    test("recommendation needs tile opens override and zero Open PO opens existing detail", async () => {
+        planningMocks.search = { group: "FP_LOCAL", start_month: 1, start_year: 2026 };
+        renderList();
+        await screen.findByText("RM-001");
+        fireEvent.click(screen.getByRole("button", { name: "Ubah kebutuhan Kain Katun Jan 2026" }));
+        expect(screen.getByRole("dialog")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Close" }));
+        fireEvent.click(screen.getByRole("button", { name: "Open PO Kain Katun Jan 2026: 0" }));
+        expect(screen.getByRole("dialog")).toBeTruthy();
+    });
+    test("recommendation export uses its visible legacy layout without engine columns", async () => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        renderList();
+        await screen.findByText("RM-001");
+        const csv = screen.getByRole("button", { name: "CSV" });
+        await waitFor(() => expect(csv.hasAttribute("disabled")).toBe(false));
+        fireEvent.click(csv);
+        const options = planningMocks.exportCsv.mock.calls[0]?.[0];
+        expect(options.query.group).toBe("FFO");
+        expect(options.columnIds.slice(0, 5)).toEqual(["rm_name", "moq", "recipe_safety_stock_avg", "net_stock", "current_stock_open_po"]);
+        expect(options.columnIds).not.toContain("mape");
+        expect(options.columnIds).not.toContain("total_forecast");
+    });
+
+    test("reports selected rows with persisted visible column order and preparer", async () => {
+        localStorage.setItem("forecast-rm-table-v2-order", JSON.stringify(["rm_name", "rm_code", "total_need"]));
+        localStorage.setItem("forecast-rm-table-v2-visibility", JSON.stringify({ total_need: false }));
+        renderList();
+        await screen.findByText("RM-001");
+        fireEvent.click(screen.getByRole("checkbox", { name: "Select row" }));
+        const csv = screen.getByRole("button", { name: "CSV" });
+        await waitFor(() => expect(csv.hasAttribute("disabled")).toBe(false));
+        fireEvent.click(csv);
+        const options = planningMocks.exportCsv.mock.calls[0]?.[0];
+        expect(options.selectedSlugs).toEqual(["kain-katun"]);
+        expect(options.columnIds.slice(0, 2)).toEqual(["rm_name", "rm_code"]);
+        expect(options.columnIds).not.toContain("total_need");
+        expect(options.preparedBy.fullName).toBe("Test Planner");
+    });
+
+    test("clears selection and horizon dialog when period scope changes", async () => {
+        planningMocks.search = { group: "FFO" };
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const view = render(<QueryClientProvider client={qc}><ForecastRmList /></QueryClientProvider>);
+        await screen.findByText("RM-001");
+        fireEvent.click(screen.getByRole("checkbox", { name: "Select row" }));
+        fireEvent.click(screen.getByRole("button", { name: "Atur horizon" }));
+        expect(screen.getByRole("dialog")).toBeTruthy();
+        planningMocks.search = { start_month: 2, start_year: 2026 };
+        view.rerender(<QueryClientProvider client={qc}><ForecastRmList /></QueryClientProvider>);
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(screen.queryByRole("button", { name: "Atur horizon" })).toBeNull();
+    });
     test("hides header and row run buttons when FG forecast is active", async () => {
         renderList();
         const code = await screen.findByText("RM-001");
@@ -92,10 +228,11 @@ describe("ForecastRmList", () => {
 
     test("renders the page heading", async () => {
         renderList();
-        expect(await screen.findByText("Forecast RM")).toBeTruthy();
+        expect(await screen.findByRole("heading", { name: "Master RM" })).toBeTruthy();
     });
 
     test("renders the Open PO horizon control", async () => {
+        planningMocks.search = { group: "FFO" };
         renderList();
         expect(await screen.findByLabelText("Horizon Open PO")).toBeTruthy();
     });

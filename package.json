@@ -8,18 +8,19 @@
     "packages/*"
   ],
   "scripts": {
+    "check:bun": "bun scripts/check-bun-version.ts",
     "dev": "turbo run dev",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "check": "turbo run check",
-    "gate": "turbo run gate",
+    "gate": "bun run check:bun && turbo run gate",
     "check:parity": "bun scripts/check-parity.ts",
     "check:workflow": "bun scripts/check-workflow.ts",
     "check:security": "bun scripts/check-security-quality.ts",
     "test:scripts": "bun test scripts/__tests__",
     "typecheck:scripts": "bunx tsc -p scripts/tsconfig.json --noEmit",
-    "prepare": "lefthook install"
+    "prepare": "bun run check:bun && lefthook install"
   },
   "devDependencies": {
     "@types/bun": "latest",

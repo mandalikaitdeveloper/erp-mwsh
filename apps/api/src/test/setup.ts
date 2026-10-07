@@ -10,6 +10,10 @@ export const TEST_STAFF_ID      = "aaaaaaaa-0000-0000-0000-000000000002";
 
 export async function resetDatabase(): Promise<void> {
   await assertCurrentTestEnvironment();
+  // Archive tables clear child-first, before any master/engine cleanup.
+  await prisma.forecastArchiveRow.deleteMany();
+  await prisma.forecastArchive.deleteMany();
+  await prisma.forecastPeriodGate.deleteMany();
   await prisma.purchaseOrderDeletionAudit.deleteMany();
   await prisma.purchaseReceiptItem.deleteMany();
   await prisma.purchaseReceipt.deleteMany();
@@ -21,6 +25,7 @@ export async function resetDatabase(): Promise<void> {
   await prisma.purchaseOrder.deleteMany();
   await prisma.purchaseDocumentSequence.deleteMany();
   await prisma.rMWorkOrder.deleteMany();
+  await prisma.rMNeedOverride.deleteMany();
   await prisma.supplierMaterial.deleteMany();
   await prisma.rMIssuance.deleteMany();
   // Forecast/stock/recipe residue must be cleared before their rawMaterial /

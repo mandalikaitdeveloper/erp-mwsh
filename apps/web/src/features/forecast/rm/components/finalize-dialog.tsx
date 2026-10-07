@@ -16,9 +16,9 @@ import { MONTH_OPTIONS, YEAR_OPTIONS } from "@/features/forecast/components/peri
 const finalizeForecastSchema = RequestForecastRmSchema.pick({ month: true, year: true }).required();
 type FinalizeForecastForm = z.infer<typeof finalizeForecastSchema>;
 
-type Props = { open: boolean; onOpenChange: (open: boolean) => void; defaultMonth: number; defaultYear: number };
+type Props = { open: boolean; onOpenChange: (open: boolean) => void; defaultMonth: number; defaultYear: number; defaultHorizon?: number; defaultPoMonths?: number; };
 
-export function FinalizeForecastRmDialog({ open, onOpenChange, defaultMonth, defaultYear }: Props) {
+export function FinalizeForecastRmDialog({ open, onOpenChange, defaultMonth, defaultYear, defaultHorizon = 4, defaultPoMonths = 3 }: Props) {
     const finalize = useActionFinalizeForecastRm();
     const form = useForm<z.input<typeof finalizeForecastSchema>, unknown, FinalizeForecastForm>({
         resolver: zodResolver(finalizeForecastSchema),
@@ -30,7 +30,7 @@ export function FinalizeForecastRmDialog({ open, onOpenChange, defaultMonth, def
     }, [open, defaultMonth, defaultYear, form]);
 
     const onSubmit = form.handleSubmit((values) => {
-        finalize.mutate(values, {
+        finalize.mutate({ ...values, horizon: defaultHorizon, po_months: defaultPoMonths }, {
             onSuccess: () => onOpenChange(false),
             onError: (error) => handleApiFormError(error, form.setError),
         });
@@ -48,14 +48,14 @@ export function FinalizeForecastRmDialog({ open, onOpenChange, defaultMonth, def
                             Finalize Periode Forecast RM
                         </DialogTitle>
                         <p className="text-[11px] text-muted-foreground">
-                            Lock semua forecast RM DRAFT/ADJUSTED — tidak bisa di-run ulang.
+                            Simpan hasil RM beserta sumber dan konteks perhitungan.
                         </p>
                     </div>
                 </DialogHeader>
                 <Alert className="border-warning/25 bg-warning/10 text-warning">
                     <Lock className="h-4 w-4" />
                     <AlertDescription className="text-xs">
-                        Finalisasi bersifat permanen. Periode ini tidak dapat di-run ulang, di-adjust, dihapus, atau direset pada aplikasi saat ini.
+                        Arsip menyimpan seluruh scope RM, semua grup dan halaman, termasuk sumber FG_BOM tanpa record engine RM, untuk {defaultHorizon} bulan dan jendela PO {defaultPoMonths} bulan. Anchor ini dikunci; anchor bulan berikutnya tetap dapat diedit.
                     </AlertDescription>
                 </Alert>
                 <Form methods={form} onSubmit={onSubmit} className="space-y-4">

@@ -69,17 +69,17 @@ describe("WorkOrderDialog", () => {
     test("uses the displayed Rekomendasi as the default order quantity", () => {
         renderDialog();
 
-        expect(screen.getByText("106")).toBeTruthy();
-        expect(screen.getByText("-5")).toBeTruthy();
-        expect((screen.getByLabelText("Quantity Workorder") as HTMLInputElement).value).toBe("106");
+        expect(screen.getByText("105,5")).toBeTruthy();
+        expect(screen.getByText("-5,5")).toBeTruthy();
+        expect((screen.getByLabelText("Quantity Workorder") as HTMLInputElement).value).toBe("105.5");
     });
 
-    test("rounds a persisted work-order quantity before displaying it", () => {
+    test("preserves persisted work-order quantity to its canonical two decimals", () => {
         renderDialog({
             work_order_status: "DRAFT",
             work_order_quantity: 12584489.839999998,
         });
 
-        expect((screen.getByLabelText("Quantity Workorder") as HTMLInputElement).value).toBe("12584490");
+        expect((screen.getByLabelText("Quantity Workorder") as HTMLInputElement).value).toBe("12584489.84");
     });
 });

@@ -1,0 +1,74 @@
+// @vitest-environment jsdom
+import { expect, test, vi } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
+import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import { getRmRecommendationColumns } from "@/features/forecast/rm/components/recommendation-columns";
+
+const permission = vi.hoisted(() => ({ adjust: true }));
+vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => permission.adjust }) }));
+const rowData: ResponseForecastRmDTO = {
+    rm_slug: "kain-katun", rm_code: "RM-001", rm_name: "Kain Katun",
+    z_value: 1.65, lead_time: 14, moq: 0, current_stock: 50, need_produce: 20,
+    total_forecast: 100, safety_stock: 10, total_demand: 110, add_ss_ratio: 0, safety_percentage: 0, mape: 12.3456,
+    sales_history: [
+        { month: 11, year: 2025, actual_sales: 80 },
+        { month: 12, year: 2025, actual_sales: 90 },
+        { month: 1, year: 2026, actual_sales: 100 },
+    ],
+    monthly_data: [
+        { month: 1, year: 2026, base_forecast: 100, final_forecast: 100, trend: "STABLE", status: "DRAFT", is_actionable: true, additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0, system_ratio: 0, model_used: "AUTO", actual_sales: null, need_buy: true },
+    ],
+    safety_stock_summary: null,
+    recipe_safety_stock_avg: 55.5,
+    effective_safety_stock: 10,
+    total_need: 100,
+    total_need_horizon_effective: 1,
+    net_stock: 40,
+    open_po_quantity: 15,
+    open_po_monthly: [],
+    available_stock: 55,
+    recommendation_quantity: 45,
+    total_need_horizon: null,
+    work_order_status: null,
+    work_order_quantity: null,
+};
+
+const onEditNeed = vi.fn();
+function Table({ locked = false }: { locked?: boolean }) {
+    const row = { ...rowData, planning: { source: "FG_BOM" as const, group: null, supplier_priority_valid: true, work_order_id: null, hidden_at: null, effective_horizon: 1, monthly: [{ month: 1, year: 2026, source_need: 0.5, override_need: 0.25, effective_need: 0.25, locked }], safety_stock: 10, total_need: 0.25, total_need_two_months: 0.25, recommendation_quantity: 0.25 } };
+    const columns = getRmRecommendationColumns({ periods: [{ month: 1, year: 2026 }], fgForecastActive: true, onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn(), onWorkOrder: vi.fn(), onEditHorizon: vi.fn(), onEditNeed });
+    const table = useReactTable({ data: [row], columns, getCoreRowModel: getCoreRowModel() });
+    return <table><thead>{table.getHeaderGroups().map(group => <tr key={group.id}>{group.headers.map(header => <th key={header.id}>{flexRender(header.column.columnDef.header, header.getContext())}</th>)}</tr>)}</thead><tbody data-testid="table-body">{table.getRowModel().rows.map(row => <tr key={row.id}>{row.getVisibleCells().map(cell => <td key={cell.id} data-testid={cell.column.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}</tbody></table>;
+}
+
+test("month labels live in headers while body quantities keep period-specific actions", () => {
+    permission.adjust = true;
+    render(<Table />);
+    expect(within(screen.getByRole("columnheader", { name: /Sales History/ })).getByText("Nov 2025")).toBeTruthy();
+    expect(within(screen.getByRole("columnheader", { name: /Needs Buy/ })).getByText("Jan 2026")).toBeTruthy();
+    expect(within(screen.getByTestId("table-body")).queryByText("Nov 2025")).toBeNull();
+    expect(within(screen.getByTestId("table-body")).queryByText("Jan 2026")).toBeNull();
+    expect(screen.getByRole("button", { name: "Ubah kebutuhan Kain Katun Jan 2026" })).toBeTruthy();
+});
+
+test("rounds displayed recommendation while retaining its source status and selected need period", () => {
+    permission.adjust = true;
+    onEditNeed.mockClear();
+    render(<Table />);
+    expect(screen.getByTestId("recommendation").textContent).toBe("0Perlu beli");
+    expect(screen.getByTestId("recommendation").textContent).not.toContain(",");
+    expect(screen.getByTestId("recommendation").textContent).toContain("Perlu beli");
+    fireEvent.click(screen.getByRole("button", { name: "Ubah kebutuhan Kain Katun Jan 2026" }));
+    expect(onEditNeed).toHaveBeenCalledWith(expect.objectContaining({ rm_slug: "kain-katun" }), expect.objectContaining({ month: 1, year: 2026 }));
+});
+
+test("locked needs and read-only users cannot edit", () => {
+    permission.adjust = true;
+    const view = render(<Table locked />);
+    expect(screen.getByRole("button", { name: "Ubah kebutuhan Kain Katun Jan 2026" }).hasAttribute("disabled")).toBe(true);
+    permission.adjust = false;
+    view.rerender(<Table />);
+    expect(screen.getByRole("button", { name: "Ubah kebutuhan Kain Katun Jan 2026" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.queryByRole("button", { name: "Buat Workorder" })).toBeNull();
+});

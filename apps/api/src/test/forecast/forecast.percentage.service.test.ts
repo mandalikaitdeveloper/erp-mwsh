@@ -7,6 +7,7 @@ const PREFIX = "FP-SVC-";
 const CHANNEL = "FP_SVC_";
 
 async function cleanup() {
+    await prisma.forecastArchive.deleteMany({ where: { finalized_by: ACTOR } });
     await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
     await prisma.fGSafetyStock.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
     await prisma.fGIssuance.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
@@ -154,12 +155,13 @@ describe("runForecast — PERCENTAGE", () => {
         expect(unlocked.percentage_snapshot_available).toBeUndefined();
         for (const forecast_method of ["PERCENTAGE", "MODEL"] as const) {
             await setMethod(forecast_method, true);
+            // Mixed windows retain the archived anchor and write only live months.
             await run({ fg_slug: first.slug, start_month: 1, start_year: 2026, horizon: 2 }, ACTOR);
             const historical = await detail(first.slug, 1, 2026, 2);
             expect(historical.distribution_percentage).toBe(60);
             expect(historical.reference_distribution_percentage).toBe(50);
             expect(historical.safety_percentage).toBe(25);
-            expect(historical.percentage_snapshot_available).toBe(true);
+            expect(historical.history?.state).toBe("COMPLETE");
             expect(await prisma.forecast.findFirstOrThrow({ where: { fg_id: first.id, month: 1 } })).toEqual(locked);
             expect(await prisma.fGSafetyStock.findFirstOrThrow({ where: { fg_id: first.id, month: 1 } })).toEqual(lockedSafety);
             if (forecast_method === "PERCENTAGE") {
@@ -194,7 +196,7 @@ describe("runForecast — PERCENTAGE", () => {
         expect((await get({ start_month: 1, start_year: 2026, search: "not-found", take: 1 })).period_finalized).toBe(true);
         expect(await prisma.forecast.findFirstOrThrow({ where: { fg_id: fg.id, month: 1 } })).toEqual(locked);
         expect(await detail(fg.slug, 1, 2026, 1)).toMatchObject({ distribution_percentage: 60,
-            reference_distribution_percentage: 50, safety_percentage: 25, percentage_snapshot_available: true });
+            reference_distribution_percentage: 50, safety_percentage: 25, history: { state: "COMPLETE" } });
     });
 
     test("does not overwrite a FINALIZED month", async () => {

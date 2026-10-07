@@ -27,17 +27,19 @@ export function getForecastOthersColumns({
     sortBy,
     sortOrder,
     onSort,
+    readOnly = false,
 }: {
+    readOnly?: boolean;
     periods: Period[];
-    safetyWindowMonths: number;
-    salesHistoryMonths: number;
+    safetyWindowMonths: number | null;
+    salesHistoryMonths: number | null;
     onEditBase: (row: ResponseForecastDTO, period: Period) => void;
     onResetRow: (row: ResponseForecastDTO) => void;
     sortBy?: string;
     sortOrder?: "asc" | "desc";
     onSort?: (key: string) => void;
 }): ColumnDef<ResponseForecastDTO>[] {
-    return [
+    const columns: ColumnDef<ResponseForecastDTO>[] = [
         {
             id: "fg_code",
             enableHiding: false,
@@ -54,7 +56,7 @@ export function getForecastOthersColumns({
         },
         {
             id: "sales-history",
-            header: () => <SalesHistoryHeader start={periods[0]} months={salesHistoryMonths} />,
+            header: () => <SalesHistoryHeader start={periods[0]} months={salesHistoryMonths ?? 0} />,
             cell: ({ row }) => <SalesHistoryValues history={row.original.sales_history} />,
         },
         {
@@ -66,7 +68,8 @@ export function getForecastOthersColumns({
                         const found = row.original.monthly_data.find(
                             (m) => m.month === period.month && m.year === period.year,
                         );
-                        const locked = found?.status === "FINALIZED";
+                        const locked = readOnly || found?.status === "FINALIZED";
+                        if (readOnly) return <span key={`${period.year}-${period.month}`} className="flex h-7 min-w-[64px] items-center justify-center text-[10px] font-bold tabular-nums">{found ? formatForecastQty(found.final_forecast ?? found.base_forecast) : "—"}</span>;
                         return (
                             <div key={`${period.year}-${period.month}`} className="flex min-w-[64px] flex-1 flex-col items-center">
                                 <Can
@@ -111,7 +114,7 @@ export function getForecastOthersColumns({
                 </span>
             ),
             cell: ({ row }) => (
-                <SafetyPercentagePopover row={row.original} safetyWindowMonths={safetyWindowMonths} />
+                readOnly ? <span className="text-sm font-bold tabular-nums">{formatQty(row.original.safety_percentage)}%</span> : <SafetyPercentagePopover row={row.original} safetyWindowMonths={safetyWindowMonths ?? 0} />
             ),
         },
         {
@@ -183,4 +186,5 @@ export function getForecastOthersColumns({
             ),
         },
     ];
+    return columns.filter((column) => !readOnly || column.id !== "actions");
 }

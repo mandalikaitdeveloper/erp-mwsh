@@ -1,4 +1,10 @@
+import { findHistoryHeader, parseHistoryContext } from "../history/history.read.shared.js";
+import { exportCsv as exportHistoryCsv } from "../history/history.service.js";
+import { guardHistoryPeriods } from "../history/history.transaction.shared.js";
+import { finalizeHistory } from "../history/history.capture.shared.js";
+import type { RequestForecastHistoryDTO } from "@erp/shared/forecast/history/history.schema";
 import prisma from "../../../../config/prisma.js";
+import { withRmPlanningSnapshot } from "./internal/rm-planning.snapshot.shared.js";
 import { Prisma } from "@prisma/client";
 import type {
     RequestForecastRmDTO,
@@ -24,7 +30,6 @@ import {
 import {
     updateManualRmForecast,
     updateSafetyRatioRm,
-    finalizeForecastRmPeriod,
     upsertTotalNeedHorizonRm,
     upsertSafetyPercentageRm,
 } from "./internal/rm-forecast.mutation.shared.js";
@@ -33,6 +38,19 @@ import {
     resetForecastRmByRm,
     bulkResetForecastRm,
 } from "./internal/rm-forecast.reset.shared.js";
+import {
+    resetPlanningOverride as resetPlanningOverrideShared,
+    savePlanningOverride as savePlanningOverrideShared,
+    setPlanningHorizon as setPlanningHorizonShared,
+    setPlanningVisibility as setPlanningVisibilityShared,
+} from "./internal/rm-planning.mutation.shared.js";
+import type { RequestRmPlanningDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
+import type { RmPlanningColumnDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
+import {
+    buildRmPlanningTableCsv,
+    DEFAULT_RM_PLANNING_COLUMNS,
+    getRmPlanningReport,
+} from "./internal/rm-planning.report.shared.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/errors.js";
 import { isPrismaNotFoundError } from "../../../../lib/prisma-errors.js";
 
@@ -60,24 +78,45 @@ export const run = async (
 export const get = async (
     query: QueryForecastRmDTO,
 ): Promise<PaginatedResponse<ResponseForecastRmDTO, QueryForecastRmDTO>> =>
-    getForecastRm(prisma, query);
+    withRmPlanningSnapshot(prisma, (db) => getForecastRm(db, query));
 
 export const exportCsv = async (query: QueryForecastRmDTO): Promise<Buffer> => {
-    const rows: ResponseForecastRmDTO[] = [];
+    const current = new Date();
+    const archived = await findHistoryHeader(prisma, "RM", query.start_year ?? current.getUTCFullYear(), query.start_month ?? current.getUTCMonth() + 1);
+    if (archived) {
+        const context = parseHistoryContext(archived);
+        if (context.state !== "COMPLETE") throw new ConflictError("Snapshot lengkap untuk periode ini tidak tersedia", "FORECAST_HISTORY_INCOMPLETE");
+        return exportHistoryCsv(archived.id, {
+            search: query.search, group: query.group, visibility: query.visibility,
+            sortBy: query.sortBy, sortOrder: query.sortOrder, export_columns: query.export_columns,
+        }, query.selected_rm_slugs?.split(","));
+    }
+    // Explicit table mode: honor filters, selection and exported columns. The
+    // legacy request (no export_mode) keeps its original row-per-month shape.
+    if (query.export_mode === "table") {
+        const columns = query.export_columns
+            ? (query.export_columns.split(",") as RmPlanningColumnDTO[])
+            : DEFAULT_RM_PLANNING_COLUMNS;
+        const reportRows = await withRmPlanningSnapshot(prisma, (db) => getRmPlanningReport(db, query), 120_000);
+        return buildRmPlanningTableCsv(reportRows, columns, query);
+    }
     const horizon = query.horizon ?? DEFAULT_FORECAST_HORIZON;
-    let page = 1;
-    let total = 0;
-    do {
-        const result = await getForecastRm(prisma, { ...query, page, take: EXPORT_PAGE_SIZE });
-        total = result.total;
-        // One exported line represents one RM-period, not one RM card.
-        if (total * horizon > EXPORT_MAX_ROWS) {
-            throw new BadRequestError("Export melebihi batas 50.000 baris");
-        }
-        rows.push(...result.items);
-        page += 1;
-        if (result.items.length === 0) break;
-    } while (rows.length < total);
+    const rows = await withRmPlanningSnapshot(prisma, async (db) => {
+        const items: ResponseForecastRmDTO[] = [];
+        let page = 1;
+        let total = 0;
+        do {
+            const result = await getForecastRm(db, { ...query, page, take: EXPORT_PAGE_SIZE });
+            total = result.total;
+            if (total * horizon > EXPORT_MAX_ROWS) {
+                throw new BadRequestError("Export melebihi batas 50.000 baris");
+            }
+            items.push(...result.items);
+            page += 1;
+            if (result.items.length === 0) break;
+        } while (items.length < total);
+        return items;
+    }, 120_000);
     const headers = ["RM_SLUG", "RM_CODE", "RM_NAME", "MONTH", "YEAR", "BASE_FORECAST", "FINAL_FORECAST", "STATUS", "NEED_BUY", "NEED_PURCHASE", "CURRENT_STOCK", "OPEN_PO_QUANTITY", "RECOMMENDATION_QUANTITY"];
     return toCsv(headers, rows.flatMap((row) => {
         const needPurchase = row.monthly_data[0]
@@ -99,7 +138,11 @@ export const detail = async (
     year: number,
     horizon = DEFAULT_FORECAST_HORIZON,
 ): Promise<ResponseForecastRmDTO> =>
-    getForecastRmDetail(prisma, rm_slug, month, year, horizon);
+    withRmPlanningSnapshot(prisma, (db) => getForecastRmDetail(db, rm_slug, month, year, horizon));
+
+export const planningReport = async (
+    query: QueryForecastRmDTO,
+): Promise<ResponseForecastRmDTO[]> => withRmPlanningSnapshot(prisma, (db) => getRmPlanningReport(db, query), 120_000);
 
 export const listOpenPo = async (
     rm_slug: string,
@@ -123,10 +166,12 @@ export const upsertSafetyRatio = async (
     updateSafetyRatioRm(prisma, body, actorEmail);
 
 export const finalize = async (
-    data: Required<Pick<RequestForecastRmDTO, "month" | "year">>,
+    data: Pick<RequestForecastHistoryDTO, "month" | "year"> & Partial<Pick<RequestForecastHistoryDTO, "horizon" | "po_months">>,
     actorEmail: string,
-): Promise<ResponseForecastRmCountDTO> =>
-    finalizeForecastRmPeriod(prisma, data, actorEmail);
+): Promise<ResponseForecastRmCountDTO> => {
+    const result = await finalizeHistory(prisma, { scope: "RM", month: data.month, year: data.year, horizon: data.horizon ?? 4, poMonths: data.po_months ?? 3 }, actorEmail);
+    return { count: result.finalizedCount, history: result.context };
+};
 
 export const deleteByPeriod = async (
     data: Required<Pick<QueryForecastRmDTO, "month" | "year">>,
@@ -162,6 +207,30 @@ export const upsertSafetyPercentage = async (
 ): Promise<ResponseForecastRmMutationDTO> =>
     upsertSafetyPercentageRm(prisma, body, actorEmail);
 
+export const setPlanningHorizon = async (
+    body: Required<Pick<RequestRmPlanningDTO, "rm_slugs" | "total_need_horizon">>,
+    actorEmail: string,
+): Promise<ResponseForecastRmCountDTO> =>
+    setPlanningHorizonShared(prisma, body, actorEmail);
+
+export const savePlanningOverride = async (
+    body: Required<Pick<RequestRmPlanningDTO, "rm_slug" | "month" | "year" | "quantity">>,
+    actorEmail: string,
+): Promise<ResponseForecastRmMutationDTO> =>
+    savePlanningOverrideShared(prisma, body, actorEmail);
+
+export const resetPlanningOverride = async (
+    body: Required<Pick<RequestRmPlanningDTO, "rm_slug" | "month" | "year">>,
+    actorEmail: string,
+): Promise<ResponseForecastRmMutationDTO> =>
+    resetPlanningOverrideShared(prisma, body, actorEmail);
+
+export const setPlanningVisibility = async (
+    body: Required<Pick<RequestRmPlanningDTO, "rm_slugs" | "month" | "year" | "hidden">>,
+    actorEmail: string,
+): Promise<ResponseForecastRmCountDTO> =>
+    setPlanningVisibilityShared(prisma, body, actorEmail);
+
 type WorkOrderKey = { rm_slug: string; month: number; year: number };
 type WorkOrderSaveInput = WorkOrderKey & { work_order_quantity: number };
 
@@ -184,7 +253,9 @@ export const saveWorkOrder = async (
     actorEmail: string,
 ): Promise<ResponseForecastRmWorkOrderDTO> => {
     const rm = await findWorkOrderRm(body.rm_slug);
-    const [row] = await prisma.$queryRaw<
+    return prisma.$transaction(async (tx) => {
+    await guardHistoryPeriods(tx, [{ scope: "RM", month: body.month, year: body.year }]);
+    const [row] = await tx.$queryRaw<
         Array<{ status: "DRAFT" | "APPROVED"; quantity: { toNumber(): number } }>
     >`
         INSERT INTO "rm_work_orders" (
@@ -204,6 +275,7 @@ export const saveWorkOrder = async (
         throw new BadRequestError("Workorder APPROVED harus direset sebelum diubah");
     }
     return mapWorkOrder(row);
+    });
 };
 
 export const approveWorkOrder = async (
@@ -212,11 +284,14 @@ export const approveWorkOrder = async (
 ): Promise<ResponseForecastRmWorkOrderDTO> => {
     const rm = await findWorkOrderRm(body.rm_slug);
     try {
-        const row = await prisma.rMWorkOrder.update({
+        return await prisma.$transaction(async (tx) => {
+        await guardHistoryPeriods(tx, [{ scope: "RM", month: body.month, year: body.year }]);
+        const row = await tx.rMWorkOrder.update({
             where: { rm_id_month_year: { rm_id: rm.id, month: body.month, year: body.year } },
             data: { status: "APPROVED", approved_by: actorEmail, approved_at: new Date(), updated_by: actorEmail },
         });
         return mapWorkOrder(row);
+        });
     } catch (err) {
         if (isPrismaNotFoundError(err)) throw new NotFoundError("Workorder tidak ditemukan");
         throw err;
@@ -232,6 +307,7 @@ export const resetWorkOrder = async (
     const rm = await findWorkOrderRm(rm_slug);
 
     return prisma.$transaction(async (tx) => {
+        await guardHistoryPeriods(tx, [{ scope: "RM", month, year }]);
         const locked = await tx.$queryRaw<
             Array<{
                 id: number;

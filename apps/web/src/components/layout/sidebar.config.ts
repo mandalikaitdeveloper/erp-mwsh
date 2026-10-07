@@ -28,6 +28,7 @@ import {
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { anyPurchaseApprovePermission } from "@/features/purchase/po/po-permissions";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
+import type { RmNavigationGroup } from "@/features/forecast/rm/planning-navigation";
 
 export const SYSTEM_ADMIN_PERMS: PermissionKey[] = [
   PERMISSIONS.system.divisionManage,
@@ -39,6 +40,7 @@ export type SidebarItemConfig = {
   /** Section divider label rendered as an uppercase heading, not a link. */
   label?: string;
   url?: string;
+  rmPlanningGroup?: RmNavigationGroup;
   icon?: LucideIcon;
   badge?: number;
   /** Extra path prefixes that also mark this item active (e.g. sibling tabs). */
@@ -290,6 +292,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
           //   icon: TrendingUpDown,
           //   perm: PERMISSIONS.forecastRm.read,
           // },
+          { title: "Arsip Periode", url: "/forecast/history", icon: History, perm: [PERMISSIONS.forecast.read, PERMISSIONS.forecastRm.read] },
           {
             title: "Resep (BOM)",
             url: "/forecast/recipe",
@@ -305,11 +308,15 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         perm: PERMISSIONS.forecastRm.read,
         items: [
           {
-            title: "Master Forecast",
+            title: "Master RM",
+            rmPlanningGroup: "ALL",
             url: "/forecast/rm",
             icon: TrendingUpDown,
             perm: PERMISSIONS.forecastRm.read,
           },
+          { title: "FFO", url: "/forecast/rm", rmPlanningGroup: "FFO", icon: FlaskConical, perm: PERMISSIONS.forecastRm.read },
+          { title: "FP Import", url: "/forecast/rm", rmPlanningGroup: "FP_IMPORT", icon: TruckElectric, perm: PERMISSIONS.forecastRm.read },
+          { title: "FP Local", url: "/forecast/rm", rmPlanningGroup: "FP_LOCAL", icon: Store, perm: PERMISSIONS.forecastRm.read },
         ],
       },
     ],
@@ -542,6 +549,7 @@ const BLOCKED_SUBMODULES = new Set([
   // "Forecast FG" (/forecast) inside the Forecast group must not stay
   // active on its /others child — that child has its own "Forecast Others" nav item.
   "others",
+  "history",
 ]);
 
 export function isPathActive(pathname: string, target: string) {
@@ -588,6 +596,7 @@ function pruneOrphanLabels(items: SidebarItemConfig[]): SidebarItemConfig[] {
 export function filterSidebarItems(
   items: SidebarItemConfig[],
   can: PermPredicate,
+  fgForecastActive = false,
 ): SidebarItemConfig[] {
   const kept: SidebarItemConfig[] = [];
 
@@ -597,11 +606,18 @@ export function filterSidebarItems(
       continue;
     }
     if (!isItemAllowed(item, can)) continue;
+    if (fgForecastActive && item.rmPlanningGroup === "ALL") continue;
 
     if (item.items?.length) {
-      const children = filterSidebarItems(item.items, can);
+      const children = filterSidebarItems(item.items, can, fgForecastActive);
       if (children.some((c) => c.url || c.items?.length)) {
-        kept.push({ ...item, items: children });
+        kept.push({
+          ...item,
+          title: fgForecastActive && item.items.some((child) => child.rmPlanningGroup === "ALL")
+            ? "Rekomendasi"
+            : item.title,
+          items: children,
+        });
       }
       continue;
     }
@@ -615,8 +631,9 @@ export function filterSidebarItems(
 export function filterSidebarGroups(
   groups: SidebarGroupConfig[],
   can: PermPredicate,
+  fgForecastActive = false,
 ): SidebarGroupConfig[] {
   return groups
-    .map((group) => ({ ...group, items: filterSidebarItems(group.items, can) }))
+    .map((group) => ({ ...group, items: filterSidebarItems(group.items, can, fgForecastActive) }))
     .filter((group) => group.items.some((i) => i.url || i.items?.length));
 }

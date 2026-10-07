@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "bun:test";
 import { Client } from "pg";
+import { assertCurrentTestEnvironment } from "../test-environment.js";
 
 // Run only this path (preload skips shared DB/Redis resets for migration tests):
 // bun test src/test/migration/purchase-database-contract.test.ts
@@ -16,8 +17,8 @@ function assertLocalTestDatabase(): URL {
   const url = new URL(databaseUrl);
   const ciDatabase = url.hostname === "127.0.0.1" && url.port === "55439"
     && url.pathname === "/purchase_hardening_test" && url.username === "purchase_test" && !url.search;
-  const localDatabase = ["localhost", "127.0.0.1"].includes(url.hostname) && url.port === "5432"
-    && url.pathname === "/flamboyan_test" && url.username === "Flamboyan"
+  const localDatabase = ["localhost", "127.0.0.1"].includes(url.hostname) && (url.port || "5432") === "5432"
+    && url.pathname === "/flamboyan_test" && url.username.length > 0
     && (!url.search || url.search === "?schema=public");
   if (
     !["postgres:", "postgresql:"].includes(url.protocol)
@@ -28,6 +29,7 @@ function assertLocalTestDatabase(): URL {
 
 // Fail during discovery, before preload's beforeAll can reset public tables.
 assertLocalTestDatabase();
+await assertCurrentTestEnvironment(true);
 if (process.env.ARCH_ONLY !== "1" && !process.argv.some((arg) => arg.includes("src/test/migration/"))) {
   throw new Error("Run with the explicit src/test/migration/ path to bypass shared DB/Redis resets");
 }

@@ -10,17 +10,25 @@ import { TotalNeedDialog } from "./total-need-dialog";
 import type { OpenPoPeriod } from "./open-po-columns";
 
 export function getPlanningColumns({
+  planningMode = false,
   periodsLength,
   onWorkOrder,
   openPoPeriods = [],
   onOpenPoCell,
+  readOnly = false,
 }: {
+  readOnly?: boolean;
+  planningMode?: boolean;
   periodsLength: number;
   onWorkOrder: (row: ResponseForecastRmDTO) => void;
   openPoPeriods?: OpenPoPeriod[];
   onOpenPoCell?: (row: ResponseForecastRmDTO, period: OpenPoPeriod) => void;
 }): ColumnDef<ResponseForecastRmDTO>[] {
   return [
+    ...(planningMode ? ([
+      { id: "supplier_group", header: "Grup Supplier", cell: ({ row }) => <div className="text-xs">{row.original.planning ? <>{row.original.planning.group ?? "Belum terklasifikasi"}{!row.original.planning.supplier_priority_valid && <p className="text-destructive">Supplier prioritas tidak valid</p>}</> : "Planning tidak tersedia"}</div> },
+      { id: "source", header: "Sumber", cell: ({ row }) => <span className="text-xs">{row.original.planning?.source === "FG_BOM" ? "FG → BOM" : row.original.planning?.source === "RM_ENGINE" ? "Engine RM" : "Planning tidak tersedia"}</span> },
+    ] satisfies ColumnDef<ResponseForecastRmDTO>[]) : []),
     {
       id: "total_need",
       header: () => (
@@ -34,11 +42,12 @@ export function getPlanningColumns({
         </div>
       ),
       cell: ({ row }) => (
-        <div className="flex flex-col items-center justify-center rounded-xl border border-warning/25 bg-warning/10 px-2 py-1.5 min-w-[90px]">
-          <TotalNeedDialog row={row.original} maxHorizon={periodsLength} />
+        <div className="flex flex-col items-center justify-center rounded-md border border-warning/25 bg-warning/10 px-2 py-1.5 min-w-[90px]">
+          {planningMode ? <><span className="font-mono text-sm font-bold">{row.original.planning ? formatQty(row.original.planning.total_need) : "Tidak tersedia"}</span>{row.original.planning && <span className="text-[9px]">{row.original.planning.effective_horizon} Bln</span>}</> : readOnly ? <span className="font-mono text-sm font-bold">{formatQty(row.original.total_need)}</span> : <TotalNeedDialog row={row.original} maxHorizon={periodsLength} />}
         </div>
       ),
     },
+    ...(planningMode ? ([{ id: "total_need_two_months", header: "Benchmark 2 Bulan", cell: ({ row }) => <span className="font-mono text-sm">{row.original.planning ? formatQty(row.original.planning.total_need_two_months) : "Tidak tersedia"}</span> }] satisfies ColumnDef<ResponseForecastRmDTO>[]) : []),
     {
       id: "recommendation",
       header: () => (
@@ -52,7 +61,8 @@ export function getPlanningColumns({
         </span>
       ),
       cell: ({ row }) => {
-        const recQty = row.original.recommendation_quantity;
+        if (planningMode && !row.original.planning) return <span>Tidak tersedia</span>;
+        const recQty = planningMode && row.original.planning ? row.original.planning.recommendation_quantity : row.original.recommendation_quantity;
         if (recQty <= 0) {
           return (
             <span className="inline-flex items-center justify-center whitespace-nowrap rounded-full border border-success/25 bg-success/10 px-2 py-0.5 text-[10px] font-bold text-success">
@@ -81,6 +91,7 @@ export function getPlanningColumns({
           status && quantity !== null
             ? `Buka Workorder ${status} ${formatQty(quantity)}`
             : "Buat Workorder";
+        if (readOnly) return <span className="text-xs">{status && quantity !== null ? label : "Belum ada"}</span>;
         return (
           <Can perm={PERMISSIONS.forecastRm.adjust}>
             <Button

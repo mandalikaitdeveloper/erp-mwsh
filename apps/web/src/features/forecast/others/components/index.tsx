@@ -1,3 +1,4 @@
+import { ArchivedPeriodView } from "@/features/forecast/history/components/period-view";
 import { useEffect, useMemo, useState } from "react";
 import { useAuthQuery } from "@/features/auth/use.auth";
 import { isForecastReportColumnId } from "@erp/shared/forecast/forecast-report";
@@ -101,6 +102,8 @@ export function ForecastOthersList() {
             setError({ message: "Tidak ada data Forecast Others untuk dicetak." });
         }
     };
+
+    if (meta?.history && meta.history.state !== "LIVE") return <ArchivedPeriodView context={meta.history} filters={{ search: table.queryParams.search, page: table.queryParams.page, take: table.queryParams.take, sortBy: table.sortBy, sortOrder: table.sortOrder }} />;
 
     return (
         <div className="flex w-full flex-col gap-5">
@@ -213,7 +216,7 @@ export function ForecastOthersList() {
             </Card>
 
             <BaseForecastDialog target={baseTarget} onOpenChange={(open) => !open && setBaseTarget(null)} />
-            <FinalizeOthersDialog open={finalizeOpen} onOpenChange={setFinalizeOpen} month={table.start_month} year={table.start_year} />
+            <FinalizeOthersDialog open={finalizeOpen} onOpenChange={setFinalizeOpen} month={table.start_month} year={table.start_year} defaultHorizon={table.horizon} />
             <ResetConfirmDialog
                 open={!!resetRow}
                 onOpenChange={(o) => !o && setResetRow(null)}

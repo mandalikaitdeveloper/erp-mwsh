@@ -60,6 +60,16 @@ const GATED = [
 const UNGATED = ["Dashboard", "Kurs Valuta", "Akun Saya"] as const;
 
 describe("sidebar permission filtering", () => {
+    it("keeps period archives reachable for either forecast reader when FG mode hides Master RM", () => {
+        for (const permission of [PERMISSIONS.forecast.read, PERMISSIONS.forecastRm.read]) {
+            const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([permission]), true);
+            expect(itemsOf(groups, "Arsip Periode")).toEqual([
+                expect.objectContaining({ url: "/forecast/history" }),
+            ]);
+            expect(titlesOf(groups).has("Master RM")).toBe(false);
+        }
+        expect(itemsOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([])), "Arsip Periode")).toHaveLength(0);
+    });
     it("places FG and RM master lists directly in Core", () => {
         const core = SIDEBAR_GROUPS.find((group) => group.label === "Core");
         expect(core?.items).toEqual(expect.arrayContaining([
@@ -221,11 +231,18 @@ describe("sidebar permission filtering", () => {
     it("keeps Forecast Others out of the RM-only permission domain", () => {
         const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.forecastRm.read]));
         expect(itemsOf(groups, "Forecast RM")[0]?.items).toEqual([
-            expect.objectContaining({ title: "Master Forecast", url: "/forecast/rm" }),
+            expect.objectContaining({ title: "Master RM", url: "/forecast/rm", rmPlanningGroup: "ALL" }),
+            expect.objectContaining({ title: "FFO", rmPlanningGroup: "FFO" }),
+            expect.objectContaining({ title: "FP Import", rmPlanningGroup: "FP_IMPORT" }),
+            expect.objectContaining({ title: "FP Local", rmPlanningGroup: "FP_LOCAL" }),
         ]);
         expect(itemsOf(groups, "Forecast Others")).toHaveLength(0);
         expect(itemsOf(groups, "Pengaturan")).toHaveLength(0);
         expect(itemsOf(groups, "Pengaturan Forecast")).toHaveLength(0);
+    });
+    it("hides only RM master while FG Forecast is active", () => {
+        const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.forecastRm.read]), true);
+        expect(itemsOf(groups, "Rekomendasi")[0]?.items?.map(item => item.rmPlanningGroup)).toEqual(["FFO", "FP_IMPORT", "FP_LOCAL"]);
     });
 
     it("shows Suppliers and General only for a holder of supplier:read", () => {

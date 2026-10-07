@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, test, expect } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, test, expect } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import {
@@ -69,6 +69,30 @@ describe("fetchDirectIssuanceMap", () => {
 const OPEN_PREFIX = "RMOPEN-";
 const ACTOR = "rm-open-read@test.local";
 const ANCHOR = { year: 2026, month: 8 };
+
+// These fixtures exercise the independent RM engine source; pin the mode so the
+// active FG-BOM projection does not zero out an RM with no FG recipe.
+const FORECAST_SETTING_ID = 1;
+let previousFgForecastActive: boolean | null = null;
+beforeAll(async () => {
+    const setting = await prisma.forecastSetting.findUnique({ where: { id: FORECAST_SETTING_ID } });
+    previousFgForecastActive = setting?.fg_forecast_active ?? null;
+    await prisma.forecastSetting.upsert({
+        where: { id: FORECAST_SETTING_ID },
+        create: { id: FORECAST_SETTING_ID, fg_forecast_active: false },
+        update: { fg_forecast_active: false },
+    });
+});
+afterAll(async () => {
+    if (previousFgForecastActive === null) {
+        await prisma.forecastSetting.deleteMany({ where: { id: FORECAST_SETTING_ID } });
+    } else {
+        await prisma.forecastSetting.update({
+            where: { id: FORECAST_SETTING_ID },
+            data: { fg_forecast_active: previousFgForecastActive },
+        });
+    }
+});
 
 const cleanup = async (): Promise<void> => {
     const rmIds = await prisma.rawMaterial.findMany({
@@ -352,8 +376,9 @@ describe("Forecast RM Open PO batched read", () => {
         const bySlug = new Map(result.items.map((row) => [row.rm_slug, row]));
         expect(bySlug.get("rm-open-a")?.open_po_quantity).toBe(90);
         expect(bySlug.get("rm-open-b")?.open_po_quantity).toBe(35);
-        // 1 = agregat Open PO total, 1 = agregat Open PO per bulan. Keduanya batched per halaman.
-        expect(rawCalls).toBe(2);
+        // 2 = scope count + scope page, 1 = agregat Open PO total, 1 = agregat Open PO
+        // per bulan. Semuanya batched per halaman (tidak tumbuh per RM).
+        expect(rawCalls).toBe(4);
         void rmA;
     });
 

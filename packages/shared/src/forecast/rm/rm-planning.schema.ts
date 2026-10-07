@@ -1,0 +1,83 @@
+import { z } from "zod";
+import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { Decimal18x2Schema } from "./rm-forecast.numeric.js";
+
+export const RmPlanningGroupSchema = z.enum(["FFO", "FP_IMPORT", "FP_LOCAL"]);
+export type RmPlanningGroupDTO = z.infer<typeof RmPlanningGroupSchema>;
+
+export const RmPlanningVisibilitySchema = z.enum(["VISIBLE", "HIDDEN", "ALL"]);
+export type RmPlanningVisibilityDTO = z.infer<typeof RmPlanningVisibilitySchema>;
+
+const slug = z.string().trim().min(1, "RM wajib diisi").max(150);
+const slugs = z.array(slug).min(1, "Pilih minimal satu RM").max(500)
+  .refine((values) => new Set(values).size === values.length, "Pilihan RM tidak boleh duplikat");
+
+export const RmPlanningColumnSchema = z.enum([
+  "rm_code", "rm_name", "lead_time", "moq", "sales-history", "forecast-values",
+  "mape", "total_forecast", "safety_stock", "total_demand", "need_produce",
+  "recipe_safety_stock_avg", "add_ss_ratio", "total_need", "recommendation",
+  "workorder", "current_stock", "net_stock", "current_stock_open_po",
+  "open_po_monthly", "total_po", "supplier_group", "source", "total_need_two_months",
+]);
+export type RmPlanningColumnDTO = z.infer<typeof RmPlanningColumnSchema>;
+
+export const RequestRmPlanningSchema = z.object({
+  rm_slug: slug.optional(),
+  rm_slugs: slugs.optional(),
+  month: z.number().int().min(1).max(12).optional(),
+  year: z.number().int().min(2000).max(2100).optional(),
+  quantity: Decimal18x2Schema.optional(),
+  total_need_horizon: z.number().int().min(1).max(12).optional(),
+  hidden: z.boolean().optional(),
+});
+export type RequestRmPlanningDTO = z.input<typeof RequestRmPlanningSchema>;
+
+export const ParamRmPlanningSchema = z.object({ rm_slug: slug });
+export type ParamRmPlanningDTO = z.infer<typeof ParamRmPlanningSchema>;
+
+const exportColumns = z.string().max(2000).refine((value) => {
+  const columns = value.split(",");
+  return columns.length > 0 && new Set(columns).size === columns.length
+    && columns.every((column) => RmPlanningColumnSchema.safeParse(column).success);
+}, "Kolom export tidak valid");
+
+const selectedSlugs = z.string().max(75500).refine((value) =>
+  slugs.safeParse(value.split(",")).success, "Pilihan RM tidak valid");
+
+// Shared query fields: single source mixed into the RM base query and the
+// standalone planning query. Plain field map keeps both schemas base (no
+// .extend()/.merge() derivative in the schema file) — Iron Law preserved.
+export const RmPlanningQueryFields = {
+  group: RmPlanningGroupSchema.optional(),
+  visibility: RmPlanningVisibilitySchema.optional(),
+  month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
+  year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)).optional(),
+  export_mode: z.literal("table").optional(),
+  export_columns: exportColumns.optional(),
+  selected_rm_slugs: selectedSlugs.optional(),
+} as const;
+
+export const QueryRmPlanningSchema = z.object({ ...RmPlanningQueryFields });
+export type QueryRmPlanningDTO = z.infer<typeof QueryRmPlanningSchema>;
+
+export const ResponseRmPlanningSchema = z.object({
+  source: z.enum(["FG_BOM", "RM_ENGINE"]),
+  group: RmPlanningGroupSchema.nullable(),
+  supplier_priority_valid: z.boolean(),
+  work_order_id: z.number().int().positive().nullable(),
+  hidden_at: zDate.nullable(),
+  effective_horizon: z.number().int().min(1).max(12),
+  monthly: z.array(z.object({
+    month: z.number().int().min(1).max(12),
+    year: z.number().int().min(2000).max(2100),
+    source_need: z.number().finite(),
+    override_need: z.number().nonnegative().nullable(),
+    effective_need: z.number().finite(),
+    locked: z.boolean(),
+  })).min(1).max(12),
+  safety_stock: z.number().finite(),
+  total_need: z.number().finite(),
+  total_need_two_months: z.number().finite(),
+  recommendation_quantity: z.number().nonnegative(),
+});
+export type ResponseRmPlanningDTO = z.infer<typeof ResponseRmPlanningSchema>;

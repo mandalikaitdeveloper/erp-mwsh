@@ -207,3 +207,7 @@ suite passed (31 tests). Browser verification remains excluded by the existing
 user instruction; automated checks do not claim visual browser approval.
 
 Frontend convention/architecture/typecheck and production build passed. Security-quality, workflow and diff checks passed. No full API or unrelated frontend suites were repeated for this presentation change.
+
+## Immutable finalized periods
+
+Finalize now publishes a scope-wide period snapshot. Saved context overrides current mode/windows; later anchor periods remain writable. See [history contract](../history/README.md) for requests, scoped permissions, provenance, legacy behavior and recovery. Ordinary archived reads/exports use saved values; malformed or incomplete archives never fall back to current calculations.

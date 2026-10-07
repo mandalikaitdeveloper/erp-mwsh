@@ -1,3 +1,4 @@
+import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
 import { useSearch, useNavigate } from "@tanstack/react-router";
@@ -43,8 +44,13 @@ export function useFragrance(params?: QueryFragranceDTO, slug?: string) {
 export function useFragranceForm() {
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
-    const invalidate = () =>
-        qc.invalidateQueries({ queryKey: ["fragrance-suppliers"], type: "all" });
+    const invalidate = () => {
+        void qc.invalidateQueries({ queryKey: ["fragrance-suppliers"], type: "all" });
+        void qc.invalidateQueries({
+            predicate: query => query.queryKey[0] === forecastRmKeys.all[0] && query.queryKey[1] !== "run",
+            type: "all",
+        });
+    };
 
     const create = useMutation<ResponseFragranceDTO, ApiClientError, RequestFragranceDTO>({
         mutationKey: ["fragrance-suppliers", "create"],
@@ -81,8 +87,13 @@ export function useFragranceActions() {
     const setNotif = useSetAtom(notificationAtom);
     const setError = useSetAtom(errorAtom);
     const qc = useQueryClient();
-    const invalidate = () =>
-        qc.invalidateQueries({ queryKey: ["fragrance-suppliers"], type: "all" });
+    const invalidate = () => {
+        void qc.invalidateQueries({ queryKey: ["fragrance-suppliers"], type: "all" });
+        void qc.invalidateQueries({
+            predicate: query => query.queryKey[0] === forecastRmKeys.all[0] && query.queryKey[1] !== "run",
+            type: "all",
+        });
+    };
 
     // Soft-delete moves the fragrance supplier to trash (recoverable via restore).
     const remove = useMutation<{ deleted: boolean }, ApiClientError, string>({

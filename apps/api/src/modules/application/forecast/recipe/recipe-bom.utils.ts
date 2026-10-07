@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import type { ResponseRecipeMaterialDTO } from "@erp/shared/forecast/recipe/materials/materials.schema";
 import { BadRequestError } from "../../../../lib/errors.js";
+import { allocateStock } from "../internal/forecast.stock-allocation.utils.js";
 import type { ResponseFGRecipeBOMDTO } from "./recipe.schema.js";
 
 export type BomAmount = ResponseFGRecipeBOMDTO["safety_stock"];
@@ -136,15 +137,8 @@ export const bomTotalsToWire = (totals: BomTotals): ResponseRecipeMaterialDTO["t
 });
 
 /** Legacy BOM consumes stock once, in chronological order. */
-export const allocateBomForecast = (gross: number[], stock: number): number[] => {
-  let remaining = Math.max(0, stock);
-  return gross.map(value => {
-    const demand = Math.max(0, value);
-    const allocated = Math.min(remaining, demand);
-    remaining -= allocated;
-    return Math.round(demand - allocated);
-  });
-};
+export const allocateBomForecast = (gross: number[], stock: number): number[] =>
+  allocateStock(gross, stock, []).final.map(value => Math.round(value));
 
 export const calculateBomSafety = (actual: number[], percentage: number, isOthers: boolean): number => {
   const fraction = percentage > 0 ? percentage / 100 : isOthers ? 0.25 : 0;

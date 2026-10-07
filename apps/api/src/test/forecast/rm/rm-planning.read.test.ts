@@ -1,0 +1,263 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { Prisma } from "@prisma/client";
+import prisma from "../../../config/prisma.js";
+import * as forecastService from "../../../modules/application/forecast/forecast.service.js";
+import * as recipeService from "../../../modules/application/forecast/recipe/recipe.service.js";
+import * as materialService from "../../../modules/application/forecast/recipe/materials/materials.service.js";
+import { withRmPlanningSnapshot } from "../../../modules/application/forecast/rm/internal/rm-planning.snapshot.shared.js";
+import {
+    getForecastRm,
+    getForecastRmDetail,
+} from "../../../modules/application/forecast/rm/internal/rm-forecast.read.shared.js";
+
+const ACTOR = "rm-planning-read@test.local";
+const RM_PREFIX = "RMPR-";
+const FG_PREFIX = "RMPRFG-";
+const CH_PREFIX = "RMPRCH-";
+const ANCHOR = { month: 10, year: 2026 };
+const monthDate = (month: number, year: number) => new Date(Date.UTC(year, month - 1, 1));
+
+const FORECAST_SETTING_ID = 1;
+let previousFgForecastActive: boolean | null = null;
+const setMode = async (active: boolean): Promise<void> => {
+    await prisma.forecastSetting.upsert({
+        where: { id: FORECAST_SETTING_ID },
+        create: { id: FORECAST_SETTING_ID, fg_forecast_active: active },
+        update: { fg_forecast_active: active },
+    });
+};
+
+beforeAll(async () => {
+    const setting = await prisma.forecastSetting.findUnique({ where: { id: FORECAST_SETTING_ID } });
+    previousFgForecastActive = setting?.fg_forecast_active ?? null;
+});
+afterAll(async () => {
+    if (previousFgForecastActive === null) {
+        await prisma.forecastSetting.deleteMany({ where: { id: FORECAST_SETTING_ID } });
+    } else {
+        await prisma.forecastSetting.update({
+            where: { id: FORECAST_SETTING_ID },
+            data: { fg_forecast_active: previousFgForecastActive },
+        });
+    }
+});
+
+async function cleanup(): Promise<void> {
+    await prisma.rMNeedOverride.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+    await prisma.rMForecast.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+    await prisma.rMSafetyStock.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+    await prisma.rMStock.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+    await prisma.rMWorkOrder.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+    await prisma.fGRecipeItem.deleteMany({ where: { recipe: { fg: { code: { startsWith: FG_PREFIX } } } } });
+    await prisma.fGRecipe.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
+    await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
+    await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
+    await prisma.fGIssuance.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
+    await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
+    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
+    await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
+    await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CH_PREFIX } } });
+}
+beforeEach(async () => {
+    await cleanup();
+    await setMode(true);
+});
+afterEach(cleanup);
+
+async function seedActivePlanningFixture(): Promise<{ rmSlug: string; rmId: string }> {
+    const rm = await prisma.rawMaterial.create({
+        data: { barcode: `${RM_PREFIX}CORE`, slug: `${RM_PREFIX}core`.toLowerCase(), name: "RM planning core", is_others: false },
+    });
+    const fg = await prisma.finishGood.create({
+        data: { code: `${FG_PREFIX}CORE`, slug: `${FG_PREFIX}core`.toLowerCase(), name: "RM planning FG", is_others: false, status: "ACTIVE", updated_by: ACTOR },
+    });
+    await prisma.finishGoodForecastParam.create({
+        data: { fg_id: fg.id, z_value: 1.65, lead_time: 30, safety_percentage: 10 },
+    });
+    await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ACTOR } });
+    await prisma.fGRecipeItem.create({
+        data: { fg_id: fg.id, rm_id: rm.id, quantity: new Prisma.Decimal(2), use_size_calc: false },
+    });
+    for (const [month, base] of [[10, 100], [11, 100]] as const) {
+        await prisma.forecast.create({
+            data: {
+                fg_id: fg.id, month, year: 2026,
+                base_forecast: new Prisma.Decimal(base),
+                final_forecast: new Prisma.Decimal(base),
+                model_used: "LINEAR_REGRESSION", status: "DRAFT",
+                forecast_for: monthDate(month, 2026), generated_in: monthDate(month, 2026),
+            },
+        });
+    }
+    await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "RMPR-LOC", period_month: monthDate(10, 2026), qty: 150 } });
+    const channel = await prisma.issuanceChannel.create({
+        data: { code: `${CH_PREFIX}ACTUAL`, name: "RM planning actual", created_by: ACTOR },
+    });
+    for (const [month, qty] of [[7, 60], [8, 90], [9, 120]] as const) {
+        await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month, qty, created_by: ACTOR } });
+    }
+    return { rmSlug: rm.slug, rmId: rm.id };
+}
+
+describe("getForecastRm active planning overlay", () => {
+    test("FG, recipe list, material detail and recommendation share chronological allocation", async () => {
+        const { rmId, rmSlug } = await seedActivePlanningFixture();
+        const fg = await prisma.finishGood.findUniqueOrThrow({ where: { slug: `${FG_PREFIX}core`.toLowerCase() } });
+        const period = { start_month: 10, start_year: 2026, horizon: 5 };
+        await prisma.forecast.deleteMany({ where: { fg_id: fg.id } });
+        const gross = [500, 200, 300, 500, 1500];
+        const periods = gross.map((_, index) => ({ month: (9 + index) % 12 + 1, year: 2026 + Math.floor((9 + index) / 12) }));
+        await prisma.forecast.createMany({ data: gross.map((value, index) => ({
+            fg_id: fg.id, ...periods[index]!, base_forecast: value, final_forecast: value,
+            model_used: "PERCENTAGE", status: "DRAFT",
+            forecast_for: monthDate(10, 2026), generated_in: monthDate(10, 2026),
+        })) });
+        await prisma.fGStock.updateMany({ where: { fg_id: fg.id }, data: { qty: 2500 } });
+        await prisma.rMStock.create({ data: { rm_id: rmId, location_id: "RMPR-LOC", period_month: monthDate(10, 2026), qty: 30 } });
+
+        const fgList = await forecastService.get({ ...period, search: fg.code });
+        const fgDetail = await forecastService.detail(fg.slug, 10, 2026, 5);
+        for (const row of [fgList.items[0]!, fgDetail]) {
+            expect(row.monthly_data.map(month => month.final_forecast)).toEqual([0, 0, 0, 0, 500]);
+            expect(row.need_produce).toBe(0);
+            expect(row.stock_surplus).toBe(2000);
+            expect(row.stock_covered_until).toEqual({ month: 1, year: 2027 });
+            expect(row.total_forecast).toBe(500);
+        }
+        const recipes = await recipeService.list({ ...period, search: fg.code, recipe_state: "with_recipe" });
+        const calculation = recipes.items[0]!.calculation!;
+        expect(calculation.forecast.map(month => month.amount.value)).toEqual([0, 0, 0, 0, 500]);
+        expect(calculation.ingredients[0]!.monthly.map(month => month.amount.value)).toEqual([0, 0, 0, 0, 1000]);
+        const materials = await materialService.detail(rmSlug, period);
+        expect(materials.totals.monthly.map(month => month.value)).toEqual([0, 0, 0, 0, 1000]);
+        const rmList = await getForecastRm(prisma, { ...period, search: RM_PREFIX });
+        const rmDetail = await getForecastRmDetail(prisma, rmSlug, 10, 2026, 5);
+        for (const row of [rmList.items[0]!, rmDetail]) {
+            expect(row.planning?.monthly.map(month => month.source_need)).toEqual([0, 0, 0, 0, 1000]);
+            expect(row.planning?.total_need).toBe(1000);
+            expect(row.planning?.safety_stock).toBe(18);
+            expect(row.planning?.recommendation_quantity).toBe(988);
+        }
+        // Reads must preserve gross persistence; a later read must not allocate twice.
+        const stored = await prisma.forecast.findMany({ where: { fg_id: fg.id }, orderBy: [{ year: "asc" }, { month: "asc" }] });
+        expect(stored.map(row => Number(row.final_forecast))).toEqual(gross);
+    });
+    test("keeps planning reads coherent while concurrent stock and overrides change", async () => {
+        const { rmSlug, rmId } = await seedActivePlanningFixture();
+        const query = { search: RM_PREFIX, start_month: 10, start_year: 2026, horizon: 2 };
+        const rows = await withRmPlanningSnapshot(prisma, async (db) => {
+            const before = await getForecastRm(db, query);
+            await prisma.$transaction([
+                prisma.rMStock.create({ data: { rm_id: rmId, location_id: "RMPR-LOC", period_month: monthDate(10, 2026), qty: 200 } }),
+                prisma.rMNeedOverride.create({ data: { rm_id: rmId, month: 11, year: 2026, quantity: 50, created_by: ACTOR } }),
+            ]);
+            const after = await getForecastRm(db, query);
+            return [before.items[0]!, after.items[0]!];
+        });
+        expect(rows[0]!.rm_slug).toBe(rmSlug);
+        expect(rows[1]!.current_stock).toBe(rows[0]!.current_stock);
+        expect(rows[1]!.planning?.total_need).toBe(rows[0]!.planning?.total_need);
+        const fresh = await getForecastRm(prisma, query);
+        expect(fresh.items[0]!.current_stock).toBe(200);
+        expect(fresh.items[0]!.planning?.total_need).toBe(50);
+    });
+    test("sorts effective anchor overrides including zero before pagination", async () => {
+        const { rmId, rmSlug } = await seedActivePlanningFixture();
+        await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
+        const other = await prisma.rawMaterial.create({ data: {
+            barcode: `${RM_PREFIX}SORT`, slug: `${RM_PREFIX}sort`.toLowerCase(), name: "Sort override", is_others: false,
+        } });
+        await prisma.rMNeedOverride.createMany({ data: [
+            { rm_id: rmId, month: 10, year: 2026, quantity: 0, created_by: ACTOR },
+            { rm_id: other.id, month: 10, year: 2026, quantity: 50, created_by: ACTOR },
+        ] });
+        const query = { search: RM_PREFIX, start_month: 10, start_year: 2026, horizon: 2, sortBy: "need_produce" as const, take: 1 };
+        const descending = await getForecastRm(prisma, { ...query, sortOrder: "desc", page: 1 });
+        expect(descending.total).toBe(2);
+        expect(descending.items[0]?.rm_slug).toBe(other.slug);
+        expect(descending.items[0]?.need_produce).toBe(50);
+        const ascending = await getForecastRm(prisma, { ...query, sortOrder: "asc", page: 1 });
+        expect(ascending.items[0]?.rm_slug).toBe(rmSlug);
+        expect(ascending.items[0]?.need_produce).toBe(0);
+        const second = await getForecastRm(prisma, { ...query, sortOrder: "desc", page: 2 });
+        expect(second.items[0]?.rm_slug).toBe(rmSlug);
+    });
+    test("derives demand and safety from FG BOM even without an RMForecast row", async () => {
+        const { rmSlug } = await seedActivePlanningFixture();
+        const result = await getForecastRm(prisma, {
+            search: RM_PREFIX, start_month: ANCHOR.month, start_year: ANCHOR.year, horizon: 2,
+        });
+        const row = result.items.find((item) => item.rm_slug === rmSlug);
+        expect(row).toBeDefined();
+        const planning = row!.planning;
+        expect(planning).toBeDefined();
+        expect(planning!.source).toBe("FG_BOM");
+        expect(planning!.monthly.map((month) => month.source_need)).toEqual([0, 100]);
+        expect(planning!.monthly.map((month) => month.effective_need)).toEqual([0, 100]);
+        expect(planning!.monthly.map((month) => month.override_need)).toEqual([null, null]);
+        expect(planning!.safety_stock).toBe(18);
+        expect(planning!.total_need).toBe(100);
+        expect(planning!.total_need_two_months).toBe(100);
+        expect(row!.safety_stock).toBe(18);
+        expect(row!.monthly_data.map((month) => month.final_forecast)).toEqual([0, 100]);
+        // FG safety creates negative net stock even when first-month need is zero.
+        expect(row!.monthly_data.map((month) => month.need_buy)).toEqual([true, true]);
+    });
+
+    test("detail works without an RMForecast row in active mode", async () => {
+        const { rmSlug } = await seedActivePlanningFixture();
+        const detail = await getForecastRmDetail(prisma, rmSlug, ANCHOR.month, ANCHOR.year, 2);
+        expect(detail.planning?.source).toBe("FG_BOM");
+        expect(detail.planning?.total_need).toBe(100);
+        expect(detail.planning?.safety_stock).toBe(18);
+    });
+
+    test("override zero is present and distinct from no override", async () => {
+        const { rmSlug, rmId } = await seedActivePlanningFixture();
+        await prisma.rMNeedOverride.create({
+            data: { rm_id: rmId, month: 11, year: 2026, quantity: new Prisma.Decimal(0), created_by: ACTOR },
+        });
+        const detail = await getForecastRmDetail(prisma, rmSlug, ANCHOR.month, ANCHOR.year, 2);
+        expect(detail.planning?.monthly[1]!.override_need).toBe(0);
+        expect(detail.planning?.monthly[1]!.effective_need).toBe(0);
+        expect(detail.planning?.total_need).toBe(0);
+        // Source value is preserved underneath the override.
+        expect(detail.planning?.monthly[1]!.source_need).toBe(100);
+    });
+
+    test("locked month reflects the existing RM FINALIZED lifecycle", async () => {
+        const { rmSlug, rmId } = await seedActivePlanningFixture();
+        await prisma.rMForecast.create({
+            data: {
+                rm_id: rmId, month: 10, year: 2026, status: "FINALIZED",
+                base_forecast: new Prisma.Decimal(0), final_forecast: new Prisma.Decimal(0),
+                forecast_for: monthDate(10, 2026), generated_in: monthDate(10, 2026),
+            },
+        });
+        const detail = await getForecastRmDetail(prisma, rmSlug, ANCHOR.month, ANCHOR.year, 2);
+        expect(detail.planning?.monthly[0]!.locked).toBe(true);
+        expect(detail.planning?.monthly[1]!.locked).toBe(false);
+    });
+});
+
+describe("getForecastRm nonactive engine overlay", () => {
+    test("keeps the independent RM engine source and aligns top-level values", async () => {
+        const { rmSlug, rmId } = await seedActivePlanningFixture();
+        await setMode(false);
+        await prisma.rMForecast.createMany({
+            data: [10, 11].map((month) => ({
+                rm_id: rmId, month, year: 2026, status: "DRAFT",
+                base_forecast: new Prisma.Decimal(100), final_forecast: new Prisma.Decimal(100),
+                forecast_for: monthDate(month, 2026), generated_in: monthDate(month, 2026),
+            })),
+        });
+        const detail = await getForecastRmDetail(prisma, rmSlug, ANCHOR.month, ANCHOR.year, 2);
+        expect(detail.planning?.source).toBe("RM_ENGINE");
+        expect(detail.planning?.monthly.map((month) => month.source_need)).toEqual([100, 100]);
+        expect(detail.planning?.total_need).toBe(200);
+        expect(detail.total_need).toBe(200);
+        expect(detail.recommendation_quantity).toBe(
+            Math.max(0, detail.total_need + detail.effective_safety_stock - detail.current_stock - detail.open_po_quantity),
+        );
+    });
+});

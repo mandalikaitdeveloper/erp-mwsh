@@ -1,3 +1,4 @@
+import type { RequestForecastHistoryDTO } from "@erp/shared/forecast/history/history.schema";
 import type { Context } from "hono";
 import { sendSuccess, csvResponse } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
@@ -10,6 +11,8 @@ import type {
     ForecastRmWorkOrderQueryDTO,
     ParamForecastRmOpenPoDTO,
     QueryForecastRmOpenPoDTO,
+    RequestRmPlanningDTO,
+    ParamRmPlanningDTO,
 } from "./rm-forecast.schema.js";
 import type { RequestUser } from "../../../../types/index.js";
 
@@ -76,7 +79,7 @@ export const safetyRatioHandler = async (c: Context) => {
 };
 
 export const finalizeHandler = async (c: Context) => {
-    const body = getValidated<Required<Pick<RequestForecastRmDTO, "month" | "year">>>(c, "json");
+    const body = getValidated<Pick<RequestForecastHistoryDTO, "month" | "year"> & Partial<Pick<RequestForecastHistoryDTO, "horizon" | "po_months">>>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
     const result = await rmForecastService.finalize(body, actorEmail);
     await logActivity(
@@ -183,4 +186,65 @@ export const resetWorkOrderHandler = async (c: Context) => {
 export const listWorkOrdersHandler = async (c: Context) => {
     const query = getValidated<ForecastRmWorkOrderQueryDTO>(c, "query");
     return sendSuccess(c, await rmForecastService.listWorkOrders(query), 200);
+};
+
+export const planningHorizonHandler = async (c: Context) => {
+    const body = getValidated<
+        Required<Pick<RequestRmPlanningDTO, "rm_slugs" | "total_need_horizon">>
+    >(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const result = await rmForecastService.setPlanningHorizon(body, actorEmail);
+    await logActivity(
+        c,
+        "UPDATE",
+        `Forecast RM Planning Horizon: ${body.rm_slugs.length} RM -> ${body.total_need_horizon} bln`,
+    );
+    return sendSuccess(c, result, 200);
+};
+
+export const planningOverrideHandler = async (c: Context) => {
+    const body = getValidated<
+        Required<Pick<RequestRmPlanningDTO, "rm_slug" | "month" | "year" | "quantity">>
+    >(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const result = await rmForecastService.savePlanningOverride(body, actorEmail);
+    await logActivity(
+        c,
+        "UPDATE",
+        `Forecast RM Need Override: RM ${body.rm_slug} ${body.month}/${body.year} = ${body.quantity}`,
+    );
+    return sendSuccess(c, result, 200);
+};
+
+export const planningOverrideResetHandler = async (c: Context) => {
+    const { rm_slug } = getValidated<ParamRmPlanningDTO>(c, "param");
+    const { month, year } = getValidated<
+        Required<Pick<QueryForecastRmDTO, "month" | "year">>
+    >(c, "query");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const result = await rmForecastService.resetPlanningOverride(
+        { rm_slug, month: Number(month), year: Number(year) },
+        actorEmail,
+    );
+    await logActivity(c, "DELETE", `Forecast RM Need Override Reset: ${rm_slug} ${month}/${year}`);
+    return sendSuccess(c, result, 200);
+};
+
+export const planningVisibilityHandler = async (c: Context) => {
+    const body = getValidated<
+        Required<Pick<RequestRmPlanningDTO, "rm_slugs" | "month" | "year" | "hidden">>
+    >(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const result = await rmForecastService.setPlanningVisibility(body, actorEmail);
+    await logActivity(
+        c,
+        "UPDATE",
+        `Forecast RM Planning Visibility: ${body.rm_slugs.length} RM ${body.month}/${body.year} -> ${body.hidden ? "HIDDEN" : "VISIBLE"}`,
+    );
+    return sendSuccess(c, result, 200);
+};
+
+export const planningReportHandler = async (c: Context) => {
+    const query = getValidated<QueryForecastRmDTO>(c, "query");
+    return sendSuccess(c, await rmForecastService.planningReport(query), 200);
 };

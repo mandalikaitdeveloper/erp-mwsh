@@ -16,9 +16,9 @@ import { MONTH_OPTIONS, YEAR_OPTIONS } from "./period-label";
 const finalizeForecastSchema = RequestForecastSchema.pick({ month: true, year: true }).required();
 type FinalizeForecastForm = z.infer<typeof finalizeForecastSchema>;
 
-type Props = { open: boolean; onOpenChange: (open: boolean) => void; defaultMonth: number; defaultYear: number };
+type Props = { open: boolean; onOpenChange: (open: boolean) => void; defaultMonth: number; defaultYear: number; defaultHorizon?: number; };
 
-export function FinalizeForecastDialog({ open, onOpenChange, defaultMonth, defaultYear }: Props) {
+export function FinalizeForecastDialog({ open, onOpenChange, defaultMonth, defaultYear, defaultHorizon = 4 }: Props) {
     const finalize = useActionFinalizeForecast();
     const form = useForm<z.input<typeof finalizeForecastSchema>, unknown, FinalizeForecastForm>({
         resolver: zodResolver(finalizeForecastSchema),
@@ -30,7 +30,7 @@ export function FinalizeForecastDialog({ open, onOpenChange, defaultMonth, defau
     }, [open, defaultMonth, defaultYear, form]);
 
     const onSubmit = form.handleSubmit((values) => {
-        finalize.mutate(values, {
+        finalize.mutate({ ...values, horizon: defaultHorizon }, {
             onSuccess: () => onOpenChange(false),
             onError: (error) => handleApiFormError(error, form.setError),
         });
@@ -48,14 +48,14 @@ export function FinalizeForecastDialog({ open, onOpenChange, defaultMonth, defau
                             Finalize Periode Forecast
                         </DialogTitle>
                         <p className="text-[11px] text-muted-foreground">
-                            Lock semua forecast DRAFT/ADJUSTED — tidak bisa di-run ulang.
+                            Simpan hasil dan konteks perhitungan sebagai arsip periode.
                         </p>
                     </div>
                 </DialogHeader>
                 <Alert className="border-warning/25 bg-warning/10 text-warning">
                     <Lock className="h-4 w-4" />
                     <AlertDescription className="text-xs">
-                        Finalisasi bersifat permanen. Periode ini tidak dapat di-run ulang, di-adjust, dihapus, atau direset pada aplikasi saat ini.
+                        Arsip menyimpan seluruh scope FG General dan semua halaman untuk {defaultHorizon} bulan. Anchor ini dikunci; anchor bulan berikutnya tetap dapat diedit.
                     </AlertDescription>
                 </Alert>
                 <Form methods={form} onSubmit={onSubmit} className="space-y-4">

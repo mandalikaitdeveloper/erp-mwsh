@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ApiClientError } from "@/lib/api";
 import { invalidateRecipeBom } from "@/lib/recipe-bom-cache";
 import type { RecipeImportModeDTO, RequestFGRecipeImportDTO, ResponseFGRecipeImportPreviewDTO, ResponseEnqueueFGRecipeImportDTO } from "@erp/shared/forecast/recipe/import/import.schema";
-import { forecastRmKeys } from "../../rm/rm.queries";
 import { recipeImportQueries } from "./import.queries";
 import * as service from "./import.service";
 
@@ -27,7 +26,6 @@ export function useRecipeImportStatus(id: string) {
         if (!id || (!done && !failed) || invalidated.current.has(id)) return;
         invalidated.current.add(id);
         void invalidateRecipeBom(client);
-        void client.invalidateQueries({ queryKey: forecastRmKeys.all, type: "all" });
     }, [id, done, failed, client]);
     return { ...query, done, failed, progress: query.data?.progress ?? 0, result: query.data?.result };
 }
