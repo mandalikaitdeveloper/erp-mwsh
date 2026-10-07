@@ -10,15 +10,15 @@
 
 ## Execution Context
 
-- Execution mode: `PENDING`
-- Executor: `PENDING`
+- Execution mode: `FULL EXECUTION` — user selected `1`, 21:15 WIB.
+- Executor: root controller; BE/FE consumers delegated after shared contract commit per repository parallel rule.
 - Branch: `feature/fg-issuance-multichannel`
 - Base and PR target: `main`; inspected base `295e8d9d`.
 - Approved spec: `docs/superpowers/specs/2026-10-07-fg-issuance-multichannel-design.md`, commit `91d920f3`; user approved continuation at 21:12 WIB.
-- Workspace: existing feature branch, clean before plan creation. Confirm isolation preference through `using-git-worktrees` at execution time; preserve ignored env files and unrelated changes.
+- Workspace: current feature branch; user explicitly selected in-place work, 21:17 WIB. Preserve ignored env files and unrelated changes.
 - Owner: root coordinates phase gates, evidence and test slots. Assign BE/FE owners only after user selects executor and contract is committed.
-- Database/Redis slot: unassigned until runtime/target/backup verification. No runner started during planning.
-- Browser: not authorized for this scope. Ask `Perlu menjalankan verifikasi browser (webapp-testing) untuk scope ini? (yes/no)` before browser/server work; use isolated fixtures if authorized.
+- Database/Redis slot: root exclusively owns `flamboyan_test` / Redis DB `1`; backups precede runners; agent runner requires controller handoff.
+- Browser: skipped — explicit `no`, 21:17 WIB. Do not start servers/browser for this scope.
 
 ## Global Constraints and SOP Compliance
 
