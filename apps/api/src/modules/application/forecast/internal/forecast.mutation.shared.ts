@@ -11,7 +11,6 @@ import type {
     ResponseForecastMutationDTO,
 } from "../forecast.schema.js";
 import type { ForecastMutationDb } from "./forecast.db.shared.js";
-import { guardHistoryPeriods } from "../history/history.transaction.shared.js";
 import {
     calculateNeedProduce,
     getTrend,
@@ -253,10 +252,6 @@ export const updateManualForecast = async (
 
     try {
         await db.$transaction(async (tx) => {
-            await guardHistoryPeriods(tx, Array.from({ length: fg.is_others && final_forecast !== undefined ? 12 : 1 }, (_, offset) => ({
-                scope: fg.is_others ? "FG_OTHERS" : "FG_GENERAL",
-                ...shiftMonth(year, month, offset),
-            })));
             let lockedOthersFg = false;
             let safetyPercentage = Number(fg.forecast_param?.safety_percentage ?? 0);
             if (fg.is_others) {
@@ -454,8 +449,6 @@ export const updateOthersSafetyPercentage = async (
     const safetyPercentage = Number(body.safety_percentage);
     try {
         await db.$transaction(async (tx) => {
-            const writableRows = await tx.forecast.findMany({ where: { fg_id: fg.id, status: { not: "FINALIZED" } }, select: { year: true, month: true } });
-            await guardHistoryPeriods(tx, writableRows.map((period) => ({ scope: "FG_OTHERS", ...period })));
             const [lockedFg] = await tx.$queryRaw<Array<{ id: string; is_others: boolean; status: string; deleted_at: Date | null }>>`
                 SELECT id, is_others, status, deleted_at FROM "finish_goods" WHERE id = ${fg.id} FOR UPDATE
             `;
@@ -570,7 +563,7 @@ export const updateSafetyRatio = async (
 ): Promise<ResponseForecastMutationDTO> => {
     const fg = await db.finishGood.findFirst({
         where: { slug: body.fg_slug, deleted_at: null },
-        select: { id: true, is_others: true },
+        select: { id: true },
     });
     if (!fg) throw new NotFoundError("FG tidak ditemukan / sudah dihapus");
     const fg_id = fg.id;
@@ -580,10 +573,6 @@ export const updateSafetyRatio = async (
 
     try {
         await db.$transaction(async (tx) => {
-            await guardHistoryPeriods(tx, Array.from({ length: 1 }, (_, offset) => ({
-                scope: fg.is_others ? "FG_OTHERS" : "FG_GENERAL",
-                ...shiftMonth(year, month, offset),
-            })));
             const existing = await lockForecast(tx, fg_id, month, year);
             if (!existing)
                 throw new NotFoundError(
@@ -734,4 +723,71 @@ export const finalizeOthersForecastPeriod = async (
         });
     });
     return { count: result.count };
+};
+
+// Unfinalize mirrors finalize scope: General covers every FINALIZED row of the
+// period, Others only FG Others rows. Rows return to ADJUSTED when a manual
+// adjustment was recorded (adjusted_at), otherwise DRAFT — so manual edits and
+// re-runs are allowed again. Percentage snapshots are left in place; they are
+// only read while FINALIZED and are overwritten by the next run/finalize.
+export const unfinalizeForecastPeriod = async (
+    db: ForecastMutationDb,
+    data: Required<Pick<RequestForecastDTO, "month" | "year">>,
+    actorEmail: string,
+): Promise<ResponseForecastCountDTO> => {
+    const month = Number(data.month);
+    const year = Number(data.year);
+    const count = await db.$transaction(async (tx) => {
+        await tx.$queryRaw<Array<{ id: number }>>`
+            SELECT id FROM "forecasts"
+            WHERE month = ${month} AND year = ${year}
+              AND status = 'FINALIZED'
+            ORDER BY fg_id ASC
+            FOR UPDATE
+        `;
+        return tx.$executeRaw`
+            UPDATE "forecasts"
+            SET status = CASE WHEN adjusted_at IS NULL THEN 'DRAFT'::"ForecastStatus" ELSE 'ADJUSTED'::"ForecastStatus" END,
+                updated_by = ${actorEmail}, updated_at = now()
+            WHERE month = ${month} AND year = ${year}
+              AND status = 'FINALIZED'
+        `;
+    });
+    return { count };
+};
+
+export const unfinalizeOthersForecastPeriod = async (
+    db: ForecastMutationDb,
+    data: Required<Pick<RequestForecastDTO, "month" | "year">>,
+    actorEmail: string,
+): Promise<ResponseForecastCountDTO> => {
+    const month = Number(data.month);
+    const year = Number(data.year);
+    const count = await db.$transaction(async (tx) => {
+        await tx.$queryRaw<Array<{ id: number }>>`
+            SELECT f.id
+            FROM "forecasts" AS f
+            INNER JOIN "finish_goods" AS fg ON fg.id = f.fg_id
+            WHERE f.month = ${month} AND f.year = ${year}
+              AND f.status = 'FINALIZED'
+              AND fg.is_others = TRUE
+              AND fg.deleted_at IS NULL
+              AND fg.status IN ('ACTIVE', 'FAVOURITE')
+            ORDER BY f.fg_id ASC
+            FOR UPDATE OF f
+        `;
+        return tx.$executeRaw`
+            UPDATE "forecasts" AS f
+            SET status = CASE WHEN f.adjusted_at IS NULL THEN 'DRAFT'::"ForecastStatus" ELSE 'ADJUSTED'::"ForecastStatus" END,
+                updated_by = ${actorEmail}, updated_at = now()
+            FROM "finish_goods" AS fg
+            WHERE fg.id = f.fg_id
+              AND f.month = ${month} AND f.year = ${year}
+              AND f.status = 'FINALIZED'
+              AND fg.is_others = TRUE
+              AND fg.deleted_at IS NULL
+              AND fg.status IN ('ACTIVE', 'FAVOURITE')
+        `;
+    });
+    return { count };
 };

@@ -15,6 +15,7 @@ vi.mock("@/components/auth/can", () => ({ Can: () => null }));
 vi.mock("@/features/forecast/settings/use.settings", () => ({ useGlobalSettings: () => ({ data: {} }) }));
 vi.mock("@/features/forecast/others/use.others", () => ({
     useForecastOthersQuery: () => ({ data: [{ fg_slug: "box" }], meta: { total: 30 }, isLoading: false, isError: false }),
+    useActionUnfinalizeForecastOthers: () => ({ mutate: vi.fn(), isPending: false }),
     useForecastOthersTableState: () => ({ queryParams: state.query, start_month: 12, start_year: 2026, horizon: 2, search: "BOX", setSearch: vi.fn() }),
 }));
 vi.mock("@/features/forecast/components/csv-export-button", () => ({

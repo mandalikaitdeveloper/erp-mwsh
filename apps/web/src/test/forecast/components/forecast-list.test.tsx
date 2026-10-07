@@ -40,6 +40,7 @@ vi.mock("@/features/forecast/use.forecast", () => ({
     useFormForecastSafetyRatio: () => ({ mutate: mutateSpies.safetyRatio, isPending: false }),
     useActionResetForecast: () => ({ mutate: mutateSpies.reset, isPending: false }),
     useActionBulkResetForecast: () => ({ mutate: mutateSpies.bulkReset, isPending: false }),
+    useActionUnfinalizeForecast: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 vi.mock("@/features/auth/use.permissions", () => ({

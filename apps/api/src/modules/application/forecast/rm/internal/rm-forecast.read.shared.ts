@@ -33,15 +33,6 @@ import {
     type SalesHistory,
     type SelectedRM,
 } from "./rm-forecast.types.shared.js";
-import type {
-    ForecastArchiveScopeDTO,
-    ForecastHistoryContextDTO,
-} from "@erp/shared/forecast/history/history.schema";
-import {
-    findHistoryHeader,
-    readRmDetailFromHistory,
-    readRmListFromHistory,
-} from "../../history/history.read.shared.js";
 
 const DEFAULT_FORECAST_HORIZON = 4;
 
@@ -210,7 +201,7 @@ const fetchPreferredSupplierMap = async (
 ): Promise<Map<string, PreferredSupplierInfo>> => {
     if (rmIds.length === 0) return new Map();
     const preferred = await db.supplierMaterial.findMany({
-        where: { raw_material_id: { in: rmIds }, is_preferred: true, supplier: { deleted_at: null } },
+        where: { raw_material_id: { in: rmIds }, is_preferred: true },
         orderBy: { id: "asc" },
     });
     const map = new Map<string, PreferredSupplierInfo>();
@@ -323,7 +314,7 @@ const fetchSalesHistory = async (
     return result;
 };
 
-export const getForecastRmLive = async (
+export const getForecastRm = async (
     db: ForecastRmReadDb,
     query: QueryForecastRmDTO,
 ): Promise<PaginatedResponse<ResponseForecastRmDTO, QueryForecastRmDTO>> => {
@@ -573,7 +564,7 @@ export const getForecastRmLive = async (
     return { items, total, page, take, query };
 };
 
-export const getForecastRmDetailLive = async (
+export const getForecastRmDetail = async (
     db: ForecastRmReadDb,
     rmSlug: string,
     month: number,
@@ -847,74 +838,4 @@ export const getForecastRmOpenPo = async (
     `);
 
     return { items, total: countRows[0]?.total_count ?? 0, page, take, query };
-};
-
-// Live-only aliases retained until the T5 read selector routes archived
-// anchors through history. Capture must call the *Live entry points directly.
-const resolveRmAnchor = (query: QueryForecastRmDTO): { month: number; year: number } => {
-    const now = new Date();
-    return {
-        month: query.start_month !== undefined ? Number(query.start_month) : now.getUTCMonth() + 1,
-        year: query.start_year !== undefined ? Number(query.start_year) : now.getUTCFullYear(),
-    };
-};
-
-/**
- * History-aware RM list selector. A finalized RM anchor is served from its
- * captured snapshot; otherwise the live calculation runs unchanged.
- */
-export const getForecastRm = async (
-    db: ForecastRmReadDb,
-    query: QueryForecastRmDTO,
-): Promise<PaginatedResponse<ResponseForecastRmDTO, QueryForecastRmDTO>> => {
-    const anchor = resolveRmAnchor(query);
-    const scope: ForecastArchiveScopeDTO = "RM";
-    const header = await findHistoryHeader(db, scope, anchor.year, anchor.month);
-    if (!header) {
-        const live = await getForecastRmLive(db, query);
-        const liveContext: ForecastHistoryContextDTO = {
-            state: "LIVE",
-            scope,
-            month: anchor.month,
-            year: anchor.year,
-        };
-        return Object.assign(live, { history: liveContext });
-    }
-    const archived = await readRmListFromHistory(db, header, {
-        scope,
-        year: anchor.year,
-        month: anchor.month,
-        search: query.search,
-        group: query.group,
-        visibility: query.visibility,
-        sortBy: query.sortBy,
-        sortOrder: query.sortOrder,
-        page: query.page,
-        take: query.take,
-    });
-    return {
-        items: archived.items,
-        total: archived.total,
-        page: archived.page,
-        take: archived.take,
-        query,
-        ...(archived.context ? { history: archived.context } : {}),
-    };
-};
-
-/**
- * History-aware RM detail selector. Captured slug resolves before any live
- * master existence/status check; legacy anchors report incomplete history.
- */
-export const getForecastRmDetail = async (
-    db: ForecastRmReadDb,
-    rmSlug: string,
-    month: number,
-    year: number,
-    horizon = DEFAULT_FORECAST_HORIZON,
-): Promise<ResponseForecastRmDTO> => {
-    const header = await findHistoryHeader(db, "RM", year, month);
-    if (header) return readRmDetailFromHistory(db, header, rmSlug);
-    const live = await getForecastRmDetailLive(db, rmSlug, month, year, horizon);
-    return { ...live, history: { state: "LIVE", scope: "RM", month, year } };
 };

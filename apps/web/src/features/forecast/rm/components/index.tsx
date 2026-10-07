@@ -1,7 +1,6 @@
-import { ArchivedPeriodView } from "@/features/forecast/history/components/period-view";
 // apps/web/src/features/forecast/rm/components/index.tsx
 import { useEffect, useMemo, useState } from "react";
-import { Search, Play, Lock, Download, Printer, FilterX, CalendarRange, Eye, EyeOff, RotateCcw } from "lucide-react";
+import { Search, Play, Lock, LockOpen, Download, Printer, FilterX, CalendarRange, Eye, EyeOff, RotateCcw } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -15,7 +14,8 @@ import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { RowSelectionState } from "@tanstack/react-table";
-import { useForecastRmQuery, useForecastRmTableState } from "../use.rm";
+import { useActionUnfinalizeForecastRm, useForecastRmQuery, useForecastRmTableState } from "../use.rm";
+import { UnfinalizeForecastDialog } from "@/features/forecast/components/unfinalize-dialog";
 import { useGlobalSettings } from "@/features/forecast/settings/use.settings";
 import { RunForecastRmDialog } from "./run-dialog";
 import { FinalizeForecastRmDialog } from "./finalize-dialog";
@@ -50,6 +50,7 @@ function useForecastRmDialogs() {
     const [runOpen, setRunOpen] = useState(false);
     const [runRow, setRunRow] = useState<ResponseForecastRmDTO | null>(null);
     const [finalizeOpen, setFinalizeOpen] = useState(false);
+    const [unfinalizeOpen, setUnfinalizeOpen] = useState(false);
     const [safetyRatioRow, setSafetyRatioRow] = useState<ResponseForecastRmDTO | null>(null);
     const [resetRow, setResetRow] = useState<ResponseForecastRmDTO | null>(null);
     const [bulkResetOpen, setBulkResetOpen] = useState(false);
@@ -58,6 +59,7 @@ function useForecastRmDialogs() {
     return {
         runOpen, setRunOpen, runRow, setRunRow,
         finalizeOpen, setFinalizeOpen,
+        unfinalizeOpen, setUnfinalizeOpen,
         safetyRatioRow, setSafetyRatioRow,
         resetRow, setResetRow,
         bulkResetOpen, setBulkResetOpen,
@@ -75,6 +77,7 @@ export function ForecastRmList() {
     const resetMutation = useActionRmPlanningReset();
     const visibilityMutation = useActionRmPlanningVisibility();
     const report = useActionRmPlanningReport();
+    const unfinalize = useActionUnfinalizeForecastRm();
     const [horizonOpen, setHorizonOpen] = useState(false);
     const [horizonRow, setHorizonRow] = useState<ResponseForecastRmDTO | null>(null);
     const [needTarget, setNeedTarget] = useState<{ row: ResponseForecastRmDTO; period: { month: number; year: number } } | null>(null);
@@ -87,6 +90,7 @@ export function ForecastRmList() {
     const {
         runOpen, setRunOpen, runRow, setRunRow,
         finalizeOpen, setFinalizeOpen,
+        unfinalizeOpen, setUnfinalizeOpen,
         safetyRatioRow, setSafetyRatioRow,
         resetRow, setResetRow,
         bulkResetOpen, setBulkResetOpen,
@@ -105,7 +109,7 @@ export function ForecastRmList() {
         setBulkAction(null); setBulkRows(null);
         setRowSelection({}); setNeedTarget(null); setHorizonOpen(false); setHorizonRow(null);
         setOpenPoTarget(null); setWorkOrderRow(null); setSafetyRatioRow(null);
-        setResetRow(null); setBulkResetOpen(false); setRunOpen(false); setRunRow(null); setFinalizeOpen(false);
+        setResetRow(null); setBulkResetOpen(false); setRunOpen(false); setRunRow(null); setFinalizeOpen(false); setUnfinalizeOpen(false);
     }, [selectionKey]);
     const changeVisibility = (hidden: boolean) => {
         const slugs = hidden ? selection.hideSlugs : selection.unhideSlugs;
@@ -171,8 +175,6 @@ export function ForecastRmList() {
         query: table.queryParams, columnIds: reportColumnIds, selectedSlugs: selection.slugs,
         preparedBy: user ? { fullName: [user.profile.first_name, user.profile.last_name].filter(Boolean).join(" "), position: user.position?.name ?? user.role, division: user.division?.name ?? "" } : undefined,
     };
-    if (meta?.history && meta.history.state !== "LIVE") return <ArchivedPeriodView context={meta.history} filters={{ search: table.queryParams.search, page: table.queryParams.page, take: table.queryParams.take, sortBy: table.sortBy, sortOrder: table.sortOrder, group: table.group, visibility: table.visibility }} />;
-
     return (
         <div className="flex min-w-0 w-full flex-col gap-5">
             <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
@@ -190,6 +192,11 @@ export function ForecastRmList() {
                             <Can perm={PERMISSIONS.forecastRm.finalize}>
                                 <Button size="sm" variant="outline" className="font-bold shadow-none text-warning hover:bg-warning/10 border-warning/25" onClick={() => setFinalizeOpen(true)}>
                                     <Lock className="h-4 w-4 mr-2" /> Finalize Periode
+                                </Button>
+                            </Can>
+                            <Can perm={PERMISSIONS.forecastRm.unfinalize}>
+                                <Button size="sm" variant="outline" className="font-bold shadow-none text-warning hover:bg-warning/10 border-warning/25" onClick={() => setUnfinalizeOpen(true)}>
+                                    <LockOpen className="h-4 w-4 mr-2" /> Unfinalize Periode
                                 </Button>
                             </Can>
                             {!fgForecastActive && <Can perm={PERMISSIONS.forecastRm.run}>
@@ -305,7 +312,13 @@ export function ForecastRmList() {
             </Card>
 
             {!fgForecastActive && <RunForecastRmDialog open={runOpen} onOpenChange={setRunOpen} rm_slug={runRow?.rm_slug} rm_name={runRow?.rm_name} />}
-            <FinalizeForecastRmDialog open={finalizeOpen} onOpenChange={setFinalizeOpen} defaultMonth={table.start_month} defaultYear={table.start_year} defaultHorizon={table.horizon} defaultPoMonths={table.po_months} />
+            <FinalizeForecastRmDialog open={finalizeOpen} onOpenChange={setFinalizeOpen} defaultMonth={table.start_month} defaultYear={table.start_year} />
+            <UnfinalizeForecastDialog
+                open={unfinalizeOpen} onOpenChange={setUnfinalizeOpen}
+                scopeLabel="Forecast RM" month={table.start_month} year={table.start_year}
+                isPending={unfinalize.isPending}
+                onConfirm={() => unfinalize.mutate({ month: table.start_month, year: table.start_year }, { onSuccess: () => setUnfinalizeOpen(false) })}
+            />
             <SafetyRatioDialog open={!!safetyRatioRow} onOpenChange={(o) => !o && setSafetyRatioRow(null)} row={safetyRatioRow} month={table.start_month} year={table.start_year} />
             <ResetConfirmDialog open={!!resetRow} onOpenChange={(o) => !o && setResetRow(null)} rm_slug={resetRow?.rm_slug ?? ""} rm_name={resetRow?.rm_name ?? ""} month={table.start_month} year={table.start_year} />
             <BulkMaterialDialog action={bulkAction} rows={bulkMaterials} onClose={() => setBulkAction(null)} onChoose={chooseBulkMaterials} />

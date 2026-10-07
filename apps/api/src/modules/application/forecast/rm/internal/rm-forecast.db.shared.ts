@@ -19,8 +19,6 @@ export type ForecastRmReadDb = Pick<
     | "forecast"
     | "fGSafetyStock"
     | "fGStock"
-    | "forecastArchive"
-    | "forecastArchiveRow"
     | "$queryRaw"
 >;
 

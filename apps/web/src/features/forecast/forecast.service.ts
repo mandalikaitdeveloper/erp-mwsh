@@ -1,4 +1,3 @@
-import type { RequestForecastHistoryDTO } from "@erp/shared/forecast/history/history.schema";
 import { apiFetch, apiFetchBlob } from "@/lib/api";
 import {
     QueryForecastSchema,
@@ -80,14 +79,24 @@ export const upsertSafetyRatio = (
     apiFetch<ResponseForecastMutationDTO>(`${BASE}/safety-ratio`, { method: "PATCH", json: body }).then((response) => ResponseForecastMutationSchema.parse(response));
 
 export const finalize = (
-    body: Pick<RequestForecastHistoryDTO, "month" | "year"> & Partial<Pick<RequestForecastHistoryDTO, "horizon" | "po_months">>,
+    body: Required<Pick<RequestForecastDTO, "month" | "year">>,
 ): Promise<ResponseForecastCountDTO> =>
     apiFetch<ResponseForecastCountDTO>(`${BASE}/finalize`, { method: "PATCH", json: body }).then((response) => ResponseForecastCountSchema.parse(response));
 
 export const finalizeOthers = (
-    body: Pick<RequestForecastHistoryDTO, "month" | "year"> & Partial<Pick<RequestForecastHistoryDTO, "horizon" | "po_months">>,
+    body: Required<Pick<RequestForecastDTO, "month" | "year">>,
 ): Promise<ResponseForecastCountDTO> =>
     apiFetch<ResponseForecastCountDTO>(`${BASE}/others/finalize`, { method: "PATCH", json: body }).then((response) => ResponseForecastCountSchema.parse(response));
+
+export const unfinalize = (
+    body: Required<Pick<RequestForecastDTO, "month" | "year">>,
+): Promise<ResponseForecastCountDTO> =>
+    apiFetch<ResponseForecastCountDTO>(`${BASE}/unfinalize`, { method: "PATCH", json: body }).then((response) => ResponseForecastCountSchema.parse(response));
+
+export const unfinalizeOthers = (
+    body: Required<Pick<RequestForecastDTO, "month" | "year">>,
+): Promise<ResponseForecastCountDTO> =>
+    apiFetch<ResponseForecastCountDTO>(`${BASE}/others/unfinalize`, { method: "PATCH", json: body }).then((response) => ResponseForecastCountSchema.parse(response));
 
 export const updateOthersSafetyPercentage = (
     body: Required<Pick<RequestForecastDTO, "fg_slug" | "safety_percentage">>,

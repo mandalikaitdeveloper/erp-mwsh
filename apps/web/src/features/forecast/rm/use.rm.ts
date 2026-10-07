@@ -1,5 +1,3 @@
-import { invalidateFinalizedForecast } from "../lib/forecast-history-cache";
-import type { RequestForecastHistoryDTO } from "@erp/shared/forecast/history/history.schema";
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -251,19 +249,38 @@ export function useForecastRmRunStatus(jobId: string | null) {
 export function useActionFinalizeForecastRm() {
     const setNotif = useSetAtom(notificationAtom);
     const setError = useSetAtom(errorAtom);
-    const qc = useQueryClient();
+    const invalidate = useInvalidateForecastRm();
     return useMutation<
         ResponseForecastRmCountDTO,
         ApiClientError,
-        Pick<RequestForecastHistoryDTO, "month" | "year"> & Partial<Pick<RequestForecastHistoryDTO, "horizon" | "po_months">>
+        Required<Pick<RequestForecastRmDTO, "month" | "year">>
     >({
         mutationKey: ["forecast-rm", "finalize"],
         mutationFn: (body) => forecastRmService.finalize(body),
         onSuccess: (data) => {
-            setNotif({ title: "Finalize", message: data.history?.state === "COMPLETE" ? "Arsip periode RM berhasil disimpan" : data.count > 0 ? `${data.count} periode di-lock` : "Tidak ada periode RM yang dapat difinalize" });
-            void invalidateFinalizedForecast(qc);
+            setNotif({ title: "Finalize", message: data.count > 0 ? `${data.count} periode di-lock` : "Tidak ada periode RM yang dapat difinalize" });
+            invalidate();
         },
         onError: (err) => setError({ message: err.message || "Gagal finalize periode" }),
+    });
+}
+
+export function useActionUnfinalizeForecastRm() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const invalidate = useInvalidateForecastRm();
+    return useMutation<
+        ResponseForecastRmCountDTO,
+        ApiClientError,
+        Required<Pick<RequestForecastRmDTO, "month" | "year">>
+    >({
+        mutationKey: ["forecast-rm", "unfinalize"],
+        mutationFn: (body) => forecastRmService.unfinalize(body),
+        onSuccess: (data) => {
+            setNotif({ title: "Unfinalize", message: data.count > 0 ? `${data.count} forecast RM dibuka kembali` : "Tidak ada forecast RM finalized pada periode ini" });
+            invalidate();
+        },
+        onError: (err) => setError({ message: err.message || "Gagal unfinalize periode" }),
     });
 }
 

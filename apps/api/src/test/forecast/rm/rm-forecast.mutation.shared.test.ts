@@ -7,16 +7,10 @@ import {
 } from "../../../modules/application/forecast/rm/internal/rm-forecast.mutation.shared.js";
 import type { ForecastRmMutationDb } from "../../../modules/application/forecast/rm/internal/rm-forecast.db.shared.js";
 
-// Legacy engine fixtures have no immutable archive. Still exercise the real
-// production guard and gate ordering instead of mocking/bypassing it.
-const noArchiveDelegates = {
-    $executeRaw: async () => 1,
-    forecastPeriodGate: { upsert: async () => ({ revision: 1n }) },
-    forecastArchive: { findFirst: async () => null },
-};
+const mutationDelegates = { $executeRaw: async () => 1 };
 
 function fakeDb(
-    overrides: Partial<{ status: "DRAFT" | "ADJUSTED" | "FINALIZED"; archived: boolean }> = {},
+    overrides: Partial<{ status: "DRAFT" | "ADJUSTED" | "FINALIZED" }> = {},
 ): ForecastRmMutationDb {
     const status = overrides.status ?? "FINALIZED";
     return {
@@ -24,8 +18,7 @@ function fakeDb(
         rawMaterialForecastParam: { upsert: async () => ({}) } as never,
         $transaction: (async (fn: (tx: unknown) => unknown) =>
             fn({
-                ...noArchiveDelegates,
-                forecastArchive: { findFirst: async () => overrides.archived ? { id: "saved-rm-anchor" } : null },
+                ...mutationDelegates,
                 $queryRaw: async () => [
                     {
                         base_forecast: 100,
@@ -59,14 +52,6 @@ describe("updateManualRmForecast — FINALIZED lock", () => {
         ).rejects.toBeInstanceOf(ConflictError);
     });
 
-    test("rejects an archived anchor even when the engine fixture is DRAFT", async () => {
-        await expect(updateManualRmForecast(
-            fakeDb({ status: "DRAFT", archived: true }),
-            { rm_slug: "kain-katun", month: 1, year: 2026, final_forecast: 150 },
-            "actor@test.local",
-        )).rejects.toMatchObject({ code: "FORECAST_PERIOD_FINALIZED" });
-    });
-
     test("succeeds when the period is DRAFT", async () => {
         const result = await updateManualRmForecast(
             fakeDb({ status: "DRAFT" }),
@@ -96,8 +81,6 @@ const fakeOthersDb = (
     } as never,
     rawMaterialForecastParam: { upsert: async () => ({}) } as never,
     $transaction: (async (fn: (tx: unknown) => unknown) => fn({
-        forecastPeriodGate: { upsert: async () => { throw new Error("RM Others must not use regular archive gates"); } },
-        forecastArchive: { findFirst: async () => { throw new Error("RM Others must not read regular archives"); } },
         $queryRaw: async () => existingRow
             ? [{ base_forecast: 100, additional_ratio: 0, is_actionable: true, status: "DRAFT" }]
             : [],
@@ -178,7 +161,7 @@ describe("updateManualRmForecast — Others", () => {
         const raceDb = {
             ...db,
             $transaction: (async (fn: (tx: unknown) => unknown) => fn({
-                ...noArchiveDelegates,
+                ...mutationDelegates,
                         $queryRaw: async () => [],
                 rawMaterialForecastParam: { upsert: async () => ({}) },
                 rMSafetyStock: { findFirst: async () => null, findUnique: async () => null, upsert: async () => ({}) },
@@ -205,7 +188,7 @@ describe("updateManualRmForecast — Others", () => {
         const db = {
             ...fakeOthersDb([]),
             $transaction: (async (fn: (tx: unknown) => unknown) => fn({
-                ...noArchiveDelegates,
+                ...mutationDelegates,
                         $queryRaw: async () => [],
                 rMSafetyStock: { findUnique: async () => null, upsert: async () => ({}) },
                 rMStock: { aggregate: async () => ({ _sum: { qty: 0 } }) },

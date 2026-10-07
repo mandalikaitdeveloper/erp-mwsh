@@ -1,9 +1,8 @@
-import { ArchivedPeriodView } from "@/features/forecast/history/components/period-view";
 // apps/web/src/features/forecast/components/index.tsx
 import { useAuthQuery } from "@/features/auth/use.auth";
 import { getForecastGroupColors } from "./forecast-group-colors";
 import { useEffect, useMemo, useState } from "react";
-import { Search, Play, Lock, Printer } from "lucide-react";
+import { Search, Play, Lock, LockOpen, Printer } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -18,9 +17,10 @@ import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { RowSelectionState } from "@tanstack/react-table";
-import { useForecastQuery, useForecastTableState } from "../use.forecast";
+import { useActionUnfinalizeForecast, useForecastQuery, useForecastTableState } from "../use.forecast";
 import { RunForecastDialog } from "./run-dialog";
 import { FinalizeForecastDialog } from "./finalize-dialog";
+import { UnfinalizeForecastDialog } from "./unfinalize-dialog";
 import { SafetyRatioDialog } from "./safety-ratio-dialog";
 import { BulkResetConfirmDialog } from "./bulk-reset-confirm-dialog";
 import { ResetConfirmDialog } from "./reset-confirm-dialog";
@@ -47,6 +47,7 @@ function useForecastDialogs() {
     const [runOpen, setRunOpen] = useState(false);
     const [runRow, setRunRow] = useState<ResponseForecastDTO | null>(null);
     const [finalizeOpen, setFinalizeOpen] = useState(false);
+    const [unfinalizeOpen, setUnfinalizeOpen] = useState(false);
     const [safetyRatioRow, setSafetyRatioRow] = useState<ResponseForecastDTO | null>(null);
     const [resetRow, setResetRow] = useState<ResponseForecastDTO | null>(null);
     const [bulkResetOpen, setBulkResetOpen] = useState(false);
@@ -54,6 +55,7 @@ function useForecastDialogs() {
     return {
         runOpen, setRunOpen, runRow, setRunRow,
         finalizeOpen, setFinalizeOpen,
+        unfinalizeOpen, setUnfinalizeOpen,
         safetyRatioRow, setSafetyRatioRow,
         resetRow, setResetRow,
         bulkResetOpen, setBulkResetOpen,
@@ -68,10 +70,12 @@ export function ForecastList() {
     const {
         runOpen, setRunOpen, runRow, setRunRow,
         finalizeOpen, setFinalizeOpen,
+        unfinalizeOpen, setUnfinalizeOpen,
         safetyRatioRow, setSafetyRatioRow,
         resetRow, setResetRow,
         bulkResetOpen, setBulkResetOpen,
     } = useForecastDialogs();
+    const unfinalize = useActionUnfinalizeForecast();
     const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
     const [visibleColumnIds, setVisibleColumnIds] = useState<string[] | undefined>();
     const selectedIds = getSelectedIds(rowSelection);
@@ -128,8 +132,6 @@ export function ForecastList() {
     const reportColumnIds = (visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []))
         .filter(isForecastReportColumnId);
 
-    if (meta?.history && meta.history.state !== "LIVE") return <ArchivedPeriodView context={meta.history} filters={{ search: table.queryParams.search, page: table.queryParams.page, take: table.queryParams.take, sortBy: table.sortBy, sortOrder: table.sortOrder }} />;
-
     return (
         <div className="flex flex-col gap-5">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -149,6 +151,11 @@ export function ForecastList() {
                     {fgForecastActive && <Can perm={PERMISSIONS.forecast.finalize}>
                         <Button size="sm" variant="outline" className="font-bold text-warning hover:bg-warning/10 border-warning/25" disabled={isLoading || meta?.period_finalized === true} onClick={() => setFinalizeOpen(true)}>
                             <Lock className="h-4 w-4 mr-2" /> {meta?.period_finalized ? "Sudah Finalized" : "Finalize Periode"}
+                        </Button>
+                    </Can>}
+                    {fgForecastActive && <Can perm={PERMISSIONS.forecast.unfinalize}>
+                        <Button size="sm" variant="outline" className="font-bold text-warning hover:bg-warning/10 border-warning/25" disabled={isLoading} onClick={() => setUnfinalizeOpen(true)}>
+                            <LockOpen className="h-4 w-4 mr-2" /> Unfinalize Periode
                         </Button>
                     </Can>}
                     {fgForecastActive && <Can perm={PERMISSIONS.forecast.run}>
@@ -302,9 +309,15 @@ export function ForecastList() {
                 open={runOpen} onOpenChange={setRunOpen}
                                 fg_slug={runRow?.fg_slug} fg_name={runRow?.fg_name}
             />
+            <UnfinalizeForecastDialog
+                open={unfinalizeOpen} onOpenChange={setUnfinalizeOpen}
+                scopeLabel="Forecast FG" month={table.start_month} year={table.start_year}
+                isPending={unfinalize.isPending}
+                onConfirm={() => unfinalize.mutate({ month: table.start_month, year: table.start_year }, { onSuccess: () => setUnfinalizeOpen(false) })}
+            />
             <FinalizeForecastDialog
                 open={finalizeOpen} onOpenChange={setFinalizeOpen}
-                defaultMonth={table.start_month} defaultYear={table.start_year} defaultHorizon={table.horizon}
+                defaultMonth={table.start_month} defaultYear={table.start_year}
             />
             <SafetyRatioDialog
                 open={!!safetyRatioRow} onOpenChange={(o) => !o && setSafetyRatioRow(null)}

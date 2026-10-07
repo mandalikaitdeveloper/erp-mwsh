@@ -5,13 +5,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 const runMock = vi.fn();
-const finalizeMock = vi.fn();
-const feedbackMock = vi.fn();
 const getRunStatusMock = vi.fn();
 const approveWorkOrderMock = vi.fn();
 vi.mock("@/features/forecast/rm/rm.service", () => ({
   run: (...args: unknown[]) => runMock(...args),
-  finalize: (...args: unknown[]) => finalizeMock(...args),
   list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} }),
   getRunStatus: (...args: unknown[]) => getRunStatusMock(...args),
   approveWorkOrder: (...args: unknown[]) => approveWorkOrderMock(...args),
@@ -20,7 +17,7 @@ vi.mock("@/features/forecast/rm/rm.service", () => ({
 }));
 vi.mock("jotai", async (importOriginal) => {
   const actual = await importOriginal<typeof import("jotai")>();
-  return { ...actual, useSetAtom: () => feedbackMock };
+  return { ...actual, useSetAtom: () => vi.fn() };
 });
 
 const navigateMock = vi.fn();
@@ -31,7 +28,7 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
-import { useActionFinalizeForecastRm, useActionRunForecastRm, useForecastRmRunStatus, useForecastRmTableState, useActionForecastRmWorkOrder } from "@/features/forecast/rm/use.rm";
+import { useActionRunForecastRm, useForecastRmRunStatus, useForecastRmTableState, useActionForecastRmWorkOrder } from "@/features/forecast/rm/use.rm";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -152,16 +149,5 @@ describe("useForecastRmTableState", () => {
     result.current.resetFilters();
     const call = navigateMock.mock.calls.at(-1)![0];
     expect(call.search(searchState)).toMatchObject({ group: "FP_LOCAL", visibility: "VISIBLE", search: undefined, page: 1, start_month: 12, start_year: 2026 });
-  });
-});
-
-
-describe("useActionFinalizeForecastRm", () => {
-  test("reports complete FG_BOM archive success even without engine records", async () => {
-    feedbackMock.mockClear();
-    finalizeMock.mockResolvedValue({ count: 0, history: { state: "COMPLETE", source: "FG_BOM" } });
-    const { result } = renderHook(() => useActionFinalizeForecastRm(), { wrapper });
-    await result.current.mutateAsync({ month: 10, year: 2026, horizon: 4, po_months: 3 });
-    expect(feedbackMock).toHaveBeenCalledWith({ title: "Finalize", message: "Arsip periode RM berhasil disimpan" });
   });
 });

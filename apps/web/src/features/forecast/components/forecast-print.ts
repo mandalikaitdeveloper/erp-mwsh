@@ -1,4 +1,3 @@
-import type { ForecastHistoryCompleteContextDTO } from "@erp/shared/forecast/history/history-meta.schema";
 import type { PrintReportIdentity } from "@/lib/utils/print-report";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
@@ -47,8 +46,23 @@ tbody tr:nth-child(even){background:#f5f5f5}
 .fg-report th,.fg-report td,.rm-report th,.rm-report td{padding:4px 3px}
 .fg-report th,.rm-report th{font-size:8px;letter-spacing:0}
 .fg-report td.name,.rm-report td.name{min-width:100px;max-width:160px}
-.rm-report td.in-horizon{background:#eee}
-.rm-report td.manual-override{font-weight:900}
+.rm-report td.forecast{background:#fff;color:#19293b}
+.rm-report td.forecast.in-horizon{background:#edf2f6}
+.rm-report td.manual-override{font-weight:900;border-color:#8a5900}
+.rm-report td.forecast.allocation-shortage{color:#c0392b;font-weight:900}
+.rm-report th.sales,.rm-report td.sales{color:oklch(55.4% 0.046 257.417)}
+.rm-report th.forecast{background:oklch(96.2% 0.018 272.314 / .35);color:oklch(45.7% 0.24 277.023)}
+.rm-report th.safety,.rm-report td.safety{background:oklch(97.9% 0.021 166.113 / .45);color:oklch(50.8% 0.118 165.612)}
+.rm-report th.reference,.rm-report td.reference{background:oklch(98.7% 0.022 95.277 / .45);color:oklch(55.5% 0.163 48.998)}
+.rm-report th.quantity,.rm-report td.quantity{background:oklch(98% 0.016 73.684 / .45);color:oklch(55.3% 0.195 38.402);font-weight:900}
+.rm-report th.stock,.rm-report td.stock{color:oklch(44.6% 0.043 257.281)}
+.rm-report th.openpo,.rm-report td.openpo{background:oklch(96.9% 0.016 293.756 / .35);color:oklch(49.1% 0.27 292.581)}
+.rm-report td.recommendation .need-positive{color:oklch(55.3% 0.195 38.402)}
+.rm-report td.recommendation .need-negative{color:oklch(50.8% 0.118 165.612)}
+.rm-report td.recommendation .need-zero{color:#555}
+.rm-report td.rm-need-positive{color:#c0392b;background:rgba(192,57,43,.05);border-color:rgba(192,57,43,.2)}
+.rm-report td.rm-need-negative{color:#167249;background:rgba(22,114,73,.05);border-color:rgba(22,114,73,.2)}
+.rm-report td.rm-need-zero{color:#555;background:#eee}
 /* General print follows Legacy's color cues at the user's request. */
 .fg-report{color:oklch(20.8% 0.042 265.755)}
 .fg-report table,.fg-report th,.fg-report td{border-color:oklch(86.9% 0.022 252.894)}
@@ -101,7 +115,8 @@ const renderCell = (cell: Cell): string => {
         : escape(cell.value);
     if (cell.className?.includes("need") || cell.className?.includes("recommendation")) {
         const raw = String(cell.value ?? "");
-        const tone = raw.startsWith("Produksi") || raw.startsWith("Pembelian") ? "need-positive" : raw.startsWith("Sisa") ? "need-negative" : "need-zero";
+        const numeric = Number(raw.replace(/[^0-9,-]/g, "").replace(/\./g, "").replace(",", "."));
+        const tone = raw.startsWith("Produksi") || raw.startsWith("Pembelian") || (cell.className.includes("recommendation") && numeric > 0) ? "need-positive" : raw.startsWith("Sisa") || (cell.className.includes("recommendation") && numeric <= 0) ? "need-negative" : "need-zero";
         return `<span class="${tone}">${content}</span>`;
     }
     return content;
@@ -121,7 +136,7 @@ export function renderMaterialForecastPrint(
 
 const openPrint = (html: string): boolean => { const win = window.open("", "_blank", "width=1400,height=900"); if (!win) return false; win.document.open(); win.document.write(html); win.document.close(); return true; };
 
-type PrintForecastOptions = { history?: ForecastHistoryCompleteContextDTO; preparedBy?: PrintReportIdentity; fgForecastActive?: boolean; safetyWindowMonths?: number; columnIds?: string[]; periods?: PrintPeriod[] };
+type PrintForecastOptions = { preparedBy?: PrintReportIdentity; fgForecastActive?: boolean; safetyWindowMonths?: number; columnIds?: string[]; periods?: PrintPeriod[] };
 type PrintPeriod = { month: number; year: number };
 
 const orderedPeriods = (periods: PrintPeriod[]): PrintPeriod[] => {
@@ -137,7 +152,7 @@ const printForecastReport = (items: ResponseForecastDTO[], options: PrintForecas
     if (items.length === 0) return false;
     const active = options.fgForecastActive !== false;
     const history = orderedPeriods(items.flatMap((item) => item.sales_history));
-    const periods = options.periods ?? orderedPeriods(items.flatMap((item) => item.monthly_data));
+    const periods = orderedPeriods(items.flatMap((item) => item.monthly_data));
     const hasPercentage = items.some((item) => item.monthly_data.some((entry) => entry.model_used === "PERCENTAGE"));
     const percentageHeaders: Cell[] = hasPercentage && active
         ? [{ value: "% EDAR", className: "distribution" }, { value: "% ACUAN", className: "reference" }, { value: "% SAFETY", className: "safety-percentage" }]
@@ -169,7 +184,7 @@ const printForecastReport = (items: ResponseForecastDTO[], options: PrintForecas
         });
         return [
             ...identity, ...sales, ...forecast,
-            { value: forecastNumber(item.total_forecast), className: "num total-forecast" },
+            { value: forecastNumber(item.monthly_data.reduce((sum, entry) => sum + (entry.final_forecast ?? entry.base_forecast), 0)), className: "num total-forecast" },
             { value: forecastNumber(item.safety_stock), className: "num safety" },
             { value: forecastNumber(item.total_demand), className: "num demand" },
             { value: number(item.current_stock), className: "num stock" },
@@ -177,7 +192,7 @@ const printForecastReport = (items: ResponseForecastDTO[], options: PrintForecas
         ];
     });
     const models = [...new Set(items.flatMap((item) => item.monthly_data.flatMap((entry) => entry.model_used ? [entry.model_used] : [])))];
-    const subtitle = options.history ? `Arsip FINALIZED · ${periodLabel(options.history)} · Horizon ${options.history.horizon} bulan · ${options.history.source} · Sales Window ${options.history.captured_settings.sales_history_months ?? "tidak tersedia"} · Safety Window ${options.history.captured_settings.safety_window_months ?? "tidak tersedia"} · ${options.history.finalized_at.toLocaleString("id-ID")} · ${options.history.finalized_by}` : reportTitle === "Forecast Others"
+    const subtitle = reportTitle === "Forecast Others"
         ? "Laporan manual forecast Finished Good Others"
         : active
         ? `Forecast Finished Goods · Model: ${models.join(", ") || "Belum dihitung"}. Need Produce = Maks(0, gross M1 − stok); sisa stok dialokasikan lagi mulai M1.`
@@ -198,9 +213,9 @@ const printForecastReport = (items: ResponseForecastDTO[], options: PrintForecas
                 ...(column.tone === "code" ? { parts: [{ value: raw, bold: true }] } : {}),
             };
         }));
-        return openPrint(render(options.history ? `Arsip FINALIZED · ${reportTitle}` : reportTitle, subtitle, selectedHeaders, selectedRows, [], options.preparedBy));
+        return openPrint(render(reportTitle, subtitle, selectedHeaders, selectedRows, [], options.preparedBy));
     }
-    return openPrint(render(options.history ? `Arsip FINALIZED · ${reportTitle}` : reportTitle, subtitle, headers, rows, [], options.preparedBy));
+    return openPrint(render(reportTitle, subtitle, headers, rows, [], options.preparedBy));
 };
 
 export const printForecast = (items: ResponseForecastDTO[], options: PrintForecastOptions = {}): boolean =>

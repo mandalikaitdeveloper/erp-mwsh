@@ -9,7 +9,6 @@ import {
 import { zDate, zQueryBool, zQueryNumber } from "../lib/boundary.js";
 import { ResponseForecastGroupMembershipSchema } from "./settings/group.schema.js";
 import { isForecastReportColumnId } from "./forecast-report.js";
-import { ForecastHistoryContextSchema } from "./history/history-meta.schema.js";
 
 const Decimal18x2Schema = z.number()
   .finite()
@@ -131,8 +130,6 @@ export const ResponseForecastSchema = z.object({
   sales_history: z.array(forecastSalesHistorySchema).min(1).max(12),
   monthly_data: z.array(forecastMonthlyDataSchema),
   safety_stock_summary: forecastSafetyStockSummarySchema.nullable(),
-  // Additive optional archive metadata. Absent for ordinary live reads.
-  history: ForecastHistoryContextSchema.optional(),
 });
 export type ResponseForecastDTO = z.infer<typeof ResponseForecastSchema>;
 
@@ -143,7 +140,6 @@ export const ResponseForecastListSchema = z.object({
   take: z.number().int().positive(),
   query: QueryForecastSchema,
   period_finalized: z.boolean().optional(),
-  history: ForecastHistoryContextSchema.optional(),
 });
 export type ResponseForecastListDTO = z.infer<typeof ResponseForecastListSchema>;
 
@@ -205,7 +201,6 @@ export type ResponseForecastMutationDTO = z.infer<
 
 export const ResponseForecastCountSchema = z.object({
   count: z.number().int().nonnegative(),
-  history: ForecastHistoryContextSchema.optional(),
 });
 export type ResponseForecastCountDTO = z.infer<
   typeof ResponseForecastCountSchema

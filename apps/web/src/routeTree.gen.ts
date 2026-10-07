@@ -14,7 +14,6 @@ import { Route as applicationIndexRouteImport } from './app/(application)/index'
 import { Route as authLoginRouteImport } from './app/(auth)/login'
 import { Route as applicationActivityLogIndexRouteImport } from './app/(application)/activity-log/index'
 import { Route as applicationForecastIndexRouteImport } from './app/(application)/forecast/index'
-import { Route as applicationForecastHistoryRouteImport } from './app/(application)/forecast/history'
 import { Route as applicationForecastOthersRouteImport } from './app/(application)/forecast/others'
 import { Route as applicationForecastRecipeRouteImport } from './app/(application)/forecast/recipe'
 import { Route as applicationForecastRmRouteImport } from './app/(application)/forecast/rm'
@@ -98,12 +97,6 @@ const applicationForecastIndexRoute =
   applicationForecastIndexRouteImport.update({
     id: '/forecast/',
     path: '/forecast/',
-    getParentRoute: () => applicationRouteRoute,
-  } as any)
-const applicationForecastHistoryRoute =
-  applicationForecastHistoryRouteImport.update({
-    id: '/forecast/history',
-    path: '/forecast/history',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationForecastOthersRoute =
@@ -454,7 +447,6 @@ const applicationInventoryRmStockSummaryIndexRoute =
 export interface FileRoutesByFullPath {
   '/login': typeof authLoginRoute
   '/': typeof applicationIndexRoute
-  '/forecast/history': typeof applicationForecastHistoryRoute
   '/forecast/others': typeof applicationForecastOthersRoute
   '/forecast/recipe': typeof applicationForecastRecipeRouteWithChildren
   '/forecast/rm': typeof applicationForecastRmRoute
@@ -519,7 +511,6 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/login': typeof authLoginRoute
   '/': typeof applicationIndexRoute
-  '/forecast/history': typeof applicationForecastHistoryRoute
   '/forecast/others': typeof applicationForecastOthersRoute
   '/forecast/rm': typeof applicationForecastRmRoute
   '/forecast/settings': typeof applicationForecastSettingsRoute
@@ -585,7 +576,6 @@ export interface FileRoutesById {
   '/(application)': typeof applicationRouteRouteWithChildren
   '/(auth)/login': typeof authLoginRoute
   '/(application)/': typeof applicationIndexRoute
-  '/(application)/forecast/history': typeof applicationForecastHistoryRoute
   '/(application)/forecast/others': typeof applicationForecastOthersRoute
   '/(application)/forecast/recipe': typeof applicationForecastRecipeRouteWithChildren
   '/(application)/forecast/rm': typeof applicationForecastRmRoute
@@ -652,7 +642,6 @@ export interface FileRouteTypes {
   fullPaths:
     | '/login'
     | '/'
-    | '/forecast/history'
     | '/forecast/others'
     | '/forecast/recipe'
     | '/forecast/rm'
@@ -717,7 +706,6 @@ export interface FileRouteTypes {
   to:
     | '/login'
     | '/'
-    | '/forecast/history'
     | '/forecast/others'
     | '/forecast/rm'
     | '/forecast/settings'
@@ -782,7 +770,6 @@ export interface FileRouteTypes {
     | '/(application)'
     | '/(auth)/login'
     | '/(application)/'
-    | '/(application)/forecast/history'
     | '/(application)/forecast/others'
     | '/(application)/forecast/recipe'
     | '/(application)/forecast/rm'
@@ -885,13 +872,6 @@ declare module '@tanstack/react-router' {
       path: '/forecast'
       fullPath: '/forecast/'
       preLoaderRoute: typeof applicationForecastIndexRouteImport
-      parentRoute: typeof applicationRouteRoute
-    }
-    '/(application)/forecast/history': {
-      id: '/(application)/forecast/history'
-      path: '/forecast/history'
-      fullPath: '/forecast/history'
-      preLoaderRoute: typeof applicationForecastHistoryRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/forecast/others': {
@@ -1324,7 +1304,6 @@ const applicationForecastRecipeRouteWithChildren =
 
 interface applicationRouteRouteChildren {
   applicationIndexRoute: typeof applicationIndexRoute
-  applicationForecastHistoryRoute: typeof applicationForecastHistoryRoute
   applicationForecastOthersRoute: typeof applicationForecastOthersRoute
   applicationForecastRecipeRoute: typeof applicationForecastRecipeRouteWithChildren
   applicationForecastRmRoute: typeof applicationForecastRmRoute
@@ -1386,7 +1365,6 @@ interface applicationRouteRouteChildren {
 
 const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationIndexRoute: applicationIndexRoute,
-  applicationForecastHistoryRoute: applicationForecastHistoryRoute,
   applicationForecastOthersRoute: applicationForecastOthersRoute,
   applicationForecastRecipeRoute: applicationForecastRecipeRouteWithChildren,
   applicationForecastRmRoute: applicationForecastRmRoute,

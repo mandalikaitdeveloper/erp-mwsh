@@ -9,17 +9,15 @@ export function FinalizeOthersDialog({
     onOpenChange,
     month,
     year,
-    defaultHorizon = 4,
 }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     month: number;
     year: number;
-    defaultHorizon?: number;
 }) {
     const finalize = useActionFinalizeForecastOthers();
     const handleFinalize = () => {
-        finalize.mutate({ month, year, horizon: defaultHorizon }, { onSuccess: () => onOpenChange(false) });
+        finalize.mutate({ month, year }, { onSuccess: () => onOpenChange(false) });
     };
 
     return (
@@ -39,7 +37,7 @@ export function FinalizeOthersDialog({
                     </div>
                 </DialogHeader>
                 <p className="text-sm text-muted-foreground">
-                    Arsip menyimpan seluruh scope FG Others dan semua halaman untuk {defaultHorizon} bulan. Anchor ini dikunci; anchor bulan berikutnya tetap dapat diedit.
+                    Hanya forecast FG Others berstatus Draft atau Adjusted yang dikunci. Forecast FG reguler tidak terpengaruh.
                 </p>
                 <div className="flex justify-end gap-2 border-t pt-4">
                     <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>

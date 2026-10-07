@@ -15,6 +15,7 @@
 | Manual edit and propagate | `PATCH /forecast/manual-update` | `forecast:adjust` | 200 |
 | Edit FG Others safety percentage | `PATCH /forecast/others/safety-percentage` | `forecast:adjust` | 200 |
 | Finalize Others period only | `PATCH /forecast/others/finalize` | `forecast:finalize` | 200 |
+| Unfinalize Others period only | `PATCH /forecast/others/unfinalize` | `forecast:unfinalize` | 200 |
 | Bulk reset selected Others | `PATCH /forecast/others/bulk-reset` | `forecast:adjust` | 200 |
 
 The regular `PATCH /forecast/finalize` remains unchanged and continues to finalize all eligible FG forecasts in its period. The Others page must call the dedicated endpoint above.
@@ -113,6 +114,7 @@ Endpoint validation narrows `RequestForecastSchema`: manual update requires `fg_
 | `PATCH /forecast/manual-update` | `forecast:adjust` | 200 | `{ fg_slug, month, year, final_forecast }` for Others base edit |
 | `PATCH /forecast/others/safety-percentage` | `forecast:adjust` | 200 | `{ fg_slug, safety_percentage }` |
 | `PATCH /forecast/others/finalize` | `forecast:finalize` | 200 | `{ month, year }`; Others rows only |
+| `PATCH /forecast/others/unfinalize` | `forecast:unfinalize` | 200 | `{ month, year }`; FINALIZED Others rows → ADJUSTED/DRAFT |
 | `PATCH /forecast/others/bulk-reset` | `forecast:adjust` | 200 | `{ fg_slugs, month, year }`; selected Others only, forward non-finalized rows |
 
 The controller wraps JSON results in the standard success envelope. Mutations write activity logs after service success. Errors use the standard API error envelope; see [global error handling](../../../ERROR_HANDLING.md) and [authorization](../../../AUTH.md).
@@ -207,7 +209,3 @@ suite passed (31 tests). Browser verification remains excluded by the existing
 user instruction; automated checks do not claim visual browser approval.
 
 Frontend convention/architecture/typecheck and production build passed. Security-quality, workflow and diff checks passed. No full API or unrelated frontend suites were repeated for this presentation change.
-
-## Immutable finalized periods
-
-Finalize now publishes a scope-wide period snapshot. Saved context overrides current mode/windows; later anchor periods remain writable. See [history contract](../history/README.md) for requests, scoped permissions, provenance, legacy behavior and recovery. Ordinary archived reads/exports use saved values; malformed or incomplete archives never fall back to current calculations.

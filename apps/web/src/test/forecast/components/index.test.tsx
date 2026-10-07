@@ -55,6 +55,7 @@ vi.mock("@/features/forecast/use.forecast", () => ({
     useActionRunForecast: () => ({ mutate: vi.fn(), isPending: false }),
     useForecastRunStatus: () => ({ data: undefined, isFetching: false }),
     useActionFinalizeForecast: () => ({ mutate: vi.fn(), isPending: false }),
+    useActionUnfinalizeForecast: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 vi.mock("@/features/forecast/settings/use.settings", () => ({
@@ -333,6 +334,24 @@ describe("ForecastList — fg_forecast_active visibility", () => {
         vi.mocked(hooks.useForecastTableState).mockReturnValue(mockTableState() as never);
         render(<ForecastList />, { wrapper });
         expect((screen.getByRole("button", { name: /sudah finalized/i }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    test("shows Unfinalize for permitted users including partially finalized periods", () => {
+        const finalizedMeta = { items: [FIXTURE_ROW], total: 100, page: 1, take: 25, query: {}, period_finalized: true };
+        vi.mocked(hooks.useForecastQuery).mockReturnValue(mockQuery({ meta: finalizedMeta }) as never);
+        vi.mocked(hooks.useForecastTableState).mockReturnValue(mockTableState() as never);
+        const { unmount } = render(<ForecastList />, { wrapper });
+        expect(screen.queryByRole("button", { name: /unfinalize periode/i })).toBeNull();
+        unmount();
+
+        permissionState.permissions.add("forecast:unfinalize");
+        const { unmount: unmountGranted } = render(<ForecastList />, { wrapper });
+        expect(screen.getByRole("button", { name: /unfinalize periode/i })).toBeTruthy();
+        unmountGranted();
+
+        vi.mocked(hooks.useForecastQuery).mockReturnValue(mockQuery({ meta: { ...finalizedMeta, period_finalized: false } }) as never);
+        render(<ForecastList />, { wrapper });
+        expect(screen.getByRole("button", { name: /unfinalize periode/i })).toBeTruthy();
     });
 
     test("hides Status filter when fg_forecast_active is false", () => {

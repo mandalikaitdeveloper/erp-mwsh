@@ -1,4 +1,3 @@
-import { writableHistoryRunPeriods } from "../history/history.transaction.shared.js";
 import { Prisma } from "@prisma/client";
 import { BadRequestError, NotFoundError } from "../../../../lib/errors.js";
 import type {
@@ -313,7 +312,6 @@ export const processRunChunk = async ({
     actorEmail,
     percentageSafety,
 }: ProcessRunChunkArgs): Promise<ProcessRunChunkResult> => {
-    const writablePeriods = await writableHistoryRunPeriods(tx, monthsRange.map((period) => ({ scope: "FG_GENERAL", year: period.year, month: period.month })));
     const lockedFgs = await tx.$queryRaw<
         Array<{
             id: string;
@@ -489,7 +487,7 @@ export const processRunChunk = async ({
             mape: r.mape,
             need_produce: needProduce,
         };
-    }).filter(row => writablePeriods.has(`FG_GENERAL|${row.year}|${row.month}`));
+    });
 
     const result = await tx.$queryRaw<
         Array<{ fg_id: string; month: number; year: number }>

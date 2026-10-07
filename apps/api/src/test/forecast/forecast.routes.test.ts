@@ -24,6 +24,7 @@ let readToken: string;
 let runToken: string;
 let adjustToken: string;
 let finalizeToken: string;
+let unfinalizeToken: string;
 
 const ROUTE_ACTOR_EMAIL = "forecast-route@test.local";
 const FG_PREFIX = "FC-ROUTE-";
@@ -53,13 +54,14 @@ const endpointAuthCases = [
     { name: "Others safety percentage", path: "/api/app/forecast/others/safety-percentage", method: "PATCH" as const, body: { fg_slug: "forecast-fixture", safety_percentage: 25 }, deniedToken: () => readToken },
     { name: "finalize", path: "/api/app/forecast/finalize", method: "PATCH" as const, body: { month: 1, year: 2026 }, deniedToken: () => readToken },
     { name: "Others finalize", path: "/api/app/forecast/others/finalize", method: "PATCH" as const, body: { month: 1, year: 2026 }, deniedToken: () => readToken },
+    { name: "unfinalize", path: "/api/app/forecast/unfinalize", method: "PATCH" as const, body: { month: 1, year: 2026 }, deniedToken: () => finalizeToken },
+    { name: "Others unfinalize", path: "/api/app/forecast/others/unfinalize", method: "PATCH" as const, body: { month: 1, year: 2026 }, deniedToken: () => finalizeToken },
     { name: "delete period", path: "/api/app/forecast/period?month=1&year=2026", method: "DELETE" as const, deniedToken: () => readToken },
     { name: "reset FG", path: "/api/app/forecast/reset/11111111-1111-4111-8111-111111111111?month=1&year=2026", method: "DELETE" as const, deniedToken: () => readToken },
     { name: "bulk reset", path: "/api/app/forecast/bulk-reset", method: "PATCH" as const, body: { fg_slugs: ["forecast-fixture"], month: 1, year: 2026 }, deniedToken: () => readToken },
 ] as const;
 
 async function cleanupRouteFixtures() {
-    await prisma.forecastArchive.deleteMany({ where: { finalized_by: ROUTE_ACTOR_EMAIL } });
     await redisClient.del(GLOBAL_FORECAST_RUN_LOCK_KEY);
     const runJobs = await getForecastRunQueue().getJobs(["waiting", "active", "completed", "failed", "delayed"]);
     await Promise.all(runJobs.map((job) => job.remove().catch(() => undefined)));
@@ -106,6 +108,7 @@ beforeAll(async () => {
     runToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:run"], is_system: false, email: ROUTE_ACTOR_EMAIL });
     adjustToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:adjust"], is_system: false, email: ROUTE_ACTOR_EMAIL });
     finalizeToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:finalize"], is_system: false, email: ROUTE_ACTOR_EMAIL });
+    unfinalizeToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:unfinalize"], is_system: false, email: ROUTE_ACTOR_EMAIL });
 });
 
 async function seedFgWithHistory(suffix: string) {
@@ -882,12 +885,15 @@ describe("PATCH /api/app/forecast/finalize", () => {
         await assertActivity("UPDATE", "Forecast Finalize:");
     });
 
-    test("409 empty scope cannot produce a complete archive", async () => {
+    test("200 finalize-on-empty is a no-op returning count 0", async () => {
         const res = await app.request("/api/app/forecast/finalize", {
-            method: "PATCH", headers: json(finalizeToken), body: JSON.stringify({ month: 9, year: 2026 }),
+            method: "PATCH", headers: json(finalizeToken),
+            body: JSON.stringify({ month: 9, year: 2026 }),
         });
-        expect(res.status).toBe(409);
-        expect(await res.text()).toContain("FORECAST_HISTORY_EMPTY");
+        expect(res.status).toBe(200);
+        const body = await res.json() as unknown;
+        expect(ResponseForecastCountSchema.safeParse((body as { data: unknown }).data).success).toBe(true);
+        expect((body as { data: { count: number } }).data.count).toBe(0);
     });
 
     test("422 when month missing", async () => {
@@ -896,6 +902,130 @@ describe("PATCH /api/app/forecast/finalize", () => {
             body: JSON.stringify({ year: 2026 }),
         });
         expect(res.status).toBe(422);
+    });
+});
+
+describe("PATCH /api/app/forecast/unfinalize", () => {
+    const periodRow = (fgId: string, status: "DRAFT" | "ADJUSTED" | "FINALIZED", adjusted: boolean, month = 9) => ({
+        fg_id: fgId, month, year: 2026, status, base_forecast: 10, final_forecast: 10,
+        adjusted_at: adjusted ? new Date("2026-08-15T00:00:00.000Z") : null,
+        forecast_for: new Date(`2026-${String(month).padStart(2, "0")}-01T00:00:00.000Z`),
+        generated_in: new Date("2026-08-01T00:00:00.000Z"),
+    });
+
+    test("restores FINALIZED rows to ADJUSTED/DRAFT for the period only and logs UPDATE", async () => {
+        const adjusted = await seedFgWithHistory("UNFIN-ADJ");
+        const draft = await seedFgWithHistory("UNFIN-DRAFT");
+        await prisma.forecast.createMany({
+            data: [
+                periodRow(adjusted.id, "FINALIZED", true),
+                periodRow(draft.id, "FINALIZED", false),
+                periodRow(draft.id, "FINALIZED", false, 10),
+            ],
+        });
+
+        const res = await app.request("/api/app/forecast/unfinalize", {
+            method: "PATCH", headers: json(unfinalizeToken),
+            body: JSON.stringify({ month: 9, year: 2026 }),
+        });
+
+        expect(res.status).toBe(200);
+        const parsed = z.object({ status: z.literal("success"), data: ResponseForecastCountSchema }).parse(await res.json());
+        expect(parsed.data.count).toBe(2);
+        const status = async (fgId: string, month: number) => (await prisma.forecast.findUniqueOrThrow({
+            where: { fg_id_month_year: { fg_id: fgId, month, year: 2026 } },
+        })).status;
+        expect(await status(adjusted.id, 9)).toBe("ADJUSTED");
+        expect(await status(draft.id, 9)).toBe("DRAFT");
+        expect(await status(draft.id, 10)).toBe("FINALIZED");
+        await assertActivity("UPDATE", "Forecast Unfinalize:");
+    });
+
+    test("unfinalized period accepts a manual update again", async () => {
+        const fg = await seedFgWithHistory("UNFIN-EDIT");
+        await runForecast({ fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 1 }, ROUTE_ACTOR_EMAIL);
+        await app.request("/api/app/forecast/finalize", {
+            method: "PATCH", headers: json(finalizeToken), body: JSON.stringify({ month: 1, year: 2026 }),
+        });
+        const blocked = await app.request("/api/app/forecast/manual-update", {
+            method: "PATCH", headers: json(adjustToken),
+            body: JSON.stringify({ fg_slug: fg.slug, month: 1, year: 2026, final_forecast: 999 }),
+        });
+        expect(blocked.status).toBe(409);
+
+        const unfinalized = await app.request("/api/app/forecast/unfinalize", {
+            method: "PATCH", headers: json(unfinalizeToken), body: JSON.stringify({ month: 1, year: 2026 }),
+        });
+        expect(unfinalized.status).toBe(200);
+
+        const edited = await app.request("/api/app/forecast/manual-update", {
+            method: "PATCH", headers: json(adjustToken),
+            body: JSON.stringify({ fg_slug: fg.slug, month: 1, year: 2026, final_forecast: 999 }),
+        });
+        expect(edited.status).toBe(200);
+        const stored = await prisma.forecast.findUniqueOrThrow({
+            where: { fg_id_month_year: { fg_id: fg.id, month: 1, year: 2026 } },
+        });
+        expect(stored.status).toBe("ADJUSTED");
+        expect(Number(stored.final_forecast)).toBe(999);
+    });
+
+    test("200 on a period without FINALIZED rows is a no-op returning count 0", async () => {
+        const res = await app.request("/api/app/forecast/unfinalize", {
+            method: "PATCH", headers: json(unfinalizeToken),
+            body: JSON.stringify({ month: 11, year: 2026 }),
+        });
+        expect(res.status).toBe(200);
+        const parsed = z.object({ status: z.literal("success"), data: ResponseForecastCountSchema }).parse(await res.json());
+        expect(parsed.data.count).toBe(0);
+    });
+
+    test("403 for a caller holding forecast:finalize and forecast:adjust but not forecast:unfinalize", async () => {
+        const token = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:finalize", "forecast:adjust"], is_system: false, email: ROUTE_ACTOR_EMAIL });
+        const res = await app.request("/api/app/forecast/unfinalize", {
+            method: "PATCH", headers: json(token), body: JSON.stringify({ month: 9, year: 2026 }),
+        });
+        expect(res.status).toBe(403);
+    });
+
+    test("422 when month missing", async () => {
+        const res = await app.request("/api/app/forecast/unfinalize", {
+            method: "PATCH", headers: json(unfinalizeToken), body: JSON.stringify({ year: 2026 }),
+        });
+        expect(res.status).toBe(422);
+    });
+});
+
+describe("PATCH /api/app/forecast/others/unfinalize", () => {
+    test("unfinalizes FG Others rows only", async () => {
+        const others = await seedFgWithHistory("UNFIN-OTHERS");
+        const regular = await seedFgWithHistory("UNFIN-REGULAR");
+        const deleted = await seedFgWithHistory("UNFIN-DELETED");
+        await prisma.finishGood.update({ where: { id: deleted.id }, data: { is_others: true, deleted_at: new Date() } });
+        await prisma.finishGood.update({ where: { id: others.id }, data: { is_others: true } });
+        const row = (fgId: string) => ({
+            fg_id: fgId, month: 9, year: 2026, status: "FINALIZED" as const, base_forecast: 10, final_forecast: 10,
+            forecast_for: new Date("2026-09-01T00:00:00.000Z"), generated_in: new Date("2026-08-01T00:00:00.000Z"),
+        });
+        await prisma.forecast.createMany({ data: [row(others.id), row(regular.id), row(deleted.id)] });
+
+        const res = await app.request("/api/app/forecast/others/unfinalize", {
+            method: "PATCH", headers: json(unfinalizeToken), body: JSON.stringify({ month: 9, year: 2026 }),
+        });
+
+        expect(res.status).toBe(200);
+        const parsed = z.object({ status: z.literal("success"), data: ResponseForecastCountSchema }).parse(await res.json());
+        expect(parsed.data.count).toBe(1);
+        expect((await prisma.forecast.findUniqueOrThrow({
+            where: { fg_id_month_year: { fg_id: others.id, month: 9, year: 2026 } },
+        })).status).toBe("DRAFT");
+        expect((await prisma.forecast.findUniqueOrThrow({
+            where: { fg_id_month_year: { fg_id: deleted.id, month: 9, year: 2026 } },
+        })).status).toBe("FINALIZED");
+        expect((await prisma.forecast.findUniqueOrThrow({
+            where: { fg_id_month_year: { fg_id: regular.id, month: 9, year: 2026 } },
+        })).status).toBe("FINALIZED");
+        await assertActivity("UPDATE", "Forecast Others Unfinalize:");
     });
 });
 

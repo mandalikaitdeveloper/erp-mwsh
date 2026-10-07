@@ -69,6 +69,7 @@ const CATALOG = {
     run: { key: "forecast:run", description: "Jalankan forecast engine" },
     adjust: { key: "forecast:adjust", description: "Override manual forecast & safety ratio per FG" },
     finalize: { key: "forecast:finalize", description: "Finalize/lock periode forecast, reset periode" },
+    unfinalize: { key: "forecast:unfinalize", description: "Unfinalize periode forecast FG agar bisa di-update / run ulang" },
     settingsManage: { key: "forecast:settings", description: "Kelola pengaturan, grouping, dan growth forecast" },
     acuanManage: { key: "forecast:acuan-manage", description: "Kelola persentase ACUAN forecast" },
     edarManage: { key: "forecast:edar-manage", description: "Kelola persentase EDAR forecast" },
@@ -79,6 +80,7 @@ const CATALOG = {
     run: { key: "forecast:rm:run", description: "Jalankan forecast engine RM" },
     adjust: { key: "forecast:rm:adjust", description: "Override manual forecast & safety ratio per RM" },
     finalize: { key: "forecast:rm:finalize", description: "Finalize/lock periode forecast RM, reset periode" },
+    unfinalize: { key: "forecast:rm:unfinalize", description: "Unfinalize periode forecast RM agar bisa di-update / run ulang" },
   },
   forecastRecipe: {
     read:  { key: "forecast:recipe:read",  description: "Lihat resep (BOM) FG→RM" },

@@ -322,16 +322,6 @@ describe("getForecastRmColumns", () => {
 });
 
 
-describe("archived RM controls", () => {
-    test("removes run, month adjustment, reset, Total Need and WO writes even for stored DRAFT horizon rows", () => {
-        const client = new QueryClient();
-        render(<QueryClientProvider client={client}><TestTable readOnly fgForecastActive={false} /></QueryClientProvider>);
-        expect(screen.queryByRole("button", { name: /Ubah forecast|Run Forecast|Reset|Buat Workorder|Ubah horizon/i })).toBeNull();
-        expect(screen.getByText("Pembelian 20")).toBeTruthy();
-    });
-});
-
-
 test("Master RM keeps purchasing and planning columns in grouped recommendations", () => {
     const columns = getForecastRmColumns({ periods: [{ month: 1, year: 2026 }], fgForecastActive: false, onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn(), onWorkOrder: vi.fn() });
     for (const id of ["net_stock", "current_stock_open_po", "total_need", "recommendation", "workorder", "open_po_monthly", "total_po"]) expect(columns.some((column) => column.id === id)).toBe(false);

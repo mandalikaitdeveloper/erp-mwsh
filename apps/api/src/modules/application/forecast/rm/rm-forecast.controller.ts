@@ -1,4 +1,3 @@
-import type { RequestForecastHistoryDTO } from "@erp/shared/forecast/history/history.schema";
 import type { Context } from "hono";
 import { sendSuccess, csvResponse } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
@@ -79,13 +78,25 @@ export const safetyRatioHandler = async (c: Context) => {
 };
 
 export const finalizeHandler = async (c: Context) => {
-    const body = getValidated<Pick<RequestForecastHistoryDTO, "month" | "year"> & Partial<Pick<RequestForecastHistoryDTO, "horizon" | "po_months">>>(c, "json");
+    const body = getValidated<Required<Pick<RequestForecastRmDTO, "month" | "year">>>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
     const result = await rmForecastService.finalize(body, actorEmail);
     await logActivity(
         c,
         "UPDATE",
         `Forecast RM Finalize: ${result.count} record(s) untuk ${body.month}/${body.year}`,
+    );
+    return sendSuccess(c, result, 200);
+};
+
+export const unfinalizeHandler = async (c: Context) => {
+    const body = getValidated<Required<Pick<RequestForecastRmDTO, "month" | "year">>>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const result = await rmForecastService.unfinalize(body, actorEmail);
+    await logActivity(
+        c,
+        "UPDATE",
+        `Forecast RM Unfinalize: ${result.count} record(s) untuk ${body.month}/${body.year}`,
     );
     return sendSuccess(c, result, 200);
 };

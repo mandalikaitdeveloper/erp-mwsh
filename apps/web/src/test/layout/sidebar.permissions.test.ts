@@ -60,16 +60,6 @@ const GATED = [
 const UNGATED = ["Dashboard", "Kurs Valuta", "Akun Saya"] as const;
 
 describe("sidebar permission filtering", () => {
-    it("keeps period archives reachable for either forecast reader when FG mode hides Master RM", () => {
-        for (const permission of [PERMISSIONS.forecast.read, PERMISSIONS.forecastRm.read]) {
-            const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([permission]), true);
-            expect(itemsOf(groups, "Arsip Periode")).toEqual([
-                expect.objectContaining({ url: "/forecast/history" }),
-            ]);
-            expect(titlesOf(groups).has("Master RM")).toBe(false);
-        }
-        expect(itemsOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([])), "Arsip Periode")).toHaveLength(0);
-    });
     it("places FG and RM master lists directly in Core", () => {
         const core = SIDEBAR_GROUPS.find((group) => group.label === "Core");
         expect(core?.items).toEqual(expect.arrayContaining([

@@ -73,6 +73,8 @@ independent RM engine keeps its existing flags. No endpoint or request changes.
 | Forecast RM detail               | `GET /forecast/rm/:rm_slug`            | `forecast:rm:read`   | 200     |
 | Work Order picker list           | `GET /forecast/rm/workorders`          | `forecast:rm:read`   | 200     |
 | RM forecast run / adjust / reset | Existing Forecast RM mutation routes   | `forecast:rm:adjust` | 200/202 |
+| Finalize RM period               | `PATCH /forecast/rm/finalize`          | `forecast:rm:finalize` | 200   |
+| Unfinalize (reopen) RM period    | `PATCH /forecast/rm/unfinalize`        | `forecast:rm:unfinalize` | 200 |
 | Purchase Open PO drill-down      | `GET /purchase/po/open/by-rm/:rm_slug` | `purchase:po:read`   | 200     |
 
 **Out of scope:** Purchase PO persistence, PO receipt/reversal persistence, RFQ/AP/payment, import/export, Purchase matrix. Purchase owns the Open-by-RM drill-down endpoint; Forecast owns how its aggregate affects Forecast RM formulas.
@@ -193,6 +195,12 @@ Coverage must prove one batched Open PO aggregate for list/detail and shared-sch
 - Forecast frontend contract: `frontend-integration.md`
 - Global docs: `apps/api/docs/CONVENTIONS.md`, `apps/api/docs/AUTH.md`, `apps/api/docs/ERROR_HANDLING.md`, `apps/api/docs/DATABASE.md`
 
-## Immutable finalized periods
+## Unfinalize (reopen) RM period
 
-Finalize now publishes a scope-wide period snapshot. Saved context overrides current mode/windows; later anchor periods remain writable. See [history contract](../history/README.md) for requests, scoped permissions, provenance, legacy behavior and recovery. Ordinary archived reads/exports use saved values; malformed or incomplete archives never fall back to current calculations.
+`PATCH /forecast/rm/unfinalize` with `{ month, year }` locks the period's
+FINALIZED `rm_forecasts` rows (`FOR UPDATE`, ordered by `rm_id`) and returns them
+to `ADJUSTED` when `adjusted_at` is set, otherwise `DRAFT`, so manual edits,
+planning overrides and re-runs are accepted again. Response `{ count }`.
+Requires the dedicated `forecast:rm:unfinalize` permission (not implied by
+`forecast:rm:finalize`); no automatic grant. Activity log `UPDATE`
+"Forecast RM Unfinalize:".

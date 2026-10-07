@@ -1,4 +1,3 @@
-import { RequestForecastHistorySchema } from "@erp/shared/forecast/history/history.schema";
 import { Hono } from "hono";
 import { requirePerm } from "../../../../middleware/permission.js";
 import { validate } from "../../../../lib/validator.js";
@@ -22,6 +21,7 @@ import {
     manualUpdateHandler,
     safetyRatioHandler,
     finalizeHandler,
+    unfinalizeHandler,
     deleteByPeriodHandler,
     resetHandler,
     bulkResetHandler,
@@ -109,9 +109,18 @@ rmForecastRoute.patch(
     requirePerm("forecast:rm:finalize"),
     validate(
         "json",
-        RequestForecastHistorySchema.omit({ scope: true }).partial({ horizon: true }),
+        RequestForecastRmSchema.pick({ month: true, year: true }).required({ month: true, year: true }),
     ),
     finalizeHandler,
+);
+rmForecastRoute.patch(
+    "/unfinalize",
+    requirePerm("forecast:rm:unfinalize"),
+    validate(
+        "json",
+        RequestForecastRmSchema.pick({ month: true, year: true }).required({ month: true, year: true }),
+    ),
+    unfinalizeHandler,
 );
 rmForecastRoute.delete(
     "/period",

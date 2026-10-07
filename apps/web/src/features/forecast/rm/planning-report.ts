@@ -1,4 +1,3 @@
-import type { ForecastHistoryCompleteContextDTO } from "@erp/shared/forecast/history/history-meta.schema";
 import { QueryForecastRmSchema, type QueryForecastRmDTO, type ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { RmPlanningColumnSchema, type RmPlanningColumnDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import type { PrintReportIdentity } from "@/lib/utils/print-report";
@@ -6,6 +5,7 @@ import { formatRmEngineNeedPurchase, renderMaterialForecastPrint } from "../comp
 import { formatForecastPeriod } from "../components/period-label";
 import { deriveOpenPoPeriods } from "./open-po-periods";
 import { isMasterRmColumn } from "./master-columns";
+import { planningNeedCells } from "./recommendation-state";
 
 const printNumberFormatter = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 });
 const formatPrintQuantity = (value: number): string => printNumberFormatter.format(Math.round(value));
@@ -40,13 +40,13 @@ type RmReportColumn = {
     period?: { month: number; year: number };
 };
 
-function valueFor(row: ResponseForecastRmDTO, id: RmPlanningColumnDTO, recommendation: boolean, archived = false): string | number | null | undefined {
+function valueFor(row: ResponseForecastRmDTO, id: RmPlanningColumnDTO, recommendation: boolean): string | number | null | undefined {
     switch (id) {
         case "total_need": return recommendation ? row.planning?.total_need : row.total_need;
         case "safety_stock": return recommendation ? row.planning?.safety_stock : row.safety_stock;
         case "total_need_two_months": return row.planning?.total_need_two_months;
         case "recommendation": return recommendation ? row.planning?.recommendation_quantity : row.recommendation_quantity;
-        case "need_produce": return archived || recommendation ? row.need_produce : formatRmEngineNeedPurchase(row);
+        case "need_produce": return recommendation ? row.need_produce : formatRmEngineNeedPurchase(row);
         case "supplier_group": return row.planning?.group;
         case "source": return row.planning?.source;
         case "workorder": return row.work_order_status && row.work_order_quantity !== null ? `${row.work_order_status}: ${formatPrintQuantity(row.work_order_quantity)}` : "—";
@@ -58,9 +58,8 @@ function valueFor(row: ResponseForecastRmDTO, id: RmPlanningColumnDTO, recommend
     }
 }
 
-export function renderRmPlanningReport(rows: ResponseForecastRmDTO[], query: QueryForecastRmDTO, columnIds: readonly string[], preparedBy?: PrintReportIdentity, history?: ForecastHistoryCompleteContextDTO): string {
-    if (history) query = { ...query, start_month: history.month, start_year: history.year, horizon: history.horizon, po_months: history.po_months ?? undefined };
-    const recommendation = query.group !== undefined || history?.source === "FG_BOM";
+export function renderRmPlanningReport(rows: ResponseForecastRmDTO[], query: QueryForecastRmDTO, columnIds: readonly string[], preparedBy?: PrintReportIdentity): string {
+    const recommendation = query.group !== undefined;
     const anchor = { month: query.start_month ?? query.month ?? new Date().getMonth() + 1, year: query.start_year ?? query.year ?? new Date().getFullYear() };
     const periods = Array.from({ length: query.horizon ?? 4 }, (_, offset) => {
         const index = anchor.year * 12 + anchor.month - 1 + offset;
@@ -68,22 +67,22 @@ export function renderRmPlanningReport(rows: ResponseForecastRmDTO[], query: Que
     });
     const historyPeriods = new Map<string, { month: number; year: number }>();
     for (const row of rows) for (const period of row.sales_history ?? []) historyPeriods.set(`${period.year}-${period.month}`, period);
-    const salesPeriods = [...historyPeriods.values()].sort((a,b) => a.year - b.year || a.month - b.month);
-    const poPeriods = history?.po_months === null ? [] : deriveOpenPoPeriods(rows.map((row) => row.open_po_monthly ?? []), anchor, query.po_months ?? 3);
+    const history = [...historyPeriods.values()].sort((a,b) => a.year - b.year || a.month - b.month);
+    const poPeriods = deriveOpenPoPeriods(rows.map((row) => row.open_po_monthly ?? []), anchor, query.po_months ?? 3);
     const columns = visibleRmPlanningColumns(columnIds).filter((id) => recommendation || isMasterRmColumn(id)).flatMap<RmReportColumn>((id) => {
-        const dynamic = id === "forecast-values" ? periods : id === "sales-history" ? salesPeriods : id === "open_po_monthly" ? poPeriods : null;
+        const dynamic = id === "forecast-values" ? periods : id === "sales-history" ? history : id === "open_po_monthly" ? poPeriods : null;
         return dynamic ? dynamic.map((period) => ({ key: `${id}:${period.year}:${period.month}`, id, period, label: `${id === "sales-history" ? "ACT" : id === "open_po_monthly" ? "PO" : recommendation ? "NEED" : "FC"} ${formatForecastPeriod(period.month, period.year)}` })) : [{ key: id, id, period: undefined, label: id === "rm_name" && recommendation ? "Material / Kode" : id === "need_produce" && !recommendation ? "Need Purchase" : labels[id] }];
     });
     const reportRows = rows.map((row) => {
         const values: Record<string, string | number | null | undefined> = {};
-        for (const id of visibleRmPlanningColumns(columnIds)) values[id] = valueFor(row, id, recommendation, history !== undefined);
+        for (const id of visibleRmPlanningColumns(columnIds)) values[id] = valueFor(row, id, recommendation);
         for (const period of periods) {
             const engineMonth = row.monthly_data?.find(item => item.year === period.year && item.month === period.month);
             values[`forecast-values:${period.year}:${period.month}`] = recommendation
                 ? row.planning?.monthly?.find(item => item.year === period.year && item.month === period.month)?.effective_need
                 : engineMonth?.final_forecast ?? engineMonth?.base_forecast;
         }
-        for (const period of salesPeriods) values[`sales-history:${period.year}:${period.month}`] = row.sales_history?.find((item) => item.year === period.year && item.month === period.month)?.actual_sales;
+        for (const period of history) values[`sales-history:${period.year}:${period.month}`] = row.sales_history?.find((item) => item.year === period.year && item.month === period.month)?.actual_sales;
         for (const period of poPeriods) values[`open_po_monthly:${period.year}:${period.month}`] = row.open_po_monthly?.find((item) => item.year === period.year && item.month === period.month)?.quantity ?? 0;
         return { row, values };
     });
@@ -101,6 +100,12 @@ export function renderRmPlanningReport(rows: ResponseForecastRmDTO[], query: Que
         const raw = values[column.key];
         const tone = tones[column.id] ?? "";
         const value = typeof raw === "number" ? `${formatPrintQuantity(raw)}${column.id === "mape" || column.id === "add_ss_ratio" ? "%" : ""}` : raw;
+        if (column.id === "need_produce") {
+            const anchorMonth = row.monthly_data?.[0];
+            const need = recommendation ? row.need_produce : anchorMonth ? (anchorMonth.final_forecast ?? anchorMonth.base_forecast) - row.current_stock : row.need_produce;
+            return { value: need > 0 ? `Pembelian ${formatPrintQuantity(need)}` : need < 0 ? `Sisa ${formatPrintQuantity(Math.abs(need))}` : "0",
+                className: `num rm-need ${need > 0 ? "rm-need-positive" : need < 0 ? "rm-need-negative" : "rm-need-zero"}` };
+        }
         if (column.id === "rm_name" && recommendation) return { className: "name", parts: [{ value: row.rm_code ?? "—", bold: true }, { value: ` ${row.rm_name}` }] };
         if (column.id === "rm_code") return { className: "code", parts: [{ value: raw ?? "—", bold: true }] };
         if (recommendation && column.id === "forecast-values" && column.period) {
@@ -108,12 +113,13 @@ export function renderRmPlanningReport(rows: ResponseForecastRmDTO[], query: Que
             const month = row.planning?.monthly.find(item => item.month === period.month && item.year === period.year);
             const overridden = month?.override_need != null;
             const inHorizon = periods.findIndex(item => item.month === period.month && item.year === period.year) < (row.planning?.effective_horizon ?? 0);
-            return { value: value == null ? value : `${value}${overridden ? " *" : ""}`, className: `num forecast${inHorizon ? " in-horizon" : ""}${overridden ? " manual-override" : ""}` };
+            const allocation = planningNeedCells(row.planning?.monthly ?? [], periods, row.planning?.effective_horizon ?? 0, row.net_stock ?? 0)
+                .find(item => item.month === period.month && item.year === period.year);
+            return { value: value == null ? value : `${value}${overridden ? " *" : ""}`, className: `num forecast${inHorizon ? " in-horizon" : ""}${overridden ? " manual-override" : ""}${allocation?.insufficient ? " allocation-shortage" : ""}` };
         }
         const horizon = recommendation ? row.planning?.effective_horizon : row.total_need_horizon_effective;
         return { value: column.id === "total_need" && value != null && horizon != null ? `${value} (${horizon} bln)` : value,
             className: `${typeof raw === "number" ? "num " : ""}${tone}` };
     }));
-    const archivedLabel = history ? ` · Arsip FINALIZED ${history.finalized_at.toLocaleString("id-ID")} oleh ${history.finalized_by} · Sales Window ${history.captured_settings.sales_history_months ?? "tidak tersedia"} · Safety Window ${history.captured_settings.safety_window_months ?? "tidak tersedia"}` : "";
-    return renderMaterialForecastPrint(title, `${formatForecastPeriod(anchor.month, anchor.year)} • Horizon ${query.horizon ?? 4} bulan • ${query.visibility === "HIDDEN" ? "WO tersembunyi" : "Terlihat"} • Mode: ${modeLabel}${recommendation ? " • * override manual; latar abu = horizon RM" : ""}${archivedLabel}`, headers, cells, preparedBy);
+    return renderMaterialForecastPrint(title, `${formatForecastPeriod(anchor.month, anchor.year)} • Horizon ${query.horizon ?? 4} bulan • ${query.visibility === "HIDDEN" ? "WO tersembunyi" : "Terlihat"} • Mode: ${modeLabel}${recommendation ? " • * override manual; latar abu = horizon RM" : ""}`, headers, cells, preparedBy);
 }

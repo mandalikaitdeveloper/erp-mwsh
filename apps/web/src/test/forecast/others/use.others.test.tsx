@@ -56,8 +56,7 @@ describe("useActionFinalizeForecastOthers", () => {
         finalizeOthersMock.mockResolvedValue({ count: 2 });
 
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-        const keys = ["forecast", "forecast-others", "forecast-rm", "forecast.recipes", "forecast.recipe.bom", "forecast.history"];
-        for (const key of keys) queryClient.setQueryData([key, "list"], {});
+        const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
         const wrapper = ({ children }: { children: ReactNode }) => (
             <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
         );
@@ -67,6 +66,10 @@ describe("useActionFinalizeForecastOthers", () => {
 
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
         expect(finalizeOthersMock).toHaveBeenCalledWith({ month: 1, year: 2026 });
-        for (const key of keys) expect(queryClient.getQueryState([key, "list"])?.isInvalidated).toBe(true);
+        const invalidatedKeys = invalidateSpy.mock.calls.map((call) => JSON.stringify(call[0]));
+        expect(invalidatedKeys.some((key) => key.includes("forecast-others"))).toBe(true);
+        expect(invalidatedKeys.some((key) => key.includes('["forecast"]'))).toBe(true);
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["forecast.recipes"], type: "all" });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["forecast.recipe.bom"], type: "all" });
     });
 });

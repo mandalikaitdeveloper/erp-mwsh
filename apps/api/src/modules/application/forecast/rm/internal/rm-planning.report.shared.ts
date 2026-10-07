@@ -98,13 +98,13 @@ const singleValue = (id: string, row: ResponseForecastRmDTO): CsvValue => {
         case "moq": return row.moq;
         case "mape": return row.mape ?? "";
         case "total_forecast": return row.total_forecast;
-        case "safety_stock": return row.planning?.safety_stock ?? row.safety_stock;
+        case "safety_stock": return row.safety_stock;
         case "total_demand": return row.total_demand;
         case "need_produce": return row.need_produce;
         case "recipe_safety_stock_avg": return row.effective_safety_stock;
         case "add_ss_ratio": return row.add_ss_ratio;
         case "total_need": return row.planning?.total_need ?? row.total_need;
-        case "recommendation": return row.planning?.recommendation_quantity ?? row.recommendation_quantity;
+        case "recommendation": return row.recommendation_quantity;
         case "workorder": return row.work_order_quantity ?? "";
         case "current_stock": return row.current_stock;
         case "net_stock": return row.net_stock;
@@ -123,7 +123,6 @@ type ColumnPlan = { header: string; cell: (row: ResponseForecastRmDTO) => CsvVal
 
 const buildColumnPlan = (columns: RmPlanningColumnDTO[], rows: ResponseForecastRmDTO[], query: QueryForecastRmDTO): ColumnPlan[] => {
     const first = rows[0];
-    const archivedMaster = query.group === undefined && first?.history?.state === "COMPLETE" && first.history.source === "RM_ENGINE";
     const now = new Date();
     const anchor = {
         month: query.start_month ?? first?.planning?.monthly[0]?.month ?? now.getUTCMonth() + 1,
@@ -132,12 +131,12 @@ const buildColumnPlan = (columns: RmPlanningColumnDTO[], rows: ResponseForecastR
     const plan: ColumnPlan[] = [];
     for (const id of columns) {
         if (id === "forecast-values") {
-            for (const month of (archivedMaster ? first?.monthly_data : first?.planning?.monthly) ?? []) {
+            for (const month of first?.planning?.monthly ?? []) {
                 plan.push({
-                    header: `${archivedMaster ? "FC" : "NEED"}_${month.month}/${month.year}`,
-                    cell: (row) => archivedMaster
-                        ? (() => { const entry = row.monthly_data.find((m) => m.month === month.month && m.year === month.year); return entry?.final_forecast ?? entry?.base_forecast ?? ""; })()
-                        : row.planning?.monthly.find((m) => m.month === month.month && m.year === month.year)?.effective_need ?? "",
+                    header: `NEED_${month.month}/${month.year}`,
+                    cell: (row) => row.planning?.monthly.find(
+                        (m) => m.month === month.month && m.year === month.year,
+                    )?.effective_need ?? "",
                 });
             }
         } else if (id === "open_po_monthly") {
@@ -161,15 +160,15 @@ const buildColumnPlan = (columns: RmPlanningColumnDTO[], rows: ResponseForecastR
         } else if (MONTH_EXPANDING.has(id)) {
             throw new BadRequestError("Kolom export tidak valid");
         } else {
-            plan.push({ header: HEADERS[id] ?? id.toUpperCase(), cell: (row) => archivedMaster && id === "total_need" ? row.total_need : archivedMaster && id === "recommendation" ? row.recommendation_quantity : archivedMaster && id === "safety_stock" ? row.safety_stock : singleValue(id, row) });
+            plan.push({ header: HEADERS[id] ?? id.toUpperCase(), cell: (row) => singleValue(id, row) });
         }
     }
     return plan;
 };
 
 const csvCell = (value: CsvValue): string => {
-    if (typeof value === "number") return String(Math.round(value));
-    const guarded = /^(?:[\u0000-\u001f\u007f]|[\s\u0000-\u001f\u007f]*[=+\-@])/u.test(value) ? `'${value}` : value;
+    if (typeof value === "number") return String(value);
+    const guarded = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
     return /[",\r\n]/.test(guarded) ? `"${guarded.replace(/"/g, '""')}"` : guarded;
 };
 
