@@ -30,7 +30,7 @@ export function FinalizeForecastDialog({ open, onOpenChange, defaultMonth, defau
     }, [open, defaultMonth, defaultYear, form]);
 
     const onSubmit = form.handleSubmit((values) => {
-        finalize.mutate({ ...values, horizon: defaultHorizon }, {
+        finalize.mutate(values, {
             onSuccess: () => onOpenChange(false),
             onError: (error) => handleApiFormError(error, form.setError),
         });

@@ -1,4 +1,3 @@
-import type { RequestForecastHistoryDTO } from "@erp/shared/forecast/history/history.schema";
 import type { Context } from "hono";
 import { sendSuccess, csvResponse } from "../../../lib/api.response.js";
 import { getValidated } from "../../../lib/validator.js";
@@ -81,7 +80,7 @@ export const othersSafetyPercentageHandler = async (c: Context) => {
 };
 
 export const finalizeHandler = async (c: Context) => {
-    const body = getValidated<Pick<RequestForecastHistoryDTO, "month" | "year"> & Partial<Pick<RequestForecastHistoryDTO, "horizon" | "po_months">>>(c, "json");
+    const body = getValidated<Required<Pick<RequestForecastDTO, "month" | "year">>>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
     const result = await forecastService.finalize(body, actorEmail);
     await logActivity(
@@ -93,7 +92,7 @@ export const finalizeHandler = async (c: Context) => {
 };
 
 export const othersFinalizeHandler = async (c: Context) => {
-    const body = getValidated<Pick<RequestForecastHistoryDTO, "month" | "year"> & Partial<Pick<RequestForecastHistoryDTO, "horizon" | "po_months">>>(c, "json");
+    const body = getValidated<Required<Pick<RequestForecastDTO, "month" | "year">>>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
     const result = await forecastService.finalizeOthers(body, actorEmail);
     await logActivity(

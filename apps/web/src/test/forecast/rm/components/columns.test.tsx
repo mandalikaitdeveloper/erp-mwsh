@@ -2,7 +2,6 @@
 import { describe, test, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { getPlanningColumns } from "@/features/forecast/rm/components/planning-columns";
 import { getForecastRmColumns } from "@/features/forecast/rm/components/columns";
 import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
@@ -36,8 +35,8 @@ const rowData: ResponseForecastRmDTO = {
     work_order_quantity: null,
 };
 
-function TestTable({ planningColumns = false, readOnly = false, planningMode = false, fgForecastActive = true, safetyWindowMonths = 4, salesHistoryMonths = 3, moq = 0, currentStock = 50, workOrderStatus = null, workOrderQuantity = null, mape = 12.3456, periods = [{ month: 1, year: 2026 }], monthlyData = rowData.monthly_data, rowOverrides = {} }: { planningColumns?: boolean; readOnly?: boolean; planningMode?: boolean; fgForecastActive?: boolean; safetyWindowMonths?: number; salesHistoryMonths?: number; moq?: number; currentStock?: number; workOrderStatus?: ResponseForecastRmDTO["work_order_status"]; workOrderQuantity?: number | null; mape?: number | null; periods?: { month: number; year: number }[]; monthlyData?: ResponseForecastRmDTO["monthly_data"]; rowOverrides?: Partial<ResponseForecastRmDTO> }) {
-    const columns = planningColumns ? getPlanningColumns({ readOnly, periodsLength: periods.length, onWorkOrder: vi.fn() }) : getForecastRmColumns({ readOnly, planningMode, periods, onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn(), onWorkOrder: vi.fn(), fgForecastActive, safetyWindowMonths, salesHistoryMonths });
+function TestTable({ planningMode = false, fgForecastActive = true, safetyWindowMonths = 4, salesHistoryMonths = 3, moq = 0, currentStock = 50, workOrderStatus = null, workOrderQuantity = null, mape = 12.3456, periods = [{ month: 1, year: 2026 }], monthlyData = rowData.monthly_data, rowOverrides = {} }: { planningMode?: boolean; fgForecastActive?: boolean; safetyWindowMonths?: number; salesHistoryMonths?: number; moq?: number; currentStock?: number; workOrderStatus?: ResponseForecastRmDTO["work_order_status"]; workOrderQuantity?: number | null; mape?: number | null; periods?: { month: number; year: number }[]; monthlyData?: ResponseForecastRmDTO["monthly_data"]; rowOverrides?: Partial<ResponseForecastRmDTO> }) {
+    const columns = getForecastRmColumns({ planningMode, periods, onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn(), onWorkOrder: vi.fn(), fgForecastActive, safetyWindowMonths, salesHistoryMonths });
     const table = useReactTable({ data: [{ ...rowData, moq, current_stock: currentStock, work_order_status: workOrderStatus, work_order_quantity: workOrderQuantity, mape, monthly_data: monthlyData, ...rowOverrides }], columns, getCoreRowModel: getCoreRowModel() });
     return (
         <table>
@@ -211,7 +210,7 @@ describe("getForecastRmColumns", () => {
     test("renders Net Stock and Stok + Open PO from backend fields", () => {
         render(
             <QueryClientProvider client={new QueryClient()}>
-                <TestTable planningColumns />
+                <TestTable />
             </QueryClientProvider>,
         );
         expect(screen.getByText("Net Stock")).toBeTruthy();
@@ -223,7 +222,7 @@ describe("getForecastRmColumns", () => {
     test("Net Stock remains the backend value when FG Forecast is inactive", () => {
         render(
             <QueryClientProvider client={new QueryClient()}>
-                <TestTable planningColumns fgForecastActive={false} rowOverrides={{ net_stock: -7, available_stock: 8 }} />
+                <TestTable fgForecastActive={false} rowOverrides={{ net_stock: -7, available_stock: 8 }} />
             </QueryClientProvider>,
         );
         expect(screen.getByText("-7")).toBeTruthy();
@@ -258,7 +257,7 @@ describe("getForecastRmColumns", () => {
     test("renders Total Need column with horizon label and editable horizon trigger", () => {
         render(
             <QueryClientProvider client={new QueryClient()}>
-                <TestTable planningColumns rowOverrides={{ total_need: 123, total_need_horizon_effective: 1 }} />
+                <TestTable rowOverrides={{ total_need: 123, total_need_horizon_effective: 1 }} />
             </QueryClientProvider>,
         );
         expect(screen.getByText("Total Need")).toBeTruthy();
@@ -283,7 +282,7 @@ describe("getForecastRmColumns", () => {
     test("renders Rekomendasi column with Beli badge when stock is insufficient", () => {
         render(
             <QueryClientProvider client={new QueryClient()}>
-                <TestTable planningColumns rowOverrides={{ recommendation_quantity: 45 }} />
+                <TestTable rowOverrides={{ recommendation_quantity: 45 }} />
             </QueryClientProvider>,
         );
         expect(screen.getByText("Rekomendasi")).toBeTruthy();
@@ -293,7 +292,7 @@ describe("getForecastRmColumns", () => {
     test("renders Cukup badge in Rekomendasi when stock covers Total Need + Safety", () => {
         render(
             <QueryClientProvider client={new QueryClient()}>
-                <TestTable planningColumns currentStock={200} rowOverrides={{ recommendation_quantity: 0 }} />
+                <TestTable currentStock={200} rowOverrides={{ recommendation_quantity: 0 }} />
             </QueryClientProvider>,
         );
         expect(screen.getByText("✓ Cukup")).toBeTruthy();
@@ -303,7 +302,7 @@ describe("getForecastRmColumns", () => {
     test("renders the Workorder column after Rekomendasi", () => {
         render(
             <QueryClientProvider client={new QueryClient()}>
-                <TestTable planningColumns />
+                <TestTable />
             </QueryClientProvider>,
         );
         const headers = screen.getAllByRole("columnheader").map((header) => header.textContent);
@@ -314,25 +313,9 @@ describe("getForecastRmColumns", () => {
     test("renders the persisted Workorder status and quantity", () => {
         render(
             <QueryClientProvider client={new QueryClient()}>
-                <TestTable planningColumns workOrderStatus="APPROVED" workOrderQuantity={1250} />
+                <TestTable workOrderStatus="APPROVED" workOrderQuantity={1250} />
             </QueryClientProvider>,
         );
         expect(screen.getByRole("button", { name: "Buka Workorder APPROVED 1.250" })).toBeTruthy();
     });
-});
-
-
-describe("archived RM controls", () => {
-    test("removes run, month adjustment, reset, Total Need and WO writes even for stored DRAFT horizon rows", () => {
-        const client = new QueryClient();
-        render(<QueryClientProvider client={client}><TestTable readOnly fgForecastActive={false} /></QueryClientProvider>);
-        expect(screen.queryByRole("button", { name: /Ubah forecast|Run Forecast|Reset|Buat Workorder|Ubah horizon/i })).toBeNull();
-        expect(screen.getByText("Pembelian 20")).toBeTruthy();
-    });
-});
-
-
-test("Master RM keeps purchasing and planning columns in grouped recommendations", () => {
-    const columns = getForecastRmColumns({ periods: [{ month: 1, year: 2026 }], fgForecastActive: false, onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn(), onWorkOrder: vi.fn() });
-    for (const id of ["net_stock", "current_stock_open_po", "total_need", "recommendation", "workorder", "open_po_monthly", "total_po"]) expect(columns.some((column) => column.id === id)).toBe(false);
 });

@@ -8,8 +8,6 @@ export type ForecastReadDb = Pick<
     | "fGStock"
     | "fGIssuance"
     | "forecastSetting"
-    | "forecastArchive"
-    | "forecastArchiveRow"
     | "$queryRaw"
 >;
 

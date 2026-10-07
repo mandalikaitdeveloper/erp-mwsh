@@ -19,7 +19,7 @@ export function FinalizeOthersDialog({
 }) {
     const finalize = useActionFinalizeForecastOthers();
     const handleFinalize = () => {
-        finalize.mutate({ month, year, horizon: defaultHorizon }, { onSuccess: () => onOpenChange(false) });
+        finalize.mutate({ month, year }, { onSuccess: () => onOpenChange(false) });
     };
 
     return (

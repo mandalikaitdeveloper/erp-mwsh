@@ -1,5 +1,3 @@
-import { invalidateFinalizedForecast } from "../lib/forecast-history-cache";
-import type { RequestForecastHistoryDTO } from "@erp/shared/forecast/history/history.schema";
 import { useCallback, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -205,17 +203,17 @@ export function useFormForecastOthersSafetyPercentage() {
 export function useActionFinalizeForecastOthers() {
     const setNotif = useSetAtom(notificationAtom);
     const setError = useSetAtom(errorAtom);
-    const qc = useQueryClient();
+    const invalidate = useInvalidateForecastOthers();
     return useMutation<
         ResponseForecastCountDTO,
         ApiClientError,
-        Pick<RequestForecastHistoryDTO, "month" | "year"> & Partial<Pick<RequestForecastHistoryDTO, "horizon" | "po_months">>
+        Required<Pick<RequestForecastDTO, "month" | "year">>
     >({
         mutationKey: ["forecast-others", "finalize"],
         mutationFn: (body) => forecastService.finalizeOthers(body),
         onSuccess: (data) => {
             setNotif({ title: "Finalize Others", message: `${data.count} forecast Others dikunci` });
-            void invalidateFinalizedForecast(qc);
+            invalidate();
         },
         onError: (err) => setError({ message: err.message || "Gagal finalize Forecast Others" }),
     });

@@ -48,7 +48,7 @@ Canonical contracts: `packages/shared/src/forecast/forecast.schema.ts`, `forecas
 | `base_forecast` | Gross demand after growth and EDAR |
 | Stored `final_forecast` | Gross demand, retained for selected-period read projection |
 | Returned `monthly_data.final_forecast` | Operational quantity after the approved legacy stock projection |
-| M1 `need_produce` | `max(0, gross M1 - opening stock)`; allocate full opening stock once from M1 onward, carrying its remainder to M2; never deduct stock again from returned need |
+| M1 `need_produce` | `max(0, gross M1 - opening stock)`; surplus is then allocated chronologically starting at M1 again; do not deduct stock a second time from returned need |
 | `absolute_error`, `mape` | Null for Percentage; mandatory safety MAE storage remains 0 |
 | `skipped_details` | Optional `{ fg, reason }[]`; existing responses remain compatible |
 

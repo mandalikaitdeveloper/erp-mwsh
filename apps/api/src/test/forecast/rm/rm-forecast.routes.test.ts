@@ -70,7 +70,6 @@ const endpointAuthCases = [
 ] as const;
 
 async function cleanupRouteFixtures() {
-    await prisma.forecastArchive.deleteMany({ where: { finalized_by: ROUTE_ACTOR_EMAIL } });
     await redisClient.del(GLOBAL_FORECAST_RM_RUN_LOCK_KEY);
     const runJobs = await getForecastRmRunQueue().getJobs(["waiting", "active", "completed", "failed", "delayed"]);
     await Promise.all(runJobs.map((job) => job.remove().catch(() => undefined)));
@@ -414,8 +413,7 @@ describe("PATCH /api/app/forecast/rm/finalize", () => {
         expect(res.status).toBe(403);
     });
 
-    test("200 with forecast:rm:finalize captures existing regular RM", async () => {
-        await seedRmWithHistory("FINALIZE");
+    test("200 with forecast:rm:finalize", async () => {
         const res = await app.request("/api/app/forecast/rm/finalize", {
             method: "PATCH",
             headers: json(finalizeToken),

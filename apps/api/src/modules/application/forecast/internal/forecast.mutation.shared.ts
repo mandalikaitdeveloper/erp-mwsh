@@ -11,7 +11,6 @@ import type {
     ResponseForecastMutationDTO,
 } from "../forecast.schema.js";
 import type { ForecastMutationDb } from "./forecast.db.shared.js";
-import { guardHistoryPeriods } from "../history/history.transaction.shared.js";
 import {
     calculateNeedProduce,
     getTrend,
@@ -253,10 +252,6 @@ export const updateManualForecast = async (
 
     try {
         await db.$transaction(async (tx) => {
-            await guardHistoryPeriods(tx, Array.from({ length: fg.is_others && final_forecast !== undefined ? 12 : 1 }, (_, offset) => ({
-                scope: fg.is_others ? "FG_OTHERS" : "FG_GENERAL",
-                ...shiftMonth(year, month, offset),
-            })));
             let lockedOthersFg = false;
             let safetyPercentage = Number(fg.forecast_param?.safety_percentage ?? 0);
             if (fg.is_others) {
@@ -454,8 +449,6 @@ export const updateOthersSafetyPercentage = async (
     const safetyPercentage = Number(body.safety_percentage);
     try {
         await db.$transaction(async (tx) => {
-            const writableRows = await tx.forecast.findMany({ where: { fg_id: fg.id, status: { not: "FINALIZED" } }, select: { year: true, month: true } });
-            await guardHistoryPeriods(tx, writableRows.map((period) => ({ scope: "FG_OTHERS", ...period })));
             const [lockedFg] = await tx.$queryRaw<Array<{ id: string; is_others: boolean; status: string; deleted_at: Date | null }>>`
                 SELECT id, is_others, status, deleted_at FROM "finish_goods" WHERE id = ${fg.id} FOR UPDATE
             `;
@@ -570,7 +563,7 @@ export const updateSafetyRatio = async (
 ): Promise<ResponseForecastMutationDTO> => {
     const fg = await db.finishGood.findFirst({
         where: { slug: body.fg_slug, deleted_at: null },
-        select: { id: true, is_others: true },
+        select: { id: true },
     });
     if (!fg) throw new NotFoundError("FG tidak ditemukan / sudah dihapus");
     const fg_id = fg.id;
@@ -580,10 +573,6 @@ export const updateSafetyRatio = async (
 
     try {
         await db.$transaction(async (tx) => {
-            await guardHistoryPeriods(tx, Array.from({ length: 1 }, (_, offset) => ({
-                scope: fg.is_others ? "FG_OTHERS" : "FG_GENERAL",
-                ...shiftMonth(year, month, offset),
-            })));
             const existing = await lockForecast(tx, fg_id, month, year);
             if (!existing)
                 throw new NotFoundError(

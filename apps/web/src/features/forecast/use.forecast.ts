@@ -1,5 +1,3 @@
-import { invalidateFinalizedForecast } from "./lib/forecast-history-cache";
-import type { RequestForecastHistoryDTO } from "@erp/shared/forecast/history/history.schema";
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -189,17 +187,17 @@ export function useForecastRunStatus(jobId: string | null) {
 export function useActionFinalizeForecast() {
     const setNotif = useSetAtom(notificationAtom);
     const setError = useSetAtom(errorAtom);
-    const qc = useQueryClient();
+    const invalidate = useInvalidateForecast();
     return useMutation<
         ResponseForecastCountDTO,
         ApiClientError,
-        Pick<RequestForecastHistoryDTO, "month" | "year"> & Partial<Pick<RequestForecastHistoryDTO, "horizon" | "po_months">>
+        Required<Pick<RequestForecastDTO, "month" | "year">>
     >({
         mutationKey: ["forecast", "finalize"],
         mutationFn: (body) => forecastService.finalize(body),
         onSuccess: (data) => {
             setNotif({ title: "Finalize", message: `${data.count} periode di-lock` });
-            void invalidateFinalizedForecast(qc);
+            invalidate();
         },
         onError: (err) => setError({ message: err.message || "Gagal finalize periode" }),
     });

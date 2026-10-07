@@ -1,4 +1,3 @@
-import { guardHistoryPeriods } from "../history/history.transaction.shared.js";
 import { Prisma } from "@prisma/client";
 import { logActivityForTransaction } from "../../../../lib/activity-logger.js";
 import { NotFoundError } from "../../../../lib/errors.js";
@@ -21,11 +20,10 @@ const lockResetForecasts = async (
 ): Promise<ForecastPeriodKey[]> => {
     const rows = await tx.forecast.findMany({
         where,
-        select: { fg_id: true, month: true, year: true, fg: { select: { is_others: true } } },
+        select: { fg_id: true, month: true, year: true },
         orderBy: [{ fg_id: "asc" }, { year: "asc" }, { month: "asc" }],
     });
 
-    await guardHistoryPeriods(tx, rows.map((row) => ({ scope: row.fg.is_others ? "FG_OTHERS" : "FG_GENERAL", year: row.year, month: row.month })));
     if (rows.length === 0) return [];
 
     const locked = await tx.$queryRaw<ForecastPeriodKey[]>`
@@ -53,7 +51,6 @@ export const deleteForecastByPeriod = async (
     const month = Number(data.month);
     const year = Number(data.year);
     return db.$transaction(async (tx) => {
-        await guardHistoryPeriods(tx, [{ scope: "FG_GENERAL", month, year }, { scope: "FG_OTHERS", month, year }]);
         const periodWhere: Prisma.ForecastWhereInput = { month, year };
         const where: Prisma.ForecastWhereInput = {
             ...periodWhere,
@@ -97,12 +94,11 @@ export const resetForecastByFg = async (
 ): Promise<ResponseForecastResetDTO> => {
     const fg = await db.finishGood.findFirst({
         where: { slug: fgSlug, deleted_at: null },
-        select: { id: true, is_others: true },
+        select: { id: true },
     });
     if (!fg) throw new NotFoundError("FG tidak ditemukan / sudah dihapus");
     const fg_id = fg.id;
     return db.$transaction(async (tx) => {
-        await guardHistoryPeriods(tx, [{ scope: fg.is_others ? "FG_OTHERS" : "FG_GENERAL", month, year }]);
         const scopedWhere: Prisma.ForecastWhereInput = {
             fg_id,
             ...periodForward(month, year),
@@ -151,11 +147,10 @@ export const bulkResetForecast = async (
     const requestedFgSlugs = [...new Set(fgSlugs)];
     const fgs = await db.finishGood.findMany({
         where: { slug: { in: requestedFgSlugs }, deleted_at: null },
-        select: { id: true, is_others: true },
+        select: { id: true },
     });
     const requestedFgIds = fgs.map((fg) => fg.id);
     return db.$transaction(async (tx) => {
-        await guardHistoryPeriods(tx, fgs.map((fg) => ({ scope: fg.is_others ? "FG_OTHERS" : "FG_GENERAL", month, year })));
         const where: Prisma.ForecastWhereInput = {
             fg_id: { in: requestedFgIds },
             ...resettablePeriod(month, year),
@@ -199,11 +194,10 @@ export const bulkResetOthersForecast = async (
     const requestedFgSlugs = [...new Set(fgSlugs)];
     const fgs = await db.finishGood.findMany({
         where: { slug: { in: requestedFgSlugs }, is_others: true, deleted_at: null },
-        select: { id: true, is_others: true },
+        select: { id: true },
     });
     const requestedFgIds = fgs.map((fg) => fg.id);
     return db.$transaction(async (tx) => {
-        await guardHistoryPeriods(tx, fgs.map((fg) => ({ scope: fg.is_others ? "FG_OTHERS" : "FG_GENERAL", month, year })));
         const where: Prisma.ForecastWhereInput = {
             fg_id: { in: requestedFgIds },
             ...resettablePeriod(month, year),

@@ -25,18 +25,11 @@ describe("collapsed sidebar navigation", () => {
         state.location = { pathname: "/forecast/rm", search: { group: "FFO" } };
         state.permissions = [PERMISSIONS.forecastRm.read];
         const view = render(<SidebarNav />);
-        expect(screen.getByRole("button", { name: "Forecast RM" })).toBeTruthy();
         expect(screen.getByRole("link", { name: "Master RM" })).toBeTruthy();
         state.fgActive = true;
         view.rerender(<SidebarNav />);
-        expect(screen.getByRole("button", { name: "Rekomendasi" })).toBeTruthy();
-        expect(screen.queryByRole("button", { name: "Forecast RM" })).toBeNull();
         expect(screen.queryByRole("link", { name: "Master RM" })).toBeNull();
         for (const name of ["FFO", "FP Import", "FP Local"]) expect(screen.getByRole("link", { name })).toBeTruthy();
-        state.fgActive = false;
-        view.rerender(<SidebarNav />);
-        expect(screen.getByRole("button", { name: "Forecast RM" })).toBeTruthy();
-        expect(screen.queryByRole("button", { name: "Rekomendasi" })).toBeNull();
     });
     it("splits RM sidebar groups and highlights only the selected group", () => {
         state.location = { pathname: "/forecast/rm", search: { group: "FP_IMPORT", start_year: 2026, start_month: 10, page: 4 } };

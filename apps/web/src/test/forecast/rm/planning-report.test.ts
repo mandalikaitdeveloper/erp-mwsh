@@ -12,7 +12,7 @@ describe("RM planning report", () => {
    monthly: [{ month: 12, year: 2026, effective_need: 0, override_need: 0 }, { month: 1, year: 2027, effective_need: 0.25, override_need: null }] }, sales_history: [], open_po_monthly: [] } as unknown as ResponseForecastRmDTO;
   const html = renderRmPlanningReport([row], { group: "FFO", start_month: 12, start_year: 2026, horizon: 2 }, ["forecast-values", "total_need"]);
   expect(html).toContain('class="num forecast in-horizon manual-override">0 *</td>');
-  expect(html).toContain('class="num forecast">0</td>');
+  expect(html).toContain('class="num forecast allocation-shortage">0</td>');
   expect(html).toContain("0 (1 bln)");
   expect(html).not.toContain("0,25");
  });

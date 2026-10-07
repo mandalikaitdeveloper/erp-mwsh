@@ -1,4 +1,3 @@
-import { ArchivedPeriodView } from "@/features/forecast/history/components/period-view";
 // apps/web/src/features/forecast/components/index.tsx
 import { useAuthQuery } from "@/features/auth/use.auth";
 import { getForecastGroupColors } from "./forecast-group-colors";
@@ -127,8 +126,6 @@ export function ForecastList() {
     );
     const reportColumnIds = (visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []))
         .filter(isForecastReportColumnId);
-
-    if (meta?.history && meta.history.state !== "LIVE") return <ArchivedPeriodView context={meta.history} filters={{ search: table.queryParams.search, page: table.queryParams.page, take: table.queryParams.take, sortBy: table.sortBy, sortOrder: table.sortOrder }} />;
 
     return (
         <div className="flex flex-col gap-5">
@@ -304,7 +301,7 @@ export function ForecastList() {
             />
             <FinalizeForecastDialog
                 open={finalizeOpen} onOpenChange={setFinalizeOpen}
-                defaultMonth={table.start_month} defaultYear={table.start_year} defaultHorizon={table.horizon}
+                defaultMonth={table.start_month} defaultYear={table.start_year}
             />
             <SafetyRatioDialog
                 open={!!safetyRatioRow} onOpenChange={(o) => !o && setSafetyRatioRow(null)}

@@ -31,18 +31,6 @@ describe("forecastRmService", () => {
         expect(apiFetchMock).toHaveBeenCalledWith("/forecast/rm", expect.objectContaining({ searchParams: expect.any(Object) }));
     });
 
-    test("list() validates archive metadata at the canonical boundary", async () => {
-        apiFetchMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {}, history: { state: "COMPLETE" } } as never);
-        await expect(forecastRmService.list({})).rejects.toThrow();
-    });
-
-    test("finalize() forwards selected capture windows", async () => {
-        apiFetchMock.mockResolvedValue({ count: 1 } as never);
-        const body = { month: 10, year: 2026, horizon: 6, po_months: 2 };
-        await forecastRmService.finalize(body);
-        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/rm/finalize", { method: "PATCH", json: body });
-    });
-
     test("list() rejects items that violate the shared response schema", async () => {
         apiFetchMock.mockResolvedValue({ items: [{ rm_slug: "invalid" }], total: 1, page: 1, take: 25, query: {} } as never);
         await expect(forecastRmService.list({ page: 1, take: 25 })).rejects.toThrow();

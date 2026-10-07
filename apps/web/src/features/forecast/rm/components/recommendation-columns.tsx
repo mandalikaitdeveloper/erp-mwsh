@@ -16,6 +16,10 @@ function Quantity({ value, danger = false }: { value: number | null; danger?: bo
     return <span className={cn("text-sm font-bold tabular-nums", danger ? "text-destructive" : "text-foreground")}>{value === null ? "—" : formatRmQuantity(value)}</span>;
 }
 
+function FormulaHeader({ title, formula, description }: { title: string; formula: string; description: string }) {
+    return <span className="flex items-center text-[9px] uppercase">{title}<FormulaHint title={title} formula={formula} description={description} /></span>;
+}
+
 function MonthLabels({ periods }: { periods: readonly { month: number; year: number }[] }) {
     return <div className="mt-2 flex gap-2 border-t border-border pt-2">{periods.map(period =>
         <span key={`${period.year}-${period.month}`} className="w-20 shrink-0 text-center text-[9px] font-semibold text-muted-foreground">{formatForecastPeriod(period.month, period.year)}</span>
@@ -69,15 +73,15 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
         </div> },
         { id: "moq", header: "MOQ", cell: ({ row }) => <Quantity value={row.original.moq} /> },
         { id: "recipe_safety_stock_avg", header: () => <span className="flex items-center text-[9px] uppercase">Safety Stock<FormulaHint title="Safety Stock" formula="Safety Stock efektif dari backend" description="Nilai sesuai sumber Forecast aktif; tidak menghitung ulang engine atau BOM di frontend." /></span>, cell: ({ row }) => <span className="text-sm font-bold tabular-nums text-foreground">{formatRmQuantity(row.original.effective_safety_stock)}</span> },
-        { id: "net_stock", header: "Net Stock", cell: ({ row }) => <div><Quantity value={row.original.net_stock} danger={row.original.net_stock < 0} /><p className="text-[9px] text-muted-foreground">Stok fisik: {formatRmQuantity(row.original.current_stock)}</p></div> },
-        { id: "current_stock_open_po", header: "Stok + Open PO", cell: ({ row }) => <span className="text-sm font-bold tabular-nums text-foreground">{formatRmQuantity(row.original.available_stock)}</span> },
+        { id: "net_stock", header: () => <FormulaHeader title="Net Stock" formula="Net Stock = Stok fisik − Safety Stock" description="Stok yang tersedia setelah menyisihkan Safety Stock. Nilainya dapat negatif." />, cell: ({ row }) => <div><Quantity value={row.original.net_stock} danger={row.original.net_stock < 0} /><p className="text-[9px] text-muted-foreground">Stok fisik: {formatRmQuantity(row.original.current_stock)}</p></div> },
+        { id: "current_stock_open_po", header: () => <FormulaHeader title="Stok + Open PO" formula="Stok + Open PO = Net Stock + Total Open PO" description="Menggunakan stok setelah dikurangi Safety Stock, ditambah kuantitas Open PO yang masih terbuka." />, cell: ({ row }) => <span className="text-sm font-bold tabular-nums text-foreground">{formatRmQuantity(row.original.available_stock)}</span> },
         { id: "sales-history", header: ({ table }) => <div><span className="text-[9px] font-bold uppercase">Sales History</span><p className="text-[9px] font-normal text-muted-foreground">{options.salesHistoryMonths ?? 3} bulan terakhir</p><MonthLabels periods={table.options.data[0]?.sales_history ?? []} /></div>, cell: ({ row, table }) => <div className="flex gap-2">{(table.options.data[0]?.sales_history ?? []).map(period => {
             const actual = row.original.sales_history.find(item => item.month === period.month && item.year === period.year)?.actual_sales;
             return <span key={`${period.year}-${period.month}`} aria-label={`Sales ${row.original.rm_name} ${formatForecastPeriod(period.month, period.year)}`} className="flex h-9 w-20 shrink-0 items-center justify-center rounded-md border border-border bg-muted/50 text-sm font-bold tabular-nums text-foreground">{actual === undefined ? "—" : formatRmQuantity(actual)}</span>;
         })}</div> },
         { id: "lead_time", header: "LT", cell: ({ row }) => <div><Quantity value={row.original.lead_time} /><p className="text-[9px] text-muted-foreground">Hari</p></div> },
         { id: "forecast-values", header: () => <div><span className="text-[9px] font-bold uppercase">Needs Buy</span><p className="text-[9px] font-normal text-muted-foreground">{options.periods.length} bulan{!options.readOnly && <Can perm={PERMISSIONS.forecastRm.adjust}> · klik untuk ubah</Can>}</p><MonthLabels periods={options.periods} /></div>, size: options.periods.length * 88, cell: ({ row }) => <NeedCells row={row.original} periods={options.periods} readOnly={options.readOnly} onEdit={options.readOnly ? undefined : options.onEditNeed} /> },
-        { id: "total_need", enableHiding: false, header: "Total Need", cell: ({ row }) => {
+        { id: "total_need", enableHiding: false, header: () => <FormulaHeader title="Total Need" formula="Total Need = Σ kebutuhan efektif dalam horizon RM" description="Menjumlahkan kebutuhan dari periode mulai sesuai horizon yang dipilih per RM. Override manual, termasuk nol, menggantikan kebutuhan sumber." />, cell: ({ row }) => {
             const planning = row.original.planning;
             if (!planning) return <span className="text-xs text-muted-foreground">Tidak tersedia</span>;
             const value = <span className="inline-flex items-center gap-2 whitespace-nowrap"><span className="text-sm font-bold tabular-nums text-foreground">{formatRmQuantity(planning.total_need)}</span><span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[9px] font-semibold text-muted-foreground">{planning.effective_horizon} bln</span></span>;
@@ -95,7 +99,7 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
                 </TooltipContent>
             </Tooltip>;
         } },
-        { id: "recommendation", header: "Rekomendasi", cell: ({ row }) => {
+        { id: "recommendation", header: () => <FormulaHeader title="Rekomendasi" formula="Rekomendasi = maks(0, Total Need + Safety Stock − Stok fisik − Total Open PO)" description="Setara dengan maks(0, Total Need − (Net Stock + Total Open PO)). Safety Stock diperhitungkan sekali; hasil positif berarti perlu beli." />, cell: ({ row }) => {
             if (!row.original.planning) return <span className="text-xs text-muted-foreground">Tidak tersedia</span>;
             const quantity = row.original.planning.recommendation_quantity;
             return <div className="flex flex-wrap items-center gap-2"><Quantity value={Math.round(quantity)} /><span className={cn("whitespace-nowrap rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest", quantity > 0 ? "border-warning/25 bg-warning/10 text-warning" : "border-success/25 bg-success/10 text-success")}>{quantity > 0 ? "Perlu beli" : "Cukup"}</span></div>;

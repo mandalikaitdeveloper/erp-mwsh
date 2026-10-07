@@ -8,7 +8,6 @@ import {
 import { zDate, zQueryBool, zQueryNumber } from "../../lib/boundary.js";
 import { Decimal18x2Schema } from "./rm-forecast.numeric.js";
 import { RmPlanningQueryFields, ResponseRmPlanningSchema } from "./rm-planning.schema.js";
-import { ForecastHistoryContextSchema } from "../history/history-meta.schema.js";
 
 export const RequestForecastRmSchema = z.object({
   rm_slug: z.string().trim().min(1).max(150).optional(),
@@ -130,8 +129,6 @@ export const ResponseForecastRmSchema = z.object({
   work_order_status: z.enum(["DRAFT", "APPROVED"]).nullable(),
   work_order_quantity: z.number().nullable(),
   planning: ResponseRmPlanningSchema.optional(),
-  // Additive optional archive metadata. Absent for ordinary live reads.
-  history: ForecastHistoryContextSchema.optional(),
 });
 export type ResponseForecastRmDTO = z.infer<typeof ResponseForecastRmSchema>;
 
@@ -144,7 +141,6 @@ export const ResponseForecastRmListSchema = z.object({
   take: z.number().int().positive(),
   query: QueryForecastRmSchema,
   period_finalized: z.boolean().optional(),
-  history: ForecastHistoryContextSchema.optional(),
 });
 export type ResponseForecastRmListDTO = z.infer<typeof ResponseForecastRmListSchema>;
 
@@ -209,7 +205,6 @@ export type ResponseForecastRmMutationDTO = z.infer<typeof ResponseForecastRmMut
 
 export const ResponseForecastRmCountSchema = z.object({
   count: z.number().int().nonnegative(),
-  history: ForecastHistoryContextSchema.optional(),
 });
 export type ResponseForecastRmCountDTO = z.infer<typeof ResponseForecastRmCountSchema>;
 

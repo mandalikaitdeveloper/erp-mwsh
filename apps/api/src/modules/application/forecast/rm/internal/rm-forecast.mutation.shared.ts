@@ -1,4 +1,3 @@
-import { guardHistoryPeriods } from "../../history/history.transaction.shared.js";
 import { Prisma } from "@prisma/client";
 import { ConflictError, NotFoundError } from "../../../../../lib/errors.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
@@ -191,7 +190,6 @@ export const updateManualRmForecast = async (
 
     try {
         await db.$transaction(async (tx) => {
-            if (!isOthers) await guardHistoryPeriods(tx, [{ scope: "RM", month, year }]);
             const existing = await lockRmForecast(tx, rm_id, month, year);
             if (!existing && !isOthers)
                 throw new NotFoundError("Forecast RM untuk periode ini belum di-run");
@@ -326,7 +324,6 @@ export const updateSafetyRatioRm = async (
 
     try {
         await db.$transaction(async (tx) => {
-            if (!isOthers) await guardHistoryPeriods(tx, [{ scope: "RM", month, year }]);
             const existing = await lockRmForecast(tx, rm_id, month, year);
             if (!existing && !isOthers)
                 throw new NotFoundError("Forecast RM untuk periode ini belum di-run");
