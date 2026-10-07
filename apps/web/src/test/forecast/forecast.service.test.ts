@@ -213,6 +213,22 @@ describe("forecastService mutations", () => {
         expect(result).toEqual(response);
     });
 
+    it.each([
+        ["unfinalize", "/forecast/unfinalize"],
+        ["unfinalizeOthers", "/forecast/others/unfinalize"],
+    ] as const)("sends %s to %s", async (fn, path) => {
+        const response = { count: 4 } satisfies ResponseForecastCountDTO;
+        apiFetchMock.mockResolvedValueOnce(response as never);
+
+        const result = await forecastService[fn]({ month: 1, year: 2026 });
+
+        expect(apiFetchMock).toHaveBeenCalledWith(path, {
+            method: "PATCH",
+            json: { month: 1, year: 2026 },
+        });
+        expect(result).toEqual(response);
+    });
+
     it("updates FG Others safety percentage through the dedicated endpoint", async () => {
         const response = { message: "updated" } satisfies ResponseForecastMutationDTO;
         apiFetchMock.mockResolvedValueOnce(response as never);

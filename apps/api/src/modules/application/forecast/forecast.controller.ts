@@ -103,6 +103,30 @@ export const othersFinalizeHandler = async (c: Context) => {
     return sendSuccess(c, result, 200);
 };
 
+export const unfinalizeHandler = async (c: Context) => {
+    const body = getValidated<Required<Pick<RequestForecastDTO, "month" | "year">>>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const result = await forecastService.unfinalize(body, actorEmail);
+    await logActivity(
+        c,
+        "UPDATE",
+        `Forecast Unfinalize: ${result.count} record(s) untuk ${body.month}/${body.year}`,
+    );
+    return sendSuccess(c, result, 200);
+};
+
+export const othersUnfinalizeHandler = async (c: Context) => {
+    const body = getValidated<Required<Pick<RequestForecastDTO, "month" | "year">>>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const result = await forecastService.unfinalizeOthers(body, actorEmail);
+    await logActivity(
+        c,
+        "UPDATE",
+        `Forecast Others Unfinalize: ${result.count} record(s) untuk ${body.month}/${body.year}`,
+    );
+    return sendSuccess(c, result, 200);
+};
+
 export const deleteByPeriodHandler = async (c: Context) => {
     const query = getValidated<Required<Pick<QueryForecastDTO, "month" | "year">>>(c, "query");
     const actorEmail = (c.get("user") as RequestUser).email;

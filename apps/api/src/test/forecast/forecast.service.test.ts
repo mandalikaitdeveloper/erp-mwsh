@@ -5,7 +5,7 @@ import { parse } from "csv-parse/sync";
 import prisma from "../../config/prisma.js";
 import { env } from "../../config/env.js";
 import {
-    run, get, exportCsv, detail, updateManual, updateOthersSafetyPercentage, upsertSafetyRatio, finalize, deleteByPeriod, resetByFg, bulkReset, bulkResetOthers,
+    run, get, exportCsv, detail, updateManual, updateOthersSafetyPercentage, upsertSafetyRatio, finalize, unfinalize, deleteByPeriod, resetByFg, bulkReset, bulkResetOthers,
     buildSafetyStockResetWhere,
 } from "../../modules/application/forecast/forecast.service.js";
 import { updateGlobalSettings } from "../../modules/application/forecast/settings/settings.service.js";
@@ -457,6 +457,46 @@ describe("forecast.service.run", () => {
         expect(forecastAfter).toEqual(forecastBefore);
         expect(safetyStockAfter).toEqual(safetyStockBefore);
         expect(rerunResult.processed_record_count).toBe(0);
+    });
+
+    test("rerun recalculates a period again after it is unfinalized", async () => {
+        const fg = await createFg("RUN-UNFIN");
+        const channel = await createChannel("RUN-UNFIN");
+        for (let i = 0; i < 12; i++) {
+            await prisma.fGIssuance.create({
+                data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: i + 1, qty: 100 + i, created_by: ACTOR },
+            });
+        }
+        const request = {
+            fg_slug: fg.slug,
+            start_month: 1,
+            start_year: 2026,
+            horizon: 1,
+            model_used: "SIMPLE_MOVING_AVERAGE" as const,
+        };
+        await run(request, ACTOR);
+        await finalize({ month: 1, year: 2026 }, ACTOR);
+        const before = await prisma.forecast.findUniqueOrThrow({
+            where: { fg_id_month_year: { fg_id: fg.id, month: 1, year: 2026 } },
+        });
+
+        const result = await unfinalize({ month: 1, year: 2026 }, "unfinalizer@test.local");
+        expect(result.count).toBeGreaterThanOrEqual(1);
+        const reopened = await prisma.forecast.findUniqueOrThrow({
+            where: { fg_id_month_year: { fg_id: fg.id, month: 1, year: 2026 } },
+        });
+        expect(reopened.status).toBe("DRAFT");
+        expect(reopened.updated_by).toBe("unfinalizer@test.local");
+
+        await prisma.fGIssuance.updateMany({ where: { fg_id: fg.id }, data: { qty: 1_000 } });
+        const rerun = await run(request, "rerun@test.local");
+
+        const after = await prisma.forecast.findUniqueOrThrow({
+            where: { fg_id_month_year: { fg_id: fg.id, month: 1, year: 2026 } },
+        });
+        expect(rerun.processed_record_count).toBe(1);
+        expect(Number(after.base_forecast)).not.toBe(Number(before.base_forecast));
+        expect(after.updated_by).toBe("rerun@test.local");
     });
 
     test("keeps forecast and safety stock consistent when run races finalize", async () => {

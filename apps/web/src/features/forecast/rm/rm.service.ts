@@ -106,6 +106,11 @@ export const finalize = (
 ): Promise<ResponseForecastRmCountDTO> =>
     apiFetch<ResponseForecastRmCountDTO>(`${BASE}/finalize`, { method: "PATCH", json: body }).then((response) => ResponseForecastRmCountSchema.parse(response));
 
+export const unfinalize = (
+    body: Required<Pick<RequestForecastRmDTO, "month" | "year">>,
+): Promise<ResponseForecastRmCountDTO> =>
+    apiFetch<ResponseForecastRmCountDTO>(`${BASE}/unfinalize`, { method: "PATCH", json: body }).then((response) => ResponseForecastRmCountSchema.parse(response));
+
 export const deleteByPeriod = (
     params: Required<Pick<QueryForecastRmDTO, "month" | "year">>,
 ): Promise<ResponseForecastRmResetDTO> =>

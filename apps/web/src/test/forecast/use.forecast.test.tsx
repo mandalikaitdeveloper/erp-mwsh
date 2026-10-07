@@ -12,6 +12,7 @@ const getRunStatusMock = vi.fn();
 const manualUpdateMock = vi.fn();
 const upsertSafetyRatioMock = vi.fn();
 const finalizeMock = vi.fn();
+const unfinalizeMock = vi.fn();
 const deleteByPeriodMock = vi.fn();
 const resetByFgMock = vi.fn();
 const bulkResetMock = vi.fn();
@@ -23,6 +24,7 @@ vi.mock("@/features/forecast/forecast.service", () => ({
     manualUpdate: (...a: unknown[]) => manualUpdateMock(...a),
     upsertSafetyRatio: (...a: unknown[]) => upsertSafetyRatioMock(...a),
     finalize: (...a: unknown[]) => finalizeMock(...a),
+    unfinalize: (...a: unknown[]) => unfinalizeMock(...a),
     deleteByPeriod: (...a: unknown[]) => deleteByPeriodMock(...a),
     resetByFg: (...a: unknown[]) => resetByFgMock(...a),
     bulkReset: (...a: unknown[]) => bulkResetMock(...a),
@@ -48,6 +50,7 @@ import {
     useForecastTableState,
     useActionRunForecast,
     useActionFinalizeForecast,
+    useActionUnfinalizeForecast,
     useActionDeleteForecastPeriod,
     useActionResetForecast,
     useActionBulkResetForecast,
@@ -432,6 +435,22 @@ describe("forecast mutations — delegation + invalidation", () => {
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
         expect(result.current.data).toEqual(response);
         expect(store.get(notificationAtom)).toEqual({ title: "Finalize", message: "1 periode di-lock" });
+        expectForecastCacheInvalidated(qc);
+    });
+
+    it("unfinalize delegates the exact period and invalidates Forecast cache", async () => {
+        const { store, qc, wrapper } = makeWrapper();
+        const response: ResponseForecastCountDTO = { count: 3 };
+        const body = { month: 1, year: 2026 } satisfies Required<Pick<RequestForecastDTO, "month" | "year">>;
+        seedForecastCache(qc);
+        unfinalizeMock.mockResolvedValueOnce(response);
+        const { result } = renderHook(() => useActionUnfinalizeForecast(), { wrapper });
+
+        act(() => result.current.mutate(body));
+
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(unfinalizeMock).toHaveBeenCalledWith(body);
+        expect(store.get(notificationAtom)).toEqual({ title: "Unfinalize", message: "3 forecast dibuka kembali" });
         expectForecastCacheInvalidated(qc);
     });
 

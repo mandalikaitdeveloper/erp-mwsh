@@ -724,3 +724,70 @@ export const finalizeOthersForecastPeriod = async (
     });
     return { count: result.count };
 };
+
+// Unfinalize mirrors finalize scope: General covers every FINALIZED row of the
+// period, Others only FG Others rows. Rows return to ADJUSTED when a manual
+// adjustment was recorded (adjusted_at), otherwise DRAFT — so manual edits and
+// re-runs are allowed again. Percentage snapshots are left in place; they are
+// only read while FINALIZED and are overwritten by the next run/finalize.
+export const unfinalizeForecastPeriod = async (
+    db: ForecastMutationDb,
+    data: Required<Pick<RequestForecastDTO, "month" | "year">>,
+    actorEmail: string,
+): Promise<ResponseForecastCountDTO> => {
+    const month = Number(data.month);
+    const year = Number(data.year);
+    const count = await db.$transaction(async (tx) => {
+        await tx.$queryRaw<Array<{ id: number }>>`
+            SELECT id FROM "forecasts"
+            WHERE month = ${month} AND year = ${year}
+              AND status = 'FINALIZED'
+            ORDER BY fg_id ASC
+            FOR UPDATE
+        `;
+        return tx.$executeRaw`
+            UPDATE "forecasts"
+            SET status = CASE WHEN adjusted_at IS NULL THEN 'DRAFT'::"ForecastStatus" ELSE 'ADJUSTED'::"ForecastStatus" END,
+                updated_by = ${actorEmail}, updated_at = now()
+            WHERE month = ${month} AND year = ${year}
+              AND status = 'FINALIZED'
+        `;
+    });
+    return { count };
+};
+
+export const unfinalizeOthersForecastPeriod = async (
+    db: ForecastMutationDb,
+    data: Required<Pick<RequestForecastDTO, "month" | "year">>,
+    actorEmail: string,
+): Promise<ResponseForecastCountDTO> => {
+    const month = Number(data.month);
+    const year = Number(data.year);
+    const count = await db.$transaction(async (tx) => {
+        await tx.$queryRaw<Array<{ id: number }>>`
+            SELECT f.id
+            FROM "forecasts" AS f
+            INNER JOIN "finish_goods" AS fg ON fg.id = f.fg_id
+            WHERE f.month = ${month} AND f.year = ${year}
+              AND f.status = 'FINALIZED'
+              AND fg.is_others = TRUE
+              AND fg.deleted_at IS NULL
+              AND fg.status IN ('ACTIVE', 'FAVOURITE')
+            ORDER BY f.fg_id ASC
+            FOR UPDATE OF f
+        `;
+        return tx.$executeRaw`
+            UPDATE "forecasts" AS f
+            SET status = CASE WHEN f.adjusted_at IS NULL THEN 'DRAFT'::"ForecastStatus" ELSE 'ADJUSTED'::"ForecastStatus" END,
+                updated_by = ${actorEmail}, updated_at = now()
+            FROM "finish_goods" AS fg
+            WHERE fg.id = f.fg_id
+              AND f.month = ${month} AND f.year = ${year}
+              AND f.status = 'FINALIZED'
+              AND fg.is_others = TRUE
+              AND fg.deleted_at IS NULL
+              AND fg.status IN ('ACTIVE', 'FAVOURITE')
+        `;
+    });
+    return { count };
+};

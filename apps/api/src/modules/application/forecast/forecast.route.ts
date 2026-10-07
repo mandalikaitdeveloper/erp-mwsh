@@ -9,7 +9,7 @@ import {
 import {
     listHandler, exportCsvHandler, detailHandler, manualUpdateHandler, safetyRatioHandler,
     othersSafetyPercentageHandler,
-    finalizeHandler, othersFinalizeHandler, deleteByPeriodHandler, resetHandler, bulkResetHandler, othersBulkResetHandler,
+    finalizeHandler, othersFinalizeHandler, unfinalizeHandler, othersUnfinalizeHandler, deleteByPeriodHandler, resetHandler, bulkResetHandler, othersBulkResetHandler,
 } from "./forecast.controller.js";
 import type { RequestUser } from "../../../types/index.js";
 import runRoute from "./run/run.route.js";
@@ -84,6 +84,24 @@ forecastRoute.patch(
         RequestForecastSchema.pick({ month: true, year: true }).required({ month: true, year: true }),
     ),
     finalizeHandler,
+);
+forecastRoute.patch(
+    "/others/unfinalize",
+    requirePerm("forecast:unfinalize"),
+    validate(
+        "json",
+        RequestForecastSchema.pick({ month: true, year: true }).required({ month: true, year: true }),
+    ),
+    othersUnfinalizeHandler,
+);
+forecastRoute.patch(
+    "/unfinalize",
+    requirePerm("forecast:unfinalize"),
+    validate(
+        "json",
+        RequestForecastSchema.pick({ month: true, year: true }).required({ month: true, year: true }),
+    ),
+    unfinalizeHandler,
 );
 forecastRoute.delete(
     "/period",

@@ -65,6 +65,7 @@ test("PERMISSIONS exposes every forecast permission leaf", () => {
   expect(PERMISSIONS.forecast.run).toBe("forecast:run");
   expect(PERMISSIONS.forecast.adjust).toBe("forecast:adjust");
   expect(PERMISSIONS.forecast.finalize).toBe("forecast:finalize");
+  expect(PERMISSIONS.forecast.unfinalize).toBe("forecast:unfinalize");
   expect(PERMISSIONS.forecast.settingsManage).toBe("forecast:settings");
   expect(PERMISSIONS.forecast.acuanManage).toBe("forecast:acuan-manage");
   expect(PERMISSIONS.forecast.edarManage).toBe("forecast:edar-manage");
@@ -77,6 +78,7 @@ test("forecast permission keys are registered", () => {
     "forecast:run",
     "forecast:adjust",
     "forecast:finalize",
+    "forecast:unfinalize",
     "forecast:settings",
     "forecast:acuan-manage",
     "forecast:edar-manage",
@@ -107,6 +109,7 @@ test("PERMISSIONS exposes every forecastRm permission leaf", () => {
   expect(PERMISSIONS.forecastRm.run).toBe("forecast:rm:run");
   expect(PERMISSIONS.forecastRm.adjust).toBe("forecast:rm:adjust");
   expect(PERMISSIONS.forecastRm.finalize).toBe("forecast:rm:finalize");
+  expect(PERMISSIONS.forecastRm.unfinalize).toBe("forecast:rm:unfinalize");
 });
 
 test("forecastRm permission keys are registered", () => {
@@ -115,6 +118,7 @@ test("forecastRm permission keys are registered", () => {
     "forecast:rm:run",
     "forecast:rm:adjust",
     "forecast:rm:finalize",
+    "forecast:rm:unfinalize",
   ];
   for (const key of keys) expect(isValidPermissionKey(key)).toBe(true);
 });

@@ -88,6 +88,16 @@ export const finalizeOthers = (
 ): Promise<ResponseForecastCountDTO> =>
     apiFetch<ResponseForecastCountDTO>(`${BASE}/others/finalize`, { method: "PATCH", json: body }).then((response) => ResponseForecastCountSchema.parse(response));
 
+export const unfinalize = (
+    body: Required<Pick<RequestForecastDTO, "month" | "year">>,
+): Promise<ResponseForecastCountDTO> =>
+    apiFetch<ResponseForecastCountDTO>(`${BASE}/unfinalize`, { method: "PATCH", json: body }).then((response) => ResponseForecastCountSchema.parse(response));
+
+export const unfinalizeOthers = (
+    body: Required<Pick<RequestForecastDTO, "month" | "year">>,
+): Promise<ResponseForecastCountDTO> =>
+    apiFetch<ResponseForecastCountDTO>(`${BASE}/others/unfinalize`, { method: "PATCH", json: body }).then((response) => ResponseForecastCountSchema.parse(response));
+
 export const updateOthersSafetyPercentage = (
     body: Required<Pick<RequestForecastDTO, "fg_slug" | "safety_percentage">>,
 ): Promise<ResponseForecastMutationDTO> =>

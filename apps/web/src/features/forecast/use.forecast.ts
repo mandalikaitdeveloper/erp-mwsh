@@ -203,6 +203,25 @@ export function useActionFinalizeForecast() {
     });
 }
 
+export function useActionUnfinalizeForecast() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const invalidate = useInvalidateForecast();
+    return useMutation<
+        ResponseForecastCountDTO,
+        ApiClientError,
+        Required<Pick<RequestForecastDTO, "month" | "year">>
+    >({
+        mutationKey: ["forecast", "unfinalize"],
+        mutationFn: (body) => forecastService.unfinalize(body),
+        onSuccess: (data) => {
+            setNotif({ title: "Unfinalize", message: data.count > 0 ? `${data.count} forecast dibuka kembali` : "Tidak ada forecast finalized pada periode ini" });
+            invalidate();
+        },
+        onError: (err) => setError({ message: err.message || "Gagal unfinalize periode" }),
+    });
+}
+
 export function useActionDeleteForecastPeriod() {
     const setNotif = useSetAtom(notificationAtom);
     const setError = useSetAtom(errorAtom);

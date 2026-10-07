@@ -11,6 +11,7 @@ import {
     ResponseForecastRmWorkOrderListItemSchema,
     QueryForecastRmOpenPoSchema,
     ResponseForecastRmOpenPoSchema,
+    ResponseForecastRmCountSchema,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { z } from "zod";
 import { GLOBAL_FORECAST_RM_RUN_LOCK_KEY, getForecastRmRunQueue } from "../../../modules/application/forecast/rm/run/queue/run.queue.js";
@@ -23,6 +24,7 @@ let readToken: string;
 let runToken: string;
 let adjustToken: string;
 let finalizeToken: string;
+let unfinalizeToken: string;
 
 const ROUTE_ACTOR_EMAIL = "forecast-rm-route@test.local";
 const RM_PREFIX = "FC-RM-ROUTE-";
@@ -52,6 +54,7 @@ const endpointAuthCases = [
     { name: "manual update", path: "/api/app/forecast/rm/manual-update", method: "PATCH" as const, body: { rm_slug: "kain-katun-route", month: 1, year: 2026, additional_ratio: 5 }, deniedToken: () => readToken },
     { name: "safety ratio", path: "/api/app/forecast/rm/safety-ratio", method: "PATCH" as const, body: { rm_slug: "kain-katun-route", month: 1, year: 2026, add_ss_ratio: 5 }, deniedToken: () => readToken },
     { name: "finalize", path: "/api/app/forecast/rm/finalize", method: "PATCH" as const, body: { month: 1, year: 2026 }, deniedToken: () => readToken },
+    { name: "unfinalize", path: "/api/app/forecast/rm/unfinalize", method: "PATCH" as const, body: { month: 1, year: 2026 }, deniedToken: () => finalizeToken },
     { name: "delete period", path: "/api/app/forecast/rm/period?month=1&year=2026", method: "DELETE" as const, deniedToken: () => readToken },
     { name: "reset RM", path: "/api/app/forecast/rm/reset/kain-katun-route?month=1&year=2026", method: "DELETE" as const, deniedToken: () => readToken },
     { name: "bulk reset", path: "/api/app/forecast/rm/bulk-reset", method: "PATCH" as const, body: { rm_slugs: ["kain-katun-route"], month: 1, year: 2026 }, deniedToken: () => readToken },
@@ -123,6 +126,7 @@ beforeAll(async () => {
     runToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:run"], is_system: false, email: ROUTE_ACTOR_EMAIL });
     adjustToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:adjust"], is_system: false, email: ROUTE_ACTOR_EMAIL });
     finalizeToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:finalize"], is_system: false, email: ROUTE_ACTOR_EMAIL });
+    unfinalizeToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:unfinalize"], is_system: false, email: ROUTE_ACTOR_EMAIL });
 });
 
 async function seedRmWithHistory(suffix: string) {
@@ -420,6 +424,76 @@ describe("PATCH /api/app/forecast/rm/finalize", () => {
             body: JSON.stringify({ month: 1, year: 2026 }),
         });
         expect(res.status).toBe(200);
+    });
+});
+
+describe("PATCH /api/app/forecast/rm/unfinalize", () => {
+    const row = (rmId: string, adjusted: boolean, month = 9) => ({
+        rm_id: rmId, month, year: 2026, status: "FINALIZED" as const, base_forecast: 10, final_forecast: 10,
+        adjusted_at: adjusted ? new Date("2026-08-15T00:00:00.000Z") : null,
+        forecast_for: new Date(`2026-${String(month).padStart(2, "0")}-01T00:00:00.000Z`),
+        generated_in: new Date("2026-08-01T00:00:00.000Z"),
+    });
+
+    test("concurrent reopening restores DRAFT once and subsequent calls are no-ops", async () => {
+        const rm = await seedRmWithHistory("UF-RACE");
+        await prisma.rMForecast.create({ data: row(rm.id, false) });
+        const reopen = () => app.request("/api/app/forecast/rm/unfinalize", {
+            method: "PATCH", headers: json(unfinalizeToken), body: JSON.stringify({ month: 9, year: 2026 }),
+        });
+        const responses = await Promise.all([reopen(), reopen()]);
+        const counts: number[] = [];
+        for (const response of responses) {
+            expect(response.status).toBe(200);
+            const payload = z.object({ status: z.literal("success"), data: ResponseForecastRmCountSchema }).parse(await response.json());
+            counts.push(payload.data.count);
+        }
+        expect(counts.sort()).toEqual([0, 1]);
+        expect((await prisma.rMForecast.findUniqueOrThrow({ where: { rm_id_month_year: { rm_id: rm.id, month: 9, year: 2026 } } })).status).toBe("DRAFT");
+        const repeated = await reopen();
+        expect(repeated.status).toBe(200);
+        expect(z.object({ data: ResponseForecastRmCountSchema }).parse(await repeated.json()).data.count).toBe(0);
+    });
+
+    test("restores FINALIZED RM rows of the period and accepts manual edits again", async () => {
+        const rm = await seedRmWithHistory("UNFIN");
+        await prisma.rMForecast.createMany({ data: [row(rm.id, true), row(rm.id, false, 10)] });
+
+        const blocked = await app.request("/api/app/forecast/rm/manual-update", {
+            method: "PATCH", headers: json(adjustToken),
+            body: JSON.stringify({ rm_slug: rm.slug, month: 9, year: 2026, final_forecast: 50 }),
+        });
+        expect(blocked.status).toBe(409);
+
+        const res = await app.request("/api/app/forecast/rm/unfinalize", {
+            method: "PATCH", headers: json(unfinalizeToken), body: JSON.stringify({ month: 9, year: 2026 }),
+        });
+        expect(res.status).toBe(200);
+        const parsed = z.object({ status: z.literal("success"), data: ResponseForecastRmCountSchema }).parse(await res.json());
+        expect(parsed.data.count).toBe(1);
+        expect((await prisma.rMForecast.findUniqueOrThrow({
+            where: { rm_id_month_year: { rm_id: rm.id, month: 9, year: 2026 } },
+        })).status).toBe("ADJUSTED");
+        expect((await prisma.rMForecast.findUniqueOrThrow({
+            where: { rm_id_month_year: { rm_id: rm.id, month: 10, year: 2026 } },
+        })).status).toBe("FINALIZED");
+
+        const edited = await app.request("/api/app/forecast/rm/manual-update", {
+            method: "PATCH", headers: json(adjustToken),
+            body: JSON.stringify({ rm_slug: rm.slug, month: 9, year: 2026, final_forecast: 50 }),
+        });
+        expect(edited.status).toBe(200);
+        expect(await prisma.loggingActivity.count({
+            where: { email: ROUTE_ACTOR_EMAIL, description: { contains: "Forecast RM Unfinalize:" } },
+        })).toBe(1);
+    });
+
+    test("403 for a caller holding forecast:rm:finalize and forecast:rm:adjust but not forecast:rm:unfinalize", async () => {
+        const token = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:finalize", "forecast:rm:adjust"], is_system: false, email: ROUTE_ACTOR_EMAIL });
+        const res = await app.request("/api/app/forecast/rm/unfinalize", {
+            method: "PATCH", headers: json(token), body: JSON.stringify({ month: 9, year: 2026 }),
+        });
+        expect(res.status).toBe(403);
     });
 });
 

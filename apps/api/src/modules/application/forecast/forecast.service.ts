@@ -23,6 +23,8 @@ import {
     updateSafetyRatio,
     finalizeForecastPeriod,
     finalizeOthersForecastPeriod,
+    unfinalizeForecastPeriod,
+    unfinalizeOthersForecastPeriod,
 } from "./internal/forecast.mutation.shared.js";
 import {
     deleteForecastByPeriod,
@@ -163,6 +165,18 @@ export const finalizeOthers = async (
     actorEmail: string,
 ): Promise<ResponseForecastCountDTO> =>
     finalizeOthersForecastPeriod(prisma, data, actorEmail);
+
+export const unfinalize = async (
+    data: Required<Pick<RequestForecastDTO, "month" | "year">>,
+    actorEmail: string,
+): Promise<ResponseForecastCountDTO> =>
+    unfinalizeForecastPeriod(prisma, data, actorEmail);
+
+export const unfinalizeOthers = async (
+    data: Required<Pick<RequestForecastDTO, "month" | "year">>,
+    actorEmail: string,
+): Promise<ResponseForecastCountDTO> =>
+    unfinalizeOthersForecastPeriod(prisma, data, actorEmail);
 
 export const deleteByPeriod = async (
     data: Required<Pick<QueryForecastDTO, "month" | "year">>,

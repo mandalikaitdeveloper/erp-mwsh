@@ -65,13 +65,14 @@ vi.mock("@/features/forecast/rm/rm.service", () => ({
         }],
         total: 1, page: 1, take: 25, query: {},
     }),
-    run: vi.fn(), getRunStatus: vi.fn(), finalize: vi.fn(), resetByRm: vi.fn(), bulkReset: vi.fn(), manualUpdate: vi.fn(), upsertSafetyRatio: vi.fn(),
+    run: vi.fn(), getRunStatus: vi.fn(), finalize: vi.fn(), unfinalize: vi.fn().mockResolvedValue({ count: 2 }), resetByRm: vi.fn(), bulkReset: vi.fn(), manualUpdate: vi.fn(), upsertSafetyRatio: vi.fn(),
     saveWorkOrder: vi.fn(), approveWorkOrder: vi.fn(), resetWorkOrder: vi.fn(),
     listOpenPo: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} }),
 }));
 
 import { ForecastRmList } from "@/features/forecast/rm/components";
 import { getGlobalSettings } from "@/features/forecast/settings/settings.service";
+import * as rmService from "@/features/forecast/rm/rm.service";
 
 function renderList() {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -229,6 +230,15 @@ describe("ForecastRmList", () => {
     test("renders the page heading", async () => {
         renderList();
         expect(await screen.findByRole("heading", { name: "Master RM" })).toBeTruthy();
+    });
+
+    test("Unfinalize Periode confirms and sends the selected period", async () => {
+        planningMocks.search = { start_month: 1, start_year: 2026 };
+        renderList(); await screen.findByText("RM-001");
+        fireEvent.click(screen.getByRole("button", { name: /unfinalize periode/i }));
+        const dialog = await screen.findByRole("dialog");
+        fireEvent.click(within(dialog).getByRole("button", { name: /unfinalize periode/i }));
+        await waitFor(() => expect(rmService.unfinalize).toHaveBeenCalledWith({ month: 1, year: 2026 }));
     });
 
     test("renders the Open PO horizon control", async () => {

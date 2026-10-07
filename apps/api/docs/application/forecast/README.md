@@ -14,6 +14,7 @@ This is the current FG contract. Historical design documents describe their orig
 | MODEL/PERCENTAGE asynchronous run and actor-owned progress | POST `/run`, GET `/run/:jobId` |
 | MODEL/Other manual adjustments and safety | PATCH `/manual-update`, `/safety-ratio`, `/others/safety-percentage` |
 | Finalization | PATCH `/finalize`, `/others/finalize` |
+| Unfinalization (reopen) | PATCH `/unfinalize`, `/others/unfinalize` |
 | Reset non-finalized forecasts | PATCH `/bulk-reset`, `/others/bulk-reset`, DELETE `/reset/:fg_slug` |
 | Delete selected period | DELETE `/period` |
 | Settings, groups, Growth, history | `/settings`; see [Settings](settings/README.md) |
@@ -97,6 +98,7 @@ Authenticated active user required; every endpoint has its own permission middle
 | PATCH `/safety-ratio` | `forecast:adjust` | Required slug/month/year/add_ss_ratio | 200 |
 | PATCH `/others/safety-percentage` | `forecast:adjust` | Required slug/safety_percentage | 200 |
 | PATCH `/finalize`, `/others/finalize` | `forecast:finalize` | Required month/year | 200 |
+| PATCH `/unfinalize`, `/others/unfinalize` | `forecast:unfinalize` | Required month/year; FINALIZED rows return to ADJUSTED (if `adjusted_at` set) or DRAFT; `{ count }` | 200 |
 | PATCH `/bulk-reset`, `/others/bulk-reset` | `forecast:adjust` | Required slugs/month/year | 200 |
 | DELETE `/reset/:fg_slug` | `forecast:adjust` | Slug param; required month/year query | 200 |
 | DELETE `/period` | `forecast:finalize` | Required month/year query | 200 |
@@ -255,3 +257,16 @@ pagination do not narrow this aggregate. The page button shows "Sudah Finalized"
 and disables when true; it is also disabled while loading. Existing permissions,
 requests and error codes remain unchanged. A single aggregate read adds one
 constant database call; CSV exports skip that display-only aggregate.
+
+## Unfinalize (reopen) period
+
+`PATCH /unfinalize` and `PATCH /others/unfinalize` reverse finalize for one
+anchor period so it can be manually updated or re-run again. Both lock the
+period's FINALIZED rows (`FOR UPDATE`, ordered by `fg_id`) and set status back to
+`ADJUSTED` when `adjusted_at` is set, otherwise `DRAFT`. `/unfinalize` covers
+every FINALIZED FG row of the period; `/others/unfinalize` only `is_others=true`
+rows. Percentage snapshots are left in place (only read while FINALIZED; the next
+run/finalize overwrites them). Gated by the dedicated `forecast:unfinalize`
+permission — holding `forecast:finalize` alone is not enough. No automatic
+grant: admins assign the key through the RBAC matrix. Activity log:
+`UPDATE` "Forecast Unfinalize:" / "Forecast Others Unfinalize:".

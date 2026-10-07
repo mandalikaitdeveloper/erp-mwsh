@@ -26,6 +26,7 @@ import {
     updateManualRmForecast,
     updateSafetyRatioRm,
     finalizeForecastRmPeriod,
+    unfinalizeForecastRmPeriod,
     upsertTotalNeedHorizonRm,
     upsertSafetyPercentageRm,
 } from "./internal/rm-forecast.mutation.shared.js";
@@ -156,6 +157,12 @@ export const finalize = async (
     actorEmail: string,
 ): Promise<ResponseForecastRmCountDTO> =>
     finalizeForecastRmPeriod(prisma, data, actorEmail);
+
+export const unfinalize = async (
+    data: Required<Pick<RequestForecastRmDTO, "month" | "year">>,
+    actorEmail: string,
+): Promise<ResponseForecastRmCountDTO> =>
+    unfinalizeForecastRmPeriod(prisma, data, actorEmail);
 
 export const deleteByPeriod = async (
     data: Required<Pick<QueryForecastRmDTO, "month" | "year">>,

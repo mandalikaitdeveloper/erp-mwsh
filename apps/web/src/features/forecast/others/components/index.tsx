@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAuthQuery } from "@/features/auth/use.auth";
 import { isForecastReportColumnId } from "@erp/shared/forecast/forecast-report";
-import { Search, Printer } from "lucide-react";
+import { Search, Printer, LockOpen } from "lucide-react";
 import { useSetAtom } from "jotai";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
@@ -14,12 +14,13 @@ import { DataTable } from "@/components/ui/table/data";
 import { getSelectedIds } from "@/components/ui/table/export";
 import { Can } from "@/components/auth/can";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
-import { useForecastOthersQuery, useForecastOthersTableState } from "../use.others";
+import { useActionUnfinalizeForecastOthers, useForecastOthersQuery, useForecastOthersTableState } from "../use.others";
 import { useGlobalSettings } from "@/features/forecast/settings/use.settings";
 import { getForecastOthersColumns } from "./columns";
 import { BaseForecastDialog, type BaseForecastTarget } from "./base-forecast-dialog";
 import { ResetConfirmDialog } from "@/features/forecast/components/reset-confirm-dialog";
 import { FinalizeOthersDialog } from "./finalize-others-dialog";
+import { UnfinalizeForecastDialog } from "@/features/forecast/components/unfinalize-dialog";
 import { BulkResetOthersConfirmDialog } from "./bulk-reset-confirm-dialog";
 import { FORECAST_MONTH_NAMES, YEAR_OPTIONS } from "@/features/forecast/components/period-label";
 import type { ResponseForecastDTO, QueryForecastDTO } from "@erp/shared/forecast/forecast.schema";
@@ -52,6 +53,8 @@ export function ForecastOthersList() {
     const [baseTarget, setBaseTarget] = useState<BaseForecastTarget | null>(null);
     const [resetRow, setResetRow] = useState<ResponseForecastDTO | null>(null);
     const [finalizeOpen, setFinalizeOpen] = useState(false);
+    const [unfinalizeOpen, setUnfinalizeOpen] = useState(false);
+    const unfinalize = useActionUnfinalizeForecastOthers();
     const [bulkResetOpen, setBulkResetOpen] = useState(false);
     const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
     const [visibleColumnIds, setVisibleColumnIds] = useState<string[] | undefined>();
@@ -129,6 +132,11 @@ export function ForecastOthersList() {
                             {meta?.period_finalized ? "Sudah Finalized" : "Finalize Periode"}
                         </Button>
                     </Can>
+                    {<Can perm={PERMISSIONS.forecast.unfinalize}>
+                        <Button size="sm" variant="outline" className="font-bold text-warning hover:bg-warning/10 border-warning/25" disabled={isLoading} onClick={() => setUnfinalizeOpen(true)}>
+                            <LockOpen className="h-4 w-4 mr-2" /> Unfinalize Periode
+                        </Button>
+                    </Can>}
                 </div>
             </div>
 
@@ -214,6 +222,12 @@ export function ForecastOthersList() {
 
             <BaseForecastDialog target={baseTarget} onOpenChange={(open) => !open && setBaseTarget(null)} />
             <FinalizeOthersDialog open={finalizeOpen} onOpenChange={setFinalizeOpen} month={table.start_month} year={table.start_year} />
+            <UnfinalizeForecastDialog
+                open={unfinalizeOpen} onOpenChange={setUnfinalizeOpen}
+                scopeLabel="Forecast Others" month={table.start_month} year={table.start_year}
+                isPending={unfinalize.isPending}
+                onConfirm={() => unfinalize.mutate({ month: table.start_month, year: table.start_year }, { onSuccess: () => setUnfinalizeOpen(false) })}
+            />
             <ResetConfirmDialog
                 open={!!resetRow}
                 onOpenChange={(o) => !o && setResetRow(null)}

@@ -14,6 +14,14 @@ describe("forecastRmService", () => {
         apiFetchBlobMock.mockReset();
     });
 
+    test("unfinalize sends the exact period and parses the count", async () => {
+        apiFetchMock.mockResolvedValueOnce({ count: 0 });
+        expect(await forecastRmService.unfinalize({ month: 9, year: 2026 })).toEqual({ count: 0 });
+        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/rm/unfinalize", { method: "PATCH", json: { month: 9, year: 2026 } });
+        apiFetchMock.mockResolvedValueOnce({ count: -1 });
+        await expect(forecastRmService.unfinalize({ month: 9, year: 2026 })).rejects.toThrow();
+    });
+
     test("exportCsv() calls the forecast export endpoint with query filters", async () => {
         apiFetchBlobMock.mockResolvedValue(new Blob(["RM_SLUG\r\n"]));
         await forecastRmService.exportCsv({ is_others: true, horizon: 4 });

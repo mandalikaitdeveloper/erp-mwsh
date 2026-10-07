@@ -218,3 +218,22 @@ export function useActionFinalizeForecastOthers() {
         onError: (err) => setError({ message: err.message || "Gagal finalize Forecast Others" }),
     });
 }
+
+export function useActionUnfinalizeForecastOthers() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const invalidate = useInvalidateForecastOthers();
+    return useMutation<
+        ResponseForecastCountDTO,
+        ApiClientError,
+        Required<Pick<RequestForecastDTO, "month" | "year">>
+    >({
+        mutationKey: ["forecast-others", "unfinalize"],
+        mutationFn: (body) => forecastService.unfinalizeOthers(body),
+        onSuccess: (data) => {
+            setNotif({ title: "Unfinalize Others", message: data.count > 0 ? `${data.count} forecast Others dibuka kembali` : "Tidak ada forecast Others finalized pada periode ini" });
+            invalidate();
+        },
+        onError: (err) => setError({ message: err.message || "Gagal unfinalize Forecast Others" }),
+    });
+}

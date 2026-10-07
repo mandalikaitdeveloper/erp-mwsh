@@ -442,6 +442,35 @@ export const finalizeForecastRmPeriod = async (
     return { count: result.count };
 };
 
+// Reverses finalize for an RM period: rows return to ADJUSTED when a manual
+// adjustment was recorded (adjusted_at), otherwise DRAFT, so manual edits,
+// planning overrides and re-runs are accepted again.
+export const unfinalizeForecastRmPeriod = async (
+    db: ForecastRmMutationDb,
+    data: Required<Pick<RequestForecastRmDTO, "month" | "year">>,
+    actorEmail: string,
+): Promise<ResponseForecastRmCountDTO> => {
+    const month = Number(data.month);
+    const year = Number(data.year);
+    const count = await db.$transaction(async (tx) => {
+        await tx.$queryRaw<Array<{ id: number }>>`
+            SELECT id FROM "rm_forecasts"
+            WHERE month = ${month} AND year = ${year}
+              AND status = 'FINALIZED'
+            ORDER BY rm_id ASC
+            FOR UPDATE
+        `;
+        return tx.$executeRaw`
+            UPDATE "rm_forecasts"
+            SET status = CASE WHEN adjusted_at IS NULL THEN 'DRAFT'::"ForecastStatus" ELSE 'ADJUSTED'::"ForecastStatus" END,
+                updated_by = ${actorEmail}, updated_at = now()
+            WHERE month = ${month} AND year = ${year}
+              AND status = 'FINALIZED'
+        `;
+    });
+    return { count };
+};
+
 export type TotalNeedHorizonRmRequest = Required<
     Pick<RequestForecastRmDTO, "rm_slug" | "total_need_horizon">
 >;

@@ -21,6 +21,7 @@ import {
     manualUpdateHandler,
     safetyRatioHandler,
     finalizeHandler,
+    unfinalizeHandler,
     deleteByPeriodHandler,
     resetHandler,
     bulkResetHandler,
@@ -111,6 +112,15 @@ rmForecastRoute.patch(
         RequestForecastRmSchema.pick({ month: true, year: true }).required({ month: true, year: true }),
     ),
     finalizeHandler,
+);
+rmForecastRoute.patch(
+    "/unfinalize",
+    requirePerm("forecast:rm:unfinalize"),
+    validate(
+        "json",
+        RequestForecastRmSchema.pick({ month: true, year: true }).required({ month: true, year: true }),
+    ),
+    unfinalizeHandler,
 );
 rmForecastRoute.delete(
     "/period",

@@ -89,6 +89,18 @@ export const finalizeHandler = async (c: Context) => {
     return sendSuccess(c, result, 200);
 };
 
+export const unfinalizeHandler = async (c: Context) => {
+    const body = getValidated<Required<Pick<RequestForecastRmDTO, "month" | "year">>>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const result = await rmForecastService.unfinalize(body, actorEmail);
+    await logActivity(
+        c,
+        "UPDATE",
+        `Forecast RM Unfinalize: ${result.count} record(s) untuk ${body.month}/${body.year}`,
+    );
+    return sendSuccess(c, result, 200);
+};
+
 export const deleteByPeriodHandler = async (c: Context) => {
     const query = getValidated<Required<Pick<QueryForecastRmDTO, "month" | "year">>>(c, "query");
     const actorEmail = (c.get("user") as RequestUser).email;
