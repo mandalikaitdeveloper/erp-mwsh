@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Changed
+
+- Position access dialogs use a scrollable module navigator with selection counts,
+  readable permission cards, clear search/reset controls, and a persistent save
+  footer. Permission selection and self-lockout confirmation retain existing rules.
+
+- Inventory RM follows the compact Finished Goods layout: one create action,
+  search/filter/action toolbar, compact row actions, and responsive create/edit
+  forms grouped into material identity, suppliers, and settings. Supplier tables
+  retain native currency, MOQ, lead time, and preferred-supplier editing.
+
 ### Added
 
 - Finalize Forecast FG freezes the finalized period view without a new table or module: `forecasts.is_others_snapshot` captures the General/Others tab, `safety_percentage_snapshot` is captured for every model, and `need_produce` is rewritten to the displayed value. A finalized FG keeps showing in its captured tab even after Discontinue/PENDING/soft-delete or an `is_others` change, and new FGs or reruns cannot insert M1 rows into a finalized month (per-month advisory locks; no lock table). Unfinalize clears the snapshot and returns the period to live behavior. M2–Mn stay live forecasts; opening stock and Sales History remain live reads by design.

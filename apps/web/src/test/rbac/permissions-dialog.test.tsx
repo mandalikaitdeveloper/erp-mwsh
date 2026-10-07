@@ -102,7 +102,7 @@ describe("PermissionsDialog", () => {
         renderDialog();
 
         const divisionCheckbox = await screen.findByRole("checkbox", { name: /Kelola divisi/i });
-        expect(screen.getByRole("button", { name: "Kosongkan scope" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Batalkan pilihan" })).toBeDefined();
         expect(divisionCheckbox.hasAttribute("disabled")).toBe(false);
     });
 

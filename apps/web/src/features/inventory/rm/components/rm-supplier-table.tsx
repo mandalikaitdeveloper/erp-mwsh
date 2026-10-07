@@ -33,12 +33,15 @@ export function RMSupplierTable() {
     };
 
     return (
-        <div className="flex flex-col gap-2">
-            <span className="text-[10px] font-extrabold uppercase tracking-widest text-muted-foreground">
-                Suppliers
-            </span>
+        <section className="flex min-w-0 flex-col gap-3 rounded-md border border-border p-4" aria-label="Supplier material">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <div><h3 className="text-sm font-bold text-foreground">Supplier</h3><p className="text-xs text-muted-foreground">Harga, minimum pembelian, lead time, dan supplier utama.</p></div>
+                <Button type="button" variant="outline" size="sm" className="h-9 text-xs font-bold" onClick={() => append(EMPTY_SUPPLIER_ROW)}>
+                    <Plus className="size-4" />Tambah supplier
+                </Button>
+            </div>
             <div className="overflow-x-auto rounded-md border border-border">
-                <table className="w-full text-xs">
+                <table className="w-full text-xs [&_th]:border-r [&_th]:border-border [&_th:last-child]:border-r-0 [&_td]:border-r [&_td]:border-border [&_td:last-child]:border-r-0">
                     <thead className="bg-muted">
                         <tr>
                             <th className="text-left p-2 font-bold uppercase text-[10px] min-w-[220px]">Supplier</th>
@@ -46,7 +49,7 @@ export function RMSupplierTable() {
                             <th className="text-left p-2 font-bold uppercase text-[10px] w-[100px]">MoQ</th>
                             <th className="text-left p-2 font-bold uppercase text-[10px] w-[110px]">Lead (hari)</th>
                             <th className="text-center p-2 font-bold uppercase text-[10px] w-[60px]">Utama</th>
-                            <th className="w-10"></th>
+                            <th className="w-10"><span className="sr-only">Aksi supplier</span></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -69,16 +72,7 @@ export function RMSupplierTable() {
                     </tbody>
                 </table>
             </div>
-            <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="self-start font-bold"
-                onClick={() => append(EMPTY_SUPPLIER_ROW)}
-            >
-                <Plus className="h-4 w-4 mr-2" /> Tambah supplier
-            </Button>
-        </div>
+        </section>
     );
 }
 
@@ -133,6 +127,7 @@ function SupplierRow({ index, supplierList, onRemove, onSetPreferred }: Supplier
             <td className="p-1">
                 <div className="relative">
                     <Input
+                        aria-label={`Harga supplier ${index + 1}`}
                         type="number"
                         step="0.01"
                         min={0}
@@ -159,6 +154,7 @@ function SupplierRow({ index, supplierList, onRemove, onSetPreferred }: Supplier
             </td>
             <td className="p-1">
                 <Input
+                    aria-label={`MOQ supplier ${index + 1}`}
                     type="number"
                     step="0.01"
                     min={0}
@@ -168,6 +164,7 @@ function SupplierRow({ index, supplierList, onRemove, onSetPreferred }: Supplier
             </td>
             <td className="p-1">
                 <Input
+                    aria-label={`Lead time supplier ${index + 1}`}
                     type="number"
                     min={1}
                     className="h-8 text-xs"

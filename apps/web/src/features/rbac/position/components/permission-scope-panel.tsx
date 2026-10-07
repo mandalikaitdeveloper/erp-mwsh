@@ -2,6 +2,8 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import type { PermissionScope } from "../../permission/permission-scopes";
+import { Search } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 export function PermissionScopePanel({
     scopes,
@@ -15,26 +17,42 @@ export function PermissionScopePanel({
     onToggleScope: (keys: readonly string[]) => void;
 }) {
     return (
-        <div className="flex flex-col gap-3 overflow-y-auto">
+        <div className="flex min-w-0 flex-col gap-4">
+            {scopes.length === 0 && <div role="status" className="flex flex-col items-center gap-2 rounded-md border border-dashed border-border px-4 py-12 text-center">
+                <Search className="size-6 text-muted-foreground" />
+                <p className="text-sm font-bold text-foreground">Tidak ada izin yang cocok</p>
+                <p className="text-xs text-muted-foreground">Ubah pencarian atau pilih Semua modul untuk melihat bagian lainnya.</p>
+            </div>}
             {scopes.map((scope) => {
                 const keys = scope.items.map((item) => item.key);
                 const allOn = keys.length > 0 && keys.every((key) => selected.has(key));
                 const someOn = keys.some((key) => selected.has(key));
                 return (
-                    <section key={scope.id} aria-label={scope.label} className="rounded-md border border-border p-3">
-                        <div className="mb-2 flex items-center justify-between gap-2">
-                            <div>
-                                <h3 className="text-xs font-bold">{scope.label}</h3>
+                    <section key={scope.id} aria-label={scope.label} className="min-w-0 overflow-hidden rounded-md border border-border">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 p-3">
+                            <div className="min-w-0">
+                                <h3 className="text-sm font-bold text-foreground">{scope.label}</h3>
                                 <p className="text-[10px] text-muted-foreground">{scope.breadcrumb.join(" / ")}</p>
                             </div>
-                            <Button type="button" variant="ghost" size="sm" aria-pressed={allOn} disabled={keys.length === 0} onClick={() => onToggleScope(keys)}>
-                                {allOn ? "Kosongkan scope" : someOn ? "Lengkapi scope" : "Pilih scope"}
-                            </Button>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-[10px] tabular-nums text-muted-foreground">{keys.filter((key) => selected.has(key)).length} / {keys.length} dipilih</span>
+                                <Button type="button" variant="outline" size="sm" className="h-8 bg-card text-xs" aria-pressed={allOn} disabled={keys.length === 0} onClick={() => onToggleScope(keys)}>
+                                    {allOn ? "Batalkan pilihan" : someOn ? "Pilih sisanya" : "Pilih semua"}
+                                </Button>
+                            </div>
                         </div>
-                        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                        <div className="grid grid-cols-1 gap-2 p-3 lg:grid-cols-2">
                             {scope.items.map((item) => {
                                 const id = `permission-scope-${item.key.replaceAll(":", "-")}`;
-                                return <div key={item.key} className="flex items-start gap-2 text-xs"><Checkbox id={id} checked={selected.has(item.key)} onCheckedChange={() => onToggle(item.key)} /><Label htmlFor={id} className="cursor-pointer"><span className="font-medium">{item.description}</span><span className="block font-mono text-[9px] text-muted-foreground">{item.key}</span></Label></div>;
+                                return (
+                                    <div key={item.key} className={cn("flex min-w-0 items-start gap-3 rounded-md border p-3 transition-colors", selected.has(item.key) ? "border-primary/25 bg-primary/5" : "border-border bg-card hover:bg-muted/40")}>
+                                        <Checkbox id={id} className="mt-0.5 shrink-0" checked={selected.has(item.key)} onCheckedChange={() => onToggle(item.key)} />
+                                        <Label htmlFor={id} className="min-w-0 flex-1 cursor-pointer leading-relaxed">
+                                            <span className="text-xs font-semibold text-foreground">{item.description}</span>
+                                            <span className="mt-1 block break-all text-[10px] font-normal text-muted-foreground">{item.key}</span>
+                                        </Label>
+                                    </div>
+                                );
                             })}
                         </div>
                     </section>

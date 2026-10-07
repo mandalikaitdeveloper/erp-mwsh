@@ -172,15 +172,17 @@ export const RMColumns = ({
         cell: ({ row }) => {
             if (isTrashMode) {
                 return (
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center justify-center gap-1">
                         <ConfirmDialog
                             trigger={
                                 <Button
+                                    aria-label={`Pulihkan ${row.original.name}`}
+                                    title="Pulihkan"
                                     variant="outline"
                                     size="sm"
-                                    className="h-7 text-[10px] py-0 px-2 font-black uppercase bg-success/10 text-success hover:bg-success/10 border-success/25"
+                                    className="size-8 shrink-0 p-0 bg-success/10 text-success hover:bg-success/10 border-success/25"
                                 >
-                                    <History className="h-3.5 w-3.5 mr-1" /> Pulihkan
+                                    <History className="size-3.5" />
                                 </Button>
                             }
                             title="Pulihkan Raw Material"
@@ -191,11 +193,13 @@ export const RMColumns = ({
                         <ConfirmDialog
                             trigger={
                                 <Button
+                                    aria-label={`Hapus permanen ${row.original.name}`}
+                                    title="Hapus permanen"
                                     variant="outline"
                                     size="sm"
-                                    className="h-7 text-[10px] py-0 px-2 font-black uppercase text-destructive hover:bg-destructive/10 border-destructive/30"
+                                    className="size-8 shrink-0 p-0 text-destructive hover:bg-destructive/10 border-destructive/30"
                                 >
-                                    <Trash2 className="h-3.5 w-3.5 mr-1" /> Permanen
+                                    <Trash2 className="size-3.5" />
                                 </Button>
                             }
                             title="Hapus Permanen"
@@ -208,25 +212,29 @@ export const RMColumns = ({
                 );
             }
             return (
-                <div className="flex items-center gap-1">
+                <div className="flex items-center justify-center gap-1">
                     <Button
+                        aria-label={`Edit ${row.original.name}`}
+                        title="Edit"
                         variant="outline"
                         size="sm"
-                        className="h-7 text-[10px] py-0 px-2 font-black uppercase text-info hover:bg-info/10 border-info/25"
+                        className="size-8 shrink-0 p-0 text-info hover:bg-info/10 border-info/25"
                         onClick={() => onEdit?.(row.original.slug)}
                     >
-                        <Pencil className="h-3.5 w-3.5 mr-1" /> Edit
+                        <Pencil className="size-3.5" />
                     </Button>
                     {canSync && onResync && (
                         <ConfirmDialog
                             trigger={
                                 <Button
+                                    aria-label={`Sync ke Google Sheet ${row.original.name}`}
+                                    title="Sync ke Google Sheet"
                                     variant="outline"
                                     size="sm"
                                     disabled={syncDisabled}
-                                    className="h-7 text-[10px] py-0 px-2 font-black uppercase text-warning hover:bg-warning/10 border-warning/25"
+                                    className="size-8 shrink-0 p-0 text-warning hover:bg-warning/10 border-warning/25"
                                 >
-                                    <RefreshCw className="h-3.5 w-3.5 mr-1" /> Sync
+                                    <RefreshCw className="size-3.5" />
                                 </Button>
                             }
                             title="Sync ke Google Sheet"
@@ -238,11 +246,13 @@ export const RMColumns = ({
                     <ConfirmDialog
                         trigger={
                             <Button
+                                aria-label={`Hapus ${row.original.name}`}
+                                title="Hapus"
                                 variant="outline"
                                 size="sm"
-                                className="h-7 text-[10px] py-0 px-2 font-black uppercase text-destructive hover:bg-destructive/10 border-destructive/30"
+                                className="size-8 shrink-0 p-0 text-destructive hover:bg-destructive/10 border-destructive/30"
                             >
-                                <Trash2 className="h-3.5 w-3.5 mr-1" /> Hapus
+                                <Trash2 className="size-3.5" />
                             </Button>
                         }
                         title="Hapus Raw Material"
