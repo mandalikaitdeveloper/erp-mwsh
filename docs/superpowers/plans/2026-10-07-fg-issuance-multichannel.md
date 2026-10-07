@@ -68,11 +68,11 @@ Security/code review gates pause as required by the selected execution mode.
 
 **REQUIRED SKILL:** `feature-context-load`, `backend-database`, `backend-testing`, `frontend-testing`, `using-git-worktrees`.
 
-- [ ] Load approved spec, execution prompt, relevant layer references and current import files. `codegraph explore` is unsupported locally; use supported tool if found, otherwise document direct-file fallback.
-- [ ] Inspect `IssuanceChannel` and `FGIssuance` in `apps/api/prisma/schema.prisma`; record existing unique/index coverage and no migration/generation change.
-- [ ] Confirm `bun --version` is 1.3.14 and commands below match package scripts. Resolve `.env.test` DB/Redis identities without printing credentials; stop on unexpected target.
-- [ ] Back up/validate shared test DB before reset-capable preload; root records exclusive slot owner, target, runner and cleanup/restore procedure in verification report.
-- [ ] Run baseline in each package; BE requires approved host access for localhost services:
+- [x] Load approved spec, execution prompt, relevant layer references and current import files. `codegraph explore` is unsupported locally; use supported tool if found, otherwise document direct-file fallback.
+- [x] Inspect `IssuanceChannel` and `FGIssuance` in `apps/api/prisma/schema.prisma`; record existing unique/index coverage and no migration/generation change.
+- [x] Confirm `bun --version` is 1.3.14 and commands below match package scripts. Resolve `.env.test` DB/Redis identities without printing credentials; stop on unexpected target.
+- [x] Back up/validate shared test DB before reset-capable preload; root records exclusive slot owner, target, runner and cleanup/restore procedure in verification report.
+- [x] Run baseline in each package; BE requires approved host access for localhost services:
 
 ```sh
 # packages/shared
@@ -93,10 +93,10 @@ tests finish. Do not run app suites for plan-only changes.
 
 Files: shared schema/new shared test; BE `import.schema.ts`.
 
-- [ ] Write contract tests for multi-channel entries, invalid metadata, qty boundaries, legacy preview/result acceptance, and strict execute body. Run the new test to observe RED.
-- [ ] Add typed metadata to preview/result: optional `mode: "single" | "multi"`, `source_rows`, `empty_cells`, `channels: {code,name}[]`; preview entries add `source_row` and optional `channel_code`. Retain legacy fields. Require all metadata/channel fields for multi mode through schema refinement. Absent mode means legacy single; do not silently treat malformed multi as legacy.
-- [ ] Keep execute `channel_code` optional at JSON schema; service validates it against cached mode. Result `channel_code` becomes optional for multi, remains required for legacy/single through refinement; add ordered `channel_codes` for multi summaries. Job schema accepts missing mode as legacy and requires single-channel code for single jobs; multi jobs derive channels from validated owner cache.
-- [ ] Set finite/nonnegative/int32 qty constraints in the existing row and response schemas; parse nonblank CSV qty through current validated CSV boundary. Blank detection happens before numeric preprocessing.
+- [x] Write contract tests for multi-channel entries, invalid metadata, qty boundaries, legacy preview/result acceptance, and strict execute body. Run the new test to observe RED.
+- [x] Add typed metadata to preview/result: optional `mode: "single" | "multi"`, `source_rows`, `empty_cells`, `channels: {code,name}[]`; preview entries add `source_row` and optional `channel_code`. Retain legacy fields. Require all metadata/channel fields for multi mode through schema refinement. Absent mode means legacy single; do not silently treat malformed multi as legacy.
+- [x] Keep execute `channel_code` optional at JSON schema; service validates it against cached mode. Result `channel_code` becomes optional for multi, remains required for legacy/single through refinement; add ordered `channel_codes` for multi summaries. Job schema accepts missing mode as legacy and requires single-channel code for single jobs; multi jobs derive channels from validated owner cache.
+- [x] Set finite/nonnegative/int32 qty constraints in the existing row and response schemas; parse nonblank CSV qty through current validated CSV boundary. Blank detection happens before numeric preprocessing.
 
 ```ts
 const qty = z.number().finite().int().min(0).max(2_147_483_647);
@@ -107,9 +107,9 @@ if (data.mode === "multi") {
 }
 ```
 
-- [ ] Test that no valid multi preview can contain `ALL`, missing channel metadata, duplicate channel codes, unknown entry channel, or missing source-row index. Negative counts, inconsistent total/valid/invalid, and corrupt cached rows must fail validation.
-- [ ] Run GREEN: `bun test src/inventory/issuance/fg/import/import.schema.test.ts src/inventory/issuance/issuance.schema.test.ts` in shared, then `bun run check` and `bun run typecheck`. Repair additive DTO fixture impact without weakening assertions.
-- [ ] Commit shared/internal contract with passing tests; record commit SHA. Consumer work starts only after this gate.
+- [x] Test that no valid multi preview can contain `ALL`, missing channel metadata, duplicate channel codes, unknown entry channel, or missing source-row index. Negative counts, inconsistent total/valid/invalid, and corrupt cached rows must fail validation.
+- [x] Run GREEN: `bun test src/inventory/issuance/fg/import/import.schema.test.ts src/inventory/issuance/issuance.schema.test.ts` in shared, then `bun run check` and `bun run typecheck`. Repair additive DTO fixture impact without weakening assertions.
+- [x] Commit shared/internal contract with passing tests; record commit SHA. Consumer work starts only after this gate.
 
 ### TASK 3: Preview parsing and execute channel resolution
 
@@ -117,8 +117,8 @@ if (data.mode === "multi") {
 
 Files: BE import service and service tests. Depends on Task 2.
 
-- [ ] Add service fixtures for two eligible FG codes and two active channels; create them in real test DB with unique prefixes and scoped cleanup.
-- [ ] Add RED tests: wide preview, zero vs blank, header normalization, duplicate SKU, structural/header/channel failures, invalid qty, malformed width, all-empty file, 5,000 source-row and 50,000 expanded-entry caps. Keep 10 MB route limit.
+- [x] Add service fixtures for two eligible FG codes and two active channels; create them in real test DB with unique prefixes and scoped cleanup.
+- [x] Add RED tests: wide preview, zero vs blank, header normalization, duplicate SKU, structural/header/channel failures, invalid qty, malformed width, all-empty file, 5,000 source-row and 50,000 expanded-entry caps. Keep 10 MB route limit.
 
 ```ts
 const csv = Buffer.from("SKU,ISS_MULTI_A,ISS_MULTI_B\nISS-MULTI-FG,0,\n");
@@ -129,11 +129,11 @@ expect(result.rows).toEqual([
 expect(result).toMatchObject({ mode: "multi", total: 1, empty_cells: 1 });
 ```
 
-- [ ] Detect mode, validate headers, batch-load master channels and FG, then expand only nonblank channel cells. Reject mixed `SKU`/`CODE`/`QTY`, duplicate/empty/ALL/unknown/inactive headers. Resolve normalized master codes without hard-coding seed list; reject normalization collisions. Count duplicate source SKUs before expansion so every corresponding nonblank entry is invalid.
-- [ ] Enforce source-row/entry bounds before cache allocation; keep partial-valid behavior. Cache a schema-validated owner preview with entry/source/empty counts and ordered channel metadata.
-- [ ] Add execute RED tests: multi ignores no selector and rejects supplied selector; rechecks active channels; legacy default `ALL`; no cache, expired/foreign/corrupt cache, future period, concurrent lock, enqueue error cleanup.
-- [ ] Execute parses cache, validates mode/channels, acquires/releases existing lock correctly, preserves deterministic jobId/retry behavior, and queues typed multi or legacy job. Use batched master reads, not one query per channel.
-- [ ] Run `bun test --serial --timeout 60000 src/test/inventory/issuance/fg/import/import.service.test.ts` in API; inspect exit and cleanup. Commit focused service change and evidence.
+- [x] Detect mode, validate headers, batch-load master channels and FG, then expand only nonblank channel cells. Reject mixed `SKU`/`CODE`/`QTY`, duplicate/empty/ALL/unknown/inactive headers. Resolve normalized master codes without hard-coding seed list; reject normalization collisions. Count duplicate source SKUs before expansion so every corresponding nonblank entry is invalid.
+- [x] Enforce source-row/entry bounds before cache allocation; keep partial-valid behavior. Cache a schema-validated owner preview with entry/source/empty counts and ordered channel metadata.
+- [x] Add execute RED tests: multi ignores no selector and rejects supplied selector; rechecks active channels; legacy default `ALL`; no cache, expired/foreign/corrupt cache, future period, concurrent lock, enqueue error cleanup.
+- [x] Execute parses cache, validates mode/channels, acquires/releases existing lock correctly, preserves deterministic jobId/retry behavior, and queues typed multi or legacy job. Use batched master reads, not one query per channel.
+- [x] Run `bun test --serial --timeout 60000 src/test/inventory/issuance/fg/import/import.service.test.ts` in API; inspect exit and cleanup. Commit focused service change and evidence.
 
 ### TASK 4: Worker normalization and guarded writes
 
@@ -141,18 +141,18 @@ expect(result).toMatchObject({ mode: "multi", total: 1, empty_cells: 1 });
 
 Files: worker, worker tests, bulk tests; bulk service only if necessary. Depends on Task 3.
 
-- [ ] Add RED worker tests for two SKUs/two channels, legacy cached job, missing/inactive channel after preview, deleted/pending FG, corrupt cache, and duplicate pair payload rejection.
-- [ ] Schema-parse job/cache; derive write channel for single from payload and for multi from each entry. Batch FG and channel reads. Validate all referenced channels before invoking any bulk write. Keep pair identity, not a SKU-only Map:
+- [x] Add RED worker tests for two SKUs/two channels, legacy cached job, missing/inactive channel after preview, deleted/pending FG, corrupt cache, and duplicate pair payload rejection.
+- [x] Schema-parse job/cache; derive write channel for single from payload and for multi from each entry. Batch FG and channel reads. Validate all referenced channels before invoking any bulk write. Keep pair identity, not a SKU-only Map:
 
 ```ts
 const key = JSON.stringify([row.code, row.channel_code]);
 // A repeated pair in a validated cache is rejected, never last-row-wins.
 ```
 
-- [ ] Preserve removed-FG warnings, lock skips, ownership/TTL, progress `[10,50,100]`, worker registration and retry cleanup. Return mode/channel codes and source/entry/empty counts; never synthetic `ALL` for multi.
-- [ ] Add real DB bulk assertions: existing qty remains for blank/omitted cells, zero replaces nonzero, another period remains intact, retry produces same quantities, locked rows/raced locks remain unchanged. Existing `ALL` rows remain unchanged.
-- [ ] Preserve parameterized 500-entry chunk transactions and `WHERE fg_issuances.locked_at IS NULL`; do not claim file-wide atomicity. Test >500 entries to prove channel identity across chunks.
-- [ ] Run worker+bulk tests, then full scoped import directory in API with exclusive slot. Record GREEN and release slot. Commit worker change.
+- [x] Preserve removed-FG warnings, lock skips, ownership/TTL, progress `[10,50,100]`, worker registration and retry cleanup. Return mode/channel codes and source/entry/empty counts; never synthetic `ALL` for multi.
+- [x] Add real DB bulk assertions: existing qty remains for blank/omitted cells, zero replaces nonzero, another period remains intact, retry produces same quantities, locked rows/raced locks remain unchanged. Existing `ALL` rows remain unchanged.
+- [x] Preserve parameterized 500-entry chunk transactions and `WHERE fg_issuances.locked_at IS NULL`; do not claim file-wide atomicity. Test >500 entries to prove channel identity across chunks.
+- [x] Run worker+bulk tests, then full scoped import directory in API with exclusive slot. Record GREEN and release slot. Commit worker change.
 
 ### TASK 5: HTTP boundary regression
 
@@ -160,10 +160,10 @@ const key = JSON.stringify([row.code, row.channel_code]);
 
 Files: controller only as needed, existing route tests. Depends on Tasks 3–4.
 
-- [ ] Add RED route tests using existing app/token fixtures: wide multipart preview 201, multi execute without channel 202, supplied override 400, unknown/ALL headers 400, future-period rejection, cross-owner 404, lock 409, file/source/expanded limit 413, no auth 401, missing import permission 403.
-- [ ] Retain existing paths/registration, `getValidated`, permission middleware, thin controller and awaited activity logging. Controller forwards optional `channel_code` without inserting `ALL` before service has inspected mode.
-- [ ] Assert persisted period/channel values by processing the queued job through the existing worker test boundary; ensure HTTP-to-worker metadata matches shared contract.
-- [ ] Run `bun test --serial --timeout 60000 src/test/inventory/issuance/fg/import/import.routes.test.ts`; commit route/controller regression and evidence.
+- [x] Add RED route tests using existing app/token fixtures: wide multipart preview 201, multi execute without channel 202, supplied override 400, unknown/ALL headers 400, future-period rejection, cross-owner 404, lock 409, file/source/expanded limit 413, no auth 401, missing import permission 403.
+- [x] Retain existing paths/registration, `getValidated`, permission middleware, thin controller and awaited activity logging. Controller forwards optional `channel_code` without inserting `ALL` before service has inspected mode.
+- [x] Assert persisted period/channel values by processing the queued job through the existing worker test boundary; ensure HTTP-to-worker metadata matches shared contract.
+- [x] Run `bun test --serial --timeout 60000 src/test/inventory/issuance/fg/import/import.routes.test.ts`; commit route/controller regression and evidence.
 
 ### TASK 6: Frontend transport, hooks and mode-aware request
 
@@ -171,7 +171,7 @@ Files: controller only as needed, existing route tests. Depends on Tasks 3–4.
 
 Files: FE service/hooks/tests. Depends only on Task 2 contract commit.
 
-- [ ] Add RED transport/hook regressions for multi request `{import_id,year,month}` with no selector, legacy request with channel, typed preview/channel metadata and safe result parsing. Preserve SSR-safe apiFetch/envelope handling, `ApiClientError` and polling/invalidation regressions.
+- [x] Add RED transport/hook regressions for multi request `{import_id,year,month}` with no selector, legacy request with channel, typed preview/channel metadata and safe result parsing. Preserve SSR-safe apiFetch/envelope handling, `ApiClientError` and polling/invalidation regressions.
 
 ```ts
 const body = { import_id: preview.import_id, year: 2026, month: 10 };
@@ -181,9 +181,10 @@ expect(apiFetchMock).toHaveBeenCalledWith(
 );
 ```
 
-- [ ] Import canonical response schemas directly and validate external preview/status data if needed for new mode discrimination. Do not add FE wire mirrors or edit global apiFetch.
-- [ ] Keep hook mutation generics and existing queryOptions; completion invalidates list and rekap exactly once per import. Use optional mode as single when reading pre-change compatible response.
-- [ ] Run `bun run test src/test/inventory/issuance/fg/import/import.service.test.ts src/test/inventory/issuance/fg/import/use.import.test.tsx` in web. Commit focused logic and evidence.
+- [x] Import canonical response schemas directly and validate external preview/status data if needed for new mode discrimination. Do not add FE wire mirrors or edit global apiFetch.
+- [x] Keep hook mutation generics and existing queryOptions; completion invalidates list and rekap exactly once per import. Use optional mode as single when reading pre-change compatible response.
+- [x] Run `bun run test src/test/inventory/issuance/fg/import/import.service.test.ts src/test/inventory/issuance/fg/import/use.import.test.tsx` in web.
+- [x] Commit focused logic and evidence after review checkpoint closure.
 
 ### TASK 7: Upload/preview/result UX
 
@@ -191,8 +192,8 @@ expect(apiFetchMock).toHaveBeenCalledWith(
 
 Files: three import panels, existing components/index.test.tsx. Depends on Task 6.
 
-- [ ] Update upload guidance with `SKU,<kode channel>...`, blank/zero semantics, active-channel header requirement and excluded ALL. Keep legacy format visible.
-- [ ] Preview labels `SKU`, `Channel`, `QTY`, `Baris CSV`, `Status`, `Error`; distinguish source-row count, write-entry count and empty-cell count. Preserve invalid entries and partial-import warning. Hide channel selector for multi and omit it from submitted body; legacy form retains default/channel picker.
+- [x] Update upload guidance with `SKU,<kode channel>...`, blank/zero semantics, active-channel header requirement and excluded ALL. Keep legacy format visible.
+- [x] Preview labels `SKU`, `Channel`, `QTY`, `Baris CSV`, `Status`, `Error`; distinguish source-row count, write-entry count and empty-cell count. Preserve invalid entries and partial-import warning. Hide channel selector for multi and omit it from submitted body; legacy form retains default/channel picker.
 
 ```tsx
 {preview.mode !== "multi" && (
@@ -200,26 +201,27 @@ Files: three import panels, existing components/index.test.tsx. Depends on Task 
 )}
 ```
 
-- [ ] Build execute body from validated form without channel when multi; do not spread a hidden default `ALL` into requests. Use existing Form/error helpers and standard controls. Disable execution when zero valid entries or while submitting.
-- [ ] Result shows period, channel list and applied/skipped/empty summaries without one fabricated channel. Keep loading/failed/no-result/unknown states and retry/back actions.
-- [ ] Update existing UI tests and add focused conditional-submit integration coverage because hidden selector/default leakage is a concrete behavior risk. Presentation-only styling needs no new snapshot tests.
-- [ ] Run `bun run test src/test/inventory/issuance/fg/import/components/index.test.tsx`. Record browser authorization decision; if authorized prepare complete fixture/case matrix before server/browser work. Commit UI/evidence.
+- [x] Build execute body from validated form without channel when multi; do not spread a hidden default `ALL` into requests. Use existing Form/error helpers and standard controls. Disable execution when zero valid entries or while submitting.
+- [x] Result shows period, channel list and applied/skipped/empty summaries without one fabricated channel. Keep loading/failed/no-result/unknown states and retry/back actions.
+- [x] Update existing UI tests and add focused conditional-submit integration coverage because hidden selector/default leakage is a concrete behavior risk. Presentation-only styling needs no new snapshot tests.
+- [x] Run `bun run test src/test/inventory/issuance/fg/import/components/index.test.tsx`. Browser declined; planned case matrix recorded without execution.
+- [x] Commit UI/evidence after review checkpoint closure.
 
 ### TASK 8: Security and code reviews
 
 **REQUIRED SKILL:** `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review`, `requesting-code-review`, `receiving-code-review`.
 
-- [ ] Inspect full change against approved spec and both SOP tables; verify owner/auth/permissions, cache schema/version compatibility, entry caps, numeric boundaries, channel mapping, lock/retry guards, safe SQL, untrusted strings and no secrets.
-- [ ] Run BE/FE security reviews and record mandatory evidence markers in verification report. Present findings and wait for explicit go-ahead at repository fixed gates; do not silently infer review approval from FULL mode.
-- [ ] Run track/whole-branch quality reviews; verify spec coverage before code quality. Apply approved fixes through receiving-code-review; rerun affected evidence only.
-- [ ] Record base SHA, shared contract SHA, reviewed files, findings/resolution and remaining checks. No new unrelated work.
+- [x] Inspect full change against approved spec and both SOP tables; verify owner/auth/permissions, cache schema/version compatibility, entry caps, numeric boundaries, channel mapping, lock/retry guards, safe SQL, untrusted strings and no secrets.
+- [x] Run BE/FE security reviews and record mandatory evidence markers in verification report. Present findings and wait for explicit go-ahead at repository fixed gates; do not silently infer review approval from FULL mode.
+- [x] Run track/whole-branch quality reviews; verify spec coverage before code quality. Apply approved fixes through receiving-code-review; rerun affected evidence only.
+- [x] Record base SHA, shared contract SHA, reviewed files, findings/resolution and remaining checks. No new unrelated work.
 
 ### TASK 9: Documentation, final gates and CSV delivery
 
 **REQUIRED SKILL:** `verification-before-completion`, `xlsx`; `backend-export-csv` only if an export endpoint is added (outside approved scope).
 
-- [ ] Update CHANGELOG and task checkboxes. Write `apps/api/docs/fg-issuance-import.md` with exact path/auth/body/response/error matrix, legacy and wide CSV, counts, channel and blank/zero rules, ALL behavior, bounds and chunk-level commit/retry semantics. Inspect existing Postman collection; update affected request examples if applicable, validate locally without cloud push. No README/env change unless implementation adds an actual script/env requirement; no architecture change because pipeline is retained.
-- [ ] Complete required gates after fixes stabilize, serialized for heavy processes:
+- [x] Update CHANGELOG and task checkboxes. Write `apps/api/docs/fg-issuance-import.md` with exact path/auth/body/response/error matrix, legacy and wide CSV, counts, channel and blank/zero rules, ALL behavior, bounds and chunk-level commit/retry semantics. Inspect existing Postman collection; update affected request examples if applicable, validate locally without cloud push. No README/env change unless implementation adds an actual script/env requirement; no architecture change because pipeline is retained.
+- [x] Complete required gates after fixes stabilize, serialized for heavy processes:
 
 ```sh
 # packages/shared
@@ -244,10 +246,10 @@ because no migration changed. Root test/build N/A because shared/API/web gates
 cover affected production packages; run additional root tooling tests only if
 tooling changes. Required remote CI remains separate from local evidence.
 
-- [ ] Confirm test runner/children exited, release exclusive slot and restore verified test backup after dependent tests finish. Record restoration evidence without credentials.
-- [ ] Verify current active master channel codes using existing authenticated read boundary or approved DB read; exclude ALL. If live verification unavailable, deliver a clearly labeled seed-based example and disclose lack of live master verification.
-- [ ] Replace `/Users/mikaeladityan/Downloads/template-import-issuance-fg.csv` with wide header and placeholder SKU, UTF-8 BOM, comma separator and CRLF. Preserve other three templates. Read back CSV and validate header against verified codes; the artifact uses no production quantities. Downloads write requires host escalation.
-- [ ] Final evidence states implementation/test/build/browser/template status separately. Commit intended files with hooks; push/PR only if requested. Never claim remote CI, merge or deployment without corresponding evidence.
+- [x] Confirm test runner/children exited, release exclusive slot and restore verified test backup after dependent tests finish. Record restoration evidence without credentials.
+- [x] Verify current active master channel codes using existing authenticated read boundary or approved DB read; exclude ALL. If live verification unavailable, deliver a clearly labeled seed-based example and disclose lack of live master verification.
+- [x] Replace `/Users/mikaeladityan/Downloads/template-import-issuance-fg.csv` with wide header and placeholder SKU, UTF-8 BOM, comma separator and CRLF. Preserve other three templates. Read back CSV and validate header against verified codes; the artifact uses no production quantities. Downloads write requires host escalation.
+- [x] Final evidence states implementation/test/build/browser/template status separately. Commit intended files with hooks; push/PR only if requested. Never claim remote CI, merge or deployment without corresponding evidence.
 
 ## Plan Self-review
 
@@ -256,15 +258,17 @@ Tasks 2,4,6; atomic locks/retries/channel identity → Tasks 3–5; frontend and
 template → Tasks 6–7,9; security/SOP/gates/docs → Tasks 8–9. No migration,
 Forecast engine change, historical ALL cleanup, RM change, or Stock import change.
 All code tasks name file owners, dependencies, skills and focused commands.
-Execution mode/executor intentionally remain PENDING until user selection.
+Execution mode FULL EXECUTION and controller/delegated consumer ownership are
+recorded above after explicit user selection.
 
 ## Verification Ledger
 
 | Phase | Owner | Evidence | Status |
 | --- | --- | --- | --- |
 | Spec | Root | `91d920f3`, user approval 21:12 WIB | Approved |
-| Plan | Root | Workflow/diff/reference checks before commit | Awaiting plan approval and mode selection |
-| DB/baseline | Root | Task 1, no runner launched | Not started |
-| Contract | Assigned after mode | Task 2 commit and RED/GREEN | Not started |
-| BE/FE | Assigned after contract | Tasks 3–7 | Not started |
-| Reviews/gates/CSV | Root | Tasks 8–9 | Not started |
+| Plan | Root | Workflow/diff/reference checks, commit `3f5017ec` | Approved; FULL execution |
+| DB/baseline | Root | API22/shared24/FE27; backups validated | Complete |
+| Contract | Root | `b1b7de9a`, RED/GREEN30, shared gate521 | Complete |
+| BE | backend_impl | Scoped44 + root full2813, check/typecheck/build PASS | Complete |
+| FE | frontend_impl | Scoped38, logic956/UI862, check/build PASS | Complete |
+| Reviews/gates/CSV | Root | BE/FE independent review and all final local gates PASS; go-ahead21:41 | Complete; final commit follows |

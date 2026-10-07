@@ -1,32 +1,47 @@
-import { apiFetch } from "@/lib/api";
-import type {
-    ResponseFGIssuanceImportPreviewDTO,
-    ResponseEnqueueFGIssuanceImportDTO,
-    ResponseFGIssuanceImportStatusDTO,
-    RequestExecuteFGIssuanceImportDTO,
+import { ApiClientError, apiFetch } from "@/lib/api";
+import {
+    ResponseFGIssuanceImportPreviewSchema,
+    ResponseEnqueueFGIssuanceImportSchema,
+    ResponseFGIssuanceImportStatusSchema,
+    type ResponseFGIssuanceImportPreviewDTO,
+    type ResponseEnqueueFGIssuanceImportDTO,
+    type ResponseFGIssuanceImportStatusDTO,
+    type RequestExecuteFGIssuanceImportDTO,
 } from "@erp/shared/inventory/issuance/fg/import/import.schema";
 
 const BASE = "/inventory/issuance/fg/import";
 
-export const preview = (file: File): Promise<ResponseFGIssuanceImportPreviewDTO> => {
+export const preview = async (file: File): Promise<ResponseFGIssuanceImportPreviewDTO> => {
     const formData = new FormData();
     formData.append("file", file);
-    return apiFetch<ResponseFGIssuanceImportPreviewDTO>(`${BASE}/preview`, {
+    const response = await apiFetch<unknown>(`${BASE}/preview`, {
         method: "POST",
         formData,
     });
+    const parsed = ResponseFGIssuanceImportPreviewSchema.safeParse(response);
+    if (!parsed.success) throw new ApiClientError(502, "Respons preview import tidak valid");
+    return parsed.data;
 };
 
-export const getPreview = (importId: string): Promise<ResponseFGIssuanceImportPreviewDTO> =>
-    apiFetch<ResponseFGIssuanceImportPreviewDTO>(`${BASE}/preview/${importId}`);
+export const getPreview = async (importId: string): Promise<ResponseFGIssuanceImportPreviewDTO> => {
+    const response = await apiFetch<unknown>(`${BASE}/preview/${importId}`);
+    const parsed = ResponseFGIssuanceImportPreviewSchema.safeParse(response);
+    if (!parsed.success) throw new ApiClientError(502, "Respons preview import tidak valid");
+    return parsed.data;
+};
 
-export const execute = (
+export const execute = async (
     body: RequestExecuteFGIssuanceImportDTO,
-): Promise<ResponseEnqueueFGIssuanceImportDTO> =>
-    apiFetch<ResponseEnqueueFGIssuanceImportDTO>(`${BASE}/execute`, {
-        method: "POST",
-        json: body,
-    });
+): Promise<ResponseEnqueueFGIssuanceImportDTO> => {
+    const response = await apiFetch<unknown>(`${BASE}/execute`, { method: "POST", json: body });
+    const parsed = ResponseEnqueueFGIssuanceImportSchema.safeParse(response);
+    if (!parsed.success) throw new ApiClientError(502, "Respons antrean import tidak valid");
+    return parsed.data;
+};
 
-export const getStatus = (importId: string): Promise<ResponseFGIssuanceImportStatusDTO> =>
-    apiFetch<ResponseFGIssuanceImportStatusDTO>(`${BASE}/status/${importId}`);
+export const getStatus = async (importId: string): Promise<ResponseFGIssuanceImportStatusDTO> => {
+    const response = await apiFetch<unknown>(`${BASE}/status/${importId}`);
+    const parsed = ResponseFGIssuanceImportStatusSchema.safeParse(response);
+    if (!parsed.success) throw new ApiClientError(502, "Respons status import tidak valid");
+    return parsed.data;
+};

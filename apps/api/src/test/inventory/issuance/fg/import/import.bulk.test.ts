@@ -38,3 +38,43 @@ describe("applyFGIssuanceImport", () => {
         expect((await prisma.fGIssuance.findFirstOrThrow({ where: { fg_id: fg.id } })).qty).toBe(7);
     });
 });
+
+describe("atomic bulk lock race", () => {
+    test("a lock committed after preflight prevents the conflict update and reports a skipped row", async () => {
+        const fg = await prisma.finishGood.create({ data: { code: "ISS-BULK-RACE", slug: "iss-bulk-race", name: "Lock race", updated_by: ACTOR } });
+        const channel = await prisma.issuanceChannel.create({ data: { code: "ISS_BULK_RACE", name: "Lock race", created_by: ACTOR } });
+        const issuance = await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 7, qty: 7, created_by: ACTOR } });
+        let unlockTransaction: () => void = () => undefined;
+        let markUpdated: () => void = () => undefined;
+        const updated = new Promise<void>((resolve) => { markUpdated = resolve; });
+        const release = new Promise<void>((resolve) => { unlockTransaction = resolve; });
+        const locking = prisma.$transaction(async (tx) => {
+            await tx.fGIssuance.update({ where: { id: issuance.id }, data: { locked_at: new Date(), locked_by: ACTOR } });
+            markUpdated();
+            await release;
+        }, { timeout: 10_000 });
+        await updated;
+        const importing = applyFGIssuanceImport([{ fg_id: fg.id, channel_id: channel.id, year: 2026, month: 7, qty: 99 }], ACTOR);
+        try {
+            // The uncommitted lock stays invisible to the preflight SELECT; detect the blocked write before committing it.
+            let waiting = false;
+            for (let attempt = 0; attempt < 100; attempt++) {
+                const blocked = await prisma.$queryRaw<Array<{ waiting: boolean }>>`
+                    SELECT EXISTS(SELECT 1 FROM pg_stat_activity
+                        WHERE datname = current_database() AND wait_event_type = 'Lock'
+                        AND query LIKE '%INSERT INTO fg_issuances%') AS waiting
+                `;
+                if (blocked[0]?.waiting) { waiting = true; break; }
+                await Bun.sleep(10);
+            }
+            expect(waiting).toBe(true);
+        } finally {
+            unlockTransaction();
+            await locking;
+        }
+        const result = await importing;
+        expect(result).toMatchObject({ applied: 0, skipped: 1 });
+        expect(result.warnings).toContain("1 baris dilewati karena terkunci saat import diproses");
+        expect((await prisma.fGIssuance.findUniqueOrThrow({ where: { id: issuance.id } })).qty).toBe(7);
+    });
+});

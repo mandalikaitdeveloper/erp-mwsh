@@ -69,6 +69,12 @@ export function UploadPanel({ onPreview }: Props) {
                     </h2>
                     <p className="mt-2 text-sm text-muted-foreground">Seret dan lepas file CSV, atau pilih file dari perangkat.</p>
                 </div>
+                <div className="w-full rounded-md border border-border bg-background p-4 text-left text-xs text-muted-foreground">
+                    <p className="font-bold text-foreground">Multi-channel: SKU,&lt;kode channel master&gt;,...</p>
+                    <p className="mt-2">Gunakan kode channel aktif sebagai header. Channel ALL tidak diperbolehkan.</p>
+                    <p className="mt-1">Sel kosong mempertahankan nilai lama; angka 0 menulis nol. Channel yang tidak ada di file tidak diubah.</p>
+                    <p className="mt-1">Format lama CODE,QTY tetap didukung dengan satu channel pilihan.</p>
+                </div>
                 <input
                     ref={inputRef}
                     id="fg-issuance-import-file"

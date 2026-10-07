@@ -15,6 +15,13 @@
 
 ### Added
 
+- FG Issuance imports support one wide CSV with `SKU` and active channel-code
+  columns. Blank cells preserve quantities; explicit zero replaces them. Preview
+  and results show channel-level write counts, while legacy `CODE,QTY` imports
+  retain their single-channel selection. Wide files exclude `ALL`, validate
+  channel headers and cap expansion at 50,000 entries; locked quantities remain
+  protected by the existing bulk-write guard.
+
 - Finalize Forecast FG freezes the finalized period view without a new table or module: `forecasts.is_others_snapshot` captures the General/Others tab, `safety_percentage_snapshot` is captured for every model, and `need_produce` is rewritten to the displayed value. A finalized FG keeps showing in its captured tab even after Discontinue/PENDING/soft-delete or an `is_others` change, and new FGs or reruns cannot insert M1 rows into a finalized month (per-month advisory locks; no lock table). Unfinalize clears the snapshot and returns the period to live behavior. M2–Mn stay live forecasts; opening stock and Sales History remain live reads by design.
 - Cleaning FG trash keeps FGs that own a FINALIZED forecast and reports `{ count, skipped_count }`, so a purge can no longer cascade-delete finalized period rows.
 

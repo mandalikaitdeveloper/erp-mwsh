@@ -40,7 +40,7 @@ const TERMINAL_STATES = new Set<ResponseFGIssuanceImportStatusDTO["state"]>([
 
 export function useFGIssuanceImportStatus(importId: string | undefined) {
     const queryClient = useQueryClient();
-    const invalidatedImportId = useRef<string | undefined>(undefined);
+    const invalidatedImportIds = useRef(new Set<string>());
     const query = useQuery({
         ...(importId
             ? importQueries.status(importId)
@@ -55,8 +55,8 @@ export function useFGIssuanceImportStatus(importId: string | undefined) {
     });
 
     useEffect(() => {
-        if (query.data?.state !== "completed" || invalidatedImportId.current === importId) return;
-        invalidatedImportId.current = importId;
+        if (!importId || query.data?.state !== "completed" || invalidatedImportIds.current.has(importId)) return;
+        invalidatedImportIds.current.add(importId);
         void queryClient.invalidateQueries({ queryKey: [...ISSUANCE_QUERY_ROOT, "list"], type: "all" });
         void queryClient.invalidateQueries({ queryKey: [...ISSUANCE_QUERY_ROOT, "rekap"], type: "all" });
     }, [importId, query.data?.state, queryClient]);

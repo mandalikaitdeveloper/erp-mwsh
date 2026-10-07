@@ -14,7 +14,7 @@ type ImportContext = Context<{ Variables: { user: RequestUser } }>;
 
 export const previewHandler = async (c: ImportContext) => {
     const user = c.get("user");
-    const data = await importService.preview(await GetUploadedFile(c), user.email);
+    const data = await importService.preview(await GetUploadedFile(c, 413), user.email);
     await logActivity(c, "CREATE", `Preview import issuance FG #${data.import_id}`);
     return sendSuccess(c, data, 201);
 };

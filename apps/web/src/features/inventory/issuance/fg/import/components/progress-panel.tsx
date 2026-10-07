@@ -118,6 +118,13 @@ export function ProgressPanel({ importId, phase, onCompleted, onRestart, onBack 
                     <p className="mt-1 text-sm font-medium text-muted-foreground">Data Pengeluaran FG telah selesai diproses.</p>
                 </CardHeader>
                 <CardContent className="space-y-6 py-8">
+                    <div className="rounded-md border border-border bg-muted/30 p-4 text-sm text-muted-foreground">
+                        <p>Periode: {String(data.result.month).padStart(2, "0")}/{data.result.year}</p>
+                        <p className="mt-1">Channel: {data.result.mode === "multi" ? data.result.channel_codes?.join(", ") : data.result.channel_code}</p>
+                        {data.result.mode === "multi" && (
+                            <p className="mt-1">{data.result.source_rows} Baris CSV · {data.result.total} Entry Tulis · {data.result.empty_cells} Sel Kosong (tidak diubah)</p>
+                        )}
+                    </div>
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <div className="rounded-md border border-success/25 bg-success/10 p-5 text-center text-success">
                             <p className="mb-2 text-[10px] font-black uppercase tracking-widest">Diterapkan</p>

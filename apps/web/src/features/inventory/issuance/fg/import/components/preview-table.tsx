@@ -29,6 +29,7 @@ export function PreviewTable({ preview, onExecuted, onChangeFile }: Props) {
     const { options: channels } = useActiveChannels();
     const execute = useFormFGIssuanceImportExecute();
     const [executeError, setExecuteError] = useState<string | null>(null);
+    const isMulti = preview.mode === "multi";
     const now = new Date();
     const form = useForm<RequestExecuteFGIssuanceImportDTO>({
         resolver: zodResolver(RequestExecuteFGIssuanceImportSchema),
@@ -36,14 +37,16 @@ export function PreviewTable({ preview, onExecuted, onChangeFile }: Props) {
             import_id: preview.import_id,
             year: now.getFullYear(),
             month: now.getMonth() + 1,
-            channel_code: "ALL",
+            ...(isMulti ? {} : { channel_code: "ALL" }),
         },
     });
 
     const onExecute = async (body: RequestExecuteFGIssuanceImportDTO) => {
         setExecuteError(null);
         try {
-            const data = await execute.mutateAsync(body);
+            const data = await execute.mutateAsync(isMulti
+                ? { import_id: preview.import_id, year: body.year, month: body.month }
+                : body);
             onExecuted(data.import_id);
         } catch (error) {
             if (!handleApiFormError(error, form.setError)) {
@@ -57,7 +60,7 @@ export function PreviewTable({ preview, onExecuted, onChangeFile }: Props) {
             <CardContent className="flex flex-col gap-6 p-4 md:p-6">
                 <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                     <Badge variant="outline" className="rounded-full border-primary/20 bg-primary/5 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-primary">
-                        {preview.total} Baris
+                        {preview.total} {isMulti ? "Entry Tulis" : "Baris"}
                     </Badge>
                     <Badge variant="outline" className="rounded-full border-success/25 bg-success/10 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-success">
                         {preview.valid} Valid
@@ -68,12 +71,26 @@ export function PreviewTable({ preview, onExecuted, onChangeFile }: Props) {
                         </Badge>
                     )}
                 </div>
+                {isMulti && (
+                    <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
+                        <span>{preview.source_rows} Baris CSV</span>
+                        <span>{preview.empty_cells} Sel Kosong</span>
+                        <span>Channel: {preview.channels?.map((channel) => `${channel.code} (${channel.name})`).join(", ")}</span>
+                    </div>
+                )}
+                {preview.invalid > 0 && preview.valid > 0 && (
+                    <p role="status" className="rounded-md border border-warning/25 bg-warning/10 p-3 text-xs text-warning">
+                        Hanya {preview.valid} entry valid akan diterapkan. {preview.invalid} entry tidak valid akan dilewati.
+                    </p>
+                )}
                 <div className="max-h-72 overflow-auto border border-border rounded-md">
-                    <table className="w-full text-xs">
+                    <table className="w-full text-xs [&_th]:border-r [&_th]:border-border [&_th:last-child]:border-r-0 [&_td]:border-r [&_td]:border-border [&_td:last-child]:border-r-0">
                         <thead className="sticky top-0 bg-muted">
                             <tr className="border-b border-border">
                                 <th className="text-left px-3 py-2 text-[9px] font-black uppercase">Status</th>
-                                <th className="text-left px-3 py-2 text-[9px] font-black uppercase">Code</th>
+                                <th className="text-left px-3 py-2 text-[9px] font-black uppercase">{isMulti ? "SKU" : "Code"}</th>
+                                {isMulti && <th className="text-left px-3 py-2 text-[9px] font-black uppercase">Channel</th>}
+                                {isMulti && <th className="text-right px-3 py-2 text-[9px] font-black uppercase">Baris CSV</th>}
                                 <th className="text-right px-3 py-2 text-[9px] font-black uppercase">Qty</th>
                                 <th className="text-left px-3 py-2 text-[9px] font-black uppercase">Error</th>
                             </tr>
@@ -89,6 +106,8 @@ export function PreviewTable({ preview, onExecuted, onChangeFile }: Props) {
                                                 : <CheckCircle2 aria-label="Baris valid" className="h-4 w-4 text-success" />}
                                         </td>
                                         <td className="p-2 font-mono text-[10px] font-bold text-foreground">{row.code}</td>
+                                        {isMulti && <td className="p-2 text-foreground">{row.channel_code}</td>}
+                                        {isMulti && <td className="p-2 text-right tabular-nums text-muted-foreground">{row.source_row}</td>}
                                         <td className="p-2 text-right font-mono text-xs text-muted-foreground">{row.qty}</td>
                                         <td className="p-2">
                                             {row.errors.map((message) => <p key={message} className="text-[10px] font-medium text-destructive">{message}</p>)}
@@ -117,13 +136,13 @@ export function PreviewTable({ preview, onExecuted, onChangeFile }: Props) {
                                 </div>
                             )}
                         />
-                        <SelectForm
+                        {!isMulti && <SelectForm
                             control={form.control}
                             name="channel_code"
                             label="Channel"
                             options={channels}
                             error={form.formState.errors.channel_code}
-                        />
+                        />}
                         <div className="flex flex-col-reverse gap-2 sm:col-span-2 sm:flex-row sm:justify-end lg:col-span-1">
                             <Button type="button" variant="ghost" className="font-bold text-muted-foreground" disabled={execute.isPending} onClick={onChangeFile}>
                                 Ganti File
