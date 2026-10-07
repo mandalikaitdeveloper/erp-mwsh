@@ -212,7 +212,8 @@ later master, run or purge changes cannot alter it:
 
 - `is_others_snapshot` records the FG classification at finalization. A FINALIZED
   FG keeps showing in the tab it was captured in, even if its master status,
-  deletion or `is_others` changes later.
+  deletion or `is_others` changes later. The opposite live tab excludes that
+  captured anchor, so a classification change cannot duplicate the FG across tabs.
 - The list shows only FGs captured in the finalized month for that tab. A new
   eligible FG, or one skipped at run time, cannot enter a finalized period: Run
   (MODEL and PERCENTAGE) drops new inserts for frozen months, and an Others manual
@@ -224,7 +225,8 @@ later master, run or purge changes cannot alter it:
   existing EDAR/ACUAN snapshot semantics.
 - `need_produce` is rewritten at finalization to `max(0, gross M1 − opening
   stock)`, the same value the read projection returns, so the "Need Prod." sort
-  matches the display.
+  matches the display. This also applies when the selected month was originally
+  a non-actionable horizon row from an earlier run.
 - M2–Mn remain live forecasts: they still change with later runs, and the
   finalized M1 view recomputes M2–Mn net allocation and "cukup s/d" from the
   (unchanging) stock. Opening stock and Sales History are read live by design:

@@ -38,7 +38,7 @@ flowchart LR
 
 - The read service scopes rows and CSV exports by the shared `is_others` query flag; regular listing defaults to `false`.
 - Bulk reset resolves only non-deleted `is_others=true` FG slugs, removes non-finalized rows from the requested period forward, and preserves historical/finalized rows.
-- A manual base edit derives safety reserve from direct FG issuance over the configured safety window (zero months included), updates the selected month, then propagates the base as DRAFT through the following eleven months without overwriting ADJUSTED or FINALIZED rows. Creating a row in a month frozen for Others returns 409, and propagation skips frozen months.
+- A manual base edit derives safety reserve from direct FG issuance over the configured safety window (zero months included), updates the selected month, then propagates the base as DRAFT through the following eleven months without overwriting ADJUSTED or FINALIZED rows. Creating a row in a month frozen for Others returns 409; propagation skips missing rows in frozen months but still updates existing DRAFT rows.
 - Safety percentage changes recompute non-finalized Others rows in one transaction. FINALIZED rows are preserved.
 - Both mutation paths preserve the separation between forecast base and safety reserve. For actionable rows, `need_produce = max(0, final_forecast - opening stock)`; safety reserve remains separate and is not added to this production need. Non-actionable rows retain their guarded behavior.
 - Manual propagation validates all twelve generated months against the database year range 2000–2100 before any writes. An Others February 2100 edit cannot silently generate January 2101.

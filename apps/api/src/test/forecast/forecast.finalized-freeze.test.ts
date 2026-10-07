@@ -132,6 +132,32 @@ const listQuery = (search: string, isOthers = false) => ({
 });
 
 describe("finalize captures the freeze snapshot", () => {
+    test("finalize of a former horizon row stores the displayed Need Produce", async () => {
+        const fg = await createFg("CAP-HORIZON");
+        await seedRow(fg.id, 4, 2026, 100);
+        await prisma.forecast.update({
+            where: { fg_id_month_year: { fg_id: fg.id, month: 4, year: 2026 } },
+            data: { is_actionable: false },
+        });
+        await prisma.fGStock.create({
+            data: { fg_id: fg.id, location_id: "WH-1", period_month: forecastFor(2026, 4), qty: 30 },
+        });
+        await prisma.fGSafetyStock.create({ data: {
+            fg_id: fg.id, month: 4, year: 2026, mean_absolute_error: 0,
+            safety_stock_quantity: 0, safety_stock_ratio: 0, z_value_used: 1.65,
+        } });
+        await finalize({ month: 4, year: 2026 }, ACTOR);
+        const stored = await prisma.forecast.findUniqueOrThrow({
+            where: { fg_id_month_year: { fg_id: fg.id, month: 4, year: 2026 } },
+        });
+        expect(Number(stored.need_produce)).toBe(70);
+        const safety = await prisma.fGSafetyStock.findUniqueOrThrow({
+            where: { fg_id_month_year: { fg_id: fg.id, month: 4, year: 2026 } },
+        });
+        expect(Number(safety.need_produce)).toBe(70);
+        expect((await detail(fg.slug, 4, 2026, 1)).need_produce).toBe(70);
+    });
+
     test("General finalize stores is_others/safety snapshot and Need Produce from current stock", async () => {
         const fg = await createFg("CAP-GEN", { safety: 15 });
         await prisma.fGStock.create({
@@ -215,6 +241,22 @@ async function seedIssuance(fgId: string, throughYear: number, throughMonth: num
 }
 
 describe("frozen month rejects new rows", () => {
+    test("Others propagation updates an existing DRAFT in a frozen month", async () => {
+        const frozen = await createFg("OTH-PROP-FROZEN", { is_others: true });
+        const editor = await createFg("OTH-PROP-EDITOR", { is_others: true });
+        await seedRow(frozen.id, 5, 2026, 10);
+        await seedRow(editor.id, 5, 2026, 20);
+        await prisma.finishGood.update({ where: { id: editor.id }, data: { status: "PENDING" } });
+        await finalizeOthers({ month: 5, year: 2026 }, ACTOR);
+        await prisma.finishGood.update({ where: { id: editor.id }, data: { status: "ACTIVE" } });
+        await updateManual({ fg_slug: editor.slug, month: 4, year: 2026, final_forecast: 50 }, ACTOR);
+        const row = await prisma.forecast.findUniqueOrThrow({
+            where: { fg_id_month_year: { fg_id: editor.id, month: 5, year: 2026 } },
+        });
+        expect(row.status).toBe("DRAFT");
+        expect(Number(row.base_forecast)).toBe(50);
+    });
+
     test("run after finalize does not insert a new FG's M1 row but still updates M2", async () => {
         const finalized = await createFg("RUN-FIN");
         await seedIssuance(finalized.id, 2026, 2);
@@ -281,7 +323,7 @@ describe("frozen month rejects new rows", () => {
             );
             await Bun.sleep(300);
             await holder.query("COMMIT");
-            await pending.catch(() => undefined);
+            await pending;
         } finally {
             holder.release();
             await pool.end();
@@ -293,6 +335,22 @@ describe("frozen month rejects new rows", () => {
 });
 
 describe("finalized period view is frozen", () => {
+    test.each([false, true])("captured tab %s excludes the FG from the live opposite tab", async (isOthers) => {
+        const fg = await createFg(`VIEW-MOVE-${isOthers}`, { is_others: isOthers });
+        await seedRow(fg.id, 3, 2026, 10);
+        if (isOthers) await finalizeOthers({ month: 3, year: 2026 }, ACTOR);
+        else await finalize({ month: 3, year: 2026 }, ACTOR);
+        await prisma.finishGood.update({ where: { id: fg.id }, data: { is_others: !isOthers } });
+        expect((await get(listQuery(fg.code, isOthers))).total).toBe(1);
+        for (const filter of [{}, { status: "FINALIZED" as const }, { sortBy: "need_produce" as const }]) {
+            const opposite = await get({ ...listQuery(fg.code, !isOthers), ...filter });
+            expect(opposite.total).toBe(0);
+            expect(opposite.items).toEqual([]);
+        }
+        const csv = (await exportCsv({ ...listQuery(fg.code, !isOthers) })).toString("utf8");
+        expect(csv).not.toContain(fg.code);
+    });
+
     test("master changes after finalize keep FG in the same tab with same M1, Need Produce and safety", async () => {
         const fg = await createFg("VIEW-GEN", { safety: 10 });
         await prisma.fGStock.create({

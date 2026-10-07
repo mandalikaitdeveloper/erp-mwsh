@@ -4,6 +4,8 @@ import prisma from "../../../config/prisma.js";
 import * as fgService from "../../../modules/application/inventory/fg/fg.service.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../setup.js";
+import { Pool } from "pg";
+import { env } from "../../../config/env.js";
 
 const ACTOR = "fg.clean.issuance@test.local";
 const FG_PREFIX = "FG-CLEAN-ISS-";
@@ -92,6 +94,44 @@ describe("FG clean with issuance cascade", () => {
 });
 
 describe("FG clean preserves finalized forecasts", () => {
+    test("clean reports no purge if the FG is restored while waiting for its forecast lock", async () => {
+        const fg = await createFixture("RESTORE-RACE");
+        await prisma.forecast.create({ data: {
+            fg_id: fg.id, month: 1, year: 2026, base_forecast: 10, final_forecast: 10,
+            forecast_for: new Date(Date.UTC(2026, 0, 1)), generated_in: new Date(Date.UTC(2026, 0, 1)),
+        } });
+        await fgService.softDelete(fg.slug, ACTOR);
+        const pool = new Pool({ connectionString: env.DATABASE_URL, max: 2 });
+        const holder = await pool.connect();
+        let pending: ReturnType<typeof fgService.clean> | undefined;
+        try {
+            await holder.query("BEGIN");
+            const { rows: [blocker] } = await holder.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+            await holder.query('SELECT id FROM "forecasts" WHERE fg_id = $1 FOR UPDATE', [fg.id]);
+            pending = fgService.clean();
+            const deadline = Date.now() + 2000;
+            let blocked = false;
+            while (!blocked && Date.now() < deadline) {
+                const { rows: [state] } = await pool.query<{ blocked: boolean }>(
+                    "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))) AS blocked",
+                    [blocker!.pid],
+                );
+                blocked = state!.blocked;
+                if (!blocked) await Bun.sleep(10);
+            }
+            expect(blocked).toBe(true);
+            await fgService.restore(fg.slug, ACTOR);
+            await holder.query("COMMIT");
+            expect(await pending).toEqual({ count: 0, skipped_count: 0 });
+            expect((await prisma.finishGood.findUniqueOrThrow({ where: { id: fg.id } })).deleted_at).toBeNull();
+        } finally {
+            await holder.query("ROLLBACK");
+            await pending?.catch(() => undefined);
+            holder.release();
+            await pool.end();
+        }
+    });
+
     test("skips trashed FG with a FINALIZED forecast and reports skipped_count", async () => {
         const kept = await createFixture("FINALIZED");
         const purged = await createFixture("PURGED");

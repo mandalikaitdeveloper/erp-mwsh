@@ -133,7 +133,9 @@ Scope = `query.is_others ?? false`. `frozen` = month frozen for scope (section 2
   `is_others_snapshot = scope`, regardless of current `status`, `deleted_at`,
   or `is_others`. Search, status filter, sort and pagination apply on top.
   FGs without a frozen row (new FGs, FGs skipped at run time) are not shown.
-- Membership when not `frozen`: unchanged live rule.
+- Membership when not `frozen`: live eligibility, excluding FINALIZED anchor
+  rows captured in the opposite tab. This prevents a later General/Others move
+  from displaying the same finalized FG in both tabs.
 - One SQL membership fragment is shared by all three page queries and their
   counts, so `total` matches the page query.
 - `detail(slug, month, year)`: accepts the FG when the live rule passes **or**

@@ -190,9 +190,10 @@ const propagateOthersBaseForward = async (
             .map((row) => `${row.year}|${row.month}`),
     );
     const frozen = await findFrozenMonths(tx, periods, true);
+    const existingPeriods = new Set(existing.map((row) => `${row.year}|${row.month}`));
     for (const period of periods) {
         if (blocked.has(`${period.year}|${period.month}`)) continue;
-        if (frozen.has(`${period.year}|${period.month}`)) continue;
+        if (frozen.has(`${period.year}|${period.month}`) && !existingPeriods.has(`${period.year}|${period.month}`)) continue;
         const written = await upsertOthersForecastRow(tx, {
             fg_id,
             month: period.month,
@@ -686,7 +687,6 @@ type FinalizedRow = {
     model_used: string;
     base_forecast: Prisma.Decimal;
     final_forecast: Prisma.Decimal;
-    is_actionable: boolean;
 };
 
 /**
@@ -704,7 +704,7 @@ const syncFinalizedNeedProduce = async (
     const stock = await loadOpeningFgStock(tx, rows.map((row) => row.fg_id), month, year);
     const values = rows.map((row) => {
         const gross = Number(row.model_used === "PERCENTAGE" ? row.base_forecast : row.final_forecast);
-        return Prisma.sql`(${row.fg_id}::text, ${calculateNeedProduce(row.is_actionable, gross, stock.get(row.fg_id) ?? 0)}::numeric)`;
+        return Prisma.sql`(${row.fg_id}::text, ${Math.max(0, gross - (stock.get(row.fg_id) ?? 0))}::numeric)`;
     });
     await tx.$executeRaw`
         UPDATE "forecasts" AS f
@@ -721,7 +721,7 @@ const syncFinalizedNeedProduce = async (
 };
 
 const FINALIZED_ROW_RETURNING = Prisma.sql`
-    RETURNING f.fg_id, f.model_used::text AS model_used, f.base_forecast, f.final_forecast, f.is_actionable
+    RETURNING f.fg_id, f.model_used::text AS model_used, f.base_forecast, f.final_forecast
 `;
 
 export const finalizeForecastPeriod = async (

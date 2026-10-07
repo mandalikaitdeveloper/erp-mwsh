@@ -493,7 +493,7 @@ export const clean = async (): Promise<ResponseFGCleanDTO> => {
         });
         if (trashed.length === 0) return { purgedIds: [], skipped: 0 };
         const trashedIds = trashed.map((fg) => fg.id);
-        await tx.$queryRaw`
+        await tx.$queryRaw<Array<{ id: number }>>`
             SELECT id FROM "forecasts"
             WHERE fg_id IN (${Prisma.join(trashedIds)})
             ORDER BY fg_id, year, month
@@ -506,12 +506,14 @@ export const clean = async (): Promise<ResponseFGCleanDTO> => {
         });
         const protectedIds = new Set(protectedRows.map((row) => row.fg_id));
         const deletable = trashedIds.filter((id) => !protectedIds.has(id));
-        if (deletable.length > 0) {
-            await tx.finishGood.deleteMany({
-                where: { id: { in: deletable }, deleted_at: { not: null } },
-            });
-        }
-        return { purgedIds: deletable, skipped: protectedIds.size };
+        const purged = deletable.length > 0
+            ? await tx.$queryRaw<Array<{ id: string }>>`
+                DELETE FROM "finish_goods"
+                WHERE id IN (${Prisma.join(deletable)}) AND deleted_at IS NOT NULL
+                RETURNING id
+            `
+            : [];
+        return { purgedIds: purged.map((fg) => fg.id), skipped: protectedIds.size };
     });
     for (const fgId of purgedIds) {
         void enqueueFGSheetSync({ action: "delete", fgId });

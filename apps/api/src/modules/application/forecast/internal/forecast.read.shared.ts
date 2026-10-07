@@ -123,10 +123,13 @@ const searchWhere = (query: QueryForecastDTO): Prisma.FinishGoodWhereInput =>
 
 const buildFGSearchWhere = (
     query: QueryForecastDTO,
+    month: number,
+    year: number,
 ): Prisma.FinishGoodWhereInput => ({
     deleted_at: null,
     is_others: query.is_others ?? false,
     status: { in: [...FORECAST_ELIGIBLE_FG_STATUSES] },
+    forecasts: { none: { month, year, status: "FINALIZED", is_others_snapshot: !(query.is_others ?? false) } },
     ...searchWhere(query),
 });
 
@@ -149,10 +152,15 @@ const loadFrozenFgIds = async (
     return rows.map((row) => row.fg_id);
 };
 
-const membershipSql = (frozenFgIds: string[], isOthers: boolean): Prisma.Sql =>
+const membershipSql = (frozenFgIds: string[], isOthers: boolean, month: number, year: number): Prisma.Sql =>
     frozenFgIds.length > 0
         ? Prisma.sql`"fg"."id" IN (${Prisma.join(frozenFgIds)})`
-        : Prisma.sql`"fg"."deleted_at" IS NULL AND "fg"."is_others" = ${isOthers} AND "fg"."status" IN ('ACTIVE', 'FAVOURITE')`;
+        : Prisma.sql`"fg"."deleted_at" IS NULL AND "fg"."is_others" = ${isOthers} AND "fg"."status" IN ('ACTIVE', 'FAVOURITE')
+            AND NOT EXISTS (
+                SELECT 1 FROM "forecasts" AS captured
+                WHERE captured.fg_id = "fg"."id" AND captured.month = ${month} AND captured.year = ${year}
+                  AND captured.status = 'FINALIZED' AND captured.is_others_snapshot = ${!isOthers}
+            )`;
 
 const fetchSalesHistory = async (
     db: ForecastReadDb,
@@ -206,10 +214,10 @@ export const getForecast = async (
     const page = Number(query.page ?? 1);
     const isOthers = query.is_others ?? false;
     const frozenFgIds = await loadFrozenFgIds(db, anchorMonth, anchorYear, isOthers);
-    const membership = membershipSql(frozenFgIds, isOthers);
+    const membership = membershipSql(frozenFgIds, isOthers, anchorMonth, anchorYear);
     const fgWhere: Prisma.FinishGoodWhereInput = frozenFgIds.length > 0
         ? { id: { in: frozenFgIds }, ...searchWhere(query) }
-        : buildFGSearchWhere(query);
+        : buildFGSearchWhere(query, anchorMonth, anchorYear);
     // Whole-period state follows finalization scope, never pagination/search.
     // FINALIZED rows count by their captured classification so an FG that left
     // the tab after finalization cannot re-open the period.
