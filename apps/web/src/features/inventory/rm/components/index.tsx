@@ -1,18 +1,14 @@
 import { useMemo, useState } from "react";
 import {
     Plus,
-    Upload,
     Search,
     Trash2,
-    RefreshCw,
     Eraser,
-    FileSpreadsheet,
     Printer,
     X,
     ToggleLeft,
 } from "lucide-react";
 import type { RowSelectionState } from "@tanstack/react-table";
-import { Link } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
@@ -38,8 +34,7 @@ import { useSupplierQuery } from "@/features/suppliers/use.supplier";
 import { useRMSheetSync } from "../sheet/use.sheet";
 import { RMColumns } from "./table/columns";
 import { RMSheetSyncDrawer } from "./rm-sheet-sync-drawer";
-import { RMExportButton } from "./rm-export-button";
-import { RMPrintButton } from "./rm-print-button";
+import { RMToolbar } from "./rm-toolbar";
 import { RMFilterDialog } from "./rm-filter-dialog";
 import { CreateRMDialog, EditRMDialog } from "./rm-form-dialog";
 import { CreateRMBody } from "./form/create";
@@ -115,84 +110,31 @@ export function RMList() {
     ].filter((v) => v !== undefined && v !== null && v !== "").length;
 
     return (
-        <div className="flex flex-col gap-5">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div>
-                    <h1 className="text-2xl font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent uppercase">
-                        Raw Materials
-                    </h1>
-                    <p className="text-sm text-muted-foreground font-medium">
-                        Kelola master bahan baku (RM) dan relasi multi-supplier.
-                    </p>
+        <div className="flex w-full min-w-0 flex-col gap-5">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                    <h1 className="text-2xl font-bold tracking-tight text-foreground">Raw Materials</h1>
+                    <p className="text-sm text-muted-foreground">Kelola master bahan baku (RM) dan relasi multi-supplier.</p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 mt-4 md:mt-0">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        className="font-bold border-border"
-                        disabled={isFetching}
-                        onClick={() => refetch()}
-                    >
-                        <RefreshCw className={cn("h-4 w-4 mr-2", isFetching && "animate-spin")} />
-                        Refresh
+                <Can perm={PERMISSIONS.inventory.rmWrite}>
+                    <Button size="sm" className="h-9 w-full font-bold sm:w-auto" onClick={() => setCreateOpen(true)}>
+                        <Plus className="size-4" />Tambah RM
                     </Button>
-                    <RMPrintButton
-                        printAll={printAll}
-                        queryParams={table.queryParams}
-                        onPopupBlocked={() =>
-                            setError({
-                                message: "Popup print diblokir browser. Izinkan popup untuk situs ini.",
-                            })
-                        }
-                    />
-                    <Can perm={PERMISSIONS.inventory.rmRead}>
-                        <RMExportButton exportCsv={exportCsv} queryParams={table.queryParams} />
-                    </Can>
-                    <Can perm={PERMISSIONS.inventory.rmWrite}>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            className="font-bold border-border text-warning"
-                            onClick={() => setSheetOpen(true)}
-                        >
-                            <FileSpreadsheet className="h-4 w-4 mr-2" /> Sync Sheet
-                        </Button>
-                    </Can>
-                    <Can perm={PERMISSIONS.inventory.rmWrite}>
-                        <Button variant="outline" size="sm" className="font-bold border-border" asChild>
-                            <Link to="/inventory/rm/import" className="flex items-center">
-                                <Upload className="h-4 w-4 mr-2" /> Import
-                            </Link>
-                        </Button>
-                    </Can>
-                    <Can perm={PERMISSIONS.inventory.rmWrite}>
-                        <Button
-                            size="sm"
-                            className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none"
-                            onClick={() => setCreateOpen(true)}
-                        >
-                            <Plus className="h-4 w-4 mr-2" /> Tambah RM
-                        </Button>
-                    </Can>
-                </div>
+                </Can>
             </div>
 
-            <Card className="rounded-md border-border shadow-none">
-                <CardHeader className="p-4 md:p-6 space-y-4">
-                    <div className="flex flex-col xl:flex-row gap-3 justify-between items-stretch xl:items-center bg-muted/50 p-4 rounded-md border border-border">
-                        <div className="flex flex-1 flex-col md:flex-row items-stretch md:items-center gap-2 min-w-0">
-                            <InputGroup className="w-full md:w-72 bg-card">
-                                <InputGroupAddon>
-                                    <Search className="h-4 w-4 text-muted-foreground" />
-                                </InputGroupAddon>
-                                <InputGroupInput
-                                    placeholder="Cari nama atau barcode..."
-                                    value={table.search}
-                                    className="h-9 text-xs font-medium"
-                                    onChange={(e) => table.setSearch(e.target.value)}
-                                />
+            <Card className="min-w-0 gap-0 rounded-md border-border py-0 shadow-none">
+                <CardHeader className="space-y-3 border-b border-border p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
+                            <InputGroup className="min-w-0 flex-1 bg-card shadow-none sm:w-72 sm:flex-none lg:w-80">
+                                <InputGroupAddon><Search className="size-4 text-muted-foreground" /></InputGroupAddon>
+                                <InputGroupInput placeholder="Cari nama atau barcode..." aria-label="Cari nama atau barcode RM" value={table.search} className="h-9 text-xs font-medium" onChange={(e) => table.setSearch(e.target.value)} />
                             </InputGroup>
-                            <RMFilterDialog
+                            {meta?.total !== undefined && <span className="shrink-0 whitespace-nowrap rounded-md bg-muted px-2 py-1 text-[11px] text-muted-foreground"><span className="font-bold text-foreground">{meta.total}</span> hasil</span>}
+                        </div>
+                        <RMToolbar
+                            filter={<RMFilterDialog
                                 category_slug={table.queryParams.category_slug}
                                 unit_slug={table.queryParams.unit_slug}
                                 supplier_slug={table.queryParams.supplier_slug}
@@ -201,65 +143,42 @@ export function RMList() {
                                 supplierOptions={supplierOptions}
                                 activeCount={activeFilterCount}
                                 isLoading={isLoading}
-                                onApply={(filters) => {
-                                    table.setPage(1);
-                                    table.patch(filters);
-                                }}
+                                onApply={(filters) => { table.setPage(1); table.patch(filters); }}
                                 onReset={() => table.resetFilters()}
-                            />
-                            {meta?.total !== undefined && (
-                                <span className="text-[11px] font-medium text-muted-foreground whitespace-nowrap md:ml-2">
-                                    <span className="font-bold text-foreground">{meta.total}</span> hasil
-                                </span>
-                            )}
-                        </div>
-                        <div className="flex items-center gap-2 justify-end shrink-0">
-                            {table.isTrashMode && (
-                                <Can perm={PERMISSIONS.inventory.rmDelete}>
-                                    <ConfirmDialog
-                                        trigger={
-                                            <Button
-                                                variant="outline"
-                                                size="sm"
-                                                className="h-9 font-bold border-destructive/25 bg-destructive/10 text-destructive hover:bg-destructive/10 shadow-none"
-                                            >
-                                                <Eraser className="h-4 w-4 mr-2" /> Bersihkan Trash
-                                            </Button>
-                                        }
-                                        title="Bersihkan Trash"
-                                        description="Hapus permanen SEMUA raw material di trash? Tindakan ini tidak bisa dibatalkan."
-                                        confirmLabel="Ya, Bersihkan"
-                                        variant="destructive"
-                                        onConfirm={() => clean.mutate()}
-                                    />
-                                </Can>
-                            )}
-                            <Button
-                                variant={table.isTrashMode ? "default" : "outline"}
-                                size="sm"
-                                onClick={table.toggleTrashMode}
-                                className={cn(
-                                    "h-9 font-bold transition-all shadow-none",
-                                    table.isTrashMode
-                                        ? "bg-destructive hover:bg-destructive text-destructive-foreground border-destructive/25"
-                                        : "bg-destructive/10 hover:bg-destructive/10 text-destructive border-destructive/25",
-                                )}
-                            >
-                                <Trash2 className="h-4 w-4 mr-2" />
-                                {table.isTrashMode ? "Lihat Aktif" : "Trash"}
+                            />}
+                            isFetching={isFetching}
+                            onRefresh={() => void refetch()}
+                            onSync={() => setSheetOpen(true)}
+                            printAll={printAll}
+                            exportCsv={exportCsv}
+                            queryParams={table.queryParams}
+                            onPopupBlocked={() => setError({ message: "Popup print diblokir browser. Izinkan popup untuk situs ini." })}
+                        >
+                            <Button variant={table.isTrashMode ? "default" : "outline"} size="sm" onClick={table.toggleTrashMode} className={cn("h-9 text-xs font-medium shadow-none", table.isTrashMode ? "border-destructive/25 bg-destructive text-destructive-foreground hover:bg-destructive/90" : "text-muted-foreground")}>
+                                <Trash2 className="size-3.5" />{table.isTrashMode ? "Lihat Aktif" : "Trash"}
                             </Button>
-                        </div>
+                        </RMToolbar>
+                        {table.isTrashMode && <Can perm={PERMISSIONS.inventory.rmDelete}>
+                            <ConfirmDialog
+                                trigger={<Button variant="outline" size="sm" disabled={clean.isPending} className="h-9 border-destructive/25 text-xs font-bold text-destructive hover:bg-destructive/10"><Eraser className="size-3.5" />{clean.isPending ? "Membersihkan..." : "Bersihkan Trash"}</Button>}
+                                title="Bersihkan Trash"
+                                description="Hapus permanen SEMUA raw material di trash? Tindakan ini tidak bisa dibatalkan."
+                                confirmLabel="Ya, Bersihkan"
+                                variant="destructive"
+                                onConfirm={() => clean.mutate()}
+                            />
+                        </Can>}
                     </div>
                 </CardHeader>
-                <CardContent className="p-6 border-t border-border">
+                <CardContent className="min-w-0 p-3">
                     {hasSelected && (
-                        <div className="flex items-center justify-between p-3 mb-4 bg-primary/5 border border-primary/20 rounded-md animate-in fade-in slide-in-from-top-1">
-                            <div className="flex items-center gap-3">
+                        <div className="flex items-start justify-between gap-2 p-3 mb-4 bg-primary/5 border border-primary/20 rounded-md animate-in fade-in slide-in-from-top-1">
+                            <div className="flex min-w-0 flex-wrap items-center gap-3">
                                 <span className="text-xs font-bold text-primary px-2 py-1 bg-card border border-primary/30 rounded-md">
                                     {selectedSlugs.length} terpilih
                                 </span>
                                 <div className="h-4 w-px bg-primary/20" />
-                                <div className="flex items-center gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
                                     <Button
                                         variant="ghost"
                                         size="sm"
@@ -301,7 +220,8 @@ export function RMList() {
                             <Button
                                 variant="ghost"
                                 size="sm"
-                                className="h-8 w-8 p-0"
+                                className="size-8 shrink-0 p-0"
+                                aria-label="Hapus pilihan RM"
                                 onClick={() => setRowSelection({})}
                             >
                                 <X className="h-4 w-4 text-primary" />
