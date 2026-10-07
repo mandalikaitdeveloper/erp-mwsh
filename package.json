@@ -7,6 +7,9 @@
     "apps/*",
     "packages/*"
   ],
+  "overrides": {
+    "@types/pg": "8.21.0"
+  },
   "scripts": {
     "check:bun": "bun scripts/check-bun-version.ts",
     "dev": "turbo run dev",
