@@ -6,6 +6,13 @@ Base: `/api/app/forecast/recipe`. Source: `apps/api/src/modules/application/fore
 
 Recipes attach an ordered list of RM ingredient rows to an existing FG. Duplicate ingredients remain separate rows. FG Others are eligible; deleted FG and deleted/Others RM are excluded.
 
+Browsing list/detail, pagination totals, CSV and print reports exclude FG with
+status `DISCONTINUE` or `NEW_LAUNCHING`; direct detail requests return404.
+Stored recipes remain intact for later activation. Pending/Active/Favourite
+composition browsing retains its existing behavior. Actual BOM calculations and
+RM/Recommendation source allocation remain `ACTIVE` only. Live Forecast FG
+remains `ACTIVE/FAVOURITE`; finalized Forecast membership remains frozen.
+
 ## 1. Scope and endpoints
 
 | Method | Path (relative to base) | Permission | Success | Input |

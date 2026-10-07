@@ -1,3 +1,4 @@
+import { formatProductSize } from "@/lib/utils/product-size";
 import type { ExportColumnDTO, ExportRowDTO } from "@erp/shared/inventory/fg/fg.schema";
 import { FG_EXPORT_COLUMN_LABELS, type ResponseFGDTO } from "../fg.schema";
 import { renderCanonicalPrintHtml } from "@/lib/utils/print-report";
@@ -18,7 +19,7 @@ export function rowsFromResponseFG(
             name: fg.name,
             category: fg.category ?? "—",
             gender: fg.gender,
-            size: fg.size ?? "—",
+            size: formatProductSize(fg.size),
             uom: fg.unit ?? "—",
             status: fg.status,
         })),
@@ -49,7 +50,7 @@ export function printFGList(
         title,
         subtitle: "Laporan Master Data Finished Goods",
         columns,
-        rows,
+        rows: rows.map((row) => ({ ...row, ...(row.size == null ? {} : { size: formatProductSize(row.size) }) })),
     });
 
     win.document.open();

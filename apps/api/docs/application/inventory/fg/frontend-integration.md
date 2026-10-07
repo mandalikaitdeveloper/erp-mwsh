@@ -440,9 +440,13 @@ const { data, isLoading } = useFGList(query);
 
 ### Size
 
+- Semua label ukuran produk memakai `${size} ml` (termasuk FG/Forecast,
+  picker/filter, builder, preview import dan laporan print), terpisah dari UOM.
+  Nilai option, payload API, perhitungan, dan kolom CSV tetap numerik.
+
 - Data source: `useMasterSizes()` → `GET /api/app/master/size` → `{ size: number }[]`
 - Value yang dikirim ke BE: **angka integer** (misal `60`)
-- Display: format sesuai kebutuhan FE (misal `"60 ml"`)
+- Display: selalu `${size} ml` (misal `"60 ml"`), terpisah dari UOM
 - BE tidak menyimpan satuan — hanya angka
 
 ```tsx

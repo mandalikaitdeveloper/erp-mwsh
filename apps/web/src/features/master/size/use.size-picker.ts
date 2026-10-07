@@ -1,3 +1,4 @@
+import { formatProductSize } from "@/lib/utils/product-size";
 import { useQuery } from "@tanstack/react-query";
 import * as service from "./size.service";
 import type { QuerySizeDTO } from "./size.schema";
@@ -13,7 +14,7 @@ export function useSizeSelector(params: QuerySizeDTO = { take: 100 }) {
 
     const options = (query.data?.items ?? []).map((s) => ({
         value: String(s.size),
-        label: String(s.size),
+        label: formatProductSize(s.size),
     }));
 
     return { ...query, options };

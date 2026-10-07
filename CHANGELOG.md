@@ -4,6 +4,11 @@
 
 ### Changed
 
+- Product Size displays use lowercase `ml` consistently across FG, Forecast,
+  size selectors, retained filters, builder review, import preview and FG print
+  reports, independently of UOM or product category. Stored/API/CSV numeric size
+  values and calculations remain unchanged.
+
 - Position access dialogs use a scrollable module navigator with selection counts,
   readable permission cards, clear search/reset controls, and a persistent save
   footer. Permission selection and self-lockout confirmation retain existing rules.
@@ -30,6 +35,11 @@
 - Finalize/unfinalize and Forecast/Safety writers serialize on a transaction-scoped PostgreSQL advisory lock per month (exclusive for finalize/unfinalize, shared for writers), with a fixed lock order (advisory → finish_goods → forecasts → fg_safety_stocks), so a late Run or manual edit cannot enter a finalized period.
 
 ### Fixed
+
+- Recipes BOM browsing, counts, direct detail and CSV/print exports exclude
+  New Launching FG alongside Discontinue. Existing live Forecast FG and BOM
+  sources for RM/Recommendation already exclude these statuses; stored recipes
+  and finalized Forecast membership retain their existing behavior.
 
 - Local migration test guards accept the configured database account and default PostgreSQL port while retaining explicit test-environment and development-database isolation checks.
 
