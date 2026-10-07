@@ -40,6 +40,18 @@ describe("RM Import Service (Task 4)", () => {
         expect(saveSpy).toHaveBeenCalled();
     });
 
+    test.each(["", "   "])("preview treats blank SLUG %j as missing", async (slug) => {
+        spyOn(csv, "ParseCSV").mockReturnValueOnce([
+            ["SLUG", "BARCODE", "MATERIAL NAME", "CATEGORY", "UOM"],
+            [slug, "RM-BLANK-SLUG-A", "Blank Slug A", "Kain", "Meter"],
+            [slug, "RM-BLANK-SLUG-B", "Blank Slug B", "Kain", "Meter"],
+        ]);
+        spyOn(ImportCacheService, "save").mockResolvedValueOnce(undefined);
+        const result = await preview(Buffer.from("dummy"), "owner@test.local");
+        expect(result.valid).toBe(2);
+        expect(result.rows.map((row) => row.slug)).toEqual([null, null]);
+    });
+
     test("preview parses trimmed case-insensitive OTHERS values", async () => {
         spyOn(csv, "ParseCSV").mockReturnValueOnce([
             ["BARCODE", "MATERIAL NAME", "CATEGORY", "UOM", "OTHERS"],

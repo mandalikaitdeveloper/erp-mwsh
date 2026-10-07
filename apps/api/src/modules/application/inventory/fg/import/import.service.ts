@@ -82,7 +82,7 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
                 is_others: undefined,
                 z_value: null,
                 lead_time: null,
-                slug: rowObj.SLUG ?? null,
+                slug: rowObj.SLUG?.trim() || null,
                 errors,
                 warnings: [],
             });
@@ -100,7 +100,7 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
                 is_others: data.OTHERS,
                 z_value: data["Z VALUE"] ?? null,
                 lead_time: data["LEAD TIME"] ?? null,
-                slug: data.SLUG ?? null,
+                slug: data.SLUG?.trim() || null,
                 errors: [],
                 warnings: [],
             });

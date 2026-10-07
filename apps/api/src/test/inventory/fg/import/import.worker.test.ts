@@ -127,6 +127,25 @@ describe("FG Import Worker (Task 4 & 7)", () => {
         expect(created?.forecast_param?.safety_percentage.toNumber()).toBe(10);
     });
 
+    test.each(["skip", "update"] as const)("blank cached slugs create distinct CODE rows in mode=%s", async (mode) => {
+        seedCache([
+            row({ slug: "", code: "IWK-BLANK-A" }),
+            row({ slug: "   ", code: "IWK-BLANK-B" }),
+            row({ slug: "", code: "IWK-BLANK-C" }),
+        ]);
+
+        const result = await processFGImportJob(fakeJob({ mode }));
+
+        expect(result.created).toBe(3);
+        expect(result.updated).toBe(0);
+        expect(result.skipped).toBe(0);
+        const created = await prisma.finishGood.findMany({
+            where: { code: { in: ["IWK-BLANK-A", "IWK-BLANK-B", "IWK-BLANK-C"] } },
+        });
+        expect(created).toHaveLength(3);
+        expect(new Set(created.map((fg) => fg.slug)).size).toBe(3);
+    });
+
     test("mode=update overwrites EDAR and SAFETY", async () => {
         const fg = await createTestFG({ code: "IWK-PERCENTAGE" });
         await prisma.finishGoodForecastParam.create({

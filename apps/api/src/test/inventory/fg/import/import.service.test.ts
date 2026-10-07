@@ -58,6 +58,7 @@ describe("FG Import Service (Task 5)", () => {
         expect(res.total).toBe(1);
         expect(res.valid).toBe(1);
         expect(res.rows[0]!.code).toBe("CODE-1");
+        expect(res.rows[0]!.slug).toBeNull();
         expect(res.rows[0]!.distribution_percentage).toBe(125);
         expect(res.rows[0]!.safety_percentage).toBe(150);
     });
