@@ -16,9 +16,9 @@ import { MONTH_OPTIONS, YEAR_OPTIONS } from "@/features/forecast/components/peri
 const finalizeForecastSchema = RequestForecastRmSchema.pick({ month: true, year: true }).required();
 type FinalizeForecastForm = z.infer<typeof finalizeForecastSchema>;
 
-type Props = { open: boolean; onOpenChange: (open: boolean) => void; defaultMonth: number; defaultYear: number; defaultHorizon?: number; defaultPoMonths?: number; };
+type Props = { open: boolean; onOpenChange: (open: boolean) => void; defaultMonth: number; defaultYear: number };
 
-export function FinalizeForecastRmDialog({ open, onOpenChange, defaultMonth, defaultYear, defaultHorizon = 4, defaultPoMonths = 3 }: Props) {
+export function FinalizeForecastRmDialog({ open, onOpenChange, defaultMonth, defaultYear }: Props) {
     const finalize = useActionFinalizeForecastRm();
     const form = useForm<z.input<typeof finalizeForecastSchema>, unknown, FinalizeForecastForm>({
         resolver: zodResolver(finalizeForecastSchema),
@@ -48,14 +48,14 @@ export function FinalizeForecastRmDialog({ open, onOpenChange, defaultMonth, def
                             Finalize Periode Forecast RM
                         </DialogTitle>
                         <p className="text-[11px] text-muted-foreground">
-                            Simpan hasil RM beserta sumber dan konteks perhitungan.
+                            Lock periode RM DRAFT/ADJUSTED yang sudah tersimpan.
                         </p>
                     </div>
                 </DialogHeader>
                 <Alert className="border-warning/25 bg-warning/10 text-warning">
                     <Lock className="h-4 w-4" />
                     <AlertDescription className="text-xs">
-                        Arsip menyimpan seluruh scope RM, semua grup dan halaman, termasuk sumber FG_BOM tanpa record engine RM, untuk {defaultHorizon} bulan dan jendela PO {defaultPoMonths} bulan. Anchor ini dikunci; anchor bulan berikutnya tetap dapat diedit.
+                        Finalisasi mengunci record periode RM yang sudah ada. Proyeksi kebutuhan FG melalui BOM tanpa record periode RM tidak ikut difinalisasi. Untuk mengubah atau menjalankan ulang record yang dikunci, gunakan Unfinalize dengan permission yang sesuai.
                     </AlertDescription>
                 </Alert>
                 <Form methods={form} onSubmit={onSubmit} className="space-y-4">
