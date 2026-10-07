@@ -121,6 +121,15 @@ describe("GET /api/app/forecast/recipe/lookup/materials", () => {
 });
 
 describe("GET /api/app/forecast/recipe/:fg_slug", () => {
+    test("404 when opening a Discontinue FG BOM directly", async () => {
+        const fg = await createFG("DISCONTINUE");
+        await prisma.finishGood.update({ where: { id: fg.id }, data: { status: "DISCONTINUE" } });
+        const res = await app.request(`/api/app/forecast/recipe/${fg.slug}`, {
+            headers: { Authorization: `Bearer ${recipeReadToken}` },
+        });
+        expect(res.status).toBe(404);
+    });
+
     test("read-only actor can open an FG whose slug is materials", async () => {
         const fg = await createFG("MATERIALS");
         await prisma.finishGood.update({ where: { id: fg.id }, data: { slug: "materials" } });

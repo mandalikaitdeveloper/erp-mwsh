@@ -52,6 +52,37 @@ async function createRM(suffix: string, isOthers = false) {
 }
 
 describe("recipeService.list", () => {
+  test("hides Discontinue FG from every recipe scope and pagination totals", async () => {
+    const visible = await createFG("STATUS-VISIBLE");
+    const discontinued = await createFG("STATUS-DISCONTINUE");
+    const discontinuedEmpty = await createFG("STATUS-DISCONTINUE-EMPTY");
+    const rm = await createRM("STATUS");
+    await recipeService.upsert(visible.slug, { items: [{ rm_slug: rm.slug, quantity: 1 }] }, ACTOR);
+    await recipeService.upsert(discontinued.slug, { items: [{ rm_slug: rm.slug, quantity: 1 }] }, ACTOR);
+    await prisma.finishGood.updateMany({
+      where: { id: { in: [discontinued.id, discontinuedEmpty.id] } },
+      data: { status: "DISCONTINUE" },
+    });
+
+    for (const recipe_state of ["all", "with_recipe", "without_recipe"] as const) {
+      const result = await recipeService.list({ search: `${FG_PREFIX}STATUS-`, recipe_state, take: 1 });
+      expect(result.total).toBe(recipe_state === "without_recipe" ? 0 : 1);
+      expect(result.items.map((row) => row.fg_code)).toEqual(recipe_state === "without_recipe" ? [] : [visible.code]);
+    }
+    expect((await recipeService.list({ search: discontinued.code })).total).toBe(0);
+    expect(await prisma.fGRecipeItem.count({ where: { fg_id: discontinued.id } })).toBe(1);
+  });
+
+  test("keeps every non-Discontinue FG status visible", async () => {
+    for (const status of ["PENDING", "ACTIVE", "FAVOURITE", "NEW_LAUNCHING"] as const) {
+      const fg = await createFG(`VISIBLE-${status}`);
+      await prisma.finishGood.update({ where: { id: fg.id }, data: { status } });
+      const result = await recipeService.list({ search: fg.code });
+      expect(result.items.map((row) => row.fg_code)).toEqual([fg.code]);
+      expect((await recipeService.detail(fg.slug)).fg_code).toBe(fg.code);
+    }
+  });
+
   test("includes FG with no recipe yet, item_count 0", async () => {
     await createFG("A");
     const result = await recipeService.list({});
@@ -106,6 +137,16 @@ describe("recipeService.list", () => {
 });
 
 describe("recipeService.detail", () => {
+  test("hides an existing recipe immediately after its FG becomes Discontinue", async () => {
+    const fg = await createFG("DETAIL-DISCONTINUE");
+    const rm = await createRM("DETAIL-DISCONTINUE");
+    await recipeService.upsert(fg.slug, { items: [{ rm_slug: rm.slug, quantity: 1 }] }, ACTOR);
+    expect((await recipeService.detail(fg.slug)).item_count).toBe(1);
+    await prisma.finishGood.update({ where: { id: fg.id }, data: { status: "DISCONTINUE" } });
+    await expect(recipeService.detail(fg.slug)).rejects.toThrow("FG tidak ditemukan");
+    expect(await prisma.fGRecipeItem.count({ where: { fg_id: fg.id } })).toBe(1);
+  });
+
   test("requests deterministic item ordering while reading the real database", async () => {
     const fg = await createFG("ORDER");
     const rm = await createRM("ORDER");
