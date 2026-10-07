@@ -87,7 +87,7 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
         if (!parsed.success) {
             errors.push(...parsed.error.issues.map((iss) => iss.message));
             previewRows.push({
-                slug:      rowObj[RM_IMPORT_HEADERS.slug]    || null,
+                slug:      rowObj[RM_IMPORT_HEADERS.slug]?.trim() || null,
                 barcode:   rowObj[RM_IMPORT_HEADERS.barcode]  ?? "",
                 name:      rowObj[RM_IMPORT_HEADERS.name]     ?? "",
                 category:  rowObj[RM_IMPORT_HEADERS.category] ?? "",
@@ -107,7 +107,7 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
             previewRows.push({
                 // "" (empty cell) must mean "no value" — `??` would keep it and
                 // send "" into the supplier/slug DB validation below
-                slug:      data[RM_IMPORT_HEADERS.slug]    || null,
+                slug:      data[RM_IMPORT_HEADERS.slug]?.trim() || null,
                 barcode:   data[RM_IMPORT_HEADERS.barcode],
                 name:      data[RM_IMPORT_HEADERS.name],
                 category:  data[RM_IMPORT_HEADERS.category],

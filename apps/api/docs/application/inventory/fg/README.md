@@ -358,7 +358,7 @@ Suite:
 - `fgService.update` — update name, slug immutable, forecast update, 404
 - `fgService.changeStatus` — status change, 404
 - `fgService.softDelete / restore` — deleted_at, restore, trash list
-- `fgService.clean` — deleteMany count, empty count = 0
+- `fgService.clean` — deletes only trashed FGs with no FINALIZED forecast (the Forecast FK cascades); FGs owning a FINALIZED forecast stay in trash and are reported as `skipped_count`. Empty trash returns `{ count: 0, skipped_count: 0 }`.
 - `fgService race condition` — `Promise.all([create, create])` → 1 success + 1 BadRequest
 
 **Integration tests (routes):** `src/test/inventory/fg/fg.routes.test.ts`

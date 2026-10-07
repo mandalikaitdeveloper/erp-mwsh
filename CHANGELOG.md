@@ -4,11 +4,12 @@
 
 ### Added
 
-- Finalize FG General, FG Others and regular RM publishes immutable period archives with captured membership, settings, horizon, stock, sales, Safety, BOM contributions, recommendation and PO/WO context. Dedicated history endpoints and sparse legacy archives retain data across master/source changes.
+- Finalize Forecast FG freezes the finalized period view without a new table or module: `forecasts.is_others_snapshot` captures the General/Others tab, `safety_percentage_snapshot` is captured for every model, and `need_produce` is rewritten to the displayed value. A finalized FG keeps showing in its captured tab even after Discontinue/PENDING/soft-delete or an `is_others` change, and new FGs or reruns cannot insert M1 rows into a finalized month (per-month advisory locks; no lock table). Unfinalize clears the snapshot and returns the period to live behavior. M2–Mn stay live forecasts; opening stock and Sales History remain live reads by design.
+- Cleaning FG trash keeps FGs that own a FINALIZED forecast and reports `{ count, skipped_count }`, so a purge can no longer cascade-delete finalized period rows.
 
 ### Security
 
-- Shared period gates guard Finalize and forecast/planning/WO writes, including delayed run publication. History reads authorize resolved scope and reject unsupported or corrupt snapshots instead of falling back to current calculations.
+- Finalize/unfinalize and Forecast/Safety writers serialize on a transaction-scoped PostgreSQL advisory lock per month (exclusive for finalize/unfinalize, shared for writers), with a fixed lock order (advisory → finish_goods → forecasts → fg_safety_stocks), so a late Run or manual edit cannot enter a finalized period.
 
 ### Fixed
 

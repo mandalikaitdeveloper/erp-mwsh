@@ -105,3 +105,11 @@ export const ResponseFGExportRowsSchema = z.object({
   rows: z.array(ExportRowSchema),
 });
 export type ResponseFGExportRowsDTO = z.infer<typeof ResponseFGExportRowsSchema>;
+
+// Purge result: FGs owning a FINALIZED forecast are kept in trash and counted
+// in `skipped_count` so finalized periods cannot lose their rows to a purge.
+export const ResponseFGCleanSchema = z.object({
+  count: z.number().int().nonnegative(),
+  skipped_count: z.number().int().nonnegative(),
+});
+export type ResponseFGCleanDTO = z.infer<typeof ResponseFGCleanSchema>;

@@ -94,6 +94,20 @@ describe("processRMImportJob — DB integration", () => {
         expect(rm?.is_others).toBe(false);
     });
 
+    test.each(["skip", "update"] as const)("blank cached slugs create distinct BARCODE rows in mode=%s", async (mode) => {
+        const barcodes = [barcode(), barcode(), barcode()];
+        mockCacheWithRows(barcodes.map((bc, index) => makeRow({
+            barcode: bc, slug: index === 1 ? "   " : "",
+        })));
+        const result = await processRMImportJob(makeJob(mode));
+        expect(result.created).toBe(3);
+        expect(result.updated).toBe(0);
+        expect(result.skipped).toBe(0);
+        const created = await prisma.rawMaterial.findMany({ where: { barcode: { in: barcodes } } });
+        expect(created).toHaveLength(3);
+        expect(new Set(created.map((rm) => rm.slug)).size).toBe(3);
+    });
+
     test("new row persists explicit forecast eligibility", async () => {
         const bc = barcode();
         mockCacheWithRows([makeRow({ barcode: bc, is_others: true })]);

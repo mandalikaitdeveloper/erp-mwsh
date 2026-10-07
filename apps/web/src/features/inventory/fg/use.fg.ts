@@ -15,7 +15,7 @@ import type {
     ResponseFGDTO,
     QueryFGDTO,
 } from "./fg.schema";
-import type { ResponseFGExportRowsDTO, RequestFGBulkForecastDTO } from "@erp/shared/inventory/fg/fg.schema";
+import type { ResponseFGCleanDTO, ResponseFGExportRowsDTO, RequestFGBulkForecastDTO } from "@erp/shared/inventory/fg/fg.schema";
 import type { RequestFGGroupingChangeDTO } from "@erp/shared/inventory/fg/grouping/grouping.schema";
 
 // `useSearch` resolves `from` against the route ID (group included);
@@ -143,12 +143,14 @@ export function useActionInventoryFG() {
         },
     });
 
-    const clean = useMutation<{ count: number }, ApiClientError, void>({
+    const clean = useMutation<ResponseFGCleanDTO, ApiClientError, void>({
         mutationFn: () => fgService.clean(),
         onSuccess: (data) => {
             setNotif({
                 title: "Bersihkan Trash",
-                message: `${data.count} produk dihapus permanen`,
+                message: data.skipped_count > 0
+                    ? `${data.count} produk dihapus permanen, ${data.skipped_count} dipertahankan karena memiliki forecast Finalized`
+                    : `${data.count} produk dihapus permanen`,
             });
             invalidate();
         },

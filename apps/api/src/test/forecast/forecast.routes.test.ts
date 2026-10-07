@@ -1015,13 +1015,16 @@ describe("PATCH /api/app/forecast/others/unfinalize", () => {
 
         expect(res.status).toBe(200);
         const parsed = z.object({ status: z.literal("success"), data: ResponseForecastCountSchema }).parse(await res.json());
-        expect(parsed.data.count).toBe(1);
+        // Reopen scope follows the captured classification (legacy rows fall back to
+        // current master), so an Others row that became PENDING/deleted is reopened
+        // too; a non-Others row never is.
+        expect(parsed.data.count).toBe(2);
         expect((await prisma.forecast.findUniqueOrThrow({
             where: { fg_id_month_year: { fg_id: others.id, month: 9, year: 2026 } },
         })).status).toBe("DRAFT");
         expect((await prisma.forecast.findUniqueOrThrow({
             where: { fg_id_month_year: { fg_id: deleted.id, month: 9, year: 2026 } },
-        })).status).toBe("FINALIZED");
+        })).status).toBe("DRAFT");
         expect((await prisma.forecast.findUniqueOrThrow({
             where: { fg_id_month_year: { fg_id: regular.id, month: 9, year: 2026 } },
         })).status).toBe("FINALIZED");

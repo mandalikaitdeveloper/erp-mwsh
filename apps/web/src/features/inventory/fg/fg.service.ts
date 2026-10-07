@@ -3,6 +3,7 @@ import type { RequestFGDTO, ResponseFGDTO, QueryFGDTO } from "./fg.schema";
 import type { FGStatusEnumDTO } from "@erp/shared";
 import type { ResponseFGExportRowsDTO, RequestFGBulkForecastDTO } from "@erp/shared/inventory/fg/fg.schema";
 import type { RequestFGGroupingChangeDTO } from "@erp/shared/inventory/fg/grouping/grouping.schema";
+import { ResponseFGCleanSchema, type ResponseFGCleanDTO } from "@erp/shared/inventory/fg/fg.schema";
 
 const BASE = "/inventory/fg";
 
@@ -70,9 +71,10 @@ export const softDelete = (slug: string): Promise<{ slug: string }> =>
 export const restore = (slug: string): Promise<ResponseFGDTO> =>
     apiFetch(`${BASE}/restore/${slug}`, { method: "PATCH" });
 
-// Permanently delete every trashed FG (purge). Gated `inventory:fg:delete`.
-export const clean = (): Promise<{ count: number }> =>
-    apiFetch(`${BASE}/clean`, { method: "DELETE" });
+// Purge trash while keeping FGs with finalized forecasts. Gated `inventory:fg:delete`.
+export const clean = (): Promise<ResponseFGCleanDTO> =>
+    apiFetch<ResponseFGCleanDTO>(`${BASE}/clean`, { method: "DELETE" })
+        .then((response) => ResponseFGCleanSchema.parse(response));
 
 // Export CSV: raw blob through the apiFetch auth pipeline (401 refresh + cookie).
 // BE `GET /export` exports ALL rows matching the filter (ignores pagination,

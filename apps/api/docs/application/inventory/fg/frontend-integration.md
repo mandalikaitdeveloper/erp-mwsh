@@ -74,7 +74,7 @@ wire-date parsing. API tests parse actual serialized output with ResponseFGSchem
 | PATCH  | `/api/app/inventory/fg/status/:slug`  | 200    | query `?status=FGStatus`       | `ResponseFGDTO`                                                         |
 | DELETE | `/api/app/inventory/fg/:slug`         | 200    | —                              | `{ slug: string }`                                                      |
 | PATCH  | `/api/app/inventory/fg/restore/:slug` | 200    | —                              | `ResponseFGDTO`                                                         |
-| DELETE | `/api/app/inventory/fg/clean`         | 200    | —                              | `{ count: number }`                                                     |
+| DELETE | `/api/app/inventory/fg/clean`         | 200    | —                              | `{ count: number, skipped_count: number }` (FGs owning a FINALIZED forecast stay in trash) |
 | GET    | `/api/app/master/size`                | 200    | —                              | `ResponseMasterSizeDTO[]`                                               |
 | GET    | `/api/app/master/fg-category`         | 200    | `?search=<string>`             | `ResponseMasterCategoryDTO[]`                                           |
 | GET    | `/api/app/master/unit`                | 200    | `?search=<string>`             | `ResponseMasterUnitDTO[]`                                               |
@@ -186,8 +186,8 @@ export const restoreFG = async (slug: string): Promise<ResponseFGDTO> => {
     return data.data;
 };
 
-export const cleanFGTrash = async (): Promise<{ count: number }> => {
-    const { data } = await apiFetch<{ data: { count: number } }>(
+export const cleanFGTrash = async (): Promise<{ count: number; skipped_count: number }> => {
+    const { data } = await apiFetch<{ data: { count: number; skipped_count: number } }>(
         "/api/app/inventory/fg/clean",
         {
             method: "DELETE",

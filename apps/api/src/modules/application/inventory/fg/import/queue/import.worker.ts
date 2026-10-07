@@ -36,7 +36,10 @@ export async function processFGImportJob(
     await job.updateProgress(20);
 
     // Filter valid rows
-    const validRows = cache.rows.filter((r) => r.errors.length === 0);
+    // Normalize older cached previews too: empty slugs must use the CODE path.
+    const validRows = cache.rows
+        .filter((r) => r.errors.length === 0)
+        .map((r) => ({ ...r, slug: r.slug?.trim() || null }));
 
     // Deduplicate by slug or CODE (keep last occurrence)
     const rowMap = new Map<string, FGImportPreviewRow>();

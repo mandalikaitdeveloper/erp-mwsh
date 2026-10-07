@@ -29,6 +29,7 @@ import {
     type ForecastTrend,
 } from "./forecast.formula.utils.js";
 import { assertForecastPeriodRange, monthDate, shiftMonth } from "./forecast.period.utils.js";
+import { findFrozenMonths, lockForecastMonthsShared } from "./forecast.period-lock.shared.js";
 import { allocateStock } from "./forecast.stock-allocation.utils.js";
 import { loadOpeningFgStock } from "./forecast.stock.shared.js";
 import {
@@ -312,6 +313,12 @@ export const processRunChunk = async ({
     actorEmail,
     percentageSafety,
 }: ProcessRunChunkArgs): Promise<ProcessRunChunkResult> => {
+    // Writers take the shared per-month lock first (lock order: advisory →
+    // finish_goods → forecasts) so a concurrent finalize cannot commit between
+    // the frozen check and the insert.
+    await lockForecastMonthsShared(tx, monthsRange);
+    const frozenMonths = await findFrozenMonths(tx, monthsRange, false);
+
     const lockedFgs = await tx.$queryRaw<
         Array<{
             id: string;
@@ -384,6 +391,18 @@ export const processRunChunk = async ({
         );
     }
 
+    // A frozen month accepts updates to existing rows (already guarded by the
+    // FINALIZED status filter) but never a new insert: a brand-new FG, or one
+    // skipped at first run, cannot enter a finalized period.
+    const insertableRows = chunkRows.filter(
+        (row) =>
+            !frozenMonths.has(`${row.year}|${row.month}`) ||
+            lockedByPeriod.has(`${row.fg_id}|${row.year}|${row.month}`),
+    );
+    if (insertableRows.length === 0) {
+        return { recordCount: 0, fgCount: 0, skippedFgIds: concurrentlySkippedFgIds };
+    }
+
     const lockedSafetyStocks = await tx.$queryRaw<
         Array<{
             fg_id: string;
@@ -409,7 +428,7 @@ export const processRunChunk = async ({
 
     // Resolve gross (pre-stock) demand per row first, then allocate the opening
     // stock per FG so the MODEL M1 Need Produce follows the general formula.
-    const resolved = chunkRows.map((r) => {
+    const resolved = insertableRows.map((r) => {
         if (r.percentage_final_forecast !== undefined) {
             return { r, addRatio: 0, gross: r.percentage_final_forecast };
         }
@@ -542,7 +561,7 @@ export const processRunChunk = async ({
     const affected = new Set(
         result.map((r) => `${r.fg_id}|${r.month}|${r.year}`),
     );
-    const ssValues = chunkRows
+    const ssValues = insertableRows
         .filter((r) => affected.has(`${r.fg_id}|${r.month}|${r.year}`))
         .map((r) => {
             const needProduce =
@@ -672,6 +691,7 @@ const runPercentageForecastSnapshot = async (
     const monthsRange = Array.from({ length: horizon }, (_, i: number) =>
         shiftMonth(start_year, start_month, i),
     );
+    await lockForecastMonthsShared(db, monthsRange);
     const anchor = shiftMonth(start_year, start_month, -1);
     const historyMonths = Math.max(1, setting.sales_history_months);
     const historyPeriods = Array.from({ length: historyMonths }, (_, i) =>

@@ -21,6 +21,7 @@ import type {
     ResponseFGDTO,
     QueryFGDTO,
     ResponseFGExportRowsDTO,
+    ResponseFGCleanDTO,
 } from "./fg.schema.js";
 import { enqueueFGSheetSync } from "./sheet/sheet.queue.js";
 import { generateUniqueFGSlug } from "./fg.utils.js";
@@ -477,18 +478,47 @@ export const restore = async (
     }
 };
 
-export const clean = async (): Promise<{ count: number }> => {
-    const trashed = await prisma.finishGood.findMany({
-        where: { deleted_at: { not: null } },
-        select: { id: true },
+/**
+ * Permanently delete trashed FG. An FG that owns a FINALIZED forecast is kept
+ * in trash: its forecast rows are the frozen record of a finalized period and
+ * the schema cascades deletes, so purging the FG would destroy finalized data.
+ * Forecast rows are locked first so a concurrent finalize cannot slip in.
+ */
+export const clean = async (): Promise<ResponseFGCleanDTO> => {
+    const { purgedIds, skipped } = await prisma.$transaction(async (tx) => {
+        const trashed = await tx.finishGood.findMany({
+            where: { deleted_at: { not: null } },
+            select: { id: true },
+            orderBy: { id: "asc" },
+        });
+        if (trashed.length === 0) return { purgedIds: [], skipped: 0 };
+        const trashedIds = trashed.map((fg) => fg.id);
+        await tx.$queryRaw<Array<{ id: number }>>`
+            SELECT id FROM "forecasts"
+            WHERE fg_id IN (${Prisma.join(trashedIds)})
+            ORDER BY fg_id, year, month
+            FOR UPDATE
+        `;
+        const protectedRows = await tx.forecast.findMany({
+            where: { fg_id: { in: trashedIds }, status: "FINALIZED" },
+            select: { fg_id: true },
+            distinct: ["fg_id"],
+        });
+        const protectedIds = new Set(protectedRows.map((row) => row.fg_id));
+        const deletable = trashedIds.filter((id) => !protectedIds.has(id));
+        const purged = deletable.length > 0
+            ? await tx.$queryRaw<Array<{ id: string }>>`
+                DELETE FROM "finish_goods"
+                WHERE id IN (${Prisma.join(deletable)}) AND deleted_at IS NOT NULL
+                RETURNING id
+            `
+            : [];
+        return { purgedIds: purged.map((fg) => fg.id), skipped: protectedIds.size };
     });
-    const { count } = await prisma.finishGood.deleteMany({
-        where: { deleted_at: { not: null } },
-    });
-    for (const fg of trashed) {
-        void enqueueFGSheetSync({ action: "delete", fgId: fg.id });
+    for (const fgId of purgedIds) {
+        void enqueueFGSheetSync({ action: "delete", fgId });
     }
-    return { count };
+    return { count: purgedIds.length, skipped_count: skipped };
 };
 
 export const EXPORT_MAX_ROWS = 50_000;

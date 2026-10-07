@@ -43,7 +43,10 @@ export async function processRMImportJob(
 
     await job.updateProgress(10);
 
-    const validRows = cache.rows.filter((r) => r.errors.length === 0);
+    // Normalize cached previews before deduplication and BARCODE/SLUG routing.
+    const validRows = cache.rows
+        .filter((r) => r.errors.length === 0)
+        .map((r) => ({ ...r, slug: r.slug?.trim() || null }));
     if (validRows.length === 0) throw new Error("Tidak ada baris valid dalam cache");
 
     // Deduplicate by barcode (last occurrence wins); key = slug ?? barcode
