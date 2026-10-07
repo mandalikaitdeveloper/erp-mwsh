@@ -204,6 +204,44 @@ not necessarily the current calendar month. Finalize locks existing DRAFT or
 ADJUSTED rows in the requested month/year only; other periods remain rerunnable.
 Existing General/Others eligibility and permissions remain unchanged.
 
+### Finalized period freeze
+
+A finalized month is frozen for its tab. The stored values are already protected
+by the FINALIZED status filter; this freeze additionally pins the read view so
+later master, run or purge changes cannot alter it:
+
+- `is_others_snapshot` records the FG classification at finalization. A FINALIZED
+  FG keeps showing in the tab it was captured in, even if its master status,
+  deletion or `is_others` changes later.
+- The list shows only FGs captured in the finalized month for that tab. A new
+  eligible FG, or one skipped at run time, cannot enter a finalized period: Run
+  (MODEL and PERCENTAGE) drops new inserts for frozen months, and an Others manual
+  edit that would create a row there returns 409. Existing non-final rows are
+  still updatable.
+- `safety_percentage_snapshot` is captured for **every** model at finalization
+  (MODEL has no EDAR/ACUAN but still owns its Safety percentage). FINALIZED MODEL
+  rows now read that snapshot instead of live master; Percentage rows keep their
+  existing EDAR/ACUAN snapshot semantics.
+- `need_produce` is rewritten at finalization to `max(0, gross M1 − opening
+  stock)`, the same value the read projection returns, so the "Need Prod." sort
+  matches the display.
+- M2–Mn remain live forecasts: they still change with later runs, and the
+  finalized M1 view recomputes M2–Mn net allocation and "cukup s/d" from the
+  (unchanging) stock. Opening stock and Sales History are read live by design:
+  past-month Stock and Issuance are immutable until a future Inventory
+  Transaction module exists, so no snapshot is stored for them.
+- Detail (`GET /:fg_slug`) resolves a finalized General FG even after it left
+  eligibility or was soft-deleted.
+- `DELETE /inventory/fg/clean` keeps any trashed FG that owns a FINALIZED
+  forecast (the Forecast FK cascades) and reports `{ count, skipped_count }`.
+
+Concurrency uses transaction-scoped PostgreSQL advisory locks per month, keyed
+by `hashtext('forecast_fg_period')` + `year*12+month-1`: finalize/unfinalize take
+the exclusive lock, writers (Run chunk, Percentage run, Others manual edit) take
+shared locks on every touched month in ascending order. Lock order everywhere is
+advisory → `finish_goods` → `forecasts` → `fg_safety_stocks`. No lock table is
+added.
+
 Each new Percentage run captures `%ACUAN`, `%EDAR`, and `%SAFETY` in its existing
 forecast batch, alongside that period's quantities. Draft reruns refresh those
 snapshots. Both MODEL and PERCENTAGE reruns preserve finalized Forecast rows and
@@ -220,11 +258,15 @@ ACUAN and explicit zero percentages are valid captured values. For backward
 compatibility, legacy numeric API percentage fields retain master fallback;
 clients must respect the false flag and show unavailable values. Table, selected
 CSV and PDF display blanks/dashes for that case. No historical backfill from
-current master is performed.
+current master is performed for Percentage quantities.
 
 Deploy the additive migration and regenerate Prisma Client before using this
-code. Existing FG/period indexes remain sufficient; no query or per-row database
-round trip is added.
+code. The only backfill is the finalized-period freeze: existing FINALIZED rows
+get `is_others_snapshot` from the current FG classification and, for
+non-Percentage rows with a NULL snapshot, `safety_percentage_snapshot` from the
+current master — it freezes what is displayed and rewrites no quantity. Existing
+FG/period indexes remain sufficient; the list path adds one finalized-membership
+read with no per-row database round trip.
 
 ### Delivery checklist
 
@@ -244,29 +286,36 @@ month selects that month's status/history; table, CSV and PDF share this source.
 
 PATCH `/finalize` copies the displayed Master ACUAN/EDAR/SAFETY for each
 DRAFT/ADJUSTED Percentage row into its snapshot in the same transaction that
-locks the period. This also covers drafts created before the snapshot migration.
-Run snapshots are draft seeds; finalized percentage history is the Master value
-captured at finalization. Already FINALIZED rows are excluded: retry returns
-count 0 and does not recapture percentages, quantities or Safety Stock.
+locks the period. It also captures `is_others_snapshot` and the Safety percentage
+for every model (see Finalized period freeze). This covers drafts created before
+the snapshot migration. Run snapshots are draft seeds; finalized percentage
+history is the Master value captured at finalization. Already FINALIZED rows are
+excluded: retry returns count 0 and does not recapture percentages, quantities or
+Safety Stock.
 
-GET `/` (including `is_others=true`) now exposes optional `period_finalized`
-metadata. It is true only when the period has Forecast rows and no remaining
-DRAFT/ADJUSTED row in its finalization scope. General scope includes Others;
-Others scope keeps its existing eligibility checks. Search, status filters and
-pagination do not narrow this aggregate. The page button shows "Sudah Finalized"
-and disables when true; it is also disabled while loading. Existing permissions,
-requests and error codes remain unchanged. A single aggregate read adds one
-constant database call; CSV exports skip that display-only aggregate.
+GET `/` (including `is_others=true`) exposes optional `period_finalized`
+metadata. General scope is true when the period has Forecast rows and no
+remaining DRAFT/ADJUSTED row. Others scope counts FINALIZED rows by their
+captured `is_others_snapshot` and non-final rows by live eligibility, so an FG
+that left the tab after finalization cannot re-open the period. Search, status
+filters and pagination do not narrow this aggregate. The page button shows
+"Sudah Finalized" and disables when true; it is also disabled while loading.
+Existing permissions, requests and error codes remain unchanged. CSV exports
+compute the same membership but skip the display-only aggregate.
 
 ## Unfinalize (reopen) period
 
 `PATCH /unfinalize` and `PATCH /others/unfinalize` reverse finalize for one
-anchor period so it can be manually updated or re-run again. Both lock the
-period's FINALIZED rows (`FOR UPDATE`, ordered by `fg_id`) and set status back to
-`ADJUSTED` when `adjusted_at` is set, otherwise `DRAFT`. `/unfinalize` covers
-every FINALIZED FG row of the period; `/others/unfinalize` only `is_others=true`
-rows. Percentage snapshots are left in place (only read while FINALIZED; the next
-run/finalize overwrites them). Gated by the dedicated `forecast:unfinalize`
-permission — holding `forecast:finalize` alone is not enough. No automatic
-grant: admins assign the key through the RBAC matrix. Activity log:
-`UPDATE` "Forecast Unfinalize:" / "Forecast Others Unfinalize:".
+anchor period so it can be manually updated or re-run again. Both take the
+exclusive month advisory lock, lock the period's FINALIZED rows (`FOR UPDATE`,
+ordered by `fg_id`), set status back to `ADJUSTED` when `adjusted_at` is set,
+otherwise `DRAFT`, and clear `is_others_snapshot` so the period reads live again.
+`/unfinalize` covers every FINALIZED FG row of the period; `/others/unfinalize`
+covers rows whose captured classification is Others
+(`COALESCE(is_others_snapshot, fg.is_others)`), so an Others row that later
+became PENDING or deleted is reopened too. No previous version is kept;
+finalizing again captures fresh values. Percentage snapshots are left in place
+(only read while FINALIZED; the next run/finalize overwrites them). Gated by the
+dedicated `forecast:unfinalize` permission — holding `forecast:finalize` alone is
+not enough. No automatic grant: admins assign the key through the RBAC matrix.
+Activity log: `UPDATE` "Forecast Unfinalize:" / "Forecast Others Unfinalize:".

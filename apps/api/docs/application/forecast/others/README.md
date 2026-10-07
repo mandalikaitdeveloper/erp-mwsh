@@ -4,7 +4,7 @@
 - **Source folder:** `apps/api/src/modules/application/forecast/`
 - **Tests path:** `apps/api/src/test/forecast/forecast.{service,routes}.test.ts`
 - **Prisma models:** `FinishGood`, `FinishGoodForecastParam`, `Forecast`, `FGIssuance`, `FGStock`, `FGSafetyStock`, `ForecastSetting`
-- **Description:** The Others forecast is persisted on Finish Good rows marked `is_others=true`. This scope reads, manually updates, sets the safety percentage, and finalizes only eligible Others FG forecast rows; RM Others remains unchanged.
+- **Description:** The Others forecast is persisted on Finish Good rows marked `is_others=true`. This scope reads, manually updates, sets the safety percentage, and finalizes only eligible Others FG forecast rows; RM Others remains unchanged. Finalize captures `is_others_snapshot=true` and the Safety percentage, freezes the displayed Others membership and %SAFETY, and blocks new rows in the frozen month (see the FG [README](README.md) "Finalized period freeze").
 
 ## Scope & Features
 
@@ -38,7 +38,7 @@ flowchart LR
 
 - The read service scopes rows and CSV exports by the shared `is_others` query flag; regular listing defaults to `false`.
 - Bulk reset resolves only non-deleted `is_others=true` FG slugs, removes non-finalized rows from the requested period forward, and preserves historical/finalized rows.
-- A manual base edit derives safety reserve from direct FG issuance over the configured safety window (zero months included), updates the selected month, then propagates the base as DRAFT through the following eleven months without overwriting ADJUSTED or FINALIZED rows.
+- A manual base edit derives safety reserve from direct FG issuance over the configured safety window (zero months included), updates the selected month, then propagates the base as DRAFT through the following eleven months without overwriting ADJUSTED or FINALIZED rows. Creating a row in a month frozen for Others returns 409, and propagation skips frozen months.
 - Safety percentage changes recompute non-finalized Others rows in one transaction. FINALIZED rows are preserved.
 - Both mutation paths preserve the separation between forecast base and safety reserve. For actionable rows, `need_produce = max(0, final_forecast - opening stock)`; safety reserve remains separate and is not added to this production need. Non-actionable rows retain their guarded behavior.
 - Manual propagation validates all twelve generated months against the database year range 2000–2100 before any writes. An Others February 2100 edit cannot silently generate January 2101.
@@ -114,7 +114,7 @@ Endpoint validation narrows `RequestForecastSchema`: manual update requires `fg_
 | `PATCH /forecast/manual-update` | `forecast:adjust` | 200 | `{ fg_slug, month, year, final_forecast }` for Others base edit |
 | `PATCH /forecast/others/safety-percentage` | `forecast:adjust` | 200 | `{ fg_slug, safety_percentage }` |
 | `PATCH /forecast/others/finalize` | `forecast:finalize` | 200 | `{ month, year }`; Others rows only |
-| `PATCH /forecast/others/unfinalize` | `forecast:unfinalize` | 200 | `{ month, year }`; FINALIZED Others rows → ADJUSTED/DRAFT |
+| `PATCH /forecast/others/unfinalize` | `forecast:unfinalize` | 200 | `{ month, year }`; FINALIZED rows whose captured classification is Others → ADJUSTED/DRAFT (a row that later became PENDING/deleted is reopened too) |
 | `PATCH /forecast/others/bulk-reset` | `forecast:adjust` | 200 | `{ fg_slugs, month, year }`; selected Others only, forward non-finalized rows |
 
 The controller wraps JSON results in the standard success envelope. Mutations write activity logs after service success. Errors use the standard API error envelope; see [global error handling](../../../ERROR_HANDLING.md) and [authorization](../../../AUTH.md).
@@ -148,7 +148,7 @@ model Forecast {
 | 400 | `% Safety Others hanya berlaku untuk FG Others` | Safety percentage submitted for a regular FG |
 | 404 | `FG tidak ditemukan / sudah dihapus` | FG slug does not resolve to a non-deleted FG |
 | 404 | `Forecast untuk periode ini belum di-run` | Manual edit targets a regular FG period without a forecast; Others manual edits may create the anchor |
-| 409 | `Periode {month}/{year} sudah di-finalize, reopen dulu` | Attempt to manually change a finalized forecast |
+| 409 | `Periode {month}/{year} sudah di-finalize, reopen dulu` | Attempt to manually change a finalized forecast, or create a new Others row in a frozen month |
 | 409 | `Forecast FG Others sedang diperbarui, coba lagi` | Concurrent Others safety update hits the uniqueness guard |
 | 401 | `UNAUTHORIZED` | Missing/invalid bearer token |
 | 403 | `FORBIDDEN` | Caller lacks the route permission |

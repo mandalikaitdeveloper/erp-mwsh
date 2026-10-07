@@ -14,9 +14,11 @@
 
 ## Execution Context
 
-- Execution mode: `PENDING`
-- Executor: `PENDING`
+- Execution mode: `FULL EXECUTION` (user selected `1`, 2026-10-07).
+- Executor: root, inline in the current workspace.
+- Scope this session: backend (T1–T7) + BE documentation/regression (T9). Frontend T8 deferred to the FE track.
 - Branch: `feature/forecast-finalized-freeze` (from `main` `fe1c2914`).
+- Test target: `apps/api/.env.test` → `flamboyan_test` (PostgreSQL 18.4, localhost:5432), Redis DB 2. Root owns the exclusive runner slot.
 - Test environment: `apps/api/.env.test` (`flamboyan_test`, Redis DB from `.env.test`). One runner owner at a time; record owner before running DB suites.
 - Browser verification: not required (no presentation change beyond toast text).
 
