@@ -1,3 +1,8 @@
+import { QueryFragranceSchema } from "./fragrance.schema";
+import { RequestSupplierReportSchema, SUPPLIER_REPORT_COLUMN_KEYS, type RequestSupplierReportDTO, type ResponseSupplierReportDTO } from "@erp/shared/suppliers/supplier.schema";
+import { useActionTableReport } from "@/hooks/use-table-report-actions";
+import type { PrintReportIdentity } from "@/lib/utils/print-report";
+import { renderSupplierReport } from "../components/print-supplier-list";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
@@ -243,4 +248,33 @@ export function useFragranceTableState() {
 export function useFragranceQuery(params: QueryFragranceDTO) {
     const q = useFragrance(params);
     return { data: q.fragrances?.items ?? [], meta: q.fragrances, ...q };
+}
+
+export interface FragranceReportOptions {
+    query: QueryFragranceDTO;
+    columnIds: readonly string[];
+    selectedIds: readonly string[];
+    scope: "ALL" | "SELECTED";
+    preparedBy?: PrintReportIdentity;
+}
+
+export function buildFragranceReportRequest(options: FragranceReportOptions): RequestSupplierReportDTO {
+    const { page: _page, take: _take, visibleColumns: _visibleColumns, ...query } = QueryFragranceSchema.parse(options.query);
+    const columns = [...new Set(options.columnIds.filter((id): id is typeof SUPPLIER_REPORT_COLUMN_KEYS[number] =>
+        SUPPLIER_REPORT_COLUMN_KEYS.some((key) => key === id)))];
+    return RequestSupplierReportSchema.parse({
+        scope: options.scope, query, columns,
+        ...(options.scope === "SELECTED" ? { selected_ids: [...new Set(options.selectedIds)] } : {}),
+    });
+}
+
+export function useActionFragranceReport() {
+    const action = useActionTableReport<RequestSupplierReportDTO, ResponseSupplierReportDTO>({
+        csv: fragranceService.exportReportCsv, report: fragranceService.report, filename: "fragrances.csv", render: renderSupplierReport,
+    });
+    return {
+        isPending: action.isPending,
+        exportCsv: (options: FragranceReportOptions): Promise<void> => action.exportCsvSnapshot(() => buildFragranceReportRequest(options)),
+        printPdf: (options: FragranceReportOptions): Promise<void> => action.printPdfSnapshot(() => buildFragranceReportRequest(options), options.preparedBy),
+    };
 }

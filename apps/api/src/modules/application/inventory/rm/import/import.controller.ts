@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { sendSuccess } from "../../../../../lib/api.response.js";
-import { getValidated } from "../../../../../lib/validator.js";
+import { getValidated, hasPerm } from "../../../../../lib/validator.js";
 import { logActivity } from "../../../../../lib/activity-logger.js";
 import { GetUploadedFile } from "../../../../../lib/get.file.js";
 import * as importService from "./import.service.js";
@@ -24,7 +24,7 @@ export const getPreviewHandler = async (c: Context) => {
 export const executeHandler = async (c: Context) => {
     const { import_id, mode } = getValidated<RequestExecuteRMImportDTO>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const data = await importService.execute(import_id, mode ?? "update", actorEmail);
+    const data = await importService.execute(import_id, mode ?? "update", actorEmail, hasPerm(c, "supplier:fragrance:read"));
     await logActivity(
         c,
         "CREATE",

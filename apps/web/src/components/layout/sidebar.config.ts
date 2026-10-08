@@ -79,9 +79,34 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       },
       {
         title: "Toko / Outlet",
-        url: "/outlet",
         icon: Store,
-        perm: PERMISSIONS.outlet.read,
+        // Branch shows for any outlet permission; the upload children do not
+        // require the master outlet:read key (per spec).
+        perm: [
+          PERMISSIONS.outlet.read,
+          PERMISSIONS.outlet.salesUpload,
+          PERMISSIONS.outlet.bardatUpload,
+        ],
+        items: [
+          {
+            title: "Daftar Outlet",
+            url: "/outlet",
+            icon: Store,
+            perm: PERMISSIONS.outlet.read,
+          },
+          {
+            title: "Upload Sales",
+            url: "/outlet/sales/upload",
+            icon: Upload,
+            perm: PERMISSIONS.outlet.salesUpload,
+          },
+          {
+            title: "Upload BARDAT",
+            url: "/outlet/bardat/upload",
+            icon: Upload,
+            perm: PERMISSIONS.outlet.bardatUpload,
+          },
+        ],
       },
       {
         title: "Daftar Produk",
@@ -98,7 +123,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
     ],
   },
   {
-    label: "Modules",
+    label: "Inventory",
     items: [
       {
         title: "Inventory",
@@ -265,6 +290,11 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
           },
         ],
       },
+    ],
+  },
+  {
+    label: "PPIC",
+    items: [
       {
         title: "Forecast FG",
         icon: TrendingUp,
@@ -548,6 +578,10 @@ const BLOCKED_SUBMODULES = new Set([
   // "Forecast FG" (/forecast) inside the Forecast group must not stay
   // active on its /others child — that child has its own "Forecast Others" nav item.
   "others",
+  // "Daftar Outlet" (/outlet) must not stay active on the Sales/BARDAT upload
+  // child routes — each upload has its own nav item.
+  "sales",
+  "bardat",
 ]);
 
 export function isPathActive(pathname: string, target: string) {

@@ -1,12 +1,16 @@
+import { FG_REPORT_COLUMN_KEYS } from "@erp/shared/inventory/fg/fg.schema";
+import { useAtomValue } from "jotai";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { useTableReportSelection } from "@/hooks/use-table-report-selection";
+import { GenericReportActions } from "@/components/ui/table/report-actions";
+import { useActionFGReport } from "../use.fg";
 import { useMemo, useState } from "react";
 import {
     Search,
     Trash2,
     X,
-    Printer,
     ToggleLeft,
 } from "lucide-react";
-import type { RowSelectionState } from "@tanstack/react-table";
 import { usePageTitle } from "@/components/providers/page-title";
 
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
@@ -14,7 +18,6 @@ import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
-import { getSelectedIds } from "@/components/ui/table/export";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { cn } from "@/lib/utils";
 import { Can } from "@/components/auth/can";
@@ -33,12 +36,20 @@ import { FGSheetSyncDrawer } from "./fg-sheet-sync-drawer";
 import { useFGSheetSync } from "../sheet/use.sheet";
 import { useSetAtom } from "jotai";
 import { errorAtom } from "@/shared/store";
-import { printFGList, rowsFromResponseFG } from "./fg-print";
 
 export function FGList() {
     usePageTitle("Finished Goods");
     const table = useInventoryFGTableState();
-    const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+    const user = useAtomValue(currentUserAtom);
+    const selection = useTableReportSelection({ actor: user?.id ?? null, dataset: "inventory.fg", query: Object.fromEntries(Object.entries(table.queryParams).filter(([key]) => key !== "visibleColumns")) });
+    const report = useActionFGReport();
+    const [columnIds, setColumnIds] = useState<string[]>([...FG_REPORT_COLUMN_KEYS]);
+    const preparedBy = user ? { fullName: `${user.profile.first_name} ${user.profile.last_name ?? ""}`.trim(), position: user.position?.name ?? "", division: user.division?.name ?? "" } : undefined;
+    const reportOptions = (scope: "ALL" | "SELECTED") => ({ scope, query: table.queryParams, columnIds, selectedIds: selection.selectedIds, preparedBy });
+    const globalReportOptions = (query: typeof table.queryParams) => ({ ...reportOptions("ALL"), query,
+        columnIds: query.visibleColumns === undefined ? [...FG_REPORT_COLUMN_KEYS] : query.visibleColumns.split(",") });
+
+    const { rowSelection, onRowSelectionChange: setRowSelection } = selection;
     const [createOpen, setCreateOpen] = useState(false);
     const [editSlug, setEditSlug] = useState<string | null>(null);
     const [syncDrawerOpen, setSyncDrawerOpen] = useState(false);
@@ -49,7 +60,6 @@ export function FGList() {
     const setError = useSetAtom(errorAtom);
     const { has } = usePermissions();
     const canViewForecast = has(PERMISSIONS.inventory.fgForecastRead);
-    const canWriteFG = has(PERMISSIONS.inventory.fgWrite);
 
     const columns = useMemo(() =>
         FGColumns({
@@ -65,8 +75,8 @@ export function FGList() {
         })
     , [table.sortBy, table.sortOrder, table.isTrashMode, table.onSort, changeStatus, remove, restore, sheetSync.resyncOne, sheetSync.disabled, canViewForecast]);
 
-    const selectedSlugs = getSelectedIds(rowSelection);
-    const hasSelected = selectedSlugs.length > 0;
+    const selectedSlugs = data.filter((row) => selection.selectedIds.includes(row.slug)).map((row) => row.slug);
+    const hasSelected = selection.selectedCount > 0;
     const isTableLoading = isLoading || isFetching;
 
     const activeFilterCount = [
@@ -115,6 +125,9 @@ export function FGList() {
                         </div>
 
                         <FGToolbar
+                            onCsvReport={(query) => report.exportCsv(globalReportOptions(query))}
+                            onPrintReport={(query) => report.printPdf(globalReportOptions(query))}
+                            isReportPending={report.isPending}
                             filter={<FGFilterDialog
                                 gender={table.queryParams.gender}
                                 status={table.queryParams.status}
@@ -175,7 +188,7 @@ export function FGList() {
                         <div className="flex items-center justify-between p-3 bg-primary/5 border border-primary/20 rounded-md animate-in fade-in slide-in-from-top-1">
                             <div className="flex items-center gap-3">
                                 <span className="text-xs font-bold text-primary px-2 py-1 bg-card border border-primary/30 rounded-md">
-                                    {selectedSlugs.length} terpilih
+                                    {selection.selectedCount} terpilih
                                 </span>
                                 <div className="h-4 w-px bg-primary/20" />
                                 <div className="flex items-center gap-2">
@@ -184,7 +197,7 @@ export function FGList() {
                                             variant="ghost"
                                             size="sm"
                                             className="h-8 text-xs font-bold text-success hover:bg-success/10"
-                                            disabled={bulkForecast.isPending}
+                                            disabled={bulkForecast.isPending || selectedSlugs.length === 0}
                                             onClick={() => bulkForecast.mutate({ slugs: selectedSlugs, is_others: true })}
                                         >
                                             <ToggleLeft className="h-3.5 w-3.5 mr-1.5" />
@@ -194,7 +207,7 @@ export function FGList() {
                                             variant="ghost"
                                             size="sm"
                                             className="h-8 text-xs font-bold text-foreground hover:bg-muted"
-                                            disabled={bulkForecast.isPending}
+                                            disabled={bulkForecast.isPending || selectedSlugs.length === 0}
                                             onClick={() => bulkForecast.mutate({ slugs: selectedSlugs, is_others: false })}
                                         >
                                             <ToggleLeft className="h-3.5 w-3.5 mr-1.5" />
@@ -202,37 +215,17 @@ export function FGList() {
                                         </Button>
                                         <div className="h-4 w-px bg-primary/20" />
                                     </Can>
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        className="h-8 text-xs font-bold text-info hover:bg-info/10"
-                                        onClick={() => {
-                                            const selectedRows = data.filter((r) =>
-                                                selectedSlugs.includes(r.slug),
-                                            );
-                                            const { columns, rows } = rowsFromResponseFG(selectedRows);
-                                            const ok = printFGList(
-                                                columns,
-                                                rows,
-                                                `Daftar Finished Goods (${selectedRows.length} item)`,
-                                            );
-                                            if (!ok) {
-                                                setError({
-                                                    message:
-                                                        "Popup print diblokir browser. Izinkan popup untuk situs ini.",
-                                                });
-                                            }
-                                        }}
-                                    >
-                                        <Printer className="h-3.5 w-3.5 mr-1.5" /> Print PDF
-                                    </Button>
+                                    <GenericReportActions scope="SELECTED" selectedCount={selection.selectedCount} isPending={report.isPending}
+                                        onCsv={() => void report.exportCsv(reportOptions("SELECTED"))}
+                                        onPrint={() => void report.printPdf(reportOptions("SELECTED"))} />
                                 </div>
                             </div>
                             <Button
                                 variant="ghost"
                                 size="sm"
                                 className="h-8 w-8 p-0"
-                                onClick={() => setRowSelection({})}
+                                aria-label="Batal pilih"
+                                onClick={selection.clearSelection}
                             >
                                 <X className="h-4 w-4 text-primary" />
                             </Button>
@@ -245,6 +238,7 @@ export function FGList() {
                         <div className="p-6"><TableSkeleton /></div>
                     ) : (
                         <DataTable
+                            onVisibleColumnIdsChange={setColumnIds}
                             tableId="fg-table"
                             columns={columns}
                             data={data}
@@ -253,7 +247,7 @@ export function FGList() {
                             total={meta?.total ?? 0}
                             onPageChange={table.setPage}
                             onPageSizeChange={table.setPageSize}
-                            enableMultiSelect={canWriteFG}
+                            enableMultiSelect
                             rowSelection={rowSelection}
                             onRowSelectionChange={setRowSelection}
                             getRowId={(row: ResponseFGDTO) => row.slug}

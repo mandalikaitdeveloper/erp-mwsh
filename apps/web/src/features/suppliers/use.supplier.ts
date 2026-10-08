@@ -1,3 +1,8 @@
+import { QuerySupplierSchema } from "./supplier.schema";
+import { RequestSupplierReportSchema, SUPPLIER_REPORT_COLUMN_KEYS, type RequestSupplierReportDTO, type ResponseSupplierReportDTO } from "@erp/shared/suppliers/supplier.schema";
+import { useActionTableReport } from "@/hooks/use-table-report-actions";
+import type { PrintReportIdentity } from "@/lib/utils/print-report";
+import { renderSupplierReport } from "./components/print-supplier-list";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
@@ -231,4 +236,33 @@ export function useSupplierTableState() {
 export function useSupplierQuery(params: QuerySupplierDTO) {
     const q = useSupplier(params);
     return { data: q.suppliers?.items ?? [], meta: q.suppliers, ...q };
+}
+
+export interface SupplierReportOptions {
+    query: QuerySupplierDTO;
+    columnIds: readonly string[];
+    selectedIds: readonly string[];
+    scope: "ALL" | "SELECTED";
+    preparedBy?: PrintReportIdentity;
+}
+
+export function buildSupplierReportRequest(options: SupplierReportOptions): RequestSupplierReportDTO {
+    const { page: _page, take: _take, visibleColumns: _visibleColumns, ...query } = QuerySupplierSchema.parse(options.query);
+    const columns = [...new Set(options.columnIds.filter((id): id is typeof SUPPLIER_REPORT_COLUMN_KEYS[number] =>
+        SUPPLIER_REPORT_COLUMN_KEYS.some((key) => key === id)))];
+    return RequestSupplierReportSchema.parse({
+        scope: options.scope, query, columns,
+        ...(options.scope === "SELECTED" ? { selected_ids: [...new Set(options.selectedIds)] } : {}),
+    });
+}
+
+export function useActionSupplierReport() {
+    const action = useActionTableReport<RequestSupplierReportDTO, ResponseSupplierReportDTO>({
+        csv: supplierService.exportReportCsv, report: supplierService.report, filename: "suppliers.csv", render: renderSupplierReport,
+    });
+    return {
+        isPending: action.isPending,
+        exportCsv: (options: SupplierReportOptions): Promise<void> => action.exportCsvSnapshot(() => buildSupplierReportRequest(options)),
+        printPdf: (options: SupplierReportOptions): Promise<void> => action.printPdfSnapshot(() => buildSupplierReportRequest(options), options.preparedBy),
+    };
 }

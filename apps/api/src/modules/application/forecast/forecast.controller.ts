@@ -1,3 +1,5 @@
+import type { RequestForecastOthersReportDTO } from "@erp/shared/forecast/forecast.schema";
+import type { RequestForecastReportDTO } from "@erp/shared/forecast/forecast.schema";
 import type { Context } from "hono";
 import { sendSuccess, csvResponse } from "../../../lib/api.response.js";
 import { getValidated } from "../../../lib/validator.js";
@@ -173,4 +175,32 @@ export const othersBulkResetHandler = async (c: Context) => {
     );
     await logActivity(c, "DELETE", `Forecast Others Bulk Reset: ${body.fg_slugs.length} FG untuk ${body.month}/${body.year}`);
     return sendSuccess(c, result, 200);
+};
+
+export const reportPrintHandler = async (c: Context) => {
+    const request = getValidated<RequestForecastReportDTO>(c, "json");
+    const data = await forecastService.reportRows(request);
+    await logActivity(c, "CREATE", `Report forecast: print, scope=${request.scope}, columns=${request.columns?.length ?? "default"}`);
+    return sendSuccess(c, data, 200);
+};
+
+export const reportCsvHandler = async (c: Context) => {
+    const request = getValidated<RequestForecastReportDTO>(c, "json");
+    const data = await forecastService.reportCsv(request);
+    await logActivity(c, "CREATE", `Report forecast: csv, scope=${request.scope}, columns=${request.columns?.length ?? "default"}`);
+    return csvResponse(data, "forecast-report.csv");
+};
+
+export const reportOthersPrintHandler = async (c: Context) => {
+    const request = getValidated<RequestForecastOthersReportDTO>(c, "json");
+    const data = await forecastService.reportOthersRows(request);
+    await logActivity(c, "CREATE", `Report forecast: print, scope=${request.scope}, columns=${request.columns?.length ?? "default"}`);
+    return sendSuccess(c, data, 200);
+};
+
+export const reportOthersCsvHandler = async (c: Context) => {
+    const request = getValidated<RequestForecastOthersReportDTO>(c, "json");
+    const data = await forecastService.reportOthersCsv(request);
+    await logActivity(c, "CREATE", `Report forecast: csv, scope=${request.scope}, columns=${request.columns?.length ?? "default"}`);
+    return csvResponse(data, "forecast-report.csv");
 };

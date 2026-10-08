@@ -261,7 +261,7 @@
     },
     {
       "name": "RBAC",
-      "description": "Manajemen RBAC: Division → Position → Permission. Base: /api/app/rbac. Docs: docs/application/rbac/README.md",
+      "description": "Manajemen RBAC: Division \u2192 Position \u2192 Permission. Base: /api/app/rbac. Docs: docs/application/rbac/README.md",
       "item": [
         {
           "name": "Division",
@@ -672,7 +672,7 @@
             },
             {
               "name": "Update Permissions",
-              "description": "PUT — replace seluruh permissions array untuk position ini.",
+              "description": "PUT \u2014 replace seluruh permissions array untuk position ini.",
               "request": {
                 "method": "PUT",
                 "header": [
@@ -1521,7 +1521,7 @@
                 }
               ]
             },
-            "description": "Download suppliers CSV. Response is binary (text/csv), not JSON. Max 50,000 rows — use filters to reduce."
+            "description": "Download suppliers CSV. Response is binary (text/csv), not JSON. Max 50,000 rows \u2014 use filters to reduce."
           },
           "response": []
         },
@@ -1692,7 +1692,7 @@
                     "{{supplier_slug}}"
                   ]
                 },
-                "description": "Enqueue manual resync satu supplier non-fragrance ke Google Sheet. Requires `supplier:update`. Trash → delete row; aktif → upsert. Returns 202 { slug, jobId, state:\"queued\" }. 404 bila slug tidak ada / fragrance; 503 bila sync nonaktif.\n\n**Env vars diperlukan:** SUPPLIER_SHEET_SYNC_ENABLED=true, GOOGLE_SUPPLIER_SHEET_ID, GOOGLE_SUPPLIER_TAB_NAME"
+                "description": "Enqueue manual resync satu supplier non-fragrance ke Google Sheet. Requires `supplier:update`. Trash \u2192 delete row; aktif \u2192 upsert. Returns 202 { slug, jobId, state:\"queued\" }. 404 bila slug tidak ada / fragrance; 503 bila sync nonaktif.\n\n**Env vars diperlukan:** SUPPLIER_SHEET_SYNC_ENABLED=true, GOOGLE_SUPPLIER_SHEET_ID, GOOGLE_SUPPLIER_TAB_NAME"
               }
             },
             {
@@ -2046,7 +2046,7 @@
                     }
                   ]
                 },
-                "description": "Download fragrance suppliers CSV. Response is binary (text/csv), not JSON. Max 50,000 rows — use filters to reduce."
+                "description": "Download fragrance suppliers CSV. Response is binary (text/csv), not JSON. Max 50,000 rows \u2014 use filters to reduce."
               },
               "response": []
             },
@@ -2222,7 +2222,7 @@
                         "{{supplier_slug}}"
                       ]
                     },
-                    "description": "Enqueue manual resync satu supplier fragrance ke Google Sheet. Requires `supplier:fragrance:update`. Trash → delete row; aktif → upsert. Returns 202 { slug, jobId, state:\"queued\" }. 404 bila slug tidak ada / non-fragrance (guard polarity); 503 bila sync nonaktif.\n\n**Env vars diperlukan:** SUPPLIER_FRAGRANCE_SHEET_SYNC_ENABLED=true, GOOGLE_SUPPLIER_FRAGRANCE_SHEET_ID, GOOGLE_SUPPLIER_FRAGRANCE_TAB_NAME"
+                    "description": "Enqueue manual resync satu supplier fragrance ke Google Sheet. Requires `supplier:fragrance:update`. Trash \u2192 delete row; aktif \u2192 upsert. Returns 202 { slug, jobId, state:\"queued\" }. 404 bila slug tidak ada / non-fragrance (guard polarity); 503 bila sync nonaktif.\n\n**Env vars diperlukan:** SUPPLIER_FRAGRANCE_SHEET_SYNC_ENABLED=true, GOOGLE_SUPPLIER_FRAGRANCE_SHEET_ID, GOOGLE_SUPPLIER_FRAGRANCE_TAB_NAME"
                   }
                 },
                 {
@@ -2254,8 +2254,178 @@
                   }
                 }
               ]
+            },
+            {
+              "name": "Fragrance Report CSV (ALL)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"search\": \"example\",\n    \"sortBy\": \"name\",\n    \"sortOrder\": \"asc\",\n    \"trash\": false\n  },\n  \"columns\": [\n    \"code\",\n    \"name\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/suppliers/fragrance/report/csv",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "suppliers",
+                    "fragrance",
+                    "report",
+                    "csv"
+                  ]
+                },
+                "description": "Read-only POST report; permission `supplier:fragrance:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: CSV attachment, UTF-8 BOM + CRLF; chosen display columns. Omit columns for canonical default/import headers where supported. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"search\": \"example\",\n    \"sortBy\": \"name\",\n    \"sortOrder\": \"asc\",\n    \"trash\": false\n  },\n  \"columns\": [\n    \"code\",\n    \"name\"\n  ],\n  \"selected_ids\": [\n    \"{{supplier_slug}}\"\n  ]\n}"
+              },
+              "response": []
+            },
+            {
+              "name": "Fragrance Report PRINT (SELECTED)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"search\": \"example\",\n    \"sortBy\": \"name\",\n    \"sortOrder\": \"asc\",\n    \"trash\": false\n  },\n  \"columns\": [\n    \"code\",\n    \"name\"\n  ],\n  \"selected_ids\": [\n    \"{{supplier_slug}}\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/suppliers/fragrance/report/print",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "suppliers",
+                    "fragrance",
+                    "report",
+                    "print"
+                  ]
+                },
+                "description": "Read-only POST report; permission `supplier:fragrance:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: JSON success envelope with typed flat title/columns/rows/total and dataset metadata. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"search\": \"example\",\n    \"sortBy\": \"name\",\n    \"sortOrder\": \"asc\",\n    \"trash\": false\n  },\n  \"columns\": [\n    \"code\",\n    \"name\"\n  ]\n}"
+              },
+              "response": []
             }
           ]
+        },
+        {
+          "name": "Supplier Report CSV (ALL)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"search\": \"example\",\n    \"sortBy\": \"name\",\n    \"sortOrder\": \"asc\",\n    \"trash\": false\n  },\n  \"columns\": [\n    \"code\",\n    \"name\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/app/suppliers/report/csv",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "app",
+                "suppliers",
+                "report",
+                "csv"
+              ]
+            },
+            "description": "Read-only POST report; permission `supplier:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: CSV attachment, UTF-8 BOM + CRLF; chosen display columns. Omit columns for canonical default/import headers where supported. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"search\": \"example\",\n    \"sortBy\": \"name\",\n    \"sortOrder\": \"asc\",\n    \"trash\": false\n  },\n  \"columns\": [\n    \"code\",\n    \"name\"\n  ],\n  \"selected_ids\": [\n    \"{{supplier_slug}}\"\n  ]\n}"
+          },
+          "response": []
+        },
+        {
+          "name": "Supplier Report PRINT (SELECTED)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"search\": \"example\",\n    \"sortBy\": \"name\",\n    \"sortOrder\": \"asc\",\n    \"trash\": false\n  },\n  \"columns\": [\n    \"code\",\n    \"name\"\n  ],\n  \"selected_ids\": [\n    \"{{supplier_slug}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/app/suppliers/report/print",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "app",
+                "suppliers",
+                "report",
+                "print"
+              ]
+            },
+            "description": "Read-only POST report; permission `supplier:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: JSON success envelope with typed flat title/columns/rows/total and dataset metadata. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"search\": \"example\",\n    \"sortBy\": \"name\",\n    \"sortOrder\": \"asc\",\n    \"trash\": false\n  },\n  \"columns\": [\n    \"code\",\n    \"name\"\n  ]\n}"
+          },
+          "response": []
         }
       ]
     },
@@ -2509,6 +2679,170 @@
     {
       "name": "Outlet",
       "item": [
+        {
+          "name": "Upload (Sales/BARDAT JSON)",
+          "description": "Upload JSON bulanan Sales/BARDAT ke file lokal VPS. Permission: outlet:sales:upload / outlet:bardat:upload. Detail: apps/api/docs/application/outlet/upload/README.md.",
+          "item": [
+            {
+              "name": "Sales Upload \u2014 Preview",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "file",
+                      "type": "file",
+                      "src": []
+                    }
+                  ]
+                },
+                "url": "{{base_url}}/api/app/outlet/sales/upload/preview",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{access_token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Sales Upload \u2014 Get Preview",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{base_url}}/api/app/outlet/sales/upload/preview/{{upload_id}}?page=1&take=25",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{access_token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Sales Upload \u2014 Execute",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"upload_id\": \"{{upload_id}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": "{{base_url}}/api/app/outlet/sales/upload/execute",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{access_token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "BARDAT Upload \u2014 Preview",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "file",
+                      "type": "file",
+                      "src": []
+                    }
+                  ]
+                },
+                "url": "{{base_url}}/api/app/outlet/bardat/upload/preview",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{access_token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "BARDAT Upload \u2014 Get Preview",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{base_url}}/api/app/outlet/bardat/upload/preview/{{upload_id}}?page=1&take=25",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{access_token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "BARDAT Upload \u2014 Execute",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"upload_id\": \"{{upload_id}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": "{{base_url}}/api/app/outlet/bardat/upload/execute",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{access_token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
         {
           "name": "List Outlets",
           "request": {
@@ -2787,7 +3121,7 @@
             },
             {
               "name": "Update Profile",
-              "description": "Partial PATCH — kirim hanya field yang berubah. Absent = tidak diubah, null = clear.",
+              "description": "Partial PATCH \u2014 kirim hanya field yang berubah. Absent = tidak diubah, null = clear.",
               "request": {
                 "method": "PATCH",
                 "header": [
@@ -2887,7 +3221,7 @@
             },
             {
               "name": "Change Password",
-              "description": "Sukses → semua refresh token di-revoke. FE wajib redirect ke login.",
+              "description": "Sukses \u2192 semua refresh token di-revoke. FE wajib redirect ke login.",
               "request": {
                 "method": "PATCH",
                 "header": [
@@ -3025,7 +3359,7 @@
             },
             {
               "name": "Update Address",
-              "description": "Partial PATCH — kirim hanya field yang berubah.",
+              "description": "Partial PATCH \u2014 kirim hanya field yang berubah.",
               "request": {
                 "method": "PATCH",
                 "header": [
@@ -3857,6 +4191,92 @@
                 }
               },
               "response": []
+            },
+            {
+              "name": "Forecast Others Report CSV (ALL)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"DISPLAY\",\n    \"is_others\": true\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"forecast-values\",\n    \"safety_stock\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/others/report/csv",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "others",
+                    "report",
+                    "csv"
+                  ]
+                },
+                "description": "Read-only POST report; permission `forecast:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: CSV attachment, UTF-8 BOM + CRLF; chosen display columns. Omit columns for canonical default/import headers where supported. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"DISPLAY\",\n    \"is_others\": true\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"forecast-values\",\n    \"safety_stock\"\n  ],\n  \"selected_ids\": [\n    \"{{fg_slug}}\"\n  ]\n}"
+              },
+              "response": []
+            },
+            {
+              "name": "Forecast Others Report PRINT (SELECTED)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"DISPLAY\",\n    \"is_others\": true\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"forecast-values\",\n    \"safety_stock\"\n  ],\n  \"selected_ids\": [\n    \"{{fg_slug}}\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/others/report/print",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "others",
+                    "report",
+                    "print"
+                  ]
+                },
+                "description": "Read-only POST report; permission `forecast:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: JSON success envelope with typed flat title/columns/rows/total and dataset metadata. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"DISPLAY\",\n    \"is_others\": true\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"forecast-values\",\n    \"safety_stock\"\n  ]\n}"
+              },
+              "response": []
             }
           ]
         },
@@ -4510,6 +4930,92 @@
                     }
                   ]
                 }
+              },
+              "response": []
+            },
+            {
+              "name": "Recipe Report CSV (ALL)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"search\": \"example\",\n    \"recipe_state\": \"with_recipe\",\n    \"sortBy\": \"updated_at\",\n    \"sortOrder\": \"desc\",\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"fg_unit\",\n    \"description\",\n    \"item_count\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/recipe/report/csv",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "recipe",
+                    "report",
+                    "csv"
+                  ]
+                },
+                "description": "Read-only POST report; permission `forecast:recipe:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: CSV attachment, UTF-8 BOM + CRLF; chosen display columns. Omit columns for canonical default/import headers where supported. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"search\": \"example\",\n    \"recipe_state\": \"with_recipe\",\n    \"sortBy\": \"updated_at\",\n    \"sortOrder\": \"desc\",\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"fg_unit\",\n    \"description\",\n    \"item_count\"\n  ],\n  \"selected_ids\": [\n    \"{{fg_slug}}\"\n  ]\n}"
+              },
+              "response": []
+            },
+            {
+              "name": "Recipe Report PRINT (SELECTED)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"search\": \"example\",\n    \"recipe_state\": \"with_recipe\",\n    \"sortBy\": \"updated_at\",\n    \"sortOrder\": \"desc\",\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"fg_unit\",\n    \"description\",\n    \"item_count\"\n  ],\n  \"selected_ids\": [\n    \"{{fg_slug}}\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/recipe/report/print",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "recipe",
+                    "report",
+                    "print"
+                  ]
+                },
+                "description": "Read-only POST report; permission `forecast:recipe:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: JSON success envelope with typed flat title/columns/rows/total and dataset metadata. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"search\": \"example\",\n    \"recipe_state\": \"with_recipe\",\n    \"sortBy\": \"updated_at\",\n    \"sortOrder\": \"desc\",\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"fg_unit\",\n    \"description\",\n    \"item_count\"\n  ]\n}"
               },
               "response": []
             }
@@ -5292,6 +5798,181 @@
               "response": []
             }
           ]
+        },
+        {
+          "name": "Forecast FG Report CSV (ALL)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"DISPLAY\"\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"forecast-values\",\n    \"current_stock\",\n    \"need_produce\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/app/forecast/report/csv",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "app",
+                "forecast",
+                "report",
+                "csv"
+              ]
+            },
+            "description": "Read-only POST report; permission `forecast:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: CSV attachment, UTF-8 BOM + CRLF; chosen display columns. Omit columns for canonical default/import headers where supported. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"DISPLAY\"\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"forecast-values\",\n    \"current_stock\",\n    \"need_produce\"\n  ],\n  \"selected_ids\": [\n    \"{{fg_slug}}\"\n  ]\n}"
+          },
+          "response": []
+        },
+        {
+          "name": "Forecast FG Report PRINT (SELECTED)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"DISPLAY\"\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"forecast-values\",\n    \"current_stock\",\n    \"need_produce\"\n  ],\n  \"selected_ids\": [\n    \"{{fg_slug}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/app/forecast/report/print",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "app",
+                "forecast",
+                "report",
+                "print"
+              ]
+            },
+            "description": "Read-only POST report; permission `forecast:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: JSON success envelope with typed flat title/columns/rows/total and dataset metadata. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"DISPLAY\"\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"forecast-values\",\n    \"current_stock\",\n    \"need_produce\"\n  ]\n}"
+          },
+          "response": []
+        },
+        {
+          "name": "RM",
+          "item": [
+            {
+              "name": "Forecast RM Report CSV (ALL)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"table\",\n    \"visibility\": \"VISIBLE\",\n    \"po_months\": 3\n  },\n  \"columns\": [\n    \"rm_code\",\n    \"rm_name\",\n    \"forecast-values\",\n    \"current_stock\",\n    \"need_produce\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/rm/report/csv",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "rm",
+                    "report",
+                    "csv"
+                  ]
+                },
+                "description": "Read-only POST report; permission `forecast:rm:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: CSV attachment, UTF-8 BOM + CRLF; chosen display columns. Omit columns for canonical default/import headers where supported. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"table\",\n    \"visibility\": \"VISIBLE\",\n    \"po_months\": 3\n  },\n  \"columns\": [\n    \"rm_code\",\n    \"rm_name\",\n    \"forecast-values\",\n    \"current_stock\",\n    \"need_produce\"\n  ],\n  \"selected_ids\": [\n    \"{{rm_slug}}\"\n  ]\n}"
+              },
+              "response": []
+            },
+            {
+              "name": "Forecast RM Report PRINT (SELECTED)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"table\",\n    \"visibility\": \"VISIBLE\",\n    \"po_months\": 3\n  },\n  \"columns\": [\n    \"rm_code\",\n    \"rm_name\",\n    \"forecast-values\",\n    \"current_stock\",\n    \"need_produce\"\n  ],\n  \"selected_ids\": [\n    \"{{rm_slug}}\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/rm/report/print",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "rm",
+                    "report",
+                    "print"
+                  ]
+                },
+                "description": "Read-only POST report; permission `forecast:rm:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: JSON success envelope with typed flat title/columns/rows/total and dataset metadata. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"table\",\n    \"visibility\": \"VISIBLE\",\n    \"po_months\": 3\n  },\n  \"columns\": [\n    \"rm_code\",\n    \"rm_name\",\n    \"forecast-values\",\n    \"current_stock\",\n    \"need_produce\"\n  ]\n}"
+              },
+              "response": []
+            }
+          ]
         }
       ]
     },
@@ -5543,7 +6224,7 @@
                         "status"
                       ]
                     },
-                    "description": "Progress job resync-all untuk polling FE (interval ±2s). Requires `inventory:fg:read`. Returns 200 { jobId, state, synced, total, percent }; stop poll saat state completed/failed. 404 bila job belum pernah jalan atau sudah expired (>1 jam setelah selesai)."
+                    "description": "Progress job resync-all untuk polling FE (interval \u00b12s). Requires `inventory:fg:read`. Returns 200 { jobId, state, synced, total, percent }; stop poll saat state completed/failed. 404 bila job belum pernah jalan atau sudah expired (>1 jam setelah selesai)."
                   }
                 }
               ]
@@ -5647,7 +6328,7 @@
               }
             },
             {
-              "name": "List FG — Search",
+              "name": "List FG \u2014 Search",
               "request": {
                 "method": "GET",
                 "header": [
@@ -5671,7 +6352,7 @@
               }
             },
             {
-              "name": "List FG — Filter Gender",
+              "name": "List FG \u2014 Filter Gender",
               "request": {
                 "method": "GET",
                 "header": [
@@ -5695,7 +6376,7 @@
               }
             },
             {
-              "name": "List FG — Trash",
+              "name": "List FG \u2014 Trash",
               "request": {
                 "method": "GET",
                 "header": [
@@ -5780,7 +6461,7 @@
                     }
                   }
                 },
-                "description": "POST / — 201 on success. code duplikat → 400."
+                "description": "POST / \u2014 201 on success. code duplikat \u2192 400."
               }
             },
             {
@@ -5819,7 +6500,7 @@
                     }
                   }
                 },
-                "description": "PATCH /:slug — partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422."
+                "description": "PATCH /:slug \u2014 partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422."
               }
             },
             {
@@ -5872,7 +6553,7 @@
                     "parfum-rose-60"
                   ]
                 },
-                "description": "DELETE /:slug — soft delete. Record masuk trash (deleted_at set)."
+                "description": "DELETE /:slug \u2014 soft delete. Record masuk trash (deleted_at set)."
               }
             },
             {
@@ -5899,7 +6580,7 @@
                     "parfum-rose-60"
                   ]
                 },
-                "description": "PATCH /restore/:slug — restore dari trash."
+                "description": "PATCH /restore/:slug \u2014 restore dari trash."
               }
             },
             {
@@ -5925,7 +6606,7 @@
                     "clean"
                   ]
                 },
-                "description": "DELETE /clean — hapus permanen semua record di trash."
+                "description": "DELETE /clean \u2014 hapus permanen semua record di trash."
               }
             },
             {
@@ -6097,7 +6778,7 @@
                         "stock?page=1&take=25"
                       ]
                     },
-                    "description": "List stok pivot FG per lokasi (paginated). Requires `inventory:fg:read`. Query: search, location_id, page, take, sortBy (code|name|updated_at — 'total' TIDAK sortable, computed pivot value), sortOrder."
+                    "description": "List stok pivot FG per lokasi (paginated). Requires `inventory:fg:read`. Query: search, location_id, page, take, sortBy (code|name|updated_at \u2014 'total' TIDAK sortable, computed pivot value), sortOrder."
                   }
                 },
                 {
@@ -6245,7 +6926,7 @@
               }
             },
             {
-              "name": "Edit FG — Attach group",
+              "name": "Edit FG \u2014 Attach group",
               "request": {
                 "method": "PATCH",
                 "header": [
@@ -6280,7 +6961,7 @@
                     }
                   }
                 },
-                "description": "PATCH /:slug — partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected."
+                "description": "PATCH /:slug \u2014 partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected."
               },
               "event": [
                 {
@@ -6296,7 +6977,7 @@
               ]
             },
             {
-              "name": "Edit FG — Change role/source",
+              "name": "Edit FG \u2014 Change role/source",
               "request": {
                 "method": "PATCH",
                 "header": [
@@ -6331,7 +7012,7 @@
                     }
                   }
                 },
-                "description": "PATCH /:slug — partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected."
+                "description": "PATCH /:slug \u2014 partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected."
               },
               "event": [
                 {
@@ -6347,7 +7028,7 @@
               ]
             },
             {
-              "name": "Edit FG — Move group",
+              "name": "Edit FG \u2014 Move group",
               "request": {
                 "method": "PATCH",
                 "header": [
@@ -6382,7 +7063,7 @@
                     }
                   }
                 },
-                "description": "PATCH /:slug — partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected."
+                "description": "PATCH /:slug \u2014 partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected."
               },
               "event": [
                 {
@@ -6398,7 +7079,7 @@
               ]
             },
             {
-              "name": "Edit FG — Detach group",
+              "name": "Edit FG \u2014 Detach group",
               "request": {
                 "method": "PATCH",
                 "header": [
@@ -6433,7 +7114,7 @@
                     }
                   }
                 },
-                "description": "PATCH /:slug — partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected."
+                "description": "PATCH /:slug \u2014 partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected."
               },
               "event": [
                 {
@@ -6447,15 +7128,101 @@
                   }
                 }
               ]
+            },
+            {
+              "name": "FG Report CSV (ALL)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"search\": \"example\",\n    \"sortBy\": \"name\",\n    \"sortOrder\": \"asc\",\n    \"trash\": false\n  },\n  \"columns\": [\n    \"code\",\n    \"name\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/fg/report/csv",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "fg",
+                    "report",
+                    "csv"
+                  ]
+                },
+                "description": "Read-only POST report; permission `inventory:fg:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: CSV attachment, UTF-8 BOM + CRLF; chosen display columns. Omit columns for canonical default/import headers where supported. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"search\": \"example\",\n    \"sortBy\": \"name\",\n    \"sortOrder\": \"asc\",\n    \"trash\": false\n  },\n  \"columns\": [\n    \"code\",\n    \"name\"\n  ],\n  \"selected_ids\": [\n    \"{{fg_slug}}\"\n  ]\n}"
+              },
+              "response": []
+            },
+            {
+              "name": "FG Report PRINT (SELECTED)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"search\": \"example\",\n    \"sortBy\": \"name\",\n    \"sortOrder\": \"asc\",\n    \"trash\": false\n  },\n  \"columns\": [\n    \"code\",\n    \"name\"\n  ],\n  \"selected_ids\": [\n    \"{{fg_slug}}\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/fg/report/print",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "fg",
+                    "report",
+                    "print"
+                  ]
+                },
+                "description": "Read-only POST report; permission `inventory:fg:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: JSON success envelope with typed flat title/columns/rows/total and dataset metadata. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"search\": \"example\",\n    \"sortBy\": \"name\",\n    \"sortOrder\": \"asc\",\n    \"trash\": false\n  },\n  \"columns\": [\n    \"code\",\n    \"name\"\n  ]\n}"
+              },
+              "response": []
             }
           ],
-          "description": "Inventory Finish Goods — CRUD, lifecycle status, soft-delete/restore/clean, ForecastParam (RBAC-gated)."
+          "description": "Inventory Finish Goods \u2014 CRUD, lifecycle status, soft-delete/restore/clean, ForecastParam (RBAC-gated)."
         },
         {
           "name": "FG Master",
           "item": [
             {
-              "name": "Master — Sizes",
+              "name": "Master \u2014 Sizes",
               "request": {
                 "method": "GET",
                 "header": [
@@ -6480,7 +7247,7 @@
               }
             },
             {
-              "name": "Master — FG Categories",
+              "name": "Master \u2014 FG Categories",
               "request": {
                 "method": "GET",
                 "header": [
@@ -6505,7 +7272,7 @@
               }
             },
             {
-              "name": "Master — Units",
+              "name": "Master \u2014 Units",
               "request": {
                 "method": "GET",
                 "header": [
@@ -6698,7 +7465,7 @@
                         "{{rm_slug}}"
                       ]
                     },
-                    "description": "Enqueue manual resync satu RM ke Google Sheet. Requires `inventory:rm:write`. Returns 202 queued.\n\n**Env vars diperlukan:** RM_SHEET_SYNC_ENABLED=true, GOOGLE_RM_SHEET_ID, GOOGLE_RM_TAB_NAME\n\nAction ditentukan dari `deleted_at`: null → upsert, not-null → delete."
+                    "description": "Enqueue manual resync satu RM ke Google Sheet. Requires `inventory:rm:write`. Returns 202 queued.\n\n**Env vars diperlukan:** RM_SHEET_SYNC_ENABLED=true, GOOGLE_RM_SHEET_ID, GOOGLE_RM_TAB_NAME\n\nAction ditentukan dari `deleted_at`: null \u2192 upsert, not-null \u2192 delete."
                   }
                 },
                 {
@@ -6918,7 +7685,7 @@
               }
             },
             {
-              "name": "List RM — Search",
+              "name": "List RM \u2014 Search",
               "request": {
                 "method": "GET",
                 "header": [
@@ -6957,7 +7724,7 @@
               }
             },
             {
-              "name": "List RM — Filter Category / Unit / Supplier",
+              "name": "List RM \u2014 Filter Category / Unit / Supplier",
               "request": {
                 "method": "GET",
                 "header": [
@@ -7006,7 +7773,7 @@
               }
             },
             {
-              "name": "List RM — Trash",
+              "name": "List RM \u2014 Trash",
               "request": {
                 "method": "GET",
                 "header": [
@@ -7087,11 +7854,11 @@
                     "rm"
                   ]
                 },
-                "description": "Create RM dengan supplier existing (via supplier_slug). Unit dan raw_mat_category dikirim sebagai nama string — BE auto getOrCreate."
+                "description": "Create RM dengan supplier existing (via supplier_slug). Unit dan raw_mat_category dikirim sebagai nama string \u2014 BE auto getOrCreate."
               }
             },
             {
-              "name": "Create RM — Inline Supplier",
+              "name": "Create RM \u2014 Inline Supplier",
               "request": {
                 "method": "POST",
                 "header": [
@@ -7125,7 +7892,7 @@
                     "rm"
                   ]
                 },
-                "description": "Create RM dengan inline-create supplier baru (via objek supplier). unit dan raw_mat_category juga auto-create jika belum ada. BE upsert supplier by slug — idempoten jika nama sama dipanggil ulang."
+                "description": "Create RM dengan inline-create supplier baru (via objek supplier). unit dan raw_mat_category juga auto-create jika belum ada. BE upsert supplier by slug \u2014 idempoten jika nama sama dipanggil ulang."
               }
             },
             {
@@ -7468,7 +8235,7 @@
                         "stock?page=1&take=25"
                       ]
                     },
-                    "description": "List stok pivot RM per lokasi (paginated). Requires `inventory:rm:read`. Query: search, location_id, page, take, sortBy (barcode|name|updated_at — 'total' TIDAK sortable, computed pivot value), sortOrder."
+                    "description": "List stok pivot RM per lokasi (paginated). Requires `inventory:rm:read`. Query: search, location_id, page, take, sortBy (barcode|name|updated_at \u2014 'total' TIDAK sortable, computed pivot value), sortOrder."
                   }
                 },
                 {
@@ -7537,6 +8304,92 @@
                   }
                 }
               ]
+            },
+            {
+              "name": "RM Report CSV (ALL)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"search\": \"example\",\n    \"sortBy\": \"name\",\n    \"sortOrder\": \"asc\",\n    \"trash\": false\n  },\n  \"columns\": [\n    \"barcode\",\n    \"name\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/rm/report/csv",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "rm",
+                    "report",
+                    "csv"
+                  ]
+                },
+                "description": "Read-only POST report; permission `inventory:rm:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: CSV attachment, UTF-8 BOM + CRLF; chosen display columns. Omit columns for canonical default/import headers where supported. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"search\": \"example\",\n    \"sortBy\": \"name\",\n    \"sortOrder\": \"asc\",\n    \"trash\": false\n  },\n  \"columns\": [\n    \"barcode\",\n    \"name\"\n  ],\n  \"selected_ids\": [\n    \"{{rm_slug}}\"\n  ]\n}"
+              },
+              "response": []
+            },
+            {
+              "name": "RM Report PRINT (SELECTED)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"search\": \"example\",\n    \"sortBy\": \"name\",\n    \"sortOrder\": \"asc\",\n    \"trash\": false\n  },\n  \"columns\": [\n    \"barcode\",\n    \"name\"\n  ],\n  \"selected_ids\": [\n    \"{{rm_slug}}\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/rm/report/print",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "rm",
+                    "report",
+                    "print"
+                  ]
+                },
+                "description": "Read-only POST report; permission `inventory:rm:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: JSON success envelope with typed flat title/columns/rows/total and dataset metadata. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"search\": \"example\",\n    \"sortBy\": \"name\",\n    \"sortOrder\": \"asc\",\n    \"trash\": false\n  },\n  \"columns\": [\n    \"barcode\",\n    \"name\"\n  ]\n}"
+              },
+              "response": []
             }
           ]
         },
@@ -7545,7 +8398,7 @@
           "description": "Master thin-selectors (read-only) untuk field di form RM. unit shared dengan FG, rm-category baru. Inline-create terjadi di RM service bukan endpoint ini.",
           "item": [
             {
-              "name": "Master — Units",
+              "name": "Master \u2014 Units",
               "request": {
                 "method": "GET",
                 "header": [
@@ -7586,7 +8439,7 @@
               }
             },
             {
-              "name": "Master — RM Categories",
+              "name": "Master \u2014 RM Categories",
               "request": {
                 "method": "GET",
                 "header": [
@@ -7822,11 +8675,372 @@
                   "response": []
                 }
               ]
+            },
+            {
+              "name": "FG Issuance Report CSV (ALL)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"end_month\": 10,\n    \"end_year\": 2026,\n    \"search\": \"example\",\n    \"sortBy\": \"total_qty\",\n    \"sortOrder\": \"desc\"\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"period_2026_10\",\n    \"total_qty\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/issuance/fg/report/csv",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "issuance",
+                    "fg",
+                    "report",
+                    "csv"
+                  ]
+                },
+                "description": "Read-only POST report; permission `inventory:fg-issuance:export`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: CSV attachment, UTF-8 BOM + CRLF; chosen display columns. Omit columns for canonical default/import headers where supported. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"end_month\": 10,\n    \"end_year\": 2026,\n    \"search\": \"example\",\n    \"sortBy\": \"total_qty\",\n    \"sortOrder\": \"desc\"\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"period_2026_10\",\n    \"total_qty\"\n  ],\n  \"selected_ids\": [\n    \"{{fg_slug}}\"\n  ]\n}"
+              },
+              "response": []
+            },
+            {
+              "name": "FG Issuance Report PRINT (SELECTED)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"end_month\": 10,\n    \"end_year\": 2026,\n    \"search\": \"example\",\n    \"sortBy\": \"total_qty\",\n    \"sortOrder\": \"desc\"\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"period_2026_10\",\n    \"total_qty\"\n  ],\n  \"selected_ids\": [\n    \"{{fg_slug}}\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/issuance/fg/report/print",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "issuance",
+                    "fg",
+                    "report",
+                    "print"
+                  ]
+                },
+                "description": "Read-only POST report; permission `inventory:fg-issuance:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: JSON success envelope with typed flat title/columns/rows/total and dataset metadata. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"end_month\": 10,\n    \"end_year\": 2026,\n    \"search\": \"example\",\n    \"sortBy\": \"total_qty\",\n    \"sortOrder\": \"desc\"\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"period_2026_10\",\n    \"total_qty\"\n  ]\n}"
+              },
+              "response": []
+            },
+            {
+              "name": "FG Issuance Rekap Report CSV (ALL)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"year\": 2026,\n    \"month\": 10,\n    \"search\": \"example\",\n    \"sortBy\": \"total_qty\",\n    \"sortOrder\": \"desc\"\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"total_qty\",\n    \"locked\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/issuance/fg/rekap/report/csv",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "issuance",
+                    "fg",
+                    "rekap",
+                    "report",
+                    "csv"
+                  ]
+                },
+                "description": "Read-only POST report; permission `inventory:fg-issuance:export`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: CSV attachment, UTF-8 BOM + CRLF; chosen display columns. Omit columns for canonical default/import headers where supported. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"year\": 2026,\n    \"month\": 10,\n    \"search\": \"example\",\n    \"sortBy\": \"total_qty\",\n    \"sortOrder\": \"desc\"\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"total_qty\",\n    \"locked\"\n  ],\n  \"selected_ids\": [\n    \"{{fg_slug}}\"\n  ]\n}"
+              },
+              "response": []
+            },
+            {
+              "name": "FG Issuance Rekap Report PRINT (SELECTED)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"year\": 2026,\n    \"month\": 10,\n    \"search\": \"example\",\n    \"sortBy\": \"total_qty\",\n    \"sortOrder\": \"desc\"\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"total_qty\",\n    \"locked\"\n  ],\n  \"selected_ids\": [\n    \"{{fg_slug}}\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/issuance/fg/rekap/report/print",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "issuance",
+                    "fg",
+                    "rekap",
+                    "report",
+                    "print"
+                  ]
+                },
+                "description": "Read-only POST report; permission `inventory:fg-issuance:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: JSON success envelope with typed flat title/columns/rows/total and dataset metadata. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"year\": 2026,\n    \"month\": 10,\n    \"search\": \"example\",\n    \"sortBy\": \"total_qty\",\n    \"sortOrder\": \"desc\"\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"total_qty\",\n    \"locked\"\n  ]\n}"
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "RM Issuance",
+          "item": [
+            {
+              "name": "RM Issuance Report CSV (ALL)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"end_month\": 10,\n    \"end_year\": 2026,\n    \"search\": \"example\",\n    \"sortBy\": \"total_qty\",\n    \"sortOrder\": \"desc\"\n  },\n  \"columns\": [\n    \"rm_barcode\",\n    \"rm_name\",\n    \"period_2026_10\",\n    \"total_qty\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/issuance/rm/report/csv",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "issuance",
+                    "rm",
+                    "report",
+                    "csv"
+                  ]
+                },
+                "description": "Read-only POST report; permission `inventory:rm-issuance:export`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: CSV attachment, UTF-8 BOM + CRLF; chosen display columns. Omit columns for canonical default/import headers where supported. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"end_month\": 10,\n    \"end_year\": 2026,\n    \"search\": \"example\",\n    \"sortBy\": \"total_qty\",\n    \"sortOrder\": \"desc\"\n  },\n  \"columns\": [\n    \"rm_barcode\",\n    \"rm_name\",\n    \"period_2026_10\",\n    \"total_qty\"\n  ],\n  \"selected_ids\": [\n    \"{{rm_slug}}\"\n  ]\n}"
+              },
+              "response": []
+            },
+            {
+              "name": "RM Issuance Report PRINT (SELECTED)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"end_month\": 10,\n    \"end_year\": 2026,\n    \"search\": \"example\",\n    \"sortBy\": \"total_qty\",\n    \"sortOrder\": \"desc\"\n  },\n  \"columns\": [\n    \"rm_barcode\",\n    \"rm_name\",\n    \"period_2026_10\",\n    \"total_qty\"\n  ],\n  \"selected_ids\": [\n    \"{{rm_slug}}\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/issuance/rm/report/print",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "issuance",
+                    "rm",
+                    "report",
+                    "print"
+                  ]
+                },
+                "description": "Read-only POST report; permission `inventory:rm-issuance:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: JSON success envelope with typed flat title/columns/rows/total and dataset metadata. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"end_month\": 10,\n    \"end_year\": 2026,\n    \"search\": \"example\",\n    \"sortBy\": \"total_qty\",\n    \"sortOrder\": \"desc\"\n  },\n  \"columns\": [\n    \"rm_barcode\",\n    \"rm_name\",\n    \"period_2026_10\",\n    \"total_qty\"\n  ]\n}"
+              },
+              "response": []
+            },
+            {
+              "name": "RM Issuance Rekap Report CSV (ALL)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"year\": 2026,\n    \"month\": 10,\n    \"search\": \"example\",\n    \"sortBy\": \"total_qty\",\n    \"sortOrder\": \"desc\"\n  },\n  \"columns\": [\n    \"rm_barcode\",\n    \"rm_name\",\n    \"total_qty\",\n    \"locked\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/issuance/rm/rekap/report/csv",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "issuance",
+                    "rm",
+                    "rekap",
+                    "report",
+                    "csv"
+                  ]
+                },
+                "description": "Read-only POST report; permission `inventory:rm-issuance:export`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: CSV attachment, UTF-8 BOM + CRLF; chosen display columns. Omit columns for canonical default/import headers where supported. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"year\": 2026,\n    \"month\": 10,\n    \"search\": \"example\",\n    \"sortBy\": \"total_qty\",\n    \"sortOrder\": \"desc\"\n  },\n  \"columns\": [\n    \"rm_barcode\",\n    \"rm_name\",\n    \"total_qty\",\n    \"locked\"\n  ],\n  \"selected_ids\": [\n    \"{{rm_slug}}\"\n  ]\n}"
+              },
+              "response": []
+            },
+            {
+              "name": "RM Issuance Rekap Report PRINT (SELECTED)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"year\": 2026,\n    \"month\": 10,\n    \"search\": \"example\",\n    \"sortBy\": \"total_qty\",\n    \"sortOrder\": \"desc\"\n  },\n  \"columns\": [\n    \"rm_barcode\",\n    \"rm_name\",\n    \"total_qty\",\n    \"locked\"\n  ],\n  \"selected_ids\": [\n    \"{{rm_slug}}\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/issuance/rm/rekap/report/print",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "issuance",
+                    "rm",
+                    "rekap",
+                    "report",
+                    "print"
+                  ]
+                },
+                "description": "Read-only POST report; permission `inventory:rm-issuance:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: JSON success envelope with typed flat title/columns/rows/total and dataset metadata. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"year\": 2026,\n    \"month\": 10,\n    \"search\": \"example\",\n    \"sortBy\": \"total_qty\",\n    \"sortOrder\": \"desc\"\n  },\n  \"columns\": [\n    \"rm_barcode\",\n    \"rm_name\",\n    \"total_qty\",\n    \"locked\"\n  ]\n}"
+              },
+              "response": []
             }
           ]
         }
       ],
-      "description": "Modul Inventory — Finish Goods (CRUD + master selectors)"
+      "description": "Modul Inventory \u2014 Finish Goods (CRUD + master selectors)"
     },
     {
       "name": "Purchase",
@@ -8195,12 +9409,12 @@
                     }
                   }
                 },
-                "description": "Batalkan status PAID pada payment term secara transaksional. Requires purchase:po:{category}:pay. Body strict; reason 1–500 karakter. Returns 200, 400, 403, 404, 409, or 422 (DRAFT domain rule)."
+                "description": "Batalkan status PAID pada payment term secara transaksional. Requires purchase:po:{category}:pay. Body strict; reason 1\u2013500 karakter. Returns 200, 400, 403, 404, 409, or 422 (DRAFT domain rule)."
               },
               "response": []
             },
             {
-              "name": "Candidates — Legacy Combined",
+              "name": "Candidates \u2014 Legacy Combined",
               "event": [
                 {
                   "listen": "test",
@@ -8254,7 +9468,7 @@
               "response": []
             },
             {
-              "name": "Candidates — Fragrance",
+              "name": "Candidates \u2014 Fragrance",
               "request": {
                 "method": "GET",
                 "header": [
@@ -8293,7 +9507,7 @@
               "response": []
             },
             {
-              "name": "Candidates — General Local",
+              "name": "Candidates \u2014 General Local",
               "request": {
                 "method": "GET",
                 "header": [
@@ -8333,7 +9547,7 @@
               "response": []
             },
             {
-              "name": "Candidates — General Import",
+              "name": "Candidates \u2014 General Import",
               "request": {
                 "method": "GET",
                 "header": [
@@ -8373,7 +9587,7 @@
               "response": []
             },
             {
-              "name": "Candidates — Legacy Supplier Compare",
+              "name": "Candidates \u2014 Legacy Supplier Compare",
               "event": [
                 {
                   "listen": "test",
@@ -8419,7 +9633,7 @@
               "response": []
             },
             {
-              "name": "Candidates — Fragrance Supplier Compare (Scoped)",
+              "name": "Candidates \u2014 Fragrance Supplier Compare (Scoped)",
               "request": {
                 "method": "GET",
                 "header": [
@@ -8450,7 +9664,7 @@
               "response": []
             },
             {
-              "name": "Candidates — Add Fragrance to Draft (Scoped)",
+              "name": "Candidates \u2014 Add Fragrance to Draft (Scoped)",
               "request": {
                 "method": "POST",
                 "header": [

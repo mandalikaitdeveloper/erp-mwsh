@@ -1,0 +1,123 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import prisma from "../../config/prisma.js";
+import * as forecast from "../../modules/application/forecast/forecast.service.js";
+import * as rmForecast from "../../modules/application/forecast/rm/rm-forecast.service.js";
+import * as recipe from "../../modules/application/forecast/recipe/recipe.service.js";
+import { parse } from "csv-parse/sync";
+import { z } from "zod";
+import { FGRecipeImportRowSchema } from "@erp/shared/forecast/recipe/import/import.schema";
+const PREFIX = "REPORT-C-";
+const period = { start_month: 1, start_year: 2026, horizon: 4 };
+async function cleanup() {
+    await prisma.fGRecipeItem.deleteMany({ where: { recipe: { fg: { slug: { startsWith: PREFIX } } } } });
+    await prisma.fGRecipe.deleteMany({ where: { fg: { slug: { startsWith: PREFIX } } } });
+    await prisma.forecast.deleteMany({ where: { fg: { slug: { startsWith: PREFIX } } } });
+    await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { slug: { startsWith: PREFIX } } } });
+    await prisma.finishGood.deleteMany({ where: { slug: { startsWith: PREFIX } } });
+    await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: PREFIX } } });
+    await prisma.supplier.deleteMany({ where: { slug: { startsWith: PREFIX } } });
+    await prisma.forecastConfigHistory.deleteMany({ where: { actor_email: "report-c@test.local" } });
+    await prisma.forecastGroup.deleteMany({ where: { name: { startsWith: PREFIX } } });
+}
+beforeEach(cleanup);
+afterEach(cleanup);
+test("Recipe default CSV retains importable ingredient rows for ALL and SELECTED", async () => {
+    const fg = await prisma.finishGood.create({ data: { code: PREFIX, slug: PREFIX, name: PREFIX, status: "ACTIVE" } });
+    const rm = await prisma.rawMaterial.create({ data: { barcode: PREFIX, slug: PREFIX, name: PREFIX } });
+    await prisma.fGRecipe.create({ data: { fg_id: fg.id, description: "=roundtrip", items: { create: { rm_id: rm.id, quantity: 1.25, use_size_calc: true } } } });
+    for (const scope of ["ALL", "SELECTED"] as const) {
+        const query = { search: PREFIX, recipe_state: "with_recipe" } as const;
+        const buffer = await recipe.reportCsv(scope === "SELECTED" ? { scope, query, selected_ids: [fg.slug] } : { scope, query });
+        const rows = z.array(z.record(z.string(), z.string())).parse(parse(buffer.toString(), { columns: true, bom: true, skip_empty_lines: true }));
+        expect(rows).toHaveLength(1);
+        const row = FGRecipeImportRowSchema.parse(rows[0]);
+        expect(row["RM BARCODE"]).toBe(PREFIX);
+        expect(row.QUANTITY).toBe(1.25);
+        expect(row["USE SIZE CALC"]).toBe(true);
+        expect(row.DESCRIPTION).toBe("=roundtrip");
+    }
+});
+test("Forecast FG and Others ALL full scope and SELECTED exact cross-page order", async () => {
+    await prisma.finishGood.createMany({ data: Array.from({ length: 200 }, (_, i) => ({ code: `${PREFIX}${String(i).padStart(3, "0")}`, slug: `${PREFIX}${String(i).padStart(3, "0")}`, name: `${PREFIX}${i}`, status: "ACTIVE", is_others: false })) });
+    await prisma.finishGood.create({ data: { code: `${PREFIX}OTHER`, slug: `${PREFIX}OTHER`, name: "Other decoy", status: "ACTIVE", is_others: true } });
+    const all = await forecast.reportRows({ scope: "ALL", query: { ...period, search: PREFIX, is_others: false }, columns: ["fg_code", "fg_name"] });
+    expect(all.total).toBe(200);
+    const selected = await forecast.reportRows({ scope: "SELECTED", selected_ids: [0, 1, 2, 3, 4].reverse().map(i => `${PREFIX}${String(i).padStart(3, "0")}`), query: { ...period, search: PREFIX, is_others: false }, columns: ["fg_code"] });
+    expect(selected.rows.map(row => row.fg_code)).toEqual([0, 1, 2, 3, 4].map(i => `${PREFIX}${String(i).padStart(3, "0")}`));
+    const others = await forecast.reportOthersRows({ scope: "ALL", query: { ...period, search: PREFIX }, columns: ["fg_code"] });
+    expect(others.total).toBe(1);
+    await expect(forecast.reportRows({ scope: "SELECTED", selected_ids: Array.from({ length: 50_000 }, (_, i) => `missing-${i}`), query: period })).rejects.toThrow("Refresh");
+});
+test("Recipe reports preserve product identity and exact selection", async () => {
+    const fg = await prisma.finishGood.create({ data: { code: PREFIX, slug: PREFIX, name: PREFIX, status: "ACTIVE" } });
+    const report = await recipe.reportRows({ scope: "SELECTED", selected_ids: [fg.slug], query: { recipe_state: "without_recipe" }, columns: ["fg_code", "item_count"] });
+    expect(report.total).toBe(1);
+    expect(report.rows[0]).toEqual({ fg_code: PREFIX, item_count: 0 });
+    await expect(recipe.reportRows({ scope: "SELECTED", selected_ids: Array.from({ length: 50_000 }, (_, i) => `missing-${i}`), query: { recipe_state: "without_recipe" } })).rejects.toThrow("Refresh");
+});
+test("RM report rejects stale IDs before an unbounded planning calculation", async () => {
+    await expect(rmForecast.reportRows({ scope: "SELECTED", selected_ids: Array.from({ length: 50_000 }, (_, i) => `missing-${i}`), query: period })).rejects.toThrow("Refresh");
+});
+
+test("RM ALL full scope and selected rows retain the full query order", async () => {
+    await prisma.rawMaterial.createMany({ data: Array.from({ length: 200 }, (_, i) => ({ barcode: `${PREFIX}${String(i).padStart(3, "0")}`, slug: `${PREFIX}${String(i).padStart(3, "0")}`, name: `${PREFIX}${i}` })) });
+    const query = { ...period, search: PREFIX, sortBy: "code", sortOrder: "asc" } as const;
+    const all = await rmForecast.reportRows({ scope: "ALL", query, columns: ["rm_code", "rm_name"] });
+    expect(all.total).toBe(200);
+    const selected = await rmForecast.reportRows({ scope: "SELECTED", selected_ids: [0, 1, 2, 3, 4].reverse().map(i => `${PREFIX}${String(i).padStart(3, "0")}`), query, columns: ["rm_code"] });
+    expect(selected.rows.map(row => row.rm_code)).toEqual([0, 1, 2, 3, 4].map(i => `${PREFIX}${String(i).padStart(3, "0")}`));
+});
+
+test("FG report preserves surplus and coverage display from the existing table", async () => {
+    const fg = await prisma.finishGood.create({ data: { code: PREFIX, slug: PREFIX, name: PREFIX, status: "ACTIVE" } });
+    const legacy = await forecast.get({ ...period, search: PREFIX });
+    const row = legacy.items.find(item => item.fg_slug === fg.slug);
+    expect(row).toBeDefined();
+    if (!row) throw new Error("Fixture FG missing");
+    const number = (value: number) => new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(Math.round(value));
+    const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+    const expected = row.need_produce > 0 ? `Produksi ${number(row.need_produce)}` : `Sisa ${number(row.stock_surplus)}${row.stock_covered_until ? ` s/d ${months[row.stock_covered_until.month - 1]} ${row.stock_covered_until.year}` : ""}`;
+    const report = await forecast.reportRows({ scope: "SELECTED", selected_ids: [fg.slug], query: period, columns: ["need_produce"] });
+    expect(report.rows[0]?.need_produce).toBe(expected);
+    expect(String(report.rows[0]?.need_produce)).toStartWith("Sisa ");
+    await expect(forecast.reportRows({ scope: "SELECTED", selected_ids: [fg.slug], query: { ...period, export_mode: "PURE" }, columns: ["need_produce"] })).rejects.toThrow("kolom");
+    await expect(forecast.reportRows({ scope: "SELECTED", selected_ids: [fg.slug], query: period, columns: ["forecast-values", "forecast-values:2026:1"] })).rejects.toThrow("duplikasi");
+});
+
+test("RM report preserves Master and group projections and valid 50k Others selection", async () => {
+    const originalSetting = await prisma.forecastSetting.findUnique({ where: { id: 1 } });
+    await prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, fg_forecast_active: false }, update: { fg_forecast_active: false } });
+    try {
+    const rm = await prisma.rawMaterial.create({ data: { barcode: PREFIX, slug: PREFIX, name: PREFIX } });
+    const supplier = await prisma.supplier.create({ data: { code: PREFIX, slug: PREFIX, name: PREFIX, is_fragrance: true } });
+    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, raw_material_id: rm.id, unit_price: 1, is_preferred: true } });
+    await prisma.rMForecast.create({ data: { rm_id: rm.id, month: 1, year: 2026, base_forecast: 70, final_forecast: 70, forecast_for: new Date("2026-01-01"), generated_in: new Date("2026-01-01") } });
+    await prisma.rMNeedOverride.create({ data: { rm_id: rm.id, month: 1, year: 2026, quantity: 20, created_by: "report-c@test.local" } });
+    const query = { ...period, search: PREFIX, export_mode: "table" } as const;
+    const master = await rmForecast.reportRows({ scope: "SELECTED", selected_ids: [rm.slug], query, columns: ["forecast-values", "need_produce"] });
+    const legacy = (await rmForecast.get(query)).items[0];
+    expect(legacy).toBeDefined();
+    if (!legacy) throw new Error("Fixture RM missing");
+    expect(master.title).toBe("Master RM");
+    expect(master.columns[0]?.label).toBe("FC Jan 2026");
+    expect(master.rows[0]?.["forecast-values:2026:1"]).toBe(70);
+    expect(master.rows[0]?.need_produce).toBe("Pembelian 70");
+    await expect(rmForecast.reportRows({ scope: "SELECTED", selected_ids: [rm.slug], query, columns: ["forecast-values", "forecast-values:2026:1"] })).rejects.toThrow("duplikasi");
+    const group = await rmForecast.reportRows({ scope: "SELECTED", selected_ids: [rm.slug], query: { ...query, group: "FFO" }, columns: ["forecast-values", "need_produce"] });
+    expect(group.title).toBe("Rekomendasi FFO");
+    expect(group.columns[0]?.label).toBe("NEED Jan 2026");
+    expect(group.rows[0]?.["forecast-values:2026:1"]).toBe(20);
+    expect(legacy.planning?.monthly[0]?.effective_need).toBe(20);
+    expect(group.rows[0]?.need_produce).toBe(legacy.need_produce > 0 ? `Pembelian ${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(Math.round(legacy.need_produce))}` : legacy.need_produce < 0 ? `Sisa ${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(Math.round(Math.abs(legacy.need_produce)))}` : "0");
+    const largePrefix = `${PREFIX}large-`;
+    await prisma.$executeRaw`INSERT INTO raw_materials(id,slug,barcode,name,is_others,created_at,updated_at) SELECT ${largePrefix} || n::text, ${largePrefix} || n::text, ${largePrefix} || LPAD(n::text,5,'0'), ${largePrefix} || n::text, TRUE, NOW(), NOW() FROM generate_series(1,50000) AS n`;
+    const selected = Array.from({ length: 50_000 }, (_, i) => `${largePrefix}${i + 1}`);
+    const others = await rmForecast.reportRows({ scope: "SELECTED", selected_ids: selected, query: { ...period, is_others: true, search: largePrefix }, columns: ["rm_code"] });
+    expect(others.total).toBe(50_000);
+    expect(others.rows).toHaveLength(50_000);
+    expect(new Set(others.rows.map(row => row.rm_code)).size).toBe(50_000);
+    } finally {
+        if (originalSetting) await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_forecast_active: originalSetting.fg_forecast_active } });
+        else await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
+    }
+}, 120_000);

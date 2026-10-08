@@ -1,3 +1,5 @@
+import { RequestForecastOthersReportSchema, ResponseForecastOthersReportSchema, type RequestForecastOthersReportDTO, type ResponseForecastOthersReportDTO } from "@erp/shared/forecast/forecast.schema";
+import { RequestForecastReportSchema, ResponseForecastReportSchema, type RequestForecastReportDTO, type ResponseForecastReportDTO } from "@erp/shared/forecast/forecast.schema";
 import { apiFetch, apiFetchBlob } from "@/lib/api";
 import {
     QueryForecastSchema,
@@ -123,3 +125,15 @@ export const bulkResetOthers = (
     body: Required<Pick<RequestForecastDTO, "fg_slugs" | "month" | "year">>,
 ): Promise<ResponseForecastResetDTO> =>
     apiFetch<ResponseForecastResetDTO>(`${BASE}/others/bulk-reset`, { method: "PATCH", json: body }).then((response) => ResponseForecastResetSchema.parse(response));
+
+export const exportReportCsv = async (body: RequestForecastReportDTO): Promise<Blob> =>
+    apiFetchBlob(`/forecast/report/csv`, { method: "POST", json: RequestForecastReportSchema.parse(body) });
+
+export const report = async (body: RequestForecastReportDTO): Promise<ResponseForecastReportDTO> =>
+    ResponseForecastReportSchema.parse(await apiFetch<unknown>(`/forecast/report/print`, { method: "POST", json: RequestForecastReportSchema.parse(body) }));
+
+export const exportOthersReportCsv = async (body: RequestForecastOthersReportDTO): Promise<Blob> =>
+    apiFetchBlob(`/forecast/others/report/csv`, { method: "POST", json: RequestForecastOthersReportSchema.parse(body) });
+
+export const othersReport = async (body: RequestForecastOthersReportDTO): Promise<ResponseForecastOthersReportDTO> =>
+    ResponseForecastOthersReportSchema.parse(await apiFetch<unknown>(`/forecast/others/report/print`, { method: "POST", json: RequestForecastOthersReportSchema.parse(body) }));

@@ -6,6 +6,7 @@ import {
     listHandler, detailHandler, createHandler, updateHandler,
     softDeleteHandler, restoreHandler, cleanHandler,
 } from "./outlet.controller.js";
+import createUploadRoute from "./upload/upload.route.js";
 import type { RequestUser } from "../../../types/index.js";
 
 const outletRoute = new Hono<{ Variables: { user: RequestUser } }>();
@@ -21,6 +22,10 @@ outletRoute.patch("/restore/:slug",
     validate("param", ParamOutletSchema),
     restoreHandler,
 );
+
+// Sales/BARDAT JSON upload mounts — separate permission, before /:slug
+outletRoute.route("/sales/upload", createUploadRoute("SALES"));
+outletRoute.route("/bardat/upload", createUploadRoute("BARDAT"));
 
 // Collection routes
 outletRoute.get("/",

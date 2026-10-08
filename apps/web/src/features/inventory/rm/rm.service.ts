@@ -1,3 +1,4 @@
+import { RequestRMReportSchema, ResponseRMReportSchema, type RequestRMReportDTO, type ResponseRMReportDTO } from "@erp/shared/inventory/rm/rm.schema";
 import { apiFetch, apiFetchBlob } from "@/lib/api";
 import type { RequestRMDTO, ResponseRMDTO, RequestRMBulkForecastDTO } from "@erp/shared/inventory/rm/rm.schema";
 import type { ResponseRMExportRowsDTO } from "@erp/shared/inventory/rm/rm.schema";
@@ -88,3 +89,11 @@ export const exportRows = (params: QueryRMDTO = {}): Promise<ResponseRMExportRow
     apiFetch(`${BASE}/export/print`, {
         searchParams: toParams({ ...params, page: undefined, take: undefined }),
     });
+
+export const exportReportCsv = async (body: RequestRMReportDTO): Promise<Blob> =>
+    apiFetchBlob(`${BASE}/report/csv`, { method: "POST", json: RequestRMReportSchema.parse(body) });
+
+export const report = async (body: RequestRMReportDTO): Promise<ResponseRMReportDTO> =>
+    ResponseRMReportSchema.parse(await apiFetch<unknown>(`${BASE}/report/print`, {
+        method: "POST", json: RequestRMReportSchema.parse(body),
+    }));

@@ -1,3 +1,4 @@
+import { BadRequestError, ConflictError } from "../../../../../lib/errors.js";
 import { Prisma } from "@prisma/client";
 import type {
     RmPlanningGroupDTO,
@@ -20,6 +21,7 @@ export type RmPlanningScopeInput = {
     activeMode: boolean;
     skip: number;
     take: number;
+    report?: { selected?: readonly string[]; maxRows: number };
 };
 
 const PREFERRED_SUPPLIER_CTE = Prisma.sql`
@@ -35,6 +37,17 @@ const PREFERRED_SUPPLIER_CTE = Prisma.sql`
     GROUP BY sm.raw_material_id
 `;
 
+/**
+ * RM barcodes intentionally excluded from the Forecast RM / Rekomendasi list.
+ * Kept as an explicit code-level exclusion (no master column exists for a
+ * forecast-specific hide) so it is reviewable and single-sourced.
+ */
+const EXCLUDED_FORECAST_RM_BARCODES: readonly string[] = ["FO-ALK"];
+
+const excludedBarcodeSql = EXCLUDED_FORECAST_RM_BARCODES.length > 0
+    ? Prisma.sql`AND rm.barcode NOT IN (${Prisma.join(EXCLUDED_FORECAST_RM_BARCODES)})`
+    : Prisma.empty;
+
 const orderSql = (input: RmPlanningScopeInput): Prisma.Sql => {
     const direction = input.sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
     if (input.sortBy === "code") {
@@ -45,6 +58,32 @@ const orderSql = (input: RmPlanningScopeInput): Prisma.Sql => {
     }
     return Prisma.sql`ORDER BY base.updated_at ${direction} NULLS LAST, base.id ASC`;
 };
+
+/**
+ * Default-order join: per-RM demand derived from the latest FG-issuance month,
+ * exploded through the recipe exactly like `fetchBomSalesMap` (ACTIVE, non-deleted
+ * FG; `use_size_calc` applies the FG size). Expressed as SQL so the page stays
+ * database-paginated. Empty/missing issuance ⇒ every demand is NULL (order falls
+ * back to base.id); the latest month is resolved by self-subquery.
+ */
+const LATEST_DEMAND_JOIN = Prisma.sql`
+    LEFT JOIN (
+        SELECT ri.rm_id,
+            SUM(iss.qty * ri.quantity * CASE WHEN ri.use_size_calc THEN COALESCE(sz.size, 1) ELSE 1 END) AS demand_qty
+        FROM fg_recipe_items ri
+        JOIN finish_goods fg ON fg.id = ri.fg_id AND fg.deleted_at IS NULL AND fg.status = 'ACTIVE'
+        LEFT JOIN finish_good_sizes sz ON sz.id = fg.size_id
+        JOIN (
+            SELECT fi.fg_id, SUM(fi.qty)::numeric AS qty
+            FROM fg_issuances fi
+            WHERE (fi.year, fi.month) = (
+                SELECT year, month FROM fg_issuances ORDER BY year DESC, month DESC LIMIT 1
+            )
+            GROUP BY fi.fg_id
+        ) iss ON iss.fg_id = ri.fg_id
+        GROUP BY ri.rm_id
+    ) demand ON demand.rm_id = base.id
+`;
 
 /**
  * Resolve the regular-RM page scope. Supplier grouping, visibility, search and
@@ -99,26 +138,54 @@ export const fetchRmPlanningScope = async (
             LEFT JOIN rm_safety_stocks ss
                 ON ss.rm_id = rm.id AND ss.year = ${anchor.year} AND ss.month = ${anchor.month}
             WHERE rm.deleted_at IS NULL AND rm.is_others = false
+            ${excludedBarcodeSql}
             ${search}
+            ${input.report?.selected ? Prisma.sql`AND rm.slug = ANY(${[...input.report.selected]}::text[])` : Prisma.empty}
         )
     `;
+    const pagination = input.report ? Prisma.empty : Prisma.sql`LIMIT ${input.take} OFFSET ${input.skip}`;
+    const validateCount = (total: number) => {
+        if (input.report?.selected && total !== input.report.selected.length) throw new ConflictError("Pilihan data berubah. Refresh dan pilih ulang.");
+        if (input.report && total > input.report.maxRows) throw new BadRequestError("Data terlalu besar. Persempit filter; maksimal 50.000 baris.");
+    };
     const filters = Prisma.sql`WHERE true ${groupFilter} ${visibilityFilter} ${statusFilter}`;
 
+    // Default ordering: greatest demand from the latest FG-issuance month first,
+    // computed in SQL (LATEST_DEMAND_JOIN) so the page remains DB-paginated.
+    if (input.sortBy === undefined) {
+        const countRows = await db.$queryRaw<Array<{ total: number }>>(Prisma.sql`
+            ${baseCte} SELECT COUNT(*)::int AS total FROM base ${filters}
+        `);
+        const total = countRows[0]?.total ?? 0;
+        validateCount(total);
+        if (total === 0) return { rmIds: [], total: 0 };
+        const pageRows = await db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+            ${baseCte}
+            SELECT base.id FROM base
+            ${LATEST_DEMAND_JOIN}
+            ${filters}
+            ORDER BY COALESCE(demand.demand_qty, 0) DESC, base.id ASC
+            ${pagination}
+        `);
+        return { rmIds: pageRows.map((row) => row.id), total };
+    }
+
     if (input.sortBy === "need_produce" && input.activeMode) {
+        const preflight = await db.$queryRaw<Array<{ total: number }>>`${baseCte} SELECT COUNT(*)::int AS total FROM base ${filters}`;
+        validateCount(preflight[0]?.total ?? 0);
         const candidates = await db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
             ${baseCte} SELECT base.id FROM base ${filters}
         `);
         if (candidates.length === 0) return { rmIds: [], total: 0 };
-        const source = await loadRmPlanningSource(
-            db,
-            candidates.map((row) => row.id),
-            { month: anchor.month, year: anchor.year, horizon: 2 },
-        );
-        const overrides = await db.rMNeedOverride.findMany({
-            where: { rm_id: { in: candidates.map((row) => row.id) }, month: anchor.month, year: anchor.year },
-            select: { rm_id: true, quantity: true },
-        });
-        const overrideByRm = new Map(overrides.map((row) => [row.rm_id, row.quantity.toNumber()]));
+        const source = new Map<string, import("./rm-planning.source.shared.js").RmPlanningSourceEntry>();
+        const overrideByRm = new Map<string, number>();
+        for (let offset = 0; offset < candidates.length; offset += 1000) {
+            const ids = candidates.slice(offset, offset + 1000).map(row => row.id);
+            const batchSource = await loadRmPlanningSource(db, ids, { month: anchor.month, year: anchor.year, horizon: 2 });
+            batchSource.forEach((value,key) => source.set(key,value));
+            const overrides = await db.rMNeedOverride.findMany({ where: { rm_id: { in: ids }, month: anchor.month, year: anchor.year }, select: { rm_id: true, quantity: true } });
+            overrides.forEach(row => overrideByRm.set(row.rm_id, row.quantity.toNumber()));
+        }
         const keyByRm = new Map(
             candidates.map((row) => [row.id, overrideByRm.get(row.id) ?? source.get(row.id)?.monthly[0]?.toNumber() ?? 0]),
         );
@@ -129,7 +196,7 @@ export const fetchRmPlanningScope = async (
             return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
         });
         return {
-            rmIds: sorted.slice(input.skip, input.skip + input.take).map((row) => row.id),
+            rmIds: (input.report ? sorted : sorted.slice(input.skip, input.skip + input.take)).map((row) => row.id),
             total: sorted.length,
         };
     }
@@ -138,11 +205,12 @@ export const fetchRmPlanningScope = async (
         ${baseCte} SELECT COUNT(*)::int AS total FROM base ${filters}
     `);
     const total = countRows[0]?.total ?? 0;
+    validateCount(total);
     if (total === 0) return { rmIds: [], total: 0 };
 
     const pageRows = await db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
         ${baseCte} SELECT base.id FROM base ${filters} ${orderSql(input)}
-        LIMIT ${input.take} OFFSET ${input.skip}
+        ${pagination}
     `);
     return { rmIds: pageRows.map((row) => row.id), total };
 };

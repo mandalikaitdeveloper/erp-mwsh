@@ -1,3 +1,6 @@
+import { REPORT_MAX_BODY_BYTES } from "@erp/shared/report/report.schema";
+import { RequestFGRecipeTableReportSchema } from "@erp/shared/forecast/recipe/recipe.schema";
+import { reportPrintHandler, reportCsvHandler } from "./recipe.controller.js";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { requirePerm } from "../../../../middleware/permission.js";
@@ -15,6 +18,9 @@ import materialsRoute from "./materials/materials.route.js";
 import type { RequestUser } from "../../../../types/index.js";
 
 const recipeRoute = new Hono<{ Variables: { user: RequestUser } }>();
+
+recipeRoute.post("/report/print", requirePerm("forecast:recipe:read"), bodyLimit({ maxSize: REPORT_MAX_BODY_BYTES, onError: () => { throw new PayloadTooLargeError("Report body exceeds 16 MiB."); } }), validate("json", RequestFGRecipeTableReportSchema), reportPrintHandler);
+recipeRoute.post("/report/csv", requirePerm("forecast:recipe:read"), bodyLimit({ maxSize: REPORT_MAX_BODY_BYTES, onError: () => { throw new PayloadTooLargeError("Report body exceeds 16 MiB."); } }), validate("json", RequestFGRecipeTableReportSchema), reportCsvHandler);
 
 recipeRoute.use("/import/preview", bodyLimit({
     maxSize: 11 * 1024 * 1024,

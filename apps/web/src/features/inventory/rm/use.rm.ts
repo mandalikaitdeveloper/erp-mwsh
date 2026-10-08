@@ -1,3 +1,8 @@
+import { QueryRMSchema } from "@erp/shared/inventory/rm/rm.schema";
+import { RequestRMReportSchema, RM_REPORT_COLUMN_KEYS, type RequestRMReportDTO, type ResponseRMReportDTO } from "@erp/shared/inventory/rm/rm.schema";
+import { useActionTableReport } from "@/hooks/use-table-report-actions";
+import type { PrintReportIdentity } from "@/lib/utils/print-report";
+import { renderRMReport } from "./components/rm-print";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import {
   useQuery,
@@ -298,4 +303,42 @@ export function useInventoryRMQuery(params?: QueryRMDTO) {
     isFetching: q.listIsFetching,
     refetch: q.listRefetch,
   };
+}
+
+export interface RMReportOptions {
+    query: QueryRMDTO;
+    columnIds: readonly string[];
+    selectedIds: readonly string[];
+    scope: "ALL" | "SELECTED";
+    preparedBy?: PrintReportIdentity;
+}
+
+function reportRMColumnId(id: string): string {
+    switch (id) {
+        case "is_others": return "others";
+        case "z_value": return "zValue";
+        case "suppliers": return "supplier";
+        default: return id;
+    }
+}
+
+export function buildRMReportRequest(options: RMReportOptions): RequestRMReportDTO {
+    const { page: _page, take: _take, visibleColumns: _visibleColumns, ...query } = QueryRMSchema.parse(options.query);
+    const columns = [...new Set(options.columnIds.map(reportRMColumnId).filter((id): id is typeof RM_REPORT_COLUMN_KEYS[number] =>
+        RM_REPORT_COLUMN_KEYS.some((key) => key === id)))];
+    return RequestRMReportSchema.parse({
+        scope: options.scope, query, columns,
+        ...(options.scope === "SELECTED" ? { selected_ids: [...new Set(options.selectedIds)] } : {}),
+    });
+}
+
+export function useActionRMReport() {
+    const action = useActionTableReport<RequestRMReportDTO, ResponseRMReportDTO>({
+        csv: rmService.exportReportCsv, report: rmService.report, filename: "rms.csv", render: renderRMReport,
+    });
+    return {
+        isPending: action.isPending,
+        exportCsv: (options: RMReportOptions): Promise<void> => action.exportCsvSnapshot(() => buildRMReportRequest(options)),
+        printPdf: (options: RMReportOptions): Promise<void> => action.printPdfSnapshot(() => buildRMReportRequest(options), options.preparedBy),
+    };
 }

@@ -1,3 +1,4 @@
+import { createReportRequestSchema, ResponseTableReportSchema } from "../../report/report.schema.js";
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
 import { isForecastPeriodRangeValid, FORECAST_PERIOD_RANGE_ERROR } from "../forecast-period.js";
@@ -141,3 +142,23 @@ export const ResponseFGRecipeMaterialListSchema = z.object({ ...recipePagination
 export type ResponseFGRecipeMaterialListDTO = z.infer<typeof ResponseFGRecipeMaterialListSchema>;
 export const ResponseFGRecipeDeleteSchema = z.object({ message: z.string() });
 export type ResponseFGRecipeDeleteDTO = z.infer<typeof ResponseFGRecipeDeleteSchema>;
+
+export const FG_RECIPE_TABLE_REPORT_COLUMN_KEYS = ["fg_code", "fg_name", "fg_unit", "description", "item_count", "updated_at", "rm_barcode", "rm_name", "rm_unit", "quantity", "use_size_calc"] as const;
+const recipeTableReportColumn = z.enum(FG_RECIPE_TABLE_REPORT_COLUMN_KEYS);
+const recipeTableReportQuery = z.object({
+  search: QueryFGRecipeSchema.shape.search,
+  recipe_state: QueryFGRecipeSchema.shape.recipe_state,
+  sortBy: QueryFGRecipeSchema.shape.sortBy,
+  sortOrder: QueryFGRecipeSchema.shape.sortOrder,
+  start_month: z.number().int().min(1).max(12).optional(),
+  start_year: z.number().int().min(2000).max(2100).optional(),
+  horizon: z.number().int().min(1).max(12).transform(value => Math.max(4, value)).optional(),
+}).strict().superRefine((query, context) => {
+  if (query.start_year !== undefined && query.start_month !== undefined && !isForecastPeriodRangeValid(query.start_year, query.start_month, query.horizon ?? 4)) context.addIssue({ code: "custom", path: ["horizon"], message: FORECAST_PERIOD_RANGE_ERROR });
+});
+export const RequestFGRecipeTableReportSchema = createReportRequestSchema(z.string().trim().min(1).max(150), recipeTableReportQuery, recipeTableReportColumn);
+export type RequestFGRecipeTableReportDTO = z.input<typeof RequestFGRecipeTableReportSchema>;
+export const ResponseFGRecipeTableReportSchema = ResponseTableReportSchema.safeExtend({
+  columns: z.array(z.object({ key: recipeTableReportColumn, label: z.string().min(1).max(150) }).strict()).min(1),
+});
+export type ResponseFGRecipeTableReportDTO = z.infer<typeof ResponseFGRecipeTableReportSchema>;

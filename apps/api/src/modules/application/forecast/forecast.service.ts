@@ -38,7 +38,6 @@ export { buildSafetyStockResetWhere } from "./internal/forecast.period.utils.js"
 
 const DEFAULT_FORECAST_HORIZON = 4;
 const EXPORT_MAX_ROWS = 50_000;
-const EXPORT_PAGE_SIZE = 500;
 
 const csvEscape = (value: unknown): string => {
     const original = value == null ? "" : String(typeof value === "number" ? Math.round(value) : value);
@@ -93,16 +92,11 @@ export const exportCsv = async (query: QueryForecastDTO): Promise<Buffer> => {
     }
     const now = new Date();
     const exportQuery = { ...query, start_year: query.start_year ?? now.getUTCFullYear(), start_month: query.start_month ?? now.getUTCMonth() + 1 };
-    const rows: ResponseForecastDTO[] = [];
-    let page = 1;
-    let total = 0;
-    do {
-        const result = await getForecast(prisma, { ...exportQuery, page, take: EXPORT_PAGE_SIZE }, EXPORT_MAX_ROWS);
-        total = result.total;
-        rows.push(...result.items);
-        page += 1;
-        if (result.items.length === 0) break;
-    } while (rows.length < total);
+    const { Prisma } = await import("@prisma/client");
+    const rows = await prisma.$transaction(async tx => {
+        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+        return (await getForecast(tx, exportQuery, EXPORT_MAX_ROWS, { maxRows: EXPORT_MAX_ROWS })).items;
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 120_000 });
     if (query.export_columns !== undefined) {
         const columns = buildForecastReportColumns(rows, selectedIds ?? [], undefined, query.export_mode);
         return toCsv(columns.map((column) => column.label), rows.map((row) =>
@@ -207,3 +201,54 @@ export const bulkResetOthers = async (
     actorEmail: string,
 ): Promise<ResponseForecastResetDTO> =>
     bulkResetOthersForecast(prisma, fg_slugs, month, year, actorEmail);
+
+export const reportRows = async (request: import("@erp/shared/forecast/forecast.schema").RequestForecastReportDTO): Promise<import("@erp/shared/forecast/forecast.schema").ResponseForecastReportDTO> => {
+    const { ResponseForecastReportSchema } = await import("@erp/shared/forecast/forecast.schema");
+    const { Prisma } = await import("@prisma/client");
+    const query: QueryForecastDTO = { ...request.query, start_month: request.query?.start_month ?? request.query?.month, start_year: request.query?.start_year ?? request.query?.year };
+    return prisma.$transaction(async tx => {
+        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+        const result = await getForecast(tx, query, undefined, { selectedSlugs: request.scope === "SELECTED" ? request.selected_ids : undefined, maxRows: EXPORT_MAX_ROWS });
+        const now = new Date();
+        const anchor = { year: query.start_year ?? now.getUTCFullYear(), month: query.start_month ?? now.getUTCMonth() + 1 };
+        const periods = Array.from({ length: query.horizon ?? 4 }, (_, i) => { const date = new Date(Date.UTC(anchor.year, anchor.month - 1 + i, 1)); return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1 }; });
+        const settings = await tx.forecastSetting.findUnique({ where: { id: 1 } });
+        const history_periods = Array.from({ length: settings?.sales_history_months ?? 3 }, (_, i) => { const date = new Date(Date.UTC(anchor.year, anchor.month - 1 - (settings?.sales_history_months ?? 3) + i, 1)); return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1 }; });
+        const requested = request.columns ?? ["fg_code", "fg_name", "sales-history", "forecast-values", "total_forecast", "safety_stock", "total_demand", "current_stock", "need_produce"];
+        const plan = requested.flatMap(key => {
+            if (key === "sales-history" || key === "forecast-values") {
+                return (key === "sales-history" ? history_periods : periods).map(period => ({ key: `${key}:${period.year}:${period.month}`, label: `${key === "sales-history" ? "ACT" : "FC"} ${CSV_MONTHS_SHORT[period.month - 1]} ${period.year}`, value: (row: ResponseForecastDTO) => {
+                    if (key === "sales-history") return row.sales_history.find(p => p.year === period.year && p.month === period.month)?.actual_sales ?? null;
+                    const value = row.monthly_data.find(p => p.year === period.year && p.month === period.month);
+                    return query.export_mode === "PURE" ? value?.gross_forecast ?? value?.base_forecast ?? null : value?.final_forecast ?? value?.base_forecast ?? null;
+                } }));
+            }
+            if (key.includes(":")) {
+                const [macro, year, month] = key.split(":");
+                const period = { year: Number(year), month: Number(month) };
+                const valid = (macro === "sales-history" ? history_periods : periods).some(p => p.year === period.year && p.month === period.month);
+                if (!valid) throw new BadRequestError("Kolom periode tidak tersedia.");
+                return [{ key, label: `${macro === "sales-history" ? "ACT" : "FC"} ${CSV_MONTHS_SHORT[period.month - 1]} ${period.year}`, value: (row: ResponseForecastDTO) => macro === "sales-history" ? row.sales_history.find(p => p.year === period.year && p.month === period.month)?.actual_sales ?? null : (() => { const value = row.monthly_data.find(p => p.year === period.year && p.month === period.month); return query.export_mode === "PURE" ? value?.gross_forecast ?? value?.base_forecast ?? null : value?.final_forecast ?? value?.base_forecast ?? null; })() }];
+            }
+            if (key === "need_produce" && query.export_mode !== "PURE") return [{ key, label: "Need Produce", value: (row: ResponseForecastDTO) => {
+                const number = (value: number) => new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(Math.round(value));
+                if (row.need_produce > 0) return `Produksi ${number(row.need_produce)}`;
+                const base = `Sisa ${number(row.stock_surplus)}`;
+                return row.stock_covered_until ? `${base} s/d ${CSV_MONTHS_SHORT[row.stock_covered_until.month - 1]} ${row.stock_covered_until.year}` : base;
+            } }];
+            if (key === "safety_stock_ratio") return [{ key, label: "%SAFETY SYSTEM", value: (row: ResponseForecastDTO) => row.safety_stock_summary?.safety_stock_ratio ?? null }];
+            if (!isForecastReportColumnId(key)) throw new BadRequestError("Kolom tidak tersedia.");
+            const columns = buildForecastReportColumns(result.items, [key], periods, query.export_mode ?? "DISPLAY");
+            return columns.map((column, i) => ({ key: key === "add_ss_ratio" && i === 0 ? "safety_stock_ratio" : key, label: column.label, value: column.value }));
+        });
+        if (!plan.length || new Set(plan.map(column => column.key)).size !== plan.length) throw new BadRequestError("Pilih minimal satu kolom laporan tanpa duplikasi.");
+        return ResponseForecastReportSchema.parse({ title: query.is_others ? "Forecast Others" : "Forecast FG", columns: plan.map(p => ({ key: p.key, label: p.label })), rows: result.items.map(row => Object.fromEntries(plan.map(p => [p.key, p.value(row) ?? null]))), total: result.items.length, periods, history_periods, fg_forecast_active: settings?.fg_forecast_active ?? true, safety_window_months: settings?.safety_window_months ?? 4, export_mode: query.export_mode ?? "DISPLAY" });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 120_000 });
+};
+export const reportOthersRows = (request: import("@erp/shared/forecast/forecast.schema").RequestForecastOthersReportDTO) => reportRows({ ...request, query: { ...request.query, is_others: true } });
+export const reportCsv = async (request: import("@erp/shared/forecast/forecast.schema").RequestForecastReportDTO) => {
+    const data = await reportRows(request);
+    const lines = [data.columns.map(c => csvEscape(c.label)).join(","), ...data.rows.map(row => data.columns.map(c => csvEscape(row[c.key])).join(","))];
+    return Buffer.from(`\uFEFF${lines.join("\r\n")}\r\n`, "utf8");
+};
+export const reportOthersCsv = (request: import("@erp/shared/forecast/forecast.schema").RequestForecastOthersReportDTO) => reportCsv({ ...request, query: { ...request.query, is_others: true } });

@@ -1,14 +1,19 @@
+import { RM_EXPORT_COLUMN_KEYS } from "../rm.schema";
+import { RM_REPORT_COLUMN_KEYS } from "@erp/shared/inventory/rm/rm.schema";
+import { useAtomValue } from "jotai";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { useTableReportSelection } from "@/hooks/use-table-report-selection";
+import { GenericReportActions } from "@/components/ui/table/report-actions";
+import { useActionRMReport } from "../use.rm";
 import { useMemo, useState } from "react";
 import {
     Plus,
     Search,
     Trash2,
     Eraser,
-    Printer,
     X,
     ToggleLeft,
 } from "lucide-react";
-import type { RowSelectionState } from "@tanstack/react-table";
 import { useSetAtom } from "jotai";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
@@ -17,7 +22,6 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
-import { getSelectedIds } from "@/components/ui/table/export";
 import { cn } from "@/lib/utils";
 import { Can } from "@/components/auth/can";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -39,18 +43,26 @@ import { RMFilterDialog } from "./rm-filter-dialog";
 import { CreateRMDialog, EditRMDialog } from "./rm-form-dialog";
 import { CreateRMBody } from "./form/create";
 import { EditRMBody } from "./form/edit";
-import { printRMList, rowsFromResponseRM } from "./rm-print";
 import type { ResponseRMDTO } from "@erp/shared/inventory/rm/rm.schema";
 
 export function RMList() {
     usePageTitle("Raw Materials");
     const table = useInventoryRMTableState();
+    const user = useAtomValue(currentUserAtom);
+    const selection = useTableReportSelection({ actor: user?.id ?? null, dataset: "inventory.rm", query: Object.fromEntries(Object.entries(table.queryParams).filter(([key]) => key !== "visibleColumns")) });
+    const report = useActionRMReport();
+    const [columnIds, setColumnIds] = useState<string[]>([...RM_REPORT_COLUMN_KEYS]);
+    const preparedBy = user ? { fullName: `${user.profile.first_name} ${user.profile.last_name ?? ""}`.trim(), position: user.position?.name ?? "", division: user.division?.name ?? "" } : undefined;
+    const reportOptions = (scope: "ALL" | "SELECTED") => ({ scope, query: table.queryParams, columnIds, selectedIds: selection.selectedIds, preparedBy });
+    const globalReportOptions = (query: typeof table.queryParams) => ({ ...reportOptions("ALL"), query,
+        columnIds: query.visibleColumns === undefined ? [...RM_EXPORT_COLUMN_KEYS] : query.visibleColumns.split(",") });
+
     const { has } = usePermissions();
     const canWrite = has(PERMISSIONS.inventory.rmWrite);
     const [createOpen, setCreateOpen] = useState(false);
     const [editSlug, setEditSlug] = useState<string | null>(null);
     const [sheetOpen, setSheetOpen] = useState(false);
-    const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+    const { rowSelection, onRowSelectionChange: setRowSelection } = selection;
 
     const { data, meta, isLoading, isFetching, refetch } = useInventoryRMQuery(
         table.queryParams,
@@ -59,8 +71,8 @@ export function RMList() {
     const sheetSync = useRMSheetSync();
     const setError = useSetAtom(errorAtom);
 
-    const selectedSlugs = getSelectedIds(rowSelection);
-    const hasSelected = selectedSlugs.length > 0;
+    const selectedSlugs = data.filter((row) => selection.selectedIds.includes(row.slug)).map((row) => row.slug);
+    const hasSelected = selection.selectedCount > 0;
 
     const { options: unitOptions } = useUnitSelector();
     const { options: categoryOptions } = useRMCategorySelector();
@@ -134,6 +146,9 @@ export function RMList() {
                             {meta?.total !== undefined && <span className="shrink-0 whitespace-nowrap rounded-md bg-muted px-2 py-1 text-[11px] text-muted-foreground"><span className="font-bold text-foreground">{meta.total}</span> hasil</span>}
                         </div>
                         <RMToolbar
+                            onCsvReport={(query) => report.exportCsv(globalReportOptions(query))}
+                            onPrintReport={(query) => report.printPdf(globalReportOptions(query))}
+                            isReportPending={report.isPending}
                             filter={<RMFilterDialog
                                 category_slug={table.queryParams.category_slug}
                                 unit_slug={table.queryParams.unit_slug}
@@ -175,15 +190,16 @@ export function RMList() {
                         <div className="flex items-start justify-between gap-2 p-3 mb-4 bg-primary/5 border border-primary/20 rounded-md animate-in fade-in slide-in-from-top-1">
                             <div className="flex min-w-0 flex-wrap items-center gap-3">
                                 <span className="text-xs font-bold text-primary px-2 py-1 bg-card border border-primary/30 rounded-md">
-                                    {selectedSlugs.length} terpilih
+                                    {selection.selectedCount} terpilih
                                 </span>
                                 <div className="h-4 w-px bg-primary/20" />
                                 <div className="flex flex-wrap items-center gap-2">
+                                    <Can perm={PERMISSIONS.inventory.rmWrite}>
                                     <Button
                                         variant="ghost"
                                         size="sm"
                                         className="h-8 text-xs font-bold text-success hover:bg-success/10"
-                                        disabled={bulkForecast.isPending}
+                                        disabled={bulkForecast.isPending || selectedSlugs.length === 0}
                                         onClick={() => bulkForecast.mutate({ slugs: selectedSlugs, is_others: true })}
                                     >
                                         <ToggleLeft className="h-3.5 w-3.5 mr-1.5" />
@@ -193,36 +209,25 @@ export function RMList() {
                                         variant="ghost"
                                         size="sm"
                                         className="h-8 text-xs font-bold text-foreground hover:bg-muted"
-                                        disabled={bulkForecast.isPending}
+                                        disabled={bulkForecast.isPending || selectedSlugs.length === 0}
                                         onClick={() => bulkForecast.mutate({ slugs: selectedSlugs, is_others: false })}
                                     >
                                         <ToggleLeft className="h-3.5 w-3.5 mr-1.5" />
                                         {bulkForecast.isPending ? "Memproses..." : "Batal Others"}
                                     </Button>
                                     <div className="h-4 w-px bg-primary/20" />
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        className="h-8 text-xs font-bold text-info hover:bg-info/10"
-                                        onClick={() => {
-                                            const selectedRows = data.filter((r) => selectedSlugs.includes(r.slug));
-                                            const { columns, rows } = rowsFromResponseRM(selectedRows);
-                                            const ok = printRMList(columns, rows, `Daftar Raw Material (${selectedRows.length} item)`);
-                                            if (!ok) {
-                                                setError({ message: "Popup print diblokir browser. Izinkan popup untuk situs ini." });
-                                            }
-                                        }}
-                                    >
-                                        <Printer className="h-3.5 w-3.5 mr-1.5" /> Cetak PDF
-                                    </Button>
+                                    </Can>
+                                    <GenericReportActions scope="SELECTED" selectedCount={selection.selectedCount} isPending={report.isPending}
+                                        onCsv={() => void report.exportCsv(reportOptions("SELECTED"))}
+                                        onPrint={() => void report.printPdf(reportOptions("SELECTED"))} />
                                 </div>
                             </div>
                             <Button
                                 variant="ghost"
                                 size="sm"
                                 className="size-8 shrink-0 p-0"
-                                aria-label="Hapus pilihan RM"
-                                onClick={() => setRowSelection({})}
+                                aria-label="Batal pilih"
+                                onClick={selection.clearSelection}
                             >
                                 <X className="h-4 w-4 text-primary" />
                             </Button>
@@ -234,6 +239,7 @@ export function RMList() {
                         </div>
                     ) : (
                         <DataTable
+                            onVisibleColumnIdsChange={setColumnIds}
                             tableId="rm-table"
                             columns={columns}
                             data={data}

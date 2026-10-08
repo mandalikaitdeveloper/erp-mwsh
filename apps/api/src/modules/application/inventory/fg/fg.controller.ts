@@ -1,3 +1,4 @@
+import type { RequestFGReportDTO } from "./fg.schema.js";
 import type { RequestFGGroupingChangeDTO } from "@erp/shared/inventory/fg/grouping/grouping.schema";
 import type { Context } from "hono";
 import { sendSuccess, csvResponse } from "../../../../lib/api.response.js";
@@ -109,4 +110,20 @@ export const exportRowsHandler = async (c: Context) => {
     const includeForecast = hasPerm(c, PERMISSIONS.inventory.fgForecastRead);
     const data = await fgService.exportRows(query, { includeForecast });
     return sendSuccess(c, data, 200);
+};
+
+export const reportPrintHandler = async (c: Context) => {
+    const request = getValidated<RequestFGReportDTO>(c, "json");
+    const includeForecast = hasPerm(c, PERMISSIONS.inventory.fgForecastRead);
+    const data = await fgService.reportRows(request, { includeForecast });
+    await logActivity(c, "CREATE", `Report fg: print, scope=${request.scope}, columns=${request.columns?.length ?? "default"}`);
+    return sendSuccess(c, data, 200);
+};
+
+export const reportCsvHandler = async (c: Context) => {
+    const request = getValidated<RequestFGReportDTO>(c, "json");
+    const includeForecast = hasPerm(c, PERMISSIONS.inventory.fgForecastRead);
+    const data = await fgService.reportCsv(request, { includeForecast });
+    await logActivity(c, "CREATE", `Report fg: csv, scope=${request.scope}, columns=${request.columns?.length ?? "default"}`);
+    return csvResponse(data, "fg-report.csv");
 };

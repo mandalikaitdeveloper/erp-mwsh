@@ -49,6 +49,13 @@ describe("EditRMBody — z_value field", () => {
         const input = await screen.findByPlaceholderText("Default 1.65");
         expect(input).toBeTruthy();
     });
+    test("blocks the edit form when backend denies material edit", async () => {
+        detailMock.mockResolvedValue({ name: "Kain Katun", slug: "kain-katun", barcode: null, min_stock: null, unit: "Meter", raw_mat_category: null, suppliers: [], is_others: true, z_value: 1.8, can_edit: false });
+        renderDialog();
+        expect(await screen.findByRole("alert")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
+        expect(updateMock).not.toHaveBeenCalled();
+    });
 
     test("renders the default z_value when the RM has no value", async () => {
         detailMock.mockResolvedValue({ name: "Kain Katun", slug: "kain-katun", barcode: null, min_stock: null, unit: "Meter", raw_mat_category: null, suppliers: [], is_others: true, z_value: null });

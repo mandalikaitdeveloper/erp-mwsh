@@ -88,6 +88,17 @@ test("forecast permission keys are registered", () => {
   }
 });
 
+test("outlet upload permission keys are registered", () => {
+  expect(PERMISSIONS.outlet.salesUpload).toBe("outlet:sales:upload");
+  expect(PERMISSIONS.outlet.bardatUpload).toBe("outlet:bardat:upload");
+  expect(isValidPermissionKey("outlet:sales:upload")).toBe(true);
+  expect(isValidPermissionKey("outlet:bardat:upload")).toBe(true);
+  expect(getAllPermissionKeys()).toEqual(expect.arrayContaining([
+    "outlet:sales:upload",
+    "outlet:bardat:upload",
+  ]));
+});
+
 test("isValidPermissionKey accepts real keys and rejects unknown ones", () => {
   expect(isValidPermissionKey("warehouse:read")).toBe(true);
   expect(isValidPermissionKey("activity_log:clean")).toBe(true);

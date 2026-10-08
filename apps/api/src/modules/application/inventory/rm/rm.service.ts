@@ -1,7 +1,9 @@
+import type { RequestRMReportDTO, ResponseRMReportDTO } from "./rm.schema.js";
+import { assertReportSize, assertSelectedMembership } from "../../../../lib/table-report.js";
 import prisma from "../../../../config/prisma.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { getOrCreateUnit, getOrCreateRMCategory } from "../../../../lib/get-or-create.js";
-import { BadRequestError, NotFoundError } from "../../../../lib/errors.js";
+import { BadRequestError, NotFoundError, ForbiddenError } from "../../../../lib/errors.js";
 import { isPrismaUniqueError, isPrismaNotFoundError } from "../../../../lib/prisma-errors.js";
 import { generateRMSlug, syncSuppliers } from "../shared/rm-write.shared.js";
 import { workbookToCsvBuffer } from "../../../../lib/csv.js";
@@ -32,7 +34,19 @@ export const RM_INCLUDE = {
 
 export type RMWithRelations = Prisma.RawMaterialGetPayload<{ include: typeof RM_INCLUDE }>;
 
-export const mapResponse = (row: RMWithRelations): ResponseRMDTO => ({
+export type SupplierReadAccess = { general: boolean; fragrance: boolean };
+const unrestrictedSupplierAccess: SupplierReadAccess = { general: true, fragrance: true };
+const canReadSupplier = (isFragrance: boolean, access: SupplierReadAccess): boolean => isFragrance ? access.fragrance : access.general;
+const assertFragranceMaterialWrite = async (tx: Prisma.TransactionClient, rmId: string | undefined, suppliers: RequestRMDTO["suppliers"], access: SupplierReadAccess): Promise<void> => {
+    if (access.fragrance) return;
+    const slugs = suppliers?.flatMap(item => item.supplier_slug ? [item.supplier_slug] : []) ?? [];
+    const linked = rmId ? await tx.supplierMaterial.count({ where: { raw_material_id: rmId, supplier: { is_fragrance: true } } }) : 0;
+    const incoming = slugs.length ? await tx.supplier.count({ where: { slug: { in: slugs }, is_fragrance: true } }) : 0;
+    if (linked || incoming) throw new ForbiddenError("Tidak memiliki akses untuk mengubah material ini.");
+};
+type ReportAccess = { includeForecast: boolean; supplierAccess?: SupplierReadAccess };
+
+export const mapResponse = (row: RMWithRelations, access: SupplierReadAccess = unrestrictedSupplierAccess): ResponseRMDTO => ({
     slug:             row.slug,
     barcode:          row.barcode,
     name:             row.name,
@@ -41,7 +55,8 @@ export const mapResponse = (row: RMWithRelations): ResponseRMDTO => ({
     raw_mat_category: row.raw_mat_category
         ? { slug: row.raw_mat_category.slug, name: row.raw_mat_category.name }
         : null,
-    suppliers: row.supplier_materials.map((sm) => ({
+    can_edit: access.fragrance || !row.supplier_materials.some(sm => sm.supplier.is_fragrance),
+    suppliers: row.supplier_materials.filter(sm => canReadSupplier(sm.supplier.is_fragrance, access)).map((sm) => ({
         supplier_slug:     sm.supplier.slug,
         supplier_name:     sm.supplier.name,
         supplier_country:  sm.supplier.country,
@@ -60,39 +75,40 @@ export const mapResponse = (row: RMWithRelations): ResponseRMDTO => ({
     deleted_at: row.deleted_at,
 });
 
-export const buildRMWhere = (query: QueryRMDTO): Prisma.RawMaterialWhereInput => ({
+export const buildRMWhere = (query: QueryRMDTO, access: SupplierReadAccess = unrestrictedSupplierAccess): Prisma.RawMaterialWhereInput => ({
     deleted_at: query.trash ? { not: null } : null,
     ...(typeof query.is_others === "boolean" ? { is_others: query.is_others } : {}),
     ...(query.category_slug && { raw_mat_category: { slug: query.category_slug } }),
     ...(query.unit_slug     && { unit: { slug: query.unit_slug } }),
-    ...(query.supplier_slug && { supplier_materials: { some: { supplier: { slug: query.supplier_slug } } } }),
+    ...(query.supplier_slug && { supplier_materials: { some: { supplier: { slug: query.supplier_slug, OR: [...(access.general ? [{ is_fragrance: false }] : []), ...(access.fragrance ? [{ is_fragrance: true }] : [])] } } } }),
     ...(query.search && {
         OR: [
             { name:    { contains: query.search, mode: "insensitive" } },
             { barcode: { contains: query.search, mode: "insensitive" } },
             { unit:    { name: { contains: query.search, mode: "insensitive" } } },
             { raw_mat_category: { name: { contains: query.search, mode: "insensitive" } } },
-            { supplier_materials: { some: { supplier: { name: { contains: query.search, mode: "insensitive" } } } } },
+            { supplier_materials: { some: { supplier: { name: { contains: query.search, mode: "insensitive" }, OR: [...(access.general ? [{ is_fragrance: false }] : []), ...(access.fragrance ? [{ is_fragrance: true }] : [])] } } } },
         ],
     }),
 });
 
-export const buildRMOrderBy = (query: QueryRMDTO): Prisma.RawMaterialOrderByWithRelationInput => {
+export const buildRMOrderBy = (query: QueryRMDTO): Prisma.RawMaterialOrderByWithRelationInput[] => {
     const dir = query.sortOrder ?? "desc";
     switch (query.sortBy) {
-        case "category":   return { raw_mat_category: { name: dir } };
-        case "barcode":    return { barcode: dir };
-        case "name":       return { name: dir };
-        case "created_at": return { created_at: dir };
-        default:           return { updated_at: dir };
+        case "category":   return [{ raw_mat_category: { name: dir } }, { slug: "asc" }];
+        case "barcode":    return [{ barcode: dir }, { slug: "asc" }];
+        case "name":       return [{ name: dir }, { slug: "asc" }];
+        case "created_at": return [{ created_at: dir }, { slug: "asc" }];
+        default:           return [{ updated_at: dir }, { slug: "asc" }];
     }
 };
 
 export const list = async (
     query: QueryRMDTO,
+    access: SupplierReadAccess = unrestrictedSupplierAccess,
 ): Promise<PaginatedResponse<ResponseRMDTO, QueryRMDTO>> => {
     const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 25));
-    const where   = buildRMWhere(query);
+    const where   = buildRMWhere(query, access);
     const orderBy = buildRMOrderBy(query);
 
     const [items, total] = await Promise.all([
@@ -101,7 +117,7 @@ export const list = async (
     ]);
 
     return {
-        items: (items as RMWithRelations[]).map(mapResponse),
+        items: items.map(row => mapResponse(row, access)),
         total,
         page:  Number(query.page ?? 1),
         take,
@@ -109,18 +125,19 @@ export const list = async (
     };
 };
 
-export const detail = async (slug: string): Promise<ResponseRMDTO> => {
+export const detail = async (slug: string, access: SupplierReadAccess = unrestrictedSupplierAccess): Promise<ResponseRMDTO> => {
     const rm = await prisma.rawMaterial.findFirst({
         where:   { slug, deleted_at: null },
         include: RM_INCLUDE,
     });
     if (!rm) throw new NotFoundError("Raw material tidak ditemukan");
-    return mapResponse(rm as RMWithRelations);
+    return mapResponse(rm, access);
 };
 
-export const create = async (data: RequestRMDTO, actorEmail: string): Promise<ResponseRMDTO> => {
+export const create = async (data: RequestRMDTO, actorEmail: string, access: SupplierReadAccess = unrestrictedSupplierAccess): Promise<ResponseRMDTO> => {
     try {
         const rm = await prisma.$transaction(async (tx) => {
+            await assertFragranceMaterialWrite(tx, undefined, data.suppliers, access);
             const slug     = await generateRMSlug(tx, data.name);
             const unitId   = (await getOrCreateUnit(tx, data.unit)).id;
             const catId    = data.raw_mat_category
@@ -156,7 +173,7 @@ export const create = async (data: RequestRMDTO, actorEmail: string): Promise<Re
         });
 
         void enqueueRMSheetSync({ action: "upsert", rawMaterialId: rm.id });
-        return mapResponse(rm as RMWithRelations);
+        return mapResponse(rm, access);
     } catch (err) {
         if (isPrismaUniqueError(err)) {
             throw new BadRequestError("Barcode telah digunakan, tolong ubah dengan barcode lainnya");
@@ -169,11 +186,14 @@ export const update = async (
     slug: string,
     data: Partial<RequestRMDTO>,
     actorEmail: string,
+    access: SupplierReadAccess = unrestrictedSupplierAccess,
 ): Promise<ResponseRMDTO> => {
     try {
         const rm = await prisma.$transaction(async (tx) => {
             const existing = await tx.rawMaterial.findFirst({ where: { slug, deleted_at: null } });
             if (!existing) throw new NotFoundError("Raw material tidak ditemukan");
+            await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM raw_materials WHERE id = ${existing.id} FOR UPDATE`;
+            await assertFragranceMaterialWrite(tx, existing.id, data.suppliers, access);
 
             const unitId = data.unit !== undefined
                 ? (await getOrCreateUnit(tx, data.unit)).id
@@ -218,7 +238,7 @@ export const update = async (
         });
 
         void enqueueRMSheetSync({ action: "upsert", rawMaterialId: rm.id });
-        return mapResponse(rm as RMWithRelations);
+        return mapResponse(rm, access);
     } catch (err) {
         if (isPrismaUniqueError(err)) {
             throw new BadRequestError("Barcode telah digunakan, tolong ubah dengan barcode lainnya");
@@ -231,14 +251,22 @@ export const setForecastEligibility = async (
     slugs: string[],
     isOthers: boolean,
     actorEmail: string,
+    access: SupplierReadAccess = unrestrictedSupplierAccess,
 ): Promise<{ affected: number }> => {
-    const active = await prisma.rawMaterial.findMany({
+    const { active, result } = await prisma.$transaction(async tx => {
+    await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM raw_materials WHERE slug = ANY(${slugs}::text[]) ORDER BY id FOR UPDATE`;
+    if (!access.fragrance && await tx.rawMaterial.count({ where: { slug: { in: slugs }, supplier_materials: { some: { supplier: { is_fragrance: true } } } } })) {
+        throw new ForbiddenError("Tidak memiliki akses untuk mengubah material ini.");
+    }
+    const active = await tx.rawMaterial.findMany({
         where: { slug: { in: slugs }, deleted_at: null },
         select: { id: true },
     });
-    const result = await prisma.rawMaterial.updateMany({
+    const result = await tx.rawMaterial.updateMany({
         where: { id: { in: active.map((rm) => rm.id) } },
         data: { is_others: isOthers, updated_by: actorEmail },
+    });
+    return { active, result };
     });
     for (const rm of active) {
         void enqueueRMSheetSync({ action: "upsert", rawMaterialId: rm.id });
@@ -316,18 +344,36 @@ const RM_FORECAST_EXPORT_KEYS = new Set(["zValue"]);
 // Shared by exportCsv (CSV download) and exportRows (JSON, for the FE print
 // column-picker) — same column resolution + Prisma fetch + row shape, only the
 // output format differs downstream.
+const reportOrderSql = (query: QueryRMDTO): Prisma.Sql => {
+    const direction = query.sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+    let column = Prisma.sql`"row"."updated_at"`;
+    switch (query.sortBy) {
+        case "updated_at": column = Prisma.sql`"row"."updated_at"`; break;
+        case "created_at": column = Prisma.sql`"row"."created_at"`; break;
+        case "name": column = Prisma.sql`"row"."name"`; break;
+        case "barcode": column = Prisma.sql`"row"."barcode"`; break;
+        case "category": column = Prisma.sql`"category"."name"`; break;
+    }
+    return Prisma.sql`${column} ${direction}, "row"."slug" ASC`;
+};
+
 const resolveRMExportRows = async (
     query: QueryRMDTO,
     rates: RatesMap,
-    options: { includeForecast: boolean },
+    options: ReportAccess,
+    selectedIds?: readonly string[],
+    db: Prisma.TransactionClient = prisma,
 ): Promise<{ allowedKeys: Array<keyof typeof RM_EXPORT_ALL_HEADERS>; rows: RMExportRow[] }> => {
-    const where = buildRMWhere(query);
-    const total = await prisma.rawMaterial.count({ where });
-    if (total > RM_EXPORT_MAX_ROWS) {
-        throw new BadRequestError(
-            `Data terlalu besar (${total} baris). Gunakan filter. Maks ${RM_EXPORT_MAX_ROWS} baris.`,
-        );
-    }
+    const where = buildRMWhere(query, options.supplierAccess);
+    const batches = selectedIds
+        ? Array.from({ length: Math.ceil(selectedIds.length / 1000) }, (_, i) => selectedIds.slice(i * 1000, (i + 1) * 1000))
+        : [undefined];
+    const scopedWhere = (ids: readonly string[] | undefined): Prisma.RawMaterialWhereInput =>
+        ids ? { AND: [where, { slug: { in: [...ids] } }] } : where;
+    const totals = await Promise.all(batches.map((ids) => db.rawMaterial.count({ where: scopedWhere(ids) })));
+    const total = totals.reduce((sum, count) => sum + count, 0);
+    assertReportSize(total);
+    if (selectedIds && total !== selectedIds.length) assertSelectedMembership(selectedIds, []);
 
     const requestedKeys: Array<keyof typeof RM_EXPORT_ALL_HEADERS> = query.visibleColumns
         ? query.visibleColumns
@@ -343,8 +389,8 @@ const resolveRMExportRows = async (
 
     const orderBy = buildRMOrderBy(query);
 
-    const items = await prisma.rawMaterial.findMany({
-        where,
+    const readItems = (ids: readonly string[] | undefined) => db.rawMaterial.findMany({
+        where: scopedWhere(ids),
         orderBy,
         include: {
             unit:             true,
@@ -357,9 +403,26 @@ const resolveRMExportRows = async (
             forecast_param: true,
         },
     });
+    let items = (await Promise.all(batches.map(readItems))).flat();
+    if (selectedIds) {
+        assertSelectedMembership(selectedIds, items.map((row) => row.slug));
+        const slugs = items.map((row) => row.slug);
+        const ordered = await db.$queryRaw<Array<{ slug: string }>>(Prisma.sql`
+            SELECT "row"."slug" FROM "raw_materials" AS "row"
+            LEFT JOIN "raw_mat_categories" AS "category" ON "category"."id" = "row"."raw_mat_categories_id"
+            WHERE "row"."slug" = ANY(${slugs}::text[])
+            ORDER BY ${reportOrderSql(query)}
+        `);
+        const bySlug = new Map(items.map((row) => [row.slug, row]));
+        items = ordered.map(({ slug }) => {
+            const row = bySlug.get(slug);
+            if (!row) throw new BadRequestError("Data laporan berubah. Refresh dan coba lagi.");
+            return row;
+        });
+    }
 
     const rows = items.map((rm): RMExportRow => {
-        const preferred = rm.supplier_materials[0] ?? null;
+        const preferred = rm.supplier_materials.find(item => canReadSupplier(item.supplier.is_fragrance, options.supplierAccess ?? unrestrictedSupplierAccess)) ?? null;
         return {
             slug:      rm.slug,
             barcode:   rm.barcode            ?? "",
@@ -389,7 +452,7 @@ const resolveRMExportRows = async (
 export const exportCsv = async (
     query: QueryRMDTO,
     rates: RatesMap,
-    options: { includeForecast: boolean },
+    options: ReportAccess,
 ): Promise<Buffer> => {
     const { allowedKeys, rows } = await resolveRMExportRows(query, rates, options);
 
@@ -413,7 +476,7 @@ export const exportCsv = async (
 export const exportRows = async (
     query: QueryRMDTO,
     rates: RatesMap,
-    options: { includeForecast: boolean },
+    options: ReportAccess,
 ): Promise<ResponseRMExportRowsDTO> => {
     const { allowedKeys, rows } = await resolveRMExportRows(query, rates, options);
     return {
@@ -428,4 +491,23 @@ export const exportRows = async (
             ),
         ),
     };
+};
+
+export const reportRows = async (request: RequestRMReportDTO, rates: RatesMap, options: ReportAccess): Promise<ResponseRMReportDTO> => prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+    const query = { ...request.query, ...(request.columns ? { visibleColumns: request.columns.join(",") } : {}) };
+    const { allowedKeys, rows } = await resolveRMExportRows(query, rates, options, request.scope === "SELECTED" ? request.selected_ids : undefined, tx);
+    if (allowedKeys.length === 0) throw new BadRequestError("Tidak ada kolom laporan yang diizinkan.");
+    return { title: "Raw Materials", columns: allowedKeys.map((key) => ({ key, label: RM_EXPORT_ALL_HEADERS[key as keyof typeof RM_EXPORT_ALL_HEADERS] })), rows: rows.map((row) => Object.fromEntries(allowedKeys.map((key) => [key, row[key] ?? null]))), total: rows.length };
+}, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 10_000, timeout: 120_000 });
+
+export const reportCsv = async (request: RequestRMReportDTO, rates: RatesMap, options: ReportAccess): Promise<Buffer> => {
+    const report = await reportRows(request, rates, options);
+    const escape = (value: string | number | boolean | null): string => {
+        const text = value === null ? "" : String(value);
+        const safe = typeof value === "string" && /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+        return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+    };
+    const lines = [report.columns.map((column) => escape(column.label)).join(","), ...report.rows.map((row) => report.columns.map((column) => escape(row[column.key] ?? null)).join(","))];
+    return Buffer.from(`\uFEFF${lines.join("\r\n")}\r\n`, "utf8");
 };

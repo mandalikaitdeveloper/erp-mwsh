@@ -1,0 +1,102 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+import { useTableReportSelection } from "@/hooks/use-table-report-selection";
+import { buildForecastTableReportRequest } from "@/features/forecast/use.forecast-report";
+import { buildRmPlanningTableReportRequest } from "@/features/forecast/rm/use.planning-report";
+import { renderForecastTableReport } from "@/features/forecast/components/forecast-print";
+import { renderRmPlanningTableReport } from "@/features/forecast/rm/planning-report";
+
+describe("Forecast FG/Others report snapshots", () => {
+    it("keeps PURE/DISPLAY, period filters and picker order while ALL omits selection and paging", () => {
+        const options = { scope: "ALL" as const, query: { page: 3, take: 25, search: "Item", horizon: 4, start_year: 2026, start_month: 10, export_columns: "legacy", is_others: true }, columnIds: ["select", "forecast-values", "fg_name", "actions"], selectedIds: ["one", "two"], exportMode: "PURE" as const };
+        const body = buildForecastTableReportRequest(options);
+        expect(body).not.toHaveProperty("selected_ids");
+        expect(body.query).not.toHaveProperty("page");
+        expect(body.query).not.toHaveProperty("take");
+        expect(body.query).not.toHaveProperty("export_columns");
+        expect(body.query).toMatchObject({ search: "Item", horizon: 4, start_year: 2026, start_month: 10, is_others: true, export_mode: "PURE" });
+        expect(body.columns).toEqual(["forecast-values", "fg_name"]);
+        expect(buildForecastTableReportRequest({ ...options, scope: "SELECTED" })).toHaveProperty("selected_ids", ["one", "two"]);
+    });
+});
+describe("RM reports", () => {
+    it("ALL ignores selectedSlugs and legacy query selection for all four recommendation datasets", () => {
+        for (const group of [undefined, "FFO", "FP_IMPORT", "FP_LOCAL"] as const) {
+            const options = { query: { group, visibility: "VISIBLE" as const, page: 3, take: 25, selected_rm_slugs: "legacy", export_columns: "legacy", po_months: 6 }, columnIds: ["rm_name", "forecast-values"], selectedSlugs: ["one", "two"] };
+            const body = buildRmPlanningTableReportRequest(options);
+            expect(body).toMatchObject({ scope: "ALL", columns: ["rm_name", "forecast-values"] });
+            expect(body).not.toHaveProperty("selected_ids");
+            expect(body.query).not.toHaveProperty("selected_rm_slugs");
+            expect(body.query).not.toHaveProperty("export_columns");
+            expect(body.query).not.toHaveProperty("page");
+            expect(body.query).toMatchObject({ group, visibility: "VISIBLE", po_months: 6 });
+        }
+    });
+});
+it("renders 200 server rows through the existing forecast document and signatures with escaped content", () => {
+    const report = { title: "Forecast FG", columns: [{ key: "fg_name", label: "Nama FG" }, { key: "forecast-values:2026:10", label: "FC Oct" }], rows: Array.from({ length: 200 }, (_, index) => ({ fg_name: index === 199 ? "Outside page <script>" : `FG${index}`, "forecast-values:2026:10": index })), total: 200, periods: [{ year: 2026, month: 10 }], history_periods: [], safety_window_months: 4 };
+    const html = renderForecastTableReport(report, { fullName: "Actor", position: "PPIC", division: "Production" });
+    expect(html).toContain("Outside page &lt;script&gt;");
+    expect(html).toContain("fg-report");
+    expect(html).toContain("safety-window");
+    expect(html).toContain("Actor");
+    expect(html).toContain("Disetujui Oleh:");
+});
+it("renders RM dynamic PO/history and recommendations without treating flat rows as old DTOs", () => {
+    const report = { title: "Rekomendasi FFO", columns: [{ key: "rm_name", label: "Material" }, { key: "open_po_monthly:2026:10", label: "PO Oct" }, { key: "recommendation", label: "Rekomendasi" }], rows: [{ rm_name: "Material outside page", "open_po_monthly:2026:10": 15, recommendation: 25 }], total: 1, periods: [], history_periods: [], po_periods: [{ year: 2026, month: 10 }], group: "FFO" };
+    const html = renderRmPlanningTableReport(report);
+    expect(html).toContain("Material outside page");
+    expect(html).toContain("rm-report");
+    expect(html).toContain("openpo");
+    expect(html).toContain("Rekomendasi FFO");
+});
+
+
+it("preserves FG/Others/RM selection across pages and sorting, clears all pages, and resets membership filters", () => {
+    for (const dataset of ["forecast.fg", "forecast.others", "forecast.rm.FFO"]) {
+        const query = { page: 1, take: 25, sortBy: "code" as const, sortOrder: "asc" as "asc" | "desc", search: "same", start_month: 10, start_year: 2026 };
+        const initialProps = { actor: "actor-a", dataset, query };
+        const { result, rerender, unmount } = renderHook(useTableReportSelection, { initialProps });
+        act(() => result.current.onRowSelectionChange({ first: true, unchecked: false }));
+        rerender({ ...initialProps, query: { ...query, page: 2, take: 50, sortOrder: "desc" } });
+        act(() => result.current.onRowSelectionChange(previous => ({ ...previous, second: true })));
+        expect(result.current.selectedIds).toEqual(["first", "second"]);
+        const body = buildForecastTableReportRequest({ scope: "SELECTED", query, columnIds: ["fg_name"], selectedIds: result.current.selectedIds });
+        expect(body).toHaveProperty("selected_ids", ["first", "second"]);
+        act(() => result.current.clearSelection());
+        expect(result.current.selectedCount).toBe(0);
+        act(() => result.current.onRowSelectionChange({ first: true }));
+        rerender({ ...initialProps, query: { ...query, search: "changed" } });
+        expect(result.current.selectedCount).toBe(0);
+        act(() => result.current.onRowSelectionChange({ first: true }));
+        rerender({ ...initialProps, actor: "actor-b" });
+        expect(result.current.selectedCount).toBe(0);
+        act(() => result.current.onRowSelectionChange({ first: true }));
+        rerender({ ...initialProps, dataset: `${dataset}.changed` });
+        expect(result.current.selectedCount).toBe(0);
+        unmount();
+    }
+});
+
+it("preserves RM per-row horizon, overrides, shortages, purchase sign and source labels from validated metadata", () => {
+    const report = { title: "Rekomendasi FFO", columns: [{ key: "rm_name", label: "Material" }, { key: "forecast-values:2026:10", label: "NEED Oct" }, { key: "total_need", label: "Total Need" }, { key: "need_produce", label: "Need" }], rows: [{ rm_name: "Material", "forecast-values:2026:10": 10, total_need: 40, need_produce: "Pembelian 20" }], total: 1, periods: [{ year: 2026, month: 10 }], history_periods: [], po_periods: [], group: "FFO", visibility: "HIDDEN", source_modes: ["FG_BOM"], presentation: [{ rm_code: "RM001", effective_horizon: 4, need_purchase_sign: "positive", forecast_cells: [{ year: 2026, month: 10, in_horizon: true, manual_override: true, allocation_shortage: true }] }] };
+    const html = renderRmPlanningTableReport(report);
+    expect(html).toContain("RM001");
+    expect(html).toContain("40 (4 bln)");
+    expect(html).toContain("10 *");
+    expect(html).toContain("in-horizon manual-override allocation-shortage");
+    expect(html).toContain("rm-need-positive");
+    expect(html).toContain("WO tersembunyi");
+    expect(html).toContain("Forecast FG / BOM");
+});
+
+
+it("keeps decimal stock and historical sales while rounding forecast and safety display", () => {
+    const report = { title: "Forecast", columns: [{ key: "current_stock", label: "Stock" }, { key: "sales-history:2026:9", label: "ACT Sep" }, { key: "forecast-values:2026:10", label: "FC Oct" }, { key: "safety_stock", label: "Safety" }], rows: [{ current_stock: 12.34, "sales-history:2026:9": 56.78, "forecast-values:2026:10": 90.6, safety_stock: 20.7 }], total: 1, periods: [{ year: 2026, month: 10 }], history_periods: [{ year: 2026, month: 9 }] };
+    const html = renderForecastTableReport(report);
+    expect(html).toContain("12,34");
+    expect(html).toContain("56,78");
+    expect(html).toContain(">91<");
+    expect(html).toContain(">21<");
+});

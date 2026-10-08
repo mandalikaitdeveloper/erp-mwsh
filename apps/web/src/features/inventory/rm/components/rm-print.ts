@@ -1,3 +1,5 @@
+import type { ResponseTableReportDTO } from "@erp/shared/report/report.schema";
+import type { PrintReportIdentity } from "@/lib/utils/print-report";
 import type { ExportColumnDTO, ExportRowDTO } from "@erp/shared/inventory/rm/rm.schema";
 import { RM_EXPORT_COLUMN_LABELS } from "../rm.schema";
 import { renderCanonicalPrintHtml } from "@/lib/utils/print-report";
@@ -55,3 +57,7 @@ export function printRMList(
     return true;
 }
 
+
+export function renderRMReport(report: ResponseTableReportDTO, preparedBy?: PrintReportIdentity): string {
+    return renderCanonicalPrintHtml({ title: report.title, subtitle: "Laporan Master Data Raw Material", columns: report.columns, rows: report.rows, preparedBy });
+}

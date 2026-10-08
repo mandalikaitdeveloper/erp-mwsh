@@ -76,6 +76,7 @@ export const RMImportJobPayloadSchema = z.object({
   import_id: z.string().guid(),
   mode: z.enum(["skip", "update"]),
   actorEmail: z.string().email(),
+  can_read_fragrance: z.boolean().optional(),
 });
 export type RMImportJobPayloadDTO = z.infer<typeof RMImportJobPayloadSchema>;
 export type RMImportJobPayload = RMImportJobPayloadDTO;

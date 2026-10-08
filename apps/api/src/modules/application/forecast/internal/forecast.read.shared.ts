@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { BadRequestError, NotFoundError } from "../../../../lib/errors.js";
+import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/errors.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type {
     QueryForecastDTO,
@@ -154,7 +154,7 @@ const loadFrozenFgIds = async (
 
 const membershipSql = (frozenFgIds: string[], isOthers: boolean, month: number, year: number): Prisma.Sql =>
     frozenFgIds.length > 0
-        ? Prisma.sql`"fg"."id" IN (${Prisma.join(frozenFgIds)})`
+        ? Prisma.sql`"fg"."id" = ANY(${frozenFgIds}::text[])`
         : Prisma.sql`"fg"."deleted_at" IS NULL AND "fg"."is_others" = ${isOthers} AND "fg"."status" IN ('ACTIVE', 'FAVOURITE')
             AND NOT EXISTS (
                 SELECT 1 FROM "forecasts" AS captured
@@ -192,6 +192,7 @@ export const getForecast = async (
     db: ForecastReadDb,
     query: QueryForecastDTO,
     maxMonthlyRows?: number,
+    report?: { selectedSlugs?: readonly string[]; maxRows: number },
 ): Promise<ResponseForecastListDTO> => {
     const now = new Date();
     const anchorMonth =
@@ -214,7 +215,9 @@ export const getForecast = async (
     const page = Number(query.page ?? 1);
     const isOthers = query.is_others ?? false;
     const frozenFgIds = await loadFrozenFgIds(db, anchorMonth, anchorYear, isOthers);
-    const membership = membershipSql(frozenFgIds, isOthers, anchorMonth, anchorYear);
+    const selectedSql = report?.selectedSlugs ? Prisma.sql`AND "fg"."slug" = ANY(${[...report.selectedSlugs]}::text[])` : Prisma.empty;
+    const membership = Prisma.sql`${membershipSql(frozenFgIds, isOthers, anchorMonth, anchorYear)} ${selectedSql}`;
+    const paginationSql = report ? Prisma.empty : Prisma.sql`LIMIT ${take} OFFSET ${skip}`;
     const fgWhere: Prisma.FinishGoodWhereInput = frozenFgIds.length > 0
         ? { id: { in: frozenFgIds }, ...searchWhere(query) }
         : buildFGSearchWhere(query, anchorMonth, anchorYear);
@@ -233,6 +236,14 @@ export const getForecast = async (
     ` : [];
     const period_finalized = (periodState[0]?.total ?? 0) > 0 && periodState[0]?.pending === 0;
 
+    const sourceSql = query.status || query.sortBy === "need_produce"
+        ? Prisma.sql`FROM "forecasts" AS "f" JOIN "finish_goods" AS "fg" ON "fg"."id" = "f"."fg_id" WHERE "f"."year" = ${anchorYear} AND "f"."month" = ${anchorMonth} AND ${membership} ${forecastStatusSql(query)} ${forecastSearchSql(query)}`
+        : Prisma.sql`FROM "finish_goods" AS "fg" WHERE ${membership} ${forecastSearchSql(query)}`;
+    const scopedCount = report ? (await db.$queryRaw<Array<{ count: number }>>`SELECT COUNT(*)::int AS count ${sourceSql}`)[0]?.count ?? 0 : undefined;
+    if (report && scopedCount !== undefined) {
+        if (report.selectedSlugs && scopedCount !== report.selectedSlugs.length) throw new ConflictError("Pilihan data berubah. Refresh dan pilih ulang.");
+        if (scopedCount > report.maxRows) throw new BadRequestError("Data terlalu besar. Persempit filter; maksimal 50.000 baris.");
+    }
     const salesJoin = groupSalesJoin(shiftMonth(anchorYear, anchorMonth, -1));
 
     let fgIds: string[];
@@ -245,7 +256,7 @@ export const getForecast = async (
             ...(query.status && { status: query.status }),
             fg: fgWhere,
         };
-        total = await db.forecast.count({ where: forecastWhere });
+        total = scopedCount ?? await db.forecast.count({ where: forecastWhere });
         assertExportSize(total, horizon, maxMonthlyRows);
         if (total === 0) return { items: [], total: 0, page, take, query, period_finalized };
         const forecastPage = await db.$queryRaw<ForecastPageIdRow[]>`
@@ -262,7 +273,7 @@ export const getForecast = async (
               ${forecastStatusSql(query)}
               ${forecastSearchSql(query)}
             ORDER BY ${groupedOrder(Prisma.sql`"f"."need_produce"`, query.sortOrder)}
-            LIMIT ${take} OFFSET ${skip}
+            ${paginationSql}
         `;
         fgIds = forecastPage.map((p) => p.fg_id);
     } else if (query.status) {
@@ -272,7 +283,7 @@ export const getForecast = async (
             status: query.status,
             fg: fgWhere,
         };
-        total = await db.forecast.count({ where: forecastWhere });
+        total = scopedCount ?? await db.forecast.count({ where: forecastWhere });
         assertExportSize(total, horizon, maxMonthlyRows);
         if (total === 0) return { items: [], total: 0, page, take, query, period_finalized };
         const forecastPage = await db.$queryRaw<ForecastPageIdRow[]>`
@@ -289,11 +300,11 @@ export const getForecast = async (
               ${forecastStatusSql(query)}
               ${forecastSearchSql(query)}
             ORDER BY ${groupedOrder(Prisma.sql`"fg"."code"`, query.sortOrder)}
-            LIMIT ${take} OFFSET ${skip}
+            ${paginationSql}
         `;
         fgIds = forecastPage.map((p) => p.fg_id);
     } else {
-        total = await db.finishGood.count({ where: fgWhere });
+        total = scopedCount ?? await db.finishGood.count({ where: fgWhere });
         assertExportSize(total, horizon, maxMonthlyRows);
         if (total === 0) return { items: [], total: 0, page, take, query, period_finalized };
         const fgPage = await db.$queryRaw<ForecastPageIdRow[]>`
@@ -306,11 +317,15 @@ export const getForecast = async (
             WHERE ${membership}
               ${forecastSearchSql(query)}
             ORDER BY ${groupedOrder(Prisma.sql`"fg"."code"`, query.sortOrder)}
-            LIMIT ${take} OFFSET ${skip}
+            ${paginationSql}
         `;
         fgIds = fgPage.map((p) => p.fg_id);
     }
 
+    const orderedIds = fgIds;
+    const items: ResponseForecastDTO[] = [];
+    for (let offset = 0; offset < orderedIds.length; offset += 1000) {
+        const fgIds = orderedIds.slice(offset, offset + 1000);
     const fgs = await db.finishGood.findMany({
         where: { id: { in: fgIds } },
         select: { ...FG_SELECT },
@@ -366,7 +381,7 @@ export const getForecast = async (
     }
     const stockByFg = openingStockByFg;
 
-    const items: ResponseForecastDTO[] = orderedFgs.map((fg) =>
+    const batchItems: ResponseForecastDTO[] = orderedFgs.map((fg) =>
         buildForecastResponse(
             fg,
             monthsWindow,
@@ -377,6 +392,8 @@ export const getForecast = async (
         ),
     );
 
+        items.push(...batchItems);
+    }
     return { items, total, page, take, query, period_finalized };
 };
 

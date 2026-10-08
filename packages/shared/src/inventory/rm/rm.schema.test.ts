@@ -1,7 +1,20 @@
 import { describe, test, expect } from "bun:test";
 import { RequestRMSchema, ResponseRMSchema } from "./rm.schema.ts";
+import { RMImportJobPayloadSchema } from "./import/import.schema.ts";
 
 describe("RM forecast param field", () => {
+  test("import fragrance capability cannot be supplied as a string", () => {
+    const schema = RMImportJobPayloadSchema.pick({ can_read_fragrance: true });
+    expect(schema.safeParse({ can_read_fragrance: "true" }).success).toBe(false);
+    expect(schema.parse({ can_read_fragrance: false }).can_read_fragrance).toBe(false);
+    expect(schema.parse({}).can_read_fragrance).toBeUndefined();
+  });
+  test("RM edit capability is a strict optional boolean", () => {
+    const schema = ResponseRMSchema.pick({ can_edit: true });
+    expect(schema.parse({ can_edit: false }).can_edit).toBe(false);
+    expect(schema.safeParse({ can_edit: "false" }).success).toBe(false);
+    expect(schema.safeParse({}).success).toBe(true);
+  });
   test("RequestRMSchema rejects more than one preferred supplier", () => {
     const supplier = (slug: string) => ({
       supplier_slug: slug,

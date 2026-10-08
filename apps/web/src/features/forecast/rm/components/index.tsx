@@ -1,3 +1,5 @@
+import { useTableReportSelection } from "@/hooks/use-table-report-selection";
+import { GenericReportActions } from "@/components/ui/table/report-actions";
 // apps/web/src/features/forecast/rm/components/index.tsx
 import { useEffect, useMemo, useState } from "react";
 import { Search, Play, Lock, LockOpen, Download, Printer, FilterX, CalendarRange, Eye, EyeOff, RotateCcw } from "lucide-react";
@@ -9,11 +11,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { SelectFilter } from "@/components/ui/form/select";
 import { Label } from "@/components/ui/label";
 import { DataTable } from "@/components/ui/table/data";
-import { getSelectedIds } from "@/components/ui/table/export";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
-import type { RowSelectionState } from "@tanstack/react-table";
 import { useActionUnfinalizeForecastRm, useForecastRmQuery, useForecastRmTableState } from "../use.rm";
 import { UnfinalizeForecastDialog } from "@/features/forecast/components/unfinalize-dialog";
 import { useGlobalSettings } from "@/features/forecast/settings/use.settings";
@@ -96,18 +96,19 @@ export function ForecastRmList() {
         bulkResetOpen, setBulkResetOpen,
         workOrderRow, setWorkOrderRow,
     } = useForecastRmDialogs();
-    const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+    const reportSelection = useTableReportSelection({ actor: user?.id ?? null, dataset: `forecast.rm.${table.group ?? "ALL"}`, query: Object.fromEntries(Object.entries(table.queryParams).filter(([key]) => !["selected_rm_slugs", "export_columns", "export_mode"].includes(key))) });
+    const { rowSelection, onRowSelectionChange: setRowSelection } = reportSelection;
     const [bulkAction, setBulkAction] = useState<RmBulkAction | null>(null);
     const [bulkRows, setBulkRows] = useState<ResponseForecastRmDTO[] | null>(null);
     const [openPoTarget, setOpenPoTarget] = useState<OpenPoTarget | null>(null);
-    const selectedIds = getSelectedIds(rowSelection);
+    const selectedIds = reportSelection.selectedIds;
     const selectedRows = (forecasts ?? []).filter((r) => selectedIds.includes(r.rm_slug));
 
     const selection = selectPlanningRows(forecasts ?? [], rowSelection);
     const selectionKey = planningSelectionKey(table.queryParams, fgForecastActive);
     useEffect(() => {
         setBulkAction(null); setBulkRows(null);
-        setRowSelection({}); setNeedTarget(null); setHorizonOpen(false); setHorizonRow(null);
+        setNeedTarget(null); setHorizonOpen(false); setHorizonRow(null);
         setOpenPoTarget(null); setWorkOrderRow(null); setSafetyRatioRow(null);
         setResetRow(null); setBulkResetOpen(false); setRunOpen(false); setRunRow(null); setFinalizeOpen(false); setUnfinalizeOpen(false);
     }, [selectionKey]);
@@ -172,7 +173,7 @@ export function ForecastRmList() {
 
     const reportColumnIds = visibleRmPlanningColumns(visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []));
     const reportOptions = {
-        query: table.queryParams, columnIds: reportColumnIds, selectedSlugs: selection.slugs,
+        query: table.queryParams, columnIds: reportColumnIds, selectedSlugs: [],
         preparedBy: user ? { fullName: [user.profile.first_name, user.profile.last_name].filter(Boolean).join(" "), position: user.position?.name ?? user.role, division: user.division?.name ?? "" } : undefined,
     };
     return (
@@ -207,6 +208,10 @@ export function ForecastRmList() {
                         </div>
             </div>
 
+            <div className="flex flex-wrap items-center gap-3">
+                <span className="text-xs text-muted-foreground" aria-label="Jumlah terpilih">Terpilih: {reportSelection.selectedCount}</span>
+                <GenericReportActions scope="SELECTED" selectedCount={reportSelection.selectedCount} isPending={report.isPending} onClear={reportSelection.clearSelection} onCsv={() => void report.exportCsv({ ...reportOptions, scope: "SELECTED", selectedSlugs: reportSelection.selectedIds })} onPrint={() => void report.printPdf({ ...reportOptions, scope: "SELECTED", selectedSlugs: reportSelection.selectedIds })} />
+            </div>
             <Card className="min-w-0 rounded-md border-border shadow-none">
                 <CardHeader className="gap-4 p-4 md:p-6">
                     <div role="group" aria-label="Filter Forecast RM" className="flex flex-col gap-4 rounded-md border border-border bg-muted/50 p-4">
@@ -305,6 +310,7 @@ export function ForecastRmList() {
                                 enableMultiSelect
                                 rowSelection={rowSelection}
                                 onRowSelectionChange={setRowSelection}
+                                selectedCount={reportSelection.selectedCount}
                             />
                         </>
                     )}

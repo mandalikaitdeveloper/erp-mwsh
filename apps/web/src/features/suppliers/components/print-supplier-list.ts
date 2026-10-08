@@ -1,3 +1,5 @@
+import type { ResponseTableReportDTO } from "@erp/shared/report/report.schema";
+import type { PrintReportIdentity } from "@/lib/utils/print-report";
 import type { ExportColumnDTO, ExportRowDTO } from "../supplier.schema";
 import { renderCanonicalPrintHtml } from "@/lib/utils/print-report";
 
@@ -24,3 +26,7 @@ export function printSupplierList(
     return true;
 }
 
+
+export function renderSupplierReport(report: ResponseTableReportDTO, preparedBy?: PrintReportIdentity): string {
+    return renderCanonicalPrintHtml({ title: report.title, subtitle: "Laporan Master Data Supplier", columns: report.columns, rows: report.rows, preparedBy });
+}

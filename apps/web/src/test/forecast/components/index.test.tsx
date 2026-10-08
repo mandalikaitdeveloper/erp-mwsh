@@ -105,7 +105,7 @@ vi.mock("@/components/ui/card", () => ({
 
 import { ForecastList } from "@/features/forecast/components";
 import * as hooks from "@/features/forecast/use.forecast";
-import * as printUtils from "@/features/forecast/components/forecast-print";
+import * as tableReportUtils from "@/lib/utils/table-report";
 import * as forecastService from "@/features/forecast/forecast.service";
 
 const FIXTURE_ROW: ResponseForecastDTO = {
@@ -214,22 +214,22 @@ describe("ForecastList — fg_forecast_active visibility", () => {
     };
 
     test("Pure CSV sends pre-stock mode and keeps selected filters and columns", async () => {
-        const csvSpy = vi.spyOn(forecastService, "exportCsv").mockResolvedValue(new Blob(["csv"]));
-        const downloadSpy = vi.spyOn(printUtils, "downloadCsv").mockImplementation(() => {});
+        const csvSpy = vi.spyOn(forecastService, "exportReportCsv").mockResolvedValue(new Blob(["csv"]));
+        const downloadSpy = vi.spyOn(tableReportUtils, "downloadTableReportCsv").mockImplementation(() => {});
         try {
             renderList();
             await chooseCsv("Pure Forecast");
-            await waitFor(() => expect(csvSpy).toHaveBeenCalledWith(expect.objectContaining({ export_mode: "PURE", start_month: 1, start_year: 2026, export_columns: expect.any(String) })));
+            await waitFor(() => expect(csvSpy.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ scope: "ALL", query: expect.objectContaining({ export_mode: "PURE", start_month: 1, start_year: 2026 }), columns: expect.any(Array) })));
             await waitFor(() => expect(downloadSpy).toHaveBeenCalledOnce());
-            expect(downloadSpy.mock.calls[0]?.[1]).toMatch(/^forecast-fg-pure-\d{4}-\d{2}-\d{2}\.csv$/);
+            expect(downloadSpy.mock.calls[0]?.[1]).toMatch(/^forecast-fg\.csv$/);
         } finally { csvSpy.mockRestore(); downloadSpy.mockRestore(); }
     });
 
     test("disables CSV and prevents duplicate requests until the download settles", async () => {
         let resolveExport: (blob: Blob) => void = () => {};
         const promise = new Promise<Blob>((resolve) => { resolveExport = resolve; });
-        const csvSpy = vi.spyOn(forecastService, "exportCsv").mockReturnValue(promise);
-        const downloadSpy = vi.spyOn(printUtils, "downloadCsv").mockImplementation(() => {});
+        const csvSpy = vi.spyOn(forecastService, "exportReportCsv").mockReturnValue(promise);
+        const downloadSpy = vi.spyOn(tableReportUtils, "downloadTableReportCsv").mockImplementation(() => {});
         try {
             renderList();
             const button = screen.getByRole("button", { name: "CSV" });
@@ -246,8 +246,8 @@ describe("ForecastList — fg_forecast_active visibility", () => {
 
     test("handles CSV failure and allows retry with the same selected columns", async () => {
         store.set(errorAtom, { message: "" });
-        const csvSpy = vi.spyOn(forecastService, "exportCsv").mockRejectedValueOnce(new Error("CSV transport failed")).mockResolvedValueOnce(new Blob(["csv"]));
-        const downloadSpy = vi.spyOn(printUtils, "downloadCsv").mockImplementation(() => {});
+        const csvSpy = vi.spyOn(forecastService, "exportReportCsv").mockRejectedValueOnce(new Error("CSV transport failed")).mockResolvedValueOnce(new Blob(["csv"]));
+        const downloadSpy = vi.spyOn(tableReportUtils, "downloadTableReportCsv").mockImplementation(() => {});
         try {
             renderList();
             await chooseCsv();
@@ -256,7 +256,7 @@ describe("ForecastList — fg_forecast_active visibility", () => {
             await chooseCsv();
             await waitFor(() => expect(downloadSpy).toHaveBeenCalledOnce());
             expect(csvSpy).toHaveBeenCalledTimes(2);
-            expect(downloadSpy.mock.calls[0]?.[1]).toMatch(/^forecast-fg-display-\d{4}-\d{2}-\d{2}\.csv$/);
+            expect(downloadSpy.mock.calls[0]?.[1]).toMatch(/^forecast-fg\.csv$/);
         } finally { csvSpy.mockRestore(); downloadSpy.mockRestore(); }
     });
 
@@ -264,25 +264,28 @@ describe("ForecastList — fg_forecast_active visibility", () => {
         localStorage.setItem("forecast-table-order", JSON.stringify(["need_produce", "fg_name", "fg_code", "forecast-values"]));
         localStorage.setItem("forecast-table-visibility", JSON.stringify({ "sales-history": false, add_ss_ratio: false, total_forecast: false, safety_stock: false, total_demand: false, current_stock: false, actions: false }));
         localStorage.setItem("forecast-table-pinning", JSON.stringify({ left: ["fg_code"], right: [] }));
-        const printSpy = vi.spyOn(printUtils, "printForecast").mockReturnValue(true);
-        const csvSpy = vi.spyOn(forecastService, "exportCsv").mockResolvedValue(new Blob(["csv"]));
-        const downloadSpy = vi.spyOn(printUtils, "downloadCsv").mockImplementation(() => {});
+        const printSpy = vi.spyOn(forecastService, "report").mockResolvedValue({ title: "Forecast", columns: [{ key: "fg_code", label: "Kode" }], rows: [{ fg_code: "FG001" }], total: 1, periods: [], history_periods: [] });
+        const csvSpy = vi.spyOn(forecastService, "exportReportCsv").mockResolvedValue(new Blob(["csv"]));
+        const downloadSpy = vi.spyOn(tableReportUtils, "downloadTableReportCsv").mockImplementation(() => {});
         try {
+            vi.spyOn(window, "open").mockReturnValue(window);
+            vi.spyOn(window, "focus").mockImplementation(() => {});
+            vi.spyOn(document, "write").mockImplementation(() => {});
+            vi.spyOn(document, "close").mockImplementation(() => {});
             renderList();
             await waitFor(() => expect([...document.querySelectorAll("thead [data-column-id]")].map((cell) => cell.getAttribute("data-column-id"))).toEqual(["select", "fg_code", "need_produce", "fg_name", "forecast-values"]));
             fireEvent.click(screen.getByRole("button", { name: "Print PDF" }));
-            expect(printSpy).toHaveBeenLastCalledWith([FIXTURE_ROW], expect.objectContaining({
-                columnIds: ["fg_code", "need_produce", "fg_name", "forecast-values"],
-                preparedBy: { fullName: "Budi Santoso", position: "PPIC Lead", division: "Production" },
-            }));
+            await waitFor(() => expect(printSpy.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ scope: "ALL", columns: ["fg_code", "need_produce", "fg_name", "forecast-values"] })));
             await chooseCsv();
-            await waitFor(() => expect(csvSpy).toHaveBeenLastCalledWith(expect.objectContaining({ export_columns: "fg_code,need_produce,fg_name,forecast-values" })));
+            await waitFor(() => expect(csvSpy.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ scope: "ALL", columns: ["fg_code", "need_produce", "fg_name", "forecast-values"] })));
             fireEvent.click(screen.getByRole("button", { name: "Kolom" }));
             fireEvent.click(screen.getByLabelText("forecast-values"));
             fireEvent.click(screen.getByRole("button", { name: "Print PDF" }));
-            expect(printSpy).toHaveBeenLastCalledWith([FIXTURE_ROW], expect.objectContaining({ columnIds: ["fg_code", "need_produce", "fg_name"] }));
+            await waitFor(() => expect(printSpy.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ columns: ["fg_code", "need_produce", "fg_name"] })));
         } finally {
             printSpy.mockRestore(); csvSpy.mockRestore(); downloadSpy.mockRestore();
+            vi.mocked(window.open).mockRestore(); vi.mocked(window.focus).mockRestore();
+            vi.mocked(document.write).mockRestore(); vi.mocked(document.close).mockRestore();
             for (const suffix of ["order", "visibility", "pinning"]) localStorage.removeItem(`forecast-table-${suffix}`);
         }
     });
@@ -393,11 +396,11 @@ describe("ForecastList — fg_forecast_active visibility", () => {
         expect(screen.getByText("Periode Mulai")).toBeTruthy();
     });
 
-    test("disables row selection when fg_forecast_active is false", () => {
+    test("allows report selection when fg_forecast_active is false", () => {
         settingsState.fgForecastActive = false;
         renderList();
 
-        expect(screen.queryByRole("checkbox", { name: /select row/i })).toBeNull();
+        expect(screen.getByRole("checkbox", { name: /select row/i })).toBeTruthy();
     });
 
     test("enables row selection when fg_forecast_active is true", () => {
@@ -416,7 +419,7 @@ describe("ForecastList — fg_forecast_active visibility", () => {
         expect(screen.queryByText("FG Forecast Nonaktif")).toBeNull();
     });
 
-    test("clears row selection when fg_forecast_active toggles to nonaktif", () => {
+    test("keeps report selection and hides bulk writes when fg_forecast_active toggles to nonaktif", () => {
         const { rerender } = renderList();
         fireEvent.click(screen.getByRole("checkbox", { name: /select row/i }));
         expect(screen.getByRole("button", { name: /bulk reset/i })).toBeTruthy();
@@ -425,7 +428,7 @@ describe("ForecastList — fg_forecast_active visibility", () => {
         rerender(<ForecastList />);
 
         expect(screen.queryByRole("button", { name: /bulk reset/i })).toBeNull();
-        expect(screen.queryByRole("checkbox", { name: /select row/i })).toBeNull();
+        expect(screen.getByRole("checkbox", { name: /select row/i })).toBeTruthy();
     });
 });
 

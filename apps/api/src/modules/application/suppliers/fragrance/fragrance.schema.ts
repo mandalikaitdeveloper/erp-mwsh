@@ -15,3 +15,10 @@ export {
   type ExportRowDTO,
   ResponseSupplierExportRowsSchema,
 } from "@erp/shared/suppliers/supplier.schema";
+
+export {
+  RequestSupplierReportSchema as RequestFragranceReportSchema,
+  type RequestSupplierReportDTO as RequestFragranceReportDTO,
+  ResponseSupplierReportSchema as ResponseFragranceReportSchema,
+  type ResponseSupplierReportDTO as ResponseFragranceReportDTO,
+} from "@erp/shared/suppliers/supplier.schema";

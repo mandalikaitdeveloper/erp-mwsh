@@ -119,7 +119,15 @@ export function PreviewTable({ preview, onExecuted, onChangeFile }: Props) {
                     </table>
                 </div>
                 <Form methods={form} onSubmit={form.handleSubmit(onExecute)}>
-                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[11rem_11rem_1fr] lg:items-end">
+                    <div
+                        data-testid="fg-import-execute-grid"
+                        className={cn(
+                            "grid gap-3 sm:grid-cols-2 lg:items-end",
+                            // Multi-channel has no Channel field; keep the action
+                            // column wide so the buttons never overlap Periode.
+                            isMulti ? "lg:grid-cols-[11rem_1fr]" : "lg:grid-cols-[11rem_11rem_1fr]",
+                        )}
+                    >
                         <Controller
                             control={form.control}
                             name="month"
@@ -143,7 +151,7 @@ export function PreviewTable({ preview, onExecuted, onChangeFile }: Props) {
                             options={channels}
                             error={form.formState.errors.channel_code}
                         />}
-                        <div className="flex flex-col-reverse gap-2 sm:col-span-2 sm:flex-row sm:justify-end lg:col-span-1">
+                        <div className="flex min-w-0 flex-col-reverse gap-2 sm:col-span-2 sm:flex-row sm:justify-end lg:col-span-1">
                             <Button type="button" variant="ghost" className="font-bold text-muted-foreground" disabled={execute.isPending} onClick={onChangeFile}>
                                 Ganti File
                             </Button>

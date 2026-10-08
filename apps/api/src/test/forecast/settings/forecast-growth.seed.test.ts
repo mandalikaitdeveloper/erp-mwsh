@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, afterAll, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
+import { resetDatabase } from "../../setup.js";
 
 import outletWarehouses from "../../../../prisma/seed-data/outlet-warehouses.json" with { type: "json" };
 
@@ -50,8 +51,10 @@ async function seedDataSnapshot() {
 }
 
 beforeEach(async () => {
+    await resetDatabase();
     await prisma.forecastPercentage.deleteMany({ where: { year: { in: YEARS } } });
 });
+afterAll(resetDatabase);
 
 describe("monthly Growth seed", () => {
     test("stores the source's 24 months as percentage points, retaining negatives and explicit zeros", async () => {

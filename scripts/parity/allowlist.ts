@@ -7,4 +7,6 @@ export const FE_ALLOWLIST: readonly string[] = [
   "(application)/purchase/candidates", // bucketed RM candidate pages reusing BE module application/purchase/po/candidates
   "(application)/purchase/docs", // static Purchase guide route; no API module
   "features/purchase/docs", // static Purchase guide UI; no API module
+  "(application)/outlet/sales", // Sales JSON upload page backed by shared BE module application/outlet/upload
+  "(application)/outlet/bardat", // BARDAT JSON upload page backed by shared BE module application/outlet/upload
 ];

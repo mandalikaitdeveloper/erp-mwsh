@@ -1,3 +1,4 @@
+import type { RequestFragranceReportDTO } from "./fragrance.schema.js";
 import type { Context } from "hono";
 import { sendSuccess, csvResponse } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
@@ -72,4 +73,18 @@ export const exportRowsHandler = async (c: Context) => {
     const query = getValidated<QueryFragranceDTO>(c, "query");
     const data  = await fragranceService.exportRows(query);
     return sendSuccess(c, data, 200);
+};
+
+export const reportPrintHandler = async (c: Context) => {
+    const request = getValidated<RequestFragranceReportDTO>(c, "json");
+    const data = await fragranceService.reportRows(request);
+    await logActivity(c, "CREATE", `Report fragrance: print, scope=${request.scope}, columns=${request.columns?.length ?? "default"}`);
+    return sendSuccess(c, data, 200);
+};
+
+export const reportCsvHandler = async (c: Context) => {
+    const request = getValidated<RequestFragranceReportDTO>(c, "json");
+    const data = await fragranceService.reportCsv(request);
+    await logActivity(c, "CREATE", `Report fragrance: csv, scope=${request.scope}, columns=${request.columns?.length ?? "default"}`);
+    return csvResponse(data, "fragrance-report.csv");
 };

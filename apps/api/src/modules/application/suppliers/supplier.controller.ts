@@ -1,3 +1,4 @@
+import type { RequestSupplierReportDTO } from "./supplier.schema.js";
 import type { Context } from "hono";
 import { sendSuccess, csvResponse } from "../../../lib/api.response.js";
 import { getValidated } from "../../../lib/validator.js";
@@ -72,4 +73,18 @@ export const exportRowsHandler = async (c: Context) => {
     const query = getValidated<QuerySupplierDTO>(c, "query");
     const data  = await supplierService.exportRows(query);
     return sendSuccess(c, data, 200);
+};
+
+export const reportPrintHandler = async (c: Context) => {
+    const request = getValidated<RequestSupplierReportDTO>(c, "json");
+    const data = await supplierService.reportRows(request);
+    await logActivity(c, "CREATE", `Report supplier: print, scope=${request.scope}, columns=${request.columns?.length ?? "default"}`);
+    return sendSuccess(c, data, 200);
+};
+
+export const reportCsvHandler = async (c: Context) => {
+    const request = getValidated<RequestSupplierReportDTO>(c, "json");
+    const data = await supplierService.reportCsv(request);
+    await logActivity(c, "CREATE", `Report supplier: csv, scope=${request.scope}, columns=${request.columns?.length ?? "default"}`);
+    return csvResponse(data, "supplier-report.csv");
 };

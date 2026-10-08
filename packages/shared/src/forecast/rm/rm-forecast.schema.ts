@@ -1,3 +1,5 @@
+import { createReportRequestSchema, ResponseTableReportSchema } from "../../report/report.schema.js";
+import { isForecastPeriodRangeValid, FORECAST_PERIOD_RANGE_ERROR } from "../forecast-period.js";
 import { z } from "zod";
 import {
   ForecastModelEnumSchema,
@@ -7,7 +9,7 @@ import {
 } from "../../enums.js";
 import { zDate, zQueryBool, zQueryNumber } from "../../lib/boundary.js";
 import { Decimal18x2Schema } from "./rm-forecast.numeric.js";
-import { RmPlanningQueryFields, ResponseRmPlanningSchema } from "./rm-planning.schema.js";
+import { RmPlanningQueryFields, ResponseRmPlanningSchema, RmPlanningColumnSchema } from "./rm-planning.schema.js";
 
 export const RequestForecastRmSchema = z.object({
   rm_slug: z.string().trim().min(1).max(150).optional(),
@@ -251,3 +253,71 @@ export const ResponseForecastRmWorkOrderListItemSchema = z.object({
   }).nullable(),
 });
 export type ResponseForecastRmWorkOrderListItemDTO = z.infer<typeof ResponseForecastRmWorkOrderListItemSchema>;
+
+const rmReportPeriod = z.object({ month: z.number().int().min(1).max(12), year: z.number().int().min(2000).max(2100) }).strict();
+const rmReportColumn = z.union([
+  RmPlanningColumnSchema,
+  z.templateLiteral([z.enum(["sales-history", "forecast-values", "open_po_monthly"]), ":", z.number(), ":", z.number()])
+    .refine(key => /^(sales-history:(1999|20[0-9]{2}|2100)|forecast-values:(20[0-9]{2}|2100)|open_po_monthly:(1998|1999|20[0-9]{2}|2100)):([1-9]|1[0-2])$/.test(key), "Invalid RM period column"),
+]);
+const rmReportQuery = z.object({
+  search: QueryForecastRmSchema.shape.search,
+  status: QueryForecastRmSchema.shape.status,
+  sortBy: QueryForecastRmSchema.shape.sortBy,
+  sortOrder: QueryForecastRmSchema.shape.sortOrder,
+  group: QueryForecastRmSchema.shape.group,
+  visibility: QueryForecastRmSchema.shape.visibility,
+  export_mode: QueryForecastRmSchema.shape.export_mode,
+  horizon: z.number().int().min(1).max(12).optional(),
+  start_month: z.number().int().min(1).max(12).optional(),
+  start_year: z.number().int().min(2000).max(2100).optional(),
+  month: z.number().int().min(1).max(12).optional(),
+  year: z.number().int().min(2000).max(2100).optional(),
+  po_months: z.number().int().min(1).max(12).optional(),
+  is_others: z.boolean().optional(),
+}).strict().superRefine((query, context) => {
+  const year = query.start_year ?? query.year;
+  const month = query.start_month ?? query.month;
+  if (year !== undefined && month !== undefined && !isForecastPeriodRangeValid(year, month, query.horizon ?? 4)) context.addIssue({ code: "custom", path: ["horizon"], message: FORECAST_PERIOD_RANGE_ERROR });
+});
+export const RequestForecastRmReportSchema = createReportRequestSchema(z.string().trim().min(1).max(150), rmReportQuery, rmReportColumn);
+export type RequestForecastRmReportDTO = z.input<typeof RequestForecastRmReportSchema>;
+export const ResponseForecastRmReportSchema = ResponseTableReportSchema.safeExtend({
+  columns: z.array(z.object({ key: rmReportColumn, label: z.string().min(1).max(150) }).strict()).min(1),
+  periods: z.array(rmReportPeriod).max(12),
+  history_periods: z.array(z.object({ month: z.number().int().min(1).max(12), year: z.number().int().min(1999).max(2100) }).strict()).max(12),
+  po_periods: z.array(z.object({ month: z.number().int().min(1).max(12), year: z.number().int().min(1998).max(2100) }).strict()).max(36),
+  group: RmPlanningQueryFields.group,
+  visibility: RmPlanningQueryFields.visibility,
+  source_modes: z.array(z.enum(["FG_BOM", "RM_ENGINE"])).max(2).optional(),
+  presentation: z.array(z.object({
+    rm_code: z.string().nullable(),
+    effective_horizon: z.number().int().min(1).max(12).nullable(),
+    need_purchase_sign: z.enum(["positive", "negative", "zero"]),
+    forecast_cells: z.array(rmReportPeriod.extend({
+      in_horizon: z.boolean(), manual_override: z.boolean(), allocation_shortage: z.boolean(),
+    }).strict()).max(12),
+  }).strict()).max(50000).optional(),
+}).superRefine((report, context) => {
+  if (report.presentation !== undefined) {
+    if (report.presentation.length !== report.rows.length) context.addIssue({ code: "custom", path: ["presentation"], message: "Presentation must align with report rows" });
+    const periods = new Set(report.periods.map(period => `${period.year}:${period.month}`));
+    report.presentation.forEach((row, index) => {
+      const keys = row.forecast_cells.map(cell => `${cell.year}:${cell.month}`);
+      if (new Set(keys).size !== keys.length || keys.some(key => !periods.has(key))) context.addIssue({ code: "custom", path: ["presentation", index, "forecast_cells"], message: "Presentation periods must be unique declared forecast periods" });
+    });
+  }
+  if (report.source_modes && new Set(report.source_modes).size !== report.source_modes.length) context.addIssue({ code: "custom", path: ["source_modes"], message: "Source modes must be unique" });
+  for (const [field, periods] of [["periods", report.periods], ["history_periods", report.history_periods], ["po_periods", report.po_periods]] as const) {
+    if (new Set(periods.map(period => `${period.year}:${period.month}`)).size !== periods.length) context.addIssue({ code: "custom", path: [field], message: "Periods must be unique" });
+  }
+  const dynamic = new Set([
+    ...report.periods.map(period => `forecast-values:${period.year}:${period.month}`),
+    ...report.history_periods.map(period => `sales-history:${period.year}:${period.month}`),
+    ...report.po_periods.map(period => `open_po_monthly:${period.year}:${period.month}`),
+  ]);
+  report.columns.forEach((column, index) => {
+    if (column.key.includes(":") && !dynamic.has(column.key)) context.addIssue({ code: "custom", path: ["columns", index, "key"], message: "Unknown RM period column" });
+  });
+});
+export type ResponseForecastRmReportDTO = z.infer<typeof ResponseForecastRmReportSchema>;

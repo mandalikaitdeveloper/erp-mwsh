@@ -1,3 +1,5 @@
+import type { RequestSupplierReportDTO, ResponseSupplierReportDTO } from "./supplier.schema.js";
+import { assertReportSize, assertSelectedMembership } from "../../../lib/table-report.js";
 import prisma from "../../../config/prisma.js";
 import { Prisma, type Supplier } from "@prisma/client";
 import { GetPagination } from "../../../lib/utils/pagination.js";
@@ -59,14 +61,7 @@ const mapResponse = (row: Supplier): ResponseSupplierDTO => ({
 
 const SUPPLIER_SORT_KEYS = new Set(["updated_at", "created_at", "code", "name", "country", "phone", "currency", "source"]);
 
-// ── Exported service functions ───────────────────────────────────────────────
-
-export const list = async (
-    query: QuerySupplierDTO,
-): Promise<PaginatedResponse<ResponseSupplierDTO, QuerySupplierDTO>> => {
-    const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 25));
-
-    const where: Prisma.SupplierWhereInput = {
+const buildReportWhere = (query: QuerySupplierDTO): Prisma.SupplierWhereInput => ({
         is_fragrance: false,
         deleted_at: query.trash ? { not: null } : null,
         ...(query.source === undefined ? {} : { source: query.source }),
@@ -78,11 +73,20 @@ export const list = async (
                 { phone:   { contains: query.search, mode: "insensitive" } },
             ],
         }),
-    };
+});
+
+// ── Exported service functions ───────────────────────────────────────────────
+
+export const list = async (
+    query: QuerySupplierDTO,
+): Promise<PaginatedResponse<ResponseSupplierDTO, QuerySupplierDTO>> => {
+    const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 25));
+
+    const where = buildReportWhere(query);
 
     const sortKey = SUPPLIER_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "updated_at";
     const sortDir = query.sortOrder === "asc" ? "asc" : "desc";
-    const orderBy: Prisma.SupplierOrderByWithRelationInput = { [sortKey]: sortDir };
+    const orderBy: Prisma.SupplierOrderByWithRelationInput[] = [{ [sortKey]: sortDir }, { slug: "asc" }];
 
     const [items, total] = await Promise.all([
         prisma.supplier.findMany({ where, skip, take, orderBy }),
@@ -217,8 +221,22 @@ type SupplierExportRow = Record<string, string | number>;
 // Shared by exportCsv (CSV download) and exportRows (JSON, for the FE print
 // column-picker) — same where/count-guard/sort/fetch, only the output format
 // differs downstream.
+const reportOrderSql = (query: QuerySupplierDTO): Prisma.Sql => {
+    const direction = query.sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+    let column = Prisma.sql`"row"."updated_at"`;
+    switch (query.sortBy) {
+        case "updated_at": column = Prisma.sql`"row"."updated_at"`; break;
+        case "created_at": column = Prisma.sql`"row"."created_at"`; break;
+        case "name": column = Prisma.sql`"row"."name"`; break;
+        case "country": column = Prisma.sql`"row"."country"`; break;
+    }
+    return Prisma.sql`${column} ${direction}, "row"."slug" ASC`;
+};
+
 const resolveSupplierExportRows = async (
     query: QuerySupplierDTO,
+    selectedIds?: readonly string[],
+    db: Prisma.TransactionClient = prisma,
 ): Promise<{ allowedKeys: Array<keyof typeof SUPPLIER_EXPORT_ALL_HEADERS>; rows: SupplierExportRow[] }> => {
     const allKeys    = [...SUPPLIER_EXPORT_COLUMN_KEYS];
     const allowedKeys = query.visibleColumns
@@ -230,31 +248,40 @@ const resolveSupplierExportRows = async (
               )
         : allKeys;
 
-    const where: Prisma.SupplierWhereInput = {
-        is_fragrance: false,
-        deleted_at: query.trash ? { not: null } : null,
-        ...(query.source === undefined ? {} : { source: query.source }),
-        ...(query.search && {
-            OR: [
-                { code:    { contains: query.search, mode: "insensitive" } },
-                { name:    { contains: query.search, mode: "insensitive" } },
-                { country: { contains: query.search, mode: "insensitive" } },
-                { phone:   { contains: query.search, mode: "insensitive" } },
-            ],
-        }),
-    };
+    const where = buildReportWhere(query);
 
-    const total = await prisma.supplier.count({ where });
-    if (total > SUPPLIER_EXPORT_MAX_ROWS)
-        throw new BadRequestError(
-            `Data terlalu besar (${total} baris). Gunakan filter. Maks ${SUPPLIER_EXPORT_MAX_ROWS} baris.`,
-        );
+    const batches = selectedIds
+        ? Array.from({ length: Math.ceil(selectedIds.length / 1000) }, (_, i) => selectedIds.slice(i * 1000, (i + 1) * 1000))
+        : [undefined];
+    const scopedWhere = (ids: readonly string[] | undefined): Prisma.SupplierWhereInput =>
+        ids ? { AND: [where, { slug: { in: [...ids] } }] } : where;
+    const totals = await Promise.all(batches.map((ids) => db.supplier.count({ where: scopedWhere(ids) })));
+    const total = totals.reduce((sum, count) => sum + count, 0);
+    assertReportSize(total);
+    if (selectedIds && total !== selectedIds.length) assertSelectedMembership(selectedIds, []);
 
     const sortBy    = query.sortBy    ?? "updated_at";
     const sortOrder = query.sortOrder ?? "desc";
-    const orderBy: Prisma.SupplierOrderByWithRelationInput = { [sortBy]: sortOrder };
+    const orderBy: Prisma.SupplierOrderByWithRelationInput[] = [{ [sortBy]: sortOrder }, { slug: "asc" }];
 
-    const items = await prisma.supplier.findMany({ where, orderBy });
+    const readItems = (ids: readonly string[] | undefined) => db.supplier.findMany({ where: scopedWhere(ids), orderBy });
+    let items = (await Promise.all(batches.map(readItems))).flat();
+    if (selectedIds) {
+        assertSelectedMembership(selectedIds, items.map((row) => row.slug));
+        const slugs = items.map((row) => row.slug);
+        const ordered = await db.$queryRaw<Array<{ slug: string }>>(Prisma.sql`
+            SELECT "row"."slug" FROM "suppliers" AS "row"
+
+            WHERE "row"."slug" = ANY(${slugs}::text[])
+            ORDER BY ${reportOrderSql(query)}
+        `);
+        const bySlug = new Map(items.map((row) => [row.slug, row]));
+        items = ordered.map(({ slug }) => {
+            const row = bySlug.get(slug);
+            if (!row) throw new BadRequestError("Data laporan berubah. Refresh dan coba lagi.");
+            return row;
+        });
+    }
 
     const rows = items.map((row): SupplierExportRow => ({
         slug:       row.slug,
@@ -303,4 +330,23 @@ export const exportRows = async (query: QuerySupplierDTO): Promise<ResponseSuppl
             Object.fromEntries(allowedKeys.map((key) => [key, row[key] as string | number])) as Record<string, string | number>,
         ),
     };
+};
+
+export const reportRows = async (request: RequestSupplierReportDTO): Promise<ResponseSupplierReportDTO> => prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+    const query = { ...request.query, ...(request.columns ? { visibleColumns: request.columns.join(",") } : {}) };
+    const { allowedKeys, rows } = await resolveSupplierExportRows(query, request.scope === "SELECTED" ? request.selected_ids : undefined, tx);
+    if (allowedKeys.length === 0) throw new BadRequestError("Tidak ada kolom laporan yang diizinkan.");
+    return { title: "Suppliers", columns: allowedKeys.map((key) => ({ key, label: SUPPLIER_EXPORT_ALL_HEADERS[key as keyof typeof SUPPLIER_EXPORT_ALL_HEADERS] })), rows: rows.map((row) => Object.fromEntries(allowedKeys.map((key) => [key, row[key] ?? null]))), total: rows.length };
+}, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 10_000, timeout: 120_000 });
+
+export const reportCsv = async (request: RequestSupplierReportDTO): Promise<Buffer> => {
+    const report = await reportRows(request);
+    const escape = (value: string | number | boolean | null): string => {
+        const text = value === null ? "" : String(value);
+        const safe = typeof value === "string" && /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+        return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+    };
+    const lines = [report.columns.map((column) => escape(column.label)).join(","), ...report.rows.map((row) => report.columns.map((column) => escape(row[column.key] ?? null)).join(","))];
+    return Buffer.from(`\uFEFF${lines.join("\r\n")}\r\n`, "utf8");
 };

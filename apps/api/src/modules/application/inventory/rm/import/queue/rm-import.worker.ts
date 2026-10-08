@@ -27,7 +27,7 @@ const PREFIX = "rm:import";
 export async function processRMImportJob(
     job: Job<RMImportJobPayload>,
 ): Promise<RMImportJobResult> {
-    const { import_id, mode, actorEmail } = RMImportJobPayloadSchema.parse(job.data);
+    const { import_id, mode, actorEmail, can_read_fragrance } = RMImportJobPayloadSchema.parse(job.data);
 
     await job.updateProgress(5);
 
@@ -109,7 +109,7 @@ export async function processRMImportJob(
             const { upserted, skipped, restored, chunkWarnings } =
                 await prisma.$transaction(async (tx) => {
                     const result = await bulkUpsertRawMaterials(
-                        tx, chunk, mode, categoryMap, unitMap, actorEmail, supplierMap,
+                        tx, chunk, mode, categoryMap, unitMap, actorEmail, supplierMap, can_read_fragrance === true,
                     );
                     await bulkUpsertSupplierMaterials(tx, result.upserted, chunk, supplierMap);
                     await bulkUpsertRMForecastParams(tx, result.upserted, chunk);

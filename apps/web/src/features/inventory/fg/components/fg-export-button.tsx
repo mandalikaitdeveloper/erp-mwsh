@@ -20,6 +20,8 @@ import {
 } from "../fg.schema";
 
 interface Props {
+    onReport?: (query: QueryFGDTO) => Promise<void>;
+    isReportPending?: boolean;
     exportCsv: UseMutationResult<Blob, ApiClientError, QueryFGDTO>;
     queryParams: QueryFGDTO;
 }
@@ -39,7 +41,7 @@ export function deriveVisibleColumns(
 // Export CSV with an optional column picker. The dropdown toggles which columns
 // land in the file via the BE `visibleColumns` param; when every column is
 // selected we omit the param entirely so the BE exports its full catalog.
-export function FGExportButton({ exportCsv, queryParams }: Props) {
+export function FGExportButton({ exportCsv, onReport, isReportPending, queryParams }: Props) {
     const [selected, setSelected] = useState<Set<FGExportColumnKey>>(new Set(ALL_KEYS));
 
     const toggle = (key: FGExportColumnKey) =>
@@ -54,7 +56,9 @@ export function FGExportButton({ exportCsv, queryParams }: Props) {
     const noneSelected = selected.size === 0;
 
     const runExport = () => {
-        exportCsv.mutate({ ...queryParams, visibleColumns: deriveVisibleColumns(selected) });
+        const query = { ...queryParams, visibleColumns: deriveVisibleColumns(selected) };
+        if (onReport) void onReport(query);
+        else exportCsv.mutate(query);
     };
 
     return (
@@ -63,12 +67,12 @@ export function FGExportButton({ exportCsv, queryParams }: Props) {
                 variant="ghost"
                 size="sm"
                 className="h-9 min-w-0 flex-1 gap-1.5 rounded-r-none px-2 text-xs font-medium"
-                aria-label={exportCsv.isPending ? "Mengekspor CSV" : "Ekspor CSV"}
-                disabled={exportCsv.isPending || noneSelected}
+                aria-label={(isReportPending ?? exportCsv.isPending) ? "Mengekspor CSV" : "Ekspor CSV"}
+                disabled={(isReportPending ?? exportCsv.isPending) || noneSelected}
                 onClick={runExport}
             >
                 <Download className="size-3.5 shrink-0 sm:size-4" />
-                {exportCsv.isPending ? "Mengekspor..." : <><span className="sm:hidden">CSV</span><span className="hidden sm:inline">Ekspor CSV</span></>}
+                {(isReportPending ?? exportCsv.isPending) ? "Mengekspor..." : <><span className="sm:hidden">CSV</span><span className="hidden sm:inline">Ekspor CSV</span></>}
             </Button>
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -109,7 +113,7 @@ export function FGExportButton({ exportCsv, queryParams }: Props) {
                     ))}
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
-                        disabled={exportCsv.isPending || noneSelected}
+                        disabled={(isReportPending ?? exportCsv.isPending) || noneSelected}
                         onSelect={runExport}
                         className="font-bold"
                     >

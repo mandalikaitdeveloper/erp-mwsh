@@ -1,3 +1,4 @@
+import type { RequestForecastRmReportDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { Context } from "hono";
 import { sendSuccess, csvResponse } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
@@ -258,4 +259,18 @@ export const planningVisibilityHandler = async (c: Context) => {
 export const planningReportHandler = async (c: Context) => {
     const query = getValidated<QueryForecastRmDTO>(c, "query");
     return sendSuccess(c, await rmForecastService.planningReport(query), 200);
+};
+
+export const reportPrintHandler = async (c: Context) => {
+    const request = getValidated<RequestForecastRmReportDTO>(c, "json");
+    const data = await rmForecastService.reportRows(request);
+    await logActivity(c, "CREATE", `Report rmForecast: print, scope=${request.scope}, columns=${request.columns?.length ?? "default"}`);
+    return sendSuccess(c, data, 200);
+};
+
+export const reportCsvHandler = async (c: Context) => {
+    const request = getValidated<RequestForecastRmReportDTO>(c, "json");
+    const data = await rmForecastService.reportCsv(request);
+    await logActivity(c, "CREATE", `Report rmForecast: csv, scope=${request.scope}, columns=${request.columns?.length ?? "default"}`);
+    return csvResponse(data, "rmForecast-report.csv");
 };

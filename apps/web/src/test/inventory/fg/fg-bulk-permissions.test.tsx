@@ -1,5 +1,6 @@
+import type { OnChangeFn, RowSelectionState } from "@tanstack/react-table";
 /** @vitest-environment jsdom */
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 globalThis.ResizeObserver = class {
@@ -20,9 +21,9 @@ vi.mock("@/features/auth/use.permissions", () => ({
 }));
 
 vi.mock("@/components/ui/table/data", () => ({
-    DataTable: (props: { enableMultiSelect?: boolean }) => {
+    DataTable: (props: { enableMultiSelect?: boolean; onRowSelectionChange?: OnChangeFn<RowSelectionState> }) => {
         multiSelectState.enabled = props.enableMultiSelect ?? null;
-        return <div data-testid="datatable" />;
+        return <button data-testid="datatable" onClick={() => props.onRowSelectionChange?.({ "fg-selected": true })}>Select report row</button>;
     },
 }));
 
@@ -42,6 +43,7 @@ vi.mock("@/features/inventory/fg/components/fg-filter-dialog", () => ({ FGFilter
 vi.mock("@/features/inventory/fg/components/table/columns", () => ({ FGColumns: () => [] }));
 
 vi.mock("@/features/inventory/fg/use.fg", () => ({
+    useActionFGReport: () => ({ exportCsv: vi.fn(), printPdf: vi.fn(), isPending: false }),
     useInventoryFGQuery: () => ({ data: [], meta: { total: 0 }, isLoading: false, isFetching: false, refetch: vi.fn() }),
     useInventoryFGTableState: () => ({
         queryParams: {},
@@ -76,11 +78,14 @@ describe("FG list bulk-write permission gate", () => {
         multiSelectState.enabled = null;
     });
 
-    test("read-only users cannot multi-select and see no bulk write actions", () => {
+    test("read-only users can select reports and see no bulk write actions", () => {
         permissionState.permissions = new Set(["inventory:fg:read"]);
         render(<FGList />);
 
-        expect(multiSelectState.enabled).toBe(false);
+        expect(multiSelectState.enabled).toBe(true);
+        fireEvent.click(screen.getByRole("button", { name: "Select report row" }));
+        expect(screen.getByRole("button", { name: "CSV Terpilih" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Cetak / PDF Terpilih" })).toBeTruthy();
         expect(screen.queryByText("Tandai Others")).toBeNull();
         expect(screen.queryByText("Batal Others")).toBeNull();
     });

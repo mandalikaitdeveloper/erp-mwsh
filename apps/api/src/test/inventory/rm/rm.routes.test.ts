@@ -57,6 +57,43 @@ afterEach(cleanupRoute);
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 const json = (t: string) => ({ ...auth(t), "content-type": "application/json" });
 
+test("RM masks FFO suppliers and blocks edit without fragrance read", async () => {
+    const token = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["inventory:rm:read", "inventory:rm:write", "supplier:read"], is_system: false, email: "staff@test.local" });
+    const supplier = await prisma.supplier.create({ data: { slug: "RT-RM-Supp-ffo", code: "RT-RM-Supp-ffo", name: "RT-RM-Supp-FFO secret", is_fragrance: true } });
+    const rm = await prisma.rawMaterial.create({ data: { slug: "RT-RM-ffo", name: "RT-RM-ffo", supplier_materials: { create: { supplier_id: supplier.id, unit_price: 123, is_preferred: true } } } });
+    for (const path of [`/api/app/inventory/rm/${rm.slug}`, "/api/app/inventory/rm?search=RT-RM-ffo"]) {
+        const response = await app.request(path, { headers: auth(token) });
+        expect(response.status).toBe(200);
+        const body = await response.text();
+        expect(body).not.toContain(supplier.name);
+        expect(body).not.toContain(supplier.slug);
+        expect(body).toContain('"can_edit":false');
+    }
+    const report = await app.request("/api/app/inventory/rm/report/print", { method: "POST", headers: json(token), body: JSON.stringify({ scope: "SELECTED", selected_ids: [rm.slug], columns: ["supplier", "price"] }) });
+    expect(report.status).toBe(200);
+    expect(await report.text()).not.toContain(supplier.code);
+    const csv = await app.request("/api/app/inventory/rm/export?search=RT-RM-ffo", { headers: auth(token) });
+    expect(csv.status).toBe(200);
+    expect(await csv.text()).not.toContain(supplier.code);
+    const inferred = await app.request("/api/app/inventory/rm?search=FFO%20secret", { headers: auth(token) });
+    expect(await inferred.text()).toContain('"total":0');
+    const response = await app.request(`/api/app/inventory/rm/${rm.slug}`, { method: "PUT", headers: json(token), body: JSON.stringify({ name: "blocked", suppliers: [] }) });
+    expect(response.status).toBe(403);
+    expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: rm.slug } })).name).toBe(rm.name);
+    const bulk = await app.request("/api/app/inventory/rm/forecast-eligibility", { method: "PATCH", headers: json(token), body: JSON.stringify({ slugs: [rm.slug], is_others: true }) });
+    expect(bulk.status).toBe(403);
+    const ffoToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["inventory:rm:read", "inventory:rm:write", "supplier:fragrance:read"], is_system: false, email: "staff@test.local" });
+    const permitted = await app.request(`/api/app/inventory/rm/${rm.slug}`, { method: "PUT", headers: json(ffoToken), body: JSON.stringify({ name: "RT-RM-ffo-authorized" }) });
+    expect(permitted.status).toBe(200);
+});
+
+test("RM General edit remains available without fragrance read", async () => {
+    const token = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["inventory:rm:read", "inventory:rm:write", "supplier:read"], is_system: false, email: "staff@test.local" });
+    const rm = await prisma.rawMaterial.create({ data: { slug: "RT-RM-general", name: "RT-RM-general" } });
+    const response = await app.request(`/api/app/inventory/rm/${rm.slug}`, { method: "PUT", headers: json(token), body: JSON.stringify({ name: "RT-RM-general-edited" }) });
+    expect(response.status).toBe(200);
+});
+
 const BASE_BODY = {
     name: "RT-RM-Patchouli Oil",
     unit: "RT-RM-Unit-KG",

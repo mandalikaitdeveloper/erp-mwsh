@@ -1,3 +1,8 @@
+import { bodyLimit } from "hono/body-limit";
+import { REPORT_MAX_BODY_BYTES } from "@erp/shared/report/report.schema";
+import { PayloadTooLargeError } from "../../../../lib/errors.js";
+import { RequestFragranceReportSchema } from "./fragrance.schema.js";
+import { reportPrintHandler, reportCsvHandler } from "./fragrance.controller.js";
 import { Hono } from "hono";
 import { requirePerm } from "../../../../middleware/permission.js";
 import { validate } from "../../../../lib/validator.js";
@@ -22,6 +27,21 @@ import sheetRoute from "./sheet/sheet.route.js";
 import type { RequestUser } from "../../../../types/index.js";
 
 const fragranceRoute = new Hono<{ Variables: { user: RequestUser } }>();
+
+fragranceRoute.post("/report/csv",
+    requirePerm("supplier:fragrance:read"),
+    bodyLimit({ maxSize: REPORT_MAX_BODY_BYTES, onError: () => { throw new PayloadTooLargeError("Report body exceeds 16 MiB."); } }),
+    validate("json", RequestFragranceReportSchema),
+    reportCsvHandler,
+);
+
+fragranceRoute.post("/report/print",
+    requirePerm("supplier:fragrance:read"),
+    bodyLimit({ maxSize: REPORT_MAX_BODY_BYTES, onError: () => { throw new PayloadTooLargeError("Report body exceeds 16 MiB."); } }),
+    validate("json", RequestFragranceReportSchema),
+    reportPrintHandler,
+);
+
 
 fragranceRoute.get("/",
     requirePerm("supplier:fragrance:read"),

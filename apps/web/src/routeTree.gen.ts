@@ -32,6 +32,8 @@ import { Route as applicationInventoryRmIndexRouteImport } from './app/(applicat
 import { Route as applicationMasterExchangeRateIndexRouteImport } from './app/(application)/master/exchange-rate/index'
 import { Route as applicationMasterUnitIndexRouteImport } from './app/(application)/master/unit/index'
 import { Route as applicationMeAddressIndexRouteImport } from './app/(application)/me/address/index'
+import { Route as applicationOutletBardatUploadRouteImport } from './app/(application)/outlet/bardat/upload'
+import { Route as applicationOutletSalesUploadRouteImport } from './app/(application)/outlet/sales/upload'
 import { Route as applicationPurchaseDiscrepancyIndexRouteImport } from './app/(application)/purchase/discrepancy/index'
 import { Route as applicationPurchaseDocsIndexRouteImport } from './app/(application)/purchase/docs/index'
 import { Route as applicationPurchaseDraftIndexRouteImport } from './app/(application)/purchase/draft/index'
@@ -201,6 +203,18 @@ const applicationMeAddressIndexRoute =
   applicationMeAddressIndexRouteImport.update({
     id: '/me/address/',
     path: '/me/address/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationOutletBardatUploadRoute =
+  applicationOutletBardatUploadRouteImport.update({
+    id: '/outlet/bardat/upload',
+    path: '/outlet/bardat/upload',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationOutletSalesUploadRoute =
+  applicationOutletSalesUploadRouteImport.update({
+    id: '/outlet/sales/upload',
+    path: '/outlet/sales/upload',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationPurchaseDiscrepancyIndexRoute =
@@ -460,6 +474,8 @@ export interface FileRoutesByFullPath {
   '/user/': typeof applicationUserIndexRoute
   '/warehouse/': typeof applicationWarehouseIndexRoute
   '/forecast/recipe/import': typeof applicationForecastRecipeImportRoute
+  '/outlet/bardat/upload': typeof applicationOutletBardatUploadRoute
+  '/outlet/sales/upload': typeof applicationOutletSalesUploadRoute
   '/purchase/po/create': typeof applicationPurchasePoCreateRoute
   '/forecast/recipe/': typeof applicationForecastRecipeIndexRoute
   '/inventory/fg/': typeof applicationInventoryFgIndexRoute
@@ -523,6 +539,8 @@ export interface FileRoutesByTo {
   '/user': typeof applicationUserIndexRoute
   '/warehouse': typeof applicationWarehouseIndexRoute
   '/forecast/recipe/import': typeof applicationForecastRecipeImportRoute
+  '/outlet/bardat/upload': typeof applicationOutletBardatUploadRoute
+  '/outlet/sales/upload': typeof applicationOutletSalesUploadRoute
   '/purchase/po/create': typeof applicationPurchasePoCreateRoute
   '/forecast/recipe': typeof applicationForecastRecipeIndexRoute
   '/inventory/fg': typeof applicationInventoryFgIndexRoute
@@ -589,6 +607,8 @@ export interface FileRoutesById {
   '/(application)/user/': typeof applicationUserIndexRoute
   '/(application)/warehouse/': typeof applicationWarehouseIndexRoute
   '/(application)/forecast/recipe/import': typeof applicationForecastRecipeImportRoute
+  '/(application)/outlet/bardat/upload': typeof applicationOutletBardatUploadRoute
+  '/(application)/outlet/sales/upload': typeof applicationOutletSalesUploadRoute
   '/(application)/purchase/po/create': typeof applicationPurchasePoCreateRoute
   '/(application)/forecast/recipe/': typeof applicationForecastRecipeIndexRoute
   '/(application)/inventory/fg/': typeof applicationInventoryFgIndexRoute
@@ -655,6 +675,8 @@ export interface FileRouteTypes {
     | '/user/'
     | '/warehouse/'
     | '/forecast/recipe/import'
+    | '/outlet/bardat/upload'
+    | '/outlet/sales/upload'
     | '/purchase/po/create'
     | '/forecast/recipe/'
     | '/inventory/fg/'
@@ -718,6 +740,8 @@ export interface FileRouteTypes {
     | '/user'
     | '/warehouse'
     | '/forecast/recipe/import'
+    | '/outlet/bardat/upload'
+    | '/outlet/sales/upload'
     | '/purchase/po/create'
     | '/forecast/recipe'
     | '/inventory/fg'
@@ -783,6 +807,8 @@ export interface FileRouteTypes {
     | '/(application)/user/'
     | '/(application)/warehouse/'
     | '/(application)/forecast/recipe/import'
+    | '/(application)/outlet/bardat/upload'
+    | '/(application)/outlet/sales/upload'
     | '/(application)/purchase/po/create'
     | '/(application)/forecast/recipe/'
     | '/(application)/inventory/fg/'
@@ -998,6 +1024,20 @@ declare module '@tanstack/react-router' {
       path: '/me/address'
       fullPath: '/me/address/'
       preLoaderRoute: typeof applicationMeAddressIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/outlet/bardat/upload': {
+      id: '/(application)/outlet/bardat/upload'
+      path: '/outlet/bardat/upload'
+      fullPath: '/outlet/bardat/upload'
+      preLoaderRoute: typeof applicationOutletBardatUploadRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/outlet/sales/upload': {
+      id: '/(application)/outlet/sales/upload'
+      path: '/outlet/sales/upload'
+      fullPath: '/outlet/sales/upload'
+      preLoaderRoute: typeof applicationOutletSalesUploadRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/purchase/discrepancy/': {
@@ -1316,6 +1356,8 @@ interface applicationRouteRouteChildren {
   applicationSuppliersIndexRoute: typeof applicationSuppliersIndexRoute
   applicationUserIndexRoute: typeof applicationUserIndexRoute
   applicationWarehouseIndexRoute: typeof applicationWarehouseIndexRoute
+  applicationOutletBardatUploadRoute: typeof applicationOutletBardatUploadRoute
+  applicationOutletSalesUploadRoute: typeof applicationOutletSalesUploadRoute
   applicationPurchasePoCreateRoute: typeof applicationPurchasePoCreateRoute
   applicationInventoryFgIndexRoute: typeof applicationInventoryFgIndexRoute
   applicationInventoryIssuanceIndexRoute: typeof applicationInventoryIssuanceIndexRoute
@@ -1377,6 +1419,8 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationSuppliersIndexRoute: applicationSuppliersIndexRoute,
   applicationUserIndexRoute: applicationUserIndexRoute,
   applicationWarehouseIndexRoute: applicationWarehouseIndexRoute,
+  applicationOutletBardatUploadRoute: applicationOutletBardatUploadRoute,
+  applicationOutletSalesUploadRoute: applicationOutletSalesUploadRoute,
   applicationPurchasePoCreateRoute: applicationPurchasePoCreateRoute,
   applicationInventoryFgIndexRoute: applicationInventoryFgIndexRoute,
   applicationInventoryIssuanceIndexRoute:

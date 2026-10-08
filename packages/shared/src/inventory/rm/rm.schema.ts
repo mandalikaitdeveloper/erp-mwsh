@@ -1,3 +1,4 @@
+import { createReportRequestSchema, ResponseTableReportSchema } from "../../report/report.schema.js";
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
 import { SupplierSource, SupplierCurrency } from "../../enums.js";
@@ -70,6 +71,7 @@ export const ResponseRMSchema = z.object({
   unit: z.string().nullable(),
   raw_mat_category: z.object({ slug: z.string(), name: z.string() }).nullable(),
   suppliers: z.array(ResponseSupplierMaterialSchema).default([]),
+  can_edit: z.boolean().optional(),
   updated_by: z.string().nullable(),
   created_at: zDate,
   updated_at: zDate.nullable(),
@@ -121,3 +123,30 @@ export const ResponseRMExportRowsSchema = z.object({
   rows: z.array(ExportRowSchema),
 });
 export type ResponseRMExportRowsDTO = z.infer<typeof ResponseRMExportRowsSchema>;
+
+export const RM_REPORT_COLUMN_KEYS = ["slug", "barcode", "name", "category", "unit", "moq", "minStock", "leadTime", "supplier", "price", "others", "zValue", "currency", "priceIdr", "updatedBy"] as const;
+const rmReportColumns = z.enum(RM_REPORT_COLUMN_KEYS);
+const rmReportQuery = z.object({
+  category_slug: QueryRMSchema.shape.category_slug,
+  unit_slug: QueryRMSchema.shape.unit_slug,
+  supplier_slug: QueryRMSchema.shape.supplier_slug,
+  trash: z.boolean().and(QueryRMSchema.shape.trash).optional(),
+  search: QueryRMSchema.shape.search,
+  sortBy: QueryRMSchema.shape.sortBy,
+  sortOrder: QueryRMSchema.shape.sortOrder,
+  is_others: z.boolean().and(QueryRMSchema.shape.is_others).optional(),
+}).strict();
+
+export const RequestRMReportSchema = createReportRequestSchema(
+  z.string().trim().min(1), rmReportQuery, rmReportColumns,
+);
+export type RequestRMReportDTO = z.input<typeof RequestRMReportSchema>;
+
+export const ResponseRMReportSchema = ResponseTableReportSchema.superRefine((report, context) => {
+  report.columns.forEach((column, index) => {
+    if (!rmReportColumns.safeParse(column.key).success) {
+      context.addIssue({ code: "custom", path: ["columns", index, "key"], message: "Unknown RM report column" });
+    }
+  });
+});
+export type ResponseRMReportDTO = z.infer<typeof ResponseRMReportSchema>;

@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { normalizeSlug } from "../../../../../../lib/utils/normalize-slug.js";
+import { ForbiddenError } from "../../../../../../lib/errors.js";
 import type { ImportMode, RMImportPreviewRow } from "../import.schema.js";
 
 export function chunkArray<T>(arr: T[], size: number): T[][] {
@@ -71,6 +72,7 @@ export async function bulkUpsertRawMaterials(
     unitMap: Record<string, number>,
     actorEmail: string,
     supplierMap: Record<string, number> = {},
+    canReadFragrance = true,
 ): Promise<BulkUpsertRMResult> {
     if (chunk.length === 0) return { upserted: [], skipped: 0, restored: 0, chunkWarnings: [] };
 
@@ -106,6 +108,11 @@ export async function bulkUpsertRawMaterials(
         ...phaseUExisting.map((row) => row.id),
         ...phaseIExisting.map((row) => row.id),
     ]);
+    if (!canReadFragrance) {
+        const protectedMaterials = await db.supplierMaterial.count({ where: { raw_material_id: { in: [...phaseUExisting.map(row => row.id), ...phaseIExisting.map(row => row.id)] }, supplier: { is_fragrance: true } } });
+        const protectedSuppliers = await db.supplier.count({ where: { id: { in: supplierIds }, is_fragrance: true } });
+        if (protectedMaterials || protectedSuppliers) throw new ForbiddenError("Tidak memiliki akses untuk mengubah material ini.");
+    }
 
     // ── Phase U — rows with slug; mode=update only ───────────────────────────
     if (mode === "update" && slugRows.length > 0) {

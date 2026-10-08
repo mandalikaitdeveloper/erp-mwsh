@@ -17,6 +17,9 @@ export const MOVEMENT_LOCATION_TYPE = ["WAREHOUSE", "OUTLET"] as const;
 export const MOVEMENT_REF_TYPE = ["PURCHASE_ORDER", "STOCK_TRANSFER", "STOCK_ADJUSTMENT", "ISSUANCE_TRANSACTION", "MANUAL"] as const;
 export const WAREHOUSE_TYPE = ["FINISH_GOODS", "RAW_MATERIAL"] as const;
 export const OUTLET_TYPE = ["RETAIL", "ONLINE", "POPUP"] as const;
+// Wire-only upload kinds for the Outlet Sales/BARDAT JSON storage feature. Not a
+// Prisma enum or a database column — files live on disk keyed by kind + period.
+export const OUTLET_UPLOAD_KIND = ["SALES", "BARDAT"] as const;
 export const LogActivities = ["CREATE", "UPDATE", "DELETE", "CLEAN", "LOGIN", "LOGOUT"] as const;
 
 export const FORECAST_TREND = ["UP", "DOWN", "STABLE"] as const;
@@ -151,3 +154,5 @@ export type PurchaseOrderChargeTypeDTO = z.infer<typeof PurchaseOrderChargeTypeE
 export type PurchaseOrderPaymentStatusDTO = z.infer<typeof PurchaseOrderPaymentStatusEnumSchema>;
 export type PurchaseOrderPaymentTermStatusDTO = z.infer<typeof PurchaseOrderPaymentTermStatusEnumSchema>;
 export type PurchaseReceiptTypeDTO = z.infer<typeof PurchaseReceiptTypeEnumSchema>;
+
+export const REPORT_SCOPE = ["ALL", "SELECTED"] as const;

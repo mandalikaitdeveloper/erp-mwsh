@@ -1,3 +1,10 @@
+import { RequestForecastOthersReportSchema } from "@erp/shared/forecast/forecast.schema";
+import { reportOthersPrintHandler, reportOthersCsvHandler } from "./forecast.controller.js";
+import { PayloadTooLargeError } from "../../../lib/errors.js";
+import { REPORT_MAX_BODY_BYTES } from "@erp/shared/report/report.schema";
+import { bodyLimit } from "hono/body-limit";
+import { RequestForecastReportSchema } from "@erp/shared/forecast/forecast.schema";
+import { reportPrintHandler, reportCsvHandler } from "./forecast.controller.js";
 import { Hono } from "hono";
 import { requirePerm } from "../../../middleware/permission.js";
 import { validate } from "../../../lib/validator.js";
@@ -24,6 +31,12 @@ const forecastReadQuery = QueryForecastSchema.refine((query) => {
 }, { message: FORECAST_PERIOD_RANGE_ERROR });
 
 const forecastRoute = new Hono<{ Variables: { user: RequestUser } }>();
+
+forecastRoute.post("/others/report/print", requirePerm("forecast:read"), bodyLimit({ maxSize: REPORT_MAX_BODY_BYTES, onError: () => { throw new PayloadTooLargeError("Report body exceeds 16 MiB."); } }), validate("json", RequestForecastOthersReportSchema), reportOthersPrintHandler);
+forecastRoute.post("/others/report/csv", requirePerm("forecast:read"), bodyLimit({ maxSize: REPORT_MAX_BODY_BYTES, onError: () => { throw new PayloadTooLargeError("Report body exceeds 16 MiB."); } }), validate("json", RequestForecastOthersReportSchema), reportOthersCsvHandler);
+
+forecastRoute.post("/report/print", requirePerm("forecast:read"), bodyLimit({ maxSize: REPORT_MAX_BODY_BYTES, onError: () => { throw new PayloadTooLargeError("Report body exceeds 16 MiB."); } }), validate("json", RequestForecastReportSchema), reportPrintHandler);
+forecastRoute.post("/report/csv", requirePerm("forecast:read"), bodyLimit({ maxSize: REPORT_MAX_BODY_BYTES, onError: () => { throw new PayloadTooLargeError("Report body exceeds 16 MiB."); } }), validate("json", RequestForecastReportSchema), reportCsvHandler);
 
 // Static paths — MUST come before /:fg_slug
 forecastRoute.route("/settings", settingsRoute);

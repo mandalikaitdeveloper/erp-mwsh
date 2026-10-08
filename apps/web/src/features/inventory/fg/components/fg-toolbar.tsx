@@ -41,6 +41,9 @@ export function FGCreateButton({ onCreate }: { onCreate: () => void }) {
 }
 
 type Props = ComponentProps<typeof FGPrintButton> & Pick<ComponentProps<typeof FGExportButton>, "exportCsv"> & {
+    onCsvReport?: ComponentProps<typeof FGExportButton>["onReport"];
+    onPrintReport?: ComponentProps<typeof FGPrintButton>["onReport"];
+    isReportPending?: boolean;
     isFetching: boolean;
     onRefresh: () => void;
     onSync: () => void;
@@ -58,9 +61,9 @@ export function FGToolbar({ isFetching, onRefresh, onSync, ...props }: Props) {
                     </PopoverTrigger>
                     <PopoverContent align="end" className="flex w-64 flex-col gap-2 p-3 [&>div]:w-full [&>button]:w-full [&>button]:justify-start [&>a]:justify-start [&>span>button]:w-full [&>span>button]:justify-start">
                       <p className="px-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Unduh dan cetak</p>
-                      <FGPrintButton printAll={props.printAll} queryParams={props.queryParams} onPopupBlocked={props.onPopupBlocked} />
+                      <FGPrintButton onReport={props.onPrintReport} isReportPending={props.isReportPending} printAll={props.printAll} queryParams={props.queryParams} onPopupBlocked={props.onPopupBlocked} />
                       <Can perm={PERMISSIONS.inventory.fgRead}>
-                        <FGExportButton exportCsv={props.exportCsv} queryParams={props.queryParams} />
+                        <FGExportButton onReport={props.onCsvReport} isReportPending={props.isReportPending} exportCsv={props.exportCsv} queryParams={props.queryParams} />
                       </Can>
                       <div className="border-t border-border" />
                       <Can perm={PERMISSIONS.inventory.fgWrite}>

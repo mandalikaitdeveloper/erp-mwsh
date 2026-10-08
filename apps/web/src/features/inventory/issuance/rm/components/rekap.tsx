@@ -1,4 +1,8 @@
-import { useMemo } from "react";
+import { useAtomValue } from "jotai";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { useTableReportSelection } from "@/hooks/use-table-report-selection";
+import { useActionIssuanceRekapReport, buildIssuanceRekapReportRequest } from "../use.issuance";
+import { useMemo, useState } from "react";
 import { Database, Download, FilterX, Printer, Search } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -16,15 +20,12 @@ import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { cn } from "@/lib/utils";
-import { downloadBlob } from "@/lib/utils";
 import {
   useRMIssuanceRekapQuery,
   useRMIssuanceRekapTableState,
-  useActionRMIssuance,
   useAllChannels,
 } from "../use.issuance";
 import { RMRekapColumns } from "./table/rekap-columns";
-import { printRMIssuanceRekap } from "./rm-issuance-print";
 import type { ResponseRMIssuanceRekapDTO } from "@erp/shared/inventory/issuance/rm/issuance.schema";
 
 export function RMIssuanceRekap() {
@@ -34,7 +35,11 @@ export function RMIssuanceRekap() {
   const { data, meta, isLoading, isFetching } = useRMIssuanceRekapQuery(
     table.queryParams,
   );
-  const { exportRekapCsv } = useActionRMIssuance();
+  const user = useAtomValue(currentUserAtom);
+    const selection = useTableReportSelection({ actor: user?.id ?? null, dataset: "issuance.rm.rekap", query: table.queryParams });
+    const report = useActionIssuanceRekapReport();
+    const [columnIds, setColumnIds] = useState<string[] | undefined>();
+    const snapshot = (scope: "ALL" | "SELECTED") => buildIssuanceRekapReportRequest(table.queryParams, scope, selection.selectedIds, columnIds);
   const { channels: channelCatalog } = useAllChannels();
 
   const channelCols = useMemo<Array<[string, string]>>(() => {
@@ -54,22 +59,10 @@ export function RMIssuanceRekap() {
     [channelCols, table.sortBy, table.sortOrder, table.onSort],
   );
 
-  const onExport = () => {
-    exportRekapCsv.mutate(table.queryParams, {
-      onSuccess: (blob) =>
-        downloadBlob(
-          blob,
-          `rekap-pengeluaran-rm-${table.queryParams.year}-${table.queryParams.month}.csv`,
-        ),
-    });
-  };
+    const onExport = () => void report.exportCsvSnapshot(() => snapshot("ALL"));
+    const onPrint = () => void report.printPdfSnapshot(() => snapshot("ALL"));
 
-  const onPrint = () => {
-    const codes = channelCatalog.map((c) => c.code);
-    printRMIssuanceRekap(data ?? [], codes);
-  };
-
-  const isTableLoading = isLoading || isFetching;
+    const isTableLoading = isLoading || isFetching;
 
   return (
     <div className="flex flex-col gap-5">
@@ -117,10 +110,10 @@ export function RMIssuanceRekap() {
               size="sm"
               className="font-bold"
               onClick={onExport}
-              disabled={exportRekapCsv.isPending}
+              disabled={report.isPending}
             >
               <Download className="h-4 w-4 mr-1" />{" "}
-              {exportRekapCsv.isPending ? "Mengekspor..." : "Export"}
+              {report.isPending ? "Mengekspor..." : "Export"}
             </Button>
           </Can>
           <Button
@@ -128,7 +121,7 @@ export function RMIssuanceRekap() {
             size="sm"
             className="font-bold"
             onClick={onPrint}
-            disabled={isTableLoading}
+            disabled={report.isPending}
           >
             <Printer className="h-4 w-4 mr-1" /> Print
           </Button>
@@ -193,6 +186,16 @@ export function RMIssuanceRekap() {
               total={meta?.total ?? 0}
               onPageChange={table.setPage}
               onPageSizeChange={table.setPageSize}
+                            onVisibleColumnIdsChange={setColumnIds}
+                            enableMultiSelect
+                            rowSelection={selection.rowSelection}
+                            onRowSelectionChange={selection.onRowSelectionChange}
+                            selectedCount={selection.selectedCount}
+                            renderSelectedActions={() => <div className="flex items-center gap-2">
+                                <Can perm={PERMISSIONS.inventory.rmIssuanceExport}><Button size="sm" variant="outline" disabled={report.isPending} onClick={() => void report.exportCsvSnapshot(() => snapshot("SELECTED"))}>CSV Terpilih</Button></Can>
+                                <Button size="sm" variant="outline" disabled={report.isPending} onClick={() => void report.printPdfSnapshot(() => snapshot("SELECTED"))}>Cetak / PDF Terpilih</Button>
+                                <Button size="sm" variant="ghost" disabled={report.isPending} onClick={selection.clearSelection}>Batal pilih</Button>
+                            </div>}
               getRowId={(row: ResponseRMIssuanceRekapDTO) => row.rm_slug}
             />
           )}

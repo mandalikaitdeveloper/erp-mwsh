@@ -1,3 +1,7 @@
+import {
+    RequestFGIssuanceReportSchema, ResponseFGIssuanceReportSchema, type RequestFGIssuanceReportDTO, type ResponseFGIssuanceReportDTO,
+    RequestFGIssuanceRekapReportSchema, ResponseFGIssuanceRekapReportSchema, type RequestFGIssuanceRekapReportDTO, type ResponseFGIssuanceRekapReportDTO,
+} from "@erp/shared/inventory/issuance/fg/issuance.schema";
 import { apiFetch, apiFetchBlob } from "@/lib/api";
 import type {
     QueryFGIssuanceDTO,
@@ -60,3 +64,15 @@ export const exportRekapCsv = (params: QueryFGIssuanceRekapDTO): Promise<Blob> =
         searchParams: { ...params, page: undefined, take: undefined },
         headers: { Accept: "text/csv" },
     });
+
+export const exportReportCsv = async (body: RequestFGIssuanceReportDTO): Promise<Blob> =>
+    apiFetchBlob(`${BASE}/report/csv`, { method: "POST", json: RequestFGIssuanceReportSchema.parse(body) });
+
+export const report = async (body: RequestFGIssuanceReportDTO): Promise<ResponseFGIssuanceReportDTO> =>
+    ResponseFGIssuanceReportSchema.parse(await apiFetch<unknown>(`${BASE}/report/print`, { method: "POST", json: RequestFGIssuanceReportSchema.parse(body) }));
+
+export const exportRekapReportCsv = async (body: RequestFGIssuanceRekapReportDTO): Promise<Blob> =>
+    apiFetchBlob(`${BASE}/rekap/report/csv`, { method: "POST", json: RequestFGIssuanceRekapReportSchema.parse(body) });
+
+export const rekapReport = async (body: RequestFGIssuanceRekapReportDTO): Promise<ResponseFGIssuanceRekapReportDTO> =>
+    ResponseFGIssuanceRekapReportSchema.parse(await apiFetch<unknown>(`${BASE}/rekap/report/print`, { method: "POST", json: RequestFGIssuanceRekapReportSchema.parse(body) }));

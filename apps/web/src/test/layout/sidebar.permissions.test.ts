@@ -60,6 +60,42 @@ const GATED = [
 const UNGATED = ["Dashboard", "Kurs Valuta", "Akun Saya"] as const;
 
 describe("sidebar permission filtering", () => {
+    it("places Inventory immediately before PPIC without duplicating operation links", () => {
+        const labels = SIDEBAR_GROUPS.map((group) => group.label);
+        expect(labels).not.toContain("Modules");
+        expect(labels.indexOf("Inventory")).toBe(labels.indexOf("PPIC") - 1);
+        const inventory = SIDEBAR_GROUPS.find((group) => group.label === "Inventory");
+        expect(inventory?.items.map((item) => item.title)).toEqual(["Inventory"]);
+        const operationTitles = ["Stok FG", "Summary Stok FG", "Import Stok FG", "Stok RM", "Summary Stok RM", "Import Stok RM", "Satuan UOM", "Finished Good", "Raw Material", "Channel"];
+        for (const title of operationTitles) {
+            const links = itemsOf(SIDEBAR_GROUPS, title);
+            expect(links).toHaveLength(1);
+            expect(itemsOf(inventory ? [inventory] : [], title)).toEqual(links);
+        }
+        const ppic = SIDEBAR_GROUPS.find((group) => group.label === "PPIC");
+        expect(ppic?.items.map((item) => item.title)).toEqual(["Forecast FG", "Forecast RM"]);
+        for (const title of ["Master Forecast", "Forecast Others", "Resep (BOM)", "Master RM", "FFO", "FP Import", "FP Local"]) {
+            expect(itemsOf(ppic ? [ppic] : [], title)).toHaveLength(1);
+        }
+    });
+
+    it("keeps Inventory and PPIC headings permission-scoped and hides empty groups", () => {
+        const stock = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.inventory.fgStockRead]));
+        expect(stock.some((group) => group.label === "Inventory")).toBe(true);
+        expect(stock.some((group) => group.label === "PPIC")).toBe(false);
+        expect(itemsOf(stock, "Import Stok FG")).toHaveLength(0);
+        const forecast = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.forecast.read]));
+        expect(forecast.some((group) => group.label === "PPIC")).toBe(true);
+        expect(forecast.some((group) => group.label === "Inventory")).toBe(false);
+        expect(itemsOf(forecast, "Resep (BOM)")).toHaveLength(0);
+        expect(itemsOf(forecast, "Forecast RM")).toHaveLength(0);
+        for (const perms of [[], [PERMISSIONS.inventory.fgRead], [PERMISSIONS.inventory.rmRead]]) {
+            const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom(perms));
+            expect(groups.some((group) => group.label === "Inventory" || group.label === "PPIC")).toBe(false);
+            expect(groups.every((group) => group.items.length > 0)).toBe(true);
+        }
+    });
+
     it("places FG and RM master lists directly in Core", () => {
         const core = SIDEBAR_GROUPS.find((group) => group.label === "Core");
         expect(core?.items).toEqual(expect.arrayContaining([
@@ -67,7 +103,7 @@ describe("sidebar permission filtering", () => {
             expect.objectContaining({ title: "Daftar RM", url: "/inventory/rm" }),
         ]));
 
-        const inventory = SIDEBAR_GROUPS.find((group) => group.label === "Modules")?.items
+        const inventory = SIDEBAR_GROUPS.find((group) => group.label === "Inventory")?.items
             .find((item) => item.title === "Inventory");
         expect(itemsOf([{ items: inventory?.items ?? [] }], "Daftar Produk")).toHaveLength(0);
         expect(itemsOf([{ items: inventory?.items ?? [] }], "Daftar RM")).toHaveLength(0);
@@ -143,12 +179,38 @@ describe("sidebar permission filtering", () => {
         expect(titles.has("Divisi & Hak Akses")).toBe(false);
     });
 
-    it("shows Toko / Outlet only for a holder of outlet:read", () => {
+    it("shows Toko / Outlet for a holder of outlet:read", () => {
         const can = canFrom([PERMISSIONS.outlet.read]);
         const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));
         expect(titles.has("Toko / Outlet")).toBe(true);
         expect(titles.has("Gudang")).toBe(false);
         expect(titles.has("Divisi & Hak Akses")).toBe(false);
+    });
+
+    it("nests upload pages under Outlet without requiring outlet:read", () => {
+        const sales = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.outlet.salesUpload])));
+        expect(sales.has("Toko / Outlet")).toBe(true);
+        expect(sales.has("Upload Sales")).toBe(true);
+        expect(sales.has("Upload BARDAT")).toBe(false);
+        expect(sales.has("Daftar Outlet")).toBe(false);
+
+        const bardat = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.outlet.bardatUpload])));
+        expect(bardat.has("Toko / Outlet")).toBe(true);
+        expect(bardat.has("Upload BARDAT")).toBe(true);
+        expect(bardat.has("Upload Sales")).toBe(false);
+        expect(bardat.has("Daftar Outlet")).toBe(false);
+    });
+
+    it("keeps Daftar Outlet and the upload children independently gated in one branch", () => {
+        const readOnly = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.outlet.read]));
+        const outletRead = itemsOf(readOnly, "Toko / Outlet").find((item) => item.url === undefined);
+        expect(outletRead?.items?.map((item) => item.url)).toEqual(["/outlet"]);
+
+        const both = itemsOf(
+            filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.outlet.read, PERMISSIONS.outlet.salesUpload])),
+            "Toko / Outlet",
+        ).find((item) => item.url === undefined);
+        expect(both?.items?.map((item) => item.url)).toEqual(["/outlet", "/outlet/sales/upload"]);
     });
 
     it("unlocks admin surfaces for a user holding any system management permission", () => {

@@ -11,12 +11,36 @@ import {
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import type { ResponseSupplierDTO } from "@/features/suppliers/supplier.schema";
+import type { SupplierCurrencyDTO } from "@erp/shared/enums";
+
+/** Minimal display option; the master list may not include an RM's linked (or trashed) supplier. */
+export interface SupplierOption {
+    slug: string;
+    name: string;
+    currency: SupplierCurrencyDTO;
+    country: string | null;
+}
+
+/**
+ * Merge the master supplier list with fallback options (e.g. a supplier linked to
+ * the RM that is outside the list's page or has been trashed). Master entries win,
+ * fallbacks fill the gaps — mirroring the Purchase PO supplier-select handling.
+ */
+export function mergeSupplierOptions(
+    master: readonly SupplierOption[],
+    fallbacks: readonly SupplierOption[] = [],
+): SupplierOption[] {
+    const bySlug = new Map(master.map((supplier) => [supplier.slug, supplier]));
+    for (const fallback of fallbacks) {
+        if (!bySlug.has(fallback.slug)) bySlug.set(fallback.slug, fallback);
+    }
+    return [...bySlug.values()];
+}
 
 interface Props {
     value?: string | null;
     onChange: (supplier_slug: string | null) => void;
-    suppliers: ResponseSupplierDTO[];
+    suppliers: readonly SupplierOption[];
     onInlineCreate?: () => void;
     disabled?: boolean;
 }

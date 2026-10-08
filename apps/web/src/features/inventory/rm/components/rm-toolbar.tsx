@@ -10,6 +10,9 @@ import { RMPrintButton } from "./rm-print-button";
 import { RMExportButton } from "./rm-export-button";
 
 type Props = ComponentProps<typeof RMPrintButton> & Pick<ComponentProps<typeof RMExportButton>, "exportCsv"> & {
+    onCsvReport?: ComponentProps<typeof RMExportButton>["onReport"];
+    onPrintReport?: ComponentProps<typeof RMPrintButton>["onReport"];
+    isReportPending?: boolean;
     isFetching: boolean;
     onRefresh: () => void;
     onSync: () => void;
@@ -29,9 +32,9 @@ export function RMToolbar({ isFetching, onRefresh, onSync, filter, children, ...
                 </PopoverTrigger>
                 <PopoverContent align="end" className="flex w-64 flex-col gap-2 p-3 [&>div]:w-full [&>button]:w-full [&>button]:justify-start [&>span>button]:w-full [&>span>button]:justify-start">
                     <p className="px-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Unduh dan cetak</p>
-                    <RMPrintButton printAll={props.printAll} queryParams={props.queryParams} onPopupBlocked={props.onPopupBlocked} />
+                    <RMPrintButton onReport={props.onPrintReport} isReportPending={props.isReportPending} printAll={props.printAll} queryParams={props.queryParams} onPopupBlocked={props.onPopupBlocked} />
                     <Can perm={PERMISSIONS.inventory.rmRead}>
-                        <RMExportButton exportCsv={props.exportCsv} queryParams={props.queryParams} />
+                        <RMExportButton onReport={props.onCsvReport} isReportPending={props.isReportPending} exportCsv={props.exportCsv} queryParams={props.queryParams} />
                     </Can>
                     <div className="border-t border-border" />
                     <Can perm={PERMISSIONS.inventory.rmWrite}>

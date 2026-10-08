@@ -10,10 +10,11 @@ export const enqueueRMImport = async (
     importId: string,
     mode: ImportMode,
     actorEmail: string,
+    canReadFragrance = true,
 ): Promise<void> => {
     await rmImportQueue.add(
         "rm-import",
-        { import_id: importId, mode, actorEmail },
+        { import_id: importId, mode, actorEmail, can_read_fragrance: canReadFragrance },
         {
             jobId:            importId,
             attempts:         3,

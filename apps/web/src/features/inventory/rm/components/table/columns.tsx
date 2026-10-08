@@ -213,7 +213,7 @@ export const RMColumns = ({
             }
             return (
                 <div className="flex items-center justify-center gap-1">
-                    <Button
+                    {row.original.can_edit !== false && onEdit && <Button
                         aria-label={`Edit ${row.original.name}`}
                         title="Edit"
                         variant="outline"
@@ -222,7 +222,7 @@ export const RMColumns = ({
                         onClick={() => onEdit?.(row.original.slug)}
                     >
                         <Pencil className="size-3.5" />
-                    </Button>
+                    </Button>}
                     {canSync && onResync && (
                         <ConfirmDialog
                             trigger={

@@ -22,6 +22,8 @@ import {
 import { printSupplierList } from "./print-supplier-list";
 
 interface Props {
+    onReport?: (query: QuerySupplierDTO) => Promise<void>;
+    isReportPending?: boolean;
     printAll: UseMutationResult<ResponseSupplierExportRowsDTO, ApiClientError, QuerySupplierDTO>;
     queryParams: QuerySupplierDTO;
     onPopupBlocked: () => void;
@@ -36,7 +38,7 @@ const deriveVisibleColumns = (selected: Set<SupplierExportColumnKey>): string | 
     return SUPPLIER_EXPORT_COLUMN_KEYS.filter((k) => selected.has(k)).join(",");
 };
 
-export function SupplierPrintButton({ printAll, queryParams, onPopupBlocked, onNoData, title }: Props) {
+export function SupplierPrintButton({ printAll, onReport, isReportPending, queryParams, onPopupBlocked, onNoData, title }: Props) {
     const [selected, setSelected] = useState<Set<SupplierExportColumnKey>>(new Set(ALL_KEYS));
 
     const toggle = (key: SupplierExportColumnKey) =>
@@ -51,6 +53,10 @@ export function SupplierPrintButton({ printAll, queryParams, onPopupBlocked, onN
     const noneSelected = selected.size === 0;
 
     const runPrint = () => {
+        if (onReport) {
+            void onReport({ ...queryParams, visibleColumns: deriveVisibleColumns(selected) });
+            return;
+        }
         printAll.mutate(
             { ...queryParams, visibleColumns: deriveVisibleColumns(selected) },
             {
@@ -79,11 +85,11 @@ export function SupplierPrintButton({ printAll, queryParams, onPopupBlocked, onN
                 variant="ghost"
                 size="sm"
                 className="h-9 rounded-r-none font-bold"
-                disabled={printAll.isPending || noneSelected}
+                disabled={(isReportPending ?? printAll.isPending) || noneSelected}
                 onClick={runPrint}
             >
                 <Printer className="h-4 w-4 mr-2" />
-                {printAll.isPending ? "Memuat..." : "Print PDF"}
+                {(isReportPending ?? printAll.isPending) ? "Memuat..." : "Print PDF"}
             </Button>
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -122,7 +128,7 @@ export function SupplierPrintButton({ printAll, queryParams, onPopupBlocked, onN
                     ))}
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
-                        disabled={printAll.isPending || noneSelected}
+                        disabled={(isReportPending ?? printAll.isPending) || noneSelected}
                         onSelect={runPrint}
                         className="font-bold"
                     >

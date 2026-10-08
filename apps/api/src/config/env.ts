@@ -71,6 +71,11 @@ const _env = cleanEnv(process.env, {
     SUPPLIER_FRAGRANCE_SHEET_SYNC_ENABLED: bool({ default: false }),
     GOOGLE_SUPPLIER_FRAGRANCE_SHEET_ID: str({ default: "" }),
     GOOGLE_SUPPLIER_FRAGRANCE_TAB_NAME: str({ default: "FRAGRANCE" }),
+
+    // Outlet Sales/BARDAT JSON storage. Must be an absolute path on a persistent
+    // volume outside the deployment tree. Empty disables the feature (dev default);
+    // production operations reject with a clear storage configuration error.
+    OUTLET_JSON_STORAGE_DIR: str({ default: "" }),
 });
 
 if (_env.ACCESS_TOKEN_TTL_SEC <= 0 || _env.REFRESH_TOKEN_TTL_SEC <= 0) {
