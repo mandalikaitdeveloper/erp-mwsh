@@ -461,13 +461,13 @@ describe("ForecastList", () => {
         fireEvent.click(screen.getByRole("checkbox", { name: /select row/i }));
         expect(screen.getByRole("button", { name: /bulk reset/i })).toBeTruthy();
 
-        vi.mocked(hooks.useForecastTableState).mockReturnValue(mockTableState({ start_month: 2 }) as never);
+        vi.mocked(hooks.useForecastTableState).mockReturnValue(mockTableState({ start_month: 2, queryParams: { ...mockTableState().queryParams, start_month: 2 } }) as never);
         rerender(<ForecastList />);
 
         expect(screen.queryByRole("button", { name: /bulk reset/i })).toBeNull();
     });
 
-    test("selection clears on page change, so a stale selection can't produce an empty bulk-reset payload", () => {
+    test("selection survives page change for reports and bulk reset cannot submit unloaded rows", () => {
         const { rerender } = render(<ForecastList />, { wrapper });
         fireEvent.click(screen.getByRole("checkbox", { name: /select row/i }));
         expect(screen.getByRole("button", { name: /bulk reset/i })).toBeTruthy();
@@ -476,7 +476,10 @@ describe("ForecastList", () => {
             mockTableState({ queryParams: { ...mockTableState().queryParams, page: 2 } }) as never,
         );
         rerender(<ForecastList />);
-
-        expect(screen.queryByRole("button", { name: /bulk reset/i })).toBeNull();
+        expect(screen.getByText("1 terpilih")).toBeTruthy();
+        vi.mocked(hooks.useForecastQuery).mockReturnValue(mockQuery({ data: [{ ...FIXTURE_ROW, fg_slug: "parfum-b", fg_code: "FG002" }] }) as never);
+        rerender(<ForecastList />);
+        expect(screen.getByRole("button", { name: /bulk reset/i }).hasAttribute("disabled")).toBe(true);
+        expect(mutateSpies.bulkReset).not.toHaveBeenCalled();
     });
 });

@@ -276,6 +276,7 @@ export function ForecastList() {
                                         {fgForecastActive && <Can perm={PERMISSIONS.forecast.adjust}>
                                             <Button
                                                 variant="ghost" size="sm"
+                                                disabled={selectedRows.length === 0}
                                                 className="h-8 text-xs font-bold text-destructive hover:bg-destructive/10"
                                                 onClick={() => setBulkResetOpen(true)}
                                             >

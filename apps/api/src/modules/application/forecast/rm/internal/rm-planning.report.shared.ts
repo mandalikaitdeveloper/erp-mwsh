@@ -4,7 +4,7 @@ import type {
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { RmPlanningColumnDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import { deriveOpenPoPeriods } from "@erp/shared/forecast/rm/open-po-periods";
-import { BadRequestError } from "../../../../../lib/errors.js";
+import { BadRequestError, ConflictError } from "../../../../../lib/errors.js";
 import { getForecastRm } from "./rm-forecast.read.shared.js";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
 
@@ -41,7 +41,13 @@ export const getRmPlanningReport = async (
         selected_rm_slugs: undefined,
     };
 
-    return (await getForecastRm(db, reportQuery, { selected: selectedSlugs, maxRows: REPORT_MAX_ROWS })).items;
+    try {
+        return (await getForecastRm(db, reportQuery, { selected: selectedSlugs, maxRows: REPORT_MAX_ROWS })).items;
+    } catch (error) {
+        // Preserve the legacy GET contract; POST table reports use 409.
+        if (error instanceof ConflictError) throw new BadRequestError(error.message);
+        throw error;
+    }
 };
 
 const HEADERS: Record<string, string> = {

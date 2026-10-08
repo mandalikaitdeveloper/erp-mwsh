@@ -147,3 +147,5 @@ Global conventions: [boundary conventions](../../apps/api/docs/CONVENTIONS.md), 
 ## RM supplier authorization
 
 RM linked suppliers and supplier-derived prices are projected only for supplier categories the actor may read (`supplier:read` General, `supplier:fragrance:read` FFO). Search and supplier filtering follow that boundary. Material editing requires existing RM write access and, for any material linked to FFO or any incoming FFO association, fragrance read. RM responses expose optional `can_edit` for UI controls; backend guards direct update, bulk eligibility and import. System-position bypass follows hasPerm.
+
+Legacy RM planning GET reports retain HTTP 400 for stale selections. Typed POST table reports use HTTP 409. Forecast Bulk Reset only acts on loaded selected rows and is disabled when none are loaded; report selection still persists across pagination.
