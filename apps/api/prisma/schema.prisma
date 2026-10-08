@@ -114,6 +114,8 @@ model Division {
   positions  Position[]
 
   @@index([deleted_at])
+  @@index([name, id], where: raw("deleted_at IS NULL"))
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "divisions_name_trgm_idx")
   @@map("divisions")
 }
 
@@ -132,6 +134,9 @@ model Position {
 
   @@index([division_id])
   @@index([deleted_at])
+  @@index([name, id], where: raw("deleted_at IS NULL"))
+  @@index([division_id, name, id], where: raw("deleted_at IS NULL"))
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "positions_name_trgm_idx")
   @@map("positions")
 }
 
@@ -149,6 +154,7 @@ model Account {
 
   @@index([position_id])
   @@index([email, status])
+  @@index([created_at(sort: Desc), id])
   @@map("accounts")
 }
 
@@ -188,6 +194,7 @@ model Address {
 
   @@index([user_id])
   @@index([user_id, is_default])
+  @@index([user_id, created_at, id])
   @@map("addresses")
 }
 
@@ -450,6 +457,8 @@ model ForecastGroup {
 
   members FinishGoodForecastParam[]
 
+  @@index([updated_at(sort: Desc), id])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "forecast_groups_name_trgm_idx")
   @@map("forecast_groups")
 }
 
