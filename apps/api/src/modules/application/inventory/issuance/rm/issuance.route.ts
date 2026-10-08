@@ -85,6 +85,4 @@ rmIssuanceRoute.put("/",
     bulkUpsertHandler,
 );
 
-rmIssuanceRoute.delete("/", (c) => c.notFound());
-
 export default rmIssuanceRoute;

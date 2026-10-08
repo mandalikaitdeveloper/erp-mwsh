@@ -85,6 +85,4 @@ issuanceRoute.put("/",
     bulkUpsertHandler,
 );
 
-issuanceRoute.delete("/", (c) => c.notFound());
-
 export default issuanceRoute;
