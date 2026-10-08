@@ -1,3 +1,4 @@
+import { createReportRequestSchema, ResponseTableReportSchema } from "../../report/report.schema.js";
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
 import { ResponsePurchaseApprovalSchema } from "../approval/approval.schema.js";
@@ -454,3 +455,41 @@ export const ResponsePurchaseOrderSchema = z.object({
 export type ResponsePurchaseOrderDTO = z.infer<
   typeof ResponsePurchaseOrderSchema
 >;
+
+const purchaseOrderReportQuery = z.object({
+  search: QueryPurchaseOrderSchema.shape.search,
+  status: QueryPurchaseOrderSchema.shape.status,
+  scope: QueryPurchaseOrderSchema.shape.scope,
+  category: QueryPurchaseOrderSchema.shape.category,
+  supplier_slug: QueryPurchaseOrderSchema.shape.supplier_slug,
+  rm_slug: QueryPurchaseOrderSchema.shape.rm_slug,
+  po_month: z.number().and(QueryPurchaseOrderSchema.shape.po_month).optional(),
+  po_year: z.number().and(QueryPurchaseOrderSchema.shape.po_year).optional(),
+  sort_by: QueryPurchaseOrderSchema.shape.sort_by,
+  sort_order: QueryPurchaseOrderSchema.shape.sort_order,
+  payment_status: QueryPurchaseOrderSchema.shape.payment_status,
+}).strict();
+const purchaseOrderApprovalReportQuery = z.object({
+  search: QueryPurchaseOrderApprovalSchema.shape.search,
+  category: QueryPurchaseOrderApprovalSchema.shape.category,
+  sort_by: QueryPurchaseOrderApprovalSchema.shape.sort_by,
+  sort_order: QueryPurchaseOrderApprovalSchema.shape.sort_order,
+}).strict();
+
+export const PURCHASE_ORDER_REPORT_COLUMN_KEYS = ["slug", "po_number", "supplier", "supplier_code", "supplier_name", "po_date", "status", "category", "item_count", "ordered_qty", "net_received_qty", "open_qty", "total_amount", "total_amount_idr", "currency", "payment_status", "created_at", "updated_at"] as const;
+const purchaseOrderReportColumns = z.enum(PURCHASE_ORDER_REPORT_COLUMN_KEYS);
+export const RequestPurchaseOrderReportSchema = createReportRequestSchema(z.string().trim().min(1).max(255), purchaseOrderReportQuery, purchaseOrderReportColumns);
+export type RequestPurchaseOrderReportDTO = z.input<typeof RequestPurchaseOrderReportSchema>;
+export const ResponsePurchaseOrderReportSchema = ResponseTableReportSchema.safeExtend({
+  columns: z.array(z.object({ key: purchaseOrderReportColumns, label: z.string().min(1).max(150) }).strict()).min(1),
+});
+export type ResponsePurchaseOrderReportDTO = z.infer<typeof ResponsePurchaseOrderReportSchema>;
+
+export const PURCHASE_ORDER_APPROVAL_REPORT_COLUMN_KEYS = ["slug", "po_number", "date", "po_date", "supplier", "supplier_name", "category", "requester", "submitted_by", "submitted_at", "total_amount", "total_amount_idr", "currency"] as const;
+const purchaseOrderApprovalReportColumns = z.enum(PURCHASE_ORDER_APPROVAL_REPORT_COLUMN_KEYS);
+export const RequestPurchaseOrderApprovalReportSchema = createReportRequestSchema(z.string().trim().min(1).max(255), purchaseOrderApprovalReportQuery, purchaseOrderApprovalReportColumns);
+export type RequestPurchaseOrderApprovalReportDTO = z.input<typeof RequestPurchaseOrderApprovalReportSchema>;
+export const ResponsePurchaseOrderApprovalReportSchema = ResponseTableReportSchema.safeExtend({
+  columns: z.array(z.object({ key: purchaseOrderApprovalReportColumns, label: z.string().min(1).max(150) }).strict()).min(1),
+});
+export type ResponsePurchaseOrderApprovalReportDTO = z.infer<typeof ResponsePurchaseOrderApprovalReportSchema>;

@@ -1,3 +1,4 @@
+import { createReportRequestSchema, ResponseTableReportSchema } from "../../../report/report.schema.js";
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../../lib/boundary.js";
 import { PurchaseExchangeRateSchema, PurchaseQuantitySchema } from "../po.schema.js";
@@ -41,3 +42,17 @@ export const RequestPurchaseRmCandidateDraftActionSchema = z.discriminatedUnion(
   }).strict()),
 ]);
 export type RequestPurchaseRmCandidateDraftActionDTO = z.input<typeof RequestPurchaseRmCandidateDraftActionSchema>;
+
+const purchaseRmCandidateReportQuery = z.object({
+  month: z.number().and(QueryPurchaseRmCandidateSchema.shape.month).optional(),
+  year: z.number().and(QueryPurchaseRmCandidateSchema.shape.year).optional(),
+}).strict();
+
+export const PURCHASE_RM_CANDIDATE_REPORT_COLUMN_KEYS = ["rm_slug", "rm_code", "rm_name", "uom", "month", "year", "approved_qty", "supplier_slug", "supplier_name", "source"] as const;
+const purchaseRmCandidateReportColumns = z.enum(PURCHASE_RM_CANDIDATE_REPORT_COLUMN_KEYS);
+export const RequestPurchaseRmCandidateReportSchema = createReportRequestSchema(z.string().trim().min(1).max(255), purchaseRmCandidateReportQuery, purchaseRmCandidateReportColumns);
+export type RequestPurchaseRmCandidateReportDTO = z.input<typeof RequestPurchaseRmCandidateReportSchema>;
+export const ResponsePurchaseRmCandidateReportSchema = ResponseTableReportSchema.safeExtend({
+  columns: z.array(z.object({ key: purchaseRmCandidateReportColumns, label: z.string().min(1).max(150) }).strict()).min(1),
+});
+export type ResponsePurchaseRmCandidateReportDTO = z.infer<typeof ResponsePurchaseRmCandidateReportSchema>;
