@@ -1,5 +1,13 @@
 # Outlet Sales/BARDAT JSON upload — backend security review
 
+Follow-up (2026-10-08): approved review fixes ensure identical new uploads still
+revalidate master, and dead recovery-lock owners can be reclaimed. Mutex metadata
+is published using an exclusive hard link only after write/fsync, including the
+recovery guard, so initialization crashes cannot publish empty locks. Unreadable
+legacy locks remain fail-closed. Fresh upload/helper tests: 53 pass / 0 fail;
+API gate and root security check: PASS. Manual ownership/concurrency re-review:
+no additional security finding. See the backend verification report for details.
+
 Scope: apps/api
 Skills: backend-security-review, backend-code-review, backend-type-safety
 Status: PASS

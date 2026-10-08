@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
+    link,
     mkdir,
     open,
     readFile,
@@ -162,27 +163,46 @@ const ownerIsAlive = (pid: number): boolean => {
     }
 };
 
-const openExclusive = async (path: string): Promise<FileHandle | null> => {
+const publishLock = async (path: string, token: string): Promise<boolean> => {
+    const tempPath = tempFilePath(path, "mutex");
+    let handle: FileHandle | undefined;
     try {
-        return await open(path, "wx", 0o600);
+        handle = await open(tempPath, "wx", 0o600);
+        await handle.writeFile(JSON.stringify({ pid: process.pid, token, created_at: Date.now() }));
+        await handle.sync();
+        await closeQuietly(handle);
+        handle = undefined;
+        // Publish fully initialized metadata atomically; link never replaces an existing owner.
+        await link(tempPath, path);
+        return true;
     } catch (error) {
-        if (errorCode(error) === "EEXIST") return null;
+        if (errorCode(error) === "EEXIST") return false;
         throw new StorageError("Gagal membuat lock penyimpanan");
+    } finally {
+        if (handle) await closeQuietly(handle);
+        await unlinkQuietly(tempPath);
     }
 };
 
 const reclaimOrphanLock = async (lockPath: string): Promise<boolean> => {
+    const initial = await readLockMetadata(lockPath);
+    if (!initial || ownerIsAlive(initial.pid)) return false;
     const recoveryPath = `${lockPath}.recovery`;
-    const recovery = await openExclusive(recoveryPath);
-    if (!recovery) return false;
+    // Recovery also needs owner metadata so a crash during reclamation is recoverable.
+    let recovery: FileMutex;
+    try {
+        recovery = await acquireFileMutex(recoveryPath);
+    } catch (error) {
+        if (error instanceof ConflictError) return false;
+        throw error;
+    }
     try {
         const metadata = await readLockMetadata(lockPath);
         if (!metadata || ownerIsAlive(metadata.pid)) return false;
         await unlinkQuietly(lockPath);
         return true;
     } finally {
-        await closeQuietly(recovery);
-        await unlinkQuietly(recoveryPath);
+        await recovery.release();
     }
 };
 
@@ -197,14 +217,7 @@ export const acquireFileMutex = async (lockPath: string): Promise<FileMutex> => 
     await mkdir(dirname(lockPath), { recursive: true });
     const token = randomUUID();
     for (let attempt = 0; attempt < 2; attempt++) {
-        const handle = await openExclusive(lockPath);
-        if (handle) {
-            try {
-                await handle.writeFile(JSON.stringify({ pid: process.pid, token, created_at: Date.now() }));
-                await handle.sync();
-            } finally {
-                await closeQuietly(handle);
-            }
+        if (await publishLock(lockPath, token)) {
             return { lockPath, token, release: () => releaseFileMutex(lockPath, token) };
         }
         if (attempt === 0 && await reclaimOrphanLock(lockPath)) continue;

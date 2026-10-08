@@ -1,5 +1,39 @@
 # Outlet Sales/BARDAT JSON upload — backend verification report
 
+## Follow-up review fixes (2026-10-08)
+
+User authorized both BE review fixes. Codex owns the exclusive test slot for
+PostgreSQL `localhost:5432/flamboyan_test` and Redis DB `2`; no other runner is
+launched by this session against that pair. Runner: `bun test --serial
+src/test/lib/atomic-json-file.test.ts src/test/outlet/upload/` from `apps/api`.
+The preload validates test isolation and resets/reseeds test data after exit.
+
+RED: sandbox localhost connections were refused; the same command for the two
+affected test files rerun outside the sandbox produced 23 passes and the two
+expected failures (identical-upload master bypass and dead recovery owner).
+Initial GREEN: 25 tests passed in those two files.
+
+Fixes: identical output already present at preview time still revalidates master;
+receipt-loss recovery remains available when the revision changed to output hash.
+Recovery guards use the same PID/token mutex and dead-owner recovery as the main
+lock. Lock metadata is fully flushed before exclusive atomic hard-link publication,
+avoiding empty lock files if a process crashes during initialization. Live owners
+and unreadable/legacy metadata still fail closed. Recovery regression tests cover
+dead/live owners and competing recoveries. No FE or shared-contract changes.
+
+Final evidence on the corrected source:
+- `bun test --serial src/test/lib/atomic-json-file.test.ts src/test/outlet/upload/`:
+  53 pass, 0 fail across 5 files, exit 0; cleanup completed and test slot released.
+- API `bun run gate`: conventions 0 error/warn, 21 architecture tests passed,
+  `tsc --noEmit` passed, exit 0.
+- Root `bun run check:security`: PASS, 50 changed files / 2 security scopes.
+- Manual source review: exclusive publication cannot overwrite a live owner;
+  recovery checks ownership again after acquiring its guard; token-scoped release
+  and fail-closed handling remain intact. No new authorization or exposure finding.
+
+Previous FE/full-branch evidence above is retained for unchanged scopes; no FE
+runner was repeated. K6: skipped — not requested.
+
 Scope: apps/api + packages/shared (backend/shared track). Frontend (apps/web)
 is owned by the frontend track and is not verified here.
 Base: `main` @ `af793349`. Branch: `feature/outlet-json-upload`.

@@ -88,6 +88,51 @@ describe("replaceJsonFile", () => {
 });
 
 describe("filesystem mutex", () => {
+    test("competing orphan recoveries grant only one owner", async () => {
+        const root = await makeRoot();
+        const lockPath = join(root, ".locks", "SALES-2026-04.lock");
+        const child = Bun.spawn(["sleep", "0"]);
+        await child.exited;
+        await write(lockPath, JSON.stringify({ pid: child.pid, token: "orphan" }));
+        await write(`${lockPath}.recovery`, JSON.stringify({ pid: child.pid, token: "dead-recovery" }));
+        const results = await Promise.allSettled([acquireFileMutex(lockPath), acquireFileMutex(lockPath)]);
+        try {
+            expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+            for (const result of results) {
+                if (result.status === "rejected") expect(result.reason).toBeInstanceOf(ConflictError);
+            }
+        } finally {
+            for (const result of results) {
+                if (result.status === "fulfilled") await result.value.release();
+            }
+        }
+    });
+
+    test("reclaims a dead recovery owner before recovering the main lock", async () => {
+        const root = await makeRoot();
+        const lockPath = join(root, ".locks", "SALES-2026-04.lock");
+        const child = Bun.spawn(["sleep", "0"]);
+        await child.exited;
+        await write(lockPath, JSON.stringify({ pid: child.pid, token: "orphan" }));
+        await write(`${lockPath}.recovery`, JSON.stringify({ pid: child.pid, token: "dead-recovery" }));
+        const mutex = await acquireFileMutex(lockPath);
+        expect(await readRevision(`${lockPath}.recovery`)).toBeNull();
+        await mutex.release();
+        expect(await readRevision(lockPath)).toBeNull();
+    });
+
+    test("a live recovery owner blocks reclamation", async () => {
+        const root = await makeRoot();
+        const lockPath = join(root, ".locks", "SALES-2026-04.lock");
+        const child = Bun.spawn(["sleep", "0"]);
+        await child.exited;
+        await write(lockPath, JSON.stringify({ pid: child.pid, token: "orphan" }));
+        const recovery = JSON.stringify({ pid: process.pid, token: "live-recovery" });
+        await write(`${lockPath}.recovery`, recovery);
+        await expect(acquireFileMutex(lockPath)).rejects.toThrow(ConflictError);
+        expect(await readFile(`${lockPath}.recovery`, "utf8")).toBe(recovery);
+    });
+
     test("acquire then release round-trips; a live owner blocks a second acquire", async () => {
         const root = await makeRoot();
         const lockPath = join(root, ".locks", "SALES-2026-04.lock");

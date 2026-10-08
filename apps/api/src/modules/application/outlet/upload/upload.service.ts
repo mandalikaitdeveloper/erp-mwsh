@@ -236,7 +236,11 @@ export const execute = async (
 
         // Recovery: a prior attempt already committed these exact bytes.
         if (currentRevision === expectedHash) {
-            return finalizeReceipt(uploadId, current, expectedHash, true);
+            // Matching bytes already present at preview time do not prove a prior commit.
+            if (currentRevision === current.preview.current_revision) {
+                await revalidateMaster(current.rows);
+            }
+            return await finalizeReceipt(uploadId, current, expectedHash, true);
         }
         if (currentRevision !== current.preview.current_revision) {
             throw new ConflictError("Data aktif sudah berubah, buat preview ulang");

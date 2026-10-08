@@ -8,7 +8,6 @@ import prisma from "../../../config/prisma.js";
 import { redisClient } from "../../../config/redis.js";
 import {
     acquireRedisLease,
-    buildPreviewSession,
     periodLockKey,
     previewSessionKey,
     releaseRedisLease,
@@ -19,7 +18,6 @@ import {
 import {
     execute,
     getPreview,
-    prepareUpload,
     preview,
 } from "../../../modules/application/outlet/upload/upload.service.js";
 
@@ -97,6 +95,21 @@ describe("preview", () => {
 });
 
 describe("execute", () => {
+    test("an identical new upload rejects a master deleted after preview", async () => {
+        const file = fileOf([row({ date: "2026-10-01", quantity: 4 })]);
+        const first = await preview("SALES", file, ACTOR);
+        await execute("SALES", { upload_id: first.upload_id }, ACTOR);
+        const next = await preview("SALES", file, ACTOR);
+        const committed = await activeBytes("SALES", 2026, 10);
+        await prisma.finishGood.update({ where: { code: FG }, data: { deleted_at: new Date() } });
+        try {
+            await expect(execute("SALES", { upload_id: next.upload_id }, ACTOR)).rejects.toThrow(ConflictError);
+            expect(await activeBytes("SALES", 2026, 10)).toBe(committed);
+        } finally {
+            await prisma.finishGood.update({ where: { code: FG }, data: { deleted_at: null } });
+        }
+    });
+
     test("writes the active file, returns a receipt, and replays it without rewriting", async () => {
         const dto = await preview("SALES", fileOf([row({ date: "2026-02-10", quantity: 7 })]), ACTOR);
         const first = await execute("SALES", { upload_id: dto.upload_id }, ACTOR);
@@ -157,20 +170,16 @@ describe("execute", () => {
 
     test("recovers when the receipt write is lost after rename", async () => {
         const seed = await preview("SALES", fileOf([row({ date: "2026-07-01", quantity: 3 })]), ACTOR);
+        const originalSession = await redisClient.get(previewSessionKey(seed.upload_id));
+        if (!originalSession) throw new Error("Missing preview session");
         await execute("SALES", { upload_id: seed.upload_id }, ACTOR);
         const committed = await activeBytes("SALES", 2026, 7);
 
         // Simulate a lost receipt: reinstall the original preview session.
-        const prepared = await prepareUpload("SALES", fileOf([row({ date: "2026-07-01", quantity: 3 })]));
         await redisClient.setex(
             previewSessionKey(seed.upload_id),
             1800,
-            JSON.stringify(buildPreviewSession(prepared, {
-                upload_id: seed.upload_id,
-                owner: ACTOR,
-                replaces_existing: true,
-                current_revision: committed === null ? null : sha(committed),
-            })),
+            originalSession,
         );
 
         const recovered = await execute("SALES", { upload_id: seed.upload_id }, ACTOR);
