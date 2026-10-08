@@ -84,6 +84,18 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         perm: PERMISSIONS.outlet.read,
       },
       {
+        title: "Upload Sales Outlet",
+        url: "/outlet/sales/upload",
+        icon: Upload,
+        perm: PERMISSIONS.outlet.salesUpload,
+      },
+      {
+        title: "Upload BARDAT Outlet",
+        url: "/outlet/bardat/upload",
+        icon: Upload,
+        perm: PERMISSIONS.outlet.bardatUpload,
+      },
+      {
         title: "Daftar Produk",
         url: "/inventory/fg",
         icon: ClipboardList,

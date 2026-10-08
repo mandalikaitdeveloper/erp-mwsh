@@ -10,16 +10,16 @@
 
 ## Execution Context
 
-- Execution mode: `PENDING`
-- Executor: `PENDING`
-- Workspace preference: resolve before implementation using `using-git-worktrees`.
+- Execution mode: `FULL EXECUTION — user selected 1; applies to Codex frontend track`
+- Executor: `Codex — frontend only; OpenCode — backend/shared prerequisite owner`
+- Workspace preference: `Current checkout — explicitly selected by user; no additional worktree`.
 - Branch: `feature/outlet-json-upload`; base/PR target: `main`.
 - Base SHA: `af793349`; approved spec commit: `4ec8fb35`.
 - Spec: `docs/superpowers/specs/2026-10-08-outlet-json-upload-design.md`.
-- Shared contract commit: recorded by Task 1 before consumer work starts.
-- Database prerequisite: Task 0 records inspected no-migration result.
+- Shared contract commit: `611724ab`; fresh 11 upload schema tests and shared check passed before FE consumer implementation.
+- Database prerequisite: existing Outlet/FinishGood code/deleted_at indexes inspected; no schema/migration change required for file-backed uploads.
 - Test-resource owner: execution controller assigns one exclusive real test DB/Redis slot; record targets privately, command/session, environment verification and release.
-- Current status: planning only; no application implementation or deployment authorized by this artifact until plan approval and mode selection.
+- Current status: FE implementation and automated checks complete; user approved both FE review checkpoints and FE commit. OpenCode owns BE/shared work. Browser verification skipped without explicit yes; runtime visual/API acceptance and whole-branch readiness remain separate.
 
 ## Global Constraints
 
@@ -42,13 +42,13 @@
 
 | Unit | Files | Responsibility |
 | --- | --- | --- |
-| Contract owner | packages/shared/src/outlet/upload/upload.schema.ts + tests; enums.ts; rbac/permissions.ts | File row/wire contracts, limits, two upload permission keys |
-| Backend owner | apps/api/src/modules/application/outlet/upload/* | Parsing/validation/session/orchestration, controller/route |
-| Backend owner | apps/api/src/lib/atomic-json-file.ts + tests | Generic path-safe file hash/atomic replacement, no master/business imports |
-| Backend owner | apps/api/src/config/env.ts, .env.example, outlet.route.ts | Storage setting and mounts |
-| Frontend owner | apps/web/src/features/outlet/upload/* + two page routes | Transport/query/hooks/shared upload UI |
-| Frontend owner | apps/web/src/components/layout/sidebar.config.ts | Upload menu entries without changing master permission |
-| Controller/doc owner | module docs/Postman/UIT/review report | Contract documentation and verification ledger |
+| OpenCode | packages/shared/src/outlet/upload/upload.schema.ts + tests; enums.ts; rbac/permissions.ts | File row/wire contracts, limits, two upload permission keys |
+| OpenCode | apps/api/src/modules/application/outlet/upload/* | Parsing/validation/session/orchestration, controller/route |
+| OpenCode | apps/api/src/lib/atomic-json-file.ts + tests | Generic path-safe file hash/atomic replacement, no master/business imports |
+| OpenCode | apps/api/src/config/env.ts, .env.example, outlet.route.ts | Storage setting and mounts |
+| Codex | apps/web/src/features/outlet/upload/* + two page routes | Transport/query/hooks/shared upload UI |
+| Codex | apps/web/src/components/layout/sidebar.config.ts | Upload menu entries without changing master permission |
+| OpenCode BE docs / Codex FE UIT and evidence | module docs/Postman/UIT/review report | Respect separate document ownership; serialize shared plan/ledger edits |
 
 Task 0 → Task 1 → consumer fork: Tasks 2–4 backend and Tasks 5–6 frontend.
 Task 3 depends on Task 2 validation/session contract; Task 4 depends on Tasks 2–3.
@@ -448,6 +448,19 @@ exit/status and cache hits. Do not repeat unchanged successful suites after docs
   for integration choice; no automatic deployment or protected main push. If PR
   delivery chosen, inspect current CI and required review state before merge claims.
 
+## Frontend prerequisite preparation — Codex
+
+- User selected FULL EXECUTION and current checkout; branch remains feature/outlet-json-upload.
+- No files under apps/api or packages/shared changed by Codex.
+- Installed Bun 1.3.14; root `bun run check:bun` PASS.
+- Web baseline: `bun run test src/test/outlet/outlet.service.test.ts src/test/outlet/outlet.schema.test.ts` PASS, 2 files / 26 tests. No DB/Redis runner launched.
+- One initial `bun run check:bun` invocation from apps/web had no matching package script; rerun from repository root passed. This was a command-location error, not an application test failure.
+- Initial preparation awaited the shared contract; handoff `611724ab` was subsequently verified before Tasks 5–6. No FE DTO mirrors or speculative API contracts were authored.
+- Codex owns `docs/testing/outlet-json-upload-fe-uit.md`; OpenCode owns BE module/Postman docs. Serialise edits to this shared plan.
+- Tasks 5–6: FE service/query/hooks/state, both upload routes, shared components and gated sidebar implemented; 24 focused tests passed with recorded RED/GREEN.
+- FE portions of Tasks 7–8: security and code reviews found no actionable issue; user approved security with "continue" and code-review/commit with "lanjut". Final gate passed 989 logic tests/9 architecture tests; UI suite passed 862 tests; production build passed.
+- Full FE evidence: `docs/superpowers/reviews/2026-10-08-outlet-json-upload-fe-verification.md`. Browser matrix prepared but not executed. No BE runner/data mutation or deployment performed by Codex.
+
 ## Spec coverage and verification ledger
 
 | Spec sections / acceptance | Tasks |
@@ -464,5 +477,7 @@ exit/status and cache hits. Do not repeat unchanged successful suites after docs
 Append ledger rows during execution using columns: task/layer/owner/mode, input
 base/contract SHA, files, required skills/SOP mapping, RED command/result, GREEN
 command/result, tested SHA/environment, evidence path, review/fix/checkpoint,
-resource-slot release, pending checks. Execution mode and executor intentionally
-remain PENDING until the user approves this plan and selects execution mode.
+resource-slot release, pending checks. Plan approval and track ownership are confirmed;
+Codex frontend execution mode is FULL EXECUTION as explicitly selected. Codex does not
+modify apps/api or packages/shared; FE implementation waits for OpenCode's verified
+no-migration result and tested/committed shared contract, not endpoint completion.
