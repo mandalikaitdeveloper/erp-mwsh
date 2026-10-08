@@ -1,7 +1,8 @@
 # Outlet Sales dan BARDAT — View JSON Read-only
 
 Tanggal: 2026-10-08. Branch: `feature/outlet-data-view`. Base/PR target: `main`.
-Status: desain disetujui; spec tertulis menunggu review user. Belum implementasi.
+Status: desain dan spec tertulis disetujui user pada 2026-10-08, termasuk urutan
+FG berdasarkan kode ascending. Belum implementasi.
 
 ## 1. Tujuan dan keputusan user
 
