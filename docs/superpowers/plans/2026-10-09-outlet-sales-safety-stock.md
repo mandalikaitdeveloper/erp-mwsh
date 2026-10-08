@@ -12,8 +12,9 @@
 
 ## Execution Context
 
-- Execution mode: `PENDING`
-- Executor: `PENDING`
+- Execution mode: `FULL EXECUTION` (user selected `1`, 2026-10-09 00:19 WIB)
+- Executor: `PENDING` (not yet selected by user)
+- Browser verification: `skip` (user selected `2`, 2026-10-09 00:19 WIB); T8 browser steps recorded as "visual behavior unverified".
 - Branch: `feature/outlet-legacy-parity`; base/PR target: `main`.
 - Approved spec: `docs/superpowers/specs/2026-10-09-outlet-sales-safety-stock-design.md` (commit `5bb3c57d`).
 - Plan approval: pending user review.
@@ -79,8 +80,8 @@ After T2, backend T3→T5→T6 (with T4 parallel to T3) and frontend T7→T8 are
 **Verification:** `bun --version`, `git status --short --branch`, then the scoped baseline commands below; every exit recorded before any edit.
 
 - [ ] Confirm branch `feature/outlet-legacy-parity`, clean status, and the selected execution mode.
-- [ ] Confirm existing unique indexes on `Outlet.code` and `FinishGood.code`, and indexes on `FinishGood.status`, `category_id`, `is_others`, `deleted_at`. Record "no migration needed" or stop and report.
-- [ ] Confirm shared exports for `FGStatus`, `zQueryNumber`, `zQueryBool`, and how list-valued query params are handled today. Record the chosen format for `status` and `category_id` lists (spec §5: comma-separated) before T2.
+- [ ] Confirm existing unique indexes on `Outlet.code` and `FinishGood.code`, and indexes on `FinishGood.status`, `category_slug`, `is_others`, `deleted_at`. Record "no migration needed" or stop and report.
+- [ ] Confirm shared exports for `FGStatus`, `zQueryNumber`, `zQueryBool`, and how list-valued query params are handled today. Record the chosen format for `status` and `category_slug` lists (spec §5: comma-separated) before T2.
 - [ ] Validate test DB/Redis identity without printing credentials; reserve the exclusive slot; back up before any destructive suite setup.
 - [ ] Run baselines: shared `bun run check` and `bun run test`; API `bun run gate` plus the focused `src/test/outlet/view/` and `src/test/outlet/upload/` suites with the validated test env; web `bun run check` and `bun run test:logic src/test/outlet/`. A failing baseline is diagnosed before code, not hidden.
 - [ ] Restore backups, release the slot after all child processes exit, record commands and results.
@@ -96,12 +97,12 @@ After T2, backend T3→T5→T6 (with T4 parallel to T3) and frontend T7→T8 are
 Contract to implement (spec §4–6):
 
 - Service-level table: 80, 85, 90, 95, 97.5, 98, 99, 99.5, 99.9 with the exact Z values in spec §4. Query accepts only these levels; default 80.
-- Query: `month` 1–12, `year` 2000–2100, `service_level`, `status` (non-empty list of `FGStatus`, default `ACTIVE,FAVOURITE`), `category_id` (positive-integer list, optional), `include_others` (default true), `outlet_code` (≤50), `product_code` (≤100), `search` (≤100), `page` (default 1), `take` (default 50, max 100), `sortBy` (whitelist), `order` (default asc). Empty strings normalize to absent. Indonesian messages.
+- Query: `month` 1–12, `year` 2000–2100, `service_level`, `status` (non-empty list of `FGStatus`, default `ACTIVE,FAVOURITE`), `category_slug` (comma-separated FG category slugs, optional; matches the existing FG list filter because the shared category response carries no id), `include_others` (default true), `outlet_code` (≤50), `product_code` (≤100), `search` (≤100), `page` (default 1), `take` (default 50, max 100), `sortBy` (whitelist), `order` (default asc). Empty strings normalize to absent. Indonesian messages.
 - Detail response and Summary response fields exactly as spec §6. Invariants enforced in the schema: 4 or 5 weeks; each row's `weeks` length equals the week count; `has_data` agrees with revisions (data present means at least the selected month has a non-null revision); `rows.length ≤ take` and `≤ total`; `safety_stock` is a non-negative integer; nullable ratios/buffers; `delta = counted − calendar`.
 
 RED cases (write first, watch fail):
 
-- [ ] Query: accepts defaults; rejects level 82, month 13, year 1999, empty `status`, unknown status, non-positive `category_id`, `take` 101; empty `outlet_code` becomes absent; `include_others` parses `true`/`false` only.
+- [ ] Query: accepts defaults; rejects level 82, month 13, year 1999, empty `status`, unknown status, non-positive `category_slug`, `take` 101; empty `outlet_code` becomes absent; `include_others` parses `true`/`false` only.
 - [ ] Response: rejects 3 or 6 weeks, row `weeks` length mismatch, negative or non-finite numbers, non-integer `safety_stock`, `has_data: true` with no selected-month revision, and `has_data: false` with non-empty data.
 - [ ] Z table: each of the 9 levels maps to the exact Z; no other key exists.
 - [ ] GREEN, refactor, then commit the tested contract. Record the commit SHA as the consumer fork gate.
@@ -134,8 +135,8 @@ RED cases with expected values (calendar facts verified from 1 Jan 2026 = Thursd
 - [ ] Oct 2026 → 5 weeks starting 2026-09-28, 10-05, 10-12, 10-19, 10-26; needs September (first Monday is 28 Sep) and November (last Sunday is 1 Nov).
 - [ ] Nov 2026 → 4 weeks starting 11-02, 11-09, 11-16, 11-23; last Sunday 11-29; needs neither neighbor.
 - [ ] Jan 2026 → 5 weeks; first week starts 2025-12-29 (needs December 2025); last week ends 2026-02-01 (needs February).
-- [ ] Dec 2026 → 5 weeks; last week 12-28 to 2027-01-03 (needs January 2027).
-- [ ] Feb 2026 → 4 weeks starting 02-02; last Sunday 03-01 (needs March). Feb 2028 (leap) → 4 weeks, last Sunday 02-27, needs no neighbor.
+- [ ] Dec 2026 → 5 weeks; first Monday 11-30 (needs November 2026) and last week ends 2027-01-03 (needs January 2027). Verified with an independent calendar computation.
+- [ ] Feb 2026 → 4 weeks starting 02-02; last Sunday 03-01 (needs March). Feb 2028 (leap) → 4 weeks, first Monday 01-31 (needs January 2028), last Sunday 02-27 (no February neighbor needed). Verified with an independent calendar computation.
 - [ ] Boundary year: Jan 2000 needs December 1999, treated as absent; Dec 2100 needs January 2101, treated as absent.
 - [ ] Every day of 2026 lands in exactly one week, and each week is owned by exactly one month (property check across consecutive months: no day lost, none counted twice).
 - [ ] Calculation: weeks `[11,9,15,10]` at 80% → mean 11.25, sample SD ≈ 2.63, SS 3, buffer ≈ 0.2667. Weeks `[10,10,10,10,20]` at 80% → mean 12, SD ≈ 4.4721, SS 4 (n = 5 uses `n − 1`). All zeros → SS 0, buffer `null`. Constant weeks → SD 0, SS 0.
