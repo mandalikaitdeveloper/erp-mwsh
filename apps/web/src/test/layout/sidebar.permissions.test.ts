@@ -143,12 +143,38 @@ describe("sidebar permission filtering", () => {
         expect(titles.has("Divisi & Hak Akses")).toBe(false);
     });
 
-    it("shows Toko / Outlet only for a holder of outlet:read", () => {
+    it("shows Toko / Outlet for a holder of outlet:read", () => {
         const can = canFrom([PERMISSIONS.outlet.read]);
         const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));
         expect(titles.has("Toko / Outlet")).toBe(true);
         expect(titles.has("Gudang")).toBe(false);
         expect(titles.has("Divisi & Hak Akses")).toBe(false);
+    });
+
+    it("nests upload pages under Outlet without requiring outlet:read", () => {
+        const sales = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.outlet.salesUpload])));
+        expect(sales.has("Toko / Outlet")).toBe(true);
+        expect(sales.has("Upload Sales")).toBe(true);
+        expect(sales.has("Upload BARDAT")).toBe(false);
+        expect(sales.has("Daftar Outlet")).toBe(false);
+
+        const bardat = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.outlet.bardatUpload])));
+        expect(bardat.has("Toko / Outlet")).toBe(true);
+        expect(bardat.has("Upload BARDAT")).toBe(true);
+        expect(bardat.has("Upload Sales")).toBe(false);
+        expect(bardat.has("Daftar Outlet")).toBe(false);
+    });
+
+    it("keeps Daftar Outlet and the upload children independently gated in one branch", () => {
+        const readOnly = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.outlet.read]));
+        const outletRead = itemsOf(readOnly, "Toko / Outlet").find((item) => item.url === undefined);
+        expect(outletRead?.items?.map((item) => item.url)).toEqual(["/outlet"]);
+
+        const both = itemsOf(
+            filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.outlet.read, PERMISSIONS.outlet.salesUpload])),
+            "Toko / Outlet",
+        ).find((item) => item.url === undefined);
+        expect(both?.items?.map((item) => item.url)).toEqual(["/outlet", "/outlet/sales/upload"]);
     });
 
     it("unlocks admin surfaces for a user holding any system management permission", () => {
