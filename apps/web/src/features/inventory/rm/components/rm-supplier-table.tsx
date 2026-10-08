@@ -1,12 +1,12 @@
+import { useMemo } from "react";
 import { useFieldArray, useFormContext, Controller, useWatch } from "react-hook-form";
 import { Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { SupplierPicker } from "./supplier-picker";
+import { SupplierPicker, mergeSupplierOptions, type SupplierOption } from "./supplier-picker";
 import { useSupplierQuery } from "@/features/suppliers/use.supplier";
 import { useConvertToIdr } from "@/features/master/exchange-rate/use.exchange-rate";
 import { CURRENCY_SYMBOL, formatIdr } from "@/lib/utils";
-import type { ResponseSupplierDTO } from "@/features/suppliers/supplier.schema";
 import type { RequestRMDTO, RequestSupplierMaterialDTO } from "@erp/shared/inventory/rm/rm.schema";
 
 const EMPTY_SUPPLIER_ROW: RequestSupplierMaterialDTO = {
@@ -17,7 +17,7 @@ const EMPTY_SUPPLIER_ROW: RequestSupplierMaterialDTO = {
     is_preferred: false,
 };
 
-export function RMSupplierTable() {
+export function RMSupplierTable({ fallbackSuppliers }: { fallbackSuppliers?: readonly SupplierOption[] }) {
     const form = useFormContext<RequestRMDTO>();
     const { fields, append, remove } = useFieldArray({
         control: form.control,
@@ -25,6 +25,20 @@ export function RMSupplierTable() {
     });
     // The top-level supplier master powers the picker + currency lookup.
     const { data: supplierList } = useSupplierQuery({ take: 100 });
+    // The master list is capped and active-only; keep the RM's already-linked
+    // suppliers (which may be outside the page or trashed) selectable/visible.
+    const supplierOptions = useMemo(
+        () => mergeSupplierOptions(
+            supplierList.map((supplier) => ({
+                slug: supplier.slug,
+                name: supplier.name,
+                currency: supplier.currency,
+                country: supplier.country,
+            })),
+            fallbackSuppliers ?? [],
+        ),
+        [supplierList, fallbackSuppliers],
+    );
 
     const setPreferred = (index: number) => {
         const current = form.getValues("suppliers") ?? [];
@@ -64,7 +78,7 @@ export function RMSupplierTable() {
                             <SupplierRow
                                 key={field.id}
                                 index={index}
-                                supplierList={supplierList}
+                                supplierList={supplierOptions}
                                 onRemove={() => remove(index)}
                                 onSetPreferred={() => setPreferred(index)}
                             />
@@ -78,7 +92,7 @@ export function RMSupplierTable() {
 
 interface SupplierRowProps {
     index: number;
-    supplierList: ResponseSupplierDTO[];
+    supplierList: readonly SupplierOption[];
     onRemove: () => void;
     onSetPreferred: () => void;
 }

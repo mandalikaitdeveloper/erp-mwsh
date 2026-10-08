@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useSetAtom } from "jotai";
@@ -11,6 +11,7 @@ import type { ApiClientError } from "@/lib/api";
 import { DEFAULT_RM_Z_VALUE, RequestRMSchema, type RequestRMDTO } from "@erp/shared/inventory/rm/rm.schema";
 import { useFormInventoryRM, useInventoryRM } from "../../use.rm";
 import { RMFormFields } from "./rm-form-fields";
+import type { SupplierOption } from "../supplier-picker";
 
 export function EditRMBody({
     slug,
@@ -24,6 +25,18 @@ export function EditRMBody({
     const { rm } = useInventoryRM(undefined, slug);
     const { update } = useFormInventoryRM();
     const setError = useSetAtom(errorAtom);
+
+    // Keep the RM's already-linked suppliers visible even when they fall outside
+    // the capped, active-only master list (or have since been trashed).
+    const supplierFallbacks = useMemo<SupplierOption[]>(
+        () => (rm?.suppliers ?? []).map((supplier) => ({
+            slug: supplier.supplier_slug,
+            name: supplier.supplier_name,
+            currency: supplier.supplier_currency,
+            country: supplier.supplier_country,
+        })),
+        [rm],
+    );
 
     const form = useForm<RequestRMDTO>({
         resolver: zodResolver(RequestRMSchema) as never,
@@ -73,7 +86,7 @@ export function EditRMBody({
 
     return (
         <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="flex min-w-0 flex-col gap-4">
-            <RMFormFields idPrefix="rm-edit" />
+            <RMFormFields idPrefix="rm-edit" fallbackSuppliers={supplierFallbacks} />
             <DialogFooter>
                 <Button type="button" variant="outline" onClick={onCancel}>
                     Batal

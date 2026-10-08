@@ -8,8 +8,9 @@ import { DEFAULT_RM_Z_VALUE, type RequestRMDTO } from "@erp/shared/inventory/rm/
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useRMCategorySelector } from "@/features/master/rm-category/use.rm-category";
 import { RMSupplierTable } from "../rm-supplier-table";
+import type { SupplierOption } from "../supplier-picker";
 
-export function RMFormFields({ idPrefix }: { idPrefix: string }) {
+export function RMFormFields({ idPrefix, fallbackSuppliers }: { idPrefix: string; fallbackSuppliers?: readonly SupplierOption[] }) {
     const form = useFormContext<RequestRMDTO>();
     const [unitSearch, setUnitSearch] = useState("");
     const [categorySearch, setCategorySearch] = useState("");
@@ -51,7 +52,7 @@ export function RMFormFields({ idPrefix }: { idPrefix: string }) {
                     />
                 </div>
                 </section>
-                <RMSupplierTable />
+                <RMSupplierTable fallbackSuppliers={fallbackSuppliers} />
                 <section className="rounded-md border border-border p-4 space-y-4" aria-labelledby={`${idPrefix}-settings`}>
                     <div><h3 id={`${idPrefix}-settings`} className="text-sm font-bold text-foreground">Pengaturan</h3><p className="text-xs text-muted-foreground">Stok minimum dan pengaturan forecast bahan baku.</p></div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
