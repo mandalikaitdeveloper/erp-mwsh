@@ -6,6 +6,8 @@ export type PermissionScope = {
     family?: string;
     label: string;
     breadcrumb: readonly string[];
+    description?: string;
+    writeDescription?: string;
     items: ResponsePermissionItemDTO[];
 };
 
@@ -14,8 +16,16 @@ type ScopeDefinition = Omit<PermissionScope, "items"> & { prefixes?: readonly st
 const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
     { id: "inventory-fg-stock", module: "inventory", family: "fg", label: "Inventory — FG Stock", breadcrumb: ["Inventory", "FG", "Stock"], prefixes: ["inventory:fg-stock:"] },
     { id: "inventory-rm-stock", module: "inventory", family: "rm", label: "Inventory — RM Stock", breadcrumb: ["Inventory", "RM", "Stock"], prefixes: ["inventory:rm-stock:"] },
-    { id: "inventory-fg-forecast", module: "inventory", family: "fg", label: "Inventory — FG Forecast", breadcrumb: ["Inventory", "FG", "Forecast"], prefixes: ["inventory:fg-forecast:"] },
-    { id: "inventory-rm-forecast", module: "inventory", family: "rm", label: "Inventory — RM Forecast", breadcrumb: ["Inventory", "RM", "Forecast"], prefixes: ["inventory:rm-forecast:"] },
+    {
+        id: "inventory-fg-forecast", module: "inventory", family: "fg", label: "Master FG — Parameter Forecast", breadcrumb: ["Inventory", "Master FG", "Parameter Forecast"], prefixes: ["inventory:fg-forecast:"],
+        description: "Izin baca menampilkan Z-value, lead time, persentase edar dan safety pada data Master FG. Akses halaman hasil Forecast diatur pada bagian Forecast — Operational.",
+        writeDescription: "Mengubah parameter Forecast FG membutuhkan izin ini serta Tambah/edit Finish Good pada bagian Inventory — FG Master.",
+    },
+    {
+        id: "inventory-rm-forecast", module: "inventory", family: "rm", label: "Master RM — Parameter Forecast", breadcrumb: ["Inventory", "Master RM", "Parameter Forecast"], prefixes: ["inventory:rm-forecast:"],
+        description: "Izin baca menampilkan Z-value untuk Safety Stock pada data Master RM. Akses halaman hasil Forecast diatur pada bagian Forecast — Operational.",
+        writeDescription: "Mengubah Z-value RM membutuhkan izin ini serta Tambah/edit Raw Material pada bagian Inventory — RM Master.",
+    },
     { id: "inventory-fg-issuance", module: "inventory", family: "fg", label: "Inventory — FG Issuance", breadcrumb: ["Inventory", "FG", "Issuance"], prefixes: ["inventory:fg-issuance:"] },
     { id: "inventory-rm-issuance", module: "inventory", family: "rm", label: "Inventory — RM Issuance", breadcrumb: ["Inventory", "RM", "Issuance"], prefixes: ["inventory:rm-issuance:"] },
     { id: "inventory-issuance-channel", module: "inventory", label: "Inventory — Issuance Channel", breadcrumb: ["Inventory", "Issuance", "Channel"], prefixes: ["inventory:issuance-channel:"] },

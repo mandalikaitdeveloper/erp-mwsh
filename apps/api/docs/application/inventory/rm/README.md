@@ -489,3 +489,16 @@ Saat menambah endpoint atau field baru ke modul ini:
 - [Supplier module docs](../../suppliers/README.md)
 - [Inventory FG docs](../fg/README.md)
 - Postman: folder `Inventory > RM`
+## Forecast parameter write authorization
+
+Master RM writes still require `inventory:rm:write`. POST create and PUT edit
+additionally require `inventory:rm-forecast:write` when the request explicitly
+supplies `z_value`, including zero or null. Missing permission returns standard
+403 before any mutation. Omitted fields allow creation defaults or preserve
+existing values on edits. System claims retain their existing bypass.
+
+POST `/api/app/inventory/rm/import/execute` additionally requires Forecast write
+when valid cached rows supply a Z-value; files omitting it remain available to
+Master writers. Permission denial releases the import lock and does not enqueue
+a worker job. Preview and status permissions are unchanged. Read masking remains
+independent under `inventory:rm-forecast:read`.

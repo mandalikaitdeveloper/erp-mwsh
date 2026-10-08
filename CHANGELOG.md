@@ -4,6 +4,13 @@
 
 ### Changed
 
+- Position permission dialogs identify inventory FG/RM Forecast permissions as
+  Master data parameters and explain their read/write scopes. Explicit planning
+  parameter writes now require both Master and Forecast write permissions across
+  create/edit, builder and imports. Unauthorized form defaults are omitted;
+  ordinary Master edits preserve existing parameters. Permission keys and saved
+  assignments remain compatible.
+
 - Product Size displays use lowercase `ml` consistently across FG, Forecast,
   size selectors, retained filters, builder review, import preview and FG print
   reports, independently of UOM or product category. Stored/API/CSV numeric size

@@ -19,6 +19,7 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { StepForecast } from "./step-forecast";
 import { StepReview } from "./step-review";
+import { withFGForecastAccess, withRMForecastAccess } from "../../../forecast-parameter-payload";
 
 const STEP_LABELS: Record<BuilderStep, string> = {
   product: "Produk",
@@ -121,7 +122,17 @@ export function FGBuilderShell() {
 
   const onSubmit = async (data: FGBuilderFormValues) => {
     try {
-      await create.mutateAsync(data);
+      await create.mutateAsync({
+        ...data,
+        fg: withFGForecastAccess(data.fg, hasAll([PERMISSIONS.inventory.fgWrite, PERMISSIONS.inventory.fgForecastWrite])),
+        recipe: data.recipe ? {
+          ...data.recipe,
+          items: data.recipe.items.map(item => item.mode === "NEW" ? {
+            ...item,
+            rm: withRMForecastAccess(item.rm, hasAll([PERMISSIONS.inventory.rmWrite, PERMISSIONS.inventory.rmForecastWrite])),
+          } : item),
+        } : data.recipe,
+      });
     } catch (error) {
       if (error instanceof ApiClientError && error.status === 409 && data.fg.forecast_group) {
         form.setError("fg.forecast_group.version", { message: error.message });

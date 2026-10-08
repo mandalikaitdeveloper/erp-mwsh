@@ -7,12 +7,17 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import * as builderService from "./builder.service.js";
 import type { RequestFGBuilderDTO } from "./builder.schema.js";
 import type { RequestUser } from "../../../../../types/index.js";
+import { assertForecastParameterWrite } from "../../../../../lib/forecast-permission.js";
 
 // requirePerm covers the base gate; the rest depends on payload shape, so it
 // is enforced here after validation. Backend stays authoritative — the FE
 // <Can> gating is UX only.
 const assertConditionalPerms = (c: Context, body: RequestFGBuilderDTO): void => {
+    assertForecastParameterWrite(c, [body.fg.z_value, body.fg.lead_time, body.fg.distribution_percentage, body.fg.safety_percentage], PERMISSIONS.inventory.fgForecastWrite);
     const items = body.recipe?.items ?? [];
+    for (const item of items) {
+        if (item.mode === "NEW") assertForecastParameterWrite(c, [item.rm.z_value], PERMISSIONS.inventory.rmForecastWrite);
+    }
     const hasNewRM = items.some((item) => item.mode === "NEW");
     const hasExistingRM = items.some((item) => item.mode === "EXISTING");
     const suppliers = [

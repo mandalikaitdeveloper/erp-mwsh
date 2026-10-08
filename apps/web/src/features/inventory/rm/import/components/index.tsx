@@ -11,10 +11,13 @@ import { cn } from "@/lib/utils";
 import { errorAtom } from "@/shared/store";
 import { useRMImportActions, useRMImportPreview, useRMImportStatus } from "../use.import";
 import type { ImportMode } from "@erp/shared/inventory/rm/import/import.schema";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { PERMISSIONS } from "@/shared/permissions";
 
 type Step = "upload" | "preview" | "execute" | "result";
 
 export function RMImportWizard() {
+    const { has } = usePermissions();
     usePageTitle("Import Raw Material");
     const navigate = useNavigate();
     const [step, setStep] = useState<Step>("upload");
@@ -25,6 +28,7 @@ export function RMImportWizard() {
     const setError = useSetAtom(errorAtom);
     const { preview, execute, invalidateRM } = useRMImportActions();
     const { data: previewData, isLoading: previewLoading } = useRMImportPreview(importId || "");
+    const canExecute = has(PERMISSIONS.inventory.rmWrite) && (!previewData?.rows.some(row => row.errors.length === 0 && row.z_value != null) || has(PERMISSIONS.inventory.rmForecastWrite));
     const { data: statusData, done, failed, failedReason, progress, result } = useRMImportStatus(importId || "");
 
     const [shown, setShown] = useState(0);
@@ -82,7 +86,7 @@ export function RMImportWizard() {
     };
 
     const onExecute = async () => {
-        if (!importId) return;
+        if (!importId || !canExecute) return;
         transitioned.current = false;
         setShown(0);
         try {
@@ -245,10 +249,11 @@ export function RMImportWizard() {
                     <div className="flex justify-between items-center mt-4">
                         <Button variant="ghost" onClick={() => setStep("upload")} className="font-bold text-muted-foreground hover:bg-muted px-6">Ganti File</Button>
                         <Button size="lg" className="font-black uppercase tracking-widest px-10 bg-primary hover:bg-primary/90 text-primary-foreground shadow-none"
-                            onClick={onExecute} disabled={execute.isPending || !previewData?.valid}>
+                            onClick={onExecute} disabled={execute.isPending || !previewData?.valid || !canExecute}>
                             Execute Import <ArrowRight className="ml-2 h-4 w-4" />
                         </Button>
                     </div>
+                    {!canExecute && <p role="status" className="mt-3 text-xs text-muted-foreground">Eksekusi membutuhkan izin Tambah/edit Raw Material. File dengan Z-value juga membutuhkan izin Edit parameter forecast RM.</p>}
                 </div>
             )}
 

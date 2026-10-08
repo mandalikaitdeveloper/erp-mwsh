@@ -783,3 +783,12 @@ test("ResponseRMSchema handles null category, unit, deleted_at", () => {
 - [Error handling](../../../ERROR_HANDLING.md)
 - [Supplier module docs](../../suppliers/README.md)
 - Postman: `Inventory > RM`
+## Forecast parameter access in Master forms
+
+Z-value inputs and create payload fields require both `inventory:rm:write` and
+`inventory:rm-forecast:write`. Existing-record edits also need
+`inventory:rm-forecast:read` so masked values cannot be replaced with defaults.
+Otherwise omit `z_value` while submitting ordinary Master fields. Parameter read
+does not grant access to the Forecast result page. Import execution requires
+Forecast write only when valid preview rows supply Z-value. Backend enforces
+these rules with 403 even if UI controls or request payloads are manually changed.

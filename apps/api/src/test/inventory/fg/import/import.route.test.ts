@@ -179,7 +179,7 @@ describe("POST /api/app/inventory/fg/import/execute", () => {
         expect(res.status).toBe(202);
     });
 
-    test("202 with inventory write and no forecast permissions", async () => {
+    test("403 with inventory write and no forecast write permission", async () => {
         executeSpy.mockResolvedValueOnce({
             import_id: IMPORT_ID,
             jobId: IMPORT_ID,
@@ -191,7 +191,8 @@ describe("POST /api/app/inventory/fg/import/execute", () => {
             body: JSON.stringify({ import_id: IMPORT_ID, mode: "update" }),
         });
 
-        expect(res.status).toBe(202);
+        expect(res.status).toBe(403);
+        expect(executeSpy).not.toHaveBeenCalled();
     });
 
     test("403 without inventory write", async () => {

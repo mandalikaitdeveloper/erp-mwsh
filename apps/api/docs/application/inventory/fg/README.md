@@ -506,3 +506,17 @@ dialog uses existing category/size selectors (up to 500 options), retains
 selected values absent from that batch, applies the complete draft with page
 reset to 1, and clears both on reset. Cancel leaves the URL unchanged.
 Manual checklist: [FG toolbar UIT](../../../../../../docs/testing/fg-toolbar-uit.md).
+## Forecast parameter write authorization
+
+Master FG writes still require `inventory:fg:write`. POST create, PATCH edit,
+and POST builder additionally require `inventory:fg-forecast:write` when the
+request explicitly supplies `z_value`, `lead_time`, `distribution_percentage`
+or `safety_percentage`, including zero or null. Missing permission returns
+standard 403 before any mutation. Omitted fields allow creation defaults or
+preserve existing values on edits. System claims retain their existing bypass.
+
+POST `/api/app/inventory/fg/import/execute` requires both write permissions:
+the existing importer always writes planning percentages. Preview and status
+permissions are unchanged. Builder NEW RM items supplying `z_value` additionally
+require RM Master write (existing rule) and `inventory:rm-forecast:write`.
+Read masking remains independent under `inventory:fg-forecast:read`.

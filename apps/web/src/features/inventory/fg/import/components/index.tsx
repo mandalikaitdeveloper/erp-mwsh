@@ -9,6 +9,8 @@ import { cn } from "@/lib/utils";
 
 import { useFGImportActions, useFGImportPreview, useFGImportStatus } from "../use.import";
 import type { ImportMode } from "../import.schema";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { PERMISSIONS } from "@/shared/permissions";
 import { UploadSection } from "./sections/upload-section";
 import { PreviewSection } from "./sections/preview-section";
 import { ExecuteSection } from "./sections/execute-section";
@@ -54,6 +56,8 @@ function StepHeader({ current }: { current: Step }) {
 }
 
 export function FGImportWizard() {
+    const { hasAll } = usePermissions();
+    const canWriteParameters = hasAll([PERMISSIONS.inventory.fgWrite, PERMISSIONS.inventory.fgForecastWrite]);
     usePageTitle("Import Finished Goods");
     const navigate = useNavigate();
     const setError = useSetAtom(errorAtom);
@@ -114,7 +118,7 @@ export function FGImportWizard() {
     };
 
     const onExecute = async () => {
-        if (!importId) return;
+        if (!importId || !canWriteParameters) return;
         transitioned.current = false;
         setShown(0);
         try {
@@ -135,6 +139,7 @@ export function FGImportWizard() {
             </div>
 
             <StepHeader current={step} />
+            {!canWriteParameters && <p role="status" className="rounded-md border border-info/25 bg-info/5 p-3 text-xs text-muted-foreground">Eksekusi import FG membutuhkan izin Tambah/edit Finish Good dan Edit parameter forecast FG karena file juga memperbarui parameter Forecast.</p>}
 
             {step === "upload" && (
                 <UploadSection
@@ -153,7 +158,7 @@ export function FGImportWizard() {
                     isLoading={previewLoading}
                     mode={mode}
                     isPending={execute.isPending}
-                    canExecute={!!previewData?.valid}
+                    canExecute={!!previewData?.valid && canWriteParameters}
                     onChangeMode={setMode}
                     onExecute={onExecute}
                     onBack={() => setStep("upload")}

@@ -109,6 +109,7 @@ export function StepProduct() {
 
       <Can perm={PERMISSIONS.inventory.fgWrite}>
         <FGFormSection title="Parameter Perencanaan" description="Pengaturan kebutuhan dan cadangan stok produk.">
+          <Can allOf={[PERMISSIONS.inventory.fgWrite, PERMISSIONS.inventory.fgForecastWrite]}>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <InputForm
               type="number"
@@ -142,6 +143,7 @@ export function StepProduct() {
               placeholder="0"
             />
           </div>
+          </Can>
           <div className="flex flex-col gap-3 rounded-md border border-border bg-muted/50 p-3">
             <div className="flex items-center gap-2">
               <Checkbox id="fg-create-others" checked={form.watch("fg.is_others")} onCheckedChange={(v) => form.setValue("fg.is_others", v === true)} />

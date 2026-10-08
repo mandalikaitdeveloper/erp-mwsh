@@ -41,6 +41,7 @@ export function PermissionScopePanel({
                                 </Button>
                             </div>
                         </div>
+                        {scope.description && <p className="border-b border-border bg-info/5 px-3 py-2 text-xs text-muted-foreground">{scope.description}</p>}
                         <div className="grid grid-cols-1 gap-2 p-3 lg:grid-cols-2">
                             {scope.items.map((item) => {
                                 const id = `permission-scope-${item.key.replaceAll(":", "-")}`;
@@ -49,6 +50,7 @@ export function PermissionScopePanel({
                                         <Checkbox id={id} className="mt-0.5 shrink-0" checked={selected.has(item.key)} onCheckedChange={() => onToggle(item.key)} />
                                         <Label htmlFor={id} className="min-w-0 flex-1 cursor-pointer leading-relaxed">
                                             <span className="text-xs font-semibold text-foreground">{item.description}</span>
+                                            {scope.writeDescription && item.key.endsWith(":write") && <span className="mt-1 block text-xs font-normal text-muted-foreground">{scope.writeDescription}</span>}
                                             <span className="mt-1 block break-all text-[10px] font-normal text-muted-foreground">{item.key}</span>
                                         </Label>
                                     </div>
