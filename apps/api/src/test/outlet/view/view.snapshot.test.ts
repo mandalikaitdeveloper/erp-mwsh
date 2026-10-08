@@ -39,3 +39,29 @@ test("snapshot validation rejects duplicate tuples, wrong periods, malformed and
         expect(() => parseSnapshot(Buffer.from(raw), 2026, 4)).toThrow();
     }
 });
+
+test("period snapshot reader returns null only for absent files and fails closed on bad files", async () => {
+    const { readPeriodSnapshot } = await import("../../../modules/application/outlet/outlet.shared.js");
+    const previous = process.env.OUTLET_JSON_STORAGE_DIR;
+    const dir = await mkdtemp(join(tmpdir(), "outlet-period-"));
+    try {
+        process.env.OUTLET_JSON_STORAGE_DIR = dir;
+        const { mkdir } = await import("node:fs/promises");
+        await mkdir(join(dir, "sales"), { recursive: true });
+        const bytes = Buffer.from(JSON.stringify([{ outlet_code: "O", product_code: "P", date: "2026-04-01", quantity: 3 }]));
+        await writeFile(join(dir, "sales", "2026-04.json"), bytes);
+        const snapshot = await readPeriodSnapshot("SALES", 2026, 4);
+        expect(snapshot?.rows[0]?.quantity).toBe(3);
+        expect(snapshot?.revision).toBe(createHash("sha256").update(bytes).digest("hex"));
+        expect(await readPeriodSnapshot("SALES", 2026, 5)).toBeNull();
+        await writeFile(join(dir, "sales", "2026-06.json"), "{");
+        await expect(readPeriodSnapshot("SALES", 2026, 6)).rejects.toThrow();
+        await writeFile(join(dir, "sales", "2026-07.json"), JSON.stringify([{ outlet_code: "O", product_code: "P", date: "2026-08-01", quantity: 1 }]));
+        await expect(readPeriodSnapshot("SALES", 2026, 7)).rejects.toThrow();
+        delete process.env.OUTLET_JSON_STORAGE_DIR;
+        expect(await readPeriodSnapshot("SALES", 1999, 12)).toBeNull();
+    } finally {
+        if (previous === undefined) delete process.env.OUTLET_JSON_STORAGE_DIR; else process.env.OUTLET_JSON_STORAGE_DIR = previous;
+        await rm(dir, { recursive: true, force: true });
+    }
+});
