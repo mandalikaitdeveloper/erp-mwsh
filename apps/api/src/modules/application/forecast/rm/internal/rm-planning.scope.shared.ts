@@ -5,7 +5,6 @@ import type {
 } from "@erp/shared/forecast/rm/rm-planning.schema";
 import { resolvePlanningGroup, type PreferredSupplierGroupRow } from "./rm-planning.utils.js";
 import { loadRmPlanningSource } from "./rm-planning.source.shared.js";
-import { fetchBomSalesMap } from "./rm-forecast.bom.shared.js";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
 
 type ForecastStatusFilter = "DRAFT" | "FINALIZED" | "ADJUSTED";
@@ -58,16 +57,31 @@ const orderSql = (input: RmPlanningScopeInput): Prisma.Sql => {
     return Prisma.sql`ORDER BY base.updated_at ${direction} NULLS LAST, base.id ASC`;
 };
 
-/** Latest calendar month that has any FG issuance; drives the default RM ordering. */
-const fetchLatestFgIssuancePeriod = async (
-    db: ForecastRmReadDb,
-): Promise<{ year: number; month: number } | null> => {
-    const rows = await db.$queryRaw<Array<{ year: number; month: number }>>(
-        Prisma.sql`SELECT year, month FROM fg_issuances ORDER BY year DESC, month DESC LIMIT 1`,
-    );
-    const row = rows[0];
-    return row ? { year: Number(row.year), month: Number(row.month) } : null;
-};
+/**
+ * Default-order join: per-RM demand derived from the latest FG-issuance month,
+ * exploded through the recipe exactly like `fetchBomSalesMap` (ACTIVE, non-deleted
+ * FG; `use_size_calc` applies the FG size). Expressed as SQL so the page stays
+ * database-paginated. Empty/missing issuance ⇒ every demand is NULL (order falls
+ * back to base.id); the latest month is resolved by self-subquery.
+ */
+const LATEST_DEMAND_JOIN = Prisma.sql`
+    LEFT JOIN (
+        SELECT ri.rm_id,
+            SUM(iss.qty * ri.quantity * CASE WHEN ri.use_size_calc THEN COALESCE(sz.size, 1) ELSE 1 END) AS demand_qty
+        FROM fg_recipe_items ri
+        JOIN finish_goods fg ON fg.id = ri.fg_id AND fg.deleted_at IS NULL AND fg.status = 'ACTIVE'
+        LEFT JOIN finish_good_sizes sz ON sz.id = fg.size_id
+        JOIN (
+            SELECT fi.fg_id, SUM(fi.qty)::numeric AS qty
+            FROM fg_issuances fi
+            WHERE (fi.year, fi.month) = (
+                SELECT year, month FROM fg_issuances ORDER BY year DESC, month DESC LIMIT 1
+            )
+            GROUP BY fi.fg_id
+        ) iss ON iss.fg_id = ri.fg_id
+        GROUP BY ri.rm_id
+    ) demand ON demand.rm_id = base.id
+`;
 
 /**
  * Resolve the regular-RM page scope. Supplier grouping, visibility, search and
@@ -128,40 +142,23 @@ export const fetchRmPlanningScope = async (
     `;
     const filters = Prisma.sql`WHERE true ${groupFilter} ${visibilityFilter} ${statusFilter}`;
 
-    // Default ordering: greatest demand from the latest FG-issuance month first.
-    // Derived per RM by exploding that month's FG issuance through the recipe;
-    // not SQL-expressible, so resolve the whole candidate set then sort/slice
-    // (one candidate query, constant per page — keeps batching predictable).
+    // Default ordering: greatest demand from the latest FG-issuance month first,
+    // computed in SQL (LATEST_DEMAND_JOIN) so the page remains DB-paginated.
     if (input.sortBy === undefined) {
-        const latest = await fetchLatestFgIssuancePeriod(db);
-        const candidates = await db.$queryRaw<Array<{ id: string; updated_at: Date | null }>>(Prisma.sql`
-            ${baseCte} SELECT base.id, base.updated_at FROM base ${filters}
+        const countRows = await db.$queryRaw<Array<{ total: number }>>(Prisma.sql`
+            ${baseCte} SELECT COUNT(*)::int AS total FROM base ${filters}
         `);
-        const total = candidates.length;
+        const total = countRows[0]?.total ?? 0;
         if (total === 0) return { rmIds: [], total: 0 };
-
-        let sorted: Array<{ id: string }>;
-        if (latest) {
-            const demand = await fetchBomSalesMap(db, candidates.map((row) => row.id), [latest]);
-            const demandKey = (id: string) => `${id}|${latest.year}|${latest.month}`;
-            sorted = [...candidates].sort((left, right) => {
-                const delta = (demand.get(demandKey(right.id)) ?? 0) - (demand.get(demandKey(left.id)) ?? 0);
-                if (delta !== 0) return delta;
-                return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
-            });
-        } else {
-            const direction = input.sortOrder === "asc" ? 1 : -1;
-            sorted = [...candidates].sort((left, right) => {
-                const leftTime = left.updated_at ? left.updated_at.getTime() : 0;
-                const rightTime = right.updated_at ? right.updated_at.getTime() : 0;
-                if (leftTime !== rightTime) return (leftTime - rightTime) * direction;
-                return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
-            });
-        }
-        return {
-            rmIds: sorted.slice(input.skip, input.skip + input.take).map((row) => row.id),
-            total,
-        };
+        const pageRows = await db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+            ${baseCte}
+            SELECT base.id FROM base
+            ${LATEST_DEMAND_JOIN}
+            ${filters}
+            ORDER BY COALESCE(demand.demand_qty, 0) DESC, base.id ASC
+            LIMIT ${input.take} OFFSET ${input.skip}
+        `);
+        return { rmIds: pageRows.map((row) => row.id), total };
     }
 
     if (input.sortBy === "need_produce" && input.activeMode) {
