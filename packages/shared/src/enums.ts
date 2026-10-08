@@ -154,3 +154,5 @@ export type PurchaseOrderChargeTypeDTO = z.infer<typeof PurchaseOrderChargeTypeE
 export type PurchaseOrderPaymentStatusDTO = z.infer<typeof PurchaseOrderPaymentStatusEnumSchema>;
 export type PurchaseOrderPaymentTermStatusDTO = z.infer<typeof PurchaseOrderPaymentTermStatusEnumSchema>;
 export type PurchaseReceiptTypeDTO = z.infer<typeof PurchaseReceiptTypeEnumSchema>;
+
+export const REPORT_SCOPE = ["ALL", "SELECTED"] as const;
