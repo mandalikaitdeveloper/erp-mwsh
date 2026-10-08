@@ -16,6 +16,8 @@ export const SAFETY_STOCK_Z_BY_LEVEL: Readonly<Record<number, number>> = {
 };
 export const SAFETY_STOCK_SERVICE_LEVELS = [80, 85, 90, 95, 97.5, 98, 99, 99.5, 99.9] as const;
 export const SAFETY_STOCK_DEFAULT_STATUS = ["ACTIVE", "FAVOURITE"] as const;
+export const SAFETY_STOCK_DETAIL_SORT_KEYS = ["product_code", "outlet_code", "total_sales", "weekly_average", "standard_deviation", "safety_stock", "buffer_weeks"] as const;
+export const SAFETY_STOCK_SUMMARY_SORT_KEYS = ["product_code", "total_sales", "safety_stock", "sales_to_stock_ratio", "buffer_percentage"] as const;
 export const SAFETY_STOCK_SORT_KEYS = [
     "product_code", "outlet_code", "total_sales", "weekly_average", "standard_deviation",
     "safety_stock", "buffer_weeks", "sales_to_stock_ratio", "buffer_percentage",

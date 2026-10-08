@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,8 @@ const monthValue = (query: QueryOutletSafetyStockDTO) => `${query.year}-${String
 // Text filters commit on blur or Enter so a keystroke never triggers a request by itself.
 function TextFilter({ id, label, value, onCommit, disabled, max }: { id: string; label: string; value: string; onCommit: (next: string) => void; disabled?: boolean; max: number }) {
     const [draft, setDraft] = useState(value);
+    // Reset or back/forward changes the URL value; the input must follow it, not keep a stale draft.
+    useEffect(() => { setDraft(value); }, [value]);
     const commit = () => { if (draft.trim() !== value) onCommit(draft.trim()); };
     return (
         <div className="grid gap-1.5">

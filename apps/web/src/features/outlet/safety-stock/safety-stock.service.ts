@@ -2,6 +2,8 @@ import { apiFetch, ApiClientError } from "@/lib/api";
 import {
     ResponseOutletSafetyStockSchema,
     ResponseOutletSafetyStockSummarySchema,
+    SAFETY_STOCK_DETAIL_SORT_KEYS,
+    SAFETY_STOCK_SUMMARY_SORT_KEYS,
     type QueryOutletSafetyStockDTO,
     type ResponseOutletSafetyStockDTO,
     type ResponseOutletSafetyStockSummaryDTO,
@@ -14,7 +16,13 @@ const invalidResponse = () => new ApiClientError(502, "Respons Safety Stock tida
 
 // The server echoes the validated query. A mismatch means the response does not describe this request.
 const echoMatches = (echo: QueryOutletSafetyStockDTO, requested: QueryOutletSafetyStockDTO, summary: boolean): boolean => {
-    const normalize = (value: QueryOutletSafetyStockDTO) => toSearchStrings({ ...value, outlet_code: summary ? undefined : value.outlet_code, sortBy: summary ? undefined : value.sortBy });
+    // A sort key that belongs to the other endpoint is ignored on both sides, matching the server echo.
+    const allowed: readonly string[] = summary ? SAFETY_STOCK_SUMMARY_SORT_KEYS : SAFETY_STOCK_DETAIL_SORT_KEYS;
+    const normalize = (value: QueryOutletSafetyStockDTO) => toSearchStrings({
+        ...value,
+        outlet_code: summary ? undefined : value.outlet_code,
+        sortBy: value.sortBy && allowed.includes(value.sortBy) ? value.sortBy : undefined,
+    });
     return JSON.stringify(normalize(echo)) === JSON.stringify(normalize(requested));
 };
 

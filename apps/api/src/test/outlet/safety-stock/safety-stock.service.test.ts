@@ -142,3 +142,9 @@ test("a corrupt selected file fails closed instead of being skipped", async () =
     await writeFile(join(root, "sales", "2026-10.json"), "{");
     await expect(detail(query({ month: "10", year: "2026" }))).rejects.toThrow();
 });
+
+test("detail drops a summary-only sort key from its echo and falls back to product order", async () => {
+    const result = await detail(query({ sortBy: "sales_to_stock_ratio" }));
+    expect(result.query.sortBy).toBeUndefined();
+    expect(result.data.map((row) => `${row.product_code}|${row.outlet_code}`)).toEqual([`${prefix}FG-1|${prefix}A`, `${prefix}FG-1|${prefix}B`]);
+});

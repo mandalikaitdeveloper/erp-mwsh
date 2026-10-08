@@ -1,5 +1,5 @@
 import prisma from "../../../../config/prisma.js";
-import { ResponseOutletSafetyStockSchema, ResponseOutletSafetyStockSummarySchema, SAFETY_STOCK_Z_BY_LEVEL, type OutletSafetyStockDetailRowDTO, type OutletSafetyStockSummaryRowDTO, type OutletSafetyStockWeekDTO, type ResponseOutletSafetyStockDTO, type ResponseOutletSafetyStockSummaryDTO, type QueryOutletSafetyStockDTO, type QueryOutletSafetyStockEchoDTO } from "@erp/shared/outlet/safety-stock/safety-stock.schema";
+import { ResponseOutletSafetyStockSchema, ResponseOutletSafetyStockSummarySchema, SAFETY_STOCK_DETAIL_SORT_KEYS, SAFETY_STOCK_SUMMARY_SORT_KEYS, SAFETY_STOCK_Z_BY_LEVEL, type OutletSafetyStockDetailRowDTO, type OutletSafetyStockSummaryRowDTO, type OutletSafetyStockWeekDTO, type ResponseOutletSafetyStockDTO, type ResponseOutletSafetyStockSummaryDTO, type QueryOutletSafetyStockDTO, type QueryOutletSafetyStockEchoDTO } from "@erp/shared/outlet/safety-stock/safety-stock.schema";
 import type { FGStatusEnumDTO } from "@erp/shared/enums";
 import { periodStamp, readPeriodSnapshot, type OutletSnapshot } from "../outlet.shared.js";
 import { calculateSafetyStock, isWeekIncomplete, jakartaToday, neighborsNeeded, ownedWeeks, summarizeRatio, weeklyTotals, type OwnedWeek } from "./safety-stock.utils.js";
@@ -22,7 +22,6 @@ type PeriodWindow = {
 
 const CHUNK = 1000;
 const STATUS_RANK: Record<FGStatusEnumDTO, number> = { ACTIVE: 0, FAVOURITE: 0, NEW_LAUNCHING: 1, DISCONTINUE: 2, PENDING: 2 };
-const SUMMARY_SORT_KEYS = new Set(["product_code", "total_sales", "safety_stock", "sales_to_stock_ratio", "buffer_percentage"]);
 
 const shiftMonth = (year: number, month: number, delta: number): { year: number; month: number } => {
     const index = new Date(Date.UTC(year, month - 1 + delta, 1));
@@ -182,7 +181,9 @@ const toWeeks = (period: PeriodWindow, today: string, query: QueryOutletSafetySt
 
 const echoQuery = (query: QueryOutletSafetyStockDTO, mode: Mode): QueryOutletSafetyStockEchoDTO => {
     const { outlet_code, ...rest } = query;
-    return mode === "summary" ? { ...rest, sortBy: query.sortBy && SUMMARY_SORT_KEYS.has(query.sortBy) ? query.sortBy : undefined } : { ...rest, outlet_code, sortBy: query.sortBy };
+    const allowed: readonly string[] = mode === "summary" ? SAFETY_STOCK_SUMMARY_SORT_KEYS : SAFETY_STOCK_DETAIL_SORT_KEYS;
+    const sortBy = query.sortBy && allowed.includes(query.sortBy) ? query.sortBy : undefined;
+    return mode === "summary" ? { ...rest, sortBy } : { ...rest, outlet_code, sortBy };
 };
 
 export const detail = async (query: QueryOutletSafetyStockDTO): Promise<ResponseOutletSafetyStockDTO> => {
@@ -193,7 +194,7 @@ export const detail = async (query: QueryOutletSafetyStockDTO): Promise<Response
     };
     if (!result.period) {
         return ResponseOutletSafetyStockSchema.parse({
-            ...base, weeks: ownedWeeks(query.year, query.month).map((week) => ({ ...week, incomplete: false })),
+            ...base, weeks: ownedWeeks(query.year, query.month).map((week) => ({ ...week, incomplete: week.end > jakartaToday(new Date()) })),
             revisions: [{ period: periodStamp(query.year, query.month), revision: null }], has_data: false, data: [],
             total: 0, page: query.page, take: query.take, reconciliation: emptyReconciliation,
             excluded_unknown_products: 0, excluded_unknown_outlets: 0,
@@ -209,7 +210,8 @@ export const detail = async (query: QueryOutletSafetyStockDTO): Promise<Response
             insufficient_history: calculation.insufficient_history,
         };
     });
-    sortRows(rows, query.sortBy ?? "product_code", query.order, detailSortValue, (left, right) => compareText(left.outlet_code, right.outlet_code));
+    const sortKey = query.sortBy && (SAFETY_STOCK_DETAIL_SORT_KEYS as readonly string[]).includes(query.sortBy) ? query.sortBy : "product_code";
+    sortRows(rows, sortKey, query.order, detailSortValue, (left, right) => compareText(left.outlet_code, right.outlet_code));
     const start = (query.page - 1) * query.take;
     return ResponseOutletSafetyStockSchema.parse({
         ...base, weeks: toWeeks(result.period, result.today, query), revisions: result.period.revisions, has_data: true,
@@ -228,7 +230,7 @@ export const summary = async (query: QueryOutletSafetyStockDTO): Promise<Respons
     const base = { month: query.month, year: query.year, service_level: query.service_level, z_value: result.z, query: echoQuery(query, "summary") };
     if (!result.period) {
         return ResponseOutletSafetyStockSummarySchema.parse({
-            ...base, weeks: ownedWeeks(query.year, query.month).map((week) => ({ ...week, incomplete: false })),
+            ...base, weeks: ownedWeeks(query.year, query.month).map((week) => ({ ...week, incomplete: week.end > jakartaToday(new Date()) })),
             revisions: [{ period: periodStamp(query.year, query.month), revision: null }], has_data: false, data: [],
             total: 0, page: query.page, take: query.take, reconciliation: emptyReconciliation, excluded_unknown_products: 0,
         });
@@ -248,7 +250,7 @@ export const summary = async (query: QueryOutletSafetyStockDTO): Promise<Respons
     const rows: OutletSafetyStockSummaryRowDTO[] = [...grouped.values()].map(({ outlets, ...row }) => ({
         ...row, outlet_count: outlets, ...summarizeRatio(row.total_sales, row.safety_stock),
     }));
-    const sortKey = query.sortBy && SUMMARY_SORT_KEYS.has(query.sortBy) ? query.sortBy : "product_code";
+    const sortKey = query.sortBy && (SAFETY_STOCK_SUMMARY_SORT_KEYS as readonly string[]).includes(query.sortBy) ? query.sortBy : "product_code";
     sortRows(rows, sortKey, query.order, summarySortValue, () => 0);
     const start = (query.page - 1) * query.take;
     return ResponseOutletSafetyStockSummarySchema.parse({

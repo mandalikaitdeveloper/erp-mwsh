@@ -46,3 +46,10 @@ it("preserves HTTP errors", async () => {
     vi.mocked(apiFetch).mockRejectedValue(error);
     await expect(detail(query)).rejects.toBe(error);
 });
+
+it("a sort key that belongs to the summary endpoint is accepted on detail without a false 502", async () => {
+    const sorted = normalizeSafetyStockSearch({ month: "11", year: "2026", sortBy: "sales_to_stock_ratio" }, DEFAULT_SAFETY_STOCK_PREFS);
+    const requestEcho = { month: 11, year: 2026, service_level: 80, status: ["ACTIVE", "FAVOURITE"], include_others: true, page: 1, take: 50, order: "asc" };
+    vi.mocked(apiFetch).mockResolvedValue({ ...payload, data: [], query: requestEcho });
+    await expect(detail(sorted)).resolves.toMatchObject({ has_data: true });
+});
