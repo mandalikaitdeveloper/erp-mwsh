@@ -102,6 +102,10 @@ describe("ForecastRmList", () => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
         renderList(); await screen.findByText("RM-001");
         fireEvent.click(screen.getByRole("checkbox", { name: "Select row" }));
+        const selectedTools = screen.getByLabelText("Aksi RM terpilih");
+        expect(within(selectedTools).getByRole("button", { name: "CSV Terpilih" })).toBeTruthy();
+        expect(within(selectedTools).getByRole("button", { name: "Cetak / PDF Terpilih" })).toBeTruthy();
+        expect(screen.getAllByRole("button", { name: "Batal pilih" })).toHaveLength(1);
         fireEvent.click(screen.getByRole("button", { name: "Hide RM (1)" }));
         expect(planningMocks.visibility.mock.calls[0]?.[0]).toEqual({ rm_slugs: ["kain-katun"], month: 1, year: 2026, hidden: true });
     });

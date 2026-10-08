@@ -14,7 +14,7 @@ export const Route = createFileRoute("/(application)/forecast/rm")({
     loader: async ({ context, deps }) => {
         const settings = await context.queryClient.ensureQueryData(settingsQueries.global());
         const group = rmMasterRedirectGroup(deps.search.group, settings.fg_forecast_active);
-        if (group) throw redirect({ to: "/forecast/rm", search: { ...deps.search, group, page: 1 }, replace: true });
+        if (group) throw redirect({ to: "/forecast/rm", search: { ...deps.search, group, page: 1, sortBy: undefined, sortOrder: "desc" }, replace: true });
         return context.queryClient.ensureQueryData(forecastRmQueries.list(deps.search));
     },
     beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.forecastRm.read),
@@ -25,6 +25,6 @@ function ForecastRmListPage() {
     const search = Route.useSearch();
     const { data: settings } = useGlobalSettings();
     const group = rmMasterRedirectGroup(search.group, settings?.fg_forecast_active ?? true);
-    if (group) return <Navigate to="/forecast/rm" search={{ ...search, group, page: 1 }} replace />;
+    if (group) return <Navigate to="/forecast/rm" search={{ ...search, group, page: 1, sortBy: undefined, sortOrder: "desc" }} replace />;
     return <ForecastRmList />;
 }

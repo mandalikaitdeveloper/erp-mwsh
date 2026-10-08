@@ -460,6 +460,10 @@ describe("ForecastList", () => {
         const { rerender } = render(<ForecastList />, { wrapper });
         fireEvent.click(screen.getByRole("checkbox", { name: /select row/i }));
         expect(screen.getByRole("button", { name: /bulk reset/i })).toBeTruthy();
+        const selectedTools = screen.getByLabelText("Aksi FG terpilih");
+        expect(within(selectedTools).getByRole("button", { name: "CSV Terpilih" })).toBeTruthy();
+        expect(within(selectedTools).getByRole("button", { name: "Cetak / PDF Terpilih" })).toBeTruthy();
+        expect(screen.getAllByRole("button", { name: "Batal pilih" })).toHaveLength(1);
 
         vi.mocked(hooks.useForecastTableState).mockReturnValue(mockTableState({ start_month: 2, queryParams: { ...mockTableState().queryParams, start_month: 2 } }) as never);
         rerender(<ForecastList />);

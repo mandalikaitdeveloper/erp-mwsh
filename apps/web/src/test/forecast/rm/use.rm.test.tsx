@@ -107,6 +107,12 @@ describe("useForecastRmRunStatus", () => {
 });
 
 describe("useForecastRmTableState", () => {
+  test.each(["FFO", "FP_IMPORT", "FP_LOCAL"] as const)("%s sends Sales descending to list and reports", group => {
+    searchState = { group };
+    const { result } = renderHook(() => useForecastRmTableState(), { wrapper });
+    expect(result.current.queryParams.sortBy).toBeUndefined();
+    expect(result.current.queryParams.sortOrder).toBe("desc");
+  });
   beforeEach(() => {
     navigateMock.mockReset();
     searchState = {};

@@ -41,6 +41,11 @@ describe("forecastRmQueries", () => {
 });
 
 describe("normalizeForecastRmQuery", () => {
+    it.each(["FFO", "FP_IMPORT", "FP_LOCAL"] as const)("%s defaults to Sales descending", group => {
+        const query = normalizeForecastRmQuery({ group });
+        expect(query.sortBy).toBeUndefined();
+        expect(query.sortOrder).toBe("desc");
+    });
     it("applies defaults from a fixed date without mutating the caller", () => {
         const input = {};
         expect(normalizeForecastRmQuery(input, new Date("2026-07-15T00:00:00Z"))).toEqual({

@@ -14,7 +14,7 @@ describe("RM group navigation", () => {
     it("clears group for Semua RM and does not forward unrelated route filters", () => {
         expect(rmPlanningNavigation("/forecast/rm", { group: "FFO" }, "ALL").group).toBeUndefined();
         expect(rmPlanningNavigation("/suppliers", { search: "supplier", page: 9 }, "FP_LOCAL"))
-            .toEqual({ group: "FP_LOCAL", page: 1 });
+            .toEqual({ group: "FP_LOCAL", page: 1, sortBy: undefined, sortOrder: "desc" });
     });
     it.each(["FFO", "FP_IMPORT", "FP_LOCAL"] as const)("highlights only current %s group", group => {
         expect(rmPlanningGroupActive({ group }, group)).toBe(true);

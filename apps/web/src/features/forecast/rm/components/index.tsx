@@ -208,10 +208,6 @@ export function ForecastRmList() {
                         </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-                <span className="text-xs text-muted-foreground" aria-label="Jumlah terpilih">Terpilih: {reportSelection.selectedCount}</span>
-                <GenericReportActions scope="SELECTED" selectedCount={reportSelection.selectedCount} isPending={report.isPending} onClear={reportSelection.clearSelection} onCsv={() => void report.exportCsv({ ...reportOptions, scope: "SELECTED", selectedSlugs: reportSelection.selectedIds })} onPrint={() => void report.printPdf({ ...reportOptions, scope: "SELECTED", selectedSlugs: reportSelection.selectedIds })} />
-            </div>
             <Card className="min-w-0 rounded-md border-border shadow-none">
                 <CardHeader className="gap-4 p-4 md:p-6">
                     <div role="group" aria-label="Filter Forecast RM" className="flex flex-col gap-4 rounded-md border border-border bg-muted/50 p-4">
@@ -281,7 +277,9 @@ export function ForecastRmList() {
                     </div>
                 </CardHeader>
                 <CardContent className="min-w-0 space-y-4 px-4 md:px-6">
-                    <PlanningToolbar planningActions={Boolean(table.group)} selectedCount={selection.slugs.length} hideCount={selection.hideSlugs.length} unhideCount={selection.unhideSlugs.length} onHorizon={() => setHorizonOpen(true)} onVisibility={changeVisibility} onClear={() => setRowSelection({})} onReset={!fgForecastActive ? () => setBulkResetOpen(true) : undefined} isPending={visibilityMutation.isPending || horizonMutation.isPending} />
+                    <PlanningToolbar planningActions={Boolean(table.group)} selectedCount={reportSelection.selectedCount} actionCount={selection.slugs.length} hideCount={selection.hideSlugs.length} unhideCount={selection.unhideSlugs.length} onHorizon={() => setHorizonOpen(true)} onVisibility={changeVisibility} onClear={reportSelection.clearSelection} onReset={!fgForecastActive ? () => setBulkResetOpen(true) : undefined} isPending={visibilityMutation.isPending || horizonMutation.isPending}
+                        reportActions={<GenericReportActions scope="SELECTED" selectedCount={reportSelection.selectedCount} isPending={report.isPending} onCsv={() => void report.exportCsv({ ...reportOptions, scope: "SELECTED", selectedSlugs: reportSelection.selectedIds })} onPrint={() => void report.printPdf({ ...reportOptions, scope: "SELECTED", selectedSlugs: reportSelection.selectedIds })} />}
+                    />
                     {isLoading ? (
                         <div className="p-6"><TableSkeleton /></div>
                     ) : isError ? (
