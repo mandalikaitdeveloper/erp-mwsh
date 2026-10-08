@@ -1,7 +1,7 @@
 # Outlet Sales dan BARDAT — Upload JSON ke File Lokal
 
 Tanggal: 2026-10-08. Branch: `feature/outlet-json-upload`. Base: `main` (`af793349`).
-Status: desain percakapan disetujui; spec tertulis menunggu review user.
+Status: spec tertulis disetujui user; implementation plan menunggu review.
 
 ## 1. Tujuan dan keputusan yang disetujui
 
@@ -177,6 +177,11 @@ upload ulang; UI menampilkan expiry dan tidak menyimpan payload di browser stora
   Konflik lock 409. Kehilangan lease membatalkan commit; hindari floating promise.
 - Di dalam lock, baca ulang revision. Bila berbeda dari preview, 409 dan user harus
   membuat preview baru; tidak menimpa data baru yang belum dilihat user.
+- Untuk mencegah proses yang sempat kehilangan lease menimpa commit proses baru,
+  critical section file juga memakai mutex filesystem non-expiring per jenis/periode
+  pada VPS yang sama. Lease Redis saja bukan fencing untuk operasi rename. Mutex
+  tidak dihapus otomatis saat owner masih hidup atau ownership tidak bisa dipastikan;
+  orphan akibat crash dipulihkan hanya ketika proses owner terbukti telah berhenti.
 - Revalidasi kode master sebelum commit. Jika master berubah dan ada row yang kini
   invalid, 409 dan minta preview ulang; jangan diam-diam mengurangi isi setelah
   user mengonfirmasi angka preview.
