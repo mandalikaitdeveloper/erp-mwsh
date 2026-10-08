@@ -99,6 +99,8 @@ const CATALOG = {
     update: { key: "outlet:update", description: "Edit outlet" },
     delete: { key: "outlet:delete", description: "Soft-delete / clean outlet" },
     restore: { key: "outlet:restore", description: "Restore outlet dari trash" },
+    salesUpload: { key: "outlet:sales:upload", description: "Upload data penjualan outlet (Sales)" },
+    bardatUpload: { key: "outlet:bardat:upload", description: "Upload data BARDAT outlet" },
   },
   purchase: {
     fragranceRead: { key: "purchase:po:fragrance:read", description: "Lihat Purchase Order fragrance", group: "Purchase Order — Fragrance" },
