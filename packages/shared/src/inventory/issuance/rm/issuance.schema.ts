@@ -1,3 +1,4 @@
+import { createReportRequestSchema, ResponseTableReportSchema } from "../../../report/report.schema.js";
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../../lib/boundary.js";
 import { RMIssuanceQtySchema } from "./quantity.schema.js";
@@ -89,3 +90,75 @@ export type RequestRMIssuanceLockDTO = z.input<typeof RequestRMIssuanceLockSchem
 
 export const ResponseRMIssuanceLockSchema = z.object({ affected: z.number().int().nonnegative() });
 export type ResponseRMIssuanceLockDTO = z.infer<typeof ResponseRMIssuanceLockSchema>;
+
+// Dynamic column IDs are those used by the period and rekap tables.
+export const RM_ISSUANCE_REPORT_COLUMN_KEYS = ["rm_barcode", "rm_name", "rm_unit", "total_qty", "locked", "updated_at"] as const;
+const reportPeriod = z.object({ year: z.number().int().min(2020).max(2099), month: z.number().int().min(1).max(12) }).strict();
+const reportChannel = z.object({ code: z.string().trim().min(1).max(40), name: z.string() }).strict();
+const issuanceReportColumn = z.union([
+  z.enum(RM_ISSUANCE_REPORT_COLUMN_KEYS),
+  z.templateLiteral(["period_", z.number().int().min(2020).max(2099), "_", z.number().int().min(1).max(12)]).refine(key => /^period_20[2-9][0-9]_([1-9]|1[0-2])$/.test(key), "Invalid report period key"),
+  z.templateLiteral(["channel_", z.string().min(1).max(40)]),
+]);
+const issuanceReportQuery = z.object({
+  start_month: z.number().and(QueryRMIssuanceSchema.shape.start_month).optional(),
+  start_year: z.number().and(QueryRMIssuanceSchema.shape.start_year).optional(),
+  end_month: z.number().and(QueryRMIssuanceSchema.shape.end_month).optional(),
+  end_year: z.number().and(QueryRMIssuanceSchema.shape.end_year).optional(),
+  rm_slug: QueryRMIssuanceSchema.shape.rm_slug,
+  channel_code: QueryRMIssuanceSchema.shape.channel_code,
+  search: QueryRMIssuanceSchema.shape.search,
+  sortBy: QueryRMIssuanceSchema.shape.sortBy,
+  sortOrder: QueryRMIssuanceSchema.shape.sortOrder,
+}).strict().superRefine((query, context) => {
+  const now = new Date();
+  const endDefault = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  const startDefault = new Date(endDefault.getFullYear(), endDefault.getMonth() - 6, 1);
+  const start = (query.start_year ?? startDefault.getFullYear()) * 12 + (query.start_month ?? (query.start_year ? 1 : startDefault.getMonth() + 1));
+  const end = (query.end_year ?? endDefault.getFullYear()) * 12 + (query.end_month ?? (query.end_year ? 12 : endDefault.getMonth() + 1));
+  if (start > end) context.addIssue({ code: "custom", path: ["end_year"], message: "End period must not precede start period" });
+});
+export const RequestRMIssuanceReportSchema = createReportRequestSchema(z.string().trim().min(1), issuanceReportQuery, issuanceReportColumn);
+export type RequestRMIssuanceReportDTO = z.input<typeof RequestRMIssuanceReportSchema>;
+export const ResponseRMIssuanceReportSchema = ResponseTableReportSchema.safeExtend({
+  columns: z.array(z.object({ key: issuanceReportColumn, label: z.string().min(1).max(150) }).strict()).min(1),
+  periods: z.array(reportPeriod).max(960),
+  channels: z.array(reportChannel),
+}).superRefine((report, context) => {
+  const periodKeys = report.periods.map(period => `period_${period.year}_${period.month}`);
+  const channelKeys = report.channels.map(channel => `channel_${channel.code}`);
+  const allowed = new Set<string>([...RM_ISSUANCE_REPORT_COLUMN_KEYS, ...periodKeys, ...channelKeys]);
+  if (new Set(periodKeys).size !== periodKeys.length) context.addIssue({ code: "custom", path: ["periods"], message: "Periods must be unique" });
+  if (new Set(channelKeys).size !== channelKeys.length) context.addIssue({ code: "custom", path: ["channels"], message: "Channels must be unique" });
+  report.columns.forEach((column, index) => {
+    if (!allowed.has(column.key)) context.addIssue({ code: "custom", path: ["columns", index, "key"], message: "Unknown issuance report column" });
+  });
+});
+export type ResponseRMIssuanceReportDTO = z.infer<typeof ResponseRMIssuanceReportSchema>;
+
+export const RM_ISSUANCE_REKAP_REPORT_COLUMN_KEYS = ["rm_barcode", "rm_name", "rm_unit", "total_qty", "locked"] as const;
+const rekapReportColumn = z.union([z.enum(RM_ISSUANCE_REKAP_REPORT_COLUMN_KEYS), z.templateLiteral(["channel_", z.string().min(1).max(40)])]);
+const rekapReportQuery = z.object({
+  year: z.number().and(QueryRMIssuanceRekapSchema.shape.year),
+  month: z.number().and(QueryRMIssuanceRekapSchema.shape.month),
+  rm_slug: QueryRMIssuanceRekapSchema.shape.rm_slug,
+  search: QueryRMIssuanceRekapSchema.shape.search,
+  sortBy: QueryRMIssuanceRekapSchema.shape.sortBy,
+  sortOrder: QueryRMIssuanceRekapSchema.shape.sortOrder,
+}).strict();
+export const RequestRMIssuanceRekapReportSchema = createReportRequestSchema(z.string().trim().min(1), rekapReportQuery, rekapReportColumn).superRefine((request, context) => {
+  if (!request.query) context.addIssue({ code: "custom", path: ["query"], message: "Rekap requires an explicit year and month" });
+});
+export type RequestRMIssuanceRekapReportDTO = z.input<typeof RequestRMIssuanceRekapReportSchema>;
+export const ResponseRMIssuanceRekapReportSchema = ResponseTableReportSchema.safeExtend({
+  columns: z.array(z.object({ key: rekapReportColumn, label: z.string().min(1).max(150) }).strict()).min(1),
+  year: z.number().int().min(2020).max(2099), month: z.number().int().min(1).max(12), channels: z.array(reportChannel),
+}).superRefine((report, context) => {
+  const channelKeys = report.channels.map(channel => `channel_${channel.code}`);
+  const allowed = new Set<string>([...RM_ISSUANCE_REKAP_REPORT_COLUMN_KEYS, ...channelKeys]);
+  if (new Set(channelKeys).size !== channelKeys.length) context.addIssue({ code: "custom", path: ["channels"], message: "Channels must be unique" });
+  report.columns.forEach((column, index) => {
+    if (!allowed.has(column.key)) context.addIssue({ code: "custom", path: ["columns", index, "key"], message: "Unknown rekap report column" });
+  });
+});
+export type ResponseRMIssuanceRekapReportDTO = z.infer<typeof ResponseRMIssuanceRekapReportSchema>;

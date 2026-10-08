@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { fetchRmPlanningScope } from "../../../modules/application/forecast/rm/internal/rm-planning.scope.shared.js";
 import { getForecastRm } from "../../../modules/application/forecast/rm/internal/rm-forecast.read.shared.js";
@@ -13,6 +14,7 @@ async function cleanup(): Promise<void> {
     await prisma.fGRecipeItem.deleteMany({ where: { rm: { barcode: { startsWith: PREFIX } } } });
     await prisma.fGRecipe.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
     await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
+    await prisma.rMForecast.deleteMany({ where: { rm: { barcode: { startsWith: PREFIX } } } });
     await prisma.rMIssuance.deleteMany({ where: { rm: { barcode: { startsWith: PREFIX } } } });
     await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CH_PREFIX } } });
@@ -130,6 +132,37 @@ describe("Forecast Others default ordering by latest RM issuance", () => {
 
         const result = await getForecastRm(prisma, {
             is_others: true, search: PREFIX, start_month: 12, start_year: 2099, page: 1, take: 25,
+        });
+        expect(result.total).toBe(2);
+        expect(result.items.map((item) => item.rm_slug)).toEqual([high.slug, low.slug]);
+    });
+
+    test("keeps issuance ordering for others even with a status filter", async () => {
+        const channel = await createChannel();
+        const low = await createRm("OSLOW", true);
+        const high = await createRm("OSHIGH", true);
+        const forecastFor = new Date("2099-12-01T00:00:00.000Z");
+        await prisma.rMForecast.createMany({
+            data: [low.id, high.id].map((rmId) => ({
+                rm_id: rmId,
+                month: LATEST.month,
+                year: LATEST.year,
+                base_forecast: new Prisma.Decimal(0),
+                final_forecast: new Prisma.Decimal(0),
+                forecast_for: forecastFor,
+                generated_in: forecastFor,
+            })),
+        });
+        await prisma.rMIssuance.create({
+            data: { rm_id: high.id, channel_id: channel.id, year: LATEST.year, month: LATEST.month, qty: 50, created_by: ACTOR },
+        });
+        await prisma.rMIssuance.create({
+            data: { rm_id: low.id, channel_id: channel.id, year: LATEST.year, month: LATEST.month, qty: 5, created_by: ACTOR },
+        });
+
+        const result = await getForecastRm(prisma, {
+            is_others: true, status: "DRAFT", search: PREFIX,
+            start_month: LATEST.month, start_year: LATEST.year, page: 1, take: 25,
         });
         expect(result.total).toBe(2);
         expect(result.items.map((item) => item.rm_slug)).toEqual([high.slug, low.slug]);
