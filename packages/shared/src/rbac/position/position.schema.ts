@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { createReportRequestSchema, ResponseTableReportSchema } from "../../report/report.schema.js";
+
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
 import { RbacEntityNameSchema } from "../name.schema.js";
 
@@ -80,3 +82,14 @@ export const ResponsePositionListSchema = z.object({
   take: z.number().int().positive(),
 });
 export type ResponsePositionListDTO = z.infer<typeof ResponsePositionListSchema>;
+
+const positionReportColumns = z.enum(["id", "name", "slug", "division", "perms", "created_at", "updated_at"]);
+const positionReportQuery = z.object({ search: QueryPositionSchema.shape.search, division_id: QueryPositionSchema.shape.division_id, }).strict();
+export const RequestPositionReportSchema = createReportRequestSchema(z.guid(), positionReportQuery, positionReportColumns);
+export type RequestPositionReportDTO = z.input<typeof RequestPositionReportSchema>;
+export const ResponsePositionReportSchema = ResponseTableReportSchema.superRefine((report, context) => {
+    report.columns.forEach((column, index) => {
+        if (!positionReportColumns.safeParse(column.key).success) context.addIssue({ code: "custom", path: ["columns", index, "key"], message: "Unknown Position report column" });
+    });
+});
+export type ResponsePositionReportDTO = z.infer<typeof ResponsePositionReportSchema>;

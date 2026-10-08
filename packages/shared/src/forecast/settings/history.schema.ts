@@ -1,3 +1,4 @@
+import { createReportRequestSchema, ResponseTableReportSchema } from "../../report/report.schema.js";
 import { z } from "zod";
 import {
   ForecastMethodEnumSchema,
@@ -113,3 +114,22 @@ export const RequestForecastHistoryClearSchema = z.discriminatedUnion("mode", [
   z.object({ mode: z.literal("all") }),
 ]);
 export type RequestForecastHistoryClearDTO = z.input<typeof RequestForecastHistoryClearSchema>;
+
+export const FORECAST_HISTORY_REPORT_COLUMN_KEYS = ["entity_type", "action", "actor_email", "reason", "created_at", "summary"] as const;
+const historyReportColumn = z.enum(FORECAST_HISTORY_REPORT_COLUMN_KEYS);
+const historyReportQuery = z.object({
+  entity_type: QueryForecastHistorySchema.shape.entity_type,
+  action: QueryForecastHistorySchema.shape.action,
+  group_id: QueryForecastHistorySchema.shape.group_id,
+  actor: QueryForecastHistorySchema.shape.actor,
+  start_date: calendarDateSchema.optional(),
+  end_date: calendarDateSchema.optional(),
+}).strict().superRefine((query, context) => {
+  if (query.start_date && query.end_date && query.start_date > query.end_date) context.addIssue({ code: "custom", path: ["end_date"], message: "start_date tidak boleh setelah end_date" });
+});
+export const RequestForecastHistoryReportSchema = createReportRequestSchema(z.number().int().positive(), historyReportQuery, historyReportColumn);
+export type RequestForecastHistoryReportDTO = z.input<typeof RequestForecastHistoryReportSchema>;
+export const ResponseForecastHistoryReportSchema = ResponseTableReportSchema.safeExtend({
+  columns: z.array(z.object({ key: historyReportColumn, label: z.string().min(1).max(150) }).strict()).min(1),
+});
+export type ResponseForecastHistoryReportDTO = z.infer<typeof ResponseForecastHistoryReportSchema>;

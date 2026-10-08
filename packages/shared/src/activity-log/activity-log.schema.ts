@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { createReportRequestSchema, ResponseTableReportSchema } from "../report/report.schema.js";
+
 import { zDate, zQueryNumber } from "../lib/boundary.js";
 import { LogActivities } from "../enums.js";
 
@@ -39,3 +41,14 @@ export const ResponseActivityLogListSchema = z.object({
   query: QueryActivityLogSchema,
 });
 export type ResponseActivityLogListDTO = z.infer<typeof ResponseActivityLogListSchema>;
+
+const activityLogReportColumns = z.enum(["id", "created_at", "activity", "email", "description"]);
+const activityLogReportQuery = z.object({ search: QueryActivityLogSchema.shape.search, email: QueryActivityLogSchema.shape.email, activity: QueryActivityLogSchema.shape.activity, date_from: QueryActivityLogSchema.shape.date_from, date_to: QueryActivityLogSchema.shape.date_to, }).strict();
+export const RequestActivityLogReportSchema = createReportRequestSchema(z.number().int().positive(), activityLogReportQuery, activityLogReportColumns);
+export type RequestActivityLogReportDTO = z.input<typeof RequestActivityLogReportSchema>;
+export const ResponseActivityLogReportSchema = ResponseTableReportSchema.superRefine((report, context) => {
+    report.columns.forEach((column, index) => {
+        if (!activityLogReportColumns.safeParse(column.key).success) context.addIssue({ code: "custom", path: ["columns", index, "key"], message: "Unknown ActivityLog report column" });
+    });
+});
+export type ResponseActivityLogReportDTO = z.infer<typeof ResponseActivityLogReportSchema>;

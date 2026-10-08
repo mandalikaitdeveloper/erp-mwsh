@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { createReportRequestSchema, ResponseTableReportSchema } from "../../report/report.schema.js";
+
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
 import { RbacEntityNameSchema } from "../name.schema.js";
 
@@ -48,3 +50,14 @@ export const ResponseDivisionListSchema = z.object({
   take: z.number().int().positive(),
 });
 export type ResponseDivisionListDTO = z.infer<typeof ResponseDivisionListSchema>;
+
+const divisionReportColumns = z.enum(["id", "name", "slug", "created", "created_at", "updated_at"]);
+const divisionReportQuery = z.object({ search: QueryDivisionSchema.shape.search, }).strict();
+export const RequestDivisionReportSchema = createReportRequestSchema(z.guid(), divisionReportQuery, divisionReportColumns);
+export type RequestDivisionReportDTO = z.input<typeof RequestDivisionReportSchema>;
+export const ResponseDivisionReportSchema = ResponseTableReportSchema.superRefine((report, context) => {
+    report.columns.forEach((column, index) => {
+        if (!divisionReportColumns.safeParse(column.key).success) context.addIssue({ code: "custom", path: ["columns", index, "key"], message: "Unknown Division report column" });
+    });
+});
+export type ResponseDivisionReportDTO = z.infer<typeof ResponseDivisionReportSchema>;

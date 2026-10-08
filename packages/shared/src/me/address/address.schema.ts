@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { createReportRequestSchema, ResponseTableReportSchema } from "../../report/report.schema.js";
+
 
 export const RequestAddressSchema = z.object({
   label: z
@@ -51,3 +53,14 @@ export const ResponseAddressItemSchema = addressShape;
 
 export type ResponseAddressListDTO = z.infer<typeof ResponseAddressListSchema>;
 export type ResponseAddressItemDTO = z.infer<typeof ResponseAddressItemSchema>;
+
+const addressReportColumns = z.enum(["id", "label", "street", "city", "province", "postal_code", "is_default", "created_at", "updated_at"]);
+const addressReportQuery = z.object({  }).strict();
+export const RequestAddressReportSchema = createReportRequestSchema(z.guid(), addressReportQuery, addressReportColumns);
+export type RequestAddressReportDTO = z.input<typeof RequestAddressReportSchema>;
+export const ResponseAddressReportSchema = ResponseTableReportSchema.superRefine((report, context) => {
+    report.columns.forEach((column, index) => {
+        if (!addressReportColumns.safeParse(column.key).success) context.addIssue({ code: "custom", path: ["columns", index, "key"], message: "Unknown Address report column" });
+    });
+});
+export type ResponseAddressReportDTO = z.infer<typeof ResponseAddressReportSchema>;

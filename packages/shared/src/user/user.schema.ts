@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { createReportRequestSchema, ResponseTableReportSchema } from "../report/report.schema.js";
+
 import { zDate, zQueryNumber } from "../lib/boundary.js";
 import { STATUS } from "../enums.js";
 
@@ -89,3 +91,14 @@ export const ParamUserSchema = z.object({
   id: z.guid({ message: "ID harus berupa teks" }),
 });
 export type ParamUserDTO = z.infer<typeof ParamUserSchema>;
+
+const userReportColumns = z.enum(["email", "name", "first_name", "last_name", "position", "status", "created_at", "updated_at"]);
+const userReportQuery = z.object({ search: QueryUserSchema.shape.search, position_id: QueryUserSchema.shape.position_id, status: QueryUserSchema.shape.status, }).strict();
+export const RequestUserReportSchema = createReportRequestSchema(z.guid(), userReportQuery, userReportColumns);
+export type RequestUserReportDTO = z.input<typeof RequestUserReportSchema>;
+export const ResponseUserReportSchema = ResponseTableReportSchema.superRefine((report, context) => {
+    report.columns.forEach((column, index) => {
+        if (!userReportColumns.safeParse(column.key).success) context.addIssue({ code: "custom", path: ["columns", index, "key"], message: "Unknown User report column" });
+    });
+});
+export type ResponseUserReportDTO = z.infer<typeof ResponseUserReportSchema>;

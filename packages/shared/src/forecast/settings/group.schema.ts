@@ -1,3 +1,4 @@
+import { createReportRequestSchema, ResponseTableReportSchema } from "../../report/report.schema.js";
 import { z } from "zod";
 import {
   ForecastRoleEnumSchema,
@@ -109,3 +110,13 @@ export type QueryForecastGroupDTO = z.infer<typeof QueryForecastGroupSchema>;
 
 export const ParamForecastGroupSchema = z.object({ id: z.guid() });
 export type ParamForecastGroupDTO = z.infer<typeof ParamForecastGroupSchema>;
+
+export const FORECAST_GROUP_REPORT_COLUMN_KEYS = ["name", "version", "member_count", "warning_count", "edar", "acuan", "updated_at"] as const;
+const groupReportColumn = z.enum(FORECAST_GROUP_REPORT_COLUMN_KEYS);
+const groupReportQuery = z.object({ search: QueryForecastGroupSchema.shape.search }).strict();
+export const RequestForecastGroupReportSchema = createReportRequestSchema(z.guid(), groupReportQuery, groupReportColumn);
+export type RequestForecastGroupReportDTO = z.input<typeof RequestForecastGroupReportSchema>;
+export const ResponseForecastGroupReportSchema = ResponseTableReportSchema.safeExtend({
+  columns: z.array(z.object({ key: groupReportColumn, label: z.string().min(1).max(150) }).strict()).min(1),
+});
+export type ResponseForecastGroupReportDTO = z.infer<typeof ResponseForecastGroupReportSchema>;
