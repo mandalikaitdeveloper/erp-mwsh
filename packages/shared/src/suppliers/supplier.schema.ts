@@ -1,3 +1,4 @@
+import { createReportRequestSchema, ResponseTableReportSchema } from "../report/report.schema.js";
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../lib/boundary.js";
 import { SupplierSource, SupplierCurrency } from "../enums.js";
@@ -74,3 +75,27 @@ export const ParamSupplierSchema = z.object({
   slug: z.string().trim().min(1, "Slug supplier tidak valid"),
 });
 export type ParamSupplierDTO = z.infer<typeof ParamSupplierSchema>;
+
+export const SUPPLIER_REPORT_COLUMN_KEYS = ["slug", "code", "name", "country", "phone", "currency", "source", "addresses", "updated_by", "created_at", "updated_at"] as const;
+const supplierReportColumns = z.enum(SUPPLIER_REPORT_COLUMN_KEYS);
+const supplierReportQuery = z.object({
+  search: QuerySupplierSchema.shape.search,
+  source: QuerySupplierSchema.shape.source,
+  sortBy: QuerySupplierSchema.shape.sortBy,
+  sortOrder: QuerySupplierSchema.shape.sortOrder,
+  trash: z.boolean().and(QuerySupplierSchema.shape.trash).optional(),
+}).strict();
+
+export const RequestSupplierReportSchema = createReportRequestSchema(
+  z.string().trim().min(1), supplierReportQuery, supplierReportColumns,
+);
+export type RequestSupplierReportDTO = z.input<typeof RequestSupplierReportSchema>;
+
+export const ResponseSupplierReportSchema = ResponseTableReportSchema.superRefine((report, context) => {
+  report.columns.forEach((column, index) => {
+    if (!supplierReportColumns.safeParse(column.key).success) {
+      context.addIssue({ code: "custom", path: ["columns", index, "key"], message: "Unknown Supplier report column" });
+    }
+  });
+});
+export type ResponseSupplierReportDTO = z.infer<typeof ResponseSupplierReportSchema>;

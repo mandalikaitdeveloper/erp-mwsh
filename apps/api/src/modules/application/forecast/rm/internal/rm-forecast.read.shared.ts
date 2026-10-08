@@ -260,6 +260,17 @@ export const fetchDirectIssuanceMap = async (
     return map;
 };
 
+/** Latest calendar month that has any RM issuance; drives the Others default ordering. */
+const fetchLatestRmIssuancePeriod = async (
+    db: ForecastRmReadDb,
+): Promise<{ year: number; month: number } | null> => {
+    const rows = await db.$queryRaw<Array<{ year: number; month: number }>>(
+        Prisma.sql`SELECT year, month FROM rm_issuances ORDER BY year DESC, month DESC LIMIT 1`,
+    );
+    const row = rows[0];
+    return row ? { year: Number(row.year), month: Number(row.month) } : null;
+};
+
 const fetchRmAvgSales = async (
     db: ForecastRmReadDb,
     rmIds: string[],
@@ -402,19 +413,49 @@ export const getForecastRm = async (
         });
         rmIds = forecastPage.map((p) => p.rm_id);
     } else {
-        total = await db.rawMaterial.count({ where: rmWhere });
-        if (total === 0) return { items: [], total: 0, page, take, query };
-        const rmPage = await db.rawMaterial.findMany({
-            where: rmWhere,
-            skip,
-            take,
-            orderBy: {
-                [query.sortBy === "code" ? "barcode" : "updated_at"]:
-                    query.sortOrder ?? "asc",
-            },
-            select: { id: true },
-        });
-        rmIds = rmPage.map((p) => p.id);
+        // Default ordering for Others: greatest latest-month RM issuance first.
+        const latest = await fetchLatestRmIssuancePeriod(db);
+        if (latest) {
+            const isOthers = query.is_others ?? false;
+            const searchSql = query.search
+                ? Prisma.sql`AND (rm.name ILIKE ${`%${query.search}%`} OR rm.barcode ILIKE ${`${query.search}%`})`
+                : Prisma.empty;
+            const countRows = await db.$queryRaw<Array<{ total: number }>>(Prisma.sql`
+                SELECT COUNT(*)::int AS total
+                FROM raw_materials rm
+                WHERE rm.deleted_at IS NULL AND rm.is_others = ${isOthers} ${searchSql}
+            `);
+            total = countRows[0]?.total ?? 0;
+            if (total === 0) return { items: [], total: 0, page, take, query };
+            const pageRows = await db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+                SELECT rm.id AS id
+                FROM raw_materials rm
+                LEFT JOIN (
+                    SELECT rm_id, COALESCE(SUM(qty), 0) AS latest_qty
+                    FROM rm_issuances
+                    WHERE year = ${latest.year} AND month = ${latest.month}
+                    GROUP BY rm_id
+                ) iss ON iss.rm_id = rm.id
+                WHERE rm.deleted_at IS NULL AND rm.is_others = ${isOthers} ${searchSql}
+                ORDER BY COALESCE(iss.latest_qty, 0) DESC, rm.id ASC
+                LIMIT ${take} OFFSET ${skip}
+            `);
+            rmIds = pageRows.map((row) => row.id);
+        } else {
+            total = await db.rawMaterial.count({ where: rmWhere });
+            if (total === 0) return { items: [], total: 0, page, take, query };
+            const rmPage = await db.rawMaterial.findMany({
+                where: rmWhere,
+                skip,
+                take,
+                orderBy: {
+                    [query.sortBy === "code" ? "barcode" : "updated_at"]:
+                        query.sortOrder ?? "asc",
+                },
+                select: { id: true },
+            });
+            rmIds = rmPage.map((p) => p.id);
+        }
     }
 
     const rms = await db.rawMaterial.findMany({

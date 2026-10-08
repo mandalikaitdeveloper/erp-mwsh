@@ -5,6 +5,7 @@ import type {
 } from "@erp/shared/forecast/rm/rm-planning.schema";
 import { resolvePlanningGroup, type PreferredSupplierGroupRow } from "./rm-planning.utils.js";
 import { loadRmPlanningSource } from "./rm-planning.source.shared.js";
+import { fetchBomSalesMap } from "./rm-forecast.bom.shared.js";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
 
 type ForecastStatusFilter = "DRAFT" | "FINALIZED" | "ADJUSTED";
@@ -35,6 +36,17 @@ const PREFERRED_SUPPLIER_CTE = Prisma.sql`
     GROUP BY sm.raw_material_id
 `;
 
+/**
+ * RM barcodes intentionally excluded from the Forecast RM / Rekomendasi list.
+ * Kept as an explicit code-level exclusion (no master column exists for a
+ * forecast-specific hide) so it is reviewable and single-sourced.
+ */
+const EXCLUDED_FORECAST_RM_BARCODES: readonly string[] = ["FO-ALK"];
+
+const excludedBarcodeSql = EXCLUDED_FORECAST_RM_BARCODES.length > 0
+    ? Prisma.sql`AND rm.barcode NOT IN (${Prisma.join(EXCLUDED_FORECAST_RM_BARCODES)})`
+    : Prisma.empty;
+
 const orderSql = (input: RmPlanningScopeInput): Prisma.Sql => {
     const direction = input.sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
     if (input.sortBy === "code") {
@@ -44,6 +56,17 @@ const orderSql = (input: RmPlanningScopeInput): Prisma.Sql => {
         return Prisma.sql`ORDER BY base.persisted_need ${direction}, base.id ASC`;
     }
     return Prisma.sql`ORDER BY base.updated_at ${direction} NULLS LAST, base.id ASC`;
+};
+
+/** Latest calendar month that has any FG issuance; drives the default RM ordering. */
+const fetchLatestFgIssuancePeriod = async (
+    db: ForecastRmReadDb,
+): Promise<{ year: number; month: number } | null> => {
+    const rows = await db.$queryRaw<Array<{ year: number; month: number }>>(
+        Prisma.sql`SELECT year, month FROM fg_issuances ORDER BY year DESC, month DESC LIMIT 1`,
+    );
+    const row = rows[0];
+    return row ? { year: Number(row.year), month: Number(row.month) } : null;
 };
 
 /**
@@ -99,10 +122,47 @@ export const fetchRmPlanningScope = async (
             LEFT JOIN rm_safety_stocks ss
                 ON ss.rm_id = rm.id AND ss.year = ${anchor.year} AND ss.month = ${anchor.month}
             WHERE rm.deleted_at IS NULL AND rm.is_others = false
+            ${excludedBarcodeSql}
             ${search}
         )
     `;
     const filters = Prisma.sql`WHERE true ${groupFilter} ${visibilityFilter} ${statusFilter}`;
+
+    // Default ordering: greatest demand from the latest FG-issuance month first.
+    // Derived per RM by exploding that month's FG issuance through the recipe;
+    // not SQL-expressible, so resolve the whole candidate set then sort/slice
+    // (one candidate query, constant per page — keeps batching predictable).
+    if (input.sortBy === undefined) {
+        const latest = await fetchLatestFgIssuancePeriod(db);
+        const candidates = await db.$queryRaw<Array<{ id: string; updated_at: Date | null }>>(Prisma.sql`
+            ${baseCte} SELECT base.id, base.updated_at FROM base ${filters}
+        `);
+        const total = candidates.length;
+        if (total === 0) return { rmIds: [], total: 0 };
+
+        let sorted: Array<{ id: string }>;
+        if (latest) {
+            const demand = await fetchBomSalesMap(db, candidates.map((row) => row.id), [latest]);
+            const demandKey = (id: string) => `${id}|${latest.year}|${latest.month}`;
+            sorted = [...candidates].sort((left, right) => {
+                const delta = (demand.get(demandKey(right.id)) ?? 0) - (demand.get(demandKey(left.id)) ?? 0);
+                if (delta !== 0) return delta;
+                return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
+            });
+        } else {
+            const direction = input.sortOrder === "asc" ? 1 : -1;
+            sorted = [...candidates].sort((left, right) => {
+                const leftTime = left.updated_at ? left.updated_at.getTime() : 0;
+                const rightTime = right.updated_at ? right.updated_at.getTime() : 0;
+                if (leftTime !== rightTime) return (leftTime - rightTime) * direction;
+                return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
+            });
+        }
+        return {
+            rmIds: sorted.slice(input.skip, input.skip + input.take).map((row) => row.id),
+            total,
+        };
+    }
 
     if (input.sortBy === "need_produce" && input.activeMode) {
         const candidates = await db.$queryRaw<Array<{ id: string }>>(Prisma.sql`

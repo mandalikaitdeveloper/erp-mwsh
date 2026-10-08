@@ -1,3 +1,4 @@
+import { createReportRequestSchema, ResponseTableReportSchema } from "../../report/report.schema.js";
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
 import { FG_STATUS, GENDER } from "../../enums.js";
@@ -113,3 +114,35 @@ export const ResponseFGCleanSchema = z.object({
   skipped_count: z.number().int().nonnegative(),
 });
 export type ResponseFGCleanDTO = z.infer<typeof ResponseFGCleanSchema>;
+
+// FG import schema imports FG_CODE_SCHEMA; a runtime header import here would form a cycle.
+export const FG_REPORT_COLUMN_KEYS = ["slug", "code", "safety", "name", "category", "gender", "size", "uom", "distribution", "others", "zValue", "leadTime", "status", "updatedBy"] as const;
+const fgReportColumns = z.enum(FG_REPORT_COLUMN_KEYS);
+const fgReportQuery = z.object({
+  category_slug: QueryFGSchema.shape.category_slug,
+  size: z.number().and(QueryFGSchema.shape.size).optional(),
+  category_id: z.number().and(QueryFGSchema.shape.category_id).optional(),
+  size_id: z.number().and(QueryFGSchema.shape.size_id).optional(),
+  unit_id: z.number().and(QueryFGSchema.shape.unit_id).optional(),
+  gender: QueryFGSchema.shape.gender,
+  status: QueryFGSchema.shape.status,
+  is_others: z.boolean().and(QueryFGSchema.shape.is_others).optional(),
+  trash: z.boolean().and(QueryFGSchema.shape.trash).optional(),
+  search: QueryFGSchema.shape.search,
+  sortBy: QueryFGSchema.shape.sortBy,
+  sortOrder: QueryFGSchema.shape.sortOrder,
+}).strict();
+
+export const RequestFGReportSchema = createReportRequestSchema(
+  z.string().trim().min(1), fgReportQuery, fgReportColumns,
+);
+export type RequestFGReportDTO = z.input<typeof RequestFGReportSchema>;
+
+export const ResponseFGReportSchema = ResponseTableReportSchema.superRefine((report, context) => {
+  report.columns.forEach((column, index) => {
+    if (!fgReportColumns.safeParse(column.key).success) {
+      context.addIssue({ code: "custom", path: ["columns", index, "key"], message: "Unknown FG report column" });
+    }
+  });
+});
+export type ResponseFGReportDTO = z.infer<typeof ResponseFGReportSchema>;

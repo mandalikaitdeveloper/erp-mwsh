@@ -1,3 +1,4 @@
+import { createReportRequestSchema, ResponseTableReportSchema } from "../report/report.schema.js";
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../lib/boundary.js";
 import { OUTLET_TYPE, type OutletTypeDTO } from "../enums.js";
@@ -69,3 +70,27 @@ export const ParamOutletSchema = z.object({
   slug: z.string().trim().min(1, "Slug outlet tidak valid"),
 });
 export type ParamOutletDTO = z.infer<typeof ParamOutletSchema>;
+
+export const OUTLET_REPORT_COLUMN_KEYS = ["code", "name", "type", "supplies", "phone", "updated_at"] as const;
+const outletReportColumns = z.enum(OUTLET_REPORT_COLUMN_KEYS);
+const outletReportQuery = z.object({
+  search: QueryOutletSchema.shape.search,
+  type: QueryOutletSchema.shape.type,
+  trash: z.boolean().and(QueryOutletSchema.shape.trash).optional(),
+  sortBy: QueryOutletSchema.shape.sortBy,
+  sortOrder: QueryOutletSchema.shape.sortOrder,
+}).strict();
+
+export const RequestOutletReportSchema = createReportRequestSchema(
+  z.string().trim().min(1), outletReportQuery, outletReportColumns,
+);
+export type RequestOutletReportDTO = z.input<typeof RequestOutletReportSchema>;
+
+export const ResponseOutletReportSchema = ResponseTableReportSchema.superRefine((report, context) => {
+  report.columns.forEach((column, index) => {
+    if (!outletReportColumns.safeParse(column.key).success) {
+      context.addIssue({ code: "custom", path: ["columns", index, "key"], message: "Unknown Outlet report column" });
+    }
+  });
+});
+export type ResponseOutletReportDTO = z.infer<typeof ResponseOutletReportSchema>;
