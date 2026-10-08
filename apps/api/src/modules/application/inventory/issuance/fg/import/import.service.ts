@@ -34,12 +34,12 @@ const parseCache = (cache: unknown, importId: string): ResponseFGIssuanceImportP
 
 export const preview = async (buffer: Buffer, ownerEmail: string): Promise<ResponseFGIssuanceImportPreviewDTO> => {
     if (buffer.length > IMPORT_MAX_BYTES) throw new PayloadTooLargeError("File melebihi batas maksimum 10 MB");
-    let rawRows: string[][];
-    try { rawRows = ParseCSV(buffer); } catch {
+    const rawRows: Array<{ cells: string[]; sourceRow: number }> = [];
+    try { ParseCSV(buffer, (cells, sourceRow) => rawRows.push({ cells, sourceRow })); } catch {
         throw new BadRequestError("Format CSV tidak valid", "INVALID_CSV_FORMAT");
     }
     if (rawRows.length <= 1) throw new BadRequestError("File kosong atau hanya berisi header");
-    const headers = rawRows[0]!.map(normalizeHeader);
+    const headers = rawRows[0]!.cells.map(normalizeHeader);
     if (headers.some((header) => !header) || new Set(headers).size !== headers.length) {
         throw new BadRequestError("Header CSV kosong atau duplikat", "INVALID_CSV_FORMAT");
     }
@@ -48,7 +48,7 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
         : !headers.includes("CODE") || !headers.includes("QTY")) {
         throw new BadRequestError("Header CSV harus CODE,QTY atau SKU diikuti kode channel", "INVALID_CSV_FORMAT");
     }
-    const dataRows = rawRows.slice(1).map((cells, index) => ({ cells, sourceRow: index + 2 }))
+    const dataRows = rawRows.slice(1)
         .filter(({ cells }) => cells.some((cell) => cell.trim()));
     if (dataRows.length > IMPORT_MAX_ROWS) throw new PayloadTooLargeError(`File melebihi batas maksimum ${IMPORT_MAX_ROWS} baris`);
     if (dataRows.some(({ cells }) => cells.length !== headers.length)) {

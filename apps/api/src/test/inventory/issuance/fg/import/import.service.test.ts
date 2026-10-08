@@ -53,6 +53,29 @@ afterEach(async () => {
 });
 
 describe("FG issuance import service", () => {
+    test.each(["\n", "\r\n"])("preview retains physical CSV row numbers after blank and multiline records with %j", async (newline) => {
+        const result = await importService.preview(
+            Buffer.from('CODE,QTY\n\n"UNKNOWN\nFG",12\nUNKNOWN-FG,0\n'.replaceAll("\n", newline)),
+            ACTOR,
+        );
+        importIds.add(result.import_id);
+
+        expect(result.source_rows).toBe(2);
+        expect(result.rows.map((row) => row.source_row)).toEqual([3, 5]);
+    });
+
+    test("multi preview retains physical CSV row numbers and blank/zero semantics", async () => {
+        await prisma.issuanceChannel.create({ data: { code: "ISS_IMPORT_SOURCE", name: "Source", created_by: ACTOR } });
+        const result = await importService.preview(
+            Buffer.from("SKU,ISS_IMPORT_SOURCE\r\n\r\nUNKNOWN-A,0\r\nUNKNOWN-B,\r\n\r\nUNKNOWN-C,5\r\n"), ACTOR,
+        );
+        importIds.add(result.import_id);
+
+        expect(result).toMatchObject({ source_rows: 3, total: 2, empty_cells: 1 });
+        expect(result.rows.map((row) => ({ sourceRow: row.source_row, qty: row.qty })))
+            .toEqual([{ sourceRow: 3, qty: 0 }, { sourceRow: 6, qty: 5 }]);
+    });
+
     test("preview validates CODE,QTY and marks unknown FG codes invalid", async () => {
         const result = await importService.preview(
             Buffer.from("CODE,QTY\nUNKNOWN-FG,12\n"),
