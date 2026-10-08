@@ -118,10 +118,11 @@ export function FGProductFields({ codeReadOnly = false }: { codeReadOnly?: boole
     );
 }
 
-export function FGPlanningFields() {
+export function FGPlanningFields({ canEdit = true }: { canEdit?: boolean }) {
     const form = useFormContext<RequestFGDTO>();
+    if (!canEdit) return null;
     return (
-        <Can perm={PERMISSIONS.inventory.fgWrite}>
+        <Can allOf={[PERMISSIONS.inventory.fgWrite, PERMISSIONS.inventory.fgForecastWrite]}>
             <FGFormSection title="Parameter Perencanaan" description="Pengaturan kebutuhan dan cadangan stok produk.">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <InputForm

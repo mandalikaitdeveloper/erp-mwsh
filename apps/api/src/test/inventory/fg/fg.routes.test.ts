@@ -8,7 +8,7 @@ import { getAllPermissions } from "../../../lib/permissions.js";
 import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../../setup.js";
 
 const ALL_PERMS = getAllPermissions().map((p) => p.key);
-const FG_PERMS_NO_FORECAST = ALL_PERMS.filter((p) => !p.startsWith("inventory:fg-forecast"));
+const FG_PERMS_NO_FORECAST = ALL_PERMS.filter((p) => p !== "inventory:fg-forecast:read");
 
 let superToken: string;
 let noPermToken: string;
@@ -162,7 +162,7 @@ describe("POST /api/app/inventory/fg", () => {
         expect(body.data.slug).toBe("route-test-fg");
     });
 
-    test("inventory writer creates EDAR and SAFETY without forecast permissions", async () => {
+    test("inventory writer cannot create EDAR and SAFETY without forecast write", async () => {
         const res = await app.request("/api/app/inventory/fg", {
             method: "POST",
             headers: json(inventoryWriterToken),
@@ -172,14 +172,8 @@ describe("POST /api/app/inventory/fg", () => {
                 safety_percentage: 150,
             }),
         });
-        expect(res.status).toBe(201);
-
-        const created = await prisma.finishGood.findUniqueOrThrow({
-            where: { code: BASE_BODY.code },
-            include: { forecast_param: true },
-        });
-        expect(created.forecast_param?.distribution_percentage.toNumber()).toBe(125);
-        expect(created.forecast_param?.safety_percentage.toNumber()).toBe(150);
+        expect(res.status).toBe(403);
+        expect(await prisma.finishGood.count({ where: { code: BASE_BODY.code } })).toBe(0);
     });
 
     test("400 on duplicate code", async () => {
@@ -240,7 +234,7 @@ describe("PATCH /api/app/inventory/fg/:slug", () => {
         expect(body.data.name).toBe("Updated Name");
     });
 
-    test("inventory writer updates EDAR and SAFETY without forecast permissions", async () => {
+    test("inventory writer cannot update EDAR and SAFETY without forecast write", async () => {
         await createFG({ distribution_percentage: 25, safety_percentage: 30 });
         const res = await app.request("/api/app/inventory/fg/route-test-fg", {
             method: "PATCH",
@@ -250,14 +244,14 @@ describe("PATCH /api/app/inventory/fg/:slug", () => {
                 safety_percentage: 150,
             }),
         });
-        expect(res.status).toBe(200);
+        expect(res.status).toBe(403);
 
         const updated = await prisma.finishGood.findUniqueOrThrow({
             where: { code: BASE_BODY.code },
             include: { forecast_param: true },
         });
-        expect(updated.forecast_param?.distribution_percentage.toNumber()).toBe(125);
-        expect(updated.forecast_param?.safety_percentage.toNumber()).toBe(150);
+        expect(updated.forecast_param?.distribution_percentage.toNumber()).toBe(25);
+        expect(updated.forecast_param?.safety_percentage.toNumber()).toBe(30);
     });
 
     test("403 without inventory write preserves EDAR and SAFETY", async () => {

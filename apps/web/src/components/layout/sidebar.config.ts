@@ -12,6 +12,7 @@ import {
   MapPin,
   User,
   ClipboardList,
+  PackageSearch,
   FileEdit,
   TrendingUp,
   TrendingUpDown,
@@ -103,6 +104,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             perm: PERMISSIONS.outlet.salesUpload,
           },
           { title: "Sales Outlet", url: "/outlet/sales", icon: ClipboardList, perm: PERMISSIONS.outlet.salesRead },
+          { title: "Safety Stock Sales", url: "/outlet/sales/safety-stock", icon: PackageSearch, perm: PERMISSIONS.outlet.salesRead },
           { title: "Barang Datang (BARDAT)", url: "/outlet/bardat", icon: ClipboardList, perm: PERMISSIONS.outlet.bardatRead },
           {
             title: "Upload BARDAT",
@@ -608,6 +610,7 @@ const BLOCKED_SUBMODULES = new Set([
 
 export function isPathActive(pathname: string, target: string) {
   if ((target === "/outlet/sales" || target === "/outlet/bardat") && pathname.startsWith(target + "/upload")) return false;
+  if (target === "/outlet/sales" && pathname.startsWith("/outlet/sales/safety-stock")) return false;
   if (target === "/") return pathname === "/";
   if (pathname === target) return true;
   if (pathname.startsWith(target + "?")) return true;

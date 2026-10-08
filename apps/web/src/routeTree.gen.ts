@@ -35,6 +35,7 @@ import { Route as applicationMeAddressIndexRouteImport } from './app/(applicatio
 import { Route as applicationOutletBardatIndexRouteImport } from './app/(application)/outlet/bardat/index'
 import { Route as applicationOutletBardatUploadRouteImport } from './app/(application)/outlet/bardat/upload'
 import { Route as applicationOutletSalesIndexRouteImport } from './app/(application)/outlet/sales/index'
+import { Route as applicationOutletSalesSafetyStockRouteImport } from './app/(application)/outlet/sales/safety-stock'
 import { Route as applicationOutletSalesUploadRouteImport } from './app/(application)/outlet/sales/upload'
 import { Route as applicationPurchaseDiscrepancyIndexRouteImport } from './app/(application)/purchase/discrepancy/index'
 import { Route as applicationPurchaseDocsIndexRouteImport } from './app/(application)/purchase/docs/index'
@@ -223,6 +224,12 @@ const applicationOutletSalesIndexRoute =
   applicationOutletSalesIndexRouteImport.update({
     id: '/outlet/sales/',
     path: '/outlet/sales/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationOutletSalesSafetyStockRoute =
+  applicationOutletSalesSafetyStockRouteImport.update({
+    id: '/outlet/sales/safety-stock',
+    path: '/outlet/sales/safety-stock',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationOutletSalesUploadRoute =
@@ -489,6 +496,7 @@ export interface FileRoutesByFullPath {
   '/warehouse/': typeof applicationWarehouseIndexRoute
   '/forecast/recipe/import': typeof applicationForecastRecipeImportRoute
   '/outlet/bardat/upload': typeof applicationOutletBardatUploadRoute
+  '/outlet/sales/safety-stock': typeof applicationOutletSalesSafetyStockRoute
   '/outlet/sales/upload': typeof applicationOutletSalesUploadRoute
   '/purchase/po/create': typeof applicationPurchasePoCreateRoute
   '/forecast/recipe/': typeof applicationForecastRecipeIndexRoute
@@ -556,6 +564,7 @@ export interface FileRoutesByTo {
   '/warehouse': typeof applicationWarehouseIndexRoute
   '/forecast/recipe/import': typeof applicationForecastRecipeImportRoute
   '/outlet/bardat/upload': typeof applicationOutletBardatUploadRoute
+  '/outlet/sales/safety-stock': typeof applicationOutletSalesSafetyStockRoute
   '/outlet/sales/upload': typeof applicationOutletSalesUploadRoute
   '/purchase/po/create': typeof applicationPurchasePoCreateRoute
   '/forecast/recipe': typeof applicationForecastRecipeIndexRoute
@@ -626,6 +635,7 @@ export interface FileRoutesById {
   '/(application)/warehouse/': typeof applicationWarehouseIndexRoute
   '/(application)/forecast/recipe/import': typeof applicationForecastRecipeImportRoute
   '/(application)/outlet/bardat/upload': typeof applicationOutletBardatUploadRoute
+  '/(application)/outlet/sales/safety-stock': typeof applicationOutletSalesSafetyStockRoute
   '/(application)/outlet/sales/upload': typeof applicationOutletSalesUploadRoute
   '/(application)/purchase/po/create': typeof applicationPurchasePoCreateRoute
   '/(application)/forecast/recipe/': typeof applicationForecastRecipeIndexRoute
@@ -696,6 +706,7 @@ export interface FileRouteTypes {
     | '/warehouse/'
     | '/forecast/recipe/import'
     | '/outlet/bardat/upload'
+    | '/outlet/sales/safety-stock'
     | '/outlet/sales/upload'
     | '/purchase/po/create'
     | '/forecast/recipe/'
@@ -763,6 +774,7 @@ export interface FileRouteTypes {
     | '/warehouse'
     | '/forecast/recipe/import'
     | '/outlet/bardat/upload'
+    | '/outlet/sales/safety-stock'
     | '/outlet/sales/upload'
     | '/purchase/po/create'
     | '/forecast/recipe'
@@ -832,6 +844,7 @@ export interface FileRouteTypes {
     | '/(application)/warehouse/'
     | '/(application)/forecast/recipe/import'
     | '/(application)/outlet/bardat/upload'
+    | '/(application)/outlet/sales/safety-stock'
     | '/(application)/outlet/sales/upload'
     | '/(application)/purchase/po/create'
     | '/(application)/forecast/recipe/'
@@ -1071,6 +1084,13 @@ declare module '@tanstack/react-router' {
       path: '/outlet/sales'
       fullPath: '/outlet/sales/'
       preLoaderRoute: typeof applicationOutletSalesIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/outlet/sales/safety-stock': {
+      id: '/(application)/outlet/sales/safety-stock'
+      path: '/outlet/sales/safety-stock'
+      fullPath: '/outlet/sales/safety-stock'
+      preLoaderRoute: typeof applicationOutletSalesSafetyStockRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/outlet/sales/upload': {
@@ -1397,6 +1417,7 @@ interface applicationRouteRouteChildren {
   applicationUserIndexRoute: typeof applicationUserIndexRoute
   applicationWarehouseIndexRoute: typeof applicationWarehouseIndexRoute
   applicationOutletBardatUploadRoute: typeof applicationOutletBardatUploadRoute
+  applicationOutletSalesSafetyStockRoute: typeof applicationOutletSalesSafetyStockRoute
   applicationOutletSalesUploadRoute: typeof applicationOutletSalesUploadRoute
   applicationPurchasePoCreateRoute: typeof applicationPurchasePoCreateRoute
   applicationInventoryFgIndexRoute: typeof applicationInventoryFgIndexRoute
@@ -1462,6 +1483,8 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationUserIndexRoute: applicationUserIndexRoute,
   applicationWarehouseIndexRoute: applicationWarehouseIndexRoute,
   applicationOutletBardatUploadRoute: applicationOutletBardatUploadRoute,
+  applicationOutletSalesSafetyStockRoute:
+    applicationOutletSalesSafetyStockRoute,
   applicationOutletSalesUploadRoute: applicationOutletSalesUploadRoute,
   applicationPurchasePoCreateRoute: applicationPurchasePoCreateRoute,
   applicationInventoryFgIndexRoute: applicationInventoryFgIndexRoute,

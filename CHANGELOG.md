@@ -4,6 +4,18 @@
 
 ### Changed
 
+- Outlet Sales/BARDAT grid reads enforce independent Redis sliding-window limits
+  of 30 requests per minute per connection IP after permission checks. Excess
+  requests return 429 before snapshot reads and master lookups.
+  Sales Safety Stock detail/summary share an additional 30/minute IP budget.
+
+- Position permission dialogs identify inventory FG/RM Forecast permissions as
+  Master data parameters and explain their read/write scopes. Explicit planning
+  parameter writes now require both Master and Forecast write permissions across
+  create/edit, builder and imports. Unauthorized form defaults are omitted;
+  ordinary Master edits preserve existing parameters. Permission keys and saved
+  assignments remain compatible.
+
 - Product Size displays use lowercase `ml` consistently across FG, Forecast,
   size selectors, retained filters, builder review, import preview and FG print
   reports, independently of UOM or product category. Stored/API/CSV numeric size

@@ -10,6 +10,7 @@ import type { RequestFGDTO, QueryFGDTO, ParamFGDTO, ResponseFGDTO, RequestFGBulk
 import type { RequestUser } from "../../../../types/index.js";
 import type { FGStatus } from "@prisma/client";
 import { ForbiddenError } from "../../../../lib/errors.js";
+import { assertForecastParameterWrite } from "../../../../lib/forecast-permission.js";
 
 const stripForecast = (item: ResponseFGDTO, can: boolean): ResponseFGDTO => ({
     ...item,
@@ -32,6 +33,7 @@ export const detailHandler = async (c: Context) => {
 
 export const createHandler = async (c: Context) => {
     const body = getValidated<RequestFGDTO>(c, "json");
+    assertForecastParameterWrite(c, [body.z_value, body.lead_time, body.distribution_percentage, body.safety_percentage], PERMISSIONS.inventory.fgForecastWrite);
     if (body.forecast_group && (!hasPerm(c, PERMISSIONS.forecast.read) || !hasPerm(c, PERMISSIONS.forecast.settingsManage))) {
         throw new ForbiddenError("Akses ditolak: grouping membutuhkan permission forecast:read dan forecast:settings");
     }
@@ -45,6 +47,7 @@ export const createHandler = async (c: Context) => {
 export const updateHandler = async (c: Context) => {
     const { slug } = getValidated<ParamFGDTO>(c, "param");
     const body = getValidated<Partial<RequestFGDTO> & { forecast_group_change?: RequestFGGroupingChangeDTO }>(c, "json");
+    assertForecastParameterWrite(c, [body.z_value, body.lead_time, body.distribution_percentage, body.safety_percentage], PERMISSIONS.inventory.fgForecastWrite);
     if (body.forecast_group_change !== undefined && (!hasPerm(c, PERMISSIONS.forecast.read) || !hasPerm(c, PERMISSIONS.forecast.settingsManage))) {
         throw new ForbiddenError("Akses ditolak: grouping membutuhkan permission forecast:read dan forecast:settings");
     }

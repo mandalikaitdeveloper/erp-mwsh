@@ -24,7 +24,7 @@ export const getPreviewHandler = async (c: Context) => {
 export const executeHandler = async (c: Context) => {
     const { import_id, mode } = getValidated<RequestExecuteRMImportDTO>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const data = await importService.execute(import_id, mode ?? "update", actorEmail, hasPerm(c, "supplier:fragrance:read"));
+    const data = await importService.execute(import_id, mode ?? "update", actorEmail, hasPerm(c, "supplier:fragrance:read"), hasPerm(c, "inventory:rm-forecast:write"));
     await logActivity(
         c,
         "CREATE",

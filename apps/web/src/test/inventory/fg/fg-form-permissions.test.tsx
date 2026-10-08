@@ -57,11 +57,11 @@ describe("Inventory FG forecast field authority", () => {
         permissionState.permissions = new Set();
     });
 
-    test("inventory:fg:write exposes EDAR and SAFETY controls", () => {
+    test("inventory:fg:write alone cannot edit forecast parameters", () => {
         permissionState.permissions = new Set(["inventory:fg:write"]);
         render(<CreateFGBody />);
-        expect(screen.getByLabelText("DISTRIBUSI (%)")).toBeTruthy();
-        expect(screen.getByLabelText("SAFETY (%)")).toBeTruthy();
+        expect(screen.queryByLabelText("DISTRIBUSI (%)")).toBeNull();
+        expect(screen.queryByLabelText("SAFETY (%)")).toBeNull();
     });
 
     test("legacy fg-forecast permission alone does not expose misleading controls", () => {
@@ -71,8 +71,8 @@ describe("Inventory FG forecast field authority", () => {
         expect(screen.queryByLabelText("SAFETY (%)")).toBeNull();
     });
 
-    test("inventory:fg:write exposes EDAR and SAFETY controls when editing", () => {
-        permissionState.permissions = new Set(["inventory:fg:write"]);
+    test("master and forecast read/write expose parameter controls when editing", () => {
+        permissionState.permissions = new Set(["inventory:fg:write", "inventory:fg-forecast:write", "inventory:fg-forecast:read"]);
         render(<EditFGBody slug="fg-a" />);
         expect(screen.getByLabelText("DISTRIBUSI (%)")).toBeTruthy();
         expect(screen.getByLabelText("SAFETY (%)")).toBeTruthy();

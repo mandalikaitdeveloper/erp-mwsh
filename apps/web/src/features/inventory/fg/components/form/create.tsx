@@ -16,6 +16,8 @@ import { PERMISSIONS } from "@/shared/permissions";
 
 import { RequestFGSchemaForm as RequestFGSchema, type RequestFGDTO, type ResponseFGDTO } from "../../fg.schema";
 import { useFormInventoryFG } from "../../use.fg";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { withFGForecastAccess } from "../../../forecast-parameter-payload";
 
 interface Props {
     onSuccess?: (data: ResponseFGDTO) => void;
@@ -25,11 +27,12 @@ interface Props {
 // Category, size and unit are combobox-backed by `/master/fg-category`,
 // `/master/size` and `/master/unit` — select existing or type a new value;
 // the FG create/update endpoint getOrCreates category/unit by name and size
-// by value either way. The forecast (planning) fields are gated behind
-// `inventory:fg:write` — accounts without it create FGs with the BE
-// defaults.
+// by value either way. Unauthorized planning defaults are omitted so ordinary
+// Master writers can still create products using server defaults.
 export function CreateFGBody({ onSuccess, onCancel }: Props) {
     const { create } = useFormInventoryFG();
+    const { hasAll } = usePermissions();
+    const canEditForecast = hasAll([PERMISSIONS.inventory.fgWrite, PERMISSIONS.inventory.fgForecastWrite]);
     const setError = useSetAtom(errorAtom);
     const [groupCreating, setGroupCreating] = useState(false);
 
@@ -54,7 +57,7 @@ export function CreateFGBody({ onSuccess, onCancel }: Props) {
     const onSubmit: SubmitHandler<RequestFGDTO> = async (data) => {
         if (groupCreating) return;
         try {
-            const res = await create.mutateAsync(data);
+            const res = await create.mutateAsync(withFGForecastAccess(data, canEditForecast));
             onSuccess?.(res);
         } catch (error) {
             if (error instanceof ApiClientError && error.status === 409 && data.forecast_group) {

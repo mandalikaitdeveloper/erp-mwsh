@@ -129,4 +129,9 @@ period data as new. Footer explicitly `Total halaman`. No editing or export.
 Route guard, Can and sidebar use shared keys; backend remains auth boundary.
 
 UIT: [read-only view checklist](../../../../../../docs/testing/outlet-data-view-fe-uit.md).
+
+Grid requests are limited to 30/minute per connection IP independently for Sales
+and BARDAT. On 429 `RATE_LIMIT_EXCEEDED`, wait for the sliding window before Retry;
+do not automatically retry in a loop. Proxy/NAT users share the connection-IP
+budget. Response data and upload refresh behavior remain unchanged.
 Browser verification skipped by explicit user instruction; build does not prove UI.

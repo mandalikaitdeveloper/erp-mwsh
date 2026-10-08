@@ -10,6 +10,9 @@ import type { ApiClientError } from "@/lib/api";
 import { DEFAULT_RM_Z_VALUE, RequestRMSchema, type RequestRMDTO } from "@erp/shared/inventory/rm/rm.schema";
 import { useFormInventoryRM } from "../../use.rm";
 import { RMFormFields } from "./rm-form-fields";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { PERMISSIONS } from "@/shared/permissions";
+import { withRMForecastAccess } from "../../../forecast-parameter-payload";
 
 export function CreateRMBody({
     onSuccess,
@@ -19,6 +22,8 @@ export function CreateRMBody({
     onCancel?: () => void;
 }) {
     const { create } = useFormInventoryRM();
+    const { hasAll } = usePermissions();
+    const canEditForecast = hasAll([PERMISSIONS.inventory.rmWrite, PERMISSIONS.inventory.rmForecastWrite]);
     const setError = useSetAtom(errorAtom);
     const form = useForm<RequestRMDTO>({
         resolver: zodResolver(RequestRMSchema) as never,
@@ -36,7 +41,7 @@ export function CreateRMBody({
 
     const onSubmit = async (body: RequestRMDTO) => {
         try {
-            await create.mutateAsync(body);
+            await create.mutateAsync(withRMForecastAccess(body, canEditForecast));
             onSuccess?.();
         } catch (e) {
             // 400-with-field-details → form fields; everything else (422/500/

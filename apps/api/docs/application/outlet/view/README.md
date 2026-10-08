@@ -173,9 +173,18 @@ No Forecast ordering dependency. GET does not write activity logs.
 
 ## 6. Errors
 
+Each Sales/BARDAT grid has an independent Redis sliding window: 30 requests per
+60 seconds per trusted connection IP, after permission checks and before query
+validation/file reads. Excess returns 429 `RATE_LIMIT_EXCEEDED`; requests become
+available as the window expires, with no additional temporary block. Users behind
+one proxy/NAT share its IP budget. This bounds repeated reads, but does not cache
+snapshots or eliminate aggregate load from multiple IPs. Test-mode bypass is
+disabled explicitly in the route regression to exercise the real Redis limiter.
+
 | Status | Message/trigger |
 | --- | --- |
 | 401/403 | Existing auth/permission failure |
+| 429 | `RATE_LIMIT_EXCEEDED`: grid request window exhausted |
 | 422 | Invalid query; `Tanggal harus sesuai bulan dan tahun yang dipilih` |
 | 502 | `Integritas file JSON aktif tidak valid`: malformed/empty/duplicate/wrong-period/invalid row |
 | 502 | `Ukuran file JSON aktif tidak valid`: oversize/nonregular file |

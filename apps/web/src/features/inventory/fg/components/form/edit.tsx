@@ -16,6 +16,7 @@ import { useFormInventoryFG, useInventoryFG } from "../../use.fg";
 import { EditForecastGroupFields, type EditGroupingHandle } from "./edit-forecast-group-fields";
 import { RequestFGGroupingChangeSchema } from "@erp/shared/inventory/fg/grouping/grouping.schema";
 import { ApiClientError } from "@/lib/api";
+import { withFGForecastAccess } from "../../../forecast-parameter-payload";
 
 interface Props {
     slug: string;
@@ -26,13 +27,13 @@ interface Props {
 export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
     const { fg, isLoading, refetch } = useInventoryFG(undefined, slug);
     const { update } = useFormInventoryFG();
-    const { has, hasAll } = usePermissions();
+    const { hasAll } = usePermissions();
     const canEditGrouping = hasAll([PERMISSIONS.inventory.fgWrite, PERMISSIONS.forecast.read, PERMISSIONS.forecast.settingsManage]);
     const groupingRef = useRef<EditGroupingHandle>(null);
     const [groupingReloading, setGroupingReloading] = useState(false);
     const [groupCreating, setGroupCreating] = useState(false);
     const initializedSlug = useRef<string | null>(null);
-    const canEditForecast = has(PERMISSIONS.inventory.fgWrite);
+    const canEditForecast = hasAll([PERMISSIONS.inventory.fgWrite, PERMISSIONS.inventory.fgForecastRead, PERMISSIONS.inventory.fgForecastWrite]);
 
     const form = useForm({
         resolver: zodResolver(RequestFGSchema),
@@ -78,19 +79,14 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
     const onSubmit: SubmitHandler<RequestFGDTO> = async (data) => {
         if (groupingReloading || groupCreating) return;
         try {
-            // Without inventory:fg:write, never send fallback forecast values.
-            // response (null), so the form holds only fallback defaults — never
-            // send them back or we'd silently overwrite the stored params.
+            // Masked or unauthorized planning defaults must not overwrite
+            // stored parameters during an ordinary Master edit.
             const {
                 code: _immutableCode,
                 forecast_group: _createOnlyGroup,
-                z_value,
-                lead_time,
-                distribution_percentage,
-                safety_percentage,
                 ...rest
             } = data;
-            const body = canEditForecast ? { ...rest, z_value, lead_time, distribution_percentage, safety_percentage } : rest;
+            const body = withFGForecastAccess(rest, canEditForecast);
             const change = canEditGrouping ? groupingRef.current?.getChange() : undefined;
             const parsed = change === undefined ? undefined : RequestFGGroupingChangeSchema.safeParse(change);
             if (parsed && !parsed.success) {
@@ -134,7 +130,7 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
                 <p className="text-xs text-muted-foreground">Kolom bertanda <span className="font-semibold text-destructive">*</span> wajib diisi.</p>
                 <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
                     <FGProductFields codeReadOnly />
-                    <FGPlanningFields />
+                    <FGPlanningFields canEdit={canEditForecast} />
                 </div>
 
                 <Can allOf={[PERMISSIONS.inventory.fgWrite, PERMISSIONS.forecast.read, PERMISSIONS.forecast.settingsManage]}>

@@ -12,6 +12,12 @@ global.ResizeObserver = class ResizeObserver {
 const updateMock = vi.fn();
 const detailMock = vi.fn();
 const setAtomMock = vi.fn();
+const permissionState = vi.hoisted(() => ({ permissions: new Set<string>() }));
+vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({
+    has: (key: string) => permissionState.permissions.has(key),
+    hasAny: (keys: string[]) => keys.some(key => permissionState.permissions.has(key)),
+    hasAll: (keys: string[]) => keys.every(key => permissionState.permissions.has(key)),
+}) }));
 vi.mock("@/features/inventory/rm/rm.service", () => ({
     update: (...args: unknown[]) => updateMock(...args),
     detail: (...args: unknown[]) => detailMock(...args),
@@ -38,10 +44,22 @@ function renderDialog(onSuccess?: () => void) {
 
 describe("EditRMBody — z_value field", () => {
     beforeEach(() => {
+        permissionState.permissions = new Set(["inventory:rm:write", "inventory:rm-forecast:read", "inventory:rm-forecast:write"]);
         updateMock.mockReset();
         detailMock.mockReset();
         setAtomMock.mockReset();
         detailMock.mockResolvedValue({ name: "Kain Katun", slug: "kain-katun", barcode: null, min_stock: null, unit: "Meter", raw_mat_category: null, suppliers: [], is_others: true, z_value: 1.8 });
+    });
+
+    test.each(["inventory:rm-forecast:read", "inventory:rm-forecast:write"])("ordinary Master edits omit Z-value when %s is missing", async (missing) => {
+        permissionState.permissions.delete(missing);
+        updateMock.mockResolvedValue({ slug: "kain-katun" });
+        renderDialog();
+        await screen.findByDisplayValue("Kain Katun");
+        expect(screen.queryByPlaceholderText("Default 1.65")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        await waitFor(() => expect(updateMock).toHaveBeenCalled());
+        expect(updateMock.mock.calls[0][1]).not.toHaveProperty("z_value");
     });
 
     test("renders the current z_value in the input", async () => {

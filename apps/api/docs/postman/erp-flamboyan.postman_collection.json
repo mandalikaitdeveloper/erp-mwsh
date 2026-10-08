@@ -2724,7 +2724,7 @@
                     }
                   ]
                 },
-                "description": "Read-only JSON snapshot. Requires outlet:sales:read. Filters: month/year, optional date/outlet_code/product_code/search/page/take. Cache-Control no-store. 200 valid/absent; 401/403 auth; 422 query; 502 storage integrity."
+                "description": "Read-only JSON snapshot. Requires outlet:sales:read. Filters: month/year, optional date/outlet_code/product_code/search/page/take. Cache-Control no-store. 200 valid/absent; 401/403 auth; 422 query; 429 RATE_LIMIT_EXCEEDED (30/minute per connection IP, independent Sales/BARDAT windows); 502 storage integrity."
               },
               "event": [
                 {
@@ -2784,7 +2784,7 @@
                     }
                   ]
                 },
-                "description": "Read-only JSON snapshot. Requires outlet:bardat:read. Filters: month/year, optional date/outlet_code/product_code/search/page/take. Cache-Control no-store. 200 valid/absent; 401/403 auth; 422 query; 502 storage integrity."
+                "description": "Read-only JSON snapshot. Requires outlet:bardat:read. Filters: month/year, optional date/outlet_code/product_code/search/page/take. Cache-Control no-store. 200 valid/absent; 401/403 auth; 422 query; 429 RATE_LIMIT_EXCEEDED (30/minute per connection IP, independent Sales/BARDAT windows); 502 storage integrity."
               },
               "event": [
                 {
@@ -2800,6 +2800,83 @@
                   }
                 }
               ],
+              "response": []
+            },
+            {
+              "name": "Sales Safety Stock Detail",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/outlet/sales/safety-stock?month=11&year=2026",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "outlet",
+                    "sales",
+                    "safety-stock"
+                  ],
+                  "query": [
+                    {
+                      "key": "month",
+                      "value": "11"
+                    },
+                    {
+                      "key": "year",
+                      "value": "2026"
+                    }
+                  ]
+                },
+                "description": "Read-only Sales-derived Safety Stock. Requires outlet:sales:read; month/year required. 200 detail/summary; 401/403 auth; 422 query; 429 RATE_LIMIT_EXCEEDED (shared 30/minute connection-IP budget); 502 storage integrity. Cache-Control: no-store."
+              },
+              "response": []
+            },
+            {
+              "name": "Sales Safety Stock Summary",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/outlet/sales/safety-stock/summary?month=11&year=2026",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "outlet",
+                    "sales",
+                    "safety-stock",
+                    "summary"
+                  ],
+                  "query": [
+                    {
+                      "key": "month",
+                      "value": "11"
+                    },
+                    {
+                      "key": "year",
+                      "value": "2026"
+                    }
+                  ]
+                },
+                "description": "Read-only Sales-derived Safety Stock. Requires outlet:sales:read; month/year required. 200 detail/summary; 401/403 auth; 422 query; 429 RATE_LIMIT_EXCEEDED (shared 30/minute connection-IP budget); 502 storage integrity. Cache-Control: no-store."
+              },
               "response": []
             }
           ]
@@ -6200,7 +6277,8 @@
                           "language": "json"
                         }
                       }
-                    }
+                    },
+                    "description": "\n\nForecast parameter authorization: Requires inventory:fg:write AND inventory:fg-forecast:write because FG imports always write planning percentages. Missing permission: 403 before enqueue."
                   },
                   "response": []
                 },
@@ -6586,7 +6664,7 @@
                     }
                   }
                 },
-                "description": "POST / \u2014 201 on success. code duplikat \u2192 400."
+                "description": "POST / \u2014 201 on success. code duplikat \u2192 400.\n\nForecast parameter authorization: Explicit z_value, lead_time, distribution_percentage or safety_percentage (including zero/null) additionally requires inventory:fg-forecast:write plus inventory:fg:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
               }
             },
             {
@@ -6625,7 +6703,7 @@
                     }
                   }
                 },
-                "description": "PATCH /:slug \u2014 partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422."
+                "description": "PATCH /:slug \u2014 partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422.\n\nForecast parameter authorization: Explicit z_value, lead_time, distribution_percentage or safety_percentage (including zero/null) additionally requires inventory:fg-forecast:write plus inventory:fg:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
               }
             },
             {
@@ -7008,7 +7086,7 @@
                     }
                   }
                 },
-                "description": "201 create with existing group. Requires inventory:fg:write + forecast:read + forecast:settings. Set forecast_group_id and replace version with current group version from Forecast Settings. Stale version: 409; missing group/source or ineligible FG: 400; malformed schema: 422. Assignment, group version and history are atomic."
+                "description": "201 create with existing group. Requires inventory:fg:write + forecast:read + forecast:settings. Set forecast_group_id and replace version with current group version from Forecast Settings. Stale version: 409; missing group/source or ineligible FG: 400; malformed schema: 422. Assignment, group version and history are atomic.\n\nForecast parameter authorization: Explicit z_value, lead_time, distribution_percentage or safety_percentage (including zero/null) additionally requires inventory:fg-forecast:write plus inventory:fg:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
               }
             },
             {
@@ -7047,7 +7125,7 @@
                     }
                   }
                 },
-                "description": "201 create with existing group. Requires inventory:fg:write + forecast:read + forecast:settings. Set forecast_group_id and replace version with current group version from Forecast Settings. Stale version: 409; missing group/source or ineligible FG: 400; malformed schema: 422. Assignment, group version and history are atomic."
+                "description": "201 create with existing group. Requires inventory:fg:write + forecast:read + forecast:settings. Set forecast_group_id and replace version with current group version from Forecast Settings. Stale version: 409; missing group/source or ineligible FG: 400; malformed schema: 422. Assignment, group version and history are atomic.\n\nForecast parameter authorization: Explicit FG planning fields require inventory:fg-forecast:write plus FG Master write. NEW RM z_value requires inventory:rm-forecast:write plus RM Master write. Missing permission: 403 before any transaction."
               }
             },
             {
@@ -7086,7 +7164,7 @@
                     }
                   }
                 },
-                "description": "PATCH /:slug \u2014 partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected."
+                "description": "PATCH /:slug \u2014 partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected.\n\nForecast parameter authorization: Explicit z_value, lead_time, distribution_percentage or safety_percentage (including zero/null) additionally requires inventory:fg-forecast:write plus inventory:fg:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
               },
               "event": [
                 {
@@ -7137,7 +7215,7 @@
                     }
                   }
                 },
-                "description": "PATCH /:slug \u2014 partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected."
+                "description": "PATCH /:slug \u2014 partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected.\n\nForecast parameter authorization: Explicit z_value, lead_time, distribution_percentage or safety_percentage (including zero/null) additionally requires inventory:fg-forecast:write plus inventory:fg:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
               },
               "event": [
                 {
@@ -7188,7 +7266,7 @@
                     }
                   }
                 },
-                "description": "PATCH /:slug \u2014 partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected."
+                "description": "PATCH /:slug \u2014 partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected.\n\nForecast parameter authorization: Explicit z_value, lead_time, distribution_percentage or safety_percentage (including zero/null) additionally requires inventory:fg-forecast:write plus inventory:fg:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
               },
               "event": [
                 {
@@ -7239,7 +7317,7 @@
                     }
                   }
                 },
-                "description": "PATCH /:slug \u2014 partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected."
+                "description": "PATCH /:slug \u2014 partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected.\n\nForecast parameter authorization: Explicit z_value, lead_time, distribution_percentage or safety_percentage (including zero/null) additionally requires inventory:fg-forecast:write plus inventory:fg:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
               },
               "event": [
                 {
@@ -7528,7 +7606,8 @@
                         "import",
                         "execute"
                       ]
-                    }
+                    },
+                    "description": "\n\nForecast parameter authorization: Requires inventory:rm:write; valid cached rows supplying Z-value additionally require inventory:rm-forecast:write. Missing permission: 403 before enqueue; lock released. Rows omitting Z-value do not need Forecast write."
                   }
                 },
                 {
@@ -7979,7 +8058,7 @@
                     "rm"
                   ]
                 },
-                "description": "Create RM dengan supplier existing (via supplier_slug). Unit dan raw_mat_category dikirim sebagai nama string \u2014 BE auto getOrCreate."
+                "description": "Create RM dengan supplier existing (via supplier_slug). Unit dan raw_mat_category dikirim sebagai nama string \u2014 BE auto getOrCreate.\n\nForecast parameter authorization: Explicit z_value (including zero/null) additionally requires inventory:rm-forecast:write plus inventory:rm:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
               }
             },
             {
@@ -8017,7 +8096,7 @@
                     "rm"
                   ]
                 },
-                "description": "Create RM dengan inline-create supplier baru (via objek supplier). unit dan raw_mat_category juga auto-create jika belum ada. BE upsert supplier by slug \u2014 idempoten jika nama sama dipanggil ulang."
+                "description": "Create RM dengan inline-create supplier baru (via objek supplier). unit dan raw_mat_category juga auto-create jika belum ada. BE upsert supplier by slug \u2014 idempoten jika nama sama dipanggil ulang.\n\nForecast parameter authorization: Explicit z_value (including zero/null) additionally requires inventory:rm-forecast:write plus inventory:rm:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
               }
             },
             {
@@ -8082,7 +8161,7 @@
                     "{{rm_slug}}"
                   ]
                 },
-                "description": "Partial update RM. Jika suppliers tidak dikirim, relasi tidak berubah. suppliers: [] menghapus semua relasi. Bisa mix supplier_slug (existing) dan supplier object (inline-create) dalam satu request."
+                "description": "Partial update RM. Jika suppliers tidak dikirim, relasi tidak berubah. suppliers: [] menghapus semua relasi. Bisa mix supplier_slug (existing) dan supplier object (inline-create) dalam satu request.\n\nForecast parameter authorization: Explicit z_value (including zero/null) additionally requires inventory:rm-forecast:write plus inventory:rm:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
               }
             },
             {

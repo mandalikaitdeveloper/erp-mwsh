@@ -9,8 +9,10 @@ import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useRMCategorySelector } from "@/features/master/rm-category/use.rm-category";
 import { RMSupplierTable } from "../rm-supplier-table";
 import type { SupplierOption } from "../supplier-picker";
+import { Can } from "@/components/auth/can";
+import { PERMISSIONS } from "@/shared/permissions";
 
-export function RMFormFields({ idPrefix, fallbackSuppliers }: { idPrefix: string; fallbackSuppliers?: readonly SupplierOption[] }) {
+export function RMFormFields({ idPrefix, fallbackSuppliers, canEditForecast = true }: { idPrefix: string; fallbackSuppliers?: readonly SupplierOption[]; canEditForecast?: boolean }) {
     const form = useFormContext<RequestRMDTO>();
     const [unitSearch, setUnitSearch] = useState("");
     const [categorySearch, setCategorySearch] = useState("");
@@ -59,7 +61,7 @@ export function RMFormFields({ idPrefix, fallbackSuppliers }: { idPrefix: string
                     <Field id={`${idPrefix}-min-stock`} label="Min Stock">
                         <Input id={`${idPrefix}-min-stock`} type="number" step="0.01" {...form.register("min_stock", { setValueAs: (value) => value === "" ? null : Number(value) })} />
                     </Field>
-                <Field id={`${idPrefix}-z-value`} label="Z-Value (Forecast Safety Stock)" error={form.formState.errors.z_value?.message}>
+                {canEditForecast && <Can allOf={[PERMISSIONS.inventory.rmWrite, PERMISSIONS.inventory.rmForecastWrite]}><Field id={`${idPrefix}-z-value`} label="Z-Value (Forecast Safety Stock)" error={form.formState.errors.z_value?.message}>
                     <Input
                         id={`${idPrefix}-z-value`}
                         type="number"
@@ -69,7 +71,7 @@ export function RMFormFields({ idPrefix, fallbackSuppliers }: { idPrefix: string
                         placeholder="Default 1.65"
                         {...form.register("z_value", { setValueAs: (value) => value === "" ? DEFAULT_RM_Z_VALUE : Number(value) })}
                     />
-                </Field>
+                </Field></Can>}
                 </div>
                 <div className="flex items-start gap-2 rounded-md bg-muted/50 p-3">
                     <Checkbox id={`${idPrefix}-others`} checked={form.watch("is_others")} onCheckedChange={(v) => form.setValue("is_others", v === true)} />

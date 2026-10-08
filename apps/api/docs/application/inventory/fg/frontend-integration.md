@@ -717,3 +717,12 @@ dialog uses existing category/size selectors (up to 500 options), retains
 selected values absent from that batch, applies the complete draft with page
 reset to 1, and clears both on reset. Cancel leaves the URL unchanged.
 Manual checklist: [FG toolbar UIT](../../../../../../docs/testing/fg-toolbar-uit.md).
+## Forecast parameter access in Master forms
+
+Planning inputs and create/builder payload fields require both
+`inventory:fg:write` and `inventory:fg-forecast:write`. Existing-record edits
+also need `inventory:fg-forecast:read` so masked values cannot be replaced with
+form defaults. Otherwise omit all four planning fields while submitting ordinary
+Master fields. Parameter read does not grant access to the Forecast result page.
+FG import execution requires both write permissions. Backend enforces these
+rules with 403 even if UI controls or request payloads are manually changed.

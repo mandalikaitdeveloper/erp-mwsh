@@ -7,7 +7,7 @@ import { ResponseRMSchema } from "../../../modules/application/inventory/rm/rm.s
 import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../../setup.js";
 
 const ALL_PERMS = getAllPermissions().map((p) => p.key);
-const RM_PERMS_NO_FORECAST = ALL_PERMS.filter((p) => !p.startsWith("inventory:rm-forecast"));
+const RM_PERMS_NO_FORECAST = ALL_PERMS.filter((p) => p !== "inventory:rm-forecast:read");
 
 let superToken: string;
 let noPermToken: string;

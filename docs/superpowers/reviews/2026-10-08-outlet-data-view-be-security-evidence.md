@@ -46,6 +46,19 @@ write route, activity mutation or new role grant is added.
 
 ## Evidence and limits
 
+### 2026-10-09 request-budget follow-up
+
+Repeated-read resource risk is mitigated with independent 30/minute Redis sliding
+windows per trusted connection IP. Permission checks precede limits; rejected
+requests cannot reach snapshot reads, validation or master lookups. No user header
+chooses the IP key. Existing atomic Lua/TTL implementation is reused, without
+temporary bans. Real route RED/GREEN tests cover exhaustion, auth ordering and
+kind isolation (12 pass, 143 assertions across the affected view suites).
+Postman, UIT and CHANGELOG existed and are updated with 429 behavior. Browser
+remains explicitly unverified. No cache/load test; proxy/NAT budget sharing and
+multi-IP aggregate load remain limitations. This is mitigation, not a guarantee
+that every resource-exhaustion scenario is eliminated.
+
 Full API 2943 pass against validated migrated test schema; all test data/schema
 and Redis restored after process exit. API gate/build pass. Working-tree security
 scan had 0 findings, inspecting tracked and untracked intended content (not merely

@@ -12,6 +12,9 @@ import { DEFAULT_RM_Z_VALUE, RequestRMSchema, type RequestRMDTO } from "@erp/sha
 import { useFormInventoryRM, useInventoryRM } from "../../use.rm";
 import { RMFormFields } from "./rm-form-fields";
 import type { SupplierOption } from "../supplier-picker";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { PERMISSIONS } from "@/shared/permissions";
+import { withRMForecastAccess } from "../../../forecast-parameter-payload";
 
 export function EditRMBody({
     slug,
@@ -24,6 +27,8 @@ export function EditRMBody({
 }) {
     const { rm } = useInventoryRM(undefined, slug);
     const { update } = useFormInventoryRM();
+    const { hasAll } = usePermissions();
+    const canEditForecast = hasAll([PERMISSIONS.inventory.rmWrite, PERMISSIONS.inventory.rmForecastRead, PERMISSIONS.inventory.rmForecastWrite]);
     const setError = useSetAtom(errorAtom);
 
     // Keep the RM's already-linked suppliers visible even when they fall outside
@@ -76,7 +81,7 @@ export function EditRMBody({
     const onSubmit = async (body: RequestRMDTO) => {
         if (rm?.can_edit === false) return;
         try {
-            await update.mutateAsync({ slug, body });
+            await update.mutateAsync({ slug, body: withRMForecastAccess(body, canEditForecast) });
             onSuccess?.();
         } catch (e) {
             if (!handleApiFormError(e, form.setError)) {
@@ -89,7 +94,7 @@ export function EditRMBody({
 
     return (
         <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="flex min-w-0 flex-col gap-4">
-            <RMFormFields idPrefix="rm-edit" fallbackSuppliers={supplierFallbacks} />
+            <RMFormFields idPrefix="rm-edit" fallbackSuppliers={supplierFallbacks} canEditForecast={canEditForecast} />
             <DialogFooter>
                 <Button type="button" variant="outline" onClick={onCancel}>
                     Batal

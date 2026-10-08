@@ -6,6 +6,13 @@ import { classifyPermission, getPermissionScopes, searchPermissionScopes } from 
 const permission = (key: string): ResponsePermissionItemDTO => ({ key, description: key, module: key.split(":")[0] ?? "unknown" });
 
 describe("permission scope hierarchy", () => {
+    test("identifies inventory forecast permissions as master parameters and preserves legacy assignments", () => {
+        const items = ["inventory:fg-forecast:read", "inventory:fg-forecast:write", "inventory:rm-forecast:read", "inventory:rm-forecast:write"].map(permission);
+        const scopes = getPermissionScopes(items);
+        expect(scopes.map((scope) => scope.label)).toEqual(["Master FG — Parameter Forecast", "Master RM — Parameter Forecast"]);
+        expect(scopes.flatMap((scope) => scope.items)).toEqual(items);
+        expect(searchPermissionScopes(scopes, "parameter forecast")).toHaveLength(2);
+    });
     test("uses longest namespace so stock and forecast do not fall into the base family", () => {
         expect(classifyPermission(permission("inventory:rm-stock:read")).id).toBe("inventory-rm-stock");
         expect(classifyPermission(permission("inventory:rm-forecast:read")).id).toBe("inventory-rm-forecast");

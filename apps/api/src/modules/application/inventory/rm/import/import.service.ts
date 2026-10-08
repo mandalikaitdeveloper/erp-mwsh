@@ -259,6 +259,7 @@ export const execute = async (
     mode: "skip" | "update",
     actorEmail: string,
     canReadFragrance = true,
+    canWriteForecast = true,
 ): Promise<ResponseEnqueueRMImportDTO> => {
     const lockKey = `${PREFIX}:lock:${importId}`;
     // Lock TTL 1800s: worker can run up to 30 min; lock released explicitly on completion/failure.
@@ -271,6 +272,10 @@ export const execute = async (
         const cache = await ImportCacheService.get<ResponseRMImportPreviewDTO>(PREFIX, importId, actorEmail);
         if (!cache || cache.valid <= 0) {
             throw new BadRequestError("Data preview tidak valid atau sudah kadaluwarsa");
+        }
+
+        if (!canWriteForecast && cache.rows.some(row => row.errors.length === 0 && row.z_value != null)) {
+            throw new ForbiddenError("Akses ditolak: perubahan Z-value membutuhkan permission inventory:rm-forecast:write");
         }
 
         if (!canReadFragrance) {
