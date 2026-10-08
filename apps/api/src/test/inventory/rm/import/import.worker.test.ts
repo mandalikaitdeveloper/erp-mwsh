@@ -74,6 +74,15 @@ describe("processRMImportJob — DB integration", () => {
         ...overrides,
     });
 
+    test("worker rejects edits to FFO-linked material without fragrance permission", async () => {
+        const bc = barcode();
+        const supplier = await prisma.supplier.create({ data: { code: `S-${bc}`, slug: `sup-${bc}`, name: "Restricted FFO", is_fragrance: true } });
+        const rm = await prisma.rawMaterial.create({ data: { slug: `rm-${bc}`, barcode: bc, name: "Protected original", supplier_materials: { create: { supplier_id: supplier.id, unit_price: 1 } } } });
+        mockCacheWithRows([makeRow({ slug: rm.slug, barcode: bc, name: "Unauthorized edit" })]);
+        await expect(processRMImportJob(makeJob())).rejects.toThrow("Tidak memiliki akses");
+        expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { id: rm.id } })).name).toBe("Protected original");
+    });
+
     test("creates category, unit and inserts raw material (no supplier)", async () => {
         const bc  = barcode();
         const cat = `Cat-${bc}`;

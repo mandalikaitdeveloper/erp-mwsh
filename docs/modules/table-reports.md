@@ -143,3 +143,7 @@ Backend evidence: `apps/api/src/test/reports/{master-reports,stock-issuance-repo
 Use scoped affected suites under the repository testing policy. New report changes must update shared contracts, scoped tests, this endpoint table, Postman examples, permission review and the UIT contract before final gates.
 
 Global conventions: [boundary conventions](../../apps/api/docs/CONVENTIONS.md), [authentication](../../apps/api/docs/AUTH.md), [error handling](../../apps/api/docs/ERROR_HANDLING.md), [database context](../../apps/api/docs/DATABASE.md). Product rules remain in [product context](../product-context.md).
+
+## RM supplier authorization
+
+RM linked suppliers and supplier-derived prices are projected only for supplier categories the actor may read (`supplier:read` General, `supplier:fragrance:read` FFO). Search and supplier filtering follow that boundary. Material editing requires existing RM write access and, for any material linked to FFO or any incoming FFO association, fragrance read. RM responses expose optional `can_edit` for UI controls; backend guards direct update, bulk eligibility and import. System-position bypass follows hasPerm.

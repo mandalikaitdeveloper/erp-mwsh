@@ -8,6 +8,8 @@ import * as exchangeRateService from "../../master/exchange-rate/exchange-rate.s
 import type { RequestRMDTO, QueryRMDTO, ParamRMDTO, RequestRMBulkForecastDTO, ResponseRMDTO } from "./rm.schema.js";
 import type { RequestUser } from "../../../../types/index.js";
 
+const supplierAccess = (c: Context): rmService.SupplierReadAccess => ({ general: hasPerm(c, "supplier:read"), fragrance: hasPerm(c, "supplier:fragrance:read") });
+
 const stripForecastParam = (item: ResponseRMDTO, can: boolean): ResponseRMDTO => ({
     ...item,
     z_value: can ? item.z_value : null,
@@ -16,21 +18,21 @@ const stripForecastParam = (item: ResponseRMDTO, can: boolean): ResponseRMDTO =>
 export const listHandler = async (c: Context) => {
     const query = getValidated<QueryRMDTO>(c, "query");
     const can = hasPerm(c, "inventory:rm-forecast:read");
-    const data = await rmService.list(query);
+    const data = await rmService.list(query, supplierAccess(c));
     return sendSuccess(c, { ...data, items: data.items.map((item) => stripForecastParam(item, can)) }, 200);
 };
 
 export const detailHandler = async (c: Context) => {
     const { slug } = getValidated<ParamRMDTO>(c, "param");
     const can = hasPerm(c, "inventory:rm-forecast:read");
-    return sendSuccess(c, stripForecastParam(await rmService.detail(slug), can), 200);
+    return sendSuccess(c, stripForecastParam(await rmService.detail(slug, supplierAccess(c)), can), 200);
 };
 
 export const createHandler = async (c: Context) => {
     const body       = getValidated<RequestRMDTO>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
     const can        = hasPerm(c, "inventory:rm-forecast:read");
-    const data       = await rmService.create(body, actorEmail);
+    const data       = await rmService.create(body, actorEmail, supplierAccess(c));
     await logActivity(c, "CREATE", `RM: ${data.name}`);
     return sendSuccess(c, stripForecastParam(data, can), 201);
 };
@@ -40,7 +42,7 @@ export const updateHandler = async (c: Context) => {
     const body       = getValidated<Partial<RequestRMDTO>>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
     const can        = hasPerm(c, "inventory:rm-forecast:read");
-    const data       = await rmService.update(slug, body, actorEmail);
+    const data       = await rmService.update(slug, body, actorEmail, supplierAccess(c));
     await logActivity(c, "UPDATE", `RM #${slug}: ${data.name}`);
     return sendSuccess(c, stripForecastParam(data, can), 200);
 };
@@ -48,7 +50,7 @@ export const updateHandler = async (c: Context) => {
 export const setForecastEligibilityHandler = async (c: Context) => {
     const body = getValidated<RequestRMBulkForecastDTO>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const data = await rmService.setForecastEligibility(body.slugs, body.is_others, actorEmail);
+    const data = await rmService.setForecastEligibility(body.slugs, body.is_others, actorEmail, supplierAccess(c));
     await logActivity(c, "UPDATE", `Set is_others=${body.is_others} for ${data.affected} RM`);
     return sendSuccess(c, data, 200);
 };
@@ -88,7 +90,7 @@ export const exportCsvHandler = async (c: Context) => {
     const query  = getValidated<QueryRMDTO>(c, "query");
     const includeForecast = hasPerm(c, "inventory:rm-forecast:read");
     const er     = await exchangeRateService.getLatest();
-    const buffer = await rmService.exportCsv(query, er.rates, { includeForecast });
+    const buffer = await rmService.exportCsv(query, er.rates, { includeForecast, supplierAccess: supplierAccess(c) });
     return csvResponse(buffer, `rm-export-${Date.now()}.csv`);
 };
 
@@ -96,7 +98,7 @@ export const exportRowsHandler = async (c: Context) => {
     const query = getValidated<QueryRMDTO>(c, "query");
     const includeForecast = hasPerm(c, "inventory:rm-forecast:read");
     const er    = await exchangeRateService.getLatest();
-    const data  = await rmService.exportRows(query, er.rates, { includeForecast });
+    const data  = await rmService.exportRows(query, er.rates, { includeForecast, supplierAccess: supplierAccess(c) });
     return sendSuccess(c, data, 200);
 };
 
@@ -104,7 +106,7 @@ export const reportPrintHandler = async (c: Context) => {
     const request = getValidated<RequestRMReportDTO>(c, "json");
     const includeForecast = hasPerm(c, "inventory:rm-forecast:read");
     const er = await exchangeRateService.getLatest();
-    const data = await rmService.reportRows(request, er.rates, { includeForecast });
+    const data = await rmService.reportRows(request, er.rates, { includeForecast, supplierAccess: supplierAccess(c) });
     await logActivity(c, "CREATE", `Report rm: print, scope=${request.scope}, columns=${request.columns?.length ?? "default"}`);
     return sendSuccess(c, data, 200);
 };
@@ -113,7 +115,7 @@ export const reportCsvHandler = async (c: Context) => {
     const request = getValidated<RequestRMReportDTO>(c, "json");
     const includeForecast = hasPerm(c, "inventory:rm-forecast:read");
     const er = await exchangeRateService.getLatest();
-    const data = await rmService.reportCsv(request, er.rates, { includeForecast });
+    const data = await rmService.reportCsv(request, er.rates, { includeForecast, supplierAccess: supplierAccess(c) });
     await logActivity(c, "CREATE", `Report rm: csv, scope=${request.scope}, columns=${request.columns?.length ?? "default"}`);
     return csvResponse(data, "rm-report.csv");
 };

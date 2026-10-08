@@ -7,6 +7,7 @@ import {
     NotFoundError,
     ConflictError,
     PayloadTooLargeError,
+    ForbiddenError,
 } from "../../../../../lib/errors.js";
 import { enqueueRMImport, rmImportQueue } from "./queue/rm-import.queue.js";
 import {
@@ -257,6 +258,7 @@ export const execute = async (
     importId: string,
     mode: "skip" | "update",
     actorEmail: string,
+    canReadFragrance = true,
 ): Promise<ResponseEnqueueRMImportDTO> => {
     const lockKey = `${PREFIX}:lock:${importId}`;
     // Lock TTL 1800s: worker can run up to 30 min; lock released explicitly on completion/failure.
@@ -271,7 +273,16 @@ export const execute = async (
             throw new BadRequestError("Data preview tidak valid atau sudah kadaluwarsa");
         }
 
-        await enqueueRMImport(importId, mode, actorEmail);
+        if (!canReadFragrance) {
+            const rows = cache.rows.filter(row => row.errors.length === 0);
+            for (let index = 0; index < rows.length; index += 1000) {
+                const batch = rows.slice(index, index + 1000);
+                const protectedMaterials = await prisma.rawMaterial.count({ where: { OR: [{ slug: { in: batch.flatMap(row => row.slug ? [row.slug] : []) } }, { barcode: { in: batch.map(row => row.barcode) } }], supplier_materials: { some: { supplier: { is_fragrance: true } } } } });
+                const protectedSuppliers = await prisma.supplier.count({ where: { code: { in: batch.flatMap(row => row.supplier ? [row.supplier] : []) }, is_fragrance: true } });
+                if (protectedMaterials || protectedSuppliers) throw new ForbiddenError("Tidak memiliki akses untuk mengubah material ini.");
+            }
+        }
+        await enqueueRMImport(importId, mode, actorEmail, canReadFragrance);
 
         return {
             import_id: importId,

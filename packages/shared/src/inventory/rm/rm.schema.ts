@@ -71,6 +71,7 @@ export const ResponseRMSchema = z.object({
   unit: z.string().nullable(),
   raw_mat_category: z.object({ slug: z.string(), name: z.string() }).nullable(),
   suppliers: z.array(ResponseSupplierMaterialSchema).default([]),
+  can_edit: z.boolean().optional(),
   updated_by: z.string().nullable(),
   created_at: zDate,
   updated_at: zDate.nullable(),

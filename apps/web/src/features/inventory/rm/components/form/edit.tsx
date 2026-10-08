@@ -74,6 +74,7 @@ export function EditRMBody({
     }, [rm, form]);
 
     const onSubmit = async (body: RequestRMDTO) => {
+        if (rm?.can_edit === false) return;
         try {
             await update.mutateAsync({ slug, body });
             onSuccess?.();
@@ -83,6 +84,8 @@ export function EditRMBody({
             }
         }
     };
+
+    if (rm?.can_edit === false) return <p role="alert" className="text-sm text-muted-foreground">Tidak memiliki akses untuk mengubah material ini.</p>;
 
     return (
         <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="flex min-w-0 flex-col gap-4">
