@@ -26,17 +26,20 @@ function ColumnHeader({ pinned, value, drag, children, ...props }: {
     "aria-labelledby"?: string;
     "data-column-id": string;
     "data-pin-side"?: string;
+    colSpan?: number;
     children: ReactNode;
 }) {
     return pinned ? <th {...props}>{children}</th> : <Reorder.Item as="th" value={value} drag={drag} {...props}>{children}</Reorder.Item>;
 }
 
-export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setColumnOrder, renderSubComponent }: {
+export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setColumnOrder, renderSubComponent, showFooter = false, stickyFirstColumn = false }: {
     table: Table<TData>;
     columnOrder: ColumnOrderState;
     enableReorder: boolean;
     setColumnOrder: (updater: Updater<ColumnOrderState>) => void;
     renderSubComponent?: (row: TData) => ReactNode;
+    showFooter?: boolean;
+    stickyFirstColumn?: boolean;
 }) {
     const headerId = useId();
     return (
@@ -65,8 +68,10 @@ export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setCol
                                 aria-labelledby={header.isPlaceholder ? undefined : `${headerId}-${groupIndex}-${index}`}
                                 data-column-id={header.column.id}
                                 data-pin-side={header.column.getIsPinned() || undefined}
+                                colSpan={header.colSpan}
                                 className={cn(
-                                    "sticky top-0 whitespace-nowrap px-4 py-3 text-left text-[10px] font-black uppercase tracking-wider",
+                                    "whitespace-nowrap px-4 py-3 text-left text-[10px] font-black uppercase tracking-wider",
+                                    table.getHeaderGroups().length === 1 && "sticky top-0",
                                     "border-b border-r border-border bg-muted text-muted-foreground",
                                     "transition-colors duration-200",
                                     enableReorder && !header.column.getIsPinned() && "cursor-grab active:cursor-grabbing",
@@ -78,6 +83,7 @@ export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setCol
                                         "rounded-tr",
                                     header.column.columnDef.meta?.headerClassName,
                                     pinClass(header.column.getIsPinned(), true),
+                                    stickyFirstColumn && index === 0 && "sticky left-0 z-20 bg-muted",
                                 )}
                             >
                                 {header.isPlaceholder ? null : (
@@ -116,7 +122,7 @@ export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setCol
                             <tr
                                 className="group transition-colors hover:bg-muted/50"
                             >
-                                {row.getVisibleCells().map((cell) => (
+                                {row.getVisibleCells().map((cell, index) => (
                                     <td
                                         key={cell.id}
                                         data-column-id={cell.column.id}
@@ -128,6 +134,7 @@ export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setCol
                                                 "",
                                             cell.column.columnDef.meta?.getCellClassName?.(row.original, cell),
                                             pinClass(cell.column.getIsPinned(), false),
+                                            stickyFirstColumn && index === 0 && "sticky left-0 z-10 bg-card",
                                         )}
                                     >
                                         {flexRender(
@@ -165,6 +172,13 @@ export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setCol
                     </tr>
                 )}
             </tbody>
+            {showFooter && <tfoot className="bg-muted font-bold">
+                {table.getFooterGroups().map((group) => <tr key={group.id}>
+                    {group.headers.map((header, index) => <td key={header.id} colSpan={header.colSpan} className={cn("border border-border px-4 py-3 text-sm text-foreground", stickyFirstColumn && index === 0 && "sticky left-0 z-10 bg-muted")}>
+                        {header.isPlaceholder ? null : flexRender(header.column.columnDef.footer, header.getContext())}
+                    </td>)}
+                </tr>)}
+            </tfoot>}
         </table>
     );
 }

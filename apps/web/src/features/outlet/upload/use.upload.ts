@@ -10,6 +10,7 @@ import type {
 import * as uploadService from "./upload.service";
 import { uploadQueries, UPLOAD_QUERY_ROOT } from "./upload.queries";
 import { canSaveUpload, initialUploadState, uploadReducer } from "./upload-state";
+import { VIEW_QUERY_ROOT } from "../view/view.queries";
 
 export function useFormOutletUpload(kind: OutletUploadKindDTO) {
     return useMutation<ResponseOutletUploadPreviewDTO, ApiClientError, File>({
@@ -28,6 +29,11 @@ export function useActionOutletUpload(kind: OutletUploadKindDTO) {
         retry: false,
         onSuccess: (result) => {
             queryClient.removeQueries({ queryKey: [...UPLOAD_QUERY_ROOT, kind, "preview", result.upload_id] });
+            void queryClient.invalidateQueries({
+                queryKey: VIEW_QUERY_ROOT,
+                predicate: (query) => query.queryKey[2] === kind,
+                refetchType: "none",
+            });
             notify({ title: kind === "SALES" ? "Upload Sales" : "Upload BARDAT", message: "Data bulanan berhasil disimpan." });
         },
     });

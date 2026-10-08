@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import { isPathActive } from "@/components/layout/sidebar.config";
 
 describe("isPathActive", () => {
+    it("does not mark read-only Sales/BARDAT active on separate upload routes", () => {
+        expect(isPathActive("/outlet/sales/upload", "/outlet/sales")).toBe(false);
+        expect(isPathActive("/outlet/bardat/upload", "/outlet/bardat")).toBe(false);
+    });
     it("matches an exact path", () => {
         expect(isPathActive("/forecast", "/forecast")).toBe(true);
     });

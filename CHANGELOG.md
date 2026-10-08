@@ -20,6 +20,11 @@
 
 ### Added
 
+- Read-only Outlet Sales and BARDAT pages display uploaded monthly JSON as FG
+  grids with URL filters, FG pagination, explicit page totals and filtered totals.
+  Separate read permissions protect each dataset; upload success invalidates its
+  view cache. Historical rows remain visible when master names are unavailable.
+
 - FG Issuance imports support one wide CSV with `SKU` and active channel-code
   columns. Blank cells preserve quantities; explicit zero replaces them. Preview
   and results show channel-level write counts, while legacy `CODE,QTY` imports
