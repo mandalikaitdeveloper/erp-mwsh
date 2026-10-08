@@ -2,8 +2,10 @@ import { Search, SlidersHorizontal, FilterX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { SelectFilter } from "@/components/ui/form/select";
+import { MonthPicker } from "@/components/ui/form/month-picker";
 import type { QueryOutletViewDTO, ResponseOutletViewDTO } from "@erp/shared/outlet/view/view.schema";
 import { viewFilterOptions } from "../view-state";
 
@@ -38,9 +40,12 @@ export function ViewFilters({
                         Filter & Pencarian
                     </span>
                     {hasActiveFilters && (
-                        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-primary">
+                        <Badge
+                            variant="secondary"
+                            className="rounded-full bg-primary/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-primary border-transparent"
+                        >
                             Filter Aktif
-                        </span>
+                        </Badge>
                     )}
                 </div>
                 {hasActiveFilters && (
@@ -82,25 +87,19 @@ export function ViewFilters({
 
                 <div>
                     <Label
-                        htmlFor="outlet-view-period"
                         className="text-[10px] font-extrabold uppercase text-muted-foreground"
                     >
                         Bulan / Tahun
                     </Label>
-                    <Input
-                        id="outlet-view-period"
-                        type="month"
-                        min="2000-01"
-                        max="2100-12"
-                        className="mt-1 h-9 bg-card font-mono text-xs font-medium shadow-none"
-                        value={`${query.year}-${String(query.month).padStart(2, "0")}`}
-                        onChange={(event) => {
-                            if (/^\d{4}-\d{2}$/.test(event.target.value)) {
-                                const [year, month] = event.target.value.split("-").map(Number);
-                                if (year && month && year >= 2000 && year <= 2100) patch({ year, month });
-                            }
-                        }}
-                    />
+                    <div className="mt-1">
+                        <MonthPicker
+                            value={{ month: query.month, year: query.year }}
+                            onChange={({ month, year }) => {
+                                if (year >= 2000 && year <= 2100) patch({ year, month });
+                            }}
+                            className="h-9 bg-card text-xs font-medium shadow-none"
+                        />
+                    </div>
                 </div>
 
                 <div>

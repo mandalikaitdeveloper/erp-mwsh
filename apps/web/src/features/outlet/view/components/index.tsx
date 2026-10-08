@@ -12,7 +12,10 @@ import {
     Upload,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
+import { KpiCard } from "@/components/dashboard/kpi-card";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { Can } from "@/components/auth/can";
@@ -58,9 +61,12 @@ export function OutletDataView({
                     <div>
                         <div className="flex items-center gap-2">
                             <h1 className="text-2xl font-bold tracking-tight text-foreground">{label}</h1>
-                            <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-muted-foreground">
+                            <Badge
+                                variant="outline"
+                                className="rounded-full border-border bg-muted px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-muted-foreground shadow-none"
+                            >
                                 {kind}
-                            </span>
+                            </Badge>
                         </div>
                         <p className="mt-1 text-sm text-muted-foreground">
                             Data bulanan dari upload JSON. Tampilan hanya baca untuk monitoring stok dan distribusi.
@@ -107,29 +113,26 @@ export function OutletDataView({
 
                 {/* Error Banner */}
                 {result.isError && (
-                    <div
-                        role="alert"
-                        className="flex flex-col gap-3 rounded-md border border-destructive/25 bg-destructive/10 p-4 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                        <div className="flex items-center gap-3">
-                            <AlertCircle className="size-5 shrink-0 text-destructive" aria-hidden />
+                    <Alert variant="destructive" className="border-destructive/25 bg-destructive/10">
+                        <AlertCircle className="size-4" />
+                        <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                             <div>
-                                <p className="text-sm font-semibold text-destructive">Gagal membaca data outlet</p>
-                                <p className="text-xs text-muted-foreground">
+                                <AlertTitle className="text-sm font-semibold">Gagal Membaca Data Outlet</AlertTitle>
+                                <AlertDescription className="text-xs text-destructive/90">
                                     Terjadi kendala saat memuat data. Silakan coba muat ulang.
-                                </p>
+                                </AlertDescription>
                             </div>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                className="shrink-0 border-destructive/25 text-xs text-destructive shadow-none hover:bg-destructive/10"
+                                onClick={() => void result.refetch()}
+                            >
+                                <RefreshCw className="mr-1.5 size-3.5" aria-hidden />
+                                Coba lagi
+                            </Button>
                         </div>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            className="border-destructive/25 text-xs text-destructive hover:bg-destructive/10"
-                            onClick={() => void result.refetch()}
-                        >
-                            <RefreshCw className="mr-1.5 size-3.5" aria-hidden />
-                            Coba lagi
-                        </Button>
-                    </div>
+                    </Alert>
                 )}
 
                 {/* Loading State */}
@@ -140,64 +143,35 @@ export function OutletDataView({
                     <>
                         {/* KPI Summary Cards */}
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                            <Card className="gap-0 rounded-md border-border py-0 shadow-none">
-                                <CardContent className="flex items-center justify-between p-4">
-                                    <div className="space-y-1">
-                                        <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
-                                            Total Produk (FG)
-                                        </p>
-                                        <p className="text-2xl font-bold font-mono tabular-nums text-foreground">
-                                            {result.data.total}
-                                        </p>
-                                        <p className="text-[10px] text-muted-foreground">
-                                            SKU terdaftar pada periode ini
-                                        </p>
-                                    </div>
-                                    <div className="rounded-md bg-primary/10 p-2.5 text-primary ring-1 ring-primary/20">
-                                        <Package className="size-5" aria-hidden />
-                                    </div>
-                                </CardContent>
-                            </Card>
+                            <KpiCard
+                                label="Total Produk (FG)"
+                                value={String(result.data.total)}
+                                hint="SKU terdaftar pada periode ini"
+                                icon={Package}
+                                accent="primary"
+                                loading={result.isFetching}
+                            />
 
-                            <Card className="gap-0 rounded-md border-border py-0 shadow-none">
-                                <CardContent className="flex items-center justify-between p-4">
-                                    <div className="space-y-1">
-                                        <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
-                                            Total Quantity
-                                        </p>
-                                        <p className="text-2xl font-bold font-mono tabular-nums text-foreground">
-                                            {formatQuantity(result.data.filtered_total_quantity)}
-                                        </p>
-                                        <p className="text-[10px] text-muted-foreground">
-                                            Akumulasi unit terfilter
-                                        </p>
-                                    </div>
-                                    <div className="rounded-md bg-primary/10 p-2.5 text-primary ring-1 ring-primary/20">
-                                        <Layers className="size-5" aria-hidden />
-                                    </div>
-                                </CardContent>
-                            </Card>
+                            <KpiCard
+                                label="Total Quantity"
+                                value={formatQuantity(result.data.filtered_total_quantity)}
+                                hint="Akumulasi unit terfilter"
+                                icon={Layers}
+                                accent="info"
+                                loading={result.isFetching}
+                            />
 
-                            <Card className="gap-0 rounded-md border-border py-0 shadow-none sm:col-span-2 lg:col-span-1">
-                                <CardContent className="flex items-center justify-between p-4">
-                                    <div className="space-y-1">
-                                        <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
-                                            Periode Aktif
-                                        </p>
-                                        <p className="text-2xl font-bold text-foreground">
-                                            {MONTH_NAMES[query.month - 1] ?? query.month} {query.year}
-                                        </p>
-                                        <p className="text-[10px] text-muted-foreground">
-                                            {result.data.has_data
-                                                ? `${result.data.columns.length} kolom tanggal outlet`
-                                                : "Belum ada upload"}
-                                        </p>
-                                    </div>
-                                    <div className="rounded-md bg-primary/10 p-2.5 text-primary ring-1 ring-primary/20">
-                                        <Calendar className="size-5" aria-hidden />
-                                    </div>
-                                </CardContent>
-                            </Card>
+                            <KpiCard
+                                label="Periode Aktif"
+                                value={`${MONTH_NAMES[query.month - 1] ?? query.month} ${query.year}`}
+                                hint={
+                                    result.data.has_data
+                                        ? `${result.data.columns.length} kolom tanggal outlet`
+                                        : "Belum ada upload"
+                                }
+                                icon={Calendar}
+                                accent="primary"
+                            />
                         </div>
 
                         {/* Empty States or Data Table */}
@@ -257,9 +231,12 @@ export function OutletDataView({
                                         <span className="text-xs font-bold uppercase tracking-wider text-foreground">
                                             Matriks {label}
                                         </span>
-                                        <span className="rounded-full border border-border bg-muted px-2 py-0.5 font-mono text-[10px] font-bold text-muted-foreground">
+                                        <Badge
+                                            variant="outline"
+                                            className="rounded-full border-border bg-muted px-2 py-0.5 font-mono text-[10px] font-bold text-muted-foreground shadow-none"
+                                        >
                                             {result.data.total} FG
-                                        </span>
+                                        </Badge>
                                     </div>
                                     <div
                                         className="flex items-center gap-2 text-xs text-muted-foreground"
