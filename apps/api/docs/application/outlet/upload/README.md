@@ -31,7 +31,8 @@ the owner-bound preview session and the short-lived commit lease.
 | POST   | `/sales/upload/execute`                          | JSON `{ upload_id }`     | Result, 200 |
 | POST   | `/bardat/upload/execute`                         | JSON `{ upload_id }`     | Result, 200 |
 
-Out of scope: list/detail grids, edit/delete, BARDAT cycle, safety stock,
+Read-only grids are now documented separately in [Outlet View](../view/README.md).
+Upload itself remains unchanged. Out of upload scope: edit/delete, BARDAT cycle, safety stock,
 Forecast integration, CSV/XLSX import, S3, version history, deployments, master
 Outlet changes.
 

@@ -53,6 +53,8 @@ interface DataTableProps<TData, TValue> {
     /** When provided, table enables row expansion. Function returns React node to render
      *  beneath the row when expanded. Backward-compatible: omitting keeps default behavior. */
     renderSubComponent?: (row: TData) => React.ReactNode;
+    showFooter?: boolean;
+    stickyFirstColumn?: boolean;
 }
 
 const isColumnOrderState = (value: unknown): value is ColumnOrderState =>
@@ -88,6 +90,8 @@ export function DataTable<TData, TValue>({
     selectedCount,
     renderSubComponent,
     onVisibleColumnIdsChange,
+    showFooter = false,
+    stickyFirstColumn = false,
 }: DataTableProps<TData, TValue>) {
     const { pinning, isReady: pinningReady, setPinning, reset: resetPinning } = useColumnPinning(tableId, persistState);
     const containerRef = useRef<HTMLDivElement>(null);
@@ -355,7 +359,8 @@ export function DataTable<TData, TValue>({
                     className="overflow-auto max-h-[600px] scrollbar-thin scrollbar-thumb-border"
                 >
                     <DataTableGrid table={table} columnOrder={columnOrder} enableReorder={enableReorder}
-                        setColumnOrder={setColumnOrder} renderSubComponent={renderSubComponent} />
+                        setColumnOrder={setColumnOrder} renderSubComponent={renderSubComponent}
+                        showFooter={showFooter} stickyFirstColumn={stickyFirstColumn} />
                 </div>
             </div>
 

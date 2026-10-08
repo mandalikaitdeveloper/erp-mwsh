@@ -74,6 +74,8 @@ lengkap; baca feature spec dan kontrak aktual sebelum mengandalkannya.
 - Purchase dan purchase-order workflow yang terdokumentasi.
 - Forecast.
 - Shared Zod contracts untuk domain-domain yang berada di `packages/shared`.
+- Outlet Sales/BARDAT menggunakan upload JSON bulanan dan view grid read-only;
+  capability ini tidak mencakup modul Sales umum, inventory sync, atau BARDAT Cycle.
 
 ### Target or unverified domains
 

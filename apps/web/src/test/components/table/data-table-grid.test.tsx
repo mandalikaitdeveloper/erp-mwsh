@@ -14,6 +14,27 @@ const columns: ColumnDef<Row>[] = [
 describe("DataTable grid borders", () => {
     beforeEach(() => window.localStorage.clear());
 
+    test("spans grouped headers and footers while retaining sticky FG cells", () => {
+        const grouped: ColumnDef<Row>[] = [
+            { accessorKey: "code", header: "FG", footer: "Total halaman", enablePinning: false },
+            { id: "outlet-a", header: "Outlet A", enablePinning: false, columns: [
+                { accessorKey: "name", header: "2026-04-01", footer: "3", enablePinning: false },
+                { id: "day-two", header: "2026-04-02", cell: () => "0", footer: "0", enablePinning: false },
+            ] },
+        ];
+        render(<DataTable tableId="grouped-view" columns={grouped} data={[{ code: "FG001", name: "3" }]}
+            page={1} pageSize={25} total={1} onPageChange={() => {}} onPageSizeChange={() => {}}
+            enableReorder={false} persistState={false} showFooter stickyFirstColumn />);
+        expect(screen.getByRole("columnheader", { name: /^Outlet A$/ }).getAttribute("colspan")).toBe("2");
+        const table = screen.getByRole("table");
+        for (const row of table.querySelectorAll("thead tr, tfoot tr")) {
+            expect([...row.children].reduce((sum, cell) => sum + Number(cell.getAttribute("colspan") ?? 1), 0)).toBe(3);
+            expect(row.children[0]?.className).toContain("left-0");
+        }
+        expect(screen.getByRole("cell", { name: "FG001" }).className).toContain("left-0");
+        expect(table.querySelector("tfoot")?.textContent).toContain("Total halaman");
+    });
+
     test("renders a border around every header and body cell", () => {
         render(
             <DataTable

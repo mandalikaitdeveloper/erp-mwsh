@@ -69,6 +69,33 @@ export const readRevision = async (path: string): Promise<string | null> => {
     }
 };
 
+/** One handle binds size, bytes and caller hash to the same atomic snapshot. */
+export const readBoundedFile = async (path: string, maxBytes: number): Promise<Buffer | null> => {
+    let handle: FileHandle | undefined;
+    try {
+        handle = await open(path, "r");
+        const info = await handle.stat();
+        if (!info.isFile() || info.size > maxBytes) throw new StorageError("Ukuran file JSON aktif tidak valid");
+        const chunks: Buffer[] = [];
+        let size = 0;
+        while (true) {
+            const buffer = Buffer.alloc(Math.min(64 * 1024, maxBytes - size + 1));
+            const { bytesRead } = await handle.read(buffer, 0, buffer.length, null);
+            if (bytesRead === 0) break;
+            size += bytesRead;
+            if (size > maxBytes) throw new StorageError("Ukuran file JSON aktif tidak valid");
+            chunks.push(buffer.subarray(0, bytesRead));
+        }
+        return Buffer.concat(chunks, size);
+    } catch (error) {
+        if (errorCode(error) === "ENOENT") return null;
+        if (error instanceof StorageError) throw error;
+        throw new StorageError("Gagal membaca file JSON aktif");
+    } finally {
+        if (handle) await closeQuietly(handle);
+    }
+};
+
 const SERVER_TEMP_PATTERN = /^\..+\.[A-Za-z0-9._-]+\.\d+\.[0-9a-f-]{36}\.tmp$/;
 
 export const isServerTempFile = (name: string): boolean => SERVER_TEMP_PATTERN.test(name);

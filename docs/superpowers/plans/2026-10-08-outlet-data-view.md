@@ -36,6 +36,7 @@
 - Test target/backup/restore controller `/root`; record lease before each DB runner. No development reset/seed.
 - Security/quality review fixed checkpoints follow selected execution mode and repository flow.
 - Do not infer execution mode/executor from approval of design or spec.
+- Browser skipped by explicit user `no` (2026-10-08 20:19 WIB); do not start servers/browser. Record visual behavior unverified.
 
 ## File and dependency map
 
@@ -207,7 +208,7 @@ export const viewQueries = {
 
 **REQUIRED SKILL:** `frontend-dev-flow`, `frontend-ui-design`, `frontend-query-hooks`, `frontend-type-safety`, `rbac-permissions`, `webapp-testing`.
 
-**Files:** Create route `apps/web/src/app/(application)/outlet/{sales,bardat}/index.tsx`; create view/components/index.tsx, grid-columns.tsx and view-filters.tsx; modify `apps/web/src/components/layout/sidebar.config.ts` and generated route tree through normal generator; extend `apps/web/src/test/layout/sidebar.permissions.test.ts`.
+**Files:** Create route `apps/web/src/app/(application)/outlet/{sales,bardat}/index.tsx`; create view/components/index.tsx, grid-columns.tsx and view-filters.tsx; modify `apps/web/src/components/layout/sidebar.config.ts` and generated route tree through normal generator; extend `apps/web/src/test/layout/sidebar.permissions.test.ts`. Existing DataTable lacks footer/default sticky FG support: add optional `showFooter`/`stickyFirstColumn` props in `components/ui/table/data.tsx` and `data-table-grid.tsx`, defaults false, leaving other tables' behavior intact. Baseline UI correction: two `sidebar-nav.test.tsx` selectors updated from obsolete `Forecast FG` to actual `Forecast`, preserving all horizon assertions; baseline reproduction recorded.
 
 **Verification:** Web `bun run check`, `bun run test:logic src/test/layout/sidebar.permissions.test.ts`, `bun run build`; browser evidence ledger.
 
@@ -248,15 +249,15 @@ export const viewQueries = {
 
 | Scope | Owner | Command/target | Status/evidence |
 | --- | --- | --- | --- |
-| Planning | Root | workflow/diff/parity | Run before plan commit |
-| Legacy HEAD delta | Root | isolated read-only inspection | Pending T1 |
-| DB prerequisite | Root | schema code indexes | Pending execution reconfirmation |
-| Test lease | Root | test PostgreSQL/Redis identity + backups | Unassigned; no runner started |
-| Shared contract SHA | Root | T2 tests/check | Not created |
-| Backend | Selected executor | T3–T5 + T9 | Not started |
-| Frontend | Selected executor | T6–T7 + T9 | Not started |
-| Browser | Root | URL/request/render/UIT | Not started |
-| Reviews/docs | Root | T8–T9 | Not started |
+| Planning | Root | workflow/diff/parity | PASS |
+| Legacy HEAD delta | Root | isolated read-only inspection | Relevant grids unchanged; Cycle delta out of scope |
+| DB prerequisite | Root | schema code indexes | Unique codes verified; no migration for view |
+| Test lease | Root | test PostgreSQL/Redis identity + backups | All runs restored/released; full suite required two existing migrations within test session |
+| Shared contract SHA | Root | T2 tests/check | a348d5dd; 23 focused and 583 full pass; Indonesian message follow-up check pass |
+| Backend | Root | T3–T5 + T9 | Implemented; full 2943 pass; gate/build pass |
+| Frontend | Root | T6–T7 + T9 | Implemented; gate 1059 logic pass; UI baseline 907/4 then stale selector correction 8 pass |
+| Browser | Root | URL/request/render/UIT | Explicit user no; skipped/unverified |
+| Reviews/docs | Root | T8–T9 | Both checkpoints approved; backend clean; both P2 fixed; independent FE re-review clean; docs/security evidence clean |
 | Remote CI | Root | Exact branch workflow | Outside current delivery scope |
 
 ## Plan self-review
@@ -266,3 +267,35 @@ export const viewQueries = {
 - SOP §9–10 → Global Constraints and annotated tasks; read-only Request/Param N/A retained.
 - Shared tested commit required before either consumer; real API only required for integration/browser.
 - Mode/executor intentionally PENDING until user selection. No implementation started by plan authoring.
+
+## Execution progress
+
+T1/T2 prerequisites completed. T3–T8 implementation and applicable checks completed;
+consumer source committed locally with hooks active; final ledger/schema-message
+inclusion is recorded with the local finalization commit. Browser steps superseded
+by explicit user skip. T9: local broad verification and both builds completed;
+security reviews PASS and user checkpoint approved; independent quality review
+completed, both P2 fixes approved/resolved and independent re-review clean. See
+`docs/superpowers/reviews/2026-10-08-outlet-data-view-verification.md` for failed
+attempts, fixes, exact commands/logs and limits; do not label baseline-red runs PASS.
+
+## Completion checklist
+
+- [x] T1 legacy comparison, baseline and existing index prerequisite.
+- [x] T2 canonical shared contract/read registry and tested fork commit.
+- [x] T3 bounded same-handle snapshot reader and unchanged upload regressions.
+- [x] T4 master enrichment/filter/pivot/totals and historical row preservation.
+- [x] T5 GET adapters/registration/auth/query/response integration evidence.
+- [x] T6 FE transport/account-kind-query cache/URL state/upload invalidation.
+- [x] T7 read-only routes, grouped headers, sticky FG, footer and URL filter controls.
+- [x] Browser verification intentionally skipped by explicit user instruction.
+- [x] T8 API/frontend docs, local Postman, UIT, CHANGELOG and product status.
+- [x] T9 security/code review checkpoints approved; both P2 fixes RED/GREEN and re-review clean.
+- [x] Fresh affected frontend typecheck/check and tests; unchanged broader evidence retained.
+- [x] Final frontend build and local consumer commit with hooks active.
+- [ ] Push/PR/remote CI (not requested; outside current delivery scope).
+
+Local finalization: final web build exit 0; committed branch security-quality gate
+PASS with both BE/FE scopes. No push/merge performed. Source validation messages
+localized in shared; focused shared/RBAC regression remains 23 pass. Final Git
+status and SHA are reported by the executor after the final commit succeeds.

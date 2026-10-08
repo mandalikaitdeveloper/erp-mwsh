@@ -32,7 +32,9 @@ import { Route as applicationInventoryRmIndexRouteImport } from './app/(applicat
 import { Route as applicationMasterExchangeRateIndexRouteImport } from './app/(application)/master/exchange-rate/index'
 import { Route as applicationMasterUnitIndexRouteImport } from './app/(application)/master/unit/index'
 import { Route as applicationMeAddressIndexRouteImport } from './app/(application)/me/address/index'
+import { Route as applicationOutletBardatIndexRouteImport } from './app/(application)/outlet/bardat/index'
 import { Route as applicationOutletBardatUploadRouteImport } from './app/(application)/outlet/bardat/upload'
+import { Route as applicationOutletSalesIndexRouteImport } from './app/(application)/outlet/sales/index'
 import { Route as applicationOutletSalesUploadRouteImport } from './app/(application)/outlet/sales/upload'
 import { Route as applicationPurchaseDiscrepancyIndexRouteImport } from './app/(application)/purchase/discrepancy/index'
 import { Route as applicationPurchaseDocsIndexRouteImport } from './app/(application)/purchase/docs/index'
@@ -205,10 +207,22 @@ const applicationMeAddressIndexRoute =
     path: '/me/address/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationOutletBardatIndexRoute =
+  applicationOutletBardatIndexRouteImport.update({
+    id: '/outlet/bardat/',
+    path: '/outlet/bardat/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationOutletBardatUploadRoute =
   applicationOutletBardatUploadRouteImport.update({
     id: '/outlet/bardat/upload',
     path: '/outlet/bardat/upload',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationOutletSalesIndexRoute =
+  applicationOutletSalesIndexRouteImport.update({
+    id: '/outlet/sales/',
+    path: '/outlet/sales/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationOutletSalesUploadRoute =
@@ -484,6 +498,8 @@ export interface FileRoutesByFullPath {
   '/master/exchange-rate/': typeof applicationMasterExchangeRateIndexRoute
   '/master/unit/': typeof applicationMasterUnitIndexRoute
   '/me/address/': typeof applicationMeAddressIndexRoute
+  '/outlet/bardat/': typeof applicationOutletBardatIndexRoute
+  '/outlet/sales/': typeof applicationOutletSalesIndexRoute
   '/purchase/discrepancy/': typeof applicationPurchaseDiscrepancyIndexRoute
   '/purchase/docs/': typeof applicationPurchaseDocsIndexRoute
   '/purchase/draft/': typeof applicationPurchaseDraftIndexRoute
@@ -549,6 +565,8 @@ export interface FileRoutesByTo {
   '/master/exchange-rate': typeof applicationMasterExchangeRateIndexRoute
   '/master/unit': typeof applicationMasterUnitIndexRoute
   '/me/address': typeof applicationMeAddressIndexRoute
+  '/outlet/bardat': typeof applicationOutletBardatIndexRoute
+  '/outlet/sales': typeof applicationOutletSalesIndexRoute
   '/purchase/discrepancy': typeof applicationPurchaseDiscrepancyIndexRoute
   '/purchase/docs': typeof applicationPurchaseDocsIndexRoute
   '/purchase/draft': typeof applicationPurchaseDraftIndexRoute
@@ -617,6 +635,8 @@ export interface FileRoutesById {
   '/(application)/master/exchange-rate/': typeof applicationMasterExchangeRateIndexRoute
   '/(application)/master/unit/': typeof applicationMasterUnitIndexRoute
   '/(application)/me/address/': typeof applicationMeAddressIndexRoute
+  '/(application)/outlet/bardat/': typeof applicationOutletBardatIndexRoute
+  '/(application)/outlet/sales/': typeof applicationOutletSalesIndexRoute
   '/(application)/purchase/discrepancy/': typeof applicationPurchaseDiscrepancyIndexRoute
   '/(application)/purchase/docs/': typeof applicationPurchaseDocsIndexRoute
   '/(application)/purchase/draft/': typeof applicationPurchaseDraftIndexRoute
@@ -685,6 +705,8 @@ export interface FileRouteTypes {
     | '/master/exchange-rate/'
     | '/master/unit/'
     | '/me/address/'
+    | '/outlet/bardat/'
+    | '/outlet/sales/'
     | '/purchase/discrepancy/'
     | '/purchase/docs/'
     | '/purchase/draft/'
@@ -750,6 +772,8 @@ export interface FileRouteTypes {
     | '/master/exchange-rate'
     | '/master/unit'
     | '/me/address'
+    | '/outlet/bardat'
+    | '/outlet/sales'
     | '/purchase/discrepancy'
     | '/purchase/docs'
     | '/purchase/draft'
@@ -817,6 +841,8 @@ export interface FileRouteTypes {
     | '/(application)/master/exchange-rate/'
     | '/(application)/master/unit/'
     | '/(application)/me/address/'
+    | '/(application)/outlet/bardat/'
+    | '/(application)/outlet/sales/'
     | '/(application)/purchase/discrepancy/'
     | '/(application)/purchase/docs/'
     | '/(application)/purchase/draft/'
@@ -1026,11 +1052,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationMeAddressIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/outlet/bardat/': {
+      id: '/(application)/outlet/bardat/'
+      path: '/outlet/bardat'
+      fullPath: '/outlet/bardat/'
+      preLoaderRoute: typeof applicationOutletBardatIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/outlet/bardat/upload': {
       id: '/(application)/outlet/bardat/upload'
       path: '/outlet/bardat/upload'
       fullPath: '/outlet/bardat/upload'
       preLoaderRoute: typeof applicationOutletBardatUploadRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/outlet/sales/': {
+      id: '/(application)/outlet/sales/'
+      path: '/outlet/sales'
+      fullPath: '/outlet/sales/'
+      preLoaderRoute: typeof applicationOutletSalesIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/outlet/sales/upload': {
@@ -1365,6 +1405,8 @@ interface applicationRouteRouteChildren {
   applicationMasterExchangeRateIndexRoute: typeof applicationMasterExchangeRateIndexRoute
   applicationMasterUnitIndexRoute: typeof applicationMasterUnitIndexRoute
   applicationMeAddressIndexRoute: typeof applicationMeAddressIndexRoute
+  applicationOutletBardatIndexRoute: typeof applicationOutletBardatIndexRoute
+  applicationOutletSalesIndexRoute: typeof applicationOutletSalesIndexRoute
   applicationPurchaseDiscrepancyIndexRoute: typeof applicationPurchaseDiscrepancyIndexRoute
   applicationPurchaseDocsIndexRoute: typeof applicationPurchaseDocsIndexRoute
   applicationPurchaseDraftIndexRoute: typeof applicationPurchaseDraftIndexRoute
@@ -1430,6 +1472,8 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
     applicationMasterExchangeRateIndexRoute,
   applicationMasterUnitIndexRoute: applicationMasterUnitIndexRoute,
   applicationMeAddressIndexRoute: applicationMeAddressIndexRoute,
+  applicationOutletBardatIndexRoute: applicationOutletBardatIndexRoute,
+  applicationOutletSalesIndexRoute: applicationOutletSalesIndexRoute,
   applicationPurchaseDiscrepancyIndexRoute:
     applicationPurchaseDiscrepancyIndexRoute,
   applicationPurchaseDocsIndexRoute: applicationPurchaseDocsIndexRoute,

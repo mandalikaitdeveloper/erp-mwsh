@@ -2,19 +2,19 @@ import { z } from "zod";
 import { zQueryNumber } from "../../lib/boundary.js";
 import { OutletUploadKindSchema, OutletUploadRowSchema } from "../upload/upload.schema.js";
 
-const optionalFilter = (max: number) => z.string().trim().max(max).transform((value) => value || undefined).optional();
+const optionalFilter = (max: number, label: string) => z.string().trim().max(max, `${label} maksimal ${max} karakter`).transform((value) => value || undefined).optional();
 const quantity = z.number().finite("Quantity harus finite").nonnegative("Quantity tidak boleh negatif");
 const stamp = (year: number, month: number) => `${year}-${String(month).padStart(2, "0")}`;
 
 export const QueryOutletViewSchema = z.object({
-    month: zQueryNumber.pipe(z.number().int().min(1).max(12)),
-    year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)),
-    page: zQueryNumber.pipe(z.number().int().min(1).max(Number.MAX_SAFE_INTEGER)).default(1),
-    take: zQueryNumber.pipe(z.number().int().min(1).max(100)).default(25),
+    month: zQueryNumber.pipe(z.number().int("Bulan harus bilangan bulat").min(1, "Bulan harus antara 1 dan 12").max(12, "Bulan harus antara 1 dan 12")),
+    year: zQueryNumber.pipe(z.number().int("Tahun harus bilangan bulat").min(2000, "Tahun harus antara 2000 dan 2100").max(2100, "Tahun harus antara 2000 dan 2100")),
+    page: zQueryNumber.pipe(z.number().int("Halaman harus bilangan bulat").min(1, "Halaman minimal 1").max(Number.MAX_SAFE_INTEGER, "Halaman terlalu besar")).default(1),
+    take: zQueryNumber.pipe(z.number().int("Jumlah per halaman harus bilangan bulat").min(1, "Jumlah per halaman minimal 1").max(100, "Jumlah per halaman maksimal 100")).default(25),
     date: OutletUploadRowSchema.shape.date.optional(),
-    search: optionalFilter(100),
-    outlet_code: optionalFilter(50),
-    product_code: optionalFilter(100),
+    search: optionalFilter(100, "Pencarian"),
+    outlet_code: optionalFilter(50, "Kode outlet"),
+    product_code: optionalFilter(100, "Kode produk"),
 }).superRefine((query, ctx) => {
     if (query.date && query.date.slice(0, 7) !== stamp(query.year, query.month)) {
         ctx.addIssue({ code: "custom", path: ["date"], message: "Tanggal harus sesuai bulan dan tahun yang dipilih" });

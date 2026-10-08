@@ -421,6 +421,8 @@ Full suite: `bun test src/test/outlet` → **27 pass**. Guard warehouse: `bun te
 
 ## 9. Cross-references
 
+- **Read-only Sales/BARDAT JSON grids:** [View contract](view/README.md)
+
 - **Global conventions:** [`docs/CONVENTIONS.md`](../../CONVENTIONS.md)
 - **Error handling:** [`docs/ERROR_HANDLING.md`](../../ERROR_HANDLING.md)
 - **Auth & perms:** [`docs/AUTH.md`](../../AUTH.md)

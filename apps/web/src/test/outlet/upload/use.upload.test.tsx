@@ -43,6 +43,8 @@ it("previews then saves only the selected session and clears only its preview ca
     client.setQueryData(["outlet-upload", "SALES", "preview", preview.upload_id, { page: 1, take: 25 }], detail);
     client.setQueryData(["outlet-upload", "BARDAT", "preview", preview.upload_id], detail);
     client.setQueryData(["outlets"], "unchanged");
+    client.setQueryData(["outlet-view", "reader", "SALES", { month: 4 }], "old sales");
+    client.setQueryData(["outlet-view", "reader", "BARDAT", { month: 4 }], "old bardat");
     vi.mocked(service.execute).mockResolvedValueOnce(saved);
     await act(async () => { await result.current.save(); });
     expect(service.preview).toHaveBeenCalledWith("SALES", file);
@@ -52,6 +54,8 @@ it("previews then saves only the selected session and clears only its preview ca
     expect(client.getQueryData(["outlet-upload", "SALES", "preview", preview.upload_id, { page: 1, take: 25 }])).toBeUndefined();
     expect(client.getQueryData(["outlet-upload", "BARDAT", "preview", preview.upload_id])).toEqual(detail);
     expect(client.getQueryData(["outlets"])).toBe("unchanged");
+    expect(client.getQueryState(["outlet-view", "reader", "SALES", { month: 4 }])?.isInvalidated).toBe(true);
+    expect(client.getQueryState(["outlet-view", "reader", "BARDAT", { month: 4 }])?.isInvalidated).toBe(false);
 });
 it("blocks concurrent save calls and selection while saving", async () => {
     const { result } = await ready();

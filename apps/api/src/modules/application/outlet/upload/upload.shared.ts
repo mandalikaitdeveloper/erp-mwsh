@@ -1,12 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { isAbsolute, resolve, sep } from "node:path";
 import { z } from "zod";
-import { env } from "../../../../config/env.js";
 import { redisClient } from "../../../../config/redis.js";
 import { ConflictError, NotFoundError, StorageError, BadRequestError } from "../../../../lib/errors.js";
-import { isAbsoluteStorageRoot, resolveStoragePath } from "../../../../lib/atomic-json-file.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
+import { periodLockTag } from "../outlet.shared.js";
+export { getOutletStorageRoot, periodStamp, periodLockTag, resolveOutletPeriodPath, resolveOutletLockPath } from "../outlet.shared.js";
 import {
     OUTLET_UPLOAD_PREVIEW_TTL_SECONDS,
     OutletUploadKindSchema,
@@ -242,35 +241,6 @@ export const startLeaseHeartbeat = (
 };
 
 // ─── Storage configuration + path builders ─────────────────────────────────
-
-const KIND_DIR: Record<OutletUploadKindDTO, string> = { SALES: "sales", BARDAT: "bardat" };
-const FORBIDDEN_ROOT_SEGMENTS = ["src", "public", "static", "dist"];
-
-/** Resolve the absolute, persistent storage root; reject missing/relative/app-local roots. */
-export const getOutletStorageRoot = (): string => {
-    const configured = (process.env.OUTLET_JSON_STORAGE_DIR ?? env.OUTLET_JSON_STORAGE_DIR ?? "").trim();
-    if (configured.length === 0) throw new StorageError("Konfigurasi storage OUTLET_JSON_STORAGE_DIR belum diatur");
-    if (!isAbsoluteStorageRoot(configured)) throw new StorageError("Konfigurasi storage OUTLET_JSON_STORAGE_DIR harus absolute");
-    const resolved = resolve(configured);
-    const cwd = resolve(process.cwd());
-    for (const segment of FORBIDDEN_ROOT_SEGMENTS) {
-        const forbidden = resolve(cwd, segment);
-        if (resolved === forbidden || resolved.startsWith(forbidden + sep)) {
-            throw new StorageError("Konfigurasi storage tidak boleh berada di dalam direktori aplikasi");
-        }
-    }
-    return resolved;
-};
-
-export const periodStamp = (year: number, month: number): string => `${year}-${String(month).padStart(2, "0")}`;
-export const periodLockTag = (kind: OutletUploadKindDTO, year: number, month: number): string =>
-    `${kind}-${periodStamp(year, month)}`;
-
-export const resolveOutletPeriodPath = (kind: OutletUploadKindDTO, year: number, month: number): string =>
-    resolveStoragePath(getOutletStorageRoot(), KIND_DIR[kind], `${periodStamp(year, month)}.json`);
-
-export const resolveOutletLockPath = (kind: OutletUploadKindDTO, year: number, month: number): string =>
-    resolveStoragePath(getOutletStorageRoot(), ".locks", `${periodLockTag(kind, year, month)}.lock`);
 
 const EXECUTE_PREFIX = "outlet:json:execute";
 export const sessionLockKey = (uploadId: string): string => `${EXECUTE_PREFIX}:session:${uploadId}`;

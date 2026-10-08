@@ -59,6 +59,17 @@ const GATED = [
 ] as const;
 const UNGATED = ["Dashboard", "Kurs Valuta", "Akun Saya"] as const;
 
+it("Sales and BARDAT view navigation is independent from upload grants", () => {
+    const reader = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.outlet.salesRead])));
+    expect(reader.has("Sales Outlet")).toBe(true);
+    expect(reader.has("Toko / Outlet")).toBe(true);
+    expect(reader.has("Upload Sales")).toBe(false);
+    expect(reader.has("Barang Datang (BARDAT)")).toBe(false);
+    const uploader = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.outlet.bardatUpload])));
+    expect(uploader.has("Upload BARDAT")).toBe(true);
+    expect(uploader.has("Barang Datang (BARDAT)")).toBe(false);
+});
+
 describe("sidebar permission filtering", () => {
     it("places Inventory immediately before PPIC without duplicating operation links", () => {
         const labels = SIDEBAR_GROUPS.map((group) => group.label);
