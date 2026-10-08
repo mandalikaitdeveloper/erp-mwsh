@@ -296,7 +296,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
     label: "PPIC",
     items: [
       {
-        title: "Forecast FG",
+        title: "Forecast",
         icon: TrendingUp,
         perm: [
           PERMISSIONS.forecast.read,
@@ -305,7 +305,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         ],
         items: [
           {
-            title: "Master Forecast",
+            title: "Forecast",
             url: "/forecast",
             icon: TrendingUp,
             perm: PERMISSIONS.forecast.read,
@@ -343,9 +343,27 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             icon: TrendingUpDown,
             perm: PERMISSIONS.forecastRm.read,
           },
-          { title: "FFO", url: "/forecast/rm", rmPlanningGroup: "FFO", icon: FlaskConical, perm: PERMISSIONS.forecastRm.read },
-          { title: "FP Import", url: "/forecast/rm", rmPlanningGroup: "FP_IMPORT", icon: TruckElectric, perm: PERMISSIONS.forecastRm.read },
-          { title: "FP Local", url: "/forecast/rm", rmPlanningGroup: "FP_LOCAL", icon: Store, perm: PERMISSIONS.forecastRm.read },
+          {
+            title: "FFO",
+            url: "/forecast/rm",
+            rmPlanningGroup: "FFO",
+            icon: FlaskConical,
+            perm: PERMISSIONS.forecastRm.read,
+          },
+          {
+            title: "FP Import",
+            url: "/forecast/rm",
+            rmPlanningGroup: "FP_IMPORT",
+            icon: TruckElectric,
+            perm: PERMISSIONS.forecastRm.read,
+          },
+          {
+            title: "FP Local",
+            url: "/forecast/rm",
+            rmPlanningGroup: "FP_LOCAL",
+            icon: Store,
+            perm: PERMISSIONS.forecastRm.read,
+          },
         ],
       },
     ],
@@ -645,9 +663,11 @@ export function filterSidebarItems(
       if (children.some((c) => c.url || c.items?.length)) {
         kept.push({
           ...item,
-          title: fgForecastActive && item.items.some((child) => child.rmPlanningGroup === "ALL")
-            ? "Rekomendasi"
-            : item.title,
+          title:
+            fgForecastActive &&
+            item.items.some((child) => child.rmPlanningGroup === "ALL")
+              ? "Rekomendasi"
+              : item.title,
           items: children,
         });
       }
@@ -666,6 +686,9 @@ export function filterSidebarGroups(
   fgForecastActive = false,
 ): SidebarGroupConfig[] {
   return groups
-    .map((group) => ({ ...group, items: filterSidebarItems(group.items, can, fgForecastActive) }))
+    .map((group) => ({
+      ...group,
+      items: filterSidebarItems(group.items, can, fgForecastActive),
+    }))
     .filter((group) => group.items.some((i) => i.url || i.items?.length));
 }

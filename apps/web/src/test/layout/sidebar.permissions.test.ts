@@ -73,8 +73,9 @@ describe("sidebar permission filtering", () => {
             expect(itemsOf(inventory ? [inventory] : [], title)).toEqual(links);
         }
         const ppic = SIDEBAR_GROUPS.find((group) => group.label === "PPIC");
-        expect(ppic?.items.map((item) => item.title)).toEqual(["Forecast FG", "Forecast RM"]);
-        for (const title of ["Master Forecast", "Forecast Others", "Resep (BOM)", "Master RM", "FFO", "FP Import", "FP Local"]) {
+        expect(itemsOf(ppic ? [ppic] : [], "Forecast").filter(item => item.url === "/forecast")).toHaveLength(1);
+        expect(ppic?.items.map((item) => item.title)).toEqual(["Forecast", "Forecast RM"]);
+        for (const title of ["Forecast Others", "Resep (BOM)", "Master RM", "FFO", "FP Import", "FP Local"]) {
             expect(itemsOf(ppic ? [ppic] : [], title)).toHaveLength(1);
         }
     });
@@ -254,7 +255,7 @@ describe("sidebar permission filtering", () => {
         const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.forecast.read]));
         const titles = titlesOf(groups);
 
-        expect(titles.has("Forecast FG")).toBe(true);
+        expect(titles.has("Forecast")).toBe(true);
         expect(itemsOf(groups, "Forecast Others")[0]?.url).toBe("/forecast/others");
         expect(titles.has("Forecast RM")).toBe(false);
         expect(titles.has("Pengaturan")).toBe(false);
@@ -266,7 +267,7 @@ describe("sidebar permission filtering", () => {
             expect.objectContaining({ title: "Pengaturan Forecast", url: "/forecast/settings" }),
         ]);
         expect(rootSettings?.items[0]?.items).toBeUndefined();
-        expect(itemsOf(groups, "Forecast FG")[0]?.items?.some((item) => item.url === "/forecast/settings")).toBe(false);
+        expect(itemsOf(groups, "Forecast")[0]?.items?.some((item) => item.url === "/forecast/settings")).toBe(false);
     });
 
     it("hides the Forecast group for a settings-only user (provisioning requires forecast:read)", () => {
@@ -274,7 +275,7 @@ describe("sidebar permission filtering", () => {
         const titles = titlesOf(groups);
 
         expect(titles.has("Forecast")).toBe(false);
-        expect(titles.has("Forecast FG")).toBe(false);
+        expect(titles.has("Forecast")).toBe(false);
         expect(titles.has("Pengaturan")).toBe(false);
         expect(titles.has("Pengaturan Forecast")).toBe(false);
         expect(groups.some((group) => group.label === "Pengaturan")).toBe(false);

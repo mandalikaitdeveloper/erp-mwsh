@@ -169,10 +169,6 @@ export function ForecastList() {
                 </Alert>
             )}
 
-            <div className="flex flex-wrap items-center gap-3">
-                <span className="text-xs text-muted-foreground" aria-label="Jumlah terpilih">Terpilih: {reportSelection.selectedCount}</span>
-                <GenericReportActions scope="SELECTED" selectedCount={reportSelection.selectedCount} isPending={report.isPending} onClear={reportSelection.clearSelection} onCsv={() => void report.exportCsv(reportOptions("SELECTED", "DISPLAY"))} onPrint={() => void report.printPdf(reportOptions("SELECTED"))} />
-            </div>
             <Card className="rounded-md border-border shadow-none">
                 <CardHeader className="p-4 md:p-6">
                     <div
@@ -268,11 +264,12 @@ export function ForecastList() {
                                 </Alert>
                             )}
                             {selectedIds.length > 0 && (
-                                <div className="flex items-center justify-between p-3 mb-4 bg-primary/5 border border-primary/20 rounded-md">
-                                    <div className="flex items-center gap-3">
+                                <div aria-label="Aksi FG terpilih" className="flex flex-wrap items-center gap-3 p-3 mb-4 bg-primary/5 border border-primary/20 rounded-md">
+                                    <div className="flex flex-wrap items-center gap-3">
                                         <span className="text-xs font-bold text-primary px-2 py-1 bg-card border border-primary/30 rounded-md">
                                             {selectedIds.length} terpilih
                                         </span>
+                                        <GenericReportActions scope="SELECTED" selectedCount={reportSelection.selectedCount} isPending={report.isPending} onClear={reportSelection.clearSelection} onCsv={() => void report.exportCsv(reportOptions("SELECTED", "DISPLAY"))} onPrint={() => void report.printPdf(reportOptions("SELECTED"))} />
                                         {fgForecastActive && <Can perm={PERMISSIONS.forecast.adjust}>
                                             <Button
                                                 variant="ghost" size="sm"

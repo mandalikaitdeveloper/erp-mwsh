@@ -106,8 +106,7 @@ export function useForecastRmTableState() {
         patch({ search: debouncedSearch || undefined, page: 1 });
     }, [debouncedSearch, urlSearch, patch]);
 
-    const sortBy = search.sortBy ?? "code";
-    const sortOrder = search.sortOrder ?? "asc";
+    const { sortBy, sortOrder } = normalizeForecastRmQuery(search);
     const onSort = useCallback(
         (key: string) => {
             const nextSortBy = key as QueryForecastRmDTO["sortBy"];
@@ -136,7 +135,7 @@ export function useForecastRmTableState() {
             patch({ start_month, start_year, page: 1 }),
         [patch],
     );
-    const setGroup = useCallback((group: QueryForecastRmDTO["group"]) => patch({ group, page: 1 }), [patch]);
+    const setGroup = useCallback((group: QueryForecastRmDTO["group"]) => patch({ group, page: 1, sortBy: undefined, sortOrder: group ? "desc" : "asc" }), [patch]);
     const setVisibility = useCallback((visibility: QueryForecastRmDTO["visibility"]) => patch({ visibility, page: 1 }), [patch]);
     const resetFilters = useCallback(() => {
         externalSyncSearch.current = "";

@@ -7,6 +7,13 @@ vi.mock("@/components/auth/can", () => ({ Can: ({ children }: { children: React.
 afterEach(cleanup);
 
 describe("RM contextual bulk actions", () => {
+    it("keeps report tools available when selected rows are on another page", () => {
+        render(<PlanningToolbar selectedCount={5} actionCount={0} reportActions={<button>CSV Terpilih</button>} hideCount={0} unhideCount={0} onHorizon={vi.fn()} onVisibility={vi.fn()} onClear={vi.fn()} onReset={vi.fn()} />);
+        expect(screen.getByText("5 RM dipilih")).toBeTruthy();
+        expect(screen.getByRole("button", { name: "CSV Terpilih" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Atur horizon" }).hasAttribute("disabled")).toBe(true);
+        expect(screen.getByRole("button", { name: "Bulk Reset" }).hasAttribute("disabled")).toBe(true);
+    });
     it("explains Hide RM eligibility for selected materials without Work Orders", () => {
         render(<PlanningToolbar selectedCount={1} hideCount={0} unhideCount={0} onHorizon={vi.fn()} onVisibility={vi.fn()} onClear={vi.fn()} />);
         expect((screen.getByRole("button", { name: "Hide RM (0)" }) as HTMLButtonElement).disabled).toBe(true);
