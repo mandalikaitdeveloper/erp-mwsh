@@ -2724,7 +2724,7 @@
                     }
                   ]
                 },
-                "description": "Read-only JSON snapshot. Requires outlet:sales:read. Filters: month/year, optional date/outlet_code/product_code/search/page/take. Cache-Control no-store. 200 valid/absent; 401/403 auth; 422 query; 502 storage integrity."
+                "description": "Read-only JSON snapshot. Requires outlet:sales:read. Filters: month/year, optional date/outlet_code/product_code/search/page/take. Cache-Control no-store. 200 valid/absent; 401/403 auth; 422 query; 429 RATE_LIMIT_EXCEEDED (30/minute per connection IP, independent Sales/BARDAT windows); 502 storage integrity."
               },
               "event": [
                 {
@@ -2784,7 +2784,7 @@
                     }
                   ]
                 },
-                "description": "Read-only JSON snapshot. Requires outlet:bardat:read. Filters: month/year, optional date/outlet_code/product_code/search/page/take. Cache-Control no-store. 200 valid/absent; 401/403 auth; 422 query; 502 storage integrity."
+                "description": "Read-only JSON snapshot. Requires outlet:bardat:read. Filters: month/year, optional date/outlet_code/product_code/search/page/take. Cache-Control no-store. 200 valid/absent; 401/403 auth; 422 query; 429 RATE_LIMIT_EXCEEDED (30/minute per connection IP, independent Sales/BARDAT windows); 502 storage integrity."
               },
               "event": [
                 {
@@ -2800,6 +2800,83 @@
                   }
                 }
               ],
+              "response": []
+            },
+            {
+              "name": "Sales Safety Stock Detail",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/outlet/sales/safety-stock?month=11&year=2026",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "outlet",
+                    "sales",
+                    "safety-stock"
+                  ],
+                  "query": [
+                    {
+                      "key": "month",
+                      "value": "11"
+                    },
+                    {
+                      "key": "year",
+                      "value": "2026"
+                    }
+                  ]
+                },
+                "description": "Read-only Sales-derived Safety Stock. Requires outlet:sales:read; month/year required. 200 detail/summary; 401/403 auth; 422 query; 429 RATE_LIMIT_EXCEEDED (shared 30/minute connection-IP budget); 502 storage integrity. Cache-Control: no-store."
+              },
+              "response": []
+            },
+            {
+              "name": "Sales Safety Stock Summary",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/outlet/sales/safety-stock/summary?month=11&year=2026",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "outlet",
+                    "sales",
+                    "safety-stock",
+                    "summary"
+                  ],
+                  "query": [
+                    {
+                      "key": "month",
+                      "value": "11"
+                    },
+                    {
+                      "key": "year",
+                      "value": "2026"
+                    }
+                  ]
+                },
+                "description": "Read-only Sales-derived Safety Stock. Requires outlet:sales:read; month/year required. 200 detail/summary; 401/403 auth; 422 query; 429 RATE_LIMIT_EXCEEDED (shared 30/minute connection-IP budget); 502 storage integrity. Cache-Control: no-store."
+              },
               "response": []
             }
           ]

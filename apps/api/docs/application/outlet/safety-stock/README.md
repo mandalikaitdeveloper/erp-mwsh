@@ -16,6 +16,15 @@
 | GET | `/sales/safety-stock/summary` | `outlet:sales:read` | 200 summary per FG, all outlets |
 
 Read-only. No body, no mutation, no `logActivity`. Responses send `Cache-Control: no-store`.
+
+Detail and summary share a Redis sliding window of 30 requests/minute per trusted
+connection IP, after permission checks and before file reads. Exhaustion returns
+429 `RATE_LIMIT_EXCEEDED`; retry after the window expires. No temporary ban or
+automatic client retry. Users behind one proxy/NAT share its budget. No cache or
+capacity guarantee; multiple IPs can still generate aggregate load.
+
+Postman: `Outlet → Sales Safety Stock` detail/summary requests. Browser checklist:
+`docs/testing/outlet-sales-safety-stock-fe-uit.md` (not executed; user declined).
 BARDAT is not read. Reuses the Sales read permission; no new permission key.
 
 ## 2. Query

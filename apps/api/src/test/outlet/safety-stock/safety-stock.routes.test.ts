@@ -3,6 +3,9 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import app from "../../../app.js";
+import { env } from "../../../config/env.js";
+import { redisClient } from "../../../config/redis.js";
+import { rateLimitRequestKey } from "../../../middleware/rate.limit.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../setup.js";
@@ -27,6 +30,28 @@ async function token(perms: string[]) {
     return encryptAccess({ sub: TEST_STAFF_ID, role: "staff", email: "staff@test.local", perms, is_system: false });
 }
 const get = (path: string, auth?: string) => app.request(`${base}${path}`, { headers: auth ? { Authorization: `Bearer ${auth}` } : {} });
+
+test("detail and summary share one heavy-read budget after permission checks", async () => {
+    const previous = env.NODE_ENV;
+    const key = rateLimitRequestKey("outlet-sales-safety-stock", "127.0.0.1");
+    await redisClient.del(key);
+    env.NODE_ENV = "production";
+    try {
+        for (let index = 0; index < 30; index++) {
+            const path = index % 2 ? "/summary" : "";
+            expect((await get(`${path}?month=0&year=2026`, upload)).status).toBe(403);
+            expect((await get(`${path}?month=0&year=2026`, sales)).status).toBe(422);
+        }
+        for (const path of ["", "/summary"]) {
+            const response = await get(`${path}?month=11&year=2026`, sales);
+            expect(response.status).toBe(429);
+            expect((await response.json()).code).toBe("RATE_LIMIT_EXCEEDED");
+        }
+    } finally {
+        env.NODE_ENV = previous;
+        await redisClient.del(key);
+    }
+});
 
 beforeAll(async () => {
     root = await mkdtemp(join(tmpdir(), "outlet-safety-routes-"));

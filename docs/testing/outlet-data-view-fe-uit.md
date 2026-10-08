@@ -28,6 +28,7 @@ positions or JSON merely to discover selectors. Required fixture absent → bloc
 | V12 | Reader | 375px/mobile + desktop: horizontal scroll, sticky FG, readable footer/filter labels | Skipped |
 | V13 | Reader | Keyboard filters/pagination/refresh, focus, loading/refreshing/error contrast | Skipped |
 | V14 | Reader | Console/page errors absent; no raw token or row storage | Skipped |
+| V15 | Reader, isolated IP budget | Exhaust 30/minute window; next request 429, error UI shown, no retry loop; recover after window | Skipped |
 
 ## Network, capture and cleanup
 

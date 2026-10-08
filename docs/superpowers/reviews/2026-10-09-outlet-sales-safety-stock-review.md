@@ -13,7 +13,7 @@ Date: 2026-10-09. Scope: commits `9a1cf3c7`..`a6eeb789` (shared contract, API, w
 | S5 | Injection | OK. Database access is Prisma with parameterized `in` lists. Search runs in memory on already-loaded strings. |
 | S6 | Client storage | OK. `localStorage` is parsed through the shared schema; invalid values fall back to defaults. The server never reads it, and the URL overrides it. |
 | S7 | XSS | OK. All values render through React text nodes. No raw HTML is used. |
-| S8 | Resource use | **Open, medium.** Every GET reads up to three monthly files (64 MiB each), parses them, and validates up to 50,000 rows per file on every request. There is no memo cache and no per-user limit. Any authenticated user with `outlet:sales:read` can drive repeated heavy work. Options: cache the computed result keyed by file revision, or add a rate limit. Needs a decision before Stage 2 adds more callers. |
+| S8 | Resource use | **Mitigated.** Detail/summary share a Redis atomic sliding window of 30 requests/minute per trusted connection IP, after permission checks and before file reads. Excess returns 429. No cache; authorized requests still read up to three 64 MiB files. Proxy/NAT shares budget; aggregate multi-IP load remains. No capacity guarantee or load test. |
 
 ## Code
 
@@ -32,3 +32,6 @@ Date: 2026-10-09. Scope: commits `9a1cf3c7`..`a6eeb789` (shared contract, API, w
 - Shared: safety-stock contract 9 pass; `bun run check` exit 0.
 - Web: `bun run check` exit 0; `src/test/outlet` 79 pass.
 - Test database restored from backup after every DB runner. Lease recorded in the scratchpad.
+- Request-budget follow-up: RED reproduced missing limit; GREEN Safety Stock/grid
+  43 pass, 360 assertions. Real Redis tests verify shared detail/summary budget,
+  permission ordering and grid kind isolation; PostgreSQL/Redis restored.

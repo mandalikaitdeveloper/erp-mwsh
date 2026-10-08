@@ -4,6 +4,9 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import app from "../../../app.js";
+import { env } from "../../../config/env.js";
+import { redisClient } from "../../../config/redis.js";
+import { rateLimitRequestKey } from "../../../middleware/rate.limit.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../setup.js";
@@ -21,6 +24,25 @@ let sales = "";
 let bardat = "";
 let upload = "";
 const base = "/api/app/outlet";
+test("limits repeated authorized grid requests before snapshot work, independently by kind", async () => {
+    const previous = env.NODE_ENV;
+    const keys = ["SALES", "BARDAT"].map((kind) => rateLimitRequestKey(`outlet-view-${kind}`, "127.0.0.1"));
+    await redisClient.del(...keys);
+    env.NODE_ENV = "production";
+    try {
+        for (let index = 0; index < 30; index++) {
+            expect((await get("sales", upload)).status).toBe(403);
+            expect((await get("sales", sales, "month=0&year=2026")).status).toBe(422);
+        }
+        const denied = await get("sales", sales);
+        expect(denied.status).toBe(429);
+        expect((await denied.json()).code).toBe("RATE_LIMIT_EXCEEDED");
+        expect((await get("bardat", bardat)).status).toBe(200);
+    } finally {
+        env.NODE_ENV = previous;
+        await redisClient.del(...keys);
+    }
+});
 const get = (kind: string, token?: string, query = "month=4&year=2026&take=1") => app.request(`${base}/${kind}/grid?${query}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
 async function token(perms: string[]) {
     return encryptAccess({ sub: TEST_STAFF_ID, role: "staff", email: "staff@test.local", perms, is_system: false });

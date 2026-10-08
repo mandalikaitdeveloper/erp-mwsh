@@ -4,6 +4,11 @@
 
 ### Changed
 
+- Outlet Sales/BARDAT grid reads enforce independent Redis sliding-window limits
+  of 30 requests per minute per connection IP after permission checks. Excess
+  requests return 429 before snapshot reads and master lookups.
+  Sales Safety Stock detail/summary share an additional 30/minute IP budget.
+
 - Position permission dialogs identify inventory FG/RM Forecast permissions as
   Master data parameters and explain their read/write scopes. Explicit planning
   parameter writes now require both Master and Forecast write permissions across
