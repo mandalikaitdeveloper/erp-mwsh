@@ -123,7 +123,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
     ],
   },
   {
-    label: "Modules",
+    label: "Inventory",
     items: [
       {
         title: "Inventory",
@@ -290,6 +290,11 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
           },
         ],
       },
+    ],
+  },
+  {
+    label: "PPIC",
+    items: [
       {
         title: "Forecast FG",
         icon: TrendingUp,

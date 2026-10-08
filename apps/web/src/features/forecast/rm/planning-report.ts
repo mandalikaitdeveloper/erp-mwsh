@@ -1,3 +1,5 @@
+import type { ResponseTableReportDTO } from "@erp/shared/report/report.schema";
+import { ResponseForecastRmReportSchema } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { QueryForecastRmSchema, type QueryForecastRmDTO, type ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { RmPlanningColumnSchema, type RmPlanningColumnDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import type { PrintReportIdentity } from "@/lib/utils/print-report";
@@ -122,4 +124,33 @@ export function renderRmPlanningReport(rows: ResponseForecastRmDTO[], query: Que
             className: `${typeof raw === "number" ? "num " : ""}${tone}` };
     }));
     return renderMaterialForecastPrint(title, `${formatForecastPeriod(anchor.month, anchor.year)} • Horizon ${query.horizon ?? 4} bulan • ${query.visibility === "HIDDEN" ? "WO tersembunyi" : "Terlihat"} • Mode: ${modeLabel}${recommendation ? " • * override manual; latar abu = horizon RM" : ""}`, headers, cells, preparedBy);
+}
+
+/** Render server-projected cells without rebuilding planning calculations. */
+export function renderRmPlanningTableReport(input: ResponseTableReportDTO, preparedBy?: PrintReportIdentity): string {
+    const report = ResponseForecastRmReportSchema.parse(input);
+    const tones: Record<string, string> = { rm_name: "name", rm_code: "code", total_forecast: "total-forecast", safety_stock: "safety", recipe_safety_stock_avg: "safety", total_demand: "demand", total_need: "reference", recommendation: "quantity", net_stock: "stock", current_stock: "stock", current_stock_open_po: "stock", total_po: "openpo", need_produce: "rm-need" };
+    const tone = (key: string): string => key.startsWith("sales-history:") ? "sales" : key.startsWith("forecast-values:") ? "forecast" : key.startsWith("open_po_monthly:") ? "openpo" : tones[key] ?? "";
+    const headers = report.columns.map(column => ({ value: column.label, className: tone(column.key) }));
+    const cells = report.rows.map((row, rowIndex) => report.columns.map(column => {
+        const raw = row[column.key];
+        const presentation = report.presentation?.[rowIndex];
+        const value = typeof raw === "number" ? `${formatPrintQuantity(raw)}${column.key === "mape" || column.key === "add_ss_ratio" ? "%" : ""}` : typeof raw === "boolean" ? raw ? "Ya" : "Tidak" : raw ?? "—";
+        if (column.key === "rm_name" && report.group && presentation) return { className: "name", parts: [{ value: presentation.rm_code ?? "—", bold: true }, { value: ` ${value}` }] };
+        if (column.key === "rm_code") return { className: "code", parts: [{ value, bold: true }] };
+        if (column.key === "need_produce") {
+            const sign = presentation?.need_purchase_sign;
+            const label = typeof raw === "number" && sign ? sign === "positive" ? `Pembelian ${value}` : sign === "negative" ? `Sisa ${formatPrintQuantity(Math.abs(raw))}` : "0" : value;
+            return { value: label, className: `num rm-need${sign ? ` rm-need-${sign}` : ""}` };
+        }
+        if (column.key.startsWith("forecast-values:") && report.group) {
+            const flags = presentation?.forecast_cells.find(cell => column.key === `forecast-values:${cell.year}:${cell.month}`);
+            return { value: raw == null ? value : `${value}${flags?.manual_override ? " *" : ""}`, className: `num forecast${flags?.in_horizon ? " in-horizon" : ""}${flags?.manual_override ? " manual-override" : ""}${flags?.allocation_shortage ? " allocation-shortage" : ""}` };
+        }
+        return { value: column.key === "total_need" && raw != null && presentation?.effective_horizon ? `${value} (${presentation.effective_horizon} bln)` : value, className: `${column.key === "rm_name" ? "" : "num "}${tone(column.key)}` };
+    }));
+    const modes = report.source_modes?.map(mode => mode === "FG_BOM" ? "Forecast FG / BOM" : "Forecast RM").join(", ") || "Tidak tersedia";
+    const anchor = report.periods[0];
+    const subtitle = `${anchor ? formatForecastPeriod(anchor.month, anchor.year) : ""} • Horizon ${report.periods.length} bulan • ${report.visibility === "HIDDEN" ? "WO tersembunyi" : "Terlihat"} • Mode: ${modes}${report.group ? " • * override manual; latar abu = horizon RM" : ""}`;
+    return renderMaterialForecastPrint(report.title, subtitle, headers, cells, preparedBy);
 }

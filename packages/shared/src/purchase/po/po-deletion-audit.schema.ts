@@ -1,4 +1,3 @@
-import { createReportRequestSchema, ResponseTableReportSchema } from "../../report/report.schema.js";
 import { z } from "zod";
 import { PurchaseOrderCategory } from "../../enums.js";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
@@ -27,17 +26,3 @@ export const ResponsePurchaseOrderDeletionAuditSchema = z.object({
     snapshot: z.json().optional(),
 });
 export type ResponsePurchaseOrderDeletionAuditDTO = z.infer<typeof ResponsePurchaseOrderDeletionAuditSchema>;
-
-const purchaseOrderDeletionAuditReportQuery = z.object({
-  search: QueryPurchaseOrderDeletionAuditSchema.shape.search,
-  category: QueryPurchaseOrderDeletionAuditSchema.shape.category,
-}).strict();
-
-export const PURCHASE_ORDER_DELETION_AUDIT_REPORT_COLUMN_KEYS = ["id", "po", "po_slug", "po_number", "po_version", "supplier", "supplier_name", "category", "actor", "actor_email", "date", "created_at", "reason"] as const;
-const purchaseOrderDeletionAuditReportColumns = z.enum(PURCHASE_ORDER_DELETION_AUDIT_REPORT_COLUMN_KEYS);
-export const RequestPurchaseOrderDeletionAuditReportSchema = createReportRequestSchema(z.guid(), purchaseOrderDeletionAuditReportQuery, purchaseOrderDeletionAuditReportColumns);
-export type RequestPurchaseOrderDeletionAuditReportDTO = z.input<typeof RequestPurchaseOrderDeletionAuditReportSchema>;
-export const ResponsePurchaseOrderDeletionAuditReportSchema = ResponseTableReportSchema.safeExtend({
-  columns: z.array(z.object({ key: purchaseOrderDeletionAuditReportColumns, label: z.string().min(1).max(150) }).strict()).min(1),
-});
-export type ResponsePurchaseOrderDeletionAuditReportDTO = z.infer<typeof ResponsePurchaseOrderDeletionAuditReportSchema>;

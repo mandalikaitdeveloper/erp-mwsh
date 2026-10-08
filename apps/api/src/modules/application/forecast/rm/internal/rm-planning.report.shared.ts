@@ -41,29 +41,7 @@ export const getRmPlanningReport = async (
         selected_rm_slugs: undefined,
     };
 
-    const rows: ResponseForecastRmDTO[] = [];
-    let page = 1;
-    let total = 0;
-    do {
-        const result = await getForecastRm(db, { ...reportQuery, page, take: REPORT_PAGE_SIZE });
-        total = result.total;
-        if (total > REPORT_MAX_ROWS) {
-            throw new BadRequestError("Export melebihi batas 50.000 baris");
-        }
-        rows.push(...result.items);
-        page += 1;
-        if (result.items.length === 0) break;
-    } while (rows.length < total);
-
-    if (!selectedSlugs) return rows;
-
-    const present = new Set(rows.map((row) => row.rm_slug));
-    const invalid = selectedSlugs.filter((slug) => !present.has(slug));
-    if (invalid.length > 0) {
-        throw new BadRequestError("Pilihan RM tidak sesuai dengan filter saat ini");
-    }
-    const wanted = new Set(selectedSlugs);
-    return rows.filter((row) => wanted.has(row.rm_slug));
+    return (await getForecastRm(db, reportQuery, { selected: selectedSlugs, maxRows: REPORT_MAX_ROWS })).items;
 };
 
 const HEADERS: Record<string, string> = {
@@ -90,7 +68,7 @@ const HEADERS: Record<string, string> = {
     total_need_two_months: "TOTAL_NEED_TWO_MONTHS",
 };
 
-const singleValue = (id: string, row: ResponseForecastRmDTO): CsvValue => {
+export const singleValue = (id: string, row: ResponseForecastRmDTO): CsvValue => {
     switch (id) {
         case "rm_code": return row.rm_code ?? "";
         case "rm_name": return row.rm_name;

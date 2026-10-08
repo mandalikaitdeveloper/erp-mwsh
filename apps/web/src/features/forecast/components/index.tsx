@@ -1,7 +1,10 @@
+import { useTableReportSelection } from "@/hooks/use-table-report-selection";
+import { GenericReportActions } from "@/components/ui/table/report-actions";
+import { useActionForecastReport } from "@/features/forecast/use.forecast-report";
 // apps/web/src/features/forecast/components/index.tsx
 import { useAuthQuery } from "@/features/auth/use.auth";
 import { getForecastGroupColors } from "./forecast-group-colors";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Search, Play, Lock, LockOpen, Printer } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
@@ -12,11 +15,9 @@ import { SelectFilter } from "@/components/ui/form/select";
 import { Label } from "@/components/ui/label";
 import { DataTable } from "@/components/ui/table/data";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { getSelectedIds } from "@/components/ui/table/export";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
-import type { RowSelectionState } from "@tanstack/react-table";
 import { useActionUnfinalizeForecast, useForecastQuery, useForecastTableState } from "../use.forecast";
 import { RunForecastDialog } from "./run-dialog";
 import { FinalizeForecastDialog } from "./finalize-dialog";
@@ -31,7 +32,6 @@ import { FORECAST_MONTH_NAMES, YEAR_OPTIONS } from "./period-label";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 import { isForecastReportColumnId } from "@erp/shared/forecast/forecast-report";
 import { ForecastCsvExportButton } from "./csv-export-button";
-import { printForecast } from "./forecast-print";
 
 const STATUS_OPTIONS = [
     { label: "Draft", value: "DRAFT" },
@@ -76,9 +76,11 @@ export function ForecastList() {
         bulkResetOpen, setBulkResetOpen,
     } = useForecastDialogs();
     const unfinalize = useActionUnfinalizeForecast();
-    const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+    const reportSelection = useTableReportSelection({ actor: user?.id ?? null, dataset: "forecast.fg", query: table.queryParams });
+    const { rowSelection, onRowSelectionChange: setRowSelection } = reportSelection;
+    const report = useActionForecastReport(false);
     const [visibleColumnIds, setVisibleColumnIds] = useState<string[] | undefined>();
-    const selectedIds = getSelectedIds(rowSelection);
+    const selectedIds = reportSelection.selectedIds;
     const selectedRows = (forecasts ?? []).filter((r) => selectedIds.includes(r.fg_slug));
     const { data: setting } = useGlobalSettings();
     const fgForecastActive = setting?.fg_forecast_active ?? true; // default to aktif while loading
@@ -86,15 +88,7 @@ export function ForecastList() {
     const safetyWindowMonths = setting?.safety_window_months;
     const salesHistoryMonths = setting?.sales_history_months ?? 3;
 
-    useEffect(() => {
-        setRowSelection({});
-    }, [table.start_month, table.start_year, table.queryParams.page]);
 
-    useEffect(() => {
-        if (!fgForecastActive) {
-            setRowSelection({});
-        }
-    }, [fgForecastActive]);
 
     const periods = useMemo(
         () =>
@@ -131,6 +125,9 @@ export function ForecastList() {
     );
     const reportColumnIds = (visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []))
         .filter(isForecastReportColumnId);
+    const reportOptions = (scope: "ALL" | "SELECTED", exportMode?: "PURE" | "DISPLAY") => ({ scope, query: table.queryParams, columnIds: reportColumnIds, selectedIds: reportSelection.selectedIds, exportMode,
+        preparedBy: user ? { fullName: [user.profile.first_name, user.profile.last_name].filter(Boolean).join(" "), position: user.position?.name ?? user.role, division: user.division?.name ?? "" } : undefined });
+
 
     return (
         <div className="flex flex-col gap-5">
@@ -144,8 +141,8 @@ export function ForecastList() {
                     </p>
                 </div>
                 <div className="flex items-center gap-2">
-                    <ForecastCsvExportButton params={{ ...table.queryParams, export_columns: reportColumnIds.join(",") }} filenamePrefix="forecast-fg" />
-                    <Button size="sm" variant="outline" className="font-bold" onClick={() => printForecast(forecasts ?? [], { fgForecastActive, safetyWindowMonths: showGrowth ? safetyWindowMonths : undefined, periods, columnIds: reportColumnIds, preparedBy: user ? { fullName: [user.profile.first_name, user.profile.last_name].filter(Boolean).join(" "), position: user.position?.name ?? user.role, division: user.division?.name ?? "" } : undefined })}>
+                    <ForecastCsvExportButton params={{ ...table.queryParams, export_columns: reportColumnIds.join(",") }} filenamePrefix="forecast-fg" onReport={(mode) => report.exportCsv(reportOptions("ALL", mode))} isPending={report.isPending} />
+                    <Button size="sm" variant="outline" className="font-bold" disabled={report.isPending} onClick={() => void report.printPdf(reportOptions("ALL"))}>
                         <Printer className="h-4 w-4 mr-2" /> Print PDF
                     </Button>
                     {fgForecastActive && <Can perm={PERMISSIONS.forecast.finalize}>
@@ -172,6 +169,10 @@ export function ForecastList() {
                 </Alert>
             )}
 
+            <div className="flex flex-wrap items-center gap-3">
+                <span className="text-xs text-muted-foreground" aria-label="Jumlah terpilih">Terpilih: {reportSelection.selectedCount}</span>
+                <GenericReportActions scope="SELECTED" selectedCount={reportSelection.selectedCount} isPending={report.isPending} onClear={reportSelection.clearSelection} onCsv={() => void report.exportCsv(reportOptions("SELECTED", "DISPLAY"))} onPrint={() => void report.printPdf(reportOptions("SELECTED"))} />
+            </div>
             <Card className="rounded-md border-border shadow-none">
                 <CardHeader className="p-4 md:p-6">
                     <div
@@ -272,7 +273,7 @@ export function ForecastList() {
                                         <span className="text-xs font-bold text-primary px-2 py-1 bg-card border border-primary/30 rounded-md">
                                             {selectedIds.length} terpilih
                                         </span>
-                                        <Can perm={PERMISSIONS.forecast.adjust}>
+                                        {fgForecastActive && <Can perm={PERMISSIONS.forecast.adjust}>
                                             <Button
                                                 variant="ghost" size="sm"
                                                 className="h-8 text-xs font-bold text-destructive hover:bg-destructive/10"
@@ -280,7 +281,7 @@ export function ForecastList() {
                                             >
                                                 Bulk Reset
                                             </Button>
-                                        </Can>
+                                        </Can>}
                                     </div>
                                 </div>
                             )}
@@ -296,9 +297,10 @@ export function ForecastList() {
                                 onPageChange={table.setPage}
                                 onPageSizeChange={table.setPageSize}
                                 getRowId={(row: ResponseForecastDTO) => row.fg_slug}
-                                enableMultiSelect={fgForecastActive}
+                                enableMultiSelect
                                 rowSelection={rowSelection}
                                 onRowSelectionChange={setRowSelection}
+                                selectedCount={reportSelection.selectedCount}
                             />
                         </>
                     )}

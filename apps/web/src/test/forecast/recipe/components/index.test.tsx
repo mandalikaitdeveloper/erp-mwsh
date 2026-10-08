@@ -9,6 +9,8 @@ const navigateMock = vi.fn();
 vi.mock("@/features/forecast/recipe/recipe.service", () => ({
     list: (...args: unknown[]) => listMock(...args),
     detail: vi.fn(),
+    exportReportCsv: vi.fn(),
+    report: vi.fn(),
     upsert: vi.fn(),
     destroy: vi.fn(),
 }));

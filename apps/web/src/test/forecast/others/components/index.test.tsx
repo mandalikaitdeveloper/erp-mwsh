@@ -21,7 +21,7 @@ vi.mock("@/features/forecast/others/use.others", () => ({
 vi.mock("@/features/forecast/components/csv-export-button", () => ({
     ForecastCsvExportButton: ({ params }: { params: QueryForecastDTO }) => { state.csvParams = params; return null; },
 }));
-vi.mock("@/features/forecast/components/forecast-print", () => ({ printForecastOthers: state.print }));
+vi.mock("@/features/forecast/use.forecast-report", () => ({ useActionForecastReport: () => ({ printPdf: state.print, exportCsv: vi.fn(), isPending: false }) }));
 vi.mock("@/components/ui/table/data", () => ({
     DataTable: ({ onVisibleColumnIdsChange }: { onVisibleColumnIdsChange: (ids: string[]) => void }) => (
         <button onClick={() => onVisibleColumnIdsChange(["select", "total_demand", "safety_stock", "fg_code", "actions"])}>Change visible columns</button>
@@ -47,10 +47,6 @@ describe("Others report actions", () => {
         fireEvent.click(screen.getByRole("button", { name: "Change visible columns" }));
         expect(state.csvParams).toEqual({ ...state.query, export_columns: "total_demand,safety_stock,fg_code" });
         fireEvent.click(screen.getByRole("button", { name: /Print PDF/ }));
-        expect(state.print).toHaveBeenCalledWith([{ fg_slug: "box" }], {
-            columnIds: ["total_demand", "safety_stock", "fg_code"],
-            periods: [{ month: 12, year: 2026 }, { month: 1, year: 2027 }],
-            preparedBy: undefined,
-        });
+        expect(state.print).toHaveBeenCalledWith(expect.objectContaining({ scope: "ALL", columnIds: ["total_demand", "safety_stock", "fg_code"], query: state.query, selectedIds: [] }));
     });
 });

@@ -6,9 +6,6 @@ import { TEST_STAFF_ID } from "../../../setup.js";
 import {
     RequestFGSchema,
 } from "../../../../modules/application/inventory/fg/fg.schema.js";
-import {
-    FGIssuanceImportRowSchema,
-} from "../../../../modules/application/inventory/issuance/fg/issuance.schema.js";
 import * as issuanceService from "../../../../modules/application/inventory/issuance/fg/issuance.service.js";
 import * as importService from "../../../../modules/application/inventory/issuance/fg/import/import.service.js";
 
@@ -125,15 +122,12 @@ describe("FG Issuance CSV exports", () => {
         expect(csv).toContain('"ISS-EXPORT,""01""",40');
         const rows = parseCsv(csv.slice(1));
         expect(rows).toEqual([
-            ["CODE", "QTY"],
+            ["SKU", "ISS_EXPORT"],
             ['ISS-EXPORT,"01"', "40"],
         ]);
-        for (const row of rows.slice(1)) {
-            expect(FGIssuanceImportRowSchema.safeParse({ CODE: row[0], QTY: row[1] }).success).toBe(true);
-        }
     });
 
-    test("GET /rekap/export round-trips selected period as CODE,QTY", async () => {
+    test("GET /rekap/export preserves selected period with channel code headers", async () => {
         const response = await app.request(
             `${BASE}/rekap/export?year=${year}&month=${month}&fg_slug=${fgSlug}`,
             { headers: auth(exportToken) },
@@ -141,11 +135,11 @@ describe("FG Issuance CSV exports", () => {
         expect(response.status).toBe(200);
         const csv = Buffer.from(await response.arrayBuffer()).toString("utf8");
         const rows = parseCsv(csv.slice(1));
-        expect(rows[0]).toEqual(["CODE", "QTY"]);
-        expect(rows[1]).toEqual(['ISS-EXPORT,"01"', "40"]);
-        for (const row of rows.slice(1)) {
-            expect(FGIssuanceImportRowSchema.safeParse({ CODE: row[0], QTY: row[1] }).success).toBe(true);
-        }
+        expect(rows[0]?.[0]).toBe("SKU");
+        const index = rows[0]!.indexOf("ISS_EXPORT");
+        expect(index).toBeGreaterThan(0);
+        expect(rows[1]?.[0]).toBe('ISS-EXPORT,"01"');
+        expect(rows[1]?.[index]).toBe("40");
     });
 
     test("list export rejects more than the row limit before loading detail rows", () => {

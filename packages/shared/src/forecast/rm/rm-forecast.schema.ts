@@ -288,7 +288,26 @@ export const ResponseForecastRmReportSchema = ResponseTableReportSchema.safeExte
   history_periods: z.array(z.object({ month: z.number().int().min(1).max(12), year: z.number().int().min(1999).max(2100) }).strict()).max(12),
   po_periods: z.array(z.object({ month: z.number().int().min(1).max(12), year: z.number().int().min(1998).max(2100) }).strict()).max(36),
   group: RmPlanningQueryFields.group,
+  visibility: RmPlanningQueryFields.visibility,
+  source_modes: z.array(z.enum(["FG_BOM", "RM_ENGINE"])).max(2).optional(),
+  presentation: z.array(z.object({
+    rm_code: z.string().nullable(),
+    effective_horizon: z.number().int().min(1).max(12).nullable(),
+    need_purchase_sign: z.enum(["positive", "negative", "zero"]),
+    forecast_cells: z.array(rmReportPeriod.extend({
+      in_horizon: z.boolean(), manual_override: z.boolean(), allocation_shortage: z.boolean(),
+    }).strict()).max(12),
+  }).strict()).max(50000).optional(),
 }).superRefine((report, context) => {
+  if (report.presentation !== undefined) {
+    if (report.presentation.length !== report.rows.length) context.addIssue({ code: "custom", path: ["presentation"], message: "Presentation must align with report rows" });
+    const periods = new Set(report.periods.map(period => `${period.year}:${period.month}`));
+    report.presentation.forEach((row, index) => {
+      const keys = row.forecast_cells.map(cell => `${cell.year}:${cell.month}`);
+      if (new Set(keys).size !== keys.length || keys.some(key => !periods.has(key))) context.addIssue({ code: "custom", path: ["presentation", index, "forecast_cells"], message: "Presentation periods must be unique declared forecast periods" });
+    });
+  }
+  if (report.source_modes && new Set(report.source_modes).size !== report.source_modes.length) context.addIssue({ code: "custom", path: ["source_modes"], message: "Source modes must be unique" });
   for (const [field, periods] of [["periods", report.periods], ["history_periods", report.history_periods], ["po_periods", report.po_periods]] as const) {
     if (new Set(periods.map(period => `${period.year}:${period.month}`)).size !== periods.length) context.addIssue({ code: "custom", path: [field], message: "Periods must be unique" });
   }

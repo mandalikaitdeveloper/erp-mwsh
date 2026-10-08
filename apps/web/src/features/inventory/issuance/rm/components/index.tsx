@@ -1,3 +1,7 @@
+import { useAtomValue } from "jotai";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { useTableReportSelection } from "@/hooks/use-table-report-selection";
+import { useActionIssuanceReport, buildIssuanceReportRequest } from "../use.issuance";
 import { useMemo, useState } from "react";
 import { Download, FilterX, Lock, Plus, Printer, Search } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -13,17 +17,14 @@ import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { cn } from "@/lib/utils";
-import { downloadBlob } from "@/lib/utils";
 import {
     useRMIssuanceQuery,
     useRMIssuanceTableState,
-    useActionRMIssuance,
     useActiveChannels,
 } from "../use.issuance";
 import { RMIssuanceColumns } from "./table/columns";
 import { BulkSaveDialog } from "./form/bulk-save-dialog";
 import { LockDialog } from "./form/lock-dialog";
-import { printRMIssuanceList } from "./rm-issuance-print";
 import type { ResponseRMIssuanceDTO } from "@erp/shared/inventory/issuance/rm/issuance.schema";
 
 function defaultListRange(): { start: { year: number; month: number }; end: { year: number; month: number } } {
@@ -41,7 +42,11 @@ export function RMIssuanceList() {
     const table = useRMIssuanceTableState();
     const { options: channelOptions } = useActiveChannels();
     const { data, meta, isLoading, isFetching } = useRMIssuanceQuery(table.queryParams);
-    const { exportCsv } = useActionRMIssuance();
+    const user = useAtomValue(currentUserAtom);
+    const selection = useTableReportSelection({ actor: user?.id ?? null, dataset: "issuance.rm.index", query: table.queryParams });
+    const report = useActionIssuanceReport();
+    const [columnIds, setColumnIds] = useState<string[] | undefined>();
+    const snapshot = (scope: "ALL" | "SELECTED") => buildIssuanceReportRequest(table.queryParams, scope, selection.selectedIds, columnIds);
 
     const fallbackRange = useMemo(defaultListRange, []);
     const startValue = useMemo(
@@ -103,18 +108,10 @@ export function RMIssuanceList() {
 
     const isTableLoading = isLoading || isFetching;
 
-    const onExport = () => {
-        exportCsv.mutate(table.queryParams, {
-            onSuccess: (blob) => downloadBlob(blob, "pengeluaran-rm.csv"),
-        });
-    };
+    const onExport = () => void report.exportCsvSnapshot(() => snapshot("ALL"));
+    const onPrint = () => void report.printPdfSnapshot(() => snapshot("ALL"));
 
-    const onPrint = () => {
-        const codes = (data ?? []).flatMap((d) => d.channels.map((ch) => ch.code)).filter((v, i, a) => v && a.indexOf(v) === i);
-        printRMIssuanceList(data ?? [], codes);
-    };
-
-    return (
+        return (
         <div className="flex flex-col gap-5">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
@@ -162,9 +159,9 @@ export function RMIssuanceList() {
                             size="sm"
                             className="font-bold"
                             onClick={onExport}
-                            disabled={exportCsv.isPending}
+                            disabled={report.isPending}
                         >
-                            <Download className="h-4 w-4 mr-1" /> {exportCsv.isPending ? "Mengekspor..." : "Export"}
+                            <Download className="h-4 w-4 mr-1" /> {report.isPending ? "Mengekspor..." : "Export"}
                         </Button>
                     </Can>
                     <Button
@@ -172,7 +169,7 @@ export function RMIssuanceList() {
                         size="sm"
                         className="font-bold"
                         onClick={onPrint}
-                        disabled={isTableLoading}
+                        disabled={report.isPending}
                     >
                         <Printer className="h-4 w-4 mr-1" /> Print
                     </Button>
@@ -260,6 +257,16 @@ export function RMIssuanceList() {
                             total={meta?.total ?? 0}
                             onPageChange={table.setPage}
                             onPageSizeChange={table.setPageSize}
+                            onVisibleColumnIdsChange={setColumnIds}
+                            enableMultiSelect
+                            rowSelection={selection.rowSelection}
+                            onRowSelectionChange={selection.onRowSelectionChange}
+                            selectedCount={selection.selectedCount}
+                            renderSelectedActions={() => <div className="flex items-center gap-2">
+                                <Can perm={PERMISSIONS.inventory.rmIssuanceExport}><Button size="sm" variant="outline" disabled={report.isPending} onClick={() => void report.exportCsvSnapshot(() => snapshot("SELECTED"))}>CSV Terpilih</Button></Can>
+                                <Button size="sm" variant="outline" disabled={report.isPending} onClick={() => void report.printPdfSnapshot(() => snapshot("SELECTED"))}>Cetak / PDF Terpilih</Button>
+                                <Button size="sm" variant="ghost" disabled={report.isPending} onClick={selection.clearSelection}>Batal pilih</Button>
+                            </div>}
                             getRowId={(row: ResponseRMIssuanceDTO) => row.rm_slug}
                             enableReorder={false}
                         />

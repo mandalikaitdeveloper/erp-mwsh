@@ -1,3 +1,4 @@
+import { RequestForecastRmReportSchema, ResponseForecastRmReportSchema, type RequestForecastRmReportDTO, type ResponseForecastRmReportDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { apiFetch, apiFetchBlob } from "@/lib/api";
 import type { PaginatedResponse } from "@erp/shared";
 import {
@@ -199,3 +200,9 @@ export const listOpenPo = (
         items: ResponseForecastRmOpenPoSchema.array().parse(response.items),
     }));
 };
+
+export const exportReportCsv = async (body: RequestForecastRmReportDTO): Promise<Blob> =>
+    apiFetchBlob(`/forecast/rm/report/csv`, { method: "POST", json: RequestForecastRmReportSchema.parse(body) });
+
+export const report = async (body: RequestForecastRmReportDTO): Promise<ResponseForecastRmReportDTO> =>
+    ResponseForecastRmReportSchema.parse(await apiFetch<unknown>(`/forecast/rm/report/print`, { method: "POST", json: RequestForecastRmReportSchema.parse(body) }));

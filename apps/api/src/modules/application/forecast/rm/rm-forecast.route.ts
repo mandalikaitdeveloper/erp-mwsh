@@ -1,3 +1,8 @@
+import { PayloadTooLargeError } from "../../../../lib/errors.js";
+import { REPORT_MAX_BODY_BYTES } from "@erp/shared/report/report.schema";
+import { bodyLimit } from "hono/body-limit";
+import { RequestForecastRmReportSchema } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import { reportPrintHandler, reportCsvHandler } from "./rm-forecast.controller.js";
 import { Hono } from "hono";
 import { requirePerm } from "../../../../middleware/permission.js";
 import { validate } from "../../../../lib/validator.js";
@@ -42,6 +47,9 @@ import type { RequestUser } from "../../../../types/index.js";
 import runRmRoute from "./run/run.route.js";
 
 const rmForecastRoute = new Hono<{ Variables: { user: RequestUser } }>();
+
+rmForecastRoute.post("/report/print", requirePerm("forecast:rm:read"), bodyLimit({ maxSize: REPORT_MAX_BODY_BYTES, onError: () => { throw new PayloadTooLargeError("Report body exceeds 16 MiB."); } }), validate("json", RequestForecastRmReportSchema), reportPrintHandler);
+rmForecastRoute.post("/report/csv", requirePerm("forecast:rm:read"), bodyLimit({ maxSize: REPORT_MAX_BODY_BYTES, onError: () => { throw new PayloadTooLargeError("Report body exceeds 16 MiB."); } }), validate("json", RequestForecastRmReportSchema), reportCsvHandler);
 
 // Static paths — MUST come before /:rm_slug
 rmForecastRoute.route("/run", runRmRoute);

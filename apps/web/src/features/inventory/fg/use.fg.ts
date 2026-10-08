@@ -1,3 +1,8 @@
+import { QueryFGSchema } from "./fg.schema";
+import { RequestFGReportSchema, FG_REPORT_COLUMN_KEYS, type RequestFGReportDTO, type ResponseFGReportDTO } from "@erp/shared/inventory/fg/fg.schema";
+import { useActionTableReport } from "@/hooks/use-table-report-actions";
+import type { PrintReportIdentity } from "@/lib/utils/print-report";
+import { renderFGReport } from "./components/fg-print";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
 import { useSearch, useNavigate } from "@tanstack/react-router";
@@ -300,4 +305,45 @@ export function useInventoryFGTableState() {
 export function useInventoryFGQuery(params: QueryFGDTO) {
     const q = useInventoryFG(params);
     return { data: q.fgs?.items ?? [], meta: q.fgs, ...q };
+}
+
+export interface FGReportOptions {
+    query: QueryFGDTO;
+    columnIds: readonly string[];
+    selectedIds: readonly string[];
+    scope: "ALL" | "SELECTED";
+    preparedBy?: PrintReportIdentity;
+}
+
+function reportFGColumnId(id: string): string {
+    switch (id) {
+        case "safety_percentage": return "safety";
+        case "distribution_percentage": return "distribution";
+        case "z_value": return "zValue";
+        case "lead_time": return "leadTime";
+        case "unit": return "uom";
+        case "is_others": return "others";
+        default: return id;
+    }
+}
+
+export function buildFGReportRequest(options: FGReportOptions): RequestFGReportDTO {
+    const { page: _page, take: _take, visibleColumns: _visibleColumns, ...query } = QueryFGSchema.parse(options.query);
+    const columns = [...new Set(options.columnIds.map(reportFGColumnId).filter((id): id is typeof FG_REPORT_COLUMN_KEYS[number] =>
+        FG_REPORT_COLUMN_KEYS.some((key) => key === id)))];
+    return RequestFGReportSchema.parse({
+        scope: options.scope, query, columns,
+        ...(options.scope === "SELECTED" ? { selected_ids: [...new Set(options.selectedIds)] } : {}),
+    });
+}
+
+export function useActionFGReport() {
+    const action = useActionTableReport<RequestFGReportDTO, ResponseFGReportDTO>({
+        csv: fgService.exportReportCsv, report: fgService.report, filename: "fgs.csv", render: renderFGReport,
+    });
+    return {
+        isPending: action.isPending,
+        exportCsv: (options: FGReportOptions): Promise<void> => action.exportCsvSnapshot(() => buildFGReportRequest(options)),
+        printPdf: (options: FGReportOptions): Promise<void> => action.printPdfSnapshot(() => buildFGReportRequest(options), options.preparedBy),
+    };
 }

@@ -1,3 +1,5 @@
+import type { RequestRMReportDTO, ResponseRMReportDTO } from "./rm.schema.js";
+import { assertReportSize, assertSelectedMembership } from "../../../../lib/table-report.js";
 import prisma from "../../../../config/prisma.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { getOrCreateUnit, getOrCreateRMCategory } from "../../../../lib/get-or-create.js";
@@ -77,14 +79,14 @@ export const buildRMWhere = (query: QueryRMDTO): Prisma.RawMaterialWhereInput =>
     }),
 });
 
-export const buildRMOrderBy = (query: QueryRMDTO): Prisma.RawMaterialOrderByWithRelationInput => {
+export const buildRMOrderBy = (query: QueryRMDTO): Prisma.RawMaterialOrderByWithRelationInput[] => {
     const dir = query.sortOrder ?? "desc";
     switch (query.sortBy) {
-        case "category":   return { raw_mat_category: { name: dir } };
-        case "barcode":    return { barcode: dir };
-        case "name":       return { name: dir };
-        case "created_at": return { created_at: dir };
-        default:           return { updated_at: dir };
+        case "category":   return [{ raw_mat_category: { name: dir } }, { slug: "asc" }];
+        case "barcode":    return [{ barcode: dir }, { slug: "asc" }];
+        case "name":       return [{ name: dir }, { slug: "asc" }];
+        case "created_at": return [{ created_at: dir }, { slug: "asc" }];
+        default:           return [{ updated_at: dir }, { slug: "asc" }];
     }
 };
 
@@ -316,18 +318,36 @@ const RM_FORECAST_EXPORT_KEYS = new Set(["zValue"]);
 // Shared by exportCsv (CSV download) and exportRows (JSON, for the FE print
 // column-picker) — same column resolution + Prisma fetch + row shape, only the
 // output format differs downstream.
+const reportOrderSql = (query: QueryRMDTO): Prisma.Sql => {
+    const direction = query.sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+    let column = Prisma.sql`"row"."updated_at"`;
+    switch (query.sortBy) {
+        case "updated_at": column = Prisma.sql`"row"."updated_at"`; break;
+        case "created_at": column = Prisma.sql`"row"."created_at"`; break;
+        case "name": column = Prisma.sql`"row"."name"`; break;
+        case "barcode": column = Prisma.sql`"row"."barcode"`; break;
+        case "category": column = Prisma.sql`"category"."name"`; break;
+    }
+    return Prisma.sql`${column} ${direction}, "row"."slug" ASC`;
+};
+
 const resolveRMExportRows = async (
     query: QueryRMDTO,
     rates: RatesMap,
     options: { includeForecast: boolean },
+    selectedIds?: readonly string[],
+    db: Prisma.TransactionClient = prisma,
 ): Promise<{ allowedKeys: Array<keyof typeof RM_EXPORT_ALL_HEADERS>; rows: RMExportRow[] }> => {
     const where = buildRMWhere(query);
-    const total = await prisma.rawMaterial.count({ where });
-    if (total > RM_EXPORT_MAX_ROWS) {
-        throw new BadRequestError(
-            `Data terlalu besar (${total} baris). Gunakan filter. Maks ${RM_EXPORT_MAX_ROWS} baris.`,
-        );
-    }
+    const batches = selectedIds
+        ? Array.from({ length: Math.ceil(selectedIds.length / 1000) }, (_, i) => selectedIds.slice(i * 1000, (i + 1) * 1000))
+        : [undefined];
+    const scopedWhere = (ids: readonly string[] | undefined): Prisma.RawMaterialWhereInput =>
+        ids ? { AND: [where, { slug: { in: [...ids] } }] } : where;
+    const totals = await Promise.all(batches.map((ids) => db.rawMaterial.count({ where: scopedWhere(ids) })));
+    const total = totals.reduce((sum, count) => sum + count, 0);
+    assertReportSize(total);
+    if (selectedIds && total !== selectedIds.length) assertSelectedMembership(selectedIds, []);
 
     const requestedKeys: Array<keyof typeof RM_EXPORT_ALL_HEADERS> = query.visibleColumns
         ? query.visibleColumns
@@ -343,8 +363,8 @@ const resolveRMExportRows = async (
 
     const orderBy = buildRMOrderBy(query);
 
-    const items = await prisma.rawMaterial.findMany({
-        where,
+    const readItems = (ids: readonly string[] | undefined) => db.rawMaterial.findMany({
+        where: scopedWhere(ids),
         orderBy,
         include: {
             unit:             true,
@@ -357,6 +377,23 @@ const resolveRMExportRows = async (
             forecast_param: true,
         },
     });
+    let items = (await Promise.all(batches.map(readItems))).flat();
+    if (selectedIds) {
+        assertSelectedMembership(selectedIds, items.map((row) => row.slug));
+        const slugs = items.map((row) => row.slug);
+        const ordered = await db.$queryRaw<Array<{ slug: string }>>(Prisma.sql`
+            SELECT "row"."slug" FROM "raw_materials" AS "row"
+            LEFT JOIN "raw_mat_categories" AS "category" ON "category"."id" = "row"."raw_mat_categories_id"
+            WHERE "row"."slug" = ANY(${slugs}::text[])
+            ORDER BY ${reportOrderSql(query)}
+        `);
+        const bySlug = new Map(items.map((row) => [row.slug, row]));
+        items = ordered.map(({ slug }) => {
+            const row = bySlug.get(slug);
+            if (!row) throw new BadRequestError("Data laporan berubah. Refresh dan coba lagi.");
+            return row;
+        });
+    }
 
     const rows = items.map((rm): RMExportRow => {
         const preferred = rm.supplier_materials[0] ?? null;
@@ -428,4 +465,23 @@ export const exportRows = async (
             ),
         ),
     };
+};
+
+export const reportRows = async (request: RequestRMReportDTO, rates: RatesMap, options: { includeForecast: boolean }): Promise<ResponseRMReportDTO> => prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+    const query = { ...request.query, ...(request.columns ? { visibleColumns: request.columns.join(",") } : {}) };
+    const { allowedKeys, rows } = await resolveRMExportRows(query, rates, options, request.scope === "SELECTED" ? request.selected_ids : undefined, tx);
+    if (allowedKeys.length === 0) throw new BadRequestError("Tidak ada kolom laporan yang diizinkan.");
+    return { title: "Raw Materials", columns: allowedKeys.map((key) => ({ key, label: RM_EXPORT_ALL_HEADERS[key as keyof typeof RM_EXPORT_ALL_HEADERS] })), rows: rows.map((row) => Object.fromEntries(allowedKeys.map((key) => [key, row[key] ?? null]))), total: rows.length };
+}, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 10_000, timeout: 120_000 });
+
+export const reportCsv = async (request: RequestRMReportDTO, rates: RatesMap, options: { includeForecast: boolean }): Promise<Buffer> => {
+    const report = await reportRows(request, rates, options);
+    const escape = (value: string | number | boolean | null): string => {
+        const text = value === null ? "" : String(value);
+        const safe = typeof value === "string" && /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+        return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+    };
+    const lines = [report.columns.map((column) => escape(column.label)).join(","), ...report.rows.map((row) => report.columns.map((column) => escape(row[column.key] ?? null)).join(","))];
+    return Buffer.from(`\uFEFF${lines.join("\r\n")}\r\n`, "utf8");
 };

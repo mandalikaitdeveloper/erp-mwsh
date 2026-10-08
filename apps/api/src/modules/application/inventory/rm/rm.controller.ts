@@ -1,3 +1,4 @@
+import type { RequestRMReportDTO } from "./rm.schema.js";
 import type { Context } from "hono";
 import { sendSuccess, csvResponse } from "../../../../lib/api.response.js";
 import { getValidated, hasPerm } from "../../../../lib/validator.js";
@@ -97,4 +98,22 @@ export const exportRowsHandler = async (c: Context) => {
     const er    = await exchangeRateService.getLatest();
     const data  = await rmService.exportRows(query, er.rates, { includeForecast });
     return sendSuccess(c, data, 200);
+};
+
+export const reportPrintHandler = async (c: Context) => {
+    const request = getValidated<RequestRMReportDTO>(c, "json");
+    const includeForecast = hasPerm(c, "inventory:rm-forecast:read");
+    const er = await exchangeRateService.getLatest();
+    const data = await rmService.reportRows(request, er.rates, { includeForecast });
+    await logActivity(c, "CREATE", `Report rm: print, scope=${request.scope}, columns=${request.columns?.length ?? "default"}`);
+    return sendSuccess(c, data, 200);
+};
+
+export const reportCsvHandler = async (c: Context) => {
+    const request = getValidated<RequestRMReportDTO>(c, "json");
+    const includeForecast = hasPerm(c, "inventory:rm-forecast:read");
+    const er = await exchangeRateService.getLatest();
+    const data = await rmService.reportCsv(request, er.rates, { includeForecast });
+    await logActivity(c, "CREATE", `Report rm: csv, scope=${request.scope}, columns=${request.columns?.length ?? "default"}`);
+    return csvResponse(data, "rm-report.csv");
 };

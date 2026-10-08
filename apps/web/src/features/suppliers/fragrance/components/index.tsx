@@ -1,3 +1,9 @@
+import { SUPPLIER_REPORT_COLUMN_KEYS } from "@erp/shared/suppliers/supplier.schema";
+import { useAtomValue } from "jotai";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { useTableReportSelection } from "@/hooks/use-table-report-selection";
+import { GenericReportActions } from "@/components/ui/table/report-actions";
+import { useActionFragranceReport } from "../use.fragrance";
 import { useMemo, useState } from "react";
 import { useSetAtom } from "jotai";
 import { Plus, Search, FilterX, Trash2, RefreshCw, Upload, FileSpreadsheet } from "lucide-react";
@@ -31,6 +37,15 @@ import type { ResponseFragranceDTO } from "../fragrance.schema";
 export function FragranceList() {
     usePageTitle("Supplier Fragrance");
     const table = useFragranceTableState();
+    const user = useAtomValue(currentUserAtom);
+    const selection = useTableReportSelection({ actor: user?.id ?? null, dataset: "suppliers.fragrance", query: Object.fromEntries(Object.entries(table.queryParams).filter(([key]) => key !== "visibleColumns")) });
+    const report = useActionFragranceReport();
+    const [columnIds, setColumnIds] = useState<string[]>([...SUPPLIER_REPORT_COLUMN_KEYS]);
+    const preparedBy = user ? { fullName: `${user.profile.first_name} ${user.profile.last_name ?? ""}`.trim(), position: user.position?.name ?? "", division: user.division?.name ?? "" } : undefined;
+    const reportOptions = (scope: "ALL" | "SELECTED") => ({ scope, query: table.queryParams, columnIds, selectedIds: selection.selectedIds, preparedBy });
+    const globalReportOptions = (query: typeof table.queryParams) => ({ ...reportOptions("ALL"), query,
+        columnIds: query.visibleColumns === undefined ? [...SUPPLIER_REPORT_COLUMN_KEYS] : query.visibleColumns.split(",") });
+
     const { has } = usePermissions();
     const canWrite = has(PERMISSIONS.supplier.fragranceUpdate);
     const canDelete = has(PERMISSIONS.supplier.fragranceDelete);
@@ -101,10 +116,12 @@ export function FragranceList() {
                         {isFetching ? "Memuat..." : "Refresh"}
                     </Button>
                     <Can perm={PERMISSIONS.supplier.fragranceRead}>
-                        <SupplierExportButton exportCsv={exportCsv} queryParams={table.queryParams} />
+                        <SupplierExportButton onReport={(query) => report.exportCsv(globalReportOptions(query))} isReportPending={report.isPending} exportCsv={exportCsv} queryParams={table.queryParams} />
                     </Can>
                     <Can perm={PERMISSIONS.supplier.fragranceRead}>
                         <SupplierPrintButton
+                            onReport={(query) => report.printPdf(globalReportOptions(query))}
+                            isReportPending={report.isPending}
                             printAll={printAll}
                             queryParams={table.queryParams}
                             title="Daftar Supplier Fragrance"
@@ -234,6 +251,7 @@ export function FragranceList() {
                         </div>
                     ) : (
                         <DataTable
+                            onVisibleColumnIdsChange={setColumnIds}
                             tableId="fragrance-table"
                             columns={columns}
                             data={data}
@@ -242,6 +260,13 @@ export function FragranceList() {
                             total={meta?.total ?? 0}
                             onPageChange={table.setPage}
                             onPageSizeChange={table.setPageSize}
+                            enableMultiSelect
+                            rowSelection={selection.rowSelection}
+                            onRowSelectionChange={selection.onRowSelectionChange}
+                            selectedCount={selection.selectedCount}
+                            renderSelectedActions={() => <GenericReportActions onClear={selection.clearSelection} scope="SELECTED" selectedCount={selection.selectedCount} isPending={report.isPending}
+                                onCsv={() => void report.exportCsv(reportOptions("SELECTED"))}
+                                onPrint={() => void report.printPdf(reportOptions("SELECTED"))} />}
                             getRowId={(row: ResponseFragranceDTO) => row.slug}
                         />
                     )}

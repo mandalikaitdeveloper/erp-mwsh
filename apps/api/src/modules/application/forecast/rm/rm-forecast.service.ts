@@ -89,20 +89,7 @@ export const exportCsv = async (query: QueryForecastRmDTO): Promise<Buffer> => {
     }
     const horizon = query.horizon ?? DEFAULT_FORECAST_HORIZON;
     const rows = await withRmPlanningSnapshot(prisma, async (db) => {
-        const items: ResponseForecastRmDTO[] = [];
-        let page = 1;
-        let total = 0;
-        do {
-            const result = await getForecastRm(db, { ...query, page, take: EXPORT_PAGE_SIZE });
-            total = result.total;
-            if (total * horizon > EXPORT_MAX_ROWS) {
-                throw new BadRequestError("Export melebihi batas 50.000 baris");
-            }
-            items.push(...result.items);
-            page += 1;
-            if (result.items.length === 0) break;
-        } while (items.length < total);
-        return items;
+        return (await getForecastRm(db, query, { maxRows: Math.floor(EXPORT_MAX_ROWS / horizon) })).items;
     }, 120_000);
     const headers = ["RM_SLUG", "RM_CODE", "RM_NAME", "MONTH", "YEAR", "BASE_FORECAST", "FINAL_FORECAST", "STATUS", "NEED_BUY", "NEED_PURCHASE", "CURRENT_STOCK", "OPEN_PO_QUANTITY", "RECOMMENDATION_QUANTITY"];
     return toCsv(headers, rows.flatMap((row) => {
@@ -495,3 +482,59 @@ async function mapWorkOrderCoverage(
         };
     });
 }
+
+const reportColumnLabel = (key: string, recommendation: boolean): string => {
+    const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+    if (key.includes(":")) { const [macro, year, month] = key.split(":"); return `${macro === "sales-history" ? "ACT" : macro === "open_po_monthly" ? "PO" : recommendation ? "NEED" : "FC"} ${months[Number(month)-1]} ${year}`; }
+    const labels: Record<string, string> = { rm_code: "Kode RM", rm_name: recommendation ? "Material / Kode" : "Nama RM", lead_time: "Lead Time", moq: "MOQ", mape: "MAPE", total_forecast: "Total Forecast", safety_stock: "Safety Stock", total_demand: "Total Demand", need_produce: recommendation ? "Need Produce" : "Need Purchase", recipe_safety_stock_avg: "Recipe Safety Stock", add_ss_ratio: "% Safety", total_need: "Total Need", recommendation: "Rekomendasi", workorder: "Workorder", current_stock: "Stok", net_stock: "Net Stock", current_stock_open_po: "Stok + Open PO", total_po: "Total PO", supplier_group: "Grup Supplier", source: "Sumber", total_need_two_months: "Total Need 2 Bulan" };
+    return labels[key] ?? key;
+};
+export const reportRows = async (request: import("@erp/shared/forecast/rm/rm-forecast.schema").RequestForecastRmReportDTO): Promise<import("@erp/shared/forecast/rm/rm-forecast.schema").ResponseForecastRmReportDTO> => {
+    const { ResponseForecastRmReportSchema } = await import("@erp/shared/forecast/rm/rm-forecast.schema");
+    const { singleValue, DEFAULT_RM_PLANNING_COLUMNS } = await import("./internal/rm-planning.report.shared.js");
+    const { deriveOpenPoPeriods } = await import("@erp/shared/forecast/rm/open-po-periods");
+    const query: QueryForecastRmDTO = { ...request.query, start_month: request.query?.start_month ?? request.query?.month, start_year: request.query?.start_year ?? request.query?.year };
+    const recommendation = query.group !== undefined;
+    return prisma.$transaction(async tx => {
+        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+        const result = await getForecastRm(tx, query, { selected: request.scope === "SELECTED" ? request.selected_ids : undefined, maxRows: 50_000 });
+        const now = new Date();
+        const anchor = { year: query.start_year ?? now.getUTCFullYear(), month: query.start_month ?? now.getUTCMonth() + 1 };
+        const settings = await tx.forecastSetting.findUnique({ where: { id: 1 } });
+        const periods = Array.from({ length: query.horizon ?? 4 }, (_, i) => { const date = new Date(Date.UTC(anchor.year, anchor.month - 1 + i, 1)); return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1 }; });
+        const history_periods = Array.from({ length: settings?.sales_history_months ?? 3 }, (_, i) => { const date = new Date(Date.UTC(anchor.year, anchor.month - 1 - (settings?.sales_history_months ?? 3) + i, 1)); return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1 }; });
+        const po_periods = deriveOpenPoPeriods(result.items.map(row => row.open_po_monthly), anchor, query.po_months ?? 3);
+        const keys = (request.columns ?? (recommendation ? DEFAULT_RM_PLANNING_COLUMNS : ["rm_code", "rm_name", "sales-history", "forecast-values", "total_forecast", "safety_stock", "total_demand", "current_stock", "need_produce"])).flatMap(key => key === "forecast-values" ? periods.map(p => `forecast-values:${p.year}:${p.month}`) : key === "sales-history" ? history_periods.map(p => `sales-history:${p.year}:${p.month}`) : key === "open_po_monthly" ? po_periods.map(p => `open_po_monthly:${p.year}:${p.month}`) : [key]);
+        if (!keys.length || new Set(keys).size !== keys.length) throw new BadRequestError("Pilih minimal satu kolom laporan tanpa duplikasi.");
+        const available = new Set([...periods.map(p => `forecast-values:${p.year}:${p.month}`), ...history_periods.map(p => `sales-history:${p.year}:${p.month}`), ...po_periods.map(p => `open_po_monthly:${p.year}:${p.month}`)]);
+        if (keys.some(key => key.includes(":") && !available.has(key))) throw new BadRequestError("Kolom periode tidak tersedia.");
+        const needs = result.items.map(row => { const month = row.monthly_data.find(p => p.year === anchor.year && p.month === anchor.month); return recommendation ? row.need_produce : month ? (month.final_forecast ?? month.base_forecast) - row.current_stock : row.need_produce; });
+        const rows = result.items.map((row, index) => Object.fromEntries(keys.map(key => {
+            if (key.includes(":")) {
+                const [macro, year, month] = key.split(":"); const p = { year: Number(year), month: Number(month) };
+                const value = macro === "sales-history" ? row.sales_history.find(m => m.year === p.year && m.month === p.month)?.actual_sales ?? null : macro === "open_po_monthly" ? row.open_po_monthly.find(m => m.year === p.year && m.month === p.month)?.quantity ?? 0 : recommendation ? row.planning?.monthly.find(m => m.year === p.year && m.month === p.month)?.effective_need ?? null : (() => { const m = row.monthly_data.find(m => m.year === p.year && m.month === p.month); return m?.final_forecast ?? m?.base_forecast ?? null; })();
+                return [key, value];
+            }
+            if (key === "need_produce") { const value = needs[index] ?? 0; return [key, value > 0 ? `Pembelian ${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(Math.round(value))}` : value < 0 ? `Sisa ${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(Math.round(Math.abs(value)))}` : "0"]; }
+            if (key === "workorder") return [key, row.work_order_status && row.work_order_quantity !== null ? `${row.work_order_status}: ${row.work_order_quantity}` : "—"];
+            if (key === "safety_stock") return [key, recommendation ? row.planning?.safety_stock ?? row.safety_stock : row.safety_stock];
+            if (key === "total_need") return [key, recommendation ? row.planning?.total_need ?? row.total_need : row.total_need];
+            if (key === "recommendation") return [key, recommendation ? row.planning?.recommendation_quantity ?? row.recommendation_quantity : row.recommendation_quantity];
+            return [key, singleValue(key, row)];
+        })));
+        return ResponseForecastRmReportSchema.parse({ title: query.group === "FFO" ? "Rekomendasi FFO" : query.group === "FP_IMPORT" ? "Rekomendasi FP Import" : query.group === "FP_LOCAL" ? "Rekomendasi FP Local" : "Master RM", columns: keys.map(key => ({ key, label: reportColumnLabel(key, recommendation) })), rows, total: rows.length, periods, history_periods, po_periods, group: query.group, visibility: query.visibility === "ALL" ? undefined : query.visibility, source_modes: [...new Set(result.items.flatMap(row => row.planning ? [row.planning.source] : []))], presentation: result.items.map((row,index) => ({ rm_code: row.rm_code, effective_horizon: recommendation ? row.planning?.effective_horizon ?? row.total_need_horizon_effective : row.total_need_horizon_effective, need_purchase_sign: (needs[index] ?? 0) > 0 ? "positive" : (needs[index] ?? 0) < 0 ? "negative" : "zero", forecast_cells: (() => {
+            let cumulative = 0n;
+            const hundredths = (value: number) => BigInt(value.toFixed(2).replace(".", ""));
+            return periods.map((period,i) => {
+                const need = row.planning?.monthly.find(m => m.year === period.year && m.month === period.month);
+                if (need) cumulative += hundredths(need.effective_need);
+                return { ...period, in_horizon: i < (recommendation ? row.planning?.effective_horizon ?? row.total_need_horizon_effective : row.total_need_horizon_effective), manual_override: need !== undefined && need.override_need !== null, allocation_shortage: need !== undefined && cumulative > hundredths(row.net_stock) };
+            });
+        })() })) });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 120_000 });
+};
+export const reportCsv = async (request: import("@erp/shared/forecast/rm/rm-forecast.schema").RequestForecastRmReportDTO): Promise<Buffer> => {
+    const data = await reportRows(request);
+    const escape = (value: import("@erp/shared/report/report.schema").ReportCellDTO) => { const raw = value === null ? "" : String(value); const text = typeof value === "string" && /^[\s\u0000-\u001f]*[=+\-@]/.test(raw) ? `'${raw}` : raw; return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text; };
+    return Buffer.from(`\uFEFF${[data.columns.map(c => escape(c.label)).join(","), ...data.rows.map(row => data.columns.map(c => escape(row[c.key] ?? null)).join(","))].join("\r\n")}\r\n`, "utf8");
+};

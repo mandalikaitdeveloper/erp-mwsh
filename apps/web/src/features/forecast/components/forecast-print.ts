@@ -1,3 +1,5 @@
+import type { ResponseTableReportDTO } from "@erp/shared/report/report.schema";
+import { ResponseForecastReportSchema } from "@erp/shared/forecast/forecast.schema";
 import type { PrintReportIdentity } from "@/lib/utils/print-report";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
@@ -251,3 +253,25 @@ export const downloadCsv = (blob: Blob, filename: string): void => {
         URL.revokeObjectURL(url);
     }, 0);
 };
+
+/** Render validated server cells through the existing FG/Others document. */
+export function renderForecastTableReport(input: ResponseTableReportDTO, preparedBy?: PrintReportIdentity): string {
+    const report = ResponseForecastReportSchema.parse(input);
+    const tones: Record<string, string> = { fg_code: "code", fg_name: "name", distribution_percentage: "distribution", reference_distribution_percentage: "reference", safety_percentage: "safety-percentage", add_ss_ratio: "safety-percentage", safety_stock_ratio: "safety-percentage", total_forecast: "total-forecast", safety_stock: "safety", total_demand: "demand", current_stock: "stock", need_produce: "need", mape: "percentage" };
+    const tone = (key: string): string => {
+        if (key.startsWith("sales-history:")) return "sales";
+        if (key.startsWith("forecast-values:")) {
+            const index = report.periods.findIndex(period => key === `forecast-values:${period.year}:${period.month}`);
+            return `forecast${index >= 0 && report.safety_window_months !== undefined && index < report.safety_window_months ? " safety-window" : ""}`;
+        }
+        return tones[key] ?? "";
+    };
+    const headers = report.columns.map(column => ({ value: column.label, className: tone(column.key) }));
+    const rows = report.rows.map(row => report.columns.map(column => {
+        const raw = row[column.key];
+        const value = typeof raw === "number" ? (column.key === "need_produce" ? needLabel(raw) : column.key === "mape" || column.key.endsWith("percentage") || column.key.endsWith("ratio") ? `${number(raw)}%` : ["forecast", "total-forecast", "safety", "demand"].includes(tone(column.key).split(" ")[0]) ? forecastNumber(raw) : number(raw)) : typeof raw === "boolean" ? raw ? "Ya" : "Tidak" : raw ?? "—";
+        return { value, className: `${column.key === "fg_name" || column.key === "fg_code" ? "" : "num "}${tone(column.key)}` };
+    }));
+    const subtitle = `${report.export_mode === "PURE" ? "Pure Forecast" : "Forecast sesuai tampilan"}${report.periods.length ? ` · ${report.periods.map(period => `${MONTHS[period.month - 1]} ${period.year}`).join(" – ")}` : ""}`;
+    return render(report.title, subtitle, headers, rows, [], preparedBy);
+}

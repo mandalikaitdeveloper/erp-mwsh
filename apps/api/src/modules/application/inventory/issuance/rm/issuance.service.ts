@@ -1,3 +1,6 @@
+import { RequestRMIssuanceReportSchema, RequestRMIssuanceRekapReportSchema, ResponseRMIssuanceReportSchema, ResponseRMIssuanceRekapReportSchema, type RequestRMIssuanceReportDTO, type RequestRMIssuanceRekapReportDTO, type ResponseRMIssuanceReportDTO, type ResponseRMIssuanceRekapReportDTO } from "./issuance.schema.js";
+import { type ReportCellDTO, type ResponseTableReportDTO } from "@erp/shared/report/report.schema";
+import { assertReportSize, assertSelectedMembership } from "../../../../../lib/table-report.js";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
@@ -144,15 +147,16 @@ const REKAP_ORDER_EXPR: Record<string, Prisma.Sql> = {
 
 type PagedRmIds = { ids: string[]; total: number };
 
-const runPagedRmIdsQuery = async (sql: Prisma.Sql): Promise<PagedRmIds> => {
-    const rows = await prisma.$queryRaw<Array<{ id: string | null; full_count: number }>>(sql);
+const runPagedRmIdsQuery = async (sql: Prisma.Sql, db: Prisma.TransactionClient = prisma): Promise<PagedRmIds> => {
+    const rows = await db.$queryRaw<Array<{ id: string | null; full_count: number }>>(sql);
     return {
         ids: rows.flatMap((row) => row.id === null ? [] : [row.id]),
         total: rows.length > 0 ? rows[0]!.full_count : 0,
     };
 };
 
-const paginateListRmIds = async (query: QueryRMIssuanceDTO): Promise<PagedRmIds> => {
+type ReadOptions = { paginate?: boolean; selected?: readonly string[]; countOnly?: boolean; db?: Prisma.TransactionClient };
+const paginateListRmIds = async (query: QueryRMIssuanceDTO, options: ReadOptions = {}): Promise<PagedRmIds> => {
     const { startYear, startMonth, endYear, endMonth } = resolveListPeriodRange(query);
     const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 10));
     const sortKey = LIST_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "total_qty";
@@ -175,6 +179,8 @@ const paginateListRmIds = async (query: QueryRMIssuanceDTO): Promise<PagedRmIds>
         ? Prisma.sql`AND iss_ch.rm_id IS NOT NULL`
         : Prisma.empty;
 
+    const selectedClause = options.selected ? Prisma.sql`AND rm.slug = ANY(${[...options.selected]}::text[])` : Prisma.empty;
+    const pagination = options.countOnly ? Prisma.sql`LIMIT 0` : options.paginate === false ? Prisma.empty : Prisma.sql`LIMIT ${take} OFFSET ${skip}`;
     return runPagedRmIdsQuery(Prisma.sql`
         WITH filtered AS (
             SELECT rm.id, rm.slug, ${orderExpr} AS sort_value
@@ -187,22 +193,23 @@ const paginateListRmIds = async (query: QueryRMIssuanceDTO): Promise<PagedRmIds>
             WHERE ${ELIGIBLE_WHERE}
               ${searchClause}
               ${slugClause}
+              ${selectedClause}
               ${channelWhereClause}
             GROUP BY rm.id
         ), page_rows AS (
             SELECT id, ROW_NUMBER() OVER (ORDER BY sort_value ${sortDir}, slug ASC) AS page_order
             FROM filtered
             ORDER BY sort_value ${sortDir}, slug ASC
-            LIMIT ${take} OFFSET ${skip}
+            ${pagination}
         )
         SELECT page_rows.id, (SELECT COUNT(*)::int FROM filtered) AS full_count
         FROM (SELECT 1) sentinel
         LEFT JOIN page_rows ON TRUE
         ORDER BY page_rows.page_order
-    `);
+    `, options.db ?? prisma);
 };
 
-const paginateRekapRmIds = async (query: QueryRMIssuanceRekapDTO): Promise<PagedRmIds> => {
+const paginateRekapRmIds = async (query: QueryRMIssuanceRekapDTO, options: ReadOptions = {}): Promise<PagedRmIds> => {
     const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 25));
     const sortKey = REKAP_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "total_qty";
     const orderExpr = REKAP_ORDER_EXPR[sortKey]!;
@@ -213,6 +220,8 @@ const paginateRekapRmIds = async (query: QueryRMIssuanceRekapDTO): Promise<Paged
         : Prisma.empty;
     const slugClause = query.rm_slug ? Prisma.sql`AND rm.slug = ${query.rm_slug}` : Prisma.empty;
 
+    const selectedClause = options.selected ? Prisma.sql`AND rm.slug = ANY(${[...options.selected]}::text[])` : Prisma.empty;
+    const pagination = options.countOnly ? Prisma.sql`LIMIT 0` : options.paginate === false ? Prisma.empty : Prisma.sql`LIMIT ${take} OFFSET ${skip}`;
     return runPagedRmIdsQuery(Prisma.sql`
         WITH filtered AS (
             SELECT rm.id, rm.slug, ${orderExpr} AS sort_value
@@ -224,18 +233,19 @@ const paginateRekapRmIds = async (query: QueryRMIssuanceRekapDTO): Promise<Paged
             WHERE ${ELIGIBLE_WHERE}
               ${searchClause}
               ${slugClause}
+              ${selectedClause}
             GROUP BY rm.id
         ), page_rows AS (
             SELECT id, ROW_NUMBER() OVER (ORDER BY sort_value ${sortDir}, slug ASC) AS page_order
             FROM filtered
             ORDER BY sort_value ${sortDir}, slug ASC
-            LIMIT ${take} OFFSET ${skip}
+            ${pagination}
         )
         SELECT page_rows.id, (SELECT COUNT(*)::int FROM filtered) AS full_count
         FROM (SELECT 1) sentinel
         LEFT JOIN page_rows ON TRUE
         ORDER BY page_rows.page_order
-    `);
+    `, options.db ?? prisma);
 };
 
 const assertRowLimit = (total: number, noun: string): void => {
@@ -423,24 +433,41 @@ const buildCsv = (rows: Array<{ barcode: string; qty: number }>): Buffer => {
     return Buffer.from(`\uFEFF${lines.join("\r\n")}\r\n`, "utf8");
 };
 
-export const rekap = async (
+
+const readProductRows = async (ids: string[], db: Prisma.TransactionClient) => {
+    const rows: Array<RMWithUnit> = [];
+    for (let index = 0; index < ids.length; index += 1000) {
+        rows.push(...await db.rawMaterial.findMany({ where: { id: { in: ids.slice(index, index + 1000) } }, select: rmSelect }));
+    }
+    return rows;
+};
+const readIssuanceRows = async (ids: string[], where: Prisma.RMIssuanceWhereInput, db: Prisma.TransactionClient): Promise<IssuanceWithChannel[]> => {
+    const rows: IssuanceWithChannel[] = [];
+    for (let index = 0; index < ids.length; index += 1000) {
+        rows.push(...await db.rMIssuance.findMany({ where: { rm_id: { in: ids.slice(index, index + 1000) }, ...where }, include: issuanceInclude, orderBy: [{ year: "desc" }, { month: "desc" }, { channel: { code: "asc" } }] }));
+    }
+    return rows;
+};
+const preflight = async (total: number, options: ReadOptions) => {
+    if (options.selected && total !== options.selected.length) assertSelectedMembership(options.selected, []);
+    assertReportSize(total);
+};
+const readRekap = async (
     query: QueryRMIssuanceRekapDTO,
-): Promise<{ items: ResponseRMIssuanceRekapDTO[]; total: number; year: number; month: number }> => {
-    const { ids, total } = await paginateRekapRmIds(query);
+    options: ReadOptions = {},
+): Promise<{ items: ResponseRMIssuanceRekapDTO[]; total: number; year: number; month: number; issuances: IssuanceWithChannel[]; productIdBySlug: Map<string, string> }> => {
+    const db = options.db ?? prisma;
+    if (options.paginate === false) {
+        const count = await paginateRekapRmIds(query, { ...options, countOnly: true });
+        await preflight(count.total, options);
+    }
+    const { ids, total } = await paginateRekapRmIds(query, options);
     assertRowLimit(total, "Raw Material");
 
-    const rms = ids.length > 0
-        ? await prisma.rawMaterial.findMany({ where: { id: { in: ids } }, select: rmSelect })
-        : [];
+    const rms = await readProductRows(ids, db);
     const rmById = new Map(rms.map((rm) => [rm.id, rm]));
 
-    const issuances = ids.length > 0
-        ? await prisma.rMIssuance.findMany({
-            where: { rm_id: { in: ids }, year: query.year, month: query.month },
-            include: issuanceInclude,
-            orderBy: { channel: { code: "asc" } },
-        })
-        : [];
+    const issuances = await readIssuanceRows(ids, { year: query.year, month: query.month }, db);
     const grouped = groupIssuancesByRm(issuances);
 
     const items = ids
@@ -448,19 +475,23 @@ export const rekap = async (
         .filter((rm): rm is RMWithUnit => rm !== undefined)
         .map((rm) => mapRekapItem(rm, grouped.get(rm.id) ?? []));
 
-    return { items, total, year: query.year, month: query.month };
+    return { items, total, year: query.year, month: query.month, issuances, productIdBySlug: new Map(rms.map(product => [product.slug, product.id])) };
 };
 
-export const list = async (
+const readList = async (
     query: QueryRMIssuanceDTO,
-): Promise<{ items: ResponseRMIssuanceDTO[]; total: number; page: number; take: number }> => {
-    const { ids, total } = await paginateListRmIds(query);
+    options: ReadOptions = {},
+): Promise<{ items: ResponseRMIssuanceDTO[]; total: number; page: number; take: number; issuances: IssuanceWithChannel[]; productIdBySlug: Map<string, string> }> => {
+    const db = options.db ?? prisma;
+    if (options.paginate === false) {
+        const count = await paginateListRmIds(query, { ...options, countOnly: true });
+        await preflight(count.total, options);
+    }
+    const { ids, total } = await paginateListRmIds(query, options);
     assertRowLimit(total, "Raw Material");
     const { take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 10));
 
-    const rms = ids.length > 0
-        ? await prisma.rawMaterial.findMany({ where: { id: { in: ids } }, select: rmSelect })
-        : [];
+    const rms = await readProductRows(ids, db);
     const rmById = new Map(rms.map((rm) => [rm.id, rm]));
 
     const { startYear, startMonth, endYear, endMonth } = resolveListPeriodRange(query);
@@ -471,13 +502,7 @@ export const list = async (
         ],
         ...(query.channel_code && { channel: { code: query.channel_code } }),
     };
-    const issuances = ids.length > 0
-        ? await prisma.rMIssuance.findMany({
-            where: { rm_id: { in: ids }, ...issuanceWhere },
-            include: issuanceInclude,
-            orderBy: [{ year: "desc" }, { month: "desc" }, { channel: { code: "asc" } }],
-        })
-        : [];
+    const issuances = await readIssuanceRows(ids, issuanceWhere, db);
     const grouped = groupIssuancesByRm(issuances);
 
     const items = ids
@@ -487,6 +512,8 @@ export const list = async (
 
     return {
         items,
+        issuances,
+        productIdBySlug: new Map(rms.map(product => [product.slug, product.id])),
         total,
         page: Number(query.page ?? 1),
         take,
@@ -494,11 +521,71 @@ export const list = async (
 };
 
 export const exportCsv = async (query: QueryRMIssuanceDTO): Promise<Buffer> => {
-    const result = await list({ ...query, page: 1, take: EXPORT_MAX_ROWS });
+    const result = await readList(query, { paginate: false });
     return buildCsv(result.items.map((item) => ({ barcode: item.rm_barcode, qty: item.total_qty })));
 };
 
 export const exportRekapCsv = async (query: QueryRMIssuanceRekapDTO): Promise<Buffer> => {
-    const result = await rekap({ ...query, page: 1, take: EXPORT_MAX_ROWS });
+    const result = await readRekap(query, { paginate: false });
     return buildCsv(result.items.map((item) => ({ barcode: item.rm_barcode, qty: item.total_qty })));
 };
+
+export const list = async (query: QueryRMIssuanceDTO) => { const { issuances, productIdBySlug, ...result } = await readList(query); return result; };
+export const rekap = async (query: QueryRMIssuanceRekapDTO) => { const { issuances, productIdBySlug, ...result } = await readRekap(query); return result; };
+
+export const report = async (request: RequestRMIssuanceReportDTO): Promise<ResponseRMIssuanceReportDTO> => prisma.$transaction(async (db) => {
+    await db.$executeRaw`SET TRANSACTION READ ONLY`;
+    const parsed = RequestRMIssuanceReportSchema.parse(request);
+    const query: QueryRMIssuanceDTO = parsed.query ?? {};
+    const result = await readList(query, { paginate: false, selected: parsed.scope === "SELECTED" ? parsed.selected_ids : undefined, db });
+    assertReportSize(result.items.length);
+    const { startYear, startMonth, endYear, endMonth } = resolveListPeriodRange(query);
+    const periods: Array<{ year: number; month: number }> = [];
+    for (let value = periodValue(startYear, startMonth); value <= periodValue(endYear, endMonth); value++) { const year = Math.floor((value - 1) / 12); periods.push({ year, month: value - year * 12 }); }
+    const channels = [...new Map(result.issuances.map(row => [row.channel.code, row.channel])).values()].sort((a, b) => a.code.localeCompare(b.code));
+    const keys = parsed.columns ?? ["rm_barcode", "rm_name", "rm_unit", ...periods.map(period => `period_${period.year}_${period.month}`), "total_qty", "locked", "updated_at"];
+    const labels = new Map<string, string>([["rm_barcode", "rm_barcode"], ["rm_name", "rm_name"], ["rm_unit", "rm_unit"], ["total_qty", "Total"], ["locked", "Locked"], ["updated_at", "Updated at"], ...periods.map(period => [`period_${period.year}_${period.month}`, `${period.year}-${String(period.month).padStart(2, "0")}`] as [string, string]), ...channels.map(channel => [`channel_${channel.code}`, channel.name] as [string, string])]);
+    if (keys.some(key => !labels.has(key))) throw new BadRequestError("Kolom laporan tidak tersedia pada filter ini.");
+    const grouped = groupIssuancesByRm(result.issuances);
+    return ResponseRMIssuanceReportSchema.parse({ title: "RM Issuance", columns: keys.map(key => ({ key, label: labels.get(key) })), periods, channels, rows: result.items.map(item => {
+        const cells: Record<string, ReportCellDTO> = { rm_barcode: item.rm_barcode, rm_name: item.rm_name, rm_unit: item.rm_unit, total_qty: item.total_qty, locked: item.locked_at !== null, updated_at: item.updated_at.toISOString() };
+        periods.forEach(period => { cells[`period_${period.year}_${period.month}`] = item.period_qtys.find(value => value.year === period.year && value.month === period.month)?.qty ?? null; });
+        const rows = grouped.get(result.productIdBySlug.get(item.rm_slug) ?? "") ?? [];
+        channels.forEach(channel => { cells[`channel_${channel.code}`] = rows.filter(row => row.channel.code === channel.code).reduce((total, row) => total + Number(row.qty), 0); });
+        return Object.fromEntries(keys.map(key => [key, cells[key] ?? null]));
+    }), total: result.items.length });
+}, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 120_000 });
+
+export const reportRekap = async (request: RequestRMIssuanceRekapReportDTO): Promise<ResponseRMIssuanceRekapReportDTO> => prisma.$transaction(async (db) => {
+    await db.$executeRaw`SET TRANSACTION READ ONLY`;
+    const parsed = RequestRMIssuanceRekapReportSchema.parse(request);
+    if (!parsed.query) throw new BadRequestError("Rekap requires an explicit year and month.");
+    const query = parsed.query;
+    const result = await readRekap(query, { paginate: false, selected: parsed.scope === "SELECTED" ? parsed.selected_ids : undefined, db });
+    assertReportSize(result.items.length);
+    const catalogChannels = await db.issuanceChannel.findMany({ select: { code: true, name: true }, orderBy: [{ code: "asc" }, { id: "asc" }] });
+    const channels = [...new Map([...catalogChannels.map(channel => [channel.code, channel] as const), ...result.items.flatMap(item => item.channels.map(channel => [channel.channel_code, { code: channel.channel_code, name: channel.channel_name }] as const))]).values()].sort((a, b) => a.code.localeCompare(b.code));
+    const keys = parsed.columns ?? ["rm_barcode", "rm_name", "rm_unit", ...channels.map(channel => `channel_${channel.code}`), "total_qty", "locked"];
+    const labels = new Map<string, string>([["rm_barcode", "rm_barcode"], ["rm_name", "rm_name"], ["rm_unit", "rm_unit"], ["total_qty", "Total"], ["locked", "Locked"], ...channels.map(channel => [`channel_${channel.code}`, channel.name] as [string, string])]);
+    if (keys.some(key => !labels.has(key))) throw new BadRequestError("Kolom laporan tidak tersedia pada filter ini.");
+    return ResponseRMIssuanceRekapReportSchema.parse({ title: "RM Issuance Rekap", year: query.year, month: query.month, channels, columns: keys.map(key => ({ key, label: labels.get(key) })), rows: result.items.map(item => {
+        const cells: Record<string, ReportCellDTO> = { rm_barcode: item.rm_barcode, rm_name: item.rm_name, rm_unit: item.rm_unit, total_qty: item.total_qty, locked: item.locked_at !== null };
+        channels.forEach(channel => { cells[`channel_${channel.code}`] = item.channels.find(value => value.channel_code === channel.code)?.qty ?? 0; });
+        return Object.fromEntries(keys.map(key => [key, cells[key] ?? null]));
+    }), total: result.items.length });
+}, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 120_000 });
+const serializeReportCsv = (report: ResponseTableReportDTO): Buffer => {
+    const escape = (value: ReportCellDTO): string => { const text = value === null ? "" : String(value); const safe = typeof value === "string" && /^[=+\-@\t\r]/.test(text) ? `'${text}` : text; return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe; };
+    return Buffer.from(`\uFEFF${[report.columns.map(column => escape(column.label)).join(","), ...report.rows.map(row => report.columns.map(column => escape(row[column.key] ?? null)).join(","))].join("\r\n")}\r\n`, "utf8");
+};
+export const reportCsv = async (request: RequestRMIssuanceReportDTO): Promise<Buffer> => {
+    if (request.columns) return serializeReportCsv(await report(request));
+    const scoped = await report({ ...request, columns: ["rm_barcode", "total_qty"] });
+    return buildCsv(scoped.rows.map(row => {
+        const code = row.rm_barcode;
+        const qty = row.total_qty;
+        if (typeof code !== "string" || typeof qty !== "number") throw new BadRequestError("Invalid issuance export projection.");
+        return { barcode: code, qty };
+    }));
+};
+export const reportRekapCsv = async (request: RequestRMIssuanceRekapReportDTO) => serializeReportCsv(await reportRekap(request));

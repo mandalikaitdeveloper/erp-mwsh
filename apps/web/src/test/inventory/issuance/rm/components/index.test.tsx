@@ -4,6 +4,10 @@ import { describe, test, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 
 vi.mock("@/features/inventory/issuance/rm/use.issuance", () => ({
+    useActionIssuanceReport: () => ({ exportCsvSnapshot: vi.fn(), printPdfSnapshot: vi.fn(), isPending: false }),
+    useActionIssuanceRekapReport: () => ({ exportCsvSnapshot: vi.fn(), printPdfSnapshot: vi.fn(), isPending: false }),
+    buildIssuanceReportRequest: vi.fn(),
+    buildIssuanceRekapReportRequest: vi.fn(),
     useRMIssuanceTableState: vi.fn(),
     useRMIssuanceQuery: vi.fn(),
     useActionRMIssuance: vi.fn(),

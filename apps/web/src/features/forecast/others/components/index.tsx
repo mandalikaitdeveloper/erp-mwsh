@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useTableReportSelection } from "@/hooks/use-table-report-selection";
+import { GenericReportActions } from "@/components/ui/table/report-actions";
+import { useActionForecastReport } from "@/features/forecast/use.forecast-report";
+import { useMemo, useState } from "react";
 import { useAuthQuery } from "@/features/auth/use.auth";
 import { isForecastReportColumnId } from "@erp/shared/forecast/forecast-report";
 import { Search, Printer, LockOpen } from "lucide-react";
-import { useSetAtom } from "jotai";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -11,7 +13,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { SelectFilter } from "@/components/ui/form/select";
 import { Label } from "@/components/ui/label";
 import { DataTable } from "@/components/ui/table/data";
-import { getSelectedIds } from "@/components/ui/table/export";
 import { Can } from "@/components/auth/can";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { useActionUnfinalizeForecastOthers, useForecastOthersQuery, useForecastOthersTableState } from "../use.others";
@@ -25,11 +26,7 @@ import { BulkResetOthersConfirmDialog } from "./bulk-reset-confirm-dialog";
 import { FORECAST_MONTH_NAMES, YEAR_OPTIONS } from "@/features/forecast/components/period-label";
 import type { ResponseForecastDTO, QueryForecastDTO } from "@erp/shared/forecast/forecast.schema";
 import { ForecastCsvExportButton } from "@/features/forecast/components/csv-export-button";
-import { printForecastOthers } from "@/features/forecast/components/forecast-print";
-import { errorAtom } from "@/shared/store";
 import { PERMISSIONS } from "@/shared/permissions";
-import type { RowSelectionState } from "@tanstack/react-table";
-import { usePermissions } from "@/features/auth/use.permissions";
 
 const STATUS_OPTIONS: Array<{
     label: string;
@@ -46,7 +43,6 @@ export function ForecastOthersList() {
     const table = useForecastOthersTableState();
     const { data: forecasts, meta, isLoading, isError } = useForecastOthersQuery(table.queryParams);
     const { data: settings } = useGlobalSettings();
-    const setError = useSetAtom(errorAtom);
     const safetyWindowMonths = settings?.safety_window_months ?? 4;
     const salesHistoryMonths = settings?.sales_history_months ?? 3;
 
@@ -56,15 +52,13 @@ export function ForecastOthersList() {
     const [unfinalizeOpen, setUnfinalizeOpen] = useState(false);
     const unfinalize = useActionUnfinalizeForecastOthers();
     const [bulkResetOpen, setBulkResetOpen] = useState(false);
-    const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+    const reportSelection = useTableReportSelection({ actor: user?.id ?? null, dataset: "forecast.others", query: table.queryParams });
+    const { rowSelection, onRowSelectionChange: setRowSelection } = reportSelection;
+    const report = useActionForecastReport(true);
     const [visibleColumnIds, setVisibleColumnIds] = useState<string[] | undefined>();
-    const selectedIds = getSelectedIds(rowSelection);
+    const selectedIds = reportSelection.selectedIds;
     const selectedRows = (forecasts ?? []).filter((row) => selectedIds.includes(row.fg_slug));
-    const canAdjust = usePermissions().has(PERMISSIONS.forecast.adjust);
 
-    useEffect(() => {
-        setRowSelection({});
-    }, [table.start_month, table.start_year, table.queryParams.page]);
 
     const periods = useMemo(
         () => Array.from({ length: table.horizon }, (_, i) => {
@@ -90,20 +84,10 @@ export function ForecastOthersList() {
 
     const reportColumnIds = (visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []))
         .filter(isForecastReportColumnId);
+    const reportOptions = (scope: "ALL" | "SELECTED", exportMode?: "PURE" | "DISPLAY") => ({ scope, query: table.queryParams, columnIds: reportColumnIds, selectedIds: reportSelection.selectedIds, exportMode,
+        preparedBy: user ? { fullName: [user.profile.first_name, user.profile.last_name].filter(Boolean).join(" "), position: user.position?.name ?? user.role, division: user.division?.name ?? "" } : undefined });
 
-    const handlePrint = () => {
-        if (!printForecastOthers(forecasts ?? [], {
-            columnIds: reportColumnIds,
-            periods,
-            preparedBy: user ? {
-                fullName: [user.profile.first_name, user.profile.last_name].filter(Boolean).join(" "),
-                position: user.position?.name ?? user.role,
-                division: user.division?.name ?? "",
-            } : undefined,
-        })) {
-            setError({ message: "Tidak ada data Forecast Others untuk dicetak." });
-        }
-    };
+
 
     return (
         <div className="flex w-full flex-col gap-5">
@@ -117,12 +101,12 @@ export function ForecastOthersList() {
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                    <ForecastCsvExportButton params={{ ...table.queryParams, export_columns: reportColumnIds.join(",") }} filenamePrefix="forecast-others" />
+                    <ForecastCsvExportButton params={{ ...table.queryParams, export_columns: reportColumnIds.join(",") }} filenamePrefix="forecast-others" onReport={(mode) => report.exportCsv(reportOptions("ALL", mode))} isPending={report.isPending} />
                     <Button
                         size="sm"
                         variant="outline"
                         className="font-bold"
-                        onClick={handlePrint}
+                        onClick={() => void report.printPdf(reportOptions("ALL"))}
                         disabled={!forecasts?.length}
                     >
                         <Printer className="h-4 w-4 mr-2" /> Print PDF
@@ -140,6 +124,10 @@ export function ForecastOthersList() {
                 </div>
             </div>
 
+            <div className="flex flex-wrap items-center gap-3">
+                <span className="text-xs text-muted-foreground" aria-label="Jumlah terpilih">Terpilih: {reportSelection.selectedCount}</span>
+                <GenericReportActions scope="SELECTED" selectedCount={reportSelection.selectedCount} isPending={report.isPending} onClear={reportSelection.clearSelection} onCsv={() => void report.exportCsv(reportOptions("SELECTED", "DISPLAY"))} onPrint={() => void report.printPdf(reportOptions("SELECTED"))} />
+            </div>
             <Card className="rounded-md border-border shadow-none">
                 <CardHeader className="p-4 md:p-6">
                     <div role="group" aria-label="Filter Forecast Others" className="flex flex-col gap-4 rounded-md border border-border bg-muted/50 p-4 lg:flex-row lg:items-end">
@@ -211,9 +199,10 @@ export function ForecastOthersList() {
                             onPageChange={table.setPage}
                             onPageSizeChange={table.setPageSize}
                             getRowId={(row: ResponseForecastDTO) => row.fg_slug}
-                            enableMultiSelect={canAdjust}
+                            enableMultiSelect
                             rowSelection={rowSelection}
                             onRowSelectionChange={setRowSelection}
+                                selectedCount={reportSelection.selectedCount}
                         />
                         </>
                     )}

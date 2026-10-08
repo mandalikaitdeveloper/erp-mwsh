@@ -1,5 +1,6 @@
+import type { RequestFGRecipeTableReportDTO } from "@erp/shared/forecast/recipe/recipe.schema";
 import type { Context } from "hono";
-import { sendSuccess } from "../../../../lib/api.response.js";
+import { sendSuccess, csvResponse } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import * as recipeService from "./recipe.service.js";
@@ -53,4 +54,18 @@ export const deleteHandler = async (c: Context) => {
     const data = await recipeService.destroy(fg_slug);
     await logActivity(c, "DELETE", `Deleted recipe for FG ${fg_slug}`);
     return sendSuccess(c, data, 200);
+};
+
+export const reportPrintHandler = async (c: Context) => {
+    const request = getValidated<RequestFGRecipeTableReportDTO>(c, "json");
+    const data = await recipeService.reportRows(request);
+    await logActivity(c, "CREATE", `Report recipe: print, scope=${request.scope}, columns=${request.columns?.length ?? "default"}`);
+    return sendSuccess(c, data, 200);
+};
+
+export const reportCsvHandler = async (c: Context) => {
+    const request = getValidated<RequestFGRecipeTableReportDTO>(c, "json");
+    const data = await recipeService.reportCsv(request);
+    await logActivity(c, "CREATE", `Report recipe: csv, scope=${request.scope}, columns=${request.columns?.length ?? "default"}`);
+    return csvResponse(data, "recipe-report.csv");
 };

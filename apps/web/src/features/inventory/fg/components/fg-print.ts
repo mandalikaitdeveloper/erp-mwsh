@@ -1,3 +1,5 @@
+import type { ResponseTableReportDTO } from "@erp/shared/report/report.schema";
+import type { PrintReportIdentity } from "@/lib/utils/print-report";
 import { formatProductSize } from "@/lib/utils/product-size";
 import type { ExportColumnDTO, ExportRowDTO } from "@erp/shared/inventory/fg/fg.schema";
 import { FG_EXPORT_COLUMN_LABELS, type ResponseFGDTO } from "../fg.schema";
@@ -50,7 +52,7 @@ export function printFGList(
         title,
         subtitle: "Laporan Master Data Finished Goods",
         columns,
-        rows: rows.map((row) => ({ ...row, ...(row.size == null ? {} : { size: formatProductSize(row.size) }) })),
+        rows: rows.map((row) => ({ ...row, ...(typeof row.size === "number" || typeof row.size === "string" ? { size: formatProductSize(row.size) } : {}) })),
     });
 
     win.document.open();
@@ -59,3 +61,7 @@ export function printFGList(
     return true;
 }
 
+
+export function renderFGReport(report: ResponseTableReportDTO, preparedBy?: PrintReportIdentity): string {
+    return renderCanonicalPrintHtml({ title: report.title, subtitle: "Laporan Master Data Finished Goods", columns: report.columns, rows: report.rows.map((row) => ({ ...row, ...(typeof row.size === "number" || typeof row.size === "string" ? { size: formatProductSize(row.size) } : {}) })), preparedBy });
+}

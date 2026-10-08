@@ -17,6 +17,8 @@ import { RM_EXPORT_COLUMN_KEYS, RM_EXPORT_COLUMN_LABELS, type RMExportColumnKey,
 import { printRMList } from "./rm-print";
 
 interface Props {
+    onReport?: (query: QueryRMDTO) => Promise<void>;
+    isReportPending?: boolean;
     printAll: UseMutationResult<ResponseRMExportRowsDTO, ApiClientError, QueryRMDTO>;
     queryParams: QueryRMDTO;
     onPopupBlocked: () => void;
@@ -32,7 +34,7 @@ const deriveVisibleColumns = (selected: Set<RMExportColumnKey>): string | undefi
 // Print with an optional column picker — mirrors RMExportButton's dropdown,
 // same column keys (BE exportRows shares its row-builder with exportCsv), just
 // triggers a print-preview window instead of a CSV download.
-export function RMPrintButton({ printAll, queryParams, onPopupBlocked }: Props) {
+export function RMPrintButton({ printAll, onReport, isReportPending, queryParams, onPopupBlocked }: Props) {
     const [selected, setSelected] = useState<Set<RMExportColumnKey>>(new Set(ALL_KEYS));
 
     const toggle = (key: RMExportColumnKey) =>
@@ -47,6 +49,10 @@ export function RMPrintButton({ printAll, queryParams, onPopupBlocked }: Props) 
     const noneSelected = selected.size === 0;
 
     const runPrint = () => {
+        if (onReport) {
+            void onReport({ ...queryParams, visibleColumns: deriveVisibleColumns(selected) });
+            return;
+        }
         printAll.mutate(
             { ...queryParams, visibleColumns: deriveVisibleColumns(selected) },
             {
@@ -68,11 +74,11 @@ export function RMPrintButton({ printAll, queryParams, onPopupBlocked }: Props) 
                 variant="ghost"
                 size="sm"
                 className="h-9 rounded-r-none font-bold"
-                disabled={printAll.isPending || noneSelected}
+                disabled={(isReportPending ?? printAll.isPending) || noneSelected}
                 onClick={runPrint}
             >
                 <Printer className="h-4 w-4 mr-2" />
-                {printAll.isPending ? "Memuat..." : "Print PDF"}
+                {(isReportPending ?? printAll.isPending) ? "Memuat..." : "Print PDF"}
             </Button>
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -111,7 +117,7 @@ export function RMPrintButton({ printAll, queryParams, onPopupBlocked }: Props) 
                     ))}
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
-                        disabled={printAll.isPending || noneSelected}
+                        disabled={(isReportPending ?? printAll.isPending) || noneSelected}
                         onSelect={runPrint}
                         className="font-bold"
                     >

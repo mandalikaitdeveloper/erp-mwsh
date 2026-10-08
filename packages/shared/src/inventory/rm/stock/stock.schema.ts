@@ -1,4 +1,3 @@
-import { createReportRequestSchema, ResponseTableReportSchema } from "../../../report/report.schema.js";
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../../lib/boundary.js";
 
@@ -101,55 +100,3 @@ export const ResponseRMStockAdjustSchema = z.object({
     movement_id: z.number().int(),
 });
 export type ResponseRMStockAdjustDTO = z.infer<typeof ResponseRMStockAdjustSchema>;
-
-// Canonical report projection: picker IDs match the existing stock tables.
-export const RM_STOCK_REPORT_COLUMN_KEYS = ["barcode", "name", "total"] as const;
-const stockReportColumn = z.union([
-  z.enum(RM_STOCK_REPORT_COLUMN_KEYS),
-  z.templateLiteral(["loc-", z.string().min(1).max(100)]),
-]);
-const stockReportQuery = z.object({
-  search: QueryRMStockSchema.shape.search,
-  location_slug: QueryRMStockSchema.shape.location_slug,
-  period_month: QueryRMStockSchema.shape.period_month,
-  sortBy: QueryRMStockSchema.shape.sortBy,
-  sortOrder: QueryRMStockSchema.shape.sortOrder,
-}).strict();
-export const RequestRMStockReportSchema = createReportRequestSchema(z.string().trim().min(1), stockReportQuery, stockReportColumn);
-export type RequestRMStockReportDTO = z.input<typeof RequestRMStockReportSchema>;
-
-export const ResponseRMStockReportSchema = ResponseTableReportSchema.safeExtend({
-  columns: z.array(z.object({ key: stockReportColumn, label: z.string().min(1).max(150) }).strict()).min(1),
-  locations: z.array(z.object({ location_code: z.string().min(1).max(100), location_name: z.string() }).strict()),
-}).superRefine((report, context) => {
-  const allowed = new Set<string>([...RM_STOCK_REPORT_COLUMN_KEYS, ...report.locations.map(location => `loc-${location.location_code}`)]);
-  if (new Set(report.locations.map(location => location.location_code)).size !== report.locations.length) context.addIssue({ code: "custom", path: ["locations"], message: "Location codes must be unique" });
-  report.columns.forEach((column, index) => {
-    if (!allowed.has(column.key)) context.addIssue({ code: "custom", path: ["columns", index, "key"], message: "Unknown stock report column" });
-  });
-});
-export type ResponseRMStockReportDTO = z.infer<typeof ResponseRMStockReportSchema>;
-
-export const RM_STOCK_SUMMARY_REPORT_COLUMN_KEYS = ["barcode", "name", "month-0", "month-1", "month-2", "month-3", "month-4", "month-5", "month-6"] as const;
-const summaryReportColumn = z.enum(RM_STOCK_SUMMARY_REPORT_COLUMN_KEYS);
-const summaryReportQuery = z.object({
-  search: QueryRMStockSummarySchema.shape.search,
-  sortBy: QueryRMStockSummarySchema.shape.sortBy,
-  sortOrder: QueryRMStockSummarySchema.shape.sortOrder,
-  period_month: PeriodMonthSchema.optional(),
-  period_month_to: PeriodMonthSchema.optional(),
-}).strict().superRefine((query, context) => {
-  if (query.period_month && query.period_month_to && query.period_month > query.period_month_to) context.addIssue({ code: "custom", path: ["period_month_to"], message: "End period must not precede start period" });
-});
-export const RequestRMStockSummaryReportSchema = createReportRequestSchema(z.string().trim().min(1), summaryReportQuery, summaryReportColumn);
-export type RequestRMStockSummaryReportDTO = z.input<typeof RequestRMStockSummaryReportSchema>;
-export const ResponseRMStockSummaryReportSchema = ResponseTableReportSchema.safeExtend({
-  columns: z.array(z.object({ key: summaryReportColumn, label: z.string().min(1).max(150) }).strict()).min(1),
-  periods: z.array(PeriodMonthSchema).max(7),
-}).superRefine((report, context) => {
-  if (new Set(report.periods).size !== report.periods.length) context.addIssue({ code: "custom", path: ["periods"], message: "Periods must be unique" });
-  report.columns.forEach((column, index) => {
-    if (!summaryReportColumn.safeParse(column.key).success || (column.key.startsWith("month-") && Number(column.key.slice(6)) >= report.periods.length)) context.addIssue({ code: "custom", path: ["columns", index, "key"], message: "Unknown summary report column" });
-  });
-});
-export type ResponseRMStockSummaryReportDTO = z.infer<typeof ResponseRMStockSummaryReportSchema>;

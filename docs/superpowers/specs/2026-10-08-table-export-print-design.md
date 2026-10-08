@@ -1,6 +1,8 @@
 # Sidebar PPIC/Inventory dan export/print seluruh hasil atau selection
 
-Tanggal: 2026-10-08. Status: desain disetujui; spec tertulis untuk review user.
+> Scope terbaru: hanya sidebar dan 12 dataset yang sebelumnya mempunyai export/print: master FG/RM, Supplier/Fragrance, Issuance FG/RM normal/rekap, Forecast FG/Others/RM, Recipe. Registry tambahan di bawah superseded; migration indeks dibatalkan.
+
+Tanggal: 2026-10-08. Status: desain dan spec tertulis disetujui user.
 Workspace: checkout sekarang, `feature/outlet-json-upload`, sesuai instruksi user
 untuk tidak pindah branch. Context commit: `57740ab3`. PR Outlet #71 masih OPEN
 saat pemeriksaan; penulisan spec ini tidak otomatis mengubah isi PR di remote.
@@ -249,6 +251,6 @@ implementasi endpoint konkret; tidak memalsukan response dari desain ini.
 
 ## Handoff
 
-User approved conceptual design and cross-page selection. Written spec needs user
-review before writing-plans. Implementation mode and executor are not selected in
+User approved conceptual design, cross-page selection dan spec tertulis dengan
+"approve". Implementation mode and executor are not selected in
 this spec; choose after plan approval. No production implementation in this phase.

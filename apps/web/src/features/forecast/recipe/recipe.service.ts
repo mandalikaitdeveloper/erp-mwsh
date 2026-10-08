@@ -1,3 +1,4 @@
+import { RequestFGRecipeTableReportSchema, ResponseFGRecipeTableReportSchema, type RequestFGRecipeTableReportDTO, type ResponseFGRecipeTableReportDTO } from "@erp/shared/forecast/recipe/recipe.schema";
 import { apiFetch, apiFetchBlob } from "@/lib/api";
 import type { PaginatedResponse } from "@erp/shared";
 import type {
@@ -84,3 +85,9 @@ export const exportRows = async (query: QueryFGRecipeExportDTO): Promise<Respons
     });
     return ResponseFGRecipeReportSchema.array().parse(response);
 };
+
+export const exportReportCsv = async (body: RequestFGRecipeTableReportDTO): Promise<Blob> =>
+    apiFetchBlob(`/forecast/recipe/report/csv`, { method: "POST", json: RequestFGRecipeTableReportSchema.parse(body) });
+
+export const report = async (body: RequestFGRecipeTableReportDTO): Promise<ResponseFGRecipeTableReportDTO> =>
+    ResponseFGRecipeTableReportSchema.parse(await apiFetch<unknown>(`/forecast/recipe/report/print`, { method: "POST", json: RequestFGRecipeTableReportSchema.parse(body) }));

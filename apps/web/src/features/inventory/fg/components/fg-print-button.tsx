@@ -22,6 +22,8 @@ import {
 import { printFGList } from "./fg-print";
 
 interface Props {
+    onReport?: (query: QueryFGDTO) => Promise<void>;
+    isReportPending?: boolean;
     printAll: UseMutationResult<ResponseFGExportRowsDTO, ApiClientError, QueryFGDTO>;
     queryParams: QueryFGDTO;
     onPopupBlocked: () => void;
@@ -37,7 +39,7 @@ const deriveVisibleColumns = (selected: Set<FGExportColumnKey>): string | undefi
 // Print with an optional column picker — mirrors FGExportButton's dropdown,
 // same column keys (BE exportRows shares its row-builder with exportCsv), just
 // triggers a print-preview window instead of a CSV download.
-export function FGPrintButton({ printAll, queryParams, onPopupBlocked }: Props) {
+export function FGPrintButton({ printAll, onReport, isReportPending, queryParams, onPopupBlocked }: Props) {
     const [selected, setSelected] = useState<Set<FGExportColumnKey>>(new Set(ALL_KEYS));
 
     const toggle = (key: FGExportColumnKey) =>
@@ -52,6 +54,10 @@ export function FGPrintButton({ printAll, queryParams, onPopupBlocked }: Props) 
     const noneSelected = selected.size === 0;
 
     const runPrint = () => {
+        if (onReport) {
+            void onReport({ ...queryParams, visibleColumns: deriveVisibleColumns(selected) });
+            return;
+        }
         printAll.mutate(
             { ...queryParams, visibleColumns: deriveVisibleColumns(selected) },
             {
@@ -73,12 +79,12 @@ export function FGPrintButton({ printAll, queryParams, onPopupBlocked }: Props) 
                 variant="ghost"
                 size="sm"
                 className="h-9 min-w-0 flex-1 gap-1.5 rounded-r-none px-2 text-xs font-medium"
-                aria-label={printAll.isPending ? "Memuat cetak PDF" : "Cetak PDF"}
-                disabled={printAll.isPending || noneSelected}
+                aria-label={(isReportPending ?? printAll.isPending) ? "Memuat cetak PDF" : "Cetak PDF"}
+                disabled={(isReportPending ?? printAll.isPending) || noneSelected}
                 onClick={runPrint}
             >
                 <Printer className="size-3.5 shrink-0 sm:size-4" />
-                {printAll.isPending ? "Memuat..." : <><span className="sm:hidden">Cetak</span><span className="hidden sm:inline">Cetak PDF</span></>}
+                {(isReportPending ?? printAll.isPending) ? "Memuat..." : <><span className="sm:hidden">Cetak</span><span className="hidden sm:inline">Cetak PDF</span></>}
             </Button>
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -119,7 +125,7 @@ export function FGPrintButton({ printAll, queryParams, onPopupBlocked }: Props) 
                     ))}
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
-                        disabled={printAll.isPending || noneSelected}
+                        disabled={(isReportPending ?? printAll.isPending) || noneSelected}
                         onSelect={runPrint}
                         className="font-bold"
                     >

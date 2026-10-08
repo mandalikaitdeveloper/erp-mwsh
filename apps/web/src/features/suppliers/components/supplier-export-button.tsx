@@ -20,6 +20,8 @@ import {
 } from "../supplier.schema";
 
 interface Props {
+    onReport?: (query: QuerySupplierDTO) => Promise<void>;
+    isReportPending?: boolean;
     exportCsv: UseMutationResult<Blob, ApiClientError, QuerySupplierDTO>;
     queryParams: QuerySupplierDTO;
 }
@@ -39,7 +41,7 @@ export function deriveVisibleColumns(
 // Export CSV with an optional column picker. Shared by the Supplier master and
 // Fragrance list pages — both partition the same `Supplier` table and export the
 // exact same 11-column set, so one component serves both call sites.
-export function SupplierExportButton({ exportCsv, queryParams }: Props) {
+export function SupplierExportButton({ exportCsv, onReport, isReportPending, queryParams }: Props) {
     const [selected, setSelected] = useState<Set<SupplierExportColumnKey>>(new Set(ALL_KEYS));
 
     const toggle = (key: SupplierExportColumnKey) =>
@@ -54,7 +56,9 @@ export function SupplierExportButton({ exportCsv, queryParams }: Props) {
     const noneSelected = selected.size === 0;
 
     const runExport = () => {
-        exportCsv.mutate({ ...queryParams, visibleColumns: deriveVisibleColumns(selected) });
+        const query = { ...queryParams, visibleColumns: deriveVisibleColumns(selected) };
+        if (onReport) void onReport(query);
+        else exportCsv.mutate(query);
     };
 
     return (
@@ -63,11 +67,11 @@ export function SupplierExportButton({ exportCsv, queryParams }: Props) {
                 variant="ghost"
                 size="sm"
                 className="h-9 rounded-r-none font-bold"
-                disabled={exportCsv.isPending || noneSelected}
+                disabled={(isReportPending ?? exportCsv.isPending) || noneSelected}
                 onClick={runExport}
             >
                 <Download className="h-4 w-4 mr-2" />
-                {exportCsv.isPending ? "Mengekspor..." : "Export CSV"}
+                {(isReportPending ?? exportCsv.isPending) ? "Mengekspor..." : "Export CSV"}
             </Button>
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -106,7 +110,7 @@ export function SupplierExportButton({ exportCsv, queryParams }: Props) {
                     ))}
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
-                        disabled={exportCsv.isPending || noneSelected}
+                        disabled={(isReportPending ?? exportCsv.isPending) || noneSelected}
                         onSelect={runExport}
                         className="font-bold"
                     >

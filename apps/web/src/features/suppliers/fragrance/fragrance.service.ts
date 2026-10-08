@@ -1,3 +1,4 @@
+import { RequestSupplierReportSchema, ResponseSupplierReportSchema, type RequestSupplierReportDTO, type ResponseSupplierReportDTO } from "@erp/shared/suppliers/supplier.schema";
 import { apiFetch, apiFetchBlob } from "@/lib/api";
 import type {
     RequestFragranceDTO,
@@ -87,3 +88,11 @@ export const exportCsv = (params: QueryFragranceDTO = {}): Promise<Blob> =>
         searchParams: toParams({ ...params, page: undefined, take: undefined }),
         headers: { Accept: "text/csv" },
     });
+
+export const exportReportCsv = async (body: RequestSupplierReportDTO): Promise<Blob> =>
+    apiFetchBlob(`${BASE}/report/csv`, { method: "POST", json: RequestSupplierReportSchema.parse(body) });
+
+export const report = async (body: RequestSupplierReportDTO): Promise<ResponseSupplierReportDTO> =>
+    ResponseSupplierReportSchema.parse(await apiFetch<unknown>(`${BASE}/report/print`, {
+        method: "POST", json: RequestSupplierReportSchema.parse(body),
+    }));

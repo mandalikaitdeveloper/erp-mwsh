@@ -1,3 +1,5 @@
+import type { RequestFGReportDTO, ResponseFGReportDTO } from "./fg.schema.js";
+import { assertReportSize, assertSelectedMembership } from "../../../../lib/table-report.js";
 import type { RequestFGGroupingChangeDTO } from "@erp/shared/inventory/fg/grouping/grouping.schema";
 import { assignForecastGroup, prepareForecastGroupChange, applyForecastGroupChange } from "../shared/fg-group.shared.js";
 import { Prisma } from "@prisma/client";
@@ -127,8 +129,7 @@ const fgGroupedOrderSql = (query: QueryFGDTO): Prisma.Sql => {
             ELSE 4
         END ASC,
         ${fgInnerSortSql(query)} ${direction},
-        "fg"."code" ASC,
-        "fg"."id" ASC
+        "fg"."slug" ASC
     `;
 };
 
@@ -529,6 +530,9 @@ type FGExportRow = Record<string, string | number>;
 const resolveFGExportRows = async (
     query: QueryFGDTO,
     options: { includeForecast: boolean },
+    selectedIds?: readonly string[],
+    db: Prisma.TransactionClient = prisma,
+    groupedReport = false,
 ): Promise<{ allowedKeys: string[]; rows: FGExportRow[] }> => {
     const allKeys = [...EXPORT_COLUMN_KEYS];
     const requestedKeys = query.visibleColumns
@@ -542,21 +546,44 @@ const resolveFGExportRows = async (
         : requestedKeys.filter((k) => !FORECAST_KEYS.has(k));
 
     const where = buildFGWhere(query);
-    const total = await prisma.finishGood.count({ where });
-    if (total > EXPORT_MAX_ROWS)
-        throw new BadRequestError(
-            `Data terlalu besar (${total} baris). Gunakan filter. Maks ${EXPORT_MAX_ROWS} baris.`,
-        );
+    const batches = selectedIds
+        ? Array.from({ length: Math.ceil(selectedIds.length / 1000) }, (_, i) => selectedIds.slice(i * 1000, (i + 1) * 1000))
+        : [undefined];
+    const scopedWhere = (ids: readonly string[] | undefined): Prisma.FinishGoodWhereInput =>
+        ids ? { AND: [where, { slug: { in: [...ids] } }] } : where;
+    const totals = await Promise.all(batches.map((ids) => db.finishGood.count({ where: scopedWhere(ids) })));
+    const total = totals.reduce((sum, count) => sum + count, 0);
+    assertReportSize(total);
+    if (selectedIds && total !== selectedIds.length) assertSelectedMembership(selectedIds, []);
 
-    const sortKey = FG_SORT_KEYS.has(query.sortBy ?? "") ? query.sortBy! : "updated_at";
-    const sortDir = query.sortOrder === "asc" ? "asc" : "desc";
-    const items = await prisma.finishGood.findMany({
-        where,
-        include: FG_INCLUDE,
-        orderBy: { [sortKey]: sortDir },
-    });
+    const readItems = async (): Promise<FGWithRelations[]> => {
+        if (!groupedReport) {
+            const sortKey = FG_SORT_KEYS.has(query.sortBy ?? "") ? query.sortBy! : "updated_at";
+            const direction = query.sortOrder === "asc" ? "asc" : "desc";
+            return db.finishGood.findMany({ where, include: FG_INCLUDE, orderBy: [{ [sortKey]: direction }, { slug: "asc" }] });
+        }
+        const orderedSlugs = await db.$queryRaw<Array<{ slug: string }>>(Prisma.sql`
+            SELECT "fg"."slug" FROM "finish_goods" AS "fg"
+            LEFT JOIN "finish_good_forecast_params" AS "fp" ON "fp"."fg_id" = "fg"."id"
+            LEFT JOIN "forecast_groups" AS "fg_group" ON "fg_group"."id" = "fp"."forecast_group_id"
+            WHERE ${fgFilterSql(query)}
+            ${selectedIds ? Prisma.sql`AND "fg"."slug" = ANY(${[...selectedIds]}::text[])` : Prisma.empty}
+            ORDER BY ${fgGroupedOrderSql(query)}
+        `);
+        const ids = orderedSlugs.map((row) => row.slug);
+        const fetchBatches = Array.from({ length: Math.ceil(ids.length / 1000) }, (_, i) => ids.slice(i * 1000, (i + 1) * 1000));
+        const fetched = (await Promise.all(fetchBatches.map((slugs) => db.finishGood.findMany({ where: { AND: [where, { slug: { in: slugs } }] }, include: FG_INCLUDE })))).flat();
+        if (selectedIds) assertSelectedMembership(selectedIds, fetched.map((row) => row.slug));
+        const bySlug = new Map(fetched.map((row) => [row.slug, row]));
+        return orderedSlugs.map(({ slug }) => {
+            const row = bySlug.get(slug);
+            if (!row) throw new BadRequestError("Data laporan berubah. Refresh dan coba lagi.");
+            return row;
+        });
+    };
+    const items = await readItems();
 
-    const rows = (items as FGWithRelations[]).map((fg): FGExportRow => ({
+    const rows = items.map((fg): FGExportRow => ({
         slug: fg.slug,
         code: fg.code,
         name: fg.name,
@@ -575,7 +602,6 @@ const resolveFGExportRows = async (
 
     return { allowedKeys, rows };
 };
-
 export const exportCsv = async (
     query: QueryFGDTO,
     options: { includeForecast: boolean },
@@ -618,4 +644,23 @@ export const exportRows = async (
             ),
         ),
     };
+};
+
+export const reportRows = async (request: RequestFGReportDTO, options: { includeForecast: boolean }): Promise<ResponseFGReportDTO> => prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+    const query = { ...request.query, ...(request.columns ? { visibleColumns: request.columns.join(",") } : {}) };
+    const { allowedKeys, rows } = await resolveFGExportRows(query, options, request.scope === "SELECTED" ? request.selected_ids : undefined, tx, true);
+    if (allowedKeys.length === 0) throw new BadRequestError("Tidak ada kolom laporan yang diizinkan.");
+    return { title: "Finish Goods", columns: allowedKeys.map((key) => ({ key, label: EXPORT_ALL_HEADERS[key as keyof typeof EXPORT_ALL_HEADERS] })), rows: rows.map((row) => Object.fromEntries(allowedKeys.map((key) => [key, row[key] ?? null]))), total: rows.length };
+}, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 10_000, timeout: 120_000 });
+
+export const reportCsv = async (request: RequestFGReportDTO, options: { includeForecast: boolean }): Promise<Buffer> => {
+    const report = await reportRows(request, options);
+    const escape = (value: string | number | boolean | null): string => {
+        const text = value === null ? "" : String(value);
+        const safe = typeof value === "string" && /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+        return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+    };
+    const lines = [report.columns.map((column) => escape(column.label)).join(","), ...report.rows.map((row) => report.columns.map((column) => escape(row[column.key] ?? null)).join(","))];
+    return Buffer.from(`\uFEFF${lines.join("\r\n")}\r\n`, "utf8");
 };

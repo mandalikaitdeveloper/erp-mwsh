@@ -1,4 +1,3 @@
-import { createReportRequestSchema, ResponseTableReportSchema } from "../report/report.schema.js";
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../lib/boundary.js";
 import { WAREHOUSE_TYPE, OUTLET_TYPE, type WarehouseTypeDTO } from "../enums.js";
@@ -69,27 +68,3 @@ export const ParamWarehouseSchema = z.object({
   slug: z.string().trim().min(1, "Slug gudang tidak valid"),
 });
 export type ParamWarehouseDTO = z.infer<typeof ParamWarehouseSchema>;
-
-export const WAREHOUSE_REPORT_COLUMN_KEYS = ["slug", "name", "type", "address", "latitude", "longitude", "updated_at", "outlets"] as const;
-const warehouseReportColumns = z.enum(WAREHOUSE_REPORT_COLUMN_KEYS);
-const warehouseReportQuery = z.object({
-  search: QueryWarehouseSchema.shape.search,
-  type: QueryWarehouseSchema.shape.type,
-  trash: z.boolean().and(QueryWarehouseSchema.shape.trash).optional(),
-  sortBy: QueryWarehouseSchema.shape.sortBy,
-  sortOrder: QueryWarehouseSchema.shape.sortOrder,
-}).strict();
-
-export const RequestWarehouseReportSchema = createReportRequestSchema(
-  z.string().trim().min(1), warehouseReportQuery, warehouseReportColumns,
-);
-export type RequestWarehouseReportDTO = z.input<typeof RequestWarehouseReportSchema>;
-
-export const ResponseWarehouseReportSchema = ResponseTableReportSchema.superRefine((report, context) => {
-  report.columns.forEach((column, index) => {
-    if (!warehouseReportColumns.safeParse(column.key).success) {
-      context.addIssue({ code: "custom", path: ["columns", index, "key"], message: "Unknown Warehouse report column" });
-    }
-  });
-});
-export type ResponseWarehouseReportDTO = z.infer<typeof ResponseWarehouseReportSchema>;

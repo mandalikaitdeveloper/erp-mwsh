@@ -1,4 +1,8 @@
-import { useMemo } from "react";
+import { useAtomValue } from "jotai";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { useTableReportSelection } from "@/hooks/use-table-report-selection";
+import { useActionIssuanceRekapReport, buildIssuanceRekapReportRequest } from "../use.issuance";
+import { useMemo, useState } from "react";
 import { Database, Download, FilterX, Printer, Search } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -16,15 +20,12 @@ import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { cn } from "@/lib/utils";
-import { downloadBlob } from "@/lib/utils";
 import {
   useIssuanceRekapQuery,
   useIssuanceRekapTableState,
-  useActionIssuance,
   useAllChannels,
 } from "../use.issuance";
 import { RekapColumns } from "./table/rekap-columns";
-import { printFGIssuanceRekap } from "./fg-issuance-print";
 import type { ResponseFGIssuanceRekapDTO } from "@erp/shared/inventory/issuance/fg/issuance.schema";
 
 export function IssuanceRekap() {
@@ -34,7 +35,11 @@ export function IssuanceRekap() {
   const { data, meta, isLoading, isFetching } = useIssuanceRekapQuery(
     table.queryParams,
   );
-  const { exportRekapCsv } = useActionIssuance();
+  const user = useAtomValue(currentUserAtom);
+    const selection = useTableReportSelection({ actor: user?.id ?? null, dataset: "issuance.fg.rekap", query: table.queryParams });
+    const report = useActionIssuanceRekapReport();
+    const [columnIds, setColumnIds] = useState<string[] | undefined>();
+    const snapshot = (scope: "ALL" | "SELECTED") => buildIssuanceRekapReportRequest(table.queryParams, scope, selection.selectedIds, columnIds);
   const { channels: channelCatalog } = useAllChannels();
 
   const channelCols = useMemo<Array<[string, string]>>(() => {
@@ -54,22 +59,10 @@ export function IssuanceRekap() {
     [channelCols, table.sortBy, table.sortOrder, table.onSort],
   );
 
-  const onExport = () => {
-    exportRekapCsv.mutate(table.queryParams, {
-      onSuccess: (blob) =>
-        downloadBlob(
-          blob,
-          `rekap-pengeluaran-fg-${table.queryParams.year}-${table.queryParams.month}.csv`,
-        ),
-    });
-  };
+    const onExport = () => void report.exportCsvSnapshot(() => snapshot("ALL"));
+    const onPrint = () => void report.printPdfSnapshot(() => snapshot("ALL"));
 
-  const onPrint = () => {
-    const codes = channelCatalog.map((c) => c.code);
-    printFGIssuanceRekap(data ?? [], codes);
-  };
-
-  const isTableLoading = isLoading || isFetching;
+    const isTableLoading = isLoading || isFetching;
 
   return (
     <div className="flex flex-col gap-5">
@@ -117,10 +110,10 @@ export function IssuanceRekap() {
               size="sm"
               className="font-bold"
               onClick={onExport}
-              disabled={exportRekapCsv.isPending}
+              disabled={report.isPending}
             >
               <Download className="h-4 w-4 mr-1" />
-              {exportRekapCsv.isPending ? "Mengekspor..." : "Export"}
+              {report.isPending ? "Mengekspor..." : "Export"}
             </Button>
           </Can>
           <Button
@@ -128,7 +121,7 @@ export function IssuanceRekap() {
             size="sm"
             className="font-bold"
             onClick={onPrint}
-            disabled={isTableLoading}
+            disabled={report.isPending}
           >
             <Printer className="h-4 w-4 mr-1" /> Print
           </Button>
@@ -193,6 +186,16 @@ export function IssuanceRekap() {
               total={meta?.total ?? 0}
               onPageChange={table.setPage}
               onPageSizeChange={table.setPageSize}
+                            onVisibleColumnIdsChange={setColumnIds}
+                            enableMultiSelect
+                            rowSelection={selection.rowSelection}
+                            onRowSelectionChange={selection.onRowSelectionChange}
+                            selectedCount={selection.selectedCount}
+                            renderSelectedActions={() => <div className="flex items-center gap-2">
+                                <Can perm={PERMISSIONS.inventory.fgIssuanceExport}><Button size="sm" variant="outline" disabled={report.isPending} onClick={() => void report.exportCsvSnapshot(() => snapshot("SELECTED"))}>CSV Terpilih</Button></Can>
+                                <Button size="sm" variant="outline" disabled={report.isPending} onClick={() => void report.printPdfSnapshot(() => snapshot("SELECTED"))}>Cetak / PDF Terpilih</Button>
+                                <Button size="sm" variant="ghost" disabled={report.isPending} onClick={selection.clearSelection}>Batal pilih</Button>
+                            </div>}
               getRowId={(row: ResponseFGIssuanceRekapDTO) => row.fg_slug}
             />
           )}

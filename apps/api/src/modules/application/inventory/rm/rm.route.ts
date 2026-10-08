@@ -1,3 +1,8 @@
+import { bodyLimit } from "hono/body-limit";
+import { REPORT_MAX_BODY_BYTES } from "@erp/shared/report/report.schema";
+import { PayloadTooLargeError } from "../../../../lib/errors.js";
+import { RequestRMReportSchema } from "./rm.schema.js";
+import { reportPrintHandler, reportCsvHandler } from "./rm.controller.js";
 import { Hono } from "hono";
 import { requirePerm } from "../../../../middleware/permission.js";
 import { validate } from "../../../../lib/validator.js";
@@ -13,6 +18,21 @@ import rmStockRoute from "./stock/stock.route.js";
 import type { RequestUser } from "../../../../types/index.js";
 
 const rmRoute = new Hono<{ Variables: { user: RequestUser } }>();
+
+rmRoute.post("/report/csv",
+    requirePerm("inventory:rm:read"),
+    bodyLimit({ maxSize: REPORT_MAX_BODY_BYTES, onError: () => { throw new PayloadTooLargeError("Report body exceeds 16 MiB."); } }),
+    validate("json", RequestRMReportSchema),
+    reportCsvHandler,
+);
+
+rmRoute.post("/report/print",
+    requirePerm("inventory:rm:read"),
+    bodyLimit({ maxSize: REPORT_MAX_BODY_BYTES, onError: () => { throw new PayloadTooLargeError("Report body exceeds 16 MiB."); } }),
+    validate("json", RequestRMReportSchema),
+    reportPrintHandler,
+);
+
 
 // Specific paths — MUST come before /:slug
 rmRoute.route("/import", importRoute);

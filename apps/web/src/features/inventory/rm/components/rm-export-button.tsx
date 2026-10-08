@@ -15,6 +15,8 @@ import type { ApiClientError } from "@/lib/api";
 import { RM_EXPORT_COLUMN_KEYS, RM_EXPORT_COLUMN_LABELS, type RMExportColumnKey, type QueryRMDTO } from "../rm.schema";
 
 interface Props {
+    onReport?: (query: QueryRMDTO) => Promise<void>;
+    isReportPending?: boolean;
     exportCsv: UseMutationResult<Blob, ApiClientError, QueryRMDTO>;
     queryParams: QueryRMDTO;
 }
@@ -34,7 +36,7 @@ export function deriveVisibleColumns(
 // Export CSV with an optional column picker. The dropdown toggles which columns
 // land in the file via the BE `visibleColumns` param; when every column is
 // selected we omit the param entirely so the BE exports its full catalog.
-export function RMExportButton({ exportCsv, queryParams }: Props) {
+export function RMExportButton({ exportCsv, onReport, isReportPending, queryParams }: Props) {
     const [selected, setSelected] = useState<Set<RMExportColumnKey>>(new Set(ALL_KEYS));
 
     const toggle = (key: RMExportColumnKey) =>
@@ -49,7 +51,9 @@ export function RMExportButton({ exportCsv, queryParams }: Props) {
     const noneSelected = selected.size === 0;
 
     const runExport = () => {
-        exportCsv.mutate({ ...queryParams, visibleColumns: deriveVisibleColumns(selected) });
+        const query = { ...queryParams, visibleColumns: deriveVisibleColumns(selected) };
+        if (onReport) void onReport(query);
+        else exportCsv.mutate(query);
     };
 
     return (
@@ -58,11 +62,11 @@ export function RMExportButton({ exportCsv, queryParams }: Props) {
                 variant="ghost"
                 size="sm"
                 className="h-9 rounded-r-none font-bold"
-                disabled={exportCsv.isPending || noneSelected}
+                disabled={(isReportPending ?? exportCsv.isPending) || noneSelected}
                 onClick={runExport}
             >
                 <Download className="h-4 w-4 mr-2" />
-                {exportCsv.isPending ? "Mengekspor..." : "Export CSV"}
+                {(isReportPending ?? exportCsv.isPending) ? "Mengekspor..." : "Export CSV"}
             </Button>
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -101,7 +105,7 @@ export function RMExportButton({ exportCsv, queryParams }: Props) {
                     ))}
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
-                        disabled={exportCsv.isPending || noneSelected}
+                        disabled={(isReportPending ?? exportCsv.isPending) || noneSelected}
                         onSelect={runExport}
                         className="font-bold"
                     >

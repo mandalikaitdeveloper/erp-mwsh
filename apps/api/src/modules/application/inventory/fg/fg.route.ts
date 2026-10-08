@@ -1,3 +1,8 @@
+import { bodyLimit } from "hono/body-limit";
+import { REPORT_MAX_BODY_BYTES } from "@erp/shared/report/report.schema";
+import { PayloadTooLargeError } from "../../../../lib/errors.js";
+import { RequestFGReportSchema } from "./fg.schema.js";
+import { reportPrintHandler, reportCsvHandler } from "./fg.controller.js";
 import { RequestFGGroupingChangeSchema } from "@erp/shared/inventory/fg/grouping/grouping.schema";
 import { Hono } from "hono";
 import { requirePerm } from "../../../../middleware/permission.js";
@@ -29,6 +34,21 @@ import fgStockRoute from "./stock/stock.route.js";
 import builderRoute from "./builder/builder.route.js";
 
 const fgRoute = new Hono<{ Variables: { user: RequestUser } }>();
+
+fgRoute.post("/report/csv",
+    requirePerm("inventory:fg:read"),
+    bodyLimit({ maxSize: REPORT_MAX_BODY_BYTES, onError: () => { throw new PayloadTooLargeError("Report body exceeds 16 MiB."); } }),
+    validate("json", RequestFGReportSchema),
+    reportCsvHandler,
+);
+
+fgRoute.post("/report/print",
+    requirePerm("inventory:fg:read"),
+    bodyLimit({ maxSize: REPORT_MAX_BODY_BYTES, onError: () => { throw new PayloadTooLargeError("Report body exceeds 16 MiB."); } }),
+    validate("json", RequestFGReportSchema),
+    reportPrintHandler,
+);
+
 
 // Sub-routers — MUST be before /:slug
 fgRoute.route("/builder", builderRoute);

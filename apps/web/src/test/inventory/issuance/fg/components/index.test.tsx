@@ -4,6 +4,10 @@ import { describe, test, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 
 vi.mock("@/features/inventory/issuance/fg/use.issuance", () => ({
+    useActionIssuanceReport: () => ({ exportCsvSnapshot: vi.fn(), printPdfSnapshot: vi.fn(), isPending: false }),
+    useActionIssuanceRekapReport: () => ({ exportCsvSnapshot: vi.fn(), printPdfSnapshot: vi.fn(), isPending: false }),
+    buildIssuanceReportRequest: vi.fn(),
+    buildIssuanceRekapReportRequest: vi.fn(),
     useIssuanceTableState: vi.fn(),
     useIssuanceQuery: vi.fn(),
     useActionIssuance: vi.fn(),
@@ -142,4 +146,24 @@ describe("IssuanceList", () => {
         fireEvent.click(resetBtn);
         expect(resetFilters).toHaveBeenCalled();
     });
+    test("selection survives pagination and clears the complete set", () => {
+        const view = render(<IssuanceList />);
+        fireEvent.click(screen.getByRole("checkbox", { name: "Select row" }));
+        const tableState = vi.mocked(hooks.useIssuanceTableState)();
+        const queryState = vi.mocked(hooks.useIssuanceQuery)(tableState.queryParams);
+        vi.mocked(hooks.useIssuanceTableState).mockReturnValue({ ...tableState, queryParams: { ...tableState.queryParams, page: 2 } });
+        vi.mocked(hooks.useIssuanceQuery).mockReturnValue({ ...queryState, data: [{ ...sampleRow, fg_slug: "fg-02", fg_code: "PRF-02" }] } as never);
+        view.rerender(<IssuanceList />);
+        fireEvent.click(screen.getByRole("checkbox", { name: "Select row" }));
+        expect(screen.getByRole("button", { name: "CSV Terpilih" })).toBeTruthy();
+        expect(screen.getByText("Terpilih").previousElementSibling?.textContent).toBe("2");
+        fireEvent.click(screen.getByRole("button", { name: "Batal pilih" }));
+        expect(screen.queryByRole("button", { name: "CSV Terpilih" })).toBeNull();
+        expect(screen.getByRole("checkbox", { name: "Select row" }).getAttribute("data-state")).toBe("unchecked");
+        vi.mocked(hooks.useIssuanceTableState).mockReturnValue(tableState);
+        vi.mocked(hooks.useIssuanceQuery).mockReturnValue(queryState);
+        view.rerender(<IssuanceList />);
+        expect(screen.getByRole("checkbox", { name: "Select row" }).getAttribute("data-state")).toBe("unchecked");
+    });
+
 });

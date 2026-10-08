@@ -1,3 +1,9 @@
+import { SUPPLIER_REPORT_COLUMN_KEYS } from "@erp/shared/suppliers/supplier.schema";
+import { useAtomValue } from "jotai";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { useTableReportSelection } from "@/hooks/use-table-report-selection";
+import { GenericReportActions } from "@/components/ui/table/report-actions";
+import { useActionSupplierReport } from "../use.supplier";
 import { useMemo, useState } from "react";
 import { useSetAtom } from "jotai";
 import { Plus, Search, FilterX, Trash2, RefreshCw, Upload, FileSpreadsheet } from "lucide-react";
@@ -31,6 +37,15 @@ import type { ResponseSupplierDTO } from "../supplier.schema";
 export function SupplierList() {
     usePageTitle("Vendor / Supplier RM");
     const table = useSupplierTableState();
+    const user = useAtomValue(currentUserAtom);
+    const selection = useTableReportSelection({ actor: user?.id ?? null, dataset: "suppliers", query: Object.fromEntries(Object.entries(table.queryParams).filter(([key]) => key !== "visibleColumns")) });
+    const report = useActionSupplierReport();
+    const [columnIds, setColumnIds] = useState<string[]>([...SUPPLIER_REPORT_COLUMN_KEYS]);
+    const preparedBy = user ? { fullName: `${user.profile.first_name} ${user.profile.last_name ?? ""}`.trim(), position: user.position?.name ?? "", division: user.division?.name ?? "" } : undefined;
+    const reportOptions = (scope: "ALL" | "SELECTED") => ({ scope, query: table.queryParams, columnIds, selectedIds: selection.selectedIds, preparedBy });
+    const globalReportOptions = (query: typeof table.queryParams) => ({ ...reportOptions("ALL"), query,
+        columnIds: query.visibleColumns === undefined ? [...SUPPLIER_REPORT_COLUMN_KEYS] : query.visibleColumns.split(",") });
+
     const { has } = usePermissions();
     const canWrite = has(PERMISSIONS.supplier.update);
     const canDelete = has(PERMISSIONS.supplier.delete);
@@ -101,10 +116,12 @@ export function SupplierList() {
                         {isFetching ? "Memuat..." : "Refresh"}
                     </Button>
                     <Can perm={PERMISSIONS.supplier.read}>
-                        <SupplierExportButton exportCsv={exportCsv} queryParams={table.queryParams} />
+                        <SupplierExportButton onReport={(query) => report.exportCsv(globalReportOptions(query))} isReportPending={report.isPending} exportCsv={exportCsv} queryParams={table.queryParams} />
                     </Can>
                     <Can perm={PERMISSIONS.supplier.read}>
                         <SupplierPrintButton
+                            onReport={(query) => report.printPdf(globalReportOptions(query))}
+                            isReportPending={report.isPending}
                             printAll={printAll}
                             queryParams={table.queryParams}
                             title="Daftar Supplier"
@@ -234,6 +251,7 @@ export function SupplierList() {
                         </div>
                     ) : (
                         <DataTable
+                            onVisibleColumnIdsChange={setColumnIds}
                             tableId="supplier-table"
                             columns={columns}
                             data={data}
@@ -242,6 +260,13 @@ export function SupplierList() {
                             total={meta?.total ?? 0}
                             onPageChange={table.setPage}
                             onPageSizeChange={table.setPageSize}
+                            enableMultiSelect
+                            rowSelection={selection.rowSelection}
+                            onRowSelectionChange={selection.onRowSelectionChange}
+                            selectedCount={selection.selectedCount}
+                            renderSelectedActions={() => <GenericReportActions onClear={selection.clearSelection} scope="SELECTED" selectedCount={selection.selectedCount} isPending={report.isPending}
+                                onCsv={() => void report.exportCsv(reportOptions("SELECTED"))}
+                                onPrint={() => void report.printPdf(reportOptions("SELECTED"))} />}
                             getRowId={(row: ResponseSupplierDTO) => row.slug}
                         />
                     )}

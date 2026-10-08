@@ -1,4 +1,3 @@
-import { createReportRequestSchema, ResponseTableReportSchema } from "../../../report/report.schema.js";
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../../lib/boundary.js";
 
@@ -109,55 +108,3 @@ export const ResponseFGStockAdjustSchema = z.object({
 export type ResponseFGStockAdjustDTO = z.infer<
   typeof ResponseFGStockAdjustSchema
 >;
-
-// Canonical report projection: picker IDs match the existing stock tables.
-export const FG_STOCK_REPORT_COLUMN_KEYS = ["code", "name", "total"] as const;
-const stockReportColumn = z.union([
-  z.enum(FG_STOCK_REPORT_COLUMN_KEYS),
-  z.templateLiteral(["loc-", z.string().min(1).max(100)]),
-]);
-const stockReportQuery = z.object({
-  search: QueryFGStockSchema.shape.search,
-  location_slug: QueryFGStockSchema.shape.location_slug,
-  period_month: QueryFGStockSchema.shape.period_month,
-  sortBy: QueryFGStockSchema.shape.sortBy,
-  sortOrder: QueryFGStockSchema.shape.sortOrder,
-}).strict();
-export const RequestFGStockReportSchema = createReportRequestSchema(z.string().trim().min(1), stockReportQuery, stockReportColumn);
-export type RequestFGStockReportDTO = z.input<typeof RequestFGStockReportSchema>;
-
-export const ResponseFGStockReportSchema = ResponseTableReportSchema.safeExtend({
-  columns: z.array(z.object({ key: stockReportColumn, label: z.string().min(1).max(150) }).strict()).min(1),
-  locations: z.array(z.object({ location_code: z.string().min(1).max(100), location_name: z.string() }).strict()),
-}).superRefine((report, context) => {
-  const allowed = new Set<string>([...FG_STOCK_REPORT_COLUMN_KEYS, ...report.locations.map(location => `loc-${location.location_code}`)]);
-  if (new Set(report.locations.map(location => location.location_code)).size !== report.locations.length) context.addIssue({ code: "custom", path: ["locations"], message: "Location codes must be unique" });
-  report.columns.forEach((column, index) => {
-    if (!allowed.has(column.key)) context.addIssue({ code: "custom", path: ["columns", index, "key"], message: "Unknown stock report column" });
-  });
-});
-export type ResponseFGStockReportDTO = z.infer<typeof ResponseFGStockReportSchema>;
-
-export const FG_STOCK_SUMMARY_REPORT_COLUMN_KEYS = ["code", "name", "month-0", "month-1", "month-2", "month-3", "month-4", "month-5", "month-6"] as const;
-const summaryReportColumn = z.enum(FG_STOCK_SUMMARY_REPORT_COLUMN_KEYS);
-const summaryReportQuery = z.object({
-  search: QueryFGStockSummarySchema.shape.search,
-  sortBy: QueryFGStockSummarySchema.shape.sortBy,
-  sortOrder: QueryFGStockSummarySchema.shape.sortOrder,
-  period_month: PeriodMonthSchema.optional(),
-  period_month_to: PeriodMonthSchema.optional(),
-}).strict().superRefine((query, context) => {
-  if (query.period_month && query.period_month_to && query.period_month > query.period_month_to) context.addIssue({ code: "custom", path: ["period_month_to"], message: "End period must not precede start period" });
-});
-export const RequestFGStockSummaryReportSchema = createReportRequestSchema(z.string().trim().min(1), summaryReportQuery, summaryReportColumn);
-export type RequestFGStockSummaryReportDTO = z.input<typeof RequestFGStockSummaryReportSchema>;
-export const ResponseFGStockSummaryReportSchema = ResponseTableReportSchema.safeExtend({
-  columns: z.array(z.object({ key: summaryReportColumn, label: z.string().min(1).max(150) }).strict()).min(1),
-  periods: z.array(PeriodMonthSchema).max(7),
-}).superRefine((report, context) => {
-  if (new Set(report.periods).size !== report.periods.length) context.addIssue({ code: "custom", path: ["periods"], message: "Periods must be unique" });
-  report.columns.forEach((column, index) => {
-    if (!summaryReportColumn.safeParse(column.key).success || (column.key.startsWith("month-") && Number(column.key.slice(6)) >= report.periods.length)) context.addIssue({ code: "custom", path: ["columns", index, "key"], message: "Unknown summary report column" });
-  });
-});
-export type ResponseFGStockSummaryReportDTO = z.infer<typeof ResponseFGStockSummaryReportSchema>;

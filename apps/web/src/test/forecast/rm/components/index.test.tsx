@@ -186,7 +186,7 @@ describe("ForecastRmList", () => {
         await waitFor(() => expect(csv.hasAttribute("disabled")).toBe(false));
         fireEvent.click(csv);
         const options = planningMocks.exportCsv.mock.calls[0]?.[0];
-        expect(options.selectedSlugs).toEqual(["kain-katun"]);
+        expect(options.selectedSlugs).toEqual([]);
         expect(options.columnIds.slice(0, 2)).toEqual(["rm_name", "rm_code"]);
         expect(options.columnIds).not.toContain("total_need");
         expect(options.preparedBy.fullName).toBe("Test Planner");

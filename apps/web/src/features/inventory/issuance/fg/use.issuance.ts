@@ -1,3 +1,5 @@
+import { useActionTableReport } from "@/hooks/use-table-report-actions";
+import { RequestFGIssuanceReportSchema, RequestFGIssuanceRekapReportSchema, type RequestFGIssuanceReportDTO, type RequestFGIssuanceRekapReportDTO } from "@erp/shared/inventory/issuance/fg/issuance.schema";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearch, useNavigate } from "@tanstack/react-router";
@@ -291,3 +293,26 @@ export function useIssuanceRekapQuery(params: QueryFGIssuanceRekapDTO) {
 }
 
 export type { IssuanceListResult, IssuanceRekapResult };
+
+
+export function buildIssuanceReportRequest(params: QueryFGIssuanceDTO, scope: "ALL" | "SELECTED", selectedIds: readonly string[], columnIds?: readonly string[]): RequestFGIssuanceReportDTO {
+    const { page: _page, take: _take, ...query } = params;
+    const body = { scope, query, ...(scope === "SELECTED" ? { selected_ids: [...new Set(selectedIds)] } : {}) };
+    const columns = columnIds?.filter(key => RequestFGIssuanceReportSchema.safeParse({ ...body, columns: [key] }).success);
+    return RequestFGIssuanceReportSchema.parse({ ...body, ...(columns?.length ? { columns } : {}) });
+}
+export function buildIssuanceRekapReportRequest(params: QueryFGIssuanceRekapDTO, scope: "ALL" | "SELECTED", selectedIds: readonly string[], columnIds?: readonly string[]): RequestFGIssuanceRekapReportDTO {
+    const { page: _page, take: _take, ...query } = params;
+    const body = { scope, query, ...(scope === "SELECTED" ? { selected_ids: [...new Set(selectedIds)] } : {}) };
+    const columns = columnIds?.filter(key => RequestFGIssuanceRekapReportSchema.safeParse({ ...body, columns: [key] }).success);
+    return RequestFGIssuanceRekapReportSchema.parse({ ...body, ...(columns?.length ? { columns } : {}) });
+}
+export function useActionIssuanceReport() {
+    return useActionTableReport({ csv: (body: RequestFGIssuanceReportDTO) => {
+        const { columns: _columns, ...request } = body;
+        return issuanceService.exportReportCsv(request);
+    }, report: issuanceService.report, filename: "pengeluaran-fg.csv" });
+}
+export function useActionIssuanceRekapReport() {
+    return useActionTableReport({ csv: issuanceService.exportRekapReportCsv, report: issuanceService.rekapReport, filename: "rekap-pengeluaran-fg.csv" });
+}

@@ -254,3 +254,42 @@ export const materialOptions = async (
     ]);
     return { items, total, page, take, query };
 };
+
+export const reportRows = async (request: import("@erp/shared/forecast/recipe/recipe.schema").RequestFGRecipeTableReportDTO): Promise<import("@erp/shared/forecast/recipe/recipe.schema").ResponseFGRecipeTableReportDTO> => {
+    const { ResponseFGRecipeTableReportSchema } = await import("@erp/shared/forecast/recipe/recipe.schema");
+    const { ConflictError } = await import("../../../../lib/errors.js");
+    const query = request.query ?? {};
+    const keys = request.columns ?? ["fg_code", "fg_name", "fg_unit", "description", "item_count", "updated_at"];
+    const expanded = keys.some(key => ["rm_barcode", "rm_name", "rm_unit", "quantity", "use_size_calc"].includes(key));
+    return prisma.$transaction(async tx => {
+        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+        const predicate = Prisma.sql`${recipeWhereSql(query)} ${request.scope === "SELECTED" ? Prisma.sql`AND fg.slug = ANY(${request.selected_ids}::text[])` : Prisma.empty}`;
+        const counts = await tx.$queryRaw<Array<{ count: number; emitted: number }>>`SELECT COUNT(*)::int AS count, COALESCE(SUM(${expanded}::boolean::integer * GREATEST(1, (SELECT COUNT(*) FROM fg_recipe_items item WHERE item.fg_id = fg.id)) + (1-${expanded}::boolean::integer)),0)::int AS emitted FROM finish_goods fg LEFT JOIN fg_recipes fr ON fr.fg_id = fg.id ${predicate}`;
+        const count = counts[0]?.count ?? 0;
+        if (request.scope === "SELECTED" && count !== request.selected_ids.length) throw new ConflictError("Pilihan data berubah. Refresh dan pilih ulang.");
+        if ((counts[0]?.emitted ?? 0) > 50_000) throw new BadRequestError("Data terlalu besar. Persempit filter; maksimal 50.000 baris.");
+        const ids = await tx.$queryRaw<Array<{ id: string }>>`SELECT fg.id FROM finish_goods fg LEFT JOIN fg_recipes fr ON fr.fg_id=fg.id ${predicate} ORDER BY ${recipeOrderSql(query)}`;
+        const records: FGWithRecipe[] = [];
+        for (let index = 0; index < ids.length; index += 1000) records.push(...await tx.finishGood.findMany({ where: { id: { in: ids.slice(index,index+1000).map(r => r.id) } }, include: FG_RECIPE_INCLUDE }));
+        const byId = new Map(records.map(row => [row.id, row]));
+        const rows = ids.flatMap(({ id }) => {
+            const fg = byId.get(id); if (!fg) return [];
+            const row = mapRecipeResponse(fg);
+            const items = expanded && row.items.length ? row.items : [undefined];
+            return items.map(item => Object.fromEntries(keys.map(key => [key, key === "updated_at" ? new Date(row.updated_at).toISOString() : key === "rm_barcode" ? item?.rm_barcode ?? null : key === "rm_name" ? item?.rm_name ?? null : key === "rm_unit" ? item?.rm_unit ?? null : key === "quantity" ? item?.quantity ?? null : key === "use_size_calc" ? item?.use_size_calc ?? null : row[key]])));
+        });
+        return ResponseFGRecipeTableReportSchema.parse({ title: "FG Recipes", columns: keys.map(key => ({ key, label: key.replaceAll("_", " ") })), rows, total: rows.length });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 120_000 });
+};
+export const reportCsv = async (request: import("@erp/shared/forecast/recipe/recipe.schema").RequestFGRecipeTableReportDTO): Promise<Buffer> => {
+    const { FG_RECIPE_IMPORT_HEADERS, encodeRecipeCsvText } = await import("@erp/shared/forecast/recipe/import/import.schema");
+    const canonicalColumns = ["fg_code", "fg_name", "fg_unit", "description", "rm_barcode", "rm_name", "rm_unit", "quantity", "use_size_calc"] as const;
+    const columns = request.columns ?? (request.query?.recipe_state === "without_recipe" ? canonicalColumns.slice(0, 3) : [...canonicalColumns]);
+    const data = await reportRows({ ...request, columns });
+    if (!request.columns) data.columns = data.columns.map(column => {
+        const key = canonicalColumns.find(key => key === column.key);
+        return { ...column, label: key ? FG_RECIPE_IMPORT_HEADERS[key] : column.label };
+    });
+    const escape = (value: import("@erp/shared/report/report.schema").ReportCellDTO) => { const raw = value === null ? "" : typeof value === "boolean" ? value ? "TRUE" : "FALSE" : String(value); const text = typeof value === "string" ? encodeRecipeCsvText(raw) : raw; return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text; };
+    return Buffer.from(`\uFEFF${[data.columns.map(c => escape(c.label)).join(","), ...data.rows.map(row => data.columns.map(c => escape(row[c.key] ?? null)).join(","))].join("\r\n")}\r\n`, "utf8");
+};

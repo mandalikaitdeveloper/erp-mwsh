@@ -1,3 +1,4 @@
+import { RequestFGReportSchema, ResponseFGReportSchema, type RequestFGReportDTO, type ResponseFGReportDTO } from "@erp/shared/inventory/fg/fg.schema";
 import { apiFetch, apiFetchBlob } from "@/lib/api";
 import type { RequestFGDTO, ResponseFGDTO, QueryFGDTO } from "./fg.schema";
 import type { FGStatusEnumDTO } from "@erp/shared";
@@ -91,3 +92,11 @@ export const exportRows = (params: QueryFGDTO = {}): Promise<ResponseFGExportRow
     apiFetch(`${BASE}/export/print`, {
         searchParams: toParams({ ...params, page: undefined, take: undefined }),
     });
+
+export const exportReportCsv = async (body: RequestFGReportDTO): Promise<Blob> =>
+    apiFetchBlob(`${BASE}/report/csv`, { method: "POST", json: RequestFGReportSchema.parse(body) });
+
+export const report = async (body: RequestFGReportDTO): Promise<ResponseFGReportDTO> =>
+    ResponseFGReportSchema.parse(await apiFetch<unknown>(`${BASE}/report/print`, {
+        method: "POST", json: RequestFGReportSchema.parse(body),
+    }));

@@ -48,6 +48,7 @@ interface DataTableProps<TData, TValue> {
     onVisibleColumnIdsChange?: (ids: string[]) => void;
     enableReorder?: boolean;
     persistState?: boolean;
+    selectedCount?: number;
     renderSelectedActions?: (selectedRows: TData[]) => React.ReactNode;
     /** When provided, table enables row expansion. Function returns React node to render
      *  beneath the row when expanded. Backward-compatible: omitting keeps default behavior. */
@@ -84,6 +85,7 @@ export function DataTable<TData, TValue>({
     enableReorder = true,
     persistState = true,
     renderSelectedActions,
+    selectedCount,
     renderSubComponent,
     onVisibleColumnIdsChange,
 }: DataTableProps<TData, TValue>) {
@@ -142,6 +144,7 @@ export function DataTable<TData, TValue>({
 
     const rowSelection =
         controlledRowSelection !== undefined ? controlledRowSelection : internalRowSelection;
+    const effectiveSelectedCount = selectedCount ?? Object.values(rowSelection).filter((selected) => selected === true).length;
     const setRowSelection = onRowSelectionChange ?? setInternalRowSelection;
 
     const columns = useMemo(() => {
@@ -327,12 +330,12 @@ export function DataTable<TData, TValue>({
             {/* MAIN TABLE CONTAINER */}
             <div className="relative overflow-hidden rounded border border-border bg-card shadow-sm">
                 {/* Floating Selection toolbar */}
-                {renderSelectedActions && Object.keys(rowSelection).length > 0 && (
+                {renderSelectedActions && effectiveSelectedCount > 0 && (
                     <div className="absolute left-14 top-16 z-50 animate-in fade-in slide-in-from-left-4 duration-300 pointer-events-none">
                         <div className="flex items-center gap-2 bg-card/95 backdrop-blur-sm border shadow-2xl rounded-2xl p-2 px-4 pointer-events-auto ring-1 ring-foreground/5">
                             <div className="flex items-center gap-3 pr-3 border-r">
                                 <div className="size-6 bg-primary/10 text-primary rounded-lg flex items-center justify-center font-black text-[10px]">
-                                    {Object.keys(rowSelection).length}
+                                    {effectiveSelectedCount}
                                 </div>
                                 <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest whitespace-nowrap">
                                     Terpilih
