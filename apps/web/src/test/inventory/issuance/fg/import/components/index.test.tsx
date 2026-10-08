@@ -205,6 +205,9 @@ describe("IssuanceImport", () => {
         expect(screen.getByText("10")).toBeTruthy();
         expect(screen.getByLabelText("Periode")).toBeTruthy();
         expect(screen.getByText("Channel")).toBeTruthy();
+        // Single mode renders the Channel field: three-column grid keeps the
+        // action buttons in their own wide column (no overlap with Periode).
+        expect(screen.getByTestId("fg-import-execute-grid").className).toContain("lg:grid-cols-[11rem_11rem_1fr]");
     });
 
     test("renders invalid preview rows and each validation message", async () => {
@@ -531,6 +534,9 @@ describe("IssuanceImport", () => {
         expect(screen.getByText("1 Baris CSV")).toBeTruthy();
         expect(screen.getByText("1 Sel Kosong")).toBeTruthy();
         expect(screen.queryByRole("combobox")).toBeNull();
+        // Multi mode has no Channel field: keep the action column wide so the
+        // buttons do not overlap the Periode control.
+        expect(screen.getByTestId("fg-import-execute-grid").className).toContain("lg:grid-cols-[11rem_1fr]");
         fireEvent.click(screen.getByRole("button", { name: "Jalankan Import" }));
         await waitFor(() => expect(execute).toHaveBeenCalledWith({ import_id: previewResult.import_id, year: new Date().getFullYear(), month: new Date().getMonth() + 1 }));
     });
