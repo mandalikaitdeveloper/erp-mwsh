@@ -311,31 +311,15 @@ export function getForecastColumns({
             id: "safety_stock",
             header: () => (
                 <span className="flex items-center gap-1 text-[9px] uppercase">
-                    Safety Stok
+                    Safety Stock
                     <FormulaHint
-                        title="Safety Stock Quantity"
-                        formula={`MODEL: SS Qty = Z-value × MAE × Faktor Lead Time. Percentage: SS Qty = rata-rata net requirement jendela safety × safety percentage ÷ 100. Horizon Safety = ${safetyWindowMonths === undefined ? "belum dimuat" : `${safetyWindowMonths} bulan`} (Forecast Settings).`}
-                        description={`Horizon Safety: ${safetyWindowMonths === undefined ? "belum dimuat" : `${safetyWindowMonths} bulan`} dari Forecast Settings. Percentage: window mulai bulan acuan, dibatasi periode tersedia; rata-rata net requirement × %Safety ÷ 100. MODEL: Z-value × MAE × faktor lead time. Perubahan pengaturan diterapkan saat forecast dijalankan ulang.`}
+                        title="Total Safety Stock"
+                        formula="Total Safety Stock = Safety Stock Forecast + Safety Stock Toko"
+                        description={`Safety Stock Forecast mengikuti model Forecast aktif dengan horizon ${safetyWindowMonths === undefined ? "yang dikonfigurasi" : `${safetyWindowMonths} bulan`}. Safety Stock Toko dihitung dari Sales bulan sebelum periode Forecast (M−1), layanan tetap 80%. Jumlah ditampilkan dalam unit FG; angka backend dan kebutuhan produksi tetap mengikuti perhitungan Forecast saat ini.`}
                     />
                 </span>
             ),
-            cell: ({ row }) => <span className="font-mono text-sm font-bold tabular-nums text-success">{formatForecastQty(row.original.safety_stock)}</span>,
-        },
-        {
-            id: "safety_stock_outlet",
-            accessorKey: "safety_stock_outlet",
-            header: () => (
-                <span className="flex items-center gap-1 text-[9px] uppercase whitespace-nowrap">
-                    Safety Stock Outlet
-                    <FormulaHint
-                        title="Safety Stock Outlet · layanan 80%"
-                        formula="Σ outlet CEIL(SD Sales mingguan × 0,8416212336)"
-                        description="Total seluruh outlet per FG dari Sales bulan sebelum periode awal Forecast (M−1). Minggu Senin–Minggu mengikuti bulan pemilik hari Kamis, sebanyak 4 atau 5 minggu. Layanan tetap 80%; satuan unit FG. Nilai ini ditampilkan terpisah dari Safety Stock Forecast."
-                    />
-                </span>
-            ),
-            cell: ({ row }) => <span className="font-mono text-sm font-bold tabular-nums">{formatForecastQty(row.original.safety_stock_outlet)} unit</span>,
-            size: 180,
+            cell: ({ row }) => <span className="font-mono text-sm font-bold tabular-nums text-success">{formatForecastQty(row.original.safety_stock + row.original.safety_stock_outlet)}</span>,
         },
         {
             id: "total_demand",

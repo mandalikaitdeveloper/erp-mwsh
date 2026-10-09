@@ -40,10 +40,10 @@ export function buildForecastReportColumns(items: ResponseForecastDTO[], ids: re
             { label: "% SAFETY MANUAL", tone: "safety-percentage", value: (item) => item.add_ss_ratio },
         ],
         total_forecast: [{ label: "TOTAL FORECAST", tone: "total-forecast", value: (item) => pure ? grossTotal(item) : item.total_forecast }],
-        safety_stock: [{ label: "SAFETY STOCK", tone: "safety", value: (item) => item.safety_stock }],
-        safety_stock_outlet: [{ label: "SAFETY STOCK OUTLET (UNIT, 80%)", tone: "safety", value: (item) => item.safety_stock_outlet }],
+        safety_stock: [{ label: "TOTAL SAFETY STOCK", tone: "safety", value: (item) => item.safety_stock + item.safety_stock_outlet }],
+        safety_stock_outlet: [],
         total_demand: [{ label: "JML FC", tone: "demand", value: (item) => pure ? grossTotal(item) + item.safety_stock : item.total_demand }],
-        current_stock: [{ label: "CURRENT STOCK", tone: "stock", value: (item) => item.current_stock }],
+        current_stock: [{ label: "STOK FISIK", tone: "stock", value: (item) => item.current_stock }],
         need_produce: [{ label: "NEED PRODUCE", tone: "need", value: (item) => item.need_produce }],
         mape: [{ label: "MAPE", tone: "percentage", value: (item) => item.mape }],
     };

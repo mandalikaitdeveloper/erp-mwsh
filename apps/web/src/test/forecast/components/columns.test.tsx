@@ -29,7 +29,6 @@ const ACTIF_COLUMN_IDS = [
     "add_ss_ratio",
     "total_forecast",
     "safety_stock",
-    "safety_stock_outlet",
     "total_demand",
     "current_stock",
     "need_produce",
@@ -248,7 +247,7 @@ describe("getForecastColumns", () => {
             stock_surplus: surplus,
             stock_covered_until: covered,
         })} />);
-        expect(screen.getAllByRole("cell")[10]!.textContent).toContain(expected);
+        expect(screen.getAllByRole("cell")[9]!.textContent).toContain(expected);
     });
 
     it("returns 12 columns when fgForecastActive is true", () => {

@@ -123,7 +123,9 @@ export function ForecastList() {
             }),
         [periods, safetyWindowMonths, groupColors, fgForecastActive, table.sortBy, table.sortOrder, table.onSort, salesHistoryMonths, showGrowth, growth.growthByPeriod, growth.isLoading],
     );
-    const reportColumnIds = (visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []))
+    const reportColumnIds = [...new Set((visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []))
+        .map((id) => id === "safety_stock_outlet" ? "safety_stock" : id)
+        .concat("current_stock"))]
         .filter(isForecastReportColumnId);
     const reportOptions = (scope: "ALL" | "SELECTED", exportMode?: "PURE" | "DISPLAY") => ({ scope, query: table.queryParams, columnIds: reportColumnIds, selectedIds: reportSelection.selectedIds, exportMode,
         preparedBy: user ? { fullName: [user.profile.first_name, user.profile.last_name].filter(Boolean).join(" "), position: user.position?.name ?? user.role, division: user.division?.name ?? "" } : undefined });

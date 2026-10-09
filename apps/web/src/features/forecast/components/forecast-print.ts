@@ -27,7 +27,7 @@ const needProduceLabel = (item: ResponseForecastDTO): string => {
 const escape = (value: unknown): string => String(value ?? "—").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 const style = `
 *{box-sizing:border-box}
-html,body{margin:0;padding:0;background:#fff;color:#222;font-family:Poppins,ui-sans-serif,system-ui,sans-serif;font-size:10px}
+html,body{margin:0;padding:0;background:#fff;color:#222;font-family:Poppins,ui-sans-serif,system-ui,sans-serif;font-size:12px}
 body{padding:32px}
 .header{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;border-bottom:2px solid #222;padding-bottom:16px;margin-bottom:24px}
 .header h1{font-size:20px;font-weight:700;margin:0 0 4px;text-transform:uppercase;letter-spacing:-.025em}
@@ -36,17 +36,17 @@ body{padding:32px}
 .kpi{border:1px solid #888;border-radius:4px;padding:5px 8px;min-width:115px}
 .kpi b{display:block;font-size:12px}
 .kpi span{font-size:8px;color:#555;text-transform:uppercase;font-weight:700}
-table{width:100%;border-collapse:collapse;font-size:9px;border:1px solid #888}
-th,td{border:1px solid #888;padding:4px 6px;vertical-align:middle}
-th{background:#eee;color:#222;font-weight:900;font-size:9px;letter-spacing:.05em;text-transform:uppercase;text-align:center;white-space:normal}
+table{width:100%;border-collapse:collapse;font-size:11px;border:1px solid #888}
+th,td{border:1px solid #888;padding:7px 8px;vertical-align:middle}
+th{background:#eee;color:#222;font-weight:900;font-size:10px;letter-spacing:.05em;text-transform:uppercase;text-align:center;white-space:normal}
 td.num{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
 td.name{text-align:left;font-weight:400;white-space:normal;overflow-wrap:anywhere}
 td.name strong{font-weight:800}
 tbody tr:nth-child(even){background:#f5f5f5}
 .need-positive,.need-negative{font-weight:800}
-.fg-report table,.rm-report table{font-size:8px}
-.fg-report th,.fg-report td,.rm-report th,.rm-report td{padding:4px 3px}
-.fg-report th,.rm-report th{font-size:8px;letter-spacing:0}
+.fg-report table,.rm-report table{font-size:10px}
+.fg-report th,.fg-report td,.rm-report th,.rm-report td{padding:6px 5px}
+.fg-report th,.rm-report th{font-size:9px;letter-spacing:0}
 .fg-report td.name,.rm-report td.name{min-width:100px;max-width:160px}
 .rm-report td.forecast{background:#fff;color:#19293b}
 .rm-report td.forecast.in-horizon{background:#edf2f6}
@@ -101,8 +101,8 @@ tbody tr:nth-child(even){background:#f5f5f5}
 .toolbar button.primary{background:#222;color:#fff;border-color:#222}
 .print-exact{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 @media print{
-@page{size:A4 landscape;margin:10mm}
-body{padding:0;font-size:10px}
+@page{size:A4 landscape;margin:8mm}
+body{padding:0;font-size:12px}
 .toolbar{display:none!important}
 .print-exact,table,th,td{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 thead{display:table-header-group}
@@ -164,9 +164,9 @@ const printForecastReport = (items: ResponseForecastDTO[], options: PrintForecas
         ...history.map((period) => ({ value: `ACT ${periodLabel(period)}`, className: "sales" })),
         ...(active ? [
             ...periods.map((period) => ({ value: `FC ${periodLabel(period)}`, className: "forecast" })),
-            { value: "TOTAL FORECAST", className: "total-forecast" }, { value: "SAFETY STOCK", className: "safety" },
-            { value: "SAFETY STOCK OUTLET (UNIT, 80%)", className: "safety" }, { value: "JML FC", className: "demand" },
-            { value: "CURRENT STOCK", className: "stock" }, { value: "NEED PRODUCE", className: "need" },
+            { value: "TOTAL FORECAST", className: "total-forecast" }, { value: "TOTAL SAFETY STOCK", className: "safety" },
+            { value: "JML FC", className: "demand" },
+            { value: "STOK FISIK", className: "stock" }, { value: "NEED PRODUCE", className: "need" },
         ] : [{ value: "MAPE" }]),
     ];
     const rows = items.map((item): Cell[] => {
@@ -188,8 +188,7 @@ const printForecastReport = (items: ResponseForecastDTO[], options: PrintForecas
         return [
             ...identity, ...sales, ...forecast,
             { value: forecastNumber(item.monthly_data.reduce((sum, entry) => sum + (entry.final_forecast ?? entry.base_forecast), 0)), className: "num total-forecast" },
-            { value: forecastNumber(item.safety_stock), className: "num safety" },
-            { value: forecastNumber(item.safety_stock_outlet), className: "num safety" },
+            { value: forecastNumber(item.safety_stock + item.safety_stock_outlet), className: "num safety" },
             { value: forecastNumber(item.total_demand), className: "num demand" },
             { value: number(item.current_stock), className: "num stock" },
             { value: needProduceLabel(item), className: "num need" },
@@ -202,7 +201,8 @@ const printForecastReport = (items: ResponseForecastDTO[], options: PrintForecas
         ? `Forecast Finished Goods · Model: ${models.join(", ") || "Belum dihitung"}. Need Produce = Maks(0, gross M1 − stok); sisa stok dialokasikan lagi mulai M1.`
         : "Forecast nonaktif · Histori penjualan dan evaluasi MAPE";
     if (options.columnIds !== undefined) {
-        const columns = buildForecastReportColumns(items, options.columnIds.filter(isForecastReportColumnId), options.periods);
+        const requestedColumns = options.columnIds.filter(isForecastReportColumnId);
+        const columns = buildForecastReportColumns(items, requestedColumns, options.periods);
         const selectedHeaders: Cell[] = columns.map((column) => ({ value: column.label, className: column.tone }));
         const selectedRows: Cell[][] = items.map((item) => columns.map((column) => {
             const raw = column.value(item);

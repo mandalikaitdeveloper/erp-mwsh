@@ -62,13 +62,17 @@ test("whole-period finalization metadata validates booleans and preserves old li
 });
 
 
-test("outlet safety stock validates whole units and exports separately from warehouse safety", () => {
+test("outlet safety stock validates whole units and combines with forecast safety in reports", () => {
     const row = ResponseForecastSchema.parse({ ...item, safety_stock_outlet: 6 });
     expect(row).toHaveProperty("safety_stock_outlet", 6);
     expect(ResponseForecastSchema.safeParse({ ...item, safety_stock_outlet: -1 }).success).toBe(false);
     expect(ResponseForecastSchema.safeParse({ ...item, safety_stock_outlet: 1.5 }).success).toBe(false);
-    const columns = buildForecastReportColumns([row], ["safety_stock_outlet"]);
-    expect(columns.map(column => column.label)).toEqual(["SAFETY STOCK OUTLET (UNIT, 80%)"]);
-    expect(columns[0]!.value(row)).toBe(6);
+    const columns = buildForecastReportColumns([row], ["safety_stock"]);
+    expect(columns.map(column => column.label)).toEqual(["TOTAL SAFETY STOCK"]);
+    expect(columns[0]!.value(row)).toBe(16);
+    expect(buildForecastReportColumns([row], ["safety_stock_outlet"])).toHaveLength(0);
+    const stockColumn = buildForecastReportColumns([row], ["current_stock"])[0]!;
+    expect(stockColumn.label).toBe("STOK FISIK");
+    expect(stockColumn.value(row)).toBe(300);
     expect(row.total_demand).toBe(210);
 });

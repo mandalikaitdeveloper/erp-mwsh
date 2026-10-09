@@ -325,12 +325,12 @@ describe("forecast print utilities", () => {
 });
 
 
-test("FG print projects Outlet SS as a separate unit column", () => {
+test("FG print shows combined Forecast and Outlet Safety Stock once", () => {
     const capture = capturePrint();
-    printForecast([fixture()], { columnIds: ["fg_code", "safety_stock_outlet", "safety_stock"] });
+    printForecast([fixture()], { columnIds: ["fg_code", "safety_stock"] });
     const doc = capture.html();
     expect([...doc.querySelectorAll("th")].map(cell => cell.textContent)).toEqual([
-        "#", "KODE", "SAFETY STOCK OUTLET (UNIT, 80%)", "SAFETY STOCK",
+        "#", "KODE", "TOTAL SAFETY STOCK",
     ]);
-    expect([...doc.querySelectorAll("tbody td")].map(cell => cell.textContent)).toEqual(["1", "FG-PRINT", "6", "12"]);
+    expect([...doc.querySelectorAll("tbody td")].map(cell => cell.textContent)).toEqual(["1", "FG-PRINT", "18"]);
 });
