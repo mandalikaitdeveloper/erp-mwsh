@@ -119,6 +119,12 @@ describe("fetchRmPlanningScope", () => {
         expect(report).toEqual({ rmIds: [shared.id], total: 1 });
         const engine = await fetchRmPlanningScope(prisma, { ...base, search: RM_PREFIX });
         expect(engine.total).toBe(5);
+        const supplier = await createSupplier("ELG", { is_fragrance: true, source: "LOCAL" });
+        for (const rmId of engine.rmIds) await attach(rmId, supplier.id, true);
+        for (const sortBy of [undefined, "code", "need_produce"] as const) {
+            const recommendation = await fetchRmPlanningScope(prisma, { ...base, sortBy, group: "FFO", activeMode: false, search: RM_PREFIX });
+            expect(recommendation).toEqual({ rmIds: [shared.id], total: 1 });
+        }
     });
 
     test("group filters never leak an invalid supplier", async () => {

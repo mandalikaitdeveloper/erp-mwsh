@@ -33,3 +33,9 @@ Exclusive DB/Redis runner owner: /root; flamboyan_test on localhost, Redis DB 2;
 - `git diff --check` — exit 0.
 
 Observed non-failing warning: existing concurrent read test emits pg client concurrent-query deprecation. No browser verification or deployment performed; this change affects backend list scope.
+
+## Follow-up: Recommendation groups with FG forecast disabled
+
+User requested direct work on main, commit and push with --no-verify. The eligibility predicate previously depended only on activeMode, allowing Recommendation groups to show orphan/ineligible RM when FG forecasting was disabled. It now applies when activeMode is true OR a Recommendation group is selected. Ungrouped independent Master RM retains its previous scope.
+
+Regression reproduced total 5 rather than 1 with group FFO and activeMode false. Final scoped run: 30 pass, 0 fail, 143 assertions; API typecheck and conventions pass. Exclusive runner owner /root, same isolated test targets; backup /private/tmp/recommendation-eligibility-test.dump restored after runner exit. Security/code re-review: no blocking findings; one condition changed, existing parameterized EXISTS and eligible-status constant reused. No schema, contract, auth or mutation changes.

@@ -1,4 +1,5 @@
 import type { ColumnDef } from "@tanstack/react-table";
+import { Link } from "@tanstack/react-router";
 import { LockKeyhole } from "lucide-react";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { Button } from "@/components/ui/button";
@@ -67,7 +68,14 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
 }): ColumnDef<ResponseForecastRmDTO>[] {
     const columns: ColumnDef<ResponseForecastRmDTO>[] = [
         { id: "rm_name", enableHiding: false, header: "Material", size: 220, cell: ({ row }) => <div className="min-w-44">
-            <p className="text-sm font-bold text-foreground">{row.original.rm_name}</p>
+            <Can perm={PERMISSIONS.forecastRecipe.read} fallback={<p className="text-sm font-bold text-foreground">{row.original.rm_name}</p>}>
+                <Link to="/forecast/recipe/materials/$rm_slug" params={{ rm_slug: row.original.rm_slug }}
+                    search={{ tab: "recipes", start_month: options.periods[0]?.month, start_year: options.periods[0]?.year, horizon: Math.max(4, options.periods.length) }}
+                    className="text-sm font-bold text-primary underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    aria-label={`Detail BOM ${row.original.rm_name}`}>
+                    {row.original.rm_name}
+                </Link>
+            </Can>
             <p className="text-[9px] text-muted-foreground">{row.original.rm_code ?? "Tanpa kode"}</p>
             {row.original.planning && !row.original.planning.supplier_priority_valid && <p className="text-[9px] text-destructive">Supplier prioritas tidak valid</p>}
         </div> },

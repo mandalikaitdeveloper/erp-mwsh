@@ -139,7 +139,7 @@ export const fetchRmPlanningScope = async (
             LEFT JOIN rm_safety_stocks ss
                 ON ss.rm_id = rm.id AND ss.year = ${anchor.year} AND ss.month = ${anchor.month}
             WHERE rm.deleted_at IS NULL AND rm.is_others = false
-            ${input.activeMode ? Prisma.sql`AND EXISTS (
+            ${input.activeMode || input.group !== undefined ? Prisma.sql`AND EXISTS (
                 SELECT 1 FROM fg_recipe_items ri
                 JOIN finish_goods fg ON fg.id = ri.fg_id
                 WHERE ri.rm_id = rm.id AND fg.deleted_at IS NULL
