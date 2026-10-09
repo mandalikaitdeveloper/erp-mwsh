@@ -152,6 +152,38 @@ export function renderMaterialForecastPrintPages(
     return render(title, subtitle, [], [], [], preparedBy, true, pages);
 }
 
+/** Recommendation uses Legacy's compact, continuous table instead of column sheets. */
+export function renderRecommendationPrint(title: string, headers: Cell[], rows: Cell[][]): string {
+    const compactStyle = `
+body{padding:16px;font-size:10px;color:#0f172a}
+.rm-report table{font-size:9px;table-layout:auto;width:100%;border-color:#cbd5e1}
+.rm-report th,.rm-report td{border-color:#cbd5e1;padding:4px 2px;overflow-wrap:normal}
+.rm-report th{font-size:9px;background:#f8fafc;letter-spacing:0}
+.rm-report td.num{text-align:center;font-weight:500}
+.rm-report td.name{min-width:0;max-width:160px;font-size:8px;color:#64748b}
+.rm-report td.name strong{display:block;font-size:10px;line-height:1.15;color:#0f172a}
+.rm-report th.name{text-align:left}
+.rm-report th.sales{font-size:8px;background:#f1f5f9;color:#475569}
+.rm-report th.forecast,.rm-report th.reference{font-size:8px;background:#fffbeb;color:#b45309}
+.rm-report td.forecast{font-size:9px;color:#0f172a}
+.rm-report td.forecast.in-horizon{background:#fffbeb;border-color:#fde68a}
+.rm-report td.forecast.manual-override{background:#fff7ed;color:#c2410c;border-color:#fed7aa;font-weight:900}
+.rm-report td.forecast.allocation-shortage{color:#dc2626}
+.rm-report th.safety,.rm-report td.safety{background:#fff;color:#4f46e5}
+.rm-report th.openpo,.rm-report td.openpo{background:#ecfdf5;color:#047857}
+.rm-report td.quantity{font-weight:900}
+.rm-report td.quantity.recommendation-positive{background:#fef2f2;color:#b91c1c}
+.rm-report td.quantity.recommendation-enough{background:#ecfdf5;color:#059669}
+.signature-area{margin-top:24px}.sig-role{font-size:9px;font-style:italic}
+@media print{@page{size:A4 landscape;margin:10mm 5mm}body{padding:0;zoom:95%}thead tr:first-child th{padding-top:30px!important}}
+`;
+    return render(title, "Laporan Rekomendasi Pengadaan Material", headers, rows, [], undefined, true)
+        .replace("</style>", `${compactStyle}</style>`)
+        .replace("Staff Produksi &amp; Inventory", "( PPIC )")
+        .replace("Kepala Bagian / Manager", "( Head Dept / Manager )")
+        .replace("Direktur / COO", "( Direktur / COO )");
+}
+
 const openPrint = (html: string): boolean => { const win = window.open("", "_blank", "width=1400,height=900"); if (!win) return false; win.document.open(); win.document.write(html); win.document.close(); return true; };
 
 type PrintForecastOptions = { preparedBy?: PrintReportIdentity; fgForecastActive?: boolean; safetyWindowMonths?: number; columnIds?: string[]; periods?: PrintPeriod[] };

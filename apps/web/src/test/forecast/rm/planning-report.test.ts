@@ -101,7 +101,7 @@ describe("RM planning report", () => {
   expect(html).not.toContain(">77</td>");
  });
 
- it("prints physical stock on recommendation report with larger RM print text", () => {
+ it("prints selected stock columns in the compact Legacy recommendation layout", () => {
   const input: ResponseForecastRmReportDTO = {
    title: "Rekomendasi FFO",
    columns: [{ key: "current_stock", label: "Stok" }],
@@ -114,9 +114,12 @@ describe("RM planning report", () => {
   expect(html).toContain(">1.234</td>");
   expect(html).toContain(".rm-report table{font-size:11px;table-layout:auto;width:100%}");
   expect(html).toContain(".rm-report th{font-size:10px");
+  expect(html).toContain(".rm-report table{font-size:9px");
+  expect(html).toContain("margin:10mm 5mm");
+  expect(html).toContain("( PPIC )");
  });
 
- it("splits wide recommendation prints into readable A4 tables and repeats material identity", () => {
+ it("keeps wide recommendation prints in one continuous Legacy table", () => {
   const keys = ["rm_name", "net_stock", "current_stock", "moq", "recipe_safety_stock_avg", "safety_stock_outlet", "total_safety_stock", "current_stock_open_po", "sales-history:2026:1", "sales-history:2026:2", "sales-history:2026:3", "lead_time", "forecast-values:2026:1", "forecast-values:2026:2", "forecast-values:2026:3", "total_need", "recommendation", "open_po_monthly:2026:1", "total_po", "workorder"] as const;
   const input: ResponseForecastRmReportDTO = {
    title: "Rekomendasi FFO",
@@ -129,10 +132,23 @@ describe("RM planning report", () => {
    group: "FFO",
   };
   const html = renderRmPlanningTableReport(input);
-  expect((html.match(/<table class="print-exact">/g) ?? []).length).toBe(3);
-  expect((html.match(/Material A/g) ?? []).length).toBe(3);
-  expect(html.indexOf("Net Stock</th>")).toBeLessThan(html.indexOf("Stok Fisik</th>"));
-  expect(html).toContain(".rm-report .report-sheet{break-after:page");
+  expect((html.match(/<table class="print-exact">/g) ?? []).length).toBe(1);
+  expect((html.match(/Material A/g) ?? []).length).toBe(1);
+  expect(html).not.toContain('<section class="report-sheet">');
+  expect(html).toContain("Laporan Rekomendasi Pengadaan Material");
+ });
+
+ it("prints material name above barcode and CUKUP for zero recommendation like Legacy", () => {
+  const input: ResponseForecastRmReportDTO = {
+   title: "Rekomendasi FFO", group: "FFO", total: 1, periods: [], history_periods: [], po_periods: [],
+   columns: [{ key: "rm_name", label: "Material" }, { key: "recommendation", label: "Rekomendasi" }],
+   rows: [{ rm_name: "Oil", recommendation: 0 }],
+   presentation: [{ rm_code: "RM-001", effective_horizon: 1, need_purchase_sign: "zero", forecast_cells: [] }],
+  };
+  const html = renderRmPlanningTableReport(input);
+  expect(html).toContain("<strong>Oil</strong>RM-001");
+  expect(html).toContain("CUKUP</span></td>");
+  expect(html).toContain("Material / Barcode</th>");
  });
 
 });

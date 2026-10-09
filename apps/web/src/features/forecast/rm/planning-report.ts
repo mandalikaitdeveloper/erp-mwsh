@@ -3,7 +3,7 @@ import { ResponseForecastRmReportSchema } from "@erp/shared/forecast/rm/rm-forec
 import { QueryForecastRmSchema, type QueryForecastRmDTO, type ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { RmPlanningColumnSchema, type RmPlanningColumnDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import type { PrintReportIdentity } from "@/lib/utils/print-report";
-import { formatRmEngineNeedPurchase, renderMaterialForecastPrint, renderMaterialForecastPrintPages } from "../components/forecast-print";
+import { formatRmEngineNeedPurchase, renderMaterialForecastPrint, renderRecommendationPrint } from "../components/forecast-print";
 import { formatForecastPeriod } from "../components/period-label";
 import { deriveOpenPoPeriods } from "./open-po-periods";
 import { isMasterRmColumn } from "./master-columns";
@@ -133,12 +133,17 @@ export function renderRmPlanningTableReport(input: ResponseTableReportDTO, prepa
     const report = ResponseForecastRmReportSchema.parse(input);
     const tones: Record<string, string> = { rm_name: "name", rm_code: "code", total_forecast: "total-forecast", safety_stock: "safety", safety_stock_outlet: "safety", total_safety_stock: "safety", recipe_safety_stock_avg: "safety", total_demand: "demand", total_need: "reference", recommendation: "quantity", net_stock: "stock", current_stock: "stock", current_stock_open_po: "stock", total_po: "openpo", need_produce: "rm-need" };
     const tone = (key: string): string => key.startsWith("sales-history:") ? "sales" : key.startsWith("forecast-values:") ? "forecast" : key.startsWith("open_po_monthly:") ? "openpo" : tones[key] ?? "";
-    const headers = report.columns.map(column => ({ value: report.group && column.key === "current_stock" ? "Stok Fisik" : column.label, className: tone(column.key) }));
+    const legacyLabels: Record<string, string> = { rm_name: "Material / Barcode", recipe_safety_stock_avg: "Safety", net_stock: "Net Stock", current_stock_open_po: "Current Stock + Open PO", lead_time: "LT", total_need: "Total Need (Horizon)", recommendation: "Rekomendasi", total_po: "Total Open PO", workorder: "Work Order" };
+    const headers = report.columns.map(column => ({ value: report.group ? legacyLabels[column.key] ?? (column.key === "current_stock" ? "Stok Fisik" : column.label) : column.label, className: tone(column.key) }));
     const cells = report.rows.map((row, rowIndex) => report.columns.map(column => {
         const raw = row[column.key];
         const presentation = report.presentation?.[rowIndex];
         const value = typeof raw === "number" ? `${formatPrintQuantity(raw)}${column.key === "mape" || column.key === "add_ss_ratio" ? "%" : ""}` : typeof raw === "boolean" ? raw ? "Ya" : "Tidak" : raw ?? "—";
-        if (column.key === "rm_name" && report.group && presentation) return { className: "name", parts: [{ value: presentation.rm_code ?? "—", bold: true }, { value: ` ${value}` }] };
+        if (column.key === "rm_name" && report.group) return { className: "name", parts: [{ value, bold: true }, { value: presentation?.rm_code ?? "—" }] };
+        if (column.key === "recommendation" && report.group && typeof raw === "number") return {
+            value: raw > 0 ? value : "CUKUP", className: `num quantity ${raw > 0 ? "recommendation-positive" : "recommendation-enough"}`,
+        };
+        if (report.group && column.key === "total_need") return { value, className: "num reference" };
         if (column.key === "rm_code") return { className: "code", parts: [{ value, bold: true }] };
         if (column.key === "need_produce") {
             const sign = presentation?.need_purchase_sign;
@@ -154,18 +159,6 @@ export function renderRmPlanningTableReport(input: ResponseTableReportDTO, prepa
     const modes = report.source_modes?.map(mode => mode === "FG_BOM" ? "Forecast FG / BOM" : "Forecast RM").join(", ") || "Tidak tersedia";
     const anchor = report.periods[0];
     const subtitle = `${anchor ? formatForecastPeriod(anchor.month, anchor.year) : ""} • Horizon ${report.periods.length} bulan • ${report.visibility === "HIDDEN" ? "WO tersembunyi" : "Terlihat"} • Mode: ${modes}${report.group ? " • * override manual; latar abu = horizon RM" : ""}`;
-    const identityIndex = report.columns.findIndex(column => column.key === "rm_name" || column.key === "rm_code");
-    const dataIndexes = report.columns.map((_, index) => index).filter(index => index !== identityIndex);
-    if (report.group && dataIndexes.length > 8) {
-        const pages = [];
-        for (let offset = 0; offset < dataIndexes.length; offset += 8) {
-            const indexes = [...(identityIndex >= 0 ? [identityIndex] : []), ...dataIndexes.slice(offset, offset + 8)];
-            pages.push({
-                headers: indexes.map(index => headers[index]!),
-                rows: cells.map(row => indexes.map(index => row[index]!)),
-            });
-        }
-        return renderMaterialForecastPrintPages(report.title, subtitle, pages, preparedBy);
-    }
+    if (report.group) return renderRecommendationPrint(report.title, headers, cells);
     return renderMaterialForecastPrint(report.title, subtitle, headers, cells, preparedBy);
 }
