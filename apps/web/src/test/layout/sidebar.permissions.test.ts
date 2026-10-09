@@ -222,7 +222,53 @@ describe("sidebar permission filtering", () => {
             filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.outlet.read, PERMISSIONS.outlet.salesUpload])),
             "Toko / Outlet",
         ).find((item) => item.url === undefined);
-        expect(both?.items?.map((item) => item.url)).toEqual(["/outlet", "/outlet/sales/upload"]);
+        expect(both?.items?.map((item) => item.title)).toEqual(["Daftar Outlet", "Sales"]);
+        const salesBranch = both?.items?.find((item) => item.title === "Sales");
+        expect(salesBranch?.items?.map((item) => item.url)).toEqual(["/outlet/sales/upload"]);
+    });
+
+    it("groups Outlet items into Sales and Barang Datang sub-branches", () => {
+        const all = itemsOf(
+            filterSidebarGroups(
+                SIDEBAR_GROUPS,
+                canFrom([
+                    PERMISSIONS.outlet.read,
+                    PERMISSIONS.outlet.salesRead,
+                    PERMISSIONS.outlet.salesUpload,
+                    PERMISSIONS.outlet.bardatRead,
+                    PERMISSIONS.outlet.bardatUpload,
+                ]),
+            ),
+            "Toko / Outlet",
+        ).find((item) => item.url === undefined);
+
+        expect(all?.items?.map((item) => item.title)).toEqual([
+            "Daftar Outlet",
+            "Sales",
+            "Barang Datang",
+        ]);
+
+        const sales = all?.items?.find((item) => item.title === "Sales");
+        expect(sales?.items?.map((item) => item.title)).toEqual([
+            "Sales Outlet",
+            "Safety Stock Sales",
+            "Upload Sales",
+        ]);
+        expect(sales?.items?.map((item) => item.url)).toEqual([
+            "/outlet/sales",
+            "/outlet/sales/safety-stock",
+            "/outlet/sales/upload",
+        ]);
+
+        const bardat = all?.items?.find((item) => item.title === "Barang Datang");
+        expect(bardat?.items?.map((item) => item.title)).toEqual([
+            "Barang Datang (BARDAT)",
+            "Upload BARDAT",
+        ]);
+        expect(bardat?.items?.map((item) => item.url)).toEqual([
+            "/outlet/bardat",
+            "/outlet/bardat/upload",
+        ]);
     });
 
     it("unlocks admin surfaces for a user holding any system management permission", () => {

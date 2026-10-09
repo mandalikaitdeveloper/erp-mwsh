@@ -81,7 +81,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       {
         title: "Toko / Outlet",
         icon: Store,
-        // Branch shows for any outlet permission; the upload children do not
+        // Branch shows for any outlet permission; the children do not
         // require the master outlet:read key (per spec).
         perm: [
           PERMISSIONS.outlet.read,
@@ -98,19 +98,54 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             perm: PERMISSIONS.outlet.read,
           },
           {
-            title: "Upload Sales",
-            url: "/outlet/sales/upload",
-            icon: Upload,
-            perm: PERMISSIONS.outlet.salesUpload,
+            title: "Sales",
+            icon: TrendingUp,
+            perm: [
+              PERMISSIONS.outlet.salesRead,
+              PERMISSIONS.outlet.salesUpload,
+            ],
+            items: [
+              {
+                title: "Sales Outlet",
+                url: "/outlet/sales",
+                icon: ClipboardList,
+                perm: PERMISSIONS.outlet.salesRead,
+              },
+              {
+                title: "Safety Stock Sales",
+                url: "/outlet/sales/safety-stock",
+                icon: PackageSearch,
+                perm: PERMISSIONS.outlet.salesRead,
+              },
+              {
+                title: "Upload Sales",
+                url: "/outlet/sales/upload",
+                icon: Upload,
+                perm: PERMISSIONS.outlet.salesUpload,
+              },
+            ],
           },
-          { title: "Sales Outlet", url: "/outlet/sales", icon: ClipboardList, perm: PERMISSIONS.outlet.salesRead },
-          { title: "Safety Stock Sales", url: "/outlet/sales/safety-stock", icon: PackageSearch, perm: PERMISSIONS.outlet.salesRead },
-          { title: "Barang Datang (BARDAT)", url: "/outlet/bardat", icon: ClipboardList, perm: PERMISSIONS.outlet.bardatRead },
           {
-            title: "Upload BARDAT",
-            url: "/outlet/bardat/upload",
-            icon: Upload,
-            perm: PERMISSIONS.outlet.bardatUpload,
+            title: "Barang Datang",
+            icon: TruckElectric,
+            perm: [
+              PERMISSIONS.outlet.bardatRead,
+              PERMISSIONS.outlet.bardatUpload,
+            ],
+            items: [
+              {
+                title: "Barang Datang (BARDAT)",
+                url: "/outlet/bardat",
+                icon: ClipboardList,
+                perm: PERMISSIONS.outlet.bardatRead,
+              },
+              {
+                title: "Upload BARDAT",
+                url: "/outlet/bardat/upload",
+                icon: Upload,
+                perm: PERMISSIONS.outlet.bardatUpload,
+              },
+            ],
           },
         ],
       },
