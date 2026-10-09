@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { errorAtom } from "@/shared/store";
 import { useRMImportActions, useRMImportPreview, useRMImportStatus } from "../use.import";
-import type { ImportMode } from "@erp/shared/inventory/rm/import/import.schema";
+import { RM_IMPORT_HEADERS, type ImportMode } from "@erp/shared/inventory/rm/import/import.schema";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 
@@ -154,6 +154,7 @@ export function RMImportWizard() {
                             </Button>
                             <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Format: CSV (Max 10MB)</p>
                             <p className="text-[10px] font-medium text-muted-foreground/70 max-w-md text-center">Kolom SUPPLIER diisi <span className="font-mono font-bold">kode supplier</span> yang sudah terdaftar (bukan nama).</p>
+                            <p className="max-w-2xl text-center text-xs text-muted-foreground">Header CSV: {Object.values(RM_IMPORT_HEADERS).join(", ")}. Wajib: BARCODE, MATERIAL NAME, CATEGORY, UOM.</p>
                         </div>
                     </CardContent>
                 </Card>
@@ -177,16 +178,17 @@ export function RMImportWizard() {
                             ))}
                         </div>
                     </div>
+                    <p className="text-xs text-muted-foreground">Supplier Code dicocokkan dengan kode supplier yang sudah terdaftar. Geser tabel ke kanan untuk melihat harga, MOQ, Lead Time, Min Stock, Others, Z-value, dan hasil validasi.</p>
                     <Card className="rounded-md border-border overflow-hidden shadow-none">
-                        <CardContent className="p-0 max-h-[500px] overflow-auto">
+                        <CardContent className="p-0 max-h-[500px] overflow-auto" role="region" aria-label="Preview seluruh kolom Import RM" tabIndex={0}>
                             {previewLoading ? (
                                 <div className="flex flex-col items-center justify-center py-20 gap-3">
                                     <Loader2 className="h-8 w-8 animate-spin text-primary" />
                                     <span className="text-sm font-medium text-muted-foreground">Divalidasi...</span>
                                 </div>
                             ) : (
-                                <table className="w-full text-left border-collapse text-xs">
-                                    <thead className="sticky top-0 bg-muted/80 z-10 border-b border-border">
+                                <table className="w-full min-w-[1400px] text-left border-collapse text-xs">
+                                    <thead className="sticky top-0 bg-muted z-10 border-b border-border">
                                         <tr>
                                             {[
                                                 "Status",
@@ -195,12 +197,14 @@ export function RMImportWizard() {
                                                 "Category",
                                                 "Material Name",
                                                 "UOM",
-                                                "Supplier (Kode)",
-                                                "Price",
-                                                "MoQ",
-                                                "Lead",
+                                                "Supplier Code",
+                                                "Harga (PRICE)",
+                                                "MOQ",
+                                                "Lead Time (Hari)",
                                                 "Min Stock",
-                                                "Error",
+                                                "Others",
+                                                "Z-value",
+                                                "Validasi",
                                             ].map((h) => (
                                                 <th key={h} className="p-2 text-[9px] font-black uppercase tracking-wide text-muted-foreground whitespace-nowrap">{h}</th>
                                             ))}
@@ -234,6 +238,8 @@ export function RMImportWizard() {
                                                     <td className="p-2 text-right font-mono text-muted-foreground whitespace-nowrap">{row.min_buy?.toLocaleString("id-ID") ?? "-"}</td>
                                                     <td className="p-2 text-right font-mono text-muted-foreground whitespace-nowrap">{row.lead_time != null ? `${row.lead_time}d` : "-"}</td>
                                                     <td className="p-2 text-right font-mono text-muted-foreground whitespace-nowrap">{row.min_stock?.toLocaleString("id-ID") ?? "-"}</td>
+                                                    <td className="p-2 whitespace-nowrap text-muted-foreground">{row.is_others === undefined ? "—" : row.is_others ? "Ya" : "Tidak"}</td>
+                                                    <td className="p-2 text-right font-mono text-muted-foreground whitespace-nowrap">{row.z_value?.toLocaleString("id-ID") ?? "—"}</td>
                                                     <td className="p-2 max-w-[200px]">
                                                         {row.errors?.map((e: string, j: number) => <p key={`e${j}`} className="text-[10px] text-destructive font-medium leading-tight mb-1">• {e}</p>)}
                                                         {row.warnings?.map((w: string, j: number) => <p key={`w${j}`} className="text-[10px] text-warning font-medium leading-tight mb-1">• {w}</p>)}
