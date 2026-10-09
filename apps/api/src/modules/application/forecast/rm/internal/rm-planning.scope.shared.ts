@@ -57,6 +57,9 @@ const orderSql = (input: RmPlanningScopeInput): Prisma.Sql => {
     if (input.sortBy === "need_produce") {
         return Prisma.sql`ORDER BY base.persisted_need ${direction}, base.id ASC`;
     }
+    if (input.group === "FP_IMPORT" || input.group === "FP_LOCAL") {
+        return Prisma.sql`ORDER BY LOWER(base.name) ASC, base.name ASC, base.id ASC`;
+    }
     return Prisma.sql`ORDER BY base.updated_at ${direction} NULLS LAST, base.id ASC`;
 };
 
@@ -126,7 +129,7 @@ export const fetchRmPlanningScope = async (
             GROUP BY rm_id
         ),
         base AS (
-            SELECT rm.id, rm.barcode, rm.updated_at,
+            SELECT rm.id, rm.name, rm.barcode, rm.updated_at,
                 p.preferred_group,
                 COALESCE(v.hidden, false) AS hidden,
                 rmf.status AS rm_status,
@@ -159,7 +162,7 @@ export const fetchRmPlanningScope = async (
 
     // Default ordering: greatest demand from the latest FG-issuance month first,
     // computed in SQL (LATEST_DEMAND_JOIN) so the page remains DB-paginated.
-    if (input.sortBy === undefined) {
+    if (input.sortBy === undefined && input.group !== "FP_IMPORT" && input.group !== "FP_LOCAL") {
         const countRows = await db.$queryRaw<Array<{ total: number }>>(Prisma.sql`
             ${baseCte} SELECT COUNT(*)::int AS total FROM base ${filters}
         `);

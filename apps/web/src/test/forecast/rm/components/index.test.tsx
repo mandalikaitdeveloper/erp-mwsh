@@ -2,6 +2,7 @@
 import { describe, test, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 
 const planningMocks = vi.hoisted(() => ({
     exportCsv: vi.fn(), printPdf: vi.fn(), visibility: vi.fn(),
@@ -17,9 +18,11 @@ vi.mock("@/features/forecast/rm/use.planning", () => ({
     useActionRmPlanningVisibility: () => ({ mutate: planningMocks.visibility, isPending: false }),
 }));
 vi.mock("@tanstack/react-router", () => ({
+    Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
     useNavigate: () => planningMocks.navigate,
     useSearch: () => planningMocks.search,
 }));
+vi.mock("@/features/forecast/rm/planning.service", () => ({ report: vi.fn() }));
 vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({ has: () => true, hasAny: () => true }),
 }));
@@ -73,6 +76,7 @@ vi.mock("@/features/forecast/rm/rm.service", () => ({
 import { ForecastRmList } from "@/features/forecast/rm/components";
 import { getGlobalSettings } from "@/features/forecast/settings/settings.service";
 import * as rmService from "@/features/forecast/rm/rm.service";
+import * as planningService from "@/features/forecast/rm/planning.service";
 
 function renderList() {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -114,7 +118,9 @@ describe("ForecastRmList", () => {
         renderList(); await screen.findByText("RM-001");
         fireEvent.click(screen.getByRole("checkbox", { name: "Select row" }));
         fireEvent.click(screen.getByRole("button", { name: "Bulk horizon" }));
-        fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Pilih semua di halaman" }));
+        await within(screen.getByRole("dialog")).findByRole("button", { name: "Pilih semua" });
+        await waitFor(() => expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Pilih semua" }).hasAttribute("disabled")).toBe(false));
+        fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Pilih semua" }));
         fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Lanjut" }));
         fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "3 bulan" }));
         fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Simpan horizon" }));
@@ -122,7 +128,30 @@ describe("ForecastRmList", () => {
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
         expect(screen.getByRole("checkbox", { name: "Select row" }).getAttribute("aria-checked")).toBe("true");
     });
-    beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); planningMocks.search = {}; planningMocks.fgActive = true; });
+    test("bulk horizon includes material from another table page when selecting all", async () => {
+        planningMocks.search = { group: "FP_IMPORT", start_month: 1, start_year: 2026, take: 1 };
+        const page = await rmService.list({});
+        const row = page.items[0]!;
+        vi.mocked(rmService.list).mockResolvedValueOnce({ ...page, total: 2, take: 1 });
+        vi.mocked(planningService.report).mockResolvedValue([row, { ...row, rm_slug: "another-page", rm_name: "Other Page", rm_code: "RM-002" }]);
+        renderList(); await screen.findByText("RM-001");
+        expect(screen.queryByText("RM-002")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Bulk horizon" }));
+        const picker = screen.getByRole("dialog");
+        await within(picker).findByText("RM-002");
+        fireEvent.click(within(picker).getByRole("button", { name: "Pilih semua" }));
+        expect(within(picker).getByText("2 dari 2 RM dipilih")).toBeTruthy();
+        fireEvent.click(within(picker).getByRole("button", { name: "Lanjut" }));
+        fireEvent.click(screen.getByRole("button", { name: "3 bulan" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan horizon" }));
+        await waitFor(() => expect(planningMocks.horizon).toHaveBeenCalledWith({ rm_slugs: ["kain-katun", "another-page"], total_need_horizon: 3 }));
+        expect(planningService.report).toHaveBeenCalledWith(expect.objectContaining({ group: "FP_IMPORT" }));
+        expect(planningService.report).toHaveBeenCalledWith(expect.not.objectContaining({ page: expect.anything(), take: expect.anything() }));
+    });
+    beforeEach(() => {
+        vi.clearAllMocks(); localStorage.clear(); planningMocks.search = {}; planningMocks.fgActive = true;
+        vi.mocked(planningService.report).mockImplementation(async () => (await rmService.list({})).items);
+    });
     test("master RM restores engine forecast cells without recommendation overlays", async () => {
         planningMocks.fgActive = false;
         planningMocks.search = { start_month: 1, start_year: 2026 };

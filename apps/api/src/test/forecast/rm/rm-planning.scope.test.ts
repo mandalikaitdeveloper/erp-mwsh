@@ -90,6 +90,28 @@ describe("fetchPlanningGroupMap", () => {
 });
 
 describe("fetchRmPlanningScope", () => {
+    for (const source of ["IMPORT", "LOCAL"] as const) {
+        test(`${source} defaults to name A-Z across pages and the complete report scope`, async () => {
+            const supplier = await createSupplier("AZ", { is_fragrance: false, source });
+            const names = ["Zebra", "Alpha", "Beta"];
+            const rms: Awaited<ReturnType<typeof createRm>>[] = [];
+            for (const [index, name] of names.entries()) {
+                const created = await createRm(`AZ-${index}`);
+                const rm = await prisma.rawMaterial.update({ where: { id: created.id }, data: { id: `00000000-0000-4000-8000-00000000001${index}`, name } });
+                await attach(rm.id, supplier.id, true);
+                rms.push(rm);
+            }
+            const fg = await prisma.finishGood.create({ data: { code: `${RM_PREFIX}FG-AZ`, slug: `${RM_PREFIX}fg-az`.toLowerCase(), name: "FP sort FG", status: "ACTIVE", updated_by: ACTOR } });
+            await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ACTOR } });
+            await prisma.fGRecipeItem.createMany({ data: rms.map(rm => ({ fg_id: fg.id, rm_id: rm.id, quantity: 1 })) });
+            const input = { ...base, group: source === "IMPORT" ? "FP_IMPORT" as const : "FP_LOCAL" as const, search: `${RM_PREFIX}AZ`, sortBy: undefined, sortOrder: "desc" as const, take: 1 };
+            const pages: string[] = [];
+            for (let skip = 0; skip < 3; skip++) pages.push(...(await fetchRmPlanningScope(prisma, { ...input, skip })).rmIds);
+            expect(pages).toEqual([rms[1]!.id, rms[2]!.id, rms[0]!.id]);
+            expect((await fetchRmPlanningScope(prisma, { ...input, report: { maxRows: 100 } })).rmIds).toEqual(pages);
+            expect((await fetchRmPlanningScope(prisma, { ...input, sortBy: "code", sortOrder: "asc", take: 100 })).rmIds).toEqual(rms.map(rm => rm.id));
+        });
+    }
     test("FG BOM scope keeps shared active materials and excludes ineligible-only materials before pagination", async () => {
         const shared = await createRm("SHARED");
         const discontinued = await createRm("DISCONTINUE");

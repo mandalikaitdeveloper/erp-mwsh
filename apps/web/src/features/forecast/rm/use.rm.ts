@@ -47,6 +47,10 @@ export function useForecastRmQuery(params: QueryForecastRmDTO) {
     };
 }
 
+export function useForecastRmBulkMaterials(params: QueryForecastRmDTO) {
+    return useQuery(forecastRmQueries.bulkMaterials(params));
+}
+
 export function useForecastRmWorkOrders(params: ForecastRmWorkOrderQueryDTO) {
     const query = useQuery(forecastRmQueries.workOrders(params));
     return {

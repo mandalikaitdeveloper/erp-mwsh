@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import * as forecastRmService from "./rm.service";
+import * as planningService from "./planning.service";
 import type {
     ForecastRmWorkOrderQueryDTO,
     QueryForecastRmDTO,
@@ -39,6 +40,19 @@ export function normalizeForecastRmQuery(
 }
 
 export const forecastRmQueries = {
+    bulkMaterials: (params: QueryForecastRmDTO) => {
+        const scope = { ...params };
+        delete scope.page;
+        delete scope.take;
+        delete scope.selected_rm_slugs;
+        delete scope.export_columns;
+        delete scope.export_mode;
+        delete scope.po_months;
+        return queryOptions({
+            queryKey: [...forecastRmKeys.all, "bulk-materials", scope],
+            queryFn: () => planningService.report(scope),
+        });
+    },
     list: (params: QueryForecastRmDTO) =>
         queryOptions({
             queryKey: forecastRmKeys.list(params),

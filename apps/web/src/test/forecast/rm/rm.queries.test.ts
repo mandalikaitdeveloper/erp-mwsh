@@ -6,6 +6,8 @@ vi.mock("@/features/forecast/rm/rm.service", () => ({
     listWorkOrders: vi.fn(),
     listOpenPo: vi.fn(),
 }));
+vi.mock("@/features/forecast/rm/planning.service", () => ({ report: vi.fn() }));
+import * as planningService from "@/features/forecast/rm/planning.service";
 
 import * as forecastRmService from "@/features/forecast/rm/rm.service";
 import { forecastRmQueries, forecastRmKeys, normalizeForecastRmQuery } from "@/features/forecast/rm/rm.queries";
@@ -123,6 +125,18 @@ const listWorkOrdersMock = vi.mocked(forecastRmService.listWorkOrders).mockResol
 });
 
 describe("planning queries", () => {
+    it("bulk materials use the entire filtered scope, independent of table pagination and selection", async () => {
+        const params = { group: "FP_IMPORT" as const, search: "box", start_month: 10, start_year: 2026, visibility: "VISIBLE" as const, page: 3, take: 25, selected_rm_slugs: "page-only" };
+        const first = forecastRmQueries.bulkMaterials(params);
+        const second = forecastRmQueries.bulkMaterials({ ...params, page: 1, take: 100 });
+        expect(first.queryKey).toEqual(second.queryKey);
+        vi.mocked(planningService.report).mockResolvedValue([]);
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await client.fetchQuery(first);
+        expect(planningService.report).toHaveBeenCalledWith(expect.objectContaining({ group: "FP_IMPORT", search: "box", start_month: 10, start_year: 2026, visibility: "VISIBLE" }));
+        expect(planningService.report).toHaveBeenCalledWith(expect.not.objectContaining({ page: expect.anything(), take: expect.anything(), selected_rm_slugs: expect.anything() }));
+        client.clear();
+    });
     it("defaults RM visibility but preserves Others behavior", () => {
         expect(normalizeForecastRmQuery({}).visibility).toBe("VISIBLE");
         expect(normalizeForecastRmQuery({ visibility: "HIDDEN" }).visibility).toBe("HIDDEN");
