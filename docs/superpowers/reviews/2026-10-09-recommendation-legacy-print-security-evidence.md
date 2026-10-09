@@ -20,3 +20,7 @@ Verification:
 - git diff --check: exit 0.
 - Broader forecast-print run: existing Forecast Others label failure. Reproduced the identical failure with the HEAD version of forecast-print.ts, then restored the working version in finally; no assertion weakened.
 - Browser/PDF visual verification not performed. Layout parity is based on inspected Legacy source and HTML regressions; physical printed pagination remains unverified.
+
+## User-requested physical stock column
+
+Follow-up: user explicitly requested Stok Fisik beside Net Stock. Recommendation print options now insert current_stock immediately after net_stock, removing any existing occurrence first to avoid duplicates. Both all-row and selected-row print actions share these options. Existing server report projection supplies physical stock and its Stok Fisik header; no quantity calculation or renderer change. Master RM print columns keep their original list. Scoped security/code re-review found no new issue; fresh frontend typecheck and diff checks pass. Browser print verification remains unavailable.

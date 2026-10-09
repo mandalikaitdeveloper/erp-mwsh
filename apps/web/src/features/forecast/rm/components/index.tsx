@@ -176,9 +176,12 @@ export function ForecastRmList() {
         query: table.queryParams, columnIds: reportColumnIds, selectedSlugs: [],
         preparedBy: user ? { fullName: [user.profile.first_name, user.profile.last_name].filter(Boolean).join(" "), position: user.position?.name ?? user.role, division: user.division?.name ?? "" } : undefined,
     };
+    const recommendationPrintColumns: typeof reportColumnIds = reportColumnIds.filter(id => id !== "current_stock");
+    const netStockIndex = recommendationPrintColumns.indexOf("net_stock");
+    recommendationPrintColumns.splice(netStockIndex >= 0 ? netStockIndex + 1 : recommendationPrintColumns.length, 0, "current_stock");
     const printReportOptions = {
         ...reportOptions,
-        columnIds: reportColumnIds,
+        columnIds: table.group ? recommendationPrintColumns : reportColumnIds,
     };
     return (
         <div className="flex min-w-0 w-full flex-col gap-5">
