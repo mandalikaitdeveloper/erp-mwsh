@@ -1,13 +1,22 @@
 import { useEffect, useState } from "react";
+import { Search, SlidersHorizontal, FilterX, ChevronDown } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Badge } from "@/components/ui/badge";
+import { StatusPill } from "@/components/ui/status-pill";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { MonthPicker } from "@/components/ui/form/month-picker";
 import { useFGCategorySelector } from "@/features/master/fg-category/use.fg-category-picker";
+import { cn } from "@/lib/utils";
 import type { QueryOutletSafetyStockDTO } from "@erp/shared/outlet/safety-stock/safety-stock.schema";
 import type { FGStatusEnumDTO } from "@erp/shared/enums";
 import { STATUS_LABEL, STATUS_OPTIONS, serviceLevelOptions } from "../format";
+import { DEFAULT_SAFETY_STOCK_PREFS } from "../safety-stock-preferences";
 
 type Props = {
     query: QueryOutletSafetyStockDTO;
@@ -16,21 +25,88 @@ type Props = {
     summary: boolean;
 };
 
-const monthValue = (query: QueryOutletSafetyStockDTO) => `${query.year}-${String(query.month).padStart(2, "0")}`;
-
-// Text filters commit on blur or Enter so a keystroke never triggers a request by itself.
-function TextFilter({ id, label, value, onCommit, disabled, max }: { id: string; label: string; value: string; onCommit: (next: string) => void; disabled?: boolean; max: number }) {
+function TextFilter({
+    id,
+    label,
+    value,
+    placeholder,
+    onCommit,
+    disabled,
+    max,
+}: {
+    id: string;
+    label: string;
+    value: string;
+    placeholder?: string;
+    onCommit: (next: string) => void;
+    disabled?: boolean;
+    max: number;
+}) {
     const [draft, setDraft] = useState(value);
-    // Reset or back/forward changes the URL value; the input must follow it, not keep a stale draft.
-    useEffect(() => { setDraft(value); }, [value]);
-    const commit = () => { if (draft.trim() !== value) onCommit(draft.trim()); };
+    useEffect(() => {
+        setDraft(value);
+    }, [value]);
+    const commit = () => {
+        if (draft.trim() !== value) onCommit(draft.trim());
+    };
     return (
-        <div className="grid gap-1.5">
-            <Label htmlFor={id}>{label}</Label>
-            <Input id={id} value={draft} maxLength={max} disabled={disabled}
+        <div>
+            <Label htmlFor={id} className="text-[10px] font-extrabold uppercase text-muted-foreground">
+                {label}
+            </Label>
+            <Input
+                id={id}
+                value={draft}
+                placeholder={placeholder}
+                maxLength={max}
+                disabled={disabled}
+                className="mt-1 h-9 bg-card text-xs font-medium shadow-none"
                 onChange={(event) => setDraft(event.target.value)}
                 onBlur={commit}
-                onKeyDown={(event) => { if (event.key === "Enter") commit(); }} />
+                onKeyDown={(event) => {
+                    if (event.key === "Enter") commit();
+                }}
+            />
+        </div>
+    );
+}
+
+function SearchFilter({
+    value,
+    onCommit,
+}: {
+    value: string;
+    onCommit: (next: string) => void;
+}) {
+    const [draft, setDraft] = useState(value);
+    useEffect(() => {
+        setDraft(value);
+    }, [value]);
+    const commit = () => {
+        if (draft.trim() !== value) onCommit(draft.trim());
+    };
+    return (
+        <div>
+            <Label htmlFor="ss-search" className="text-[10px] font-extrabold uppercase text-muted-foreground">
+                Pencarian (Kode / Nama)
+            </Label>
+            <InputGroup className="mt-1 bg-card shadow-none">
+                <InputGroupAddon>
+                    <Search className="size-4 text-muted-foreground" aria-hidden />
+                </InputGroupAddon>
+                <InputGroupInput
+                    id="ss-search"
+                    className="h-9 text-xs font-medium"
+                    placeholder="Kode atau nama..."
+                    value={draft}
+                    maxLength={100}
+                    onChange={(event) => setDraft(event.target.value)}
+                    onBlur={commit}
+                    onKeyDown={(event) => {
+                        if (event.key === "Enter") commit();
+                    }}
+                />
+            </InputGroup>
         </div>
     );
 }
@@ -38,69 +114,255 @@ function TextFilter({ id, label, value, onCommit, disabled, max }: { id: string;
 export function SafetyStockScopePanel({ query, onChange, onReset, summary }: Props) {
     const categories = useFGCategorySelector({ take: 500 });
     const selectedCategories = query.category_slug ?? [];
+
+    const hasActiveFilters = Boolean(
+        query.search ||
+        query.outlet_code ||
+        query.product_code ||
+        selectedCategories.length > 0 ||
+        query.service_level !== DEFAULT_SAFETY_STOCK_PREFS.service_level ||
+        !query.include_others ||
+        query.status.length !== DEFAULT_SAFETY_STOCK_PREFS.status.length ||
+        !DEFAULT_SAFETY_STOCK_PREFS.status.every((s) => query.status.includes(s)),
+    );
+
     const toggleStatus = (status: FGStatusEnumDTO, checked: boolean) => {
         const next = checked ? [...query.status, status] : query.status.filter((item) => item !== status);
         if (next.length) onChange({ status: [...new Set(next)] });
     };
+
     const toggleCategory = (slug: string, checked: boolean) => {
         const next = checked ? [...selectedCategories, slug] : selectedCategories.filter((item) => item !== slug);
         onChange({ category_slug: next.length ? next : undefined });
     };
+
     return (
-        <section aria-label="Filter Safety Stock" className="grid gap-4 rounded-xl border bg-card p-4 md:grid-cols-2 xl:grid-cols-4">
-            <div className="grid gap-1.5">
-                <Label htmlFor="ss-month">Periode</Label>
-                <Input id="ss-month" type="month" value={monthValue(query)}
-                    onChange={(event) => {
-                        const [year, month] = event.target.value.split("-").map(Number);
-                        if (year && month) onChange({ year, month });
-                    }} />
-            </div>
-            <div className="grid gap-1.5">
-                <Label htmlFor="ss-level">Target layanan</Label>
-                <Select value={String(query.service_level)} onValueChange={(value) => onChange({ service_level: Number(value) })}>
-                    <SelectTrigger id="ss-level" className="w-full"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                        {serviceLevelOptions.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
-                    </SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">Faktor Z dipilih dari tabel tetap; nilai bebas tidak diterima.</p>
-            </div>
-            <fieldset className="grid gap-1.5">
-                <legend className="text-sm font-medium">Status FG</legend>
-                <div className="flex flex-wrap gap-x-4 gap-y-2">
-                    {STATUS_OPTIONS.map((status) => (
-                        <label key={status} className="flex items-center gap-2 text-sm">
-                            <Checkbox checked={query.status.includes(status)} onCheckedChange={(checked) => toggleStatus(status, checked === true)} />
-                            {STATUS_LABEL[status]}
-                        </label>
-                    ))}
+        <section aria-label="Filter Safety Stock" className="flex flex-col gap-4 rounded-md border border-border bg-muted/50 p-4 shadow-none">
+            {/* Filter Header */}
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-center gap-2">
+                    <SlidersHorizontal className="size-4 text-primary" aria-hidden />
+                    <span className="text-xs font-bold uppercase tracking-wider text-foreground">
+                        Filter & Parameter Simulasi
+                    </span>
+                    {hasActiveFilters && (
+                        <Badge
+                            variant="secondary"
+                            className="rounded-full bg-primary/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-primary border-transparent"
+                        >
+                            Filter Aktif
+                        </Badge>
+                    )}
                 </div>
-            </fieldset>
-            <fieldset className="grid gap-1.5">
-                <legend className="text-sm font-medium">Kategori</legend>
-                <div className="flex max-h-28 flex-col gap-1.5 overflow-y-auto">
-                    {(categories.data?.items ?? []).map((category) => (
-                        <label key={category.slug} className="flex items-center gap-2 text-sm">
-                            <Checkbox checked={selectedCategories.includes(category.slug)} onCheckedChange={(checked) => toggleCategory(category.slug, checked === true)} />
-                            {category.name}
-                        </label>
-                    ))}
-                    {!categories.data && <span className="text-sm text-muted-foreground">Memuat kategori…</span>}
+                {hasActiveFilters && (
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 self-start px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground sm:self-auto"
+                        onClick={onReset}
+                    >
+                        <FilterX className="mr-1.5 size-3.5" aria-hidden />
+                        Reset ke Default
+                    </Button>
+                )}
+            </div>
+
+            {/* Filter Controls Grid */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                <SearchFilter
+                    value={query.search ?? ""}
+                    onCommit={(next) => onChange({ search: next || undefined })}
+                />
+
+                <div>
+                    <Label className="text-[10px] font-extrabold uppercase text-muted-foreground">
+                        Periode
+                    </Label>
+                    <div className="mt-1">
+                        <MonthPicker
+                            value={{ month: query.month, year: query.year }}
+                            onChange={({ month, year }) => {
+                                if (year >= 2000 && year <= 2100) onChange({ year, month });
+                            }}
+                            className="h-9 bg-card text-xs font-medium shadow-none"
+                        />
+                    </div>
                 </div>
-            </fieldset>
-            <label className="flex items-center gap-2 text-sm">
-                <Checkbox checked={query.include_others} onCheckedChange={(checked) => onChange({ include_others: checked === true })} />
-                Sertakan FG Others
-            </label>
-            <TextFilter id="ss-outlet" label="Kode outlet" value={query.outlet_code ?? ""} max={50} disabled={summary}
-                onCommit={(next) => onChange({ outlet_code: next || undefined })} />
-            <TextFilter id="ss-product" label="Kode FG" value={query.product_code ?? ""} max={100}
-                onCommit={(next) => onChange({ product_code: next || undefined })} />
-            <TextFilter id="ss-search" label="Cari (kode/nama)" value={query.search ?? ""} max={100}
-                onCommit={(next) => onChange({ search: next || undefined })} />
-            <div className="flex items-end">
-                <Button variant="outline" onClick={onReset}>Reset ke periode berjalan</Button>
+
+                <div>
+                    <Label htmlFor="ss-level" className="text-[10px] font-extrabold uppercase text-muted-foreground">
+                        Target Layanan
+                    </Label>
+                    <div className="mt-1">
+                        <Select
+                            value={String(query.service_level)}
+                            onValueChange={(value) => onChange({ service_level: Number(value) })}
+                        >
+                            <SelectTrigger id="ss-level" className="h-9 bg-card text-xs font-medium border-border shadow-none">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {serviceLevelOptions.map((option) => (
+                                    <SelectItem key={option.value} value={option.value} className="text-xs">
+                                        {option.label}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                </div>
+
+                <div>
+                    <Label className="text-[10px] font-extrabold uppercase text-muted-foreground">
+                        Status FG
+                    </Label>
+                    <div className="mt-1">
+                        <Popover>
+                            <PopoverTrigger asChild>
+                                <Button
+                                    variant="outline"
+                                    className="h-9 w-full justify-between bg-card text-xs font-medium border-border shadow-none"
+                                >
+                                    <span className="truncate">
+                                        {query.status.length === STATUS_OPTIONS.length
+                                            ? "Semua Status (5)"
+                                            : `${query.status.length} Status Dipilih`}
+                                    </span>
+                                    <ChevronDown className="size-4 opacity-50 shrink-0" />
+                                </Button>
+                            </PopoverTrigger>
+                            <PopoverContent className="w-56 p-2 bg-popover" align="start">
+                                <div className="space-y-1">
+                                    <div className="text-[10px] font-extrabold uppercase text-muted-foreground px-2 py-1">
+                                        Pilih Status FG
+                                    </div>
+                                    {STATUS_OPTIONS.map((status) => {
+                                        const isChecked = query.status.includes(status);
+                                        return (
+                                            <label
+                                                key={status}
+                                                className="flex items-center gap-2 rounded-sm px-2 py-1.5 text-xs hover:bg-muted cursor-pointer"
+                                            >
+                                                <Checkbox
+                                                    checked={isChecked}
+                                                    disabled={isChecked && query.status.length === 1}
+                                                    onCheckedChange={(c) => toggleStatus(status, c === true)}
+                                                />
+                                                <StatusPill
+                                                    className={cn(
+                                                        status === "ACTIVE" && "border-success/25 bg-success/10 text-success",
+                                                        status === "FAVOURITE" && "border-info/25 bg-info/10 text-info",
+                                                        status === "NEW_LAUNCHING" && "border-primary/25 bg-primary/10 text-primary",
+                                                        status === "DISCONTINUE" && "border-destructive/25 bg-destructive/10 text-destructive",
+                                                        status === "PENDING" && "border-warning/25 bg-warning/10 text-warning",
+                                                    )}
+                                                >
+                                                    {STATUS_LABEL[status]}
+                                                </StatusPill>
+                                            </label>
+                                        );
+                                    })}
+                                </div>
+                            </PopoverContent>
+                        </Popover>
+                    </div>
+                </div>
+
+                <div>
+                    <Label className="text-[10px] font-extrabold uppercase text-muted-foreground">
+                        Kategori FG
+                    </Label>
+                    <div className="mt-1">
+                        <Popover>
+                            <PopoverTrigger asChild>
+                                <Button
+                                    variant="outline"
+                                    className="h-9 w-full justify-between bg-card text-xs font-medium border-border shadow-none"
+                                >
+                                    <span className="truncate">
+                                        {selectedCategories.length === 0
+                                            ? "Semua Kategori"
+                                            : `${selectedCategories.length} Kategori Dipilih`}
+                                    </span>
+                                    <ChevronDown className="size-4 opacity-50 shrink-0" />
+                                </Button>
+                            </PopoverTrigger>
+                            <PopoverContent className="w-64 p-0 bg-popover" align="start">
+                                <Command>
+                                    <CommandInput placeholder="Cari kategori..." className="h-9 text-xs" />
+                                    <CommandList className="max-h-60 overflow-y-auto">
+                                        <CommandEmpty className="py-3 text-center text-xs text-muted-foreground">
+                                            Tidak ada kategori
+                                        </CommandEmpty>
+                                        <CommandGroup>
+                                            {selectedCategories.length > 0 && (
+                                                <CommandItem
+                                                    onSelect={() => onChange({ category_slug: undefined })}
+                                                    className="text-xs text-muted-foreground italic border-b mb-1 cursor-pointer"
+                                                >
+                                                    Hapus Pilihan ({selectedCategories.length})
+                                                </CommandItem>
+                                            )}
+                                            {(categories.data?.items ?? []).map((category) => {
+                                                const isChecked = selectedCategories.includes(category.slug);
+                                                return (
+                                                    <CommandItem
+                                                        key={category.slug}
+                                                        value={category.name}
+                                                        onSelect={() => toggleCategory(category.slug, !isChecked)}
+                                                        className="flex items-center gap-2 text-xs cursor-pointer"
+                                                    >
+                                                        <Checkbox
+                                                            checked={isChecked}
+                                                            onCheckedChange={(c) => toggleCategory(category.slug, c === true)}
+                                                        />
+                                                        <span className="truncate">{category.name}</span>
+                                                    </CommandItem>
+                                                );
+                                            })}
+                                        </CommandGroup>
+                                    </CommandList>
+                                </Command>
+                            </PopoverContent>
+                        </Popover>
+                    </div>
+                </div>
+
+                <TextFilter
+                    id="ss-outlet"
+                    label={summary ? "Kode Outlet (Nonaktif)" : "Kode Outlet"}
+                    value={query.outlet_code ?? ""}
+                    placeholder={summary ? "Tidak berlaku di ringkasan" : "Filter kode outlet..."}
+                    max={50}
+                    disabled={summary}
+                    onCommit={(next) => onChange({ outlet_code: next || undefined })}
+                />
+
+                <TextFilter
+                    id="ss-product"
+                    label="Kode FG"
+                    value={query.product_code ?? ""}
+                    placeholder="Filter kode FG..."
+                    max={100}
+                    onCommit={(next) => onChange({ product_code: next || undefined })}
+                />
+
+                <div className="flex items-end pb-1.5">
+                    <div className="flex h-9 items-center gap-2">
+                        <Checkbox
+                            id="ss-include-others"
+                            checked={query.include_others}
+                            onCheckedChange={(checked) => onChange({ include_others: checked === true })}
+                        />
+                        <Label
+                            htmlFor="ss-include-others"
+                            className="text-xs font-medium cursor-pointer text-foreground"
+                        >
+                            Sertakan FG Others
+                        </Label>
+                    </div>
+                </div>
             </div>
         </section>
     );
