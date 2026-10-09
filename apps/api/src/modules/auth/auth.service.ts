@@ -13,6 +13,20 @@ import { UnauthorizedError, TooManyRequestsError } from "../../lib/errors.js";
 import { redisClient } from "../../config/redis.js";
 import { logger } from "../../lib/logger.js";
 import type { RequestLoginDTO, DeviceMeta } from "./auth.schema.js";
+import type { RefreshClaims } from "../../lib/paseto.js";
+
+/** Revoked/rotated credentials must not spend the active account's rate-limit quota. */
+export async function getActiveRefreshRateLimitAccount(claims: RefreshClaims): Promise<string | null> {
+    const record = await prisma.refreshToken.findFirst({
+        where: {
+            jti: claims.jti, account_id: claims.sub, family_id: claims.fid,
+            revoked_at: null, replaced_by_id: null, expires_at: { gt: new Date() },
+            account: { status: "ACTIVE" },
+        },
+        select: { account_id: true },
+    });
+    return record?.account_id ?? null;
+}
 
 const LOGIN_ATTEMPT_MAX = 10;
 const LOGIN_IP_ATTEMPT_MAX = 30;

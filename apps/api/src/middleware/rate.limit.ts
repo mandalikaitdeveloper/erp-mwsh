@@ -1,9 +1,17 @@
-import type { MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import { getConnInfo } from "hono/bun";
+import { getCookie } from "hono/cookie";
+import { bodyLimit } from "hono/body-limit";
+import { RequestRefreshSchema } from "@erp/shared/auth/auth.schema";
+import { decryptAccess, decryptRefresh, type RefreshClaims } from "../lib/paseto.js";
+import { getActiveRefreshRateLimitAccount } from "../modules/auth/auth.service.js";
 import { redisClient } from "../config/redis.js";
 import { env } from "../config/env.js";
 import { logger } from "../lib/logger.js";
-import { AppError } from "../lib/errors.js";
+import { AppError, PayloadTooLargeError } from "../lib/errors.js";
+
+const MAX_SESSION_BODY_BYTES = 16 * 1024;
+const sessionBodyLimit = bodyLimit({ maxSize: MAX_SESSION_BODY_BYTES, onError: () => { throw new PayloadTooLargeError("Auth request body exceeds 16 KiB"); } });
 
 interface RateLimiterOptions {
     namespace: string;
@@ -15,11 +23,47 @@ interface RateLimiterOptions {
     enableLogging?: boolean;
 }
 
-export const rateLimitRequestKey = (namespace: string, ip: string): string =>
-    `ratelimit:req:${namespace}:${ip}`;
+export const rateLimitRequestKey = (namespace: string, identity: string): string =>
+    `ratelimit:req:${namespace}:${identity}`;
 
-export const rateLimitBlockKey = (namespace: string, ip: string): string =>
-    `ratelimit:block:${namespace}:${ip}`;
+export const rateLimitBlockKey = (namespace: string, identity: string): string =>
+    `ratelimit:block:${namespace}:${identity}`;
+
+async function rateLimitIdentity(c: Context, ip: string): Promise<string> {
+    // Refresh/logout use their own credential, including when an access token has expired.
+    // Match the handler's body-before-cookie precedence; invalid credentials stay in the IP bucket.
+    if (c.req.method === "POST" && (c.req.path === "/api/auth/refresh" || c.req.path === "/api/auth/logout")) {
+        if (!c.req.raw.bodyUsed) {
+            // Count actual stream bytes even when a caller supplies a misleading Content-Length.
+            const length = Number(c.req.header("Content-Length"));
+            if (length > MAX_SESSION_BODY_BYTES) throw new PayloadTooLargeError("Auth request body exceeds 16 KiB");
+            const headers = new Headers(c.req.raw.headers);
+            headers.delete("Content-Length");
+            c.req.raw = new Request(c.req.raw, { headers });
+            await sessionBodyLimit(c, async () => {});
+        }
+        let claims: RefreshClaims;
+        try {
+            const parsed = RequestRefreshSchema.safeParse(await c.req.json<unknown>());
+            if (!parsed.success) return ip;
+            const token = parsed.data.refreshToken ?? getCookie(c, env.REFRESH_COOKIE_NAME);
+            if (!token) return ip;
+            claims = await decryptRefresh(token);
+            if (typeof claims.sub !== "string" || !claims.sub || typeof claims.jti !== "string" || !claims.jti || typeof claims.fid !== "string" || !claims.fid) return ip;
+        } catch { return ip; }
+        const account = await getActiveRefreshRateLimitAccount(claims);
+        return account ? `account:${account}` : ip;
+    }
+
+    const authorization = c.req.header("Authorization");
+    if (authorization?.startsWith("Bearer ")) {
+        try {
+            const claims = await decryptAccess(authorization.slice(7).trim());
+            if (typeof claims.sub === "string" && claims.sub.length > 0) return `account:${claims.sub}`;
+        } catch { /* Invalid or expired tokens cannot choose their own quota. */ }
+    }
+    return ip;
+}
 
 // Lua script: atomic sliding-window check + increment.
 // Returns 1 = allowed, 0 = exceeded.
@@ -67,9 +111,11 @@ export function rateLimiter(opts: RateLimiterOptions): MiddlewareHandler {
             if (connInfo?.remote?.address) ip = connInfo.remote.address;
         } catch {}
 
+        const identity = await rateLimitIdentity(c, ip);
+
         // Block check runs before skipPaths so banned IPs can't bypass via /health
         if (enableBlocking) {
-            const blocked = await redisClient.get(rateLimitBlockKey(namespace, ip));
+            const blocked = await redisClient.get(rateLimitBlockKey(namespace, identity));
             if (blocked) {
                 throw new AppError(
                     "Too many requests — temporarily blocked",
@@ -86,7 +132,7 @@ export function rateLimiter(opts: RateLimiterOptions): MiddlewareHandler {
         const allowed = await redisClient.eval(
             SLIDE_SCRIPT,
             1,
-            rateLimitRequestKey(namespace, ip),
+            rateLimitRequestKey(namespace, identity),
             now,
             windowMs,
             maxRequests,
@@ -96,10 +142,10 @@ export function rateLimiter(opts: RateLimiterOptions): MiddlewareHandler {
 
         if (allowed === 0) {
             if (enableBlocking) {
-                await redisClient.set(rateLimitBlockKey(namespace, ip), "1", "EX", temporaryBlockDuration);
+                await redisClient.set(rateLimitBlockKey(namespace, identity), "1", "EX", temporaryBlockDuration);
             }
             if (enableLogging) {
-                logger.warn("Rate limit exceeded", { ip, maxRequests });
+                logger.warn("Rate limit exceeded", { ip, identity, namespace, maxRequests });
             }
             throw new AppError("Too many requests", 429, "RATE_LIMIT_EXCEEDED");
         }
