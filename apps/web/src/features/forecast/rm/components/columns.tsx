@@ -73,7 +73,7 @@ export function getForecastRmColumns({
       enableHiding: false,
       header: () => <span className="text-[9px] uppercase">Nama RM</span>,
       cell: ({ row }) => (
-        <span className="font-medium text-foreground">
+        <span className="block w-52 max-w-52 whitespace-normal [overflow-wrap:anywhere] font-medium text-foreground">
           {row.original.rm_name}
         </span>
       ),

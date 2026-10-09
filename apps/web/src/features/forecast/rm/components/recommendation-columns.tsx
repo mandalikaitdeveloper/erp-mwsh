@@ -67,7 +67,7 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
     onEditHorizon: (row: ResponseForecastRmDTO) => void;
 }): ColumnDef<ResponseForecastRmDTO>[] {
     const columns: ColumnDef<ResponseForecastRmDTO>[] = [
-        { id: "rm_name", enableHiding: false, header: "Material", size: 220, cell: ({ row }) => <div className="min-w-44">
+        { id: "rm_name", enableHiding: false, header: "Material", size: 220, cell: ({ row }) => <div className="w-52 max-w-52 whitespace-normal [overflow-wrap:anywhere]">
             <Can perm={PERMISSIONS.forecastRecipe.read} fallback={<p className="text-sm font-bold text-foreground">{row.original.rm_name}</p>}>
                 <Link to="/forecast/recipe/materials/$rm_slug" params={{ rm_slug: row.original.rm_slug }}
                     search={{ tab: "recipes", start_month: options.periods[0]?.month, start_year: options.periods[0]?.year, horizon: Math.max(4, options.periods.length) }}

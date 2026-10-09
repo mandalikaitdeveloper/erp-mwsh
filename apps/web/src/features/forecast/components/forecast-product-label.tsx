@@ -16,7 +16,7 @@ export function ForecastProductLabel({
     ].join(" · ");
 
     return (
-        <div className="flex min-w-44 flex-col items-start gap-1" title={!showGroup && row.forecast_group ? `Grup Forecast: ${row.forecast_group.name}` : undefined}>
+        <div className="flex w-52 max-w-52 flex-col items-start gap-1 whitespace-normal [overflow-wrap:anywhere]" title={!showGroup && row.forecast_group ? `Grup Forecast: ${row.forecast_group.name}` : undefined}>
             <span className="text-sm font-bold leading-tight text-foreground">
                 {row.fg_name}
             </span>
