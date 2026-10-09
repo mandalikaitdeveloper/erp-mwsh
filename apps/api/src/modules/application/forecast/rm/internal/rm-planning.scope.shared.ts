@@ -6,6 +6,7 @@ import type {
 } from "@erp/shared/forecast/rm/rm-planning.schema";
 import { resolvePlanningGroup, type PreferredSupplierGroupRow } from "./rm-planning.utils.js";
 import { loadRmPlanningSource } from "./rm-planning.source.shared.js";
+import { BOM_ELIGIBLE_FG_STATUSES } from "../../recipe/recipe-bom.shared.js";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
 
 type ForecastStatusFilter = "DRAFT" | "FINALIZED" | "ADJUSTED";
@@ -138,6 +139,12 @@ export const fetchRmPlanningScope = async (
             LEFT JOIN rm_safety_stocks ss
                 ON ss.rm_id = rm.id AND ss.year = ${anchor.year} AND ss.month = ${anchor.month}
             WHERE rm.deleted_at IS NULL AND rm.is_others = false
+            ${input.activeMode ? Prisma.sql`AND EXISTS (
+                SELECT 1 FROM fg_recipe_items ri
+                JOIN finish_goods fg ON fg.id = ri.fg_id
+                WHERE ri.rm_id = rm.id AND fg.deleted_at IS NULL
+                    AND fg.status::text IN (${Prisma.join([...BOM_ELIGIBLE_FG_STATUSES])})
+            )` : Prisma.empty}
             ${excludedBarcodeSql}
             ${search}
             ${input.report?.selected ? Prisma.sql`AND rm.slug = ANY(${[...input.report.selected]}::text[])` : Prisma.empty}

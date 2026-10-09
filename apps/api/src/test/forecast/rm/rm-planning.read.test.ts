@@ -167,6 +167,8 @@ describe("getForecastRm active planning overlay", () => {
         const other = await prisma.rawMaterial.create({ data: {
             barcode: `${RM_PREFIX}SORT`, slug: `${RM_PREFIX}sort`.toLowerCase(), name: "Sort override", is_others: false,
         } });
+        const recipe = await prisma.fGRecipe.findFirstOrThrow({ where: { fg: { code: `${FG_PREFIX}CORE` } } });
+        await prisma.fGRecipeItem.create({ data: { fg_id: recipe.fg_id, rm_id: other.id, quantity: 1 } });
         await prisma.rMNeedOverride.createMany({ data: [
             { rm_id: rmId, month: 10, year: 2026, quantity: 0, created_by: ACTOR },
             { rm_id: other.id, month: 10, year: 2026, quantity: 50, created_by: ACTOR },

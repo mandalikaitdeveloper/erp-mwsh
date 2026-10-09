@@ -14,6 +14,9 @@ const DEC = { month: 12, year: 2026 };
 const JAN = { month: 1, year: 2027 };
 
 async function cleanup(): Promise<void> {
+    await prisma.fGRecipeItem.deleteMany({ where: { recipe: { fg: { code: { startsWith: RM_PREFIX } } } } });
+    await prisma.fGRecipe.deleteMany({ where: { fg: { code: { startsWith: RM_PREFIX } } } });
+    await prisma.finishGood.deleteMany({ where: { code: { startsWith: RM_PREFIX } } });
     await prisma.rMNeedOverride.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.rMWorkOrder.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.rMForecast.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
@@ -63,6 +66,12 @@ async function seedGroupedRms() {
     const deletedSupplier = await createSupplier("DEL", { is_fragrance: false, source: "LOCAL" });
     await attach(deleted.id, deletedSupplier.id, true);
     await prisma.supplier.update({ where: { id: deletedSupplier.id }, data: { deleted_at: new Date() } });
+    const fg = await prisma.finishGood.create({ data: {
+        code: `${RM_PREFIX}FG-GROUP`, slug: `${RM_PREFIX}fg-group`.toLowerCase(),
+        name: "Scope active FG", status: "ACTIVE", updated_by: ACTOR,
+    } });
+    await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ACTOR } });
+    await prisma.fGRecipeItem.createMany({ data: [ffo, imp, loc, none, deleted].map(rm => ({ fg_id: fg.id, rm_id: rm.id, quantity: 1 })) });
     return { ffo, imp, loc, none, deleted };
 }
 
@@ -81,6 +90,37 @@ describe("fetchPlanningGroupMap", () => {
 });
 
 describe("fetchRmPlanningScope", () => {
+    test("FG BOM scope keeps shared active materials and excludes ineligible-only materials before pagination", async () => {
+        const shared = await createRm("SHARED");
+        const discontinued = await createRm("DISCONTINUE");
+        const launching = await createRm("LAUNCHING");
+        const deleted = await createRm("DELETED");
+        await createRm("NO-BOM");
+        for (const [suffix, status, rmIds, softDeleted] of [
+            ["ACTIVE", "ACTIVE", [shared.id], false],
+            ["DIS", "DISCONTINUE", [shared.id, discontinued.id], false],
+            ["NEW", "NEW_LAUNCHING", [shared.id, launching.id], false],
+            ["DEL", "ACTIVE", [deleted.id], true],
+        ] as const) {
+            const fg = await prisma.finishGood.create({ data: {
+                code: `${RM_PREFIX}FG-${suffix}`, slug: `${RM_PREFIX}fg-${suffix}`.toLowerCase(),
+                name: suffix, status, deleted_at: softDeleted ? new Date() : null, updated_by: ACTOR,
+            } });
+            await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ACTOR } });
+            await prisma.fGRecipeItem.createMany({ data: rmIds.map(rm_id => ({ fg_id: fg.id, rm_id, quantity: 1 })) });
+        }
+        for (const sortBy of [undefined, "code", "need_produce"] as const) {
+            const scope = await fetchRmPlanningScope(prisma, { ...base, sortBy, activeMode: true, search: RM_PREFIX, take: 1 });
+            expect(scope).toEqual({ rmIds: [shared.id], total: 1 });
+            const next = await fetchRmPlanningScope(prisma, { ...base, sortBy, activeMode: true, search: RM_PREFIX, skip: 1, take: 1 });
+            expect(next).toEqual({ rmIds: [], total: 1 });
+        }
+        const report = await fetchRmPlanningScope(prisma, { ...base, activeMode: true, search: RM_PREFIX, report: { maxRows: 100 } });
+        expect(report).toEqual({ rmIds: [shared.id], total: 1 });
+        const engine = await fetchRmPlanningScope(prisma, { ...base, search: RM_PREFIX });
+        expect(engine.total).toBe(5);
+    });
+
     test("group filters never leak an invalid supplier", async () => {
         await seedGroupedRms();
         const ffoScope = await fetchRmPlanningScope(prisma, { ...base, search: RM_PREFIX, group: "FFO" });
