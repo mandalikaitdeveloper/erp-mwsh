@@ -3,7 +3,7 @@ import { ResponseForecastRmReportSchema } from "@erp/shared/forecast/rm/rm-forec
 import { QueryForecastRmSchema, type QueryForecastRmDTO, type ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { RmPlanningColumnSchema, type RmPlanningColumnDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import type { PrintReportIdentity } from "@/lib/utils/print-report";
-import { formatRmEngineNeedPurchase, renderMaterialForecastPrint } from "../components/forecast-print";
+import { formatRmEngineNeedPurchase, renderMaterialForecastPrint, renderMaterialForecastPrintPages } from "../components/forecast-print";
 import { formatForecastPeriod } from "../components/period-label";
 import { deriveOpenPoPeriods } from "./open-po-periods";
 import { isMasterRmColumn } from "./master-columns";
@@ -154,5 +154,18 @@ export function renderRmPlanningTableReport(input: ResponseTableReportDTO, prepa
     const modes = report.source_modes?.map(mode => mode === "FG_BOM" ? "Forecast FG / BOM" : "Forecast RM").join(", ") || "Tidak tersedia";
     const anchor = report.periods[0];
     const subtitle = `${anchor ? formatForecastPeriod(anchor.month, anchor.year) : ""} • Horizon ${report.periods.length} bulan • ${report.visibility === "HIDDEN" ? "WO tersembunyi" : "Terlihat"} • Mode: ${modes}${report.group ? " • * override manual; latar abu = horizon RM" : ""}`;
+    const identityIndex = report.columns.findIndex(column => column.key === "rm_name" || column.key === "rm_code");
+    const dataIndexes = report.columns.map((_, index) => index).filter(index => index !== identityIndex);
+    if (report.group && dataIndexes.length > 8) {
+        const pages = [];
+        for (let offset = 0; offset < dataIndexes.length; offset += 8) {
+            const indexes = [...(identityIndex >= 0 ? [identityIndex] : []), ...dataIndexes.slice(offset, offset + 8)];
+            pages.push({
+                headers: indexes.map(index => headers[index]!),
+                rows: cells.map(row => indexes.map(index => row[index]!)),
+            });
+        }
+        return renderMaterialForecastPrintPages(report.title, subtitle, pages, preparedBy);
+    }
     return renderMaterialForecastPrint(report.title, subtitle, headers, cells, preparedBy);
 }

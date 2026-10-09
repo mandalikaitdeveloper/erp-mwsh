@@ -112,8 +112,27 @@ describe("RM planning report", () => {
   const html = renderRmPlanningTableReport(input);
   expect(html).toContain("Stok Fisik</th>");
   expect(html).toContain(">1.234</td>");
-  expect(html).toContain(".rm-report table{font-size:11px;table-layout:fixed;width:100%}");
+  expect(html).toContain(".rm-report table{font-size:11px;table-layout:auto;width:100%}");
   expect(html).toContain(".rm-report th{font-size:10px");
+ });
+
+ it("splits wide recommendation prints into readable A4 tables and repeats material identity", () => {
+  const keys = ["rm_name", "net_stock", "current_stock", "moq", "recipe_safety_stock_avg", "safety_stock_outlet", "total_safety_stock", "current_stock_open_po", "sales-history:2026:1", "sales-history:2026:2", "sales-history:2026:3", "lead_time", "forecast-values:2026:1", "forecast-values:2026:2", "forecast-values:2026:3", "total_need", "recommendation", "open_po_monthly:2026:1", "total_po", "workorder"] as const;
+  const input: ResponseForecastRmReportDTO = {
+   title: "Rekomendasi FFO",
+   columns: keys.map(key => ({ key, label: key === "rm_name" ? "Material / Kode" : key === "current_stock" ? "Stok" : key.toUpperCase() })),
+   rows: [Object.fromEntries(keys.map(key => [key, key === "rm_name" ? "Material A" : 123]))],
+   total: 1,
+   periods: [{ month: 1, year: 2026 }, { month: 2, year: 2026 }, { month: 3, year: 2026 }],
+   history_periods: [{ month: 1, year: 2026 }, { month: 2, year: 2026 }, { month: 3, year: 2026 }],
+   po_periods: [{ month: 1, year: 2026 }],
+   group: "FFO",
+  };
+  const html = renderRmPlanningTableReport(input);
+  expect((html.match(/<table class="print-exact">/g) ?? []).length).toBe(3);
+  expect((html.match(/Material A/g) ?? []).length).toBe(3);
+  expect(html.indexOf("Net Stock</th>")).toBeLessThan(html.indexOf("Stok Fisik</th>"));
+  expect(html).toContain(".rm-report .report-sheet{break-after:page");
  });
 
 });

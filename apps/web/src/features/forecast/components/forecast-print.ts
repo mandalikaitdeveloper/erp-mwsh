@@ -45,11 +45,13 @@ td.name strong{font-weight:800}
 tbody tr:nth-child(even){background:#f5f5f5}
 .need-positive,.need-negative{font-weight:800}
 .fg-report table{font-size:10px}
-.rm-report table{font-size:11px;table-layout:fixed;width:100%}
+.rm-report table{font-size:11px;table-layout:auto;width:100%}
 .fg-report th,.fg-report td,.rm-report th,.rm-report td{padding:6px 5px}
 .fg-report th{font-size:9px;letter-spacing:0}
-.rm-report th{font-size:10px;letter-spacing:0;padding:7px 4px;overflow-wrap:anywhere}
-.rm-report td{padding:6px 4px;overflow-wrap:anywhere}
+.rm-report th{font-size:10px;letter-spacing:0;padding:7px 5px;overflow-wrap:break-word}
+.rm-report td{padding:6px 5px;overflow-wrap:break-word}
+.rm-report .report-sheet{break-after:page;page-break-after:always}
+.rm-report .report-sheet:last-child{break-after:auto;page-break-after:auto}
 .fg-report td.name,.rm-report td.name{min-width:100px;max-width:160px}
 .rm-report td.forecast{background:#fff;color:#19293b}
 .rm-report td.forecast.in-horizon{background:#edf2f6}
@@ -113,7 +115,9 @@ tr{break-inside:avoid!important;page-break-inside:avoid!important}
 }
 `;
 type CellPart = { value: string | number | null; bold?: boolean };
-type Cell = { value?: string | number | null; className?: string; parts?: CellPart[] };
+export type PrintReportCell = { value?: string | number | null; className?: string; parts?: CellPart[] };
+type Cell = PrintReportCell;
+type PrintReportPage = { headers: Cell[]; rows: Cell[][] };
 const renderCell = (cell: Cell): string => {
     const content = cell.parts
         ? cell.parts.map((part) => part.bold ? `<strong>${escape(part.value)}</strong>` : escape(part.value)).join("")
@@ -127,7 +131,7 @@ const renderCell = (cell: Cell): string => {
     return content;
 };
 const renderTable = (headers: Cell[], rows: Cell[][]): string => `<table class="print-exact"><thead><tr><th class="row-number">#</th>${headers.map((cell) => `<th class="${cell.className ?? ""}">${renderCell(cell)}</th>`).join("")}</tr></thead><tbody>${rows.map((row, index) => `<tr><td class="num">${index + 1}</td>${row.map((cell) => `<td class="${cell.className ?? ""}">${renderCell(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
-const render = (title: string, subtitle: string, headers: Cell[], rows: Cell[][], kpis: string[], preparedBy?: PrintReportIdentity, materialReport = false): string => `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${escape(title)}</title><style>${style}</style></head><body class="print-exact${(title === "Forecast FG" || title === "Forecast Others") ? " fg-report" : materialReport ? " rm-report" : ""}"><div class="toolbar"><button class="primary" onclick="window.print()">Print / Simpan PDF</button><button onclick="window.close()">Tutup</button></div><div class="header"><div><h1>${escape(title)}</h1><div class="muted">${escape(subtitle)}</div></div><div style="text-align:right"><b>Tanggal Cetak</b><br>${escape(new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeStyle: "short" }).format(new Date()))}<br><span class="muted">ERP SYSTEM - AUTO GENERATED</span></div></div>${kpis.length > 0 ? `<div class="kpis">${kpis.map((kpi) => `<div class="kpi">${kpi}</div>`).join("")}</div>` : ""}${renderTable(headers, rows)}<div class="signature-area"><div class="sig-box"><p class="sig-title">Dibuat Oleh:</p><div class="sig-line"></div><span class="sig-role">${escape(preparedBy?.fullName ?? "Staff Produksi & Inventory")}</span>${preparedBy ? `<br><span class="sig-role">${escape(`${preparedBy.position} — ${preparedBy.division}`)}</span>` : ""}</div><div class="sig-box"><p class="sig-title">Diketahui Oleh:</p><div class="sig-line"></div><span class="sig-role">Kepala Bagian / Manager</span></div><div class="sig-box"><p class="sig-title">Disetujui Oleh:</p><div class="sig-line"></div><span class="sig-role">Direktur / COO</span></div></div><script>window.addEventListener("load",()=>setTimeout(()=>window.print(),200));</script></body></html>`;
+const render = (title: string, subtitle: string, headers: Cell[], rows: Cell[][], kpis: string[], preparedBy?: PrintReportIdentity, materialReport = false, pages?: PrintReportPage[]): string => `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${escape(title)}</title><style>${style}</style></head><body class="print-exact${(title === "Forecast FG" || title === "Forecast Others") ? " fg-report" : materialReport ? " rm-report" : ""}"><div class="toolbar"><button class="primary" onclick="window.print()">Print / Simpan PDF</button><button onclick="window.close()">Tutup</button></div><div class="header"><div><h1>${escape(title)}</h1><div class="muted">${escape(subtitle)}</div></div><div style="text-align:right"><b>Tanggal Cetak</b><br>${escape(new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeStyle: "short" }).format(new Date()))}<br><span class="muted">ERP SYSTEM - AUTO GENERATED</span></div></div>${kpis.length > 0 ? `<div class="kpis">${kpis.map((kpi) => `<div class="kpi">${kpi}</div>`).join("")}</div>` : ""}${pages ? pages.map((page) => `<section class="report-sheet">${renderTable(page.headers, page.rows)}</section>`).join("") : renderTable(headers, rows)}<div class="signature-area"><div class="sig-box"><p class="sig-title">Dibuat Oleh:</p><div class="sig-line"></div><span class="sig-role">${escape(preparedBy?.fullName ?? "Staff Produksi & Inventory")}</span>${preparedBy ? `<br><span class="sig-role">${escape(`${preparedBy.position} — ${preparedBy.division}`)}</span>` : ""}</div><div class="sig-box"><p class="sig-title">Diketahui Oleh:</p><div class="sig-line"></div><span class="sig-role">Kepala Bagian / Manager</span></div><div class="sig-box"><p class="sig-title">Disetujui Oleh:</p><div class="sig-line"></div><span class="sig-role">Direktur / COO</span></div></div><script>window.addEventListener("load",()=>setTimeout(()=>window.print(),200));</script></body></html>`;
 /** Reuse Forecast FG document framing without opening a window or recomputing quantities. */
 export function renderMaterialForecastPrint(
     title: string,
@@ -137,6 +141,15 @@ export function renderMaterialForecastPrint(
     preparedBy?: PrintReportIdentity,
 ): string {
     return render(title, subtitle, headers, rows, [], preparedBy, true);
+}
+
+export function renderMaterialForecastPrintPages(
+    title: string,
+    subtitle: string,
+    pages: PrintReportPage[],
+    preparedBy?: PrintReportIdentity,
+): string {
+    return render(title, subtitle, [], [], [], preparedBy, true, pages);
 }
 
 const openPrint = (html: string): boolean => { const win = window.open("", "_blank", "width=1400,height=900"); if (!win) return false; win.document.open(); win.document.write(html); win.document.close(); return true; };
