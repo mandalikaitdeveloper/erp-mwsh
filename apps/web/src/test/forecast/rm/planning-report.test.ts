@@ -112,8 +112,8 @@ describe("RM planning report", () => {
   const html = renderRmPlanningTableReport(input);
   expect(html).toContain("Stok Fisik</th>");
   expect(html).toContain(">1.234</td>");
-  expect(html).toContain(".rm-report table{font-size:12px}");
-  expect(html).toContain(".rm-report th{font-size:11px");
+  expect(html).toContain(".rm-report table{font-size:11px;table-layout:fixed;width:100%}");
+  expect(html).toContain(".rm-report th{font-size:10px");
  });
 
 });

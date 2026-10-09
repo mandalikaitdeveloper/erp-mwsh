@@ -189,7 +189,7 @@ describe("ForecastRmList", () => {
         fireEvent.click(print);
         const options = planningMocks.printPdf.mock.calls[0]?.[0];
         expect(options.query.group).toBe("FFO");
-        expect(options.columnIds).toContain("current_stock");
+        expect(options.columnIds.indexOf("current_stock")).toBe(options.columnIds.indexOf("net_stock") + 1);
     });
 
     test("reports selected rows with persisted visible column order and preparer", async () => {
