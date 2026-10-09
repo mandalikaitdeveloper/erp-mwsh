@@ -175,9 +175,21 @@ describe("ForecastRmList", () => {
         fireEvent.click(csv);
         const options = planningMocks.exportCsv.mock.calls[0]?.[0];
         expect(options.query.group).toBe("FFO");
-        expect(options.columnIds.slice(0, 5)).toEqual(["rm_name", "moq", "recipe_safety_stock_avg", "net_stock", "current_stock_open_po"]);
+        expect(options.columnIds.slice(0, 5)).toEqual(["rm_name", "moq", "recipe_safety_stock_avg", "safety_stock_outlet", "total_safety_stock"]);
         expect(options.columnIds).not.toContain("mape");
         expect(options.columnIds).not.toContain("total_forecast");
+    });
+
+    test("recommendation PDF always includes physical stock", async () => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        renderList();
+        await screen.findByText("RM-001");
+        const print = screen.getByRole("button", { name: "Print PDF" });
+        await waitFor(() => expect(print.hasAttribute("disabled")).toBe(false));
+        fireEvent.click(print);
+        const options = planningMocks.printPdf.mock.calls[0]?.[0];
+        expect(options.query.group).toBe("FFO");
+        expect(options.columnIds).toContain("current_stock");
     });
 
     test("reports selected rows with persisted visible column order and preparer", async () => {

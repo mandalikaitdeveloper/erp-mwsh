@@ -133,7 +133,7 @@ export function renderRmPlanningTableReport(input: ResponseTableReportDTO, prepa
     const report = ResponseForecastRmReportSchema.parse(input);
     const tones: Record<string, string> = { rm_name: "name", rm_code: "code", total_forecast: "total-forecast", safety_stock: "safety", safety_stock_outlet: "safety", total_safety_stock: "safety", recipe_safety_stock_avg: "safety", total_demand: "demand", total_need: "reference", recommendation: "quantity", net_stock: "stock", current_stock: "stock", current_stock_open_po: "stock", total_po: "openpo", need_produce: "rm-need" };
     const tone = (key: string): string => key.startsWith("sales-history:") ? "sales" : key.startsWith("forecast-values:") ? "forecast" : key.startsWith("open_po_monthly:") ? "openpo" : tones[key] ?? "";
-    const headers = report.columns.map(column => ({ value: column.label, className: tone(column.key) }));
+    const headers = report.columns.map(column => ({ value: report.group && column.key === "current_stock" ? "Stok Fisik" : column.label, className: tone(column.key) }));
     const cells = report.rows.map((row, rowIndex) => report.columns.map(column => {
         const raw = row[column.key];
         const presentation = report.presentation?.[rowIndex];

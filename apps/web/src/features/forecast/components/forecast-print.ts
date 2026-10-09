@@ -44,9 +44,11 @@ td.name{text-align:left;font-weight:400;white-space:normal;overflow-wrap:anywher
 td.name strong{font-weight:800}
 tbody tr:nth-child(even){background:#f5f5f5}
 .need-positive,.need-negative{font-weight:800}
-.fg-report table,.rm-report table{font-size:10px}
+.fg-report table{font-size:10px}
+.rm-report table{font-size:12px}
 .fg-report th,.fg-report td,.rm-report th,.rm-report td{padding:6px 5px}
-.fg-report th,.rm-report th{font-size:9px;letter-spacing:0}
+.fg-report th{font-size:9px;letter-spacing:0}
+.rm-report th{font-size:11px;letter-spacing:0;padding:8px 6px}
 .fg-report td.name,.rm-report td.name{min-width:100px;max-width:160px}
 .rm-report td.forecast{background:#fff;color:#19293b}
 .rm-report td.forecast.in-horizon{background:#edf2f6}

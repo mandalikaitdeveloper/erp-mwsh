@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildRmPlanningReportQuery, renderRmPlanningReport } from "@/features/forecast/rm/planning-report";
-import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import { buildRmPlanningReportQuery, renderRmPlanningReport, renderRmPlanningTableReport } from "@/features/forecast/rm/planning-report";
+import type { ResponseForecastRmDTO, ResponseForecastRmReportDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 describe("RM planning report", () => {
  it("omits planning and all Open PO columns from Master table exports despite stale preferences", () => {
   const ids = ["rm_code", "current_stock", "total_need", "total_need_two_months", "recommendation", "workorder", "net_stock", "current_stock_open_po", "open_po_monthly", "total_po"];
@@ -99,6 +99,21 @@ describe("RM planning report", () => {
   const html = renderRmPlanningReport([row], {}, ["recipe_safety_stock_avg"]);
   expect(html).toContain(">22</td>");
   expect(html).not.toContain(">77</td>");
+ });
+
+ it("prints physical stock on recommendation report with larger RM print text", () => {
+  const input: ResponseForecastRmReportDTO = {
+   title: "Rekomendasi FFO",
+   columns: [{ key: "current_stock", label: "Stok" }],
+   rows: [{ current_stock: 1234 }],
+   total: 1,
+   periods: [], history_periods: [], po_periods: [], group: "FFO",
+  };
+  const html = renderRmPlanningTableReport(input);
+  expect(html).toContain("Stok Fisik</th>");
+  expect(html).toContain(">1.234</td>");
+  expect(html).toContain(".rm-report table{font-size:12px}");
+  expect(html).toContain(".rm-report th{font-size:11px");
  });
 
 });
