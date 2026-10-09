@@ -14,7 +14,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { recipeColumns, recipeExpandColumn } from "./table/columns";
 import { RecipeMaterialDetails } from "./recipe-material-details";
 import { RecipeToolbar } from "./recipe-toolbar";
-import { useActionRecipeExport, type useRecipeQuery, type useRecipeTableState } from "../use.recipe";
+import { type useRecipeQuery, type useRecipeTableState } from "../use.recipe";
 import { recipePeriod, type RecipeTableScope } from "../recipe-search";
 import { recipeBomColumns } from "./recipe-bom-columns";
 
@@ -28,7 +28,6 @@ type Props = {
 };
 
 export function RecipeTable({ scope, state, query, onEdit, onDelete, actions }: Props) {
-    const exports = useActionRecipeExport();
     const report = useRecipeReport(state.queryParams, scope);
     const { data, meta, isLoading, isError, isFetching } = query;
     useEffect(() => {
@@ -47,14 +46,14 @@ export function RecipeTable({ scope, state, query, onEdit, onDelete, actions }: 
         ...(missing ? [] : [{ ...recipeExpandColumn, header: "Materials", cell: ({ row }) => <Button type="button" variant="outline" size="sm" className="gap-1.5 border-primary/25 bg-primary/10 text-xs font-bold text-primary" aria-label={row.getIsExpanded() ? "Tutup detail bahan" : "Lihat detail bahan"} aria-expanded={row.getIsExpanded()} onClick={row.getToggleExpandedHandler()}><ChevronRight className={`size-3 transition-transform ${row.getIsExpanded() ? "rotate-90" : ""}`} aria-hidden />{row.original.items.length} material</Button> } satisfies ColumnDef<ResponseFGRecipeDTO>]),
         ...(missing || state.pageSearch.start_month === undefined || state.pageSearch.start_year === undefined || state.pageSearch.horizon === undefined ? [] : recipeBomColumns(recipePeriod(state.pageSearch))),
         { id: "actions", header: "Aksi", enableSorting: false, cell: ({ row }) => <div className="flex items-center justify-end gap-1">
-            {!missing && <Can perm={PERMISSIONS.forecastRecipe.read}><Button type="button" variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-info" disabled={exports.pending} onClick={() => { void exports.printSingle(row.original.fg_slug); }} title="Cetak resep" aria-label={`Cetak resep ${row.original.fg_name}`}><Printer className="size-4" aria-hidden /></Button></Can>}
+            {!missing && <Can perm={PERMISSIONS.forecastRecipe.read}><Button type="button" variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-info" disabled={report.isPending} onClick={() => { void report.printSingle(row.original.fg_slug); }} title="Cetak resep" aria-label={`Cetak resep ${row.original.fg_name}`}><Printer className="size-4" aria-hidden /></Button></Can>}
             <Can perm={PERMISSIONS.forecastRecipe.write}>
             <div className="flex items-center gap-1">
                 <Button type="button" variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-info" onClick={() => onEdit(row.original)} title={missing ? "Buat resep" : "Kelola resep"} aria-label={`${missing ? "Buat resep" : "Kelola resep"} ${row.original.fg_name}`}><FlaskConical className="size-4" aria-hidden /></Button>
                 {!missing && <Button type="button" variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-destructive" onClick={() => onDelete(row.original)} title="Hapus resep" aria-label={`Hapus resep ${row.original.fg_name}`}><Trash2 className="size-4" aria-hidden /></Button>}
             </div>
         </Can></div> },
-    ], [missing, state.pageSearch, state.sortBy, state.sortOrder, state.onSort, exports.pending, exports.printSingle, onEdit, onDelete]);
+    ], [missing, state.pageSearch, state.sortBy, state.sortOrder, state.onSort, report.printSingle, report.isPending, onEdit, onDelete]);
     return <Card className="min-w-0 overflow-hidden rounded-md border-border shadow-none">
         <CardHeader className="p-4 md:p-6"><RecipeToolbar title={title} search={state.search} onSearch={state.setSearch} actions={<>{actions}<Can perm={PERMISSIONS.forecastRecipe.read}><GenericReportActions scope="ALL" isPending={report.isPending} onCsv={() => void report.exportCsv("ALL")} onPrint={() => void report.printPdf("ALL")} />{missing && <p className="text-xs text-muted-foreground">CSV ini daftar tindak lanjut FG, bukan template import resep.</p>}</Can></>} /></CardHeader>
         <CardContent className="border-t border-border p-4 md:p-6">

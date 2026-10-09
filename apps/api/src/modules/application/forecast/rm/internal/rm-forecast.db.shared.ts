@@ -16,6 +16,7 @@ export type ForecastRmReadDb = Pick<
     // FG projection capabilities (Recipes BOM source) — the RM read reuses
     // `loadBomProjection`, which needs these FG delegates.
     | "finishGood"
+    | "outlet"
     | "forecast"
     | "fGSafetyStock"
     | "fGStock"

@@ -55,6 +55,7 @@ export type ApplyRmPlanningContext = {
     readMonths: PlanningPeriod[];
     sourceMonthly: number[];
     sourceSafety: number;
+    sourceOutletSafety?: number;
     overrides: Map<string, number>;
     locked: Set<string>;
     workOrder: RmPlanningWorkOrderInfo | null;
@@ -78,11 +79,13 @@ export const applyRmPlanning = (
     );
     const stock = response.current_stock;
     const openPo = response.open_po_quantity;
+    const outletSafety = ctx.sourceOutletSafety ?? 0;
+    const totalSafety = new Prisma.Decimal(ctx.sourceSafety).add(outletSafety).toNumber();
     const calc = calculatePlanning(
         ctx.sourceMonthly,
         overrideArray,
         effectiveHorizon,
-        ctx.sourceSafety,
+        totalSafety,
         stock,
         openPo,
     );
@@ -103,16 +106,28 @@ export const applyRmPlanning = (
             locked: ctx.locked.has(planningKey(ctx.rm.id, month.year, month.month)),
         })),
         safety_stock: ctx.sourceSafety,
+        safety_stock_outlet: outletSafety,
+        total_safety_stock: totalSafety,
         total_need: calc.totalNeed,
         total_need_two_months: calc.twoMonths,
         recommendation_quantity: calc.recommendation,
     };
 
     response.total_need = calc.totalNeed;
-    response.effective_safety_stock = ctx.sourceSafety;
-    response.net_stock = stock - ctx.sourceSafety;
+    response.safety_stock_outlet = outletSafety;
+    response.total_safety_stock = totalSafety;
+    response.effective_safety_stock = totalSafety;
+    response.net_stock = stock - totalSafety;
     response.available_stock = response.net_stock + openPo;
     response.recommendation_quantity = calc.recommendation;
+    response.total_demand = response.total_forecast + totalSafety;
+    if (ctx.mode === "RM_ENGINE") {
+        let cumulative = new Prisma.Decimal(0);
+        response.monthly_data = response.monthly_data.map(month => {
+            cumulative = cumulative.add(month.final_forecast ?? month.base_forecast);
+            return { ...month, need_buy: cumulative.gt(stock - totalSafety) };
+        });
+    }
 
     if (ctx.mode === "FG_BOM") {
         response.need_produce = calc.effective[0] ?? 0;
@@ -124,7 +139,7 @@ export const applyRmPlanning = (
                 ...month,
                 base_forecast: ctx.sourceMonthly[index] ?? 0,
                 final_forecast: effectiveNeed,
-                need_buy: cumulativeNeed.gt(new Prisma.Decimal(stock).minus(ctx.sourceSafety)),
+                need_buy: cumulativeNeed.gt(new Prisma.Decimal(stock).minus(totalSafety)),
             };
         });
         response.total_forecast = response.monthly_data.reduce(
@@ -132,6 +147,6 @@ export const applyRmPlanning = (
             0,
         );
         response.safety_stock = ctx.sourceSafety;
-        response.total_demand = response.total_forecast + ctx.sourceSafety;
+        response.total_demand = response.total_forecast + totalSafety;
     }
 };

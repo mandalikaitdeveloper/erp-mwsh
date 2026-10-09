@@ -43,10 +43,11 @@ and unsupported material links are not introduced by this frontend refinement.
 Planning list, detail, report and both CSV modes read source, stock, overrides and
 all pages from a bounded RepeatableRead snapshot. FG-active monthly `need_buy`
 is recalculated from cumulative effective FG needs and effective net stock; the
-independent RM engine keeps its existing flags. No endpoint or request changes.
+independent RM engine retains its monthly source; its shortage flags now also
+reserve Total Safety Stock, as described below. No endpoint or request changes.
 
 
-- Table-mode `GET /export` maps Recipe Safety Stock to `effective_safety_stock`
+- Table-mode `GET /export` maps Recipe Safety Stock to `planning.safety_stock` (the base reserve)
   and Stock + Open PO to `available_stock`, matching the table/PDF quantities.
 - Open PO CSV columns include deduplicated historical buckets across all
   exported rows followed by `po_months` months from `start_month`/`start_year`.
@@ -204,3 +205,30 @@ planning overrides and re-runs are accepted again. Response `{ count }`.
 Requires the dedicated `forecast:rm:unfinalize` permission (not implied by
 `forecast:rm:finalize`); no automatic grant. Activity log `UPDATE`
 "Forecast RM Unfinalize:".
+
+
+## Outlet reserve and Total Safety Stock (2026-10-09)
+
+Regular RM list/detail, Forecast RM and grouped Recommendations expose:
+
+- `safety_stock_outlet`: M−1 Outlet Sales reserve at fixed 80%, converted through
+  eligible FG recipes into RM units. Size-flag and per-line flooring follow the
+  same Recipes BOM helpers.
+- `total_safety_stock`: base reserve from the current planning source plus the
+  converted Outlet reserve. `planning.safety_stock` remains the base;
+  `planning.safety_stock_outlet` and `planning.total_safety_stock` show both parts.
+- `effective_safety_stock`: compatibility alias of the combined Total SS.
+
+Net Stock = physical stock − Total SS. Available Stock = Net Stock + Open PO.
+Recommendation = max(0, effective horizon need + Total SS − stock − Open PO).
+The reserve is added once, not once per forecast month. Total Demand and shortage
+flags use the combined reserve. Monthly FG_BOM allocation, RM_ENGINE source,
+override-zero semantics, horizon, Open PO and Work Order rules are preserved.
+The engine's stored SS remains available in `safety_stock_summary`; presentation
+and reports use `planning.safety_stock` for the base of the combined calculation.
+
+Reports accept `safety_stock_outlet` and `total_safety_stock` column IDs. Values
+are server-projected in RM units. JSON Outlet totals are captured once for each
+regular RM list/report, then reused across result chunks. No persisted snapshots
+or migrations are introduced; finalized reads remain live. RM Others retains
+its independent existing calculation and is outside this regular-RM extension.

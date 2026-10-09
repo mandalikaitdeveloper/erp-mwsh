@@ -29,6 +29,7 @@ const ACTIF_COLUMN_IDS = [
     "add_ss_ratio",
     "total_forecast",
     "safety_stock",
+    "safety_stock_outlet",
     "total_demand",
     "current_stock",
     "need_produce",
@@ -77,7 +78,7 @@ function mockRow(overrides: Partial<ResponseForecastDTO> = {}): ResponseForecast
         current_stock: 10,
         need_produce: 5,
         total_forecast: 120,
-        safety_stock: 15,
+        safety_stock: 15, safety_stock_outlet: 6,
         total_demand: 135,
         stock_surplus: 0,
         stock_covered_until: null,
@@ -247,10 +248,10 @@ describe("getForecastColumns", () => {
             stock_surplus: surplus,
             stock_covered_until: covered,
         })} />);
-        expect(screen.getAllByRole("cell")[9]!.textContent).toContain(expected);
+        expect(screen.getAllByRole("cell")[10]!.textContent).toContain(expected);
     });
 
-    it("returns 11 columns when fgForecastActive is true", () => {
+    it("returns 12 columns when fgForecastActive is true", () => {
         const columns = getForecastColumns({
             periods: [{ month: 1, year: 2026 }],
             fgForecastActive: true,

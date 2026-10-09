@@ -3,9 +3,21 @@ import {
     MIN_ACTIVE_WEEKS,
     calculateSafetyStock,
     summarizeRatio,
+    matchesSafetyStockSearch,
 } from "../../../modules/application/outlet/safety-stock/safety-stock.utils.js";
 
 const Z80 = 0.8416212335729143;
+
+test("summary search selects products without dropping other outlets from the aggregate", () => {
+    const rows = [
+        { outlet_code: "A", outlet_name: "Toko Bandung", product_code: "FG-1", product_name: "Parfum" },
+        { outlet_code: "B", outlet_name: "Toko Jakarta", product_code: "FG-1", product_name: "Parfum" },
+    ];
+    expect(rows.filter(row => matchesSafetyStockSearch(row, "parfum", true))).toHaveLength(2);
+    expect(rows.filter(row => matchesSafetyStockSearch(row, "Bandung", true))).toHaveLength(0);
+    expect(rows.filter(row => matchesSafetyStockSearch(row, "Bandung", false))).toHaveLength(1);
+    expect(rows.filter(row => matchesSafetyStockSearch(row, undefined, true))).toHaveLength(2);
+});
 
 test("sample standard deviation with four weeks matches the legacy example", () => {
     const result = calculateSafetyStock([11, 9, 15, 10], Z80);

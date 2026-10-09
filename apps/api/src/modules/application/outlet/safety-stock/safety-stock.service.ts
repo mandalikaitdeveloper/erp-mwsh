@@ -1,8 +1,9 @@
 import prisma from "../../../../config/prisma.js";
 import { ResponseOutletSafetyStockSchema, ResponseOutletSafetyStockSummarySchema, SAFETY_STOCK_DETAIL_SORT_KEYS, SAFETY_STOCK_SUMMARY_SORT_KEYS, SAFETY_STOCK_Z_BY_LEVEL, type OutletSafetyStockDetailRowDTO, type OutletSafetyStockSummaryRowDTO, type OutletSafetyStockWeekDTO, type ResponseOutletSafetyStockDTO, type ResponseOutletSafetyStockSummaryDTO, type QueryOutletSafetyStockDTO, type QueryOutletSafetyStockEchoDTO } from "@erp/shared/outlet/safety-stock/safety-stock.schema";
 import type { FGStatusEnumDTO } from "@erp/shared/enums";
-import { periodStamp, readPeriodSnapshot, type OutletSnapshot } from "../outlet.shared.js";
-import { calculateSafetyStock, isWeekIncomplete, jakartaToday, neighborsNeeded, ownedWeeks, summarizeRatio, weeklyTotals, type OwnedWeek } from "./safety-stock.utils.js";
+import { periodStamp, type OutletSnapshot } from "../outlet.shared.js";
+import { loadOutletSalesWindow, type PeriodWindow } from "../../../../lib/outlet-sales-window.js";
+import { calculateSafetyStock, isWeekIncomplete, jakartaToday, ownedWeeks, summarizeRatio, matchesSafetyStockSearch } from "./safety-stock.utils.js";
 
 type OutletSalesRow = OutletSnapshot["rows"][number];
 type OutletMaster = { name: string };
@@ -11,52 +12,12 @@ type Pair = {
     outlet_code: string; outlet_name: string; product_code: string; product_name: string; product_status: FGStatusEnumDTO;
     weeks: number[]; hasRows: boolean;
 };
-type PeriodWindow = {
-    weeks: OwnedWeek[];
-    selected: OutletSnapshot;
-    rows: OutletSalesRow[];
-    revisions: Array<{ period: string; revision: string | null }>;
-    missingPrevious: boolean;
-    missingNext: boolean;
-};
 
 const CHUNK = 1000;
 const STATUS_RANK: Record<FGStatusEnumDTO, number> = { ACTIVE: 0, FAVOURITE: 0, NEW_LAUNCHING: 1, DISCONTINUE: 2, PENDING: 2 };
 
-const shiftMonth = (year: number, month: number, delta: number): { year: number; month: number } => {
-    const index = new Date(Date.UTC(year, month - 1 + delta, 1));
-    return { year: index.getUTCFullYear(), month: index.getUTCMonth() + 1 };
-};
 const pairKey = (outletCode: string, productCode: string): string => JSON.stringify([outletCode, productCode]);
 const compareText = (left: string, right: string): number => (left < right ? -1 : left > right ? 1 : 0);
-
-// Loads the selected month, and a neighbor only when an owned week crosses into it. Absent files are reported, never guessed.
-const loadWindow = async (query: QueryOutletSafetyStockDTO): Promise<PeriodWindow | null> => {
-    const weeks = ownedWeeks(query.year, query.month);
-    const selected = await readPeriodSnapshot("SALES", query.year, query.month);
-    if (!selected) return null;
-    const needed = neighborsNeeded(weeks, query.year, query.month);
-    const previousPeriod = shiftMonth(query.year, query.month, -1);
-    const nextPeriod = shiftMonth(query.year, query.month, 1);
-    const previous = needed.previous ? await readPeriodSnapshot("SALES", previousPeriod.year, previousPeriod.month) : null;
-    const next = needed.next ? await readPeriodSnapshot("SALES", nextPeriod.year, nextPeriod.month) : null;
-    const windowStart = weeks[0]?.start ?? "";
-    const windowEnd = weeks.at(-1)?.end ?? "";
-    const rows = [...selected.rows, ...(previous?.rows ?? []), ...(next?.rows ?? [])]
-        .filter((row) => row.date >= windowStart && row.date <= windowEnd);
-    return {
-        weeks,
-        selected,
-        rows,
-        revisions: [
-            { period: periodStamp(query.year, query.month), revision: selected.revision },
-            ...(needed.previous ? [{ period: periodStamp(previousPeriod.year, previousPeriod.month), revision: previous?.revision ?? null }] : []),
-            ...(needed.next ? [{ period: periodStamp(nextPeriod.year, nextPeriod.month), revision: next?.revision ?? null }] : []),
-        ],
-        missingPrevious: needed.previous && previous === null,
-        missingNext: needed.next && next === null,
-    };
-};
 
 // Batch lookups by business code, 1000 per query, so no per-row database access happens.
 const loadMasters = async (outletCodes: string[], productCodes: string[]) => {
@@ -79,13 +40,12 @@ type Mode = "detail" | "summary";
 
 // Shared pipeline: enrich → scope → weekly totals → per-pair SS. Summary ignores the outlet filter explicitly.
 const compute = async (query: QueryOutletSafetyStockDTO, mode: Mode) => {
-    const period = await loadWindow(query);
+    const period = await loadOutletSalesWindow(query);
     const today = jakartaToday(new Date());
     const z = SAFETY_STOCK_Z_BY_LEVEL[query.service_level];
     // Unreachable after query validation; a missing level means the shared table and schema drifted.
     if (z === undefined) throw new Error("Tabel Z target layanan tidak sinkron dengan kontrak");
     const outletFilter = mode === "detail" ? query.outlet_code : undefined;
-    const needle = query.search?.toLocaleLowerCase("id-ID");
     if (!period) return { period: null, pairs: [], calendarSales: 0, countedSales: 0, excludedProducts: 0, excludedOutlets: 0, z, today };
 
     const { outlets, products } = await loadMasters(
@@ -104,7 +64,7 @@ const compute = async (query: QueryOutletSafetyStockDTO, mode: Mode) => {
         if (!query.status.includes(product.status)) return false;
         if (query.category_slug && (product.category_slug === null || !query.category_slug.includes(product.category_slug))) return false;
         if (!query.include_others && product.is_others) return false;
-        if (needle && ![row.outlet_code, outlet.name, row.product_code, product.name].some((text) => text.toLocaleLowerCase("id-ID").includes(needle))) return false;
+        if (!matchesSafetyStockSearch({ outlet_code: row.outlet_code, outlet_name: outlet.name, product_code: row.product_code, product_name: product.name }, query.search, mode === "summary")) return false;
         return true;
     };
 

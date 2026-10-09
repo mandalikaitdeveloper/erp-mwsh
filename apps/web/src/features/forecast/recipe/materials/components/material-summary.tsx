@@ -33,7 +33,7 @@ export function MaterialSummary({ data }: { data: ResponseRecipeMaterialDTO }) {
         </div>
         <dl className="grid grid-cols-2 gap-3">
           <div className="min-w-0 rounded-md border border-border bg-card p-3">
-            <dt className="mb-3 flex flex-wrap items-center gap-1 text-sm text-muted-foreground">{data.complete ? "Total kebutuhan" : "Kebutuhan diketahui"}<FormulaHint label="total kebutuhan">Jumlah kebutuhan material seluruh produk selama horizon Forecast.</FormulaHint></dt>
+            <dt className="mb-3 flex flex-wrap items-center gap-1 text-sm text-muted-foreground">{data.complete ? "Total kebutuhan" : "Kebutuhan diketahui"}<FormulaHint label="total kebutuhan">Jumlah kebutuhan material seluruh produk selama horizon Forecast + Total Safety Stock (Safety target + SS Outlet), dalam satuan material.</FormulaHint></dt>
             <dd className="break-words text-xl font-bold tabular-nums text-foreground sm:text-2xl">{bomQuantity.format(data.total_requirement)}</dd>
           </div>
           <div className="min-w-0 rounded-md border border-border bg-card p-3">
@@ -43,7 +43,7 @@ export function MaterialSummary({ data }: { data: ResponseRecipeMaterialDTO }) {
         </dl>
         <div className={cn("flex items-start gap-3 rounded-md border p-4", statusClass)}>
           <StatusIcon className="mt-0.5 size-5 shrink-0" aria-hidden />
-          <div className="space-y-1"><p role="status" className="text-base font-bold">{status}</p><p className="text-sm text-muted-foreground">{!data.complete ? "Total hanya mencakup kebutuhan yang diketahui. Kelengkapan Forecast diperlukan untuk menilai kecukupan stok." : sufficient ? "Persediaan cukup untuk mendukung kebutuhan produksi selama periode ini." : "Segera lakukan pengadaan untuk menghindari hambatan produksi."}</p></div>
+          <div className="space-y-1"><p role="status" className="text-base font-bold">{status}</p><p className="text-sm text-muted-foreground">{!data.complete ? "Total hanya mencakup kebutuhan yang diketahui. Kelengkapan Forecast dan Safety Stock diperlukan untuk menilai kecukupan stok." : sufficient ? "Persediaan cukup untuk mendukung kebutuhan produksi selama periode ini." : "Segera lakukan pengadaan untuk menghindari hambatan produksi."}</p></div>
         </div>
       </CardContent>
     </Card>

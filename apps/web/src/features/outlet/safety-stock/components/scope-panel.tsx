@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useDebouncedUrlInput } from "@/shared/hooks";
 import { Search, SlidersHorizontal, FilterX, ChevronDown } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -11,12 +11,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { MonthPicker } from "@/components/ui/form/month-picker";
+import { SelectFilter } from "@/components/ui/form/select";
 import { useFGCategorySelector } from "@/features/master/fg-category/use.fg-category-picker";
+import { useOutletSelector } from "@/features/outlet/use.outlet-picker";
 import { cn } from "@/lib/utils";
 import type { QueryOutletSafetyStockDTO } from "@erp/shared/outlet/safety-stock/safety-stock.schema";
 import type { FGStatusEnumDTO } from "@erp/shared/enums";
 import { STATUS_LABEL, STATUS_OPTIONS, serviceLevelOptions } from "../format";
 import { DEFAULT_SAFETY_STOCK_PREFS } from "../safety-stock-preferences";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 
 type Props = {
     query: QueryOutletSafetyStockDTO;
@@ -42,10 +45,7 @@ function TextFilter({
     disabled?: boolean;
     max: number;
 }) {
-    const [draft, setDraft] = useState(value);
-    useEffect(() => {
-        setDraft(value);
-    }, [value]);
+    const { value: draft, setValue: setDraft } = useDebouncedUrlInput(value, next => { if (next.trim() !== value) onCommit(next.trim()); });
     const commit = () => {
         if (draft.trim() !== value) onCommit(draft.trim());
     };
@@ -74,21 +74,20 @@ function TextFilter({
 function SearchFilter({
     value,
     onCommit,
+    summary,
 }: {
     value: string;
     onCommit: (next: string) => void;
+    summary: boolean;
 }) {
-    const [draft, setDraft] = useState(value);
-    useEffect(() => {
-        setDraft(value);
-    }, [value]);
+    const { value: draft, setValue: setDraft } = useDebouncedUrlInput(value, next => { if (next.trim() !== value) onCommit(next.trim()); });
     const commit = () => {
         if (draft.trim() !== value) onCommit(draft.trim());
     };
     return (
         <div>
             <Label htmlFor="ss-search" className="text-[10px] font-extrabold uppercase text-muted-foreground">
-                Pencarian (Kode / Nama)
+                {summary ? "Cari produk FG" : "Cari outlet atau produk FG"}
             </Label>
             <InputGroup className="mt-1 bg-card shadow-none">
                 <InputGroupAddon>
@@ -97,7 +96,7 @@ function SearchFilter({
                 <InputGroupInput
                     id="ss-search"
                     className="h-9 text-xs font-medium"
-                    placeholder="Kode atau nama..."
+                    placeholder={summary ? "Nama atau kode FG..." : "Nama atau kode outlet / FG..."}
                     value={draft}
                     maxLength={100}
                     onChange={(event) => setDraft(event.target.value)}
@@ -113,11 +112,12 @@ function SearchFilter({
 
 export function SafetyStockScopePanel({ query, onChange, onReset, summary }: Props) {
     const categories = useFGCategorySelector({ take: 500 });
+    const outlets = useOutletSelector({ take: 500, sortBy: "name", sortOrder: "asc" });
     const selectedCategories = query.category_slug ?? [];
 
     const hasActiveFilters = Boolean(
         query.search ||
-        query.outlet_code ||
+        (!summary && query.outlet_code) ||
         query.product_code ||
         selectedCategories.length > 0 ||
         query.service_level !== DEFAULT_SAFETY_STOCK_PREFS.service_level ||
@@ -126,10 +126,7 @@ export function SafetyStockScopePanel({ query, onChange, onReset, summary }: Pro
         !DEFAULT_SAFETY_STOCK_PREFS.status.every((s) => query.status.includes(s)),
     );
 
-    const toggleStatus = (status: FGStatusEnumDTO, checked: boolean) => {
-        const next = checked ? [...query.status, status] : query.status.filter((item) => item !== status);
-        if (next.length) onChange({ status: [...new Set(next)] });
-    };
+
 
     const toggleCategory = (slug: string, checked: boolean) => {
         const next = checked ? [...selectedCategories, slug] : selectedCategories.filter((item) => item !== slug);
@@ -138,7 +135,6 @@ export function SafetyStockScopePanel({ query, onChange, onReset, summary }: Pro
 
     return (
         <section aria-label="Filter Safety Stock" className="flex flex-col gap-4 rounded-md border border-border bg-muted/50 p-4 shadow-none">
-            {/* Filter Header */}
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-2">
                     <SlidersHorizontal className="size-4 text-primary" aria-hidden />
@@ -168,10 +164,10 @@ export function SafetyStockScopePanel({ query, onChange, onReset, summary }: Pro
                 )}
             </div>
 
-            {/* Filter Controls Grid */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 <SearchFilter
                     value={query.search ?? ""}
+                    summary={summary}
                     onCommit={(next) => onChange({ search: next || undefined })}
                 />
 
@@ -218,57 +214,53 @@ export function SafetyStockScopePanel({ query, onChange, onReset, summary }: Pro
                         Status FG
                     </Label>
                     <div className="mt-1">
-                        <Popover>
-                            <PopoverTrigger asChild>
-                                <Button
-                                    variant="outline"
-                                    className="h-9 w-full justify-between bg-card text-xs font-medium border-border shadow-none"
-                                >
-                                    <span className="truncate">
-                                        {query.status.length === STATUS_OPTIONS.length
-                                            ? "Semua Status (5)"
-                                            : `${query.status.length} Status Dipilih`}
-                                    </span>
-                                    <ChevronDown className="size-4 opacity-50 shrink-0" />
-                                </Button>
-                            </PopoverTrigger>
-                            <PopoverContent className="w-56 p-2 bg-popover" align="start">
-                                <div className="space-y-1">
-                                    <div className="text-[10px] font-extrabold uppercase text-muted-foreground px-2 py-1">
-                                        Pilih Status FG
-                                    </div>
-                                    {STATUS_OPTIONS.map((status) => {
-                                        const isChecked = query.status.includes(status);
-                                        return (
-                                            <label
-                                                key={status}
-                                                className="flex items-center gap-2 rounded-sm px-2 py-1.5 text-xs hover:bg-muted cursor-pointer"
+                        <Select
+                            value={query.status.length === STATUS_OPTIONS.length ? "all" : (query.status.length === 1 ? query.status[0] : "custom")}
+                            onValueChange={(value) => {
+                                if (value === "all") onChange({ status: STATUS_OPTIONS });
+                                else if (value !== "custom") onChange({ status: [value as FGStatusEnumDTO] });
+                            }}
+                        >
+                            <SelectTrigger className="h-9 w-full bg-card text-xs font-medium border-border shadow-none">
+                                <SelectValue placeholder="Pilih status" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all" className="text-xs font-medium">Semua Status</SelectItem>
+                                {STATUS_OPTIONS.map((status) => (
+                                    <SelectItem key={status} value={status} className="text-xs">
+                                        <div className="flex items-center gap-2">
+                                            <StatusPill
+                                                className={cn(
+                                                    "py-0 px-1.5 text-[10px]",
+                                                    status === "ACTIVE" && "border-success/25 bg-success/10 text-success",
+                                                    status === "FAVOURITE" && "border-info/25 bg-info/10 text-info",
+                                                    status === "NEW_LAUNCHING" && "border-primary/25 bg-primary/10 text-primary",
+                                                    status === "DISCONTINUE" && "border-destructive/25 bg-destructive/10 text-destructive",
+                                                    status === "PENDING" && "border-warning/25 bg-warning/10 text-warning",
+                                                )}
                                             >
-                                                <Checkbox
-                                                    checked={isChecked}
-                                                    disabled={isChecked && query.status.length === 1}
-                                                    onCheckedChange={(c) => toggleStatus(status, c === true)}
-                                                />
-                                                <StatusPill
-                                                    className={cn(
-                                                        status === "ACTIVE" && "border-success/25 bg-success/10 text-success",
-                                                        status === "FAVOURITE" && "border-info/25 bg-info/10 text-info",
-                                                        status === "NEW_LAUNCHING" && "border-primary/25 bg-primary/10 text-primary",
-                                                        status === "DISCONTINUE" && "border-destructive/25 bg-destructive/10 text-destructive",
-                                                        status === "PENDING" && "border-warning/25 bg-warning/10 text-warning",
-                                                    )}
-                                                >
-                                                    {STATUS_LABEL[status]}
-                                                </StatusPill>
-                                            </label>
-                                        );
-                                    })}
-                                </div>
-                            </PopoverContent>
-                        </Popover>
+                                                {STATUS_LABEL[status]}
+                                            </StatusPill>
+                                        </div>
+                                    </SelectItem>
+                                ))}
+                                {query.status.length > 1 && query.status.length < STATUS_OPTIONS.length && (
+                                    <SelectItem value="custom" className="text-xs" disabled>
+                                        Beberapa Status ({query.status.length})
+                                    </SelectItem>
+                                )}
+                            </SelectContent>
+                        </Select>
                     </div>
                 </div>
 
+            </div>
+            <Collapsible className="border-t border-border pt-3">
+                <CollapsibleTrigger asChild>
+                    <Button type="button" variant="ghost" size="sm" className="h-8 gap-2 px-0 text-xs font-bold">Filter lanjutan <ChevronDown className="size-3.5" aria-hidden /></Button>
+                </CollapsibleTrigger>
+                <CollapsibleContent className="pt-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 <div>
                     <Label className="text-[10px] font-extrabold uppercase text-muted-foreground">
                         Kategori FG
@@ -283,7 +275,7 @@ export function SafetyStockScopePanel({ query, onChange, onReset, summary }: Pro
                                     <span className="truncate">
                                         {selectedCategories.length === 0
                                             ? "Semua Kategori"
-                                            : `${selectedCategories.length} Kategori Dipilih`}
+                                            : (categories.data?.items ?? []).filter(category => selectedCategories.includes(category.slug)).map(category => category.name).join(", ") || `${selectedCategories.length} kategori`}
                                     </span>
                                     <ChevronDown className="size-4 opacity-50 shrink-0" />
                                 </Button>
@@ -315,7 +307,9 @@ export function SafetyStockScopePanel({ query, onChange, onReset, summary }: Pro
                                                     >
                                                         <Checkbox
                                                             checked={isChecked}
-                                                            onCheckedChange={(c) => toggleCategory(category.slug, c === true)}
+                                                            tabIndex={-1}
+                                                            aria-hidden
+                                                            className="pointer-events-none"
                                                         />
                                                         <span className="truncate">{category.name}</span>
                                                     </CommandItem>
@@ -329,15 +323,28 @@ export function SafetyStockScopePanel({ query, onChange, onReset, summary }: Pro
                     </div>
                 </div>
 
-                <TextFilter
-                    id="ss-outlet"
-                    label={summary ? "Kode Outlet (Nonaktif)" : "Kode Outlet"}
-                    value={query.outlet_code ?? ""}
-                    placeholder={summary ? "Tidak berlaku di ringkasan" : "Filter kode outlet..."}
-                    max={50}
-                    disabled={summary}
-                    onCommit={(next) => onChange({ outlet_code: next || undefined })}
-                />
+                {!summary && (
+                    <div>
+                        <Label
+                            htmlFor="ss-outlet"
+                            className="text-[10px] font-extrabold uppercase text-muted-foreground"
+                        >
+                            Kode Outlet
+                        </Label>
+                        <SelectFilter
+                            id="ss-outlet"
+                            aria-label="Filter outlet"
+                            className="mt-1 bg-card shadow-none"
+                            canSearching
+                            value={query.outlet_code}
+                            placeholder="Semua outlet"
+                            options={outlets.options}
+                            onChange={(value) => onChange({ outlet_code: String(value) })}
+                            onReset={() => onChange({ outlet_code: undefined })}
+                            disabled={summary}
+                        />
+                    </div>
+                )}
 
                 <TextFilter
                     id="ss-product"
@@ -363,7 +370,9 @@ export function SafetyStockScopePanel({ query, onChange, onReset, summary }: Pro
                         </Label>
                     </div>
                 </div>
-            </div>
+                </div>
+                </CollapsibleContent>
+            </Collapsible>
         </section>
     );
 }

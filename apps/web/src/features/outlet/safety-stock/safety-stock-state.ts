@@ -1,6 +1,6 @@
 import { QueryOutletSafetyStockSchema, type QueryOutletSafetyStockDTO } from "@erp/shared/outlet/safety-stock/safety-stock.schema";
 import { currentPeriod } from "../view/view-state";
-import { type SafetyStockPrefs } from "./safety-stock-preferences";
+import { DEFAULT_SAFETY_STOCK_PREFS, type SafetyStockPrefs } from "./safety-stock-preferences";
 
 // One serializer for both the URL and the wire request, so the two can never disagree about list formatting.
 export const toSearchStrings = (query: QueryOutletSafetyStockDTO): Record<string, string> => {
@@ -53,3 +53,6 @@ export const prefsFromQuery = (query: QueryOutletSafetyStockDTO): SafetyStockPre
     category_slug: query.category_slug,
     include_others: query.include_others,
 });
+
+export const resetSafetyStockQuery = (query: QueryOutletSafetyStockDTO): Record<string, string> =>
+    toSearchStrings(normalizeSafetyStockSearch({ month: query.month, year: query.year, take: query.take }, DEFAULT_SAFETY_STOCK_PREFS));

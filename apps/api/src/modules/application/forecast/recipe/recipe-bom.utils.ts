@@ -45,6 +45,7 @@ export type BomFgProjection = {
   history: BomProjectionMonth[];
   forecast: BomProjectionMonth[];
   safety_stock: BomAmount;
+  safety_stock_outlet?: BomAmount;
 };
 export type BomConvertedPeriod = { month: number; year: number; known: Prisma.Decimal; complete: boolean };
 export type BomConvertedValue = { known: Prisma.Decimal; complete: boolean };
@@ -52,6 +53,8 @@ export type BomConvertedAllocation = {
   history: BomConvertedPeriod[];
   monthly: BomConvertedPeriod[];
   safety_stock: BomConvertedValue;
+  safety_stock_outlet: BomConvertedValue;
+  total_safety_stock: BomConvertedValue;
 };
 
 const sumLines = (lines: BomLine[], amount: BomAmount, size: number | null, roundInput = true): BomConvertedValue => {
@@ -77,20 +80,28 @@ export const convertFgAllocation = (
   lines: BomLine[],
   projection: BomFgProjection,
   size: number | null,
-): BomConvertedAllocation => ({
-  history: projection.history.map((period) => ({
-    month: period.month, year: period.year, ...sumLines(lines, period.amount, size, false),
-  })),
-  monthly: projection.forecast.map((period) => ({
-    month: period.month, year: period.year, ...sumLines(lines, period.amount, size),
-  })),
-  safety_stock: sumLines(lines, projection.safety_stock, size),
-});
+): BomConvertedAllocation => {
+  const safety = sumLines(lines, projection.safety_stock, size);
+  const outlet = sumLines(lines, projection.safety_stock_outlet ?? { available: true, value: 0 }, size);
+  return {
+    history: projection.history.map((period) => ({
+      month: period.month, year: period.year, ...sumLines(lines, period.amount, size, false),
+    })),
+    monthly: projection.forecast.map((period) => ({
+      month: period.month, year: period.year, ...sumLines(lines, period.amount, size),
+    })),
+    safety_stock: safety,
+    safety_stock_outlet: outlet,
+    total_safety_stock: { known: safety.known.add(outlet.known), complete: safety.complete && outlet.complete },
+  };
+};
 
 export type BomTotals = {
   history: BomConvertedPeriod[];
   monthly: BomConvertedPeriod[];
   safety_stock: BomConvertedValue;
+  safety_stock_outlet: BomConvertedValue;
+  total_safety_stock: BomConvertedValue;
   fgIds: Set<string>;
 };
 
@@ -101,6 +112,8 @@ export const createBomTotals = (
   history: historyPeriods.map((period) => ({ ...period, known: new Prisma.Decimal(0), complete: true })),
   monthly: monthlyPeriods.map((period) => ({ ...period, known: new Prisma.Decimal(0), complete: true })),
   safety_stock: { known: new Prisma.Decimal(0), complete: true },
+  safety_stock_outlet: { known: new Prisma.Decimal(0), complete: true },
+  total_safety_stock: { known: new Prisma.Decimal(0), complete: true },
   fgIds: new Set<string>(),
 });
 
@@ -124,6 +137,8 @@ export const accumulateBomAllocation = (
     if (target) addValue(target, period);
   });
   addValue(totals.safety_stock, allocation.safety_stock);
+  addValue(totals.safety_stock_outlet, allocation.safety_stock_outlet);
+  addValue(totals.total_safety_stock, allocation.total_safety_stock);
 };
 
 export const bomTotalsToWire = (totals: BomTotals): ResponseRecipeMaterialDTO["totals"] => ({
@@ -134,6 +149,8 @@ export const bomTotalsToWire = (totals: BomTotals): ResponseRecipeMaterialDTO["t
     month: period.month, year: period.year, value: toWireNumber(period.known), complete: period.complete,
   })),
   safety_stock: { value: toWireNumber(totals.safety_stock.known), complete: totals.safety_stock.complete },
+  safety_stock_outlet: { value: toWireNumber(totals.safety_stock_outlet.known), complete: totals.safety_stock_outlet.complete },
+  total_safety_stock: { value: toWireNumber(totals.total_safety_stock.known), complete: totals.total_safety_stock.complete },
 });
 
 /** Legacy BOM consumes stock once, in chronological order. */
@@ -145,3 +162,9 @@ export const calculateBomSafety = (actual: number[], percentage: number, isOther
   const latest = actual.slice(-3);
   return Math.round(latest.reduce((sum, value) => sum + value, 0) / 3 * fraction);
 };
+
+
+export const addBomAmounts = (base: BomAmount, outlet: BomAmount): BomAmount =>
+  base.available && outlet.available
+    ? { available: true, value: toWireNumber(new Prisma.Decimal(base.value).add(outlet.value)) }
+    : { available: false, value: null };

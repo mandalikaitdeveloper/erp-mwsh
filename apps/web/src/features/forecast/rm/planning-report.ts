@@ -29,7 +29,7 @@ export function buildRmPlanningReportQuery(query: QueryForecastRmDTO, columnIds:
 const labels: Record<RmPlanningColumnDTO, string> = {
     rm_code: "Kode RM", rm_name: "Nama RM", lead_time: "Lead Time", moq: "MOQ",
     "sales-history": "Riwayat Penjualan", "forecast-values": "Kebutuhan / Bulan", mape: "MAPE",
-    total_forecast: "Total Forecast", safety_stock: "Safety Stock", total_demand: "Total Demand", need_produce: "Need Produce",
+    total_forecast: "Total Forecast", safety_stock: "Safety Stock", safety_stock_outlet: "SS Outlet", total_safety_stock: "Total Safety Stock", total_demand: "Total Demand", need_produce: "Need Produce",
     recipe_safety_stock_avg: "Recipe Safety Stock", add_ss_ratio: "% Safety", total_need: "Total Need", recommendation: "Rekomendasi",
     workorder: "Workorder", current_stock: "Stok", net_stock: "Net Stock", current_stock_open_po: "Stok + Open PO",
     open_po_monthly: "Open PO / Bulan", total_po: "Total PO", supplier_group: "Grup Supplier", source: "Sumber", total_need_two_months: "Total Need 2 Bulan",
@@ -45,7 +45,7 @@ type RmReportColumn = {
 function valueFor(row: ResponseForecastRmDTO, id: RmPlanningColumnDTO, recommendation: boolean): string | number | null | undefined {
     switch (id) {
         case "total_need": return recommendation ? row.planning?.total_need : row.total_need;
-        case "safety_stock": return recommendation ? row.planning?.safety_stock : row.safety_stock;
+        case "safety_stock": return row.planning?.safety_stock ?? (recommendation ? undefined : row.safety_stock);
         case "total_need_two_months": return row.planning?.total_need_two_months;
         case "recommendation": return recommendation ? row.planning?.recommendation_quantity : row.recommendation_quantity;
         case "need_produce": return recommendation ? row.need_produce : formatRmEngineNeedPurchase(row);
@@ -53,7 +53,9 @@ function valueFor(row: ResponseForecastRmDTO, id: RmPlanningColumnDTO, recommend
         case "source": return row.planning?.source;
         case "workorder": return row.work_order_status && row.work_order_quantity !== null ? `${row.work_order_status}: ${formatPrintQuantity(row.work_order_quantity)}` : "—";
         case "current_stock_open_po": return row.available_stock;
-        case "recipe_safety_stock_avg": return row.effective_safety_stock;
+        case "recipe_safety_stock_avg": return row.planning?.safety_stock ?? (row.total_safety_stock === undefined ? row.effective_safety_stock : row.safety_stock);
+        case "safety_stock_outlet": return row.planning?.safety_stock_outlet ?? (recommendation ? undefined : row.safety_stock_outlet);
+        case "total_safety_stock": return row.planning?.total_safety_stock ?? (recommendation ? undefined : row.total_safety_stock);
         case "total_po": return row.open_po_quantity;
         case "sales-history": case "forecast-values": case "open_po_monthly": return undefined;
         default: return row[id];
@@ -93,7 +95,7 @@ export function renderRmPlanningReport(rows: ResponseForecastRmDTO[], query: Que
     const title = query.group === "FFO" ? "Rekomendasi FFO" : query.group === "FP_IMPORT" ? "Rekomendasi FP Import" : query.group === "FP_LOCAL" ? "Rekomendasi FP Local" : "Master RM";
     const tones: Partial<Record<RmPlanningColumnDTO, string>> = {
         rm_name: "name", rm_code: "code", "sales-history": "sales", "forecast-values": "forecast",
-        total_forecast: "total-forecast", safety_stock: "safety", recipe_safety_stock_avg: "safety",
+        total_forecast: "total-forecast", safety_stock: "safety", safety_stock_outlet: "safety", total_safety_stock: "safety", recipe_safety_stock_avg: "safety",
         total_demand: "demand", total_need: "reference", recommendation: "quantity",
         net_stock: "stock", current_stock: "stock", current_stock_open_po: "stock", open_po_monthly: "openpo", total_po: "openpo",
     };
@@ -129,7 +131,7 @@ export function renderRmPlanningReport(rows: ResponseForecastRmDTO[], query: Que
 /** Render server-projected cells without rebuilding planning calculations. */
 export function renderRmPlanningTableReport(input: ResponseTableReportDTO, preparedBy?: PrintReportIdentity): string {
     const report = ResponseForecastRmReportSchema.parse(input);
-    const tones: Record<string, string> = { rm_name: "name", rm_code: "code", total_forecast: "total-forecast", safety_stock: "safety", recipe_safety_stock_avg: "safety", total_demand: "demand", total_need: "reference", recommendation: "quantity", net_stock: "stock", current_stock: "stock", current_stock_open_po: "stock", total_po: "openpo", need_produce: "rm-need" };
+    const tones: Record<string, string> = { rm_name: "name", rm_code: "code", total_forecast: "total-forecast", safety_stock: "safety", safety_stock_outlet: "safety", total_safety_stock: "safety", recipe_safety_stock_avg: "safety", total_demand: "demand", total_need: "reference", recommendation: "quantity", net_stock: "stock", current_stock: "stock", current_stock_open_po: "stock", total_po: "openpo", need_produce: "rm-need" };
     const tone = (key: string): string => key.startsWith("sales-history:") ? "sales" : key.startsWith("forecast-values:") ? "forecast" : key.startsWith("open_po_monthly:") ? "openpo" : tones[key] ?? "";
     const headers = report.columns.map(column => ({ value: column.label, className: tone(column.key) }));
     const cells = report.rows.map((row, rowIndex) => report.columns.map(column => {

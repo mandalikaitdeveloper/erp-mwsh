@@ -100,3 +100,13 @@ describe("ResponseRecipeMaterialSchema", () => {
     expect(ResponseRecipeMaterialSchema.safeParse({ ...base, stock: Number.NaN, commercial_access: false }).success).toBe(false);
   });
 });
+
+
+test("material totals preserve converted Outlet SS and Total SS", () => {
+  const row = { ...base, commercial_access: false, totals: { ...totals,
+    safety_stock_outlet: { value: 3, complete: true }, total_safety_stock: { value: 5, complete: true } } };
+  const parsed = ResponseRecipeMaterialSchema.parse(row);
+  expect(parsed.totals.safety_stock_outlet?.value).toBe(3);
+  expect(parsed.totals.total_safety_stock?.value).toBe(5);
+  expect(ResponseRecipeMaterialSchema.safeParse({ ...row, totals: { ...row.totals, total_safety_stock: { value: "5", complete: true } } }).success).toBe(false);
+});

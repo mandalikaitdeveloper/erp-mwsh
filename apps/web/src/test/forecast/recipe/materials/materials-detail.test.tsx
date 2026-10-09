@@ -40,6 +40,14 @@ describe("BOM material decisions", () => {
     expect(screen.getByText("Harga beli")).toBeTruthy();
     expect(screen.getByText(/Rp.*0/)).toBeTruthy();
   });
+  it("shows converted outlet and combined safety stock alongside the base allocation", () => {
+    const data: ResponseRecipeMaterialDTO = { ...fixture, allocations: [{ ...fixture.allocations[0]!, safety_stock: { available: true, value: 10 }, safety_stock_outlet: { available: true, value: 7 }, total_safety_stock: { available: true, value: 17 } }], totals: { ...fixture.totals, safety_stock: { value: 10, complete: true }, safety_stock_outlet: { value: 7, complete: false }, total_safety_stock: { value: 17, complete: false } } };
+    render(<MaterialAllocations data={data} />);
+    expect(screen.getByRole("columnheader", { name: "SS Outlet × BOM" })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Total Safety Stock" })).toBeTruthy();
+    for (const value of ["10", "7", "17"]) expect(screen.getAllByText(value)).toHaveLength(2);
+    expect(screen.getAllByText("Diketahui")).toHaveLength(3);
+  });
   it("renders one BE allocation and labels known totals while missing values remain missing", () => {
     render(<MaterialAllocations data={fixture} />);
     expect(screen.getAllByText("FG-A")).toHaveLength(1);

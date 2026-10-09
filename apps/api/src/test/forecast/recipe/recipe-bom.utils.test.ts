@@ -134,3 +134,23 @@ test("actual material usage floors without rounding actual first", () => {
   expect(result.history[0]?.known.toNumber()).toBe(0);
   expect(result.monthly[0]?.known.toNumber()).toBe(1);
 });
+
+
+test("Outlet SS converts to RM units and Total SS sums converted components once", () => {
+  const allocation = convertFgAllocation([{ quantity: "0.5", use_size_calc: true }],
+    { ...projection, safety_stock_outlet: available(3) }, 2);
+  expect(allocation.safety_stock.known.toNumber()).toBe(8);
+  expect(allocation.safety_stock_outlet.known.toNumber()).toBe(3);
+  expect(allocation.total_safety_stock.known.toNumber()).toBe(11);
+  const totals = createBomTotals([], []);
+  accumulateBomAllocation(totals, "fg", allocation);
+  expect(bomTotalsToWire(totals).total_safety_stock).toEqual({ value: 11, complete: true });
+});
+
+test("Total SS equals displayed component sums after per-line flooring", () => {
+  const allocation = convertFgAllocation([{ quantity: "0.5", use_size_calc: false }],
+    { ...projection, safety_stock: available(1), safety_stock_outlet: available(1) }, null);
+  expect(allocation.safety_stock.known.toNumber()).toBe(0);
+  expect(allocation.safety_stock_outlet.known.toNumber()).toBe(0);
+  expect(allocation.total_safety_stock.known.toNumber()).toBe(0);
+});

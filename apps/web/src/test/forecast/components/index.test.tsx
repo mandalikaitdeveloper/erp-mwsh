@@ -121,7 +121,7 @@ const FIXTURE_ROW: ResponseForecastDTO = {
     current_stock: 10,
     need_produce: 5,
     total_forecast: 999,
-    safety_stock: 15,
+    safety_stock: 15, safety_stock_outlet: 6,
     total_demand: 135,
     stock_surplus: 0,
     stock_covered_until: null,
@@ -262,7 +262,7 @@ describe("ForecastList — fg_forecast_active visibility", () => {
 
     test("print and CSV follow persisted visibility, order, pinning and checkbox changes", async () => {
         localStorage.setItem("forecast-table-order", JSON.stringify(["need_produce", "fg_name", "fg_code", "forecast-values"]));
-        localStorage.setItem("forecast-table-visibility", JSON.stringify({ "sales-history": false, add_ss_ratio: false, total_forecast: false, safety_stock: false, total_demand: false, current_stock: false, actions: false }));
+        localStorage.setItem("forecast-table-visibility", JSON.stringify({ "sales-history": false, add_ss_ratio: false, total_forecast: false, safety_stock: false, safety_stock_outlet: false, total_demand: false, current_stock: false, actions: false }));
         localStorage.setItem("forecast-table-pinning", JSON.stringify({ left: ["fg_code"], right: [] }));
         const printSpy = vi.spyOn(forecastService, "report").mockResolvedValue({ title: "Forecast", columns: [{ key: "fg_code", label: "Kode" }], rows: [{ fg_code: "FG001" }], total: 1, periods: [], history_periods: [] });
         const csvSpy = vi.spyOn(forecastService, "exportReportCsv").mockResolvedValue(new Blob(["csv"]));

@@ -89,7 +89,7 @@ const FIXTURE_ROW: ResponseForecastDTO = {
     current_stock: 10,
     need_produce: 5,
     total_forecast: 999,
-    safety_stock: 15,
+    safety_stock: 15, safety_stock_outlet: 6,
     total_demand: 135,
     stock_surplus: 0,
     stock_covered_until: null,

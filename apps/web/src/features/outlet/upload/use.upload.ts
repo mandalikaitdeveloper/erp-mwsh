@@ -11,6 +11,9 @@ import * as uploadService from "./upload.service";
 import { uploadQueries, UPLOAD_QUERY_ROOT } from "./upload.queries";
 import { canSaveUpload, initialUploadState, uploadReducer } from "./upload-state";
 import { VIEW_QUERY_ROOT } from "../view/view.queries";
+import { recipeKeys } from "@/features/forecast/recipe/recipe.queries";
+import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
+import { forecastKeys } from "@/features/forecast/forecast.queries";
 import { SAFETY_STOCK_QUERY_ROOT } from "../safety-stock/safety-stock.queries";
 
 export function useFormOutletUpload(kind: OutletUploadKindDTO) {
@@ -35,7 +38,12 @@ export function useActionOutletUpload(kind: OutletUploadKindDTO) {
                 predicate: (query) => query.queryKey[2] === kind,
                 refetchType: "none",
             });
-            if (kind === "SALES") void queryClient.invalidateQueries({ queryKey: SAFETY_STOCK_QUERY_ROOT, refetchType: "none" });
+            if (kind === "SALES") {
+                void queryClient.invalidateQueries({ queryKey: SAFETY_STOCK_QUERY_ROOT, refetchType: "none" });
+                for (const queryKey of [forecastKeys.all, forecastRmKeys.all, recipeKeys.all, recipeKeys.materialBom]) {
+                    void queryClient.invalidateQueries({ queryKey, refetchType: "none" });
+                }
+            }
             notify({ title: kind === "SALES" ? "Upload Sales" : "Upload BARDAT", message: "Data bulanan berhasil disimpan." });
         },
     });

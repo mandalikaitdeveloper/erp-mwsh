@@ -132,6 +132,8 @@ export function buildForecastRmResponse(
               : 0,
         total_forecast: totalForecast,
         safety_stock: safetyStockQty,
+        safety_stock_outlet: 0,
+        total_safety_stock: effectiveSafetyStock,
         total_demand: totalForecast + safetyStockQty,
         add_ss_ratio: addSsRatioTop,
         mape: anchorForecast?.mape === null || anchorForecast?.mape === undefined

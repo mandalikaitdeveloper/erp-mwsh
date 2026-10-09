@@ -7,18 +7,18 @@ import type { QueryOutletSafetyStockDTO } from "@erp/shared/outlet/safety-stock/
 import { safetyStockQueries } from "./safety-stock.queries";
 
 // Reads require the Sales read permission; the query is skipped entirely without it.
-export function useOutletSafetyStockDetail(query: QueryOutletSafetyStockDTO) {
+export function useOutletSafetyStockDetail(query: QueryOutletSafetyStockDTO, active = true) {
     const user = useAtomValue(currentUserAtom);
     const permissions = usePermissions();
     const options = safetyStockQueries.detail(user?.id ?? "", query);
-    const allowed = !!user && permissions.has(PERMISSIONS.outlet.salesRead);
+    const allowed = active && !!user && permissions.has(PERMISSIONS.outlet.salesRead);
     return useQuery({ ...options, queryFn: allowed ? options.queryFn : skipToken });
 }
 
-export function useOutletSafetyStockSummary(query: QueryOutletSafetyStockDTO) {
+export function useOutletSafetyStockSummary(query: QueryOutletSafetyStockDTO, active = true) {
     const user = useAtomValue(currentUserAtom);
     const permissions = usePermissions();
     const options = safetyStockQueries.summary(user?.id ?? "", query);
-    const allowed = !!user && permissions.has(PERMISSIONS.outlet.salesRead);
+    const allowed = active && !!user && permissions.has(PERMISSIONS.outlet.salesRead);
     return useQuery({ ...options, queryFn: allowed ? options.queryFn : skipToken });
 }

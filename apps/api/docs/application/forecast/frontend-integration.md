@@ -389,3 +389,12 @@ pagination do not narrow this aggregate. The page button shows "Sudah Finalized"
 and disables when true; it is also disabled while loading. Existing permissions,
 requests and error codes remain unchanged. A single aggregate read adds one
 constant database call; CSV exports skip that display-only aggregate.
+
+### Outlet Safety Stock column
+
+`ResponseForecastDTO.safety_stock_outlet` is a nonnegative integer, defaulting to
+0 when parsing older responses. Show it as `Safety Stock Outlet` in FG units,
+separately from warehouse/Forecast safety stock. The backend owns the fixed 80%
+calculation from M−1 Sales; frontend must not calculate it using table rows or
+Outlet localStorage preferences. Use report column ID `safety_stock_outlet` for
+CSV/PDF. Uploading Sales invalidates Forecast cache; BARDAT does not affect it.

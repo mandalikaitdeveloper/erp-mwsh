@@ -229,3 +229,13 @@ describe("ResponseFGRecipeBOMSchema", () => {
     expect(ResponseFGRecipeBOMSchema.safeParse({ ...bomFixture, safety_stock: { available: true, value: Number.POSITIVE_INFINITY } }).success).toBe(false);
   });
 });
+
+
+test("BOM response preserves separate Outlet and Total SS and rejects invalid amounts", () => {
+  const row = { ...bomFixture, safety_stock_outlet: bomAmount(3), total_safety_stock: bomAmount(5) };
+  const parsed = ResponseFGRecipeBOMSchema.parse(row);
+  expect(parsed.safety_stock_outlet).toEqual(bomAmount(3));
+  expect(parsed.total_safety_stock).toEqual(bomAmount(5));
+  expect(ResponseFGRecipeBOMSchema.safeParse({ ...row, safety_stock_outlet: { available: true, value: "3" } }).success).toBe(false);
+  expect(ResponseFGRecipeBOMSchema.safeParse({ ...row, total_safety_stock: { available: true, value: Infinity } }).success).toBe(false);
+});

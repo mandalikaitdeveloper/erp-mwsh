@@ -175,3 +175,14 @@ test.each(["DRAFT", "ADJUSTED"] as const)("%s Percentage rows use current master
         expect(ResponseForecastSchema.parse(actual)).toEqual(actual);
     }
 });
+
+
+test("outlet reserve is a separate display value and does not change production", () => {
+    const fg = product(60, 50, 25);
+    const base = response(fg);
+    const actual = buildForecastResponse(fg, [{ month: 10, year: 2026 }], [], new Map(),
+        [{ month: 9, year: 2026, actual_sales: 0 }], 0, 6);
+    expect(actual.safety_stock_outlet).toBe(6);
+    expect(actual.total_demand).toBe(base.total_demand);
+    expect(actual.need_produce).toBe(base.need_produce);
+});

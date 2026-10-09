@@ -110,6 +110,8 @@ export const ResponseForecastRmSchema = z.object({
   need_produce: z.number(),
   total_forecast: z.number(),
   safety_stock: z.number(),
+  safety_stock_outlet: z.number().finite().nonnegative().optional(),
+  total_safety_stock: z.number().finite().optional(),
   total_demand: z.number(),
   add_ss_ratio: z.number(),
   safety_percentage: z.number(),

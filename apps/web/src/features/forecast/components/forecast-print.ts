@@ -164,7 +164,8 @@ const printForecastReport = (items: ResponseForecastDTO[], options: PrintForecas
         ...history.map((period) => ({ value: `ACT ${periodLabel(period)}`, className: "sales" })),
         ...(active ? [
             ...periods.map((period) => ({ value: `FC ${periodLabel(period)}`, className: "forecast" })),
-            { value: "TOTAL FORECAST", className: "total-forecast" }, { value: "SAFETY STOCK", className: "safety" }, { value: "JML FC", className: "demand" },
+            { value: "TOTAL FORECAST", className: "total-forecast" }, { value: "SAFETY STOCK", className: "safety" },
+            { value: "SAFETY STOCK OUTLET (UNIT, 80%)", className: "safety" }, { value: "JML FC", className: "demand" },
             { value: "CURRENT STOCK", className: "stock" }, { value: "NEED PRODUCE", className: "need" },
         ] : [{ value: "MAPE" }]),
     ];
@@ -188,6 +189,7 @@ const printForecastReport = (items: ResponseForecastDTO[], options: PrintForecas
             ...identity, ...sales, ...forecast,
             { value: forecastNumber(item.monthly_data.reduce((sum, entry) => sum + (entry.final_forecast ?? entry.base_forecast), 0)), className: "num total-forecast" },
             { value: forecastNumber(item.safety_stock), className: "num safety" },
+            { value: forecastNumber(item.safety_stock_outlet), className: "num safety" },
             { value: forecastNumber(item.total_demand), className: "num demand" },
             { value: number(item.current_stock), className: "num stock" },
             { value: needProduceLabel(item), className: "num need" },
@@ -257,7 +259,7 @@ export const downloadCsv = (blob: Blob, filename: string): void => {
 /** Render validated server cells through the existing FG/Others document. */
 export function renderForecastTableReport(input: ResponseTableReportDTO, preparedBy?: PrintReportIdentity): string {
     const report = ResponseForecastReportSchema.parse(input);
-    const tones: Record<string, string> = { fg_code: "code", fg_name: "name", distribution_percentage: "distribution", reference_distribution_percentage: "reference", safety_percentage: "safety-percentage", add_ss_ratio: "safety-percentage", safety_stock_ratio: "safety-percentage", total_forecast: "total-forecast", safety_stock: "safety", total_demand: "demand", current_stock: "stock", need_produce: "need", mape: "percentage" };
+    const tones: Record<string, string> = { fg_code: "code", fg_name: "name", distribution_percentage: "distribution", reference_distribution_percentage: "reference", safety_percentage: "safety-percentage", add_ss_ratio: "safety-percentage", safety_stock_ratio: "safety-percentage", total_forecast: "total-forecast", safety_stock: "safety", safety_stock_outlet: "safety", total_demand: "demand", current_stock: "stock", need_produce: "need", mape: "percentage" };
     const tone = (key: string): string => {
         if (key.startsWith("sales-history:")) return "sales";
         if (key.startsWith("forecast-values:")) {

@@ -2,17 +2,19 @@ import { queryOptions } from "@tanstack/react-query";
 import * as recipeService from "./recipe.service";
 import type { QueryFGRecipeDTO } from "@erp/shared/forecast/recipe/recipe.schema";
 
+export const recipeKeys = { all: ["forecast.recipes"] as const, materialBom: ["forecast.recipe.bom"] as const };
+
 export const recipeQueries = {
     list: (params: QueryFGRecipeDTO) =>
         queryOptions({
-            queryKey: ["forecast.recipes", params],
+            queryKey: [...recipeKeys.all, params],
             queryFn: () => recipeService.list(params),
             staleTime: 0,
             refetchOnWindowFocus: true,
         }),
     detail: (fgSlug: string) =>
         queryOptions({
-            queryKey: ["forecast.recipes", fgSlug],
+            queryKey: [...recipeKeys.all, fgSlug],
             queryFn: () => recipeService.detail(fgSlug),
         }),
     materials: (params: QueryFGRecipeDTO) => {

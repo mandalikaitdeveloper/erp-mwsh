@@ -21,6 +21,7 @@ export type RmPlanningSourceEntry = {
     monthly: Prisma.Decimal[];
     /** Material safety stock derived from the FG actual-sales safety. */
     safety: Prisma.Decimal;
+    outletSafety: Prisma.Decimal;
 };
 
 type GroupedRecipeLine = { fg_id: string; rm_id: string; lines: BomLine[] };
@@ -35,6 +36,7 @@ export const loadRmPlanningSource = async (
     db: ForecastRmReadDb,
     rmIds: string[],
     period: RmPlanningSourcePeriod,
+    outletSafetyStock?: ReadonlyMap<string, number>,
 ): Promise<Map<string, RmPlanningSourceEntry>> => {
     const result = new Map<string, RmPlanningSourceEntry>();
     if (rmIds.length === 0) return result;
@@ -71,7 +73,7 @@ export const loadRmPlanningSource = async (
         start_month: period.month,
         start_year: period.year,
         horizon: readHorizon,
-    });
+    }, outletSafetyStock);
 
     const monthlyPeriods = Array.from({ length: readHorizon }, (_, index) =>
         shiftMonth(period.year, period.month, index),
@@ -91,6 +93,7 @@ export const loadRmPlanningSource = async (
         result.set(rmId, {
             monthly: totals.monthly.map((month) => month.known),
             safety: totals.safety_stock.known,
+            outletSafety: totals.safety_stock_outlet.known,
         });
     }
     return result;

@@ -13,7 +13,7 @@ const REPORT_PAGE_SIZE = 500;
 
 export const DEFAULT_RM_PLANNING_COLUMNS: RmPlanningColumnDTO[] = [
     "rm_code", "rm_name", "supplier_group", "source", "forecast-values",
-    "safety_stock", "total_need", "total_need_two_months", "recommendation",
+    "safety_stock", "safety_stock_outlet", "total_safety_stock", "total_need", "total_need_two_months", "recommendation",
     "current_stock", "net_stock", "current_stock_open_po", "total_po", "workorder",
 ];
 
@@ -58,6 +58,8 @@ const HEADERS: Record<string, string> = {
     mape: "MAPE",
     total_forecast: "TOTAL_FORECAST",
     safety_stock: "SAFETY_STOCK",
+    safety_stock_outlet: "SAFETY_STOCK_OUTLET",
+    total_safety_stock: "TOTAL_SAFETY_STOCK",
     total_demand: "TOTAL_DEMAND",
     need_produce: "NEED_PRODUCE",
     recipe_safety_stock_avg: "RECIPE_SAFETY_STOCK_AVG",
@@ -85,7 +87,9 @@ export const singleValue = (id: string, row: ResponseForecastRmDTO): CsvValue =>
         case "safety_stock": return row.safety_stock;
         case "total_demand": return row.total_demand;
         case "need_produce": return row.need_produce;
-        case "recipe_safety_stock_avg": return row.effective_safety_stock;
+        case "recipe_safety_stock_avg": return row.planning?.safety_stock ?? row.effective_safety_stock;
+        case "safety_stock_outlet": return row.safety_stock_outlet ?? 0;
+        case "total_safety_stock": return row.total_safety_stock ?? row.effective_safety_stock;
         case "add_ss_ratio": return row.add_ss_ratio;
         case "total_need": return row.planning?.total_need ?? row.total_need;
         case "recommendation": return row.recommendation_quantity;

@@ -9,7 +9,7 @@ function fixture(monthly_data: ResponseForecastDTO["monthly_data"] = []): Respon
         fg_slug: "print-test", fg_code: "FG-PRINT", fg_name: "Print <Test>",
         fg_category: null, fg_size: null, fg_unit: null, forecast_group: null,
         z_value: 1.65, lead_time: 30, current_stock: 1500, need_produce: 0,
-        total_forecast: 500, safety_stock: 12, total_demand: 512,
+        total_forecast: 500, safety_stock: 12, safety_stock_outlet: 6, total_demand: 512,
         stock_surplus: 1000, stock_covered_until: { month: 3, year: 2026 },
         add_ss_ratio: 0, safety_percentage: 20, distribution_percentage: 60,
         reference_distribution_percentage: 50, mape: 4.25,
@@ -322,4 +322,15 @@ describe("forecast print utilities", () => {
         expect(html).toContain("Pembelian 13");
         expect(html).toContain('class="need-positive"');
     });
+});
+
+
+test("FG print projects Outlet SS as a separate unit column", () => {
+    const capture = capturePrint();
+    printForecast([fixture()], { columnIds: ["fg_code", "safety_stock_outlet", "safety_stock"] });
+    const doc = capture.html();
+    expect([...doc.querySelectorAll("th")].map(cell => cell.textContent)).toEqual([
+        "#", "KODE", "SAFETY STOCK OUTLET (UNIT, 80%)", "SAFETY STOCK",
+    ]);
+    expect([...doc.querySelectorAll("tbody td")].map(cell => cell.textContent)).toEqual(["1", "FG-PRINT", "6", "12"]);
 });

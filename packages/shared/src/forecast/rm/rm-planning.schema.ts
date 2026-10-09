@@ -14,7 +14,7 @@ const slugs = z.array(slug).min(1, "Pilih minimal satu RM").max(500)
 
 export const RmPlanningColumnSchema = z.enum([
   "rm_code", "rm_name", "lead_time", "moq", "sales-history", "forecast-values",
-  "mape", "total_forecast", "safety_stock", "total_demand", "need_produce",
+  "mape", "total_forecast", "safety_stock", "safety_stock_outlet", "total_safety_stock", "total_demand", "need_produce",
   "recipe_safety_stock_avg", "add_ss_ratio", "total_need", "recommendation",
   "workorder", "current_stock", "net_stock", "current_stock_open_po",
   "open_po_monthly", "total_po", "supplier_group", "source", "total_need_two_months",
@@ -76,6 +76,8 @@ export const ResponseRmPlanningSchema = z.object({
     locked: z.boolean(),
   })).min(1).max(12),
   safety_stock: z.number().finite(),
+  safety_stock_outlet: z.number().finite().nonnegative().optional(),
+  total_safety_stock: z.number().finite().optional(),
   total_need: z.number().finite(),
   total_need_two_months: z.number().finite(),
   recommendation_quantity: z.number().nonnegative(),

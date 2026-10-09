@@ -35,6 +35,8 @@ const allocationSchema = z.object({
   history: ResponseFGRecipeBOMSchema.shape.history,
   monthly: ResponseFGRecipeBOMSchema.shape.forecast,
   safety_stock: ResponseFGRecipeBOMSchema.shape.safety_stock,
+  safety_stock_outlet: ResponseFGRecipeBOMSchema.shape.safety_stock.optional(),
+  total_safety_stock: ResponseFGRecipeBOMSchema.shape.safety_stock.optional(),
 });
 
 const materialFields = {
@@ -55,6 +57,8 @@ const materialFields = {
     history: z.array(totalsEntrySchema),
     monthly: z.array(totalsEntrySchema),
     safety_stock: z.object({ value: z.number().finite(), complete: z.boolean() }),
+    safety_stock_outlet: z.object({ value: z.number().finite(), complete: z.boolean() }).optional(),
+    total_safety_stock: z.object({ value: z.number().finite(), complete: z.boolean() }).optional(),
   }),
 };
 

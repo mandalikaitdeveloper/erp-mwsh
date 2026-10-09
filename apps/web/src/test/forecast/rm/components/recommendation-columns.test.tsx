@@ -36,7 +36,7 @@ const rowData: ResponseForecastRmDTO = {
 
 const onEditNeed = vi.fn();
 function Table({ locked = false }: { locked?: boolean }) {
-    const row = { ...rowData, planning: { source: "FG_BOM" as const, group: null, supplier_priority_valid: true, work_order_id: null, hidden_at: null, effective_horizon: 1, monthly: [{ month: 1, year: 2026, source_need: 0.5, override_need: 0.25, effective_need: 0.25, locked }], safety_stock: 10, total_need: 0.25, total_need_two_months: 0.25, recommendation_quantity: 0.25 } };
+    const row = { ...rowData, planning: { source: "FG_BOM" as const, group: null, supplier_priority_valid: true, work_order_id: null, hidden_at: null, effective_horizon: 1, monthly: [{ month: 1, year: 2026, source_need: 0.5, override_need: 0.25, effective_need: 0.25, locked }], safety_stock: 10, safety_stock_outlet: 7, total_safety_stock: 17, total_need: 0.25, total_need_two_months: 0.25, recommendation_quantity: 0.25 } };
     const columns = getRmRecommendationColumns({ periods: [{ month: 1, year: 2026 }], fgForecastActive: true, onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn(), onWorkOrder: vi.fn(), onEditHorizon: vi.fn(), onEditNeed });
     const table = useReactTable({ data: [row], columns, getCoreRowModel: getCoreRowModel() });
     return <table><thead>{table.getHeaderGroups().map(group => <tr key={group.id}>{group.headers.map(header => <th key={header.id}>{flexRender(header.column.columnDef.header, header.getContext())}</th>)}</tr>)}</thead><tbody data-testid="table-body">{table.getRowModel().rows.map(row => <tr key={row.id}>{row.getVisibleCells().map(cell => <td key={cell.id} data-testid={cell.column.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}</tbody></table>;
@@ -71,4 +71,12 @@ test("locked needs and read-only users cannot edit", () => {
     view.rerender(<Table />);
     expect(screen.getByRole("button", { name: "Ubah kebutuhan Kain Katun Jan 2026" }).hasAttribute("disabled")).toBe(true);
     expect(screen.queryByRole("button", { name: "Buat Workorder" })).toBeNull();
+});
+
+test("keeps base outlet and total safety stock separate without recomputing recommendation", () => {
+    render(<Table />);
+    expect(screen.getByTestId("recipe_safety_stock_avg").textContent).toBe("10");
+    expect(screen.getByTestId("safety_stock_outlet").textContent).toBe("7");
+    expect(screen.getByTestId("total_safety_stock").textContent).toBe("17");
+    expect(screen.getByTestId("recommendation").textContent).toBe("0Perlu beli");
 });

@@ -321,3 +321,26 @@ finalizing again captures fresh values. Percentage snapshots are left in place
 dedicated `forecast:unfinalize` permission — holding `forecast:finalize` alone is
 not enough. No automatic grant: admins assign the key through the RBAC matrix.
 Activity log: `UPDATE` "Forecast Unfinalize:" / "Forecast Others Unfinalize:".
+
+### Safety Stock Outlet (read-only)
+
+Forecast FG list/detail and table CSV/PDF reports expose `safety_stock_outlet`
+in whole FG units. The value is `Σ outlet CEIL(sample SD of weekly Sales × Z80)`
+for the month preceding the Forecast start period (M−1), including year rollover.
+It shares the Outlet Safety Stock owned-week calendar (Monday–Sunday, month of
+Thursday, 4 or 5 weeks) and JSON snapshot reader. All non-deleted outlets are
+included before Forecast pagination; only the returned FG codes are projected.
+
+The level is fixed at 80%, independent of the Outlet page's saved filters or
+service-level preference. `forecast:read` authorizes this aggregate; raw Outlet
+Sales still requires `outlet:sales:read`. Missing Sales or an unconfigured Outlet
+storage returns 0, consistent with the legacy Forecast display. Invalid configured
+storage or corrupt JSON remains an error. This is a live display value, including
+for finalized periods; it is not a persisted historical snapshot and does not
+change FG Forecast safety stock, total demand, or production directly. Recipes
+and RM planning consume the reserve through BOM conversion (see their module docs).
+
+Table reports support the column ID `safety_stock_outlet` and header
+`SAFETY STOCK OUTLET (UNIT, 80%)`. This is a display/report column, not an import
+field. Sales uploads mark cached Forecast queries stale. No schema migration is
+required: JSON remains the Sales source and Outlet business code is already unique.

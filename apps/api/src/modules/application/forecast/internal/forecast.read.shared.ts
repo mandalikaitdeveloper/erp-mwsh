@@ -12,6 +12,7 @@ import {
     type SafetyStockRow,
 } from "./forecast.mapper.utils.js";
 import { assertForecastPeriodRange, shiftMonth } from "./forecast.period.utils.js";
+import { loadForecastOutletSafetyStock } from "./forecast.outlet-safety-stock.shared.js";
 import { loadOpeningFgStock } from "./forecast.stock.shared.js";
 import {
     FG_SELECT,
@@ -322,6 +323,7 @@ export const getForecast = async (
         fgIds = fgPage.map((p) => p.fg_id);
     }
 
+    const outletSafetyStock = await loadForecastOutletSafetyStock(db, anchorYear, anchorMonth);
     const orderedIds = fgIds;
     const items: ResponseForecastDTO[] = [];
     for (let offset = 0; offset < orderedIds.length; offset += 1000) {
@@ -389,6 +391,7 @@ export const getForecast = async (
             ssByFgPeriod.get(fg.id) ?? new Map(),
             salesHistoryMap.get(fg.id) ?? makeZeroSalesHistory(salesHistoryMonths),
             stockByFg.get(fg.id) ?? 0,
+            fg.code ? outletSafetyStock.get(fg.code) ?? 0 : 0,
         ),
     );
 
@@ -470,6 +473,7 @@ export const getForecastDetail = async (
         ssByPeriod.set(`${s.month}|${s.year}`, s);
     }
 
+    const outletSafetyStock = await loadForecastOutletSafetyStock(db, year, month);
     return buildForecastResponse(
         fg,
         monthsWindow,
@@ -477,5 +481,6 @@ export const getForecastDetail = async (
         ssByPeriod,
         salesHistoryMap.get(fg_id) ?? makeZeroSalesHistory(salesHistoryMonths),
         openingStockByFg.get(fg_id) ?? 0,
+        fg.code ? outletSafetyStock.get(fg.code) ?? 0 : 0,
     );
 };

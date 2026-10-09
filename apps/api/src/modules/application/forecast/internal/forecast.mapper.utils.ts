@@ -50,6 +50,7 @@ export function buildForecastResponse(
     ssByPeriod: Map<string, SafetyStockRow>,
     salesHistory: SalesHistory,
     currentStock: number,
+    outletSafetyStock = 0,
 ): ResponseForecastDTO {
     const grossByMonth = monthsWindow.map((m) => {
         const f = fgForecasts.find(
@@ -157,6 +158,7 @@ export function buildForecastResponse(
         stock_covered_until: allocation.coveredUntil,
         total_forecast: totalForecast,
         safety_stock: safetyStockQty,
+        safety_stock_outlet: outletSafetyStock,
         total_demand: totalForecast + safetyStockQty,
         add_ss_ratio: addSsRatioTop,
         ...(isFinalizedPercentage ? { percentage_snapshot_available: hasPercentageSnapshot } : {}),

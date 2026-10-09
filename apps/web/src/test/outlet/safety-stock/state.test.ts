@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { changeSafetyStockQuery, normalizeSafetyStockSearch, toSearchStrings } from "@/features/outlet/safety-stock/safety-stock-state";
+import { changeSafetyStockQuery, normalizeSafetyStockSearch, toSearchStrings, resetSafetyStockQuery } from "@/features/outlet/safety-stock/safety-stock-state";
 import { DEFAULT_SAFETY_STOCK_PREFS } from "@/features/outlet/safety-stock/safety-stock-preferences";
 
 it("URL values win over stored preferences; storage fills only what the URL omits", () => {
@@ -25,4 +25,12 @@ it("changing a filter resets pagination; the result is URL-string form for navig
 
 it("invalid URL values are rejected by the shared schema rather than silently used", () => {
     expect(() => normalizeSafetyStockSearch({ month: "11", year: "2026", service_level: "82" }, DEFAULT_SAFETY_STOCK_PREFS)).toThrow();
+});
+
+it("reset keeps the selected period and page size while clearing filters", () => {
+    const query = normalizeSafetyStockSearch({ month: "2", year: "2025", take: "100", page: "4", search: "Parfum", outlet_code: "A", service_level: "95" }, DEFAULT_SAFETY_STOCK_PREFS);
+    const reset = resetSafetyStockQuery(query);
+    expect(reset).toMatchObject({ month: "2", year: "2025", take: "100", page: "1", service_level: "80" });
+    expect(reset).not.toHaveProperty("search");
+    expect(reset).not.toHaveProperty("outlet_code");
 });

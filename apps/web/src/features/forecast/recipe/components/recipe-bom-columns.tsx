@@ -41,10 +41,14 @@ export function recipeBomColumns(period: QueryFGRecipeBOMDTO): ColumnDef<Respons
         return <BomPeriodValues periods={bomPeriods(period, history)} history={history} entries={history ? calculation?.history : calculation?.forecast} missingLabel={missingLabel} />;
       },
     } satisfies ColumnDef<ResponseFGRecipeDTO>)),
-    {
-      id: "bom-safety-stock", enableSorting: false,
-      header: () => <span className="flex items-center justify-center gap-1 text-[10px] font-black uppercase text-info"><ShieldCheck className="size-3" aria-hidden />Safety target</span>,
-      cell: ({ row }) => <div className="text-center"><span className="inline-flex rounded-md border border-info/25 bg-info/10 px-3 py-1 text-xs font-bold tabular-nums text-info"><BomAmount amount={row.original.calculation?.safety_stock} missingLabel={!row.original.calculation ? "Perhitungan belum tersedia" : !row.original.calculation.eligible ? "FG tidak memenuhi syarat" : "Belum ada Safety Stock"} /></span></div>,
-    },
+    ...([
+      ["safety_stock", "Safety target"],
+      ["safety_stock_outlet", "SS Outlet"],
+      ["total_safety_stock", "Total Safety Stock"],
+    ] as const).map(([field, label]) => ({
+      id: `bom-${field.replaceAll("_", "-")}`, enableSorting: false,
+      header: () => <span className="flex items-center justify-center gap-1 text-[10px] font-black uppercase text-info"><ShieldCheck className="size-3" aria-hidden />{label}</span>,
+      cell: ({ row }) => <div className="text-center"><span className="inline-flex rounded-md border border-info/25 bg-info/10 px-3 py-1 text-xs font-bold tabular-nums text-info"><BomAmount amount={row.original.calculation?.[field]} missingLabel={!row.original.calculation ? "Perhitungan belum tersedia" : !row.original.calculation.eligible ? "FG tidak memenuhi syarat" : "Belum ada Safety Stock"} /></span></div>,
+    } satisfies ColumnDef<ResponseFGRecipeDTO>)),
   ];
 }

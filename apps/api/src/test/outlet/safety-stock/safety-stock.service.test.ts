@@ -148,3 +148,37 @@ test("detail drops a summary-only sort key from its echo and falls back to produ
     expect(result.query.sortBy).toBeUndefined();
     expect(result.data.map((row) => `${row.product_code}|${row.outlet_code}`)).toEqual([`${prefix}FG-1|${prefix}A`, `${prefix}FG-1|${prefix}B`]);
 });
+
+
+test("Forecast FG reads M−1 Outlet SS consistently in list, selected report and CSV", async () => {
+    const { get, reportRows, reportCsv } = await import("../../../modules/application/forecast/forecast.service.js");
+    const { QueryForecastSchema } = await import("@erp/shared/forecast/forecast.schema");
+    const forecastQuery = QueryForecastSchema.parse({ start_month: "12", start_year: "2026", search: `${prefix}FG-1`, take: "1" });
+    const list = await get(forecastQuery);
+    const fg = list.items.find(row => row.fg_code === `${prefix}FG-1`)!;
+    expect(fg.safety_stock_outlet).toBe(3);
+    const request: import("@erp/shared/forecast/forecast.schema").RequestForecastReportDTO = { scope: "SELECTED", selected_ids: [fg.fg_slug],
+        columns: ["fg_code", "safety_stock_outlet"],
+        query: { start_month: 12, start_year: 2026, search: `${prefix}FG-1` } };
+    const report = await reportRows(request);
+    expect(report.rows).toEqual([{ fg_code: `${prefix}FG-1`, safety_stock_outlet: 3 }]);
+    const csv = (await reportCsv(request)).toString("utf8");
+    expect(csv).toContain('"SAFETY STOCK OUTLET (UNIT, 80%)"');
+    expect(csv).toContain(`${prefix}FG-1,3`);
+});
+
+test("Forecast M−1 crosses January into December and missing Sales stays zero", async () => {
+    const { loadForecastOutletSafetyStock } = await import("../../../modules/application/forecast/internal/forecast.outlet-safety-stock.shared.js");
+    const rows = [1, 2, 3, 4, 5].map((quantity, index) => ({
+        outlet_code: `${prefix}A`, product_code: `${prefix}FG-1`,
+        date: `2026-12-${String(3 + index * 7).padStart(2, "0")}`, quantity,
+    }));
+    await writeFile(join(root, "sales/2026-12.json"), JSON.stringify(rows));
+    try {
+        const result = await loadForecastOutletSafetyStock(prisma, 2027, 1);
+        expect(result.get(`${prefix}FG-1`)).toBe(2);
+        expect((await loadForecastOutletSafetyStock(prisma, 2026, 9)).size).toBe(0);
+    } finally {
+        await rm(join(root, "sales/2026-12.json"));
+    }
+});

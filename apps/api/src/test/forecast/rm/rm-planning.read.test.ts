@@ -261,3 +261,70 @@ describe("getForecastRm nonactive engine overlay", () => {
         );
     });
 });
+
+
+test("Outlet SS flows through BOM conversion and is included once in RM recommendation", async () => {
+    const { mkdtemp, mkdir, writeFile, rm: remove } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const root = await mkdtemp(join(tmpdir(), "rm-outlet-safety-"));
+    const previous = process.env.OUTLET_JSON_STORAGE_DIR;
+    const { rmId, rmSlug } = await seedActivePlanningFixture();
+    const outlet = await prisma.outlet.create({ data: { code: "RMPR-OUTLET", slug: "rmpr-outlet", name: "Planning outlet" } });
+    await prisma.rMStock.create({ data: { rm_id: rmId, location_id: "RMPR-LOC", period_month: monthDate(10, 2026), qty: 50 } });
+    try {
+        await mkdir(join(root, "sales"));
+        await writeFile(join(root, "sales/2026-09.json"), JSON.stringify([11, 9, 15, 10].map((quantity, index) => ({
+            outlet_code: outlet.code, product_code: `${FG_PREFIX}CORE`, date: `2026-09-${String(1 + index * 7).padStart(2, "0")}`, quantity,
+        }))));
+        process.env.OUTLET_JSON_STORAGE_DIR = root;
+        const period = { start_month: 10, start_year: 2026, horizon: 2 };
+        const recipes = await recipeService.list({ ...period, search: `${FG_PREFIX}CORE`, recipe_state: "with_recipe" });
+        const calculation = recipes.items[0]!.calculation!;
+        expect(calculation.safety_stock.value).toBe(9);
+        expect(calculation.safety_stock_outlet?.value).toBe(3);
+        expect(calculation.total_safety_stock?.value).toBe(12);
+        expect(calculation.ingredients[0]!.safety_stock_outlet?.value).toBe(6);
+        expect(calculation.ingredients[0]!.total_safety_stock?.value).toBe(24);
+        const recipeReportRequest: import("@erp/shared/forecast/recipe/recipe.schema").RequestFGRecipeTableReportDTO = { scope: "SELECTED", selected_ids: [recipes.items[0]!.fg_slug],
+            columns: ["bom-safety-stock", "bom-safety-stock-outlet", "bom-total-safety-stock"],
+            query: period };
+        const recipeReport = await recipeService.reportRows(recipeReportRequest);
+        expect(recipeReport.rows).toEqual([{ "bom-safety-stock": 9, "bom-safety-stock-outlet": 3, "bom-total-safety-stock": 12 }]);
+        const recipeCsv = (await recipeService.reportCsv(recipeReportRequest)).toString("utf8");
+        expect(recipeCsv).toContain("9,3,12");
+        const material = await materialService.detail(rmSlug, { ...period, horizon: 4 });
+        expect(material.totals.safety_stock_outlet?.value).toBe(6);
+        expect(material.totals.total_safety_stock?.value).toBe(24);
+        expect(material.total_requirement).toBe(124);
+        expect(material.stock_gap).toBe(-74);
+        const list = await withRmPlanningSnapshot(prisma, db => getForecastRm(db, { ...period, search: RM_PREFIX }));
+        const detail = await withRmPlanningSnapshot(prisma, db => getForecastRmDetail(db, rmSlug, 10, 2026, 2));
+        for (const row of [list.items[0]!, detail]) {
+            expect(row.planning?.safety_stock).toBe(18);
+            expect(row.safety_stock_outlet).toBe(6);
+            expect(row.total_safety_stock).toBe(24);
+            expect(row.net_stock).toBe(26);
+            expect(row.recommendation_quantity).toBe(74);
+        }
+        const { reportRows } = await import("../../../modules/application/forecast/rm/rm-forecast.service.js");
+        const report = await reportRows({ scope: "SELECTED", selected_ids: [rmSlug], columns: ["safety_stock_outlet", "total_safety_stock", "recommendation"], query: period });
+        expect(report.rows[0]).toEqual({ safety_stock_outlet: 6, total_safety_stock: 24, recommendation: 74 });
+        await setMode(false);
+        await prisma.rMForecast.create({ data: {
+            rm_id: rmId, month: 10, year: 2026, base_forecast: 100, final_forecast: 100,
+            model_used: "LINEAR_REGRESSION", status: "DRAFT",
+            forecast_for: monthDate(10, 2026), generated_in: monthDate(10, 2026),
+        } });
+        const engine = await withRmPlanningSnapshot(prisma, db => getForecastRmDetail(db, rmSlug, 10, 2026, 2));
+        expect(engine.planning?.source).toBe("RM_ENGINE");
+        expect(engine.safety_stock_outlet).toBe(6);
+        expect(engine.total_safety_stock).toBe((engine.planning?.safety_stock ?? 0) + 6);
+        expect(engine.recommendation_quantity).toBe(Math.max(0, engine.total_need + engine.total_safety_stock! - 50 - engine.open_po_quantity));
+    } finally {
+        if (previous === undefined) delete process.env.OUTLET_JSON_STORAGE_DIR;
+        else process.env.OUTLET_JSON_STORAGE_DIR = previous;
+        await prisma.outlet.delete({ where: { id: outlet.id } });
+        await remove(root, { recursive: true, force: true });
+    }
+});

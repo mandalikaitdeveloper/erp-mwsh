@@ -5,6 +5,7 @@ import {
   type ForecastRow,
 } from "../internal/forecast.mapper.utils.js";
 import { shiftMonth } from "../internal/forecast.period.utils.js";
+import { loadForecastOutletSafetyStock } from "../internal/forecast.outlet-safety-stock.shared.js";
 import { loadOpeningFgStock } from "../internal/forecast.stock.shared.js";
 import {
   FG_SELECT,
@@ -28,6 +29,7 @@ export const loadBomProjection = async (
   db: ForecastReadDb,
   fgIds: string[],
   period: BomPeriod,
+  outletSafetyStock?: ReadonlyMap<string, number>,
 ): Promise<Map<string, BomFgProjectionEntry>> => {
   if (fgIds.length === 0) return new Map();
 
@@ -49,7 +51,7 @@ export const loadBomProjection = async (
   const eligibleIds = fgs.map((fg) => fg.id);
   const windowPeriods = months.map((month) => ({ year: month.year, month: month.month }));
 
-  const [forecasts, openingStockByFg, issuanceRows] = await Promise.all([
+  const [forecasts, openingStockByFg, issuanceRows, outletSafety] = await Promise.all([
     db.forecast.findMany({
       where: {
         fg_id: { in: eligibleIds },
@@ -65,6 +67,7 @@ export const loadBomProjection = async (
         OR: historyPeriods.map((month) => ({ year: month.year, month: month.month })),
       },
     }),
+    outletSafetyStock === undefined ? loadForecastOutletSafetyStock(db, period.start_year, period.start_month) : Promise.resolve(outletSafetyStock),
   ]);
 
   const forecastsByFg = new Map<string, ForecastRow[]>();
@@ -102,7 +105,8 @@ export const loadBomProjection = async (
     ) };
     result.set(fg.id, {
       size: fg.size?.size ?? null,
-      projection: { history: historyAmounts, forecast, safety_stock: safetyStock },
+      projection: { history: historyAmounts, forecast, safety_stock: safetyStock,
+        safety_stock_outlet: { available: true, value: outletSafety.get(fg.code) ?? 0 } },
     });
   }
   return result;

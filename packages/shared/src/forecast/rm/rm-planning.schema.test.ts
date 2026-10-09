@@ -138,3 +138,9 @@ describe("RM planning response contract", () => {
     expect(ResponseRmPlanningSchema.safeParse({ ...valid, monthly: [] }).success).toBe(false);
   });
 });
+
+
+test("planning reports accept separate Outlet SS and Total SS columns", () => {
+  expect(RmPlanningColumnSchema.safeParse("safety_stock_outlet").success).toBe(true);
+  expect(RmPlanningColumnSchema.safeParse("total_safety_stock").success).toBe(true);
+});

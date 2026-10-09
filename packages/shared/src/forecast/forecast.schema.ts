@@ -118,6 +118,7 @@ export const ResponseForecastSchema = z.object({
   need_produce: z.number(),
   total_forecast: z.number(),
   safety_stock: z.number(),
+  safety_stock_outlet: z.number().int().nonnegative().default(0),
   total_demand: z.number(),
   stock_surplus: z.number().finite().nonnegative(),
   stock_covered_until: z

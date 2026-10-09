@@ -322,6 +322,22 @@ export function getForecastColumns({
             cell: ({ row }) => <span className="font-mono text-sm font-bold tabular-nums text-success">{formatForecastQty(row.original.safety_stock)}</span>,
         },
         {
+            id: "safety_stock_outlet",
+            accessorKey: "safety_stock_outlet",
+            header: () => (
+                <span className="flex items-center gap-1 text-[9px] uppercase whitespace-nowrap">
+                    Safety Stock Outlet
+                    <FormulaHint
+                        title="Safety Stock Outlet · layanan 80%"
+                        formula="Σ outlet CEIL(SD Sales mingguan × 0,8416212336)"
+                        description="Total seluruh outlet per FG dari Sales bulan sebelum periode awal Forecast (M−1). Minggu Senin–Minggu mengikuti bulan pemilik hari Kamis, sebanyak 4 atau 5 minggu. Layanan tetap 80%; satuan unit FG. Nilai ini ditampilkan terpisah dari Safety Stock Forecast."
+                    />
+                </span>
+            ),
+            cell: ({ row }) => <span className="font-mono text-sm font-bold tabular-nums">{formatForecastQty(row.original.safety_stock_outlet)} unit</span>,
+            size: 180,
+        },
+        {
             id: "total_demand",
             header: () => (
                 <span className="flex items-center gap-1 text-[9px] uppercase">

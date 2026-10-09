@@ -8,7 +8,7 @@ import type { RequestFGRecipeDTO, ResponseFGRecipeDTO, QueryFGRecipeDTO, Respons
 import { FG_RECIPE_INCLUDE, mapRecipeResponse, recipeOrderSql, recipeWhereSql } from "./recipe-read.shared.js";
 import type { FGWithRecipe } from "./recipe-read.shared.js";
 import { loadBomProjection, type BomFgProjectionEntry } from "./recipe-bom.shared.js";
-import { convertBomAmount, type BomAmount } from "./recipe-bom.utils.js";
+import { addBomAmounts, convertBomAmount, type BomAmount } from "./recipe-bom.utils.js";
 import { assertForecastPeriodRange, shiftMonth } from "../internal/forecast.period.utils.js";
 
 const DEFAULT_BOM_HORIZON = 4;
@@ -33,26 +33,35 @@ const buildBomCalculation = (
             history: historyPeriods.map((month) => ({ ...month, amount: MISSING_BOM_AMOUNT })),
             forecast: forecastPeriods.map((month) => ({ ...month, amount: MISSING_BOM_AMOUNT })),
             safety_stock: MISSING_BOM_AMOUNT,
+            safety_stock_outlet: MISSING_BOM_AMOUNT,
+            total_safety_stock: MISSING_BOM_AMOUNT,
             ingredients: items.map((item, index) => ({
                 line_index: index,
                 rm_slug: item.rm.slug,
                 valid: item.rm.deleted_at === null,
                 monthly: forecastPeriods.map((month) => ({ ...month, amount: MISSING_BOM_AMOUNT })),
                 safety_stock: MISSING_BOM_AMOUNT,
+                safety_stock_outlet: MISSING_BOM_AMOUNT,
+                total_safety_stock: MISSING_BOM_AMOUNT,
             })),
         };
     }
 
     const { projection, size } = entry;
+    const outletSafety = projection.safety_stock_outlet ?? { available: true, value: 0 };
     return {
         period,
         eligible: true,
         history: projection.history,
         forecast: projection.forecast,
         safety_stock: projection.safety_stock,
+        safety_stock_outlet: outletSafety,
+        total_safety_stock: addBomAmounts(projection.safety_stock, outletSafety),
         ingredients: items.map((item, index) => {
             const valid = item.rm.deleted_at === null;
             const quantity = item.quantity.toString();
+            const baseSafety = valid ? convertBomAmount(projection.safety_stock, quantity, item.use_size_calc, size) : MISSING_BOM_AMOUNT;
+            const outlet = valid ? convertBomAmount(outletSafety, quantity, item.use_size_calc, size) : MISSING_BOM_AMOUNT;
             return {
                 line_index: index,
                 rm_slug: item.rm.slug,
@@ -61,9 +70,9 @@ const buildBomCalculation = (
                     ...month,
                     amount: valid ? convertBomAmount(month.amount, quantity, item.use_size_calc, size) : MISSING_BOM_AMOUNT,
                 })),
-                safety_stock: valid
-                    ? convertBomAmount(projection.safety_stock, quantity, item.use_size_calc, size)
-                    : MISSING_BOM_AMOUNT,
+                safety_stock: baseSafety,
+                safety_stock_outlet: outlet,
+                total_safety_stock: addBomAmounts(baseSafety, outlet),
             };
         }),
     };
@@ -271,14 +280,23 @@ export const reportRows = async (request: import("@erp/shared/forecast/recipe/re
         const ids = await tx.$queryRaw<Array<{ id: string }>>`SELECT fg.id FROM finish_goods fg LEFT JOIN fg_recipes fr ON fr.fg_id=fg.id ${predicate} ORDER BY ${recipeOrderSql(query)}`;
         const records: FGWithRecipe[] = [];
         for (let index = 0; index < ids.length; index += 1000) records.push(...await tx.finishGood.findMany({ where: { id: { in: ids.slice(index,index+1000).map(r => r.id) } }, include: FG_RECIPE_INCLUDE }));
+        const projection = keys.some(key => key.startsWith("bom-"))
+            ? await loadBomProjection(tx, ids.map(row => row.id), {
+                start_month: query.start_month ?? new Date().getUTCMonth() + 1,
+                start_year: query.start_year ?? new Date().getUTCFullYear(),
+                horizon: query.horizon ?? 4,
+            }) : new Map<string, BomFgProjectionEntry>();
         const byId = new Map(records.map(row => [row.id, row]));
         const rows = ids.flatMap(({ id }) => {
             const fg = byId.get(id); if (!fg) return [];
             const row = mapRecipeResponse(fg);
+            const calculated = projection.get(id)?.projection;
+            const outlet = calculated?.safety_stock_outlet;
+            const total = calculated ? addBomAmounts(calculated.safety_stock, outlet ?? { available: true, value: 0 }) : undefined;
             const items = expanded && row.items.length ? row.items : [undefined];
-            return items.map(item => Object.fromEntries(keys.map(key => [key, key === "updated_at" ? new Date(row.updated_at).toISOString() : key === "rm_barcode" ? item?.rm_barcode ?? null : key === "rm_name" ? item?.rm_name ?? null : key === "rm_unit" ? item?.rm_unit ?? null : key === "quantity" ? item?.quantity ?? null : key === "use_size_calc" ? item?.use_size_calc ?? null : row[key]])));
+            return items.map(item => Object.fromEntries(keys.map(key => [key, key === "bom-safety-stock" ? calculated?.safety_stock.value ?? null : key === "bom-safety-stock-outlet" ? outlet?.value ?? null : key === "bom-total-safety-stock" ? total?.value ?? null : key === "updated_at" ? new Date(row.updated_at).toISOString() : key === "rm_barcode" ? item?.rm_barcode ?? null : key === "rm_name" ? item?.rm_name ?? null : key === "rm_unit" ? item?.rm_unit ?? null : key === "quantity" ? item?.quantity ?? null : key === "use_size_calc" ? item?.use_size_calc ?? null : row[key]])));
         });
-        return ResponseFGRecipeTableReportSchema.parse({ title: "FG Recipes", columns: keys.map(key => ({ key, label: key.replaceAll("_", " ") })), rows, total: rows.length });
+        return ResponseFGRecipeTableReportSchema.parse({ title: "FG Recipes", columns: keys.map(key => ({ key, label: key === "bom-safety-stock" ? "Safety Stock" : key === "bom-safety-stock-outlet" ? "Safety Stock Outlet" : key === "bom-total-safety-stock" ? "Total Safety Stock" : key.replaceAll("_", " ") })), rows, total: rows.length });
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 120_000 });
 };
 export const reportCsv = async (request: import("@erp/shared/forecast/recipe/recipe.schema").RequestFGRecipeTableReportDTO): Promise<Buffer> => {

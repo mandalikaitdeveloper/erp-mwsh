@@ -60,3 +60,15 @@ test("whole-period finalization metadata validates booleans and preserves old li
     expect(ResponseForecastListSchema.parse({ ...list, period_finalized: true }).period_finalized).toBe(true);
     expect(ResponseForecastListSchema.safeParse({ ...list, period_finalized: "true" }).success).toBe(false);
 });
+
+
+test("outlet safety stock validates whole units and exports separately from warehouse safety", () => {
+    const row = ResponseForecastSchema.parse({ ...item, safety_stock_outlet: 6 });
+    expect(row).toHaveProperty("safety_stock_outlet", 6);
+    expect(ResponseForecastSchema.safeParse({ ...item, safety_stock_outlet: -1 }).success).toBe(false);
+    expect(ResponseForecastSchema.safeParse({ ...item, safety_stock_outlet: 1.5 }).success).toBe(false);
+    const columns = buildForecastReportColumns([row], ["safety_stock_outlet"]);
+    expect(columns.map(column => column.label)).toEqual(["SAFETY STOCK OUTLET (UNIT, 80%)"]);
+    expect(columns[0]!.value(row)).toBe(6);
+    expect(row.total_demand).toBe(210);
+});

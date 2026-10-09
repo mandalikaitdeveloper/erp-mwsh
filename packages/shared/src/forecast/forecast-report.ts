@@ -4,7 +4,7 @@ import type { ResponseForecastDTO } from "./forecast.schema.js";
 export const FORECAST_REPORT_COLUMN_IDS = [
     "fg_code", "fg_name", "distribution_percentage", "reference_distribution_percentage",
     "safety_percentage", "sales-history", "forecast-values", "add_ss_ratio",
-    "total_forecast", "safety_stock", "total_demand", "current_stock", "need_produce", "mape",
+    "total_forecast", "safety_stock", "safety_stock_outlet", "total_demand", "current_stock", "need_produce", "mape",
 ] as const;
 export type ForecastReportColumnId = typeof FORECAST_REPORT_COLUMN_IDS[number];
 export const isForecastReportColumnId = (id: string): id is ForecastReportColumnId =>
@@ -41,6 +41,7 @@ export function buildForecastReportColumns(items: ResponseForecastDTO[], ids: re
         ],
         total_forecast: [{ label: "TOTAL FORECAST", tone: "total-forecast", value: (item) => pure ? grossTotal(item) : item.total_forecast }],
         safety_stock: [{ label: "SAFETY STOCK", tone: "safety", value: (item) => item.safety_stock }],
+        safety_stock_outlet: [{ label: "SAFETY STOCK OUTLET (UNIT, 80%)", tone: "safety", value: (item) => item.safety_stock_outlet }],
         total_demand: [{ label: "JML FC", tone: "demand", value: (item) => pure ? grossTotal(item) + item.safety_stock : item.total_demand }],
         current_stock: [{ label: "CURRENT STOCK", tone: "stock", value: (item) => item.current_stock }],
         need_produce: [{ label: "NEED PRODUCE", tone: "need", value: (item) => item.need_produce }],

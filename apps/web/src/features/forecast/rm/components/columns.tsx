@@ -222,19 +222,30 @@ export function getForecastRmColumns({
                 Safety Stok
                 <FormulaHint
                   title="Safety Stock Quantity"
-                  formula={planningMode ? "Safety Stock dari planning aktif" : "SS Qty = Z-value × MAE × Faktor Lead Time"}
-                  description={planningMode ? "Safety Stock menggunakan sumber aktual legacy 3 bulan." : "Faktor Lead Time = √(lead time ÷ 30) jika toggle 'Gunakan Lead Time' aktif, selain itu 1. MAE dari engine forecast."}
+                  formula="Safety Stock dasar dari sumber planning aktif"
+                  description="Safety Stock dasar diterima dari backend sesuai mode Forecast aktif; ditambah SS Outlet menjadi Total Safety Stock."
                 />
               </span>
             ),
             cell: ({ row }) => (
               <span className="font-mono text-sm tabular-nums">
-                {planningMode ? (row.original.planning ? formatQty(row.original.planning.safety_stock) : "Tidak tersedia") : formatQty(row.original.safety_stock)}
+                {planningMode ? (row.original.planning ? formatQty(row.original.planning.safety_stock) : "Tidak tersedia") : formatQty(row.original.planning?.safety_stock ?? row.original.safety_stock)}
               </span>
             ),
           },
         ] satisfies ColumnDef<ResponseForecastRmDTO>[])
       : []),
+    ...([
+      ["safety_stock_outlet", "SS Outlet", "SS Outlet = Σ(SS Outlet FG × konversi BOM)"],
+      ["total_safety_stock", "Total Safety Stock", "Total Safety Stock = Safety Stock dasar + SS Outlet"],
+    ] as const).map(([field, label, formula]) => ({
+      id: field,
+      header: () => <span className="flex items-center gap-1 text-[9px] uppercase">{label}<FormulaHint title={label} formula={formula} description="Nilai dihitung backend dalam satuan RM. Total Safety Stock digunakan satu kali pada kebutuhan dan stok tersedia." /></span>,
+      cell: ({ row }) => {
+        const value = row.original.planning?.[field] ?? row.original[field];
+        return <span className="font-mono text-sm tabular-nums">{value === undefined ? "Tidak tersedia" : formatQty(value)}</span>;
+      },
+    } satisfies ColumnDef<ResponseForecastRmDTO>)),
     {
       id: "total_demand",
       header: () => (
@@ -242,8 +253,8 @@ export function getForecastRmColumns({
           Total Demand
           <FormulaHint
             title="Total Demand"
-            formula="Total Demand = Total Forecast + Safety Stock"
-            description="Angka acuan kebutuhan total: total forecast ditambah stok pengaman."
+            formula="Total Demand = Total Forecast + Total Safety Stock"
+            description="Angka acuan kebutuhan total: total forecast ditambah Total Safety Stock."
           />
         </span>
       ),
@@ -295,13 +306,13 @@ export function getForecastRmColumns({
                 <FormulaHint
                   title={`Safety Stock — Avg ${safetyWindowMonths} Bulan`}
                   formula={`Safety Stock = AVG(penjualan RM dari BOM, ${safetyWindowMonths} bulan terakhir)`}
-                  description={`Info saja — rata-rata kebutuhan RM ${safetyWindowMonths} bulan terakhir yang diturunkan dari pemakaian FG melalui resep (BOM). Tidak dipakai untuk menghitung kolom lain.`}
+                  description={`Safety Stock dasar — rata-rata kebutuhan RM ${safetyWindowMonths} bulan terakhir yang diturunkan dari pemakaian FG melalui resep (BOM). Ditambah SS Outlet menjadi Total Safety Stock.`}
                 />
               </span>
             ),
             cell: ({ row }) => (
               <span className="font-mono text-sm tabular-nums text-muted-foreground">
-                {formatQty(row.original.effective_safety_stock)}
+                {formatQty(row.original.planning?.safety_stock ?? (row.original.total_safety_stock === undefined ? row.original.effective_safety_stock : row.original.safety_stock))}
               </span>
             ),
           },

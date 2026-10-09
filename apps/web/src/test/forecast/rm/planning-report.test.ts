@@ -39,7 +39,7 @@ describe("RM planning report", () => {
   } as unknown as ResponseForecastRmDTO;
   const master = renderRmPlanningReport([row], { start_month: 12, start_year: 2026, horizon: 1 }, ["rm_name", "forecast-values", "safety_stock"]);
   expect(master).toContain("<h1>Master RM</h1>");
-  expect(master).toContain(">7</td>"); expect(master).toContain(">12</td>"); expect(master).not.toContain(">99</td>");
+  expect(master).toContain(">7</td>"); expect(master).toContain(">45</td>"); expect(master).not.toContain(">99</td>");
   for (const [group, title] of [["FFO", "Rekomendasi FFO"], ["FP_IMPORT", "Rekomendasi FP Import"], ["FP_LOCAL", "Rekomendasi FP Local"]] as const) {
    const html = renderRmPlanningReport([row], { group, start_month: 12, start_year: 2026, horizon: 1 }, ["rm_name", "forecast-values"]);
    expect(html).toContain(`<h1>${title}</h1>`); expect(html).toContain(">99</td>");
@@ -47,6 +47,14 @@ describe("RM planning report", () => {
    expect(html).toContain('class="print-exact rm-report"'); expect(html).toContain("size:A4 landscape");
    expect(html).toContain("Dibuat Oleh:"); expect(html).toContain("Diketahui Oleh:"); expect(html).toContain("Disetujui Oleh:");
   }
+ });
+ it("prints base outlet and total Safety Stock from the active planning source", () => {
+  const row = { rm_name: "Oil", safety_stock: 2, safety_stock_outlet: 3, total_safety_stock: 5, effective_safety_stock: 17,
+   planning: { safety_stock: 10, safety_stock_outlet: 7, total_safety_stock: 17 }, sales_history: [], open_po_monthly: [] } as unknown as ResponseForecastRmDTO;
+  const ids = ["recipe_safety_stock_avg", "safety_stock_outlet", "total_safety_stock"];
+  const html = renderRmPlanningReport([row], { group: "FFO" }, ids);
+  for (const value of [10, 7, 17]) expect(html).toContain(`>${value}</td>`);
+  expect(html).toContain("SS Outlet</th>"); expect(html).toContain("Total Safety Stock</th>");
  });
  it("keeps filters and ordered visible columns while removing pagination and stale selection", () => {
   expect(buildRmPlanningReportQuery({ page: 2, take: 25, group: "FP_LOCAL", visibility: "HIDDEN", start_month: 12, start_year: 2026, horizon: 4, po_months: 2, search: "oil", sortBy: "code", sortOrder: "desc", selected_rm_slugs: "stale" }, ["select", "rm_name", "actions", "source", "total_need_two_months", "rm_name"], [])).toEqual({ group: "FP_LOCAL", visibility: "HIDDEN", start_month: 12, start_year: 2026, horizon: 4, po_months: 2, search: "oil", sortBy: "code", sortOrder: "desc", export_mode: "table", export_columns: "rm_name,source,total_need_two_months" });

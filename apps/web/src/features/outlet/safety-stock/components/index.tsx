@@ -11,7 +11,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import type { QueryOutletSafetyStockDTO } from "@erp/shared/outlet/safety-stock/safety-stock.schema";
 import { useOutletSafetyStockDetail, useOutletSafetyStockSummary } from "../use.safety-stock";
 import { DEFAULT_SAFETY_STOCK_PREFS, readPreferences, writePreferences, type SafetyStockPrefs } from "../safety-stock-preferences";
-import { changeSafetyStockQuery, normalizeSafetyStockSearch, prefsFromQuery, toSearchStrings } from "../safety-stock-state";
+import { changeSafetyStockQuery, normalizeSafetyStockSearch, prefsFromQuery, toSearchStrings, resetSafetyStockQuery } from "../safety-stock-state";
 import { validPage } from "../../view/view-state";
 import { SafetyStockScopePanel } from "./scope-panel";
 import { SafetyStockFrame } from "./frame";
@@ -50,10 +50,10 @@ export function OutletSafetyStockPage({ search, navigate }: { search: Record<str
         );
     }
 
-    return <SafetyStockContent search={search} query={query} navigate={navigate} />;
+    return <SafetyStockContent search={search} query={query} navigate={navigate} onPreferencesChange={setPrefs} />;
 }
 
-function SafetyStockContent({ search, query, navigate }: { search: Record<string, unknown>; query: QueryOutletSafetyStockDTO; navigate: Navigate }) {
+function SafetyStockContent({ search, query, navigate, onPreferencesChange }: { search: Record<string, unknown>; query: QueryOutletSafetyStockDTO; navigate: Navigate; onPreferencesChange: (prefs: SafetyStockPrefs) => void }) {
     usePageTitle("Safety Stock Sales Outlet");
     const [tab, setTab] = useState<Tab>("detail");
     const canonical = toSearchStrings(query);
@@ -64,17 +64,22 @@ function SafetyStockContent({ search, query, navigate }: { search: Record<string
     }, [search, canonical, navigate]);
 
     const onChange = (patch: Partial<QueryOutletSafetyStockDTO>) => {
-        if (SCOPE_KEYS.some((key) => key in patch)) writePreferences(prefsFromQuery({ ...query, ...patch }));
+        if (SCOPE_KEYS.some((key) => key in patch)) {
+            const prefs = prefsFromQuery({ ...query, ...patch });
+            writePreferences(prefs);
+            onPreferencesChange(prefs);
+        }
         navigate(changeSafetyStockQuery(query, patch));
     };
 
     const onReset = () => {
         writePreferences(DEFAULT_SAFETY_STOCK_PREFS);
-        navigate(toSearchStrings(normalizeSafetyStockSearch({}, DEFAULT_SAFETY_STOCK_PREFS)));
+        onPreferencesChange(DEFAULT_SAFETY_STOCK_PREFS);
+        navigate(resetSafetyStockQuery(query));
     };
 
-    const detailResult = useOutletSafetyStockDetail(query);
-    const summaryResult = useOutletSafetyStockSummary(query);
+    const detailResult = useOutletSafetyStockDetail(query, tab === "detail");
+    const summaryResult = useOutletSafetyStockSummary(query, tab === "summary");
     const activeResult = tab === "detail" ? detailResult : summaryResult;
 
     return (
@@ -116,7 +121,7 @@ function SafetyStockContent({ search, query, navigate }: { search: Record<string
                 </div>
 
                 {/* Tabs */}
-                <Tabs value={tab} onValueChange={(value) => setTab(value === "summary" ? "summary" : "detail")} className="w-full">
+                <Tabs value={tab} onValueChange={(value) => { setTab(value === "summary" ? "summary" : "detail"); if (query.page !== 1) navigate(changeSafetyStockQuery(query, { page: 1 }), true); }} className="w-full">
                     <TabsList className="h-9 bg-muted/80 p-0.5 border border-border">
                         <TabsTrigger
                             value="detail"

@@ -304,7 +304,7 @@ describe("ResponseForecastSchema — nested contracts", () => {
       safety_stock_summary: null,
     };
 
-    expect(ResponseForecastSchema.parse(response)).toEqual(response);
+    expect(ResponseForecastSchema.parse(response)).toEqual({ ...response, safety_stock_outlet: 0 });
     expect(ResponseForecastSchema.safeParse({ ...response, safety_percentage: undefined }).success).toBe(false);
     expect(ResponseForecastSchema.safeParse({ ...response, safety_percentage: -1 }).success).toBe(false);
     expect(ResponseForecastSchema.safeParse({ ...response, fg_category: undefined }).success).toBe(false);

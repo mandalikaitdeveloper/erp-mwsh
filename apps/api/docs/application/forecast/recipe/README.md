@@ -563,3 +563,26 @@ BOM uses ACTIVE FG only. Canonical gross Forecast (MODEL/percentage mapper seman
 Safety target uses actual issuance from the last three months (missing months = 0): `round(sum(actual)/3 × percentage)`. Positive configured safety percentage takes precedence; Others defaults to 25%, other FG to 0%. Persisted Forecast Safety Stock is not used. Safety material conversion also floors per ingredient. Total requirement excludes the separate Safety target. Stock gap is `floor(max(0, exact-month RM stock) - total requirement)`.
 
 Legacy RELEASED production bookings cannot be deducted because Flamboyan has no corresponding reservation model. This remains an explicit parity gap. Global Forecast engine behavior is unchanged; legacy stock allocation is scoped to BOM. Existing authentication, commercial permission and native supplier currency remain enforced.
+
+
+## Outlet Safety Stock and combined reserve (2026-10-09)
+
+BOM calculation exposes `safety_stock` (existing base), `safety_stock_outlet`
+(M−1 Sales, fixed 80%) and `total_safety_stock` in FG units. Ingredients expose
+those same amounts converted to RM units with recipe quantity and optional FG
+size. Base and Outlet quantities are each floored per ingredient using Decimal,
+then added, so Total SS equals the displayed converted component sum. This does
+not change the Outlet `CEIL(SD × Z)` calculation.
+
+Material allocation detail includes the three converted components per FG and
+in its totals. `total_requirement` now equals monthly material requirements plus
+Total SS; `stock_gap` subtracts that requirement from physical stock. Missing or
+ineligible projections preserve the existing unavailable/incomplete semantics.
+New response fields are optional in the shared wire contract for old payloads,
+but current calculation builders always return them.
+
+Table reports accept `bom-safety-stock`, `bom-safety-stock-outlet` and
+`bom-total-safety-stock` in FG units. Period-aware UI CSV/PDF and single-row print
+use these server values and selected-period filters. Computed columns are report
+fields, not recipe import fields; the no-period CSV import-template contract is
+preserved. Sales replacement invalidates Recipe, material-detail and RM caches.

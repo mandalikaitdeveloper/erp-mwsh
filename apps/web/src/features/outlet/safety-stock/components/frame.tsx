@@ -142,7 +142,7 @@ export function SafetyStockFrame({
 
             {!state.isPending && !state.isError && hasData && (total ?? 0) > 0 && (
                 <Card className="gap-0 overflow-hidden rounded-md border-border py-0 shadow-none">
-                    <CardHeader className="flex flex-col gap-2 border-b border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <CardHeader className="flex flex-col gap-2 border-b border-border bg-card p-4 md:p-6 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex items-center gap-2">
                             <span className="text-xs font-bold uppercase tracking-wider text-foreground">
                                 {title}
@@ -162,10 +162,10 @@ export function SafetyStockFrame({
                             )}
                         </div>
                     </CardHeader>
-                    <CardContent className="p-0">
+                    <CardContent className="min-w-0 p-0">
                         {children}
                     </CardContent>
-                    <CardFooter className="flex flex-col gap-2 border-t border-border bg-muted/20 p-3 sm:flex-row sm:items-center sm:justify-between">
+                    <CardFooter className="flex flex-col gap-2 border-t border-border bg-muted/20 p-4 md:px-6 sm:flex-row sm:items-center sm:justify-between">
                         <p className="text-[11px] text-muted-foreground">
                             {note}
                         </p>
