@@ -8,6 +8,7 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import { usePermissions } from "@/features/auth/use.permissions";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
 import { formatPoNumberLabel } from "../po-number-label";
+import { PurchaseOrderItemsDialog } from "./po-items-dialog";
 
 export function PurchaseOrderListCard({ po }: { po: ResponsePurchaseOrderDTO }) {
     const { hasAll } = usePermissions();
@@ -48,6 +49,7 @@ export function PurchaseOrderListCard({ po }: { po: ResponsePurchaseOrderDTO }) 
             <p className="mt-1 text-[9px] text-muted-foreground font-semibold">
                 {new Date(po.po_date).toLocaleDateString("id-ID")} · {po.item_count} item
             </p>
+            {canRead && <div className="mt-2"><PurchaseOrderItemsDialog po={po} /></div>}
             <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
                 <div className="rounded-md border border-border bg-muted/40 p-2">
                     <dt className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Order</dt>

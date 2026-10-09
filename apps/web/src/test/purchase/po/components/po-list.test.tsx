@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { PurchaseOrderListTable } from "@/features/purchase/po/components/po-list-table";
 import { PurchaseOrderListCard } from "@/features/purchase/po/components/po-list-card";
+import { detail } from "@/features/purchase/po/po.service";
+
+vi.mock("@/features/purchase/po/po.service", () => ({ detail: vi.fn() }));
 
 vi.mock("@tanstack/react-router", () => ({
     Link: ({ children, to }: { children: ReactNode; to?: string }) => (
@@ -69,6 +73,31 @@ const usdPo: ResponsePurchaseOrderDTO = {
 };
 
 describe("PurchaseOrderListTable", () => {
+    test("loads the selected PO items only when its item dialog is opened", async () => {
+        vi.mocked(detail).mockResolvedValue({
+            ...idrPo,
+            items: ["RM A", "RM B"].map((name, index) => ({
+                slug: `item-${index}`, rm: { slug: `rm-${index}`, code: `RM-${index}`, name, uom: "Pcs" },
+                ordered_qty: 50, net_received_qty: 20, missing_qty: 0, cancelled_qty: 0, open_qty: 30,
+                manual_qty: 50, unit_price: 10, line_total: 500, line_total_idr: 500,
+                expected_delivery_date: null, estimated_arrival_date: null, notes: null, override_reason: null, allocations: [],
+            })),
+        });
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        render(
+            <QueryClientProvider client={queryClient}>
+                <PurchaseOrderListTable rows={[idrPo]} total={1} page={1} pageSize={25} onPageChange={() => {}} onPageSizeChange={() => {}} />
+            </QueryClientProvider>,
+        );
+        expect(detail).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: "Lihat 2 item PO PO-202608-0001" }));
+        await waitFor(() => expect(screen.getByText("RM A")).toBeDefined());
+        expect(screen.getByText("RM B")).toBeDefined();
+        expect(detail).toHaveBeenCalledWith("po-a");
+        expect(screen.getByRole("columnheader", { name: "Open" })).toBeDefined();
+        queryClient.clear();
+    });
+
     test("shows currency-aware totals", () => {
         render(
             <PurchaseOrderListTable

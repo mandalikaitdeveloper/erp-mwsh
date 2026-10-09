@@ -60,7 +60,7 @@ export function PurchaseOrderLinesTable({
                         return <tr key={item.slug} className="border-b border-border/60 last:border-b-0">
                             <td className="px-3 py-3 align-top">
                                 <span className="text-sm font-bold text-foreground">{item.rm.name}</span>
-                                <span className="block text-[10px] text-muted-foreground">{item.rm.code}</span>
+                                <span className="block text-[10px] text-muted-foreground">{item.rm.code}{item.rm.uom && ` · ${item.rm.uom}`}</span>
                             </td>
                             <td className="px-3 py-3 align-top text-xs text-muted-foreground">{item.estimated_arrival_date ? new Date(item.estimated_arrival_date).toLocaleDateString("id-ID") : "-"}</td>
                             <td className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{item.ordered_qty}</td>

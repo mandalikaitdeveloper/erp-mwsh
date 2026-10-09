@@ -11,6 +11,7 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import { usePermissions } from "@/features/auth/use.permissions";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
 import { formatPoNumberLabel } from "../po-number-label";
+import { PurchaseOrderItemsDialog } from "./po-items-dialog";
 
 type Row = ResponsePurchaseOrderDTO;
 
@@ -87,7 +88,9 @@ export function PurchaseOrderListTable({
         {
             id: "item_count",
             header: "Item",
-            cell: ({ row }) => <span className="text-sm font-bold text-foreground">{row.original.item_count}</span>,
+            cell: ({ row }) => hasAll(purchaseCapabilityPermissions(row.original.category, "read"))
+                ? <PurchaseOrderItemsDialog po={row.original} />
+                : <span className="text-sm font-bold text-foreground">{row.original.item_count}</span>,
         },
         {
             id: "ordered_qty",
