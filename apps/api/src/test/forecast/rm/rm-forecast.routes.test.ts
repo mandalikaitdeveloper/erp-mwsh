@@ -111,9 +111,15 @@ async function restoreRouteForecastSetting() {
             use_lead_time: false,
             safety_window_months: 4,
             sales_history_months: 3,
+            fg_forecast_active: true,
             updated_by: null,
         },
     });
+}
+
+// FG-active mode lists only RMs on an active FG BOM; fixtures without one need RM_ENGINE mode.
+async function useRmEngineMode() {
+    await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_forecast_active: false } });
 }
 
 beforeEach(async () => {
@@ -267,6 +273,7 @@ describe("GET /api/app/forecast/rm", () => {
     });
 
     test("serializes non-zero Open PO quantity from Purchase PO into RM forecast list rows", async () => {
+        await useRmEngineMode();
         const suffix = "OPEN-PO";
         const openPoQuantity = 40;
         const rm = await seedRmWithHistory(suffix);
@@ -530,6 +537,7 @@ describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", 
     });
 
     test("excludes a deleted FG from the BOM sales", async () => {
+        await useRmEngineMode();
         const { rm } = await seedRecipeLinkedRm("BOM-DEL", { fgDeleted: true });
         const res = await app.request(`/api/app/forecast/rm?start_month=1&start_year=2026&search=${encodeURIComponent(RM_PREFIX)}`, { headers: auth(readToken) });
         const body = await res.json();
@@ -549,6 +557,7 @@ describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", 
     });
 
     test("RM with no recipe linkage returns zero BOM sales and zero safety avg", async () => {
+        await useRmEngineMode();
         const rm = await seedRmWithHistory("NORECIPE");
         const res = await app.request(`/api/app/forecast/rm?start_month=1&start_year=2026&search=${encodeURIComponent(RM_PREFIX)}`, { headers: auth(readToken) });
         const body = await res.json();
@@ -597,6 +606,7 @@ describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", 
     });
 
     test("uses lead time and MOQ from the same deterministic preferred supplier row", async () => {
+        await useRmEngineMode();
         const rm = await seedRmWithHistory("LTMOQ");
         const secondSupplier = await prisma.supplier.create({
             data: {
@@ -723,6 +733,7 @@ describe("Forecast Others RM", () => {
 
 describe("PATCH /api/app/forecast/rm/total-need-horizon", () => {
     test("persists total_need_horizon and returns it on the list response", async () => {
+        await useRmEngineMode();
         const rm = await seedRmWithHistory("TNHRZN");
         const patchRes = await app.request("/api/app/forecast/rm/total-need-horizon", {
             method: "PATCH",
@@ -1104,6 +1115,7 @@ describe("planning overlay routes", () => {
     });
 
     test("report returns the standard array envelope", async () => {
+        await useRmEngineMode();
         await seedRmWithHistory("PLAN-R");
         const res = await app.request(
             `/api/app/forecast/rm/planning/report?search=${encodeURIComponent(RM_PREFIX)}&start_month=1&start_year=2026`,

@@ -158,13 +158,15 @@ test("Forecast FG reads M−1 Outlet SS consistently in list, selected report an
     const fg = list.items.find(row => row.fg_code === `${prefix}FG-1`)!;
     expect(fg.safety_stock_outlet).toBe(3);
     const request: import("@erp/shared/forecast/forecast.schema").RequestForecastReportDTO = { scope: "SELECTED", selected_ids: [fg.fg_slug],
-        columns: ["fg_code", "safety_stock_outlet"],
+        columns: ["fg_code", "safety_stock"],
         query: { start_month: 12, start_year: 2026, search: `${prefix}FG-1` } };
+    // Report columns merge Outlet SS into TOTAL SAFETY STOCK (Forecast SS + Outlet SS).
+    const total = fg.safety_stock + 3;
     const report = await reportRows(request);
-    expect(report.rows).toEqual([{ fg_code: `${prefix}FG-1`, safety_stock_outlet: 3 }]);
+    expect(report.rows).toEqual([{ fg_code: `${prefix}FG-1`, safety_stock: total }]);
     const csv = (await reportCsv(request)).toString("utf8");
-    expect(csv).toContain('"SAFETY STOCK OUTLET (UNIT, 80%)"');
-    expect(csv).toContain(`${prefix}FG-1,3`);
+    expect(csv).toContain("TOTAL SAFETY STOCK");
+    expect(csv).toContain(`${prefix}FG-1,${total}`);
 });
 
 test("Forecast M−1 crosses January into December and missing Sales stays zero", async () => {
