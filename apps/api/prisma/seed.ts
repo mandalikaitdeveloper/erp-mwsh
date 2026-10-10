@@ -126,6 +126,8 @@ async function main() {
         PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importWrite, PERMISSIONS.purchase.importOrder,
         PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localWrite, PERMISSIONS.purchase.localOrder,
         PERMISSIONS.purchase.fragranceCandidateCorrection, PERMISSIONS.purchase.importCandidateCorrection, PERMISSIONS.purchase.localCandidateCorrection,
+        // Draft editor lookups hit the master endpoints, which require these keys.
+        PERMISSIONS.supplier.read, PERMISSIONS.supplier.fragranceRead, PERMISSIONS.warehouse.read, PERMISSIONS.inventory.rmRead,
     ];
     await prisma.position.upsert({
         where: { slug: "staff-purchasing" },

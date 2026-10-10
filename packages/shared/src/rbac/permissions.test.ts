@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import { PERMISSIONS, getAllPermissions, isValidPermissionKey, getAllPermissionKeys } from "./permissions.ts";
-import { missingPurchaseCapabilityPermissions } from "./purchase-capabilities.ts";
+import { missingPurchaseCapabilityPermissions, purchaseSupplierReadPermission } from "./purchase-capabilities.ts";
 
 test("getAllPermissions returns every catalog entry with key/description/module", () => {
   const all = getAllPermissions();
@@ -168,10 +168,22 @@ test("purchase permissions carry three independent catalog groups", () => {
   ]));
 });
 
-test("Local read requires its PO category and general Supplier master permissions", () => {
+test("read requires only the PO category permission — master lookups are not a page prerequisite", () => {
   expect(missingPurchaseCapabilityPermissions("LOCAL", "read", [
     PERMISSIONS.purchase.localRead,
-  ])).toEqual([PERMISSIONS.supplier.read]);
+  ])).toEqual([]);
+  expect(missingPurchaseCapabilityPermissions("FRAGRANCE", "read", [
+    PERMISSIONS.purchase.fragranceRead,
+  ])).toEqual([]);
+  expect(missingPurchaseCapabilityPermissions("IMPORT", "read", [
+    PERMISSIONS.supplier.read,
+  ])).toEqual([PERMISSIONS.purchase.importRead]);
+});
+
+test("supplier read permission follows the PO category", () => {
+  expect(purchaseSupplierReadPermission("FRAGRANCE")).toBe(PERMISSIONS.supplier.fragranceRead);
+  expect(purchaseSupplierReadPermission("IMPORT")).toBe(PERMISSIONS.supplier.read);
+  expect(purchaseSupplierReadPermission("LOCAL")).toBe(PERMISSIONS.supplier.read);
 });
 
 test("Import draft reports missing shared master lookups in stable order", () => {
@@ -182,13 +194,13 @@ test("Import draft reports missing shared master lookups in stable order", () =>
   ])).toEqual([PERMISSIONS.warehouse.read, PERMISSIONS.inventory.rmRead]);
 });
 
-test("Fragrance capability uses Fragrance Supplier permission regardless of source", () => {
-  expect(missingPurchaseCapabilityPermissions("FRAGRANCE", "read", [
+test("Fragrance draft uses Fragrance Supplier permission regardless of source", () => {
+  expect(missingPurchaseCapabilityPermissions("FRAGRANCE", "draft", [
     PERMISSIONS.purchase.fragranceRead,
-  ])).toEqual([PERMISSIONS.supplier.fragranceRead]);
-  expect(missingPurchaseCapabilityPermissions("FRAGRANCE", "read", [
-    PERMISSIONS.purchase.fragranceRead,
+    PERMISSIONS.purchase.fragranceWrite,
     PERMISSIONS.supplier.read,
+    PERMISSIONS.warehouse.read,
+    PERMISSIONS.inventory.rmRead,
   ])).toEqual([PERMISSIONS.supplier.fragranceRead]);
 });
 

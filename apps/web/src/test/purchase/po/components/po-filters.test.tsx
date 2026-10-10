@@ -21,7 +21,7 @@ vi.mock("@/features/suppliers/supplier.service", () => ({
 vi.mock("@/features/suppliers/fragrance/fragrance.service", () => ({
     list: (...args: unknown[]) => listFragranceSuppliersMock(...args),
 }));
-vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ hasAll: () => true }) }));
+vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true, hasAll: () => true }) }));
 vi.mock("@/components/ui/form/select", () => ({
     SelectFilter: ({
         value,

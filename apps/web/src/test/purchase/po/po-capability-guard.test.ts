@@ -10,14 +10,11 @@ describe("purchase order capability resolution", () => {
         expect(resolvePurchaseOrderCapability("LOCAL", "read", null)).toEqual({ status: "pending" });
     });
 
-    it("denies read when the PO category permission exists but the matching supplier master permission is missing", () => {
+    it("allows read with only the PO category permission — supplier master is not a page prerequisite", () => {
         expect(resolvePurchaseOrderCapability("LOCAL", "read", {
             permissions: [PERMISSIONS.purchase.localRead],
             isSuperAdmin: false,
-        })).toEqual({
-            status: "denied",
-            missing: [PERMISSIONS.supplier.read],
-        });
+        })).toEqual({ status: "allowed", missing: [] });
     });
 
     it("requires every draft dependency", () => {
@@ -44,12 +41,10 @@ describe("purchase order capability resolution", () => {
         });
     });
 
-    it("chooses the first category with a complete read bundle", () => {
+    it("chooses the first readable category in FRAGRANCE, IMPORT, LOCAL order", () => {
         expect(firstReadablePurchaseOrderCategory({
             permissions: [
-                PERMISSIONS.purchase.fragranceRead,
                 PERMISSIONS.purchase.importRead,
-                PERMISSIONS.supplier.read,
                 PERMISSIONS.purchase.localRead,
             ],
             isSuperAdmin: false,

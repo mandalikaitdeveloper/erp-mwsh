@@ -98,7 +98,7 @@ describe("purchase PO route guards", () => {
         }
         try {
             PurchaseOrderListRoute.options.beforeLoad?.(
-                routeContext(makeUser({ permissions: [PERMISSIONS.purchase.localRead] })) as never,
+                routeContext(makeUser({ permissions: [PERMISSIONS.supplier.read] })) as never,
             );
             expect.fail("Expected route guard to throw a redirect");
         } catch (error) {
@@ -106,7 +106,7 @@ describe("purchase PO route guards", () => {
         }
         try {
             PurchaseOrderListRoute.options.beforeLoad?.(
-                routeContext(makeUser({ permissions: [PERMISSIONS.purchase.localRead, PERMISSIONS.supplier.read] })) as never,
+                routeContext(makeUser({ permissions: [PERMISSIONS.purchase.localRead] })) as never,
             );
             expect.fail("Expected route guard to throw a redirect");
         } catch (error) {
@@ -137,7 +137,7 @@ describe("purchase PO route guards", () => {
         );
     });
 
-    it("detail route requires a complete category read bundle", () => {
+    it("detail route requires a PO category read and nothing else", () => {
         expectPermissionDenied(() =>
             PurchaseOrderDetailRoute.options.beforeLoad?.(
                 routeContext(makeUser({ permissions: [PERMISSIONS.forecastRm.read] })) as never,
@@ -145,9 +145,12 @@ describe("purchase PO route guards", () => {
         );
         expectPermissionDenied(() =>
             PurchaseOrderDetailRoute.options.beforeLoad?.(
-                routeContext(makeUser({ permissions: [PERMISSIONS.purchase.fragranceRead] })) as never,
+                routeContext(makeUser({ permissions: [PERMISSIONS.supplier.fragranceRead] })) as never,
             ),
         );
+        expect(PurchaseOrderDetailRoute.options.beforeLoad?.(
+            routeContext(makeUser({ permissions: [PERMISSIONS.purchase.fragranceRead] })) as never,
+        )).toBe(true);
     });
 
     it("edit route permits metadata lookup on a complete read bundle and checks draft dependencies afterward", () => {

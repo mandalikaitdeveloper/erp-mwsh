@@ -38,9 +38,10 @@ function makeAuthUser(permissions: string[]): AuthUser {
 
 describe("purchase PO server-safe redirect helper", () => {
     it("selects readable categories by priority and supports fallback", () => {
-        expect(firstReadablePurchaseOrderCategory({ permissions: [PERMISSIONS.purchase.localRead, PERMISSIONS.supplier.read], isSuperAdmin: false })).toBe("LOCAL");
-        expect(firstReadablePurchaseOrderCategory({ permissions: [PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.fragranceRead, PERMISSIONS.supplier.read, PERMISSIONS.supplier.fragranceRead], isSuperAdmin: false })).toBe("FRAGRANCE");
-        expect(firstReadablePurchaseOrderCategory({ permissions: [PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.importRead, PERMISSIONS.supplier.read], isSuperAdmin: false })).toBe("IMPORT");
+        expect(firstReadablePurchaseOrderCategory({ permissions: [PERMISSIONS.purchase.localRead], isSuperAdmin: false })).toBe("LOCAL");
+        expect(firstReadablePurchaseOrderCategory({ permissions: [PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.fragranceRead], isSuperAdmin: false })).toBe("FRAGRANCE");
+        expect(firstReadablePurchaseOrderCategory({ permissions: [PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.localRead], isSuperAdmin: false })).toBe("IMPORT");
+        expect(firstReadablePurchaseOrderCategory({ permissions: [PERMISSIONS.supplier.read, PERMISSIONS.supplier.fragranceRead], isSuperAdmin: false })).toBeNull();
         expect(firstReadablePurchaseOrderCategory({ permissions: [], isSuperAdmin: true })).toBe("FRAGRANCE");
         expect(firstReadablePurchaseOrderCategory({ permissions: [], isSuperAdmin: false })).toBeNull();
     });
