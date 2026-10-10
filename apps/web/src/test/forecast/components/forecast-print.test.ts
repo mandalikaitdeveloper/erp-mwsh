@@ -44,7 +44,7 @@ describe("General flexible print", () => {
             "#", "KODE", "% SAFETY", "TOTAL FORECAST", "TOTAL SAFETY STOCK", "JML FC", "FC Jan 2026", "FC Feb 2026",
         ]);
         expect([...doc.querySelectorAll("tbody td")].map((cell) => cell.textContent)).toEqual([
-            "1", "FG-PRINT", "20%", "500", "18", "512", "0", "—",
+            "1", "FG-PRINT", "20%", "500", "18 (FC 12 + Toko 6)", "512", "0", "—",
         ]);
         expect(doc.body.textContent).toContain("Budi <PPIC>");
         expect(doc.querySelector(".kpis")).toBeNull();
@@ -325,12 +325,12 @@ describe("forecast print utilities", () => {
 });
 
 
-test("FG print shows combined Forecast and Outlet Safety Stock once", () => {
+test("FG print keeps one Safety Stock column with its Forecast + Outlet breakdown", () => {
     const capture = capturePrint();
     printForecast([fixture()], { columnIds: ["fg_code", "safety_stock"] });
     const doc = capture.html();
     expect([...doc.querySelectorAll("th")].map(cell => cell.textContent)).toEqual([
         "#", "KODE", "TOTAL SAFETY STOCK",
     ]);
-    expect([...doc.querySelectorAll("tbody td")].map(cell => cell.textContent)).toEqual(["1", "FG-PRINT", "18"]);
+    expect([...doc.querySelectorAll("tbody td")].map(cell => cell.textContent)).toEqual(["1", "FG-PRINT", "18 (FC 12 + Toko 6)"]);
 });

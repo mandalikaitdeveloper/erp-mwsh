@@ -319,7 +319,14 @@ export function getForecastColumns({
                     />
                 </span>
             ),
-            cell: ({ row }) => <span className="font-mono text-sm font-bold tabular-nums text-success">{formatForecastQty(row.original.safety_stock + row.original.safety_stock_outlet)}</span>,
+            cell: ({ row }) => (
+                <div className="flex flex-col">
+                    <span className="font-mono text-sm font-bold tabular-nums text-success">{formatForecastQty(row.original.safety_stock + row.original.safety_stock_outlet)}</span>
+                    <span className="whitespace-nowrap text-[9px] font-semibold tabular-nums text-muted-foreground" aria-label={`Safety Stock FC ${formatForecastQty(row.original.safety_stock)}, Toko ${formatForecastQty(row.original.safety_stock_outlet)}`}>
+                        FC {formatForecastQty(row.original.safety_stock)} + Toko {formatForecastQty(row.original.safety_stock_outlet)}
+                    </span>
+                </div>
+            ),
         },
         {
             id: "total_demand",

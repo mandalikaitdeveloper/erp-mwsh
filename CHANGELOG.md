@@ -4,6 +4,10 @@
 
 ### Changed
 
+- Forecast FG Safety Stock stays one column but now spells out its parts: the
+  table cell shows the total with `FC <forecast SS> + Toko <outlet SS>` beneath
+  it, and print/CSV emit `total (FC a + Toko b)` under `TOTAL SAFETY STOCK`.
+
 - Work Order approval and correction move from Forecast RM to Purchase
   Candidates. Forecast RM keeps create/edit/reset (`forecast:rm:workorder-write`)
   and history; the Recommendation table no longer shows the Koreksi column and

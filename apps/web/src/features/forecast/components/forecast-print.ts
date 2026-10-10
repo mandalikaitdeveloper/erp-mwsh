@@ -236,7 +236,7 @@ const printForecastReport = (items: ResponseForecastDTO[], options: PrintForecas
         return [
             ...identity, ...sales, ...forecast,
             { value: forecastNumber(item.monthly_data.reduce((sum, entry) => sum + (entry.final_forecast ?? entry.base_forecast), 0)), className: "num total-forecast" },
-            { value: forecastNumber(item.safety_stock + item.safety_stock_outlet), className: "num safety" },
+            { value: `${forecastNumber(item.safety_stock + item.safety_stock_outlet)} (FC ${forecastNumber(item.safety_stock)} + Toko ${forecastNumber(item.safety_stock_outlet)})`, className: "num safety" },
             { value: forecastNumber(item.total_demand), className: "num demand" },
             { value: number(item.current_stock), className: "num stock" },
             { value: needProduceLabel(item), className: "num need" },
