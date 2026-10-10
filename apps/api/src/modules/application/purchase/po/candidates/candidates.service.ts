@@ -67,8 +67,13 @@ export const addToDraft = async (
   actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
   assertCategoryPermission(category, "write", actor);
+  const supplierWhere = supplierWhereFor(category);
   return withSupplierDraftLock(body.supplier_slug, async () => {
-    const supplierWhere = supplierWhereFor(category);
+    // Scope must be proven before detailForWrite, which skips the PO read-permission check.
+    await prisma.$transaction((tx) => assertCandidateSupplierScope(
+      tx, rmSlug, body.supplier_slug, supplierWhere,
+      body.work_order_id, body.expected_work_order_version, body.month, body.year,
+    ));
     return addCandidateToDraft(rmSlug, body, actorEmail, actor, supplierWhere);
   });
 };
