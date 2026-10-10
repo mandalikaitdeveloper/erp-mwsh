@@ -55,11 +55,13 @@ describe("CandidateWorkOrderPanel", () => {
         ));
     });
 
-    test("does not offer Approve once the Work Order is APPROVED", () => {
-        grantedPermissions = new Set([PERMISSIONS.purchase.localCandidateApprove]);
-        renderPanel({ workOrder: { ...draft, status: "APPROVED", version: 2 } });
+    test("hides Approve and the whole correction step once the Work Order is APPROVED", () => {
+        grantedPermissions = new Set([PERMISSIONS.purchase.localCandidateApprove, PERMISSIONS.purchase.localCandidateCorrection]);
+        renderPanel({ workOrder: { ...draft, status: "APPROVED", version: 2 }, correction: { quantity: 100, reason: null, version: 1, updated_by: null, updated_at: null } });
         expect(screen.getByText("APPROVED")).toBeDefined();
         expect(screen.queryByRole("button", { name: /Approve Work Order/ })).toBeNull();
+        expect(screen.queryByText(/Usulan Koreksi/)).toBeNull();
+        expect(screen.queryByLabelText(/Kuantitas koreksi/)).toBeNull();
     });
 
     test("saves a correction with the existing version and surfaces 409 as a reload hint", async () => {

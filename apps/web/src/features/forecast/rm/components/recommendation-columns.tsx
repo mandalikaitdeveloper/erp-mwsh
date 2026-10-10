@@ -120,10 +120,14 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
         })}</div> },
         { id: "total_po", header: "Total Open PO", cell: ({ row }) => <Quantity value={row.original.open_po_quantity} /> },
         { id: "workorder", header: "Work Order", cell: ({ row }) => {
-            const { work_order_status: status, work_order_quantity: quantity } = row.original;
+            const { work_order_status: status, work_order_quantity: quantity, recommendation_correction: correction } = row.original;
             const label = status && quantity !== null ? `${status}: ${formatRmQuantity(quantity)}` : "Buat WO";
-            if (options.readOnly) return <span className="text-xs text-muted-foreground">{status ? label : "Belum ada"}</span>;
-            return <Can perm={PERMISSIONS.forecastRm.workOrderWrite} fallback={<span className="text-xs text-muted-foreground">{status ? label : "Belum ada"}</span>}><Button size="sm" variant="outline" aria-label={status ? `Buka Workorder ${label}` : "Buat Workorder"} onClick={() => options.onWorkOrder(row.original)} className="h-8 text-xs">{label}</Button></Can>;
+            // Correction is proposed in Purchase Candidates; here it is a read-only marker.
+            const marker = correction?.quantity != null
+                ? <span className="block text-[10px] font-semibold text-info" title={correction.reason ?? undefined}>Koreksi: {formatRmQuantity(correction.quantity)}</span>
+                : null;
+            if (options.readOnly) return <span className="text-xs text-muted-foreground">{status ? label : "Belum ada"}{marker}</span>;
+            return <div className="flex flex-col gap-1"><Can perm={PERMISSIONS.forecastRm.workOrderWrite} fallback={<span className="text-xs text-muted-foreground">{status ? label : "Belum ada"}</span>}><Button size="sm" variant="outline" aria-label={status ? `Buka Workorder ${label}` : "Buat Workorder"} onClick={() => options.onWorkOrder(row.original)} className="h-8 text-xs">{label}</Button></Can>{marker}</div>;
         } },
     ];
     return columns.map(column => ({ ...column, meta: { ...column.meta, headerClassName: "px-3 py-2 text-[9px] uppercase", getCellClassName: () => "px-3 py-2 align-middle" } }));

@@ -43,9 +43,10 @@ const rowData: ResponseForecastRmDTO = {
 };
 
 const onEditNeed = vi.fn();
-function Table({ locked = false }: { locked?: boolean }) {
+function Table({ locked = false, correction = null }: { locked?: boolean; correction?: ResponseForecastRmDTO["recommendation_correction"] }) {
     const row = {
         ...rowData,
+        recommendation_correction: correction,
         planning: { source: "FG_BOM" as const, group: null, supplier_priority_valid: true, work_order_id: null, hidden_at: null, effective_horizon: 1, monthly: [{ month: 1, year: 2026, source_need: 0.5, override_need: 0.25, effective_need: 0.25, locked }], safety_stock: 10, safety_stock_outlet: 7, total_safety_stock: 17, total_need: 0.25, total_need_two_months: 0.25, recommendation_quantity: 0.25 },
     };
     const columns = getRmRecommendationColumns({
@@ -105,4 +106,12 @@ test("no longer renders a correction column in the recommendation table", () => 
     render(<Table />);
     expect(screen.queryByTestId("recommendation_correction")).toBeNull();
     expect(screen.queryByRole("columnheader", { name: /Koreksi/ })).toBeNull();
+    expect(screen.queryByText(/^Koreksi:/)).toBeNull();
+});
+
+test("marks a Purchasing correction read-only under the Work Order action", () => {
+    render(<Table correction={{ quantity: 250, reason: "Buffer", version: 1, updated_by: null, updated_at: null }} />);
+    const cell = screen.getByTestId("workorder");
+    expect(within(cell).getByText("Koreksi: 250").getAttribute("title")).toBe("Buffer");
+    expect(within(cell).queryByRole("button", { name: /koreksi/i })).toBeNull();
 });
