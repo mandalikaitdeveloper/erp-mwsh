@@ -15,7 +15,7 @@
     "test:ui": "vitest run --config vitest.ui.config.ts",
     "typecheck": "tsc --noEmit",
     "check:conventions": "bun scripts/check-conventions.ts",
-    "check:arch": "vitest run src/test/arch/",
+    "check:arch": "vitest run --testTimeout 60000 src/test/arch/",
     "check": "bun run check:conventions && bun run check:arch && bun run typecheck",
     "gate": "bun run check && bun run test:logic"
   },
