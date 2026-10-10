@@ -6,6 +6,8 @@ import type { RequestUser } from "../../../../../types/index.js";
 import type {
   ParamPurchaseRmCandidateDTO,
   QueryPurchaseRmCandidateDTO,
+  RequestPurchaseRmCandidateApproveDTO,
+  RequestPurchaseRmCandidateCorrectionDTO,
   RequestPurchaseRmCandidateDraftActionDTO,
 } from "./candidates.schema.js";
 import * as candidatesService from "./candidates.service.js";
@@ -41,9 +43,33 @@ const addToDraftHandler = (category: "FRAGRANCE" | "LOCAL" | "IMPORT") => async 
   return sendSuccess(c, data, 201);
 };
 
+const approveHandler = (category: "FRAGRANCE" | "LOCAL" | "IMPORT") => async (c: PurchaseContext) => {
+  const { rm_slug } = getValidated<ParamPurchaseRmCandidateDTO>(c, "param");
+  const body = getValidated<RequestPurchaseRmCandidateApproveDTO>(c, "json");
+  const actor = c.get("user");
+  const data = await candidatesService.approveWorkOrder(category, rm_slug, body, actor, actor.email);
+  await logActivity(c, "UPDATE", `Work Order kandidat ${category.toLowerCase()} ${rm_slug} ${body.month}/${body.year} disetujui`);
+  return sendSuccess(c, data, 200);
+};
+
+const correctionHandler = (category: "FRAGRANCE" | "LOCAL" | "IMPORT") => async (c: PurchaseContext) => {
+  const { rm_slug } = getValidated<ParamPurchaseRmCandidateDTO>(c, "param");
+  const body = getValidated<RequestPurchaseRmCandidateCorrectionDTO>(c, "json");
+  const actor = c.get("user");
+  const data = await candidatesService.saveCorrection(category, rm_slug, body, actor, actor.email);
+  await logActivity(c, "UPDATE", `Koreksi kandidat ${category.toLowerCase()} ${rm_slug} ${body.month}/${body.year}`);
+  return sendSuccess(c, data, 200);
+};
+
 export const listFragranceSuppliersHandler = supplierHandler("FRAGRANCE");
 export const listLocalSuppliersHandler = supplierHandler("LOCAL");
 export const listImportSuppliersHandler = supplierHandler("IMPORT");
 export const addFragranceHandler = addToDraftHandler("FRAGRANCE");
 export const addLocalHandler = addToDraftHandler("LOCAL");
 export const addImportHandler = addToDraftHandler("IMPORT");
+export const approveFragranceHandler = approveHandler("FRAGRANCE");
+export const approveLocalHandler = approveHandler("LOCAL");
+export const approveImportHandler = approveHandler("IMPORT");
+export const correctionFragranceHandler = correctionHandler("FRAGRANCE");
+export const correctionLocalHandler = correctionHandler("LOCAL");
+export const correctionImportHandler = correctionHandler("IMPORT");

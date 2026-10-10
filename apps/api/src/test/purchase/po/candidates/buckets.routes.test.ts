@@ -398,3 +398,95 @@ describe("candidate bucket permissions", () => {
     expect(importCross.status).toBe(403);
   });
 });
+
+describe("candidate Work Order approval and correction", () => {
+  const WorkOrderEnvelopeSchema = z.object({ status: z.literal("success"), data: z.object({
+    id: z.number().int(), version: z.number().int(), status: z.enum(["DRAFT", "APPROVED"]), quantity: z.number(),
+    approved_by: z.string().nullable(), approved_at: z.string().nullable(),
+  }) });
+  let fragranceApproveToken = "";
+  let fragranceCorrectionToken = "";
+  let localApproveToken = "";
+  const draftFields = async (rmSlug: string) => {
+    const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: rmSlug } });
+    const workOrder = await prisma.rMWorkOrder.update({
+      where: { rm_id_month_year: { rm_id: rm.id, month: 8, year: 2026 } },
+      data: { status: "DRAFT", approved_by: null, approved_at: null },
+    });
+    return { rm, workOrder, body: { work_order_id: workOrder.id, expected_version: workOrder.version, month: 8, year: 2026 } };
+  };
+  const post = (path: string, token: string, body: object, method = "POST") => app.request(path, {
+    method, headers: { ...auth(token), "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+
+  beforeAll(async () => {
+    fragranceApproveToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:fragrance:candidate-approve"], is_system: false, email: actor });
+    fragranceCorrectionToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:fragrance:candidate-correction"], is_system: false, email: actor });
+    localApproveToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:candidate-approve"], is_system: false, email: actor });
+  });
+  afterEach(async () => {
+    await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: { startsWith: prefix } } });
+    await prisma.rMRecommendationCorrection.deleteMany({ where: { rm_id: { startsWith: prefix } } });
+  });
+
+  test("approve requires authentication and the category approve key", async () => {
+    const { body } = await draftFields(`${prefix}fragrance`);
+    const path = `/api/app/purchase/po/candidates/fragrance/${prefix}fragrance/work-order/approve`;
+    expect((await app.request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).status).toBe(401);
+    expect((await post(path, fragranceCreateToken, body)).status).toBe(403);
+    expect((await post(path, fragranceCorrectionToken, body)).status).toBe(403);
+    expect((await post(path, localApproveToken, body)).status).toBe(403);
+  });
+
+  test("approve rejects an RM outside the bucket before touching the Work Order", async () => {
+    const { body, workOrder } = await draftFields(`${prefix}local`);
+    const res = await post(`/api/app/purchase/po/candidates/fragrance/${prefix}local/work-order/approve`, fragranceApproveToken, body);
+    expect(res.status).toBe(403);
+    expect((await res.json()).message).toBe(forbiddenMessage);
+    expect((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: workOrder.id } })).status).toBe("DRAFT");
+  });
+
+  test("approve moves a DRAFT Work Order to APPROVED, records history, and lists it as approved", async () => {
+    const { body, rm } = await draftFields(`${prefix}fragrance`);
+    const res = await post(`/api/app/purchase/po/candidates/fragrance/${prefix}fragrance/work-order/approve`, fragranceApproveToken, body);
+    expect(res.status).toBe(200);
+    const approved = WorkOrderEnvelopeSchema.parse(await res.json()).data;
+    expect(approved).toMatchObject({ id: body.work_order_id, status: "APPROVED", version: body.expected_version + 1, approved_by: actor });
+    expect(await prisma.rMWorkOrderChange.count({ where: { rm_id: rm.id, type: "APPROVED", work_order_id: body.work_order_id } })).toBe(1);
+
+    const stale = await post(`/api/app/purchase/po/candidates/fragrance/${prefix}fragrance/work-order/approve`, fragranceApproveToken, body);
+    expect(stale.status).toBe(409);
+
+    const list = await app.request("/api/app/purchase/po/candidates/fragrance?month=8&year=2026", { headers: auth(fragranceToken) });
+    const rows = BucketEnvelopeSchema.parse(await list.json()).data;
+    expect(rows.find((row) => row.rm_slug === `${prefix}fragrance`)).toMatchObject({ work_order_status: "APPROVED", work_order_version: approved.version, correction: null });
+  });
+
+  test("approve returns 404 for a Work Order that does not exist in the period", async () => {
+    const { body } = await draftFields(`${prefix}fragrance`);
+    const res = await post(`/api/app/purchase/po/candidates/fragrance/${prefix}fragrance/work-order/approve`, fragranceApproveToken, { ...body, month: 9 });
+    expect(res.status).toBe(404);
+  });
+
+  test("correction is category-gated, keeps the Work Order untouched, and surfaces in the bucket list", async () => {
+    const { rm, workOrder } = await draftFields(`${prefix}fragrance`);
+    const path = `/api/app/purchase/po/candidates/fragrance/${prefix}fragrance/correction`;
+    const payload = { month: 8, year: 2026, quantity: 140, reason: "Checked", expected_version: 0 };
+    expect((await post(path, fragranceApproveToken, payload, "PUT")).status).toBe(403);
+    expect((await post(`/api/app/purchase/po/candidates/fragrance/${prefix}local/correction`, fragranceCorrectionToken, payload, "PUT")).status).toBe(403);
+
+    const res = await post(path, fragranceCorrectionToken, payload, "PUT");
+    expect(res.status).toBe(200);
+    expect((await res.json()).data).toMatchObject({ quantity: 140, reason: "Checked", version: 1, updated_by: actor });
+    expect((await post(path, fragranceCorrectionToken, payload, "PUT")).status).toBe(409);
+
+    const current = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: workOrder.id } });
+    expect(current).toMatchObject({ status: "DRAFT", version: workOrder.version });
+    expect(current.quantity.toNumber()).toBe(workOrder.quantity.toNumber());
+    expect(await prisma.rMWorkOrderChange.count({ where: { rm_id: rm.id, type: "CORRECTION_UPDATED" } })).toBe(1);
+
+    const list = await app.request("/api/app/purchase/po/candidates/fragrance?month=8&year=2026", { headers: auth(fragranceToken) });
+    const row = BucketEnvelopeSchema.parse(await list.json()).data.find((item) => item.rm_slug === `${prefix}fragrance`);
+    expect(row?.correction).toMatchObject({ quantity: 140, reason: "Checked", version: 1, updated_by: actor });
+  });
+});

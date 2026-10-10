@@ -5,11 +5,17 @@ import { RequestPurchaseOrderSchema, ResponsePurchaseOrderSchema, type ResponseP
 import { z } from "zod";
 import type {
   QueryPurchaseRmCandidateDTO,
+  RequestPurchaseRmCandidateApproveDTO,
+  RequestPurchaseRmCandidateCorrectionDTO,
   RequestPurchaseRmCandidateDraftActionDTO,
   ResponsePurchaseRmCandidateBucketDTO,
+  ResponsePurchaseRmCandidateCorrectionDTO,
+  ResponsePurchaseRmCandidateWorkOrderDTO,
 } from "./candidates.schema.js";
-import { ResponsePurchaseRmCandidateBucketSchema } from "./candidates.schema.js";
+import { ResponsePurchaseRmCandidateBucketSchema, ResponsePurchaseRmCandidateWorkOrderSchema } from "./candidates.schema.js";
 import * as poService from "../po.service.js";
+import { approveWorkOrderWithClient, saveCorrectionWithClient } from "../../../forecast/rm/internal/rm-work-order.shared.js";
+
 import type { RequestUser } from "../../../../../types/index.js";
 import { listSuppliersForRmWithClient } from "../suppliers/suppliers.service.js";
 import type { ResponsePurchaseRmSupplierCompareDTO } from "../suppliers/suppliers.schema.js";
@@ -22,7 +28,7 @@ type CandidateCategory = "FRAGRANCE" | "LOCAL" | "IMPORT";
 
 const assertCategoryPermission = (
   category: CandidateCategory,
-  action: "read" | "write",
+  action: "read" | "write" | "candidate-approve" | "candidate-correction",
   actor: RequestUser,
 ): void => poService.assertPurchaseOrderPermission(actor, {
   is_fragrance: category === "FRAGRANCE",
@@ -78,6 +84,37 @@ export const addToDraft = async (
   });
 };
 
+export const approveWorkOrder = async (
+  category: CandidateCategory,
+  rmSlug: string,
+  body: RequestPurchaseRmCandidateApproveDTO,
+  actor: RequestUser,
+  actorEmail: string,
+): Promise<ResponsePurchaseRmCandidateWorkOrderDTO> => {
+  assertCategoryPermission(category, "candidate-approve", actor);
+  return prisma.$transaction(async (tx) => {
+    // Bucket scope and the approval share one transaction so the RM cannot
+    // move buckets between the check and the write.
+    const { rmId } = await assertCandidateScope(tx, rmSlug, supplierWhereFor(category), "UPDATE");
+    const approved = await approveWorkOrderWithClient(tx, { id: rmId }, body, actorEmail);
+    return ResponsePurchaseRmCandidateWorkOrderSchema.parse(approved);
+  });
+};
+
+export const saveCorrection = async (
+  category: CandidateCategory,
+  rmSlug: string,
+  body: RequestPurchaseRmCandidateCorrectionDTO,
+  actor: RequestUser,
+  actorEmail: string,
+): Promise<ResponsePurchaseRmCandidateCorrectionDTO> => {
+  assertCategoryPermission(category, "candidate-correction", actor);
+  return prisma.$transaction(async (tx) => {
+    const { rmId } = await assertCandidateScope(tx, rmSlug, supplierWhereFor(category), "UPDATE");
+    return saveCorrectionWithClient(tx, { id: rmId }, body, actorEmail);
+  });
+};
+
 const listCandidatesForSupplierWhere = async (
   query: QueryPurchaseRmCandidateDTO,
   supplierWhere: Prisma.SupplierWhereInput,
@@ -123,6 +160,13 @@ const listCandidatesForSupplierWhere = async (
     orderBy: [{ rm: { name: "asc" } }, { rm: { slug: "asc" } }, { id: "asc" }],
     take: MAX_CANDIDATES,
   });
+  const corrections = rows.length === 0 ? [] : await prisma.rMRecommendationCorrection.findMany({
+    where: { month, year, rm_id: { in: rows.map((row) => row.rm_id) } },
+  });
+  const correctionByRm = new Map(corrections.map((correction) => [correction.rm_id, {
+    quantity: correction.quantity?.toNumber() ?? null, reason: correction.reason,
+    version: correction.version, updated_by: correction.updated_by, updated_at: correction.updated_at,
+  }]));
 
   return ResponsePurchaseRmCandidateBucketSchema.array().parse(rows.flatMap((row) => {
     const preferred = row.rm.supplier_materials[0];
@@ -139,6 +183,7 @@ const listCandidatesForSupplierWhere = async (
       work_order_version: row.version,
       work_order_status: row.status,
       work_order_quantity: row.quantity.toNumber(),
+      correction: correctionByRm.get(row.rm_id) ?? null,
       supplier_slug: preferred.supplier.slug,
       supplier_name: preferred.supplier.name,
       source: preferred.supplier.source,
@@ -185,11 +230,13 @@ const assertCandidateScope = async (
   tx: Prisma.TransactionClient,
   rmSlug: string,
   supplierWhere: { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" },
+  lock: "SHARE" | "UPDATE" = "SHARE",
 ): Promise<{ rmId: string }> => {
+  // Work Order writers lock the RM row exclusively, matching Forecast RM.
   const rms = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
     SELECT id FROM "raw_materials"
-    WHERE slug = ${rmSlug} AND deleted_at IS NULL
-    FOR SHARE
+    WHERE slug = ${rmSlug} AND deleted_at IS NULL AND is_others = false
+    ${lock === "UPDATE" ? Prisma.sql`FOR UPDATE` : Prisma.sql`FOR SHARE`}
   `);
   const rm = rms[0];
   if (!rm) throw new ForbiddenError(forbiddenMessage);

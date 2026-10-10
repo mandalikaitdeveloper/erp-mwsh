@@ -4,8 +4,7 @@ import { bodyLimit } from "hono/body-limit";
 import { RequestForecastRmReportSchema } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { reportPrintHandler, reportCsvHandler } from "./rm-forecast.controller.js";
 import { Hono } from "hono";
-import { RequestRmWorkOrderCorrectionSchema, ParamRmWorkOrderHistorySchema, QueryRmWorkOrderHistorySchema, RequestRmWorkOrderSaveSchema, RequestRmWorkOrderApproveSchema, QueryRmWorkOrderResetSchema } from "@erp/shared/forecast/rm/work-order.schema";
-import { saveCorrectionHandler } from "./correction/correction.controller.js";
+import { ParamRmWorkOrderHistorySchema, QueryRmWorkOrderHistorySchema, RequestRmWorkOrderSaveSchema, QueryRmWorkOrderResetSchema } from "@erp/shared/forecast/rm/work-order.schema";
 import { listHistoryHandler } from "./history/history.controller.js";
 import { requirePerm } from "../../../../middleware/permission.js";
 import { validate } from "../../../../lib/validator.js";
@@ -36,7 +35,6 @@ import {
     totalNeedHorizonHandler,
     safetyPercentageHandler,
     saveWorkOrderHandler,
-    approveWorkOrderHandler,
     resetWorkOrderHandler,
     listWorkOrdersHandler,
     listOpenPoHandler,
@@ -77,12 +75,6 @@ rmForecastRoute.put(
     requirePerm("forecast:rm:workorder-write"),
     validate("json", RequestRmWorkOrderSaveSchema, 400),
     saveWorkOrderHandler,
-);
-rmForecastRoute.patch(
-    "/workorder/approve",
-    requirePerm("forecast:rm:workorder-approve"),
-    validate("json", RequestRmWorkOrderApproveSchema, 400),
-    approveWorkOrderHandler,
 );
 rmForecastRoute.delete(
     "/workorder/:rm_slug",
@@ -233,13 +225,6 @@ rmForecastRoute.get(
     listWorkOrdersHandler,
 );
 
-rmForecastRoute.put(
-    "/correction/:rm_slug",
-    requirePerm("forecast:rm:workorder-correction"),
-    validate("param", ParamRmWorkOrderHistorySchema, 400),
-    validate("json", RequestRmWorkOrderCorrectionSchema, 400),
-    saveCorrectionHandler,
-);
 rmForecastRoute.get(
     "/workorder/:rm_slug/history",
     requirePerm("forecast:rm:read"),

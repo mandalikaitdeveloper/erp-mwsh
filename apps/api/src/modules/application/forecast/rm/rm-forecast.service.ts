@@ -42,7 +42,8 @@ import {
     setPlanningVisibility as setPlanningVisibilityShared,
 } from "./internal/rm-planning.mutation.shared.js";
 import type { RequestRmPlanningDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
-import type { RequestRmWorkOrderSaveDTO, RequestRmWorkOrderApproveDTO } from "@erp/shared/forecast/rm/work-order.schema";
+import type { RequestRmWorkOrderSaveDTO } from "@erp/shared/forecast/rm/work-order.schema";
+import { mapWorkOrder } from "./internal/rm-work-order.shared.js";
 import type { RmPlanningColumnDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import {
     buildRmPlanningTableCsv,
@@ -222,14 +223,6 @@ const lockActiveWorkOrderRm = async (tx: Prisma.TransactionClient, rmSlug: strin
     return rm;
 };
 
-const mapWorkOrder = (row: { id: number; version: number; status: "DRAFT" | "APPROVED"; quantity: { toNumber(): number }; approved_by: string | null; approved_at: Date | null }): ResponseForecastRmWorkOrderDTO => ({
-    id: row.id,
-    version: row.version,
-    status: row.status,
-    quantity: row.quantity.toNumber(),
-    approved_by: row.approved_by,
-    approved_at: row.approved_at,
-});
 
 export const saveWorkOrder = async (
     body: WorkOrderSaveInput,
@@ -275,32 +268,6 @@ export const saveWorkOrder = async (
     });
 };
 
-export const approveWorkOrder = async (
-    body: RequestRmWorkOrderApproveDTO,
-    actorEmail: string,
-): Promise<ResponseForecastRmWorkOrderDTO> => {
-    return prisma.$transaction(async (tx) => {
-        const rm = await lockActiveWorkOrderRm(tx, body.rm_slug);
-        const rows = await tx.$queryRaw<Array<{ id: number; version: number; quantity: Prisma.Decimal; status: "DRAFT" | "APPROVED"; approved_by: string | null; approved_at: Date | null }>>(Prisma.sql`
-          SELECT id, version, quantity, status, approved_by, approved_at FROM "rm_work_orders"
-          WHERE rm_id = ${rm.id} AND month = ${body.month} AND year = ${body.year} FOR UPDATE
-        `);
-        const current = rows[0];
-        if (!current) throw new NotFoundError("Workorder tidak ditemukan");
-        if (current.id !== body.work_order_id || current.version !== body.expected_version) throw new ConflictError("Work Order berubah. Muat ulang sebelum approve", "STALE_RM_WORK_ORDER");
-        if (current.status !== "DRAFT") throw new BadRequestError("Work Order harus DRAFT untuk di-approve");
-        const updated = await tx.rMWorkOrder.update({ where: { id: current.id }, data: {
-            status: "APPROVED", approved_by: actorEmail, approved_at: new Date(),
-            version: { increment: 1 }, updated_by: actorEmail,
-        } });
-        await tx.rMWorkOrderChange.create({ data: {
-            rm_id: rm.id, month: body.month, year: body.year, work_order_id: current.id,
-            type: "APPROVED", before: { quantity: current.quantity.toNumber(), status: current.status, version: current.version },
-            after: { quantity: updated.quantity.toNumber(), status: updated.status, version: updated.version, approved_by: actorEmail, approved_at: updated.approved_at?.toISOString() ?? null }, created_by: actorEmail,
-        } });
-        return mapWorkOrder(updated);
-    });
-};
 
 export const resetWorkOrder = async (
     rm_slug: string,

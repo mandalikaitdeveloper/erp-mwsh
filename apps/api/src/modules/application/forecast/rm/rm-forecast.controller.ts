@@ -1,5 +1,5 @@
 import type { RequestForecastRmReportDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
-import type { RequestRmWorkOrderSaveDTO, RequestRmWorkOrderApproveDTO, QueryRmWorkOrderResetDTO } from "@erp/shared/forecast/rm/work-order.schema";
+import type { RequestRmWorkOrderSaveDTO, QueryRmWorkOrderResetDTO } from "@erp/shared/forecast/rm/work-order.schema";
 import type { Context } from "hono";
 import { sendSuccess, csvResponse } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
@@ -171,14 +171,6 @@ export const saveWorkOrderHandler = async (c: Context) => {
     const actorEmail = (c.get("user") as RequestUser).email;
     const result = await rmForecastService.saveWorkOrder(body, actorEmail);
     await logActivity(c, "UPDATE", `Forecast RM Workorder Draft: ${body.rm_slug} ${body.month}/${body.year}`);
-    return sendSuccess(c, result, 200);
-};
-
-export const approveWorkOrderHandler = async (c: Context) => {
-    const body = getValidated<RequestRmWorkOrderApproveDTO>(c, "json");
-    const actorEmail = (c.get("user") as RequestUser).email;
-    const result = await rmForecastService.approveWorkOrder(body, actorEmail);
-    await logActivity(c, "UPDATE", `Forecast RM Workorder Approved: ${body.rm_slug} ${body.month}/${body.year}`);
     return sendSuccess(c, result, 200);
 };
 

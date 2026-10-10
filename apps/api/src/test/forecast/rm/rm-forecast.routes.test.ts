@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { describe, test, expect, beforeAll, beforeEach, afterEach } from "bun:test";
 import app from "../../../app.js";
 import { encryptAccess } from "../../../lib/paseto.js";
@@ -26,8 +27,6 @@ let adjustToken: string;
 let finalizeToken: string;
 let unfinalizeToken: string;
 let workOrderWriteToken: string;
-let workOrderApproveToken: string;
-let workOrderCorrectionToken: string;
 
 const ROUTE_ACTOR_EMAIL = "forecast-rm-route@test.local";
 const RM_PREFIX = "FC-RM-ROUTE-";
@@ -64,9 +63,7 @@ const endpointAuthCases = [
     { name: "total need horizon", path: "/api/app/forecast/rm/total-need-horizon", method: "PATCH" as const, body: { rm_slug: "kain-katun-route", total_need_horizon: 3 }, deniedToken: () => readToken },
     { name: "safety percentage", path: "/api/app/forecast/rm/safety-percentage", method: "PATCH" as const, body: { rm_slug: "kain-katun-route", safety_percentage: 25 }, deniedToken: () => readToken },
     { name: "save workorder", path: "/api/app/forecast/rm/workorder", method: "PUT" as const, body: { rm_slug: "kain-katun-route", month: 1, year: 2026, work_order_quantity: 1250 }, deniedToken: () => readToken },
-    { name: "approve workorder", path: "/api/app/forecast/rm/workorder/approve", method: "PATCH" as const, body: { rm_slug: "kain-katun-route", month: 1, year: 2026 }, deniedToken: () => adjustToken },
     { name: "reset workorder", path: "/api/app/forecast/rm/workorder/kain-katun-route?month=1&year=2026", method: "DELETE" as const, deniedToken: () => readToken },
-    { name: "work order correction", path: "/api/app/forecast/rm/correction/kain-katun-route", method: "PUT" as const, body: { month: 1, year: 2026, quantity: 100, expected_version: 0 }, deniedToken: () => noPermToken },
     { name: "work order history", path: "/api/app/forecast/rm/workorder/kain-katun-route/history?month=1&year=2026", method: "GET" as const, deniedToken: () => runToken },
     { name: "work orders", path: "/api/app/forecast/rm/workorders?status=APPROVED&page=1&take=25", method: "GET" as const, deniedToken: () => noPermToken },
     { name: "open po drill-down", path: "/api/app/forecast/rm/kain-katun-route/open-po?month=1&year=2026", method: "GET" as const, deniedToken: () => noPermToken },
@@ -141,8 +138,6 @@ beforeAll(async () => {
     finalizeToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:finalize"], is_system: false, email: ROUTE_ACTOR_EMAIL });
     unfinalizeToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:unfinalize"], is_system: false, email: ROUTE_ACTOR_EMAIL });
     workOrderWriteToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:workorder-write"], is_system: false, email: ROUTE_ACTOR_EMAIL });
-    workOrderApproveToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:workorder-approve"], is_system: false, email: ROUTE_ACTOR_EMAIL });
-    workOrderCorrectionToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:workorder-correction"], is_system: false, email: ROUTE_ACTOR_EMAIL });
 });
 
 async function seedRmWithHistory(suffix: string) {
@@ -778,14 +773,11 @@ describe("Forecast RM Workorder", () => {
         const draft = (await saveRes.json()).data;
         expect(draft).toMatchObject({ status: "DRAFT", quantity: 1250, version: 1 });
 
-        const approveRes = await app.request("/api/app/forecast/rm/workorder/approve", {
-            method: "PATCH",
-            headers: json(workOrderApproveToken),
-            body: JSON.stringify({ rm_slug: rm.slug, month: 1, year: 2026, work_order_id: draft.id, expected_version: draft.version }),
+        // Approval lives in Purchase Candidates; mirror its effect directly.
+        const approved = await prisma.rMWorkOrder.update({
+            where: { id: draft.id },
+            data: { status: "APPROVED", approved_by: ROUTE_ACTOR_EMAIL, approved_at: new Date(), version: { increment: 1 } },
         });
-        expect(approveRes.status).toBe(200);
-        const approved = (await approveRes.json()).data;
-        expect(approved).toMatchObject({ status: "APPROVED", quantity: 1250 });
 
         const overwriteRes = await app.request("/api/app/forecast/rm/workorder", {
             method: "PUT",
@@ -810,12 +802,10 @@ describe("Forecast RM Workorder", () => {
         expect(workOrderAfterEdit.quantity.toNumber()).toBe(1500);
         expect(workOrderAfterEdit.approved_by).toBeNull();
 
-        const reapproveRes = await app.request("/api/app/forecast/rm/workorder/approve", {
-            method: "PATCH", headers: json(workOrderApproveToken),
-            body: JSON.stringify({ rm_slug: rm.slug, month: 1, year: 2026, work_order_id: updatedDraft.id, expected_version: updatedDraft.version }),
+        const approvedAgain = await prisma.rMWorkOrder.update({
+            where: { id: updatedDraft.id },
+            data: { status: "APPROVED", approved_by: ROUTE_ACTOR_EMAIL, approved_at: new Date(), version: { increment: 1 } },
         });
-        expect(reapproveRes.status).toBe(200);
-        const approvedAgain = (await reapproveRes.json()).data;
 
         const resetRes = await app.request(
             `/api/app/forecast/rm/workorder/${rm.slug}?month=1&year=2026&work_order_id=${approvedAgain.id}&expected_version=${approvedAgain.version}`,
@@ -825,31 +815,31 @@ describe("Forecast RM Workorder", () => {
         expect((await resetRes.json()).data).toMatchObject({ status: "APPROVED", quantity: 1500 });
     });
 
-    test("rejects approving a Workorder that does not exist", async () => {
+    test("approve and correction routes are retired from Forecast RM", async () => {
         const rm = await seedRmWithHistory("WO-B");
-        const res = await app.request("/api/app/forecast/rm/workorder/approve", {
-            method: "PATCH",
-            headers: json(workOrderApproveToken),
+        const approveRes = await app.request("/api/app/forecast/rm/workorder/approve", {
+            method: "PATCH", headers: json(superToken),
             body: JSON.stringify({ rm_slug: rm.slug, month: 1, year: 2026, work_order_id: 1, expected_version: 1 }),
         });
-        expect(res.status).toBe(404);
+        const correctionRes = await app.request(`/api/app/forecast/rm/correction/${rm.slug}`, {
+            method: "PUT", headers: json(superToken),
+            body: JSON.stringify({ month: 1, year: 2026, quantity: 1, expected_version: 0 }),
+        });
+        expect(approveRes.status).toBe(404);
+        expect(correctionRes.status).toBe(404);
     });
 });
 
-describe("RM recommendation correction and history routes", () => {
-    test("persists per-period correction, preserves Work Order, and returns audit history", async () => {
+describe("RM Work Order history route", () => {
+    test("returns correction audit history for the period", async () => {
         const rm = await seedRmWithHistory("CORR");
-        const workOrder = await prisma.rMWorkOrder.create({
+        await prisma.rMWorkOrder.create({
             data: { rm_id: rm.id, month: 1, year: 2026, quantity: 125, created_by: ROUTE_ACTOR_EMAIL },
         });
-
-        const correctionRes = await app.request(`/api/app/forecast/rm/correction/${rm.slug}`, {
-            method: "PUT",
-            headers: json(workOrderCorrectionToken),
-            body: JSON.stringify({ month: 1, year: 2026, quantity: 140, reason: "Checked", expected_version: 0 }),
-        });
-        expect(correctionRes.status).toBe(200);
-        expect((await correctionRes.json()).data).toMatchObject({ quantity: 140, reason: "Checked", version: 1 });
+        await prisma.rMWorkOrderChange.create({ data: {
+            rm_id: rm.id, month: 1, year: 2026, type: "CORRECTION_UPDATED", before: Prisma.JsonNull,
+            after: { quantity: 140, reason: "Checked", version: 1 }, reason: "Checked", created_by: ROUTE_ACTOR_EMAIL,
+        } });
 
         const historyRes = await app.request(`/api/app/forecast/rm/workorder/${rm.slug}/history?month=1&year=2026`, {
             headers: auth(readToken),
@@ -858,7 +848,6 @@ describe("RM recommendation correction and history routes", () => {
         expect((await historyRes.json()).data.items[0]).toMatchObject({
             type: "CORRECTION_UPDATED", after: { quantity: 140, reason: "Checked", version: 1 },
         });
-        expect((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: workOrder.id } })).quantity.toNumber()).toBe(125);
     });
 });
 

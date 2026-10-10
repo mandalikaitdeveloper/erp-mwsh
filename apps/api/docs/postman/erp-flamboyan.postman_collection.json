@@ -9919,6 +9919,109 @@
               ]
             },
             {
+              "name": "Candidates — Approve Work Order (Scoped)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/candidates/fragrance/{{rm_slug}}/work-order/approve",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "candidates",
+                    "fragrance",
+                    "{{rm_slug}}",
+                    "work-order",
+                    "approve"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"work_order_id\": 1,\n  \"expected_version\": 1,\n  \"month\": 8,\n  \"year\": 2026\n}"
+                },
+                "description": "Approves a DRAFT Work Order for an RM in this bucket. Requires purchase:po:fragrance:candidate-approve (general buckets: /general/local or /general/import with purchase:po:local|import:candidate-approve). 403 when the RM is outside the bucket, 404 when no Work Order exists for the period, 409 STALE_RM_WORK_ORDER when expected_version is stale, 400 when the Work Order is not DRAFT. Returns { id, version, status, quantity, approved_by, approved_at }."
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Candidates — Save Correction (Scoped)",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/candidates/fragrance/{{rm_slug}}/correction",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "candidates",
+                    "fragrance",
+                    "{{rm_slug}}",
+                    "correction"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"month\": 8,\n  \"year\": 2026,\n  \"quantity\": 140,\n  \"reason\": \"Penyesuaian kebutuhan\",\n  \"expected_version\": 0\n}"
+                },
+                "description": "Saves the independent correction proposal for an RM/period in this bucket; quantity null clears it. Requires purchase:po:fragrance:candidate-correction (general buckets use purchase:po:local|import:candidate-correction). 403 when the RM is outside the bucket, 409 STALE_RM_CORRECTION when expected_version is stale. Does not change Work Order quantity or status. Returns the correction { quantity, reason, version, updated_by, updated_at } or null."
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
               "name": "Open PO by RM",
               "request": {
                 "method": "GET",

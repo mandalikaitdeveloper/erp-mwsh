@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
-import { saveCorrection } from "../../../modules/application/forecast/rm/correction/correction.service.js";
+import { saveCorrectionWithClient } from "../../../modules/application/forecast/rm/internal/rm-work-order.shared.js";
+import type { RequestRmWorkOrderCorrectionDTO } from "@erp/shared/forecast/rm/work-order.schema";
 import { listHistory } from "../../../modules/application/forecast/rm/history/history.service.js";
 
 const RM_ID = "rm-work-order-correction-history";
@@ -25,11 +26,14 @@ beforeEach(async () => {
 });
 afterEach(cleanup);
 
+const saveCorrection = (body: RequestRmWorkOrderCorrectionDTO) =>
+  prisma.$transaction((tx) => saveCorrectionWithClient(tx, { id: RM_ID }, body, ACTOR));
+
 describe("RM recommendation correction and Work Order history", () => {
   test("persists per-period correction without changing the original Work Order and records its history", async () => {
-    const correction = await saveCorrection(RM_SLUG, {
+    const correction = await saveCorrection({
       month: 10, year: 2026, quantity: 140, reason: "Penyesuaian kebutuhan", expected_version: 0,
-    }, ACTOR);
+    });
     expect(correction).toMatchObject({ quantity: 140, reason: "Penyesuaian kebutuhan", version: 1, updated_by: ACTOR });
 
     const workOrder = await prisma.rMWorkOrder.findUniqueOrThrow({
@@ -47,16 +51,16 @@ describe("RM recommendation correction and Work Order history", () => {
   });
 
   test("uses correction version to reject stale edits and records explicit clearing", async () => {
-    await saveCorrection(RM_SLUG, {
+    await saveCorrection({
       month: 10, year: 2026, quantity: 140, expected_version: 0,
-    }, ACTOR);
-    await expect(saveCorrection(RM_SLUG, {
+    });
+    await expect(saveCorrection({
       month: 10, year: 2026, quantity: 150, expected_version: 0,
-    }, ACTOR)).rejects.toMatchObject({ code: "STALE_RM_CORRECTION" });
+    })).rejects.toMatchObject({ code: "STALE_RM_CORRECTION" });
 
-    await saveCorrection(RM_SLUG, {
+    await saveCorrection({
       month: 10, year: 2026, quantity: null, reason: "Dihapus", expected_version: 1,
-    }, ACTOR);
+    });
     const result = await listHistory(RM_SLUG, { month: 10, year: 2026, page: 1, take: 25 });
     expect(result.total).toBe(2);
     expect(result.items[0]).toMatchObject({
