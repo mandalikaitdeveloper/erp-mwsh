@@ -572,7 +572,7 @@ BOM calculation exposes `safety_stock` (existing base), `safety_stock_outlet`
 those same amounts converted to RM units with recipe quantity and optional FG
 size. Base and Outlet quantities are each floored per ingredient using Decimal,
 then added, so Total SS equals the displayed converted component sum. This does
-not change the Outlet `CEIL(SD × Z)` calculation.
+not change the Outlet `ROUND(SD × Z)` calculation.
 
 Material allocation detail includes the three converted components per FG and
 in its totals. `total_requirement` now equals monthly material requirements plus

@@ -24,22 +24,23 @@ test("sample standard deviation with four weeks matches the legacy example", () 
     expect(result.total_sales).toBe(45);
     expect(result.weekly_average).toBe(11.25);
     expect(result.standard_deviation).toBeCloseTo(2.62996, 5);
-    expect(result.safety_stock).toBe(3);
-    expect(result.buffer_weeks).toBeCloseTo(0.26667, 4);
+    // SD 2.63 × Z80 = 2.21 → ROUND 2 (the spreadsheet rounds, it does not round up).
+    expect(result.safety_stock).toBe(2);
+    expect(result.buffer_weeks).toBeCloseTo(0.17778, 4);
 });
 
-test("five-week months use n − 1 and still round up per pair", () => {
+test("five-week months use n − 1 and round per pair", () => {
     const result = calculateSafetyStock([10, 10, 10, 10, 20], Z80);
     expect(result.weekly_average).toBe(12);
     expect(result.standard_deviation).toBeCloseTo(4.4721, 4);
     expect(result.safety_stock).toBe(4);
 });
 
-test("no rounding happens before CEIL: two-decimal SD would change the answer", () => {
-    // Raw SD ≈ 17.8232 × Z → 16; SD rounded to 17.82 × Z → 15.
-    const result = calculateSafetyStock([0, 0, 5, 37], Z80);
-    expect(result.standard_deviation).toBeCloseTo(17.8232058, 6);
-    expect(result.safety_stock).toBe(16);
+test("no rounding happens before the final ROUND: two-decimal SD would change the answer", () => {
+    // Raw SD ≈ 7.72442 × Z = 6.501 → 7; SD rounded to 7.72 × Z = 6.498 → 6.
+    const result = calculateSafetyStock([0, 0, 2, 16], Z80);
+    expect(result.standard_deviation).toBeCloseTo(7.72442015, 6);
+    expect(result.safety_stock).toBe(7);
 });
 
 test("zero and constant series produce zero safety stock and null buffer for zero sales", () => {
@@ -61,9 +62,9 @@ test("ratio and buffer percentage are null when their denominator is zero", () =
     expect(summarizeRatio(0, 0)).toEqual({ sales_to_stock_ratio: null, buffer_percentage: null });
 });
 
-test("two outlets with identical series sum per-outlet CEIL values, not the combined SD", () => {
-    const one = calculateSafetyStock([11, 9, 15, 10], Z80).safety_stock;
-    const combined = calculateSafetyStock([22, 18, 30, 20], Z80).safety_stock;
-    expect(one + one).toBe(6);
-    expect(combined).not.toBe(one + one);
+test("two outlets with identical series sum per-outlet ROUND values, not the combined SD", () => {
+    const one = calculateSafetyStock([12, 8, 15, 11], Z80).safety_stock;
+    const combined = calculateSafetyStock([24, 16, 30, 22], Z80).safety_stock;
+    expect(one + one).toBe(4);
+    expect(combined).toBe(5);
 });

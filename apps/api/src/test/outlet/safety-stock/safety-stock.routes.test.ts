@@ -93,7 +93,7 @@ test("detail returns 200 with no-store and a payload that parses against the sha
     expect(res.headers.get("cache-control")).toBe("no-store");
     const body = await res.json();
     const parsed = ResponseOutletSafetyStockSchema.parse(body.data);
-    expect(parsed.data[0]).toMatchObject({ outlet_code: `${prefix}A`, safety_stock: 3, weeks: [11, 9, 15, 10] });
+    expect(parsed.data[0]).toMatchObject({ outlet_code: `${prefix}A`, safety_stock: 2, weeks: [11, 9, 15, 10] });
     expect(parsed.reconciliation.delta).toBe(0);
 });
 
@@ -102,7 +102,7 @@ test("summary returns 200 with no-store and a payload that parses against the sh
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
     const parsed = ResponseOutletSafetyStockSummarySchema.parse((await res.json()).data);
-    expect(parsed.data[0]).toMatchObject({ product_code: `${prefix}FG-1`, total_sales: 45, safety_stock: 3 });
+    expect(parsed.data[0]).toMatchObject({ product_code: `${prefix}FG-1`, total_sales: 45, safety_stock: 2 });
 });
 
 test("an absent month returns 200 with has_data false instead of an error", async () => {

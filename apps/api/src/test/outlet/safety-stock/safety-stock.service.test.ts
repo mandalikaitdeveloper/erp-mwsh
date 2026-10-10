@@ -67,7 +67,7 @@ test("detail computes SS per outlet × FG, keeps zero-quantity pairs, and reconc
     expect(result.data.map((row) => `${row.product_code}|${row.outlet_code}`)).toEqual([`${prefix}FG-1|${prefix}A`, `${prefix}FG-1|${prefix}B`]);
     const first = result.data[0]!;
     expect(first.weeks).toEqual([11, 9, 15, 10]);
-    expect(first.safety_stock).toBe(3);
+    expect(first.safety_stock).toBe(2);
     expect(first.insufficient_history).toBe(false);
     const zero = result.data[1]!;
     expect(zero.safety_stock).toBe(0);
@@ -97,13 +97,13 @@ test("category and outlet filters apply to detail, while summary ignores the out
     expect(fg1.outlet_count).toBe(2);
 });
 
-test("summary sums per-outlet CEIL values and derives ratios from the totals", async () => {
+test("summary sums per-outlet ROUND values and derives ratios from the totals", async () => {
     const result = await summary(query());
     const fg1 = result.data.find((row) => row.product_code === `${prefix}FG-1`)!;
     expect(fg1.total_sales).toBe(45);
-    expect(fg1.safety_stock).toBe(3);
-    expect(fg1.sales_to_stock_ratio).toBe(15);
-    expect(fg1.buffer_percentage).toBeCloseTo(6.6667, 3);
+    expect(fg1.safety_stock).toBe(2);
+    expect(fg1.sales_to_stock_ratio).toBe(22.5);
+    expect(fg1.buffer_percentage).toBeCloseTo(4.4444, 3);
     expect(fg1.outlet_count).toBe(2);
 });
 
@@ -160,13 +160,13 @@ test("Forecast FG reads M−1 Outlet SS consistently in list, selected report an
     const forecastQuery = QueryForecastSchema.parse({ start_month: "12", start_year: "2026", search: `${prefix}FG-1`, take: "1" });
     const list = await get(forecastQuery);
     const fg = list.items.find(row => row.fg_code === `${prefix}FG-1`)!;
-    // Only Nov has a file in the Sep–Nov window → one month, no variance → 0.
-    expect(fg.safety_stock_outlet).toBe(0);
+    // Start Des reads the Nov file: weeks [11, 9, 15, 10] → SD 2.63 × Z80 = 2.21 → ROUND 2; outlet B stays 0.
+    expect(fg.safety_stock_outlet).toBe(2);
     const request: import("@erp/shared/forecast/forecast.schema").RequestForecastReportDTO = { scope: "SELECTED", selected_ids: [fg.fg_slug],
         columns: ["fg_code", "safety_stock"],
         query: { start_month: 12, start_year: 2026, search: `${prefix}FG-1` } };
     // One report column: the total with its Forecast + Outlet breakdown.
-    const breakdown = `${fg.safety_stock} (FC ${fg.safety_stock} + Toko 0)`;
+    const breakdown = `${fg.safety_stock + 2} (FC ${fg.safety_stock} + Toko 2)`;
     const report = await reportRows(request);
     expect(report.rows).toEqual([{ fg_code: `${prefix}FG-1`, safety_stock: breakdown }]);
     const csv = (await reportCsv(request)).toString("utf8");
@@ -174,31 +174,26 @@ test("Forecast FG reads M−1 Outlet SS consistently in list, selected report an
     expect(csv).toContain(`${prefix}FG-1,${breakdown}`);
 });
 
-test("Forecast Outlet SS uses the Sales History window of monthly totals ending at M−1, skipping missing months", async () => {
+test("Forecast Outlet SS reads the weekly Sales of M−1 (year rollover) and follows the service level", async () => {
     const { loadForecastOutletSafetyStock } = await import("../../../modules/application/forecast/internal/forecast.outlet-safety-stock.shared.js");
-    const monthRows = (month: string, quantities: number[]) => quantities.map((quantity, index) => ({
-        outlet_code: `${prefix}A`, product_code: `${prefix}FG-1`, date: `${month}-${String(2 + index).padStart(2, "0")}`, quantity,
+    const rows = [1, 2, 3, 4, 5].map((quantity, index) => ({
+        outlet_code: `${prefix}A`, product_code: `${prefix}FG-1`,
+        date: `2026-12-${String(3 + index * 7).padStart(2, "0")}`, quantity,
     }));
-    await writeFile(join(root, "sales/2026-10.json"), JSON.stringify(monthRows("2026-10", [10, 20])));
-    await writeFile(join(root, "sales/2026-12.json"), JSON.stringify(monthRows("2026-12", [40])));
+    await writeFile(join(root, "sales/2026-12.json"), JSON.stringify(rows));
+    const previousLevel = (await prisma.forecastSetting.findUnique({ where: { id: 1 } }))?.outlet_service_level ?? null;
     try {
-        // Start Jan 2027 → Okt 30, Nov 49 (fixture), Des 40 → SD 9.5 × Z80 → CEIL 8.
-        expect((await loadForecastOutletSafetyStock(prisma, 2027, 1)).get(`${prefix}FG-1`)).toBe(8);
-        // Start Des 2026 → Sep has no file and is skipped: Okt 30, Nov 49 → SD 13.44 × Z80 → CEIL 12.
-        expect((await loadForecastOutletSafetyStock(prisma, 2026, 12)).get(`${prefix}FG-1`)).toBe(12);
-        // No file in the whole window → empty map.
+        // Start Jan 2027 → Des 2026. Week 0 (30 Nov–6 Des) = Nov 30 (4, from the Nov file) + Dec 3 (1) = 5,
+        // so weeks [5,2,3,4,5] → SD 1.30 × Z80 = 1.10 → ROUND 1.
+        expect((await loadForecastOutletSafetyStock(prisma, 2027, 1)).get(`${prefix}FG-1`)).toBe(1);
+        // No file for M−1 (Aug) → empty map.
         expect((await loadForecastOutletSafetyStock(prisma, 2026, 9)).size).toBe(0);
-        // Z follows forecast_settings.outlet_service_level: 95% → SD 9.5 × 1.645 → CEIL 16.
-        const previousLevel = (await prisma.forecastSetting.findUnique({ where: { id: 1 } }))?.outlet_service_level ?? null;
+        // Z follows forecast_settings.outlet_service_level: 95% → 1.30 × 1.645 = 2.14 → ROUND 2.
         await prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, outlet_service_level: 95 }, update: { outlet_service_level: 95 } });
-        try {
-            expect((await loadForecastOutletSafetyStock(prisma, 2027, 1)).get(`${prefix}FG-1`)).toBe(16);
-        } finally {
-            if (previousLevel === null) await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
-            else await prisma.forecastSetting.update({ where: { id: 1 }, data: { outlet_service_level: previousLevel } });
-        }
+        expect((await loadForecastOutletSafetyStock(prisma, 2027, 1)).get(`${prefix}FG-1`)).toBe(2);
     } finally {
-        await rm(join(root, "sales/2026-10.json"));
+        if (previousLevel === null) await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
+        else await prisma.forecastSetting.update({ where: { id: 1 }, data: { outlet_service_level: previousLevel } });
         await rm(join(root, "sales/2026-12.json"));
     }
 });

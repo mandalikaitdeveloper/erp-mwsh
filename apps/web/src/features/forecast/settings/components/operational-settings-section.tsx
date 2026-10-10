@@ -59,7 +59,7 @@ export function OperationalSettingsSection({
           />
         </div>
         <p className="mt-2 text-[11px] text-muted-foreground">
-          Z Safety Stock Toko dipakai Forecast FG, Rekomendasi RM, dan BOM; dihitung dari total Sales bulanan tiap toko pada jendela Riwayat Penjualan.
+          Z Safety Stock Toko dipakai Forecast FG, Rekomendasi RM, dan BOM; dihitung dari Sales mingguan toko pada bulan sebelum periode Forecast (M−1), hasilnya dibulatkan (ROUND) per toko.
         </p>
       </div>
 
