@@ -109,9 +109,10 @@ test("no longer renders a correction column in the recommendation table", () => 
     expect(screen.queryByRole("status", { name: /usulan koreksi/i })).toBeNull();
 });
 
-test("marks a Purchasing correction read-only under the Work Order action", () => {
+test("flags a Purchasing correction read-only in the pinned Material cell", () => {
     render(<Table correction={{ quantity: 250, reason: "Buffer", version: 1, updated_by: null, updated_at: null }} />);
-    const cell = screen.getByTestId("workorder");
+    const cell = screen.getByTestId("rm_name");
+    expect(within(screen.getByTestId("workorder")).queryByRole("status")).toBeNull();
     const badge = within(cell).getByRole("status", { name: "Ada usulan koreksi 250" });
     expect(badge.textContent).toContain("Koreksi: 250");
     expect(badge.getAttribute("title")).toBe("Buffer");
