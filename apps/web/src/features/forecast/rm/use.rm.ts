@@ -17,11 +17,8 @@ import {
     type ResponseForecastRmWorkOrderDTO,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type {
-    RequestRmWorkOrderCorrectionDTO,
-    ResponseRmWorkOrderDTO,
     QueryRmWorkOrderHistoryDTO,
     RequestRmWorkOrderSaveDTO,
-    RequestRmWorkOrderApproveDTO,
 } from "@erp/shared/forecast/rm/work-order.schema";
 import type { z } from "zod";
 import { forecastRmQueries, forecastRmKeys, getCurrentPeriod, normalizeForecastRmQuery } from "./rm.queries";
@@ -433,29 +430,6 @@ export function useFormForecastRmTotalNeedHorizon() {
     });
 }
 
-export function useFormForecastRmCorrection() {
-    const setNotif = useSetAtom(notificationAtom);
-    const setError = useSetAtom(errorAtom);
-    const invalidate = useInvalidateForecastRm();
-    return useMutation<
-        ResponseRmWorkOrderDTO["correction"],
-        ApiClientError,
-        { rm_slug: string; body: RequestRmWorkOrderCorrectionDTO }
-    >({
-        mutationFn: ({ rm_slug, body }) => forecastRmService.saveCorrection(rm_slug, body),
-        onSuccess: (_data, variables) => {
-            setNotif({
-                title: "Usulan Koreksi",
-                message: variables.body.quantity === null
-                    ? "Usulan koreksi berhasil dikosongkan"
-                    : "Usulan koreksi berhasil disimpan",
-            });
-            invalidate();
-        },
-        onError: (err) => setError({ message: err.message || "Gagal menyimpan usulan koreksi" }),
-    });
-}
-
 export function useActionForecastRmWorkOrder() {
     const setNotif = useSetAtom(notificationAtom);
     const setError = useSetAtom(errorAtom);
@@ -482,18 +456,6 @@ export function useActionForecastRmWorkOrder() {
         },
         onError,
     });
-    const approve = useMutation<
-        ResponseForecastRmWorkOrderDTO,
-        ApiClientError,
-        RequestRmWorkOrderApproveDTO
-    >({
-        mutationFn: forecastRmService.approveWorkOrder,
-        onSuccess: () => {
-            setNotif({ title: "Workorder", message: "Workorder disetujui" });
-            workOrderInvalidate();
-        },
-        onError,
-    });
     const reset = useMutation<
         ResponseForecastRmWorkOrderDTO,
         ApiClientError,
@@ -507,5 +469,5 @@ export function useActionForecastRmWorkOrder() {
         onError,
     });
 
-    return { save, approve, reset };
+    return { save, reset };
 }

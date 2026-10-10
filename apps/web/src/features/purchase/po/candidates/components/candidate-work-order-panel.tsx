@@ -1,0 +1,168 @@
+import { useEffect, useState } from "react";
+import { useSetAtom } from "jotai";
+import { CheckCircle2, ClipboardList } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Can } from "@/components/auth/can";
+import { ApiClientError } from "@/lib/api";
+import { cn } from "@/lib/utils";
+import { errorAtom, setNotificationAtom } from "@/shared/store";
+import type { PurchaseOrderCategoryDTO } from "@erp/shared";
+import type { ResponsePurchaseRmCandidateCorrectionDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
+import { poPermission } from "../../po-permissions";
+import { useActionApproveCandidateWorkOrder, useFormCandidateCorrection } from "../use.candidates";
+
+export type CandidateWorkOrderPanelProps = {
+    scope: PurchaseOrderCategoryDTO;
+    rmSlug: string;
+    month: number;
+    year: number;
+    workOrder: { id: number; version: number; status: "DRAFT" | "APPROVED"; quantity: number };
+    correction: ResponsePurchaseRmCandidateCorrectionDTO;
+    uom?: string | null;
+};
+
+const formatQty = (value: number) => value.toLocaleString("id-ID", { maximumFractionDigits: 2 });
+
+const conflictMessage = (error: unknown, fallback: string) =>
+    error instanceof ApiClientError
+        ? error.status === 409 ? "Data berubah oleh proses lain. Muat ulang Candidates lalu coba lagi" : error.message
+        : fallback;
+
+/**
+ * Approval and correction for one candidate Work Order. Both live here, not in
+ * Forecast RM, because a Work Order is only acted on by Purchasing before it
+ * enters a Draft PO.
+ */
+export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder, correction, uom }: CandidateWorkOrderPanelProps) {
+    const approve = useActionApproveCandidateWorkOrder(scope);
+    const saveCorrection = useFormCandidateCorrection(scope);
+    const setError = useSetAtom(errorAtom);
+    const setNotification = useSetAtom(setNotificationAtom);
+    const [quantity, setQuantity] = useState("");
+    const [reason, setReason] = useState("");
+
+    useEffect(() => {
+        setQuantity(correction?.quantity != null ? String(correction.quantity) : "");
+        setReason(correction?.reason ?? "");
+    }, [correction?.quantity, correction?.reason, correction?.version, rmSlug]);
+
+    const isDraft = workOrder.status === "DRAFT";
+    const hasCorrection = correction?.quantity != null;
+    const trimmedQty = quantity.trim();
+    const parsedQty = Number(trimmedQty);
+    const validQty = trimmedQty !== "" && Number.isFinite(parsedQty) && parsedQty >= 0;
+    const expectedVersion = correction?.version ?? 0;
+
+    const handleApprove = async () => {
+        try {
+            await approve.mutateAsync({ rmSlug, body: { work_order_id: workOrder.id, expected_version: workOrder.version, month, year } });
+            setNotification({ title: "Work Order disetujui", message: "Supplier dapat dipilih untuk RM ini." });
+        } catch (error) {
+            setError({ message: conflictMessage(error, "Gagal menyetujui Work Order") });
+        }
+    };
+
+    const submitCorrection = async (nextQuantity: number | null) => {
+        try {
+            await saveCorrection.mutateAsync({
+                rmSlug,
+                body: { month, year, quantity: nextQuantity, reason: reason.trim() === "" ? null : reason.trim(), expected_version: expectedVersion },
+            });
+            setNotification({
+                title: "Usulan koreksi",
+                message: nextQuantity === null ? "Usulan koreksi dikosongkan" : "Usulan koreksi disimpan",
+            });
+        } catch (error) {
+            setError({ message: conflictMessage(error, "Gagal menyimpan usulan koreksi") });
+        }
+    };
+
+    return (
+        <section aria-label="Work Order kandidat" className="flex flex-col gap-4 rounded-md border border-border bg-muted/30 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                    <div className="rounded-md bg-primary/10 p-2 ring-1 ring-primary/20">
+                        <ClipboardList className="size-4 text-primary" aria-hidden />
+                    </div>
+                    <div>
+                        <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Work Order</p>
+                        <div className="flex items-center gap-2">
+                            <span className="font-mono text-sm font-bold tabular-nums text-foreground">
+                                {formatQty(workOrder.quantity)} {uom ?? ""}
+                            </span>
+                            <span
+                                className={cn(
+                                    "rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest",
+                                    isDraft ? "border-warning/25 bg-warning/10 text-warning" : "border-success/25 bg-success/10 text-success",
+                                )}
+                            >
+                                {workOrder.status}
+                            </span>
+                            <span className="text-[10px] text-muted-foreground">v{workOrder.version}</span>
+                        </div>
+                    </div>
+                </div>
+                {isDraft && (
+                    <Can perm={poPermission(scope, "candidate-approve")}>
+                        <Button type="button" size="sm" onClick={() => void handleApprove()} disabled={approve.isPending}>
+                            <CheckCircle2 className="size-4" aria-hidden /> {approve.isPending ? "Menyetujui..." : "Approve Work Order"}
+                        </Button>
+                    </Can>
+                )}
+            </div>
+
+            <div className="flex flex-col gap-2 border-t border-border pt-3">
+                <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Usulan Koreksi</p>
+                <p className="text-xs text-muted-foreground">
+                    {hasCorrection && correction
+                        ? <>Saat ini <strong className="text-foreground">{formatQty(correction.quantity ?? 0)} {uom ?? ""}</strong>{correction.reason ? ` · ${correction.reason}` : ""}</>
+                        : "Belum ada usulan koreksi. Usulan tidak mengubah kuantitas atau status Work Order."}
+                </p>
+                <Can perm={poPermission(scope, "candidate-correction")}>
+                    <div className="grid gap-3 sm:grid-cols-[10rem_1fr]">
+                        <div className="flex flex-col gap-1.5">
+                            <Label htmlFor="candidate-correction-quantity" className="text-[10px] font-extrabold uppercase text-muted-foreground">
+                                Kuantitas koreksi
+                            </Label>
+                            <Input
+                                id="candidate-correction-quantity"
+                                type="number"
+                                min={0}
+                                step="0.01"
+                                value={quantity}
+                                onChange={(event) => setQuantity(event.target.value)}
+                                className="h-9 text-sm"
+                            />
+                        </div>
+                        <div className="flex flex-col gap-1.5">
+                            <Label htmlFor="candidate-correction-reason" className="text-[10px] font-extrabold uppercase text-muted-foreground">
+                                Alasan (opsional)
+                            </Label>
+                            <Textarea
+                                id="candidate-correction-reason"
+                                rows={2}
+                                maxLength={500}
+                                value={reason}
+                                onChange={(event) => setReason(event.target.value)}
+                                className="min-h-9 text-sm"
+                            />
+                        </div>
+                    </div>
+                    <div className="flex flex-wrap justify-end gap-2">
+                        {hasCorrection && (
+                            <Button type="button" variant="outline" size="sm" onClick={() => void submitCorrection(null)} disabled={saveCorrection.isPending}>
+                                Kosongkan koreksi
+                            </Button>
+                        )}
+                        <Button type="button" variant="outline" size="sm" onClick={() => void submitCorrection(parsedQty)} disabled={!validQty || saveCorrection.isPending}>
+                            {saveCorrection.isPending ? "Menyimpan..." : "Simpan koreksi"}
+                        </Button>
+                    </div>
+                </Can>
+            </div>
+        </section>
+    );
+}

@@ -42,7 +42,10 @@ export function RmCandidatesList({
 }: RmCandidatesListProps) {
     const { has } = usePermissions();
     const candidates = data ?? [];
-    const [selectedCandidate, setSelectedCandidate] = useState<RmCandidateRow | null>(null);
+    // Track the slug, not the row: approve/correction refetch the list and the
+    // open detail sheet must follow the refreshed Work Order state.
+    const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
+    const selectedCandidate = selectedSlug === null ? null : candidates.find((row) => row.rm_slug === selectedSlug) ?? null;
 
     if (!has(readPerm)) return null;
 
@@ -96,13 +99,18 @@ export function RmCandidatesList({
                                         {row.supplier_name != null && (
                                             <p className="text-[10px] text-muted-foreground">{row.supplier_name} · {row.source ?? "-"}</p>
                                         )}
+                                        {row.correction?.quantity != null && (
+                                            <p className="text-[10px] font-semibold text-info">
+                                                Usulan koreksi: {row.correction.quantity.toLocaleString("id-ID", { maximumFractionDigits: 2 })} {row.uom ?? ""}
+                                            </p>
+                                        )}
                                     </div>
                                     {(detailPerm === undefined || has(detailPerm)) && (
                                         <Button
                                             variant="outline"
                                             size="sm"
                                             aria-label={`Detail ${row.rm_name}`}
-                                            onClick={() => setSelectedCandidate(row)}
+                                            onClick={() => setSelectedSlug(row.rm_slug)}
                                         >
                                             Detail
                                         </Button>
@@ -120,11 +128,14 @@ export function RmCandidatesList({
                 workOrderId={selectedCandidate?.work_order_id}
                 workOrderVersion={selectedCandidate?.work_order_version}
                 workOrderStatus={selectedCandidate?.work_order_status}
+                workOrderQuantity={selectedCandidate?.work_order_quantity}
+                correction={selectedCandidate?.correction ?? null}
+                uom={selectedCandidate?.uom}
                 month={selectedCandidate?.month}
                 year={selectedCandidate?.year}
                 createPerm={createPerm}
                 open={selectedCandidate !== null}
-                onOpenChange={(open) => { if (!open) setSelectedCandidate(null); }}
+                onOpenChange={(open) => { if (!open) setSelectedSlug(null); }}
             />
         </>
     );

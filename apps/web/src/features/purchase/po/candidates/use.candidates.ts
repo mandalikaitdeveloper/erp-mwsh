@@ -5,7 +5,14 @@ import { candidatesKeys, candidatesQueries } from "./candidates.queries";
 import { purchasePoKeys } from "../po.queries";
 import * as candidatesService from "./candidates.service";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import type { RequestPurchaseRmCandidateDraftActionDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
+import type {
+    RequestPurchaseRmCandidateApproveDTO,
+    RequestPurchaseRmCandidateCorrectionDTO,
+    RequestPurchaseRmCandidateDraftActionDTO,
+    ResponsePurchaseRmCandidateCorrectionDTO,
+    ResponsePurchaseRmCandidateWorkOrderDTO,
+} from "@erp/shared/purchase/po/candidates/candidates.schema";
+import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 
 /** Supplier comparison for one RM; disabled until an `rmSlug` is selected. */
 export function useRmCandidateSuppliers(scope: PurchaseOrderCategoryDTO, rmSlug: string | null) {
@@ -26,5 +33,30 @@ export function useActionAddRmCandidateToPo(scope: PurchaseOrderCategoryDTO) {
                 queryClient.invalidateQueries({ queryKey: purchasePoKeys.all, type: "all" }),
             ]);
         },
+    });
+}
+
+/** Work Order state is shared with Forecast RM, so both caches refresh after a write. */
+function useInvalidateCandidateWorkOrder() {
+    const queryClient = useQueryClient();
+    return () => void Promise.all([
+        queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" }),
+        queryClient.invalidateQueries({ queryKey: forecastRmKeys.all, type: "all" }),
+    ]);
+}
+
+export function useActionApproveCandidateWorkOrder(scope: PurchaseOrderCategoryDTO) {
+    const invalidate = useInvalidateCandidateWorkOrder();
+    return useMutation<ResponsePurchaseRmCandidateWorkOrderDTO, ApiClientError, { rmSlug: string; body: RequestPurchaseRmCandidateApproveDTO }>({
+        mutationFn: ({ rmSlug, body }) => candidatesService.approveCandidateWorkOrder(scope, rmSlug, body),
+        onSuccess: invalidate,
+    });
+}
+
+export function useFormCandidateCorrection(scope: PurchaseOrderCategoryDTO) {
+    const invalidate = useInvalidateCandidateWorkOrder();
+    return useMutation<ResponsePurchaseRmCandidateCorrectionDTO, ApiClientError, { rmSlug: string; body: RequestPurchaseRmCandidateCorrectionDTO }>({
+        mutationFn: ({ rmSlug, body }) => candidatesService.saveCandidateCorrection(scope, rmSlug, body),
+        onSuccess: invalidate,
     });
 }

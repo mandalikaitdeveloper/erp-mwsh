@@ -4,7 +4,14 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { apiFetch } from "@/lib/api";
-import { useActionAddRmCandidateToPo, useRmCandidateSuppliers } from "@/features/purchase/po/candidates/use.candidates";
+import {
+    useActionAddRmCandidateToPo,
+    useActionApproveCandidateWorkOrder,
+    useFormCandidateCorrection,
+    useRmCandidateSuppliers,
+} from "@/features/purchase/po/candidates/use.candidates";
+import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
+import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { fullDraftPoFixture } from "@/test/purchase/po/fixtures";
 
 vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
@@ -44,5 +51,39 @@ describe("category-scoped candidate hooks", () => {
             "/purchase/po/candidates/fragrance/rm-a/add-to-draft",
             expect.objectContaining({ method: "POST" }),
         );
+    });
+});
+
+describe("candidate Work Order approval and correction hooks", () => {
+    function seededClient() {
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        qc.setQueryData(candidatesKeys.list("LOCAL", { month: 8, year: 2026 }), []);
+        qc.setQueryData([...forecastRmKeys.all, "list", { page: 1 }], { items: [] });
+        const qcWrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+        return { qc, qcWrapper };
+    }
+
+    test("approve posts to the scoped endpoint and invalidates candidates AND forecast-rm caches", async () => {
+        apiFetchMock.mockResolvedValueOnce({ id: 1, version: 2, status: "APPROVED", quantity: 10, approved_by: "a@b.c", approved_at: null });
+        const { qc, qcWrapper } = seededClient();
+        const { result } = renderHook(() => useActionApproveCandidateWorkOrder("LOCAL"), { wrapper: qcWrapper });
+        await result.current.mutateAsync({ rmSlug: "rm-a", body: { work_order_id: 1, expected_version: 1, month: 8, year: 2026 } });
+        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/general/local/rm-a/work-order/approve", expect.objectContaining({ method: "POST" }));
+        await waitFor(() => {
+            expect(qc.getQueryState(candidatesKeys.list("LOCAL", { month: 8, year: 2026 }))?.isInvalidated).toBe(true);
+            expect(qc.getQueryState([...forecastRmKeys.all, "list", { page: 1 }])?.isInvalidated).toBe(true);
+        });
+    });
+
+    test("correction puts to the scoped endpoint and invalidates both caches", async () => {
+        apiFetchMock.mockResolvedValueOnce({ quantity: 12, reason: null, version: 1, updated_by: "a@b.c", updated_at: null });
+        const { qc, qcWrapper } = seededClient();
+        const { result } = renderHook(() => useFormCandidateCorrection("FRAGRANCE"), { wrapper: qcWrapper });
+        await result.current.mutateAsync({ rmSlug: "rm-a", body: { month: 8, year: 2026, quantity: 12, expected_version: 0 } });
+        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/fragrance/rm-a/correction", expect.objectContaining({ method: "PUT" }));
+        await waitFor(() => {
+            expect(qc.getQueryState(candidatesKeys.list("LOCAL", { month: 8, year: 2026 }))?.isInvalidated).toBe(true);
+            expect(qc.getQueryState([...forecastRmKeys.all, "list", { page: 1 }])?.isInvalidated).toBe(true);
+        });
     });
 });

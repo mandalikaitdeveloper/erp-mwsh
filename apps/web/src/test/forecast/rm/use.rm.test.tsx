@@ -6,17 +6,14 @@ import type { ReactNode } from "react";
 
 const runMock = vi.fn();
 const getRunStatusMock = vi.fn();
-const approveWorkOrderMock = vi.fn();
-const saveCorrectionMock = vi.fn();
+const saveWorkOrderMock = vi.fn();
 const getWorkOrderHistoryMock = vi.fn();
 vi.mock("@/features/forecast/rm/rm.service", () => ({
   run: (...args: unknown[]) => runMock(...args),
   list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} }),
   getRunStatus: (...args: unknown[]) => getRunStatusMock(...args),
-  approveWorkOrder: (...args: unknown[]) => approveWorkOrderMock(...args),
-  saveWorkOrder: vi.fn(),
+  saveWorkOrder: (...args: unknown[]) => saveWorkOrderMock(...args),
   resetWorkOrder: vi.fn(),
-  saveCorrection: (...args: unknown[]) => saveCorrectionMock(...args),
   getWorkOrderHistory: (...args: unknown[]) => getWorkOrderHistoryMock(...args),
 }));
 vi.mock("jotai", async (importOriginal) => {
@@ -37,7 +34,6 @@ import {
   useForecastRmRunStatus,
   useForecastRmTableState,
   useActionForecastRmWorkOrder,
-  useFormForecastRmCorrection,
   useForecastRmWorkOrderHistory,
 } from "@/features/forecast/rm/use.rm";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
@@ -59,9 +55,14 @@ describe("useActionRunForecastRm", () => {
 });
 
 describe("useActionForecastRmWorkOrder", () => {
-  beforeEach(() => approveWorkOrderMock.mockReset());
+  beforeEach(() => saveWorkOrderMock.mockReset());
 
-  test("approve invalidates forecast-rm AND purchase candidates caches", async () => {
+  test("exposes save and reset only; approval moved to Purchase Candidates", () => {
+    const { result } = renderHook(() => useActionForecastRmWorkOrder(), { wrapper });
+    expect(Object.keys(result.current).sort()).toEqual(["reset", "save"]);
+  });
+
+  test("save invalidates forecast-rm AND purchase candidates caches", async () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     // Populate both caches so an invalidation is observable as isInvalidated.
     qc.setQueryData(forecastRmKeys.workOrders({ page: 1, take: 25 } as never), { items: [] });
@@ -69,13 +70,13 @@ describe("useActionForecastRmWorkOrder", () => {
     qc.setQueryData(candidatesKey, []);
     const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
 
-    approveWorkOrderMock.mockResolvedValue({ status: "APPROVED", quantity: 50 });
+    saveWorkOrderMock.mockResolvedValue({ status: "DRAFT", quantity: 50, id: 1, version: 1 });
 
     const qcWrapper = ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={qc}>{children}</QueryClientProvider>
     );
     const { result } = renderHook(() => useActionForecastRmWorkOrder(), { wrapper: qcWrapper });
-    await result.current.approve.mutateAsync({ rm_slug: "rm-a", month: 8, year: 2026, work_order_id: 1, expected_version: 1 });
+    await result.current.save.mutateAsync({ rm_slug: "rm-a", month: 8, year: 2026, work_order_quantity: 50, expected_work_order_id: null, expected_version: 0 });
 
     const opts = invalidateSpy.mock.calls.map(([o]) => o as { queryKey?: unknown[]; predicate?: unknown });
     // forecast-rm invalidation is predicate-based (useInvalidateForecastRm).
@@ -166,34 +167,6 @@ describe("useForecastRmTableState", () => {
     result.current.resetFilters();
     const call = navigateMock.mock.calls.at(-1)![0];
     expect(call.search(searchState)).toMatchObject({ group: "FP_LOCAL", visibility: "VISIBLE", search: undefined, page: 1, start_month: 12, start_year: 2026 });
-  });
-});
-
-describe("useFormForecastRmCorrection", () => {
-  beforeEach(() => saveCorrectionMock.mockReset());
-
-  test("saveCorrection invalidates forecast-rm cache and calls service", async () => {
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
-    saveCorrectionMock.mockResolvedValue({
-      quantity: 100,
-      reason: "Need buffer",
-      version: 1,
-      updated_by: "planner@test.com",
-      updated_at: new Date(),
-    });
-    const qcWrapper = ({ children }: { children: ReactNode }) => (
-      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
-    );
-    const { result } = renderHook(() => useFormForecastRmCorrection(), { wrapper: qcWrapper });
-    await result.current.mutateAsync({
-      rm_slug: "rm-a",
-      body: { month: 8, year: 2026, quantity: 100, reason: "Need buffer", expected_version: 0 },
-    });
-    expect(saveCorrectionMock).toHaveBeenCalledWith("rm-a", {
-      month: 8, year: 2026, quantity: 100, reason: "Need buffer", expected_version: 0,
-    });
-    expect(invalidateSpy).toHaveBeenCalled();
   });
 });
 

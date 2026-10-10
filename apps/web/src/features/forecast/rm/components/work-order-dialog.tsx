@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AlertCircle, CheckCircle2, ClipboardList, History, Trash2 } from "lucide-react";
+import { AlertCircle, ClipboardList, History, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
     Dialog,
@@ -46,7 +46,6 @@ export function WorkOrderDialog({
     const workOrderId = row.work_order_id ?? null;
     const workOrderVersion = row.work_order_version ?? 0;
     const isApproved = row.work_order_status === "APPROVED";
-    const correction = row.recommendation_correction;
 
     const save = () => {
         if (!validQuantity) return;
@@ -56,17 +55,6 @@ export function WorkOrderDialog({
                 work_order_quantity: parsedQuantity,
                 expected_work_order_id: workOrderId,
                 expected_version: workOrderVersion,
-            },
-            { onSuccess: () => onOpenChange(false) },
-        );
-    };
-    const approve = () => {
-        if (!row.work_order_id) return;
-        actions.approve.mutate(
-            {
-                ...key,
-                work_order_id: row.work_order_id,
-                expected_version: row.work_order_version ?? 1,
             },
             { onSuccess: () => onOpenChange(false) },
         );
@@ -133,15 +121,6 @@ export function WorkOrderDialog({
                     </div>
                 </div>
 
-                {correction?.quantity !== null && correction?.quantity !== undefined && (
-                    <div className="rounded-md border border-info/25 bg-info/10 p-2.5 text-xs">
-                        <p className="font-bold text-info">Usulan Koreksi: {formatRmQuantity(correction.quantity)}</p>
-                        {correction.reason && (
-                            <p className="mt-0.5 text-muted-foreground">Alasan: {correction.reason}</p>
-                        )}
-                    </div>
-                )}
-
                 <div className="space-y-2">
                     <Label htmlFor="work-order-quantity" className="text-[10px] font-extrabold uppercase text-muted-foreground">
                         Quantity Workorder
@@ -166,7 +145,7 @@ export function WorkOrderDialog({
                         <div className="flex items-start gap-2 rounded-md border border-warning/25 bg-warning/10 p-2 text-xs text-warning-foreground">
                             <AlertCircle className="mt-0.5 size-4 shrink-0 text-warning" />
                             <span>
-                                Mengubah kuantitas Work Order yang sudah disetujui akan membuat status kembali ke DRAFT dan memerlukan persetujuan ulang.
+                                Mengubah kuantitas Work Order yang sudah disetujui akan membuat status kembali ke DRAFT dan memerlukan persetujuan ulang dari Purchasing (Candidates).
                             </span>
                         </div>
                     )}
@@ -190,13 +169,6 @@ export function WorkOrderDialog({
                                 Simpan Draft
                             </Button>
                         </Can>
-                        {row.work_order_status === "DRAFT" && (
-                            <Can perm={PERMISSIONS.forecastRm.workOrderApprove}>
-                                <Button type="button" onClick={approve} disabled={actions.approve.isPending}>
-                                    <CheckCircle2 className="size-4" /> Approve
-                                </Button>
-                            </Can>
-                        )}
                     </div>
                 </DialogFooter>
             </DialogContent>

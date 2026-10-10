@@ -29,19 +29,13 @@ import {
     type ResponseForecastRmOpenPoDTO,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import {
-    RequestRmWorkOrderCorrectionSchema,
-    ResponseRmWorkOrderSchema,
     ResponseRmWorkOrderHistorySchema,
     QueryRmWorkOrderHistorySchema,
     RequestRmWorkOrderSaveSchema,
-    RequestRmWorkOrderApproveSchema,
     QueryRmWorkOrderResetSchema,
-    type RequestRmWorkOrderCorrectionDTO,
-    type ResponseRmWorkOrderDTO,
     type ResponseRmWorkOrderHistoryDTO,
     type QueryRmWorkOrderHistoryDTO,
     type RequestRmWorkOrderSaveDTO,
-    type RequestRmWorkOrderApproveDTO,
     type QueryRmWorkOrderResetDTO,
 } from "@erp/shared/forecast/rm/work-order.schema";
 
@@ -162,14 +156,6 @@ export const saveWorkOrder = (
         json: RequestRmWorkOrderSaveSchema.parse(body),
     }).then((response) => ResponseForecastRmWorkOrderSchema.parse(response));
 
-export const approveWorkOrder = (
-    body: RequestRmWorkOrderApproveDTO,
-): Promise<ResponseForecastRmWorkOrderDTO> =>
-    apiFetch<ResponseForecastRmWorkOrderDTO>(`${BASE}/workorder/approve`, {
-        method: "PATCH",
-        json: RequestRmWorkOrderApproveSchema.parse(body),
-    }).then((response) => ResponseForecastRmWorkOrderSchema.parse(response));
-
 export const resetWorkOrder = (
     rm_slug: string,
     params: QueryRmWorkOrderResetDTO,
@@ -178,15 +164,6 @@ export const resetWorkOrder = (
         method: "DELETE",
         searchParams: QueryRmWorkOrderResetSchema.parse(params),
     }).then((response) => ResponseForecastRmWorkOrderSchema.parse(response));
-
-export const saveCorrection = (
-    rm_slug: string,
-    body: RequestRmWorkOrderCorrectionDTO,
-): Promise<ResponseRmWorkOrderDTO["correction"]> =>
-    apiFetch<ResponseRmWorkOrderDTO["correction"]>(`${BASE}/correction/${encodeURIComponent(rm_slug)}`, {
-        method: "PUT",
-        json: RequestRmWorkOrderCorrectionSchema.parse(body),
-    }).then((response) => ResponseRmWorkOrderSchema.shape.correction.parse(response));
 
 export const getWorkOrderHistory = (
     rm_slug: string,
