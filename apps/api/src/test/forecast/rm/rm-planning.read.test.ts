@@ -276,9 +276,12 @@ test("Outlet SS flows through BOM conversion and is included once in RM recommen
     await prisma.rMStock.create({ data: { rm_id: rmId, location_id: "RMPR-LOC", period_month: monthDate(10, 2026), qty: 50 } });
     try {
         await mkdir(join(root, "sales"));
-        await writeFile(join(root, "sales/2026-09.json"), JSON.stringify([11, 9, 15, 10].map((quantity, index) => ({
-            outlet_code: outlet.code, product_code: `${FG_PREFIX}CORE`, date: `2026-09-${String(1 + index * 7).padStart(2, "0")}`, quantity,
-        }))));
+        // Monthly totals Jul 40, Aug 45, Sep 42 → sample SD 2.52 × Z80 → CEIL 3 for the outlet.
+        for (const [month, quantity] of [["07", 40], ["08", 45], ["09", 42]] as const) {
+            await writeFile(join(root, `sales/2026-${month}.json`), JSON.stringify([{
+                outlet_code: outlet.code, product_code: `${FG_PREFIX}CORE`, date: `2026-${month}-03`, quantity,
+            }]));
+        }
         process.env.OUTLET_JSON_STORAGE_DIR = root;
         const period = { start_month: 10, start_year: 2026, horizon: 2 };
         const recipes = await recipeService.list({ ...period, search: `${FG_PREFIX}CORE`, recipe_state: "with_recipe" });
