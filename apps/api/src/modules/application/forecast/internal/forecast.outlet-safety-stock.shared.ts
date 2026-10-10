@@ -10,7 +10,8 @@ const DEFAULT_SALES_HISTORY_MONTHS = 3;
 /**
  * Live display only: monthly Outlet Sales over the same window as Sales History
  * (`sales_history_months` months ending at M−1), all valid outlets, fixed 80%.
- * A missing month counts as zero sales; when no month has a file the map is empty.
+ * Months without a Sales file are skipped (not counted as zero); when no month
+ * has a file the map is empty, and a single month yields 0 (no variance).
  */
 export const loadForecastOutletSafetyStock = async (
     db: Pick<ForecastReadDb, "outlet" | "forecastSetting">,
@@ -23,8 +24,8 @@ export const loadForecastOutletSafetyStock = async (
     const months = setting?.sales_history_months ?? DEFAULT_SALES_HISTORY_MONTHS;
     const periods = Array.from({ length: months }, (_, i) => shiftMonth(year, month, -(months - i)));
     const snapshots = await Promise.all(periods.map((period) => readPeriodSnapshot("SALES", period.year, period.month)));
-    if (snapshots.every((snapshot) => snapshot === null)) return new Map();
-    const monthlyRows = snapshots.map((snapshot) => snapshot?.rows ?? []);
+    const monthlyRows = snapshots.flatMap((snapshot) => (snapshot ? [snapshot.rows] : []));
+    if (monthlyRows.length === 0) return new Map();
     const codes = [...new Set(monthlyRows.flatMap((rows) => rows.map((row) => row.outlet_code)))];
     const validOutlets = new Set<string>();
     for (let offset = 0; offset < codes.length; offset += 1000) {

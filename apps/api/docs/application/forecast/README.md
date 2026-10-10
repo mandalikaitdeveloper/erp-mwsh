@@ -328,9 +328,10 @@ Forecast FG list/detail and table CSV/PDF reports expose `safety_stock_outlet`
 in whole FG units. The value is `Σ outlet CEIL(sample SD of monthly Sales × Z80)`
 over the Sales History window: `sales_history_months` calendar months (default
 3) ending at the month before the Forecast start period (M−1), including year
-rollover. Each month's total comes from that month's Sales JSON snapshot; a
-missing month counts as zero, and when no month in the window has a file the
-value is 0 for every FG. The Outlet Safety Stock page keeps its own weekly,
+rollover. Each month's total comes from that month's Sales JSON snapshot;
+months without a file are skipped (one remaining month has no variance and
+yields 0), and when no month in the window has a file the value is 0 for every
+FG. The Outlet Safety Stock page keeps its own weekly,
 single-month calculation. All non-deleted outlets are included before Forecast
 pagination; only the returned FG codes are projected.
 

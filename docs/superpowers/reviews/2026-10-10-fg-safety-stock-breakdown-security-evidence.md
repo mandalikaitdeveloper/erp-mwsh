@@ -13,7 +13,7 @@ Transactions/concurrency: read-only aggregation; no writes.
 Data exposure: the report column `TOTAL SAFETY STOCK` now carries `total (FC a + Toko b)` built from values the caller already receives (`safety_stock`, `safety_stock_outlet`); no new fields leave the API.
 Frontend: static text changes only (cell breakdown and FormulaHint description); no HTML injection, no storage, no network changes.
 
-Findings: 0 findings. Accepted: a missing Sales month in the window counts as zero, which lowers the average and can raise the SD; this is the documented behaviour (CHANGELOG, forecast README).
+Findings: 0 findings. Accepted: Sales months without a file are skipped, so a window with a single available month yields 0; documented in CHANGELOG and the forecast README.
 Remediation: none required.
 Re-review: re-read the loader after the window change; it returns an empty map when every month in the window lacks a file and when `OUTLET_JSON_STORAGE_DIR` is unset, preserving pre-Outlet deployments.
 Status: PASS
