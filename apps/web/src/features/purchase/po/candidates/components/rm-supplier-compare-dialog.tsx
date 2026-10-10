@@ -35,8 +35,12 @@ import {
     useActionAddRmCandidateToPo,
     useRmCandidateSuppliers,
 } from "../use.candidates";
-import type { RequestPurchaseRmCandidateDraftActionDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
+import type {
+    RequestPurchaseRmCandidateDraftActionDTO,
+    ResponsePurchaseRmCandidateCorrectionDTO,
+} from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { poPermission } from "../../po-permissions";
+import { CandidateWorkOrderPanel } from "./candidate-work-order-panel";
 
 type SupplierCurrency = "IDR" | "USD" | "CNY" | "EUR" | "JPY";
 
@@ -58,6 +62,9 @@ export type RmSupplierCompareDialogProps = {
     workOrderId?: number;
     workOrderVersion?: number;
     workOrderStatus?: "DRAFT" | "APPROVED";
+    workOrderQuantity?: number;
+    correction?: ResponsePurchaseRmCandidateCorrectionDTO;
+    uom?: string | null;
     month?: number;
     year?: number;
     open: boolean;
@@ -72,6 +79,9 @@ export function RmSupplierCompareDialog({
     workOrderId = 1,
     workOrderVersion = 1,
     workOrderStatus = "APPROVED",
+    workOrderQuantity = defaultQty,
+    correction = null,
+    uom = null,
     month = 8,
     year = 2026,
     open,
@@ -192,12 +202,23 @@ export function RmSupplierCompareDialog({
                     </div>
                 </SheetHeader>
 
-                <div className="p-4 md:p-6">
+                <div className="flex flex-col gap-5 p-4 md:p-6">
+                    {rmSlug && (
+                        <CandidateWorkOrderPanel
+                            scope={scope}
+                            rmSlug={rmSlug}
+                            month={month}
+                            year={year}
+                            workOrder={{ id: workOrderId, version: workOrderVersion, status: workOrderStatus, quantity: workOrderQuantity }}
+                            correction={correction}
+                            uom={uom ?? data?.uom}
+                        />
+                    )}
                     {workOrderStatus === "DRAFT" ? (
                         <div className="flex items-center gap-2 rounded-md border border-warning/25 bg-warning/10 p-3 text-xs text-warning">
                             <AlertTriangle className="size-4 shrink-0" aria-hidden />
                             <span>
-                                Work Order masih berstatus <strong>DRAFT</strong>. Kebutuhan dapat ditinjau, namun pemilihan supplier dan penambahan ke Draft PO hanya dapat dilakukan setelah Work Order disetujui (APPROVED) di Forecast RM.
+                                Work Order masih berstatus <strong>DRAFT</strong>. Kebutuhan dapat ditinjau, namun pemilihan supplier dan penambahan ke Draft PO hanya dapat dilakukan setelah Work Order disetujui (APPROVED).
                             </span>
                         </div>
                     ) : isLoading ? (

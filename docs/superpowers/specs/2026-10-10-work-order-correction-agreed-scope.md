@@ -1,5 +1,7 @@
 # Work Order Candidates, Correction, RBAC, dan History — Agreed Scope
 
+> **Superseded (2026-10-10):** Work Order approval and the correction proposal now live in Purchase Candidates (`/purchase/po/candidates/<bucket>/:rm_slug/work-order/approve` and `.../correction`, keys `purchase:po:<category>:candidate-approve|candidate-correction`). Forecast RM keeps create/edit/reset and history only. See CHANGELOG.
+
 Status: keputusan scope disetujui dalam percakapan 2026-10-10. Ini catatan
 keputusan produk, bukan spec teknis final atau izin implementasi. Branch:
 `feature/work-order-candidates`. Spec teknis dan plan menyusul setelah inspeksi.

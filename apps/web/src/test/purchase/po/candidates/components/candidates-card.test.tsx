@@ -34,7 +34,7 @@ describe("PurchaseOrderCandidatesCard", () => {
                 rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
                 month: 8, year: 2026, approved_qty: 120,
                 work_order_id: 1, work_order_version: 1,
-                work_order_status: "APPROVED", work_order_quantity: 120,
+                work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
                 supplier_slug: "supplier-local", supplier_name: "Supplier Local", source: "LOCAL",
             },
         ]);

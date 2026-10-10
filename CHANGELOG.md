@@ -4,6 +4,14 @@
 
 ### Changed
 
+- Work Order approval and correction move from Forecast RM to Purchase
+  Candidates. Forecast RM keeps create/edit/reset (`forecast:rm:workorder-write`)
+  and history; the Recommendation table no longer shows the Koreksi column and
+  the Work Order dialog no longer offers Approve. Migration
+  `20261010130000_candidate_approval_permissions` grants positions holding
+  `forecast:rm:workorder-approve` / `workorder-correction` the matching Purchase
+  keys for all three buckets, then removes the retired keys.
+
 - Outlet Sales/BARDAT grid reads enforce independent Redis sliding-window limits
   of 30 requests per minute per connection IP after permission checks. Excess
   requests return 429 before snapshot reads and master lookups.
@@ -32,6 +40,13 @@
 
 ### Added
 
+- Purchase Candidates detail now owns Work Order approval and the correction
+  proposal: `POST /purchase/po/candidates/{fragrance|general/local|general/import}/:rm_slug/work-order/approve`
+  and `PUT .../:rm_slug/correction`, gated by the new category-scoped keys
+  `purchase:po:<category>:candidate-approve` / `candidate-correction`. Bucket
+  rows carry the current `correction`, and the detail sheet shows Work Order
+  status/quantity with Approve (DRAFT only) plus the correction form.
+
 - Read-only Outlet Sales and BARDAT pages display uploaded monthly JSON as FG
   grids with URL filters, FG pagination, explicit page totals and filtered totals.
   Separate read permissions protect each dataset; upload success invalidates its
@@ -47,8 +62,18 @@
 - Finalize Forecast FG freezes the finalized period view without a new table or module: `forecasts.is_others_snapshot` captures the General/Others tab, `safety_percentage_snapshot` is captured for every model, and `need_produce` is rewritten to the displayed value. A finalized FG keeps showing in its captured tab even after Discontinue/PENDING/soft-delete or an `is_others` change, and new FGs or reruns cannot insert M1 rows into a finalized month (per-month advisory locks; no lock table). Unfinalize clears the snapshot and returns the period to live behavior. M2–Mn stay live forecasts; opening stock and Sales History remain live reads by design.
 - Cleaning FG trash keeps FGs that own a FINALIZED forecast and reports `{ count, skipped_count }`, so a purge can no longer cascade-delete finalized period rows.
 
+### Removed
+
+- `PATCH /forecast/rm/workorder/approve`, `PUT /forecast/rm/correction/:rm_slug`
+  and the permission keys `forecast:rm:workorder-approve` /
+  `forecast:rm:workorder-correction` (replaced by the Purchase Candidates
+  endpoints and keys above).
+
 ### Security
 
+- Candidate Work Order approval and correction prove the RM's bucket scope with
+  an exclusive RM row lock in the same transaction as the write, so an RM cannot
+  change bucket between the check and the approval.
 - Finalize/unfinalize and Forecast/Safety writers serialize on a transaction-scoped PostgreSQL advisory lock per month (exclusive for finalize/unfinalize, shared for writers), with a fixed lock order (advisory → finish_goods → forecasts → fg_safety_stocks), so a late Run or manual edit cannot enter a finalized period.
 - Purchase candidate add-to-draft proves the RM/Supplier category scope and the
   approved Work Order before loading the Supplier's draft PO, so a cross-category

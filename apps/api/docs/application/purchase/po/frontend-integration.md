@@ -46,6 +46,8 @@ the later scoped fragrance mutation could proceed only after `3b6a46a`.
 | GET | `/purchase/po/candidates/:rm_slug/suppliers` | `purchase:po:read` | 200 |
 | GET | `/purchase/po/candidates/fragrance/:rm_slug/suppliers` | `purchase:candidates:fragrance:read` | 200 |
 | POST | `/purchase/po/candidates/fragrance/:rm_slug/add-to-draft` | fragrance read + create | 201 |
+| POST | `/purchase/po/candidates/{fragrance\|general/local\|general/import}/:rm_slug/work-order/approve` | `purchase:po:<category>:candidate-approve` | 200 |
+| PUT | `/purchase/po/candidates/{fragrance\|general/local\|general/import}/:rm_slug/correction` | `purchase:po:<category>:candidate-correction` | 200 |
 
 ## Permission Model
 
@@ -308,6 +310,10 @@ The 201 response is the complete `ResponsePurchaseOrderDTO`, parsed by `Response
 | `GET /purchase/po/candidates/:rm_slug/suppliers` | `listSuppliers` | `candidatesQueries.suppliers` | `useRmCandidateSuppliers` |
 | `GET /purchase/po/candidates/fragrance/:rm_slug/suppliers` | `listFragranceSuppliers` | `candidatesQueries.fragranceSuppliers` | `useFragranceRmCandidateSuppliers` |
 | `POST /purchase/po/candidates/fragrance/:rm_slug/add-to-draft` | `addFragranceCandidateToDraft` | mutation (no query option) | `useActionAddFragranceRmCandidateToPo` |
+| `POST /purchase/po/candidates/<bucket>/:rm_slug/work-order/approve` | `approveCandidateWorkOrder(scope, rmSlug, body)` | mutation (no query option) | `useActionApproveCandidateWorkOrder(scope)` |
+| `PUT /purchase/po/candidates/<bucket>/:rm_slug/correction` | `saveCandidateCorrection(scope, rmSlug, body)` | mutation (no query option) | `useFormCandidateCorrection(scope)` |
+
+Approve and correction mutations invalidate `candidatesKeys.all` and `forecastRmKeys.all`, since Work Order state is shared with Forecast RM. The detail sheet (`RmSupplierCompareDialog`) renders `CandidateWorkOrderPanel` for both DRAFT and APPROVED rows; Approve shows for DRAFT only behind `<Can perm={poPermission(scope, "candidate-approve")}>`, and the correction form behind `candidate-correction`.
 
 `candidatesKeys.bucket(bucket, query)` separates the three bucket caches under `candidatesKeys.all`; scoped add invalidates all candidate and PO keys.
 

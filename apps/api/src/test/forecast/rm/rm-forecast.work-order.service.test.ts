@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import {
-    approveWorkOrder,
     listWorkOrders,
     resetWorkOrder,
     saveWorkOrder,
 } from "../../../modules/application/forecast/rm/rm-forecast.service.js";
+import { approveWorkOrderWithClient } from "../../../modules/application/forecast/rm/internal/rm-work-order.shared.js";
 
 const RM_ID = "rm-work-order-race";
 const RM_SLUG = "rm-work-order-race";
@@ -45,7 +45,7 @@ describe("saveWorkOrder concurrency", () => {
 
     test("editing an approved row returns it to draft and requires reapproval", async () => {
         const draft = await saveWorkOrder({ rm_slug: RM_SLUG, month: 1, year: 2026, work_order_quantity: 10, expected_work_order_id: null, expected_version: 0 }, ACTOR);
-        const approved = await approveWorkOrder({ rm_slug: RM_SLUG, month: 1, year: 2026, work_order_id: draft.id!, expected_version: draft.version! }, ACTOR);
+        const approved = await prisma.$transaction((tx) => approveWorkOrderWithClient(tx, { id: RM_ID }, { month: 1, year: 2026, work_order_id: draft.id!, expected_version: draft.version! }, ACTOR));
         const updated = await saveWorkOrder({ rm_slug: RM_SLUG, month: 1, year: 2026, work_order_quantity: 20, expected_work_order_id: approved.id!, expected_version: approved.version! }, ACTOR);
 
         const row = await prisma.rMWorkOrder.findUniqueOrThrow({

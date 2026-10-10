@@ -9,7 +9,6 @@ vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has
 vi.mock("@/features/forecast/rm/use.rm", () => ({
     useActionForecastRmWorkOrder: () => ({
         save: { mutate: vi.fn(), isPending: false },
-        approve: { mutate: vi.fn(), isPending: false },
         reset: { mutate: vi.fn(), isPending: false },
     }),
 }));
@@ -87,19 +86,18 @@ describe("WorkOrderDialog", () => {
         expect((screen.getByLabelText("Quantity Workorder") as HTMLInputElement).value).toBe("12584489.84");
     });
 
-    test("displays correction as reference when available", () => {
+    test("does not offer approval or correction; both live in Purchase Candidates", () => {
         renderDialog({
-            recommendation_correction: {
-                quantity: 120,
-                reason: "Tambahan buffer",
-                version: 1,
-                updated_by: "planner@test.com",
-                updated_at: new Date(),
-            },
+            work_order_id: 1,
+            work_order_status: "DRAFT",
+            work_order_quantity: 100,
+            work_order_version: 1,
+            recommendation_correction: { quantity: 120, reason: "Tambahan buffer", version: 1, updated_by: "planner@test.com", updated_at: new Date() },
         });
 
-        expect(screen.getByText(/Usulan Koreksi/)).toBeTruthy();
-        expect(screen.getByText(/120/)).toBeTruthy();
+        expect(screen.queryByRole("button", { name: /Approve/ })).toBeNull();
+        expect(screen.queryByText(/Usulan Koreksi/)).toBeNull();
+        expect(screen.getByRole("button", { name: /Simpan Draft/ })).toBeTruthy();
     });
 
     test("shows warning when editing APPROVED work order not locked to PO", () => {

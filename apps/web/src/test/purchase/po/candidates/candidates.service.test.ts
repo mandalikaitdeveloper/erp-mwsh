@@ -17,7 +17,7 @@ describe("candidates.service", () => {
             {
                 rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", month: 8, year: 2026,
                 approved_qty: 100, work_order_id: 1, work_order_version: 1, work_order_status: "APPROVED",
-                work_order_quantity: 100, supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL",
+                work_order_quantity: 100, correction: null, supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL",
             },
         ]);
         const result = await candidatesService.listCandidateByCategory("LOCAL", { month: 8, year: 2026 });
@@ -99,6 +99,7 @@ describe("bucket candidate services", () => {
         work_order_version: 1,
         work_order_status: "APPROVED" as const,
         work_order_quantity: 10,
+        correction: null,
         supplier_slug: "sup-a",
         supplier_name: "Supplier A",
         source: "LOCAL" as const,
@@ -160,5 +161,31 @@ describe("bucket candidate services", () => {
         apiFetchMock.mockResolvedValueOnce([{ ...bucketRow, source: "OTHER" }]);
 
         await expect(candidatesService.listCandidateByCategory("LOCAL", { month: 8, year: 2026 })).rejects.toThrow();
+    });
+});
+
+describe("candidate Work Order approval and correction services", () => {
+    test("approveCandidateWorkOrder POSTs the scoped approve endpoint and parses the Work Order", async () => {
+        apiFetchMock.mockResolvedValueOnce({ id: 7, version: 2, status: "APPROVED", quantity: 120, approved_by: "kepala@test.local", approved_at: "2026-08-15T00:00:00.000Z" });
+        const result = await candidatesService.approveCandidateWorkOrder("IMPORT", "rm a", { work_order_id: 7, expected_version: 1, month: 8, year: 2026 });
+        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/general/import/rm%20a/work-order/approve", {
+            method: "POST", json: { work_order_id: 7, expected_version: 1, month: 8, year: 2026 },
+        });
+        expect(result).toMatchObject({ id: 7, version: 2, status: "APPROVED", approved_by: "kepala@test.local" });
+        expect(result.approved_at).toBeInstanceOf(Date);
+    });
+
+    test("approveCandidateWorkOrder rejects an unversioned request before calling the API", async () => {
+        expect(() => candidatesService.approveCandidateWorkOrder("LOCAL", "rm-a", { work_order_id: 7, expected_version: 0, month: 8, year: 2026 })).toThrow();
+        expect(apiFetchMock).not.toHaveBeenCalled();
+    });
+
+    test("saveCandidateCorrection PUTs the scoped correction endpoint and parses null clears", async () => {
+        apiFetchMock.mockResolvedValueOnce({ quantity: null, reason: "Dibatalkan", version: 2, updated_by: "staff@test.local", updated_at: "2026-08-15T00:00:00.000Z" });
+        const result = await candidatesService.saveCandidateCorrection("FRAGRANCE", "rm-a", { month: 8, year: 2026, quantity: null, reason: "Dibatalkan", expected_version: 1 });
+        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/fragrance/rm-a/correction", {
+            method: "PUT", json: { month: 8, year: 2026, quantity: null, reason: "Dibatalkan", expected_version: 1 },
+        });
+        expect(result).toMatchObject({ quantity: null, reason: "Dibatalkan", version: 2 });
     });
 });

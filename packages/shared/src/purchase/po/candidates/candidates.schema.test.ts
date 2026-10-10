@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import {
   ParamPurchaseRmCandidateSchema,
   QueryPurchaseRmCandidateSchema,
+  RequestPurchaseRmCandidateApproveSchema,
+  RequestPurchaseRmCandidateCorrectionSchema,
   RequestPurchaseRmCandidateDraftActionSchema,
   ResponsePurchaseRmCandidateBucketSchema,
   ResponsePurchaseRmCandidateSchema,
@@ -20,7 +22,7 @@ describe("canonical purchase RM candidate contract", () => {
       rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
       month: 9, year: 2026, approved_qty: 10,
       work_order_id: 1, work_order_version: 1,
-      work_order_status: "APPROVED", work_order_quantity: 10,
+      work_order_status: "APPROVED", work_order_quantity: 10, correction: null,
       supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL",
     }).success).toBe(true);
     expect(ResponsePurchaseRmSupplierCompareSchema.safeParse({
@@ -85,10 +87,24 @@ describe("canonical purchase RM candidate contract", () => {
     const base = {
       rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", month: 8, year: 2026, approved_qty: 100,
       work_order_id: 1, work_order_version: 1, work_order_status: "APPROVED" as const, work_order_quantity: 100,
+      correction: null,
       supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL" as const,
     };
     expect(ResponsePurchaseRmCandidateBucketSchema.parse(base)).toEqual(base);
     expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...base, supplier_slug: 123 }).success).toBe(false);
     expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...base, source: "OFFSHORE" }).success).toBe(false);
+    expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...base, correction: undefined }).success).toBe(false);
+    const correction = { quantity: 120, reason: "Buffer", version: 2, updated_by: "a@b.c", updated_at: "2026-08-01T00:00:00.000Z" };
+    expect(ResponsePurchaseRmCandidateBucketSchema.parse({ ...base, correction }).correction?.updated_at).toBeInstanceOf(Date);
+  });
+
+  test("approve and correction requests are strict and versioned", () => {
+    expect(RequestPurchaseRmCandidateApproveSchema.safeParse({ work_order_id: 1, expected_version: 1, month: 8, year: 2026 }).success).toBe(true);
+    expect(RequestPurchaseRmCandidateApproveSchema.safeParse({ work_order_id: 1, expected_version: 0, month: 8, year: 2026 }).success).toBe(false);
+    expect(RequestPurchaseRmCandidateApproveSchema.safeParse({ work_order_id: 1, expected_version: 1, month: 8, year: 2026, rm_slug: "x" }).success).toBe(false);
+    expect(RequestPurchaseRmCandidateCorrectionSchema.safeParse({ month: 8, year: 2026, quantity: 12.5, reason: "Cek", expected_version: 0 }).success).toBe(true);
+    expect(RequestPurchaseRmCandidateCorrectionSchema.safeParse({ month: 8, year: 2026, quantity: null, expected_version: 1 }).success).toBe(true);
+    expect(RequestPurchaseRmCandidateCorrectionSchema.safeParse({ month: 8, year: 2026, quantity: 1.234, expected_version: 0 }).success).toBe(false);
+    expect(RequestPurchaseRmCandidateCorrectionSchema.safeParse({ month: 8, year: 2026, quantity: 1, expected_version: 0, extra: true }).success).toBe(false);
   });
 });

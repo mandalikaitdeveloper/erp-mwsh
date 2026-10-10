@@ -89,15 +89,8 @@ describe("forecastRmService", () => {
         );
     });
 
-    test("approveWorkOrder() and resetWorkOrder() use the versioned keys", async () => {
+    test("resetWorkOrder() uses the versioned keys", async () => {
         apiFetchMock.mockResolvedValue({ status: "APPROVED", quantity: 1250, id: 1, version: 2 } as never);
-        await forecastRmService.approveWorkOrder({
-            rm_slug: "kain-katun",
-            month: 1,
-            year: 2026,
-            work_order_id: 1,
-            expected_version: 1,
-        });
         await forecastRmService.resetWorkOrder("kain-katun", {
             month: 1,
             year: 2026,
@@ -106,80 +99,10 @@ describe("forecastRmService", () => {
         });
         expect(apiFetchMock).toHaveBeenNthCalledWith(
             1,
-            "/forecast/rm/workorder/approve",
-            expect.objectContaining({
-                method: "PATCH",
-                json: { rm_slug: "kain-katun", month: 1, year: 2026, work_order_id: 1, expected_version: 1 },
-            }),
-        );
-        expect(apiFetchMock).toHaveBeenNthCalledWith(
-            2,
             "/forecast/rm/workorder/kain-katun",
             expect.objectContaining({
                 method: "DELETE",
                 searchParams: expect.objectContaining({ month: 1, year: 2026, work_order_id: 1, expected_version: 2 }),
-            }),
-        );
-    });
-
-    test("saveCorrection() PUTs the correction and parses response", async () => {
-        apiFetchMock.mockResolvedValue({
-            quantity: 50,
-            reason: "Tambahan buffer",
-            version: 1,
-            updated_by: "planner@example.com",
-            updated_at: "2026-10-10T00:00:00.000Z",
-        });
-        const res = await forecastRmService.saveCorrection("kain-katun", {
-            month: 8,
-            year: 2026,
-            quantity: 50,
-            reason: "Tambahan buffer",
-            expected_version: 0,
-        });
-        expect(res).toEqual({
-            quantity: 50,
-            reason: "Tambahan buffer",
-            version: 1,
-            updated_by: "planner@example.com",
-            updated_at: new Date("2026-10-10T00:00:00.000Z"),
-        });
-        expect(apiFetchMock).toHaveBeenCalledWith(
-            "/forecast/rm/correction/kain-katun",
-            expect.objectContaining({
-                method: "PUT",
-                json: {
-                    month: 8,
-                    year: 2026,
-                    quantity: 50,
-                    reason: "Tambahan buffer",
-                    expected_version: 0,
-                },
-            }),
-        );
-    });
-
-    test("saveCorrection() handles clearing correction (quantity: null)", async () => {
-        apiFetchMock.mockResolvedValue({
-            quantity: null,
-            reason: null,
-            version: 2,
-            updated_by: "planner@example.com",
-            updated_at: "2026-10-10T00:00:00.000Z",
-        });
-        const res = await forecastRmService.saveCorrection("kain-katun", {
-            month: 8,
-            year: 2026,
-            quantity: null,
-            reason: null,
-            expected_version: 1,
-        });
-        expect(res?.quantity).toBeNull();
-        expect(apiFetchMock).toHaveBeenCalledWith(
-            "/forecast/rm/correction/kain-katun",
-            expect.objectContaining({
-                method: "PUT",
-                json: expect.objectContaining({ quantity: null }),
             }),
         );
     });

@@ -2,7 +2,7 @@ import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 export { firstReadablePurchaseOrderCategory } from "./po-capability-guard";
 
-export type PurchaseOrderPermissionAction = "read" | "write" | "delete" | "order" | "approve" | "receive" | "reverse" | "pay";
+export type PurchaseOrderPermissionAction = "read" | "write" | "delete" | "order" | "approve" | "receive" | "reverse" | "pay" | "candidate-approve" | "candidate-correction";
 export type PurchaseOrderCategory = PurchaseOrderCategoryDTO;
 
 const permissions: Record<PurchaseOrderCategory, Record<PurchaseOrderPermissionAction, PermissionKey>> = {
@@ -15,6 +15,8 @@ const permissions: Record<PurchaseOrderCategory, Record<PurchaseOrderPermissionA
         receive: PERMISSIONS.purchase.fragranceReceive,
         reverse: PERMISSIONS.purchase.fragranceReverse,
         pay: PERMISSIONS.purchase.fragrancePay,
+        "candidate-approve": PERMISSIONS.purchase.fragranceCandidateApprove,
+        "candidate-correction": PERMISSIONS.purchase.fragranceCandidateCorrection,
     },
     IMPORT: {
         read: PERMISSIONS.purchase.importRead,
@@ -25,6 +27,8 @@ const permissions: Record<PurchaseOrderCategory, Record<PurchaseOrderPermissionA
         receive: PERMISSIONS.purchase.importReceive,
         reverse: PERMISSIONS.purchase.importReverse,
         pay: PERMISSIONS.purchase.importPay,
+        "candidate-approve": PERMISSIONS.purchase.importCandidateApprove,
+        "candidate-correction": PERMISSIONS.purchase.importCandidateCorrection,
     },
     LOCAL: {
         read: PERMISSIONS.purchase.localRead,
@@ -35,6 +39,8 @@ const permissions: Record<PurchaseOrderCategory, Record<PurchaseOrderPermissionA
         receive: PERMISSIONS.purchase.localReceive,
         reverse: PERMISSIONS.purchase.localReverse,
         pay: PERMISSIONS.purchase.localPay,
+        "candidate-approve": PERMISSIONS.purchase.localCandidateApprove,
+        "candidate-correction": PERMISSIONS.purchase.localCandidateCorrection,
     },
 };
 

@@ -1,5 +1,7 @@
 # Work Order Candidates, Correction, Permissions, dan History
 
+> **Superseded (2026-10-10):** Work Order approval and the correction proposal now live in Purchase Candidates (`/purchase/po/candidates/<bucket>/:rm_slug/work-order/approve` and `.../correction`, keys `purchase:po:<category>:candidate-approve|candidate-correction`). Forecast RM keeps create/edit/reset and history only. See CHANGELOG.
+
 ## Status dan sumber keputusan
 
 Spec teknis untuk review pengguna; belum izin implementasi. Branch aktif:

@@ -33,13 +33,11 @@ export function getForecastRmColumns({
   onOpenPoCell,
   planningMode = false,
   onEditNeed,
-  onEditCorrection: _onEditCorrection,
   readOnly = false,
 }: {
   readOnly?: boolean;
   planningMode?: boolean;
   onEditNeed?: (row: ResponseForecastRmDTO, period: Period) => void;
-  onEditCorrection?: (row: ResponseForecastRmDTO) => void;
   periods: Period[];
   onEditSafetyRatio: (row: ResponseForecastRmDTO) => void;
   onRunRow: (row: ResponseForecastRmDTO) => void;

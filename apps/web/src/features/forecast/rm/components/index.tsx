@@ -23,7 +23,6 @@ import { SafetyRatioDialog } from "./safety-ratio-dialog";
 import { BulkResetConfirmDialog } from "./bulk-reset-confirm-dialog";
 import { ResetConfirmDialog } from "./reset-confirm-dialog";
 import { WorkOrderDialog } from "./work-order-dialog";
-import { CorrectionDialog } from "./correction-dialog";
 import { WorkOrderHistoryDialog } from "./work-order-history-dialog";
 import { OpenPoDialog, type OpenPoTarget } from "./open-po-dialog";
 import { deriveOpenPoPeriods } from "./open-po-columns";
@@ -58,7 +57,6 @@ function useForecastRmDialogs() {
     const [resetRow, setResetRow] = useState<ResponseForecastRmDTO | null>(null);
     const [bulkResetOpen, setBulkResetOpen] = useState(false);
     const [workOrderRow, setWorkOrderRow] = useState<ResponseForecastRmDTO | null>(null);
-    const [correctionRow, setCorrectionRow] = useState<ResponseForecastRmDTO | null>(null);
     const [historyRow, setHistoryRow] = useState<ResponseForecastRmDTO | null>(null);
 
     return {
@@ -69,7 +67,6 @@ function useForecastRmDialogs() {
         resetRow, setResetRow,
         bulkResetOpen, setBulkResetOpen,
         workOrderRow, setWorkOrderRow,
-        correctionRow, setCorrectionRow,
         historyRow, setHistoryRow,
     };
 }
@@ -102,7 +99,6 @@ export function ForecastRmList() {
         resetRow, setResetRow,
         bulkResetOpen, setBulkResetOpen,
         workOrderRow, setWorkOrderRow,
-        correctionRow, setCorrectionRow,
         historyRow, setHistoryRow,
     } = useForecastRmDialogs();
     const reportSelection = useTableReportSelection({ actor: user?.id ?? null, dataset: `forecast.rm.${table.group ?? "ALL"}`, query: Object.fromEntries(Object.entries(table.queryParams).filter(([key]) => !["selected_rm_slugs", "export_columns", "export_mode"].includes(key))) });
@@ -120,7 +116,7 @@ export function ForecastRmList() {
         setNeedTarget(null); setHorizonOpen(false); setHorizonRow(null);
         setOpenPoTarget(null); setWorkOrderRow(null); setSafetyRatioRow(null);
         setResetRow(null); setBulkResetOpen(false); setRunOpen(false); setRunRow(null); setFinalizeOpen(false); setUnfinalizeOpen(false);
-        setCorrectionRow(null); setHistoryRow(null);
+        setHistoryRow(null);
     }, [selectionKey]);
     const changeVisibility = (hidden: boolean) => {
         const slugs = hidden ? selection.hideSlugs : selection.unhideSlugs;
@@ -167,7 +163,6 @@ export function ForecastRmList() {
             onRunRow: (row) => { setRunRow(row); setRunOpen(true); },
             onResetRow: setResetRow,
             onWorkOrder: setWorkOrderRow,
-            onEditCorrection: setCorrectionRow,
             sortBy: table.sortBy,
             sortOrder: table.sortOrder,
             onSort: table.onSort,
@@ -353,12 +348,6 @@ export function ForecastRmList() {
                 year={table.start_year}
                 onOpenChange={(open) => !open && setWorkOrderRow(null)}
                 onOpenHistory={() => setHistoryRow(workOrderRow)}
-            />
-            <CorrectionDialog
-                row={correctionRow}
-                month={table.start_month}
-                year={table.start_year}
-                onOpenChange={(open) => !open && setCorrectionRow(null)}
             />
             <WorkOrderHistoryDialog
                 row={historyRow}

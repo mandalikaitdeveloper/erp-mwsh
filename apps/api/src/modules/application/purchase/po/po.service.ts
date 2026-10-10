@@ -48,7 +48,7 @@ export type PurchaseOrderStatus = (typeof PurchaseOrderStatus)[number];
 export type PurchaseOrderChangeType =
     (typeof PurchaseOrderChangeType)[number];
 export type PurchaseOrderCurrency = (typeof SupplierCurrency)[number];
-export type PurchaseOrderAction = "read" | "write" | "delete" | "order" | "approve" | "receive" | "reverse" | "pay";
+export type PurchaseOrderAction = "read" | "write" | "delete" | "order" | "approve" | "receive" | "reverse" | "pay" | "candidate-approve" | "candidate-correction";
 
 export const MUTABLE_ORDERED_PO_STATUSES: readonly PurchaseOrderStatus[] = [
     "ORDERED",
@@ -83,6 +83,8 @@ export const PURCHASE_ORDER_PERMISSIONS: Record<PurchaseOrderCategoryDTO, Record
         approve: PERMISSIONS.purchase.fragranceApprove,
         receive: PERMISSIONS.purchase.fragranceReceive, reverse: PERMISSIONS.purchase.fragranceReverse,
         pay: PERMISSIONS.purchase.fragrancePay,
+        "candidate-approve": PERMISSIONS.purchase.fragranceCandidateApprove,
+        "candidate-correction": PERMISSIONS.purchase.fragranceCandidateCorrection,
     },
     IMPORT: {
         read: PERMISSIONS.purchase.importRead, write: PERMISSIONS.purchase.importWrite,
@@ -90,6 +92,8 @@ export const PURCHASE_ORDER_PERMISSIONS: Record<PurchaseOrderCategoryDTO, Record
         approve: PERMISSIONS.purchase.importApprove,
         receive: PERMISSIONS.purchase.importReceive, reverse: PERMISSIONS.purchase.importReverse,
         pay: PERMISSIONS.purchase.importPay,
+        "candidate-approve": PERMISSIONS.purchase.importCandidateApprove,
+        "candidate-correction": PERMISSIONS.purchase.importCandidateCorrection,
     },
     LOCAL: {
         read: PERMISSIONS.purchase.localRead, write: PERMISSIONS.purchase.localWrite,
@@ -97,6 +101,8 @@ export const PURCHASE_ORDER_PERMISSIONS: Record<PurchaseOrderCategoryDTO, Record
         approve: PERMISSIONS.purchase.localApprove,
         receive: PERMISSIONS.purchase.localReceive, reverse: PERMISSIONS.purchase.localReverse,
         pay: PERMISSIONS.purchase.localPay,
+        "candidate-approve": PERMISSIONS.purchase.localCandidateApprove,
+        "candidate-correction": PERMISSIONS.purchase.localCandidateCorrection,
     },
 };
 

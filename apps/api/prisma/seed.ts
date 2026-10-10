@@ -125,6 +125,7 @@ async function main() {
         PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.fragranceWrite, PERMISSIONS.purchase.fragranceOrder,
         PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importWrite, PERMISSIONS.purchase.importOrder,
         PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localWrite, PERMISSIONS.purchase.localOrder,
+        PERMISSIONS.purchase.fragranceCandidateCorrection, PERMISSIONS.purchase.importCandidateCorrection, PERMISSIONS.purchase.localCandidateCorrection,
     ];
     await prisma.position.upsert({
         where: { slug: "staff-purchasing" },
@@ -135,6 +136,7 @@ async function main() {
         PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.fragranceApprove,
         PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importApprove,
         PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localApprove,
+        PERMISSIONS.purchase.fragranceCandidateApprove, PERMISSIONS.purchase.importCandidateApprove, PERMISSIONS.purchase.localCandidateApprove,
     ];
     await prisma.position.upsert({
         where: { slug: "kepala-purchasing" },

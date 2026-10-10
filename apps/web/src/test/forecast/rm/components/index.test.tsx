@@ -69,7 +69,7 @@ vi.mock("@/features/forecast/rm/rm.service", () => ({
         total: 1, page: 1, take: 25, query: {},
     }),
     run: vi.fn(), getRunStatus: vi.fn(), finalize: vi.fn(), unfinalize: vi.fn().mockResolvedValue({ count: 2 }), resetByRm: vi.fn(), bulkReset: vi.fn(), manualUpdate: vi.fn(), upsertSafetyRatio: vi.fn(),
-    saveWorkOrder: vi.fn(), approveWorkOrder: vi.fn(), resetWorkOrder: vi.fn(),
+    saveWorkOrder: vi.fn(), resetWorkOrder: vi.fn(),
     listOpenPo: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} }),
 }));
 

@@ -114,31 +114,6 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
             const quantity = row.original.planning.recommendation_quantity;
             return <div className="flex flex-wrap items-center gap-2"><Quantity value={Math.round(quantity)} /><span className={cn("whitespace-nowrap rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest", quantity > 0 ? "border-warning/25 bg-warning/10 text-warning" : "border-success/25 bg-success/10 text-success")}>{quantity > 0 ? "Perlu beli" : "Cukup"}</span></div>;
         } },
-        { id: "recommendation_correction", header: () => <FormulaHeader title="Koreksi" formula="Usulan koreksi kuantitas per RM/periode" description="Usulan kuantitas independen, terpisah dari rekomendasi dan Work Order." />, cell: ({ row }) => {
-            const corr = row.original.recommendation_correction;
-            const corrQty = corr?.quantity;
-            const hasValue = corrQty !== null && corrQty !== undefined;
-            const displayVal = hasValue ? formatRmQuantity(corrQty) : "—";
-            if (options.readOnly || !options.onEditCorrection) {
-                return <span className="text-sm font-bold tabular-nums text-foreground">{displayVal}</span>;
-            }
-            return (
-                <Can
-                    perm={PERMISSIONS.forecastRm.workOrderCorrection}
-                    fallback={<span className="text-sm font-bold tabular-nums text-foreground">{displayVal}</span>}
-                >
-                    <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-8 px-2 text-xs font-bold tabular-nums text-foreground"
-                        aria-label={`Ubah koreksi ${row.original.rm_name}`}
-                        onClick={() => options.onEditCorrection?.(row.original)}
-                    >
-                        {displayVal}
-                    </Button>
-                </Can>
-            );
-        } },
         { id: "open_po_monthly", header: () => <div><span>Open PO</span><MonthLabels periods={options.openPoPeriods ?? []} /></div>, cell: ({ row }) => <div className="flex gap-2">{(options.openPoPeriods ?? []).map(period => {
             const quantity = row.original.open_po_monthly.find(item => item.month === period.month && item.year === period.year)?.quantity ?? 0;
             return <Button variant="ghost" key={`${period.year}-${period.month}`} type="button" disabled={!options.onOpenPoCell} aria-label={`Open PO ${row.original.rm_name} ${formatForecastPeriod(period.month, period.year)}: ${formatRmQuantity(quantity)}`} onClick={() => options.onOpenPoCell?.(row.original, period)} className="flex h-9 w-20 shrink-0 items-center justify-center rounded-md border border-border bg-card px-2 py-1.5 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><span className="text-sm font-bold tabular-nums">{formatRmQuantity(quantity)}</span></Button>;

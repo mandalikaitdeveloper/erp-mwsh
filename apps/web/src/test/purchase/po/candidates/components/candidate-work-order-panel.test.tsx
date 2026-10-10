@@ -1,0 +1,81 @@
+/** @vitest-environment jsdom */
+import { describe, test, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { getDefaultStore } from "jotai";
+
+vi.mock("@/lib/api", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/lib/api")>();
+    return { ...actual, apiFetch: vi.fn() };
+});
+let grantedPermissions = new Set<string>();
+vi.mock("@/features/auth/use.permissions", () => ({
+    usePermissions: () => ({ has: (permission: string) => grantedPermissions.has(permission) }),
+}));
+
+import { apiFetch, ApiClientError } from "@/lib/api";
+import { CandidateWorkOrderPanel } from "@/features/purchase/po/candidates/components/candidate-work-order-panel";
+import { errorAtom } from "@/shared/store";
+import { PERMISSIONS } from "@/shared/permissions";
+
+const apiFetchMock = vi.mocked(apiFetch);
+function wrapper({ children }: { children: ReactNode }) {
+    return <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>;
+}
+const draft = { id: 7, version: 1, status: "DRAFT" as const, quantity: 120 };
+const renderPanel = (props: Partial<Parameters<typeof CandidateWorkOrderPanel>[0]> = {}) => render(
+    <CandidateWorkOrderPanel scope="LOCAL" rmSlug="rm-a" month={8} year={2026} workOrder={draft} correction={null} uom="KG" {...props} />,
+    { wrapper },
+);
+
+beforeEach(() => {
+    apiFetchMock.mockReset();
+    grantedPermissions = new Set();
+    getDefaultStore().set(errorAtom, { message: "" });
+});
+
+describe("CandidateWorkOrderPanel", () => {
+    test("hides Approve and the correction form without the category keys", () => {
+        renderPanel();
+        expect(screen.getByText("DRAFT")).toBeDefined();
+        expect(screen.queryByRole("button", { name: /Approve Work Order/ })).toBeNull();
+        expect(screen.queryByLabelText(/Kuantitas koreksi/)).toBeNull();
+        expect(screen.getByText(/Belum ada usulan koreksi/)).toBeDefined();
+    });
+
+    test("approves a DRAFT Work Order through the scoped endpoint with the current version", async () => {
+        grantedPermissions = new Set([PERMISSIONS.purchase.localCandidateApprove]);
+        apiFetchMock.mockResolvedValueOnce({ id: 7, version: 2, status: "APPROVED", quantity: 120, approved_by: "a@b.c", approved_at: null });
+        renderPanel();
+        fireEvent.click(screen.getByRole("button", { name: /Approve Work Order/ }));
+        await waitFor(() => expect(apiFetchMock).toHaveBeenCalledWith(
+            "/purchase/po/candidates/general/local/rm-a/work-order/approve",
+            expect.objectContaining({ method: "POST", json: { work_order_id: 7, expected_version: 1, month: 8, year: 2026 } }),
+        ));
+    });
+
+    test("does not offer Approve once the Work Order is APPROVED", () => {
+        grantedPermissions = new Set([PERMISSIONS.purchase.localCandidateApprove]);
+        renderPanel({ workOrder: { ...draft, status: "APPROVED", version: 2 } });
+        expect(screen.getByText("APPROVED")).toBeDefined();
+        expect(screen.queryByRole("button", { name: /Approve Work Order/ })).toBeNull();
+    });
+
+    test("saves a correction with the existing version and surfaces 409 as a reload hint", async () => {
+        grantedPermissions = new Set([PERMISSIONS.purchase.localCandidateCorrection]);
+        apiFetchMock.mockResolvedValueOnce({ quantity: 140, reason: "Buffer", version: 2, updated_by: "a@b.c", updated_at: null });
+        renderPanel({ correction: { quantity: 100, reason: null, version: 1, updated_by: null, updated_at: null } });
+        fireEvent.change(screen.getByLabelText(/Kuantitas koreksi/), { target: { value: "140" } });
+        fireEvent.change(screen.getByLabelText(/Alasan/), { target: { value: "Buffer" } });
+        fireEvent.click(screen.getByRole("button", { name: /Simpan koreksi/ }));
+        await waitFor(() => expect(apiFetchMock).toHaveBeenCalledWith(
+            "/purchase/po/candidates/general/local/rm-a/correction",
+            expect.objectContaining({ method: "PUT", json: { month: 8, year: 2026, quantity: 140, reason: "Buffer", expected_version: 1 } }),
+        ));
+
+        apiFetchMock.mockRejectedValueOnce(new ApiClientError(409, "Correction berubah"));
+        fireEvent.click(screen.getByRole("button", { name: /Kosongkan koreksi/ }));
+        await waitFor(() => expect(getDefaultStore().get(errorAtom).message).toMatch(/Muat ulang Candidates/));
+    });
+});

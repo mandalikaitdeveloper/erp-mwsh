@@ -53,8 +53,10 @@
 | Legacy combined supplier compare | `GET /purchase/po/candidates/:rm_slug/suppliers` | `purchase:po:read` | 200 |
 | Scoped fragrance supplier compare | `GET /purchase/po/candidates/fragrance/:rm_slug/suppliers` | `purchase:candidates:fragrance:read` | 200 |
 | Scoped fragrance add to draft | `POST /purchase/po/candidates/fragrance/:rm_slug/add-to-draft` | fragrance read + create | 201 |
+| Approve candidate Work Order | `POST /purchase/po/candidates/{fragrance\|general/local\|general/import}/:rm_slug/work-order/approve` | `purchase:po:<category>:candidate-approve` | 200 |
+| Save candidate correction | `PUT /purchase/po/candidates/{fragrance\|general/local\|general/import}/:rm_slug/correction` | `purchase:po:<category>:candidate-correction` | 200 |
 
-All seven candidate endpoints in this inventory are represented under Purchase → PO in the Postman collection.
+All candidate endpoints in this inventory are represented under Purchase → PO in the Postman collection (the approve/correction entries use the fragrance path; general buckets differ only by prefix and key).
 
 **Out of scope:** RFQ, AP/payment, tax/discount engine, import/export, legacy migration, purchase matrix, PDF/print.
 
@@ -203,6 +205,17 @@ The scoped fragrance add body is the strict discriminated union `RequestPurchase
 | Foreign | `{ supplier_slug: string, qty: number, unit_price: number, currency: "USD" \| "CNY" \| "EUR", exchange_rate: number, exchange_rate_date: ISO date input }` |
 
 Unknown fields are rejected. `qty` and `unit_price` are strict JSON numbers; foreign requests require both exchange fields, while IDR requests must not send them. `POST .../add-to-draft` returns the full `ResponsePurchaseOrderSchema` / `ResponsePurchaseOrderDTO`, not a candidate row or summary.
+
+#### Candidate Work Order approval and correction
+
+Approval and the correction proposal are Purchasing actions on a candidate; Forecast RM only creates, edits and resets Work Orders. Both routes prove the RM belongs to the bucket (`403 Candidate access is not permitted` otherwise) with an exclusive RM row lock in the same transaction as the write.
+
+| Route | Body (`.strict()`) | Success | Errors |
+|---|---|---|---|
+| `POST .../:rm_slug/work-order/approve` | `RequestPurchaseRmCandidateApproveSchema` `{ work_order_id: int>0, expected_version: int>0, month: 1–12, year: 2000–2100 }` | 200 `ResponsePurchaseRmCandidateWorkOrderSchema` `{ id, version, status, quantity, approved_by, approved_at }` | 400 not DRAFT · 403 scope/permission · 404 no Work Order in period · 409 `STALE_RM_WORK_ORDER` |
+| `PUT .../:rm_slug/correction` | `RequestPurchaseRmCandidateCorrectionSchema` `{ month, year, quantity: Decimal(18,2) \| null, reason?: string ≤500 \| null, expected_version: int ≥0 }` | 200 `ResponsePurchaseRmCandidateCorrectionSchema` (`{ quantity, reason, version, updated_by, updated_at }` or `null`) | 403 scope/permission · 409 `STALE_RM_CORRECTION` |
+
+`quantity: null` clears the proposal and records `CORRECTION_CLEARED` in Work Order history; a correction never changes Work Order quantity or status. Bucket rows (`ResponsePurchaseRmCandidateBucketSchema`) carry the current `correction` for the row's RM/period (`null` when none).
 
 Top-level scoped-add response fields are exact `ResponsePurchaseOrderSchema` fields:
 

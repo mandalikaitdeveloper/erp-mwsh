@@ -2,6 +2,7 @@ import { z } from "zod";
 import { zDate, zQueryNumber } from "../../../lib/boundary.js";
 import { PurchaseExchangeRateSchema, PurchaseQuantitySchema } from "../po.schema.js";
 import { SupplierCurrency, SupplierSource } from "../../../enums.js";
+import { Decimal18x2Schema } from "../../../forecast/rm/rm-forecast.numeric.js";
 
 export const QueryPurchaseRmCandidateSchema = z.object({
   month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
@@ -15,14 +16,37 @@ export const ResponsePurchaseRmCandidateSchema = z.object({
   month: z.number().int(), year: z.number().int(), approved_qty: z.number(),
 });
 export type ResponsePurchaseRmCandidateDTO = z.infer<typeof ResponsePurchaseRmCandidateSchema>;
+export const ResponsePurchaseRmCandidateCorrectionSchema = z.object({
+  quantity: z.number().nonnegative().nullable(), reason: z.string().nullable(),
+  version: z.number().int().nonnegative(), updated_by: z.string().nullable(), updated_at: zDate.nullable(),
+}).nullable();
+export type ResponsePurchaseRmCandidateCorrectionDTO = z.infer<typeof ResponsePurchaseRmCandidateCorrectionSchema>;
 export const ResponsePurchaseRmCandidateBucketSchema = z.object({
   rm_slug: z.string(), rm_code: z.string().nullable(), rm_name: z.string(), uom: z.string().nullable(),
   month: z.number().int(), year: z.number().int(), approved_qty: z.number(),
   work_order_id: z.number().int().positive(), work_order_version: z.number().int().positive(),
   work_order_status: z.enum(["DRAFT", "APPROVED"]), work_order_quantity: z.number().nonnegative(),
+  correction: ResponsePurchaseRmCandidateCorrectionSchema,
   supplier_slug: z.string(), supplier_name: z.string(), source: z.enum(SupplierSource),
 });
 export type ResponsePurchaseRmCandidateBucketDTO = z.infer<typeof ResponsePurchaseRmCandidateBucketSchema>;
+export const RequestPurchaseRmCandidateApproveSchema = z.object({
+  work_order_id: z.number().int().positive(), expected_version: z.number().int().positive(),
+  month: z.number().int().min(1).max(12), year: z.number().int().min(2000).max(2100),
+}).strict();
+export type RequestPurchaseRmCandidateApproveDTO = z.input<typeof RequestPurchaseRmCandidateApproveSchema>;
+export const ResponsePurchaseRmCandidateWorkOrderSchema = z.object({
+  id: z.number().int().positive(), version: z.number().int().positive(),
+  status: z.enum(["DRAFT", "APPROVED"]), quantity: z.number().nonnegative(),
+  approved_by: z.string().nullable(), approved_at: zDate.nullable(),
+});
+export type ResponsePurchaseRmCandidateWorkOrderDTO = z.infer<typeof ResponsePurchaseRmCandidateWorkOrderSchema>;
+export const RequestPurchaseRmCandidateCorrectionSchema = z.object({
+  month: z.number().int().min(1).max(12), year: z.number().int().min(2000).max(2100),
+  quantity: Decimal18x2Schema.nullable(), reason: z.string().trim().max(500).nullable().optional(),
+  expected_version: z.number().int().nonnegative(),
+}).strict();
+export type RequestPurchaseRmCandidateCorrectionDTO = z.input<typeof RequestPurchaseRmCandidateCorrectionSchema>;
 export const ResponsePurchaseRmSupplierCompareSchema = z.object({
   rm_slug: z.string(), rm_code: z.string().nullable(), rm_name: z.string(), uom: z.string().nullable(),
   suppliers: z.array(z.object({
