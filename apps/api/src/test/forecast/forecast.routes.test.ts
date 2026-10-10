@@ -73,6 +73,7 @@ async function cleanupRouteFixtures() {
     await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
     await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
     await prisma.finishGoodCategory.deleteMany({ where: { slug: { startsWith: "fc-route-member-order-" } } });
+    await prisma.finishGoodCategory.deleteMany({ where: { slug: { startsWith: "fc-route-filter-" } } });
     await prisma.forecastGroup.deleteMany({ where: { name_key: { startsWith: "TEST-ROUTE-GROUP-SALES-" } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CH_PREFIX } } });
 }
@@ -1216,4 +1217,46 @@ test("CSV export rejects unknown modes through query validation", async () => {
     const response = await app.request("/api/app/forecast/export?export_mode=unknown", { headers: auth(readToken) });
     expect(response.status).toBe(422);
     expect(await response.text()).toContain("Mode export forecast tidak valid");
+});
+
+describe("GET /api/app/forecast product filters", () => {
+    test("filters by category_slug, size and gender, and the same filters scope reports", async () => {
+        const edp = await prisma.finishGoodCategory.create({ data: { slug: "fc-route-filter-edp", name: "EDP" } });
+        const edt = await prisma.finishGoodCategory.create({ data: { slug: "fc-route-filter-edt", name: "EDT" } });
+        const size50 = await prisma.finishGoodSize.upsert({ where: { size: 9750 }, create: { size: 9750 }, update: {} });
+        const size100 = await prisma.finishGoodSize.upsert({ where: { size: 9751 }, create: { size: 9751 }, update: {} });
+        const specs = [
+            { suffix: "FILTER-A", category: edp.id, size: size50.id, gender: "WOMEN" as const },
+            { suffix: "FILTER-B", category: edp.id, size: size100.id, gender: "MEN" as const },
+            { suffix: "FILTER-C", category: edt.id, size: size50.id, gender: "WOMEN" as const },
+        ];
+        for (const spec of specs) {
+            const fg = await seedFgWithHistory(spec.suffix);
+            await prisma.finishGood.update({ where: { id: fg.id }, data: { category_id: spec.category, size_id: spec.size, gender: spec.gender } });
+        }
+        const codes = async (filters: string) => {
+            const res = await app.request(`/api/app/forecast?search=${FG_PREFIX}FILTER-&start_month=1&start_year=2026&horizon=1&sortBy=code&sortOrder=asc${filters}`, { headers: auth(readToken) });
+            expect(res.status).toBe(200);
+            const body = await res.json();
+            return (body.data.items as Array<{ fg_code: string }>).map((item) => item.fg_code.replace(FG_PREFIX, ""));
+        };
+        expect(await codes("")).toEqual(["FILTER-A", "FILTER-B", "FILTER-C"]);
+        expect(await codes("&category_slug=fc-route-filter-edp")).toEqual(["FILTER-A", "FILTER-B"]);
+        expect(await codes("&size=9750")).toEqual(["FILTER-A", "FILTER-C"]);
+        expect(await codes("&gender=WOMEN")).toEqual(["FILTER-A", "FILTER-C"]);
+        expect(await codes("&category_slug=fc-route-filter-edp&size=9750&gender=WOMEN")).toEqual(["FILTER-A"]);
+        expect(await codes("&category_slug=fc-route-filter-none")).toEqual([]);
+        expect((await app.request(`/api/app/forecast?gender=KIDS&start_month=1&start_year=2026`, { headers: auth(readToken) })).status).toBe(422);
+
+        const report = await app.request("/api/app/forecast/report/csv", {
+            method: "POST", headers: json(readToken),
+            body: JSON.stringify({ scope: "ALL", columns: ["fg_code"], query: { search: `${FG_PREFIX}FILTER-`, start_month: 1, start_year: 2026, horizon: 1, gender: "MEN" } }),
+        });
+        expect(report.status).toBe(200);
+        const csv = await report.text();
+        expect(csv).toContain(`${FG_PREFIX}FILTER-B`);
+        expect(csv).not.toContain(`${FG_PREFIX}FILTER-A`);
+        expect(csv).not.toContain(`${FG_PREFIX}FILTER-C`);
+        await prisma.finishGoodSize.deleteMany({ where: { size: { in: [9750, 9751] } } });
+    });
 });

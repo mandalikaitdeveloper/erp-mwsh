@@ -2,6 +2,9 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 const router = vi.hoisted(() => ({ search: {} as Record<string, unknown>, navigate: vi.fn() }));
+vi.mock("@/features/forecast/components/forecast-filter-dialog", () => ({
+    ForecastFilterDialog: () => null,
+}));
 vi.mock("@tanstack/react-router", () => ({ useSearch: () => router.search, useNavigate: () => router.navigate }));
 import { useGroupTableState, useHistoryTableState } from "@/features/forecast/settings/use.settings";
 import { useForecastOthersTableState } from "@/features/forecast/others/use.others";

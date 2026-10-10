@@ -77,6 +77,9 @@ vi.mock("@/features/auth/use.permissions", () => ({
     }),
 }));
 
+vi.mock("@/features/forecast/components/forecast-filter-dialog", () => ({
+    ForecastFilterDialog: () => null,
+}));
 vi.mock("@/features/forecast/components/run-dialog", () => ({
     RunForecastDialog: () => null,
 }));

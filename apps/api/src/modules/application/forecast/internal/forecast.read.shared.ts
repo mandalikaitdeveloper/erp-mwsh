@@ -94,13 +94,21 @@ const groupedOrder = (
     `;
 };
 
-const forecastSearchSql = (query: QueryForecastDTO): Prisma.Sql =>
-    query.search
+const forecastSearchSql = (query: QueryForecastDTO): Prisma.Sql => Prisma.sql`
+    ${query.search
         ? Prisma.sql`AND (
             "fg"."name" ILIKE ${`%${query.search}%`}
             OR "fg"."code" ILIKE ${`${query.search}%`}
         )`
-        : Prisma.empty;
+        : Prisma.empty}
+    ${query.category_slug
+        ? Prisma.sql`AND "fg"."category_id" IN (SELECT "id" FROM "finish_good_categories" WHERE "slug" = ${query.category_slug})`
+        : Prisma.empty}
+    ${query.size !== undefined
+        ? Prisma.sql`AND "fg"."size_id" IN (SELECT "id" FROM "finish_good_sizes" WHERE "size" = ${query.size})`
+        : Prisma.empty}
+    ${query.gender ? Prisma.sql`AND "fg"."gender" = CAST(${query.gender} AS "GENDER")` : Prisma.empty}
+`;
 
 const forecastStatusSql = (query: QueryForecastDTO): Prisma.Sql =>
     query.status
@@ -112,15 +120,20 @@ const fetchSalesHistoryMonths = async (db: ForecastReadDb): Promise<number> => {
     return setting?.sales_history_months ?? DEFAULT_SALES_HISTORY_MONTHS;
 };
 
-const searchWhere = (query: QueryForecastDTO): Prisma.FinishGoodWhereInput =>
-    query.search
+// Search plus the product filters (category, size, gender); mirrored in forecastSearchSql.
+const searchWhere = (query: QueryForecastDTO): Prisma.FinishGoodWhereInput => ({
+    ...(query.search
         ? {
               OR: [
                   { name: { contains: query.search, mode: "insensitive" as const } },
                   { code: { startsWith: query.search, mode: "insensitive" as const } },
               ],
           }
-        : {};
+        : {}),
+    ...(query.category_slug ? { category: { slug: query.category_slug } } : {}),
+    ...(query.size !== undefined ? { size: { size: query.size } } : {}),
+    ...(query.gender ? { gender: query.gender } : {}),
+});
 
 const buildFGSearchWhere = (
     query: QueryForecastDTO,
