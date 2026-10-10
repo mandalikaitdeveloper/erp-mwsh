@@ -562,3 +562,11 @@ describe("Forecast Settings contracts", () => {
     ).toBe(false);
   });
 });
+
+test("outlet service level defaults to 80 and only accepts the shared Z levels", () => {
+  const base = { forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4 };
+  expect(RequestForecastSettingSchema.parse(base).outlet_service_level).toBe(80);
+  expect(RequestForecastSettingSchema.parse({ ...base, outlet_service_level: 97.5 }).outlet_service_level).toBe(97.5);
+  expect(RequestForecastSettingSchema.safeParse({ ...base, outlet_service_level: 82 }).success).toBe(false);
+  expect(RequestForecastSettingSchema.safeParse({ ...base, outlet_service_level: "95" }).success).toBe(false);
+});

@@ -8,6 +8,7 @@ Import canonical modules directly: `@erp/shared/forecast/settings/{settings,grou
 | --- | --- |
 | `forecast_method`, `fg_forecast_active` | Saved engine/activation, distinct from draft engine selection and a run's statistical model |
 | `sales_history_months`, `safety_window_months` | 1–12, zero months included in applicable averaging windows |
+| `outlet_service_level` | One of the shared `SAFETY_STOCK_SERVICE_LEVELS` (default 80); the Z used for Outlet Safety Stock in Forecast FG, RM planning and BOM |
 | `use_lead_time` | MODEL safety factor; does not change PERCENTAGE safety |
 | `auto_selection_metric`, `auto_mape_threshold` | Current active/inactive contract; active FG threshold is null |
 | Group `version` | Capture with draft name/members; never substitute background-refreshed version |

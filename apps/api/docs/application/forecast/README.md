@@ -325,7 +325,8 @@ Activity log: `UPDATE` "Forecast Unfinalize:" / "Forecast Others Unfinalize:".
 ### Safety Stock Outlet (read-only)
 
 Forecast FG list/detail and table CSV/PDF reports expose `safety_stock_outlet`
-in whole FG units. The value is `Σ outlet CEIL(sample SD of monthly Sales × Z80)`
+in whole FG units. The value is `Σ outlet CEIL(sample SD of monthly Sales × Z)`, where Z
+comes from `forecast_settings.outlet_service_level` (default 80%),
 over the Sales History window: `sales_history_months` calendar months (default
 3) ending at the month before the Forecast start period (M−1), including year
 rollover. Each month's total comes from that month's Sales JSON snapshot;
@@ -335,7 +336,7 @@ FG. The Outlet Safety Stock page keeps its own weekly,
 single-month calculation. All non-deleted outlets are included before Forecast
 pagination; only the returned FG codes are projected.
 
-The level is fixed at 80%, independent of the Outlet page's saved filters or
+The level is the global Forecast setting, independent of the Outlet page's saved filters or
 service-level preference. `forecast:read` authorizes this aggregate; raw Outlet
 Sales still requires `outlet:sales:read`. Missing Sales or an unconfigured Outlet
 storage returns 0, consistent with the legacy Forecast display. Invalid configured

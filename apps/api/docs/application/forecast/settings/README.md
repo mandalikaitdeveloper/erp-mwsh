@@ -43,6 +43,7 @@ export const RequestForecastSettingSchema = z.object({
   forecast_method: ForecastMethodEnumSchema,
   use_lead_time: z.boolean(),
   sales_history_months: z.number().int().min(1).max(12),
+  outlet_service_level: OutletServiceLevelSchema.default(80), // 80 | 85 | 90 | 95 | 97.5 | 98 | 99 | 99.5 | 99.9
   safety_window_months: z.number().int().min(1).max(12),
   fg_forecast_active: z.boolean().default(true),
   auto_selection_metric: ForecastAutoMetricEnumSchema.default("MAE"),

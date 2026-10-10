@@ -269,10 +269,16 @@ describe("forecast settings shared response parsing", () => {
                 use_lead_time: true,
                 sales_history_months: 4,
                 safety_window_months: 5,
+                outlet_service_level: 95,
             }),
         });
         expect(globalUpdateResponse.status).toBe(200);
-        successEnvelope(ResponseForecastSettingSchema).parse(await globalUpdateResponse.json());
+        expect(successEnvelope(ResponseForecastSettingSchema).parse(await globalUpdateResponse.json()).data.outlet_service_level).toBe(95);
+        const invalidLevel = await app.request(BASE, {
+            method: "PUT", headers: json(settingsToken),
+            body: JSON.stringify({ forecast_method: "MODEL", use_lead_time: true, sales_history_months: 4, safety_window_months: 5, outlet_service_level: 82 }),
+        });
+        expect(invalidLevel.status).toBe(422);
 
         const groupCreateResponse = await postGroup(settingsToken, "PARSE", fg);
         expect(groupCreateResponse.status).toBe(201);

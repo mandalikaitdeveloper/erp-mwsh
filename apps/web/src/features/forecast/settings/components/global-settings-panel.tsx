@@ -36,6 +36,7 @@ function settingValues(setting: ResponseForecastSettingDTO): RequestForecastSett
     use_lead_time: setting.use_lead_time,
     forecast_method: setting.forecast_method,
     fg_forecast_active: setting.fg_forecast_active,
+    outlet_service_level: setting.outlet_service_level,
     auto_selection_metric: setting.auto_selection_metric,
     auto_mape_threshold: setting.auto_mape_threshold,
   };
@@ -133,6 +134,7 @@ export function GlobalSettingsPanel({
       safety_window_months: 4,
       use_lead_time: false,
       fg_forecast_active: true,
+      outlet_service_level: 80,
       auto_selection_metric: "MAE",
       auto_mape_threshold: null,
     },
