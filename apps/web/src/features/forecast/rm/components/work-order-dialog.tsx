@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, ClipboardList, Trash2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, ClipboardList, History, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
     Dialog,
@@ -23,11 +23,13 @@ export function WorkOrderDialog({
     month,
     year,
     onOpenChange,
+    onOpenHistory,
 }: {
     row: ResponseForecastRmDTO | null;
     month: number;
     year: number;
     onOpenChange: (open: boolean) => void;
+    onOpenHistory?: () => void;
 }) {
     const actions = useActionForecastRmWorkOrder();
     const [quantity, setQuantity] = useState("0");
@@ -41,15 +43,45 @@ export function WorkOrderDialog({
     const validQuantity = Number.isFinite(parsedQuantity) && parsedQuantity >= 0;
     const key = { rm_slug: row.rm_slug, month, year };
 
+    const workOrderId = row.work_order_id ?? null;
+    const workOrderVersion = row.work_order_version ?? 0;
+    const isApproved = row.work_order_status === "APPROVED";
+    const correction = row.recommendation_correction;
+
     const save = () => {
         if (!validQuantity) return;
         actions.save.mutate(
-            { ...key, work_order_quantity: parsedQuantity },
+            {
+                ...key,
+                work_order_quantity: parsedQuantity,
+                expected_work_order_id: workOrderId,
+                expected_version: workOrderVersion,
+            },
             { onSuccess: () => onOpenChange(false) },
         );
     };
-    const approve = () => actions.approve.mutate(key, { onSuccess: () => onOpenChange(false) });
-    const reset = () => actions.reset.mutate(key, { onSuccess: () => onOpenChange(false) });
+    const approve = () => {
+        if (!row.work_order_id) return;
+        actions.approve.mutate(
+            {
+                ...key,
+                work_order_id: row.work_order_id,
+                expected_version: row.work_order_version ?? 1,
+            },
+            { onSuccess: () => onOpenChange(false) },
+        );
+    };
+    const reset = () => {
+        if (!row.work_order_id) return;
+        actions.reset.mutate(
+            {
+                ...key,
+                work_order_id: row.work_order_id,
+                expected_version: row.work_order_version ?? 1,
+            },
+            { onSuccess: () => onOpenChange(false) },
+        );
+    };
 
     return (
         <Dialog open onOpenChange={onOpenChange}>
@@ -58,13 +90,27 @@ export function WorkOrderDialog({
                     <div className="rounded-md bg-primary/10 p-2.5">
                         <ClipboardList className="size-5 text-primary" />
                     </div>
-                    <div>
+                    <div className="flex-1">
                         <DialogTitle className="text-base font-bold text-foreground">Workorder RM</DialogTitle>
                         <DialogDescription className="text-[11px] text-muted-foreground">
                             {row.rm_name} · {formatForecastPeriod(month, year)}
                         </DialogDescription>
-                        <p className="mt-1 text-[9px] text-muted-foreground">{row.rm_code ?? "Tanpa kode"} · {row.work_order_status ?? "Belum ada Work Order"}</p>
+                        <p className="mt-1 text-[9px] text-muted-foreground">
+                            {row.rm_code ?? "Tanpa kode"} · {row.work_order_status ?? "Belum ada Work Order"}
+                            {row.work_order_version ? ` (v${row.work_order_version})` : ""}
+                        </p>
                     </div>
+                    {onOpenHistory && (
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+                            onClick={onOpenHistory}
+                        >
+                            <History className="size-3.5" /> Riwayat
+                        </Button>
+                    )}
                 </DialogHeader>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -87,6 +133,15 @@ export function WorkOrderDialog({
                     </div>
                 </div>
 
+                {correction?.quantity !== null && correction?.quantity !== undefined && (
+                    <div className="rounded-md border border-info/25 bg-info/10 p-2.5 text-xs">
+                        <p className="font-bold text-info">Usulan Koreksi: {formatRmQuantity(correction.quantity)}</p>
+                        {correction.reason && (
+                            <p className="mt-0.5 text-muted-foreground">Alasan: {correction.reason}</p>
+                        )}
+                    </div>
+                )}
+
                 <div className="space-y-2">
                     <Label htmlFor="work-order-quantity" className="text-[10px] font-extrabold uppercase text-muted-foreground">
                         Quantity Workorder
@@ -99,19 +154,30 @@ export function WorkOrderDialog({
                         aria-describedby="work-order-help"
                         value={quantity}
                         onChange={(event) => setQuantity(event.target.value)}
-                        disabled={row.work_order_status === "APPROVED"}
                     />
-                    <p id="work-order-help" className="text-xs text-muted-foreground">Nilai awal mengikuti rekomendasi atau Work Order tersimpan. Quantity dapat disesuaikan sebelum draft disimpan.</p>
+                    <p id="work-order-help" className="text-xs text-muted-foreground">
+                        Nilai awal mengikuti rekomendasi atau Work Order tersimpan. Quantity dapat disesuaikan sebelum draft disimpan.
+                    </p>
                     {!validQuantity && <p className="text-xs text-destructive">Quantity harus berupa angka non-negatif.</p>}
                     {validQuantity && parsedQuantity > 0 && parsedQuantity < row.moq && (
                         <p className="text-xs text-warning">Quantity di bawah MOQ {formatRmQuantity(row.moq)}.</p>
                     )}
+                    {isApproved && (
+                        <div className="flex items-start gap-2 rounded-md border border-warning/25 bg-warning/10 p-2 text-xs text-warning-foreground">
+                            <AlertCircle className="mt-0.5 size-4 shrink-0 text-warning" />
+                            <span>
+                                Mengubah kuantitas Work Order yang sudah disetujui akan membuat status kembali ke DRAFT dan memerlukan persetujuan ulang.
+                            </span>
+                        </div>
+                    )}
                 </div>
 
-                <p className="text-xs text-muted-foreground">Hapus Work Order hanya menghapus pesanan kerja periode ini; forecast tetap tersimpan. Work Order yang digunakan PO, termasuk draft, tidak dapat dihapus.</p>
+                <p className="text-xs text-muted-foreground">
+                    Hapus Work Order hanya menghapus pesanan kerja periode ini; forecast tetap tersimpan. Work Order yang digunakan PO, termasuk draft, tidak dapat dihapus atau diubah kuantitasnya.
+                </p>
                 <DialogFooter className="border-t border-border pt-4 sm:justify-between">
                     {row.work_order_status && (
-                        <Can perm={PERMISSIONS.forecastRm.adjust}>
+                        <Can perm={PERMISSIONS.forecastRm.workOrderWrite}>
                             <Button type="button" variant="destructive" onClick={reset} disabled={actions.reset.isPending}>
                                 <Trash2 className="size-4" /> Hapus Work Order
                             </Button>
@@ -119,15 +185,13 @@ export function WorkOrderDialog({
                     )}
                     <div className="flex flex-wrap justify-end gap-2 sm:ml-auto">
                         <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Batal</Button>
-                        {row.work_order_status !== "APPROVED" && (
-                            <Can perm={PERMISSIONS.forecastRm.adjust}>
-                                <Button type="button" variant="outline" onClick={save} disabled={!validQuantity || actions.save.isPending}>
-                                    Simpan Draft
-                                </Button>
-                            </Can>
-                        )}
+                        <Can perm={PERMISSIONS.forecastRm.workOrderWrite}>
+                            <Button type="button" variant="outline" onClick={save} disabled={!validQuantity || actions.save.isPending}>
+                                Simpan Draft
+                            </Button>
+                        </Can>
                         {row.work_order_status === "DRAFT" && (
-                            <Can perm={PERMISSIONS.forecastRm.finalize}>
+                            <Can perm={PERMISSIONS.forecastRm.workOrderApprove}>
                                 <Button type="button" onClick={approve} disabled={actions.approve.isPending}>
                                     <CheckCircle2 className="size-4" /> Approve
                                 </Button>

@@ -60,12 +60,20 @@ test("RM report rejects stale IDs before an unbounded planning calculation", asy
 });
 
 test("RM ALL full scope and selected rows retain the full query order", async () => {
-    await prisma.rawMaterial.createMany({ data: Array.from({ length: 200 }, (_, i) => ({ barcode: `${PREFIX}${String(i).padStart(3, "0")}`, slug: `${PREFIX}${String(i).padStart(3, "0")}`, name: `${PREFIX}${i}` })) });
-    const query = { ...period, search: PREFIX, sortBy: "code", sortOrder: "asc" } as const;
-    const all = await rmForecast.reportRows({ scope: "ALL", query, columns: ["rm_code", "rm_name"] });
-    expect(all.total).toBe(200);
-    const selected = await rmForecast.reportRows({ scope: "SELECTED", selected_ids: [0, 1, 2, 3, 4].reverse().map(i => `${PREFIX}${String(i).padStart(3, "0")}`), query, columns: ["rm_code"] });
-    expect(selected.rows.map(row => row.rm_code)).toEqual([0, 1, 2, 3, 4].map(i => `${PREFIX}${String(i).padStart(3, "0")}`));
+    // FG-active mode lists only RMs on an active FG BOM; these fixtures have none.
+    const originalSetting = await prisma.forecastSetting.findUnique({ where: { id: 1 } });
+    await prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, fg_forecast_active: false }, update: { fg_forecast_active: false } });
+    try {
+        await prisma.rawMaterial.createMany({ data: Array.from({ length: 200 }, (_, i) => ({ barcode: `${PREFIX}${String(i).padStart(3, "0")}`, slug: `${PREFIX}${String(i).padStart(3, "0")}`, name: `${PREFIX}${i}` })) });
+        const query = { ...period, search: PREFIX, sortBy: "code", sortOrder: "asc" } as const;
+        const all = await rmForecast.reportRows({ scope: "ALL", query, columns: ["rm_code", "rm_name"] });
+        expect(all.total).toBe(200);
+        const selected = await rmForecast.reportRows({ scope: "SELECTED", selected_ids: [0, 1, 2, 3, 4].reverse().map(i => `${PREFIX}${String(i).padStart(3, "0")}`), query, columns: ["rm_code"] });
+        expect(selected.rows.map(row => row.rm_code)).toEqual([0, 1, 2, 3, 4].map(i => `${PREFIX}${String(i).padStart(3, "0")}`));
+    } finally {
+        if (originalSetting) await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_forecast_active: originalSetting.fg_forecast_active } });
+        else await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
+    }
 });
 
 test("FG report preserves surplus and coverage display from the existing table", async () => {
@@ -91,6 +99,9 @@ test("RM report preserves Master and group projections and valid 50k Others sele
     const rm = await prisma.rawMaterial.create({ data: { barcode: PREFIX, slug: PREFIX, name: PREFIX } });
     const supplier = await prisma.supplier.create({ data: { code: PREFIX, slug: PREFIX, name: PREFIX, is_fragrance: true } });
     await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, raw_material_id: rm.id, unit_price: 1, is_preferred: true } });
+    // Recommendation groups only include RMs on an active FG BOM.
+    const fg = await prisma.finishGood.create({ data: { code: PREFIX, slug: PREFIX, name: PREFIX, status: "ACTIVE" } });
+    await prisma.fGRecipe.create({ data: { fg_id: fg.id, items: { create: { rm_id: rm.id, quantity: 1 } } } });
     await prisma.rMForecast.create({ data: { rm_id: rm.id, month: 1, year: 2026, base_forecast: 70, final_forecast: 70, forecast_for: new Date("2026-01-01"), generated_in: new Date("2026-01-01") } });
     await prisma.rMNeedOverride.create({ data: { rm_id: rm.id, month: 1, year: 2026, quantity: 20, created_by: "report-c@test.local" } });
     const query = { ...period, search: PREFIX, export_mode: "table" } as const;

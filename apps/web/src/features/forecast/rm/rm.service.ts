@@ -28,6 +28,22 @@ import {
     type QueryForecastRmOpenPoDTO,
     type ResponseForecastRmOpenPoDTO,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import {
+    RequestRmWorkOrderCorrectionSchema,
+    ResponseRmWorkOrderSchema,
+    ResponseRmWorkOrderHistorySchema,
+    QueryRmWorkOrderHistorySchema,
+    RequestRmWorkOrderSaveSchema,
+    RequestRmWorkOrderApproveSchema,
+    QueryRmWorkOrderResetSchema,
+    type RequestRmWorkOrderCorrectionDTO,
+    type ResponseRmWorkOrderDTO,
+    type ResponseRmWorkOrderHistoryDTO,
+    type QueryRmWorkOrderHistoryDTO,
+    type RequestRmWorkOrderSaveDTO,
+    type RequestRmWorkOrderApproveDTO,
+    type QueryRmWorkOrderResetDTO,
+} from "@erp/shared/forecast/rm/work-order.schema";
 
 const BASE = "/forecast/rm";
 
@@ -139,23 +155,52 @@ export const upsertSafetyPercentage = (
     apiFetch<ResponseForecastRmMutationDTO>(`${BASE}/safety-percentage`, { method: "PATCH", json: body }).then((response) => ResponseForecastRmMutationSchema.parse(response));
 
 export const saveWorkOrder = (
-    body: Required<Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year" | "work_order_quantity">>,
+    body: RequestRmWorkOrderSaveDTO,
 ): Promise<ResponseForecastRmWorkOrderDTO> =>
-    apiFetch<ResponseForecastRmWorkOrderDTO>(`${BASE}/workorder`, { method: "PUT", json: body }).then((response) => ResponseForecastRmWorkOrderSchema.parse(response));
+    apiFetch<ResponseForecastRmWorkOrderDTO>(`${BASE}/workorder`, {
+        method: "PUT",
+        json: RequestRmWorkOrderSaveSchema.parse(body),
+    }).then((response) => ResponseForecastRmWorkOrderSchema.parse(response));
 
 export const approveWorkOrder = (
-    body: Required<Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year">>,
+    body: RequestRmWorkOrderApproveDTO,
 ): Promise<ResponseForecastRmWorkOrderDTO> =>
-    apiFetch<ResponseForecastRmWorkOrderDTO>(`${BASE}/workorder/approve`, { method: "PATCH", json: body }).then((response) => ResponseForecastRmWorkOrderSchema.parse(response));
+    apiFetch<ResponseForecastRmWorkOrderDTO>(`${BASE}/workorder/approve`, {
+        method: "PATCH",
+        json: RequestRmWorkOrderApproveSchema.parse(body),
+    }).then((response) => ResponseForecastRmWorkOrderSchema.parse(response));
 
 export const resetWorkOrder = (
     rm_slug: string,
-    params: Required<Pick<QueryForecastRmDTO, "month" | "year">>,
+    params: QueryRmWorkOrderResetDTO,
 ): Promise<ResponseForecastRmWorkOrderDTO> =>
     apiFetch<ResponseForecastRmWorkOrderDTO>(`${BASE}/workorder/${encodeURIComponent(rm_slug)}`, {
         method: "DELETE",
-        searchParams: toParams(params),
+        searchParams: QueryRmWorkOrderResetSchema.parse(params),
     }).then((response) => ResponseForecastRmWorkOrderSchema.parse(response));
+
+export const saveCorrection = (
+    rm_slug: string,
+    body: RequestRmWorkOrderCorrectionDTO,
+): Promise<ResponseRmWorkOrderDTO["correction"]> =>
+    apiFetch<ResponseRmWorkOrderDTO["correction"]>(`${BASE}/correction/${encodeURIComponent(rm_slug)}`, {
+        method: "PUT",
+        json: RequestRmWorkOrderCorrectionSchema.parse(body),
+    }).then((response) => ResponseRmWorkOrderSchema.shape.correction.parse(response));
+
+export const getWorkOrderHistory = (
+    rm_slug: string,
+    query: QueryRmWorkOrderHistoryDTO,
+): Promise<PaginatedResponse<ResponseRmWorkOrderHistoryDTO, QueryRmWorkOrderHistoryDTO>> => {
+    const parsed = QueryRmWorkOrderHistorySchema.parse(query);
+    return apiFetch<PaginatedResponse<ResponseRmWorkOrderHistoryDTO, QueryRmWorkOrderHistoryDTO>>(
+        `${BASE}/workorder/${encodeURIComponent(rm_slug)}/history`,
+        { searchParams: parsed },
+    ).then((response) => ({
+        ...response,
+        items: ResponseRmWorkOrderHistorySchema.array().parse(response.items),
+    }));
+};
 
 export const listWorkOrders = (
     params: ForecastRmWorkOrderQueryDTO,

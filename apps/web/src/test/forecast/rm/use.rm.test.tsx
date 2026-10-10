@@ -7,6 +7,8 @@ import type { ReactNode } from "react";
 const runMock = vi.fn();
 const getRunStatusMock = vi.fn();
 const approveWorkOrderMock = vi.fn();
+const saveCorrectionMock = vi.fn();
+const getWorkOrderHistoryMock = vi.fn();
 vi.mock("@/features/forecast/rm/rm.service", () => ({
   run: (...args: unknown[]) => runMock(...args),
   list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} }),
@@ -14,6 +16,8 @@ vi.mock("@/features/forecast/rm/rm.service", () => ({
   approveWorkOrder: (...args: unknown[]) => approveWorkOrderMock(...args),
   saveWorkOrder: vi.fn(),
   resetWorkOrder: vi.fn(),
+  saveCorrection: (...args: unknown[]) => saveCorrectionMock(...args),
+  getWorkOrderHistory: (...args: unknown[]) => getWorkOrderHistoryMock(...args),
 }));
 vi.mock("jotai", async (importOriginal) => {
   const actual = await importOriginal<typeof import("jotai")>();
@@ -28,7 +32,14 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
-import { useActionRunForecastRm, useForecastRmRunStatus, useForecastRmTableState, useActionForecastRmWorkOrder } from "@/features/forecast/rm/use.rm";
+import {
+  useActionRunForecastRm,
+  useForecastRmRunStatus,
+  useForecastRmTableState,
+  useActionForecastRmWorkOrder,
+  useFormForecastRmCorrection,
+  useForecastRmWorkOrderHistory,
+} from "@/features/forecast/rm/use.rm";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -64,7 +75,7 @@ describe("useActionForecastRmWorkOrder", () => {
       <QueryClientProvider client={qc}>{children}</QueryClientProvider>
     );
     const { result } = renderHook(() => useActionForecastRmWorkOrder(), { wrapper: qcWrapper });
-    await result.current.approve.mutateAsync({ rm_slug: "rm-a", month: 8, year: 2026 });
+    await result.current.approve.mutateAsync({ rm_slug: "rm-a", month: 8, year: 2026, work_order_id: 1, expected_version: 1 });
 
     const opts = invalidateSpy.mock.calls.map(([o]) => o as { queryKey?: unknown[]; predicate?: unknown });
     // forecast-rm invalidation is predicate-based (useInvalidateForecastRm).
@@ -155,5 +166,54 @@ describe("useForecastRmTableState", () => {
     result.current.resetFilters();
     const call = navigateMock.mock.calls.at(-1)![0];
     expect(call.search(searchState)).toMatchObject({ group: "FP_LOCAL", visibility: "VISIBLE", search: undefined, page: 1, start_month: 12, start_year: 2026 });
+  });
+});
+
+describe("useFormForecastRmCorrection", () => {
+  beforeEach(() => saveCorrectionMock.mockReset());
+
+  test("saveCorrection invalidates forecast-rm cache and calls service", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
+    saveCorrectionMock.mockResolvedValue({
+      quantity: 100,
+      reason: "Need buffer",
+      version: 1,
+      updated_by: "planner@test.com",
+      updated_at: new Date(),
+    });
+    const qcWrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(() => useFormForecastRmCorrection(), { wrapper: qcWrapper });
+    await result.current.mutateAsync({
+      rm_slug: "rm-a",
+      body: { month: 8, year: 2026, quantity: 100, reason: "Need buffer", expected_version: 0 },
+    });
+    expect(saveCorrectionMock).toHaveBeenCalledWith("rm-a", {
+      month: 8, year: 2026, quantity: 100, reason: "Need buffer", expected_version: 0,
+    });
+    expect(invalidateSpy).toHaveBeenCalled();
+  });
+});
+
+describe("useForecastRmWorkOrderHistory", () => {
+  beforeEach(() => getWorkOrderHistoryMock.mockReset());
+
+  test("loads work order history via queryOptions", async () => {
+    getWorkOrderHistoryMock.mockResolvedValue({
+      items: [{ id: "h1", type: "CREATED" }],
+      total: 1,
+      page: 1,
+      take: 25,
+      query: { month: 8, year: 2026 },
+    });
+    const { result } = renderHook(
+      () => useForecastRmWorkOrderHistory("rm-a", { month: 8, year: 2026 }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data?.items).toHaveLength(1);
+    expect(getWorkOrderHistoryMock).toHaveBeenCalledWith("rm-a", { month: 8, year: 2026 });
   });
 });

@@ -2477,6 +2477,11 @@ export const approvePurchaseOrder = async (
         }
         const items = await lockPurchaseOrderItems(tx, po.id);
         await assertCommitmentPreconditions(tx, po, items);
+        const supplier = await tx.supplier.findUniqueOrThrow({ where: { id: po.supplier_id }, select: { slug: true } });
+        const allocations = await tx.pOWorkOrderAllocation.findMany({
+            where: { po_item: { po_id: po.id } },
+            include: { work_order: true, po_item: { include: { rm: { select: { slug: true } } } } },
+        });
         const periodKey = formatPeriodKey(po.po_date);
         const poNumber = formatPurchaseDocumentNumber(
             "PO",
@@ -2486,6 +2491,25 @@ export const approvePurchaseOrder = async (
         await tx.purchaseApproval.update({ where: { id: approval.id }, data: { decision: "APPROVED", decided_by: actorEmail, decided_at: new Date() } });
         await tx.purchaseOrder.update({ where: { id: po.id }, data: { status: "ORDERED", po_number: poNumber, ordered_by: actorEmail, ordered_at: new Date(), version: po.version + 1, updated_by: actorEmail } });
         await tx.purchaseOrderChange.create({ data: { po_id: po.id, type: "APPROVED", reason: null, before: { status: "PENDING_APPROVAL", version: po.version }, after: { status: "ORDERED", version: po.version + 1, po_number: poNumber }, created_by: actorEmail } });
+        if (allocations.length > 0) {
+            await tx.rMWorkOrderChange.createMany({
+                data: allocations.map((allocation) => ({
+                    rm_id: allocation.work_order.rm_id,
+                    month: allocation.work_order.month,
+                    year: allocation.work_order.year,
+                    work_order_id: allocation.work_order_id,
+                    type: "PO_ALLOCATED",
+                    before: Prisma.DbNull,
+                    after: {
+                        po_slug: po.slug,
+                        supplier_slug: supplier.slug,
+                        rm_slug: allocation.po_item.rm.slug,
+                        allocated_qty: allocation.allocated_qty.toNumber(),
+                    },
+                    created_by: actorEmail,
+                })),
+            });
+        }
         return po.slug;
     });
     return resolveDetail(resultSlug, actor, false);

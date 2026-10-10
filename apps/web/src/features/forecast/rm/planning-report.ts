@@ -30,7 +30,7 @@ const labels: Record<RmPlanningColumnDTO, string> = {
     rm_code: "Kode RM", rm_name: "Nama RM", lead_time: "Lead Time", moq: "MOQ",
     "sales-history": "Riwayat Penjualan", "forecast-values": "Kebutuhan / Bulan", mape: "MAPE",
     total_forecast: "Total Forecast", safety_stock: "Safety Stock", safety_stock_outlet: "SS Outlet", total_safety_stock: "Total Safety Stock", total_demand: "Total Demand", need_produce: "Need Produce",
-    recipe_safety_stock_avg: "Recipe Safety Stock", add_ss_ratio: "% Safety", total_need: "Total Need", recommendation: "Rekomendasi",
+    recipe_safety_stock_avg: "Recipe Safety Stock", add_ss_ratio: "% Safety", total_need: "Total Need", recommendation: "Rekomendasi", recommendation_correction: "Koreksi Rekomendasi",
     workorder: "Workorder", current_stock: "Stok", net_stock: "Net Stock", current_stock_open_po: "Stok + Open PO",
     open_po_monthly: "Open PO / Bulan", total_po: "Total PO", supplier_group: "Grup Supplier", source: "Sumber", total_need_two_months: "Total Need 2 Bulan",
 };
@@ -48,6 +48,7 @@ function valueFor(row: ResponseForecastRmDTO, id: RmPlanningColumnDTO, recommend
         case "safety_stock": return row.planning?.safety_stock ?? (recommendation ? undefined : row.safety_stock);
         case "total_need_two_months": return row.planning?.total_need_two_months;
         case "recommendation": return recommendation ? row.planning?.recommendation_quantity : row.recommendation_quantity;
+        case "recommendation_correction": return recommendation ? row.recommendation_correction?.quantity ?? "—" : undefined;
         case "need_produce": return recommendation ? row.need_produce : formatRmEngineNeedPurchase(row);
         case "supplier_group": return row.planning?.group;
         case "source": return row.planning?.source;

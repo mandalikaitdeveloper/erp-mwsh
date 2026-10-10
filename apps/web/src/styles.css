@@ -141,6 +141,15 @@
     background: color-mix(in oklab, var(--accent) 70%, transparent);
     color: var(--foreground);
   }
+
+  /* Ensure toaster notifications remain clickable & interactive even during modal scroll lock */
+  body[data-scroll-locked] [data-sonner-toaster],
+  body[data-scroll-locked] section[aria-label^="Notifications"],
+  [data-sonner-toaster],
+  section[aria-label^="Notifications"],
+  [data-sonner-toast] {
+    pointer-events: auto !important;
+  }
 }
 
 @layer utilities {

@@ -85,7 +85,7 @@ describe("RM planning query contract", () => {
     for (const column of [
       "rm_code", "rm_name", "lead_time", "moq", "sales-history", "forecast-values",
       "mape", "total_forecast", "safety_stock", "total_demand", "need_produce",
-      "recipe_safety_stock_avg", "add_ss_ratio", "total_need", "recommendation",
+      "recipe_safety_stock_avg", "add_ss_ratio", "total_need", "recommendation", "recommendation_correction",
       "workorder", "current_stock", "net_stock", "current_stock_open_po",
       "open_po_monthly", "total_po", "supplier_group", "source", "total_need_two_months",
     ]) {

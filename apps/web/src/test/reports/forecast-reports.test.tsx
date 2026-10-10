@@ -83,12 +83,18 @@ it("preserves RM per-row horizon, overrides, shortages, purchase sign and source
     const report = { title: "Rekomendasi FFO", columns: [{ key: "rm_name", label: "Material" }, { key: "forecast-values:2026:10", label: "NEED Oct" }, { key: "total_need", label: "Total Need" }, { key: "need_produce", label: "Need" }], rows: [{ rm_name: "Material", "forecast-values:2026:10": 10, total_need: 40, need_produce: "Pembelian 20" }], total: 1, periods: [{ year: 2026, month: 10 }], history_periods: [], po_periods: [], group: "FFO", visibility: "HIDDEN", source_modes: ["FG_BOM"], presentation: [{ rm_code: "RM001", effective_horizon: 4, need_purchase_sign: "positive", forecast_cells: [{ year: 2026, month: 10, in_horizon: true, manual_override: true, allocation_shortage: true }] }] };
     const html = renderRmPlanningTableReport(report);
     expect(html).toContain("RM001");
-    expect(html).toContain("40 (4 bln)");
     expect(html).toContain("10 *");
     expect(html).toContain("in-horizon manual-override allocation-shortage");
     expect(html).toContain("rm-need-positive");
-    expect(html).toContain("WO tersembunyi");
-    expect(html).toContain("Forecast FG / BOM");
+    // Recommendation (group) prints use the Legacy layout: horizon lives in the header, not per cell, and no metadata subtitle.
+    expect(html).toContain("Total Need (Horizon)</th>");
+    expect(html).toContain('<td class="num reference">40</td>');
+    expect(html).toContain("Laporan Rekomendasi Pengadaan Material");
+    const planningReport = { ...report, group: undefined };
+    const planning = renderRmPlanningTableReport(planningReport);
+    expect(planning).toContain("40 (4 bln)");
+    expect(planning).toContain("WO tersembunyi");
+    expect(planning).toContain("Forecast FG / BOM");
 });
 
 

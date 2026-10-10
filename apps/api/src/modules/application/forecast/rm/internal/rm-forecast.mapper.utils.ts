@@ -53,10 +53,11 @@ export function buildForecastRmResponse(
     leadTime: number | null,
     moq: number,
     recipeSafetyStockAvg: number,
-    workOrder: { status: "DRAFT" | "APPROVED"; quantity: Prisma.Decimal } | null = null,
+    workOrder: { id?: number; version?: number; approved_by?: string | null; approved_at?: Date | null; status: "DRAFT" | "APPROVED"; quantity: Prisma.Decimal } | null = null,
     fgForecastActive = false,
     openPoQuantity = 0,
     openPoMonthly: ResponseForecastRmDTO["open_po_monthly"] = [],
+    correction: ResponseForecastRmDTO["recommendation_correction"] = null,
 ): ResponseForecastRmDTO {
     const effectiveHorizon = Math.min(
         rm.forecast_param?.total_need_horizon ?? monthsWindow.length,
@@ -162,5 +163,10 @@ export function buildForecastRmResponse(
         safety_percentage: safetyPercentage,
         work_order_status: workOrder?.status ?? null,
         work_order_quantity: workOrder ? Number(workOrder.quantity) : null,
+        work_order_id: workOrder?.id ?? null,
+        work_order_version: workOrder?.version ?? null,
+        work_order_approved_by: workOrder?.approved_by ?? null,
+        work_order_approved_at: workOrder?.approved_at ?? null,
+        recommendation_correction: correction,
     };
 }

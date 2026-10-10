@@ -50,6 +50,10 @@
 ### Security
 
 - Finalize/unfinalize and Forecast/Safety writers serialize on a transaction-scoped PostgreSQL advisory lock per month (exclusive for finalize/unfinalize, shared for writers), with a fixed lock order (advisory → finish_goods → forecasts → fg_safety_stocks), so a late Run or manual edit cannot enter a finalized period.
+- Purchase candidate add-to-draft proves the RM/Supplier category scope and the
+  approved Work Order before loading the Supplier's draft PO, so a cross-category
+  request is rejected with 403 `Candidate access is not permitted` without
+  reading another bucket's draft.
 
 ### Fixed
 

@@ -34,6 +34,9 @@ afterAll(async () => {
 });
 
 async function cleanup(): Promise<void> {
+    await prisma.rMWorkOrderChange.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+    await prisma.rMRecommendationCorrection.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+    await prisma.rMWorkOrder.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.rMNeedOverride.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.rMForecast.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
@@ -96,6 +99,21 @@ describe("getRmPlanningReport", () => {
 });
 
 describe("buildRmPlanningTableCsv", () => {
+    test("exports the per-period recommendation correction without changing the recommendation", async () => {
+        const rm = await seedRm("CORRECTION");
+        await prisma.rMRecommendationCorrection.create({
+            data: { rm_id: rm.id, month: ANCHOR.month, year: ANCHOR.year, quantity: 321, reason: "Reviewed", created_by: ACTOR },
+        });
+        const rows = await getRmPlanningReport(prisma, {
+            search: RM_PREFIX, start_month: ANCHOR.month, start_year: ANCHOR.year, horizon: 2,
+        });
+        const row = rows.find((item) => item.rm_slug === rm.slug);
+        expect(row?.recommendation_correction?.quantity).toBe(321);
+        const csv = buildRmPlanningTableCsv(rows, ["recommendation", "recommendation_correction"]).toString("utf8");
+        expect(csv).toContain("RECOMMENDATION,RECOMMENDATION_CORRECTION");
+        expect(csv.split("\r\n").find((line) => line.includes(",321"))).toBeDefined();
+    });
+
     test("uses table safety and available stock rather than legacy raw values", async () => {
         await seedRm("PARITY");
         const rows = await getRmPlanningReport(prisma, { search: RM_PREFIX, start_month: 10, start_year: 2026 });

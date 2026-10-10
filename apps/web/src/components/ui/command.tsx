@@ -78,11 +78,24 @@ function CommandInput({
     );
 }
 
-function CommandList({ className, ...props }: React.ComponentProps<typeof CommandPrimitive.List>) {
+function CommandList({
+    className,
+    onWheel,
+    onTouchMove,
+    ...props
+}: React.ComponentProps<typeof CommandPrimitive.List>) {
     return (
         <CommandPrimitive.List
             data-slot="command-list"
             className={cn("max-h-75 scroll-py-1 overflow-x-hidden overflow-y-auto", className)}
+            onWheel={(e) => {
+                e.stopPropagation();
+                onWheel?.(e);
+            }}
+            onTouchMove={(e) => {
+                e.stopPropagation();
+                onTouchMove?.(e);
+            }}
             {...props}
         />
     );

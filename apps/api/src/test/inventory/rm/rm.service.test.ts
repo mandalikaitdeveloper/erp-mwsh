@@ -12,6 +12,9 @@ const BASE_RM = {
 };
 
 async function cleanupRM() {
+    await prisma.rMWorkOrderChange.deleteMany({ where: { rm: { name: { startsWith: "RM-TEST-" } } } });
+    await prisma.rMRecommendationCorrection.deleteMany({ where: { rm: { name: { startsWith: "RM-TEST-" } } } });
+    await prisma.rMWorkOrder.deleteMany({ where: { rm: { name: { startsWith: "RM-TEST-" } } } });
     await prisma.rawMaterial.deleteMany({ where: { name: { startsWith: "RM-TEST-" } } });
     await prisma.rawMatCategories.deleteMany({ where: { name: { startsWith: "RM-Cat-" } } });
     await prisma.supplier.deleteMany({ where: { name: { startsWith: "RM-Supp-" } } });
@@ -442,6 +445,18 @@ describe("rmService.forceDelete", () => {
     test("throws 404 for unknown slug", async () => {
         await expect(rmService.forceDelete("unknown-slug-999", ACTOR)).rejects.toMatchObject({ statusCode: 404 });
     });
+
+    test("maps correction history FK restriction to a domain conflict", async () => {
+        const rm = await createTestRM({ name: "RM-TEST-Audited RM", deleted_at: new Date() });
+        await prisma.rMRecommendationCorrection.create({
+            data: { rm_id: rm.id, month: 7, year: 2026, quantity: 10, created_by: ACTOR },
+        });
+
+        await expect(rmService.forceDelete(rm.slug, ACTOR)).rejects.toMatchObject({
+            statusCode: 409,
+            code: "RM_DELETE_RESTRICTED",
+        });
+    });
 });
 
 describe("rmService.clean", () => {
@@ -458,6 +473,18 @@ describe("rmService.clean", () => {
     test("throws 400 if no soft-deleted RMs exist", async () => {
         await rmService.create(BASE_RM, ACTOR);
         await expect(rmService.clean(ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+    });
+
+    test("maps audit history FK restriction to a domain conflict", async () => {
+        const rm = await createTestRM({ name: "RM-TEST-Clean Audited RM", deleted_at: new Date() });
+        await prisma.rMWorkOrderChange.create({
+            data: { rm_id: rm.id, month: 7, year: 2026, type: "CORRECTION_UPDATED", after: { quantity: 10 }, created_by: ACTOR },
+        });
+
+        await expect(rmService.clean(ACTOR)).rejects.toMatchObject({
+            statusCode: 409,
+            code: "RM_DELETE_RESTRICTED",
+        });
     });
 });
 

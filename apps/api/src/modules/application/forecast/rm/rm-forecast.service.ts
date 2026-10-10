@@ -42,6 +42,7 @@ import {
     setPlanningVisibility as setPlanningVisibilityShared,
 } from "./internal/rm-planning.mutation.shared.js";
 import type { RequestRmPlanningDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
+import type { RequestRmWorkOrderSaveDTO, RequestRmWorkOrderApproveDTO } from "@erp/shared/forecast/rm/work-order.schema";
 import type { RmPlanningColumnDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import {
     buildRmPlanningTableCsv,
@@ -49,7 +50,6 @@ import {
     getRmPlanningReport,
 } from "./internal/rm-planning.report.shared.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/errors.js";
-import { isPrismaNotFoundError } from "../../../../lib/prisma-errors.js";
 
 const DEFAULT_FORECAST_HORIZON = 4;
 const EXPORT_MAX_ROWS = 50_000;
@@ -209,76 +209,109 @@ export const setPlanningVisibility = async (
 ): Promise<ResponseForecastRmCountDTO> =>
     setPlanningVisibilityShared(prisma, body, actorEmail);
 
-type WorkOrderKey = { rm_slug: string; month: number; year: number };
-type WorkOrderSaveInput = WorkOrderKey & { work_order_quantity: number };
+type WorkOrderSaveInput = RequestRmWorkOrderSaveDTO;
 
-const findWorkOrderRm = async (rm_slug: string): Promise<{ id: string }> => {
-    const rm = await prisma.rawMaterial.findFirst({
-        where: { slug: rm_slug, deleted_at: null, is_others: false },
-        select: { id: true },
-    });
+const lockActiveWorkOrderRm = async (tx: Prisma.TransactionClient, rmSlug: string): Promise<{ id: string }> => {
+    const rows = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+        SELECT id FROM "raw_materials"
+        WHERE slug = ${rmSlug} AND deleted_at IS NULL AND is_others = false
+        FOR UPDATE
+    `);
+    const rm = rows[0];
     if (!rm) throw new NotFoundError("RM tidak ditemukan");
     return rm;
 };
 
-const mapWorkOrder = (row: { status: "DRAFT" | "APPROVED"; quantity: { toNumber(): number } }): ResponseForecastRmWorkOrderDTO => ({
+const mapWorkOrder = (row: { id: number; version: number; status: "DRAFT" | "APPROVED"; quantity: { toNumber(): number }; approved_by: string | null; approved_at: Date | null }): ResponseForecastRmWorkOrderDTO => ({
+    id: row.id,
+    version: row.version,
     status: row.status,
     quantity: row.quantity.toNumber(),
+    approved_by: row.approved_by,
+    approved_at: row.approved_at,
 });
 
 export const saveWorkOrder = async (
     body: WorkOrderSaveInput,
     actorEmail: string,
 ): Promise<ResponseForecastRmWorkOrderDTO> => {
-    const rm = await findWorkOrderRm(body.rm_slug);
-    const [row] = await prisma.$queryRaw<
-        Array<{ status: "DRAFT" | "APPROVED"; quantity: { toNumber(): number } }>
-    >`
-        INSERT INTO "rm_work_orders" (
-            rm_id, month, year, quantity, status, created_by, updated_by, created_at, updated_at
-        ) VALUES (
-            ${rm.id}, ${body.month}, ${body.year}, ${body.work_order_quantity},
-            'DRAFT'::"RMWorkOrderStatus", ${actorEmail}, ${actorEmail}, now(), now()
-        )
-        ON CONFLICT (rm_id, month, year) DO UPDATE SET
-            quantity = EXCLUDED.quantity,
-            updated_by = EXCLUDED.updated_by,
-            updated_at = now()
-        WHERE "rm_work_orders".status = 'DRAFT'
-        RETURNING status, quantity
-    `;
-    if (!row) {
-        throw new BadRequestError("Workorder APPROVED harus direset sebelum diubah");
-    }
-    return mapWorkOrder(row);
+    return prisma.$transaction(async (tx) => {
+        const rm = await lockActiveWorkOrderRm(tx, body.rm_slug);
+        const rows = await tx.$queryRaw<Array<{ id: number; version: number; quantity: Prisma.Decimal; status: "DRAFT" | "APPROVED"; approved_by: string | null; approved_at: Date | null }>>(Prisma.sql`
+          SELECT id, version, quantity, status, approved_by, approved_at FROM "rm_work_orders"
+          WHERE rm_id = ${rm.id} AND month = ${body.month} AND year = ${body.year} FOR UPDATE
+        `);
+        const current = rows[0];
+        if ((current?.id ?? null) !== body.expected_work_order_id || (current?.version ?? 0) !== body.expected_version) {
+            throw new ConflictError("Work Order berubah. Muat ulang sebelum menyimpan", "STALE_RM_WORK_ORDER");
+        }
+        if (current) {
+            const allocations = await tx.pOWorkOrderAllocation.count({ where: { work_order_id: current.id } });
+            if (allocations > 0) throw new ConflictError("Work Order sudah digunakan Purchase Order", "WORK_ORDER_HAS_PURCHASE_ALLOCATIONS");
+            const nextStatus = current.status === "APPROVED" ? "DRAFT" : current.status;
+            if (current.quantity.equals(new Prisma.Decimal(body.work_order_quantity))) return mapWorkOrder(current);
+            const updated = await tx.rMWorkOrder.update({ where: { id: current.id }, data: {
+                quantity: body.work_order_quantity, status: nextStatus, version: { increment: 1 },
+                approved_by: nextStatus === "DRAFT" ? null : current.approved_by,
+                approved_at: nextStatus === "DRAFT" ? null : current.approved_at, updated_by: actorEmail,
+            } });
+            await tx.rMWorkOrderChange.create({ data: {
+                rm_id: rm.id, month: body.month, year: body.year, work_order_id: current.id,
+                type: "QUANTITY_UPDATED", before: { quantity: current.quantity.toNumber(), status: current.status, version: current.version },
+                after: { quantity: updated.quantity.toNumber(), status: updated.status, version: updated.version }, created_by: actorEmail,
+            } });
+            return mapWorkOrder(updated);
+        }
+        const created = await tx.rMWorkOrder.create({ data: {
+            rm_id: rm.id, month: body.month, year: body.year, quantity: body.work_order_quantity,
+            created_by: actorEmail, updated_by: actorEmail,
+        } });
+        await tx.rMWorkOrderChange.create({ data: {
+            rm_id: rm.id, month: body.month, year: body.year, work_order_id: created.id,
+            type: "CREATED", before: Prisma.DbNull,
+            after: { quantity: created.quantity.toNumber(), status: created.status, version: created.version }, created_by: actorEmail,
+        } });
+        return mapWorkOrder(created);
+    });
 };
 
 export const approveWorkOrder = async (
-    body: WorkOrderKey,
+    body: RequestRmWorkOrderApproveDTO,
     actorEmail: string,
 ): Promise<ResponseForecastRmWorkOrderDTO> => {
-    const rm = await findWorkOrderRm(body.rm_slug);
-    try {
-        const row = await prisma.rMWorkOrder.update({
-            where: { rm_id_month_year: { rm_id: rm.id, month: body.month, year: body.year } },
-            data: { status: "APPROVED", approved_by: actorEmail, approved_at: new Date(), updated_by: actorEmail },
-        });
-        return mapWorkOrder(row);
-    } catch (err) {
-        if (isPrismaNotFoundError(err)) throw new NotFoundError("Workorder tidak ditemukan");
-        throw err;
-    }
+    return prisma.$transaction(async (tx) => {
+        const rm = await lockActiveWorkOrderRm(tx, body.rm_slug);
+        const rows = await tx.$queryRaw<Array<{ id: number; version: number; quantity: Prisma.Decimal; status: "DRAFT" | "APPROVED"; approved_by: string | null; approved_at: Date | null }>>(Prisma.sql`
+          SELECT id, version, quantity, status, approved_by, approved_at FROM "rm_work_orders"
+          WHERE rm_id = ${rm.id} AND month = ${body.month} AND year = ${body.year} FOR UPDATE
+        `);
+        const current = rows[0];
+        if (!current) throw new NotFoundError("Workorder tidak ditemukan");
+        if (current.id !== body.work_order_id || current.version !== body.expected_version) throw new ConflictError("Work Order berubah. Muat ulang sebelum approve", "STALE_RM_WORK_ORDER");
+        if (current.status !== "DRAFT") throw new BadRequestError("Work Order harus DRAFT untuk di-approve");
+        const updated = await tx.rMWorkOrder.update({ where: { id: current.id }, data: {
+            status: "APPROVED", approved_by: actorEmail, approved_at: new Date(),
+            version: { increment: 1 }, updated_by: actorEmail,
+        } });
+        await tx.rMWorkOrderChange.create({ data: {
+            rm_id: rm.id, month: body.month, year: body.year, work_order_id: current.id,
+            type: "APPROVED", before: { quantity: current.quantity.toNumber(), status: current.status, version: current.version },
+            after: { quantity: updated.quantity.toNumber(), status: updated.status, version: updated.version, approved_by: actorEmail, approved_at: updated.approved_at?.toISOString() ?? null }, created_by: actorEmail,
+        } });
+        return mapWorkOrder(updated);
+    });
 };
 
 export const resetWorkOrder = async (
     rm_slug: string,
     month: number,
     year: number,
+    expectedWorkOrderId: number,
+    expectedVersion: number,
     actorEmail: string,
 ): Promise<ResponseForecastRmWorkOrderDTO> => {
-    const rm = await findWorkOrderRm(rm_slug);
-
     return prisma.$transaction(async (tx) => {
+        const rm = await lockActiveWorkOrderRm(tx, rm_slug);
         const locked = await tx.$queryRaw<
             Array<{
                 id: number;
@@ -287,15 +320,19 @@ export const resetWorkOrder = async (
                 year: number;
                 quantity: Prisma.Decimal;
                 status: "DRAFT" | "APPROVED";
+                version: number;
+                approved_by: string | null;
+                approved_at: Date | null;
             }>
         >`
-            SELECT id, rm_id, month, year, quantity, status
+            SELECT id, rm_id, month, year, quantity, status, version, approved_by, approved_at
             FROM "rm_work_orders"
             WHERE rm_id = ${rm.id} AND month = ${month} AND year = ${year}
             FOR UPDATE
         `;
         const row = locked[0];
         if (!row) throw new NotFoundError("Workorder tidak ditemukan");
+        if (row.id !== expectedWorkOrderId || row.version !== expectedVersion) throw new ConflictError("Work Order berubah. Muat ulang sebelum reset", "STALE_RM_WORK_ORDER");
 
         const allocations = await tx.pOWorkOrderAllocation.findMany({
             where: { work_order_id: row.id },
@@ -319,6 +356,11 @@ export const resetWorkOrder = async (
             );
         }
 
+        await tx.rMWorkOrderChange.create({ data: {
+            rm_id: row.rm_id, month: row.month, year: row.year, work_order_id: row.id,
+            type: "RESET", before: { quantity: row.quantity.toNumber(), status: row.status, version: row.version },
+            after: { deleted: true }, created_by: actorEmail,
+        } });
         await tx.rMWorkOrder.delete({ where: { id: row.id } });
         return mapWorkOrder(row);
     });
@@ -486,7 +528,7 @@ async function mapWorkOrderCoverage(
 const reportColumnLabel = (key: string, recommendation: boolean): string => {
     const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
     if (key.includes(":")) { const [macro, year, month] = key.split(":"); return `${macro === "sales-history" ? "ACT" : macro === "open_po_monthly" ? "PO" : recommendation ? "NEED" : "FC"} ${months[Number(month)-1]} ${year}`; }
-    const labels: Record<string, string> = { rm_code: "Kode RM", rm_name: recommendation ? "Material / Kode" : "Nama RM", lead_time: "Lead Time", moq: "MOQ", mape: "MAPE", total_forecast: "Total Forecast", safety_stock: "Safety Stock", safety_stock_outlet: "Safety Stock Outlet", total_safety_stock: "Total Safety Stock", total_demand: "Total Demand", need_produce: recommendation ? "Need Produce" : "Need Purchase", recipe_safety_stock_avg: "Recipe Safety Stock", add_ss_ratio: "% Safety", total_need: "Total Need", recommendation: "Rekomendasi", workorder: "Workorder", current_stock: "Stok", net_stock: "Net Stock", current_stock_open_po: "Stok + Open PO", total_po: "Total PO", supplier_group: "Grup Supplier", source: "Sumber", total_need_two_months: "Total Need 2 Bulan" };
+    const labels: Record<string, string> = { rm_code: "Kode RM", rm_name: recommendation ? "Material / Kode" : "Nama RM", lead_time: "Lead Time", moq: "MOQ", mape: "MAPE", total_forecast: "Total Forecast", safety_stock: "Safety Stock", safety_stock_outlet: "Safety Stock Outlet", total_safety_stock: "Total Safety Stock", total_demand: "Total Demand", need_produce: recommendation ? "Need Produce" : "Need Purchase", recipe_safety_stock_avg: "Recipe Safety Stock", add_ss_ratio: "% Safety", total_need: "Total Need", recommendation: "Rekomendasi", recommendation_correction: "Koreksi Rekomendasi", workorder: "Workorder", current_stock: "Stok", net_stock: "Net Stock", current_stock_open_po: "Stok + Open PO", total_po: "Total PO", supplier_group: "Grup Supplier", source: "Sumber", total_need_two_months: "Total Need 2 Bulan" };
     return labels[key] ?? key;
 };
 export const reportRows = async (request: import("@erp/shared/forecast/rm/rm-forecast.schema").RequestForecastRmReportDTO): Promise<import("@erp/shared/forecast/rm/rm-forecast.schema").ResponseForecastRmReportDTO> => {
@@ -520,6 +562,7 @@ export const reportRows = async (request: import("@erp/shared/forecast/rm/rm-for
             if (key === "safety_stock") return [key, row.planning?.safety_stock ?? row.safety_stock];
             if (key === "total_need") return [key, recommendation ? row.planning?.total_need ?? row.total_need : row.total_need];
             if (key === "recommendation") return [key, recommendation ? row.planning?.recommendation_quantity ?? row.recommendation_quantity : row.recommendation_quantity];
+            if (key === "recommendation_correction") return [key, recommendation ? row.recommendation_correction?.quantity ?? "—" : "—"];
             return [key, singleValue(key, row)];
         })));
         return ResponseForecastRmReportSchema.parse({ title: query.group === "FFO" ? "Rekomendasi FFO" : query.group === "FP_IMPORT" ? "Rekomendasi FP Import" : query.group === "FP_LOCAL" ? "Rekomendasi FP Local" : "Master RM", columns: keys.map(key => ({ key, label: reportColumnLabel(key, recommendation) })), rows, total: rows.length, periods, history_periods, po_periods, group: query.group, visibility: query.visibility === "ALL" ? undefined : query.visibility, source_modes: [...new Set(result.items.flatMap(row => row.planning ? [row.planning.source] : []))], presentation: result.items.map((row,index) => ({ rm_code: row.rm_code, effective_horizon: recommendation ? row.planning?.effective_horizon ?? row.total_need_horizon_effective : row.total_need_horizon_effective, need_purchase_sign: (needs[index] ?? 0) > 0 ? "positive" : (needs[index] ?? 0) < 0 ? "negative" : "zero", forecast_cells: (() => {

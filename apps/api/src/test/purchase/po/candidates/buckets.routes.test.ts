@@ -28,8 +28,14 @@ const BucketEnvelopeSchema = z.object({
 const SupplierEnvelopeSchema = z.object({ status: z.literal("success"), data: ResponsePurchaseRmSupplierCompareSchema });
 const PoEnvelopeSchema = z.object({ status: z.literal("success"), data: ResponsePurchaseOrderSchema });
 const forbiddenMessage = "Candidate access is not permitted";
+const workOrderFields = async (rmSlug: string) => {
+  const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: rmSlug } });
+  const workOrder = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { rm_id_month_year: { rm_id: rm.id, month: 8, year: 2026 } } });
+  return { work_order_id: workOrder.id, expected_work_order_version: workOrder.version, month: 8, year: 2026 };
+};
 const clean = async () => {
   await prisma.loggingActivity.deleteMany({ where: { email: actor } });
+  await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: { supplier: { slug: { startsWith: prefix } } } } } });
   await prisma.purchaseOrderItem.deleteMany({ where: { po: { supplier: { slug: { startsWith: prefix } } } } });
   await prisma.purchaseOrder.deleteMany({ where: { supplier: { slug: { startsWith: prefix } } } });
   await prisma.supplierMaterial.deleteMany({ where: { raw_material: { slug: { startsWith: prefix } } } });
@@ -58,10 +64,10 @@ describe("fragrance candidate scoped workflow", () => {
   const comparePath = (rmSlug: string) => `/api/app/purchase/po/candidates/fragrance/${rmSlug}/suppliers`;
   const addPath = (rmSlug: string) => `/api/app/purchase/po/candidates/fragrance/${rmSlug}/add-to-draft`;
   const body = (supplier_slug: string, qty = 2) => ({ supplier_slug, qty, unit_price: 1, currency: "IDR" as const });
-  const add = (rmSlug: string, requestBody: object) => app.request(addPath(rmSlug), {
+  const add = async (rmSlug: string, requestBody: object) => app.request(addPath(rmSlug), {
     method: "POST",
     headers: { ...auth(fragranceCreateToken), "Content-Type": "application/json" },
-    body: JSON.stringify(requestBody),
+    body: JSON.stringify({ ...(await workOrderFields(rmSlug)), ...requestBody }),
   });
 
   test("fragrance token compares suppliers without a Local or Import read grant", async () => {
@@ -96,6 +102,7 @@ describe("fragrance candidate scoped workflow", () => {
     const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: fragranceSupplier } });
     const secondRm = await prisma.rawMaterial.create({ data: { id: secondRmSlug, slug: secondRmSlug, name: "fragrance second", is_others: false, updated_by: actor } });
     await prisma.supplierMaterial.create({ data: { raw_material_id: secondRm.id, supplier_id: supplier.id, unit_price: 1, min_buy: 1, lead_time: 1, is_preferred: true } });
+    await prisma.rMWorkOrder.create({ data: { rm_id: secondRm.id, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: actor, approved_at: new Date(), created_by: actor } });
 
     const responses = await Promise.all([
       add(fragranceRm, body(fragranceSupplier, 2)),
@@ -234,7 +241,7 @@ describe("fragrance candidate scoped workflow", () => {
       const response = await app.request(addPath(rmSlug), {
         method: "POST",
         headers: { ...auth(token), "Content-Type": "application/json" },
-        body: JSON.stringify(body(supplierSlug)),
+        body: JSON.stringify({ ...(await workOrderFields(rmSlug)), ...body(supplierSlug) }),
       });
       expect(response.status).toBe(403);
       if (message) expect((await response.json()).message).toBe(message);
@@ -268,7 +275,7 @@ describe("fragrance candidate scoped workflow", () => {
     const response = await app.request(addPath(fragranceRm), {
       method: "POST",
       headers: { ...auth(fragranceCreateToken), "Content-Type": "application/json" },
-      body: JSON.stringify(body(fragranceSupplier)),
+      body: JSON.stringify({ ...(await workOrderFields(fragranceRm)), ...body(fragranceSupplier) }),
     });
     expect(response.status).toBe(422);
   });
@@ -279,7 +286,7 @@ beforeEach(async () => {
     const rm = await prisma.rawMaterial.create({ data: { id: `${prefix}${key}`, slug: `${prefix}${key}`, name: key, is_others: false, updated_by: actor } });
     const supplier = await prisma.supplier.create({ data: { code: `BKT-${key}`, slug: `${prefix}supplier-${key}`, name: key, source, currency: source === "IMPORT" ? "USD" : "IDR", is_fragrance: isFragrance, updated_by: actor } });
     await prisma.supplierMaterial.create({ data: { raw_material_id: rm.id, supplier_id: supplier.id, unit_price: 1, min_buy: 1, lead_time: 1, is_preferred: true } });
-    await prisma.rMWorkOrder.create({ data: { rm_id: rm.id, month: 8, year: 2026, quantity: 1, status: "APPROVED", approved_by: actor, approved_at: new Date(), created_by: actor } });
+    await prisma.rMWorkOrder.create({ data: { rm_id: rm.id, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: actor, approved_at: new Date(), created_by: actor } });
   }
 });
 afterEach(clean);
@@ -370,18 +377,20 @@ describe("candidate bucket permissions", () => {
   });
   test("direct general add-to-draft enforces matching RM scope", async () => {
     const localBody = { supplier_slug: `${prefix}supplier-local`, qty: 1, unit_price: 1, currency: "IDR" };
+    const localWorkOrder = await workOrderFields(`${prefix}local`);
+    const importWorkOrder = await workOrderFields(`${prefix}import`);
     const localMatch = await app.request(`/api/app/purchase/po/candidates/general/local/${prefix}local/add-to-draft`, {
-      method: "POST", headers: { ...auth(localCreateToken), "Content-Type": "application/json" }, body: JSON.stringify(localBody),
+      method: "POST", headers: { ...auth(localCreateToken), "Content-Type": "application/json" }, body: JSON.stringify({ ...localBody, ...localWorkOrder }),
     });
     const importMatch = await app.request(`/api/app/purchase/po/candidates/general/import/${prefix}import/add-to-draft`, {
       method: "POST", headers: { ...auth(importCreateToken), "Content-Type": "application/json" },
-      body: JSON.stringify({ ...localBody, supplier_slug: `${prefix}supplier-import`, currency: "USD", exchange_rate: 1, exchange_rate_date: "2026-09-04" }),
+      body: JSON.stringify({ ...localBody, ...importWorkOrder, supplier_slug: `${prefix}supplier-import`, currency: "USD", exchange_rate: 1, exchange_rate_date: "2026-09-04" }),
     });
     const localCross = await app.request(`/api/app/purchase/po/candidates/general/local/${prefix}import/add-to-draft`, {
-      method: "POST", headers: { ...auth(localCreateToken), "Content-Type": "application/json" }, body: JSON.stringify(localBody),
+      method: "POST", headers: { ...auth(localCreateToken), "Content-Type": "application/json" }, body: JSON.stringify({ ...localBody, ...importWorkOrder }),
     });
     const importCross = await app.request(`/api/app/purchase/po/candidates/general/import/${prefix}local/add-to-draft`, {
-      method: "POST", headers: { ...auth(importCreateToken), "Content-Type": "application/json" }, body: JSON.stringify(localBody),
+      method: "POST", headers: { ...auth(importCreateToken), "Content-Type": "application/json" }, body: JSON.stringify({ ...localBody, ...localWorkOrder }),
     });
     expect(localMatch.status).toBe(201);
     expect(importMatch.status).toBe(201);

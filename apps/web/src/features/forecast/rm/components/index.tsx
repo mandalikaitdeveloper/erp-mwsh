@@ -23,6 +23,8 @@ import { SafetyRatioDialog } from "./safety-ratio-dialog";
 import { BulkResetConfirmDialog } from "./bulk-reset-confirm-dialog";
 import { ResetConfirmDialog } from "./reset-confirm-dialog";
 import { WorkOrderDialog } from "./work-order-dialog";
+import { CorrectionDialog } from "./correction-dialog";
+import { WorkOrderHistoryDialog } from "./work-order-history-dialog";
 import { OpenPoDialog, type OpenPoTarget } from "./open-po-dialog";
 import { deriveOpenPoPeriods } from "./open-po-columns";
 import { getForecastRmColumns } from "./columns";
@@ -56,6 +58,8 @@ function useForecastRmDialogs() {
     const [resetRow, setResetRow] = useState<ResponseForecastRmDTO | null>(null);
     const [bulkResetOpen, setBulkResetOpen] = useState(false);
     const [workOrderRow, setWorkOrderRow] = useState<ResponseForecastRmDTO | null>(null);
+    const [correctionRow, setCorrectionRow] = useState<ResponseForecastRmDTO | null>(null);
+    const [historyRow, setHistoryRow] = useState<ResponseForecastRmDTO | null>(null);
 
     return {
         runOpen, setRunOpen, runRow, setRunRow,
@@ -65,6 +69,8 @@ function useForecastRmDialogs() {
         resetRow, setResetRow,
         bulkResetOpen, setBulkResetOpen,
         workOrderRow, setWorkOrderRow,
+        correctionRow, setCorrectionRow,
+        historyRow, setHistoryRow,
     };
 }
 
@@ -96,6 +102,8 @@ export function ForecastRmList() {
         resetRow, setResetRow,
         bulkResetOpen, setBulkResetOpen,
         workOrderRow, setWorkOrderRow,
+        correctionRow, setCorrectionRow,
+        historyRow, setHistoryRow,
     } = useForecastRmDialogs();
     const reportSelection = useTableReportSelection({ actor: user?.id ?? null, dataset: `forecast.rm.${table.group ?? "ALL"}`, query: Object.fromEntries(Object.entries(table.queryParams).filter(([key]) => !["selected_rm_slugs", "export_columns", "export_mode"].includes(key))) });
     const { rowSelection, onRowSelectionChange: setRowSelection } = reportSelection;
@@ -112,6 +120,7 @@ export function ForecastRmList() {
         setNeedTarget(null); setHorizonOpen(false); setHorizonRow(null);
         setOpenPoTarget(null); setWorkOrderRow(null); setSafetyRatioRow(null);
         setResetRow(null); setBulkResetOpen(false); setRunOpen(false); setRunRow(null); setFinalizeOpen(false); setUnfinalizeOpen(false);
+        setCorrectionRow(null); setHistoryRow(null);
     }, [selectionKey]);
     const changeVisibility = (hidden: boolean) => {
         const slugs = hidden ? selection.hideSlugs : selection.unhideSlugs;
@@ -158,6 +167,7 @@ export function ForecastRmList() {
             onRunRow: (row) => { setRunRow(row); setRunOpen(true); },
             onResetRow: setResetRow,
             onWorkOrder: setWorkOrderRow,
+            onEditCorrection: setCorrectionRow,
             sortBy: table.sortBy,
             sortOrder: table.sortOrder,
             onSort: table.onSort,
@@ -337,7 +347,25 @@ export function ForecastRmList() {
                 ? <BulkHorizonMaterialDialog query={table.queryParams} onClose={() => setBulkAction(null)} onChoose={chooseBulkMaterials} />
                 : <BulkMaterialDialog action={bulkAction} rows={bulkMaterials} onClose={() => setBulkAction(null)} onChoose={chooseBulkMaterials} />}
             {!fgForecastActive && <BulkResetConfirmDialog open={bulkResetOpen} onOpenChange={open => { setBulkResetOpen(open); if (!open) setBulkRows(null); }} rows={(bulkRows ?? selectedRows).map((r) => ({ rm_slug: r.rm_slug, rm_code: r.rm_code }))} month={table.start_month} year={table.start_year} onSuccess={() => { if (!bulkRows) setRowSelection({}); setBulkRows(null); }} />}
-            <WorkOrderDialog row={workOrderRow} month={table.start_month} year={table.start_year} onOpenChange={(open) => !open && setWorkOrderRow(null)} />
+            <WorkOrderDialog
+                row={workOrderRow}
+                month={table.start_month}
+                year={table.start_year}
+                onOpenChange={(open) => !open && setWorkOrderRow(null)}
+                onOpenHistory={() => setHistoryRow(workOrderRow)}
+            />
+            <CorrectionDialog
+                row={correctionRow}
+                month={table.start_month}
+                year={table.start_year}
+                onOpenChange={(open) => !open && setCorrectionRow(null)}
+            />
+            <WorkOrderHistoryDialog
+                row={historyRow}
+                month={table.start_month}
+                year={table.start_year}
+                onOpenChange={(open) => !open && setHistoryRow(null)}
+            />
             <BulkHorizonDialog rmSlugs={horizonRow ? [horizonRow.rm_slug] : bulkRows ? bulkRows.map(row => row.rm_slug) : selection.slugs} materialName={horizonRow?.rm_name} startPeriod={{ month: table.start_month, year: table.start_year }} initialHorizon={horizonRow?.planning?.effective_horizon ?? table.horizon} open={horizonOpen} onOpenChange={(open) => { setHorizonOpen(open); if (!open) { setHorizonRow(null); setBulkRows(null); } }} onSubmit={async (horizon) => { await horizonMutation.mutateAsync({ rm_slugs: horizonRow ? [horizonRow.rm_slug] : bulkRows ? bulkRows.map(row => row.rm_slug) : selection.slugs, total_need_horizon: horizon }); }} />
             {needTarget && <NeedOverrideDialog row={needTarget.row} period={needTarget.period} open onOpenChange={(open) => { if (!open) setNeedTarget(null); }} onSubmit={async (quantity) => { await overrideMutation.mutateAsync({ rm_slug: needTarget.row.rm_slug, ...needTarget.period, quantity }); }} onReset={async () => { await resetMutation.mutateAsync({ rm_slug: needTarget.row.rm_slug, ...needTarget.period }); }} />}
             <OpenPoDialog target={openPoTarget} onOpenChange={(open) => !open && setOpenPoTarget(null)} />

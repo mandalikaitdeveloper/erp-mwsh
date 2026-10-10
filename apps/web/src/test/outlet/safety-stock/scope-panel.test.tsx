@@ -3,6 +3,7 @@ import { expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
 vi.mock("@/features/master/fg-category/use.fg-category-picker", () => ({ useFGCategorySelector: () => ({ data: { items: [] } }) }));
+vi.mock("@/features/outlet/use.outlet-picker", () => ({ useOutletSelector: () => ({ options: [] }) }));
 vi.mock("@/components/auth/can", () => ({ Can: ({ children }: { children: ReactNode }) => children }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
 vi.mock("@/features/outlet/safety-stock/use.safety-stock", () => ({ useOutletSafetyStockDetail: () => ({ isPending: false, isError: false, isFetching: false }), useOutletSafetyStockSummary: () => ({ isPending: false, isError: false, isFetching: false }) }));

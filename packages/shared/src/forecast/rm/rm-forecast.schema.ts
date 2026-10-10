@@ -94,6 +94,8 @@ const forecastRmOpenPoMonthSchema = z.object({
 export const ResponseForecastRmWorkOrderSchema = z.object({
   status: z.enum(["DRAFT", "APPROVED"]),
   quantity: z.number().min(0),
+  id: z.number().int().positive().optional(), version: z.number().int().positive().optional(),
+  approved_by: z.string().nullable().optional(), approved_at: zDate.nullable().optional(),
 });
 export type ResponseForecastRmWorkOrderDTO = z.infer<
   typeof ResponseForecastRmWorkOrderSchema
@@ -132,6 +134,14 @@ export const ResponseForecastRmSchema = z.object({
   total_need_horizon: z.number().int().min(1).max(12).nullable(),
   work_order_status: z.enum(["DRAFT", "APPROVED"]).nullable(),
   work_order_quantity: z.number().nullable(),
+  work_order_id: z.number().int().positive().nullable().optional(),
+  work_order_version: z.number().int().positive().nullable().optional(),
+  work_order_approved_by: z.string().nullable().optional(),
+  work_order_approved_at: zDate.nullable().optional(),
+  recommendation_correction: z.object({
+    quantity: z.number().nonnegative().nullable(), reason: z.string().nullable(),
+    version: z.number().int().nonnegative(), updated_by: z.string().nullable(), updated_at: zDate.nullable(),
+  }).nullable().optional(),
   planning: ResponseRmPlanningSchema.optional(),
 });
 export type ResponseForecastRmDTO = z.infer<typeof ResponseForecastRmSchema>;

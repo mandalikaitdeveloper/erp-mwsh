@@ -260,7 +260,7 @@ describe("ForecastList — fg_forecast_active visibility", () => {
         } finally { csvSpy.mockRestore(); downloadSpy.mockRestore(); }
     });
 
-    test("print and CSV follow persisted visibility, order, pinning and checkbox changes", async () => {
+    test("print and CSV follow persisted visibility, order, pinning and checkbox changes, always appending Stok Fisik", async () => {
         localStorage.setItem("forecast-table-order", JSON.stringify(["need_produce", "fg_name", "fg_code", "forecast-values"]));
         localStorage.setItem("forecast-table-visibility", JSON.stringify({ "sales-history": false, add_ss_ratio: false, total_forecast: false, safety_stock: false, safety_stock_outlet: false, total_demand: false, current_stock: false, actions: false }));
         localStorage.setItem("forecast-table-pinning", JSON.stringify({ left: ["fg_code"], right: [] }));
@@ -275,13 +275,13 @@ describe("ForecastList — fg_forecast_active visibility", () => {
             renderList();
             await waitFor(() => expect([...document.querySelectorAll("thead [data-column-id]")].map((cell) => cell.getAttribute("data-column-id"))).toEqual(["select", "fg_code", "need_produce", "fg_name", "forecast-values"]));
             fireEvent.click(screen.getByRole("button", { name: "Print PDF" }));
-            await waitFor(() => expect(printSpy.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ scope: "ALL", columns: ["fg_code", "need_produce", "fg_name", "forecast-values"] })));
+            await waitFor(() => expect(printSpy.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ scope: "ALL", columns: ["fg_code", "need_produce", "fg_name", "forecast-values", "current_stock"] })));
             await chooseCsv();
-            await waitFor(() => expect(csvSpy.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ scope: "ALL", columns: ["fg_code", "need_produce", "fg_name", "forecast-values"] })));
+            await waitFor(() => expect(csvSpy.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ scope: "ALL", columns: ["fg_code", "need_produce", "fg_name", "forecast-values", "current_stock"] })));
             fireEvent.click(screen.getByRole("button", { name: "Kolom" }));
             fireEvent.click(screen.getByLabelText("forecast-values"));
             fireEvent.click(screen.getByRole("button", { name: "Print PDF" }));
-            await waitFor(() => expect(printSpy.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ columns: ["fg_code", "need_produce", "fg_name"] })));
+            await waitFor(() => expect(printSpy.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ columns: ["fg_code", "need_produce", "fg_name", "current_stock"] })));
         } finally {
             printSpy.mockRestore(); csvSpy.mockRestore(); downloadSpy.mockRestore();
             vi.mocked(window.open).mockRestore(); vi.mocked(window.focus).mockRestore();

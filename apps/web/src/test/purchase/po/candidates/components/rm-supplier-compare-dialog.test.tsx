@@ -74,6 +74,36 @@ beforeEach(() => {
 });
 
 describe("RmSupplierCompareDialog", () => {
+    test("hides supplier options and skips supplier and exchange-rate queries while the Work Order is draft", async () => {
+        mockCompareData([
+            { supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true },
+        ]);
+
+        render(
+            <RmSupplierCompareDialog
+                rmSlug="rm-a"
+                defaultQty={30}
+                workOrderId={10}
+                workOrderVersion={1}
+                workOrderStatus="DRAFT"
+                month={8}
+                year={2026}
+                open
+                onOpenChange={() => {}}
+            />,
+            { wrapper },
+        );
+
+        expect(screen.getByRole("heading", { name: /Work Order Menunggu Approval/i })).toBeDefined();
+        expect(screen.getByText((_, element) =>
+            element?.tagName === "SPAN" && element.textContent?.includes("Work Order masih berstatus DRAFT") === true,
+        )).toBeDefined();
+        expect(screen.queryByText("Supplier A")).toBeNull();
+        expect(screen.queryByRole("table")).toBeNull();
+        expect(screen.queryByRole("spinbutton", { name: /qty/i })).toBeNull();
+        expect(apiFetchMock).not.toHaveBeenCalled();
+    });
+
     test("hides Add to PO without the configured create permission", async () => {
         grantedPermissions.clear();
         apiFetchMock.mockImplementation((path) => {

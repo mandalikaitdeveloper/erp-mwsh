@@ -2,6 +2,15 @@ import { describe, expect, it } from "vitest";
 import { buildRmPlanningReportQuery, renderRmPlanningReport, renderRmPlanningTableReport } from "@/features/forecast/rm/planning-report";
 import type { ResponseForecastRmDTO, ResponseForecastRmReportDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 describe("RM planning report", () => {
+ it("includes item correction in recommendation print and table report query", () => {
+  const row = { rm_name: "Oil", recommendation_correction: { quantity: 321, reason: "Revised", version: 1, updated_by: "planner", updated_at: new Date() } } as unknown as ResponseForecastRmDTO;
+  const columns = ["rm_name", "recommendation_correction"];
+  expect(buildRmPlanningReportQuery({ group: "FFO" }, columns, []).export_columns).toBe(columns.join(","));
+  const html = renderRmPlanningReport([row], { group: "FFO" }, columns);
+  expect(html).toContain("Koreksi Rekomendasi");
+  expect(html).toContain(">321</td>");
+ });
+
  it("omits planning and all Open PO columns from Master table exports despite stale preferences", () => {
   const ids = ["rm_code", "current_stock", "total_need", "total_need_two_months", "recommendation", "workorder", "net_stock", "current_stock_open_po", "open_po_monthly", "total_po"];
   expect(buildRmPlanningReportQuery({}, ids, []).export_columns).toBe("rm_code,current_stock");
