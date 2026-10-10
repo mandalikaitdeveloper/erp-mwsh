@@ -274,6 +274,29 @@ describe("useForecastTableState — debounce + page reset", () => {
         expect(appliedSearch({ page: 3 })).toMatchObject({ status: "DRAFT", page: 1 });
     });
 
+    it("applies and resets product filters with page reset", async () => {
+        searchState = { page: 3, search: "oil" };
+        const { wrapper } = makeWrapper();
+        const { result } = renderHook(() => useForecastTableState(), { wrapper });
+        act(() => {
+            result.current.setFilters({ category_slug: "edp", size: 100, gender: "WOMEN" });
+        });
+        expect(appliedSearch({ page: 3, search: "oil" })).toMatchObject({ category_slug: "edp", size: 100, gender: "WOMEN", page: 1, search: "oil" });
+        navigateMock.mockClear();
+        act(() => {
+            result.current.resetFilters();
+        });
+        expect(appliedSearch({ page: 2, category_slug: "edp", size: 100, gender: "WOMEN" })).toMatchObject({ category_slug: undefined, size: undefined, gender: undefined, page: 1 });
+    });
+
+    it("exposes product filters in queryParams for list, print and CSV", () => {
+        searchState = { category_slug: "edp", size: 100, gender: "MEN" };
+        const { wrapper } = makeWrapper();
+        const { result } = renderHook(() => useForecastTableState(), { wrapper });
+        expect(result.current.filters).toEqual({ category_slug: "edp", size: 100, gender: "MEN" });
+        expect(result.current.queryParams).toMatchObject({ category_slug: "edp", size: 100, gender: "MEN" });
+    });
+
     it("resets page to 1 for sort change", async () => {
         searchState = { page: 3, sortBy: "code", sortOrder: "asc" };
         const { wrapper } = makeWrapper();

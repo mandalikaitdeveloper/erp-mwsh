@@ -52,6 +52,16 @@
 
 ### Added
 
+- Forecast FG toolbar gains a Filter dialog (category, size, gender) backed by
+  new `GET /forecast` query params `category_slug`, `size`, `gender`; the same
+  filters scope report rows, print and CSV. Values live in the URL like search
+  and status.
+
+- Forecast setting `outlet_service_level` (Pengaturan Forecast → Target Layanan
+  Safety Stock Outlet): one global service level whose Z drives the Outlet
+  Safety Stock used by Forecast FG, RM planning and BOM. Default 80%; accepts
+  the shared Outlet Safety Stock levels. Snapshots in config history include it.
+
 - Purchase Candidates detail now owns Work Order approval and the correction
   proposal: `POST /purchase/po/candidates/{fragrance|general/local|general/import}/:rm_slug/work-order/approve`
   and `PUT .../:rm_slug/correction`, gated by the new category-scoped keys

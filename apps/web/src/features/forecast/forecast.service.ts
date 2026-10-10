@@ -27,6 +27,9 @@ const toParams = (query: QueryForecastDTO, exportRequest = false): QueryParams =
     return {
         search: parsed.search,
         status: parsed.status,
+        category_slug: parsed.category_slug,
+        size: parsed.size,
+        gender: parsed.gender,
         sortBy: parsed.sortBy,
         sortOrder: parsed.sortOrder,
         page: parsed.page,

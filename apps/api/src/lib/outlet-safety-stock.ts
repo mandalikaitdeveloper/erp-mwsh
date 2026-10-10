@@ -130,15 +130,16 @@ export const sumOutletSafetyStock = (
 
 /**
  * Forecast variant: one total per calendar month (oldest first) per outlet × product,
- * sample SD across those months, fixed 80% reserve, CEIL per pair before summing.
+ * sample SD across those months × Z(service level, default 80%), CEIL per pair before summing.
  * Fewer than two months (or no variation) yields 0.
  */
 export const sumOutletSafetyStockMonthly = (
     monthlyRows: ReadonlyArray<ReadonlyArray<{ outlet_code: string; product_code: string; quantity: number }>>,
     outletCodes: ReadonlySet<string>,
     productCodes: ReadonlySet<string>,
+    serviceLevel = 80,
 ): Map<string, number> => {
-    const z = SAFETY_STOCK_Z_BY_LEVEL[80];
+    const z = SAFETY_STOCK_Z_BY_LEVEL[serviceLevel];
     if (z === undefined) throw new Error("Tabel Z target layanan tidak sinkron dengan kontrak");
     const pairs = new Map<string, { productCode: string; months: number[] }>();
     monthlyRows.forEach((rows, index) => {

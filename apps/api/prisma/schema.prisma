@@ -439,6 +439,7 @@ model ForecastSetting {
   sales_history_months  Int                @default(3)
   safety_window_months  Int                @default(4)
   fg_forecast_active    Boolean            @default(true)
+  outlet_service_level  Decimal            @default(80) @db.Decimal(5, 2)
   auto_selection_metric ForecastAutoMetric @default(MAE)
   auto_mape_threshold   Decimal?           @db.Decimal(7, 2)
   use_size_calc_default Boolean            @default(false)

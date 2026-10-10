@@ -24,6 +24,8 @@ const settingsSnapshotSchema = z.object({
   sales_history_months: z.number().int().min(1).max(12),
   safety_window_months: z.number().int().min(1).max(12),
   fg_forecast_active: z.boolean(),
+  // Optional: snapshots written before the Outlet service level existed.
+  outlet_service_level: z.number().optional(),
   auto_selection_metric: ForecastAutoMetricEnumSchema,
   auto_mape_threshold: z.number().min(0).max(999.99).nullable(),
 });

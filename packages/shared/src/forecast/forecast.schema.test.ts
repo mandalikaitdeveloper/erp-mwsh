@@ -685,3 +685,12 @@ describe("R005 export-pair audit", () => {
     }
   });
 });
+
+test("forecast list query accepts product filters and rejects malformed ones", () => {
+  const parsed = QueryForecastSchema.parse({ category_slug: " edp ", size: "100", gender: "WOMEN" });
+  expect(parsed).toMatchObject({ category_slug: "edp", size: 100, gender: "WOMEN" });
+  expect(QueryForecastSchema.safeParse({ size: "0" }).success).toBe(false);
+  expect(QueryForecastSchema.safeParse({ size: "12.5" }).success).toBe(false);
+  expect(QueryForecastSchema.safeParse({ gender: "KIDS" }).success).toBe(false);
+  expect(QueryForecastSchema.safeParse({ category_slug: "" }).success).toBe(false);
+});

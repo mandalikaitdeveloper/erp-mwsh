@@ -310,3 +310,16 @@ describe("forecastService mutations", () => {
         expect(result).toEqual(response);
     });
 });
+
+describe("product filters", () => {
+    it("forwards category_slug, size and gender to the list and export endpoints", async () => {
+        const { apiFetch, apiFetchBlob } = await import("@/lib/api");
+        vi.mocked(apiFetch).mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: {} });
+        vi.mocked(apiFetchBlob).mockResolvedValueOnce(new Blob());
+        const { list, exportCsv } = await import("@/features/forecast/forecast.service");
+        await list({ category_slug: "edp", size: 100, gender: "WOMEN", start_month: 1, start_year: 2026 });
+        expect(vi.mocked(apiFetch).mock.calls.at(-1)?.[1]).toMatchObject({ searchParams: expect.objectContaining({ category_slug: "edp", size: 100, gender: "WOMEN" }) });
+        await exportCsv({ category_slug: "edp", size: 100, gender: "WOMEN", start_month: 1, start_year: 2026 });
+        expect(vi.mocked(apiFetchBlob).mock.calls.at(-1)?.[1]).toMatchObject({ searchParams: expect.objectContaining({ category_slug: "edp", size: 100, gender: "WOMEN" }) });
+    });
+});

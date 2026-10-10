@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { ForecastMethodEnumSchema, ForecastAutoMetricEnumSchema } from "../../enums.js";
 import { zDate } from "../../lib/boundary.js";
+import { SAFETY_STOCK_SERVICE_LEVELS } from "../../outlet/safety-stock/safety-stock.schema.js";
+
+/** Service level (%) for Outlet Safety Stock inside Forecast; maps to Z via SAFETY_STOCK_Z_BY_LEVEL. */
+export const OutletServiceLevelSchema = z.number()
+  .refine((value) => (SAFETY_STOCK_SERVICE_LEVELS as readonly number[]).includes(value), "Target layanan Outlet tidak tersedia");
+export type OutletServiceLevelDTO = z.infer<typeof OutletServiceLevelSchema>;
 
 export const RequestForecastSettingSchema = z.object({
   forecast_method: ForecastMethodEnumSchema,
@@ -8,6 +14,7 @@ export const RequestForecastSettingSchema = z.object({
   sales_history_months: z.number().int().min(1).max(12),
   safety_window_months: z.number().int().min(1).max(12),
   fg_forecast_active: z.boolean().default(true),
+  outlet_service_level: OutletServiceLevelSchema.default(80),
   auto_selection_metric: ForecastAutoMetricEnumSchema.default("MAE"),
   auto_mape_threshold: z.number().min(0).max(999.99).nullable().default(null),
 }).superRefine((data, ctx) => {
@@ -34,6 +41,7 @@ export const ResponseForecastSettingSchema = z.object({
   sales_history_months: z.number().int().min(1).max(12),
   safety_window_months: z.number().int().min(1).max(12),
   fg_forecast_active: z.boolean(),
+  outlet_service_level: OutletServiceLevelSchema,
   auto_selection_metric: ForecastAutoMetricEnumSchema,
   auto_mape_threshold: z.number().min(0).max(999.99).nullable(),
   updated_by: z.string().nullable(),

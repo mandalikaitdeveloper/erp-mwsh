@@ -83,6 +83,15 @@ export function useForecastTableState() {
         (status: QueryForecastDTO["status"] | null) => patch({ status: status ?? undefined, page: 1 }),
         [patch],
     );
+    const setFilters = useCallback(
+        (filters: Pick<QueryForecastDTO, "category_slug" | "size" | "gender">) =>
+            patch({ category_slug: filters.category_slug, size: filters.size, gender: filters.gender, page: 1 }),
+        [patch],
+    );
+    const resetFilters = useCallback(
+        () => patch({ category_slug: undefined, size: undefined, gender: undefined, page: 1 }),
+        [patch],
+    );
     const setPageSize = useCallback((take: number) => patch({ take, page: 1 }), [patch]);
     const setHorizon = useCallback((horizon: number) => patch({ horizon, page: 1 }), [patch]);
     const setStartPeriod = useCallback(
@@ -102,6 +111,9 @@ export function useForecastTableState() {
             start_month: search.start_month ?? undefined,
             start_year: search.start_year ?? undefined,
             status: search.status,
+            category_slug: search.category_slug,
+            size: search.size,
+            gender: search.gender,
             month: search.month,
             year: search.year,
         }),
@@ -116,6 +128,9 @@ export function useForecastTableState() {
         onSort,
         status: search.status,
         setStatus,
+        filters: { category_slug: search.category_slug, size: search.size, gender: search.gender },
+        setFilters,
+        resetFilters,
         queryParams,
         horizon,
         start_month,

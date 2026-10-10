@@ -30,6 +30,7 @@ const mockSetting: {
     sales_history_months: number;
     safety_window_months: number;
     fg_forecast_active: boolean;
+    outlet_service_level: number;
     auto_selection_metric: "MAE" | "MAPE";
     auto_mape_threshold: number | null;
     updated_by: string;
@@ -40,6 +41,7 @@ const mockSetting: {
     sales_history_months: 3,
     safety_window_months: 4,
     fg_forecast_active: true,
+    outlet_service_level: 80,
     auto_selection_metric: "MAE",
     auto_mape_threshold: null,
     updated_by: "tester@example.com",
@@ -424,6 +426,7 @@ describe("GlobalSettingsPanel", () => {
         await waitFor(() => expect(updateGlobalSettingsMock).toHaveBeenCalled());
         expect(updateGlobalSettingsMock.mock.calls[0]?.[0]).toMatchObject({
             fg_forecast_active: false,
+            outlet_service_level: 80,
             auto_selection_metric: "MAPE",
             auto_mape_threshold: 12.5,
         });
