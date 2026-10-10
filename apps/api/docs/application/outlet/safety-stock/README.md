@@ -55,11 +55,11 @@ For each outlet × FG pair with at least one Sales row in the owned weeks:
 total_sales      = Σ weekly totals
 weekly_average   = total_sales / n           (n = 4 or 5)
 std_dev          = sqrt( Σ (w − weekly_average)² / (n − 1) )   sample SD
-safety_stock     = CEIL(std_dev × Z)         no rounding before CEIL
+safety_stock     = ROUND(std_dev × Z)        no rounding before the final ROUND
 buffer_weeks     = safety_stock / weekly_average   (null when average is 0)
 ```
 
-Summary per FG: `safety_stock = Σ CEIL(std_dev_outlet × Z)`, `total_sales = Σ total_sales_outlet`,
+Summary per FG: `safety_stock = Σ ROUND(std_dev_outlet × Z)`, `total_sales = Σ total_sales_outlet`,
 `sales_to_stock_ratio = total_sales / safety_stock` and `buffer_percentage = safety_stock / total_sales × 100`,
 each only when both sides are positive, otherwise `null`.
 

@@ -4,13 +4,14 @@
 
 ### Changed
 
-- Forecast Outlet Safety Stock (the `Toko` part of FG Safety Stock, also used by
-  RM planning and BOM) is now computed from monthly Outlet Sales totals over the
-  Sales History window (`sales_history_months`, ending at M−1): per outlet ×
-  product, sample SD across those months × Z(80%), CEIL, summed over valid
-  outlets. Months without a Sales file are skipped (a single remaining month
-  yields 0). The Outlet Safety Stock page itself keeps its weekly, single-month
-  calculation.
+- Outlet Safety Stock now follows the Outlet Safety Stock spreadsheet: per outlet
+  × product `ROUND(sample SD of weekly Sales × Z)` instead of `CEIL`, so small
+  outlets no longer round up to 1 (the spreadsheet's PW110P-GOR example drops
+  from 93 to 76 at the same Z; its 71 uses a rounded Z of 0.8). The Outlet
+  Safety Stock page and Forecast FG/RM/BOM share the one calculation. Forecast's
+  `Toko` part uses the weekly Sales of M−1 (owned Monday–Sunday weeks) with Z
+  from `forecast_settings.outlet_service_level`; the interim 3-month monthly
+  basis is withdrawn.
 
 - Forecast FG Safety Stock stays one column but now spells out its parts: the
   table cell shows the total with `FC <forecast SS> + Toko <outlet SS>` beneath

@@ -76,14 +76,15 @@ export const isWeekIncomplete = (week: OwnedWeek, context: WeekIncompleteContext
 export const jakartaToday = (now: Date): string =>
     new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 
-// Sample SD (n − 1). Rounding happens only after CEIL, so no intermediate value is truncated.
+// Sample SD (n − 1) × Z, ROUND to whole units (matches the Outlet Safety Stock spreadsheet:
+// ROUND(STDEV(W1:W4) × Z)); rounding happens only at the end so no intermediate value is truncated.
 export const calculateSafetyStock = (weeks: readonly number[], zValue: number): WeeklySafetyStock => {
     const count = weeks.length;
     const totalSales = weeks.reduce((sum, value) => sum + value, 0);
     const weeklyAverage = totalSales / count;
     const variance = weeks.reduce((sum, value) => sum + (value - weeklyAverage) ** 2, 0) / (count - 1);
     const standardDeviation = Math.sqrt(variance);
-    const safetyStock = Math.ceil(standardDeviation * zValue);
+    const safetyStock = Math.round(standardDeviation * zValue);
     return {
         total_sales: totalSales,
         weekly_average: weeklyAverage,
@@ -100,14 +101,15 @@ export const summarizeRatio = (totalSales: number, safetyStock: number): { sales
 });
 
 
-/** Fixed 80% reserve, rounded per outlet × product before summing across outlets. */
+/** Z from the service level (default 80%); ROUND per outlet × product before summing across outlets. */
 export const sumOutletSafetyStock = (
     weeks: readonly OwnedWeek[],
     rows: ReadonlyArray<{ outlet_code: string; product_code: string; date: string; quantity: number }>,
     outletCodes: ReadonlySet<string>,
     productCodes: ReadonlySet<string>,
+    serviceLevel = 80,
 ): Map<string, number> => {
-    const z = SAFETY_STOCK_Z_BY_LEVEL[80];
+    const z = SAFETY_STOCK_Z_BY_LEVEL[serviceLevel];
     if (z === undefined) throw new Error("Tabel Z target layanan tidak sinkron dengan kontrak");
     const pairs = new Map<string, { productCode: string; weeks: number[] }>();
     for (const row of rows) {
@@ -122,39 +124,6 @@ export const sumOutletSafetyStock = (
     const totals = new Map<string, number>();
     for (const pair of pairs.values()) {
         const value = (totals.get(pair.productCode) ?? 0) + calculateSafetyStock(pair.weeks, z).safety_stock;
-        if (!Number.isSafeInteger(value)) throw new Error("Total Safety Stock Outlet tidak valid");
-        totals.set(pair.productCode, value);
-    }
-    return totals;
-};
-
-/**
- * Forecast variant: one total per calendar month (oldest first) per outlet × product,
- * sample SD across those months × Z(service level, default 80%), CEIL per pair before summing.
- * Fewer than two months (or no variation) yields 0.
- */
-export const sumOutletSafetyStockMonthly = (
-    monthlyRows: ReadonlyArray<ReadonlyArray<{ outlet_code: string; product_code: string; quantity: number }>>,
-    outletCodes: ReadonlySet<string>,
-    productCodes: ReadonlySet<string>,
-    serviceLevel = 80,
-): Map<string, number> => {
-    const z = SAFETY_STOCK_Z_BY_LEVEL[serviceLevel];
-    if (z === undefined) throw new Error("Tabel Z target layanan tidak sinkron dengan kontrak");
-    const pairs = new Map<string, { productCode: string; months: number[] }>();
-    monthlyRows.forEach((rows, index) => {
-        for (const row of rows) {
-            if (!outletCodes.has(row.outlet_code) || !productCodes.has(row.product_code)) continue;
-            const key = JSON.stringify([row.outlet_code, row.product_code]);
-            const pair = pairs.get(key) ?? { productCode: row.product_code, months: monthlyRows.map(() => 0) };
-            pair.months[index] = (pair.months[index] ?? 0) + row.quantity;
-            pairs.set(key, pair);
-        }
-    });
-    const totals = new Map<string, number>();
-    for (const pair of pairs.values()) {
-        const safety = pair.months.length < 2 ? 0 : calculateSafetyStock(pair.months, z).safety_stock;
-        const value = (totals.get(pair.productCode) ?? 0) + safety;
         if (!Number.isSafeInteger(value)) throw new Error("Total Safety Stock Outlet tidak valid");
         totals.set(pair.productCode, value);
     }
