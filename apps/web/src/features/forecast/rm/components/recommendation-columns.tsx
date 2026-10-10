@@ -1,6 +1,6 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { Link } from "@tanstack/react-router";
-import { LockKeyhole } from "lucide-react";
+import { LockKeyhole, MessageSquareWarning } from "lucide-react";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { Button } from "@/components/ui/button";
 import { Can } from "@/components/auth/can";
@@ -122,9 +122,9 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
         { id: "workorder", header: "Work Order", cell: ({ row }) => {
             const { work_order_status: status, work_order_quantity: quantity, recommendation_correction: correction } = row.original;
             const label = status && quantity !== null ? `${status}: ${formatRmQuantity(quantity)}` : "Buat WO";
-            // Correction is proposed in Purchase Candidates; here it is a read-only marker.
+            // Correction is proposed in Purchase Candidates; here it is a read-only badge, shown only when one exists.
             const marker = correction?.quantity != null
-                ? <span className="block text-[10px] font-semibold text-info" title={correction.reason ?? undefined}>Koreksi: {formatRmQuantity(correction.quantity)}</span>
+                ? <span role="status" aria-label={`Ada usulan koreksi ${formatRmQuantity(correction.quantity)}`} title={correction.reason ?? undefined} className="inline-flex w-fit items-center gap-1 rounded-full border border-warning/40 bg-warning/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-warning"><MessageSquareWarning className="size-3" aria-hidden /> Koreksi: {formatRmQuantity(correction.quantity)}</span>
                 : null;
             if (options.readOnly) return <span className="text-xs text-muted-foreground">{status ? label : "Belum ada"}{marker}</span>;
             return <div className="flex flex-col gap-1"><Can perm={PERMISSIONS.forecastRm.workOrderWrite} fallback={<span className="text-xs text-muted-foreground">{status ? label : "Belum ada"}</span>}><Button size="sm" variant="outline" aria-label={status ? `Buka Workorder ${label}` : "Buat Workorder"} onClick={() => options.onWorkOrder(row.original)} className="h-8 text-xs">{label}</Button></Can>{marker}</div>;

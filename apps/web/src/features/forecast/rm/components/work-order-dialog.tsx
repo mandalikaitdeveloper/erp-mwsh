@@ -126,7 +126,6 @@ export function WorkOrderDialog({
                     <div className="rounded-md border border-info/25 bg-info/10 p-2.5 text-xs">
                         <p className="font-bold text-info">Usulan Koreksi (Purchasing): {formatRmQuantity(correction.quantity)}</p>
                         {correction.reason && <p className="mt-0.5 text-muted-foreground">Alasan: {correction.reason}</p>}
-                        <p className="mt-0.5 text-[10px] text-muted-foreground">Referensi saja; sesuaikan Quantity Workorder di bawah bila disetujui.</p>
                     </div>
                 )}
 
