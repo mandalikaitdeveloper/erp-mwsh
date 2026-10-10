@@ -379,12 +379,13 @@ describe("sidebar permission filtering", () => {
         expect(titles.has("Fragrance")).toBe(true);
     });
 
-    it("requires PO list leaves to hold both the category and matching supplier read permissions", () => {
+    it("shows PO list leaves on the category read alone — supplier master is not a sidebar prerequisite", () => {
         const local = itemsOf(SIDEBAR_GROUPS, "Local").find((item) => item.url === "/purchase/po/local");
-        expect(local?.allOf).toEqual([PERMISSIONS.purchase.localRead, PERMISSIONS.supplier.read]);
+        expect(local?.allOf).toBeUndefined();
 
         const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.purchase.localRead])));
-        expect(titles.has("Local")).toBe(false);
+        expect(titles.has("Local")).toBe(true);
+        expect(titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.supplier.read]))).has("Local")).toBe(false);
     });
 
     it("shows Finished Good Issuance child for an FG reader", () => {
@@ -465,9 +466,9 @@ describe("sidebar permission filtering", () => {
 
         expect(drafts?.url).toBeUndefined();
         expect(drafts?.items).toEqual([
-            expect.objectContaining({ title: "Fragrance", url: "/purchase/draft/fragrance", perm: PERMISSIONS.purchase.fragranceRead, allOf: [PERMISSIONS.purchase.fragranceRead, PERMISSIONS.supplier.fragranceRead] }),
-            expect.objectContaining({ title: "Import", url: "/purchase/draft/import", perm: PERMISSIONS.purchase.importRead, allOf: [PERMISSIONS.purchase.importRead, PERMISSIONS.supplier.read] }),
-            expect.objectContaining({ title: "Local", url: "/purchase/draft/local", perm: PERMISSIONS.purchase.localRead, allOf: [PERMISSIONS.purchase.localRead, PERMISSIONS.supplier.read] }),
+            expect.objectContaining({ title: "Fragrance", url: "/purchase/draft/fragrance", perm: PERMISSIONS.purchase.fragranceRead }),
+            expect.objectContaining({ title: "Import", url: "/purchase/draft/import", perm: PERMISSIONS.purchase.importRead }),
+            expect.objectContaining({ title: "Local", url: "/purchase/draft/local", perm: PERMISSIONS.purchase.localRead }),
         ]);
     });
 
@@ -477,9 +478,9 @@ describe("sidebar permission filtering", () => {
 
         expect(openPo?.url).toBeUndefined();
         expect(openPo?.items).toEqual([
-            expect.objectContaining({ title: "Fragrance", url: "/purchase/po/fragrance", perm: PERMISSIONS.purchase.fragranceRead, allOf: [PERMISSIONS.purchase.fragranceRead, PERMISSIONS.supplier.fragranceRead] }),
-            expect.objectContaining({ title: "Import", url: "/purchase/po/import", perm: PERMISSIONS.purchase.importRead, allOf: [PERMISSIONS.purchase.importRead, PERMISSIONS.supplier.read] }),
-            expect.objectContaining({ title: "Local", url: "/purchase/po/local", perm: PERMISSIONS.purchase.localRead, allOf: [PERMISSIONS.purchase.localRead, PERMISSIONS.supplier.read] }),
+            expect.objectContaining({ title: "Fragrance", url: "/purchase/po/fragrance", perm: PERMISSIONS.purchase.fragranceRead }),
+            expect.objectContaining({ title: "Import", url: "/purchase/po/import", perm: PERMISSIONS.purchase.importRead }),
+            expect.objectContaining({ title: "Local", url: "/purchase/po/local", perm: PERMISSIONS.purchase.localRead }),
         ]);
     });
 

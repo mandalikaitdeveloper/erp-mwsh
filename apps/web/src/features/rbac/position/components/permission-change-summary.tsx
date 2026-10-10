@@ -1,4 +1,4 @@
-import { missingPurchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
+import { missingPurchaseCapabilityPermissions, purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import { AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -9,10 +9,13 @@ export function PermissionChangeSummary({ added, removed, selected, onNavigate }
     selected: ReadonlySet<string>;
     onNavigate?: (scope: string) => void;
 }) {
+    // Read is a single key, so only the draft bundle can be "incomplete" — and
+    // only for categories the position actually reads.
     const warnings = (Object.keys({ FRAGRANCE: true, IMPORT: true, LOCAL: true }) as PurchaseOrderCategoryDTO[]).flatMap((category) => {
-        const missingRead = missingPurchaseCapabilityPermissions(category, "read", [...selected]).length > 0;
+        const [readKey] = purchaseCapabilityPermissions(category, "read");
+        if (readKey === undefined || !selected.has(readKey)) return [];
         const missingDraft = missingPurchaseCapabilityPermissions(category, "draft", [...selected]).length > 0;
-        return missingRead || missingDraft ? [`${category}: ${missingRead ? "read" : ""}${missingRead && missingDraft ? ", " : ""}${missingDraft ? "draft" : ""}`] : [];
+        return missingDraft ? [`${category}: draft`] : [];
     });
     return (
         <aside aria-label="Ringkasan perubahan" className="space-y-2 text-xs">
@@ -27,7 +30,7 @@ export function PermissionChangeSummary({ added, removed, selected, onNavigate }
                 <AlertTriangle className="size-3.5 shrink-0 text-warning" />
                 <details className="min-w-0 flex-1 text-warning">
                     <summary className="cursor-pointer font-medium">Izin Purchase belum lengkap</summary>
-                    <p className="mt-1 text-[11px]">Hak baca atau pembuatan draft belum lengkap untuk: {warnings.join("; ")}.</p>
+                    <p className="mt-1 text-[11px]">Hak pembuatan draft belum lengkap untuk: {warnings.join("; ")}.</p>
                 </details>
                 {onNavigate && <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs text-primary" onClick={() => onNavigate("purchase")}>Periksa izin Purchase</Button>}
             </div>}

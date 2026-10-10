@@ -15,22 +15,30 @@ const purchaseWritePermissions = {
   LOCAL: PERMISSIONS.purchase.localWrite,
 } satisfies Record<PurchaseOrderCategoryDTO, PermissionKey>;
 
+/** Supplier master key a PO category's lookups need (Fragrance has its own master). */
+export function purchaseSupplierReadPermission(category: PurchaseOrderCategoryDTO): PermissionKey {
+  return category === "FRAGRANCE"
+    ? PERMISSIONS.supplier.fragranceRead
+    : PERMISSIONS.supplier.read;
+}
+
+/**
+ * `read` mirrors the backend page boundary: only the PO category key. Supplier
+ * lookups inside those pages gate themselves on `purchaseSupplierReadPermission`.
+ * `draft` is the full bundle the draft editor needs (supplier, warehouse, RM).
+ */
 export function purchaseCapabilityPermissions(
   category: PurchaseOrderCategoryDTO,
   capability: PurchaseCapability,
 ): readonly PermissionKey[] {
-  const supplierPermission = category === "FRAGRANCE"
-    ? PERMISSIONS.supplier.fragranceRead
-    : PERMISSIONS.supplier.read;
-
   if (capability === "read") {
-    return [purchaseReadPermissions[category], supplierPermission];
+    return [purchaseReadPermissions[category]];
   }
 
   return [
     purchaseReadPermissions[category],
     purchaseWritePermissions[category],
-    supplierPermission,
+    purchaseSupplierReadPermission(category),
     PERMISSIONS.warehouse.read,
     PERMISSIONS.inventory.rmRead,
   ];

@@ -236,11 +236,14 @@ describe("Purchase PO routes — beforeLoad guard", () => {
         );
     });
 
-    test("category list routes require the matching supplier read permission", () => {
+    test("category list routes open with the PO category read alone — no supplier master prerequisite", () => {
         for (const route of [LocalDraftRoute, LocalLifecycleRoute]) {
-            expect(() => route.options.beforeLoad?.(
+            expect(route.options.beforeLoad?.(
                 routeContext(makeUser({ permissions: [PERMISSIONS.purchase.localRead] })) as never,
-            )).toThrowError(/Permission required: supplier:read/);
+            )).toBe(true);
+            expect(() => route.options.beforeLoad?.(
+                routeContext(makeUser({ permissions: [PERMISSIONS.supplier.read] })) as never,
+            )).toThrowError(/Permission required: purchase:po:local:read/);
         }
     });
 });
@@ -287,8 +290,8 @@ describe("firstReadablePurchaseOrderCategory", () => {
     });
 
     test("falls back to the only category the user holds", () => {
-        expect(firstReadablePurchaseOrderCategory({ permissions: [PERMISSIONS.purchase.localRead, PERMISSIONS.supplier.read], isSuperAdmin: false })).toBe("LOCAL");
-        expect(firstReadablePurchaseOrderCategory({ permissions: [PERMISSIONS.purchase.localRead], isSuperAdmin: false })).toBeNull();
+        expect(firstReadablePurchaseOrderCategory({ permissions: [PERMISSIONS.purchase.localRead], isSuperAdmin: false })).toBe("LOCAL");
+        expect(firstReadablePurchaseOrderCategory({ permissions: [PERMISSIONS.supplier.read], isSuperAdmin: false })).toBeNull();
     });
 
     test("bypasses to FRAGRANCE for a super-admin (is_system) user", () => {

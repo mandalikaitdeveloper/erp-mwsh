@@ -27,7 +27,7 @@ import { PoConflictNotice } from "./po-conflict-notice";
 import { useSupplierRmSubmitGuard } from "./use-supplier-rm-submit-guard";
 import { type PurchaseOrderCategory } from "../../po-permissions";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
+import { purchaseSupplierReadPermission } from "@erp/shared/rbac/purchase-capabilities";
 import { usePurchaseOrderSupplierOptions } from "../../use.po-supplier-options";
 
 type SupplierOption = {
@@ -48,7 +48,7 @@ function useSupplierCurrencySync(
     const debouncedSupplierSearch = useDebounce(supplierSearch, 300);
     const permissions = usePermissions();
     const canReadSupplierMaster = category === undefined
-        || permissions.hasAll(purchaseCapabilityPermissions(category, "read"));
+        || permissions.has(purchaseSupplierReadPermission(category));
     const supplierQuery = usePurchaseOrderSupplierOptions(
         category,
         debouncedSupplierSearch,

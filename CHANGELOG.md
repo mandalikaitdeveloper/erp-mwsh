@@ -108,6 +108,21 @@
 
 ### Fixed
 
+- Purchase pages no longer demand master-data keys the backend never checks.
+  The frontend `read` capability required `supplier:read` /
+  `supplier:fragrance:read` on top of `purchase:po:<category>:read`, so a
+  position holding only Purchase keys (e.g. the seeded Kepala Purchasing with
+  read + approve) lost the PO/Draft sidebar entries, hit 403 on every PO page
+  and detail link, and could not approve POs or candidate Work Orders. `read`
+  now equals the PO category key; supplier lookups inside the filter dialog and
+  draft editor gate themselves on `purchaseSupplierReadPermission(category)`,
+  and the `draft` bundle (read + write + Supplier + Warehouse + RM) keeps gating
+  only Create/Edit Draft. The position permission summary warns about an
+  incomplete draft bundle only for categories the position reads. The seeded
+  `staff-purchasing` position now also holds `supplier:read`,
+  `supplier:fragrance:read`, `warehouse:read` and `inventory:rm:read` because
+  the draft editor's lookups call those master endpoints.
+
 - Recipes BOM browsing, counts, direct detail and CSV/print exports exclude
   New Launching FG alongside Discontinue. Existing live Forecast FG and BOM
   sources for RM/Recommendation already exclude these statuses; stored recipes

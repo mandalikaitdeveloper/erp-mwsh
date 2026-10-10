@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { SelectFilter } from "@/components/ui/form/select";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
+import { purchaseSupplierReadPermission } from "@erp/shared/rbac/purchase-capabilities";
 import type { PurchaseOrderTableState } from "../use.po";
 import type { PurchaseOrderPaymentStatusDTO } from "@erp/shared/enums";
 import { usePurchaseOrderSupplierOptions } from "../use.po-supplier-options";
@@ -29,7 +29,7 @@ export function POFilterDialog({ table }: { table: PurchaseOrderTableState }) {
     const category = table.queryParams.category;
     const permissions = usePermissions();
     const canReadSupplierMaster = category !== undefined
-        && permissions.hasAll(purchaseCapabilityPermissions(category, "read"));
+        && permissions.has(purchaseSupplierReadPermission(category));
     const suppliers = usePurchaseOrderSupplierOptions(category, undefined, open && canReadSupplierMaster);
     const supplierOptions = suppliers.options.map((s) => ({
         value: s.slug,

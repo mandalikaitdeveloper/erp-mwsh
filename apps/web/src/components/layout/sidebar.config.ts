@@ -28,7 +28,6 @@ import {
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { anyPurchaseApprovePermission } from "@/features/purchase/po/po-permissions";
-import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
 import type { RmNavigationGroup } from "@/features/forecast/rm/planning-navigation";
 
 export const SYSTEM_ADMIN_PERMS: PermissionKey[] = [
@@ -472,21 +471,18 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
                 url: "/purchase/draft/fragrance",
                 icon: FlaskConical,
                 perm: PERMISSIONS.purchase.fragranceRead,
-                allOf: purchaseCapabilityPermissions("FRAGRANCE", "read"),
               },
               {
                 title: "Import",
                 url: "/purchase/draft/import",
                 icon: TruckElectric,
                 perm: PERMISSIONS.purchase.importRead,
-                allOf: purchaseCapabilityPermissions("IMPORT", "read"),
               },
               {
                 title: "Local",
                 url: "/purchase/draft/local",
                 icon: Store,
                 perm: PERMISSIONS.purchase.localRead,
-                allOf: purchaseCapabilityPermissions("LOCAL", "read"),
               },
             ],
           },
@@ -504,21 +500,18 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
                 url: "/purchase/po/fragrance",
                 icon: FlaskConical,
                 perm: PERMISSIONS.purchase.fragranceRead,
-                allOf: purchaseCapabilityPermissions("FRAGRANCE", "read"),
               },
               {
                 title: "Import",
                 url: "/purchase/po/import",
                 icon: TruckElectric,
                 perm: PERMISSIONS.purchase.importRead,
-                allOf: purchaseCapabilityPermissions("IMPORT", "read"),
               },
               {
                 title: "Local",
                 url: "/purchase/po/local",
                 icon: Store,
                 perm: PERMISSIONS.purchase.localRead,
-                allOf: purchaseCapabilityPermissions("LOCAL", "read"),
               },
             ],
           },
