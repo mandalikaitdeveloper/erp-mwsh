@@ -16,6 +16,8 @@ const actorWith = (...perms: string[]): RequestUser => ({
 const systemActor: RequestUser = { ...actorWith(), is_system: true };
 
 const clean = async (): Promise<void> => {
+  await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: { startsWith: prefix } } });
+  await prisma.rMRecommendationCorrection.deleteMany({ where: { rm_id: { startsWith: prefix } } });
   await prisma.purchaseOrderItem.deleteMany({ where: { rm: { slug: { startsWith: prefix } } } });
   await prisma.purchaseOrder.deleteMany({ where: { supplier: { slug: { startsWith: prefix } } } });
   await prisma.supplierMaterial.deleteMany({ where: { raw_material: { slug: { startsWith: prefix } } } });
@@ -46,6 +48,17 @@ const createCandidate = async (
   await prisma.rMWorkOrder.create({
     data: { rm_id: rm.id, month, year, quantity: 1, status: "APPROVED", approved_by: actorEmail, approved_at: new Date(), created_by: actorEmail },
   });
+};
+
+const candidateDraftAction = async (rmSlug: string, supplierSlug: string) => {
+  const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: rmSlug } });
+  const workOrder = await prisma.rMWorkOrder.findUniqueOrThrow({
+    where: { rm_id_month_year: { rm_id: rm.id, month: 8, year: 2026 } },
+  });
+  return {
+    supplier_slug: supplierSlug, qty: 1, unit_price: 1, currency: "IDR" as const,
+    work_order_id: workOrder.id, expected_work_order_version: workOrder.version, month: 8, year: 2026,
+  };
 };
 
 beforeEach(async () => {
@@ -132,6 +145,24 @@ describe("purchase PO candidate service", () => {
     expect(rows.map((row) => row.rm_slug)).toContain(`${prefix}general-import`);
   });
 
+  test("includes DRAFT Work Orders as candidates but rejects adding them to PO", async () => {
+    const rmSlug = `${prefix}general-local`;
+    const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: rmSlug } });
+    const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: `${prefix}supplier-general-local` } });
+    await prisma.rMWorkOrder.update({
+      where: { rm_id_month_year: { rm_id: rm.id, month: 8, year: 2026 } },
+      data: { status: "DRAFT", approved_by: null, approved_at: null },
+    });
+
+    const rows = await listCandidates("LOCAL", { month: 8, year: 2026 }, systemActor);
+    expect(rows.find((row) => row.rm_slug === rmSlug)).toMatchObject({ work_order_status: "DRAFT", work_order_quantity: 1 });
+    await expect(addToDraft(
+      "LOCAL", rmSlug, await candidateDraftAction(rmSlug, supplier.slug),
+      actorWith(PERMISSIONS.purchase.localWrite), actorEmail,
+    )).rejects.toMatchObject({ statusCode: 403 });
+    expect(await prisma.purchaseOrder.count({ where: { supplier_id: supplier.id } })).toBe(0);
+  });
+
   test("listSuppliers denies a non-system actor without the exact category read permission", async () => {
     await expect(listSuppliers(
       "LOCAL",
@@ -152,7 +183,7 @@ describe("purchase PO candidate service", () => {
     await expect(addToDraft(
       "FRAGRANCE",
       `${prefix}missing`,
-      { supplier_slug: `${prefix}supplier-missing`, qty: 1, unit_price: 1, currency: "IDR" },
+      { supplier_slug: `${prefix}supplier-missing`, qty: 1, unit_price: 1, currency: "IDR", work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026 },
       actorWith(PERMISSIONS.purchase.localWrite),
       actorEmail,
     )).rejects.toMatchObject({
@@ -167,7 +198,7 @@ describe("purchase PO candidate service", () => {
     const draft = await prisma.purchaseOrder.create({
       data: {
         slug: `${prefix}paid-draft`, supplier_id: supplier.id, source: "MANUAL", status: "DRAFT",
-        currency: "IDR", exchange_rate: 1, version: 1, po_date: new Date("2026-08-01"),
+        currency: "IDR", exchange_rate: 1, version: 1, po_date: new Date(),
         total_amount: 1, total_amount_idr: 1, created_by: actorEmail, updated_by: actorEmail,
         items: { create: { slug: `${prefix}paid-item`, rm_id: rm.id, rm_name_snapshot: rm.name, ordered_qty: 1, manual_qty: 1, unit_price: 1 } },
         payment_terms: { create: { slug: `${prefix}paid-term`, percent_of_total: 100, due_date: new Date("2026-08-31"), amount: 1, amount_idr: 1, status: "PAID", paid_at: new Date(), paid_by: actorEmail, sort_order: 0 } },
@@ -182,10 +213,10 @@ describe("purchase PO candidate service", () => {
     await expect(addToDraft(
       "FRAGRANCE",
       rm.slug,
-      { supplier_slug: supplier.slug, qty: 1, unit_price: 1, currency: "IDR" },
+      await candidateDraftAction(rm.slug, supplier.slug),
       actorWith(PERMISSIONS.purchase.fragranceWrite),
       actorEmail,
-    )).rejects.toMatchObject({ statusCode: 403, message: "Candidate access is not permitted" });
+    )).rejects.toMatchObject({ statusCode: 403, message: `Permission required: ${PERMISSIONS.purchase.localWrite}` });
 
     expect(JSON.parse(JSON.stringify(await snapshot()))).toEqual(JSON.parse(JSON.stringify(before)));
   });

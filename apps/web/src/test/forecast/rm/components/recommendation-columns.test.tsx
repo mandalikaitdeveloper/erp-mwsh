@@ -2,11 +2,24 @@
 import { expect, test, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
+import type { ReactNode } from "react";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { getRmRecommendationColumns } from "@/features/forecast/rm/components/recommendation-columns";
+import { PERMISSIONS } from "@/shared/permissions";
 
-const permission = vi.hoisted(() => ({ adjust: true }));
-vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => permission.adjust }) }));
+vi.mock("@tanstack/react-router", () => ({
+    Link: ({ children }: { children: ReactNode }) => <a>{children}</a>,
+}));
+
+const permission = vi.hoisted(() => ({ adjust: true, workOrderCorrection: true }));
+vi.mock("@/features/auth/use.permissions", () => ({
+    usePermissions: () => ({
+        has: (key: string) => {
+            if (key === PERMISSIONS.forecastRm.workOrderCorrection) return permission.workOrderCorrection;
+            return permission.adjust;
+        },
+    }),
+}));
 const rowData: ResponseForecastRmDTO = {
     rm_slug: "kain-katun", rm_code: "RM-001", rm_name: "Kain Katun",
     z_value: 1.65, lead_time: 14, moq: 0, current_stock: 50, need_produce: 20,
@@ -32,12 +45,28 @@ const rowData: ResponseForecastRmDTO = {
     total_need_horizon: null,
     work_order_status: null,
     work_order_quantity: null,
+    recommendation_correction: null,
 };
 
 const onEditNeed = vi.fn();
-function Table({ locked = false }: { locked?: boolean }) {
-    const row = { ...rowData, planning: { source: "FG_BOM" as const, group: null, supplier_priority_valid: true, work_order_id: null, hidden_at: null, effective_horizon: 1, monthly: [{ month: 1, year: 2026, source_need: 0.5, override_need: 0.25, effective_need: 0.25, locked }], safety_stock: 10, safety_stock_outlet: 7, total_safety_stock: 17, total_need: 0.25, total_need_two_months: 0.25, recommendation_quantity: 0.25 } };
-    const columns = getRmRecommendationColumns({ periods: [{ month: 1, year: 2026 }], fgForecastActive: true, onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn(), onWorkOrder: vi.fn(), onEditHorizon: vi.fn(), onEditNeed });
+const onEditCorrection = vi.fn();
+function Table({ locked = false, correction }: { locked?: boolean; correction?: ResponseForecastRmDTO["recommendation_correction"] }) {
+    const row = {
+        ...rowData,
+        recommendation_correction: correction !== undefined ? correction : rowData.recommendation_correction,
+        planning: { source: "FG_BOM" as const, group: null, supplier_priority_valid: true, work_order_id: null, hidden_at: null, effective_horizon: 1, monthly: [{ month: 1, year: 2026, source_need: 0.5, override_need: 0.25, effective_need: 0.25, locked }], safety_stock: 10, safety_stock_outlet: 7, total_safety_stock: 17, total_need: 0.25, total_need_two_months: 0.25, recommendation_quantity: 0.25 },
+    };
+    const columns = getRmRecommendationColumns({
+        periods: [{ month: 1, year: 2026 }],
+        fgForecastActive: true,
+        onEditSafetyRatio: vi.fn(),
+        onRunRow: vi.fn(),
+        onResetRow: vi.fn(),
+        onWorkOrder: vi.fn(),
+        onEditHorizon: vi.fn(),
+        onEditNeed,
+        onEditCorrection,
+    });
     const table = useReactTable({ data: [row], columns, getCoreRowModel: getCoreRowModel() });
     return <table><thead>{table.getHeaderGroups().map(group => <tr key={group.id}>{group.headers.map(header => <th key={header.id}>{flexRender(header.column.columnDef.header, header.getContext())}</th>)}</tr>)}</thead><tbody data-testid="table-body">{table.getRowModel().rows.map(row => <tr key={row.id}>{row.getVisibleCells().map(cell => <td key={cell.id} data-testid={cell.column.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}</tbody></table>;
 }
@@ -79,4 +108,30 @@ test("keeps base outlet and total safety stock separate without recomputing reco
     expect(screen.getByTestId("safety_stock_outlet").textContent).toBe("7");
     expect(screen.getByTestId("total_safety_stock").textContent).toBe("17");
     expect(screen.getByTestId("recommendation").textContent).toBe("0Perlu beli");
+});
+
+test("renders correction column displaying dash when null", () => {
+    render(<Table />);
+    expect(screen.getByTestId("recommendation_correction").textContent).toBe("—");
+});
+
+test("renders correction column displaying 0 when quantity is 0", () => {
+    render(<Table correction={{ quantity: 0, reason: null, version: 1, updated_by: null, updated_at: null }} />);
+    expect(screen.getByTestId("recommendation_correction").textContent).toBe("0");
+});
+
+test("renders correction column with formatted quantity and calls onEditCorrection when clicked", () => {
+    onEditCorrection.mockClear();
+    permission.workOrderCorrection = true;
+    render(<Table correction={{ quantity: 250, reason: "Buffer", version: 1, updated_by: null, updated_at: null }} />);
+    expect(screen.getByTestId("recommendation_correction").textContent).toBe("250");
+    fireEvent.click(screen.getByRole("button", { name: /Ubah koreksi Kain Katun/ }));
+    expect(onEditCorrection).toHaveBeenCalledWith(expect.objectContaining({ rm_slug: "kain-katun" }));
+});
+
+test("does not render clickable correction button when user lacks workOrderCorrection permission", () => {
+    permission.workOrderCorrection = false;
+    render(<Table correction={{ quantity: 250, reason: null, version: 1, updated_by: null, updated_at: null }} />);
+    expect(screen.queryByRole("button", { name: /Ubah koreksi Kain Katun/ })).toBeNull();
+    expect(screen.getByTestId("recommendation_correction").textContent).toBe("250");
 });

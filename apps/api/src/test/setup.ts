@@ -20,6 +20,8 @@ export async function resetDatabase(): Promise<void> {
   await prisma.purchaseOrderItem.deleteMany();
   await prisma.purchaseOrder.deleteMany();
   await prisma.purchaseDocumentSequence.deleteMany();
+  await prisma.rMWorkOrderChange.deleteMany();
+  await prisma.rMRecommendationCorrection.deleteMany();
   await prisma.rMWorkOrder.deleteMany();
   await prisma.rMNeedOverride.deleteMany();
   await prisma.supplierMaterial.deleteMany();

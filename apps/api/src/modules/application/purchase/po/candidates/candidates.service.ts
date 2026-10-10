@@ -67,9 +67,8 @@ export const addToDraft = async (
   actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
   assertCategoryPermission(category, "write", actor);
-  const supplierWhere = supplierWhereFor(category);
   return withSupplierDraftLock(body.supplier_slug, async () => {
-    await prisma.$transaction((tx) => assertCandidateSupplierScope(tx, rmSlug, body.supplier_slug, supplierWhere));
+    const supplierWhere = supplierWhereFor(category);
     return addCandidateToDraft(rmSlug, body, actorEmail, actor, supplierWhere);
   });
 };
@@ -84,7 +83,7 @@ const listCandidatesForSupplierWhere = async (
 
   const rows = await prisma.rMWorkOrder.findMany({
     where: {
-      status: "APPROVED",
+      status: { in: ["DRAFT", "APPROVED"] },
       month,
       year,
       rm: {
@@ -131,6 +130,10 @@ const listCandidatesForSupplierWhere = async (
       month: row.month,
       year: row.year,
       approved_qty: row.quantity.toNumber(),
+      work_order_id: row.id,
+      work_order_version: row.version,
+      work_order_status: row.status,
+      work_order_quantity: row.quantity.toNumber(),
       supplier_slug: preferred.supplier.slug,
       supplier_name: preferred.supplier.name,
       source: preferred.supplier.source,
@@ -202,6 +205,10 @@ const assertCandidateSupplierScope = async (
   rmSlug: string,
   supplierSlug: string,
   supplierWhere: { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" },
+  workOrderId: number,
+  expectedVersion: number,
+  month: number,
+  year: number,
 ): Promise<void> => {
   const { rmId } = await assertCandidateScope(tx, rmSlug, supplierWhere);
   const selected = await tx.supplierMaterial.findFirst({
@@ -209,6 +216,13 @@ const assertCandidateSupplierScope = async (
     select: { id: true },
   });
   if (!selected) throw new ForbiddenError(forbiddenMessage);
+  const workOrders = await tx.$queryRaw<Array<{ id: number; version: number; status: "DRAFT" | "APPROVED"; rm_id: string; month: number; year: number }>>(Prisma.sql`
+    SELECT id, version, status, rm_id, month, year FROM "rm_work_orders"
+    WHERE id = ${workOrderId} AND rm_id = ${rmId} AND month = ${month} AND year = ${year} FOR UPDATE
+  `);
+  const workOrder = workOrders[0];
+  if (!workOrder || workOrder.status !== "APPROVED") throw new ForbiddenError(forbiddenMessage);
+  if (workOrder.version !== expectedVersion) throw new ConflictError("Work Order berubah. Muat ulang Candidates", "STALE_RM_WORK_ORDER");
 };
 
 const addCandidateToDraft = async (
@@ -233,9 +247,10 @@ const addCandidateToDraft = async (
           supplier_slug: body.supplier_slug,
           po_date: new Date(),
           ...exchangeFields,
-          items: [{ rm_slug: rmSlug, ordered_qty: body.qty, manual_qty: body.qty, unit_price: body.unit_price, allocations: [] }],
+          items: [{ rm_slug: rmSlug, ordered_qty: body.qty, manual_qty: 0, unit_price: body.unit_price,
+            allocations: [{ work_order_id: body.work_order_id, allocated_qty: body.qty }] }],
         });
-      return ResponsePurchaseOrderSchema.parse(await poService.createDraft(createBody, actor, (tx) => assertCandidateSupplierScope(tx, rmSlug, body.supplier_slug, supplierWhere), actorEmail));
+      return ResponsePurchaseOrderSchema.parse(await poService.createDraft(createBody, actor, (tx) => assertCandidateSupplierScope(tx, rmSlug, body.supplier_slug, supplierWhere, body.work_order_id, body.expected_work_order_version, body.month, body.year), actorEmail));
     }
 
     const detail = await poService.detailForWrite(draft.slug, actor);
@@ -245,14 +260,20 @@ const addCandidateToDraft = async (
       item_slug: item.slug,
       rm_slug: item.rm.slug,
       ordered_qty: item.ordered_qty + (item.rm.slug === rmSlug ? body.qty : 0),
-      manual_qty: item.manual_qty + (item.rm.slug === rmSlug ? body.qty : 0),
+      manual_qty: item.manual_qty,
       unit_price: item.unit_price,
       expected_delivery_date: item.expected_delivery_date,
       notes: item.notes,
       override_reason: item.override_reason,
-      allocations: item.allocations.map((allocation) => ({ work_order_id: allocation.work_order_id, allocated_qty: allocation.allocated_qty })),
+      allocations: item.allocations.map((allocation) => ({
+        work_order_id: allocation.work_order_id,
+        allocated_qty: allocation.allocated_qty + (item.rm.slug === rmSlug && allocation.work_order_id === body.work_order_id ? body.qty : 0),
+      })).concat(item.rm.slug === rmSlug && !item.allocations.some((allocation) => allocation.work_order_id === body.work_order_id)
+        ? [{ work_order_id: body.work_order_id, allocated_qty: body.qty }]
+        : []),
     }));
-    if (!existing) items.push({ rm_slug: rmSlug, ordered_qty: body.qty, manual_qty: body.qty, unit_price: body.unit_price, expected_delivery_date: null, notes: null, override_reason: null, allocations: [] });
+    if (!existing) items.push({ rm_slug: rmSlug, ordered_qty: body.qty, manual_qty: 0, unit_price: body.unit_price, expected_delivery_date: null, notes: null, override_reason: null,
+      allocations: [{ work_order_id: body.work_order_id, allocated_qty: body.qty }] });
 
     const replaceBody = RequestPurchaseOrderSchema.pick({ supplier_slug: true, po_date: true, expected_delivery_date: true, exchange_rate: true, exchange_rate_date: true, notes: true, expected_version: true, charges: true, payment_terms: true, items: true })
       .required({ supplier_slug: true, po_date: true, expected_version: true, items: true }).parse({
@@ -269,5 +290,5 @@ const addCandidateToDraft = async (
         payment_terms: (detail.payment_terms ?? []).map((term) => ({ percent_of_total: term.percent_of_total, due_date: term.due_date })),
         items,
       });
-    return ResponsePurchaseOrderSchema.parse(await poService.replaceDraft(draft.slug, replaceBody, actor, (tx) => assertCandidateSupplierScope(tx, rmSlug, body.supplier_slug, supplierWhere), actorEmail));
+    return ResponsePurchaseOrderSchema.parse(await poService.replaceDraft(draft.slug, replaceBody, actor, (tx) => assertCandidateSupplierScope(tx, rmSlug, body.supplier_slug, supplierWhere, body.work_order_id, body.expected_work_order_version, body.month, body.year), actorEmail));
 };

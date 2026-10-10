@@ -41,10 +41,10 @@ describe("General flexible print", () => {
         });
         const doc = capture.html();
         expect([...doc.querySelectorAll("th")].map((cell) => cell.textContent)).toEqual([
-            "#", "KODE", "% SAFETY", "TOTAL FORECAST", "SAFETY STOCK", "JML FC", "FC Jan 2026", "FC Feb 2026",
+            "#", "KODE", "% SAFETY", "TOTAL FORECAST", "TOTAL SAFETY STOCK", "JML FC", "FC Jan 2026", "FC Feb 2026",
         ]);
         expect([...doc.querySelectorAll("tbody td")].map((cell) => cell.textContent)).toEqual([
-            "1", "FG-PRINT", "20%", "500", "12", "512", "0", "—",
+            "1", "FG-PRINT", "20%", "500", "18", "512", "0", "—",
         ]);
         expect(doc.body.textContent).toContain("Budi <PPIC>");
         expect(doc.querySelector(".kpis")).toBeNull();

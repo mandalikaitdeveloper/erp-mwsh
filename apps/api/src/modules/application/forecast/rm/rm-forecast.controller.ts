@@ -1,4 +1,5 @@
 import type { RequestForecastRmReportDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import type { RequestRmWorkOrderSaveDTO, RequestRmWorkOrderApproveDTO, QueryRmWorkOrderResetDTO } from "@erp/shared/forecast/rm/work-order.schema";
 import type { Context } from "hono";
 import { sendSuccess, csvResponse } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
@@ -166,12 +167,7 @@ export const bulkResetHandler = async (c: Context) => {
 };
 
 export const saveWorkOrderHandler = async (c: Context) => {
-    const body = getValidated<{
-        rm_slug: string;
-        month: number;
-        year: number;
-        work_order_quantity: number;
-    }>(c, "json");
+    const body = getValidated<RequestRmWorkOrderSaveDTO>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
     const result = await rmForecastService.saveWorkOrder(body, actorEmail);
     await logActivity(c, "UPDATE", `Forecast RM Workorder Draft: ${body.rm_slug} ${body.month}/${body.year}`);
@@ -179,7 +175,7 @@ export const saveWorkOrderHandler = async (c: Context) => {
 };
 
 export const approveWorkOrderHandler = async (c: Context) => {
-    const body = getValidated<{ rm_slug: string; month: number; year: number }>(c, "json");
+    const body = getValidated<RequestRmWorkOrderApproveDTO>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
     const result = await rmForecastService.approveWorkOrder(body, actorEmail);
     await logActivity(c, "UPDATE", `Forecast RM Workorder Approved: ${body.rm_slug} ${body.month}/${body.year}`);
@@ -188,9 +184,9 @@ export const approveWorkOrderHandler = async (c: Context) => {
 
 export const resetWorkOrderHandler = async (c: Context) => {
     const { rm_slug } = getValidated<ParamForecastRmDTO>(c, "param");
-    const { month, year } = getValidated<Required<Pick<QueryForecastRmDTO, "month" | "year">>>(c, "query");
+    const { month, year, work_order_id, expected_version } = getValidated<QueryRmWorkOrderResetDTO>(c, "query");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const result = await rmForecastService.resetWorkOrder(rm_slug, Number(month), Number(year), actorEmail);
+    const result = await rmForecastService.resetWorkOrder(rm_slug, month, year, work_order_id, expected_version, actorEmail);
     await logActivity(c, "DELETE", `Forecast RM Workorder Reset: ${rm_slug} ${month}/${year}`);
     return sendSuccess(c, result, 200);
 };

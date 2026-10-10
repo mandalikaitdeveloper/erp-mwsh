@@ -16,6 +16,13 @@ import {
     type ResponseForecastRmMutationDTO,
     type ResponseForecastRmWorkOrderDTO,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import type {
+    RequestRmWorkOrderCorrectionDTO,
+    ResponseRmWorkOrderDTO,
+    QueryRmWorkOrderHistoryDTO,
+    RequestRmWorkOrderSaveDTO,
+    RequestRmWorkOrderApproveDTO,
+} from "@erp/shared/forecast/rm/work-order.schema";
 import type { z } from "zod";
 import { forecastRmQueries, forecastRmKeys, getCurrentPeriod, normalizeForecastRmQuery } from "./rm.queries";
 import * as forecastRmService from "./rm.service";
@@ -61,6 +68,17 @@ export function useForecastRmWorkOrders(params: ForecastRmWorkOrderQueryDTO) {
         isFetching: query.isFetching,
         refetch: query.refetch,
     };
+}
+
+export function useForecastRmWorkOrderHistory(
+    rm_slug: string,
+    query: QueryRmWorkOrderHistoryDTO,
+    enabled: boolean = true,
+) {
+    return useQuery({
+        ...forecastRmQueries.history(rm_slug, query),
+        enabled: Boolean(rm_slug) && enabled,
+    });
 }
 
 /* ─── TABLE STATE ─────────────────────────────────────────────────────────── */
@@ -415,6 +433,29 @@ export function useFormForecastRmTotalNeedHorizon() {
     });
 }
 
+export function useFormForecastRmCorrection() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const invalidate = useInvalidateForecastRm();
+    return useMutation<
+        ResponseRmWorkOrderDTO["correction"],
+        ApiClientError,
+        { rm_slug: string; body: RequestRmWorkOrderCorrectionDTO }
+    >({
+        mutationFn: ({ rm_slug, body }) => forecastRmService.saveCorrection(rm_slug, body),
+        onSuccess: (_data, variables) => {
+            setNotif({
+                title: "Usulan Koreksi",
+                message: variables.body.quantity === null
+                    ? "Usulan koreksi berhasil dikosongkan"
+                    : "Usulan koreksi berhasil disimpan",
+            });
+            invalidate();
+        },
+        onError: (err) => setError({ message: err.message || "Gagal menyimpan usulan koreksi" }),
+    });
+}
+
 export function useActionForecastRmWorkOrder() {
     const setNotif = useSetAtom(notificationAtom);
     const setError = useSetAtom(errorAtom);
@@ -432,7 +473,7 @@ export function useActionForecastRmWorkOrder() {
     const save = useMutation<
         ResponseForecastRmWorkOrderDTO,
         ApiClientError,
-        Required<Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year" | "work_order_quantity">>
+        RequestRmWorkOrderSaveDTO
     >({
         mutationFn: forecastRmService.saveWorkOrder,
         onSuccess: () => {
@@ -444,7 +485,7 @@ export function useActionForecastRmWorkOrder() {
     const approve = useMutation<
         ResponseForecastRmWorkOrderDTO,
         ApiClientError,
-        Required<Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year">>
+        RequestRmWorkOrderApproveDTO
     >({
         mutationFn: forecastRmService.approveWorkOrder,
         onSuccess: () => {
@@ -456,9 +497,9 @@ export function useActionForecastRmWorkOrder() {
     const reset = useMutation<
         ResponseForecastRmWorkOrderDTO,
         ApiClientError,
-        { rm_slug: string; month: number; year: number }
+        { rm_slug: string; month: number; year: number; work_order_id: number; expected_version: number }
     >({
-        mutationFn: ({ rm_slug, month, year }) => forecastRmService.resetWorkOrder(rm_slug, { month, year }),
+        mutationFn: ({ rm_slug, ...params }) => forecastRmService.resetWorkOrder(rm_slug, params),
         onSuccess: () => {
             setNotif({ title: "Workorder", message: "Workorder direset" });
             workOrderInvalidate();

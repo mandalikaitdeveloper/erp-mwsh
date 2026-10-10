@@ -81,6 +81,9 @@ const CATALOG = {
     adjust: { key: "forecast:rm:adjust", description: "Override manual forecast & safety ratio per RM" },
     finalize: { key: "forecast:rm:finalize", description: "Finalize/lock periode forecast RM, reset periode" },
     unfinalize: { key: "forecast:rm:unfinalize", description: "Unfinalize periode forecast RM agar bisa di-update / run ulang" },
+    workOrderWrite: { key: "forecast:rm:workorder-write", description: "Buat, edit, dan reset Work Order RM" },
+    workOrderApprove: { key: "forecast:rm:workorder-approve", description: "Approve Work Order RM" },
+    workOrderCorrection: { key: "forecast:rm:workorder-correction", description: "Isi dan edit correction Recommendation RM" },
   },
   forecastRecipe: {
     read:  { key: "forecast:recipe:read",  description: "Lihat resep (BOM) FG→RM" },

@@ -18,6 +18,8 @@ export type ResponsePurchaseRmCandidateDTO = z.infer<typeof ResponsePurchaseRmCa
 export const ResponsePurchaseRmCandidateBucketSchema = z.object({
   rm_slug: z.string(), rm_code: z.string().nullable(), rm_name: z.string(), uom: z.string().nullable(),
   month: z.number().int(), year: z.number().int(), approved_qty: z.number(),
+  work_order_id: z.number().int().positive(), work_order_version: z.number().int().positive(),
+  work_order_status: z.enum(["DRAFT", "APPROVED"]), work_order_quantity: z.number().nonnegative(),
   supplier_slug: z.string(), supplier_name: z.string(), source: z.enum(SupplierSource),
 });
 export type ResponsePurchaseRmCandidateBucketDTO = z.infer<typeof ResponsePurchaseRmCandidateBucketSchema>;
@@ -31,6 +33,8 @@ export const ResponsePurchaseRmSupplierCompareSchema = z.object({
 export type ResponsePurchaseRmSupplierCompareDTO = z.infer<typeof ResponsePurchaseRmSupplierCompareSchema>;
 const CandidateDraftBase = {
   supplier_slug: z.string().trim().min(1).max(255), qty: PurchaseQuantitySchema,
+  work_order_id: z.number().int().positive(), expected_work_order_version: z.number().int().positive(),
+  month: z.number().int().min(1).max(12), year: z.number().int().min(2000).max(2100),
   unit_price: z.number().finite().min(0).max(1_000_000_000)
     .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8, "Maksimal 2 angka desimal"),
 };

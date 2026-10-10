@@ -6,6 +6,7 @@ import type {
     QueryForecastRmDTO,
     QueryForecastRmOpenPoDTO,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import type { QueryRmWorkOrderHistoryDTO } from "@erp/shared/forecast/rm/work-order.schema";
 
 export const forecastRmKeys = {
     all: ["forecast-rm"] as const,
@@ -14,6 +15,8 @@ export const forecastRmKeys = {
     workOrders: (params: ForecastRmWorkOrderQueryDTO) => [...forecastRmKeys.all, "workorders", params] as const,
     openPo: (rm_slug: string, params: QueryForecastRmOpenPoDTO) =>
         [...forecastRmKeys.all, "open-po", rm_slug, params] as const,
+    history: (rm_slug: string, query: QueryRmWorkOrderHistoryDTO) =>
+        [...forecastRmKeys.all, "history", rm_slug, query] as const,
 };
 
 export function getCurrentPeriod(now: Date = new Date()): { month: number; year: number } {
@@ -76,5 +79,10 @@ export const forecastRmQueries = {
                 const state = query.state.data?.state;
                 return state === "completed" || state === "failed" ? false : 1500;
             },
+        }),
+    history: (rm_slug: string, query: QueryRmWorkOrderHistoryDTO) =>
+        queryOptions({
+            queryKey: forecastRmKeys.history(rm_slug, query),
+            queryFn: () => forecastRmService.getWorkOrderHistory(rm_slug, query),
         }),
 };

@@ -4,6 +4,9 @@ import { bodyLimit } from "hono/body-limit";
 import { RequestForecastRmReportSchema } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { reportPrintHandler, reportCsvHandler } from "./rm-forecast.controller.js";
 import { Hono } from "hono";
+import { RequestRmWorkOrderCorrectionSchema, ParamRmWorkOrderHistorySchema, QueryRmWorkOrderHistorySchema, RequestRmWorkOrderSaveSchema, RequestRmWorkOrderApproveSchema, QueryRmWorkOrderResetSchema } from "@erp/shared/forecast/rm/work-order.schema";
+import { saveCorrectionHandler } from "./correction/correction.controller.js";
+import { listHistoryHandler } from "./history/history.controller.js";
 import { requirePerm } from "../../../../middleware/permission.js";
 import { validate } from "../../../../lib/validator.js";
 import {
@@ -71,33 +74,23 @@ rmForecastRoute.patch(
 
 rmForecastRoute.put(
     "/workorder",
-    requirePerm("forecast:rm:adjust"),
-    validate(
-        "json",
-        RequestForecastRmSchema
-            .pick({ rm_slug: true, month: true, year: true, work_order_quantity: true })
-            .required({ rm_slug: true, month: true, year: true, work_order_quantity: true }),
-    ),
+    requirePerm("forecast:rm:workorder-write"),
+    validate("json", RequestRmWorkOrderSaveSchema, 400),
     saveWorkOrderHandler,
 );
 rmForecastRoute.patch(
     "/workorder/approve",
-    requirePerm("forecast:rm:finalize"),
-    validate(
-        "json",
-        RequestForecastRmSchema
-            .pick({ rm_slug: true, month: true, year: true })
-            .required({ rm_slug: true, month: true, year: true }),
-    ),
+    requirePerm("forecast:rm:workorder-approve"),
+    validate("json", RequestRmWorkOrderApproveSchema, 400),
     approveWorkOrderHandler,
 );
 rmForecastRoute.delete(
     "/workorder/:rm_slug",
-    requirePerm("forecast:rm:adjust"),
+    requirePerm("forecast:rm:workorder-write"),
     validate("param", ParamForecastRmSchema),
     validate(
         "query",
-        QueryForecastRmSchema.pick({ month: true, year: true }).required({ month: true, year: true }),
+        QueryRmWorkOrderResetSchema,
     ),
     resetWorkOrderHandler,
 );
@@ -238,6 +231,21 @@ rmForecastRoute.get(
     requirePerm("forecast:rm:read"),
     validate("query", ForecastRmWorkOrderQuerySchema, 400),
     listWorkOrdersHandler,
+);
+
+rmForecastRoute.put(
+    "/correction/:rm_slug",
+    requirePerm("forecast:rm:workorder-correction"),
+    validate("param", ParamRmWorkOrderHistorySchema, 400),
+    validate("json", RequestRmWorkOrderCorrectionSchema, 400),
+    saveCorrectionHandler,
+);
+rmForecastRoute.get(
+    "/workorder/:rm_slug/history",
+    requirePerm("forecast:rm:read"),
+    validate("param", ParamRmWorkOrderHistorySchema, 400),
+    validate("query", QueryRmWorkOrderHistorySchema, 400),
+    listHistoryHandler,
 );
 
 rmForecastRoute.get(

@@ -26,7 +26,19 @@ describe("category-scoped candidate hooks", () => {
     test("add-to-draft keeps existing PO and candidate cache roots", async () => {
         apiFetchMock.mockResolvedValueOnce({ ...fullDraftPoFixture, category: "FRAGRANCE" });
         const { result } = renderHook(() => useActionAddRmCandidateToPo("FRAGRANCE"), { wrapper });
-        result.current.mutate({ rmSlug: "rm-a", body: { supplier_slug: "sup-a", qty: 1, unit_price: 1000, currency: "IDR" } });
+        result.current.mutate({
+            rmSlug: "rm-a",
+            body: {
+                supplier_slug: "sup-a",
+                qty: 1,
+                unit_price: 1000,
+                currency: "IDR",
+                work_order_id: 1,
+                expected_work_order_version: 1,
+                month: 8,
+                year: 2026,
+            },
+        });
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
         expect(apiFetchMock).toHaveBeenCalledWith(
             "/purchase/po/candidates/fragrance/rm-a/add-to-draft",

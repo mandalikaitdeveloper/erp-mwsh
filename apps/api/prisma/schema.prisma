@@ -1,6 +1,6 @@
 // prisma/schema.prisma
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
   previewFeatures = ["partialIndexes"]
 }
 
@@ -30,6 +30,16 @@ enum SupplierCurrency {
 enum RMWorkOrderStatus {
   DRAFT
   APPROVED
+}
+
+enum RMWorkOrderChangeType {
+  CREATED
+  QUANTITY_UPDATED
+  APPROVED
+  RESET
+  CORRECTION_UPDATED
+  CORRECTION_CLEARED
+  PO_ALLOCATED
 }
 
 enum PurchaseOrderStatus {
@@ -365,31 +375,31 @@ model FinishGoodForecastParam {
 }
 
 model Forecast {
-  reference_distribution_percentage_snapshot Decimal? @db.Decimal(5, 2)
-  distribution_percentage_snapshot           Decimal? @db.Decimal(5, 2)
+  reference_distribution_percentage_snapshot Decimal?       @db.Decimal(5, 2)
+  distribution_percentage_snapshot           Decimal?       @db.Decimal(5, 2)
   safety_percentage_snapshot                 Decimal?       @db.Decimal(5, 2)
   is_others_snapshot                         Boolean?
-  id               Int            @id @default(autoincrement())
-  fg_id            String         @db.VarChar(36)
-  month            Int            @db.SmallInt
-  year             Int            @db.SmallInt
-  trend            ForecastTrend  @default(STABLE)
-  model_used       ForecastModel  @default(LINEAR_REGRESSION)
-  status           ForecastStatus @default(DRAFT)
-  base_forecast    Decimal        @db.Decimal(18, 2)
-  final_forecast   Decimal        @db.Decimal(18, 2)
-  system_ratio     Decimal?       @db.Decimal(7, 2)
-  additional_ratio Decimal?       @db.Decimal(7, 2)
-  absolute_error   Decimal?       @db.Decimal(18, 2)
-  mape             Decimal?       @db.Decimal(12, 4)
-  need_produce     Decimal        @default(0) @db.Decimal(18, 2)
-  is_actionable    Boolean        @default(false)
-  forecast_for     DateTime       @db.Date
-  generated_in     DateTime       @db.Date
-  adjusted_at      DateTime?
-  updated_by       String?        @db.VarChar(100)
-  created_at       DateTime       @default(now())
-  updated_at       DateTime       @updatedAt
+  id                                         Int            @id @default(autoincrement())
+  fg_id                                      String         @db.VarChar(36)
+  month                                      Int            @db.SmallInt
+  year                                       Int            @db.SmallInt
+  trend                                      ForecastTrend  @default(STABLE)
+  model_used                                 ForecastModel  @default(LINEAR_REGRESSION)
+  status                                     ForecastStatus @default(DRAFT)
+  base_forecast                              Decimal        @db.Decimal(18, 2)
+  final_forecast                             Decimal        @db.Decimal(18, 2)
+  system_ratio                               Decimal?       @db.Decimal(7, 2)
+  additional_ratio                           Decimal?       @db.Decimal(7, 2)
+  absolute_error                             Decimal?       @db.Decimal(18, 2)
+  mape                                       Decimal?       @db.Decimal(12, 4)
+  need_produce                               Decimal        @default(0) @db.Decimal(18, 2)
+  is_actionable                              Boolean        @default(false)
+  forecast_for                               DateTime       @db.Date
+  generated_in                               DateTime       @db.Date
+  adjusted_at                                DateTime?
+  updated_by                                 String?        @db.VarChar(100)
+  created_at                                 DateTime       @default(now())
+  updated_at                                 DateTime       @updatedAt
 
   fg FinishGood @relation(fields: [fg_id], references: [id], onDelete: Cascade)
 
@@ -711,19 +721,21 @@ model RawMaterial {
   updated_at            DateTime? @updatedAt
   deleted_at            DateTime?
 
-  unit                 Unit?                     @relation(fields: [unit_id], references: [id], onDelete: SetNull)
-  raw_mat_category     RawMatCategories?         @relation(fields: [raw_mat_categories_id], references: [id], onDelete: Restrict)
-  paired_fg            FinishGood?               @relation("FGPairedRM", fields: [paired_fg_id], references: [id], onDelete: SetNull)
-  supplier_materials   SupplierMaterial[]
-  rm_stocks            RMStock[]
-  rm_issuances         RMIssuance[]
-  forecast_param       RawMaterialForecastParam?
-  rm_forecasts         RMForecast[]
-  rm_safety_stocks     RMSafetyStock[]
-  need_overrides       RMNeedOverride[]
-  recipe_items         FGRecipeItem[]
-  work_orders          RMWorkOrder[]
-  purchase_order_items PurchaseOrderItem[]
+  unit                       Unit?                        @relation(fields: [unit_id], references: [id], onDelete: SetNull)
+  raw_mat_category           RawMatCategories?            @relation(fields: [raw_mat_categories_id], references: [id], onDelete: Restrict)
+  paired_fg                  FinishGood?                  @relation("FGPairedRM", fields: [paired_fg_id], references: [id], onDelete: SetNull)
+  supplier_materials         SupplierMaterial[]
+  rm_stocks                  RMStock[]
+  rm_issuances               RMIssuance[]
+  forecast_param             RawMaterialForecastParam?
+  rm_forecasts               RMForecast[]
+  rm_safety_stocks           RMSafetyStock[]
+  need_overrides             RMNeedOverride[]
+  recipe_items               FGRecipeItem[]
+  work_orders                RMWorkOrder[]
+  recommendation_corrections RMRecommendationCorrection[]
+  work_order_changes         RMWorkOrderChange[]
+  purchase_order_items       PurchaseOrderItem[]
 
   @@index([deleted_at])
   @@index([unit_id])
@@ -745,6 +757,7 @@ model RMWorkOrder {
   year        Int               @db.SmallInt
   quantity    Decimal           @db.Decimal(18, 2)
   status      RMWorkOrderStatus @default(DRAFT)
+  version     Int               @default(1)
   approved_by String?           @db.VarChar(100)
   approved_at DateTime?
   hidden_at   DateTime?
@@ -761,6 +774,46 @@ model RMWorkOrder {
   @@index([year, month, status])
   @@index([year, month, hidden_at, rm_id])
   @@map("rm_work_orders")
+}
+
+model RMRecommendationCorrection {
+  id         String   @id @default(uuid())
+  rm_id      String   @db.VarChar(36)
+  month      Int      @db.SmallInt
+  year       Int      @db.SmallInt
+  quantity   Decimal? @db.Decimal(18, 2)
+  reason     String?  @db.VarChar(500)
+  version    Int      @default(1)
+  created_by String   @db.VarChar(100)
+  updated_by String?  @db.VarChar(100)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+
+  @@unique([rm_id, month, year])
+  @@index([year, month, rm_id])
+  @@map("rm_recommendation_corrections")
+}
+
+model RMWorkOrderChange {
+  id            String                @id @default(uuid())
+  rm_id         String                @db.VarChar(36)
+  month         Int                   @db.SmallInt
+  year          Int                   @db.SmallInt
+  work_order_id Int?
+  type          RMWorkOrderChangeType
+  before        Json?
+  after         Json
+  reason        String?               @db.VarChar(500)
+  created_by    String                @db.VarChar(100)
+  created_at    DateTime              @default(now())
+
+  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+
+  @@index([rm_id, year, month, created_at, id])
+  @@index([work_order_id, created_at])
+  @@map("rm_work_order_changes")
 }
 
 enum MovementEntityType {

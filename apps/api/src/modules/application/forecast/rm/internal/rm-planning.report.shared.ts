@@ -13,7 +13,7 @@ const REPORT_PAGE_SIZE = 500;
 
 export const DEFAULT_RM_PLANNING_COLUMNS: RmPlanningColumnDTO[] = [
     "rm_code", "rm_name", "supplier_group", "source", "forecast-values",
-    "safety_stock", "safety_stock_outlet", "total_safety_stock", "total_need", "total_need_two_months", "recommendation",
+    "safety_stock", "safety_stock_outlet", "total_safety_stock", "total_need", "total_need_two_months", "recommendation", "recommendation_correction",
     "current_stock", "net_stock", "current_stock_open_po", "total_po", "workorder",
 ];
 
@@ -66,6 +66,7 @@ const HEADERS: Record<string, string> = {
     add_ss_ratio: "ADD_SS_RATIO",
     total_need: "TOTAL_NEED",
     recommendation: "RECOMMENDATION",
+    recommendation_correction: "RECOMMENDATION_CORRECTION",
     workorder: "WORKORDER_QTY",
     current_stock: "CURRENT_STOCK",
     net_stock: "NET_STOCK",
@@ -93,6 +94,7 @@ export const singleValue = (id: string, row: ResponseForecastRmDTO): CsvValue =>
         case "add_ss_ratio": return row.add_ss_ratio;
         case "total_need": return row.planning?.total_need ?? row.total_need;
         case "recommendation": return row.recommendation_quantity;
+        case "recommendation_correction": return row.recommendation_correction?.quantity ?? "—";
         case "workorder": return row.work_order_quantity ?? "";
         case "current_stock": return row.current_stock;
         case "net_stock": return row.net_stock;

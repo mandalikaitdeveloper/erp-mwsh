@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePermissions } from "@/features/auth/use.permissions";
+import { cn } from "@/lib/utils";
 import type { PermissionKey } from "@/shared/permissions";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
@@ -41,7 +42,7 @@ export function RmCandidatesList({
 }: RmCandidatesListProps) {
     const { has } = usePermissions();
     const candidates = data ?? [];
-    const [selectedRm, setSelectedRm] = useState<{ slug: string; qty: number } | null>(null);
+    const [selectedCandidate, setSelectedCandidate] = useState<RmCandidateRow | null>(null);
 
     if (!has(readPerm)) return null;
 
@@ -73,17 +74,35 @@ export function RmCandidatesList({
                         <div className="flex flex-col gap-2">
                             {candidates.map((row) => (
                                 <div key={row.rm_slug} className="flex items-center justify-between gap-3 rounded-md border border-border p-3">
-                                    <div>
-                                        <p className="text-sm font-semibold text-foreground">{row.rm_name}</p>
-                                        <p className="text-xs text-muted-foreground">{row.rm_code ?? "-"} · {row.approved_qty} {row.uom ?? ""}</p>
-                                        {row.supplier_name != null && <p className="text-[10px] text-muted-foreground">{row.supplier_name} · {row.source ?? "-"}</p>}
+                                    <div className="space-y-1">
+                                        <div className="flex items-center gap-2">
+                                            <p className="text-sm font-semibold text-foreground">{row.rm_name}</p>
+                                            {row.work_order_status && (
+                                                <span
+                                                    className={cn(
+                                                        "rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest",
+                                                        row.work_order_status === "APPROVED"
+                                                            ? "border-success/25 bg-success/10 text-success"
+                                                            : "border-warning/25 bg-warning/10 text-warning",
+                                                    )}
+                                                >
+                                                    {row.work_order_status}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <p className="text-xs text-muted-foreground">
+                                            {row.rm_code ?? "-"} · Kuantitas WO: {row.work_order_quantity ?? row.approved_qty} {row.uom ?? ""}
+                                        </p>
+                                        {row.supplier_name != null && (
+                                            <p className="text-[10px] text-muted-foreground">{row.supplier_name} · {row.source ?? "-"}</p>
+                                        )}
                                     </div>
                                     {(detailPerm === undefined || has(detailPerm)) && (
                                         <Button
                                             variant="outline"
                                             size="sm"
                                             aria-label={`Detail ${row.rm_name}`}
-                                            onClick={() => setSelectedRm({ slug: row.rm_slug, qty: row.approved_qty })}
+                                            onClick={() => setSelectedCandidate(row)}
                                         >
                                             Detail
                                         </Button>
@@ -96,11 +115,16 @@ export function RmCandidatesList({
             </Card>
             <RmSupplierCompareDialog
                 scope={scope}
-                rmSlug={selectedRm?.slug ?? null}
-                defaultQty={selectedRm?.qty ?? 0}
+                rmSlug={selectedCandidate?.rm_slug ?? null}
+                defaultQty={selectedCandidate?.work_order_quantity ?? selectedCandidate?.approved_qty ?? 0}
+                workOrderId={selectedCandidate?.work_order_id}
+                workOrderVersion={selectedCandidate?.work_order_version}
+                workOrderStatus={selectedCandidate?.work_order_status}
+                month={selectedCandidate?.month}
+                year={selectedCandidate?.year}
                 createPerm={createPerm}
-                open={selectedRm !== null}
-                onOpenChange={(open) => { if (!open) setSelectedRm(null); }}
+                open={selectedCandidate !== null}
+                onOpenChange={(open) => { if (!open) setSelectedCandidate(null); }}
             />
         </>
     );

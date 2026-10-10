@@ -513,7 +513,7 @@ export const getForecastRm = async (
         fetchSalesHistoryMonths(db),
     ]);
 
-    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, preferredMap, recipeAvgMap, workOrders, openPoByRm, openPoMonthlyByRm] =
+    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, preferredMap, recipeAvgMap, workOrders, corrections, openPoByRm, openPoMonthlyByRm] =
         await Promise.all([
             db.rMForecast.findMany({
                 where: {
@@ -546,7 +546,11 @@ export const getForecastRm = async (
             fetchRmAvgSales(db, rmIds, anchorYear, anchorMonth, safetyWindowMonths, useDirectIssuance),
             db.rMWorkOrder.findMany({
                 where: { rm_id: { in: rmIds }, month: anchorMonth, year: anchorYear },
-                select: { id: true, rm_id: true, status: true, quantity: true, hidden_at: true },
+                select: { id: true, rm_id: true, status: true, quantity: true, version: true, approved_by: true, approved_at: true, hidden_at: true },
+            }),
+            db.rMRecommendationCorrection.findMany({
+                where: { rm_id: { in: rmIds }, month: anchorMonth, year: anchorYear },
+                select: { rm_id: true, quantity: true, reason: true, version: true, updated_by: true, updated_at: true },
             }),
             fetchOpenPoQuantityMap(db, rmIds),
             fetchOpenPoMonthlyMap(db, rmIds, anchorYear, anchorMonth),
@@ -570,6 +574,10 @@ export const getForecastRm = async (
         ),
     );
     const workOrderByRm = new Map(workOrders.map((row) => [row.rm_id, row]));
+    const correctionByRm = new Map(corrections.map((row) => [row.rm_id, {
+        quantity: row.quantity?.toNumber() ?? null, reason: row.reason, version: row.version,
+        updated_by: row.updated_by, updated_at: row.updated_at,
+    }]));
 
     const batchItems: ResponseForecastRmDTO[] = orderedRms.map((rm) =>
         buildForecastRmResponse(
@@ -586,6 +594,7 @@ export const getForecastRm = async (
             fgForecastActive,
             openPoByRm.get(rm.id) ?? 0,
             openPoMonthlyByRm.get(rm.id) ?? [],
+            correctionByRm.get(rm.id) ?? null,
         ),
     );
 
@@ -683,7 +692,7 @@ export const getForecastRmDetail = async (
         month: m.month,
     }));
 
-    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, preferredMap, recipeAvgMap, workOrder, openPoByRm, openPoMonthlyByRm] =
+    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, preferredMap, recipeAvgMap, workOrder, correction, openPoByRm, openPoMonthlyByRm] =
         await Promise.all([
             db.rMForecast.findMany({
                 where: {
@@ -713,7 +722,11 @@ export const getForecastRmDetail = async (
             fetchRmAvgSales(db, [rm_id], year, month, safetyWindowMonths, false),
             db.rMWorkOrder.findUnique({
                 where: { rm_id_month_year: { rm_id, month, year } },
-                select: { id: true, status: true, quantity: true, hidden_at: true },
+                select: { id: true, status: true, quantity: true, version: true, approved_by: true, approved_at: true, hidden_at: true },
+            }),
+            db.rMRecommendationCorrection.findUnique({
+                where: { rm_id_month_year: { rm_id, month, year } },
+                select: { quantity: true, reason: true, version: true, updated_by: true, updated_at: true },
             }),
             fetchOpenPoQuantityMap(db, [rm_id]),
             fetchOpenPoMonthlyMap(db, [rm_id], year, month),
@@ -738,6 +751,10 @@ export const getForecastRmDetail = async (
         fgForecastActive,
         openPoByRm.get(rm_id) ?? 0,
         openPoMonthlyByRm.get(rm_id) ?? [],
+        correction ? {
+            quantity: correction.quantity?.toNumber() ?? null, reason: correction.reason,
+            version: correction.version, updated_by: correction.updated_by, updated_at: correction.updated_at,
+        } : null,
     );
 
     const mode = fgForecastActive ? "FG_BOM" : "RM_ENGINE";

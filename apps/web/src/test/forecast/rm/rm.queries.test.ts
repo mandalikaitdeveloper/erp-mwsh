@@ -5,6 +5,7 @@ vi.mock("@/features/forecast/rm/rm.service", () => ({
     list: vi.fn(),
     listWorkOrders: vi.fn(),
     listOpenPo: vi.fn(),
+    getWorkOrderHistory: vi.fn(),
 }));
 vi.mock("@/features/forecast/rm/planning.service", () => ({ report: vi.fn() }));
 import * as planningService from "@/features/forecast/rm/planning.service";
@@ -39,6 +40,23 @@ describe("forecastRmQueries", () => {
         });
         await queryClient.fetchQuery(forecastRmQueries.list(params));
         expect(listMock).toHaveBeenCalledWith(params);
+    });
+
+    it("builds history queryOptions and delegates to getWorkOrderHistory", async () => {
+        const query = { month: 8, year: 2026, page: 1, take: 25 };
+        expect(forecastRmKeys.history("rm-a", query)).toEqual(["forecast-rm", "history", "rm-a", query]);
+        vi.mocked(forecastRmService.getWorkOrderHistory).mockResolvedValueOnce({
+            items: [],
+            total: 0,
+            page: 1,
+            take: 25,
+            query,
+        } as never);
+        const queryClient = new QueryClient({
+            defaultOptions: { queries: { retry: false } },
+        });
+        await queryClient.fetchQuery(forecastRmQueries.history("rm-a", query));
+        expect(forecastRmService.getWorkOrderHistory).toHaveBeenCalledWith("rm-a", query);
     });
 });
 

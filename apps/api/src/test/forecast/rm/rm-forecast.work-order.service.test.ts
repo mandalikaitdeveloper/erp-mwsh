@@ -17,6 +17,8 @@ const WO_ACTOR = "rm-work-order-coverage@test.local";
 const WO_PREFIX = "PO-WO-";
 
 async function cleanup() {
+    await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: RM_ID } });
+    await prisma.rMRecommendationCorrection.deleteMany({ where: { rm_id: RM_ID } });
     await prisma.rMWorkOrder.deleteMany({ where: { rm_id: RM_ID } });
     await prisma.rawMaterial.deleteMany({ where: { id: RM_ID } });
 }
@@ -32,28 +34,26 @@ afterEach(cleanup);
 describe("saveWorkOrder concurrency", () => {
     test("handles two concurrent creates without leaking a unique error", async () => {
         const results = await Promise.allSettled([
-            saveWorkOrder({ rm_slug: RM_SLUG, month: 1, year: 2026, work_order_quantity: 10 }, ACTOR),
-            saveWorkOrder({ rm_slug: RM_SLUG, month: 1, year: 2026, work_order_quantity: 20 }, ACTOR),
+            saveWorkOrder({ rm_slug: RM_SLUG, month: 1, year: 2026, work_order_quantity: 10, expected_work_order_id: null, expected_version: 0 }, ACTOR),
+            saveWorkOrder({ rm_slug: RM_SLUG, month: 1, year: 2026, work_order_quantity: 20, expected_work_order_id: null, expected_version: 0 }, ACTOR),
         ]);
 
-        expect(results.every((result) => result.status === "fulfilled")).toBe(true);
+        expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+        expect(results.filter((result) => result.status === "rejected")).toHaveLength(1);
         expect(await prisma.rMWorkOrder.count({ where: { rm_id: RM_ID, month: 1, year: 2026 } })).toBe(1);
     });
 
-    test("cannot overwrite an approved row", async () => {
-        await saveWorkOrder({ rm_slug: RM_SLUG, month: 1, year: 2026, work_order_quantity: 10 }, ACTOR);
-        await approveWorkOrder({ rm_slug: RM_SLUG, month: 1, year: 2026 }, ACTOR);
-
-        await expect(saveWorkOrder(
-            { rm_slug: RM_SLUG, month: 1, year: 2026, work_order_quantity: 20 },
-            ACTOR,
-        )).rejects.toThrow("Workorder APPROVED harus direset sebelum diubah");
+    test("editing an approved row returns it to draft and requires reapproval", async () => {
+        const draft = await saveWorkOrder({ rm_slug: RM_SLUG, month: 1, year: 2026, work_order_quantity: 10, expected_work_order_id: null, expected_version: 0 }, ACTOR);
+        const approved = await approveWorkOrder({ rm_slug: RM_SLUG, month: 1, year: 2026, work_order_id: draft.id!, expected_version: draft.version! }, ACTOR);
+        const updated = await saveWorkOrder({ rm_slug: RM_SLUG, month: 1, year: 2026, work_order_quantity: 20, expected_work_order_id: approved.id!, expected_version: approved.version! }, ACTOR);
 
         const row = await prisma.rMWorkOrder.findUniqueOrThrow({
             where: { rm_id_month_year: { rm_id: RM_ID, month: 1, year: 2026 } },
         });
-        expect(row.quantity.toNumber()).toBe(10);
-        expect(row.status).toBe("APPROVED");
+        expect(row.quantity.toNumber()).toBe(20);
+        expect(row.status).toBe("DRAFT");
+        expect(updated.approved_by).toBeNull();
     });
 });
 
@@ -131,6 +131,8 @@ describe("Work Order Purchase coverage and reset guard", () => {
 
     afterEach(async () => {
         await seedPurchaseFixtures();
+        await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: WO_RM_ID } });
+        await prisma.rMRecommendationCorrection.deleteMany({ where: { rm_id: WO_RM_ID } });
         await prisma.rMWorkOrder.deleteMany({ where: { rm_id: WO_RM_ID } });
         await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: WO_RM_ID } });
         await prisma.rawMaterial.deleteMany({ where: { id: WO_RM_ID } });
@@ -146,9 +148,9 @@ describe("Work Order Purchase coverage and reset guard", () => {
     });
 
     test("rejects reset when any Purchase allocation exists", async () => {
-        await expect(resetWorkOrder(WO_RM_SLUG, 8, 2026, WO_ACTOR)).rejects.toMatchObject({
+        await expect(resetWorkOrder(WO_RM_SLUG, 8, 2026, workOrderId, 1, WO_ACTOR)).rejects.toMatchObject({
             statusCode: 409, code: "WORK_ORDER_HAS_PURCHASE_ALLOCATIONS",
         });
-        await expect(resetWorkOrder(WO_RM_SLUG, 8, 2026, WO_ACTOR)).rejects.toThrow("DRAFT:PO-WO-BLOCK-A");
+        await expect(resetWorkOrder(WO_RM_SLUG, 8, 2026, workOrderId, 1, WO_ACTOR)).rejects.toThrow("DRAFT:PO-WO-BLOCK-A");
     });
 });

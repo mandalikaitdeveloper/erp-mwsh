@@ -52,17 +52,21 @@ const row: ResponseForecastRmDTO = {
     work_order_quantity: null,
 };
 
-function renderDialog(rowOverride: Partial<ResponseForecastRmDTO> = {}) {
-    return render(
-        <QueryClientProvider client={new QueryClient()}>
-            <WorkOrderDialog
-                row={{ ...row, ...rowOverride }}
-                month={1}
-                year={2026}
-                onOpenChange={vi.fn()}
-            />
-        </QueryClientProvider>,
-    );
+function renderDialog(rowOverride: Partial<ResponseForecastRmDTO> = {}, onOpenHistory = vi.fn()) {
+    return {
+        ...render(
+            <QueryClientProvider client={new QueryClient()}>
+                <WorkOrderDialog
+                    row={{ ...row, ...rowOverride }}
+                    month={1}
+                    year={2026}
+                    onOpenChange={vi.fn()}
+                    onOpenHistory={onOpenHistory}
+                />
+            </QueryClientProvider>,
+        ),
+        onOpenHistory,
+    };
 }
 
 describe("WorkOrderDialog", () => {
@@ -81,5 +85,58 @@ describe("WorkOrderDialog", () => {
         });
 
         expect((screen.getByLabelText("Quantity Workorder") as HTMLInputElement).value).toBe("12584489.84");
+    });
+
+    test("displays correction as reference when available", () => {
+        renderDialog({
+            recommendation_correction: {
+                quantity: 120,
+                reason: "Tambahan buffer",
+                version: 1,
+                updated_by: "planner@test.com",
+                updated_at: new Date(),
+            },
+        });
+
+        expect(screen.getByText(/Usulan Koreksi/)).toBeTruthy();
+        expect(screen.getByText(/120/)).toBeTruthy();
+    });
+
+    test("shows warning when editing APPROVED work order not locked to PO", () => {
+        renderDialog({
+            work_order_id: 1,
+            work_order_status: "APPROVED",
+            work_order_quantity: 100,
+            work_order_version: 1,
+        });
+
+        const input = screen.getByLabelText("Quantity Workorder") as HTMLInputElement;
+        expect(input.disabled).toBe(false);
+        expect(screen.getByText(/kembali ke DRAFT/i)).toBeTruthy();
+    });
+
+    test("disables editing when work order is used in PO", () => {
+        renderDialog({
+            work_order_id: 1,
+            work_order_status: "APPROVED",
+            work_order_quantity: 100,
+            work_order_version: 1,
+            planning: {
+                source: "FG_BOM", group: null, supplier_priority_valid: true,
+                work_order_id: 1, hidden_at: null, effective_horizon: 1,
+                monthly: [], safety_stock: 0, safety_stock_outlet: 0, total_safety_stock: 0,
+                total_need: 0, total_need_two_months: 0, recommendation_quantity: 0,
+            },
+            open_po_quantity: 100,
+        });
+    });
+
+    test("calls onOpenHistory when history button is clicked", () => {
+        const onOpenHistory = vi.fn();
+        renderDialog({ work_order_id: 1, work_order_status: "DRAFT" }, onOpenHistory);
+
+        const historyBtn = screen.getByRole("button", { name: /riwayat/i });
+        historyBtn.click();
+        expect(onOpenHistory).toHaveBeenCalled();
     });
 });

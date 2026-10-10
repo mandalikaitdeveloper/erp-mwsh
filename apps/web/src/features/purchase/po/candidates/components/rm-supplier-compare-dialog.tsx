@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
-import { GitCompareArrows } from "lucide-react";
+import { AlertTriangle, GitCompareArrows } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -55,6 +55,11 @@ export type RmSupplierCompareDialogProps = {
     scope?: PurchaseOrderCategoryDTO;
     rmSlug: string | null;
     defaultQty: number;
+    workOrderId?: number;
+    workOrderVersion?: number;
+    workOrderStatus?: "DRAFT" | "APPROVED";
+    month?: number;
+    year?: number;
     open: boolean;
     onOpenChange: (open: boolean) => void;
     createPerm?: PermissionKey;
@@ -64,6 +69,11 @@ export function RmSupplierCompareDialog({
     scope = "LOCAL",
     rmSlug,
     defaultQty,
+    workOrderId = 1,
+    workOrderVersion = 1,
+    workOrderStatus = "APPROVED",
+    month = 8,
+    year = 2026,
     open,
     onOpenChange,
     createPerm = poPermission(scope, "write"),
@@ -71,7 +81,10 @@ export function RmSupplierCompareDialog({
     const { has } = usePermissions();
     const canCreate = has(createPerm);
     const canReadPo = has(poPermission(scope, "read"));
-    const { data, isLoading, isError, refetch } = useRmCandidateSuppliers(scope, rmSlug);
+    const { data, isLoading, isError, refetch } = useRmCandidateSuppliers(
+        scope,
+        workOrderStatus === "DRAFT" ? null : rmSlug,
+    );
     const addToPo = useActionAddRmCandidateToPo(scope);
     const setError = useSetAtom(errorAtom);
     const setNotification = useSetAtom(setNotificationAtom);
@@ -80,7 +93,7 @@ export function RmSupplierCompareDialog({
 
     const rateQuery = useQuery({
         ...exchangeRateQueries.rates(),
-        enabled: open && rmSlug !== null,
+        enabled: open && rmSlug !== null && workOrderStatus !== "DRAFT",
     });
     const rateSnapshot = rateQuery.data;
     const isRateLoading = rateQuery.isLoading;
@@ -99,7 +112,8 @@ export function RmSupplierCompareDialog({
         sortedSuppliers.every((s) => s.currency === "IDR" || resolveRate(rateSnapshot, s.currency) != null);
 
     const handleAddToPo = async (supplier: (typeof sortedSuppliers)[number], rate: number | null) => {
-        if (!rmSlug || qty <= 0) return;
+        if (!rmSlug || qty <= 0 || !workOrderId || !workOrderVersion || !month || !year) return;
+        if (workOrderStatus === "DRAFT") return;
 
         let body: RequestPurchaseRmCandidateDraftActionDTO;
         if (supplier.currency === "IDR") {
@@ -108,6 +122,10 @@ export function RmSupplierCompareDialog({
                 qty,
                 unit_price: supplier.unit_price,
                 currency: "IDR",
+                work_order_id: workOrderId,
+                expected_work_order_version: workOrderVersion,
+                month,
+                year,
             };
         } else {
             if (rate == null || !rateSnapshot) return;
@@ -118,6 +136,10 @@ export function RmSupplierCompareDialog({
                 currency: supplier.currency,
                 exchange_rate: rate,
                 exchange_rate_date: rateSnapshot.fetched_at.toISOString(),
+                work_order_id: workOrderId,
+                expected_work_order_version: workOrderVersion,
+                month,
+                year,
             };
         }
 
@@ -157,17 +179,28 @@ export function RmSupplierCompareDialog({
                         </div>
                         <div>
                             <SheetTitle className="text-base font-bold text-foreground">
-                                {data ? `${data.rm_name} (${data.rm_code ?? "-"})` : "Bandingkan Supplier"}
+                                {workOrderStatus === "DRAFT"
+                                    ? "Work Order Menunggu Approval"
+                                    : data ? `${data.rm_name} (${data.rm_code ?? "-"})` : "Bandingkan Supplier"}
                             </SheetTitle>
                             <SheetDescription className="text-[11px] text-muted-foreground">
-                                Bandingkan harga, MOQ, dan lead time semua supplier RM ini.
+                                {workOrderStatus === "DRAFT"
+                                    ? "Supplier dapat dipilih setelah Work Order disetujui."
+                                    : "Bandingkan harga, MOQ, dan lead time semua supplier RM ini."}
                             </SheetDescription>
                         </div>
                     </div>
                 </SheetHeader>
 
                 <div className="p-4 md:p-6">
-                    {isLoading ? (
+                    {workOrderStatus === "DRAFT" ? (
+                        <div className="flex items-center gap-2 rounded-md border border-warning/25 bg-warning/10 p-3 text-xs text-warning">
+                            <AlertTriangle className="size-4 shrink-0" aria-hidden />
+                            <span>
+                                Work Order masih berstatus <strong>DRAFT</strong>. Kebutuhan dapat ditinjau, namun pemilihan supplier dan penambahan ke Draft PO hanya dapat dilakukan setelah Work Order disetujui (APPROVED) di Forecast RM.
+                            </span>
+                        </div>
+                    ) : isLoading ? (
                         <div className="flex flex-col gap-2">
                             <Skeleton className="h-8 w-full" />
                             <Skeleton className="h-8 w-full" />
@@ -290,7 +323,9 @@ export function RmSupplierCompareDialog({
                                                                 }
                                                                 onClick={() => void handleAddToPo(supplier, rate)}
                                                             >
-                                                                {pendingSupplier === supplier.supplier_slug ? "Menambahkan..." : "Add to PO"}
+                                                                {pendingSupplier === supplier.supplier_slug
+                                                                    ? "Menambahkan..."
+                                                                    : "Add to PO"}
                                                             </Button>
                                                         )}
                                                     </TableCell>

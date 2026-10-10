@@ -3,8 +3,8 @@ import { assertReportSize, assertSelectedMembership } from "../../../../lib/tabl
 import prisma from "../../../../config/prisma.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { getOrCreateUnit, getOrCreateRMCategory } from "../../../../lib/get-or-create.js";
-import { BadRequestError, NotFoundError, ForbiddenError } from "../../../../lib/errors.js";
-import { isPrismaUniqueError, isPrismaNotFoundError } from "../../../../lib/prisma-errors.js";
+import { BadRequestError, NotFoundError, ForbiddenError, ConflictError } from "../../../../lib/errors.js";
+import { isPrismaUniqueError, isPrismaNotFoundError, isPrismaForeignKeyError } from "../../../../lib/prisma-errors.js";
 import { generateRMSlug, syncSuppliers } from "../shared/rm-write.shared.js";
 import { workbookToCsvBuffer } from "../../../../lib/csv.js";
 import { Prisma } from "@prisma/client";
@@ -318,6 +318,7 @@ export const forceDelete = async (slug: string, _actorEmail: string): Promise<{ 
         return { deleted: true };
     } catch (err) {
         if (isPrismaNotFoundError(err)) throw new NotFoundError("Raw material tidak ditemukan");
+        if (isPrismaForeignKeyError(err)) throw new ConflictError("Raw material masih memiliki data yang direferensikan dan tidak dapat dihapus permanen.", "RM_DELETE_RESTRICTED");
         throw err;
     }
 };
@@ -325,8 +326,13 @@ export const forceDelete = async (slug: string, _actorEmail: string): Promise<{ 
 export const clean = async (_actorEmail: string): Promise<{ deleted: number }> => {
     const count = await prisma.rawMaterial.count({ where: { deleted_at: { not: null } } });
     if (count === 0) throw new BadRequestError("Tidak ada raw material yang akan dihapus");
-    const result = await prisma.rawMaterial.deleteMany({ where: { deleted_at: { not: null } } });
-    return { deleted: result.count };
+    try {
+        const result = await prisma.rawMaterial.deleteMany({ where: { deleted_at: { not: null } } });
+        return { deleted: result.count };
+    } catch (err) {
+        if (isPrismaForeignKeyError(err)) throw new ConflictError("Sebagian raw material masih memiliki data yang direferensikan dan tidak dapat dihapus permanen.", "RM_DELETE_RESTRICTED");
+        throw err;
+    }
 };
 
 type RatesMap = { USD: number; CNY: number; EUR: number; JPY: number };

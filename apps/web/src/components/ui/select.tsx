@@ -46,22 +46,62 @@ function SelectTrigger({
 function SelectContent({
     className,
     children,
-    position = "item-aligned",
+    position = "popper",
     align = "center",
+    onWheel,
+    onTouchMove,
+    ref,
     ...props
 }: React.ComponentProps<typeof SelectPrimitive.Content>) {
+    const internalRef = React.useRef<HTMLDivElement | null>(null);
+
+    React.useEffect(() => {
+        const el = internalRef.current;
+        if (!el) return;
+        const handleNativeScroll = (e: WheelEvent | TouchEvent) => {
+            e.stopPropagation();
+        };
+        el.addEventListener("wheel", handleNativeScroll, { passive: true });
+        el.addEventListener("touchmove", handleNativeScroll, { passive: true });
+        return () => {
+            el.removeEventListener("wheel", handleNativeScroll);
+            el.removeEventListener("touchmove", handleNativeScroll);
+        };
+    }, []);
+
+    const setRef = React.useCallback(
+        (node: HTMLDivElement | null) => {
+            internalRef.current = node;
+            if (typeof ref === "function") {
+                ref(node);
+            } else if (ref && typeof ref === "object") {
+                ref.current = node;
+            }
+        },
+        [ref]
+    );
+
     return (
         <SelectPrimitive.Portal>
             <SelectPrimitive.Content
+                ref={setRef}
                 data-slot="select-content"
                 className={cn(
-                    "bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 relative z-50 max-h-(--radix-select-content-available-height) min-w-32 origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-md border shadow-md",
+                    "bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 relative z-50 max-h-[var(--radix-select-content-available-height,20rem)] min-w-32 origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-md border shadow-md",
                     position === "popper" &&
                         "data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1",
                     className
                 )}
                 position={position}
                 align={align}
+                onWheel={(e) => {
+                    e.stopPropagation();
+                    onWheel?.(e);
+                }}
+                onTouchMove={(e) => {
+                    e.stopPropagation();
+                    onTouchMove?.(e);
+                }}
                 {...props}
             >
                 <SelectScrollUpButton />
@@ -69,7 +109,7 @@ function SelectContent({
                     className={cn(
                         "p-1",
                         position === "popper" &&
-                            "h-(--radix-select-trigger-height) w-full min-w-(--radix-select-trigger-width) scroll-my-1"
+                            "w-full min-w-(--radix-select-trigger-width) scroll-my-1"
                     )}
                 >
                     {children}
@@ -79,6 +119,7 @@ function SelectContent({
         </SelectPrimitive.Portal>
     );
 }
+
 
 function SelectLabel({ className, ...props }: React.ComponentProps<typeof SelectPrimitive.Label>) {
     return (

@@ -25,6 +25,9 @@ let runToken: string;
 let adjustToken: string;
 let finalizeToken: string;
 let unfinalizeToken: string;
+let workOrderWriteToken: string;
+let workOrderApproveToken: string;
+let workOrderCorrectionToken: string;
 
 const ROUTE_ACTOR_EMAIL = "forecast-rm-route@test.local";
 const RM_PREFIX = "FC-RM-ROUTE-";
@@ -63,6 +66,8 @@ const endpointAuthCases = [
     { name: "save workorder", path: "/api/app/forecast/rm/workorder", method: "PUT" as const, body: { rm_slug: "kain-katun-route", month: 1, year: 2026, work_order_quantity: 1250 }, deniedToken: () => readToken },
     { name: "approve workorder", path: "/api/app/forecast/rm/workorder/approve", method: "PATCH" as const, body: { rm_slug: "kain-katun-route", month: 1, year: 2026 }, deniedToken: () => adjustToken },
     { name: "reset workorder", path: "/api/app/forecast/rm/workorder/kain-katun-route?month=1&year=2026", method: "DELETE" as const, deniedToken: () => readToken },
+    { name: "work order correction", path: "/api/app/forecast/rm/correction/kain-katun-route", method: "PUT" as const, body: { month: 1, year: 2026, quantity: 100, expected_version: 0 }, deniedToken: () => noPermToken },
+    { name: "work order history", path: "/api/app/forecast/rm/workorder/kain-katun-route/history?month=1&year=2026", method: "GET" as const, deniedToken: () => runToken },
     { name: "work orders", path: "/api/app/forecast/rm/workorders?status=APPROVED&page=1&take=25", method: "GET" as const, deniedToken: () => noPermToken },
     { name: "open po drill-down", path: "/api/app/forecast/rm/kain-katun-route/open-po?month=1&year=2026", method: "GET" as const, deniedToken: () => noPermToken },
     { name: "planning horizon", path: "/api/app/forecast/rm/planning/horizon", method: "PATCH" as const, body: { rm_slugs: ["kain-katun-route"], total_need_horizon: 3 }, deniedToken: () => readToken },
@@ -77,6 +82,8 @@ async function cleanupRouteFixtures() {
     const runJobs = await getForecastRmRunQueue().getJobs(["waiting", "active", "completed", "failed", "delayed"]);
     await Promise.all(runJobs.map((job) => job.remove().catch(() => undefined)));
     await prisma.loggingActivity.deleteMany({ where: { email: ROUTE_ACTOR_EMAIL } });
+    await prisma.rMWorkOrderChange.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+    await prisma.rMRecommendationCorrection.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po: { slug: { startsWith: PO_PREFIX } } } });
     await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: { slug: { startsWith: PO_PREFIX } } } } });
     await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: { startsWith: PO_PREFIX } } } });
@@ -127,6 +134,9 @@ beforeAll(async () => {
     adjustToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:adjust"], is_system: false, email: ROUTE_ACTOR_EMAIL });
     finalizeToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:finalize"], is_system: false, email: ROUTE_ACTOR_EMAIL });
     unfinalizeToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:unfinalize"], is_system: false, email: ROUTE_ACTOR_EMAIL });
+    workOrderWriteToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:workorder-write"], is_system: false, email: ROUTE_ACTOR_EMAIL });
+    workOrderApproveToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:workorder-approve"], is_system: false, email: ROUTE_ACTOR_EMAIL });
+    workOrderCorrectionToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:workorder-correction"], is_system: false, email: ROUTE_ACTOR_EMAIL });
 });
 
 async function seedRmWithHistory(suffix: string) {
@@ -738,65 +748,106 @@ describe("PATCH /api/app/forecast/rm/total-need-horizon", () => {
 });
 
 describe("Forecast RM Workorder", () => {
-    test("saves a draft, approves it without creating Open PO, and resets the approved row", async () => {
+    test("saves and approves a Work Order; editing returns it to DRAFT until reapproved", async () => {
         const rm = await seedRmWithHistory("WO-A");
 
         const saveRes = await app.request("/api/app/forecast/rm/workorder", {
             method: "PUT",
-            headers: json(adjustToken),
+            headers: json(workOrderWriteToken),
             body: JSON.stringify({
                 rm_slug: rm.slug,
                 month: 1,
                 year: 2026,
                 work_order_quantity: 1250,
+                expected_work_order_id: null,
+                expected_version: 0,
             }),
         });
         expect(saveRes.status).toBe(200);
-        expect((await saveRes.json()).data).toMatchObject({ status: "DRAFT", quantity: 1250 });
+        const draft = (await saveRes.json()).data;
+        expect(draft).toMatchObject({ status: "DRAFT", quantity: 1250, version: 1 });
 
         const approveRes = await app.request("/api/app/forecast/rm/workorder/approve", {
             method: "PATCH",
-            headers: json(finalizeToken),
-            body: JSON.stringify({ rm_slug: rm.slug, month: 1, year: 2026 }),
+            headers: json(workOrderApproveToken),
+            body: JSON.stringify({ rm_slug: rm.slug, month: 1, year: 2026, work_order_id: draft.id, expected_version: draft.version }),
         });
         expect(approveRes.status).toBe(200);
-        expect((await approveRes.json()).data).toMatchObject({ status: "APPROVED", quantity: 1250 });
+        const approved = (await approveRes.json()).data;
+        expect(approved).toMatchObject({ status: "APPROVED", quantity: 1250 });
 
         const overwriteRes = await app.request("/api/app/forecast/rm/workorder", {
             method: "PUT",
-            headers: json(adjustToken),
+            headers: json(workOrderWriteToken),
             body: JSON.stringify({
                 rm_slug: rm.slug,
                 month: 1,
                 year: 2026,
                 work_order_quantity: 1500,
+                expected_work_order_id: approved.id,
+                expected_version: approved.version,
             }),
         });
-        expect(overwriteRes.status).toBe(400);
+        expect(overwriteRes.status).toBe(200);
+        const updatedDraft = (await overwriteRes.json()).data;
+        expect(updatedDraft).toMatchObject({ status: "DRAFT", quantity: 1500, approved_by: null });
 
-        const listRes = await app.request(
-            `/api/app/forecast/rm?start_month=1&start_year=2026&search=${encodeURIComponent(RM_PREFIX)}`,
-            { headers: auth(readToken) },
-        );
-        const row = findRow((await listRes.json()).data.items, rm.slug);
-        expect(row).toMatchObject({ work_order_status: "APPROVED", work_order_quantity: 1250 });
+        const workOrderAfterEdit = await prisma.rMWorkOrder.findUniqueOrThrow({
+            where: { rm_id_month_year: { rm_id: rm.id, month: 1, year: 2026 } },
+        });
+        expect(workOrderAfterEdit.status).toBe("DRAFT");
+        expect(workOrderAfterEdit.quantity.toNumber()).toBe(1500);
+        expect(workOrderAfterEdit.approved_by).toBeNull();
+
+        const reapproveRes = await app.request("/api/app/forecast/rm/workorder/approve", {
+            method: "PATCH", headers: json(workOrderApproveToken),
+            body: JSON.stringify({ rm_slug: rm.slug, month: 1, year: 2026, work_order_id: updatedDraft.id, expected_version: updatedDraft.version }),
+        });
+        expect(reapproveRes.status).toBe(200);
+        const approvedAgain = (await reapproveRes.json()).data;
 
         const resetRes = await app.request(
-            `/api/app/forecast/rm/workorder/${rm.slug}?month=1&year=2026`,
-            { method: "DELETE", headers: auth(adjustToken) },
+            `/api/app/forecast/rm/workorder/${rm.slug}?month=1&year=2026&work_order_id=${approvedAgain.id}&expected_version=${approvedAgain.version}`,
+            { method: "DELETE", headers: auth(workOrderWriteToken) },
         );
         expect(resetRes.status).toBe(200);
-        expect((await resetRes.json()).data).toMatchObject({ status: "APPROVED", quantity: 1250 });
+        expect((await resetRes.json()).data).toMatchObject({ status: "APPROVED", quantity: 1500 });
     });
 
     test("rejects approving a Workorder that does not exist", async () => {
         const rm = await seedRmWithHistory("WO-B");
         const res = await app.request("/api/app/forecast/rm/workorder/approve", {
             method: "PATCH",
-            headers: json(finalizeToken),
-            body: JSON.stringify({ rm_slug: rm.slug, month: 1, year: 2026 }),
+            headers: json(workOrderApproveToken),
+            body: JSON.stringify({ rm_slug: rm.slug, month: 1, year: 2026, work_order_id: 1, expected_version: 1 }),
         });
         expect(res.status).toBe(404);
+    });
+});
+
+describe("RM recommendation correction and history routes", () => {
+    test("persists per-period correction, preserves Work Order, and returns audit history", async () => {
+        const rm = await seedRmWithHistory("CORR");
+        const workOrder = await prisma.rMWorkOrder.create({
+            data: { rm_id: rm.id, month: 1, year: 2026, quantity: 125, created_by: ROUTE_ACTOR_EMAIL },
+        });
+
+        const correctionRes = await app.request(`/api/app/forecast/rm/correction/${rm.slug}`, {
+            method: "PUT",
+            headers: json(workOrderCorrectionToken),
+            body: JSON.stringify({ month: 1, year: 2026, quantity: 140, reason: "Checked", expected_version: 0 }),
+        });
+        expect(correctionRes.status).toBe(200);
+        expect((await correctionRes.json()).data).toMatchObject({ quantity: 140, reason: "Checked", version: 1 });
+
+        const historyRes = await app.request(`/api/app/forecast/rm/workorder/${rm.slug}/history?month=1&year=2026`, {
+            headers: auth(readToken),
+        });
+        expect(historyRes.status).toBe(200);
+        expect((await historyRes.json()).data.items[0]).toMatchObject({
+            type: "CORRECTION_UPDATED", after: { quantity: 140, reason: "Checked", version: 1 },
+        });
+        expect((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: workOrder.id } })).quantity.toNumber()).toBe(125);
     });
 });
 
@@ -884,8 +935,8 @@ describe("GET /api/app/forecast/rm/workorders", () => {
         });
 
         const res = await app.request(
-            `/api/app/forecast/rm/workorder/${rm.slug}?month=8&year=2026`,
-            { method: "DELETE", headers: auth(adjustToken) },
+            `/api/app/forecast/rm/workorder/${rm.slug}?month=8&year=2026&work_order_id=${wo.id}&expected_version=${wo.version}`,
+            { method: "DELETE", headers: auth(workOrderWriteToken) },
         );
         expect(res.status).toBe(409);
         const bodyText = await res.text();
@@ -899,7 +950,7 @@ describe("GET /api/app/forecast/rm/workorders", () => {
             for (const request of [
                 { path: `/reset/${rm.slug}?month=8&year=2026`, method: "DELETE" },
                 { path: "/period?month=8&year=2026", method: "DELETE" },
-                { path: `/workorder/${rm.slug}?month=8&year=2026`, method: "DELETE" },
+                { path: `/workorder/${rm.slug}?month=8&year=2026&work_order_id=${wo.id}&expected_version=${wo.version}`, method: "DELETE" },
                 { path: "/bulk-reset", method: "PATCH", body: { rm_slugs: [rm.slug], month: 8, year: 2026 } },
             ]) {
                 const response = await app.request(`/api/app/forecast/rm${request.path}`, {

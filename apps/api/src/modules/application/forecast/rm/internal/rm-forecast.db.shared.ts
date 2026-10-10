@@ -13,6 +13,7 @@ export type ForecastRmReadDb = Pick<
     | "fGIssuance"
     | "forecastSetting"
     | "rMWorkOrder"
+    | "rMRecommendationCorrection"
     // FG projection capabilities (Recipes BOM source) — the RM read reuses
     // `loadBomProjection`, which needs these FG delegates.
     | "finishGood"
