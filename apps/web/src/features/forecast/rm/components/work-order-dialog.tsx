@@ -46,6 +46,7 @@ export function WorkOrderDialog({
     const workOrderId = row.work_order_id ?? null;
     const workOrderVersion = row.work_order_version ?? 0;
     const isApproved = row.work_order_status === "APPROVED";
+    const correction = row.recommendation_correction;
 
     const save = () => {
         if (!validQuantity) return;
@@ -120,6 +121,13 @@ export function WorkOrderDialog({
                         </p>
                     </div>
                 </div>
+
+                {correction?.quantity != null && (
+                    <div className="rounded-md border border-info/25 bg-info/10 p-2.5 text-xs">
+                        <p className="font-bold text-info">Usulan Koreksi (Purchasing): {formatRmQuantity(correction.quantity)}</p>
+                        {correction.reason && <p className="mt-0.5 text-muted-foreground">Alasan: {correction.reason}</p>}
+                    </div>
+                )}
 
                 <div className="space-y-2">
                     <Label htmlFor="work-order-quantity" className="text-[10px] font-extrabold uppercase text-muted-foreground">

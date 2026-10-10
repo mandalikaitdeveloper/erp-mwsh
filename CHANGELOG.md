@@ -45,7 +45,11 @@
   and `PUT .../:rm_slug/correction`, gated by the new category-scoped keys
   `purchase:po:<category>:candidate-approve` / `candidate-correction`. Bucket
   rows carry the current `correction`, and the detail sheet shows Work Order
-  status/quantity with Approve (DRAFT only) plus the correction form.
+  status/quantity with Approve (DRAFT only) plus the correction form; once
+  APPROVED the correction step is hidden and the sheet goes straight to
+  supplier selection. Forecast RM shows the Purchasing correction read-only as
+  a marker under the Work Order action and as a reference in the Work Order
+  dialog.
 
 - Read-only Outlet Sales and BARDAT pages display uploaded monthly JSON as FG
   grids with URL filters, FG pagination, explicit page totals and filtered totals.

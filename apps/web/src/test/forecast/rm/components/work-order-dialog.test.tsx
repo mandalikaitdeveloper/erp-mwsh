@@ -86,7 +86,7 @@ describe("WorkOrderDialog", () => {
         expect((screen.getByLabelText("Quantity Workorder") as HTMLInputElement).value).toBe("12584489.84");
     });
 
-    test("does not offer approval or correction; both live in Purchase Candidates", () => {
+    test("shows the Purchasing correction as read-only reference without an Approve action", () => {
         renderDialog({
             work_order_id: 1,
             work_order_status: "DRAFT",
@@ -96,7 +96,9 @@ describe("WorkOrderDialog", () => {
         });
 
         expect(screen.queryByRole("button", { name: /Approve/ })).toBeNull();
-        expect(screen.queryByText(/Usulan Koreksi/)).toBeNull();
+        expect(screen.getByText(/Usulan Koreksi \(Purchasing\): 120/)).toBeTruthy();
+        expect(screen.getByText(/Alasan: Tambahan buffer/)).toBeTruthy();
+        expect(screen.queryByLabelText(/Kuantitas koreksi/)).toBeNull();
         expect(screen.getByRole("button", { name: /Simpan Draft/ })).toBeTruthy();
     });
 

@@ -1,6 +1,6 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { Link } from "@tanstack/react-router";
-import { LockKeyhole } from "lucide-react";
+import { LockKeyhole, MessageSquareWarning } from "lucide-react";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { Button } from "@/components/ui/button";
 import { Can } from "@/components/auth/can";
@@ -63,6 +63,14 @@ function NeedCells({ row, periods, onEdit, readOnly = false }: {
     </Tooltip>)}</div>;
 }
 
+// Correction is proposed in Purchase Candidates; Forecast RM only flags it, and
+// only when one exists. Lives in the pinned Material column so it is visible
+// without scrolling to the Work Order column.
+function CorrectionBadge({ correction }: { correction: ResponseForecastRmDTO["recommendation_correction"] }) {
+    if (correction?.quantity == null) return null;
+    return <span role="status" aria-label={`Ada usulan koreksi ${formatRmQuantity(correction.quantity)}`} title={correction.reason ?? undefined} className="mt-1 inline-flex w-fit items-center gap-1 rounded-full border border-warning/40 bg-warning/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-warning"><MessageSquareWarning className="size-3" aria-hidden /> Koreksi: {formatRmQuantity(correction.quantity)}</span>;
+}
+
 export function getRmRecommendationColumns(options: Parameters<typeof getForecastRmColumns>[0] & {
     onEditHorizon: (row: ResponseForecastRmDTO) => void;
 }): ColumnDef<ResponseForecastRmDTO>[] {
@@ -78,6 +86,7 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
             </Can>
             <p className="text-[9px] text-muted-foreground">{row.original.rm_code ?? "Tanpa kode"}</p>
             {row.original.planning && !row.original.planning.supplier_priority_valid && <p className="text-[9px] text-destructive">Supplier prioritas tidak valid</p>}
+            <CorrectionBadge correction={row.original.recommendation_correction} />
         </div> },
         { id: "moq", header: "MOQ", cell: ({ row }) => <Quantity value={row.original.moq} /> },
         { id: "recipe_safety_stock_avg", header: () => <span className="flex items-center text-[9px] uppercase">Safety Stock<FormulaHint title="Safety Stock" formula="Safety Stock dasar dari planning aktif" description="Nilai sesuai sumber Forecast aktif; tidak menghitung ulang engine atau BOM di frontend." /></span>, cell: ({ row }) => <span className="text-sm font-bold tabular-nums text-foreground">{formatRmQuantity(row.original.planning?.safety_stock ?? row.original.effective_safety_stock)}</span> },

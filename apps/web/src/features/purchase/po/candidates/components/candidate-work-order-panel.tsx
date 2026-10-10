@@ -34,7 +34,8 @@ const conflictMessage = (error: unknown, fallback: string) =>
 /**
  * Approval and correction for one candidate Work Order. Both live here, not in
  * Forecast RM, because a Work Order is only acted on by Purchasing before it
- * enters a Draft PO.
+ * enters a Draft PO. Once APPROVED the correction step is over and the sheet
+ * moves straight to supplier selection.
  */
 export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder, correction, uom }: CandidateWorkOrderPanelProps) {
     const approve = useActionApproveCandidateWorkOrder(scope);
@@ -114,6 +115,7 @@ export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder,
                 )}
             </div>
 
+            {isDraft && (
             <div className="flex flex-col gap-2 border-t border-border pt-3">
                 <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Usulan Koreksi</p>
                 <p className="text-xs text-muted-foreground">
@@ -163,6 +165,7 @@ export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder,
                     </div>
                 </Can>
             </div>
+            )}
         </section>
     );
 }
