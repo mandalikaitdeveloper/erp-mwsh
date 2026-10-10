@@ -188,6 +188,15 @@ test("Forecast Outlet SS uses the Sales History window of monthly totals ending 
         expect((await loadForecastOutletSafetyStock(prisma, 2026, 12)).get(`${prefix}FG-1`)).toBe(12);
         // No file in the whole window → empty map.
         expect((await loadForecastOutletSafetyStock(prisma, 2026, 9)).size).toBe(0);
+        // Z follows forecast_settings.outlet_service_level: 95% → SD 9.5 × 1.645 → CEIL 16.
+        const previousLevel = (await prisma.forecastSetting.findUnique({ where: { id: 1 } }))?.outlet_service_level ?? null;
+        await prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, outlet_service_level: 95 }, update: { outlet_service_level: 95 } });
+        try {
+            expect((await loadForecastOutletSafetyStock(prisma, 2027, 1)).get(`${prefix}FG-1`)).toBe(16);
+        } finally {
+            if (previousLevel === null) await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
+            else await prisma.forecastSetting.update({ where: { id: 1 }, data: { outlet_service_level: previousLevel } });
+        }
     } finally {
         await rm(join(root, "sales/2026-10.json"));
         await rm(join(root, "sales/2026-12.json"));

@@ -33,6 +33,9 @@ const mutateSpies = vi.hoisted(() => ({
     bulkReset: vi.fn(),
 }));
 
+vi.mock("@/features/forecast/components/forecast-filter-dialog", () => ({
+    ForecastFilterDialog: () => null,
+}));
 vi.mock("@/features/forecast/use.forecast", () => ({
     useForecastQuery: vi.fn(),
     useForecastTableState: vi.fn(),

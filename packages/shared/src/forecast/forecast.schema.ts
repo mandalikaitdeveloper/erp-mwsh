@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   ForecastExportModeEnumSchema,
   ForecastModelEnumSchema,
+  GenderEnumSchema,
   ForecastRunModelEnumSchema,
   ForecastStatusEnumSchema,
   ForecastTrendEnumSchema,
@@ -48,6 +49,10 @@ export const QueryForecastSchema = z.object({
     .transform((value) => value || undefined)
     .optional(),
   status: ForecastStatusEnumSchema.optional(),
+  // Product filters (Filter dialog); mirror QueryFGSchema shapes.
+  category_slug: z.string({ message: "Kategori tidak valid" }).trim().min(1, "Kategori tidak valid").max(100, "Kategori maksimal 100 karakter").optional(),
+  size: zQueryNumber.pipe(z.number().int("Ukuran wajib bilangan bulat").positive("Ukuran harus lebih besar dari 0")).optional(),
+  gender: GenderEnumSchema.optional(),
   sortBy: z.enum(["code", "need_produce"]).optional(),
   sortOrder: z.enum(["asc", "desc"]).optional(),
   page: zQueryNumber.pipe(z.number().int().positive()).optional(),
@@ -228,6 +233,9 @@ const forecastReportColumn = z.union([
 const forecastReportQuery = z.object({
   search: QueryForecastSchema.shape.search,
   status: QueryForecastSchema.shape.status,
+  category_slug: QueryForecastSchema.shape.category_slug,
+  size: z.number().int().positive().optional(),
+  gender: QueryForecastSchema.shape.gender,
   sortBy: QueryForecastSchema.shape.sortBy,
   sortOrder: QueryForecastSchema.shape.sortOrder,
   horizon: z.number().int().min(1).max(12).optional(),

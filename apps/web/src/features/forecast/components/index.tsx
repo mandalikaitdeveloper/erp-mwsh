@@ -32,6 +32,7 @@ import { FORECAST_MONTH_NAMES, YEAR_OPTIONS } from "./period-label";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 import { isForecastReportColumnId } from "@erp/shared/forecast/forecast-report";
 import { ForecastCsvExportButton } from "./csv-export-button";
+import { ForecastFilterDialog } from "./forecast-filter-dialog";
 
 const STATUS_OPTIONS = [
     { label: "Draft", value: "DRAFT" },
@@ -203,6 +204,7 @@ export function ForecastList() {
                                     />
                                 </div>
                             )}
+                            <ForecastFilterDialog values={table.filters} onApply={table.setFilters} onReset={table.resetFilters} />
                         </div>
 
                         <div

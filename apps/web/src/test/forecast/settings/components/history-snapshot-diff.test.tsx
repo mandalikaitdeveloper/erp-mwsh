@@ -57,6 +57,7 @@ describe("SnapshotDiff — SETTINGS kind", () => {
             sales_history_months: 3,
             safety_window_months: 4,
             fg_forecast_active: true,
+            outlet_service_level: 80,
             auto_selection_metric: "MAE",
             auto_mape_threshold: null,
         };
@@ -67,6 +68,7 @@ describe("SnapshotDiff — SETTINGS kind", () => {
             sales_history_months: 3,
             safety_window_months: 4,
             fg_forecast_active: false,
+            outlet_service_level: 80,
             auto_selection_metric: "MAPE",
             auto_mape_threshold: 15.5,
         };

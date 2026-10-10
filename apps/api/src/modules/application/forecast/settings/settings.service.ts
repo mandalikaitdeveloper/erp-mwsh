@@ -85,6 +85,7 @@ function settingResponse(row: {
     sales_history_months: number;
     safety_window_months: number;
     fg_forecast_active: boolean;
+    outlet_service_level: Prisma.Decimal;
     auto_selection_metric: "MAE" | "MAPE";
     auto_mape_threshold: Prisma.Decimal | null;
     updated_by: string | null;
@@ -92,6 +93,7 @@ function settingResponse(row: {
 }): ResponseForecastSettingDTO {
     return {
         ...row,
+        outlet_service_level: Number(row.outlet_service_level),
         auto_mape_threshold: asNumber(row.auto_mape_threshold),
     };
 }
@@ -179,6 +181,7 @@ export async function updateGlobalSettings(
                 sales_history_months: Number(parsed.sales_history_months),
                 safety_window_months: Number(parsed.safety_window_months),
                 fg_forecast_active: parsed.fg_forecast_active,
+                outlet_service_level: parsed.outlet_service_level,
                 auto_selection_metric: metric,
                 auto_mape_threshold: mapeThreshold,
                 updated_by: actorEmail,
@@ -191,6 +194,7 @@ export async function updateGlobalSettings(
             sales_history_months: before.sales_history_months,
             safety_window_months: before.safety_window_months,
             fg_forecast_active: before.fg_forecast_active,
+            outlet_service_level: Number(before.outlet_service_level),
             auto_selection_metric: before.auto_selection_metric,
             auto_mape_threshold: asNumber(before.auto_mape_threshold),
         });
@@ -201,6 +205,7 @@ export async function updateGlobalSettings(
             sales_history_months: after.sales_history_months,
             safety_window_months: after.safety_window_months,
             fg_forecast_active: after.fg_forecast_active,
+            outlet_service_level: Number(after.outlet_service_level),
             auto_selection_metric: after.auto_selection_metric,
             auto_mape_threshold: asNumber(after.auto_mape_threshold),
         });

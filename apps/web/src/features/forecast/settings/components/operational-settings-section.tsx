@@ -2,11 +2,15 @@ import type { UseFormReturn } from "react-hook-form";
 import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { SelectForm, type Option } from "@/components/ui/form/select";
 import type { RequestForecastSettingDTO } from "@erp/shared/forecast/settings/settings.schema";
+import { SAFETY_STOCK_SERVICE_LEVELS } from "@erp/shared/outlet/safety-stock/safety-stock.schema";
+import { formatZ } from "@/features/outlet/safety-stock/format";
 
 const MONTH_OPTIONS: Option[] = Array.from({ length: 12 }, (_, index) => {
   const month = index + 1;
   return { value: month, label: String(month) };
 });
+// One global Z for Outlet Safety Stock inside Forecast FG/RM/BOM.
+const OUTLET_LEVEL_OPTIONS: Option[] = SAFETY_STOCK_SERVICE_LEVELS.map((level) => ({ value: level, label: `${level}% (Z ${formatZ(level)})` }));
 
 interface OperationalSettingsSectionProps {
   form: UseFormReturn<RequestForecastSettingDTO>;
@@ -44,7 +48,19 @@ export function OperationalSettingsSection({
             disabled={!canWrite}
             error={form.formState.errors.safety_window_months}
           />
+          <SelectForm
+            control={form.control}
+            name="outlet_service_level"
+            label="Target Layanan Safety Stock Outlet"
+            options={OUTLET_LEVEL_OPTIONS}
+            placeholder="Pilih target layanan"
+            disabled={!canWrite}
+            error={form.formState.errors.outlet_service_level}
+          />
         </div>
+        <p className="mt-2 text-[11px] text-muted-foreground">
+          Z Safety Stock Toko dipakai Forecast FG, Rekomendasi RM, dan BOM; dihitung dari total Sales bulanan tiap toko pada jendela Riwayat Penjualan.
+        </p>
       </div>
 
       <div className="flex flex-col gap-3 rounded-md border border-border bg-muted p-4">
