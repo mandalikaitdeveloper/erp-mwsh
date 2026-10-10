@@ -43,7 +43,9 @@ test("registry has only category-scoped PO lifecycle permissions", () => {
   expect(PERMISSIONS.purchase.importApprove).toBe("purchase:po:import:approve");
   expect(PERMISSIONS.purchase.localReverse).toBe("purchase:po:local:reverse");
   expect(PERMISSIONS.purchase.localApprove).toBe("purchase:po:local:approve");
-  expect(getAllPermissionKeys().filter((key) => key.startsWith("purchase:po:"))).toHaveLength(24);
+  expect(PERMISSIONS.purchase.fragranceCandidateApprove).toBe("purchase:po:fragrance:candidate-approve");
+  expect(PERMISSIONS.purchase.localCandidateCorrection).toBe("purchase:po:local:candidate-correction");
+  expect(getAllPermissionKeys().filter((key) => key.startsWith("purchase:po:"))).toHaveLength(30);
 
   for (const legacy of [
     "purchase:po:read",
@@ -55,6 +57,8 @@ test("registry has only category-scoped PO lifecycle permissions", () => {
     "purchase:candidates:general:read",
     "purchase:candidates:fragrance:read",
     "purchase:candidates:fragrance:create",
+    "forecast:rm:workorder-approve",
+    "forecast:rm:workorder-correction",
   ]) {
     expect(isValidPermissionKey(legacy)).toBe(false);
   }
