@@ -127,3 +127,35 @@ export const sumOutletSafetyStock = (
     }
     return totals;
 };
+
+/**
+ * Forecast variant: one total per calendar month (oldest first) per outlet × product,
+ * sample SD across those months, fixed 80% reserve, CEIL per pair before summing.
+ * Fewer than two months (or no variation) yields 0.
+ */
+export const sumOutletSafetyStockMonthly = (
+    monthlyRows: ReadonlyArray<ReadonlyArray<{ outlet_code: string; product_code: string; quantity: number }>>,
+    outletCodes: ReadonlySet<string>,
+    productCodes: ReadonlySet<string>,
+): Map<string, number> => {
+    const z = SAFETY_STOCK_Z_BY_LEVEL[80];
+    if (z === undefined) throw new Error("Tabel Z target layanan tidak sinkron dengan kontrak");
+    const pairs = new Map<string, { productCode: string; months: number[] }>();
+    monthlyRows.forEach((rows, index) => {
+        for (const row of rows) {
+            if (!outletCodes.has(row.outlet_code) || !productCodes.has(row.product_code)) continue;
+            const key = JSON.stringify([row.outlet_code, row.product_code]);
+            const pair = pairs.get(key) ?? { productCode: row.product_code, months: monthlyRows.map(() => 0) };
+            pair.months[index] = (pair.months[index] ?? 0) + row.quantity;
+            pairs.set(key, pair);
+        }
+    });
+    const totals = new Map<string, number>();
+    for (const pair of pairs.values()) {
+        const safety = pair.months.length < 2 ? 0 : calculateSafetyStock(pair.months, z).safety_stock;
+        const value = (totals.get(pair.productCode) ?? 0) + safety;
+        if (!Number.isSafeInteger(value)) throw new Error("Total Safety Stock Outlet tidak valid");
+        totals.set(pair.productCode, value);
+    }
+    return totals;
+};

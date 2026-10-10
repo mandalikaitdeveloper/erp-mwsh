@@ -140,7 +140,11 @@ test("a missing neighbor marks the boundary week incomplete instead of failing",
 
 test("a corrupt selected file fails closed instead of being skipped", async () => {
     await writeFile(join(root, "sales", "2026-10.json"), "{");
-    await expect(detail(query({ month: "10", year: "2026" }))).rejects.toThrow();
+    try {
+        await expect(detail(query({ month: "10", year: "2026" }))).rejects.toThrow();
+    } finally {
+        await rm(join(root, "sales", "2026-10.json"));
+    }
 });
 
 test("detail drops a summary-only sort key from its echo and falls back to product order", async () => {
@@ -156,31 +160,36 @@ test("Forecast FG reads M−1 Outlet SS consistently in list, selected report an
     const forecastQuery = QueryForecastSchema.parse({ start_month: "12", start_year: "2026", search: `${prefix}FG-1`, take: "1" });
     const list = await get(forecastQuery);
     const fg = list.items.find(row => row.fg_code === `${prefix}FG-1`)!;
-    expect(fg.safety_stock_outlet).toBe(3);
+    // Only Nov has a file in the Sep–Nov window → one month, no variance → 0.
+    expect(fg.safety_stock_outlet).toBe(0);
     const request: import("@erp/shared/forecast/forecast.schema").RequestForecastReportDTO = { scope: "SELECTED", selected_ids: [fg.fg_slug],
         columns: ["fg_code", "safety_stock"],
         query: { start_month: 12, start_year: 2026, search: `${prefix}FG-1` } };
-    // Report columns merge Outlet SS into TOTAL SAFETY STOCK (Forecast SS + Outlet SS).
-    const total = fg.safety_stock + 3;
+    // One report column: the total with its Forecast + Outlet breakdown.
+    const breakdown = `${fg.safety_stock} (FC ${fg.safety_stock} + Toko 0)`;
     const report = await reportRows(request);
-    expect(report.rows).toEqual([{ fg_code: `${prefix}FG-1`, safety_stock: total }]);
+    expect(report.rows).toEqual([{ fg_code: `${prefix}FG-1`, safety_stock: breakdown }]);
     const csv = (await reportCsv(request)).toString("utf8");
     expect(csv).toContain("TOTAL SAFETY STOCK");
-    expect(csv).toContain(`${prefix}FG-1,${total}`);
+    expect(csv).toContain(`${prefix}FG-1,${breakdown}`);
 });
 
-test("Forecast M−1 crosses January into December and missing Sales stays zero", async () => {
+test("Forecast Outlet SS uses the Sales History window of monthly totals ending at M−1, skipping missing months", async () => {
     const { loadForecastOutletSafetyStock } = await import("../../../modules/application/forecast/internal/forecast.outlet-safety-stock.shared.js");
-    const rows = [1, 2, 3, 4, 5].map((quantity, index) => ({
-        outlet_code: `${prefix}A`, product_code: `${prefix}FG-1`,
-        date: `2026-12-${String(3 + index * 7).padStart(2, "0")}`, quantity,
+    const monthRows = (month: string, quantities: number[]) => quantities.map((quantity, index) => ({
+        outlet_code: `${prefix}A`, product_code: `${prefix}FG-1`, date: `${month}-${String(2 + index).padStart(2, "0")}`, quantity,
     }));
-    await writeFile(join(root, "sales/2026-12.json"), JSON.stringify(rows));
+    await writeFile(join(root, "sales/2026-10.json"), JSON.stringify(monthRows("2026-10", [10, 20])));
+    await writeFile(join(root, "sales/2026-12.json"), JSON.stringify(monthRows("2026-12", [40])));
     try {
-        const result = await loadForecastOutletSafetyStock(prisma, 2027, 1);
-        expect(result.get(`${prefix}FG-1`)).toBe(2);
+        // Start Jan 2027 → Okt 30, Nov 49 (fixture), Des 40 → SD 9.5 × Z80 → CEIL 8.
+        expect((await loadForecastOutletSafetyStock(prisma, 2027, 1)).get(`${prefix}FG-1`)).toBe(8);
+        // Start Des 2026 → Sep has no file and is skipped: Okt 30, Nov 49 → SD 13.44 × Z80 → CEIL 12.
+        expect((await loadForecastOutletSafetyStock(prisma, 2026, 12)).get(`${prefix}FG-1`)).toBe(12);
+        // No file in the whole window → empty map.
         expect((await loadForecastOutletSafetyStock(prisma, 2026, 9)).size).toBe(0);
     } finally {
+        await rm(join(root, "sales/2026-10.json"));
         await rm(join(root, "sales/2026-12.json"));
     }
 });

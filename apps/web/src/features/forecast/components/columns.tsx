@@ -315,11 +315,18 @@ export function getForecastColumns({
                     <FormulaHint
                         title="Total Safety Stock"
                         formula="Total Safety Stock = Safety Stock Forecast + Safety Stock Toko"
-                        description={`Safety Stock Forecast mengikuti model Forecast aktif dengan horizon ${safetyWindowMonths === undefined ? "yang dikonfigurasi" : `${safetyWindowMonths} bulan`}. Safety Stock Toko dihitung dari Sales bulan sebelum periode Forecast (M−1), layanan tetap 80%. Jumlah ditampilkan dalam unit FG; angka backend dan kebutuhan produksi tetap mengikuti perhitungan Forecast saat ini.`}
+                        description={`Safety Stock Forecast mengikuti model Forecast aktif dengan horizon ${safetyWindowMonths === undefined ? "yang dikonfigurasi" : `${safetyWindowMonths} bulan`}. Safety Stock Toko dihitung dari total Sales bulanan tiap toko pada jendela Sales History (berakhir di M−1), SD antar bulan × Z 80%, dibulatkan ke atas per toko lalu dijumlah. Jumlah ditampilkan dalam unit FG; angka backend dan kebutuhan produksi tetap mengikuti perhitungan Forecast saat ini.`}
                     />
                 </span>
             ),
-            cell: ({ row }) => <span className="font-mono text-sm font-bold tabular-nums text-success">{formatForecastQty(row.original.safety_stock + row.original.safety_stock_outlet)}</span>,
+            cell: ({ row }) => (
+                <div className="flex flex-col">
+                    <span className="font-mono text-sm font-bold tabular-nums text-success">{formatForecastQty(row.original.safety_stock + row.original.safety_stock_outlet)}</span>
+                    <span className="whitespace-nowrap text-[9px] font-semibold tabular-nums text-muted-foreground" aria-label={`Safety Stock FC ${formatForecastQty(row.original.safety_stock)}, Toko ${formatForecastQty(row.original.safety_stock_outlet)}`}>
+                        FC {formatForecastQty(row.original.safety_stock)} + Toko {formatForecastQty(row.original.safety_stock_outlet)}
+                    </span>
+                </div>
+            ),
         },
         {
             id: "total_demand",

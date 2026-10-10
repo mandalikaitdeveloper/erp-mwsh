@@ -23,6 +23,10 @@ const periods = (values: Period[]): Period[] => [...new Map(values.map((p) => [`
 const matches = (a: Period, b: Period): boolean => a.month === b.month && a.year === b.year;
 const label = (p: Period): string => `${MONTHS[p.month - 1]} ${p.year}`;
 
+/** `total (FC a + Toko b)`; raw numbers so CSV stays locale-free. */
+export const formatSafetyStockBreakdown = (item: Pick<ResponseForecastDTO, "safety_stock" | "safety_stock_outlet">): string =>
+    `${item.safety_stock + item.safety_stock_outlet} (FC ${item.safety_stock} + Toko ${item.safety_stock_outlet})`;
+
 /** Forecast report only; not an import template. Selection order is preserved. */
 export function buildForecastReportColumns(items: ResponseForecastDTO[], ids: readonly ForecastReportColumnId[], forecastPeriods?: Period[], mode: typeof FORECAST_EXPORT_MODE[number] = "DISPLAY"): ForecastReportColumn[] {
     const pure = mode === "PURE";
@@ -40,7 +44,8 @@ export function buildForecastReportColumns(items: ResponseForecastDTO[], ids: re
             { label: "% SAFETY MANUAL", tone: "safety-percentage", value: (item) => item.add_ss_ratio },
         ],
         total_forecast: [{ label: "TOTAL FORECAST", tone: "total-forecast", value: (item) => pure ? grossTotal(item) : item.total_forecast }],
-        safety_stock: [{ label: "TOTAL SAFETY STOCK", tone: "safety", value: (item) => item.safety_stock + item.safety_stock_outlet }],
+        // One column: the total with its two components so the sum is auditable.
+        safety_stock: [{ label: "TOTAL SAFETY STOCK", tone: "safety", value: (item) => formatSafetyStockBreakdown(item) }],
         safety_stock_outlet: [],
         total_demand: [{ label: "JML FC", tone: "demand", value: (item) => pure ? grossTotal(item) + item.safety_stock : item.total_demand }],
         current_stock: [{ label: "STOK FISIK", tone: "stock", value: (item) => item.current_stock }],
