@@ -315,7 +315,7 @@ export function getForecastColumns({
                     <FormulaHint
                         title="Total Safety Stock"
                         formula="Total Safety Stock = Safety Stock Forecast + Safety Stock Toko"
-                        description={`Safety Stock Forecast mengikuti model Forecast aktif dengan horizon ${safetyWindowMonths === undefined ? "yang dikonfigurasi" : `${safetyWindowMonths} bulan`}. Safety Stock Toko dihitung dari Sales bulan sebelum periode Forecast (M−1), layanan tetap 80%. Jumlah ditampilkan dalam unit FG; angka backend dan kebutuhan produksi tetap mengikuti perhitungan Forecast saat ini.`}
+                        description={`Safety Stock Forecast mengikuti model Forecast aktif dengan horizon ${safetyWindowMonths === undefined ? "yang dikonfigurasi" : `${safetyWindowMonths} bulan`}. Safety Stock Toko dihitung dari total Sales bulanan tiap toko pada jendela Sales History (berakhir di M−1), SD antar bulan × Z 80%, dibulatkan ke atas per toko lalu dijumlah. Jumlah ditampilkan dalam unit FG; angka backend dan kebutuhan produksi tetap mengikuti perhitungan Forecast saat ini.`}
                     />
                 </span>
             ),
