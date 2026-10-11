@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { logger } from "../../../../lib/logger.js";
 import { ServiceUnavailableError } from "../../../../lib/errors.js";
@@ -5,8 +6,11 @@ import type { ResponseExchangeRateDTO, BiRates } from "./exchange-rate.schema.js
 
 const STALE_THRESHOLD_MS = 26 * 60 * 60 * 1000;
 
-export const getLatest = async (): Promise<ResponseExchangeRateDTO> => {
-  const record = await prisma.exchangeRateHistory.findFirst({
+/** Defaults to the app client; tests pass a transaction client to exercise an empty table without deleting shared rows. */
+type ExchangeRateClient = Pick<Prisma.TransactionClient, "exchangeRateHistory">;
+
+export const getLatest = async (client: ExchangeRateClient = prisma): Promise<ResponseExchangeRateDTO> => {
+  const record = await client.exchangeRateHistory.findFirst({
     where: { jpy_sell: { not: null } },
     orderBy: { fetched_at: "desc" },
   });
@@ -17,15 +21,16 @@ export const getLatest = async (): Promise<ResponseExchangeRateDTO> => {
 };
 
 export const refresh = async (
-  fetchFn: () => Promise<BiRates> = defaultFetch
+  fetchFn: () => Promise<BiRates> = defaultFetch,
+  client: ExchangeRateClient = prisma,
 ): Promise<ResponseExchangeRateDTO> => {
   try {
     const rates = await fetchFn();
-    const record = await prisma.exchangeRateHistory.create({ data: rates });
+    const record = await client.exchangeRateHistory.create({ data: rates });
     return mapToDTO(record);
   } catch (err) {
     logger.error("Exchange rate fetch failed, using fallback", { error: err });
-    const latest = await prisma.exchangeRateHistory.findFirst({
+    const latest = await client.exchangeRateHistory.findFirst({
       where: { jpy_sell: { not: null } },
       orderBy: { fetched_at: "desc" },
     });

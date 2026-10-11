@@ -1,10 +1,30 @@
 import { describe, test, expect, afterEach } from "bun:test";
+import type { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { getLatest, refresh } from "../../../modules/application/master/exchange-rate/exchange-rate.service.js";
 import { ServiceUnavailableError } from "../../../lib/errors.js";
 import type { BiRates } from "../../../modules/application/master/exchange-rate/exchange-rate.schema.js";
 
-const TEST_PREFIX = `svc-test-${Date.now()}`;
+// Fixture ids created by this file; cleanup never touches other suites' history rows
+// (rm_work_orders.exchange_rate_history_id references them with ON DELETE RESTRICT).
+const createdIds: string[] = [];
+const track = <T extends { id: string }>(row: T): T => { createdIds.push(row.id); return row; };
+const ROLLBACK_SENTINEL = new Error("rollback");
+
+/**
+ * Run `body` against an empty exchange_rate_history inside a transaction that is always
+ * rolled back, so shared rows and Work Order locks are untouched whether `body` passes or fails.
+ */
+const withEmptyHistory = async (body: (tx: Prisma.TransactionClient) => Promise<void>): Promise<void> => {
+  let failure: unknown = null;
+  await prisma.$transaction(async (tx) => {
+    await tx.rMWorkOrder.updateMany({ where: { exchange_rate_history_id: { not: null } }, data: { exchange_rate_history_id: null } });
+    await tx.exchangeRateHistory.deleteMany();
+    try { await body(tx); } catch (error) { failure = error; }
+    throw ROLLBACK_SENTINEL;
+  }).catch((error: unknown) => { if (error !== ROLLBACK_SENTINEL) throw error; });
+  if (failure) throw failure;
+};
 
 const mockBiRates = (): BiRates => ({
   usd_sell: 16000,
@@ -15,16 +35,14 @@ const mockBiRates = (): BiRates => ({
 });
 
 afterEach(async () => {
-  await prisma.exchangeRateHistory.deleteMany({
-    where: { fetched_at: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) } },
-  });
+  if (createdIds.length > 0) await prisma.exchangeRateHistory.deleteMany({ where: { id: { in: createdIds.splice(0) } } });
 });
 
 describe("getLatest", () => {
   test("returns DTO with stale:false when fetched_at is recent", async () => {
-    await prisma.exchangeRateHistory.create({
+    track(await prisma.exchangeRateHistory.create({
       data: { usd_sell: 16000, cny_sell: 2200, eur_sell: 17500, jpy_sell: 108, fetched_at: new Date() },
-    });
+    }));
 
     const result = await getLatest();
 
@@ -39,9 +57,9 @@ describe("getLatest", () => {
 
   test("returns stale:true when fetched_at is older than 26 hours", async () => {
     const oldDate = new Date(Date.now() - 27 * 60 * 60 * 1000);
-    await prisma.exchangeRateHistory.create({
+    track(await prisma.exchangeRateHistory.create({
       data: { usd_sell: 15500, cny_sell: 2100, eur_sell: 17000, jpy_sell: 105, fetched_at: oldDate },
-    });
+    }));
 
     const result = await getLatest();
 
@@ -49,16 +67,15 @@ describe("getLatest", () => {
   });
 
   test("throws ServiceUnavailableError when DB is empty", async () => {
-    // rm_work_orders.exchange_rate_history_id is ON DELETE RESTRICT; release any lock before an unfiltered delete.
-    await prisma.rMWorkOrder.updateMany({ where: { exchange_rate_history_id: { not: null } }, data: { exchange_rate_history_id: null } });
-    await prisma.exchangeRateHistory.deleteMany();
-    await expect(getLatest()).rejects.toThrow(ServiceUnavailableError);
+    await withEmptyHistory(async (tx) => {
+      await expect(getLatest(tx)).rejects.toThrow(ServiceUnavailableError);
+    });
   });
 });
 
 describe("refresh", () => {
   test("inserts new record and returns stale:false on success", async () => {
-    const result = await refresh(() => Promise.resolve(mockBiRates()));
+    const result = track(await refresh(() => Promise.resolve(mockBiRates())));
 
     expect(result.stale).toBe(false);
     expect(result.rates.USD).toBe(16000);
@@ -71,9 +88,9 @@ describe("refresh", () => {
   });
 
   test("returns stale data from DB when fetchFn throws", async () => {
-    await prisma.exchangeRateHistory.create({
+    track(await prisma.exchangeRateHistory.create({
       data: { usd_sell: 15000, cny_sell: 2100, eur_sell: 16800, jpy_sell: 102, fetched_at: new Date() },
-    });
+    }));
 
     const result = await refresh(() => Promise.reject(new Error("BI down")));
 
@@ -82,11 +99,36 @@ describe("refresh", () => {
   });
 
   test("throws ServiceUnavailableError when fetchFn throws and DB is empty", async () => {
-    // rm_work_orders.exchange_rate_history_id is ON DELETE RESTRICT; release any lock before an unfiltered delete.
-    await prisma.rMWorkOrder.updateMany({ where: { exchange_rate_history_id: { not: null } }, data: { exchange_rate_history_id: null } });
-    await prisma.exchangeRateHistory.deleteMany();
-    await expect(
-      refresh(() => Promise.reject(new Error("BI down")))
-    ).rejects.toThrow(ServiceUnavailableError);
+    await withEmptyHistory(async (tx) => {
+      await expect(
+        refresh(() => Promise.reject(new Error("BI down")), tx)
+      ).rejects.toThrow(ServiceUnavailableError);
+    });
+  });
+
+  test("empty-DB cases never delete or unlock rows owned by other fixtures, even when the assertion fails", async () => {
+    const actor = "exchange-rate-isolation@test.local";
+    const foreign = await prisma.exchangeRateHistory.create({
+      data: { usd_sell: 14000, cny_sell: 2000, eur_sell: 16000, jpy_sell: 99, fetched_at: new Date("2091-01-01T00:00:00Z") },
+    });
+    const rm = await prisma.rawMaterial.create({ data: { id: "exchange-rate-isolation-rm", slug: "exchange-rate-isolation-rm", name: "isolation", is_others: false, updated_by: actor } });
+    const wo = await prisma.rMWorkOrder.create({ data: {
+      rm_id: rm.id, month: 1, year: 2091, quantity: 1, status: "APPROVED", approved_by: actor, approved_at: new Date(),
+      exchange_rate_history_id: foreign.id, created_by: actor,
+    } });
+    try {
+      await withEmptyHistory(async (tx) => {
+        await expect(getLatest(tx)).rejects.toThrow(ServiceUnavailableError);
+      });
+      // A failing body still rolls back and rethrows.
+      await expect(withEmptyHistory(async () => { throw new Error("assertion failed"); })).rejects.toThrow("assertion failed");
+
+      expect(await prisma.exchangeRateHistory.findUnique({ where: { id: foreign.id } })).not.toBeNull();
+      expect((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: wo.id } })).exchange_rate_history_id).toBe(foreign.id);
+    } finally {
+      await prisma.rMWorkOrder.delete({ where: { id: wo.id } });
+      await prisma.rawMaterial.delete({ where: { id: rm.id } });
+      await prisma.exchangeRateHistory.delete({ where: { id: foreign.id } });
+    }
   });
 });

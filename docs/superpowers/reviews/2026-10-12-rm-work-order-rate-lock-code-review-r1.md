@@ -35,3 +35,19 @@ Verdict: BLOCKED — no high/medium defect in lock, backfill, demotion/re-approv
 Post-fix verification: web candidates 102/102, purchase + palette arch 372/372, `bun run check` (web) 0 error; API exchange-rate + candidates 70/70, `tsc` 0 error. Full-suite and build evidence: see the security evidence file.
 
 Re-review: the fixes are confined to the four items above; a Codex re-review of the final range is requested before merge.
+
+## Codex CODE review round 2 (range ending `d5d1c53f`)
+
+Verdict: REVISE — F1/F2 resolved; one medium finding in the C3 test remediation.
+
+- F3 (medium) `apps/api/src/test/master/exchange-rate/service.test.ts:53, 86`: the empty-DB cases released every Work Order lock and deleted the whole `exchange_rate_history` table without rollback, violating the plan's isolation rule; the timestamp-based `afterEach` delete could also hit rows still referenced by a Work Order (FK RESTRICT).
+
+Verified [Certain]. A first attempt that stubbed `prisma.exchangeRateHistory.findFirst` with `spyOn` was discarded: the stub does not apply to the Prisma delegate (the empty-DB assertion only passed when the table happened to be empty; the isolation test caught it).
+
+### Remediation
+
+- `exchange-rate.service.ts`: `getLatest(client = prisma)` and `refresh(fetchFn, client = prisma)` accept an optional `Pick<Prisma.TransactionClient, "exchangeRateHistory">`. Every production caller still calls them without a client, so runtime behaviour is unchanged.
+- `service.test.ts`: `withEmptyHistory(body)` empties history and releases locks **inside** `prisma.$transaction`, runs the body with that `tx`, and always rolls back via a sentinel, rethrowing the body's failure afterwards. `afterEach` deletes only ids created by this file (`track`). The unused `TEST_PREFIX` constant was removed.
+- New test "empty-DB cases never delete or unlock rows owned by other fixtures, even when the assertion fails": seeds a foreign snapshot locked by an APPROVED Work Order, runs a passing and a failing `withEmptyHistory`, and asserts both the snapshot and the lock survive.
+
+Verification: exchange-rate suites + `inventory/rm/rm.routes.test.ts` 55/55; the three empty-DB tests pass when run alone; API `tsc` 0 error; `bun run check` (conventions + arch 21/21).
