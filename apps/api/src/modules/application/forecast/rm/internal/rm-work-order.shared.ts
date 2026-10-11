@@ -47,12 +47,56 @@ export const approveWorkOrderWithClient = async (
     }
 };
 
+/**
+ * Locks the period's Work Order so a correction write cannot interleave with
+ * approval; corrections only exist for a DRAFT Work Order.
+ */
+const lockDraftWorkOrder = async (
+  tx: Prisma.TransactionClient,
+  rm: { id: string },
+  period: { month: number; year: number },
+): Promise<void> => {
+  const rows = await tx.$queryRaw<Array<{ status: "DRAFT" | "APPROVED" }>>(Prisma.sql`
+    SELECT status FROM "rm_work_orders"
+    WHERE rm_id = ${rm.id} AND month = ${period.month} AND year = ${period.year} FOR UPDATE
+  `);
+  const current = rows[0];
+  if (!current) throw new NotFoundError("Workorder tidak ditemukan");
+  if (current.status !== "DRAFT") throw new BadRequestError("Work Order harus DRAFT untuk mengubah usulan koreksi");
+};
+
+const versionOf = (value: Prisma.JsonValue | null): number => {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return 0;
+  const version = value.version;
+  return typeof version === "number" && Number.isInteger(version) && version > 0 ? version : 0;
+};
+
+/**
+ * Version a recreated proposal continues from. The row is hard-deleted, so the
+ * last version lives only in history; a stale `expected_version` from before
+ * the delete must keep failing after recreation. The highest version across
+ * every correction history row is used, not the newest row: `created_at` is a
+ * millisecond transaction-start timestamp, so it can tie or invert write order.
+ */
+const lastCorrectionVersion = async (
+  tx: Prisma.TransactionClient,
+  rm: { id: string },
+  period: { month: number; year: number },
+): Promise<number> => {
+  const rows = await tx.rMWorkOrderChange.findMany({
+    where: { rm_id: rm.id, month: period.month, year: period.year, type: { in: ["CORRECTION_UPDATED", "CORRECTION_CLEARED"] } },
+    select: { before: true, after: true },
+  });
+  return rows.reduce((max, row) => Math.max(max, versionOf(row.before), versionOf(row.after)), 0);
+};
+
 export const saveCorrectionWithClient = async (
   tx: Prisma.TransactionClient,
   rm: { id: string },
   body: RequestRmWorkOrderCorrectionDTO,
   actorEmail: string,
 ): Promise<ResponseRmWorkOrderDTO["correction"]> => {
+  await lockDraftWorkOrder(tx, rm, body);
   const current = await tx.rMRecommendationCorrection.findUnique({
     where: { rm_id_month_year: { rm_id: rm.id, month: body.month, year: body.year } },
   });
@@ -68,7 +112,7 @@ export const saveCorrectionWithClient = async (
     } : null;
   }
 
-  const nextVersion = version + 1;
+  const nextVersion = (current ? version : await lastCorrectionVersion(tx, rm, body)) + 1;
   const correction = current
     ? await tx.rMRecommendationCorrection.update({
         where: { id: current.id },
@@ -93,13 +137,17 @@ export const saveCorrectionWithClient = async (
   };
 };
 
-/** Hard-deletes the proposal row (version restarts at 0) and records CORRECTION_CLEARED with `after.deleted`. */
+/**
+ * Hard-deletes the proposal row and records CORRECTION_CLEARED with
+ * `after.deleted`; the next proposal continues the version sequence from history.
+ */
 export const deleteCorrectionWithClient = async (
   tx: Prisma.TransactionClient,
   rm: { id: string },
   body: { month: number; year: number; expected_version: number },
   actorEmail: string,
 ): Promise<void> => {
+  await lockDraftWorkOrder(tx, rm, body);
   const current = await tx.rMRecommendationCorrection.findUnique({
     where: { rm_id_month_year: { rm_id: rm.id, month: body.month, year: body.year } },
   });

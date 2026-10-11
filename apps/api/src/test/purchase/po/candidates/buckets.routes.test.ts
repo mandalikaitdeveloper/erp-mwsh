@@ -515,9 +515,31 @@ describe("candidate Work Order approval and correction", () => {
     const list = await app.request("/api/app/purchase/po/candidates/fragrance?month=8&year=2026", { headers: auth(fragranceToken) });
     expect(BucketEnvelopeSchema.parse(await list.json()).data.find((item) => item.rm_slug === `${prefix}fragrance`)?.correction).toBeNull();
 
-    // A fresh proposal restarts at version 1 after the delete.
+    // A stale tab that still holds version 1 cannot act on the gap left by the delete.
+    expect((await post(path, fragranceCorrectionToken, payload, "DELETE")).status).toBe(404);
+    expect((await post(path, fragranceCorrectionToken, { month: 8, year: 2026, quantity: 70, reason: null, expected_version: 1 }, "PUT")).status).toBe(409);
+
+    // A fresh proposal continues the version sequence so the stale tab stays rejected after recreation.
     const recreated = await post(path, fragranceCorrectionToken, { month: 8, year: 2026, quantity: 90, reason: null, expected_version: 0 }, "PUT");
     expect(recreated.status).toBe(200);
-    expect((await recreated.json()).data).toMatchObject({ quantity: 90, version: 1 });
+    expect((await recreated.json()).data).toMatchObject({ quantity: 90, version: 2 });
+    expect((await post(path, fragranceCorrectionToken, payload, "DELETE")).status).toBe(409);
+    expect((await post(path, fragranceCorrectionToken, { month: 8, year: 2026, quantity: 70, reason: null, expected_version: 1 }, "PUT")).status).toBe(409);
+    expect(await prisma.rMRecommendationCorrection.count({ where: { rm_id: rm.id, month: 8, year: 2026 } })).toBe(1);
+    expect((await post(path, fragranceCorrectionToken, { ...payload, expected_version: 2 }, "DELETE")).status).toBe(200);
+    expect(await prisma.rMRecommendationCorrection.count({ where: { rm_id: rm.id, month: 8, year: 2026 } })).toBe(0);
+  });
+
+  test("correction save and delete require a DRAFT Work Order in the period", async () => {
+    const { body, rm } = await draftFields(`${prefix}fragrance`);
+    const path = `/api/app/purchase/po/candidates/fragrance/${prefix}fragrance/correction`;
+    expect((await post(path, fragranceCorrectionToken, { month: 9, year: 2026, quantity: 140, reason: null, expected_version: 0 }, "PUT")).status).toBe(404);
+    expect((await post(path, fragranceCorrectionToken, { month: 8, year: 2026, quantity: 140, reason: null, expected_version: 0 }, "PUT")).status).toBe(200);
+
+    expect((await post(`/api/app/purchase/po/candidates/fragrance/${prefix}fragrance/work-order/approve`, fragranceApproveToken, body)).status).toBe(200);
+    expect((await post(path, fragranceCorrectionToken, { month: 8, year: 2026, quantity: 150, reason: null, expected_version: 1 }, "PUT")).status).toBe(400);
+    expect((await post(path, fragranceCorrectionToken, { month: 8, year: 2026, expected_version: 1 }, "DELETE")).status).toBe(400);
+    expect(await prisma.rMRecommendationCorrection.findUniqueOrThrow({ where: { rm_id_month_year: { rm_id: rm.id, month: 8, year: 2026 } } })).toMatchObject({ version: 1 });
+    expect(await prisma.rMWorkOrderChange.count({ where: { rm_id: rm.id, type: { in: ["CORRECTION_UPDATED", "CORRECTION_CLEARED"] } } })).toBe(1);
   });
 });

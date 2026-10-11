@@ -66,6 +66,20 @@
   forms grouped into material identity, suppliers, and settings. Supplier tables
   retain native currency, MOQ, lead time, and preferred-supplier editing.
 
+### Fixed
+
+- Purchase Candidates correction proposals keep a monotonic version across a
+  delete: a hard-deleted proposal no longer restarts at version 1 when it is
+  recreated, so a stale tab holding the pre-delete `expected_version` gets 409
+  `STALE_RM_CORRECTION` instead of overwriting or deleting the new proposal.
+  The next version is one above the highest version recorded in the period's
+  `CORRECTION_*` Work Order history (timestamp order is not relied on).
+
+- `PUT`/`DELETE .../:rm_slug/correction` now lock the period's Work Order in
+  the same transaction and require it to be DRAFT (400 once APPROVED, 404 when
+  the period has no Work Order), matching the DRAFT-only rule the candidate
+  panel already enforces.
+
 ### Added
 
 - Forecast FG toolbar gains a Filter dialog (category, size, gender) backed by
