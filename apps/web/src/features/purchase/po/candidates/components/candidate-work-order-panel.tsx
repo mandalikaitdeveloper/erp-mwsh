@@ -13,7 +13,7 @@ import { errorAtom, setNotificationAtom } from "@/shared/store";
 import type { PurchaseOrderCategoryDTO, SupplierCurrencyDTO } from "@erp/shared";
 import type { ResponsePurchaseRmCandidateCorrectionDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { poPermission } from "../../po-permissions";
-import { formatCandidateAmount } from "../candidates.totals";
+import { formatCandidateAmount, formatCandidateUnitPrice } from "../candidates.totals";
 import { useActionApproveCandidateWorkOrder, useActionDeleteCandidateCorrection, useFormCandidateCorrection } from "../use.candidates";
 
 export type CandidateWorkOrderPanelProps = {
@@ -137,8 +137,10 @@ export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder,
                                 )}
                             </div>
                             <p className="text-[10px] text-muted-foreground">
-                                {estimate.supplier_name} · {formatCandidateAmount(estimate.unit_price, estimate.currency)}/{uom ?? "unit"}
-                                {estimate.currency !== "IDR" && estimate.rate !== null ? ` (≈ ${formatIdr(estimate.unit_price * estimate.rate)})` : ""}
+                                {estimate.supplier_name} · {formatCandidateUnitPrice(estimate.unit_price, estimate.currency)}/{uom ?? "unit"}
+                                {estimate.currency !== "IDR" && estimate.rate !== null
+                                    ? ` (≈ ${formatIdr(estimate.unit_price * estimate.rate)}) · kurs master ${estimate.currency} 1 = ${formatIdr(estimate.rate)}`
+                                    : ""}
                             </p>
                         </div>
                     )}

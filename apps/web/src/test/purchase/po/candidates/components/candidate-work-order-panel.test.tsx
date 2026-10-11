@@ -47,7 +47,7 @@ describe("CandidateWorkOrderPanel", () => {
         renderPanel({ workOrder: { ...draft, quantity: 10 }, estimate: { unit_price: 2.5, currency: "USD", supplier_name: "Supplier USD", rate: 16000 } });
         expect(screen.getByText("$25,00 USD")).toBeDefined();
         expect(screen.getByText("≈ Rp400.000")).toBeDefined();
-        expect(screen.getByText(/Supplier USD · \$2,50 USD\/KG \(≈ Rp40\.000\)/)).toBeDefined();
+        expect(screen.getByText(/Supplier USD · \$2,50 USD\/KG \(≈ Rp40\.000\) · kurs master USD 1 = Rp16\.000/)).toBeDefined();
     });
 
     test("foreign supplier estimate without a rate says the rate is unavailable", () => {
@@ -55,6 +55,12 @@ describe("CandidateWorkOrderPanel", () => {
         expect(screen.getByText("$25,00 USD")).toBeDefined();
         expect(screen.getByText("Kurs USD belum tersedia")).toBeDefined();
         expect(screen.queryByText(/≈ Rp/)).toBeNull();
+    });
+
+    test("sub-rupiah unit price is not rounded to Rp0", () => {
+        renderPanel({ workOrder: { ...draft, quantity: 150_000 }, uom: "ML", estimate: { unit_price: 0.09, currency: "IDR", supplier_name: "PT Fragrance", rate: null } });
+        expect(screen.getByText("Rp13.500")).toBeDefined();
+        expect(screen.getByText(/PT Fragrance · Rp0,09\/ML/)).toBeDefined();
     });
 
     test("omits the estimate block when no price is supplied", () => {

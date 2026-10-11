@@ -86,6 +86,7 @@ describe("RmCandidatesList", () => {
         expect(screen.getByText("Total USD")).toBeDefined();
         expect(screen.getByText(/Setara IDR/)).toBeDefined();
         expect(await screen.findByText(/≈ Rp580\.000/)).toBeDefined();
+        expect(screen.getByText(/USD 1 = Rp16\.000 · kurs master/)).toBeDefined();
         expect(apiFetchMock).toHaveBeenCalledWith("/master/exchange-rates");
     });
     test("missing rate hides the IDR approximation and names the currency", async () => {

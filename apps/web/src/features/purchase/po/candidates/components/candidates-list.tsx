@@ -159,6 +159,17 @@ export function RmCandidatesList({
                                                     <span className="text-[10px] font-semibold text-warning">Kurs {totals.missingRates.join(", ")} belum tersedia</span>
                                                 )}
                                             </dd>
+                                            {rateQuery.data && totals.idrTotal !== null && (
+                                                <p className="text-[10px] text-muted-foreground">
+                                                    {totals.byCurrency
+                                                        .filter((bucket) => bucket.currency !== "IDR")
+                                                        .map((bucket) => `${bucket.currency} 1 = ${formatIdr(resolveRate(rateQuery.data, bucket.currency) ?? 0)}`)
+                                                        .join(" · ")}
+                                                    {" · kurs master "}
+                                                    {rateQuery.data.fetched_at.toLocaleDateString("id-ID")}
+                                                    {rateQuery.data.stale ? " (stale)" : ""}
+                                                </p>
+                                            )}
                                         </div>
                                     )}
                                 </dl>
