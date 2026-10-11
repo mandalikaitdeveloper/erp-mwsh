@@ -12,7 +12,10 @@
   missing). Non-IDR amounts carry their currency code (`$25,00 USD`,
   `¥100,00 CNY`) and rows show the original currency followed by `≈ Rp`, and the Detail sheet's Work Order panel shows the same "Estimasi Harga"
   (original currency, `≈ Rp`, unit price) even while the Work Order is still
-  DRAFT. The bucket endpoints (`GET /purchase/po/candidates/{fragrance,
+  DRAFT. Converted amounts print the master rate they used (`USD 1 =
+  Rp17.979 · kurs master <date>`), and unit prices keep up to 4 decimals
+  (`Rp0,09/ML`) in the Detail line and the supplier compare table instead of
+  rounding to `Rp0`. The bucket endpoints (`GET /purchase/po/candidates/{fragrance,
   general/local,general/import}`) add `unit_price` and `currency` from the
   preferred `SupplierMaterial`; no permission or migration change.
 
