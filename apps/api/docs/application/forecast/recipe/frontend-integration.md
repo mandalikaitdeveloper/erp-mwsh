@@ -35,7 +35,7 @@ flowchart LR
   Hook --> Invalidation[Recipes and Forecast RM invalidation]
 ```
 
-Export filters include scope/search/sort only. Popups open synchronously, receive canonical escaped HTML, and close on failure. Import mutation responses from previous wizard generations cannot advance a restarted wizard. Status polls every second until terminal and invalidates both recipe and Forecast RM projections once per mounted hook/import ID. Reload does not restore the current wizard import ID; queue plus Redis result/group-state idempotency applies when the same UUID is submitted via API. No import-specific Prisma table or migration is required.
+Export filters include scope/search/category_slug/size/sort only; search matches FG code/name or recipe RM name/barcode. Popups open synchronously, receive canonical escaped HTML, and close on failure. Import mutation responses from previous wizard generations cannot advance a restarted wizard. Status polls every second until terminal and invalidates both recipe and Forecast RM projections once per mounted hook/import ID. Reload does not restore the current wizard import ID; queue plus Redis result/group-state idempotency applies when the same UUID is submitted via API. No import-specific Prisma table or migration is required.
 
 ## Actual transport and hooks
 

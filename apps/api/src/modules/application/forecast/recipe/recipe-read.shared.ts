@@ -38,7 +38,18 @@ export const recipeWhereSql = (query: QueryFGRecipeDTO): Prisma.Sql => {
   ];
   if (query.search) {
     const pattern = `%${query.search}%`;
-    conditions.push(Prisma.sql`(fg.name ILIKE ${pattern} OR fg.code ILIKE ${pattern})`);
+    // FG code/name plus the recipe's RM name/barcode, so a material lookup lands on its BOM rows.
+    conditions.push(Prisma.sql`(fg.name ILIKE ${pattern} OR fg.code ILIKE ${pattern} OR EXISTS (
+      SELECT 1 FROM "fg_recipe_items" sri
+      JOIN "raw_materials" srm ON srm.id = sri.rm_id
+      WHERE sri.fg_id = fg.id AND (srm.name ILIKE ${pattern} OR srm.barcode ILIKE ${pattern})
+    ))`);
+  }
+  if (query.category_slug) {
+    conditions.push(Prisma.sql`fg.category_id IN (SELECT id FROM "finish_good_categories" WHERE slug = ${query.category_slug})`);
+  }
+  if (query.size !== undefined) {
+    conditions.push(Prisma.sql`fg.size_id IN (SELECT id FROM "finish_good_sizes" WHERE size = ${query.size})`);
   }
   const hasItems = Prisma.sql`EXISTS (SELECT 1 FROM "fg_recipe_items" ri WHERE ri.fg_id = fg.id)`;
   if (query.recipe_state === "with_recipe") conditions.push(hasItems);

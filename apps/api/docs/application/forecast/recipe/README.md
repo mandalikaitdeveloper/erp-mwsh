@@ -163,6 +163,8 @@ export type ResponseFGRecipeMaterialOptionDTO = z.infer<typeof ResponseFGRecipeM
 
 export const QueryFGRecipeSchema = z.object({
   search: z.string().optional(),
+  category_slug: z.string().trim().min(1).max(100).optional(),
+  size: zQueryNumber.pipe(z.number().int().positive()).optional(),
   recipe_state: z.enum(["all", "with_recipe", "without_recipe"]).default("all").optional(),
   page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
   take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25).optional(),
@@ -177,6 +179,8 @@ export type QueryFGRecipeDTO = z.infer<typeof QueryFGRecipeSchema>;
 export const QueryFGRecipeExportSchema = z.object({
   recipe_state: z.enum(["with_recipe", "without_recipe"]),
   search: z.string().optional(),
+  category_slug: z.string().trim().min(1).max(100).optional(),
+  size: zQueryNumber.pipe(z.number().int().positive()).optional(),
   sortBy: z.enum(["fg_name", "fg_code", "updated_at"]).default("updated_at"),
   sortOrder: z.enum(["asc", "desc"]).default("desc"),
 });
@@ -365,8 +369,8 @@ export type ResponseFGRecipeImportStatusDTO = z.infer<typeof ResponseFGRecipeImp
 
 | Boundary | Fields |
 | --- | --- |
-| List query | recipe_state (all/with_recipe/without_recipe), search, page, take (max500), sortBy, sortOrder |
-| Export query | required with_recipe/without_recipe, search, sortBy, sortOrder; no pagination |
+| List query | recipe_state (all/with_recipe/without_recipe), search (FG code/name or recipe RM name/barcode, ILIKE), category_slug (FG category slug), size (FG size value), page, take (max500), sortBy, sortOrder |
+| Export query | required with_recipe/without_recipe, search, category_slug, size, sortBy, sortOrder; no pagination |
 | Execute | UUID import_id and required replace/append mode |
 | Preview | UUID/hash, FG/row counts, source rows, groups, orphan errors |
 | Status | state, progress, attempts_made, failed_reason, required result |

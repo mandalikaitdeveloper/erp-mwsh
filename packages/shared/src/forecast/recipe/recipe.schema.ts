@@ -95,8 +95,15 @@ export const ResponseFGRecipeMaterialOptionSchema = z.object({
 });
 export type ResponseFGRecipeMaterialOptionDTO = z.infer<typeof ResponseFGRecipeMaterialOptionSchema>;
 
+// Product filters (Filter dialog); mirror QueryForecastSchema shapes.
+const recipeProductFilterFields = {
+  category_slug: z.string({ message: "Kategori tidak valid" }).trim().min(1, "Kategori tidak valid").max(100, "Kategori maksimal 100 karakter").optional(),
+  size: zQueryNumber.pipe(z.number().int("Ukuran wajib bilangan bulat").positive("Ukuran harus lebih besar dari 0")).optional(),
+};
+
 export const QueryFGRecipeSchema = z.object({
   search: z.string().optional(),
+  ...recipeProductFilterFields,
   recipe_state: z.enum(["all", "with_recipe", "without_recipe"]).default("all").optional(),
   page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
   take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25).optional(),
@@ -111,6 +118,7 @@ export type QueryFGRecipeDTO = z.infer<typeof QueryFGRecipeSchema>;
 export const QueryFGRecipeExportSchema = z.object({
   recipe_state: z.enum(["with_recipe", "without_recipe"]),
   search: z.string().optional(),
+  ...recipeProductFilterFields,
   sortBy: z.enum(["fg_name", "fg_code", "updated_at"]).default("updated_at"),
   sortOrder: z.enum(["asc", "desc"]).default("desc"),
 });
@@ -151,6 +159,8 @@ export const FG_RECIPE_TABLE_REPORT_COLUMN_KEYS = ["fg_code", "fg_name", "fg_uni
 const recipeTableReportColumn = z.enum(FG_RECIPE_TABLE_REPORT_COLUMN_KEYS);
 const recipeTableReportQuery = z.object({
   search: QueryFGRecipeSchema.shape.search,
+  category_slug: recipeProductFilterFields.category_slug,
+  size: z.number().int().positive().optional(),
   recipe_state: QueryFGRecipeSchema.shape.recipe_state,
   sortBy: QueryFGRecipeSchema.shape.sortBy,
   sortOrder: QueryFGRecipeSchema.shape.sortOrder,

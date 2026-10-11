@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Added
+
+- Recipes (BOM) list filters: both tabs get a Filter dialog for FG
+  category/type and size (`category_slug`, `size` on the list, export and
+  table-report queries, kept per tab in the URL), and the search box now also
+  matches the recipe's RM name or barcode besides FG code/name.
+
 ### Changed
 
 - Outlet Safety Stock now follows the Outlet Safety Stock spreadsheet: per outlet

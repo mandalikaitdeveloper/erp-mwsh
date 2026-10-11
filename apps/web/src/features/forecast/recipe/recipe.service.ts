@@ -25,6 +25,8 @@ const BASE = "/forecast/recipe";
 
 const toParams = (query: QueryFGRecipeDTO): QueryParams => ({
     search: query.search,
+    category_slug: query.category_slug,
+    size: query.size,
     recipe_state: query.recipe_state,
     page: query.page != null ? Number(query.page) : undefined,
     take: query.take != null ? Number(query.take) : undefined,
@@ -66,6 +68,8 @@ export const exportCsv = (query: QueryFGRecipeExportDTO): Promise<Blob> => {
         searchParams: {
             recipe_state: validated.recipe_state,
             search: validated.search,
+            category_slug: validated.category_slug,
+            size: validated.size,
             sortBy: validated.sortBy,
             sortOrder: validated.sortOrder,
         },
@@ -79,6 +83,8 @@ export const exportRows = async (query: QueryFGRecipeExportDTO): Promise<Respons
         searchParams: {
             recipe_state: validated.recipe_state,
             search: validated.search,
+            category_slug: validated.category_slug,
+            size: validated.size,
             sortBy: validated.sortBy,
             sortOrder: validated.sortOrder,
         },
