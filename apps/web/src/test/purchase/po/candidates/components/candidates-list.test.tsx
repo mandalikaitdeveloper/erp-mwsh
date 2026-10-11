@@ -77,10 +77,9 @@ describe("RmCandidatesList", () => {
             return Promise.reject(new Error(`unexpected ${String(path)}`));
         });
         render(<Panel />, { wrapper: Wrapper });
-        expect(await screen.findByText(/Estimasi: \$25,00/)).toBeDefined();
-        expect(await screen.findByText(/Estimasi: \$25,00 ≈ Rp400\.000/)).toBeDefined();
+        expect(await screen.findByText(/Estimasi: \$25,00 USD ≈ Rp400\.000/)).toBeDefined();
         expect(screen.getByText("Rp180.000")).toBeDefined();
-        expect(screen.getByText("$25,00")).toBeDefined();
+        expect(screen.getByText("$25,00 USD")).toBeDefined();
         expect(await screen.findByText(/≈ Rp580\.000/)).toBeDefined();
         expect(apiFetchMock).toHaveBeenCalledWith("/master/exchange-rates");
     });

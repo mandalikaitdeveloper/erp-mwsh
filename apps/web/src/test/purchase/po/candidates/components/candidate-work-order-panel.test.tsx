@@ -45,14 +45,14 @@ describe("CandidateWorkOrderPanel", () => {
 
     test("foreign supplier estimate shows the original currency and the IDR conversion", () => {
         renderPanel({ workOrder: { ...draft, quantity: 10 }, estimate: { unit_price: 2.5, currency: "USD", supplier_name: "Supplier USD", rate: 16000 } });
-        expect(screen.getByText("$25,00")).toBeDefined();
+        expect(screen.getByText("$25,00 USD")).toBeDefined();
         expect(screen.getByText("≈ Rp400.000")).toBeDefined();
-        expect(screen.getByText(/Supplier USD · \$2,50\/KG \(≈ Rp40\.000\)/)).toBeDefined();
+        expect(screen.getByText(/Supplier USD · \$2,50 USD\/KG \(≈ Rp40\.000\)/)).toBeDefined();
     });
 
     test("foreign supplier estimate without a rate says the rate is unavailable", () => {
         renderPanel({ workOrder: { ...draft, quantity: 10 }, estimate: { unit_price: 2.5, currency: "USD", supplier_name: "Supplier USD", rate: null } });
-        expect(screen.getByText("$25,00")).toBeDefined();
+        expect(screen.getByText("$25,00 USD")).toBeDefined();
         expect(screen.getByText("Kurs USD belum tersedia")).toBeDefined();
         expect(screen.queryByText(/≈ Rp/)).toBeNull();
     });

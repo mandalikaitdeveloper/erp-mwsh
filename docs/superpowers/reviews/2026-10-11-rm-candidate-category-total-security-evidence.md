@@ -18,4 +18,4 @@ Remediation: none required.
 Re-review: not needed; no finding.
 Status: PASS
 
-Verification: packages/shared `bun test` 602/602 and `bun run check` 0 error; apps/api candidates suites 44/44 (`src/test/purchase/po/candidates/`), `tsc --noEmit` 0 error (8 GiB heap), `check:conventions` 0 + `check:arch` 21/21 via `bun run check`; apps/web candidates suites 71/71 and purchase suites 339/339, `bun run check` 0 error (conventions, arch 9/9, `tsc`), full `bun run test` 2081/2081 (298 files) before the Detail-sheet follow-up and the candidates/purchase suites re-run green after it.
+Verification: packages/shared `bun test` 602/602 and `bun run check` 0 error; apps/api candidates suites 44/44 (`src/test/purchase/po/candidates/`), `tsc --noEmit` 0 error (8 GiB heap), `check:conventions` 0 + `check:arch` 21/21 via `bun run check`; apps/web candidates suites 72/72 and purchase suites 340/340, `bun run check` 0 error (conventions, arch 9/9, `tsc`), full `bun run test` 2081/2081 (298 files) before the Detail-sheet follow-up and the candidates/purchase suites re-run green after it.

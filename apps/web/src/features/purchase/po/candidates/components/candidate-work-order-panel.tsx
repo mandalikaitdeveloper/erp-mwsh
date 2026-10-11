@@ -8,11 +8,12 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Can } from "@/components/auth/can";
 import { ApiClientError } from "@/lib/api";
-import { cn, formatCurrencyAmount, formatIdr } from "@/lib/utils";
+import { cn, formatIdr } from "@/lib/utils";
 import { errorAtom, setNotificationAtom } from "@/shared/store";
 import type { PurchaseOrderCategoryDTO, SupplierCurrencyDTO } from "@erp/shared";
 import type { ResponsePurchaseRmCandidateCorrectionDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { poPermission } from "../../po-permissions";
+import { formatCandidateAmount } from "../candidates.totals";
 import { useActionApproveCandidateWorkOrder, useActionDeleteCandidateCorrection, useFormCandidateCorrection } from "../use.candidates";
 
 export type CandidateWorkOrderPanelProps = {
@@ -123,7 +124,7 @@ export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder,
                             <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Estimasi Harga</p>
                             <div className="flex flex-wrap items-baseline gap-x-2">
                                 <span className="font-mono text-sm font-bold tabular-nums text-foreground">
-                                    {formatCurrencyAmount(workOrder.quantity * estimate.unit_price, estimate.currency)}
+                                    {formatCandidateAmount(workOrder.quantity * estimate.unit_price, estimate.currency)}
                                 </span>
                                 {estimate.currency !== "IDR" && (
                                     estimate.rate !== null ? (
@@ -136,7 +137,7 @@ export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder,
                                 )}
                             </div>
                             <p className="text-[10px] text-muted-foreground">
-                                {estimate.supplier_name} · {formatCurrencyAmount(estimate.unit_price, estimate.currency)}/{uom ?? "unit"}
+                                {estimate.supplier_name} · {formatCandidateAmount(estimate.unit_price, estimate.currency)}/{uom ?? "unit"}
                                 {estimate.currency !== "IDR" && estimate.rate !== null ? ` (≈ ${formatIdr(estimate.unit_price * estimate.rate)})` : ""}
                             </p>
                         </div>

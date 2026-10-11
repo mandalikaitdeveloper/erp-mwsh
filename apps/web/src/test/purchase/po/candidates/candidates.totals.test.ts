@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { ResponseExchangeRateDTO } from "@erp/shared/master/exchange-rate/exchange-rate.schema";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
-import { candidateLineTotal, summarizeCandidateTotals } from "@/features/purchase/po/candidates/candidates.totals";
+import { candidateLineTotal, formatCandidateAmount, summarizeCandidateTotals } from "@/features/purchase/po/candidates/candidates.totals";
 
 const base: ResponsePurchaseRmCandidateBucketDTO = {
     rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
@@ -49,6 +49,13 @@ describe("candidate totals", () => {
         expect(summarizeCandidateTotals([base, usdRow], undefined)).toMatchObject({ idrTotal: null, missingRates: ["USD"] });
         const zeroUsd = { ...rates, rates: { ...rates.rates, USD: 0 } };
         expect(summarizeCandidateTotals([base, usdRow], zeroUsd)).toMatchObject({ idrTotal: null, missingRates: ["USD"] });
+    });
+
+    test("non-IDR amounts carry the currency code so CNY and JPY are distinguishable", () => {
+        expect(formatCandidateAmount(180_000, "IDR")).toBe("Rp180.000");
+        expect(formatCandidateAmount(25, "USD")).toBe("$25,00 USD");
+        expect(formatCandidateAmount(100, "CNY")).toBe("¥100,00 CNY");
+        expect(formatCandidateAmount(200, "JPY")).toBe("¥200,00 JPY");
     });
 
     test("empty list yields no buckets and a zero IDR total", () => {

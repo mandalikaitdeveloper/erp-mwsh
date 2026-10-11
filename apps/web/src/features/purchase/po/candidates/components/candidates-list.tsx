@@ -5,12 +5,12 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { cn, formatCurrencyAmount, formatIdr } from "@/lib/utils";
+import { cn, formatIdr } from "@/lib/utils";
 import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-rate.queries";
 import type { PermissionKey } from "@/shared/permissions";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
-import { candidateLineTotal, resolveRate, summarizeCandidateTotals } from "../candidates.totals";
+import { candidateLineTotal, formatCandidateAmount, resolveRate, summarizeCandidateTotals } from "../candidates.totals";
 import { RmSupplierCompareDialog } from "./rm-supplier-compare-dialog";
 
 export type RmCandidateRow = ResponsePurchaseRmCandidateBucketDTO;
@@ -107,7 +107,7 @@ export function RmCandidatesList({
                                             <p className="text-[10px] text-muted-foreground">{row.supplier_name} · {row.source ?? "-"}</p>
                                         )}
                                         <p className="text-xs font-semibold text-foreground">
-                                            Estimasi: {formatCurrencyAmount(candidateLineTotal(row), row.currency)}
+                                            Estimasi: {formatCandidateAmount(candidateLineTotal(row), row.currency)}
                                             {(() => {
                                                 const rate = resolveRate(rateQuery.data, row.currency);
                                                 return rate !== null ? ` ≈ ${formatIdr(candidateLineTotal(row) * rate)}` : "";
@@ -142,7 +142,7 @@ export function RmCandidatesList({
                                     <div className="flex flex-wrap gap-x-4 gap-y-1">
                                         {totals.byCurrency.map((bucket) => (
                                             <span key={bucket.currency} className="font-mono text-lg font-bold tabular-nums text-foreground">
-                                                {formatCurrencyAmount(bucket.amount, bucket.currency)}
+                                                {formatCandidateAmount(bucket.amount, bucket.currency)}
                                             </span>
                                         ))}
                                     </div>

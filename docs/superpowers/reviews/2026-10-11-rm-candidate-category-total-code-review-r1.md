@@ -44,3 +44,10 @@ GitHub PR #85 was open and unmerged, targeting `main`, with the exact reviewed h
 
 At final inspection, six local source/test files had new uncommitted changes from concurrent work. Those changes are outside this review; the coordinator added only this report. The remote PR head remained `acd72794816c6c56614f61857d297ddf7c90768b`.
 
+
+## Author remediation (after round 1)
+
+- F1 — fixed. `formatCandidateAmount` (`apps/web/src/features/purchase/po/candidates/candidates.totals.ts`) appends the currency code to every non-IDR amount (`$25,00 USD`, `¥100,00 CNY`, `¥200,00 JPY`); used by the row estimate, the "Estimasi Pembayaran" buckets, and the Detail sheet's "Estimasi Harga". Regression: `candidates.totals.test.ts` "non-IDR amounts carry the currency code so CNY and JPY are distinguishable"; list/panel tests updated to the new text. Verified: web candidates 72/72, purchase 340/340, `bun run check` 0 error.
+- F2 — open. Browser verification is gated behind an explicit user `yes` (`frontend-testing` ask-before-browser); requested from the user, not yet run. The PR stays "Browser verification: not run" until that evidence is attached.
+- Remote CI: run `38138434847` jobs have 0 steps and the check-run annotation reads "The job was not started because recent account payments have failed or your spending limit needs to be increased" — GitHub billing, not a code failure. Local lefthook pre-commit/pre-push gates and `bun run check:security` are the available evidence.
+- Code added after the reviewed commit (Detail sheet "Estimasi Harga", per-row `≈ Rp`) is not covered by this round and needs round 2.

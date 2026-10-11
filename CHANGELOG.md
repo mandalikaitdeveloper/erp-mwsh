@@ -9,8 +9,8 @@
   currency) and the list ends with an "Estimasi Pembayaran" block per Draft
   category, one amount per currency plus `≈ Rp` via the exchange-rate snapshot
   when any supplier is non-IDR ("Kurs X belum tersedia" when the rate is
-  missing). Non-IDR rows show the original currency followed by `≈ Rp` per
-  row, and the Detail sheet's Work Order panel shows the same "Estimasi Harga"
+  missing). Non-IDR amounts carry their currency code (`$25,00 USD`,
+  `¥100,00 CNY`) and rows show the original currency followed by `≈ Rp`, and the Detail sheet's Work Order panel shows the same "Estimasi Harga"
   (original currency, `≈ Rp`, unit price) even while the Work Order is still
   DRAFT. The bucket endpoints (`GET /purchase/po/candidates/{fragrance,
   general/local,general/import}`) add `unit_price` and `currency` from the

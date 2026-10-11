@@ -1,4 +1,5 @@
 import type { SupplierCurrencyDTO } from "@erp/shared";
+import { formatCurrencyAmount } from "@/lib/utils";
 import type { ResponseExchangeRateDTO } from "@erp/shared/master/exchange-rate/exchange-rate.schema";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 
@@ -10,6 +11,13 @@ export type CandidateTotalsSummary = {
     missingRates: SupplierCurrencyDTO[];
     hasForeign: boolean;
 };
+
+/**
+ * Amount with its currency code for non-IDR values. CNY and JPY share the `¥`
+ * symbol in `formatCurrencyAmount`, so the symbol alone cannot identify them.
+ */
+export const formatCandidateAmount = (amount: number, currency: SupplierCurrencyDTO): string =>
+    currency === "IDR" ? formatCurrencyAmount(amount, currency) : `${formatCurrencyAmount(amount, currency)} ${currency}`;
 
 /** Estimated line value: Work Order quantity × preferred supplier unit price (original currency). */
 export const candidateLineTotal = (row: ResponsePurchaseRmCandidateBucketDTO): number =>
