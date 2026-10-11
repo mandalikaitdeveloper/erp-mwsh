@@ -82,6 +82,44 @@ describe("renderCandidatesPrintHtml", () => {
         expect(html).not.toContain("≈ Rp");
     });
 
+    test("locked rows print the locked rate and date; the total note lists every rate source", () => {
+        const lockedRow = { ...usdRow, rm_slug: "rm-c", rm_name: "Oud", work_order_status: "APPROVED" as const,
+            locked_rate: { rates: { USD: 15000, CNY: 2100, EUR: 17000, JPY: 100 }, fetched_at: new Date("2026-10-09T01:00:00.000Z") } };
+        const html = render([idrRow, usdRow, lockedRow], rates);
+        expect(html).toContain("≈ Rp375.000");
+        expect(html).toContain("kurs terkunci 9/10/2026");
+        expect(html).toContain("≈ Rp400.000");
+        expect(html).toContain("kurs live 11/10/2026");
+        expect(html).toContain("USD 1 = Rp15.000 · kurs terkunci 9/10/2026");
+        expect(html).toContain("USD 1 = Rp16.000 · kurs live 11/10/2026");
+    });
+
+    test("APPROVED row without a snapshot prints belum terkunci, with or without a live rate", () => {
+        const unlocked = { ...usdRow, work_order_status: "APPROVED" as const, locked_rate: null };
+        expect(render([unlocked], rates)).toContain("kurs live (belum terkunci) 11/10/2026");
+        const withoutRate = render([unlocked], undefined);
+        expect(withoutRate).toContain(">belum terkunci<");
+        expect(withoutRate).toContain("Kurs USD belum tersedia");
+    });
+
+    test("a locked row's rate source is still listed when another row lacks a rate", () => {
+        const lockedRow = { ...usdRow, rm_slug: "rm-c", work_order_status: "APPROVED" as const,
+            locked_rate: { rates: { USD: 15000, CNY: 2100, EUR: 17000, JPY: 100 }, fetched_at: new Date("2026-10-09T01:00:00.000Z") } };
+        const eurDraft = { ...usdRow, rm_slug: "rm-d", currency: "EUR" as const, work_order_status: "DRAFT" as const };
+        const html = render([lockedRow, eurDraft], undefined);
+        expect(html).toContain("Kurs EUR belum tersedia");
+        expect(html).toContain("USD 1 = Rp15.000 · kurs terkunci 9/10/2026");
+        expect(html).not.toContain("Setara IDR");
+    });
+
+    test("locked rows need no live snapshot", () => {
+        const lockedRow = { ...usdRow, work_order_status: "APPROVED" as const,
+            locked_rate: { rates: { USD: 15000, CNY: 2100, EUR: 17000, JPY: 100 }, fetched_at: new Date("2026-10-09T01:00:00.000Z") } };
+        const html = render([lockedRow], undefined);
+        expect(html).toContain("≈ Rp375.000");
+        expect(html).not.toContain("belum tersedia");
+    });
+
     test("escapes user-controlled text and uses no screen palette classes", () => {
         const html = render([usdRow], rates);
         expect(html).toContain("Musk &lt;Synthetic&gt;");

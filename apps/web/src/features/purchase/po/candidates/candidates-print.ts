@@ -7,7 +7,9 @@ import {
     candidateLineTotal,
     formatCandidateAmount,
     formatCandidateUnitPrice,
-    resolveRate,
+    formatRateSourceLabel,
+    lockStatusLabel,
+    rateForRow,
     summarizeCandidateTotals,
 } from "./candidates.totals";
 
@@ -56,10 +58,13 @@ export function renderCandidatesPrintHtml({ category, period, rows, rateSnapshot
     const tbody = rows
         .map((row, i) => {
             const lineTotal = candidateLineTotal(row);
-            const rate = resolveRate(rateSnapshot, row.currency);
-            const idrLine = row.currency !== "IDR" && rate !== null
-                ? `<span class="sub">≈ ${escapeHtml(formatIdr(lineTotal * rate))}</span>`
-                : "";
+            const rowRate = rateForRow(row, rateSnapshot);
+            const lock = lockStatusLabel(row);
+            const idrLine = rowRate
+                ? `<span class="sub">≈ ${escapeHtml(formatIdr(lineTotal * rowRate.rate))} · ${escapeHtml(formatRateSourceLabel(rowRate))}</span>`
+                : lock
+                    ? `<span class="sub">${escapeHtml(lock)}</span>`
+                    : "";
             const correction = row.correction?.quantity != null
                 ? `<span class="sub">Usulan koreksi: ${escapeHtml(formatQty(row.correction.quantity))} ${escapeHtml(row.uom ?? "")}</span>`
                 : "";
@@ -79,11 +84,14 @@ export function renderCandidatesPrintHtml({ category, period, rows, rateSnapshot
     const bucketsHtml = totals.byCurrency
         .map((bucket) => `<div class="total-line"><span class="total-key">Total ${escapeHtml(bucket.currency)}</span><span class="total-val">${escapeHtml(formatCandidateAmount(bucket.amount, bucket.currency))}</span></div>`)
         .join("");
+    // Rate sources are listed whenever any row used one, even if another row still lacks a rate.
+    const rateSourcesHtml = totals.rateSources.length > 0
+        ? `<div class="total-note">${totals.rateSources.map((s) => `${escapeHtml(s.currency)} 1 = ${escapeHtml(formatIdr(s.rate))} · ${escapeHtml(formatRateSourceLabel(s))}`).join(" · ")}</div>`
+        : "";
     const idrEquivalentHtml = totals.hasForeign
-        ? totals.idrTotal !== null && rateSnapshot
-            ? `<div class="total-line"><span class="total-key">Setara IDR</span><span class="total-val">≈ ${escapeHtml(formatIdr(totals.idrTotal))}</span></div>
-               <div class="total-note">Kurs master ${totals.byCurrency.filter((b) => b.currency !== "IDR").map((b) => `${escapeHtml(b.currency)} 1 = ${escapeHtml(formatIdr(resolveRate(rateSnapshot, b.currency) ?? 0))}`).join(" · ")} (${escapeHtml(rateSnapshot.fetched_at.toLocaleDateString("id-ID"))}${rateSnapshot.stale ? ", stale" : ""})</div>`
-            : `<div class="total-note">Kurs ${escapeHtml(totals.missingRates.join(", "))} belum tersedia</div>`
+        ? (totals.idrTotal !== null
+            ? `<div class="total-line"><span class="total-key">Setara IDR</span><span class="total-val">≈ ${escapeHtml(formatIdr(totals.idrTotal))}</span></div>`
+            : `<div class="total-note">Kurs ${escapeHtml(totals.missingRates.join(", "))} belum tersedia</div>`) + rateSourcesHtml
         : "";
 
     const tableHtml = rows.length === 0

@@ -74,6 +74,7 @@ describe("PurchaseOrderCandidatesCard", () => {
         expect(button).not.toHaveProperty("disabled", true);
         fireEvent.click(button);
         expect(popup.document.write).toHaveBeenCalledTimes(1);
+        expect(popup.document.write).toHaveBeenCalledWith(expect.stringContaining("kurs terkunci 9/10/2026"));
         expect(apiFetchMock).not.toHaveBeenCalledWith("/master/exchange-rates");
         openSpy.mockRestore();
     });
