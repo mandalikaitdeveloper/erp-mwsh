@@ -24,7 +24,7 @@ describe("canonical purchase RM candidate contract", () => {
       work_order_id: 1, work_order_version: 1,
       work_order_status: "APPROVED", work_order_quantity: 10, correction: null,
       supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL",
-      unit_price: 1500, currency: "IDR", min_buy: null,
+      unit_price: 1500, currency: "IDR", min_buy: null, locked_rate: null,
     }).success).toBe(true);
     expect(ResponsePurchaseRmSupplierCompareSchema.safeParse({
       rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [],
@@ -90,7 +90,7 @@ describe("canonical purchase RM candidate contract", () => {
       work_order_id: 1, work_order_version: 1, work_order_status: "APPROVED" as const, work_order_quantity: 100,
       correction: null,
       supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL" as const,
-      unit_price: 1500, currency: "IDR" as const, min_buy: 10,
+      unit_price: 1500, currency: "IDR" as const, min_buy: 10, locked_rate: null,
     };
     expect(ResponsePurchaseRmCandidateBucketSchema.parse(base)).toEqual(base);
     expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...base, supplier_slug: 123 }).success).toBe(false);
@@ -104,6 +104,12 @@ describe("canonical purchase RM candidate contract", () => {
     expect(ResponsePurchaseRmCandidateBucketSchema.parse({ ...base, min_buy: null }).min_buy).toBeNull();
     expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...base, min_buy: undefined }).success).toBe(false);
     expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...base, min_buy: -5 }).success).toBe(false);
+    const lockedRate = { rates: { USD: 16000, CNY: 2200, EUR: 17500, JPY: 108 }, fetched_at: "2026-10-09T01:00:00.000Z" };
+    expect(ResponsePurchaseRmCandidateBucketSchema.parse({ ...base, locked_rate: lockedRate }).locked_rate?.fetched_at).toBeInstanceOf(Date);
+    expect(ResponsePurchaseRmCandidateBucketSchema.parse({ ...base, locked_rate: null }).locked_rate).toBeNull();
+    expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...base, locked_rate: undefined }).success).toBe(false);
+    expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...base, locked_rate: { ...lockedRate, rates: { ...lockedRate.rates, USD: 0 } } }).success).toBe(false);
+    expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...base, locked_rate: { rates: lockedRate.rates } }).success).toBe(false);
     expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...base, correction: undefined }).success).toBe(false);
     const correction = { quantity: 120, reason: "Buffer", version: 2, updated_by: "a@b.c", updated_at: "2026-08-01T00:00:00.000Z" };
     expect(ResponsePurchaseRmCandidateBucketSchema.parse({ ...base, correction }).correction?.updated_at).toBeInstanceOf(Date);

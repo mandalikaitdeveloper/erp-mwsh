@@ -9,7 +9,7 @@ const base: ResponsePurchaseRmCandidateBucketDTO = {
     work_order_id: 1, work_order_version: 1,
     work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
     supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL",
-    unit_price: 1500, currency: "IDR", min_buy: null,
+    unit_price: 1500, currency: "IDR", min_buy: null, locked_rate: null,
 };
 const usdRow: ResponsePurchaseRmCandidateBucketDTO = {
     ...base, rm_slug: "rm-b", rm_name: "RM B", work_order_quantity: 10, unit_price: 2.5, currency: "USD", source: "IMPORT",

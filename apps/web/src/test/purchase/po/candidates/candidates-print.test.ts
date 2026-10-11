@@ -9,13 +9,13 @@ const idrRow: ResponsePurchaseRmCandidateBucketDTO = {
     work_order_id: 1, work_order_version: 1,
     work_order_status: "APPROVED", work_order_quantity: 150_000, correction: null,
     supplier_slug: "sup-a", supplier_name: "PT Lokal Jaya", source: "LOCAL",
-    unit_price: 0.09, currency: "IDR", min_buy: 500,
+    unit_price: 0.09, currency: "IDR", min_buy: 500, locked_rate: null,
 };
 const usdRow: ResponsePurchaseRmCandidateBucketDTO = {
     ...idrRow, rm_slug: "rm-b", rm_code: null, rm_name: "Musk <Synthetic>", uom: "KG",
     work_order_status: "DRAFT", work_order_quantity: 10,
     correction: { quantity: 12.5, reason: "Buffer", version: 1, updated_by: "a@b.c", updated_at: null },
-    supplier_name: "Euro & Co", source: "IMPORT", unit_price: 2.5, currency: "USD", min_buy: null,
+    supplier_name: "Euro & Co", source: "IMPORT", unit_price: 2.5, currency: "USD", min_buy: null, locked_rate: null,
 };
 const rates: ResponseExchangeRateDTO = {
     id: "9b0f6c2e-1f6a-4c3e-9f0e-2b5f4a7d8c11", base: "IDR",

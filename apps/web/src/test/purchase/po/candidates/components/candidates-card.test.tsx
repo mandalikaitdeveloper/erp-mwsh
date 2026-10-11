@@ -36,7 +36,7 @@ describe("PurchaseOrderCandidatesCard", () => {
                 work_order_id: 1, work_order_version: 1,
                 work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
                 supplier_slug: "supplier-local", supplier_name: "Supplier Local", source: "LOCAL",
-                unit_price: 1000, currency: "IDR", min_buy: 10,
+                unit_price: 1000, currency: "IDR", min_buy: 10, locked_rate: null,
             },
         ]);
         const popup = { document: { write: vi.fn(), close: vi.fn() }, focus: vi.fn(), close: vi.fn(), closed: false, opener: {} };
@@ -75,7 +75,7 @@ describe("PurchaseOrderCandidatesCard", () => {
                 work_order_id: 1, work_order_version: 1,
                 work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
                 supplier_slug: "supplier-local", supplier_name: "Supplier Local", source: "LOCAL",
-                unit_price: 1000, currency: "IDR", min_buy: 10,
+                unit_price: 1000, currency: "IDR", min_buy: 10, locked_rate: null,
             },
         ]);
         render(
