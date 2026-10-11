@@ -47,7 +47,7 @@
 | `apps/web/src/features/purchase/po/candidates/components/candidates-list.tsx` (+ test) | Locked/live labels, rate query gating |
 | `apps/web/src/features/purchase/po/candidates/components/rm-supplier-compare-dialog.tsx`, `candidate-work-order-panel.tsx` (+ tests) | Detail estimate with locked rate and date |
 | `apps/web/src/features/purchase/po/candidates/candidates-print.ts` (+ test) | Per-row lock date, grand-total rate notes |
-| `apps/api/docs/application/purchase/po/README.md`, `frontend-integration.md`, `CHANGELOG.md`, `docs/superpowers/reviews/2026-10-11-rm-work-order-rate-lock-security-evidence.md` | Docs + evidence |
+| `apps/api/docs/application/purchase/po/README.md`, `frontend-integration.md`, `CHANGELOG.md`, `docs/superpowers/reviews/2026-10-12-rm-work-order-rate-lock-security-evidence.md` | Docs + evidence |
 
 Dependency order: Task 1 (database) → Task 2 (shared contract, commit) → Tasks 3–4 (backend) and Tasks 5–8 (frontend) may run in parallel → Task 9 (docs, review, gates, PR).
 
@@ -1113,7 +1113,7 @@ TURBO_CONCURRENCY=1 NODE_OPTIONS=--max-old-space-size=8192 git commit -m "feat(p
 
 **Files:**
 - Modify: `apps/api/docs/application/purchase/po/README.md` and `frontend-integration.md` (bucket field tables: add `locked_rate`), `CHANGELOG.md` (Added)
-- Create: `docs/superpowers/reviews/2026-10-11-rm-work-order-rate-lock-security-evidence.md`
+- Create: `docs/superpowers/reviews/2026-10-12-rm-work-order-rate-lock-security-evidence.md`
 
 **Verification:** `bun run check:security` → PASS; full gates below.
 
@@ -1125,9 +1125,9 @@ frontend-integration: same row with `Nullable: yes`; add a note under the approv
 
 CHANGELOG (Added): "Approving an RM Work Order now locks the master exchange-rate snapshot of that day (`rm_work_orders.exchange_rate_history_id`, backfilled for existing approved rows). Candidate estimates, the Detail sheet and the Cetak / PDF report use the locked rate for APPROVED rows and label it `kurs terkunci <tanggal>`; DRAFT rows keep the live rate labelled `kurs live <tanggal>`, and an APPROVED row without a usable snapshot reads `belum terkunci`. Add to PO is unchanged."
 
-- [ ] **Step 2: Security review, then evidence** — run `backend-security-review` (approval + list services, migration) and `frontend-security-review` (candidates feature) on the **whole branch diff** (`git diff main...HEAD`). Then write `docs/superpowers/reviews/2026-10-11-rm-work-order-rate-lock-security-evidence.md` in the format of `2026-10-11-rm-candidate-print-pdf-security-evidence.md`: Scope line naming apps/api, apps/web, packages/shared; both skills; checklist (no new route/permission; snapshot chosen server-side inside the locked transaction so a client cannot pick a rate; `locked_rate` only carries public master-rate data; backfill is a static migration; FE renders text only). **Findings / Remediation / Status are filled from what the review actually found** — if any finding exists, fix or accept it with a reason before writing `Status: PASS`.
+- [ ] **Step 2: Security review, then evidence** — run `backend-security-review` (approval + list services, migration) and `frontend-security-review` (candidates feature) on the **whole branch diff** (`git diff main...HEAD`). Then write `docs/superpowers/reviews/2026-10-12-rm-work-order-rate-lock-security-evidence.md` in the format of `2026-10-11-rm-candidate-print-pdf-security-evidence.md`: Scope line naming apps/api, apps/web, packages/shared; both skills; checklist (no new route/permission; snapshot chosen server-side inside the locked transaction so a client cannot pick a rate; `locked_rate` only carries public master-rate data; backfill is a static migration; FE renders text only). **Findings / Remediation / Status are filled from what the review actually found** — if any finding exists, fix or accept it with a reason before writing `Status: PASS`.
 
-- [ ] **Step 3: Code review (whole branch)** — run `backend-code-review` and `frontend-code-review` on `git diff main...HEAD`; record every finding and its disposition in `docs/superpowers/reviews/2026-10-11-rm-work-order-rate-lock-code-review-r1.md` (write the file even when there are 0 findings, stating the reviewed commit range). If the user requests a cross-agent review (`.agents/prompt-review.md`), its REVISE findings are remediated before Step 4.
+- [ ] **Step 3: Code review (whole branch)** — run `backend-code-review` and `frontend-code-review` on `git diff main...HEAD`; record every finding and its disposition in `docs/superpowers/reviews/2026-10-12-rm-work-order-rate-lock-code-review-r1.md` (write the file even when there are 0 findings, stating the reviewed commit range). If the user requests a cross-agent review (`.agents/prompt-review.md`), its REVISE findings are remediated before Step 4.
 
 - [ ] **Step 4: Gates** (serialize the heavy ones):
 ```bash

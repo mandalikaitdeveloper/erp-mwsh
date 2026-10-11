@@ -22,12 +22,12 @@ import type { RequestUser } from "../../../../../types/index.js";
 import { listSuppliersForRmWithClient } from "../suppliers/suppliers.service.js";
 import type { ResponsePurchaseRmSupplierCompareDTO } from "../suppliers/suppliers.schema.js";
 
-const MAX_CANDIDATES = 500;
+const MAX_CANDIDATES = 500; // ponytail: fixed capacity; add pagination when a single bucket can exceed one selection view.
 
 type SnapshotRow = { usd_sell: Prisma.Decimal; cny_sell: Prisma.Decimal; eur_sell: Prisma.Decimal; jpy_sell: Prisma.Decimal | null; fetched_at: Date };
 // Mirrors VALID_SNAPSHOT_WHERE (rm-work-order.shared.ts) for rows locked before the predicate existed.
 const isValidSnapshot = (s: SnapshotRow): s is SnapshotRow & { jpy_sell: Prisma.Decimal } =>
-  s.jpy_sell !== null && s.usd_sell.gt(0) && s.cny_sell.gt(0) && s.eur_sell.gt(0) && s.jpy_sell.gt(0); // ponytail: fixed capacity; add pagination when a single bucket can exceed one selection view.
+  s.jpy_sell !== null && s.usd_sell.gt(0) && s.cny_sell.gt(0) && s.eur_sell.gt(0) && s.jpy_sell.gt(0);
 const DRAFT_LOCK_NAMESPACE = "purchase:po:candidate-draft";
 const forbiddenMessage = "Candidate access is not permitted";
 

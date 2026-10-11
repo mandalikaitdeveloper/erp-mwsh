@@ -90,6 +90,14 @@ describe("candidate totals", () => {
         expect(candidatesNeedLiveRate([usdRow])).toBe(true);
     });
 
+    test("a stale live snapshot is flagged; a locked rate never is", () => {
+        const staleRates = { ...rates, stale: true };
+        expect(rateForRow(usdDraftRow, staleRates)).toEqual({ rate: 16000, source: "live", fetched_at: rates.fetched_at, stale: true });
+        expect(rateForRow(lockedUsdRow, staleRates)).toEqual({ rate: 15000, source: "locked", fetched_at: new Date("2026-10-09T01:00:00.000Z") });
+        expect(formatRateSourceLabel({ rate: 16000, source: "live", fetched_at: new Date("2026-10-11T00:00:00.000Z"), stale: true })).toBe("kurs live 11/10/2026 (stale)");
+        expect(formatRateSourceLabel({ rate: 16000, source: "live-unlocked", fetched_at: new Date("2026-10-11T00:00:00.000Z"), stale: true })).toBe("kurs live (belum terkunci) 11/10/2026 (stale)");
+    });
+
     test("lock status is labelled independently of whether a rate number is available", () => {
         expect(lockStatusLabel(lockedUsdRow)).toBe("kurs terkunci 9/10/2026");
         expect(lockStatusLabel(usdRow)).toBe("belum terkunci");

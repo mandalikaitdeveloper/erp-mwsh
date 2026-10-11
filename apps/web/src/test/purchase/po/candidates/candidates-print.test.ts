@@ -112,6 +112,12 @@ describe("renderCandidatesPrintHtml", () => {
         expect(html).not.toContain("Setara IDR");
     });
 
+    test("a stale live snapshot is flagged in the row and the total note", () => {
+        const html = render([usdRow], { ...rates, stale: true });
+        expect(html).toContain("kurs live 11/10/2026 (stale)");
+        expect(html).toContain("USD 1 = Rp16.000 · kurs live 11/10/2026 (stale)");
+    });
+
     test("locked rows need no live snapshot", () => {
         const lockedRow = { ...usdRow, work_order_status: "APPROVED" as const,
             locked_rate: { rates: { USD: 15000, CNY: 2100, EUR: 17000, JPY: 100 }, fetched_at: new Date("2026-10-09T01:00:00.000Z") } };

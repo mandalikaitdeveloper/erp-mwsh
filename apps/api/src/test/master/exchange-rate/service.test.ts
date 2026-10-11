@@ -49,6 +49,8 @@ describe("getLatest", () => {
   });
 
   test("throws ServiceUnavailableError when DB is empty", async () => {
+    // rm_work_orders.exchange_rate_history_id is ON DELETE RESTRICT; release any lock before an unfiltered delete.
+    await prisma.rMWorkOrder.updateMany({ where: { exchange_rate_history_id: { not: null } }, data: { exchange_rate_history_id: null } });
     await prisma.exchangeRateHistory.deleteMany();
     await expect(getLatest()).rejects.toThrow(ServiceUnavailableError);
   });
@@ -80,6 +82,8 @@ describe("refresh", () => {
   });
 
   test("throws ServiceUnavailableError when fetchFn throws and DB is empty", async () => {
+    // rm_work_orders.exchange_rate_history_id is ON DELETE RESTRICT; release any lock before an unfiltered delete.
+    await prisma.rMWorkOrder.updateMany({ where: { exchange_rate_history_id: { not: null } }, data: { exchange_rate_history_id: null } });
     await prisma.exchangeRateHistory.deleteMany();
     await expect(
       refresh(() => Promise.reject(new Error("BI down")))

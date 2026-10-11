@@ -137,6 +137,10 @@ export const ResponsePurchaseRmCandidateBucketSchema = ResponsePurchaseRmCandida
   unit_price: z.number().nonnegative(),
   currency: z.enum(SupplierCurrency),
   min_buy: z.number().nonnegative().nullable(),
+  locked_rate: z.object({
+    rates: z.object({ USD: z.number().positive(), CNY: z.number().positive(), EUR: z.number().positive(), JPY: z.number().positive() }),
+    fetched_at: zDate,
+  }).nullable(),
 });
 
 export type ResponsePurchaseRmCandidateBucketDTO = z.infer<
@@ -203,6 +207,7 @@ Candidate bucket list rows use `ResponsePurchaseRmCandidateBucketSchema` from `@
 | `unit_price` | `number` | Preferred supplier unit price (`SupplierMaterial.unit_price`), in `currency` |
 | `currency` | `"IDR" \| "USD" \| "CNY" \| "EUR" \| "JPY"` | Preferred supplier currency; the Draft page sums `work_order_quantity × unit_price` per currency and approximates IDR with the exchange-rate snapshot |
 | `min_buy` | `number \| null` | Preferred supplier MOQ (`SupplierMaterial.min_buy`); printed on the candidate report |
+| `locked_rate` | `{ rates: { USD, CNY, EUR, JPY }, fetched_at } \| null` | Exchange-rate snapshot locked when the Work Order was approved (newest `exchange_rate_history` row with all four rates > 0). `null` for DRAFT rows and for APPROVED rows without a valid snapshot. Candidate estimates use it instead of the live rate. |
 
 The scoped fragrance add body is the strict discriminated union `RequestPurchaseRmCandidateDraftActionSchema` from `@erp/shared/purchase/po/candidates/action.schema`:
 

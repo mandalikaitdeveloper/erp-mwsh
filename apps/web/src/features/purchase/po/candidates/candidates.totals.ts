@@ -5,7 +5,8 @@ import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/
 
 /** "live-unlocked" = APPROVED row with no usable snapshot (fallback to the live rate, labelled "belum terkunci"). */
 export type CandidateRateSource = "locked" | "live" | "live-unlocked";
-export type CandidateRowRate = { rate: number; source: CandidateRateSource; fetched_at: Date };
+/** `stale` is set only for live snapshots flagged stale by the master; a locked snapshot is fixed by design. */
+export type CandidateRowRate = { rate: number; source: CandidateRateSource; fetched_at: Date; stale?: true };
 export type CandidateRateUsed = CandidateRowRate & { currency: SupplierCurrencyDTO };
 export type CandidateRateInput = Pick<ResponsePurchaseRmCandidateBucketDTO, "currency" | "work_order_status" | "locked_rate">;
 
@@ -65,7 +66,12 @@ export function rateForRow(row: CandidateRateInput, liveSnapshot: ResponseExchan
     if (locked) return { rate: locked.rate, source: "locked", fetched_at: locked.fetched_at };
     const live = resolveRate(liveSnapshot, row.currency);
     if (live === null || !liveSnapshot) return null;
-    return { rate: live, source: row.work_order_status === "APPROVED" ? "live-unlocked" : "live", fetched_at: liveSnapshot.fetched_at };
+    return {
+        rate: live,
+        source: row.work_order_status === "APPROVED" ? "live-unlocked" : "live",
+        fetched_at: liveSnapshot.fetched_at,
+        ...(liveSnapshot.stale ? { stale: true as const } : {}),
+    };
 }
 
 /** True when any foreign row cannot use a locked snapshot, i.e. the live rate query is needed (list, card print button, dialog). */
@@ -85,7 +91,7 @@ export const lockStatusLabel = (row: CandidateRateInput): string | null => {
 /** "kurs terkunci 9/10/2026", "kurs live 11/10/2026" or "kurs live (belum terkunci) 11/10/2026" for UI and print labels. */
 export const formatRateSourceLabel = (rate: CandidateRowRate): string => {
     const label = rate.source === "locked" ? "kurs terkunci" : rate.source === "live-unlocked" ? "kurs live (belum terkunci)" : "kurs live";
-    return `${label} ${rate.fetched_at.toLocaleDateString("id-ID")}`;
+    return `${label} ${rate.fetched_at.toLocaleDateString("id-ID")}${rate.stale ? " (stale)" : ""}`;
 };
 
 export function summarizeCandidateTotals(
