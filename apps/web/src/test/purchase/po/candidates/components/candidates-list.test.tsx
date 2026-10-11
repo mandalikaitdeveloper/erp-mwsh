@@ -66,7 +66,9 @@ describe("RmCandidatesList", () => {
         render(<StaticPanel />, { wrapper: Wrapper });
         expect(screen.getByText(/Estimasi: Rp180\.000/)).toBeDefined();
         expect(screen.getByText("Estimasi Pembayaran")).toBeDefined();
+        expect(screen.getByText("Total IDR")).toBeDefined();
         expect(screen.getByText("Rp180.000")).toBeDefined();
+        expect(screen.queryByText(/Setara IDR/)).toBeNull();
         expect(apiFetchMock).not.toHaveBeenCalled();
     });
     test("foreign supplier rows add a per-currency bucket and an IDR approximation from the rate snapshot", async () => {
@@ -80,7 +82,11 @@ describe("RmCandidatesList", () => {
         expect(await screen.findByText(/Estimasi: \$25,00 USD ≈ Rp400\.000/)).toBeDefined();
         expect(screen.getByText("Rp180.000")).toBeDefined();
         expect(screen.getByText("$25,00 USD")).toBeDefined();
+        expect(screen.getByText("Total IDR")).toBeDefined();
+        expect(screen.getByText("Total USD")).toBeDefined();
+        expect(screen.getByText(/Setara IDR/)).toBeDefined();
         expect(await screen.findByText(/≈ Rp580\.000/)).toBeDefined();
+        expect(screen.getByText(/USD 1 = Rp16\.000 · kurs master/)).toBeDefined();
         expect(apiFetchMock).toHaveBeenCalledWith("/master/exchange-rates");
     });
     test("missing rate hides the IDR approximation and names the currency", async () => {

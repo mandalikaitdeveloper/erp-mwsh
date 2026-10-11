@@ -1,5 +1,5 @@
 import type { SupplierCurrencyDTO } from "@erp/shared";
-import { formatCurrencyAmount } from "@/lib/utils";
+import { CURRENCY_SYMBOL, formatCurrencyAmount } from "@/lib/utils";
 import type { ResponseExchangeRateDTO } from "@erp/shared/master/exchange-rate/exchange-rate.schema";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 
@@ -18,6 +18,15 @@ export type CandidateTotalsSummary = {
  */
 export const formatCandidateAmount = (amount: number, currency: SupplierCurrencyDTO): string =>
     currency === "IDR" ? formatCurrencyAmount(amount, currency) : `${formatCurrencyAmount(amount, currency)} ${currency}`;
+
+/**
+ * Unit price keeps up to 4 decimals: tiny per-ML/per-gram prices (Rp0,09)
+ * would otherwise round to "Rp0" while the line estimate is non-zero.
+ */
+export const formatCandidateUnitPrice = (amount: number, currency: SupplierCurrencyDTO): string => {
+    const value = `${CURRENCY_SYMBOL[currency]}${amount.toLocaleString("id-ID", { minimumFractionDigits: currency === "IDR" ? 0 : 2, maximumFractionDigits: 4 })}`;
+    return currency === "IDR" ? value : `${value} ${currency}`;
+};
 
 /** Estimated line value: Work Order quantity × preferred supplier unit price (original currency). */
 export const candidateLineTotal = (row: ResponsePurchaseRmCandidateBucketDTO): number =>

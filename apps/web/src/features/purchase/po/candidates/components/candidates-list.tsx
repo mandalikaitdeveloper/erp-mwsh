@@ -138,26 +138,41 @@ export function RmCandidatesList({
                                         Akumulasi {candidates.length} kandidat · harga supplier utama × kuantitas WO
                                     </p>
                                 </div>
-                                <div className="flex flex-col items-start gap-0.5 md:items-end">
-                                    <div className="flex flex-wrap gap-x-4 gap-y-1">
-                                        {totals.byCurrency.map((bucket) => (
-                                            <span key={bucket.currency} className="font-mono text-lg font-bold tabular-nums text-foreground">
+                                <dl className="flex flex-wrap gap-x-5 gap-y-2 md:justify-end">
+                                    {totals.byCurrency.map((bucket) => (
+                                        <div key={bucket.currency} className="flex flex-col md:items-end">
+                                            <dt className="text-[10px] font-extrabold uppercase text-muted-foreground">Total {bucket.currency}</dt>
+                                            <dd className="font-mono text-lg font-bold tabular-nums text-foreground">
                                                 {formatCandidateAmount(bucket.amount, bucket.currency)}
-                                            </span>
-                                        ))}
-                                    </div>
+                                            </dd>
+                                        </div>
+                                    ))}
                                     {totals.hasForeign && (
-                                        rateQuery.isLoading ? (
-                                            <p className="text-[10px] text-muted-foreground">Memuat kurs…</p>
-                                        ) : totals.idrTotal !== null ? (
-                                            <p className="text-xs font-semibold text-muted-foreground">≈ {formatIdr(totals.idrTotal)}</p>
-                                        ) : (
-                                            <p className="text-[10px] font-semibold text-warning">
-                                                Kurs {totals.missingRates.join(", ")} belum tersedia
-                                            </p>
-                                        )
+                                        <div className="flex flex-col border-l border-border pl-5 md:items-end">
+                                            <dt className="text-[10px] font-extrabold uppercase text-muted-foreground">Setara IDR (kurs master)</dt>
+                                            <dd className="font-mono text-lg font-bold tabular-nums text-foreground">
+                                                {rateQuery.isLoading ? (
+                                                    <span className="text-xs font-semibold text-muted-foreground">Memuat kurs…</span>
+                                                ) : totals.idrTotal !== null ? (
+                                                    `≈ ${formatIdr(totals.idrTotal)}`
+                                                ) : (
+                                                    <span className="text-[10px] font-semibold text-warning">Kurs {totals.missingRates.join(", ")} belum tersedia</span>
+                                                )}
+                                            </dd>
+                                            {rateQuery.data && totals.idrTotal !== null && (
+                                                <p className="text-[10px] text-muted-foreground">
+                                                    {totals.byCurrency
+                                                        .filter((bucket) => bucket.currency !== "IDR")
+                                                        .map((bucket) => `${bucket.currency} 1 = ${formatIdr(resolveRate(rateQuery.data, bucket.currency) ?? 0)}`)
+                                                        .join(" · ")}
+                                                    {" · kurs master "}
+                                                    {rateQuery.data.fetched_at.toLocaleDateString("id-ID")}
+                                                    {rateQuery.data.stale ? " (stale)" : ""}
+                                                </p>
+                                            )}
+                                        </div>
                                     )}
-                                </div>
+                                </dl>
                             </div>
                         </div>
                     )}

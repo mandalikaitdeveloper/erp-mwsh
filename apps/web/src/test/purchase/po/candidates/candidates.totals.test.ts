@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { ResponseExchangeRateDTO } from "@erp/shared/master/exchange-rate/exchange-rate.schema";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
-import { candidateLineTotal, formatCandidateAmount, summarizeCandidateTotals } from "@/features/purchase/po/candidates/candidates.totals";
+import { candidateLineTotal, formatCandidateAmount, formatCandidateUnitPrice, summarizeCandidateTotals } from "@/features/purchase/po/candidates/candidates.totals";
 
 const base: ResponsePurchaseRmCandidateBucketDTO = {
     rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
@@ -56,6 +56,13 @@ describe("candidate totals", () => {
         expect(formatCandidateAmount(25, "USD")).toBe("$25,00 USD");
         expect(formatCandidateAmount(100, "CNY")).toBe("¥100,00 CNY");
         expect(formatCandidateAmount(200, "JPY")).toBe("¥200,00 JPY");
+    });
+
+    test("unit price keeps sub-rupiah decimals instead of rounding to Rp0", () => {
+        expect(formatCandidateUnitPrice(0.09, "IDR")).toBe("Rp0,09");
+        expect(formatCandidateUnitPrice(1500, "IDR")).toBe("Rp1.500");
+        expect(formatCandidateUnitPrice(0.0025, "USD")).toBe("$0,0025 USD");
+        expect(candidateLineTotal({ ...base, work_order_quantity: 150_000, unit_price: 0.09 })).toBeCloseTo(13_500);
     });
 
     test("empty list yields no buckets and a zero IDR total", () => {

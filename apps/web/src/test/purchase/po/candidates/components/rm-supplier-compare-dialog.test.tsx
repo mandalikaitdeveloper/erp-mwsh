@@ -197,11 +197,20 @@ describe("RmSupplierCompareDialog", () => {
 
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
 
-        expect(await screen.findByText("$5,00")).toBeDefined();
+        expect(await screen.findByText("$5,00 USD")).toBeDefined();
         expect(screen.getByText("$50,00")).toBeDefined();
         expect(screen.getByText("≈ Rp80.000")).toBeDefined();
         expect(screen.getByText("≈ Rp800.000")).toBeDefined();
         expect(screen.getByRole("button", { name: /add to po/i })).not.toHaveProperty("disabled", true);
+    });
+
+    test("sub-rupiah unit price is shown with decimals instead of Rp0", async () => {
+        mockCompareData([
+            { supplier_slug: "sup-ml", supplier_code: "SUP-ML", supplier_name: "Supplier ML", currency: "IDR", unit_price: 0.09, min_buy: null, lead_time: null, is_preferred: true },
+        ]);
+        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={150_000} open onOpenChange={() => {}} />, { wrapper });
+        expect(await screen.findByText("Rp0,09")).toBeDefined();
+        expect(screen.getByText("Rp13.500")).toBeDefined();
     });
 
     test("keeps a stale rate usable and labels its freshness", async () => {

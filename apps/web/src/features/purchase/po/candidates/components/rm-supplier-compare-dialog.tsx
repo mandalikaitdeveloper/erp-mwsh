@@ -39,7 +39,7 @@ import type {
     ResponsePurchaseRmCandidateCorrectionDTO,
 } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { poPermission } from "../../po-permissions";
-import { resolveRate } from "../candidates.totals";
+import { formatCandidateUnitPrice, resolveRate } from "../candidates.totals";
 import { CandidateWorkOrderPanel } from "./candidate-work-order-panel";
 
 export type RmSupplierCompareDialogProps = {
@@ -276,7 +276,7 @@ export function RmSupplierCompareDialog({
                                     <TableBody>
                                         {sortedSuppliers.map((supplier) => {
                                             const rate = resolveRate(rateSnapshot, supplier.currency);
-                                            const unitLabel = formatCurrencyAmount(supplier.unit_price, supplier.currency);
+                                            const unitLabel = formatCandidateUnitPrice(supplier.unit_price, supplier.currency);
                                             const totalLabel = formatCurrencyAmount(qty * supplier.unit_price, supplier.currency);
                                             return (
                                                 <TableRow key={supplier.supplier_slug}>
