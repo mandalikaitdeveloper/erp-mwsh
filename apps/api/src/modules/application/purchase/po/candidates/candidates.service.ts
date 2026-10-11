@@ -6,15 +6,17 @@ import { z } from "zod";
 import type {
   QueryPurchaseRmCandidateDTO,
   RequestPurchaseRmCandidateApproveDTO,
+  RequestPurchaseRmCandidateCorrectionDeleteDTO,
   RequestPurchaseRmCandidateCorrectionDTO,
   RequestPurchaseRmCandidateDraftActionDTO,
   ResponsePurchaseRmCandidateBucketDTO,
+  ResponsePurchaseRmCandidateCorrectionDeleteDTO,
   ResponsePurchaseRmCandidateCorrectionDTO,
   ResponsePurchaseRmCandidateWorkOrderDTO,
 } from "./candidates.schema.js";
 import { ResponsePurchaseRmCandidateBucketSchema, ResponsePurchaseRmCandidateWorkOrderSchema } from "./candidates.schema.js";
 import * as poService from "../po.service.js";
-import { approveWorkOrderWithClient, saveCorrectionWithClient } from "../../../forecast/rm/internal/rm-work-order.shared.js";
+import { approveWorkOrderWithClient, deleteCorrectionWithClient, saveCorrectionWithClient } from "../../../forecast/rm/internal/rm-work-order.shared.js";
 
 import type { RequestUser } from "../../../../../types/index.js";
 import { listSuppliersForRmWithClient } from "../suppliers/suppliers.service.js";
@@ -113,6 +115,21 @@ export const saveCorrection = async (
     const { rmId } = await assertCandidateScope(tx, rmSlug, supplierWhereFor(category), "UPDATE");
     return saveCorrectionWithClient(tx, { id: rmId }, body, actorEmail);
   });
+};
+
+export const deleteCorrection = async (
+  category: CandidateCategory,
+  rmSlug: string,
+  body: RequestPurchaseRmCandidateCorrectionDeleteDTO,
+  actor: RequestUser,
+  actorEmail: string,
+): Promise<ResponsePurchaseRmCandidateCorrectionDeleteDTO> => {
+  assertCategoryPermission(category, "candidate-correction", actor);
+  await prisma.$transaction(async (tx) => {
+    const { rmId } = await assertCandidateScope(tx, rmSlug, supplierWhereFor(category), "UPDATE");
+    await deleteCorrectionWithClient(tx, { id: rmId }, body, actorEmail);
+  });
+  return { message: "Usulan koreksi dihapus" };
 };
 
 const listCandidatesForSupplierWhere = async (

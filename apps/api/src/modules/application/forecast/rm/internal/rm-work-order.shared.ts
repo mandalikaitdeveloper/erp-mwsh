@@ -92,3 +92,28 @@ export const saveCorrectionWithClient = async (
     version: correction.version, updated_by: correction.updated_by, updated_at: correction.updated_at,
   };
 };
+
+/** Hard-deletes the proposal row (version restarts at 0) and records CORRECTION_CLEARED with `after.deleted`. */
+export const deleteCorrectionWithClient = async (
+  tx: Prisma.TransactionClient,
+  rm: { id: string },
+  body: { month: number; year: number; expected_version: number },
+  actorEmail: string,
+): Promise<void> => {
+  const current = await tx.rMRecommendationCorrection.findUnique({
+    where: { rm_id_month_year: { rm_id: rm.id, month: body.month, year: body.year } },
+  });
+  if (!current) throw new NotFoundError("Usulan koreksi tidak ditemukan");
+  if (current.version !== body.expected_version) {
+    throw new ConflictError("Correction berubah. Muat ulang sebelum menghapus", "STALE_RM_CORRECTION");
+  }
+  await tx.rMRecommendationCorrection.delete({ where: { id: current.id } });
+  await tx.rMWorkOrderChange.create({
+    data: {
+      rm_id: rm.id, month: body.month, year: body.year, type: "CORRECTION_CLEARED",
+      before: { quantity: current.quantity?.toNumber() ?? null, reason: current.reason, version: current.version },
+      after: { quantity: null, reason: null, version: 0, deleted: true },
+      reason: null, created_by: actorEmail,
+    },
+  });
+};

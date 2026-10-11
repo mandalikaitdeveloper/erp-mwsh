@@ -76,8 +76,29 @@ describe("CandidateWorkOrderPanel", () => {
             expect.objectContaining({ method: "PUT", json: { month: 8, year: 2026, quantity: 140, reason: "Buffer", expected_version: 1 } }),
         ));
 
+    });
+
+    test("deletes an existing correction after confirmation and surfaces 409 as a reload hint", async () => {
+        grantedPermissions = new Set([PERMISSIONS.purchase.localCandidateCorrection]);
+        renderPanel({ correction: { quantity: 100, reason: "Buffer", version: 1, updated_by: null, updated_at: null } });
+        fireEvent.click(screen.getByRole("button", { name: /^Hapus koreksi$/ }));
+        expect(apiFetchMock).not.toHaveBeenCalled();
+        const dialog = await screen.findByRole("dialog");
+        expect(dialog.textContent).toMatch(/tidak bisa dibatalkan/i);
+
         apiFetchMock.mockRejectedValueOnce(new ApiClientError(409, "Correction berubah"));
-        fireEvent.click(screen.getByRole("button", { name: /Kosongkan koreksi/ }));
+        fireEvent.click(screen.getByRole("button", { name: /^Hapus$/ }));
+        await waitFor(() => expect(apiFetchMock).toHaveBeenCalledWith(
+            "/purchase/po/candidates/general/local/rm-a/correction",
+            expect.objectContaining({ method: "DELETE", json: { month: 8, year: 2026, expected_version: 1 } }),
+        ));
         await waitFor(() => expect(getDefaultStore().get(errorAtom).message).toMatch(/Muat ulang Candidates/));
+    });
+
+    test("hides Hapus koreksi when no correction exists and never offers Kosongkan", () => {
+        grantedPermissions = new Set([PERMISSIONS.purchase.localCandidateCorrection]);
+        renderPanel();
+        expect(screen.queryByRole("button", { name: /Hapus koreksi/ })).toBeNull();
+        expect(screen.queryByRole("button", { name: /Kosongkan koreksi/ })).toBeNull();
     });
 });

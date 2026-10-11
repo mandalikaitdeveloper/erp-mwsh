@@ -98,6 +98,14 @@ describe("canonical purchase RM candidate contract", () => {
     expect(ResponsePurchaseRmCandidateBucketSchema.parse({ ...base, correction }).correction?.updated_at).toBeInstanceOf(Date);
   });
 
+  test("correction delete request is strict and requires an existing version", async () => {
+    const { RequestPurchaseRmCandidateCorrectionDeleteSchema, ResponsePurchaseRmCandidateCorrectionDeleteSchema } = await import("./candidates.schema.js");
+    expect(RequestPurchaseRmCandidateCorrectionDeleteSchema.parse({ month: 8, year: 2026, expected_version: 1 })).toEqual({ month: 8, year: 2026, expected_version: 1 });
+    expect(RequestPurchaseRmCandidateCorrectionDeleteSchema.safeParse({ month: 8, year: 2026, expected_version: 0 }).success).toBe(false);
+    expect(RequestPurchaseRmCandidateCorrectionDeleteSchema.safeParse({ month: 8, year: 2026, expected_version: 1, quantity: null }).success).toBe(false);
+    expect(ResponsePurchaseRmCandidateCorrectionDeleteSchema.parse({ message: "ok" })).toEqual({ message: "ok" });
+  });
+
   test("approve and correction requests are strict and versioned", () => {
     expect(RequestPurchaseRmCandidateApproveSchema.safeParse({ work_order_id: 1, expected_version: 1, month: 8, year: 2026 }).success).toBe(true);
     expect(RequestPurchaseRmCandidateApproveSchema.safeParse({ work_order_id: 1, expected_version: 0, month: 8, year: 2026 }).success).toBe(false);

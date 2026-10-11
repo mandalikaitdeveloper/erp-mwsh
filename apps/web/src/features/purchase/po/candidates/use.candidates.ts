@@ -7,8 +7,10 @@ import * as candidatesService from "./candidates.service";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type {
     RequestPurchaseRmCandidateApproveDTO,
+    RequestPurchaseRmCandidateCorrectionDeleteDTO,
     RequestPurchaseRmCandidateCorrectionDTO,
     RequestPurchaseRmCandidateDraftActionDTO,
+    ResponsePurchaseRmCandidateCorrectionDeleteDTO,
     ResponsePurchaseRmCandidateCorrectionDTO,
     ResponsePurchaseRmCandidateWorkOrderDTO,
 } from "@erp/shared/purchase/po/candidates/candidates.schema";
@@ -49,6 +51,14 @@ export function useActionApproveCandidateWorkOrder(scope: PurchaseOrderCategoryD
     const invalidate = useInvalidateCandidateWorkOrder();
     return useMutation<ResponsePurchaseRmCandidateWorkOrderDTO, ApiClientError, { rmSlug: string; body: RequestPurchaseRmCandidateApproveDTO }>({
         mutationFn: ({ rmSlug, body }) => candidatesService.approveCandidateWorkOrder(scope, rmSlug, body),
+        onSuccess: invalidate,
+    });
+}
+
+export function useActionDeleteCandidateCorrection(scope: PurchaseOrderCategoryDTO) {
+    const invalidate = useInvalidateCandidateWorkOrder();
+    return useMutation<ResponsePurchaseRmCandidateCorrectionDeleteDTO, ApiClientError, { rmSlug: string; body: RequestPurchaseRmCandidateCorrectionDeleteDTO }>({
+        mutationFn: ({ rmSlug, body }) => candidatesService.deleteCandidateCorrection(scope, rmSlug, body),
         onSuccess: invalidate,
     });
 }
