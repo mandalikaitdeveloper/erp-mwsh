@@ -10,7 +10,7 @@ import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-ra
 import type { PermissionKey } from "@/shared/permissions";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
-import { candidateLineTotal, formatCandidateAmount, resolveRate, summarizeCandidateTotals } from "../candidates.totals";
+import { candidateLineTotal, candidatesNeedLiveRate, formatCandidateAmount, formatRateSourceLabel, lockStatusLabel, rateForRow, summarizeCandidateTotals } from "../candidates.totals";
 import { RmSupplierCompareDialog } from "./rm-supplier-compare-dialog";
 
 export type RmCandidateRow = ResponsePurchaseRmCandidateBucketDTO;
@@ -50,8 +50,9 @@ export function RmCandidatesList({
     const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
     const selectedCandidate = selectedSlug === null ? null : candidates.find((row) => row.rm_slug === selectedSlug) ?? null;
     // Only foreign-currency buckets need the rate snapshot for the IDR approximation.
-    const hasForeign = candidates.some((row) => row.currency !== "IDR");
-    const rateQuery = useQuery({ ...exchangeRateQueries.rates(), enabled: hasForeign });
+    // Locked rows carry their own snapshot; the live rate is fetched only when an unlocked foreign row needs it.
+    const needsLiveRate = candidatesNeedLiveRate(candidates);
+    const rateQuery = useQuery({ ...exchangeRateQueries.rates(), enabled: needsLiveRate });
     const totals = summarizeCandidateTotals(candidates, rateQuery.data);
 
     if (!has(readPerm)) return null;
@@ -109,8 +110,11 @@ export function RmCandidatesList({
                                         <p className="text-xs font-semibold text-foreground">
                                             Estimasi: {formatCandidateAmount(candidateLineTotal(row), row.currency)}
                                             {(() => {
-                                                const rate = resolveRate(rateQuery.data, row.currency);
-                                                return rate !== null ? ` ≈ ${formatIdr(candidateLineTotal(row) * rate)}` : "";
+                                                const rowRate = rateForRow(row, rateQuery.data);
+                                                if (rowRate) return ` ≈ ${formatIdr(candidateLineTotal(row) * rowRate.rate)} · ${formatRateSourceLabel(rowRate)}`;
+                                                // No rate number: still say whether the row is locked, so "belum terkunci" never disappears.
+                                                const lock = lockStatusLabel(row);
+                                                return lock ? ` · ${lock}` : "";
                                             })()}
                                         </p>
                                         {row.correction?.quantity != null && (
@@ -149,9 +153,9 @@ export function RmCandidatesList({
                                     ))}
                                     {totals.hasForeign && (
                                         <div className="flex flex-col border-l border-border pl-5 md:items-end">
-                                            <dt className="text-[10px] font-extrabold uppercase text-muted-foreground">Setara IDR (kurs master)</dt>
+                                            <dt className="text-[10px] font-extrabold uppercase text-muted-foreground">Setara IDR</dt>
                                             <dd className="font-mono text-lg font-bold tabular-nums text-foreground">
-                                                {rateQuery.isLoading ? (
+                                                {rateQuery.isLoading && totals.needsLiveRate ? (
                                                     <span className="text-xs font-semibold text-muted-foreground">Memuat kurs…</span>
                                                 ) : totals.idrTotal !== null ? (
                                                     `≈ ${formatIdr(totals.idrTotal)}`
@@ -159,15 +163,9 @@ export function RmCandidatesList({
                                                     <span className="text-[10px] font-semibold text-warning">Kurs {totals.missingRates.join(", ")} belum tersedia</span>
                                                 )}
                                             </dd>
-                                            {rateQuery.data && totals.idrTotal !== null && (
+                                            {totals.rateSources.length > 0 && (
                                                 <p className="text-[10px] text-muted-foreground">
-                                                    {totals.byCurrency
-                                                        .filter((bucket) => bucket.currency !== "IDR")
-                                                        .map((bucket) => `${bucket.currency} 1 = ${formatIdr(resolveRate(rateQuery.data, bucket.currency) ?? 0)}`)
-                                                        .join(" · ")}
-                                                    {" · kurs master "}
-                                                    {rateQuery.data.fetched_at.toLocaleDateString("id-ID")}
-                                                    {rateQuery.data.stale ? " (stale)" : ""}
+                                                    {totals.rateSources.map((s) => `${s.currency} 1 = ${formatIdr(s.rate)} · ${formatRateSourceLabel(s)}`).join(" · ")}
                                                 </p>
                                             )}
                                         </div>
@@ -191,7 +189,7 @@ export function RmCandidatesList({
                 month={selectedCandidate?.month}
                 year={selectedCandidate?.year}
                 createPerm={createPerm}
-                estimate={selectedCandidate ? { unit_price: selectedCandidate.unit_price, currency: selectedCandidate.currency, supplier_name: selectedCandidate.supplier_name } : undefined}
+                estimate={selectedCandidate ? { unit_price: selectedCandidate.unit_price, currency: selectedCandidate.currency, supplier_name: selectedCandidate.supplier_name, lockedRate: selectedCandidate.locked_rate } : undefined}
                 open={selectedCandidate !== null}
                 onOpenChange={(open) => { if (!open) setSelectedSlug(null); }}
             />

@@ -264,6 +264,8 @@ model ExchangeRateHistory {
   fetched_at DateTime
   created_at DateTime @default(now())
 
+  work_orders RMWorkOrder[]
+
   @@index([fetched_at(sort: Desc)])
   @@map("exchange_rate_history")
 }
@@ -762,18 +764,22 @@ model RMWorkOrder {
   approved_by String?           @db.VarChar(100)
   approved_at DateTime?
   hidden_at   DateTime?
+  // Exchange-rate snapshot in force when the Work Order was approved (null for DRAFT / pre-lock rows).
+  exchange_rate_history_id String?
   created_by  String            @db.VarChar(100)
   updated_by  String?           @db.VarChar(100)
   created_at  DateTime          @default(now())
   updated_at  DateTime          @updatedAt
 
-  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+  rm                    RawMaterial          @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+  exchange_rate_history ExchangeRateHistory? @relation(fields: [exchange_rate_history_id], references: [id], onDelete: Restrict)
 
   po_allocations POWorkOrderAllocation[]
 
   @@unique([rm_id, month, year])
   @@index([year, month, status])
   @@index([year, month, hidden_at, rm_id])
+  @@index([exchange_rate_history_id])
   @@map("rm_work_orders")
 }
 

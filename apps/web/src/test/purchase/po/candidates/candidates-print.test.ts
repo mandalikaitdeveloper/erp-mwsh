@@ -9,13 +9,13 @@ const idrRow: ResponsePurchaseRmCandidateBucketDTO = {
     work_order_id: 1, work_order_version: 1,
     work_order_status: "APPROVED", work_order_quantity: 150_000, correction: null,
     supplier_slug: "sup-a", supplier_name: "PT Lokal Jaya", source: "LOCAL",
-    unit_price: 0.09, currency: "IDR", min_buy: 500,
+    unit_price: 0.09, currency: "IDR", min_buy: 500, locked_rate: null,
 };
 const usdRow: ResponsePurchaseRmCandidateBucketDTO = {
     ...idrRow, rm_slug: "rm-b", rm_code: null, rm_name: "Musk <Synthetic>", uom: "KG",
     work_order_status: "DRAFT", work_order_quantity: 10,
     correction: { quantity: 12.5, reason: "Buffer", version: 1, updated_by: "a@b.c", updated_at: null },
-    supplier_name: "Euro & Co", source: "IMPORT", unit_price: 2.5, currency: "USD", min_buy: null,
+    supplier_name: "Euro & Co", source: "IMPORT", unit_price: 2.5, currency: "USD", min_buy: null, locked_rate: null,
 };
 const rates: ResponseExchangeRateDTO = {
     id: "9b0f6c2e-1f6a-4c3e-9f0e-2b5f4a7d8c11", base: "IDR",
@@ -80,6 +80,50 @@ describe("renderCandidatesPrintHtml", () => {
         const html = render([usdRow]);
         expect(html).toContain("Kurs USD belum tersedia");
         expect(html).not.toContain("≈ Rp");
+    });
+
+    test("locked rows print the locked rate and date; the total note lists every rate source", () => {
+        const lockedRow = { ...usdRow, rm_slug: "rm-c", rm_name: "Oud", work_order_status: "APPROVED" as const,
+            locked_rate: { rates: { USD: 15000, CNY: 2100, EUR: 17000, JPY: 100 }, fetched_at: new Date("2026-10-09T01:00:00.000Z") } };
+        const html = render([idrRow, usdRow, lockedRow], rates);
+        expect(html).toContain("≈ Rp375.000");
+        expect(html).toContain("kurs terkunci 9/10/2026");
+        expect(html).toContain("≈ Rp400.000");
+        expect(html).toContain("kurs live 11/10/2026");
+        expect(html).toContain("USD 1 = Rp15.000 · kurs terkunci 9/10/2026");
+        expect(html).toContain("USD 1 = Rp16.000 · kurs live 11/10/2026");
+    });
+
+    test("APPROVED row without a snapshot prints belum terkunci, with or without a live rate", () => {
+        const unlocked = { ...usdRow, work_order_status: "APPROVED" as const, locked_rate: null };
+        expect(render([unlocked], rates)).toContain("kurs live (belum terkunci) 11/10/2026");
+        const withoutRate = render([unlocked], undefined);
+        expect(withoutRate).toContain(">belum terkunci<");
+        expect(withoutRate).toContain("Kurs USD belum tersedia");
+    });
+
+    test("a locked row's rate source is still listed when another row lacks a rate", () => {
+        const lockedRow = { ...usdRow, rm_slug: "rm-c", work_order_status: "APPROVED" as const,
+            locked_rate: { rates: { USD: 15000, CNY: 2100, EUR: 17000, JPY: 100 }, fetched_at: new Date("2026-10-09T01:00:00.000Z") } };
+        const eurDraft = { ...usdRow, rm_slug: "rm-d", currency: "EUR" as const, work_order_status: "DRAFT" as const };
+        const html = render([lockedRow, eurDraft], undefined);
+        expect(html).toContain("Kurs EUR belum tersedia");
+        expect(html).toContain("USD 1 = Rp15.000 · kurs terkunci 9/10/2026");
+        expect(html).not.toContain("Setara IDR");
+    });
+
+    test("a stale live snapshot is flagged in the row and the total note", () => {
+        const html = render([usdRow], { ...rates, stale: true });
+        expect(html).toContain("kurs live 11/10/2026 (stale)");
+        expect(html).toContain("USD 1 = Rp16.000 · kurs live 11/10/2026 (stale)");
+    });
+
+    test("locked rows need no live snapshot", () => {
+        const lockedRow = { ...usdRow, work_order_status: "APPROVED" as const,
+            locked_rate: { rates: { USD: 15000, CNY: 2100, EUR: 17000, JPY: 100 }, fetched_at: new Date("2026-10-09T01:00:00.000Z") } };
+        const html = render([lockedRow], undefined);
+        expect(html).toContain("≈ Rp375.000");
+        expect(html).not.toContain("belum tersedia");
     });
 
     test("escapes user-controlled text and uses no screen palette classes", () => {

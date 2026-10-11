@@ -36,7 +36,7 @@ describe("PurchaseOrderCandidatesCard", () => {
                 work_order_id: 1, work_order_version: 1,
                 work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
                 supplier_slug: "supplier-local", supplier_name: "Supplier Local", source: "LOCAL",
-                unit_price: 1000, currency: "IDR", min_buy: 10,
+                unit_price: 1000, currency: "IDR", min_buy: 10, locked_rate: null,
             },
         ]);
         const popup = { document: { write: vi.fn(), close: vi.fn() }, focus: vi.fn(), close: vi.fn(), closed: false, opener: {} };
@@ -54,6 +54,28 @@ describe("PurchaseOrderCandidatesCard", () => {
         expect(popup.document.write).toHaveBeenCalledWith(expect.stringContaining("Kandidat RM Work Order - General Local"));
         expect(popup.document.write).toHaveBeenCalledWith(expect.stringContaining("RM A"));
         expect(popup.document.write).toHaveBeenCalledWith(expect.stringContaining("Agustus 2026"));
+        openSpy.mockRestore();
+    });
+
+    test("Cetak / PDF with only locked foreign rows is enabled without fetching the live rate", async () => {
+        apiFetchMock.mockImplementation((path) => path === "/purchase/po/candidates/general/local"
+            ? Promise.resolve([{
+                rm_slug: "rm-b", rm_code: "RM-B", rm_name: "RM B", uom: "KG", month: 8, year: 2026, approved_qty: 10,
+                work_order_id: 2, work_order_version: 2, work_order_status: "APPROVED", work_order_quantity: 10, correction: null,
+                supplier_slug: "supplier-usd", supplier_name: "Supplier USD", source: "IMPORT", unit_price: 2.5, currency: "USD", min_buy: null,
+                locked_rate: { rates: { USD: 15000, CNY: 2100, EUR: 17000, JPY: 100 }, fetched_at: "2026-10-09T01:00:00.000Z" },
+            }])
+            : Promise.reject(new Error(`unexpected ${String(path)}`)));
+        const popup = { document: { write: vi.fn(), close: vi.fn() }, focus: vi.fn(), close: vi.fn(), closed: false, opener: {} };
+        const openSpy = vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
+        render(<PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 8, year: 2026 }} onPeriodChange={vi.fn()} />, { wrapper });
+        await screen.findByText("RM B");
+        const button = screen.getByRole("button", { name: /cetak \/ pdf/i });
+        expect(button).not.toHaveProperty("disabled", true);
+        fireEvent.click(button);
+        expect(popup.document.write).toHaveBeenCalledTimes(1);
+        expect(popup.document.write).toHaveBeenCalledWith(expect.stringContaining("kurs terkunci 9/10/2026"));
+        expect(apiFetchMock).not.toHaveBeenCalledWith("/master/exchange-rates");
         openSpy.mockRestore();
     });
 
@@ -75,7 +97,7 @@ describe("PurchaseOrderCandidatesCard", () => {
                 work_order_id: 1, work_order_version: 1,
                 work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
                 supplier_slug: "supplier-local", supplier_name: "Supplier Local", source: "LOCAL",
-                unit_price: 1000, currency: "IDR", min_buy: 10,
+                unit_price: 1000, currency: "IDR", min_buy: 10, locked_rate: null,
             },
         ]);
         render(

@@ -23,6 +23,11 @@ import { listSuppliersForRmWithClient } from "../suppliers/suppliers.service.js"
 import type { ResponsePurchaseRmSupplierCompareDTO } from "../suppliers/suppliers.schema.js";
 
 const MAX_CANDIDATES = 500; // ponytail: fixed capacity; add pagination when a single bucket can exceed one selection view.
+
+type SnapshotRow = { usd_sell: Prisma.Decimal; cny_sell: Prisma.Decimal; eur_sell: Prisma.Decimal; jpy_sell: Prisma.Decimal | null; fetched_at: Date };
+// Mirrors VALID_SNAPSHOT_WHERE (rm-work-order.shared.ts) for rows locked before the predicate existed.
+const isValidSnapshot = (s: SnapshotRow): s is SnapshotRow & { jpy_sell: Prisma.Decimal } =>
+  s.jpy_sell !== null && s.usd_sell.gt(0) && s.cny_sell.gt(0) && s.eur_sell.gt(0) && s.jpy_sell.gt(0);
 const DRAFT_LOCK_NAMESPACE = "purchase:po:candidate-draft";
 const forbiddenMessage = "Candidate access is not permitted";
 
@@ -161,6 +166,7 @@ const listCandidatesForSupplierWhere = async (
       },
     },
     include: {
+      exchange_rate_history: { select: { usd_sell: true, cny_sell: true, eur_sell: true, jpy_sell: true, fetched_at: true } },
       rm: {
         include: {
           unit: true,
@@ -207,6 +213,17 @@ const listCandidatesForSupplierWhere = async (
       unit_price: preferred.unit_price.toNumber(),
       currency: preferred.supplier.currency,
       min_buy: preferred.min_buy?.toNumber() ?? null,
+      locked_rate: row.status === "APPROVED" && row.exchange_rate_history && isValidSnapshot(row.exchange_rate_history)
+        ? {
+            rates: {
+              USD: row.exchange_rate_history.usd_sell.toNumber(),
+              CNY: row.exchange_rate_history.cny_sell.toNumber(),
+              EUR: row.exchange_rate_history.eur_sell.toNumber(),
+              JPY: row.exchange_rate_history.jpy_sell.toNumber(),
+            },
+            fetched_at: row.exchange_rate_history.fetched_at,
+          }
+        : null,
     }];
   }));
 };

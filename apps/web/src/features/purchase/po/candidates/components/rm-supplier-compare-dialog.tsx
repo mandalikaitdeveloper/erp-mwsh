@@ -37,9 +37,10 @@ import {
 import type {
     RequestPurchaseRmCandidateDraftActionDTO,
     ResponsePurchaseRmCandidateCorrectionDTO,
+    ResponsePurchaseRmCandidateLockedRateDTO,
 } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { poPermission } from "../../po-permissions";
-import { formatCandidateUnitPrice, resolveRate } from "../candidates.totals";
+import { candidatesNeedLiveRate, formatCandidateUnitPrice, lockStatusLabel, rateForRow, resolveRate } from "../candidates.totals";
 import { CandidateWorkOrderPanel } from "./candidate-work-order-panel";
 
 export type RmSupplierCompareDialogProps = {
@@ -58,7 +59,7 @@ export type RmSupplierCompareDialogProps = {
     onOpenChange: (open: boolean) => void;
     createPerm?: PermissionKey;
     /** Preferred supplier price from the candidate row; shown in the Work Order panel. */
-    estimate?: { unit_price: number; currency: SupplierCurrencyDTO; supplier_name: string };
+    estimate?: { unit_price: number; currency: SupplierCurrencyDTO; supplier_name: string; lockedRate: ResponsePurchaseRmCandidateLockedRateDTO };
 };
 
 export function RmSupplierCompareDialog({
@@ -93,8 +94,8 @@ export function RmSupplierCompareDialog({
 
     const rateQuery = useQuery({
         ...exchangeRateQueries.rates(),
-        // DRAFT skips supplier compare, but a foreign-currency estimate still needs the rate.
-        enabled: open && rmSlug !== null && (workOrderStatus !== "DRAFT" || (estimate !== undefined && estimate.currency !== "IDR")),
+        // DRAFT skips supplier compare; its estimate needs the live rate only when it cannot use a locked snapshot.
+        enabled: open && rmSlug !== null && (workOrderStatus !== "DRAFT" || (estimate !== undefined && candidatesNeedLiveRate([{ currency: estimate.currency, work_order_status: workOrderStatus, locked_rate: estimate.lockedRate }]))),
     });
     const rateSnapshot = rateQuery.data;
     const isRateLoading = rateQuery.isLoading;
@@ -203,7 +204,11 @@ export function RmSupplierCompareDialog({
                             workOrder={{ id: workOrderId, version: workOrderVersion, status: workOrderStatus, quantity: workOrderQuantity }}
                             correction={correction}
                             uom={uom ?? data?.uom}
-                            estimate={estimate ? { ...estimate, rate: resolveRate(rateSnapshot, estimate.currency) } : undefined}
+                            estimate={estimate ? {
+                                unit_price: estimate.unit_price, currency: estimate.currency, supplier_name: estimate.supplier_name,
+                                rate: rateForRow({ currency: estimate.currency, work_order_status: workOrderStatus, locked_rate: estimate.lockedRate }, rateSnapshot),
+                                lockStatus: lockStatusLabel({ currency: estimate.currency, work_order_status: workOrderStatus, locked_rate: estimate.lockedRate }),
+                            } : undefined}
                         />
                     )}
                     {workOrderStatus === "DRAFT" ? (

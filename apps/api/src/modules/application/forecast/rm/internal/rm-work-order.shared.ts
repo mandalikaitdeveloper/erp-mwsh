@@ -17,6 +17,11 @@ export const mapWorkOrder = (row: { id: number; version: number; status: "DRAFT"
     approved_at: row.approved_at,
 });
 
+/** A snapshot usable for locking: every rate positive (JPY present). Mirrors the migration backfill predicate. */
+export const VALID_SNAPSHOT_WHERE = {
+    usd_sell: { gt: 0 }, cny_sell: { gt: 0 }, eur_sell: { gt: 0 }, jpy_sell: { gt: 0 },
+} satisfies Prisma.ExchangeRateHistoryWhereInput;
+
 export type WorkOrderApproveInput = { month: number; year: number; work_order_id: number; expected_version: number };
 
 export const approveWorkOrderWithClient = async (
@@ -34,14 +39,27 @@ export const approveWorkOrderWithClient = async (
         if (!current) throw new NotFoundError("Workorder tidak ditemukan");
         if (current.id !== body.work_order_id || current.version !== body.expected_version) throw new ConflictError("Work Order berubah. Muat ulang sebelum approve", "STALE_RM_WORK_ORDER");
         if (current.status !== "DRAFT") throw new BadRequestError("Work Order harus DRAFT untuk di-approve");
+        // Lock the exchange-rate snapshot in force now; estimates for this Work
+        // Order must not drift with later daily rates. Null when no valid snapshot exists.
+        const snapshot = await tx.exchangeRateHistory.findFirst({
+            where: VALID_SNAPSHOT_WHERE,
+            orderBy: { fetched_at: "desc" },
+            select: { id: true, fetched_at: true },
+        });
         const updated = await tx.rMWorkOrder.update({ where: { id: current.id }, data: {
             status: "APPROVED", approved_by: actorEmail, approved_at: new Date(),
+            exchange_rate_history_id: snapshot?.id ?? null,
             version: { increment: 1 }, updated_by: actorEmail,
         } });
         await tx.rMWorkOrderChange.create({ data: {
             rm_id: rm.id, month: body.month, year: body.year, work_order_id: current.id,
             type: "APPROVED", before: { quantity: current.quantity.toNumber(), status: current.status, version: current.version },
-            after: { quantity: updated.quantity.toNumber(), status: updated.status, version: updated.version, approved_by: actorEmail, approved_at: updated.approved_at?.toISOString() ?? null }, created_by: actorEmail,
+            after: {
+                quantity: updated.quantity.toNumber(), status: updated.status, version: updated.version,
+                approved_by: actorEmail, approved_at: updated.approved_at?.toISOString() ?? null,
+                exchange_rate_history_id: snapshot?.id ?? null,
+                exchange_rate_fetched_at: snapshot?.fetched_at.toISOString() ?? null,
+            }, created_by: actorEmail,
         } });
         return mapWorkOrder(updated);
     }

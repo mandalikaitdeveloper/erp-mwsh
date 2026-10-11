@@ -4,6 +4,18 @@
 
 ### Added
 
+- Approving an RM Work Order now locks the latest valid master exchange-rate
+  snapshot available at approval time (`rm_work_orders.exchange_rate_history_id`, migration
+  `20261011220000_rm_work_order_rate_lock`, which backfills already-approved
+  rows with the snapshot in force at `approved_at`). Only snapshots with all
+  four rates above zero are locked; a quantity edit that returns the Work
+  Order to DRAFT clears the lock. Candidate estimates, the Detail sheet and the
+  Cetak / PDF report use the locked rate for APPROVED rows and label it
+  `kurs terkunci <tanggal>`; DRAFT rows keep the live rate labelled
+  `kurs live <tanggal>`, and an APPROVED row without a usable snapshot reads
+  `belum terkunci`. The candidate bucket response adds `locked_rate`. Add to PO
+  is unchanged (it still takes the live rate on the day of adding).
+
 - Purchase Draft candidates: "Cetak / PDF" on the "Kandidat RM Work Order"
   card prints the current category/period list in a popup (browser Save as
   PDF), following the legacy consolidation report layout in the ERP print

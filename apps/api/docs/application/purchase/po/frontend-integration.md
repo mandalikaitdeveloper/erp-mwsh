@@ -188,6 +188,10 @@ export const ResponsePurchaseRmCandidateBucketSchema = ResponsePurchaseRmCandida
   unit_price: z.number().nonnegative(),
   currency: z.enum(SupplierCurrency),
   min_buy: z.number().nonnegative().nullable(),
+  locked_rate: z.object({
+    rates: z.object({ USD: z.number().positive(), CNY: z.number().positive(), EUR: z.number().positive(), JPY: z.number().positive() }),
+    fetched_at: zDate,
+  }).nullable(),
 });
 
 export type ResponsePurchaseRmCandidateBucketDTO = z.infer<
@@ -261,6 +265,7 @@ export type RequestPurchaseRmCandidateDraftActionDTO = z.input<
 | `unit_price` | `number` | no | Preferred supplier unit price in `currency` |
 | `currency` | `"IDR" \| "USD" \| "CNY" \| "EUR" \| "JPY"` | no | Preferred supplier currency; FE sums `work_order_quantity × unit_price` per currency and shows `≈ IDR` via `GET /master/exchange-rates` when any row is non-IDR |
 | `min_buy` | `number` | yes | Preferred supplier MOQ, shown as the "MOQ" column of the candidate print (Cetak / PDF) |
+| `locked_rate` | `{ rates: { USD, CNY, EUR, JPY }, fetched_at }` | yes | Snapshot locked at Work Order approval. Approval picks the newest `exchange_rate_history` row with all four rates > 0 and records `exchange_rate_fetched_at` in the Work Order history; a quantity edit that demotes the Work Order to DRAFT clears it. FE labels: `kurs terkunci <tanggal>` (locked), `kurs live <tanggal>` (DRAFT), `belum terkunci` (APPROVED without a lock). Add to PO still takes the live rate at add time. |
 
 ### Supplier compare response (`ResponsePurchaseRmSupplierCompareDTO`)
 

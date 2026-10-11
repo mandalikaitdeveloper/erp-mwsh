@@ -21,6 +21,13 @@ export const ResponsePurchaseRmCandidateCorrectionSchema = z.object({
   version: z.number().int().nonnegative(), updated_by: z.string().nullable(), updated_at: zDate.nullable(),
 }).nullable();
 export type ResponsePurchaseRmCandidateCorrectionDTO = z.infer<typeof ResponsePurchaseRmCandidateCorrectionSchema>;
+export const ResponsePurchaseRmCandidateLockedRateSchema = z.object({
+  rates: z.object({
+    USD: z.number().positive(), CNY: z.number().positive(), EUR: z.number().positive(), JPY: z.number().positive(),
+  }),
+  fetched_at: zDate,
+}).nullable();
+export type ResponsePurchaseRmCandidateLockedRateDTO = z.infer<typeof ResponsePurchaseRmCandidateLockedRateSchema>;
 export const ResponsePurchaseRmCandidateBucketSchema = z.object({
   rm_slug: z.string(), rm_code: z.string().nullable(), rm_name: z.string(), uom: z.string().nullable(),
   month: z.number().int(), year: z.number().int(), approved_qty: z.number(),
@@ -31,6 +38,8 @@ export const ResponsePurchaseRmCandidateBucketSchema = z.object({
   // Preferred-supplier price so the bucket page can show estimated totals.
   unit_price: z.number().nonnegative(), currency: z.enum(SupplierCurrency),
   min_buy: z.number().nonnegative().nullable(),
+  // Snapshot locked at Work Order approval; null for DRAFT or pre-lock rows.
+  locked_rate: ResponsePurchaseRmCandidateLockedRateSchema,
 });
 export type ResponsePurchaseRmCandidateBucketDTO = z.infer<typeof ResponsePurchaseRmCandidateBucketSchema>;
 export const RequestPurchaseRmCandidateApproveSchema = z.object({
