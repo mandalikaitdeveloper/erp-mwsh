@@ -55,6 +55,7 @@
 | Scoped fragrance add to draft | `POST /purchase/po/candidates/fragrance/:rm_slug/add-to-draft` | fragrance read + create | 201 |
 | Approve candidate Work Order | `POST /purchase/po/candidates/{fragrance\|general/local\|general/import}/:rm_slug/work-order/approve` | `purchase:po:<category>:candidate-approve` | 200 |
 | Save candidate correction | `PUT /purchase/po/candidates/{fragrance\|general/local\|general/import}/:rm_slug/correction` | `purchase:po:<category>:candidate-correction` | 200 |
+| Delete candidate correction | `DELETE /purchase/po/candidates/{fragrance\|general/local\|general/import}/:rm_slug/correction` | `purchase:po:<category>:candidate-correction` | 200 |
 
 All candidate endpoints in this inventory are represented under Purchase → PO in the Postman collection (the approve/correction entries use the fragrance path; general buckets differ only by prefix and key).
 
@@ -214,8 +215,9 @@ Approval and the correction proposal are Purchasing actions on a candidate; Fore
 |---|---|---|---|
 | `POST .../:rm_slug/work-order/approve` | `RequestPurchaseRmCandidateApproveSchema` `{ work_order_id: int>0, expected_version: int>0, month: 1–12, year: 2000–2100 }` | 200 `ResponsePurchaseRmCandidateWorkOrderSchema` `{ id, version, status, quantity, approved_by, approved_at }` | 400 not DRAFT · 403 scope/permission · 404 no Work Order in period · 409 `STALE_RM_WORK_ORDER` |
 | `PUT .../:rm_slug/correction` | `RequestPurchaseRmCandidateCorrectionSchema` `{ month, year, quantity: Decimal(18,2) \| null, reason?: string ≤500 \| null, expected_version: int ≥0 }` | 200 `ResponsePurchaseRmCandidateCorrectionSchema` (`{ quantity, reason, version, updated_by, updated_at }` or `null`) | 403 scope/permission · 409 `STALE_RM_CORRECTION` |
+| `DELETE .../:rm_slug/correction` | `RequestPurchaseRmCandidateCorrectionDeleteSchema` `{ month, year, expected_version: int ≥1 }` | 200 `ResponsePurchaseRmCandidateCorrectionDeleteSchema` (`{ message }`) | 403 scope/permission · 404 no proposal · 409 `STALE_RM_CORRECTION` |
 
-`quantity: null` clears the proposal and records `CORRECTION_CLEARED` in Work Order history; a correction never changes Work Order quantity or status. Bucket rows (`ResponsePurchaseRmCandidateBucketSchema`) carry the current `correction` for the row's RM/period (`null` when none).
+`quantity: null` clears the proposal and records `CORRECTION_CLEARED` in Work Order history; a correction never changes Work Order quantity or status. `DELETE` hard-deletes the proposal row (its version restarts at 0 for the next `PUT`) and records `CORRECTION_CLEARED` with `after.deleted = true`; the Candidates UI offers only the delete, not the null clear. Bucket rows (`ResponsePurchaseRmCandidateBucketSchema`) carry the current `correction` for the row's RM/period (`null` when none).
 
 Top-level scoped-add response fields are exact `ResponsePurchaseOrderSchema` fields:
 

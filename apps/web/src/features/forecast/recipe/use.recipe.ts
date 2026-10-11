@@ -20,7 +20,7 @@ import {
 } from "@erp/shared/forecast/recipe/recipe.schema";
 import { singleRecipeReport, writeRecipePrint } from "./recipe-print";
 
-import { RecipePageSearchSchema, patchRecipeTableSearch, recipeTableQuery, type RecipeTableScope } from "./recipe-search";
+import { RecipePageSearchSchema, patchRecipeTableSearch, recipeTableQuery, type RecipeFilterValues, type RecipeTableScope } from "./recipe-search";
 
 const ROUTE_ID = "/(application)/forecast/recipe/";
 const ROUTE_PATH = "/forecast/recipe";
@@ -125,12 +125,20 @@ export function useRecipeTableState(scope: RecipeTableScope = "recipes") {
         patch({ sortBy: key, sortOrder: sortBy === key && sortOrder === "asc" ? "desc" : "asc", page: 1 });
     }, [sortBy, sortOrder, patch]);
 
+    const filters = useMemo<RecipeFilterValues>(() => ({ category_slug: search.category_slug, size: search.size }), [search.category_slug, search.size]);
+    const applyFilters = useCallback(
+        (next: RecipeFilterValues) => patch({ category_slug: next.category_slug, size: next.size, page: 1 }),
+        [patch],
+    );
+    const resetFilters = useCallback(() => patch({ category_slug: undefined, size: undefined, page: 1 }), [patch]);
+
     const queryParams = useMemo<QueryFGRecipeDTO>(() => ({
         start_month: search.start_month, start_year: search.start_year, horizon: search.horizon,
         recipe_state: scope === "recipes" ? "with_recipe" : "without_recipe",
         take: search.take ?? 25,
         page: search.page ?? 1,
         search: search.search ?? undefined,
+        category_slug: search.category_slug, size: search.size,
         sortBy, sortOrder,
     }), [search, sortBy, sortOrder, scope]);
 
@@ -147,6 +155,7 @@ export function useRecipeTableState(scope: RecipeTableScope = "recipes") {
 
     return {
         pageSearch, search: searchInput, setSearch: onSearchChange, sortBy, sortOrder, onSort, queryParams, correctPage,
+        filters, applyFilters, resetFilters,
         setPage: (p: number) => patch({ page: p }),
         setPageSize: (t: number) => patch({ take: t, page: 1 }),
     };
@@ -166,7 +175,7 @@ export function useActionRecipeExport() {
     const report = useMutation<ResponseFGRecipeReportDTO[], ApiClientError, QueryFGRecipeExportDTO>({ mutationKey: ["recipe", "print"], mutationFn: query => recipeService.exportRows(query) });
     const detail = useMutation<ResponseFGRecipeDTO, ApiClientError, string>({ mutationKey: ["recipe", "print-single"], mutationFn: slug => recipeService.detail(slug) });
     const fail = useCallback((cause: unknown) => setError({ message: cause instanceof Error ? cause.message : "Gagal menyiapkan laporan." }), [setError]);
-    const params = useCallback((query: QueryFGRecipeDTO) => QueryFGRecipeExportSchema.parse({ recipe_state: query.recipe_state, search: query.search, sortBy: query.sortBy, sortOrder: query.sortOrder }), []);
+    const params = useCallback((query: QueryFGRecipeDTO) => QueryFGRecipeExportSchema.parse({ recipe_state: query.recipe_state, search: query.search, category_slug: query.category_slug, size: query.size, sortBy: query.sortBy, sortOrder: query.sortOrder }), []);
     const download = async (query: QueryFGRecipeDTO) => {
         if (busy.current) return;
         busy.current = true; setPending(true);

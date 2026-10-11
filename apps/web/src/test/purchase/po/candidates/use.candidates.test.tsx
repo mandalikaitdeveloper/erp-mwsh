@@ -8,6 +8,7 @@ import {
     useActionAddRmCandidateToPo,
     useActionApproveCandidateWorkOrder,
     useFormCandidateCorrection,
+    useActionDeleteCandidateCorrection,
     useRmCandidateSuppliers,
 } from "@/features/purchase/po/candidates/use.candidates";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
@@ -81,6 +82,18 @@ describe("candidate Work Order approval and correction hooks", () => {
         const { result } = renderHook(() => useFormCandidateCorrection("FRAGRANCE"), { wrapper: qcWrapper });
         await result.current.mutateAsync({ rmSlug: "rm-a", body: { month: 8, year: 2026, quantity: 12, expected_version: 0 } });
         expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/fragrance/rm-a/correction", expect.objectContaining({ method: "PUT" }));
+        await waitFor(() => {
+            expect(qc.getQueryState(candidatesKeys.list("LOCAL", { month: 8, year: 2026 }))?.isInvalidated).toBe(true);
+            expect(qc.getQueryState([...forecastRmKeys.all, "list", { page: 1 }])?.isInvalidated).toBe(true);
+        });
+    });
+
+    test("delete correction sends DELETE to the scoped endpoint and invalidates both caches", async () => {
+        apiFetchMock.mockResolvedValueOnce({ message: "Usulan koreksi dihapus" });
+        const { qc, qcWrapper } = seededClient();
+        const { result } = renderHook(() => useActionDeleteCandidateCorrection("LOCAL"), { wrapper: qcWrapper });
+        await result.current.mutateAsync({ rmSlug: "rm-a", body: { month: 8, year: 2026, expected_version: 1 } });
+        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/general/local/rm-a/correction", expect.objectContaining({ method: "DELETE" }));
         await waitFor(() => {
             expect(qc.getQueryState(candidatesKeys.list("LOCAL", { month: 8, year: 2026 }))?.isInvalidated).toBe(true);
             expect(qc.getQueryState([...forecastRmKeys.all, "list", { page: 1 }])?.isInvalidated).toBe(true);

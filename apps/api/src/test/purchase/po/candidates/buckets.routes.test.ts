@@ -489,4 +489,35 @@ describe("candidate Work Order approval and correction", () => {
     const row = BucketEnvelopeSchema.parse(await list.json()).data.find((item) => item.rm_slug === `${prefix}fragrance`);
     expect(row?.correction).toMatchObject({ quantity: 140, reason: "Checked", version: 1, updated_by: actor });
   });
+
+  test("delete correction is category-gated, versioned, removes the row, and records CORRECTION_CLEARED", async () => {
+    const { rm, workOrder } = await draftFields(`${prefix}fragrance`);
+    const path = `/api/app/purchase/po/candidates/fragrance/${prefix}fragrance/correction`;
+    const payload = { month: 8, year: 2026, expected_version: 1 };
+    expect((await app.request(path, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })).status).toBe(401);
+    expect((await post(path, fragranceApproveToken, payload, "DELETE")).status).toBe(403);
+    expect((await post(`/api/app/purchase/po/candidates/fragrance/${prefix}local/correction`, fragranceCorrectionToken, payload, "DELETE")).status).toBe(403);
+    expect((await post(path, fragranceCorrectionToken, payload, "DELETE")).status).toBe(404);
+
+    expect((await post(path, fragranceCorrectionToken, { month: 8, year: 2026, quantity: 140, reason: "Checked", expected_version: 0 }, "PUT")).status).toBe(200);
+    expect((await post(path, fragranceCorrectionToken, { ...payload, expected_version: 2 }, "DELETE")).status).toBe(409);
+    expect(await prisma.rMRecommendationCorrection.count({ where: { rm_id: rm.id, month: 8, year: 2026 } })).toBe(1);
+
+    const res = await post(path, fragranceCorrectionToken, payload, "DELETE");
+    expect(res.status).toBe(200);
+    expect((await res.json()).data).toMatchObject({ message: expect.any(String) });
+    expect(await prisma.rMRecommendationCorrection.count({ where: { rm_id: rm.id, month: 8, year: 2026 } })).toBe(0);
+    const cleared = await prisma.rMWorkOrderChange.findFirst({ where: { rm_id: rm.id, type: "CORRECTION_CLEARED" }, orderBy: { created_at: "desc" } });
+    expect(cleared).toMatchObject({ created_by: actor, before: { quantity: 140, reason: "Checked", version: 1 }, after: { deleted: true } });
+
+    const current = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: workOrder.id } });
+    expect(current).toMatchObject({ status: "DRAFT", version: workOrder.version });
+    const list = await app.request("/api/app/purchase/po/candidates/fragrance?month=8&year=2026", { headers: auth(fragranceToken) });
+    expect(BucketEnvelopeSchema.parse(await list.json()).data.find((item) => item.rm_slug === `${prefix}fragrance`)?.correction).toBeNull();
+
+    // A fresh proposal restarts at version 1 after the delete.
+    const recreated = await post(path, fragranceCorrectionToken, { month: 8, year: 2026, quantity: 90, reason: null, expected_version: 0 }, "PUT");
+    expect(recreated.status).toBe(200);
+    expect((await recreated.json()).data).toMatchObject({ quantity: 90, version: 1 });
+  });
 });

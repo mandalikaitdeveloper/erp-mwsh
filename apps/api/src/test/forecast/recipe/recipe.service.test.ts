@@ -7,16 +7,27 @@ const ACTOR = "recipe.svc@test.local";
 const FG_PREFIX = "RCP-SVC-FG-";
 const RM_PREFIX = "RCP-SVC-RM-";
 
+const FG_CATEGORY_SLUGS = ["rcp-svc-fg-cat-a", "rcp-svc-fg-cat-b"];
+const FG_SIZES = [7331, 7332];
+
 async function cleanup() {
   await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
   await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: RM_PREFIX.toLowerCase() } } });
   await prisma.rawMatCategories.deleteMany({ where: { slug: "rcp-svc-cat" } });
   await prisma.unit.deleteMany({ where: { slug: { in: ["rcp-svc-unit-fg", "rcp-svc-unit-rm"] } } });
+  await prisma.finishGoodCategory.deleteMany({ where: { slug: { in: FG_CATEGORY_SLUGS } } });
+  await prisma.finishGoodSize.deleteMany({ where: { size: { in: FG_SIZES } } });
 }
 beforeEach(cleanup);
 afterEach(cleanup);
 
-async function createFG(suffix: string, isOthers = false) {
+async function createFG(suffix: string, isOthers = false, product?: { category_slug?: string; size?: number }) {
+  const category = product?.category_slug
+    ? await prisma.finishGoodCategory.upsert({ where: { slug: product.category_slug }, create: { slug: product.category_slug, name: product.category_slug.toUpperCase() }, update: {} })
+    : null;
+  const size = product?.size !== undefined
+    ? await prisma.finishGoodSize.upsert({ where: { size: product.size }, create: { size: product.size }, update: {} })
+    : null;
   return prisma.finishGood.create({
     data: {
       code: `${FG_PREFIX}${suffix}`,
@@ -24,6 +35,8 @@ async function createFG(suffix: string, isOthers = false) {
       name: `Recipe Svc FG ${suffix}`,
       is_others: isOthers,
       updated_by: ACTOR,
+      ...(category ? { category_id: category.id } : {}),
+      ...(size ? { size_id: size.id } : {}),
     },
   });
 }
@@ -127,6 +140,40 @@ describe("recipeService.list", () => {
     expect(withoutCodes).toEqual([empty.code]);
     expect(withCodes).not.toContain(deleted.code);
     expect(withRecipe.query.recipe_state).toBe("with_recipe");
+  });
+
+  test("search matches FG code/name and the recipe's RM name/barcode", async () => {
+    const target = await createFG("SEARCH-TARGET");
+    const other = await createFG("SEARCH-OTHER");
+    const rmHit = await createRM("SEARCH-HIT");
+    const rmMiss = await createRM("SEARCH-MISS");
+    await prisma.rawMaterial.update({ where: { id: rmHit.id }, data: { barcode: "RCPSVC-BAR-9901" } });
+    await recipeService.upsert(target.slug, { items: [{ rm_slug: rmHit.slug, quantity: 1 }] }, ACTOR);
+    await recipeService.upsert(other.slug, { items: [{ rm_slug: rmMiss.slug, quantity: 1 }] }, ACTOR);
+
+    const codes = async (search: string) => (await recipeService.list({ search, take: 500 })).items.map((row) => row.fg_code).sort();
+    expect(await codes(`${FG_PREFIX}SEARCH-TARGET`)).toEqual([target.code]);
+    expect(await codes("recipe svc fg search-target")).toEqual([target.code]);
+    expect(await codes("svc rm search-hit")).toEqual([target.code]);
+    expect(await codes("bar-9901")).toEqual([target.code]);
+    expect(await codes("svc rm search-")).toEqual([target.code, other.code].sort());
+  });
+
+  test("filters FG by category slug and size without affecting recipe scopes", async () => {
+    const catA100 = await createFG("FILTER-A100", false, { category_slug: FG_CATEGORY_SLUGS[0], size: FG_SIZES[0] });
+    const catA50 = await createFG("FILTER-A50", false, { category_slug: FG_CATEGORY_SLUGS[0], size: FG_SIZES[1] });
+    const catB100 = await createFG("FILTER-B100", false, { category_slug: FG_CATEGORY_SLUGS[1], size: FG_SIZES[0] });
+    await createFG("FILTER-NONE");
+    const rm = await createRM("FILTER");
+    await recipeService.upsert(catA100.slug, { items: [{ rm_slug: rm.slug, quantity: 1 }] }, ACTOR);
+
+    const codes = async (query: Parameters<typeof recipeService.list>[0]) =>
+      (await recipeService.list({ search: `${FG_PREFIX}FILTER-`, take: 500, ...query })).items.map((row) => row.fg_code).sort();
+    expect(await codes({ category_slug: FG_CATEGORY_SLUGS[0] })).toEqual([catA100.code, catA50.code].sort());
+    expect(await codes({ size: FG_SIZES[0] })).toEqual([catA100.code, catB100.code].sort());
+    expect(await codes({ category_slug: FG_CATEGORY_SLUGS[0], size: FG_SIZES[0] })).toEqual([catA100.code]);
+    expect(await codes({ category_slug: FG_CATEGORY_SLUGS[0], recipe_state: "without_recipe" })).toEqual([catA50.code]);
+    expect(await codes({ category_slug: "rcp-svc-fg-cat-missing" })).toEqual([]);
   });
 
   test("default sort (updated_at desc) puts a recently-edited recipe ahead of FG with no recipe yet", async () => {

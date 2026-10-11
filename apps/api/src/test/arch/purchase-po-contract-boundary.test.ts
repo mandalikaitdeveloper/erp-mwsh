@@ -44,7 +44,7 @@ test("candidate service exposes only category-authorized entry points", async ()
 
   const source = await Bun.file(`${directory}/candidates.service.ts`).text();
   const exportedFunctions = [...source.matchAll(/export const (\w+)\s*=/g)].map((match) => match[1]).sort();
-  expect(exportedFunctions).toEqual(["addToDraft", "approveWorkOrder", "listCandidates", "listSuppliers", "saveCorrection"]);
+  expect(exportedFunctions).toEqual(["addToDraft", "approveWorkOrder", "deleteCorrection", "listCandidates", "listSuppliers", "saveCorrection"]);
   for (const helper of ["listCandidatesForSupplierWhere", "assertCandidateScope", "addCandidateToDraft"])
     expect(source).not.toContain(`export const ${helper}`);
 });

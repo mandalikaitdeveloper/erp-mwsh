@@ -10,8 +10,10 @@ const pageFields = z.object({
   tab: z.enum(["recipes", "missing"]).catch("recipes").default("recipes"),
   recipes_search: fields.search, recipes_page: fields.page, recipes_take: fields.take,
   recipes_sortBy: fields.sortBy, recipes_sortOrder: fields.sortOrder,
+  recipes_category_slug: fields.category_slug, recipes_size: fields.size,
   missing_search: fields.search, missing_page: fields.page, missing_take: fields.take,
   missing_sortBy: fields.sortBy, missing_sortOrder: fields.sortOrder,
+  missing_category_slug: fields.category_slug, missing_size: fields.size,
 });
 
 export const RecipePageSearchSchema = z.preprocess((input) => {
@@ -30,6 +32,10 @@ export const RecipePageSearchSchema = z.preprocess((input) => {
 
 export type RecipePageSearch = z.output<typeof RecipePageSearchSchema>;
 export type RecipeTableScope = "recipes" | "missing";
+export type RecipeFilterValues = Pick<QueryFGRecipeDTO, "category_slug" | "size">;
+
+export const countRecipeFilters = (values: RecipeFilterValues): number =>
+  [values.category_slug, values.size].filter((value) => value !== undefined && value !== null).length;
 
 export function resolveRecipePeriod(search: RecipePageSearch, now: Date): QueryFGRecipeBOMDTO {
   return QueryFGRecipeBOMSchema.parse({
@@ -55,10 +61,12 @@ export const recipeTableQuery = (search: RecipePageSearch, scope: RecipeTableSco
     start_month: search.start_month, start_year: search.start_year, horizon: search.horizon,
     recipe_state: "with_recipe", search: search.recipes_search, page: search.recipes_page,
     take: search.recipes_take, sortBy: search.recipes_sortBy, sortOrder: search.recipes_sortOrder,
+    category_slug: search.recipes_category_slug, size: search.recipes_size,
   } : {
     start_month: search.start_month, start_year: search.start_year, horizon: search.horizon,
     recipe_state: "without_recipe", search: search.missing_search, page: search.missing_page,
     take: search.missing_take, sortBy: search.missing_sortBy, sortOrder: search.missing_sortOrder,
+    category_slug: search.missing_category_slug, size: search.missing_size,
   });
 
 export const patchRecipeTableSearch = (
@@ -71,12 +79,16 @@ export const patchRecipeTableSearch = (
     if (Object.hasOwn(patch, "take")) next.recipes_take = patch.take;
     if (Object.hasOwn(patch, "sortBy")) next.recipes_sortBy = patch.sortBy;
     if (Object.hasOwn(patch, "sortOrder")) next.recipes_sortOrder = patch.sortOrder;
+    if (Object.hasOwn(patch, "category_slug")) next.recipes_category_slug = patch.category_slug;
+    if (Object.hasOwn(patch, "size")) next.recipes_size = patch.size;
   } else {
     if (Object.hasOwn(patch, "search")) next.missing_search = patch.search;
     if (Object.hasOwn(patch, "page")) next.missing_page = patch.page;
     if (Object.hasOwn(patch, "take")) next.missing_take = patch.take;
     if (Object.hasOwn(patch, "sortBy")) next.missing_sortBy = patch.sortBy;
     if (Object.hasOwn(patch, "sortOrder")) next.missing_sortOrder = patch.sortOrder;
+    if (Object.hasOwn(patch, "category_slug")) next.missing_category_slug = patch.category_slug;
+    if (Object.hasOwn(patch, "size")) next.missing_size = patch.size;
   }
   return RecipePageSearchSchema.parse(next);
 };

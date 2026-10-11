@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Added
+
+- Recipes (BOM) list filters: both tabs get a Filter dialog for FG
+  category/type and size (`category_slug`, `size` on the list, export and
+  table-report queries, kept per tab in the URL), and the search box now also
+  matches the recipe's RM name or barcode besides FG code/name.
+
+- Purchase Candidates: a correction proposal on a DRAFT Work Order can now be
+  deleted. `DELETE /purchase/po/candidates/<bucket>/:rm_slug/correction`
+  (`purchase:po:<category>:candidate-correction`, body
+  `{ month, year, expected_version }`) hard-deletes the proposal row, records
+  `CORRECTION_CLEARED` (`after.deleted = true`) in Work Order history, and
+  returns 404/409 when the proposal is missing or stale. The candidate panel
+  replaces "Kosongkan koreksi" with a confirmed "Hapus koreksi" action.
+
 ### Changed
 
 - Outlet Safety Stock now follows the Outlet Safety Stock spreadsheet: per outlet

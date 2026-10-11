@@ -35,6 +35,15 @@ describe("independent recipe table search", () => {
     expect(next).not.toHaveProperty("page");
     expect(recipeTableQuery(initial, "recipes").page).toBe(2);
   });
+  it("keeps category and size filters per tab and clears them through a patch", () => {
+    const search = RecipePageSearchSchema.parse({ recipes_category_slug: "edp", recipes_size: "100", missing_size: "50" });
+    expect(recipeTableQuery(search, "recipes")).toMatchObject({ category_slug: "edp", size: 100 });
+    expect(recipeTableQuery(search, "missing")).toMatchObject({ size: 50 });
+    expect(recipeTableQuery(search, "missing").category_slug).toBeUndefined();
+    const next = patchRecipeTableSearch(search, "recipes", { category_slug: undefined, size: 30, page: 1 });
+    expect(next).toMatchObject({ recipes_size: 30, recipes_page: 1, missing_size: 50 });
+    expect(next.recipes_category_slug).toBeUndefined();
+  });
   it("clears scoped search without restoring legacy fields", () => {
     const initial = RecipePageSearchSchema.parse({ search: "old", missing_search: "B" });
     const next = patchRecipeTableSearch(initial, "recipes", { search: undefined, page: 1 });

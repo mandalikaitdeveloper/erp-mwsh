@@ -47,6 +47,14 @@ export const RequestPurchaseRmCandidateCorrectionSchema = z.object({
   expected_version: z.number().int().nonnegative(),
 }).strict();
 export type RequestPurchaseRmCandidateCorrectionDTO = z.input<typeof RequestPurchaseRmCandidateCorrectionSchema>;
+// Hard delete of the proposal row; `expected_version` is the current correction version (≥1).
+export const RequestPurchaseRmCandidateCorrectionDeleteSchema = z.object({
+  month: z.number().int().min(1).max(12), year: z.number().int().min(2000).max(2100),
+  expected_version: z.number().int().positive(),
+}).strict();
+export type RequestPurchaseRmCandidateCorrectionDeleteDTO = z.input<typeof RequestPurchaseRmCandidateCorrectionDeleteSchema>;
+export const ResponsePurchaseRmCandidateCorrectionDeleteSchema = z.object({ message: z.string() });
+export type ResponsePurchaseRmCandidateCorrectionDeleteDTO = z.infer<typeof ResponsePurchaseRmCandidateCorrectionDeleteSchema>;
 export const ResponsePurchaseRmSupplierCompareSchema = z.object({
   rm_slug: z.string(), rm_code: z.string().nullable(), rm_name: z.string(), uom: z.string().nullable(),
   suppliers: z.array(z.object({

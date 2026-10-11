@@ -175,6 +175,17 @@ describe("QueryFGRecipeSchema / ParamFGRecipeSchema", () => {
       .toMatchObject({ start_month: 10, start_year: 2026, horizon: 4 });
     expect(QueryFGRecipeSchema.parse({}).start_month).toBeUndefined();
   });
+
+  test("list, export and table-report queries carry FG category and size filters", async () => {
+    const { QueryFGRecipeExportSchema, RequestFGRecipeTableReportSchema } = await import("./recipe.schema.ts");
+    expect(QueryFGRecipeSchema.parse({ category_slug: " edp ", size: "100" })).toMatchObject({ category_slug: "edp", size: 100 });
+    expect(QueryFGRecipeSchema.safeParse({ size: "0" }).success).toBe(false);
+    expect(QueryFGRecipeSchema.safeParse({ category_slug: "" }).success).toBe(false);
+    expect(QueryFGRecipeExportSchema.parse({ recipe_state: "with_recipe", category_slug: "edp", size: "50" }))
+      .toMatchObject({ category_slug: "edp", size: 50 });
+    expect(RequestFGRecipeTableReportSchema.parse({ scope: "ALL", query: { category_slug: "edp", size: 50 } }).query)
+      .toMatchObject({ category_slug: "edp", size: 50 });
+  });
 });
 
 describe("QueryFGRecipeBOMSchema", () => {

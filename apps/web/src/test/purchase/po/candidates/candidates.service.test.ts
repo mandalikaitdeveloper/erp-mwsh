@@ -188,4 +188,14 @@ describe("candidate Work Order approval and correction services", () => {
         });
         expect(result).toMatchObject({ quantity: null, reason: "Dibatalkan", version: 2 });
     });
+
+    test("deleteCandidateCorrection DELETEs the scoped correction endpoint with the expected version", async () => {
+        apiFetchMock.mockResolvedValueOnce({ message: "Usulan koreksi dihapus" });
+        const result = await candidatesService.deleteCandidateCorrection("LOCAL", "rm a", { month: 8, year: 2026, expected_version: 2 });
+        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/general/local/rm%20a/correction", {
+            method: "DELETE", json: { month: 8, year: 2026, expected_version: 2 },
+        });
+        expect(result).toEqual({ message: "Usulan koreksi dihapus" });
+        expect(() => candidatesService.deleteCandidateCorrection("LOCAL", "rm-a", { month: 8, year: 2026, expected_version: 0 })).toThrow();
+    });
 });

@@ -14,6 +14,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { recipeColumns, recipeExpandColumn } from "./table/columns";
 import { RecipeMaterialDetails } from "./recipe-material-details";
 import { RecipeToolbar } from "./recipe-toolbar";
+import { RecipeFilterDialog } from "./recipe-filter-dialog";
 import { type useRecipeQuery, type useRecipeTableState } from "../use.recipe";
 import { recipePeriod, type RecipeTableScope } from "../recipe-search";
 import { recipeBomColumns } from "./recipe-bom-columns";
@@ -55,7 +56,7 @@ export function RecipeTable({ scope, state, query, onEdit, onDelete, actions }: 
         </Can></div> },
     ], [missing, state.pageSearch, state.sortBy, state.sortOrder, state.onSort, report.printSingle, report.isPending, onEdit, onDelete]);
     return <Card className="min-w-0 overflow-hidden rounded-md border-border shadow-none">
-        <CardHeader className="p-4 md:p-6"><RecipeToolbar title={title} search={state.search} onSearch={state.setSearch} actions={<>{actions}<Can perm={PERMISSIONS.forecastRecipe.read}><GenericReportActions scope="ALL" isPending={report.isPending} onCsv={() => void report.exportCsv("ALL")} onPrint={() => void report.printPdf("ALL")} />{missing && <p className="text-xs text-muted-foreground">CSV ini daftar tindak lanjut FG, bukan template import resep.</p>}</Can></>} /></CardHeader>
+        <CardHeader className="p-4 md:p-6"><RecipeToolbar title={title} search={state.search} onSearch={state.setSearch} filters={<RecipeFilterDialog title={title} values={state.filters} onApply={filters => { void state.applyFilters(filters); }} onReset={() => { void state.resetFilters(); }} />} actions={<>{actions}<Can perm={PERMISSIONS.forecastRecipe.read}><GenericReportActions scope="ALL" isPending={report.isPending} onCsv={() => void report.exportCsv("ALL")} onPrint={() => void report.printPdf("ALL")} />{missing && <p className="text-xs text-muted-foreground">CSV ini daftar tindak lanjut FG, bukan template import resep.</p>}</Can></>} /></CardHeader>
         <CardContent className="border-t border-border p-4 md:p-6">
             {isLoading ? <TableSkeleton /> : isError ? <p role="alert" className="rounded-md border border-destructive/25 p-4 text-destructive">Gagal memuat {title.toLowerCase()}.</p> : <DataTable
                 tableId={missing ? "forecast-recipe-without" : "forecast-recipe-with"}

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useSetAtom } from "jotai";
-import { CheckCircle2, ClipboardList } from "lucide-react";
+import { CheckCircle2, ClipboardList, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -12,7 +13,7 @@ import { errorAtom, setNotificationAtom } from "@/shared/store";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { ResponsePurchaseRmCandidateCorrectionDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { poPermission } from "../../po-permissions";
-import { useActionApproveCandidateWorkOrder, useFormCandidateCorrection } from "../use.candidates";
+import { useActionApproveCandidateWorkOrder, useActionDeleteCandidateCorrection, useFormCandidateCorrection } from "../use.candidates";
 
 export type CandidateWorkOrderPanelProps = {
     scope: PurchaseOrderCategoryDTO;
@@ -40,10 +41,12 @@ const conflictMessage = (error: unknown, fallback: string) =>
 export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder, correction, uom }: CandidateWorkOrderPanelProps) {
     const approve = useActionApproveCandidateWorkOrder(scope);
     const saveCorrection = useFormCandidateCorrection(scope);
+    const deleteCorrection = useActionDeleteCandidateCorrection(scope);
     const setError = useSetAtom(errorAtom);
     const setNotification = useSetAtom(setNotificationAtom);
     const [quantity, setQuantity] = useState("");
     const [reason, setReason] = useState("");
+    const [confirmDelete, setConfirmDelete] = useState(false);
 
     useEffect(() => {
         setQuantity(correction?.quantity != null ? String(correction.quantity) : "");
@@ -66,18 +69,26 @@ export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder,
         }
     };
 
-    const submitCorrection = async (nextQuantity: number | null) => {
+    const submitCorrection = async (nextQuantity: number) => {
         try {
             await saveCorrection.mutateAsync({
                 rmSlug,
                 body: { month, year, quantity: nextQuantity, reason: reason.trim() === "" ? null : reason.trim(), expected_version: expectedVersion },
             });
-            setNotification({
-                title: "Usulan koreksi",
-                message: nextQuantity === null ? "Usulan koreksi dikosongkan" : "Usulan koreksi disimpan",
-            });
+            setNotification({ title: "Usulan koreksi", message: "Usulan koreksi disimpan" });
         } catch (error) {
             setError({ message: conflictMessage(error, "Gagal menyimpan usulan koreksi") });
+        }
+    };
+
+    const handleDelete = async () => {
+        try {
+            await deleteCorrection.mutateAsync({ rmSlug, body: { month, year, expected_version: expectedVersion } });
+            setNotification({ title: "Usulan koreksi", message: "Usulan koreksi dihapus" });
+            setConfirmDelete(false);
+        } catch (error) {
+            setConfirmDelete(false);
+            setError({ message: conflictMessage(error, "Gagal menghapus usulan koreksi") });
         }
     };
 
@@ -155,14 +166,38 @@ export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder,
                     </div>
                     <div className="flex flex-wrap justify-end gap-2">
                         {hasCorrection && (
-                            <Button type="button" variant="outline" size="sm" onClick={() => void submitCorrection(null)} disabled={saveCorrection.isPending}>
-                                Kosongkan koreksi
+                            <Button type="button" variant="outline" size="sm" className="border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setConfirmDelete(true)} disabled={deleteCorrection.isPending || saveCorrection.isPending}>
+                                <Trash2 className="size-4" aria-hidden /> Hapus koreksi
                             </Button>
                         )}
-                        <Button type="button" variant="outline" size="sm" onClick={() => void submitCorrection(parsedQty)} disabled={!validQty || saveCorrection.isPending}>
+                        <Button type="button" variant="outline" size="sm" onClick={() => void submitCorrection(parsedQty)} disabled={!validQty || saveCorrection.isPending || deleteCorrection.isPending}>
                             {saveCorrection.isPending ? "Menyimpan..." : "Simpan koreksi"}
                         </Button>
                     </div>
+                    <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+                        <DialogContent className="max-w-sm">
+                            <DialogHeader className="flex flex-row items-center gap-3">
+                                <div className="rounded-md bg-destructive/10 p-2.5">
+                                    <Trash2 className="size-5 text-destructive" aria-hidden />
+                                </div>
+                                <div>
+                                    <DialogTitle className="text-base font-bold text-foreground">Hapus Usulan Koreksi</DialogTitle>
+                                    <p className="text-[11px] text-muted-foreground">{rmSlug} · {month}/{year}</p>
+                                </div>
+                            </DialogHeader>
+                            <p className="text-sm text-muted-foreground">
+                                Usulan koreksi {correction?.quantity != null ? <strong className="text-foreground">{formatQty(correction.quantity)} {uom ?? ""}</strong> : null} akan dihapus dari rekomendasi RM. Kuantitas dan status Work Order tidak berubah. Tindakan ini tidak bisa dibatalkan.
+                            </p>
+                            <div className="flex justify-end gap-2 pt-2">
+                                <Button type="button" variant="ghost" size="sm" className="font-bold text-muted-foreground" onClick={() => setConfirmDelete(false)} disabled={deleteCorrection.isPending}>
+                                    Batal
+                                </Button>
+                                <Button type="button" variant="destructive" size="sm" className="font-bold" disabled={deleteCorrection.isPending} onClick={() => void handleDelete()}>
+                                    {deleteCorrection.isPending ? "Menghapus..." : "Hapus"}
+                                </Button>
+                            </div>
+                        </DialogContent>
+                    </Dialog>
                 </Can>
             </div>
             )}

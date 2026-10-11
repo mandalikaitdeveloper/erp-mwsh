@@ -7,6 +7,7 @@ import type {
   ParamPurchaseRmCandidateDTO,
   QueryPurchaseRmCandidateDTO,
   RequestPurchaseRmCandidateApproveDTO,
+  RequestPurchaseRmCandidateCorrectionDeleteDTO,
   RequestPurchaseRmCandidateCorrectionDTO,
   RequestPurchaseRmCandidateDraftActionDTO,
 } from "./candidates.schema.js";
@@ -61,6 +62,15 @@ const correctionHandler = (category: "FRAGRANCE" | "LOCAL" | "IMPORT") => async 
   return sendSuccess(c, data, 200);
 };
 
+const deleteCorrectionHandler = (category: "FRAGRANCE" | "LOCAL" | "IMPORT") => async (c: PurchaseContext) => {
+  const { rm_slug } = getValidated<ParamPurchaseRmCandidateDTO>(c, "param");
+  const body = getValidated<RequestPurchaseRmCandidateCorrectionDeleteDTO>(c, "json");
+  const actor = c.get("user");
+  const data = await candidatesService.deleteCorrection(category, rm_slug, body, actor, actor.email);
+  await logActivity(c, "DELETE", `Koreksi kandidat ${category.toLowerCase()} ${rm_slug} ${body.month}/${body.year} dihapus`);
+  return sendSuccess(c, data, 200);
+};
+
 export const listFragranceSuppliersHandler = supplierHandler("FRAGRANCE");
 export const listLocalSuppliersHandler = supplierHandler("LOCAL");
 export const listImportSuppliersHandler = supplierHandler("IMPORT");
@@ -73,3 +83,6 @@ export const approveImportHandler = approveHandler("IMPORT");
 export const correctionFragranceHandler = correctionHandler("FRAGRANCE");
 export const correctionLocalHandler = correctionHandler("LOCAL");
 export const correctionImportHandler = correctionHandler("IMPORT");
+export const deleteCorrectionFragranceHandler = deleteCorrectionHandler("FRAGRANCE");
+export const deleteCorrectionLocalHandler = deleteCorrectionHandler("LOCAL");
+export const deleteCorrectionImportHandler = deleteCorrectionHandler("IMPORT");

@@ -3,17 +3,21 @@ import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import {
     QueryPurchaseRmCandidateSchema,
     RequestPurchaseRmCandidateApproveSchema,
+    RequestPurchaseRmCandidateCorrectionDeleteSchema,
     RequestPurchaseRmCandidateCorrectionSchema,
     RequestPurchaseRmCandidateDraftActionSchema,
+    ResponsePurchaseRmCandidateCorrectionDeleteSchema,
     ResponsePurchaseRmCandidateCorrectionSchema,
     ResponsePurchaseRmCandidateWorkOrderSchema,
     ResponsePurchaseRmSupplierCompareSchema,
     ResponsePurchaseRmCandidateBucketSchema,
     type QueryPurchaseRmCandidateDTO,
     type RequestPurchaseRmCandidateApproveDTO,
+    type RequestPurchaseRmCandidateCorrectionDeleteDTO,
     type RequestPurchaseRmCandidateCorrectionDTO,
     type RequestPurchaseRmCandidateDraftActionDTO,
     type ResponsePurchaseRmCandidateBucketDTO,
+    type ResponsePurchaseRmCandidateCorrectionDeleteDTO,
     type ResponsePurchaseRmCandidateCorrectionDTO,
     type ResponsePurchaseRmCandidateWorkOrderDTO,
     type ResponsePurchaseRmSupplierCompareDTO,
@@ -76,3 +80,13 @@ export const saveCandidateCorrection = (
         method: "PUT",
         json: RequestPurchaseRmCandidateCorrectionSchema.parse(body),
     }).then((response) => ResponsePurchaseRmCandidateCorrectionSchema.parse(response));
+
+export const deleteCandidateCorrection = (
+    scope: PurchaseOrderCategoryDTO,
+    rmSlug: string,
+    body: RequestPurchaseRmCandidateCorrectionDeleteDTO,
+): Promise<ResponsePurchaseRmCandidateCorrectionDeleteDTO> =>
+    apiFetch<ResponsePurchaseRmCandidateCorrectionDeleteDTO>(`${BASE}/${scopePath(scope)}/${encodeURIComponent(rmSlug)}/correction`, {
+        method: "DELETE",
+        json: RequestPurchaseRmCandidateCorrectionDeleteSchema.parse(body),
+    }).then((response) => ResponsePurchaseRmCandidateCorrectionDeleteSchema.parse(response));

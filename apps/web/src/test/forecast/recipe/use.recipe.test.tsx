@@ -73,6 +73,22 @@ describe("useRecipe", () => {
         expect(result.current.missing.queryParams).toMatchObject({ recipe_state: "without_recipe", page: 3 });
     });
 
+    it("applies and resets product filters per tab and returns to page 1", () => {
+        routeSearch = { recipes_page: 3, recipes_category_slug: "edp", missing_size: "50" };
+        const { result } = renderHook(() => useRecipeTableState("recipes"));
+        expect(result.current.filters).toEqual({ category_slug: "edp", size: undefined });
+        expect(result.current.queryParams).toMatchObject({ category_slug: "edp" });
+        act(() => { result.current.applyFilters({ category_slug: "edt", size: 100 }); });
+        const applyCall = navigateMock.mock.calls[0]?.[0] as { search: (previous: Record<string, unknown>) => Record<string, unknown> };
+        expect(applyCall.search(routeSearch)).toMatchObject({ recipes_category_slug: "edt", recipes_size: 100, recipes_page: 1, missing_size: 50 });
+        act(() => { result.current.resetFilters(); });
+        const resetCall = navigateMock.mock.calls[1]?.[0] as { search: (previous: Record<string, unknown>) => Record<string, unknown> };
+        const reset = resetCall.search(routeSearch);
+        expect(reset).toMatchObject({ recipes_page: 1, missing_size: 50 });
+        expect(reset.recipes_category_slug).toBeUndefined();
+        expect(reset.recipes_size).toBeUndefined();
+    });
+
     it("resets to page 1 after a debounced user search change", () => {
         vi.useFakeTimers();
         const { result } = renderHook(() => useRecipeTableState());
