@@ -24,6 +24,7 @@ const candidate: ResponsePurchaseRmCandidateBucketDTO = {
     work_order_id: 1, work_order_version: 1,
     work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
     supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL",
+    unit_price: 1500, currency: "IDR",
 };
 function StaticPanel({ local = false, detailPerm, row }: { local?: boolean; detailPerm?: typeof PERMISSIONS.purchase.localRead; row?: typeof candidate }) {
     return <RmCandidatesList scope={local ? "LOCAL" : "FRAGRANCE"} title="RM Perlu Diorder" subtitle="Daftar kandidat" data={[row ?? candidate]} isLoading={false} isError={false} refetch={() => undefined} readPerm={local ? PERMISSIONS.purchase.localRead : PERMISSIONS.purchase.fragranceRead} createPerm={local ? PERMISSIONS.purchase.localWrite : PERMISSIONS.purchase.fragranceWrite} detailPerm={detailPerm} />;
@@ -60,6 +61,37 @@ describe("RmCandidatesList", () => {
         await screen.findByText(/belum ada supplier/i);
         expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/fragrance/rm-a/suppliers");
         expect(apiFetchMock).not.toHaveBeenCalledWith("/purchase/po/candidates/rm-a/suppliers");
+    });
+    test("shows the per-row estimate and the IDR grand total without fetching rates", () => {
+        render(<StaticPanel />, { wrapper: Wrapper });
+        expect(screen.getByText(/Estimasi: Rp180\.000/)).toBeDefined();
+        expect(screen.getByText("Estimasi Pembayaran")).toBeDefined();
+        expect(screen.getByText("Rp180.000")).toBeDefined();
+        expect(apiFetchMock).not.toHaveBeenCalled();
+    });
+    test("foreign supplier rows add a per-currency bucket and an IDR approximation from the rate snapshot", async () => {
+        const usdRow = { ...candidate, rm_slug: "rm-b", rm_name: "RM B", work_order_quantity: 10, unit_price: 2.5, currency: "USD" as const, source: "IMPORT" as const };
+        apiFetchMock.mockImplementation((path) => {
+            if (path === "/purchase/po/candidates/fragrance") return Promise.resolve([candidate, usdRow]);
+            if (path === "/master/exchange-rates") return Promise.resolve({ id: "9b0f6c2e-1f6a-4c3e-9f0e-2b5f4a7d8c11", base: "IDR", rates: { USD: 16000, CNY: 2200, EUR: 17500, JPY: 108 }, fetched_at: "2026-08-31T00:00:00.000Z", stale: false });
+            return Promise.reject(new Error(`unexpected ${String(path)}`));
+        });
+        render(<Panel />, { wrapper: Wrapper });
+        expect(await screen.findByText(/Estimasi: \$25,00/)).toBeDefined();
+        expect(screen.getByText("Rp180.000")).toBeDefined();
+        expect(screen.getByText("$25,00")).toBeDefined();
+        expect(await screen.findByText(/≈ Rp580\.000/)).toBeDefined();
+        expect(apiFetchMock).toHaveBeenCalledWith("/master/exchange-rates");
+    });
+    test("missing rate hides the IDR approximation and names the currency", async () => {
+        const usdRow = { ...candidate, rm_slug: "rm-b", rm_name: "RM B", work_order_quantity: 10, unit_price: 2.5, currency: "USD" as const, source: "IMPORT" as const };
+        apiFetchMock.mockImplementation((path) => {
+            if (path === "/purchase/po/candidates/fragrance") return Promise.resolve([candidate, usdRow]);
+            return Promise.reject(new Error("rates down"));
+        });
+        render(<Panel />, { wrapper: Wrapper });
+        expect(await screen.findByText(/Kurs USD belum tersedia/)).toBeDefined();
+        expect(screen.queryByText(/≈ Rp/)).toBeNull();
     });
     test("retry action refetches the query", async () => { apiFetchMock.mockRejectedValueOnce(new Error("network")); render(<Panel />, { wrapper: Wrapper }); const retry = await screen.findByRole("button", { name: /coba lagi/i }); fireEvent.click(retry); expect(apiFetchMock).toHaveBeenCalledTimes(2); });
 });

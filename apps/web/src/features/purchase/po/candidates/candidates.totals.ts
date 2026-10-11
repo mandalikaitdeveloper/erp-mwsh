@@ -1,0 +1,51 @@
+import type { SupplierCurrencyDTO } from "@erp/shared";
+import type { ResponseExchangeRateDTO } from "@erp/shared/master/exchange-rate/exchange-rate.schema";
+import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
+
+export type CandidateTotalsSummary = {
+    /** One bucket per currency, IDR first, then in order of first appearance. */
+    byCurrency: Array<{ currency: SupplierCurrencyDTO; amount: number }>;
+    /** Sum in IDR via the rate snapshot; null when any foreign currency has no usable rate. */
+    idrTotal: number | null;
+    missingRates: SupplierCurrencyDTO[];
+    hasForeign: boolean;
+};
+
+/** Estimated line value: Work Order quantity × preferred supplier unit price (original currency). */
+export const candidateLineTotal = (row: ResponsePurchaseRmCandidateBucketDTO): number =>
+    row.work_order_quantity * row.unit_price;
+
+const resolveRate = (snapshot: ResponseExchangeRateDTO | undefined, currency: SupplierCurrencyDTO): number | null => {
+    if (snapshot == null || currency === "IDR") return null;
+    const rate = snapshot.rates[currency];
+    return rate != null && Number.isFinite(rate) && rate > 0 ? rate : null;
+};
+
+export function summarizeCandidateTotals(
+    rows: ResponsePurchaseRmCandidateBucketDTO[],
+    rateSnapshot: ResponseExchangeRateDTO | undefined,
+): CandidateTotalsSummary {
+    const amounts = new Map<SupplierCurrencyDTO, number>();
+    for (const row of rows) {
+        amounts.set(row.currency, (amounts.get(row.currency) ?? 0) + candidateLineTotal(row));
+    }
+    const byCurrency = [...amounts.entries()]
+        .map(([currency, amount]) => ({ currency, amount }))
+        .sort((a, b) => (a.currency === "IDR" ? -1 : b.currency === "IDR" ? 1 : 0));
+
+    const missingRates: SupplierCurrencyDTO[] = [];
+    let idrTotal = 0;
+    for (const { currency, amount } of byCurrency) {
+        if (currency === "IDR") { idrTotal += amount; continue; }
+        const rate = resolveRate(rateSnapshot, currency);
+        if (rate === null) missingRates.push(currency);
+        else idrTotal += amount * rate;
+    }
+
+    return {
+        byCurrency,
+        idrTotal: missingRates.length > 0 ? null : idrTotal,
+        missingRates,
+        hasForeign: byCurrency.some((bucket) => bucket.currency !== "IDR"),
+    };
+}

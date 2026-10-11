@@ -18,6 +18,7 @@ describe("candidates.service", () => {
                 rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", month: 8, year: 2026,
                 approved_qty: 100, work_order_id: 1, work_order_version: 1, work_order_status: "APPROVED",
                 work_order_quantity: 100, correction: null, supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL",
+                unit_price: 1000, currency: "IDR",
             },
         ]);
         const result = await candidatesService.listCandidateByCategory("LOCAL", { month: 8, year: 2026 });
@@ -103,6 +104,8 @@ describe("bucket candidate services", () => {
         supplier_slug: "sup-a",
         supplier_name: "Supplier A",
         source: "LOCAL" as const,
+        unit_price: 1000,
+        currency: "IDR" as const,
     };
 
     test("listCandidateByCategory calls the fragrance endpoint and parses bucket rows", async () => {

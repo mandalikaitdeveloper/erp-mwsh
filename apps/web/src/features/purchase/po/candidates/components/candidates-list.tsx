@@ -1,13 +1,16 @@
 import { useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, PackageSearch } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { cn } from "@/lib/utils";
+import { cn, formatCurrencyAmount, formatIdr } from "@/lib/utils";
+import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-rate.queries";
 import type { PermissionKey } from "@/shared/permissions";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
+import { candidateLineTotal, summarizeCandidateTotals } from "../candidates.totals";
 import { RmSupplierCompareDialog } from "./rm-supplier-compare-dialog";
 
 export type RmCandidateRow = ResponsePurchaseRmCandidateBucketDTO;
@@ -46,6 +49,10 @@ export function RmCandidatesList({
     // open detail sheet must follow the refreshed Work Order state.
     const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
     const selectedCandidate = selectedSlug === null ? null : candidates.find((row) => row.rm_slug === selectedSlug) ?? null;
+    // Only foreign-currency buckets need the rate snapshot for the IDR approximation.
+    const hasForeign = candidates.some((row) => row.currency !== "IDR");
+    const rateQuery = useQuery({ ...exchangeRateQueries.rates(), enabled: hasForeign });
+    const totals = summarizeCandidateTotals(candidates, rateQuery.data);
 
     if (!has(readPerm)) return null;
 
@@ -99,6 +106,9 @@ export function RmCandidatesList({
                                         {row.supplier_name != null && (
                                             <p className="text-[10px] text-muted-foreground">{row.supplier_name} · {row.source ?? "-"}</p>
                                         )}
+                                        <p className="text-xs font-semibold text-foreground">
+                                            Estimasi: {formatCurrencyAmount(candidateLineTotal(row), row.currency)}
+                                        </p>
                                         {row.correction?.quantity != null && (
                                             <p className="text-[10px] font-semibold text-info">
                                                 Usulan koreksi: {row.correction.quantity.toLocaleString("id-ID", { maximumFractionDigits: 2 })} {row.uom ?? ""}
@@ -117,6 +127,34 @@ export function RmCandidatesList({
                                     )}
                                 </div>
                             ))}
+                            <div className="mt-1 flex flex-col gap-2 rounded-md border border-border bg-muted/40 p-3 md:flex-row md:items-end md:justify-between">
+                                <div className="space-y-0.5">
+                                    <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Estimasi Pembayaran</p>
+                                    <p className="text-[10px] text-muted-foreground">
+                                        Akumulasi {candidates.length} kandidat · harga supplier utama × kuantitas WO
+                                    </p>
+                                </div>
+                                <div className="flex flex-col items-start gap-0.5 md:items-end">
+                                    <div className="flex flex-wrap gap-x-4 gap-y-1">
+                                        {totals.byCurrency.map((bucket) => (
+                                            <span key={bucket.currency} className="font-mono text-lg font-bold tabular-nums text-foreground">
+                                                {formatCurrencyAmount(bucket.amount, bucket.currency)}
+                                            </span>
+                                        ))}
+                                    </div>
+                                    {totals.hasForeign && (
+                                        rateQuery.isLoading ? (
+                                            <p className="text-[10px] text-muted-foreground">Memuat kurs…</p>
+                                        ) : totals.idrTotal !== null ? (
+                                            <p className="text-xs font-semibold text-muted-foreground">≈ {formatIdr(totals.idrTotal)}</p>
+                                        ) : (
+                                            <p className="text-[10px] font-semibold text-warning">
+                                                Kurs {totals.missingRates.join(", ")} belum tersedia
+                                            </p>
+                                        )
+                                    )}
+                                </div>
+                            </div>
                         </div>
                     )}
                 </CardContent>

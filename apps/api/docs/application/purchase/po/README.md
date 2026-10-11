@@ -121,7 +121,7 @@ Source: `packages/shared/src/purchase/po/candidates/bucket.schema.ts`
 
 ```ts
 import { z } from "zod";
-import { SupplierSource } from "../../../enums.js";
+import { SupplierCurrency, SupplierSource } from "../../../enums.js";
 import {
   QueryPurchaseRmCandidateSchema,
   ResponsePurchaseRmCandidateSchema,
@@ -134,6 +134,8 @@ export const ResponsePurchaseRmCandidateBucketSchema = ResponsePurchaseRmCandida
   supplier_slug: z.string(),
   supplier_name: z.string(),
   source: z.enum(SupplierSource),
+  unit_price: z.number().nonnegative(),
+  currency: z.enum(SupplierCurrency),
 });
 
 export type ResponsePurchaseRmCandidateBucketDTO = z.infer<
@@ -197,6 +199,8 @@ Candidate bucket list rows use `ResponsePurchaseRmCandidateBucketSchema` from `@
 | `supplier_slug` | `string` | Preferred supplier identifier |
 | `supplier_name` | `string` | Preferred supplier name |
 | `source` | `"LOCAL" \| "IMPORT"` | Preferred supplier source; fragrance accepts either source |
+| `unit_price` | `number` | Preferred supplier unit price (`SupplierMaterial.unit_price`), in `currency` |
+| `currency` | `"IDR" \| "USD" \| "CNY" \| "EUR" \| "JPY"` | Preferred supplier currency; the Draft page sums `work_order_quantity × unit_price` per currency and approximates IDR with the exchange-rate snapshot |
 
 The scoped fragrance add body is the strict discriminated union `RequestPurchaseRmCandidateDraftActionSchema` from `@erp/shared/purchase/po/candidates/action.schema`:
 

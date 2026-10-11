@@ -28,6 +28,8 @@ export const ResponsePurchaseRmCandidateBucketSchema = z.object({
   work_order_status: z.enum(["DRAFT", "APPROVED"]), work_order_quantity: z.number().nonnegative(),
   correction: ResponsePurchaseRmCandidateCorrectionSchema,
   supplier_slug: z.string(), supplier_name: z.string(), source: z.enum(SupplierSource),
+  // Preferred-supplier price so the bucket page can show estimated totals.
+  unit_price: z.number().nonnegative(), currency: z.enum(SupplierCurrency),
 });
 export type ResponsePurchaseRmCandidateBucketDTO = z.infer<typeof ResponsePurchaseRmCandidateBucketSchema>;
 export const RequestPurchaseRmCandidateApproveSchema = z.object({

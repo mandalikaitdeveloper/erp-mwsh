@@ -4,6 +4,15 @@
 
 ### Added
 
+- Purchase Draft candidates: every "Kandidat RM Work Order" row now shows an
+  estimate (`work_order_quantity × preferred supplier unit price`, original
+  currency) and the list ends with an "Estimasi Pembayaran" block per Draft
+  category, one amount per currency plus `≈ Rp` via the exchange-rate snapshot
+  when any supplier is non-IDR ("Kurs X belum tersedia" when the rate is
+  missing). The bucket endpoints (`GET /purchase/po/candidates/{fragrance,
+  general/local,general/import}`) add `unit_price` and `currency` from the
+  preferred `SupplierMaterial`; no permission or migration change.
+
 - Recipes (BOM) list filters: both tabs get a Filter dialog for FG
   category/type and size (`category_slug`, `size` on the list, export and
   table-report queries, kept per tab in the URL), and the search box now also

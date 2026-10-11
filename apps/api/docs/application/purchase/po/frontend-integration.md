@@ -172,7 +172,7 @@ Source: `packages/shared/src/purchase/po/candidates/bucket.schema.ts`
 
 ```ts
 import { z } from "zod";
-import { SupplierSource } from "../../../enums.js";
+import { SupplierCurrency, SupplierSource } from "../../../enums.js";
 import {
   QueryPurchaseRmCandidateSchema,
   ResponsePurchaseRmCandidateSchema,
@@ -185,6 +185,8 @@ export const ResponsePurchaseRmCandidateBucketSchema = ResponsePurchaseRmCandida
   supplier_slug: z.string(),
   supplier_name: z.string(),
   source: z.enum(SupplierSource),
+  unit_price: z.number().nonnegative(),
+  currency: z.enum(SupplierCurrency),
 });
 
 export type ResponsePurchaseRmCandidateBucketDTO = z.infer<
@@ -255,6 +257,8 @@ export type RequestPurchaseRmCandidateDraftActionDTO = z.input<
 | `supplier_slug` | `string` | no | Preferred supplier identifier |
 | `supplier_name` | `string` | no | Preferred supplier name |
 | `source` | `"LOCAL" \| "IMPORT"` | no | Preferred supplier source |
+| `unit_price` | `number` | no | Preferred supplier unit price in `currency` |
+| `currency` | `"IDR" \| "USD" \| "CNY" \| "EUR" \| "JPY"` | no | Preferred supplier currency; FE sums `work_order_quantity × unit_price` per currency and shows `≈ IDR` via `GET /master/exchange-rates` when any row is non-IDR |
 
 ### Supplier compare response (`ResponsePurchaseRmSupplierCompareDTO`)
 
