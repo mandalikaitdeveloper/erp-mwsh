@@ -1,0 +1,233 @@
+import type { PurchaseOrderCategoryDTO } from "@erp/shared";
+import type { ResponseExchangeRateDTO } from "@erp/shared/master/exchange-rate/exchange-rate.schema";
+import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
+import type { PrintReportIdentity } from "@/lib/utils/print-report";
+import { formatIdr } from "@/lib/utils";
+import {
+    candidateLineTotal,
+    formatCandidateAmount,
+    formatCandidateUnitPrice,
+    resolveRate,
+    summarizeCandidateTotals,
+} from "./candidates.totals";
+
+export type CandidatesPrintOptions = {
+    category: PurchaseOrderCategoryDTO;
+    period: { month: number; year: number };
+    rows: ResponsePurchaseRmCandidateBucketDTO[];
+    rateSnapshot?: ResponseExchangeRateDTO;
+    preparedBy?: PrintReportIdentity;
+};
+
+const CATEGORY_LABEL: Record<PurchaseOrderCategoryDTO, string> = {
+    FRAGRANCE: "Fragrance",
+    LOCAL: "General Local",
+    IMPORT: "General Import",
+};
+
+function escapeHtml(value: string | number | null | undefined): string {
+    if (value == null) return "";
+    return String(value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
+const formatQty = (value: number): string => value.toLocaleString("id-ID", { maximumFractionDigits: 2 });
+
+export const formatCandidatePeriod = ({ month, year }: { month: number; year: number }): string =>
+    new Date(year, month - 1, 1).toLocaleDateString("id-ID", { month: "long", year: "numeric" });
+
+/**
+ * Candidate RM Work Order list as a print document, mirroring the legacy
+ * consolidation report layout (header + zebra table + dark grand-total row +
+ * three signatures) in the ERP print palette (grayscale only). Totals and the
+ * IDR equivalent use the master exchange-rate snapshot, never a fixed rate.
+ */
+export function renderCandidatesPrintHtml({ category, period, rows, rateSnapshot, preparedBy }: CandidatesPrintOptions): string {
+    const title = `Kandidat RM Work Order - ${CATEGORY_LABEL[category]}`;
+    const periodLabel = formatCandidatePeriod(period);
+    const now = new Date().toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short" });
+    const totals = summarizeCandidateTotals(rows, rateSnapshot);
+    const columnCount = 8;
+
+    const tbody = rows
+        .map((row, i) => {
+            const lineTotal = candidateLineTotal(row);
+            const rate = resolveRate(rateSnapshot, row.currency);
+            const idrLine = row.currency !== "IDR" && rate !== null
+                ? `<span class="sub">≈ ${escapeHtml(formatIdr(lineTotal * rate))}</span>`
+                : "";
+            const correction = row.correction?.quantity != null
+                ? `<span class="sub">Usulan koreksi: ${escapeHtml(formatQty(row.correction.quantity))} ${escapeHtml(row.uom ?? "")}</span>`
+                : "";
+            return `<tr>
+                <td class="num">${i + 1}</td>
+                <td><strong>${escapeHtml(row.rm_name)}</strong><span class="sub mono">${escapeHtml(row.rm_code ?? "-")}</span></td>
+                <td>${escapeHtml(row.supplier_name)}<span class="sub">${escapeHtml(row.source)}</span></td>
+                <td class="num"><strong>${escapeHtml(formatQty(row.work_order_quantity))} ${escapeHtml(row.uom ?? "")}</strong>${correction}</td>
+                <td class="num">${row.min_buy != null ? escapeHtml(formatQty(row.min_buy)) : "-"}</td>
+                <td class="num">${escapeHtml(formatCandidateUnitPrice(row.unit_price, row.currency))}</td>
+                <td class="num"><strong>${escapeHtml(formatCandidateAmount(lineTotal, row.currency))}</strong>${idrLine}</td>
+                <td class="status">${escapeHtml(row.work_order_status)}</td>
+            </tr>`;
+        })
+        .join("");
+
+    const bucketsHtml = totals.byCurrency
+        .map((bucket) => `<div class="total-line"><span class="total-key">Total ${escapeHtml(bucket.currency)}</span><span class="total-val">${escapeHtml(formatCandidateAmount(bucket.amount, bucket.currency))}</span></div>`)
+        .join("");
+    const idrEquivalentHtml = totals.hasForeign
+        ? totals.idrTotal !== null && rateSnapshot
+            ? `<div class="total-line"><span class="total-key">Setara IDR</span><span class="total-val">≈ ${escapeHtml(formatIdr(totals.idrTotal))}</span></div>
+               <div class="total-note">Kurs master ${totals.byCurrency.filter((b) => b.currency !== "IDR").map((b) => `${escapeHtml(b.currency)} 1 = ${escapeHtml(formatIdr(resolveRate(rateSnapshot, b.currency) ?? 0))}`).join(" · ")} (${escapeHtml(rateSnapshot.fetched_at.toLocaleDateString("id-ID"))}${rateSnapshot.stale ? ", stale" : ""})</div>`
+            : `<div class="total-note">Kurs ${escapeHtml(totals.missingRates.join(", "))} belum tersedia</div>`
+        : "";
+
+    const tableHtml = rows.length === 0
+        ? `<div class="empty">Tidak ada kandidat untuk dicetak pada periode ini.</div>`
+        : `<table>
+        <thead>
+            <tr>
+                <th style="width:32px">#</th>
+                <th>RM / Barcode</th>
+                <th>Supplier</th>
+                <th class="num">Kuantitas WO</th>
+                <th class="num">MOQ</th>
+                <th class="num">Harga/Unit</th>
+                <th class="num">Estimasi</th>
+                <th>Status WO</th>
+            </tr>
+        </thead>
+        <tbody>${tbody}</tbody>
+        <tfoot>
+            <tr class="total-row">
+                <td colspan="${columnCount - 2}" class="total-label">Grand Total Estimasi<span class="total-sub">${rows.length} kandidat · harga supplier utama × kuantitas WO</span></td>
+                <td colspan="2" class="total-cell">${bucketsHtml}${idrEquivalentHtml}</td>
+            </tr>
+        </tfoot>
+    </table>`;
+
+    return `<!doctype html>
+<html lang="id">
+<head>
+    <meta charset="utf-8" />
+    <title>${escapeHtml(title)} - ERP SYSTEM</title>
+    <style>
+        * { box-sizing: border-box; }
+        html, body { margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; background: #fff; }
+        body { padding: 24px; font-size: 11px; }
+
+        .header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; padding-bottom: 16px; border-bottom: 2px solid #0f172a; }
+        .header-left h1 { margin: 0 0 4px; font-size: 20px; font-weight: 700; text-transform: uppercase; letter-spacing: -0.025em; }
+        .header-left p.subtitle { margin: 0; font-size: 10px; color: #64748b; font-weight: 500; }
+        .header-left p.period { margin: 4px 0 0; font-size: 11px; font-weight: 700; }
+        .header-right { text-align: right; }
+        .header-right p.print-date { margin: 0 0 2px; font-size: 11px; font-weight: 700; }
+        .header-right p.stamp { margin: 0; font-size: 10px; color: #64748b; text-transform: uppercase; font-weight: 700; letter-spacing: -0.05em; }
+
+        table { width: 100%; border-collapse: collapse; font-size: 11px; border: 1px solid #cbd5e1; }
+        thead th { background: #f1f5f9; color: #0f172a; text-align: left; font-weight: 900; font-size: 9px; letter-spacing: 0.05em; text-transform: uppercase; padding: 6px 8px; border: 1px solid #cbd5e1; }
+        thead th.num { text-align: right; }
+        tbody td { padding: 5px 8px; border: 1px solid #cbd5e1; vertical-align: top; }
+        tbody tr:nth-child(even) td { background: #f8fafc; }
+        td.num { text-align: right; font-variant-numeric: tabular-nums; }
+        td.status { text-transform: uppercase; font-weight: 900; font-size: 9px; letter-spacing: 0.1em; }
+        .sub { display: block; font-size: 9px; color: #64748b; font-weight: 500; }
+        .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+        tfoot .total-row td { background: #0f172a; color: #fff; border: 1px solid #0f172a; padding: 8px 12px; vertical-align: middle; }
+        tfoot .total-label { text-align: right; font-weight: 900; font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; }
+        tfoot .total-sub { display: block; font-size: 8px; font-weight: 500; text-transform: none; letter-spacing: 0; color: #cbd5e1; margin-top: 2px; }
+        tfoot .total-cell { text-align: right; font-variant-numeric: tabular-nums; }
+        .total-line { display: flex; justify-content: space-between; gap: 16px; font-size: 12px; font-weight: 900; }
+        .total-key { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: #cbd5e1; align-self: center; }
+        .total-note { font-size: 8px; color: #cbd5e1; margin-top: 2px; }
+
+        .empty { padding: 48px 0; text-align: center; border: 2px dashed #cbd5e1; border-radius: 8px; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; }
+
+        .signature-area { margin-top: 32px; width: 100%; display: flex; justify-content: space-between; align-items: flex-start; break-inside: avoid; page-break-inside: avoid; }
+        .sig-box { text-align: center; width: 200px; }
+        .sig-title { font-weight: 700; font-size: 10px; margin: 0 0 56px 0; text-transform: uppercase; letter-spacing: 0.1em; color: #1e293b; text-decoration: underline; text-underline-offset: 4px; }
+        .sig-line { border-top: 1px solid #0f172a; margin: 0 auto 4px auto; width: 180px; }
+        .sig-role { margin: 0; font-size: 9px; color: #64748b; font-weight: 700; text-transform: uppercase; font-style: italic; }
+
+        .toolbar { display: flex; gap: 8px; margin-bottom: 16px; }
+        .toolbar button { font-family: inherit; font-size: 12px; font-weight: 600; padding: 6px 14px; border: 1px solid #cbd5e1; background: #fff; border-radius: 4px; cursor: pointer; }
+        .toolbar button.primary { background: #0f172a; color: #fff; border-color: #0f172a; }
+
+        @media print {
+            @page { size: A4 landscape; margin: 15mm 10mm; }
+            body { padding: 0; font-size: 10px; }
+            .toolbar { display: none !important; }
+            thead { display: table-header-group; }
+            tfoot { display: table-footer-group; }
+            tr { break-inside: avoid !important; page-break-inside: avoid !important; }
+            table, th, td { -webkit-print-color-adjust: exact; print-color-adjust: exact; border-collapse: collapse; }
+        }
+    </style>
+</head>
+<body>
+    <div class="toolbar">
+        <button class="primary" onclick="window.print()">Cetak / Simpan PDF</button>
+        <button onclick="window.close()">Tutup</button>
+    </div>
+
+    <div class="header">
+        <div class="header-left">
+            <h1>${escapeHtml(title)}</h1>
+            <p class="subtitle">Laporan Kandidat Pengadaan Purchasing · harga supplier utama × kuantitas Work Order</p>
+            <p class="period">Periode: ${escapeHtml(periodLabel)}</p>
+        </div>
+        <div class="header-right">
+            <p class="print-date">Tanggal Cetak: ${escapeHtml(now)}</p>
+            <p class="stamp">ERP SYSTEM - AUTO GENERATED</p>
+        </div>
+    </div>
+
+    ${tableHtml}
+
+    <div class="signature-area">
+        <div class="sig-box">
+            <p class="sig-title">Dibuat Oleh:</p>
+            <div class="sig-line"></div>
+            <p class="sig-role">${escapeHtml(preparedBy?.fullName ?? "( Purchasing )")}</p>
+            <p class="sig-role">${escapeHtml(preparedBy ? `${preparedBy.position} — ${preparedBy.division}` : "")}</p>
+        </div>
+        <div class="sig-box">
+            <p class="sig-title">Diketahui Oleh:</p>
+            <div class="sig-line"></div>
+            <p class="sig-role">( Head Dept / Manager )</p>
+        </div>
+        <div class="sig-box">
+            <p class="sig-title">Disetujui Oleh:</p>
+            <div class="sig-line"></div>
+            <p class="sig-role">( Direktur / COO )</p>
+        </div>
+    </div>
+
+    <script>
+        window.addEventListener("load", () => {
+            setTimeout(() => window.print(), 200);
+        });
+    </script>
+</body>
+</html>`;
+}
+
+/**
+ * Open the candidate list in a print popup. Returns false when the browser
+ * blocked the popup so the caller can show feedback. Uses a popup instead of
+ * window.print() on the main page, which would also print the app shell.
+ */
+export function printCandidates(options: CandidatesPrintOptions): boolean {
+    const popup = window.open("", "_blank", "width=1200,height=800");
+    if (!popup) return false;
+    popup.opener = null;
+    popup.document.write(renderCandidatesPrintHtml(options));
+    popup.document.close();
+    popup.focus();
+    return true;
+}

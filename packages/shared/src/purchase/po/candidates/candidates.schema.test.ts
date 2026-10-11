@@ -24,7 +24,7 @@ describe("canonical purchase RM candidate contract", () => {
       work_order_id: 1, work_order_version: 1,
       work_order_status: "APPROVED", work_order_quantity: 10, correction: null,
       supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL",
-      unit_price: 1500, currency: "IDR",
+      unit_price: 1500, currency: "IDR", min_buy: null,
     }).success).toBe(true);
     expect(ResponsePurchaseRmSupplierCompareSchema.safeParse({
       rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [],
@@ -90,7 +90,7 @@ describe("canonical purchase RM candidate contract", () => {
       work_order_id: 1, work_order_version: 1, work_order_status: "APPROVED" as const, work_order_quantity: 100,
       correction: null,
       supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL" as const,
-      unit_price: 1500, currency: "IDR" as const,
+      unit_price: 1500, currency: "IDR" as const, min_buy: 10,
     };
     expect(ResponsePurchaseRmCandidateBucketSchema.parse(base)).toEqual(base);
     expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...base, supplier_slug: 123 }).success).toBe(false);
@@ -101,6 +101,9 @@ describe("canonical purchase RM candidate contract", () => {
     expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...base, currency: undefined }).success).toBe(false);
     expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...base, currency: "GBP" }).success).toBe(false);
     expect(ResponsePurchaseRmCandidateBucketSchema.parse({ ...base, unit_price: 12.5, currency: "USD" }).currency).toBe("USD");
+    expect(ResponsePurchaseRmCandidateBucketSchema.parse({ ...base, min_buy: null }).min_buy).toBeNull();
+    expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...base, min_buy: undefined }).success).toBe(false);
+    expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...base, min_buy: -5 }).success).toBe(false);
     expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...base, correction: undefined }).success).toBe(false);
     const correction = { quantity: 120, reason: "Buffer", version: 2, updated_by: "a@b.c", updated_at: "2026-08-01T00:00:00.000Z" };
     expect(ResponsePurchaseRmCandidateBucketSchema.parse({ ...base, correction }).correction?.updated_at).toBeInstanceOf(Date);

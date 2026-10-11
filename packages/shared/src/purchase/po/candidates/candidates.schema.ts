@@ -30,6 +30,7 @@ export const ResponsePurchaseRmCandidateBucketSchema = z.object({
   supplier_slug: z.string(), supplier_name: z.string(), source: z.enum(SupplierSource),
   // Preferred-supplier price so the bucket page can show estimated totals.
   unit_price: z.number().nonnegative(), currency: z.enum(SupplierCurrency),
+  min_buy: z.number().nonnegative().nullable(),
 });
 export type ResponsePurchaseRmCandidateBucketDTO = z.infer<typeof ResponsePurchaseRmCandidateBucketSchema>;
 export const RequestPurchaseRmCandidateApproveSchema = z.object({

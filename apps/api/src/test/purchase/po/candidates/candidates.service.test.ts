@@ -89,7 +89,7 @@ describe("purchase PO candidate service", () => {
     expect(new Set(bucketSlugs).size).toBe(bucketSlugs.length);
   });
 
-  test("bucket rows carry the preferred supplier unit price and currency", async () => {
+  test("bucket rows carry the preferred supplier unit price, currency, and MOQ", async () => {
     await prisma.supplierMaterial.updateMany({
       where: { raw_material: { slug: `${prefix}general-local` } },
       data: { unit_price: 2500.75 },
@@ -100,8 +100,8 @@ describe("purchase PO candidate service", () => {
     ]);
     const localRow = local.find((row) => row.rm_slug === `${prefix}general-local`);
     const importRow = imported.find((row) => row.rm_slug === `${prefix}general-import`);
-    expect(localRow).toMatchObject({ unit_price: 2500.75, currency: "IDR" });
-    expect(importRow).toMatchObject({ unit_price: 1, currency: "USD" });
+    expect(localRow).toMatchObject({ unit_price: 2500.75, currency: "IDR", min_buy: 1 });
+    expect(importRow).toMatchObject({ unit_price: 1, currency: "USD", min_buy: 1 });
   });
 
   test.each(["DRAFT", "PENDING_APPROVAL"] as const)(

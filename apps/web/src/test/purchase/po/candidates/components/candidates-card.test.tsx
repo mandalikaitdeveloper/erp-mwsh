@@ -28,6 +28,45 @@ afterEach(() => {
 });
 
 describe("PurchaseOrderCandidatesCard", () => {
+    test("Cetak / PDF opens the popup synchronously and writes the candidate report", async () => {
+        apiFetchMock.mockResolvedValueOnce([
+            {
+                rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
+                month: 8, year: 2026, approved_qty: 120,
+                work_order_id: 1, work_order_version: 1,
+                work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
+                supplier_slug: "supplier-local", supplier_name: "Supplier Local", source: "LOCAL",
+                unit_price: 1000, currency: "IDR", min_buy: 10,
+            },
+        ]);
+        const popup = { document: { write: vi.fn(), close: vi.fn() }, focus: vi.fn(), close: vi.fn(), closed: false, opener: {} };
+        const openSpy = vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
+        render(
+            <PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 8, year: 2026 }} onPeriodChange={vi.fn()} />,
+            { wrapper },
+        );
+        await screen.findByText("RM A");
+        const button = screen.getByRole("button", { name: /cetak \/ pdf/i });
+        expect(button).not.toHaveProperty("disabled", true);
+        fireEvent.click(button);
+        expect(openSpy).toHaveBeenCalledTimes(1);
+        expect(popup.opener).toBeNull();
+        expect(popup.document.write).toHaveBeenCalledWith(expect.stringContaining("Kandidat RM Work Order - General Local"));
+        expect(popup.document.write).toHaveBeenCalledWith(expect.stringContaining("RM A"));
+        expect(popup.document.write).toHaveBeenCalledWith(expect.stringContaining("Agustus 2026"));
+        openSpy.mockRestore();
+    });
+
+    test("Cetak / PDF is disabled while the list is empty", async () => {
+        apiFetchMock.mockResolvedValueOnce([]);
+        render(
+            <PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 8, year: 2026 }} onPeriodChange={vi.fn()} />,
+            { wrapper },
+        );
+        await screen.findByText(/tidak ada rm/i);
+        expect(screen.getByRole("button", { name: /cetak \/ pdf/i })).toHaveProperty("disabled", true);
+    });
+
     test("renders candidate rows", async () => {
         apiFetchMock.mockResolvedValueOnce([
             {
@@ -36,7 +75,7 @@ describe("PurchaseOrderCandidatesCard", () => {
                 work_order_id: 1, work_order_version: 1,
                 work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
                 supplier_slug: "supplier-local", supplier_name: "Supplier Local", source: "LOCAL",
-                unit_price: 1000, currency: "IDR",
+                unit_price: 1000, currency: "IDR", min_buy: 10,
             },
         ]);
         render(
