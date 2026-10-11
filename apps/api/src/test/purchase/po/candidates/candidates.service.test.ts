@@ -89,6 +89,21 @@ describe("purchase PO candidate service", () => {
     expect(new Set(bucketSlugs).size).toBe(bucketSlugs.length);
   });
 
+  test("bucket rows carry the preferred supplier unit price and currency", async () => {
+    await prisma.supplierMaterial.updateMany({
+      where: { raw_material: { slug: `${prefix}general-local` } },
+      data: { unit_price: 2500.75 },
+    });
+    const [local, imported] = await Promise.all([
+      listCandidates("LOCAL", { month: 8, year: 2026 }, systemActor),
+      listCandidates("IMPORT", { month: 8, year: 2026 }, systemActor),
+    ]);
+    const localRow = local.find((row) => row.rm_slug === `${prefix}general-local`);
+    const importRow = imported.find((row) => row.rm_slug === `${prefix}general-import`);
+    expect(localRow).toMatchObject({ unit_price: 2500.75, currency: "IDR" });
+    expect(importRow).toMatchObject({ unit_price: 1, currency: "USD" });
+  });
+
   test.each(["DRAFT", "PENDING_APPROVAL"] as const)(
   "keeps an approved Work Order candidate visible when the RM only exists on a %s MANUAL PO",
   async (status) => {

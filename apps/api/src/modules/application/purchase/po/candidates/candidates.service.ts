@@ -169,7 +169,7 @@ const listCandidatesForSupplierWhere = async (
             orderBy: { id: "asc" },
             // DB invariant: supplier_materials_one_preferred_per_rm is a partial unique index.
             take: 1,
-            select: { supplier: { select: { slug: true, name: true, source: true } } },
+            select: { unit_price: true, supplier: { select: { slug: true, name: true, source: true, currency: true } } },
           },
         },
       },
@@ -204,6 +204,8 @@ const listCandidatesForSupplierWhere = async (
       supplier_slug: preferred.supplier.slug,
       supplier_name: preferred.supplier.name,
       source: preferred.supplier.source,
+      unit_price: preferred.unit_price.toNumber(),
+      currency: preferred.supplier.currency,
     }];
   }));
 };

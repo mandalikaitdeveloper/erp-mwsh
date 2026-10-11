@@ -36,6 +36,7 @@ describe("PurchaseOrderCandidatesCard", () => {
                 work_order_id: 1, work_order_version: 1,
                 work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
                 supplier_slug: "supplier-local", supplier_name: "Supplier Local", source: "LOCAL",
+                unit_price: 1000, currency: "IDR",
             },
         ]);
         render(
@@ -43,9 +44,9 @@ describe("PurchaseOrderCandidatesCard", () => {
             { wrapper },
         );
         expect(await screen.findByText("RM A")).toBeDefined();
-        // qty renders inline as "RM-A · 120 KG" in one text node, not an
-        // isolated "120" — match the substring instead of an exact string.
-        expect(screen.getByText(/120/)).toBeDefined();
+        // qty renders inline as "RM-A · Kuantitas WO: 120 KG" in one text node;
+        // the row estimate (Rp120.000) also contains "120", so anchor on the label.
+        expect(screen.getByText(/Kuantitas WO: 120/)).toBeDefined();
     });
 
     test("renders empty state when there are no candidates", async () => {

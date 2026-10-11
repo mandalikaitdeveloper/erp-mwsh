@@ -8,11 +8,12 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Can } from "@/components/auth/can";
 import { ApiClientError } from "@/lib/api";
-import { cn } from "@/lib/utils";
+import { cn, formatIdr } from "@/lib/utils";
 import { errorAtom, setNotificationAtom } from "@/shared/store";
-import type { PurchaseOrderCategoryDTO } from "@erp/shared";
+import type { PurchaseOrderCategoryDTO, SupplierCurrencyDTO } from "@erp/shared";
 import type { ResponsePurchaseRmCandidateCorrectionDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { poPermission } from "../../po-permissions";
+import { formatCandidateAmount } from "../candidates.totals";
 import { useActionApproveCandidateWorkOrder, useActionDeleteCandidateCorrection, useFormCandidateCorrection } from "../use.candidates";
 
 export type CandidateWorkOrderPanelProps = {
@@ -23,6 +24,8 @@ export type CandidateWorkOrderPanelProps = {
     workOrder: { id: number; version: number; status: "DRAFT" | "APPROVED"; quantity: number };
     correction: ResponsePurchaseRmCandidateCorrectionDTO;
     uom?: string | null;
+    /** Preferred supplier price for the estimate; `rate` is IDR per unit of `currency` (null for IDR or when unavailable). */
+    estimate?: { unit_price: number; currency: SupplierCurrencyDTO; supplier_name: string; rate: number | null };
 };
 
 const formatQty = (value: number) => value.toLocaleString("id-ID", { maximumFractionDigits: 2 });
@@ -38,7 +41,7 @@ const conflictMessage = (error: unknown, fallback: string) =>
  * enters a Draft PO. Once APPROVED the correction step is over and the sheet
  * moves straight to supplier selection.
  */
-export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder, correction, uom }: CandidateWorkOrderPanelProps) {
+export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder, correction, uom, estimate }: CandidateWorkOrderPanelProps) {
     const approve = useActionApproveCandidateWorkOrder(scope);
     const saveCorrection = useFormCandidateCorrection(scope);
     const deleteCorrection = useActionDeleteCandidateCorrection(scope);
@@ -116,6 +119,29 @@ export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder,
                             <span className="text-[10px] text-muted-foreground">v{workOrder.version}</span>
                         </div>
                     </div>
+                    {estimate && (
+                        <div className="border-l border-border pl-3">
+                            <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Estimasi Harga</p>
+                            <div className="flex flex-wrap items-baseline gap-x-2">
+                                <span className="font-mono text-sm font-bold tabular-nums text-foreground">
+                                    {formatCandidateAmount(workOrder.quantity * estimate.unit_price, estimate.currency)}
+                                </span>
+                                {estimate.currency !== "IDR" && (
+                                    estimate.rate !== null ? (
+                                        <span className="font-mono text-xs font-semibold tabular-nums text-muted-foreground">
+                                            {`≈ ${formatIdr(workOrder.quantity * estimate.unit_price * estimate.rate)}`}
+                                        </span>
+                                    ) : (
+                                        <span className="text-[10px] font-semibold text-warning">Kurs {estimate.currency} belum tersedia</span>
+                                    )
+                                )}
+                            </div>
+                            <p className="text-[10px] text-muted-foreground">
+                                {estimate.supplier_name} · {formatCandidateAmount(estimate.unit_price, estimate.currency)}/{uom ?? "unit"}
+                                {estimate.currency !== "IDR" && estimate.rate !== null ? ` (≈ ${formatIdr(estimate.unit_price * estimate.rate)})` : ""}
+                            </p>
+                        </div>
+                    )}
                 </div>
                 {isDraft && (
                     <Can perm={poPermission(scope, "candidate-approve")}>
