@@ -3,9 +3,12 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../../config/prisma.js";
 import {
   addToDraft,
+  approveWorkOrder,
   listCandidates,
   listSuppliers,
 } from "../../../../modules/application/purchase/po/candidates/candidates.service.js";
+import { approveWorkOrderWithClient } from "../../../../modules/application/forecast/rm/internal/rm-work-order.shared.js";
+import { saveWorkOrder } from "../../../../modules/application/forecast/rm/rm-forecast.service.js";
 import type { RequestUser } from "../../../../types/index.js";
 
 const prefix = "rm-candidates-svc-";
@@ -252,5 +255,112 @@ describe("purchase PO candidate service", () => {
       code: "P2028",
       meta: { operation: "commit", timeout: 50, timeTaken: expect.any(Number) },
     });
+  });
+
+  const ROLLBACK_SENTINEL = new Error("rollback");
+  const draftWorkOrder = async (rmSlug: string) => {
+    const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: rmSlug } });
+    const workOrder = await prisma.rMWorkOrder.update({
+      where: { rm_id_month_year: { rm_id: rm.id, month: 8, year: 2026 } },
+      data: { status: "DRAFT", approved_by: null, approved_at: null, exchange_rate_history_id: null },
+    });
+    return { rm, body: { work_order_id: workOrder.id, expected_version: workOrder.version, month: 8, year: 2026 } };
+  };
+  const seedSnapshot = (data: { usd: number; cny: number; eur: number; jpy: number | null; at: string }) =>
+    prisma.exchangeRateHistory.create({ data: { usd_sell: data.usd, cny_sell: data.cny, eur_sell: data.eur, jpy_sell: data.jpy, fetched_at: new Date(data.at) } });
+
+  test("rate lock: approve locks the latest VALID snapshot (skipping zero/incomplete rows) and logs its date", async () => {
+    const seeded: string[] = [];
+    try {
+      await seedSnapshot({ usd: 15000, cny: 2100, eur: 17000, jpy: 100, at: "2090-05-01T01:00:00Z" }).then((r) => seeded.push(r.id));
+      const valid = await seedSnapshot({ usd: 16000, cny: 2200, eur: 17500, jpy: 108, at: "2090-05-02T01:00:00Z" });
+      seeded.push(valid.id);
+      await seedSnapshot({ usd: 0, cny: 2210, eur: 17510, jpy: 109, at: "2090-05-03T01:00:00Z" }).then((r) => seeded.push(r.id));
+      await seedSnapshot({ usd: 16100, cny: 2210, eur: 17510, jpy: null, at: "2090-05-04T01:00:00Z" }).then((r) => seeded.push(r.id));
+      const { body } = await draftWorkOrder(`${prefix}general-local`);
+      await approveWorkOrder("LOCAL", `${prefix}general-local`, body, actorWith(PERMISSIONS.purchase.localCandidateApprove), actorEmail);
+      const wo = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: body.work_order_id } });
+      expect(wo.exchange_rate_history_id).toBe(valid.id);
+      const change = await prisma.rMWorkOrderChange.findFirstOrThrow({ where: { work_order_id: body.work_order_id, type: "APPROVED" }, orderBy: { created_at: "desc" } });
+      expect(change.after).toMatchObject({ exchange_rate_history_id: valid.id, exchange_rate_fetched_at: "2090-05-02T01:00:00.000Z" });
+    } finally {
+      await prisma.rMWorkOrder.updateMany({ where: { rm_id: { startsWith: prefix } }, data: { exchange_rate_history_id: null } });
+      if (seeded.length > 0) await prisma.exchangeRateHistory.deleteMany({ where: { id: { in: seeded } } });
+    }
+  });
+
+  test("rate lock: approve with no valid snapshot at all leaves the lock null (isolated: rolled back)", async () => {
+    const { rm, body } = await draftWorkOrder(`${prefix}general-import`);
+    let locked: string | null | undefined;
+    let status: string | undefined;
+    await prisma.$transaction(async (tx) => {
+      await tx.rMWorkOrder.updateMany({ data: { exchange_rate_history_id: null } });
+      await tx.exchangeRateHistory.deleteMany({});
+      const approved = await approveWorkOrderWithClient(tx, { id: rm.id }, body, actorEmail);
+      const wo = await tx.rMWorkOrder.findUniqueOrThrow({ where: { id: approved.id ?? body.work_order_id } });
+      locked = wo.exchange_rate_history_id; status = wo.status;
+      throw ROLLBACK_SENTINEL;
+    }).catch((error: unknown) => { if (error !== ROLLBACK_SENTINEL) throw error; });
+    expect(status).toBe("APPROVED");
+    expect(locked).toBeNull();
+    expect((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: body.work_order_id } })).status).toBe("DRAFT");
+  });
+
+  test("rate lock: editing the quantity of an APPROVED Work Order demotes it to DRAFT and clears the lock; re-approval locks afresh", async () => {
+    const seeded: string[] = [];
+    try {
+      const first = await seedSnapshot({ usd: 16000, cny: 2200, eur: 17500, jpy: 108, at: "2090-06-01T01:00:00Z" });
+      seeded.push(first.id);
+      const { body } = await draftWorkOrder(`${prefix}general-local`);
+      await approveWorkOrder("LOCAL", `${prefix}general-local`, body, actorWith(PERMISSIONS.purchase.localCandidateApprove), actorEmail);
+      const approved = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: body.work_order_id } });
+      expect(approved.exchange_rate_history_id).toBe(first.id);
+
+      await saveWorkOrder({ rm_slug: `${prefix}general-local`, month: 8, year: 2026, work_order_quantity: 2, expected_work_order_id: approved.id, expected_version: approved.version }, actorEmail);
+      const demoted = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: body.work_order_id } });
+      expect(demoted).toMatchObject({ status: "DRAFT", exchange_rate_history_id: null });
+
+      const second = await seedSnapshot({ usd: 16500, cny: 2300, eur: 18000, jpy: 110, at: "2090-06-02T01:00:00Z" });
+      seeded.push(second.id);
+      await approveWorkOrder("LOCAL", `${prefix}general-local`, { ...body, expected_version: demoted.version }, actorWith(PERMISSIONS.purchase.localCandidateApprove), actorEmail);
+      expect((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: body.work_order_id } })).exchange_rate_history_id).toBe(second.id);
+    } finally {
+      await prisma.rMWorkOrder.updateMany({ where: { rm_id: { startsWith: prefix } }, data: { exchange_rate_history_id: null } });
+      if (seeded.length > 0) await prisma.exchangeRateHistory.deleteMany({ where: { id: { in: seeded } } });
+    }
+  });
+
+  test("rate lock: bucket rows expose the locked snapshot for APPROVED Work Orders and null for DRAFT", async () => {
+    const seeded: string[] = [];
+    try {
+      const snapshot = await prisma.exchangeRateHistory.create({ data: { usd_sell: 16000, cny_sell: 2200, eur_sell: 17500, jpy_sell: 108, fetched_at: new Date("2090-06-01T01:00:00Z") } });
+      seeded.push(snapshot.id);
+      const localRm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: `${prefix}general-local` } });
+      await prisma.rMWorkOrder.update({ where: { rm_id_month_year: { rm_id: localRm.id, month: 8, year: 2026 } }, data: { exchange_rate_history_id: snapshot.id } });
+      const importRm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: `${prefix}general-import` } });
+      await prisma.rMWorkOrder.update({ where: { rm_id_month_year: { rm_id: importRm.id, month: 8, year: 2026 } }, data: { status: "DRAFT", approved_by: null, approved_at: null, exchange_rate_history_id: null } });
+
+      const local = await listCandidates("LOCAL", { month: 8, year: 2026 }, systemActor);
+      const imported = await listCandidates("IMPORT", { month: 8, year: 2026 }, systemActor);
+      expect(local.find((row) => row.rm_slug === `${prefix}general-local`)?.locked_rate).toEqual({
+        rates: { USD: 16000, CNY: 2200, EUR: 17500, JPY: 108 }, fetched_at: new Date("2090-06-01T01:00:00Z"),
+      });
+      expect(imported.find((row) => row.rm_slug === `${prefix}general-import`)?.locked_rate).toBeNull();
+
+      // A DRAFT row that still points at a snapshot (legacy data) must not expose it.
+      await prisma.rMWorkOrder.update({ where: { rm_id_month_year: { rm_id: importRm.id, month: 8, year: 2026 } }, data: { exchange_rate_history_id: snapshot.id } });
+      const draftStillNull = await listCandidates("IMPORT", { month: 8, year: 2026 }, systemActor);
+      expect(draftStillNull.find((row) => row.rm_slug === `${prefix}general-import`)?.locked_rate).toBeNull();
+
+      // An APPROVED row locked to an invalid snapshot (USD 0) maps to null instead of failing the response contract.
+      const zero = await prisma.exchangeRateHistory.create({ data: { usd_sell: 0, cny_sell: 2200, eur_sell: 17500, jpy_sell: 108, fetched_at: new Date("2090-06-10T01:00:00Z") } });
+      seeded.push(zero.id);
+      await prisma.rMWorkOrder.update({ where: { rm_id_month_year: { rm_id: localRm.id, month: 8, year: 2026 } }, data: { exchange_rate_history_id: zero.id } });
+      const localZero = await listCandidates("LOCAL", { month: 8, year: 2026 }, systemActor);
+      expect(localZero.find((row) => row.rm_slug === `${prefix}general-local`)?.locked_rate).toBeNull();
+    } finally {
+      await prisma.rMWorkOrder.updateMany({ where: { rm_id: { startsWith: prefix } }, data: { exchange_rate_history_id: null } });
+      if (seeded.length > 0) await prisma.exchangeRateHistory.deleteMany({ where: { id: { in: seeded } } });
+    }
   });
 });

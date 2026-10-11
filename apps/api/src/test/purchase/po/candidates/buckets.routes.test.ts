@@ -446,20 +446,29 @@ describe("candidate Work Order approval and correction", () => {
     expect((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: workOrder.id } })).status).toBe("DRAFT");
   });
 
-  test("approve moves a DRAFT Work Order to APPROVED, records history, and lists it as approved", async () => {
+  test("approve moves a DRAFT Work Order to APPROVED, records history, locks the rate, and lists it as approved", async () => {
     const { body, rm } = await draftFields(`${prefix}fragrance`);
-    const res = await post(`/api/app/purchase/po/candidates/fragrance/${prefix}fragrance/work-order/approve`, fragranceApproveToken, body);
-    expect(res.status).toBe(200);
-    const approved = WorkOrderEnvelopeSchema.parse(await res.json()).data;
-    expect(approved).toMatchObject({ id: body.work_order_id, status: "APPROVED", version: body.expected_version + 1, approved_by: actor });
-    expect(await prisma.rMWorkOrderChange.count({ where: { rm_id: rm.id, type: "APPROVED", work_order_id: body.work_order_id } })).toBe(1);
+    const snapshot = await prisma.exchangeRateHistory.create({ data: { usd_sell: 16000, cny_sell: 2200, eur_sell: 17500, jpy_sell: 108, fetched_at: new Date("2090-07-01T01:00:00Z") } });
+    try {
+      const res = await post(`/api/app/purchase/po/candidates/fragrance/${prefix}fragrance/work-order/approve`, fragranceApproveToken, body);
+      expect(res.status).toBe(200);
+      const approved = WorkOrderEnvelopeSchema.parse(await res.json()).data;
+      expect(approved).toMatchObject({ id: body.work_order_id, status: "APPROVED", version: body.expected_version + 1, approved_by: actor });
+      expect(await prisma.rMWorkOrderChange.count({ where: { rm_id: rm.id, type: "APPROVED", work_order_id: body.work_order_id } })).toBe(1);
 
-    const stale = await post(`/api/app/purchase/po/candidates/fragrance/${prefix}fragrance/work-order/approve`, fragranceApproveToken, body);
-    expect(stale.status).toBe(409);
+      const stale = await post(`/api/app/purchase/po/candidates/fragrance/${prefix}fragrance/work-order/approve`, fragranceApproveToken, body);
+      expect(stale.status).toBe(409);
 
-    const list = await app.request("/api/app/purchase/po/candidates/fragrance?month=8&year=2026", { headers: auth(fragranceToken) });
-    const rows = BucketEnvelopeSchema.parse(await list.json()).data;
-    expect(rows.find((row) => row.rm_slug === `${prefix}fragrance`)).toMatchObject({ work_order_status: "APPROVED", work_order_version: approved.version, correction: null });
+      const list = await app.request("/api/app/purchase/po/candidates/fragrance?month=8&year=2026", { headers: auth(fragranceToken) });
+      const rows = BucketEnvelopeSchema.parse(await list.json()).data;
+      expect(rows.find((row) => row.rm_slug === `${prefix}fragrance`)).toMatchObject({
+        work_order_status: "APPROVED", work_order_version: approved.version, correction: null,
+        locked_rate: { rates: { USD: 16000, CNY: 2200, EUR: 17500, JPY: 108 } },
+      });
+    } finally {
+      await prisma.rMWorkOrder.updateMany({ where: { rm_id: rm.id }, data: { exchange_rate_history_id: null } });
+      await prisma.exchangeRateHistory.delete({ where: { id: snapshot.id } });
+    }
   });
 
   test("approve returns 404 for a Work Order that does not exist in the period", async () => {

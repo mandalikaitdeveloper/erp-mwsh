@@ -246,7 +246,10 @@ export const saveWorkOrder = async (
             const updated = await tx.rMWorkOrder.update({ where: { id: current.id }, data: {
                 quantity: body.work_order_quantity, status: nextStatus, version: { increment: 1 },
                 approved_by: nextStatus === "DRAFT" ? null : current.approved_by,
-                approved_at: nextStatus === "DRAFT" ? null : current.approved_at, updated_by: actorEmail,
+                approved_at: nextStatus === "DRAFT" ? null : current.approved_at,
+                // A demoted Work Order loses its locked snapshot; the next approval locks afresh.
+                ...(nextStatus === "DRAFT" ? { exchange_rate_history_id: null } : {}),
+                updated_by: actorEmail,
             } });
             await tx.rMWorkOrderChange.create({ data: {
                 rm_id: rm.id, month: body.month, year: body.year, work_order_id: current.id,
