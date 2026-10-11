@@ -74,19 +74,20 @@ const versionOf = (value: Prisma.JsonValue | null): number => {
 /**
  * Version a recreated proposal continues from. The row is hard-deleted, so the
  * last version lives only in history; a stale `expected_version` from before
- * the delete must keep failing after recreation.
+ * the delete must keep failing after recreation. The highest version across
+ * every correction history row is used, not the newest row: `created_at` is a
+ * millisecond transaction-start timestamp, so it can tie or invert write order.
  */
 const lastCorrectionVersion = async (
   tx: Prisma.TransactionClient,
   rm: { id: string },
   period: { month: number; year: number },
 ): Promise<number> => {
-  const last = await tx.rMWorkOrderChange.findFirst({
+  const rows = await tx.rMWorkOrderChange.findMany({
     where: { rm_id: rm.id, month: period.month, year: period.year, type: { in: ["CORRECTION_UPDATED", "CORRECTION_CLEARED"] } },
-    orderBy: { created_at: "desc" },
     select: { before: true, after: true },
   });
-  return last ? Math.max(versionOf(last.before), versionOf(last.after)) : 0;
+  return rows.reduce((max, row) => Math.max(max, versionOf(row.before), versionOf(row.after)), 0);
 };
 
 export const saveCorrectionWithClient = async (

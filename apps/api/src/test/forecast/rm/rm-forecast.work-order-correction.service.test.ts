@@ -89,6 +89,27 @@ describe("RM recommendation correction and Work Order history", () => {
     expect(result.items[1]).toMatchObject({ type: "CORRECTION_CLEARED", before: { quantity: 150, version: 2 }, after: { deleted: true } });
   });
 
+  test("continues from the highest recorded version even when history timestamps tie or run backwards", async () => {
+    await saveCorrection({ month: 10, year: 2026, quantity: 140, expected_version: 0 });
+    await saveCorrection({ month: 10, year: 2026, quantity: 150, expected_version: 1 });
+    await deleteCorrection(2);
+
+    // Transaction-start timestamps at millisecond resolution can tie or invert the write order:
+    // give the oldest (v1) row the newest timestamp and let the v2 rows share an older one.
+    const rows = await prisma.rMWorkOrderChange.findMany({ where: { rm_id: RM_ID, month: 10, year: 2026 }, orderBy: { created_at: "asc" } });
+    expect(rows).toHaveLength(3);
+    const older = new Date("2026-10-01T00:00:00.000Z");
+    const newer = new Date("2026-10-01T00:00:00.001Z");
+    await prisma.rMWorkOrderChange.update({ where: { id: rows[0]!.id }, data: { created_at: newer } });
+    await prisma.rMWorkOrderChange.update({ where: { id: rows[1]!.id }, data: { created_at: older } });
+    await prisma.rMWorkOrderChange.update({ where: { id: rows[2]!.id }, data: { created_at: older } });
+
+    const recreated = await saveCorrection({ month: 10, year: 2026, quantity: 90, expected_version: 0 });
+    expect(recreated).toMatchObject({ quantity: 90, version: 3 });
+    await expect(saveCorrection({ month: 10, year: 2026, quantity: 95, expected_version: 2 })).rejects.toMatchObject({ code: "STALE_RM_CORRECTION" });
+    await expect(deleteCorrection(2)).rejects.toMatchObject({ code: "STALE_RM_CORRECTION" });
+  });
+
   test("rejects correction changes unless the period has a DRAFT Work Order", async () => {
     await expect(saveCorrection({ month: 11, year: 2026, quantity: 140, expected_version: 0 })).rejects.toMatchObject({ statusCode: 404 });
     await saveCorrection({ month: 10, year: 2026, quantity: 140, expected_version: 0 });
