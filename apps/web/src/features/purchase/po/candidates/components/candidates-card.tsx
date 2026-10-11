@@ -5,6 +5,7 @@ import { Printer } from "lucide-react";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import { candidatesQueries } from "../candidates.queries";
 import { printCandidates } from "../candidates-print";
+import { candidatesNeedLiveRate } from "../candidates.totals";
 import { RmCandidatesList } from "./candidates-list";
 import { Button } from "@/components/ui/button";
 import { MonthPicker } from "@/components/ui/form/month-picker";
@@ -29,8 +30,9 @@ export function PurchaseOrderCandidatesCard({
     const [printBlocked, setPrintBlocked] = useState(false);
     const rows = query.data ?? [];
     // Same query key as the list's IDR approximation, so the print shares the cached snapshot.
-    const hasForeign = rows.some((row) => row.currency !== "IDR");
-    const rateQuery = useQuery({ ...exchangeRateQueries.rates(), enabled: hasForeign });
+    // Locked rows print with their own snapshot; fetch (and wait for) the live rate only when an unlocked foreign row needs it.
+    const needsLiveRate = candidatesNeedLiveRate(rows);
+    const rateQuery = useQuery({ ...exchangeRateQueries.rates(), enabled: needsLiveRate });
 
     if (!has(readPermission)) return null;
 
@@ -61,7 +63,7 @@ export function PurchaseOrderCandidatesCard({
                         variant="outline"
                         size="sm"
                         className="font-bold shadow-none"
-                        disabled={query.isLoading || query.isError || rows.length === 0 || (hasForeign && rateQuery.isLoading)}
+                        disabled={query.isLoading || query.isError || rows.length === 0 || (needsLiveRate && rateQuery.isLoading)}
                         onClick={handlePrint}
                     >
                         <Printer className="mr-2 size-4" aria-hidden /> Cetak / PDF

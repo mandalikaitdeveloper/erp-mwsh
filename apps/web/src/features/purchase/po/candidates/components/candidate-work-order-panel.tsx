@@ -13,7 +13,7 @@ import { errorAtom, setNotificationAtom } from "@/shared/store";
 import type { PurchaseOrderCategoryDTO, SupplierCurrencyDTO } from "@erp/shared";
 import type { ResponsePurchaseRmCandidateCorrectionDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { poPermission } from "../../po-permissions";
-import { formatCandidateAmount, formatCandidateUnitPrice } from "../candidates.totals";
+import { formatCandidateAmount, formatCandidateUnitPrice, formatRateSourceLabel, type CandidateRowRate } from "../candidates.totals";
 import { useActionApproveCandidateWorkOrder, useActionDeleteCandidateCorrection, useFormCandidateCorrection } from "../use.candidates";
 
 export type CandidateWorkOrderPanelProps = {
@@ -24,8 +24,11 @@ export type CandidateWorkOrderPanelProps = {
     workOrder: { id: number; version: number; status: "DRAFT" | "APPROVED"; quantity: number };
     correction: ResponsePurchaseRmCandidateCorrectionDTO;
     uom?: string | null;
-    /** Preferred supplier price for the estimate; `rate` is IDR per unit of `currency` (null for IDR or when unavailable). */
-    estimate?: { unit_price: number; currency: SupplierCurrencyDTO; supplier_name: string; rate: number | null };
+    /**
+     * Preferred supplier price for the estimate. `rate` is the row's IDR rate (locked at approval or live) or null;
+     * `lockStatus` ("kurs terkunci <tanggal>" / "belum terkunci" / null) is shown when no rate number is available.
+     */
+    estimate?: { unit_price: number; currency: SupplierCurrencyDTO; supplier_name: string; rate: CandidateRowRate | null; lockStatus: string | null };
 };
 
 const formatQty = (value: number) => value.toLocaleString("id-ID", { maximumFractionDigits: 2 });
@@ -129,7 +132,7 @@ export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder,
                                 {estimate.currency !== "IDR" && (
                                     estimate.rate !== null ? (
                                         <span className="font-mono text-xs font-semibold tabular-nums text-muted-foreground">
-                                            {`≈ ${formatIdr(workOrder.quantity * estimate.unit_price * estimate.rate)}`}
+                                            {`≈ ${formatIdr(workOrder.quantity * estimate.unit_price * estimate.rate.rate)}`}
                                         </span>
                                     ) : (
                                         <span className="text-[10px] font-semibold text-warning">Kurs {estimate.currency} belum tersedia</span>
@@ -139,7 +142,9 @@ export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder,
                             <p className="text-[10px] text-muted-foreground">
                                 {estimate.supplier_name} · {formatCandidateUnitPrice(estimate.unit_price, estimate.currency)}/{uom ?? "unit"}
                                 {estimate.currency !== "IDR" && estimate.rate !== null
-                                    ? ` (≈ ${formatIdr(estimate.unit_price * estimate.rate)}) · kurs master ${estimate.currency} 1 = ${formatIdr(estimate.rate)}`
+                                    ? ` (≈ ${formatIdr(estimate.unit_price * estimate.rate.rate)}) · ${formatRateSourceLabel(estimate.rate)} ${estimate.currency} 1 = ${formatIdr(estimate.rate.rate)}`
+                                    : estimate.currency !== "IDR" && estimate.lockStatus !== null
+                                        ? ` · ${estimate.lockStatus}`
                                     : ""}
                             </p>
                         </div>

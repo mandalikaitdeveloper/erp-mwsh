@@ -37,28 +37,41 @@ beforeEach(() => {
 
 describe("CandidateWorkOrderPanel", () => {
     test("shows the estimated price from the preferred supplier next to the Work Order quantity", () => {
-        renderPanel({ estimate: { unit_price: 1500, currency: "IDR", supplier_name: "Supplier A", rate: null } });
+        renderPanel({ estimate: { unit_price: 1500, currency: "IDR", supplier_name: "Supplier A", rate: null, lockStatus: null } });
         expect(screen.getByText("Estimasi Harga")).toBeDefined();
         expect(screen.getByText("Rp180.000")).toBeDefined();
         expect(screen.getByText(/Supplier A · Rp1\.500\/KG/)).toBeDefined();
     });
 
     test("foreign supplier estimate shows the original currency and the IDR conversion", () => {
-        renderPanel({ workOrder: { ...draft, quantity: 10 }, estimate: { unit_price: 2.5, currency: "USD", supplier_name: "Supplier USD", rate: 16000 } });
+        renderPanel({ workOrder: { ...draft, quantity: 10 }, estimate: { unit_price: 2.5, currency: "USD", supplier_name: "Supplier USD", rate: { rate: 16000, source: "live", fetched_at: new Date("2026-10-11T00:00:00.000Z") }, lockStatus: null } });
         expect(screen.getByText("$25,00 USD")).toBeDefined();
         expect(screen.getByText("≈ Rp400.000")).toBeDefined();
-        expect(screen.getByText(/Supplier USD · \$2,50 USD\/KG \(≈ Rp40\.000\) · kurs master USD 1 = Rp16\.000/)).toBeDefined();
+        expect(screen.getByText(/Supplier USD · \$2,50 USD\/KG \(≈ Rp40\.000\) · kurs live 11\/10\/2026 USD 1 = Rp16\.000/)).toBeDefined();
+    });
+
+    test("approved Work Order shows the locked rate and its date", () => {
+        renderPanel({ workOrder: { ...draft, status: "APPROVED", quantity: 10 }, estimate: { unit_price: 2.5, currency: "USD", supplier_name: "Supplier USD", rate: { rate: 15000, source: "locked", fetched_at: new Date("2026-10-09T01:00:00.000Z") }, lockStatus: "kurs terkunci 9/10/2026" } });
+        expect(screen.getByText("≈ Rp375.000")).toBeDefined();
+        expect(screen.getByText(/kurs terkunci 9\/10\/2026 USD 1 = Rp15\.000/)).toBeDefined();
+    });
+
+    test("APPROVED estimate with no rate at all still shows belum terkunci", () => {
+        renderPanel({ workOrder: { ...draft, status: "APPROVED", quantity: 10 }, estimate: { unit_price: 2.5, currency: "USD", supplier_name: "Supplier USD", rate: null, lockStatus: "belum terkunci" } });
+        expect(screen.getByText("$25,00 USD")).toBeDefined();
+        expect(screen.getByText(/Supplier USD · \$2,50 USD\/KG · belum terkunci/)).toBeDefined();
+        expect(screen.getByText("Kurs USD belum tersedia")).toBeDefined();
     });
 
     test("foreign supplier estimate without a rate says the rate is unavailable", () => {
-        renderPanel({ workOrder: { ...draft, quantity: 10 }, estimate: { unit_price: 2.5, currency: "USD", supplier_name: "Supplier USD", rate: null } });
+        renderPanel({ workOrder: { ...draft, quantity: 10 }, estimate: { unit_price: 2.5, currency: "USD", supplier_name: "Supplier USD", rate: null, lockStatus: null } });
         expect(screen.getByText("$25,00 USD")).toBeDefined();
         expect(screen.getByText("Kurs USD belum tersedia")).toBeDefined();
         expect(screen.queryByText(/≈ Rp/)).toBeNull();
     });
 
     test("sub-rupiah unit price is not rounded to Rp0", () => {
-        renderPanel({ workOrder: { ...draft, quantity: 150_000 }, uom: "ML", estimate: { unit_price: 0.09, currency: "IDR", supplier_name: "PT Fragrance", rate: null } });
+        renderPanel({ workOrder: { ...draft, quantity: 150_000 }, uom: "ML", estimate: { unit_price: 0.09, currency: "IDR", supplier_name: "PT Fragrance", rate: null, lockStatus: null } });
         expect(screen.getByText("Rp13.500")).toBeDefined();
         expect(screen.getByText(/PT Fragrance · Rp0,09\/ML/)).toBeDefined();
     });

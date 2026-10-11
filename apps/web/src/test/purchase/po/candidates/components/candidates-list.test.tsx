@@ -26,8 +26,8 @@ const candidate: ResponsePurchaseRmCandidateBucketDTO = {
     supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL",
     unit_price: 1500, currency: "IDR", min_buy: null, locked_rate: null,
 };
-function StaticPanel({ local = false, detailPerm, row }: { local?: boolean; detailPerm?: typeof PERMISSIONS.purchase.localRead; row?: typeof candidate }) {
-    return <RmCandidatesList scope={local ? "LOCAL" : "FRAGRANCE"} title="RM Perlu Diorder" subtitle="Daftar kandidat" data={[row ?? candidate]} isLoading={false} isError={false} refetch={() => undefined} readPerm={local ? PERMISSIONS.purchase.localRead : PERMISSIONS.purchase.fragranceRead} createPerm={local ? PERMISSIONS.purchase.localWrite : PERMISSIONS.purchase.fragranceWrite} detailPerm={detailPerm} />;
+function StaticPanel({ local = false, detailPerm, row, rows }: { local?: boolean; detailPerm?: typeof PERMISSIONS.purchase.localRead; row?: typeof candidate; rows?: (typeof candidate)[] }) {
+    return <RmCandidatesList scope={local ? "LOCAL" : "FRAGRANCE"} title="RM Perlu Diorder" subtitle="Daftar kandidat" data={rows ?? [row ?? candidate]} isLoading={false} isError={false} refetch={() => undefined} readPerm={local ? PERMISSIONS.purchase.localRead : PERMISSIONS.purchase.fragranceRead} createPerm={local ? PERMISSIONS.purchase.localWrite : PERMISSIONS.purchase.fragranceWrite} detailPerm={detailPerm} />;
 }
 beforeEach(() => { apiFetchMock.mockReset(); permissionMock.has.mockReset(); permissionMock.has.mockReturnValue(true); });
 describe("RmCandidatesList", () => {
@@ -86,7 +86,7 @@ describe("RmCandidatesList", () => {
         expect(screen.getByText("Total USD")).toBeDefined();
         expect(screen.getByText(/Setara IDR/)).toBeDefined();
         expect(await screen.findByText(/≈ Rp580\.000/)).toBeDefined();
-        expect(screen.getByText(/USD 1 = Rp16\.000 · kurs master/)).toBeDefined();
+        expect(screen.getByText(/USD 1 = Rp16\.000 · kurs live \(belum terkunci\) 31\/8\/2026/)).toBeDefined();
         expect(apiFetchMock).toHaveBeenCalledWith("/master/exchange-rates");
     });
     test("missing rate hides the IDR approximation and names the currency", async () => {
@@ -117,6 +117,61 @@ describe("RmCandidatesList", () => {
         expect(await screen.findByText("Estimasi Harga")).toBeDefined();
         expect(screen.getAllByText("Rp180.000").length).toBeGreaterThanOrEqual(2);
         expect(apiFetchMock).not.toHaveBeenCalled();
+    });
+    test("APPROVED foreign row uses its locked rate with the lock date and does not fetch the live rate", async () => {
+        const lockedRow = { ...candidate, rm_slug: "rm-b", rm_name: "RM B", work_order_quantity: 10, unit_price: 2.5, currency: "USD" as const, source: "IMPORT" as const,
+            locked_rate: { rates: { USD: 15000, CNY: 2100, EUR: 17000, JPY: 100 }, fetched_at: new Date("2026-10-09T01:00:00.000Z") } };
+        render(<StaticPanel row={lockedRow} />, { wrapper: Wrapper });
+        expect(screen.getByText(/Estimasi: \$25,00 USD ≈ Rp375\.000 · kurs terkunci 9\/10\/2026/)).toBeDefined();
+        expect(screen.getByText(/USD 1 = Rp15\.000 · kurs terkunci 9\/10\/2026/)).toBeDefined();
+        expect(apiFetchMock).not.toHaveBeenCalled();
+    });
+    test("APPROVED foreign row without a snapshot falls back to the live rate labelled belum terkunci", async () => {
+        const unlockedRow = { ...candidate, rm_slug: "rm-b", rm_name: "RM B", work_order_quantity: 10, unit_price: 2.5, currency: "USD" as const, source: "IMPORT" as const, locked_rate: null };
+        apiFetchMock.mockImplementation((path) => path === "/master/exchange-rates"
+            ? Promise.resolve({ id: "9b0f6c2e-1f6a-4c3e-9f0e-2b5f4a7d8c11", base: "IDR", rates: { USD: 16000, CNY: 2200, EUR: 17500, JPY: 108 }, fetched_at: "2026-10-11T00:00:00.000Z", stale: false })
+            : Promise.reject(new Error(`unexpected ${String(path)}`)));
+        render(<StaticPanel row={unlockedRow} />, { wrapper: Wrapper });
+        expect(await screen.findByText(/≈ Rp400\.000 · kurs live \(belum terkunci\) 11\/10\/2026/)).toBeDefined();
+    });
+    test("APPROVED foreign row without a snapshot and without a live rate still says belum terkunci", async () => {
+        const unlockedRow = { ...candidate, rm_slug: "rm-b", rm_name: "RM B", work_order_quantity: 10, unit_price: 2.5, currency: "USD" as const, source: "IMPORT" as const, locked_rate: null };
+        apiFetchMock.mockImplementation(() => Promise.reject(new Error("rates down")));
+        render(<StaticPanel row={unlockedRow} />, { wrapper: Wrapper });
+        expect(await screen.findByText(/Estimasi: \$25,00 USD · belum terkunci/)).toBeDefined();
+        expect(await screen.findByText(/Kurs USD belum tersedia/)).toBeDefined();
+    });
+    test("totals block keeps the locked rate source visible when another row lacks a rate", async () => {
+        const lockedRow = { ...candidate, rm_slug: "rm-b", rm_name: "RM B", work_order_quantity: 10, unit_price: 2.5, currency: "USD" as const, source: "IMPORT" as const,
+            locked_rate: { rates: { USD: 15000, CNY: 2100, EUR: 17000, JPY: 100 }, fetched_at: new Date("2026-10-09T01:00:00.000Z") } };
+        const eurDraft = { ...candidate, rm_slug: "rm-c", rm_name: "RM C", work_order_status: "DRAFT" as const, work_order_quantity: 10, unit_price: 2, currency: "EUR" as const, source: "IMPORT" as const };
+        apiFetchMock.mockImplementation(() => Promise.reject(new Error("rates down")));
+        render(<StaticPanel rows={[lockedRow, eurDraft]} />, { wrapper: Wrapper });
+        expect(await screen.findByText(/Kurs EUR belum tersedia/)).toBeDefined();
+        expect(screen.getByText(/USD 1 = Rp15\.000 · kurs terkunci 9\/10\/2026/)).toBeDefined();
+    });
+    test("DRAFT foreign row is labelled as live rate", async () => {
+        const usdDraft = { ...candidate, rm_slug: "rm-b", rm_name: "RM B", work_order_status: "DRAFT" as const, work_order_quantity: 10, unit_price: 2.5, currency: "USD" as const, source: "IMPORT" as const };
+        apiFetchMock.mockImplementation((path) => path === "/master/exchange-rates"
+            ? Promise.resolve({ id: "9b0f6c2e-1f6a-4c3e-9f0e-2b5f4a7d8c11", base: "IDR", rates: { USD: 16000, CNY: 2200, EUR: 17500, JPY: 108 }, fetched_at: "2026-10-11T00:00:00.000Z", stale: false })
+            : Promise.reject(new Error(`unexpected ${String(path)}`)));
+        render(<StaticPanel row={usdDraft} />, { wrapper: Wrapper });
+        expect(await screen.findByText(/Estimasi: \$25,00 USD ≈ Rp400\.000 · kurs live 11\/10\/2026/)).toBeDefined();
+        expect(screen.getByText(/USD 1 = Rp16\.000 · kurs live 11\/10\/2026/)).toBeDefined();
+    });
+    test("Detail sheet of an APPROVED foreign Work Order shows the locked rate even though the compare table loads the live rate", async () => {
+        const lockedRow = { ...candidate, rm_slug: "rm-b", rm_name: "RM B", work_order_quantity: 10, unit_price: 2.5, currency: "USD" as const, source: "IMPORT" as const,
+            locked_rate: { rates: { USD: 15000, CNY: 2100, EUR: 17000, JPY: 100 }, fetched_at: new Date("2026-10-09T01:00:00.000Z") } };
+        apiFetchMock.mockImplementation((path) => path === "/purchase/po/candidates/fragrance/rm-b/suppliers"
+            ? Promise.resolve({ rm_slug: "rm-b", rm_code: "RM-B", rm_name: "RM B", uom: "KG", suppliers: [] })
+            : path === "/master/exchange-rates"
+                ? Promise.resolve({ id: "9b0f6c2e-1f6a-4c3e-9f0e-2b5f4a7d8c11", base: "IDR", rates: { USD: 16000, CNY: 2200, EUR: 17500, JPY: 108 }, fetched_at: "2026-10-11T00:00:00.000Z", stale: false })
+                : Promise.reject(new Error(`unexpected ${String(path)}`)));
+        render(<StaticPanel row={lockedRow} />, { wrapper: Wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Detail RM B" }));
+        // The panel's unit line is unique to the sheet; the row estimate and the totals block also show ≈ Rp375.000.
+        expect(await screen.findByText(/kurs terkunci 9\/10\/2026 USD 1 = Rp15\.000/)).toBeDefined();
+        expect(screen.getAllByText("≈ Rp375.000").length).toBeGreaterThanOrEqual(2);
     });
     test("retry action refetches the query", async () => { apiFetchMock.mockRejectedValueOnce(new Error("network")); render(<Panel />, { wrapper: Wrapper }); const retry = await screen.findByRole("button", { name: /coba lagi/i }); fireEvent.click(retry); expect(apiFetchMock).toHaveBeenCalledTimes(2); });
 });
