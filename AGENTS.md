@@ -50,10 +50,14 @@ Prompt templates:
   execution-mode selection before plan approval.
 - `.agents/prompt-execution.md` — execution handoff; mode is mandatory before
   implementation.
+- `.agents/prompt-review.md` — cross-agent review: a read-only agent from another
+  model family reviews the plan before execution and the code before finish.
 
 When starting brainstorming, design, specification, or planning, read and
 follow `prompt-brainstorming.md`. When executing an approved spec/plan, read
-and follow `prompt-execution.md` before implementation.
+and follow `prompt-execution.md` before implementation. When reviewing another
+agent's plan or code, read and follow `prompt-review.md`; never review code you
+built.
 
 ## Technical and testing policy
 

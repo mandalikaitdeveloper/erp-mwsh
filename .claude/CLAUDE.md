@@ -18,6 +18,7 @@ parallel-dispatch constraints; each `SKILL.md` owns its exact procedure.
 
 Read `.agents/prompt-brainstorming.md` for brainstorming/design/spec/plan work.
 Read `.agents/prompt-execution.md` before executing an approved spec/plan.
+Read `.agents/prompt-review.md` when reviewing another agent's plan or code.
 
 ## Parallel dispatch by default
 

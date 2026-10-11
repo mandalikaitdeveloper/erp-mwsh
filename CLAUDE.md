@@ -137,7 +137,9 @@ details in `docs/ai-development-flow.md` §3.1.
 
 For brainstorming, design, specification, or planning, read and follow
 `.agents/prompt-brainstorming.md`. For execution of an approved spec/plan,
-read and follow `.agents/prompt-execution.md` before implementation.
+read and follow `.agents/prompt-execution.md` before implementation. For a
+cross-agent review of another agent's plan or code, follow
+`.agents/prompt-review.md`.
 
 Apply that guide's bounded workflow contract and detailed layer maps; do not
 use older skill examples to bypass its prerequisite gates. Hosting-platform

@@ -379,6 +379,14 @@ finding through `receiving-code-review`: read → understand → verify → eval
 commands, results, visual evidence, findings, fixes, and remaining risks in the
 plan or verification report.
 
+Optional cross-agent review: when a second CLI from another model family is
+available (Codex CLI, Claude Code, AGY CLI), follow `.agents/prompt-review.md`.
+Run it read-only on the approved plan before execution and on the
+merge-base-to-HEAD diff before finish, in a new session that did not build the
+code. Save replies under `docs/superpowers/reviews/` and arbitrate them through
+`receiving-code-review`. It adds an independent reviewer; it does not replace the
+reviews and gates above.
+
 ## 11. Verification Gate
 
 Invoke `verification-before-completion` before a completion claim, final
