@@ -10,7 +10,7 @@ import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-ra
 import type { PermissionKey } from "@/shared/permissions";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
-import { candidateLineTotal, summarizeCandidateTotals } from "../candidates.totals";
+import { candidateLineTotal, resolveRate, summarizeCandidateTotals } from "../candidates.totals";
 import { RmSupplierCompareDialog } from "./rm-supplier-compare-dialog";
 
 export type RmCandidateRow = ResponsePurchaseRmCandidateBucketDTO;
@@ -108,6 +108,10 @@ export function RmCandidatesList({
                                         )}
                                         <p className="text-xs font-semibold text-foreground">
                                             Estimasi: {formatCurrencyAmount(candidateLineTotal(row), row.currency)}
+                                            {(() => {
+                                                const rate = resolveRate(rateQuery.data, row.currency);
+                                                return rate !== null ? ` ≈ ${formatIdr(candidateLineTotal(row) * rate)}` : "";
+                                            })()}
                                         </p>
                                         {row.correction?.quantity != null && (
                                             <p className="text-[10px] font-semibold text-info">
@@ -172,6 +176,7 @@ export function RmCandidatesList({
                 month={selectedCandidate?.month}
                 year={selectedCandidate?.year}
                 createPerm={createPerm}
+                estimate={selectedCandidate ? { unit_price: selectedCandidate.unit_price, currency: selectedCandidate.currency, supplier_name: selectedCandidate.supplier_name } : undefined}
                 open={selectedCandidate !== null}
                 onOpenChange={(open) => { if (!open) setSelectedSlug(null); }}
             />

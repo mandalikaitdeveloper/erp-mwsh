@@ -36,6 +36,32 @@ beforeEach(() => {
 });
 
 describe("CandidateWorkOrderPanel", () => {
+    test("shows the estimated price from the preferred supplier next to the Work Order quantity", () => {
+        renderPanel({ estimate: { unit_price: 1500, currency: "IDR", supplier_name: "Supplier A", rate: null } });
+        expect(screen.getByText("Estimasi Harga")).toBeDefined();
+        expect(screen.getByText("Rp180.000")).toBeDefined();
+        expect(screen.getByText(/Supplier A · Rp1\.500\/KG/)).toBeDefined();
+    });
+
+    test("foreign supplier estimate shows the original currency and the IDR conversion", () => {
+        renderPanel({ workOrder: { ...draft, quantity: 10 }, estimate: { unit_price: 2.5, currency: "USD", supplier_name: "Supplier USD", rate: 16000 } });
+        expect(screen.getByText("$25,00")).toBeDefined();
+        expect(screen.getByText("≈ Rp400.000")).toBeDefined();
+        expect(screen.getByText(/Supplier USD · \$2,50\/KG \(≈ Rp40\.000\)/)).toBeDefined();
+    });
+
+    test("foreign supplier estimate without a rate says the rate is unavailable", () => {
+        renderPanel({ workOrder: { ...draft, quantity: 10 }, estimate: { unit_price: 2.5, currency: "USD", supplier_name: "Supplier USD", rate: null } });
+        expect(screen.getByText("$25,00")).toBeDefined();
+        expect(screen.getByText("Kurs USD belum tersedia")).toBeDefined();
+        expect(screen.queryByText(/≈ Rp/)).toBeNull();
+    });
+
+    test("omits the estimate block when no price is supplied", () => {
+        renderPanel();
+        expect(screen.queryByText("Estimasi Harga")).toBeNull();
+    });
+
     test("hides Approve and the correction form without the category keys", () => {
         renderPanel();
         expect(screen.getByText("DRAFT")).toBeDefined();

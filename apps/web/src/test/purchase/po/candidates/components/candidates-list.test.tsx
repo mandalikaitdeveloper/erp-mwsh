@@ -78,6 +78,7 @@ describe("RmCandidatesList", () => {
         });
         render(<Panel />, { wrapper: Wrapper });
         expect(await screen.findByText(/Estimasi: \$25,00/)).toBeDefined();
+        expect(await screen.findByText(/Estimasi: \$25,00 ≈ Rp400\.000/)).toBeDefined();
         expect(screen.getByText("Rp180.000")).toBeDefined();
         expect(screen.getByText("$25,00")).toBeDefined();
         expect(await screen.findByText(/≈ Rp580\.000/)).toBeDefined();
@@ -92,6 +93,25 @@ describe("RmCandidatesList", () => {
         render(<Panel />, { wrapper: Wrapper });
         expect(await screen.findByText(/Kurs USD belum tersedia/)).toBeDefined();
         expect(screen.queryByText(/≈ Rp/)).toBeNull();
+    });
+    test("Detail sheet of a DRAFT foreign-currency Work Order fetches the rate and converts the estimate", async () => {
+        const usdDraft = { ...candidate, work_order_status: "DRAFT" as const, work_order_quantity: 10, unit_price: 2.5, currency: "USD" as const, source: "IMPORT" as const };
+        apiFetchMock.mockImplementation((path) => path === "/master/exchange-rates"
+            ? Promise.resolve({ id: "9b0f6c2e-1f6a-4c3e-9f0e-2b5f4a7d8c11", base: "IDR", rates: { USD: 16000, CNY: 2200, EUR: 17500, JPY: 108 }, fetched_at: "2026-08-31T00:00:00.000Z", stale: false })
+            : Promise.reject(new Error(`unexpected ${String(path)}`)));
+        render(<StaticPanel row={usdDraft} />, { wrapper: Wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Detail RM A" }));
+        expect(await screen.findByText("Estimasi Harga")).toBeDefined();
+        expect(await screen.findByText("≈ Rp400.000")).toBeDefined();
+        expect(apiFetchMock).not.toHaveBeenCalledWith(expect.stringContaining("/suppliers"));
+    });
+    test("Detail sheet shows the row estimate even for a DRAFT Work Order", async () => {
+        const draftCandidate = { ...candidate, work_order_status: "DRAFT" as const };
+        render(<StaticPanel row={draftCandidate} />, { wrapper: Wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Detail RM A" }));
+        expect(await screen.findByText("Estimasi Harga")).toBeDefined();
+        expect(screen.getAllByText("Rp180.000").length).toBeGreaterThanOrEqual(2);
+        expect(apiFetchMock).not.toHaveBeenCalled();
     });
     test("retry action refetches the query", async () => { apiFetchMock.mockRejectedValueOnce(new Error("network")); render(<Panel />, { wrapper: Wrapper }); const retry = await screen.findByRole("button", { name: /coba lagi/i }); fireEvent.click(retry); expect(apiFetchMock).toHaveBeenCalledTimes(2); });
 });

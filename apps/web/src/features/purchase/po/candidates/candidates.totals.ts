@@ -15,7 +15,8 @@ export type CandidateTotalsSummary = {
 export const candidateLineTotal = (row: ResponsePurchaseRmCandidateBucketDTO): number =>
     row.work_order_quantity * row.unit_price;
 
-const resolveRate = (snapshot: ResponseExchangeRateDTO | undefined, currency: SupplierCurrencyDTO): number | null => {
+/** Positive-finite IDR rate for a foreign currency from the snapshot; null for IDR or when unusable. */
+export const resolveRate = (snapshot: ResponseExchangeRateDTO | undefined, currency: SupplierCurrencyDTO): number | null => {
     if (snapshot == null || currency === "IDR") return null;
     const rate = snapshot.rates[currency];
     return rate != null && Number.isFinite(rate) && rate > 0 ? rate : null;

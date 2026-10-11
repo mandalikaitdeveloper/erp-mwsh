@@ -28,9 +28,8 @@ import { ApiClientError } from "@/lib/api";
 import { formatPoNumberLabel } from "../../po-number-label";
 import { errorAtom, setNotificationAtom } from "@/shared/store";
 import type { PermissionKey } from "@/shared/permissions";
-import type { PurchaseOrderCategoryDTO } from "@erp/shared";
+import type { PurchaseOrderCategoryDTO, SupplierCurrencyDTO } from "@erp/shared";
 import { formatCurrencyAmount, formatIdr } from "@/lib/utils";
-import type { ResponseExchangeRateDTO } from "@erp/shared/master/exchange-rate/exchange-rate.schema";
 import {
     useActionAddRmCandidateToPo,
     useRmCandidateSuppliers,
@@ -40,20 +39,8 @@ import type {
     ResponsePurchaseRmCandidateCorrectionDTO,
 } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { poPermission } from "../../po-permissions";
+import { resolveRate } from "../candidates.totals";
 import { CandidateWorkOrderPanel } from "./candidate-work-order-panel";
-
-type SupplierCurrency = "IDR" | "USD" | "CNY" | "EUR" | "JPY";
-
-/**
- * Positive-finite rate for a supplier currency from the loaded snapshot.
- * Missing/zero/non-finite rates and IDR all resolve to null (IDR never needs
- * a rate — its original values are already IDR).
- */
-function resolveRate(rateSnapshot: ResponseExchangeRateDTO | undefined, currency: SupplierCurrency): number | null {
-    if (rateSnapshot == null || currency === "IDR") return null;
-    const rate = rateSnapshot.rates[currency];
-    return rate != null && Number.isFinite(rate) && rate > 0 ? rate : null;
-}
 
 export type RmSupplierCompareDialogProps = {
     scope?: PurchaseOrderCategoryDTO;
@@ -70,6 +57,8 @@ export type RmSupplierCompareDialogProps = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     createPerm?: PermissionKey;
+    /** Preferred supplier price from the candidate row; shown in the Work Order panel. */
+    estimate?: { unit_price: number; currency: SupplierCurrencyDTO; supplier_name: string };
 };
 
 export function RmSupplierCompareDialog({
@@ -87,6 +76,7 @@ export function RmSupplierCompareDialog({
     open,
     onOpenChange,
     createPerm = poPermission(scope, "write"),
+    estimate,
 }: RmSupplierCompareDialogProps) {
     const { has } = usePermissions();
     const canCreate = has(createPerm);
@@ -103,7 +93,8 @@ export function RmSupplierCompareDialog({
 
     const rateQuery = useQuery({
         ...exchangeRateQueries.rates(),
-        enabled: open && rmSlug !== null && workOrderStatus !== "DRAFT",
+        // DRAFT skips supplier compare, but a foreign-currency estimate still needs the rate.
+        enabled: open && rmSlug !== null && (workOrderStatus !== "DRAFT" || (estimate !== undefined && estimate.currency !== "IDR")),
     });
     const rateSnapshot = rateQuery.data;
     const isRateLoading = rateQuery.isLoading;
@@ -212,6 +203,7 @@ export function RmSupplierCompareDialog({
                             workOrder={{ id: workOrderId, version: workOrderVersion, status: workOrderStatus, quantity: workOrderQuantity }}
                             correction={correction}
                             uom={uom ?? data?.uom}
+                            estimate={estimate ? { ...estimate, rate: resolveRate(rateSnapshot, estimate.currency) } : undefined}
                         />
                     )}
                     {workOrderStatus === "DRAFT" ? (
