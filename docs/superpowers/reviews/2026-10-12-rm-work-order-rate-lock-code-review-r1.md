@@ -51,3 +51,20 @@ Verified [Certain]. A first attempt that stubbed `prisma.exchangeRateHistory.fin
 - New test "empty-DB cases never delete or unlock rows owned by other fixtures, even when the assertion fails": seeds a foreign snapshot locked by an APPROVED Work Order, runs a passing and a failing `withEmptyHistory`, and asserts both the snapshot and the lock survive.
 
 Verification: exchange-rate suites + `inventory/rm/rm.routes.test.ts` 55/55; the three empty-DB tests pass when run alone; API `tsc` 0 error; `bun run check` (conventions + arch 21/21).
+
+## Codex CODE review round 3 (range ending `e4fe18c5`)
+
+Verdict: REVISE — F1/F2/F3 resolved; one medium and one low finding, both in `apps/api/src/test/master/exchange-rate/service.test.ts`.
+
+- F4 (medium) `:58`: the stale case seeded a 27-hour-old snapshot but called the global `getLatest()`; any newer shared snapshot wins `orderBy fetched_at desc`, so `stale` becomes false. The same fragility applied to the recent case (`:42`, USD assertion) and the refresh fallback case (`:90`).
+- F5 (low) `:111`: the isolation test created snapshot, RM and Work Order before `try`; a failed RM create left the 2091 snapshot behind, where it could outrank 2090 approval fixtures in other suites.
+
+Verified [Certain]. F4 reproduced RED with a scratch test (newer shared snapshot + 27-hour fixture + global `getLatest()` → `stale` false); the scratch file was deleted.
+
+### Remediation (user go-ahead 2026-10-12: "ya")
+
+- The recent, stale and refresh-fallback cases seed their fixture through `tx` inside `withEmptyHistory` and call `getLatest(tx)` / `refresh(fn, tx)`, so no other suite's snapshot can win.
+- New regression "stale case is unaffected by a newer shared snapshot, which survives the test": a 10-minute-old shared snapshot outside the transaction; the stale case still reports `stale=true` with its own rate, and the shared row survives.
+- Isolation test: all setup moved inside `try`; each id is recorded right after its create succeeds; `finally` deletes Work Order → raw material → snapshot only for ids that exist.
+
+Verification: exchange-rate suites + `inventory/rm/rm.routes.test.ts` 56/56; `service.test.ts` alone 8/8; API `tsc` 0 error; `bun run check` (conventions + arch 21/21).
