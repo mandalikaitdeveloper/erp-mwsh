@@ -1,0 +1,98 @@
+import { describe, expect, test } from "vitest";
+import type { ResponseExchangeRateDTO } from "@erp/shared/master/exchange-rate/exchange-rate.schema";
+import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
+import { renderCandidatesPrintHtml } from "@/features/purchase/po/candidates/candidates-print";
+
+const idrRow: ResponsePurchaseRmCandidateBucketDTO = {
+    rm_slug: "rm-a", rm_code: "RM-A", rm_name: "Bergamot Oil", uom: "ML",
+    month: 10, year: 2026, approved_qty: 150_000,
+    work_order_id: 1, work_order_version: 1,
+    work_order_status: "APPROVED", work_order_quantity: 150_000, correction: null,
+    supplier_slug: "sup-a", supplier_name: "PT Lokal Jaya", source: "LOCAL",
+    unit_price: 0.09, currency: "IDR", min_buy: 500,
+};
+const usdRow: ResponsePurchaseRmCandidateBucketDTO = {
+    ...idrRow, rm_slug: "rm-b", rm_code: null, rm_name: "Musk <Synthetic>", uom: "KG",
+    work_order_status: "DRAFT", work_order_quantity: 10,
+    correction: { quantity: 12.5, reason: "Buffer", version: 1, updated_by: "a@b.c", updated_at: null },
+    supplier_name: "Euro & Co", source: "IMPORT", unit_price: 2.5, currency: "USD", min_buy: null,
+};
+const rates: ResponseExchangeRateDTO = {
+    id: "9b0f6c2e-1f6a-4c3e-9f0e-2b5f4a7d8c11", base: "IDR",
+    rates: { USD: 16000, CNY: 2200, EUR: 17500, JPY: 108 },
+    fetched_at: new Date("2026-10-11T00:00:00.000Z"), stale: false,
+};
+const render = (rows: ResponsePurchaseRmCandidateBucketDTO[], rateSnapshot?: ResponseExchangeRateDTO) =>
+    renderCandidatesPrintHtml({
+        category: "IMPORT", period: { month: 10, year: 2026 }, rows, rateSnapshot,
+        preparedBy: { fullName: "Budi Santoso", position: "Staff Purchasing", division: "Purchasing" },
+    });
+
+describe("renderCandidatesPrintHtml", () => {
+    test("renders the legacy consolidation layout: header, period, columns, zebra table, signatures", () => {
+        const html = render([idrRow]);
+        expect(html).toContain("Kandidat RM Work Order - General Import");
+        expect(html).toContain("Oktober 2026");
+        expect(html).toContain("Tanggal Cetak:");
+        expect(html).toContain("ERP SYSTEM - AUTO GENERATED");
+        for (const label of ["RM / Barcode", "Supplier", "Kuantitas WO", "MOQ", "Harga/Unit", "Estimasi", "Status WO"]) expect(html).toContain(label);
+        expect(html).toContain("tbody tr:nth-child(even) td");
+        expect(html).toContain("size: A4 landscape;");
+        expect(html).toContain("thead { display: table-header-group; }");
+        expect(html).toContain("Budi Santoso");
+        expect(html).toContain("Staff Purchasing");
+        expect(html).toContain("( Head Dept / Manager )");
+        expect(html).toContain("( Direktur / COO )");
+        expect(html).toContain('onclick="window.print()"');
+    });
+
+    test("row cells: sub-rupiah unit price, MOQ, status, correction, and the IDR-only grand total", () => {
+        const html = render([idrRow]);
+        expect(html).toContain("Bergamot Oil");
+        expect(html).toContain("RM-A");
+        expect(html).toContain("PT Lokal Jaya");
+        expect(html).toContain("150.000 ML");
+        expect(html).toContain("Rp0,09");
+        expect(html).toContain("Rp13.500");
+        expect(html).toContain(">500<");
+        expect(html).toContain("APPROVED");
+        expect(html).toContain("Grand Total Estimasi");
+        expect(html).toContain("Total IDR");
+        expect(html).not.toContain("Setara IDR");
+        expect(html).not.toContain("17.000");
+    });
+
+    test("foreign rows add a USD bucket, the IDR equivalent, and name the master rate used", () => {
+        const html = render([idrRow, usdRow], rates);
+        expect(html).toContain("$2,50 USD");
+        expect(html).toContain("$25,00 USD");
+        expect(html).toContain("≈ Rp400.000");
+        expect(html).toContain("Total USD");
+        expect(html).toContain("Setara IDR");
+        expect(html).toContain("Rp413.500");
+        expect(html).toContain("USD 1 = Rp16.000");
+        expect(html).toContain("Usulan koreksi: 12,5 KG");
+        expect(html).toContain("DRAFT");
+        expect(html).toContain("-"); // MOQ null
+    });
+
+    test("missing rate says so instead of converting", () => {
+        const html = render([usdRow]);
+        expect(html).toContain("Kurs USD belum tersedia");
+        expect(html).not.toContain("≈ Rp");
+    });
+
+    test("escapes user-controlled text and uses no screen palette classes", () => {
+        const html = render([usdRow], rates);
+        expect(html).toContain("Musk &lt;Synthetic&gt;");
+        expect(html).toContain("Euro &amp; Co");
+        expect(html).not.toContain("<Synthetic>");
+        expect(html).not.toMatch(/\b(?:bg|text|border)-(?:slate|amber|emerald|blue)-\d{2,3}\b/);
+    });
+
+    test("empty rows still render a document with the empty state", () => {
+        const html = render([]);
+        expect(html).toContain("Tidak ada kandidat untuk dicetak");
+        expect(html).not.toContain("Grand Total Estimasi");
+    });
+});

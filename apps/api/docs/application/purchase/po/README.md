@@ -136,6 +136,7 @@ export const ResponsePurchaseRmCandidateBucketSchema = ResponsePurchaseRmCandida
   source: z.enum(SupplierSource),
   unit_price: z.number().nonnegative(),
   currency: z.enum(SupplierCurrency),
+  min_buy: z.number().nonnegative().nullable(),
 });
 
 export type ResponsePurchaseRmCandidateBucketDTO = z.infer<
@@ -201,6 +202,7 @@ Candidate bucket list rows use `ResponsePurchaseRmCandidateBucketSchema` from `@
 | `source` | `"LOCAL" \| "IMPORT"` | Preferred supplier source; fragrance accepts either source |
 | `unit_price` | `number` | Preferred supplier unit price (`SupplierMaterial.unit_price`), in `currency` |
 | `currency` | `"IDR" \| "USD" \| "CNY" \| "EUR" \| "JPY"` | Preferred supplier currency; the Draft page sums `work_order_quantity × unit_price` per currency and approximates IDR with the exchange-rate snapshot |
+| `min_buy` | `number \| null` | Preferred supplier MOQ (`SupplierMaterial.min_buy`); printed on the candidate report |
 
 The scoped fragrance add body is the strict discriminated union `RequestPurchaseRmCandidateDraftActionSchema` from `@erp/shared/purchase/po/candidates/action.schema`:
 

@@ -24,7 +24,7 @@ const candidate: ResponsePurchaseRmCandidateBucketDTO = {
     work_order_id: 1, work_order_version: 1,
     work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
     supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL",
-    unit_price: 1500, currency: "IDR",
+    unit_price: 1500, currency: "IDR", min_buy: null,
 };
 function StaticPanel({ local = false, detailPerm, row }: { local?: boolean; detailPerm?: typeof PERMISSIONS.purchase.localRead; row?: typeof candidate }) {
     return <RmCandidatesList scope={local ? "LOCAL" : "FRAGRANCE"} title="RM Perlu Diorder" subtitle="Daftar kandidat" data={[row ?? candidate]} isLoading={false} isError={false} refetch={() => undefined} readPerm={local ? PERMISSIONS.purchase.localRead : PERMISSIONS.purchase.fragranceRead} createPerm={local ? PERMISSIONS.purchase.localWrite : PERMISSIONS.purchase.fragranceWrite} detailPerm={detailPerm} />;

@@ -4,6 +4,15 @@
 
 ### Added
 
+- Purchase Draft candidates: "Cetak / PDF" on the "Kandidat RM Work Order"
+  card prints the current category/period list in a popup (browser Save as
+  PDF), following the legacy consolidation report layout in the ERP print
+  palette: header with period and print date, zebra table (`#`, RM / Barcode,
+  Supplier, Kuantitas WO, MOQ, Harga/Unit, Estimasi with `≈ Rp` for non-IDR,
+  Status WO), a dark grand-total row per currency with "Setara IDR" and the
+  master rate used, and the three-signature block (Dibuat Oleh = logged-in
+  user). The bucket endpoints add `min_buy` (preferred supplier MOQ).
+
 - Purchase Draft candidates: every "Kandidat RM Work Order" row now shows an
   estimate (`work_order_quantity × preferred supplier unit price`, original
   currency) and the list ends with an "Estimasi Pembayaran" block per Draft
