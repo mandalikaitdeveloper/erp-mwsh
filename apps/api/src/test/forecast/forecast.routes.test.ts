@@ -306,7 +306,7 @@ describe("GET /api/app/forecast/export selected columns", () => {
         const response = await app.request("/api/app/forecast/export?search=NO-REPORT-FIXTURE&export_columns=fg_name,fg_code", { headers: auth(readToken) });
         expect(response.status).toBe(200);
         expect(response.headers.get("content-type")).toContain("text/csv");
-        expect((await response.text()).trim()).toBe("NAMA FG,KODE");
+        expect((await response.text()).trim()).toBe("NAMA FG,SIZE,TYPE,KODE");
     });
     test.each(["unknown", "fg_name,fg_name", "fg_code,"])("rejects invalid export columns %s", async (columns) => {
         const response = await app.request(`/api/app/forecast/export?export_columns=${encodeURIComponent(columns)}`, { headers: auth(readToken) });

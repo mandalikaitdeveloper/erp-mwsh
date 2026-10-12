@@ -14,10 +14,10 @@ describe("RM contextual bulk actions", () => {
         expect(screen.getByRole("button", { name: "Atur horizon" }).hasAttribute("disabled")).toBe(true);
         expect(screen.getByRole("button", { name: "Bulk Reset" }).hasAttribute("disabled")).toBe(true);
     });
-    it("explains Hide RM eligibility for selected materials without Work Orders", () => {
+    it("does not require a Work Order to hide selected materials", () => {
         render(<PlanningToolbar selectedCount={1} hideCount={0} unhideCount={0} onHorizon={vi.fn()} onVisibility={vi.fn()} onClear={vi.fn()} />);
         expect((screen.getByRole("button", { name: "Hide RM (0)" }) as HTMLButtonElement).disabled).toBe(true);
-        expect(screen.getByText("Hide RM memerlukan WO pada periode ini.")).toBeTruthy();
+        expect(screen.queryByText(/memerlukan WO/)).toBeNull();
     });
     it("keeps engine reset while removing planning actions from Master RM", () => {
         render(<PlanningToolbar planningActions={false} selectedCount={2} hideCount={1} unhideCount={1} onHorizon={vi.fn()} onVisibility={vi.fn()} onClear={vi.fn()} onReset={vi.fn()} />);
@@ -30,7 +30,7 @@ describe("RM contextual bulk actions", () => {
         render(<PlanningToolbar selectedCount={0} hideCount={0} unhideCount={0} onHorizon={vi.fn()} onVisibility={vi.fn()} onClear={vi.fn()} />);
         expect(screen.queryByRole("button")).toBeNull();
     });
-    it("shows only eligible WO actions and allows clearing selection", () => {
+    it("shows only eligible visibility actions and allows clearing selection", () => {
         const onVisibility = vi.fn(), onClear = vi.fn();
         render(<PlanningToolbar selectedCount={2} hideCount={1} unhideCount={0} onHorizon={vi.fn()} onVisibility={onVisibility} onClear={onClear} />);
         expect(screen.queryByRole("tab")).toBeNull();

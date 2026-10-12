@@ -10,7 +10,7 @@ describe("planning selection scope", () => {
     }
     expect(planningSelectionKey(base, false)).not.toBe(key);
   });
-  test("only selects visible dataset IDs and separates existing Work Order visibility", () => {
+  test("only selects visible dataset IDs and separates visibility regardless of Work Order", () => {
     const rows = [
       { rm_slug: "a", planning: { work_order_id: 1, hidden_at: null } },
       { rm_slug: "b", planning: { work_order_id: 2, hidden_at: new Date() } },
@@ -18,7 +18,9 @@ describe("planning selection scope", () => {
     ];
     const result = selectPlanningRows(rows, { a: true, b: true, c: true, stale: true });
     expect(result.slugs).toEqual(["a", "b", "c"]);
-    expect(result.hideSlugs).toEqual(["a"]);
+    expect(result.hideSlugs).toEqual(["a", "c"]);
     expect(result.unhideSlugs).toEqual(["b"]);
+    const hiddenWithoutWo = selectPlanningRows([{ rm_slug: "d", planning: { work_order_id: null, hidden_at: new Date() } }], { d: true });
+    expect(hiddenWithoutWo.unhideSlugs).toEqual(["d"]);
   });
 });

@@ -123,9 +123,6 @@ export function ForecastRmList() {
         if (!canAdjust || !slugs.length || slugs.length > 500 || visibilityMutation.isPending) return;
         visibilityMutation.mutate({ rm_slugs: slugs, month: table.start_month, year: table.start_year, hidden }, { onSuccess: () => setRowSelection({}) });
     };
-    const bulkMaterials = useMemo(() => (forecasts ?? []).filter(row => bulkAction === "hide"
-        ? row.planning?.work_order_id != null && row.planning.hidden_at === null
-        : bulkAction === "show" ? row.planning?.work_order_id != null && row.planning.hidden_at !== null : true), [forecasts, bulkAction]);
     const chooseBulkMaterials = (rows: ResponseForecastRmDTO[], action: RmBulkAction) => {
         if (!canAdjust || !rows.length || rows.length > 500) return;
         setBulkAction(null);
@@ -338,9 +335,9 @@ export function ForecastRmList() {
             />
             <SafetyRatioDialog open={!!safetyRatioRow} onOpenChange={(o) => !o && setSafetyRatioRow(null)} row={safetyRatioRow} month={table.start_month} year={table.start_year} />
             <ResetConfirmDialog open={!!resetRow} onOpenChange={(o) => !o && setResetRow(null)} rm_slug={resetRow?.rm_slug ?? ""} rm_name={resetRow?.rm_name ?? ""} month={table.start_month} year={table.start_year} />
-            {bulkAction === "horizon"
-                ? <BulkHorizonMaterialDialog query={table.queryParams} onClose={() => setBulkAction(null)} onChoose={chooseBulkMaterials} />
-                : <BulkMaterialDialog action={bulkAction} rows={bulkMaterials} onClose={() => setBulkAction(null)} onChoose={chooseBulkMaterials} />}
+            {bulkAction && bulkAction !== "reset"
+                ? <BulkHorizonMaterialDialog action={bulkAction} query={table.queryParams} onClose={() => setBulkAction(null)} onChoose={chooseBulkMaterials} />
+                : <BulkMaterialDialog action={bulkAction} rows={forecasts ?? []} onClose={() => setBulkAction(null)} onChoose={chooseBulkMaterials} />}
             {!fgForecastActive && <BulkResetConfirmDialog open={bulkResetOpen} onOpenChange={open => { setBulkResetOpen(open); if (!open) setBulkRows(null); }} rows={(bulkRows ?? selectedRows).map((r) => ({ rm_slug: r.rm_slug, rm_code: r.rm_code }))} month={table.start_month} year={table.start_year} onSuccess={() => { if (!bulkRows) setRowSelection({}); setBulkRows(null); }} />}
             <WorkOrderDialog
                 row={workOrderRow}

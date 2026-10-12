@@ -734,6 +734,7 @@ model RawMaterial {
   rm_forecasts               RMForecast[]
   rm_safety_stocks           RMSafetyStock[]
   need_overrides             RMNeedOverride[]
+  planning_visibilities      RMPlanningVisibility[]
   recipe_items               FGRecipeItem[]
   work_orders                RMWorkOrder[]
   recommendation_corrections RMRecommendationCorrection[]
@@ -763,7 +764,6 @@ model RMWorkOrder {
   version     Int               @default(1)
   approved_by String?           @db.VarChar(100)
   approved_at DateTime?
-  hidden_at   DateTime?
   // Exchange-rate snapshot in force when the Work Order was approved (null for DRAFT / pre-lock rows).
   exchange_rate_history_id String?
   created_by  String            @db.VarChar(100)
@@ -778,7 +778,6 @@ model RMWorkOrder {
 
   @@unique([rm_id, month, year])
   @@index([year, month, status])
-  @@index([year, month, hidden_at, rm_id])
   @@index([exchange_rate_history_id])
   @@map("rm_work_orders")
 }
@@ -1358,6 +1357,22 @@ model RMNeedOverride {
   @@unique([rm_id, month, year])
   @@index([year, month])
   @@map("rm_need_overrides")
+}
+
+// A row means the RM is hidden from Recommendation for that period; independent of any Work Order.
+model RMPlanningVisibility {
+  id        Int      @id @default(autoincrement())
+  rm_id     String   @db.VarChar(36)
+  month     Int      @db.SmallInt
+  year      Int      @db.SmallInt
+  hidden_by String   @db.VarChar(100)
+  hidden_at DateTime @default(now())
+
+  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Cascade)
+
+  @@unique([rm_id, month, year])
+  @@index([year, month])
+  @@map("rm_planning_visibilities")
 }
 
 enum ForecastTrend {

@@ -55,6 +55,13 @@
 
 ### Changed
 
+- Forecast FG/Others CSV report: `TOTAL SAFETY STOCK` is now the plain total
+  quantity (print keeps the `total (FC a + Toko b)` breakdown), and `SIZE`
+  (e.g. `60 ml`) and `TYPE` (FG category) follow `NAMA FG` — or `KODE` when the
+  name column is hidden. `SIZE`/`TYPE` are CSV-only, display-only columns
+  (report column ids `fg_size`, `fg_category`); the report is not an import
+  template.
+
 - Import Stock RM now also accepts a wide CSV: `BARCODE` followed by one
   column per RM warehouse slug (e.g. `BARCODE,grm-kdn,grm-prd`), one row per
   material. Each non-empty cell becomes one preview row; empty cells are
@@ -127,6 +134,15 @@
   retain native currency, MOQ, lead time, and preferred-supplier editing.
 
 ### Fixed
+
+- Forecast RM Recommendation: Hide RM / Tampilkan RM no longer requires a Work
+  Order. Visibility moves from `rm_work_orders.hidden_at` to the new
+  `rm_planning_visibilities` table (one row per RM × period = hidden; migration
+  `20261012080000_rm_planning_visibility` carries existing hidden Work Orders
+  over and drops the column). The bulk Hide/Tampilkan picker now uses the full
+  filtered scope (all pages) with search, like Bulk horizon, instead of the
+  current page's RMs with a Work Order; `PATCH /api/app/forecast/rm/planning/visibility` returns
+  the number of RMs processed.
 
 - Stock FG/RM import and manual adjust now open a month without its own row
   at the latest earlier month's quantity (carry-forward, as the monthly stock

@@ -15,7 +15,7 @@ export function selectPlanningRows(
   const selected = rows.filter(row => selection[row.rm_slug]);
   return {
     slugs: selected.map(row => row.rm_slug),
-    hideSlugs: selected.filter(row => row.planning?.work_order_id != null && row.planning.hidden_at === null).map(row => row.rm_slug),
-    unhideSlugs: selected.filter(row => row.planning?.work_order_id != null && row.planning.hidden_at !== null).map(row => row.rm_slug),
+    hideSlugs: selected.filter(row => row.planning && row.planning.hidden_at === null).map(row => row.rm_slug),
+    unhideSlugs: selected.filter(row => row.planning && row.planning.hidden_at !== null).map(row => row.rm_slug),
   };
 }

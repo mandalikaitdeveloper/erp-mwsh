@@ -8,6 +8,7 @@ export type ForecastRmReadDb = Pick<
     | "rMStock"
     | "rMIssuance"
     | "rMNeedOverride"
+    | "rMPlanningVisibility"
     | "supplierMaterial"
     | "fGRecipeItem"
     | "fGIssuance"
@@ -28,7 +29,7 @@ export type ForecastRmMutationDb = Pick<PrismaClient, "rawMaterial" | "rawMateri
 
 export type ForecastRmPlanningMutationDb = Pick<
     PrismaClient,
-    "rawMaterial" | "rawMaterialForecastParam" | "rMNeedOverride" | "rMWorkOrder" | "$queryRaw" | "$transaction"
+    "rawMaterial" | "rawMaterialForecastParam" | "rMNeedOverride" | "rMWorkOrder" | "rMPlanningVisibility" | "$queryRaw" | "$transaction"
 >;
 
 export type ForecastRmResetDb = Pick<PrismaClient, "rawMaterial" | "$transaction">;

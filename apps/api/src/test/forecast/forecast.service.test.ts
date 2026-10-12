@@ -3744,9 +3744,9 @@ describe("forecast.service — read-time Need Produce and stock allocation", () 
         const bytes = await exportCsv({ search: fg.code ?? undefined, start_month: 1, start_year: 2026, horizon: 4,
             export_columns: "need_produce,fg_name,forecast-values,fg_code" });
         const records: string[][] = parse(bytes, { bom: true });
-        expect(records[0]).toEqual(["NEED PRODUCE", "NAMA FG", "FC Jan 2026", "FC Feb 2026", "FC Mar 2026", "FC Apr 2026", "KODE"]);
+        expect(records[0]).toEqual(["NEED PRODUCE", "NAMA FG", "SIZE", "TYPE", "FC Jan 2026", "FC Feb 2026", "FC Mar 2026", "FC Apr 2026", "KODE"]);
         expect(records).toHaveLength(2);
-        expect(records[1]).toEqual(["200", name, "200", "300", "200", "500", fg.code ?? ""]);
+        expect(records[1]).toEqual(["200", name, "", "", "200", "300", "200", "500", fg.code ?? ""]);
         expect([...bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
         expect(bytes.toString("utf8")).toContain("\r\n");
     });

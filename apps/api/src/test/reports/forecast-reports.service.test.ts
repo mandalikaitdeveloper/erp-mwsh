@@ -5,6 +5,7 @@ import * as rmForecast from "../../modules/application/forecast/rm/rm-forecast.s
 import * as recipe from "../../modules/application/forecast/recipe/recipe.service.js";
 import { parse } from "csv-parse/sync";
 import { z } from "zod";
+import type { RequestForecastReportDTO } from "@erp/shared/forecast/forecast.schema";
 import { FGRecipeImportRowSchema } from "@erp/shared/forecast/recipe/import/import.schema";
 const PREFIX = "REPORT-C-";
 const period = { start_month: 1, start_year: 2026, horizon: 4 };
@@ -14,6 +15,7 @@ async function cleanup() {
     await prisma.forecast.deleteMany({ where: { fg: { slug: { startsWith: PREFIX } } } });
     await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { slug: { startsWith: PREFIX } } } });
     await prisma.finishGood.deleteMany({ where: { slug: { startsWith: PREFIX } } });
+    await prisma.finishGoodCategory.deleteMany({ where: { slug: { startsWith: PREFIX } } });
     await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: PREFIX } } });
     await prisma.supplier.deleteMany({ where: { slug: { startsWith: PREFIX } } });
     await prisma.forecastConfigHistory.deleteMany({ where: { actor_email: "report-c@test.local" } });
@@ -47,6 +49,23 @@ test("Forecast FG and Others ALL full scope and SELECTED exact cross-page order"
     const others = await forecast.reportOthersRows({ scope: "ALL", query: { ...period, search: PREFIX }, columns: ["fg_code"] });
     expect(others.total).toBe(1);
     await expect(forecast.reportRows({ scope: "SELECTED", selected_ids: Array.from({ length: 50_000 }, (_, i) => `missing-${i}`), query: period })).rejects.toThrow("Refresh");
+});
+test("Forecast FG CSV adds SIZE in ml and TYPE after NAMA FG and writes plain safety stock total", async () => {
+    const size = await prisma.finishGoodSize.upsert({ where: { size: 60 }, create: { size: 60 }, update: {} });
+    const category = await prisma.finishGoodCategory.create({ data: { slug: PREFIX, name: "EDP" } });
+    const fg = await prisma.finishGood.create({ data: { code: PREFIX, slug: PREFIX, name: PREFIX, status: "ACTIVE", size_id: size.id, category_id: category.id } });
+    const request: RequestForecastReportDTO = { scope: "SELECTED", selected_ids: [fg.slug], query: { ...period, search: PREFIX }, columns: ["fg_code", "fg_name", "total_forecast", "safety_stock"] };
+    const report = await forecast.reportRows(request);
+    expect(report.columns.map(column => column.label)).toEqual(["KODE", "NAMA FG", "TOTAL FORECAST", "TOTAL SAFETY STOCK"]);
+    const row = report.rows[0];
+    if (!row) throw new Error("Fixture FG missing");
+    const rows = z.array(z.record(z.string(), z.string())).parse(parse(await forecast.reportCsv(request), { columns: true, bom: true, skip_empty_lines: true }));
+    expect(Object.keys(rows[0] ?? {})).toEqual(["KODE", "NAMA FG", "SIZE", "TYPE", "TOTAL FORECAST", "TOTAL SAFETY STOCK"]);
+    expect(rows[0]?.SIZE).toBe("60 ml");
+    expect(rows[0]?.TYPE).toBe("EDP");
+    expect(rows[0]?.["TOTAL FORECAST"]).toBe(String(row.total_forecast));
+    expect(rows[0]?.["TOTAL SAFETY STOCK"]).toMatch(/^\d+$/);
+    expect(String(row.safety_stock)).toStartWith(`${rows[0]?.["TOTAL SAFETY STOCK"]} (FC `);
 });
 test("Recipe reports preserve product identity and exact selection", async () => {
     const fg = await prisma.finishGood.create({ data: { code: PREFIX, slug: PREFIX, name: PREFIX, status: "ACTIVE" } });

@@ -51,7 +51,7 @@ vi.mock("@/features/forecast/rm/rm.service", () => ({
                 { month: 1, year: 2026, actual_sales: 100 },
             ],
             monthly_data: [{ month: 1, year: 2026, base_forecast: 100, final_forecast: 100, trend: "STABLE", status: "DRAFT", is_actionable: true, additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0, system_ratio: 0, model_used: "AUTO", actual_sales: null, need_buy: true }],
-            planning: { source: "FG_BOM", group: "FFO", supplier_priority_valid: true, work_order_id: 12, hidden_at: null, effective_horizon: 2, monthly: [{ month: 1, year: 2026, source_need: 100, effective_need: 100, override_need: null, locked: false }], safety_stock: 10, total_need: 100, total_need_two_months: 100, recommendation_quantity: 60 },
+            planning: { source: "FG_BOM", group: "FFO", supplier_priority_valid: true, work_order_id: null, hidden_at: null, effective_horizon: 2, monthly: [{ month: 1, year: 2026, source_need: 100, effective_need: 100, override_need: null, locked: false }], safety_stock: 10, total_need: 100, total_need_two_months: 100, recommendation_quantity: 60 },
             safety_stock_summary: null,
             recipe_safety_stock_avg: 55.5,
             effective_safety_stock: 10,
@@ -88,7 +88,7 @@ function renderList() {
 }
 
 describe("ForecastRmList", () => {
-    test("offers bulk actions without table selection and hides exact-period eligible RM", async () => {
+    test("offers bulk actions without table selection and hides an RM without a Work Order from the full scope", async () => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
         renderList(); await screen.findByText("RM-001");
         expect(screen.queryByText(/Daftar bahan baku/)).toBeNull();
@@ -98,7 +98,10 @@ describe("ForecastRmList", () => {
         expect(within(filters).queryByRole("button", { name: "Print PDF" })).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "Hide RM" }));
         const dialog = screen.getByRole("dialog");
-        fireEvent.click(within(dialog).getByRole("button", { name: "Pilih semua di halaman" }));
+        expect(within(dialog).queryByText(/WO periode ini/)).toBeNull();
+        expect(within(dialog).getByRole("searchbox", { name: "Cari material berdasarkan nama atau barcode" })).toBeTruthy();
+        await waitFor(() => expect(within(dialog).getByRole("button", { name: "Pilih semua" }).hasAttribute("disabled")).toBe(false));
+        fireEvent.click(within(dialog).getByRole("button", { name: "Pilih semua" }));
         fireEvent.click(within(dialog).getByRole("button", { name: "Lanjut" }));
         expect(planningMocks.visibility).toHaveBeenCalledWith({ rm_slugs: ["kain-katun"], month: 1, year: 2026, hidden: true });
     });
