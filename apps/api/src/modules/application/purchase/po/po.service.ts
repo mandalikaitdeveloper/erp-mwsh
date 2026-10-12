@@ -28,7 +28,13 @@ import type {
 import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import { PurchaseApprovalCorrectionField } from "@erp/shared/enums";
 import { isAnchoredCorrectionInput, type AnyPurchaseOrderCorrectionInputDTO } from "@erp/shared/purchase/approval/approval.schema";
-import { correctionValuesEqual, toCorrectionDay } from "@erp/shared/purchase/approval/correction-outcome";
+import {
+    correctionValuesEqual,
+    resolveCorrectionOutcome,
+    toCorrectionDay,
+    type CorrectionRowsSnapshot,
+    type CorrectionTarget,
+} from "@erp/shared/purchase/approval/correction-outcome";
 import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
 import { randomUUID } from "node:crypto";
 import type { PaginatedResponse, RequestUser } from "../../../../types/index.js";
@@ -2477,10 +2483,7 @@ const transitionDraftPurchaseOrder = async (
         }
 
         const submissionNo = ((await tx.purchaseApproval.findFirst({ where: { purchase_order_id: po.id }, orderBy: { submission_no: "desc" }, select: { submission_no: true } }))?.submission_no ?? 0) + 1;
-        await tx.purchaseApprovalCorrection.updateMany({
-            where: { status: "OPEN", approval: { purchase_order_id: po.id } },
-            data: { status: "ADDRESSED", addressed_at: new Date() },
-        });
+        await freezeCorrectionOutcomes(tx, po.id);
         await tx.purchaseApproval.create({
             data: {
                 purchase_order_id: po.id,
@@ -2603,6 +2606,70 @@ export const requestPurchaseOrderCorrection = async (
     });
     return resolveDetail(resultSlug, actor, false);
 };
+
+// Resubmit freezes what happened to each open correction; it never blocks the resubmit.
+async function freezeCorrectionOutcomes(tx: Prisma.TransactionClient, poId: string): Promise<void> {
+    const open = await tx.purchaseApprovalCorrection.findMany({
+        where: { status: "OPEN", approval: { purchase_order_id: poId } },
+        include: { anchor_rm: { select: { slug: true } } },
+    });
+    if (open.length === 0) return;
+    const [items, terms, charges] = await Promise.all([
+        tx.purchaseOrderItem.findMany({ where: { po_id: poId }, select: { ordered_qty: true, unit_price: true, rm: { select: { slug: true } } } }),
+        tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: poId }, orderBy: { sort_order: "asc" }, select: { percent_of_total: true, due_date: true } }),
+        tx.purchaseOrderCharge.findMany({ where: { po_id: poId }, orderBy: { sort_order: "asc" }, select: { charge_type: true, percent_value: true, amount: true } }),
+    ]);
+    const rows: CorrectionRowsSnapshot = {
+        items: items.map((item) => ({ rm_slug: item.rm.slug, ordered_qty: toMoneyNumber(item.ordered_qty), unit_price: toMoneyNumber(item.unit_price) })),
+        payment_terms: terms.map((term) => ({ percent_of_total: toMoneyNumber(term.percent_of_total), due_date: toCorrectionDay(term.due_date) })),
+        charges: charges.map((charge) => ({
+            charge_type: charge.charge_type,
+            percent_value: charge.percent_value === null ? null : toMoneyNumber(charge.percent_value),
+            fixed_amount: charge.charge_type === "FIXED" ? toMoneyNumber(charge.amount) : null,
+        })),
+    };
+    const addressedAt = new Date();
+    // Bounded by the 100-correction contract limit; runs inside the caller's transaction.
+    await Promise.all(open.map((correction) => {
+        const target = toCorrectionTarget(correction);
+        const previous = correctionScalar(correction.previous_value);
+        const suggested = correctionScalar(correction.suggested_value);
+        const resolved = target && previous !== null && suggested !== null
+            ? resolveCorrectionOutcome({ target, previous_value: previous, suggested_value: suggested }, rows)
+            : null;
+        return tx.purchaseApprovalCorrection.update({
+            where: { id: correction.id },
+            data: {
+                status: "ADDRESSED",
+                addressed_at: addressedAt,
+                outcome: resolved?.outcome ?? null,
+                outcome_value: resolved?.outcome_value ?? Prisma.DbNull,
+            },
+        });
+    }));
+}
+
+const correctionScalar = (value: Prisma.JsonValue): number | string | null =>
+    typeof value === "number" || typeof value === "string" ? value : null;
+
+function toCorrectionTarget(correction: {
+    scope: "PO_HEADER" | "PO_ITEM" | "PAYMENT_TERM" | "CHARGE";
+    field: string | null;
+    anchor_sort_order: number | null;
+    anchor_rm: { slug: string } | null;
+}): CorrectionTarget | null {
+    if (correction.scope === "PO_ITEM" && correction.anchor_rm && (correction.field === "ordered_qty" || correction.field === "unit_price")) {
+        return { scope: "PO_ITEM", rm_slug: correction.anchor_rm.slug, field: correction.field };
+    }
+    if (correction.anchor_sort_order === null) return null;
+    if (correction.scope === "PAYMENT_TERM" && (correction.field === "percent_of_total" || correction.field === "due_date")) {
+        return { scope: "PAYMENT_TERM", sort_order: correction.anchor_sort_order, field: correction.field };
+    }
+    if (correction.scope === "CHARGE" && (correction.field === "fixed_amount" || correction.field === "percent_value")) {
+        return { scope: "CHARGE", sort_order: correction.anchor_sort_order, field: correction.field };
+    }
+    return null;
+}
 
 async function buildCorrectionRows(
     tx: Prisma.TransactionClient,

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
-import { createDraft, detail, requestPurchaseOrderCorrection, submitPurchaseOrder } from "../../../modules/application/purchase/po/po.service.js";
+import { createDraft, detail, replaceDraft, requestPurchaseOrderCorrection, submitPurchaseOrder } from "../../../modules/application/purchase/po/po.service.js";
 import type { PurchaseOrderChargeInputDTO } from "@erp/shared/purchase/po/po.schema";
 import type { RequestUser } from "../../../types/index.js";
 
@@ -97,6 +97,23 @@ const seedPendingPo = async (category: "LOCAL" | "IMPORT", options: SeedOptions 
     const slug = await seedDraftPo(category, options);
     await submitPurchaseOrder(slug, { expected_version: 1 }, submitterActor, submitterEmail);
     return slug;
+};
+// Re-saves a DRAFT through the real replace path (children are deleted and recreated), keeping
+// supplier, warehouse, RM, price and terms; only qty and charges change.
+const replaceDraftFixture = async (slug: string, change: { qty: number; charges: PurchaseOrderChargeInputDTO[] }): Promise<void> => {
+    const po = await detail(slug, systemActor);
+    const item = po.items?.[0];
+    if (!item || !po.destination_warehouse) throw new Error("fixture PO incomplete");
+    await replaceDraft(slug, {
+        expected_version: po.version,
+        supplier_slug: po.supplier.slug,
+        destination_warehouse_slug: po.destination_warehouse.slug,
+        po_date: po.po_date,
+        ...(po.currency === "IDR" ? {} : { exchange_rate: po.exchange_rate, exchange_rate_date: po.exchange_rate_date }),
+        items: [{ rm_slug: item.rm.slug, ordered_qty: change.qty, manual_qty: change.qty, manual_reason: "Correction fixture", unit_price: item.unit_price, allocations: [] }],
+        charges: change.charges,
+        payment_terms: (po.payment_terms ?? []).map((term) => ({ percent_of_total: term.percent_of_total, due_date: term.due_date })),
+    }, systemActor, undefined, creatorEmail);
 };
 const rmSlugOf = async (slug: string): Promise<string> => {
     const item = await prisma.purchaseOrderItem.findFirstOrThrow({ where: { po: { slug } }, select: { rm: { select: { slug: true } } } });
@@ -200,5 +217,52 @@ describe("requestPurchaseOrderCorrection — anchored", () => {
         const slug = await seedPendingPo("LOCAL");
         const po = await requestPurchaseOrderCorrection(slug, { expected_version: 2, reason: "Cek ulang" }, approver, approverEmail);
         expect(po.status).toBe("DRAFT");
+    });
+});
+
+describe("resubmit freezes outcomes", () => {
+    const approver = actor(["purchase:po:local:approve"], approverEmail);
+
+    test("APPLIED / UNCHANGED / REMOVED / CHANGED (charge type flipped)", async () => {
+        const slug = await seedPendingPo("LOCAL", { qty: 100, unitPrice: 1000,
+            terms: [{ percent_of_total: 30, due_date: new Date("2026-11-10") }, { percent_of_total: 70, due_date: new Date("2026-12-10") }],
+            charges: [{ label: "Ongkir", charge_type: "FIXED", fixed_amount: 120 }, { label: "Asuransi", charge_type: "FIXED", fixed_amount: 50 }] });
+        const rmSlug = await rmSlugOf(slug);
+        await requestPurchaseOrderCorrection(slug, { expected_version: 2, reason: "x", corrections: [
+            { scope: "PO_ITEM", rm_slug: rmSlug, field: "ordered_qty", suggested_value: 80 },
+            { scope: "PAYMENT_TERM", sort_order: 0, field: "percent_of_total", suggested_value: 50 },
+            { scope: "CHARGE", sort_order: 1, field: "fixed_amount", suggested_value: 40 },
+            { scope: "CHARGE", sort_order: 0, field: "fixed_amount", suggested_value: 90 },
+        ] }, approver, approverEmail);
+        // creator: qty applied, terms untouched, charge #2 removed, charge #1 becomes PERCENT
+        await replaceDraftFixture(slug, { qty: 80, charges: [{ label: "Ongkir", charge_type: "PERCENT", percent_value: 2 }] });
+        const version = (await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug } })).version;
+        await submitPurchaseOrder(slug, { expected_version: version }, submitterActor, submitterEmail);
+        const rows = await prisma.purchaseApprovalCorrection.findMany({ where: { approval: { purchase_order: { slug } } }, orderBy: [{ field: "asc" }, { anchor_sort_order: "asc" }] });
+        expect(rows.map((row) => [row.field, row.status, row.outcome, row.outcome_value])).toEqual([
+            ["fixed_amount", "ADDRESSED", "CHANGED", null],   // charge #1 flipped to PERCENT
+            ["fixed_amount", "ADDRESSED", "REMOVED", null],   // charge #2 deleted
+            ["ordered_qty", "ADDRESSED", "APPLIED", 80],
+            ["percent_of_total", "ADDRESSED", "UNCHANGED", 30],
+        ]);
+    });
+
+    test("legacy rows become ADDRESSED with null outcome", async () => {
+        const slug = await seedPendingPo("LOCAL");
+        await requestPurchaseOrderCorrection(slug, { expected_version: 2, reason: "x" }, approver, approverEmail);
+        const approval = await prisma.purchaseApproval.findFirstOrThrow({ where: { purchase_order: { slug }, decision: "CORRECTION_REQUESTED" } });
+        await prisma.purchaseApprovalCorrection.create({ data: { purchase_approval_id: approval.id, scope: "PO_HEADER", reason: "lama" } });
+        await submitPurchaseOrder(slug, { expected_version: 3 }, submitterActor, submitterEmail);
+        const legacy = await prisma.purchaseApprovalCorrection.findFirstOrThrow({ where: { purchase_approval_id: approval.id } });
+        expect([legacy.status, legacy.outcome]).toEqual(["ADDRESSED", null]);
+    });
+
+    test("stale resubmit writes no outcome", async () => {
+        const slug = await seedPendingPo("LOCAL", { qty: 100 });
+        const rmSlug = await rmSlugOf(slug);
+        await requestPurchaseOrderCorrection(slug, { expected_version: 2, reason: "x", corrections: [{ scope: "PO_ITEM", rm_slug: rmSlug, field: "ordered_qty", suggested_value: 80 }] }, approver, approverEmail);
+        await expect(submitPurchaseOrder(slug, { expected_version: 99 }, submitterActor, submitterEmail)).rejects.toMatchObject({ statusCode: 409 });
+        const row = await prisma.purchaseApprovalCorrection.findFirstOrThrow({ where: { approval: { purchase_order: { slug } } } });
+        expect([row.status, row.outcome]).toEqual(["OPEN", null]);
     });
 });
