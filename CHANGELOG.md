@@ -15,7 +15,7 @@
   `forecast:rm:horizon-settings`, granted by the migration to every position
   holding `forecast:rm:adjust`). Holders of the new key change the two
   dropdowns on the Recommendation page in place (auto-save, activity-logged);
-  everyone else sees them read-only with a hint. The API overrides the
+  everyone else sees them disabled. The API overrides the
   request's `horizon` / `po_months` with the stored values whenever a `group`
   is queried (list, bulk-material scope, CSV export, print/CSV reports), so
   exports and prints match the screen. Master RM keeps its URL horizon.
