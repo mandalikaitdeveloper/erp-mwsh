@@ -63,6 +63,13 @@
   warehouse header fails the upload with the list of valid RM slugs. The
   existing `BARCODE,LOCATION,QTY` format is unchanged.
 
+- Import Stock FG accepts the same wide CSV: `CODE` followed by one column per
+  FG warehouse slug or outlet code (e.g. `CODE,gfg-sby,PMS`), with the same
+  empty-cell and explicit-`0` rules. Location codes in both formats match
+  case-insensitively and are stored in their master form (warehouse slugs
+  lowercase, outlet codes uppercase); an unknown location header fails the
+  upload. `CODE,LOCATION,QTY` is unchanged.
+
 - Outlet Safety Stock now follows the Outlet Safety Stock spreadsheet: per outlet
   × product `ROUND(sample SD of weekly Sales × Z)` instead of `CEIL`, so small
   outlets no longer round up to 1 (the spreadsheet's PW110P-GOR example drops
