@@ -23,3 +23,9 @@
 | F2 (open) | medium | Accepted. Task 2 now ships two compatibility adapters in the same commit: API narrows rows with `isAnchoredCorrectionInput` before any write (anchored → 400 until Task 5); old web dialog switches to the temporary `RequestPurchaseOrderLegacyCorrectionSchema`. Task 5 replaces the API adapter, Task 11 the dialog import, Task 15 deletes the temporary export. |
 | F7 (partial) | medium | Accepted. Guard validates protocol, `127.0.0.1`/`localhost`, port `5432`, database `flamboyan_test`, and a distinct `flamboyan_shadow` before the first `psql`; refusal cases scripted in Task 1. Extra defect found while testing: on macOS bash 3.2 the replacement `\/flamboyan_shadow` kept a literal backslash, so a valid target was refused; replacement fixed and verified on `/bin/bash` 3.2 with accepted and refused sample URLs. Shebang moved to the first line. |
 | F8 | medium | Accepted. Tighten uses `.max(100).optional()`; tests keep reason-only valid, accept 100 and reject 101 distinct corrections. |
+
+## Round 3 — APPROVED @ `ef2b7218`
+
+| ID | Sev | Disposition |
+|---|---|---|
+| F9 | low | Accepted. Refusal harness captures output and exit code and asserts exit 1, a `refusing:` line, and no `prisma target` line; a missing or crashing script now fails the check. |

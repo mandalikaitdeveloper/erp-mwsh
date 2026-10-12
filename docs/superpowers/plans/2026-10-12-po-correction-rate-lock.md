@@ -280,8 +280,12 @@ exec env DATABASE_URL="$TEST_URL" SHADOW_DATABASE_URL="$SHADOW_URL" NODE_ENV=tes
 cd apps/api
 for url in "postgresql://u@evil.example/x@127.0.0.1:5432/flamboyan_test" "postgresql://u@10.0.0.5:5432/flamboyan_test" "postgresql://u@127.0.0.1:6543/flamboyan_test" "mysql://u@127.0.0.1:5432/flamboyan_test" "postgresql://u@127.0.0.1:5432/erp_v1"; do
   tmp="$(mktemp)"; echo "DATABASE_URL=$url" > "$tmp"
-  if PRISMA_TARGET_ENV_FILE="$tmp" scripts/prisma-test-target.sh --version 2>&1 | tee /dev/stderr | grep -q "prisma target"; then echo "GUARD FAILED for $url"; exit 1; fi
+  set +e; out="$(PRISMA_TARGET_ENV_FILE="$tmp" scripts/prisma-test-target.sh --version 2>&1)"; code=$?; set -e
   rm -f "$tmp"
+  [[ $code -eq 1 ]] || { echo "GUARD FAILED ($url): exit $code, expected 1"; exit 1; }
+  grep -q "^refusing:" <<<"$out" || { echo "GUARD FAILED ($url): no refusing message"; exit 1; }
+  ! grep -q "prisma target" <<<"$out" || { echo "GUARD FAILED ($url): reached connection step"; exit 1; }
+  echo "ok refused: $url"
 done
 ```
 Then prove a valid target is accepted: `cd apps/api && scripts/prisma-test-target.sh --version` must print `prisma target: postgresql://***@127.0.0.1:5432/flamboyan_test | shadow: flamboyan_shadow` followed by the Prisma version (run it with `/bin/bash` 3.2 on macOS as well as any newer bash on PATH).
