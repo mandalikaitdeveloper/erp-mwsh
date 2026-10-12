@@ -23,8 +23,10 @@ import type {
 import type {
     RequestPurchaseOrderApproveDTO,
     RequestPurchaseOrderCorrectionDTO,
+    ResponsePurchaseApprovalCorrectionDTO,
 } from "@erp/shared/purchase/approval/approval.schema";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
+import { PurchaseApprovalCorrectionField } from "@erp/shared/enums";
 import { isAnchoredCorrectionInput } from "@erp/shared/purchase/approval/approval.schema";
 import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
 import { randomUUID } from "node:crypto";
@@ -301,6 +303,17 @@ export function calculatePurchaseOrderTotals(
 const round2 = (value: Prisma.Decimal): Prisma.Decimal =>
     value.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
 
+// Line snapshot persisted on every item write and frozen at approval.
+const lineSnapshot = (orderedQty: Prisma.Decimal, unitPrice: Prisma.Decimal, rate: Prisma.Decimal): {
+    unit_price_idr: Prisma.Decimal; line_total: Prisma.Decimal; line_total_idr: Prisma.Decimal;
+} => {
+    const lineTotal = round2(orderedQty.mul(unitPrice));
+    return { unit_price_idr: round2(unitPrice.mul(rate)), line_total: lineTotal, line_total_idr: round2(lineTotal.mul(rate)) };
+};
+
+// Amounts are estimates until approval locks the rate.
+const isRateLocked = (status: PurchaseOrderStatus): boolean => status !== "DRAFT" && status !== "PENDING_APPROVAL";
+
 export type ChargeInput = {
     label: string;
     charge_type: "PERCENT" | "FIXED";
@@ -415,6 +428,7 @@ export type LockedPurchaseOrderRow = {
     currency: PurchaseOrderCurrency;
     exchange_rate: Prisma.Decimal;
     exchange_rate_date: Date | null;
+    exchange_rate_history_id: string | null;
     version: number;
     po_date: Date;
     expected_delivery_date: Date | null;
@@ -457,7 +471,7 @@ export type LockedPurchaseOrderItemRow = {
 
 const PURCHASE_ORDER_COLUMNS = `
     po.id, po.slug, po.po_number, po.supplier_id, po.source, po.status, po.currency,
-    exchange_rate, exchange_rate_date, version, po_date, expected_delivery_date,
+    exchange_rate, exchange_rate_date, po.exchange_rate_history_id, version, po_date, expected_delivery_date,
     notes, total_amount, total_amount_idr, ordered_by, ordered_at,
     po.cancelled_by, po.cancelled_at, po.subtotal_amount, po.subtotal_amount_idr,
     po.payment_status, po.destination_warehouse_id, po.created_by, supplier.source AS supplier_source,
@@ -610,6 +624,7 @@ export type PurchaseOrderItemPayload = {
     cancelled_qty: Prisma.Decimal;
     manual_qty: Prisma.Decimal;
     unit_price: Prisma.Decimal;
+    unit_price_idr: Prisma.Decimal;
     expected_delivery_date: Date | null;
     lead_time: number | null;
     notes: string | null;
@@ -671,7 +686,7 @@ export type PurchaseOrderDetailPayload = {
         slug: string; percent_of_total: Prisma.Decimal; due_date: Date; amount: Prisma.Decimal;
         amount_idr: Prisma.Decimal; status: "UNPAID" | "PAID"; paid_at: Date | null;
     }>;
-    approvals: Prisma.PurchaseApprovalGetPayload<{ include: { corrections: true } }>[];
+    approvals: Prisma.PurchaseApprovalGetPayload<{ include: { corrections: { include: { anchor_rm: { select: { slug: true; barcode: true; name: true } } } } } }>[];
 };
 
 export type TimelinePayload = Array<{
@@ -688,6 +703,39 @@ const toNumber = (value: Prisma.Decimal): number => Number(value.toFixed());
 const toMoneyNumber = (value: Prisma.Decimal): number => Number(value.toFixed(2));
 const toDate = (value: Date | null): Date | null =>
     value ? new Date(value.toISOString()) : null;
+
+type CorrectionWithAnchor = PurchaseOrderDetailPayload["approvals"][number]["corrections"][number];
+const CORRECTION_FIELDS: ReadonlySet<string> = new Set(PurchaseApprovalCorrectionField);
+// Prisma's JsonValue and Zod's JSON type differ structurally; validate instead of casting.
+const CorrectionJsonSchema = z.json().nullable();
+
+// Legacy rows (free text, orphan target_id, field outside the enum) stay readable but carry no anchor.
+const mapApprovalCorrection = (correction: CorrectionWithAnchor): ResponsePurchaseApprovalCorrectionDTO => {
+    const field = correction.field !== null && CORRECTION_FIELDS.has(correction.field) ? correction.field : null;
+    const isLegacy = field === null || (correction.anchor_rm_id === null && correction.anchor_sort_order === null);
+    const anchorLabel = isLegacy ? null
+        : correction.anchor_rm ? [correction.anchor_rm.barcode, correction.anchor_rm.name].filter(Boolean).join(" · ")
+        : correction.scope === "PAYMENT_TERM" ? `Termin #${(correction.anchor_sort_order ?? 0) + 1}`
+        : `Biaya #${(correction.anchor_sort_order ?? 0) + 1}`;
+    return {
+        id: correction.id,
+        scope: correction.scope,
+        target_id: correction.target_id,
+        field: isLegacy ? null : field,
+        anchor_rm_slug: correction.anchor_rm?.slug ?? null,
+        anchor_sort_order: correction.anchor_sort_order,
+        anchor_label: anchorLabel,
+        previous_value: CorrectionJsonSchema.parse(correction.previous_value),
+        suggested_value: CorrectionJsonSchema.parse(correction.suggested_value),
+        reason: correction.reason,
+        status: correction.status,
+        outcome: correction.outcome,
+        outcome_value: CorrectionJsonSchema.parse(correction.outcome_value),
+        is_legacy: isLegacy,
+        addressed_at: toDate(correction.addressed_at),
+        created_at: correction.created_at,
+    };
+};
 
 export function mapPurchaseOrderDetail(
     payload: PurchaseOrderDetailPayload,
@@ -724,6 +772,8 @@ export function mapPurchaseOrderDetail(
         currency: payload.po.currency,
         exchange_rate: toNumber(payload.po.exchange_rate),
         exchange_rate_date: toDate(payload.po.exchange_rate_date),
+        exchange_rate_history_id: payload.po.exchange_rate_history_id,
+        rate_locked: isRateLocked(payload.po.status),
         version: payload.po.version,
         po_date: payload.po.po_date,
         expected_delivery_date: toDate(payload.po.expected_delivery_date),
@@ -756,6 +806,7 @@ export function mapPurchaseOrderDetail(
             open_qty: toNumber(item.open_qty),
             manual_qty: toNumber(item.manual_qty),
             unit_price: toNumber(item.unit_price),
+            unit_price_idr: toMoneyNumber(item.unit_price_idr),
             line_total: toMoneyNumber(item.line_total),
             line_total_idr: toMoneyNumber(item.line_total_idr),
             expected_delivery_date: toDate(item.expected_delivery_date),
@@ -823,18 +874,7 @@ export function mapPurchaseOrderDetail(
             decided_at: toDate(approval.decided_at),
             reason: approval.reason,
             created_at: approval.created_at,
-            corrections: approval.corrections.map((correction) => ({
-                id: correction.id,
-                scope: correction.scope,
-                target_id: correction.target_id,
-                field: correction.field,
-                previous_value: correction.previous_value,
-                suggested_value: correction.suggested_value,
-                reason: correction.reason,
-                status: correction.status,
-                addressed_at: toDate(correction.addressed_at),
-                created_at: correction.created_at,
-            })),
+            corrections: approval.corrections.map(mapApprovalCorrection),
         })),
         pending_submission: payload.approvals.find((approval) => approval.decision === "PENDING")
             ? (() => {
@@ -866,6 +906,7 @@ export type PurchaseOrderListRowPayload = {
     currency: PurchaseOrderCurrency;
     exchange_rate: Prisma.Decimal;
     exchange_rate_date: Date | null;
+    exchange_rate_history_id: string | null;
     version: number;
     po_date: Date;
     expected_delivery_date: Date | null;
@@ -905,6 +946,8 @@ export function mapPurchaseOrderListRow(
         currency: row.currency,
         exchange_rate: toNumber(row.exchange_rate),
         exchange_rate_date: toDate(row.exchange_rate_date),
+        exchange_rate_history_id: row.exchange_rate_history_id,
+        rate_locked: isRateLocked(row.status),
         version: row.version,
         po_date: row.po_date,
         expected_delivery_date: toDate(row.expected_delivery_date),
@@ -1193,7 +1236,7 @@ async function resolveDetail(
             changes: { orderBy: { created_at: "asc" as const } },
             approvals: {
                 orderBy: { submission_no: "asc" as const },
-                include: { corrections: { orderBy: { created_at: "asc" as const } } },
+                include: { corrections: { orderBy: { created_at: "asc" as const }, include: { anchor_rm: { select: { slug: true, barcode: true, name: true } } } } },
             },
             charges: { orderBy: { sort_order: "asc" as const } },
             payment_terms: { orderBy: { sort_order: "asc" as const } },
@@ -1233,6 +1276,8 @@ async function resolveDetail(
             new Prisma.Decimal(0),
         );
         const orderedQty = item.ordered_qty;
+        // Rows written by the previous API during rollout have null snapshots.
+        const fallback = lineSnapshot(orderedQty, item.unit_price, exchangeRate);
         const openQty = Prisma.Decimal.max(
             orderedQty.minus(item.cancelled_qty).minus(netReceivedQty).minus(missingQty),
             new Prisma.Decimal(0),
@@ -1247,14 +1292,15 @@ async function resolveDetail(
             cancelled_qty: item.cancelled_qty,
             manual_qty: item.manual_qty,
             unit_price: item.unit_price,
+            unit_price_idr: item.unit_price_idr ?? fallback.unit_price_idr,
             expected_delivery_date: item.expected_delivery_date,
             lead_time: leadTimeByRmId.get(item.rm_id) ?? null,
             notes: item.notes,
             override_reason: item.override_reason,
             net_received_qty: netReceivedQty,
             missing_qty: missingQty,
-            line_total: orderedQty.mul(item.unit_price),
-            line_total_idr: orderedQty.mul(item.unit_price).mul(exchangeRate),
+            line_total: item.line_total ?? fallback.line_total,
+            line_total_idr: item.line_total_idr ?? fallback.line_total_idr,
             open_qty: openQty,
             allocations: item.allocations.map((allocation) => ({
                 work_order_id: allocation.work_order_id,
@@ -1535,6 +1581,7 @@ export const list = async (
             currency: row.currency,
             exchange_rate: row.exchange_rate,
             exchange_rate_date: row.exchange_rate_date,
+            exchange_rate_history_id: row.exchange_rate_history_id,
             version: row.version,
             po_date: row.po_date,
             expected_delivery_date: row.expected_delivery_date,
@@ -1700,6 +1747,7 @@ export const listApprovals = async (
             currency: row.currency,
             exchange_rate: row.exchange_rate,
             exchange_rate_date: row.exchange_rate_date,
+            exchange_rate_history_id: row.exchange_rate_history_id,
             version: row.version,
             po_date: row.po_date,
             expected_delivery_date: row.expected_delivery_date,
@@ -2156,6 +2204,7 @@ async function createItemsAndAllocationsBatch(
     poId: string,
     validated: ValidatedDraftItem[],
     actorEmail: string,
+    exchangeRate: Prisma.Decimal,
 ): Promise<void> {
     if (validated.length === 0) return;
 
@@ -2179,6 +2228,7 @@ async function createItemsAndAllocationsBatch(
             manual_qty: item.manualQty,
             manual_reason: item.manualReason,
             unit_price: item.unitPrice,
+            ...lineSnapshot(item.orderedQty, item.unitPrice, exchangeRate),
             expected_delivery_date: item.expectedDeliveryDate,
             notes: item.notes,
             override_reason: item.overrideReason,
@@ -2343,7 +2393,7 @@ export const createDraft = async (
             },
         });
 
-        await createItemsAndAllocationsBatch(tx, po.id, validated, actorEmail);
+        await createItemsAndAllocationsBatch(tx, po.id, validated, actorEmail, exchangeRate);
         await createChargesAndPaymentTerms(tx, po.id, totals.resolvedCharges, terms);
     });
 
@@ -3197,6 +3247,7 @@ export const replaceDraft = async (
                 po.id,
                 validated,
                 actorEmail,
+                exchangeRate,
             );
             await createChargesAndPaymentTerms(tx, po.id, totals.resolvedCharges, terms);
 
