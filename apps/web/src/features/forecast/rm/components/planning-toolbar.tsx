@@ -16,7 +16,6 @@ export function PlanningToolbar({ selectedCount, actionCount = selectedCount, re
       {planningActions && <Button size="sm" variant="outline" disabled={isPending || !actionCount || actionCount > 500} onClick={onHorizon}>Atur horizon</Button>}
       {planningActions && <Button size="sm" variant="outline" disabled={isPending || !hideCount || hideCount > 500} onClick={() => onVisibility(true)}>Hide RM ({hideCount})</Button>}
       {planningActions && unhideCount > 0 && <Button size="sm" variant="outline" disabled={isPending || unhideCount > 500} onClick={() => onVisibility(false)}>Tampilkan RM ({unhideCount})</Button>}
-      {planningActions && !hideCount && !unhideCount && <span className="text-xs text-muted-foreground">Hide RM memerlukan WO pada periode ini.</span>}
       {onReset && <Button size="sm" variant="ghost" className="text-destructive hover:bg-destructive/10" disabled={isPending || !actionCount} onClick={onReset}>Bulk Reset</Button>}
     </Can>
     <Button size="sm" variant="ghost" onClick={onClear}>Batal pilih</Button>

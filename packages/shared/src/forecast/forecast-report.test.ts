@@ -76,3 +76,13 @@ test("outlet safety stock validates whole units and combines with forecast safet
     expect(stockColumn.value(row)).toBe(300);
     expect(row.total_demand).toBe(210);
 });
+
+test("CSV target writes safety stock as a plain total and labels FG size in ml with its type", () => {
+    const row = ResponseForecastSchema.parse({ ...item, safety_stock_outlet: 6, fg_size: 60, fg_category: "EDP" });
+    const csv = buildForecastReportColumns([row], ["fg_size", "fg_category", "safety_stock"], undefined, "DISPLAY", "CSV");
+    expect(csv.map(column => column.label)).toEqual(["SIZE", "TYPE", "TOTAL SAFETY STOCK"]);
+    expect(csv.map(column => column.value(row))).toEqual(["60 ml", "EDP", 16]);
+    const missing = ResponseForecastSchema.parse({ ...item, fg_size: null, fg_category: null });
+    expect(csv.slice(0, 2).map(column => column.value(missing))).toEqual([null, null]);
+    expect(buildForecastReportColumns([row], ["safety_stock"])[0]!.value(row)).toBe("16 (FC 10 + Toko 6)");
+});

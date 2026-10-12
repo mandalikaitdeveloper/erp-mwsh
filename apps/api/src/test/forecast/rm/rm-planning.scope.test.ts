@@ -18,6 +18,7 @@ async function cleanup(): Promise<void> {
     await prisma.fGRecipe.deleteMany({ where: { fg: { code: { startsWith: RM_PREFIX } } } });
     await prisma.finishGood.deleteMany({ where: { code: { startsWith: RM_PREFIX } } });
     await prisma.rMNeedOverride.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+    await prisma.rMPlanningVisibility.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.rMWorkOrder.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.rMForecast.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.supplierMaterial.deleteMany({ where: { raw_material: { barcode: { startsWith: RM_PREFIX } } } });
@@ -47,8 +48,13 @@ async function attach(rmId: string, supplierId: number, isPreferred: boolean) {
 
 async function createWorkOrder(rmId: string, period: { month: number; year: number }, hidden: boolean) {
     await prisma.rMWorkOrder.create({
-        data: { rm_id: rmId, month: period.month, year: period.year, quantity: new Prisma.Decimal(10), status: "DRAFT", hidden_at: hidden ? new Date() : null, created_by: ACTOR },
+        data: { rm_id: rmId, month: period.month, year: period.year, quantity: new Prisma.Decimal(10), status: "DRAFT", created_by: ACTOR },
     });
+    if (hidden) await hide(rmId, period);
+}
+
+async function hide(rmId: string, period: { month: number; year: number }) {
+    await prisma.rMPlanningVisibility.create({ data: { rm_id: rmId, month: period.month, year: period.year, hidden_by: ACTOR } });
 }
 
 async function seedGroupedRms() {
@@ -175,6 +181,27 @@ describe("fetchRmPlanningScope", () => {
 
         const janScope = await fetchRmPlanningScope(prisma, { ...base, anchor: JAN, search: rm.barcode ?? RM_PREFIX, visibility: "VISIBLE" });
         expect(janScope.total).toBe(1);
+    });
+
+    test("an RM without a work order can be hidden and reads back hidden_at", async () => {
+        const rm = await createRm("NOWO-HIDDEN");
+        await hide(rm.id, DEC);
+        const visible = await fetchRmPlanningScope(prisma, { ...base, search: rm.barcode ?? RM_PREFIX, visibility: "VISIBLE" });
+        expect(visible.total).toBe(0);
+        const hidden = await fetchRmPlanningScope(prisma, { ...base, search: rm.barcode ?? RM_PREFIX, visibility: "HIDDEN" });
+        expect(hidden.rmIds).toEqual([rm.id]);
+        // RM engine mode lists RMs without an FG BOM; restore the setting afterwards.
+        const original = await prisma.forecastSetting.findUnique({ where: { id: 1 } });
+        await prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, fg_forecast_active: false }, update: { fg_forecast_active: false } });
+        try {
+            const list = await getForecastRm(prisma, { search: rm.barcode ?? RM_PREFIX, start_month: DEC.month, start_year: DEC.year, visibility: "HIDDEN" });
+            expect(list.items.map((item) => item.rm_slug)).toEqual([rm.slug]);
+            expect(list.items[0]?.planning?.work_order_id).toBeNull();
+            expect(list.items[0]?.planning?.hidden_at).toBeInstanceOf(Date);
+        } finally {
+            if (original) await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_forecast_active: original.fg_forecast_active } });
+            else await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
+        }
     });
 
     test("visible includes RMs with no work order and hidden_at null", async () => {

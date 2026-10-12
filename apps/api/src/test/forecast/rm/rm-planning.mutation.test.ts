@@ -14,6 +14,7 @@ const PERIOD = { month: 12, year: 2026 };
 
 async function cleanup(): Promise<void> {
     await prisma.rMNeedOverride.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+    await prisma.rMPlanningVisibility.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.rawMaterialForecastParam.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.rMWorkOrder.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.rMForecast.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
@@ -121,44 +122,36 @@ describe("savePlanningOverride / resetPlanningOverride", () => {
 });
 
 describe("setPlanningVisibility", () => {
-    test("hides only existing Work Orders and preserves quantity/status", async () => {
+    test("hides RMs with and without a Work Order and leaves Work Orders untouched", async () => {
         const withWo = await createRm("V-WO");
         const withoutWo = await createRm("V-NOWO");
         const wo = await prisma.rMWorkOrder.create({
             data: { rm_id: withWo.id, month: PERIOD.month, year: PERIOD.year, quantity: new Prisma.Decimal(1250), status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR },
         });
+        const body = { rm_slugs: [withWo.slug, withoutWo.slug], month: PERIOD.month, year: PERIOD.year };
 
-        const result = await setPlanningVisibility(
-            prisma,
-            { rm_slugs: [withWo.slug, withoutWo.slug], month: PERIOD.month, year: PERIOD.year, hidden: true },
-            ACTOR,
-        );
-        expect(result.count).toBe(1);
-        const updated = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: wo.id } });
-        expect(updated.hidden_at).not.toBeNull();
-        expect(Number(updated.quantity)).toBe(1250);
-        expect(updated.status).toBe("APPROVED");
+        expect((await setPlanningVisibility(prisma, { ...body, hidden: true }, ACTOR)).count).toBe(2);
+        // Idempotent: hiding again keeps one row per RM and period.
+        expect((await setPlanningVisibility(prisma, { ...body, hidden: true }, ACTOR)).count).toBe(2);
+        const rows = await prisma.rMPlanningVisibility.findMany({ where: { rm_id: { in: [withWo.id, withoutWo.id] } } });
+        expect(rows).toHaveLength(2);
+        expect(rows.every((row) => row.month === PERIOD.month && row.year === PERIOD.year && row.hidden_by === ACTOR)).toBe(true);
+        const untouched = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: wo.id } });
+        expect(Number(untouched.quantity)).toBe(1250);
+        expect(untouched.status).toBe("APPROVED");
+        expect(untouched.version).toBe(wo.version);
         // No implicit Work Order was created for the RM without one.
         expect(await prisma.rMWorkOrder.count({ where: { rm_id: withoutWo.id } })).toBe(0);
 
-        await setPlanningVisibility(
-            prisma,
-            { rm_slugs: [withWo.slug], month: PERIOD.month, year: PERIOD.year, hidden: false },
-            ACTOR,
-        );
-        expect((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: wo.id } })).hidden_at).toBeNull();
+        expect((await setPlanningVisibility(prisma, { ...body, hidden: false }, ACTOR)).count).toBe(2);
+        expect(await prisma.rMPlanningVisibility.count({ where: { rm_id: { in: [withWo.id, withoutWo.id] } } })).toBe(0);
     });
 
     test("visibility is scoped to the requested period only", async () => {
         const rm = await createRm("V-PERIOD");
-        const dec = await prisma.rMWorkOrder.create({
-            data: { rm_id: rm.id, month: 12, year: 2026, quantity: new Prisma.Decimal(10), created_by: ACTOR },
-        });
-        const jan = await prisma.rMWorkOrder.create({
-            data: { rm_id: rm.id, month: 1, year: 2027, quantity: new Prisma.Decimal(20), created_by: ACTOR },
-        });
         await setPlanningVisibility(prisma, { rm_slugs: [rm.slug], month: 12, year: 2026, hidden: true }, ACTOR);
-        expect((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: dec.id } })).hidden_at).not.toBeNull();
-        expect((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: jan.id } })).hidden_at).toBeNull();
+        await setPlanningVisibility(prisma, { rm_slugs: [rm.slug], month: 1, year: 2027, hidden: false }, ACTOR);
+        const rows = await prisma.rMPlanningVisibility.findMany({ where: { rm_id: rm.id } });
+        expect(rows.map((row) => `${row.year}-${row.month}`)).toEqual(["2026-12"]);
     });
 });

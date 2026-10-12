@@ -166,19 +166,17 @@ export const setPlanningVisibility = async (
     const month = Number(body.month);
     const year = Number(body.year);
     return db.$transaction(async (tx) => {
+        // RM row locks serialise concurrent hide/show of the same RMs.
         const rmIds = await lockRegularRms(tx, body.rm_slugs);
-        // Lock the existing Work Orders for the exact period before updating.
-        // RM without a Work Order is simply untouched (no implicit WO created).
-        await tx.$queryRaw<Array<{ id: number }>>(Prisma.sql`
-            SELECT id FROM rm_work_orders
-            WHERE rm_id IN (${Prisma.join(rmIds)}) AND month = ${month} AND year = ${year}
-            ORDER BY id
-            FOR UPDATE
-        `);
-        const updated = await tx.rMWorkOrder.updateMany({
-            where: { rm_id: { in: rmIds }, month, year },
-            data: { hidden_at: body.hidden ? new Date() : null, updated_by: actorEmail },
-        });
-        return { count: updated.count };
+        // Visibility is independent of Work Orders: an RM without one can be hidden too.
+        if (body.hidden) {
+            await tx.rMPlanningVisibility.createMany({
+                data: rmIds.map((rm_id) => ({ rm_id, month, year, hidden_by: actorEmail })),
+                skipDuplicates: true,
+            });
+        } else {
+            await tx.rMPlanningVisibility.deleteMany({ where: { rm_id: { in: rmIds }, month, year } });
+        }
+        return { count: rmIds.length };
     });
 };

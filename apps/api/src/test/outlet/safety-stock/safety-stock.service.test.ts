@@ -165,13 +165,14 @@ test("Forecast FG reads M−1 Outlet SS consistently in list, selected report an
     const request: import("@erp/shared/forecast/forecast.schema").RequestForecastReportDTO = { scope: "SELECTED", selected_ids: [fg.fg_slug],
         columns: ["fg_code", "safety_stock"],
         query: { start_month: 12, start_year: 2026, search: `${prefix}FG-1` } };
-    // One report column: the total with its Forecast + Outlet breakdown.
+    // One report column: print shows the Forecast + Outlet breakdown, CSV only the total.
     const breakdown = `${fg.safety_stock + 2} (FC ${fg.safety_stock} + Toko 2)`;
     const report = await reportRows(request);
     expect(report.rows).toEqual([{ fg_code: `${prefix}FG-1`, safety_stock: breakdown }]);
     const csv = (await reportCsv(request)).toString("utf8");
-    expect(csv).toContain("TOTAL SAFETY STOCK");
-    expect(csv).toContain(`${prefix}FG-1,${breakdown}`);
+    expect(csv).toContain("KODE,SIZE,TYPE,TOTAL SAFETY STOCK");
+    expect(csv).toContain(`,${fg.safety_stock + 2}\r\n`);
+    expect(csv).not.toContain("(FC ");
 });
 
 test("Forecast Outlet SS reads the weekly Sales of M−1 (year rollover) and follows the service level", async () => {

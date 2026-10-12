@@ -2,7 +2,7 @@ import type { FORECAST_EXPORT_MODE } from "../enums.js";
 import type { ResponseForecastDTO } from "./forecast.schema.js";
 
 export const FORECAST_REPORT_COLUMN_IDS = [
-    "fg_code", "fg_name", "distribution_percentage", "reference_distribution_percentage",
+    "fg_code", "fg_name", "fg_size", "fg_category", "distribution_percentage", "reference_distribution_percentage",
     "safety_percentage", "sales-history", "forecast-values", "add_ss_ratio",
     "total_forecast", "safety_stock", "safety_stock_outlet", "total_demand", "current_stock", "need_produce", "mape",
 ] as const;
@@ -28,14 +28,17 @@ export const formatSafetyStockBreakdown = (item: Pick<ResponseForecastDTO, "safe
     `${item.safety_stock + item.safety_stock_outlet} (FC ${item.safety_stock} + Toko ${item.safety_stock_outlet})`;
 
 /** Forecast report only; not an import template. Selection order is preserved. */
-export function buildForecastReportColumns(items: ResponseForecastDTO[], ids: readonly ForecastReportColumnId[], forecastPeriods?: Period[], mode: typeof FORECAST_EXPORT_MODE[number] = "DISPLAY"): ForecastReportColumn[] {
+export function buildForecastReportColumns(items: ResponseForecastDTO[], ids: readonly ForecastReportColumnId[], forecastPeriods?: Period[], mode: typeof FORECAST_EXPORT_MODE[number] = "DISPLAY", target: "PRINT" | "CSV" = "PRINT"): ForecastReportColumn[] {
     const pure = mode === "PURE";
+    const csv = target === "CSV";
     const grossTotal = (item: ResponseForecastDTO): number => item.monthly_data.reduce((sum, entry) => sum + (entry.gross_forecast ?? entry.base_forecast), 0);
     const history = periods(items.flatMap((item) => item.sales_history));
     const forecast = forecastPeriods ?? periods(items.flatMap((item) => item.monthly_data));
     const scalar: Partial<Record<ForecastReportColumnId, ForecastReportColumn[]>> = {
         fg_code: [{ label: "KODE", tone: "code", value: (item) => item.fg_code }],
         fg_name: [{ label: "NAMA FG", tone: "name", value: (item) => item.fg_name }],
+        fg_size: [{ label: "SIZE", tone: "name", value: (item) => item.fg_size === null ? null : `${item.fg_size} ml` }],
+        fg_category: [{ label: "TYPE", tone: "name", value: (item) => item.fg_category }],
         distribution_percentage: [{ label: "% EDAR", tone: "distribution", value: (item) => item.percentage_snapshot_available === false ? null : item.distribution_percentage }],
         reference_distribution_percentage: [{ label: "% ACUAN", tone: "reference", value: (item) => item.percentage_snapshot_available === false ? null : item.reference_distribution_percentage }],
         safety_percentage: [{ label: "% SAFETY", tone: "safety-percentage", value: (item) => item.percentage_snapshot_available === false ? null : item.safety_percentage }],
@@ -44,8 +47,8 @@ export function buildForecastReportColumns(items: ResponseForecastDTO[], ids: re
             { label: "% SAFETY MANUAL", tone: "safety-percentage", value: (item) => item.add_ss_ratio },
         ],
         total_forecast: [{ label: "TOTAL FORECAST", tone: "total-forecast", value: (item) => pure ? grossTotal(item) : item.total_forecast }],
-        // One column: the total with its two components so the sum is auditable.
-        safety_stock: [{ label: "TOTAL SAFETY STOCK", tone: "safety", value: (item) => formatSafetyStockBreakdown(item) }],
+        // One column: print shows the auditable breakdown, CSV the plain total quantity.
+        safety_stock: [{ label: "TOTAL SAFETY STOCK", tone: "safety", value: (item) => csv ? item.safety_stock + item.safety_stock_outlet : formatSafetyStockBreakdown(item) }],
         safety_stock_outlet: [],
         total_demand: [{ label: "JML FC", tone: "demand", value: (item) => pure ? grossTotal(item) + item.safety_stock : item.total_demand }],
         current_stock: [{ label: "STOK FISIK", tone: "stock", value: (item) => item.current_stock }],

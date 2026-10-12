@@ -48,6 +48,14 @@ const csvEscape = (value: unknown): string => {
     return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 };
 
+/** CSV identifies each FG by SIZE and TYPE right after its name (or code, when the name is hidden). */
+const withCsvFgIdentity = <T extends string>(ids: readonly T[]): (T | "fg_size" | "fg_category")[] => {
+    const rest = ids.filter((id) => id !== "fg_size" && id !== "fg_category");
+    const name = rest.indexOf("fg_name" as T);
+    const anchor = name >= 0 ? name : rest.indexOf("fg_code" as T);
+    return anchor < 0 ? rest : [...rest.slice(0, anchor + 1), "fg_size", "fg_category", ...rest.slice(anchor + 1)];
+};
+
 const toCsv = (headers: string[], rows: Record<string, unknown>[]): Buffer => {
     const lines = [headers.map(csvEscape).join(",")];
     for (const row of rows) lines.push(headers.map((header) => csvEscape(row[header])).join(","));
@@ -98,7 +106,7 @@ export const exportCsv = async (query: QueryForecastDTO): Promise<Buffer> => {
         return (await getForecast(tx, exportQuery, EXPORT_MAX_ROWS, { maxRows: EXPORT_MAX_ROWS })).items;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 120_000 });
     if (query.export_columns !== undefined) {
-        const columns = buildForecastReportColumns(rows, selectedIds ?? [], undefined, query.export_mode);
+        const columns = buildForecastReportColumns(rows, withCsvFgIdentity(selectedIds ?? []), undefined, query.export_mode, "CSV");
         return toCsv(columns.map((column) => column.label), rows.map((row) =>
             Object.fromEntries(columns.map((column) => [column.label, column.value(row)])),
         ));
@@ -202,7 +210,7 @@ export const bulkResetOthers = async (
 ): Promise<ResponseForecastResetDTO> =>
     bulkResetOthersForecast(prisma, fg_slugs, month, year, actorEmail);
 
-export const reportRows = async (request: import("@erp/shared/forecast/forecast.schema").RequestForecastReportDTO): Promise<import("@erp/shared/forecast/forecast.schema").ResponseForecastReportDTO> => {
+export const reportRows = async (request: import("@erp/shared/forecast/forecast.schema").RequestForecastReportDTO, target: "PRINT" | "CSV" = "PRINT"): Promise<import("@erp/shared/forecast/forecast.schema").ResponseForecastReportDTO> => {
     const { ResponseForecastReportSchema } = await import("@erp/shared/forecast/forecast.schema");
     const { Prisma } = await import("@prisma/client");
     const query: QueryForecastDTO = { ...request.query, start_month: request.query?.start_month ?? request.query?.month, start_year: request.query?.start_year ?? request.query?.year };
@@ -214,7 +222,8 @@ export const reportRows = async (request: import("@erp/shared/forecast/forecast.
         const periods = Array.from({ length: query.horizon ?? 4 }, (_, i) => { const date = new Date(Date.UTC(anchor.year, anchor.month - 1 + i, 1)); return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1 }; });
         const settings = await tx.forecastSetting.findUnique({ where: { id: 1 } });
         const history_periods = Array.from({ length: settings?.sales_history_months ?? 3 }, (_, i) => { const date = new Date(Date.UTC(anchor.year, anchor.month - 1 - (settings?.sales_history_months ?? 3) + i, 1)); return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1 }; });
-        const requested = request.columns ?? ["fg_code", "fg_name", "sales-history", "forecast-values", "total_forecast", "safety_stock", "safety_stock_outlet", "total_demand", "current_stock", "need_produce"];
+        const selection = request.columns ?? ["fg_code", "fg_name", "sales-history", "forecast-values", "total_forecast", "safety_stock", "safety_stock_outlet", "total_demand", "current_stock", "need_produce"] as const;
+        const requested = target === "CSV" ? withCsvFgIdentity(selection) : selection;
         const plan = requested.flatMap(key => {
             if (key === "sales-history" || key === "forecast-values") {
                 return (key === "sales-history" ? history_periods : periods).map(period => ({ key: `${key}:${period.year}:${period.month}`, label: `${key === "sales-history" ? "ACT" : "FC"} ${CSV_MONTHS_SHORT[period.month - 1]} ${period.year}`, value: (row: ResponseForecastDTO) => {
@@ -238,7 +247,7 @@ export const reportRows = async (request: import("@erp/shared/forecast/forecast.
             } }];
             if (key === "safety_stock_ratio") return [{ key, label: "%SAFETY SYSTEM", value: (row: ResponseForecastDTO) => row.safety_stock_summary?.safety_stock_ratio ?? null }];
             if (!isForecastReportColumnId(key)) throw new BadRequestError("Kolom tidak tersedia.");
-            const columns = buildForecastReportColumns(result.items, [key], periods, query.export_mode ?? "DISPLAY");
+            const columns = buildForecastReportColumns(result.items, [key], periods, query.export_mode ?? "DISPLAY", target);
             return columns.map((column, i) => ({ key: key === "add_ss_ratio" && i === 0 ? "safety_stock_ratio" : key, label: column.label, value: column.value }));
         });
         if (!plan.length || new Set(plan.map(column => column.key)).size !== plan.length) throw new BadRequestError("Pilih minimal satu kolom laporan tanpa duplikasi.");
@@ -247,7 +256,7 @@ export const reportRows = async (request: import("@erp/shared/forecast/forecast.
 };
 export const reportOthersRows = (request: import("@erp/shared/forecast/forecast.schema").RequestForecastOthersReportDTO) => reportRows({ ...request, query: { ...request.query, is_others: true } });
 export const reportCsv = async (request: import("@erp/shared/forecast/forecast.schema").RequestForecastReportDTO) => {
-    const data = await reportRows(request);
+    const data = await reportRows(request, "CSV");
     const lines = [data.columns.map(c => csvEscape(c.label)).join(","), ...data.rows.map(row => data.columns.map(c => csvEscape(row[c.key])).join(","))];
     return Buffer.from(`\uFEFF${lines.join("\r\n")}\r\n`, "utf8");
 };

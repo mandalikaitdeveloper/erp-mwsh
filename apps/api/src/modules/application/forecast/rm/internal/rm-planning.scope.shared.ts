@@ -123,10 +123,9 @@ export const fetchRmPlanningScope = async (
     const baseCte = Prisma.sql`
         WITH preferred AS (${PREFERRED_SUPPLIER_CTE}),
         visibility AS (
-            SELECT rm_id, BOOL_OR(hidden_at IS NOT NULL) AS hidden
-            FROM rm_work_orders
+            SELECT rm_id, true AS hidden
+            FROM rm_planning_visibilities
             WHERE year = ${anchor.year} AND month = ${anchor.month}
-            GROUP BY rm_id
         ),
         base AS (
             SELECT rm.id, rm.name, rm.barcode, rm.updated_at,

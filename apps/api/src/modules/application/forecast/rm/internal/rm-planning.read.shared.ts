@@ -7,7 +7,7 @@ import type { SelectedRM } from "./rm-forecast.types.shared.js";
 
 export type PlanningPeriod = { month: number; year: number };
 export type RmPlanningMode = "FG_BOM" | "RM_ENGINE";
-export type RmPlanningWorkOrderInfo = { id: number; hidden_at: Date | null };
+export type RmPlanningWorkOrderInfo = { id: number };
 
 export const planningKey = (rmId: string, year: number, month: number): string =>
     `${rmId}|${year}|${month}`;
@@ -59,6 +59,8 @@ export type ApplyRmPlanningContext = {
     overrides: Map<string, number>;
     locked: Set<string>;
     workOrder: RmPlanningWorkOrderInfo | null;
+    /** Recommendation hide for the anchor period; independent of the Work Order. */
+    hiddenAt: Date | null;
     mode: RmPlanningMode;
     group: RmPlanningGroupDTO | null;
     supplierPriorityValid: boolean;
@@ -95,7 +97,7 @@ export const applyRmPlanning = (
         group: ctx.group,
         supplier_priority_valid: ctx.supplierPriorityValid,
         work_order_id: ctx.workOrder?.id ?? null,
-        hidden_at: ctx.workOrder?.hidden_at ?? null,
+        hidden_at: ctx.hiddenAt,
         effective_horizon: effectiveHorizon,
         monthly: ctx.monthsWindow.map((month, index) => ({
             month: month.month,

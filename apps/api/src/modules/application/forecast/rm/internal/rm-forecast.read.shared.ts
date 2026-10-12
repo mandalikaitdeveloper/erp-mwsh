@@ -513,7 +513,7 @@ export const getForecastRm = async (
         fetchSalesHistoryMonths(db),
     ]);
 
-    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, preferredMap, recipeAvgMap, workOrders, corrections, openPoByRm, openPoMonthlyByRm] =
+    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, preferredMap, recipeAvgMap, workOrders, corrections, openPoByRm, openPoMonthlyByRm, visibilities] =
         await Promise.all([
             db.rMForecast.findMany({
                 where: {
@@ -546,7 +546,7 @@ export const getForecastRm = async (
             fetchRmAvgSales(db, rmIds, anchorYear, anchorMonth, safetyWindowMonths, useDirectIssuance),
             db.rMWorkOrder.findMany({
                 where: { rm_id: { in: rmIds }, month: anchorMonth, year: anchorYear },
-                select: { id: true, rm_id: true, status: true, quantity: true, version: true, approved_by: true, approved_at: true, hidden_at: true },
+                select: { id: true, rm_id: true, status: true, quantity: true, version: true, approved_by: true, approved_at: true },
             }),
             db.rMRecommendationCorrection.findMany({
                 where: { rm_id: { in: rmIds }, month: anchorMonth, year: anchorYear },
@@ -554,6 +554,10 @@ export const getForecastRm = async (
             }),
             fetchOpenPoQuantityMap(db, rmIds),
             fetchOpenPoMonthlyMap(db, rmIds, anchorYear, anchorMonth),
+            db.rMPlanningVisibility.findMany({
+                where: { rm_id: { in: rmIds }, month: anchorMonth, year: anchorYear },
+                select: { rm_id: true, hidden_at: true },
+            }),
         ]);
 
     const forecastsByRm = new Map<string, typeof forecasts>();
@@ -574,6 +578,7 @@ export const getForecastRm = async (
         ),
     );
     const workOrderByRm = new Map(workOrders.map((row) => [row.rm_id, row]));
+    const hiddenAtByRm = new Map(visibilities.map((row) => [row.rm_id, row.hidden_at]));
     const correctionByRm = new Map(corrections.map((row) => [row.rm_id, {
         quantity: row.quantity?.toNumber() ?? null, reason: row.reason, version: row.version,
         updated_by: row.updated_by, updated_at: row.updated_at,
@@ -639,6 +644,7 @@ export const getForecastRm = async (
                 overrides: overrideMap,
                 locked: lockedKeys,
                 workOrder: workOrderByRm.get(rm.id) ?? null,
+                hiddenAt: hiddenAtByRm.get(rm.id) ?? null,
                 mode,
                 group: groupInfo?.group ?? null,
                 supplierPriorityValid: groupInfo?.supplierPriorityValid ?? false,
@@ -692,7 +698,7 @@ export const getForecastRmDetail = async (
         month: m.month,
     }));
 
-    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, preferredMap, recipeAvgMap, workOrder, correction, openPoByRm, openPoMonthlyByRm] =
+    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, preferredMap, recipeAvgMap, workOrder, correction, openPoByRm, openPoMonthlyByRm, visibility] =
         await Promise.all([
             db.rMForecast.findMany({
                 where: {
@@ -722,7 +728,7 @@ export const getForecastRmDetail = async (
             fetchRmAvgSales(db, [rm_id], year, month, safetyWindowMonths, false),
             db.rMWorkOrder.findUnique({
                 where: { rm_id_month_year: { rm_id, month, year } },
-                select: { id: true, status: true, quantity: true, version: true, approved_by: true, approved_at: true, hidden_at: true },
+                select: { id: true, status: true, quantity: true, version: true, approved_by: true, approved_at: true },
             }),
             db.rMRecommendationCorrection.findUnique({
                 where: { rm_id_month_year: { rm_id, month, year } },
@@ -730,6 +736,10 @@ export const getForecastRmDetail = async (
             }),
             fetchOpenPoQuantityMap(db, [rm_id]),
             fetchOpenPoMonthlyMap(db, [rm_id], year, month),
+            db.rMPlanningVisibility.findUnique({
+                where: { rm_id_month_year: { rm_id, month, year } },
+                select: { hidden_at: true },
+            }),
         ]);
 
     const ssByPeriod = new Map<string, RMSafetyStockRow>();
@@ -786,7 +796,8 @@ export const getForecastRmDetail = async (
                 : response.effective_safety_stock,
         overrides: overrideMap,
         locked: lockedKeys,
-        workOrder: workOrder ? { id: workOrder.id, hidden_at: workOrder.hidden_at } : null,
+        workOrder: workOrder ? { id: workOrder.id } : null,
+        hiddenAt: visibility?.hidden_at ?? null,
         mode,
         group: groupMap.get(rm_id)?.group ?? null,
         supplierPriorityValid: groupMap.get(rm_id)?.supplierPriorityValid ?? false,
