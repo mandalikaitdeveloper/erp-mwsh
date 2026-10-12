@@ -59,7 +59,9 @@ export function UploadStep({ onUpload, isPending }: UploadStepProps) {
           </h3>
           <p className="text-sm text-muted-foreground max-w-md mt-2">
             Seret dan lepas file CSV di sini, atau klik tombol di bawah.
-            Kolom wajib: BARCODE, LOCATION, QTY.
+            Format: BARCODE lalu satu kolom per slug gudang RM (mis. BARCODE,
+            grm-kdn, grm-prd), atau BARCODE, LOCATION, QTY. Sel kosong
+            dilewati.
           </p>
         </div>
         <div className="flex flex-col items-center gap-4">

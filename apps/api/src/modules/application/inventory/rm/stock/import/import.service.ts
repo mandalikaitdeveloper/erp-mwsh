@@ -26,6 +26,53 @@ import { parsePeriodMonth, assertWithinCorrectionWindow } from "../stock.service
 const PREFIX = "rm:stock:import";
 const MAX_ROWS = 5000;
 
+type RawCell = { barcode: string; location: string; qty: string };
+
+function longFormatCells(headers: string[], dataRows: string[][], barcodeIdx: number): RawCell[] {
+  if (!headers.includes(RM_STOCK_IMPORT_HEADERS.qty)) {
+    throw new BadRequestError(`Header wajib '${RM_STOCK_IMPORT_HEADERS.qty}' tidak ditemukan`);
+  }
+  const locationIdx = headers.indexOf(RM_STOCK_IMPORT_HEADERS.location);
+  const qtyIdx = headers.indexOf(RM_STOCK_IMPORT_HEADERS.qty);
+  return dataRows.map((r) => ({
+    barcode: r[barcodeIdx] ?? "",
+    location: r[locationIdx] ?? "",
+    qty: r[qtyIdx] ?? "",
+  }));
+}
+
+function wideFormatCells(
+  headers: string[],
+  dataRows: string[][],
+  barcodeIdx: number,
+  knownLocations: Set<string>,
+): RawCell[] {
+  const validSlugs = [...knownLocations].join(", ");
+  const columns = headers.flatMap((header, index) =>
+    index === barcodeIdx ? [] : [{ slug: header.toLowerCase(), index }],
+  );
+  if (columns.length === 0) {
+    throw new BadRequestError(
+      `Header harus BARCODE,LOCATION,QTY atau BARCODE diikuti slug gudang RM (${validSlugs})`,
+    );
+  }
+  const seen = new Set<string>();
+  for (const { slug } of columns) {
+    if (!knownLocations.has(slug)) {
+      throw new BadRequestError(`Gudang '${slug}' tidak ditemukan. Slug gudang RM yang valid: ${validSlugs}`);
+    }
+    if (seen.has(slug)) throw new BadRequestError(`Kolom gudang '${slug}' duplikat`);
+    seen.add(slug);
+  }
+  // Empty cell = not counted; an explicit 0 still sets stock to 0.
+  return dataRows.flatMap((r) =>
+    columns.flatMap(({ slug, index }) => {
+      const qty = r[index] ?? "";
+      return qty.trim() ? [{ barcode: r[barcodeIdx] ?? "", location: slug, qty }] : [];
+    }),
+  );
+}
+
 export const preview = async (
   buffer: Buffer,
   ownerEmail: string,
@@ -36,15 +83,8 @@ export const preview = async (
   }
 
   const headers = rawRows[0]!.map((h) => h.toUpperCase().trim());
-  const expectedKeys = [
-    RM_STOCK_IMPORT_HEADERS.barcode,
-    RM_STOCK_IMPORT_HEADERS.location,
-    RM_STOCK_IMPORT_HEADERS.qty,
-  ];
-  for (const key of expectedKeys) {
-    if (!headers.includes(key)) {
-      throw new BadRequestError(`Header wajib '${key}' tidak ditemukan`);
-    }
+  if (!headers.includes(RM_STOCK_IMPORT_HEADERS.barcode)) {
+    throw new BadRequestError(`Header wajib '${RM_STOCK_IMPORT_HEADERS.barcode}' tidak ditemukan`);
   }
 
   const dataRows = rawRows.slice(1).filter((r) => r.some((c) => c.trim()));
@@ -52,17 +92,24 @@ export const preview = async (
     throw new PayloadTooLargeError(`File melebihi batas maksimum ${MAX_ROWS} baris`);
   }
 
-  const colIdx = {
-    barcode: headers.indexOf(RM_STOCK_IMPORT_HEADERS.barcode),
-    location: headers.indexOf(RM_STOCK_IMPORT_HEADERS.location),
-    qty: headers.indexOf(RM_STOCK_IMPORT_HEADERS.qty),
-  };
+  const warehouses = await prisma.warehouse.findMany({
+    where: { type: { has: "RAW_MATERIAL" }, deleted_at: null },
+    select: { slug: true },
+  });
+  // Warehouse slugs are always lowercase (normalizeSlug), so CSV codes are lowercased before matching.
+  const knownLocations = new Set(warehouses.map((w) => w.slug));
 
-  const parsedRows = dataRows.map((r) => {
+  const barcodeIdx = headers.indexOf(RM_STOCK_IMPORT_HEADERS.barcode);
+  // Long format: BARCODE,LOCATION,QTY. Wide format: BARCODE + one column per RM warehouse slug.
+  const cells = headers.includes(RM_STOCK_IMPORT_HEADERS.location)
+    ? longFormatCells(headers, dataRows, barcodeIdx)
+    : wideFormatCells(headers, dataRows, barcodeIdx, knownLocations);
+
+  const parsedRows = cells.map((cell) => {
     const rowObj = {
-      [RM_STOCK_IMPORT_HEADERS.barcode]: r[colIdx.barcode] ?? "",
-      [RM_STOCK_IMPORT_HEADERS.location]: r[colIdx.location] ?? "",
-      [RM_STOCK_IMPORT_HEADERS.qty]: r[colIdx.qty] ?? "",
+      [RM_STOCK_IMPORT_HEADERS.barcode]: cell.barcode,
+      [RM_STOCK_IMPORT_HEADERS.location]: cell.location.toLowerCase(),
+      [RM_STOCK_IMPORT_HEADERS.qty]: cell.qty,
     };
     const parsed = RMStockImportRowSchema.safeParse(rowObj);
     if (!parsed.success) {
@@ -84,21 +131,13 @@ export const preview = async (
   const barcodes = [
     ...new Set(parsedRows.map((r) => r.barcode).filter(Boolean)),
   ];
-  const [rms, warehouses] = await Promise.all([
-    prisma.rawMaterial.findMany({
-      where: { barcode: { in: barcodes }, deleted_at: null },
-      select: { barcode: true },
-    }),
-    prisma.warehouse.findMany({
-      where: { type: { has: "RAW_MATERIAL" }, deleted_at: null },
-      select: { slug: true },
-    }),
-  ]);
+  const rms = await prisma.rawMaterial.findMany({
+    where: { barcode: { in: barcodes }, deleted_at: null },
+    select: { barcode: true },
+  });
   const knownBarcodes = new Set(
     rms.map((r) => r.barcode).filter((b): b is string => b !== null),
   );
-  const knownLocations = new Set(warehouses.map((w) => w.slug));
-
   const rows: RMStockImportPreviewRow[] = parsedRows.map((r) => {
     const errors = [...r.errors];
     if (errors.length === 0) {
