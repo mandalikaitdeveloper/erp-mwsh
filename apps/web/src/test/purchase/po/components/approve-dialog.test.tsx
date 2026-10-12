@@ -89,4 +89,22 @@ describe("ApproveDialog", () => {
         fireEvent.click(submit);
         await waitFor(() => expect(approveMock).toHaveBeenLastCalledWith("po-new", { expected_version: 2, expected_exchange_rate_history_id: "snap-2" }));
     });
+
+    test("a newer server version offers a reload, then approves that version", async () => {
+        previewMock.mockImplementation(() => Promise.resolve({ ...preview, version: 5 }));
+        detailMock.mockResolvedValue({ ...pending, version: 5 });
+        approveMock.mockResolvedValue({ ...pending, status: "ORDERED", po_number: "PO-5" });
+        render(<ApproveDialog open onOpenChange={() => {}} po={pending} />, { wrapper });
+
+        expect(await screen.findByText(/Pratinjau dibuat untuk versi PO lain/)).toBeDefined();
+        const submit = screen.getByRole("button", { name: "Setujui" });
+        expect(submit.hasAttribute("disabled")).toBe(true);
+        fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Data" }));
+
+        await waitFor(() => expect(submit.hasAttribute("disabled")).toBe(false));
+        expect(screen.queryByText(/Pratinjau dibuat untuk versi PO lain/)).toBeNull();
+        fireEvent.click(submit);
+        await waitFor(() => expect(approveMock).toHaveBeenCalledWith("po-new", { expected_version: 5, expected_exchange_rate_history_id: "snap-1" }));
+    });
 });
+

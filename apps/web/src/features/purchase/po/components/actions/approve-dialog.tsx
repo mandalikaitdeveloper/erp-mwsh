@@ -37,6 +37,9 @@ export function ApproveDialog({
     // Approve only what is on screen: a settled preview computed for the version being confirmed.
     const previewMatchesVersion = preview.data?.version === currentVersion;
     const canApprove = preview.isSuccess && !preview.isFetching && previewMatchesVersion;
+    // The server already moved past the version this tab holds (e.g. corrected and resubmitted):
+    // offer the same reload as a version conflict so the dialog can catch up.
+    const serverVersionAhead = preview.data !== undefined && !previewMatchesVersion && !preview.isFetching;
     
     useEffect(() => {
         if (open) setErrorMessage(null);
@@ -79,7 +82,7 @@ export function ApproveDialog({
                         </DialogDescription>
                     </div>
                 </DialogHeader>
-                {isStale && <PoConflictNotice reloading={isReloading} onReload={() => void reload().catch(() => undefined)} />}
+                {(isStale || serverVersionAhead) && <PoConflictNotice reloading={isReloading} onReload={() => void reload().catch(() => undefined)} />}
                 
                 <div className="rounded-md border border-border p-3 text-sm">
                     <div className="grid grid-cols-2 gap-2">
@@ -101,7 +104,7 @@ export function ApproveDialog({
                             <Button type="button" variant="outline" size="sm" className="h-7 text-[11px]" onClick={() => void preview.refetch()}>Coba lagi</Button>
                         </div>
                     )}
-                    {preview.data && !previewMatchesVersion && !preview.isFetching && (
+                    {serverVersionAhead && (
                         <p role="alert" className="text-xs font-semibold text-warning">Pratinjau dibuat untuk versi PO lain. Muat ulang data PO sebelum menyetujui.</p>
                     )}
                     {preview.data && (
