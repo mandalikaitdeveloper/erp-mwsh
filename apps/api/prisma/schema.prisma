@@ -451,6 +451,19 @@ model ForecastSetting {
   @@map("forecast_settings")
 }
 
+// Shared horizon filters of the RM Recommendation page, one row per planning
+// group. Backend overrides the request's horizon/po_months with these values
+// whenever a group is queried, so every viewer sees the same periods.
+model RmRecommendationSetting {
+  group          RmPlanningGroup @id
+  need_horizon   Int             @default(4)
+  open_po_months Int             @default(3)
+  updated_by     String?         @db.VarChar(100)
+  updated_at     DateTime        @updatedAt
+
+  @@map("rm_recommendation_settings")
+}
+
 model ForecastGroup {
   id         String   @id @default(uuid())
   name       String   @db.VarChar(100)
@@ -1429,4 +1442,11 @@ enum ForecastHistoryAction {
   UPDATE
   DELETE
   CONFIRM
+}
+
+// Value-matched to RmPlanningGroupSchema in @erp/shared/forecast/rm/rm-planning.schema.
+enum RmPlanningGroup {
+  FFO
+  FP_IMPORT
+  FP_LOCAL
 }
