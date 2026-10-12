@@ -69,6 +69,13 @@ enum PurchaseApprovalCorrectionStatus {
   ADDRESSED
 }
 
+enum PurchaseApprovalCorrectionOutcome {
+  APPLIED
+  CHANGED
+  UNCHANGED
+  REMOVED
+}
+
 enum PurchaseOrderSource {
   FORECAST_WORK_ORDER
   MANUAL
@@ -264,7 +271,8 @@ model ExchangeRateHistory {
   fetched_at DateTime
   created_at DateTime @default(now())
 
-  work_orders RMWorkOrder[]
+  work_orders     RMWorkOrder[]
+  purchase_orders PurchaseOrder[]
 
   @@index([fetched_at(sort: Desc)])
   @@map("exchange_rate_history")
@@ -753,6 +761,7 @@ model RawMaterial {
   recommendation_corrections RMRecommendationCorrection[]
   work_order_changes         RMWorkOrderChange[]
   purchase_order_items       PurchaseOrderItem[]
+  purchase_approval_corrections PurchaseApprovalCorrection[]
 
   @@index([deleted_at])
   @@index([unit_id])
@@ -945,6 +954,8 @@ model PurchaseOrder {
   currency                 SupplierCurrency
   exchange_rate            Decimal                    @db.Decimal(18, 6)
   exchange_rate_date       DateTime?                  @db.Date
+  // Master snapshot locked at approval; null for IDR and for POs ordered before the lock existed.
+  exchange_rate_history_id String?
   version                  Int                        @default(1)
   po_date                  DateTime                   @db.Date
   expected_delivery_date   DateTime?                  @db.Date
@@ -971,6 +982,7 @@ model PurchaseOrder {
   receipts              PurchaseReceipt[]
   charges               PurchaseOrderCharge[]
   payment_terms         PurchaseOrderPaymentTerm[]
+  exchange_rate_history ExchangeRateHistory?       @relation(fields: [exchange_rate_history_id], references: [id], onDelete: Restrict)
 
   @@index([status, po_date])
   @@index([status, updated_at, id])
@@ -982,6 +994,7 @@ model PurchaseOrder {
   @@index([total_amount(sort: Desc), id])
   @@index([created_at(sort: Desc), id])
   @@index([payment_status, po_date])
+  @@index([exchange_rate_history_id])
   @@index([po_number(ops: raw("gin_trgm_ops"))], type: Gin, map: "purchase_orders_po_number_trgm_idx")
   @@index([slug(ops: raw("gin_trgm_ops"))], type: Gin, map: "purchase_orders_slug_trgm_idx")
   @@map("purchase_orders")
@@ -1019,6 +1032,11 @@ model PurchaseOrderItem {
   manual_qty             Decimal   @default(0) @db.Decimal(18, 2)
   manual_reason          String?   @db.VarChar(500)
   unit_price             Decimal   @db.Decimal(18, 2)
+  // Snapshots in PO currency / IDR. Nullable so the API version still running during
+  // `migrate deploy` keeps writing drafts; readers fall back to the line formula.
+  unit_price_idr         Decimal?  @db.Decimal(18, 2)
+  line_total             Decimal?  @db.Decimal(18, 2)
+  line_total_idr         Decimal?  @db.Decimal(18, 2)
   expected_delivery_date DateTime? @db.Date
   notes                  String?   @db.Text
   override_reason        String?   @db.VarChar(500)
@@ -1146,14 +1164,20 @@ model PurchaseApprovalCorrection {
   field                String?                          @db.VarChar(100)
   previous_value       Json?
   suggested_value      Json?
-  reason               String                           @db.VarChar(500)
+  reason               String?                          @db.VarChar(500)
   status               PurchaseApprovalCorrectionStatus @default(OPEN)
   addressed_at         DateTime?
   created_at           DateTime                         @default(now())
+  anchor_rm_id         String?                          @db.VarChar(36)
+  anchor_sort_order    Int?
+  outcome              PurchaseApprovalCorrectionOutcome?
+  outcome_value        Json?
 
-  approval PurchaseApproval @relation(fields: [purchase_approval_id], references: [id], onDelete: Restrict)
+  approval  PurchaseApproval @relation(fields: [purchase_approval_id], references: [id], onDelete: Restrict)
+  anchor_rm RawMaterial?     @relation(fields: [anchor_rm_id], references: [id], onDelete: Restrict)
 
   @@index([purchase_approval_id, status])
+  @@index([anchor_rm_id])
   @@map("purchase_approval_corrections")
 }
 
