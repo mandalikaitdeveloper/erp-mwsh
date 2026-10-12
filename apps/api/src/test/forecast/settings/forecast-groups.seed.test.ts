@@ -69,17 +69,14 @@ describe("buildForecastGroupSeedPlans", () => {
             {
                 fg_code: "FG-ROSE-002",
                 role: "VIAL",
-                mirror_source_fg_code: "FG-ROSE-100",
             },
             {
                 fg_code: "FG-ROSE-100",
                 role: "MAIN_BOTTLE",
-                mirror_source_fg_code: null,
             },
             {
                 fg_code: "FG-ROSE-110",
                 role: "VIAL",
-                mirror_source_fg_code: "FG-ROSE-100",
             },
         ]);
     });
@@ -107,7 +104,7 @@ describe("applyForecastGroupSeedPlans", () => {
         const id = await createFinishGood("NOOP");
         const plans: ForecastGroupSeedPlan[] = [{
             name: "Noop", name_key: `${TEST_NAME_KEY_PREFIX}NOOP`,
-            members: [{ fg_code: `${TEST_CODE_PREFIX}NOOP`, role: "SINGLE", mirror_source_fg_code: null }],
+            members: [{ fg_code: `${TEST_CODE_PREFIX}NOOP`, role: "SINGLE" }],
         }];
         await prisma.$transaction((tx) => applyForecastGroupSeedPlans(tx, plans, [`${TEST_CODE_PREFIX}NOOP`], SEED_ACTOR));
         const before = await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: id } });
@@ -120,20 +117,20 @@ describe("applyForecastGroupSeedPlans", () => {
     });
     test("is idempotent and clears only stale seed-owned memberships", async () => {
         const anchorId = await createFinishGood("ANCHOR");
-        const mirrorId = await createFinishGood("MIRROR");
+        const vialId = await createFinishGood("VIAL");
         const staleId = await createFinishGood("STALE");
         const nameKey = `${TEST_NAME_KEY_PREFIX}ROSE`;
         const plans: ForecastGroupSeedPlan[] = [{
             name: "Seed Group Rose",
             name_key: nameKey,
             members: [
-                { fg_code: `${TEST_CODE_PREFIX}ANCHOR`, role: "MAIN_BOTTLE", mirror_source_fg_code: null },
-                { fg_code: `${TEST_CODE_PREFIX}MIRROR`, role: "VIAL", mirror_source_fg_code: `${TEST_CODE_PREFIX}ANCHOR` },
+                { fg_code: `${TEST_CODE_PREFIX}ANCHOR`, role: "MAIN_BOTTLE" },
+                { fg_code: `${TEST_CODE_PREFIX}VIAL`, role: "VIAL" },
             ],
         }];
         const managedCodes = [
             `${TEST_CODE_PREFIX}ANCHOR`,
-            `${TEST_CODE_PREFIX}MIRROR`,
+            `${TEST_CODE_PREFIX}VIAL`,
             `${TEST_CODE_PREFIX}STALE`,
         ];
 
@@ -154,23 +151,20 @@ describe("applyForecastGroupSeedPlans", () => {
 
         expect(await prisma.forecastGroup.count({ where: { name_key: nameKey } })).toBe(1);
         const params = await prisma.finishGoodForecastParam.findMany({
-            where: { fg_id: { in: [anchorId, mirrorId, staleId] } },
+            where: { fg_id: { in: [anchorId, vialId, staleId] } },
             orderBy: { fg_id: "asc" },
         });
         expect(params.find((row) => row.fg_id === anchorId)).toMatchObject({
             forecast_group_id: seedGroup.id,
             forecast_role: "MAIN_BOTTLE",
-            mirror_source_fg_id: null,
         });
-        expect(params.find((row) => row.fg_id === mirrorId)).toMatchObject({
+        expect(params.find((row) => row.fg_id === vialId)).toMatchObject({
             forecast_group_id: seedGroup.id,
             forecast_role: "VIAL",
-            mirror_source_fg_id: anchorId,
         });
         expect(params.find((row) => row.fg_id === staleId)).toMatchObject({
             forecast_group_id: null,
             forecast_role: null,
-            mirror_source_fg_id: null,
         });
     });
 
@@ -194,8 +188,8 @@ describe("applyForecastGroupSeedPlans", () => {
             name: "Seed Group Protected",
             name_key: `${TEST_NAME_KEY_PREFIX}PROTECTED`,
             members: [
-                { fg_code: `${TEST_CODE_PREFIX}PROTECTED`, role: "MAIN_BOTTLE", mirror_source_fg_code: null },
-                { fg_code: `${TEST_CODE_PREFIX}NEW`, role: "VIAL", mirror_source_fg_code: `${TEST_CODE_PREFIX}PROTECTED` },
+                { fg_code: `${TEST_CODE_PREFIX}PROTECTED`, role: "MAIN_BOTTLE" },
+                { fg_code: `${TEST_CODE_PREFIX}NEW`, role: "VIAL" },
             ],
         }];
 
@@ -222,8 +216,8 @@ describe("applyForecastGroupSeedPlans", () => {
             name: "Seed Group Missing",
             name_key: nameKey,
             members: [
-                { fg_code: `${TEST_CODE_PREFIX}MISSING-A`, role: "MAIN_BOTTLE", mirror_source_fg_code: null },
-                { fg_code: `${TEST_CODE_PREFIX}MISSING-B`, role: "VIAL", mirror_source_fg_code: `${TEST_CODE_PREFIX}MISSING-A` },
+                { fg_code: `${TEST_CODE_PREFIX}MISSING-A`, role: "MAIN_BOTTLE" },
+                { fg_code: `${TEST_CODE_PREFIX}MISSING-B`, role: "VIAL" },
             ],
         }];
 

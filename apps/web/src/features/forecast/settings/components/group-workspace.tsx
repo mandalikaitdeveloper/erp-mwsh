@@ -90,7 +90,6 @@ export function GroupWorkspace() {
         const members = draftMembers.map((m) => ({
             fg_slug: m.fg_slug,
             role: m.role,
-            mirror_source_fg_slug: m.mirror_source_fg_slug,
             reference_distribution_percentage: m.reference_distribution_percentage,
             distribution_percentage: m.distribution_percentage,
             safety_percentage: m.safety_percentage,
@@ -179,7 +178,6 @@ export function GroupWorkspace() {
                     fg_code: fg.fg_code,
                     fg_name: fg.fg_name,
                     role: null,
-                    mirror_source_fg_slug: null,
                     reference_distribution_percentage: fg.reference_distribution_percentage,
                     distribution_percentage: fg.distribution_percentage,
                     safety_percentage: fg.safety_percentage,

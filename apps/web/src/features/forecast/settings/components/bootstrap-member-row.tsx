@@ -22,7 +22,6 @@ type BootstrapMemberPatch = Partial<Omit<z.output<typeof RequestForecastGroupMem
 
 interface BootstrapMemberRowProps {
     member: BootstrapMember;
-    groupMembers: BootstrapMember[];
     onPatch: (patch: BootstrapMemberPatch) => void;
     onRemove: () => void;
     onValidityChange?: (
@@ -41,8 +40,7 @@ function memberLabel(member: BootstrapMember): string {
     return member.fg_name || member.fg_slug;
 }
 
-export function BootstrapMemberRow({ member, groupMembers, onPatch, onRemove, onValidityChange }: BootstrapMemberRowProps) {
-    const mirrorCandidates = groupMembers.filter((m) => m.fg_slug !== member.fg_slug);
+export function BootstrapMemberRow({ member, onPatch, onRemove, onValidityChange }: BootstrapMemberRowProps) {
     const [edar, setEdar] = useState(formatValue(member.distribution_percentage));
     const [safety, setSafety] = useState(formatValue(member.safety_percentage));
 
@@ -117,35 +115,6 @@ export function BootstrapMemberRow({ member, groupMembers, onPatch, onRemove, on
                         </SelectContent>
                     </Select>
                 </div>
-
-                {member.role === "VIAL" && (
-                    <div className="space-y-1">
-                        <Label className="text-[9px] font-extrabold uppercase text-muted-foreground">
-                            Sumber Mirror
-                        </Label>
-                        <Select
-                            value={member.mirror_source_fg_slug ?? "none"}
-                            onValueChange={(value) =>
-                                onPatch({ mirror_source_fg_slug: value === "none" ? null : value })
-                            }
-                        >
-                            <SelectTrigger
-                                aria-label={`Sumber Mirror ${memberLabel(member)}`}
-                                className="h-8 w-full text-xs"
-                            >
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="none">—</SelectItem>
-                                {mirrorCandidates.map((m) => (
-                                    <SelectItem key={m.fg_slug} value={m.fg_slug} className="text-xs">
-                                        {memberLabel(m)}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                    </div>
-                )}
 
                 <div className="space-y-1">
                     <Label className={FIELD_LABEL}>ACUAN (%)</Label>

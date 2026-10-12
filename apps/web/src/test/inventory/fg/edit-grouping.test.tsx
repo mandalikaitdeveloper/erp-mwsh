@@ -42,7 +42,7 @@ function choose(label: string, option: string) {
     fireEvent.click(screen.getByRole("option", { name: option }));
 }
 function member(slug: string, code: string, name: string): ResponseForecastGroupMemberDTO {
-    return { fg_slug: slug, fg_code: code, fg_name: name, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: null, distribution_percentage: 20, safety_percentage: 10, is_forecast_eligible: true };
+    return { fg_slug: slug, fg_code: code, fg_name: name, role: "MAIN_BOTTLE", reference_distribution_percentage: null, distribution_percentage: 20, safety_percentage: 10, is_forecast_eligible: true };
 }
 async function save() {
     fireEvent.click(screen.getByRole("button", { name: "Update Produk" }));
@@ -69,26 +69,25 @@ test("initial assignment comes from member metadata; ordinary update omits group
     mount(); expect(screen.getByRole("combobox", { name: "Peran FG" }).textContent).toBe("Main Bottle");
     const body = await save(); expect(body.forecast_group_change).toBeUndefined(); expect(body.forecast_group).toBeUndefined();
 });
-test("member detail initializes mirror role and source absent from FG membership", async () => {
-    state.groups[state.first].members[0].role = "VIAL"; state.groups[state.first].members[0].mirror_source_fg_slug = "source";
-    mount(); expect(screen.getByRole("combobox", { name: "Peran FG" }).textContent).toBe("Vial"); expect(screen.getByRole("combobox", { name: "Sumber mirror" }).textContent).toContain("SRC");
+test("member detail initializes role absent from FG membership", async () => {
+    state.groups[state.first].members[0].role = "VIAL";
+    mount(); expect(screen.getByRole("combobox", { name: "Peran FG" }).textContent).toBe("Vial");
     expect((await save()).forecast_group_change).toBeUndefined();
 });
-test("role and source changes keep current version and exclude self source", async () => {
-    mount(); choose("Peran FG", "Vial"); fireEvent.click(screen.getByRole("combobox", { name: "Sumber mirror" }));
-    expect(screen.queryByRole("option", { name: "FG-A — Product" })).toBeNull(); fireEvent.click(screen.getByRole("option", { name: "SRC — Source" }));
-    expect((await save()).forecast_group_change).toEqual({ current: { id: state.first, version: 2 }, next: { id: state.first, version: 2, role: "VIAL", mirror_source_fg_slug: "source" } });
+test("role change keeps current version", async () => {
+    mount(); choose("Peran FG", "Vial");
+    expect((await save()).forecast_group_change).toEqual({ current: { id: state.first, version: 2 }, next: { id: state.first, version: 2, role: "VIAL" } });
 });
 test("move uses distinct source and destination versions", async () => {
     mount(); choose("Grup forecast", "Group Two (1 FG)"); choose("Peran FG", "Atomizer");
-    expect((await save()).forecast_group_change).toEqual({ current: { id: state.first, version: 2 }, next: { id: state.second, version: 7, role: "ATOMIZER", mirror_source_fg_slug: null } });
+    expect((await save()).forecast_group_change).toEqual({ current: { id: state.first, version: 2 }, next: { id: state.second, version: 7, role: "ATOMIZER" } });
 });
 test("detach is explicit null", async () => {
     mount(); choose("Grup forecast", "Tanpa grup"); expect((await save()).forecast_group_change).toEqual({ current: { id: state.first, version: 2 }, next: null });
 });
 test("attach starts from explicit null", async () => {
     state.fg.forecast_group = null; mount(); choose("Grup forecast", "Group Two (1 FG)");
-    expect((await save()).forecast_group_change).toEqual({ current: null, next: { id: state.second, version: 7, role: null, mirror_source_fg_slug: null } });
+    expect((await save()).forecast_group_change).toEqual({ current: null, next: { id: state.second, version: 7, role: null } });
 });
 test("background refresh preserves product and grouping drafts and captured baseline", async () => {
     const view = mount(); fireEvent.change(screen.getByLabelText(/NAMA PRODUK/), { target: { value: "Unsaved" } }); choose("Peran FG", "Atomizer");
@@ -116,7 +115,7 @@ test("reload follows externally moved membership while preserving the requested 
     state.fg.forecast_group = { id: state.second, name: "Group Two", role: "MAIN_BOTTLE" }; state.groups[state.second].members.push(member("fg-a", "FG-A", "Product"));
     state.groups[state.first].members = state.groups[state.first].members.filter(m => m.fg_slug !== "fg-a"); state.groups[state.first].version = 4;
     fireEvent.click(screen.getByRole("button", { name: "Muat ulang grouping" })); await waitFor(() => expect(screen.getByRole("button", { name: "Muat ulang grouping" }).hasAttribute("disabled")).toBe(false)); expect(state.refreshGroup).toHaveBeenCalledWith(state.second);
-    const body = await save(); expect(body.forecast_group_change.current).toEqual({ id: state.second, version: 7 }); expect(body.forecast_group_change.next).toEqual({ id: state.first, version: 4, role: "ATOMIZER", mirror_source_fg_slug: null });
+    const body = await save(); expect(body.forecast_group_change.current).toEqual({ id: state.second, version: 7 }); expect(body.forecast_group_change.next).toEqual({ id: state.first, version: 4, role: "ATOMIZER" });
 });
 test("reload adopts external membership changes when grouping draft was untouched", async () => {
     mount(); fireEvent.change(screen.getByLabelText(/NAMA PRODUK/), { target: { value: "Unsaved" } });

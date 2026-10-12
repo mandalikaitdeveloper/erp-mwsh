@@ -11,7 +11,7 @@ import { SelectFilter } from "@/components/ui/form/select";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
-export type GroupFieldErrors = Partial<Record<"id" | "version" | "role" | "mirror_source_fg_slug", string>>;
+export type GroupFieldErrors = Partial<Record<"id" | "version" | "role", string>>;
 type Props = {
     value: RequestForecastGroupAssignmentDTO | null | undefined;
     onChange: (value: RequestForecastGroupAssignmentDTO | null) => void;
@@ -47,7 +47,7 @@ export function ForecastGroupFields({ value, onChange, errors = {}, eligible = t
             const result = await detail.refetch();
             if (result.isError || !result.data) throw new Error("Gagal memuat grup terpilih. Coba lagi.");
             const latest = currentValue.current;
-            if (latest?.id === value.id) onChange({ ...latest, version: result.data.version, mirror_source_fg_slug: result.data.members.some(m => m.fg_slug === latest.mirror_source_fg_slug) ? latest.mirror_source_fg_slug : null });
+            if (latest?.id === value.id) onChange({ ...latest, version: result.data.version });
         } catch (error) {
             setReloadError(error instanceof Error ? error.message : "Gagal memuat grup terpilih. Coba lagi.");
         } finally { onReloadingChange?.(false); }
@@ -68,7 +68,7 @@ export function ForecastGroupFields({ value, onChange, errors = {}, eligible = t
                 <CreateForecastGroup disabled={!eligible} onCancel={() => setCreateOpen(false)} onBusyChange={busy => { setCreating(busy); onCreatingChange?.(busy); }} onCreated={group => {
                     setCreatedGroup({ id: group.id, name: group.name });
                     setSearch(""); setPage(1); setCreateOpen(false);
-                    if (eligible) onChange({ id: group.id, version: group.version, role: null, mirror_source_fg_slug: null });
+                    if (eligible) onChange({ id: group.id, version: group.version, role: null });
                 }} />
             </Can>}
             <SelectFilter
@@ -97,7 +97,7 @@ export function ForecastGroupFields({ value, onChange, errors = {}, eligible = t
                 onChange={key => {
                     if (key === "none") return onChange(null);
                     const group = options.find(g => g.id === key);
-                    if (group) onChange({ id: group.id, version: group.version, role: null, mirror_source_fg_slug: null });
+                    if (group) onChange({ id: group.id, version: group.version, role: null });
                 }}
             />
             {fieldError(errors.id)}
@@ -110,32 +110,13 @@ export function ForecastGroupFields({ value, onChange, errors = {}, eligible = t
                 <Label className={labelClass} htmlFor={`${id}-role`}>Peran FG</Label>
                 <Select value={value.role ?? "none"} onValueChange={key => {
                     const role = ForecastRoleEnumSchema.safeParse(key);
-                    onChange({ ...value, role: role.success ? role.data : null, mirror_source_fg_slug: null });
+                    onChange({ ...value, role: role.success ? role.data : null });
                 }}>
                     <SelectTrigger id={`${id}-role`} className="w-full"><SelectValue /></SelectTrigger>
                     <SelectContent><SelectItem value="none">Belum ditentukan</SelectItem>{ForecastRoleEnumSchema.options.map(role => <SelectItem key={role} value={role}>{FORECAST_ROLE_LABEL[role]}</SelectItem>)}</SelectContent>
                 </Select>
                 {fieldError(errors.role)}
-                {value.role === "VIAL" && <>
-                    <Label className={labelClass} htmlFor={`${id}-source`}>Sumber mirror</Label>
-                    <SelectFilter
-                        id={`${id}-source`}
-                        aria-label="Sumber mirror"
-                        aria-invalid={Boolean(errors.mirror_source_fg_slug)}
-                        variant="outline"
-                        value={value.mirror_source_fg_slug ?? "none"}
-                        placeholder="Pilih sumber mirror"
-                        canSearching
-                        isLoading={detail.isLoading}
-                        options={[
-                            { value: "none", label: "Belum ditentukan" },
-                            ...(selected?.members.filter(m => m.fg_slug !== fgSlug).map(m => ({ value: m.fg_slug, label: `${m.fg_code} — ${m.fg_name}` })) ?? []),
-                        ]}
-                        onChange={key => onChange({ ...value, mirror_source_fg_slug: key === "none" ? null : String(key) })}
-                    />
-                    {fieldError(errors.mirror_source_fg_slug)}
-                </>}
-                {(!value.role || (value.role === "VIAL" && !value.mirror_source_fg_slug)) && <p className="text-xs text-warning">Konfigurasi belum lengkap. FG tetap dapat disimpan dan akan muncul dalam diagnostik grup.</p>}
+                {!value.role && <p className="text-xs text-warning">Konfigurasi belum lengkap. FG tetap dapat disimpan dan akan muncul dalam diagnostik grup.</p>}
                 <div className="rounded-md border border-border bg-muted/50 p-3 text-xs text-muted-foreground">
                     {selected && <p>{selected.members.length} anggota · EDAR {selected.totals.edar}% · ACUAN {selected.totals.acuan}%</p>}
                     <p>{fgSlug ? "ACUAN yang tersimpan tetap dipertahankan; ACUAN yang belum ada mengikuti EDAR." : "ACUAN awal FG mengikuti distribusi (EDAR). Anggota lain tetap memakai pengaturan masing-masing."}</p>
@@ -153,6 +134,6 @@ export function ForecastGroupSummary({ value }: Pick<Props, "value">) {
     const group = useGroup(value?.id);
     return <div className="rounded-md border border-border bg-card p-4">
         <h3 className="mb-2 text-sm font-bold">Forecast Grouping</h3>
-        {value ? <div className="space-y-1 text-sm"><p>{group.data?.name ?? "Grup terpilih"} · {value.role ? FORECAST_ROLE_LABEL[value.role] : "Peran belum ditentukan"}</p>{value.role === "VIAL" && <p className="text-muted-foreground">Sumber: {group.data?.members.find(m => m.fg_slug === value.mirror_source_fg_slug)?.fg_name ?? "Belum ditentukan"}</p>}</div> : <p className="text-sm text-muted-foreground">Tanpa grup forecast.</p>}
+        {value ? <div className="space-y-1 text-sm"><p>{group.data?.name ?? "Grup terpilih"} · {value.role ? FORECAST_ROLE_LABEL[value.role] : "Peran belum ditentukan"}</p></div> : <p className="text-sm text-muted-foreground">Tanpa grup forecast.</p>}
     </div>;
 }

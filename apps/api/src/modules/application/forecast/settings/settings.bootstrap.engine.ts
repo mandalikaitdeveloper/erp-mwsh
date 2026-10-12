@@ -46,11 +46,6 @@ const FORECAST_CATEGORY_FAMILIES = new Set([
 const MAIN_BOTTLE_CODE = /^(?:PP|PW|PU)(\d+)([A-Z])/i;
 const VIAL_CODE = /^V(\d+)([A-Z])/i;
 const ANCHOR_SIZES = new Set([100, 110, 120]);
-const MIRROR_SIZE_PRIORITY = new Map([
-    [100, 0],
-    [110, 1],
-    [120, 2],
-]);
 
 const normalizeCategorySlug = (categorySlug: string | null): string =>
     categorySlug?.trim().toLowerCase() ?? "";
@@ -77,16 +72,6 @@ const sortByCode = (
         right.fg_code ?? "",
     );
     return codeComparison || left.fg_slug.localeCompare(right.fg_slug);
-};
-
-const sortMirrorSources = (
-    left: ForecastBootstrapMetadata,
-    right: ForecastBootstrapMetadata,
-): number => {
-    const sizeComparison =
-        (MIRROR_SIZE_PRIORITY.get(left.size) ?? Number.MAX_SAFE_INTEGER) -
-        (MIRROR_SIZE_PRIORITY.get(right.size) ?? Number.MAX_SAFE_INTEGER);
-    return sizeComparison || sortByCode(left, right);
 };
 
 export function normalizeForecastGroupName(name: string): string {
@@ -121,104 +106,61 @@ const codeBottle = (item: ForecastBootstrapMetadata): CodeBottle | null => {
     return null;
 };
 
-const codeMainBottles = (
-    item: ForecastBootstrapMetadata,
-    groupMembers: ForecastBootstrapMetadata[],
-    family: string,
-): ForecastBootstrapMetadata[] =>
-    groupMembers
-        .filter((member) => {
-            if (member.fg_slug === item.fg_slug) return false;
-            const bottle = codeBottle(member);
-            return bottle?.role === "MAIN_BOTTLE" && bottle.family === family;
-        })
-        .sort(sortMirrorSources);
-
-const matchingAnchors = (
+const hasMatchingAnchor = (
     item: ForecastBootstrapMetadata,
     groupMembers: ForecastBootstrapMetadata[],
     hampersOnly: boolean,
-): ForecastBootstrapMetadata[] =>
-    groupMembers
-        .filter(
-            (member) =>
-                member.fg_slug !== item.fg_slug &&
-                categoryFamily(member.category_slug) ===
-                    categoryFamily(item.category_slug) &&
-                ANCHOR_SIZES.has(member.size) &&
-                (!hampersOnly || isHampersCategory(member.category_slug)),
-        )
-        .sort(sortMirrorSources);
+): boolean =>
+    groupMembers.some(
+        (member) =>
+            member.fg_slug !== item.fg_slug &&
+            categoryFamily(member.category_slug) ===
+                categoryFamily(item.category_slug) &&
+            ANCHOR_SIZES.has(member.size) &&
+            (!hampersOnly || isHampersCategory(member.category_slug)),
+    );
 
 const resolveRole = (
     item: ForecastBootstrapMetadata,
     groupMembers: ForecastBootstrapMetadata[],
 ): {
     role: ForecastRole;
-    mirrorSourceFgSlug: string | null;
     diagnostic?: ResponseForecastDiagnosticDTO;
 } => {
     const normalizedCategory = normalizeCategorySlug(item.category_slug);
     const family = categoryFamily(normalizedCategory);
 
     if (isOthersCategorySlug(normalizedCategory) === true) {
-        return {
-            role: "SINGLE",
-            mirrorSourceFgSlug: null,
-        };
+        return { role: "SINGLE" };
     }
 
     if (normalizedCategory === "atomizer") {
-        return { role: "ATOMIZER", mirrorSourceFgSlug: null };
+        return { role: "ATOMIZER" };
     }
 
     const bottle = codeBottle(item);
     if (bottle?.role === "MAIN_BOTTLE") {
-        return { role: "MAIN_BOTTLE", mirrorSourceFgSlug: null };
+        return { role: "MAIN_BOTTLE" };
     }
     if (bottle?.role === "VIAL") {
-        const mains = codeMainBottles(item, groupMembers, bottle.family);
-        if (mains.length > 0) {
-            return { role: "VIAL", mirrorSourceFgSlug: mains[0]!.fg_slug };
-        }
-        return {
-            role: "VIAL",
-            mirrorSourceFgSlug: null,
-            diagnostic: ambiguityDiagnostic(
-                item,
-                "mirror_source_fg_slug",
-                "Vial tidak punya Main Bottle dengan huruf keluarga yang sama",
-            ),
-        };
+        return { role: "VIAL" };
     }
 
     if (
         FORECAST_CATEGORY_FAMILIES.has(family) &&
-        !isHampersCategory(normalizedCategory)
+        !isHampersCategory(normalizedCategory) &&
+        hasMatchingAnchor(item, groupMembers, true) &&
+        (ANCHOR_SIZES.has(item.size) || item.size === 2)
     ) {
-        const hampersAnchors = matchingAnchors(item, groupMembers, true);
-        if (
-            hampersAnchors.length > 0 &&
-            (ANCHOR_SIZES.has(item.size) || item.size === 2)
-        ) {
-            return {
-                role: "VIAL",
-                mirrorSourceFgSlug: hampersAnchors[0]!.fg_slug,
-            };
-        }
+        return { role: "VIAL" };
     }
 
     if (FORECAST_CATEGORY_FAMILIES.has(family) && item.size === 2) {
-        const anchors = matchingAnchors(item, groupMembers, false);
-        if (anchors.length > 0) {
-            return {
-                role: "VIAL",
-                mirrorSourceFgSlug: anchors[0]!.fg_slug,
-            };
+        if (hasMatchingAnchor(item, groupMembers, false)) {
+            return { role: "VIAL" };
         }
         return {
             role: "SINGLE",
-            mirrorSourceFgSlug: null,
             diagnostic: ambiguityDiagnostic(
                 item,
                 "size",
@@ -228,12 +170,11 @@ const resolveRole = (
     }
 
     if (FORECAST_CATEGORY_FAMILIES.has(family) && ANCHOR_SIZES.has(item.size)) {
-        return { role: "MAIN_BOTTLE", mirrorSourceFgSlug: null };
+        return { role: "MAIN_BOTTLE" };
     }
 
     return {
         role: "SINGLE",
-        mirrorSourceFgSlug: null,
         diagnostic: ambiguityDiagnostic(
             item,
             undefined,
@@ -256,7 +197,6 @@ const buildMemberSuggestion = (
             fg_code: item.fg_code,
             fg_name: item.fg_name,
             role: resolved.role,
-            mirror_source_fg_slug: resolved.mirrorSourceFgSlug,
             reference_distribution_percentage:
                 item.reference_distribution_percentage ??
                 item.distribution_percentage,

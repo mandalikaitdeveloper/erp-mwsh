@@ -25,8 +25,6 @@ type GroupMemberPatch = Partial<Omit<z.output<typeof RequestForecastGroupMemberS
 
 interface GroupMemberCardProps {
     member: ResponseForecastGroupMemberDTO;
-    /** Other members of the same group — the only valid mirror sources. */
-    groupMembers: ResponseForecastGroupMemberDTO[];
     onPatch: (patch: GroupMemberPatch) => void;
     onRemove: (fgSlug: string) => void;
     onValidityChange?: (
@@ -53,8 +51,7 @@ function formatNumber(value: number | null): string {
     return value === null || value === undefined ? "" : String(value);
 }
 
-export function GroupMemberCard({ member, groupMembers, onPatch, onRemove, onValidityChange }: GroupMemberCardProps) {
-    const mirrorCandidates = groupMembers.filter((m) => m.fg_slug !== member.fg_slug);
+export function GroupMemberCard({ member, onPatch, onRemove, onValidityChange }: GroupMemberCardProps) {
     const [edar, setEdar] = useState(formatNumber(member.distribution_percentage));
     const [safety, setSafety] = useState(formatNumber(member.safety_percentage));
 
@@ -72,9 +69,6 @@ export function GroupMemberCard({ member, groupMembers, onPatch, onRemove, onVal
         onValidityChange?.(field, valid);
         if (valid) onPatch({ [field]: parsed });
     };
-
-    const mirrorLabel = (slug: string): string =>
-        groupMembers.find((m) => m.fg_slug === slug)?.fg_name ?? slug;
 
     return (
         <div className="flex flex-col gap-3 rounded-md border border-border bg-card p-3">
@@ -128,11 +122,7 @@ export function GroupMemberCard({ member, groupMembers, onPatch, onRemove, onVal
                         <Select
                             value={member.role ?? "none"}
                             onValueChange={(value) =>
-                                onPatch({
-                                    role: value === "none" ? null : (value as ForecastRoleDTO),
-                                    // Clearing a non-mirror role drops any stale mirror source.
-                                    ...(value !== "VIAL" ? { mirror_source_fg_slug: null } : {}),
-                                })
+                                onPatch({ role: value === "none" ? null : (value as ForecastRoleDTO) })
                             }
                         >
                             <SelectTrigger className="h-8 w-full text-xs">
@@ -149,42 +139,6 @@ export function GroupMemberCard({ member, groupMembers, onPatch, onRemove, onVal
                         </Select>
                     </Can>
                 </div>
-
-                {/* Mirror source — only relevant for VIAL role */}
-                {member.role === "VIAL" && (
-                    <div className="space-y-1">
-                        <Label className={FIELD_LABEL}>Sumber Mirror</Label>
-                        <Can
-                            perm={PERMISSIONS.forecast.settingsManage}
-                            fallback={
-                                <span className="text-xs text-muted-foreground">
-                                    {member.mirror_source_fg_slug
-                                        ? mirrorLabel(member.mirror_source_fg_slug)
-                                        : "—"}
-                                </span>
-                            }
-                        >
-                            <Select
-                                value={member.mirror_source_fg_slug ?? "none"}
-                                onValueChange={(value) =>
-                                    onPatch({ mirror_source_fg_slug: value === "none" ? null : value })
-                                }
-                            >
-                                <SelectTrigger className="h-8 w-full text-xs">
-                                    <SelectValue placeholder="Pilih sumber" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="none">—</SelectItem>
-                                    {mirrorCandidates.map((m) => (
-                                        <SelectItem key={m.fg_slug} value={m.fg_slug} className="text-xs">
-                                            {m.fg_name}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </Can>
-                    </div>
-                )}
 
                 {/* ACUAN */}
                 <div className="space-y-1">

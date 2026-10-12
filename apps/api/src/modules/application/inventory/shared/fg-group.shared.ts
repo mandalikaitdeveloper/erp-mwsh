@@ -8,7 +8,6 @@ const include = { members: { include: { fg: true } } } satisfies Prisma.Forecast
 type Group = Prisma.ForecastGroupGetPayload<{ include: typeof include }>;
 
 const snapshot = (group: Group, version = group.version) => {
-    const slugs = new Map(group.members.map((member) => [member.fg_id, member.fg.slug]));
     return ForecastConfigSnapshotSchema.parse({
         kind: "GROUP", name: group.name, version,
         members: group.members.map((member) => ({
@@ -16,7 +15,6 @@ const snapshot = (group: Group, version = group.version) => {
             fg_code: member.fg.code,
             fg_name: member.fg.name,
             role: member.forecast_role,
-            mirror_source_fg_slug: member.mirror_source_fg_id ? slugs.get(member.mirror_source_fg_id) ?? null : null,
             reference_distribution_percentage: member.reference_distribution_percentage === null ? null : Number(member.reference_distribution_percentage),
             distribution_percentage: Number(member.distribution_percentage),
             safety_percentage: Number(member.safety_percentage),
@@ -46,18 +44,11 @@ export async function assignForecastGroup(
     const before = await tx.forecastGroup.findUniqueOrThrow({ where: { id: assignment.id }, include });
     const param = await tx.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: fgId }, include: { fg: true } });
     if (param.fg.deleted_at !== null || !["ACTIVE", "FAVOURITE"].includes(param.fg.status)) fail("Finish Good tidak eligible untuk group");
-    const source = assignment.mirror_source_fg_slug
-        ? before.members.find((member) => member.fg.slug === assignment.mirror_source_fg_slug)
-        : undefined;
-    if (assignment.mirror_source_fg_slug && (!source || source.fg_id === fgId || assignment.role !== "VIAL")) {
-        fail("Mirror source harus anggota group yang sama", "mirror_source_fg_slug");
-    }
     await tx.finishGoodForecastParam.update({
         where: { fg_id: fgId },
         data: {
             forecast_group_id: assignment.id,
             forecast_role: assignment.role,
-            mirror_source_fg_id: source?.fg_id ?? null,
             reference_distribution_percentage: param.reference_distribution_percentage ?? param.distribution_percentage,
         },
     });
@@ -125,36 +116,10 @@ export async function applyForecastGroupChange(
     actorEmail: string,
 ): Promise<void> {
     const { fgId, expectedGroupId, before, next } = prepared;
-    if (expectedGroupId !== (next?.id ?? null)) {
-        const current = before.find(group => group.id === expectedGroupId);
-        if (current?.members.some(member => member.fg_id !== fgId && member.mirror_source_fg_id === fgId)) {
-            groupingValidation("FG masih digunakan sebagai mirror source anggota lain", ["current", "id"]);
-        }
-    }
-    let sourceId: string | null = null;
     if (next) {
         const fg = await tx.finishGood.findUniqueOrThrow({ where: { id: fgId } });
         if (expectedGroupId !== next.id && (fg.deleted_at !== null || !["ACTIVE", "FAVOURITE"].includes(fg.status))) {
             groupingValidation("Finish Good tidak eligible untuk group", ["next", "id"]);
-        }
-        const target = before.find(group => group.id === next.id)!;
-        const source = next.mirror_source_fg_slug
-            ? target.members.find(member => member.fg.slug === next.mirror_source_fg_slug)
-            : undefined;
-        if (next.mirror_source_fg_slug && (!source || source.fg_id === fgId || next.role !== "VIAL")) {
-            groupingValidation("Mirror source harus anggota group yang sama dan bukan FG sendiri", ["next", "mirror_source_fg_slug"]);
-        }
-        sourceId = source?.fg_id ?? null;
-        const edges = new Map(target.members.filter(member => member.fg_id !== fgId).map(member => [member.fg_id, member.mirror_source_fg_id]));
-        edges.set(fgId, sourceId);
-        for (const start of edges.keys()) {
-            const seen = new Set<string>();
-            let node: string | null = start;
-            while (node !== null && edges.has(node)) {
-                if (seen.has(node)) groupingValidation("Mirror cycle terdeteksi", ["next", "mirror_source_fg_slug"]);
-                seen.add(node);
-                node = edges.get(node) ?? null;
-            }
         }
     }
     // A missing param is initialized without ever overwriting a concurrent
@@ -167,7 +132,6 @@ export async function applyForecastGroupChange(
         data: {
             forecast_group_id: next?.id ?? null,
             forecast_role: next?.role ?? null,
-            mirror_source_fg_id: sourceId,
             ...(next && { reference_distribution_percentage: param.reference_distribution_percentage ?? param.distribution_percentage }),
         },
     });

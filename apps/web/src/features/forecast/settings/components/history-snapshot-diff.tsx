@@ -12,7 +12,7 @@ interface DiffRow {
 /** Value-only row: the diff builder fills `before` by matching labels across snapshots. */
 type SnapshotValueRow = { key: string; label: string; value: string };
 
-/** Member snapshot shape, derived from the shared GROUP snapshot so roles/mirror stay in sync with the contract. */
+/** Member snapshot shape, derived from the shared GROUP snapshot so roles stay in sync with the contract. */
 type SnapshotMember = Extract<ForecastConfigSnapshotDTO, { kind: "GROUP" }>["members"][number];
 
 const MISSING = "—";
@@ -25,11 +25,6 @@ function formatRole(role: SnapshotMember["role"]): string {
     return role ? FORECAST_ROLE_LABEL[role] : MISSING;
 }
 
-function formatMirror(source: string | null, labelBySlug: Map<string, string>): string {
-    if (!source) return MISSING;
-    return labelBySlug.get(source) ?? "Finish Good";
-}
-
 function memberLabel(member: SnapshotMember, legacyIndex?: number): string {
     const code = member.fg_code?.trim();
     const name = member.fg_name?.trim();
@@ -39,13 +34,12 @@ function memberLabel(member: SnapshotMember, legacyIndex?: number): string {
     return `Finish Good (legacy) ${legacyIndex ?? 1}`;
 }
 
-/** Expand one member into per-field rows so role, mirror source, ACUAN, EDAR, and SAFETY changes are visible. */
-function memberRows(prefix: string, member: SnapshotMember, labelBySlug: Map<string, string>, legacyIndex?: number): SnapshotValueRow[] {
+/** Expand one member into per-field rows so role, ACUAN, EDAR, and SAFETY changes are visible. */
+function memberRows(prefix: string, member: SnapshotMember, legacyIndex?: number): SnapshotValueRow[] {
     const label = `${prefix}${memberLabel(member, legacyIndex)}`;
     const key = `${prefix}${member.fg_slug}`;
     return [
         { key: `${key}:role`, label: `${label} · Peran`, value: formatRole(member.role) },
-        { key: `${key}:mirror`, label: `${label} · Sumber Mirror`, value: formatMirror(member.mirror_source_fg_slug, labelBySlug) },
         { key: `${key}:acuan`, label: `${label} · ACUAN`, value: formatPercent(member.reference_distribution_percentage) },
         { key: `${key}:edar`, label: `${label} · EDAR`, value: formatPercent(member.distribution_percentage) },
         { key: `${key}:safety`, label: `${label} · SAFETY`, value: formatPercent(member.safety_percentage) },
@@ -64,15 +58,13 @@ function snapshotRows(snapshot: ForecastConfigSnapshotDTO): SnapshotValueRow[] {
                 { key: "settings:auto-metric", label: "Metrik Pemilihan Model", value: snapshot.auto_selection_metric },
                 { key: "settings:mape-threshold", label: "Batas Ambang MAPE", value: snapshot.auto_mape_threshold === null ? MISSING : `${snapshot.auto_mape_threshold}%` },
             ];
-        case "GROUP": {
-            const groupLabelBySlug = new Map(snapshot.members.map((member, index) => [member.fg_slug, memberLabel(member, index + 1)]));
+        case "GROUP":
             return [
                 { key: "group:name", label: "Nama Grup", value: snapshot.name },
                 { key: "group:version", label: "Versi", value: String(snapshot.version) },
                 { key: "group:count", label: "Jumlah Anggota", value: String(snapshot.members.length) },
-                ...snapshot.members.flatMap((member, index) => memberRows("", member, groupLabelBySlug, index + 1)),
+                ...snapshot.members.flatMap((member, index) => memberRows("", member, index + 1)),
             ];
-        }
         case "PERCENTAGE":
             return snapshot.entries.length === 0
                 ? [{ key: "percentage:empty", label: "Periode", value: "(kosong)" }]
@@ -84,13 +76,10 @@ function snapshotRows(snapshot: ForecastConfigSnapshotDTO): SnapshotValueRow[] {
         case "BOOTSTRAP":
             return snapshot.groups.length === 0
                 ? [{ key: "bootstrap:empty", label: "Grup", value: "(kosong)" }]
-                : snapshot.groups.flatMap((group) => {
-                      const labelBySlug = new Map(group.members.map((member, index) => [member.fg_slug, memberLabel(member, index + 1)]));
-                      return [
-                          { key: `bootstrap:${group.name}:count`, label: `${group.name} · Jumlah Anggota`, value: String(group.members.length) },
-                          ...group.members.flatMap((member, index) => memberRows(`${group.name} / `, member, labelBySlug, index + 1)),
-                      ];
-                  });
+                : snapshot.groups.flatMap((group) => [
+                      { key: `bootstrap:${group.name}:count`, label: `${group.name} · Jumlah Anggota`, value: String(group.members.length) },
+                      ...group.members.flatMap((member, index) => memberRows(`${group.name} / `, member, index + 1)),
+                  ]);
     }
 }
 

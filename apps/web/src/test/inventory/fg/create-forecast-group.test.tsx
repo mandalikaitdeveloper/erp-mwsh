@@ -16,7 +16,7 @@ import type { ResponseForecastGroupDTO } from "@erp/shared/forecast/settings/gro
 const state = vi.hoisted(() => ({ createGroup: vi.fn(), createFG: vi.fn(), updateFG: vi.fn(), mutationRead: vi.fn() }));
 const existing: ResponseForecastGroupDTO = {
     id: "11111111-1111-4111-8111-111111111111", name: "Existing", version: 2,
-    members: [{ fg_slug: "fg-a", fg_code: "FG_A", fg_name: "Product", role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 20, distribution_percentage: 20, safety_percentage: 0, is_forecast_eligible: true }],
+    members: [{ fg_slug: "fg-a", fg_code: "FG_A", fg_name: "Product", role: "MAIN_BOTTLE", reference_distribution_percentage: 20, distribution_percentage: 20, safety_percentage: 0, is_forecast_eligible: true }],
     totals: { edar: 20, acuan: 20 }, diagnostics: [], created_at: new Date(), updated_at: new Date(),
 };
 const created: ResponseForecastGroupDTO = {
@@ -95,7 +95,7 @@ test.each(["create", "edit"] as const)("%s creates and selects a new group witho
     await waitFor(() => expect(mutation).toHaveBeenCalledTimes(1));
     const body = mode === "create" ? mutation.mock.calls[0][0] : mutation.mock.calls[0][0].body;
     expect(body.name).toBe("Unsaved product");
-    const next = { id: created.id, version: 1, role: null, mirror_source_fg_slug: null };
+    const next = { id: created.id, version: 1, role: null };
     if (mode === "create") expect(body.forecast_group).toEqual(next);
     else expect(body.forecast_group_change).toEqual({ current: { id: existing.id, version: 2 }, next });
 });

@@ -9,7 +9,6 @@ const member = (fgSlug: string, fgCode?: string, fgName?: string, edar = 10) => 
     ...(fgCode ? { fg_code: fgCode } : {}),
     ...(fgName ? { fg_name: fgName } : {}),
     role: "SINGLE" as const,
-    mirror_source_fg_slug: null,
     reference_distribution_percentage: 10,
     distribution_percentage: edar,
     safety_percentage: 5,

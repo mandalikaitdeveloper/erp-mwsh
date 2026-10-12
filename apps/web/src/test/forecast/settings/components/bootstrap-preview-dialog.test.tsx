@@ -75,8 +75,7 @@ const previewPayload = {
                     fg_code: "FG001",
                     fg_name: "Parfum A EDP 100ml",
                     role: null,
-                    mirror_source_fg_slug: null,
-                    reference_distribution_percentage: null,
+                                        reference_distribution_percentage: null,
                     distribution_percentage: 50,
                     safety_percentage: 20,
                 },
@@ -86,15 +85,14 @@ const previewPayload = {
     diagnostics: [],
 };
 
-const mirrorPreviewPayload = {
+const twoMemberPreviewPayload = {
     groups: [
         {
-            name: "Mirror Group",
+            name: "Two Member Group",
             members: [
                 {
                     ...previewPayload.groups[0]!.members[0]!,
                     role: "VIAL" as const,
-                    mirror_source_fg_slug: "parfum-source",
                 },
                 {
                     ...previewPayload.groups[0]!.members[0]!,
@@ -173,8 +171,7 @@ describe("BootstrapPreviewDialog", () => {
                         {
                             fg_slug: "parfum-a",
                             role: null,
-                            mirror_source_fg_slug: null,
-                            reference_distribution_percentage: null,
+                                                        reference_distribution_percentage: null,
                             distribution_percentage: 50,
                             safety_percentage: 20,
                         },
@@ -214,14 +211,14 @@ describe("BootstrapPreviewDialog", () => {
         expect((screen.getByRole("button", { name: /konfirmasi/i }) as HTMLButtonElement).disabled).toBe(true);
 
         fireEvent.click(screen.getByRole("button", { name: /preview ulang/i }));
-        previewState.data = mirrorPreviewPayload;
+        previewState.data = twoMemberPreviewPayload;
         rerender(<BootstrapPreviewDialog open onOpenChange={() => {}} />);
         expect((screen.getByRole("button", { name: /konfirmasi/i }) as HTMLButtonElement).disabled).toBe(false);
     });
 
     test("prunes invalid state when the invalid member is removed", () => {
         const { rerender } = render(<BootstrapPreviewDialog open onOpenChange={() => {}} />, { wrapper });
-        previewState.data = mirrorPreviewPayload;
+        previewState.data = twoMemberPreviewPayload;
         rerender(<BootstrapPreviewDialog open onOpenChange={() => {}} />);
         fireEvent.change(screen.getAllByLabelText(/SAFETY Parfum A EDP 100ml/i)[0]!, { target: { value: "" } });
         fireEvent.click(screen.getByRole("button", { name: /hapus parfum a edp 100ml/i }));
@@ -230,23 +227,22 @@ describe("BootstrapPreviewDialog", () => {
 
     test("prunes invalid state when the invalid group is removed", () => {
         const twoGroups = {
-            ...mirrorPreviewPayload,
-            groups: [...mirrorPreviewPayload.groups, { ...previewPayload.groups[0]!, name: "Second Group" }],
+            ...twoMemberPreviewPayload,
+            groups: [...twoMemberPreviewPayload.groups, { ...previewPayload.groups[0]!, name: "Second Group" }],
         };
         const { rerender } = render(<BootstrapPreviewDialog open onOpenChange={() => {}} />, { wrapper });
         previewState.data = twoGroups;
         rerender(<BootstrapPreviewDialog open onOpenChange={() => {}} />);
         fireEvent.change(screen.getAllByLabelText(/SAFETY Parfum A EDP 100ml/i)[0]!, { target: { value: "" } });
-        fireEvent.click(screen.getByRole("button", { name: /hapus grup mirror group/i }));
+        fireEvent.click(screen.getByRole("button", { name: /hapus grup two member group/i }));
         expect((screen.getByRole("button", { name: /konfirmasi/i }) as HTMLButtonElement).disabled).toBe(false);
     });
 
-    test("labels role, mirror source, and reason controls", () => {
+    test("labels role and reason controls", () => {
         const { rerender } = render(<BootstrapPreviewDialog open onOpenChange={() => {}} />, { wrapper });
-        previewState.data = mirrorPreviewPayload;
+        previewState.data = twoMemberPreviewPayload;
         rerender(<BootstrapPreviewDialog open onOpenChange={() => {}} />);
         expect(screen.getByRole("combobox", { name: /role parfum a edp 100ml/i })).toBeTruthy();
-        expect(screen.getByRole("combobox", { name: /sumber mirror parfum a edp 100ml/i })).toBeTruthy();
         expect(screen.getByRole("textbox", { name: /alasan/i })).toBeTruthy();
     });
 
