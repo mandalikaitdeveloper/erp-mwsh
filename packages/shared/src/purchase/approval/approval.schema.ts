@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { zDate } from "../../lib/boundary.js";
 import {
+  PurchaseApprovalCorrectionFieldEnumSchema,
   PurchaseApprovalCorrectionOutcomeEnumSchema,
   PurchaseApprovalCorrectionScopeEnumSchema,
   PurchaseApprovalCorrectionStatusEnumSchema,
@@ -15,7 +16,8 @@ export type RequestPurchaseOrderSubmitDTO = z.input<typeof RequestPurchaseOrderS
 
 export const RequestPurchaseOrderApproveSchema = z.object({
   expected_version: z.number().int().positive(),
-  expected_exchange_rate_history_id: z.string().min(1).nullable().optional(), // `.optional()` dropped in Task 15
+  // Snapshot the approver previewed (null for IDR); the API rejects a moved rate with 409.
+  expected_exchange_rate_history_id: z.string().min(1).nullable(),
 }).strict();
 export type RequestPurchaseOrderApproveDTO = z.input<typeof RequestPurchaseOrderApproveSchema>;
 
@@ -61,36 +63,13 @@ export type PurchaseOrderCorrectionInputDTO = z.input<typeof PurchaseOrderCorrec
 export const correctionAnchorKey = (correction: { scope: string; field: string; rm_slug?: string; sort_order?: number }): string =>
   `${correction.scope}:${correction.rm_slug ?? correction.sort_order ?? ""}:${correction.field}`;
 
-// EXPAND ONLY — removed in Task 15. Old web dialog shape; the API rejects it with 400 from Task 5 on.
-const LegacyCorrectionInputSchema = z.object({
-  scope: PurchaseApprovalCorrectionScopeEnumSchema,
-  target_id: z.string().trim().min(1).max(255).nullable().optional(),
-  field: z.string().trim().min(1).max(100).optional(),
-  previous_value: z.json().nullable().optional(),
-  suggested_value: z.json().nullable().optional(),
-  reason: z.string().trim().min(1).max(500),
-}).strict();
-// Input and output types are identical for these schemas (no transforms), so the guard works on DTO and parsed values.
-export type AnyPurchaseOrderCorrectionInputDTO = PurchaseOrderCorrectionInputDTO | z.input<typeof LegacyCorrectionInputSchema>;
-export const isAnchoredCorrectionInput = (correction: AnyPurchaseOrderCorrectionInputDTO): correction is PurchaseOrderCorrectionInputDTO =>
-  "rm_slug" in correction || "sort_order" in correction;
-
-// EXPAND ONLY — old dialog form schema; deleted in Task 15.
-export const RequestPurchaseOrderLegacyCorrectionSchema = z.object({
-  expected_version: z.number().int().positive(),
-  reason: z.string().trim().min(1).max(500),
-  corrections: z.array(LegacyCorrectionInputSchema).max(100).optional(),
-}).strict();
-export type RequestPurchaseOrderLegacyCorrectionDTO = z.input<typeof RequestPurchaseOrderLegacyCorrectionSchema>;
-
 export const RequestPurchaseOrderCorrectionSchema = z.object({
   expected_version: z.number().int().positive(),
   reason: z.string().trim().min(1).max(500),
-  corrections: z.array(z.union([PurchaseOrderCorrectionInputSchema, LegacyCorrectionInputSchema])).max(100).optional(),
+  corrections: z.array(PurchaseOrderCorrectionInputSchema).max(100).optional(),
 }).strict().superRefine((value, ctx) => {
   const seen = new Set<string>();
   (value.corrections ?? []).forEach((correction, index) => {
-    if (!isAnchoredCorrectionInput(correction)) return;
     const key = correctionAnchorKey(correction);
     if (seen.has(key)) ctx.addIssue({ code: "custom", path: ["corrections", index], message: "Usulan untuk baris dan field yang sama sudah ada" });
     seen.add(key);
@@ -115,20 +94,18 @@ export type ResponsePurchaseOrderApprovalPreviewDTO = z.infer<typeof ResponsePur
 export const ResponsePurchaseApprovalCorrectionSchema = z.object({
   id: z.string(),
   scope: PurchaseApprovalCorrectionScopeEnumSchema,
-  // Expand: `field` stays a nullable string and the new keys are optional; Task 15 types `field`
-  // as PurchaseApprovalCorrectionFieldEnumSchema.nullable(), makes the new keys required and drops `target_id`.
-  target_id: z.string().nullable().optional(),
-  field: z.string().nullable(),
-  anchor_rm_slug: z.string().nullable().optional(),
-  anchor_sort_order: z.number().int().nonnegative().nullable().optional(),
-  anchor_label: z.string().nullable().optional(),
+  // `field` is null for legacy rows (free text, no anchor); `is_legacy` marks them for read-only display.
+  field: PurchaseApprovalCorrectionFieldEnumSchema.nullable(),
+  anchor_rm_slug: z.string().nullable(),
+  anchor_sort_order: z.number().int().nonnegative().nullable(),
+  anchor_label: z.string().nullable(),
   previous_value: z.json().nullable(),
   suggested_value: z.json().nullable(),
   reason: z.string().nullable(),
   status: PurchaseApprovalCorrectionStatusEnumSchema,
-  outcome: PurchaseApprovalCorrectionOutcomeEnumSchema.nullable().optional(),
-  outcome_value: z.json().nullable().optional(),
-  is_legacy: z.boolean().optional(),
+  outcome: PurchaseApprovalCorrectionOutcomeEnumSchema.nullable(),
+  outcome_value: z.json().nullable(),
+  is_legacy: z.boolean(),
   addressed_at: zDate.nullable(),
   created_at: zDate,
 }).strict();

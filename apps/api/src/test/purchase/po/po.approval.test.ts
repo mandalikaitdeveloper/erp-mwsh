@@ -201,7 +201,7 @@ describe("Purchase Order approval numbering", () => {
         const slug = await seedPendingPo("LOCAL");
         const approved = await approvePurchaseOrder(
             slug,
-            { expected_version: 2 },
+            { expected_version: 2, expected_exchange_rate_history_id: null },
             approveActor,
             approverEmail,
         );
@@ -236,7 +236,7 @@ describe("Purchase Order approval separation of duties", () => {
         await expect(
             approvePurchaseOrder(
                 submitterSlug,
-                { expected_version: 2 },
+                { expected_version: 2, expected_exchange_rate_history_id: null },
                 actor(["purchase:po:local:approve"], "submitter@example.test"),
                 "submitter@example.test",
             ),
@@ -246,7 +246,7 @@ describe("Purchase Order approval separation of duties", () => {
         await expect(
             approvePurchaseOrder(
                 creatorSlug,
-                { expected_version: 2 },
+                { expected_version: 2, expected_exchange_rate_history_id: null },
                 actor(["purchase:po:local:approve"], "creator@example.TEST"),
                 "creator@example.TEST",
             ),
@@ -257,7 +257,7 @@ describe("Purchase Order approval separation of duties", () => {
         const slug = await seedPendingPo("LOCAL", "other-submitter@example.test");
         const approved = await approvePurchaseOrder(
             slug,
-            { expected_version: 2 },
+            { expected_version: 2, expected_exchange_rate_history_id: null },
             actor(["purchase:po:local:approve"], "third-party@example.test"),
             "third-party@example.test",
         );
@@ -297,7 +297,7 @@ describe("Purchase Order approval timeline parser", () => {
         const slug = await seedPendingPo("LOCAL");
         const approved = await approvePurchaseOrder(
             slug,
-            { expected_version: 2 },
+            { expected_version: 2, expected_exchange_rate_history_id: null },
             actor(["purchase:po:local:approve"]),
             approverEmail,
         );

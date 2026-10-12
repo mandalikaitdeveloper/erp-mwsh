@@ -26,11 +26,10 @@ import type {
     ResponsePurchaseApprovalCorrectionDTO,
 } from "@erp/shared/purchase/approval/approval.schema";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
-import { PurchaseApprovalCorrectionField } from "@erp/shared/enums";
+import { PurchaseApprovalCorrectionFieldEnumSchema } from "@erp/shared/enums";
 import {
-    isAnchoredCorrectionInput,
     ResponsePurchaseOrderApprovalPreviewSchema,
-    type AnyPurchaseOrderCorrectionInputDTO,
+    type PurchaseOrderCorrectionInputDTO,
     type ResponsePurchaseOrderApprovalPreviewDTO,
 } from "@erp/shared/purchase/approval/approval.schema";
 import {
@@ -717,13 +716,13 @@ const toDate = (value: Date | null): Date | null =>
     value ? new Date(value.toISOString()) : null;
 
 type CorrectionWithAnchor = PurchaseOrderDetailPayload["approvals"][number]["corrections"][number];
-const CORRECTION_FIELDS: ReadonlySet<string> = new Set(PurchaseApprovalCorrectionField);
 // Prisma's JsonValue and Zod's JSON type differ structurally; validate instead of casting.
 const CorrectionJsonSchema = z.json().nullable();
 
 // Legacy rows (free text, orphan target_id, field outside the enum) stay readable but carry no anchor.
 const mapApprovalCorrection = (correction: CorrectionWithAnchor): ResponsePurchaseApprovalCorrectionDTO => {
-    const field = correction.field !== null && CORRECTION_FIELDS.has(correction.field) ? correction.field : null;
+    const parsedField = PurchaseApprovalCorrectionFieldEnumSchema.safeParse(correction.field);
+    const field = parsedField.success ? parsedField.data : null;
     const isLegacy = field === null || (correction.anchor_rm_id === null && correction.anchor_sort_order === null);
     const anchorLabel = isLegacy ? null
         : correction.anchor_rm ? [correction.anchor_rm.barcode, correction.anchor_rm.name].filter(Boolean).join(" · ")
@@ -732,7 +731,6 @@ const mapApprovalCorrection = (correction: CorrectionWithAnchor): ResponsePurcha
     return {
         id: correction.id,
         scope: correction.scope,
-        target_id: correction.target_id,
         field: isLegacy ? null : field,
         anchor_rm_slug: correction.anchor_rm?.slug ?? null,
         anchor_sort_order: correction.anchor_sort_order,
@@ -2611,9 +2609,9 @@ export const approvePurchaseOrder = async (
         const items = await lockPurchaseOrderItems(tx, po.id);
         await assertCommitmentPreconditions(tx, po, items);
         // Lock currency, price and rate: latest master snapshot for the PO currency, guarded by the
-        // snapshot the approver previewed. Expand phase: an omitted key means "no snapshot" (IDR callers).
+        // snapshot the approver previewed.
         const resolved = await resolveApprovalRate(tx, po.currency);
-        if (resolved.snapshotId !== (body.expected_exchange_rate_history_id ?? null)) {
+        if (resolved.snapshotId !== body.expected_exchange_rate_history_id) {
             throw new ConflictError("Kurs master berubah sejak pratinjau. Muat ulang sebelum menyetujui", "PURCHASE_EXCHANGE_RATE_CHANGED");
         }
         const locked = await computeLockedAmounts(tx, po.id, resolved.rate);
@@ -2766,16 +2764,9 @@ async function buildCorrectionRows(
     tx: Prisma.TransactionClient,
     poId: string,
     approvalId: string,
-    input: readonly AnyPurchaseOrderCorrectionInputDTO[],
+    corrections: readonly PurchaseOrderCorrectionInputDTO[],
 ): Promise<Prisma.PurchaseApprovalCorrectionCreateManyInput[]> {
-    if (input.length === 0) return [];
-    // Expand phase: the contract still parses the legacy row shape; the service never stores it.
-    const corrections = input.map((correction) => {
-        if (!isAnchoredCorrectionInput(correction)) {
-            throw new BadRequestError("Format koreksi lama tidak didukung; pilih baris PO yang dikoreksi", "PURCHASE_CORRECTION_ANCHOR_NOT_FOUND");
-        }
-        return correction;
-    });
+    if (corrections.length === 0) return [];
     const [items, terms, charges] = await Promise.all([
         tx.purchaseOrderItem.findMany({ where: { po_id: poId }, select: { rm_id: true, ordered_qty: true, unit_price: true, rm: { select: { slug: true } } } }),
         tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: poId }, select: { sort_order: true, percent_of_total: true, due_date: true } }),

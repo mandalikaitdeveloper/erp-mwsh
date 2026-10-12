@@ -224,13 +224,6 @@ describe("requestPurchaseOrderCorrection — anchored", () => {
             .rejects.toMatchObject({ statusCode: 400, code: "PURCHASE_CORRECTION_FIELD_MISMATCH" });
     });
 
-    test("expand-phase legacy row shape is rejected with 400 before any write", async () => {
-        const slug = await seedPendingPo("LOCAL");
-        await expect(requestPurchaseOrderCorrection(slug, { expected_version: 2, reason: "x", corrections: [{ scope: "PO_ITEM", target_id: "item-1", reason: "ubah" }] }, approver, approverEmail))
-            .rejects.toMatchObject({ statusCode: 400, code: "PURCHASE_CORRECTION_ANCHOR_NOT_FOUND" });
-        expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug } })).status).toBe("PENDING_APPROVAL");
-    });
-
     test("reason-only request still works", async () => {
         const slug = await seedPendingPo("LOCAL");
         const po = await requestPurchaseOrderCorrection(slug, { expected_version: 2, reason: "Cek ulang" }, approver, approverEmail);

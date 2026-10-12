@@ -8,6 +8,8 @@ export const fullDraftPoFixture = {
     currency: "IDR",
     exchange_rate: 1,
     exchange_rate_date: null,
+    exchange_rate_history_id: null,
+    rate_locked: false,
     version: 1,
     po_date: "2026-08-14T00:00:00.000Z",
     expected_delivery_date: null,

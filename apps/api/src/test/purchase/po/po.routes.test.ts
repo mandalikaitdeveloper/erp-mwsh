@@ -547,7 +547,7 @@ describe("purchase PO HTTP lifecycle", () => {
         const approveRes = await app.request(`/api/app/purchase/po/${draft.slug}/approve`, {
             method: "POST",
             headers: json(approvalToken),
-            body: JSON.stringify({ expected_version: ordered.version }),
+            body: JSON.stringify({ expected_version: ordered.version, expected_exchange_rate_history_id: null }),
         });
         expect(approveRes.status).toBe(200);
         const approved = (await approveRes.json()).data;
@@ -593,7 +593,7 @@ describe("purchase PO HTTP lifecycle", () => {
         const pending = (await order.json()).data;
         const approveToken = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], is_system: true, email: "kepala@example.com" });
         const approval = await app.request(`/api/app/purchase/po/${draft.slug}/approve`, {
-            method: "POST", headers: json(approveToken), body: JSON.stringify({ expected_version: pending.version }),
+            method: "POST", headers: json(approveToken), body: JSON.stringify({ expected_version: pending.version, expected_exchange_rate_history_id: null }),
         });
         expect(approval.status).toBe(200);
         const approved = (await approval.json()).data;
@@ -783,7 +783,7 @@ describe("purchase PO boundary and domain errors", () => {
         const approve = await app.request(`/api/app/purchase/po/${draft.slug}/approve`, {
             method: "POST",
             headers: json(approveToken),
-            body: JSON.stringify({ expected_version: pending.version }),
+            body: JSON.stringify({ expected_version: pending.version, expected_exchange_rate_history_id: null }),
         });
         expect(approve.status).toBe(200);
         return (await approve.json()).data;
