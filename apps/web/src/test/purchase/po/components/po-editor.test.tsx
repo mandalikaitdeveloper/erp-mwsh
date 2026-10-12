@@ -10,6 +10,7 @@ import { ApiClientError } from "@/lib/api";
 import { buildDefaultValues, defaultLine } from "@/features/purchase/po/components/form/po-editor-defaults";
 import { PoLineEditor } from "@/features/purchase/po/components/form/po-line-editor";
 import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
+import { buildPurchaseOrder } from "../fixtures";
 
 class ResizeObserverMock {
     observe() {}
@@ -1855,5 +1856,28 @@ describe("PurchaseOrderEditor", () => {
 
         expect(await screen.findByText("Kurs master untuk USD tidak tersedia. Tidak dapat menyimpan PO.")).toBeDefined();
         expect(createDraftMock).not.toHaveBeenCalled();
+    });
+
+    test("approver correction state updates live after Terapkan in the main editor", async () => {
+        const initial = buildPurchaseOrder({
+            items: [{ rmSlug: "rm-a", code: "RM-A", name: "RM A", qty: 1, price: 777 }],
+            approvals: [{
+                submission_no: 1, decision: "CORRECTION_REQUESTED", reason: "Qty kurang",
+                corrections: [{
+                    id: "c1", scope: "PO_ITEM", field: "ordered_qty", anchor_rm_slug: "rm-a", anchor_sort_order: null, anchor_label: "RM-A · RM A",
+                    previous_value: 1, suggested_value: 3, reason: null, status: "OPEN", outcome: null, outcome_value: null, is_legacy: false,
+                    addressed_at: null, created_at: new Date("2026-10-02T00:00:00.000Z"),
+                }],
+            }],
+        });
+        render(<PurchaseOrderEditor initial={initial} />, { wrapper });
+
+        expect(await screen.findByText("1 belum sesuai")).toBeDefined();
+        const [apply] = screen.getAllByRole("button", { name: "Terapkan" });
+        if (!apply) throw new Error("Terapkan button missing");
+        fireEvent.click(apply);
+
+        expect(await screen.findByText("Semua sesuai")).toBeDefined();
+        expect(screen.getByText("Sesuai usulan approver")).toBeDefined();
     });
 });

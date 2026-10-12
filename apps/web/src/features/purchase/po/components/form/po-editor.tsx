@@ -155,7 +155,9 @@ export function PurchaseOrderEditor({
         ? [{ value: selectedSupplier.slug, label: [selectedSupplier.code, selectedSupplier.name].filter(Boolean).join(" - ") }, ...supplierMasterOptions]
         : supplierMasterOptions;
     const items = form.watch("items");
-    const correctionSlice = useMemo(() => ({ items }), [items]);
+    // form.watch() returns the same array mutated in place, so a memo keyed on it never refreshes.
+    // The editor already re-renders on every change; snapshot the rows each render instead.
+    const correctionSlice = { items: items.map((item) => ({ ...item })) };
     const applyCorrection = useMemo(() => itemPatchSetter(form.setValue), [form.setValue]);
     const watchedCharges = useWatch({ control: form.control, name: "charges" }) ?? [];
     const foreignRateUnavailable = isForeignCurrency && !ratesLoading && (!hasMasterRate || Boolean(ratesError));
