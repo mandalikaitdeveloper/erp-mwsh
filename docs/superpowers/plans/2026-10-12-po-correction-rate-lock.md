@@ -254,21 +254,38 @@ model PurchaseOrderItem {
 - [ ] **Step 4: Create the Prisma target guard and generate the migration**
 
 ```bash
-# apps/api/scripts/prisma-test-target.sh — usage: scripts/prisma-test-target.sh <prisma args...>
 #!/usr/bin/env bash
+# apps/api/scripts/prisma-test-target.sh — usage: scripts/prisma-test-target.sh <prisma args...>
+# Validates protocol, local host, port, database and shadow separation BEFORE the first connection.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-TEST_URL="$(grep -E '^DATABASE_URL=' .env.test | head -1 | cut -d= -f2- | tr -d '"')"
-DB_PATH="${TEST_URL%%\?*}"
-[[ "$DB_PATH" == */flamboyan_test ]] || { echo "refusing: DATABASE_URL target is not flamboyan_test" >&2; exit 1; }
-SHADOW_URL="${TEST_URL/\/flamboyan_test/\/flamboyan_shadow}"
-[[ "${SHADOW_URL%%\?*}" == */flamboyan_shadow ]] || { echo "refusing: shadow target invalid" >&2; exit 1; }
-psql "${DB_PATH%/*}/postgres" -tAc "SELECT 1 FROM pg_database WHERE datname = 'flamboyan_shadow'" | grep -q 1 \
-  || psql "${DB_PATH%/*}/postgres" -c "CREATE DATABASE flamboyan_shadow"
-echo "prisma target: ${DB_PATH##*@} (shadow: flamboyan_shadow)"
+ENV_FILE="${PRISMA_TARGET_ENV_FILE:-.env.test}"
+TEST_URL="$(grep -E '^DATABASE_URL=' "$ENV_FILE" | head -1 | cut -d= -f2- | tr -d '"')"
+LOCAL_RE='^postgres(ql)?://[^@/]+@(127\.0\.0\.1|localhost):5432/flamboyan_test(\?[^#]*)?$'
+[[ "$TEST_URL" =~ $LOCAL_RE ]] || { echo "refusing: DATABASE_URL must be postgres(ql)://<user>@127.0.0.1|localhost:5432/flamboyan_test" >&2; exit 1; }
+# Pattern escapes `/`; the replacement must not (bash 3.2 keeps a literal backslash there).
+SHADOW_URL="${TEST_URL/:5432\/flamboyan_test/:5432/flamboyan_shadow}"
+SHADOW_RE='^postgres(ql)?://[^@/]+@(127\.0\.0\.1|localhost):5432/flamboyan_shadow(\?[^#]*)?$'
+[[ "$SHADOW_URL" =~ $SHADOW_RE && "$SHADOW_URL" != "$TEST_URL" ]] || { echo "refusing: shadow target invalid" >&2; exit 1; }
+ADMIN_URL="${TEST_URL%%\?*}"; ADMIN_URL="${ADMIN_URL%/flamboyan_test}/postgres"
+echo "prisma target: $(sed -E 's#://[^@]+@#://***@#' <<<"${TEST_URL%%\?*}") | shadow: flamboyan_shadow"
+# First connection happens only after every check above passed.
+if ! psql "$ADMIN_URL" -tAc "SELECT 1 FROM pg_database WHERE datname = 'flamboyan_shadow'" | grep -q 1; then
+  psql "$ADMIN_URL" -c "CREATE DATABASE flamboyan_shadow"
+fi
 exec env DATABASE_URL="$TEST_URL" SHADOW_DATABASE_URL="$SHADOW_URL" NODE_ENV=test bunx prisma "$@"
 ```
-`chmod +x apps/api/scripts/prisma-test-target.sh`. Run:
+`chmod +x apps/api/scripts/prisma-test-target.sh`. Prove the refusals before using it — each must exit 1 with a "refusing" message and print no "prisma target" line (so no `psql` ran):
+```bash
+cd apps/api
+for url in "postgresql://u@evil.example/x@127.0.0.1:5432/flamboyan_test" "postgresql://u@10.0.0.5:5432/flamboyan_test" "postgresql://u@127.0.0.1:6543/flamboyan_test" "mysql://u@127.0.0.1:5432/flamboyan_test" "postgresql://u@127.0.0.1:5432/erp_v1"; do
+  tmp="$(mktemp)"; echo "DATABASE_URL=$url" > "$tmp"
+  if PRISMA_TARGET_ENV_FILE="$tmp" scripts/prisma-test-target.sh --version 2>&1 | tee /dev/stderr | grep -q "prisma target"; then echo "GUARD FAILED for $url"; exit 1; fi
+  rm -f "$tmp"
+done
+```
+Then prove a valid target is accepted: `cd apps/api && scripts/prisma-test-target.sh --version` must print `prisma target: postgresql://***@127.0.0.1:5432/flamboyan_test | shadow: flamboyan_shadow` followed by the Prisma version (run it with `/bin/bash` 3.2 on macOS as well as any newer bash on PATH).
+Run:
 ```bash
 cd apps/api && scripts/prisma-test-target.sh migrate dev --create-only --name po_correction_rate_lock
 ```
@@ -323,7 +340,8 @@ Columns are nullable, so the existing writer (`createItemsAndAllocationsBatch`) 
 - `ResponsePurchaseOrderApprovalPreviewSchema` / `DTO`
 - `ResponsePurchaseOrderDTO` gains `exchange_rate_history_id?: string | null`, `rate_locked?: boolean`, `correction_requested?: boolean`, item `unit_price_idr?: number` — **optional during expand**; `open_correction_count` kept until Task 15.
 - Expand-phase compatibility (all removed/tightened in Task 15): `RequestPurchaseOrderCorrectionSchema.corrections` accepts the anchored union **or** the legacy row shape; `RequestPurchaseOrderApproveSchema.expected_exchange_rate_history_id` is `.optional()`; new `ResponsePurchaseApprovalCorrectionSchema` keys are `.optional()`, `field` stays `z.string().nullable()`, `target_id` kept optional.
-- Hook-green rule: no existing consumer (`apps/api`, `apps/web`, their tests) changes in this task, and they must still typecheck and pass.
+- Hook-green rule: consumers change **only** through the two compatibility adapters in Step 6 (same commit), and everything must typecheck and pass. Verified touch points: `apps/api/src/modules/application/purchase/po/po.service.ts:2545-2547` (reads `target_id`/`previous_value` on the now-union rows) and `apps/web/src/features/purchase/po/components/actions/request-correction-dialog.tsx:9,19,35,107` (form typed from the request schema). Any other consumer error stops the task.
+- Temporary export (EXPAND ONLY, deleted in Task 15): `RequestPurchaseOrderLegacyCorrectionSchema` / `RequestPurchaseOrderLegacyCorrectionDTO` — the old request shape, used only by the old dialog until Task 11 rewrites it. Documented R005 exception: transitional, not a derived Create/Update pair.
 
 - [ ] **Step 1: Write failing contract tests** (append to `approval.schema.test.ts`)
 
@@ -517,9 +535,18 @@ const LegacyCorrectionInputSchema = z.object({
   suggested_value: z.json().nullable().optional(),
   reason: z.string().trim().min(1).max(500),
 }).strict();
-export const isAnchoredCorrectionInput = (
-  correction: z.output<typeof PurchaseOrderCorrectionInputSchema> | z.output<typeof LegacyCorrectionInputSchema>,
-): correction is z.output<typeof PurchaseOrderCorrectionInputSchema> => "rm_slug" in correction || "sort_order" in correction;
+// Input and output types are identical for these schemas (no transforms), so the guard works on DTO and parsed values.
+export type AnyPurchaseOrderCorrectionInputDTO = PurchaseOrderCorrectionInputDTO | z.input<typeof LegacyCorrectionInputSchema>;
+export const isAnchoredCorrectionInput = (correction: AnyPurchaseOrderCorrectionInputDTO): correction is PurchaseOrderCorrectionInputDTO =>
+  "rm_slug" in correction || "sort_order" in correction;
+
+// EXPAND ONLY — old dialog form schema; deleted in Task 15.
+export const RequestPurchaseOrderLegacyCorrectionSchema = z.object({
+  expected_version: z.number().int().positive(),
+  reason: z.string().trim().min(1).max(500),
+  corrections: z.array(LegacyCorrectionInputSchema).max(100).optional(),
+}).strict();
+export type RequestPurchaseOrderLegacyCorrectionDTO = z.input<typeof RequestPurchaseOrderLegacyCorrectionSchema>;
 
 export const RequestPurchaseOrderCorrectionSchema = z.object({
   expected_version: z.number().int().positive(),
@@ -590,15 +617,30 @@ Next to `open_correction_count` (kept until Task 15) add:
   correction_requested: z.boolean().optional(),
 ```
 
-- [ ] **Step 6: Run shared tests + typecheck**
+- [ ] **Step 6: Compatibility adapters (same commit)**
 
-Run: `cd packages/shared && bun test src/purchase && bun run typecheck`
-Expected: PASS. Then prove consumers are untouched and green: `cd ../../apps/api && bun run typecheck && cd ../web && bun run typecheck && bunx vitest run src/test/purchase/po` and `bun run check` at repo root (enum parity Prisma `PurchaseApprovalCorrectionOutcome` ↔ shared). All must pass before committing.
+API — `requestPurchaseOrderCorrection` (`po.service.ts:2545-2547`): narrow before the existing `createMany`; anchored rows are not persisted until Task 5 replaces this block.
+```ts
+const legacyCorrections = (body.corrections ?? []).map((correction) => {
+    if (isAnchoredCorrectionInput(correction)) {
+        throw new BadRequestError("Koreksi per baris belum aktif pada versi ini", "PURCHASE_CORRECTION_ANCHOR_NOT_FOUND");
+    }
+    return correction;
+});
+// ...then the existing createMany, iterating `legacyCorrections` instead of `body.corrections` (body unchanged).
+```
+Add an API test in `apps/api/src/test/purchase/po/po.approval.test.ts`: an anchored row returns 400 `PURCHASE_CORRECTION_ANCHOR_NOT_FOUND` and the PO stays `PENDING_APPROVAL` (this test is replaced in Task 5 by the real anchored tests). The narrowing must run before the approval update (move it above `tx.purchaseApproval.update`) so a rejected request writes nothing.
 
-- [ ] **Step 7: Commit**
+Web — `request-correction-dialog.tsx`: replace the import and the two type/resolver usages of `RequestPurchaseOrderCorrectionSchema` with `RequestPurchaseOrderLegacyCorrectionSchema` (lines 9, 19, 35). No other change; the old dialog keeps working until Task 11.
+
+- [ ] **Step 7: Run shared tests + typecheck + consumers**
+
+Run: `cd packages/shared && bun test src/purchase && bun run typecheck`; `cd ../../apps/api && bun run typecheck && bun test src/test/purchase/po/po.approval.test.ts src/test/purchase/po/po.routes.test.ts`; `cd ../web && bun run typecheck && bunx vitest run src/test/purchase/po`; root `bun run check` (enum parity Prisma `PurchaseApprovalCorrectionOutcome` ↔ shared). All must pass before committing.
+
+- [ ] **Step 8: Commit**
 
 ```bash
-git add packages/shared/src/enums.ts packages/shared/src/purchase
+git add packages/shared/src/enums.ts packages/shared/src/purchase apps/api/src/modules/application/purchase/po/po.service.ts apps/api/src/test/purchase/po/po.approval.test.ts apps/web/src/features/purchase/po/components/actions/request-correction-dialog.tsx
 git commit -m "feat(shared): expand PO contract with anchored corrections, approval preview and rate lock"
 ```
 
@@ -972,13 +1014,11 @@ if (correctionRows.length > 0) await tx.purchaseApprovalCorrection.createMany({ 
 ```
 
 ```ts
-type AnyCorrectionInput = NonNullable<z.output<typeof RequestPurchaseOrderCorrectionSchema>["corrections"]>[number];
-
 async function buildCorrectionRows(
     tx: Prisma.TransactionClient,
     poId: string,
     approvalId: string,
-    input: readonly AnyCorrectionInput[],
+    input: readonly AnyPurchaseOrderCorrectionInputDTO[],
 ): Promise<Prisma.PurchaseApprovalCorrectionCreateManyInput[]> {
     // Expand phase: the contract still parses the legacy row shape; the service never stores it.
     const corrections = input.map((correction) => {
@@ -1022,7 +1062,7 @@ async function buildCorrectionRows(
     });
 }
 ```
-Imports: `BadRequestError` from `../../../../lib/errors.js` (check existing import line), `correctionValuesEqual`, `toCorrectionDay` from `@erp/shared/purchase/approval/correction-outcome`, `isAnchoredCorrectionInput` + `RequestPurchaseOrderCorrectionSchema` from `@erp/shared/purchase/approval/approval.schema` (via the BE re-export), `z` type import from `zod`. `toMoneyNumber` already exists. The route already validates with `RequestPurchaseOrderCorrectionSchema`, so the handler passes the parsed output (`z.output`) — adjust the service parameter type from `RequestPurchaseOrderCorrectionDTO` (`z.input`) to `z.output<typeof RequestPurchaseOrderCorrectionSchema>` if TS reports the input/output mismatch.
+Imports: `BadRequestError` from `../../../../lib/errors.js` (check existing import line), `correctionValuesEqual`, `toCorrectionDay` from `@erp/shared/purchase/approval/correction-outcome`, `isAnchoredCorrectionInput` + `AnyPurchaseOrderCorrectionInputDTO` from `@erp/shared/purchase/approval/approval.schema` (via the BE re-export). `toMoneyNumber` already exists. This block **replaces** the Task 2 compatibility adapter (`legacyCorrections` + old `createMany`); delete the Task 2 adapter test in `po.approval.test.ts` — the anchored tests below supersede it.
 
 - [ ] **Step 4: Update old call sites** — `po.routes.test.ts:516` body → `{ expected_version, reason: "..." }`; any `corrections: [{ scope, target_id, ... }]` usage in tests → remove or convert to the new anchored form.
 
@@ -1654,7 +1694,7 @@ Form model (local state, not the wire schema): `suggestions: Record<anchorKey, {
   - term: `% usulan` + `Jatuh tempo usulan` (`type="date"`) + `Catatan`;
   - charge: `Nominal usulan` **or** `% usulan` according to `charge_type` + `Catatan`.
   Convert strings with `Number(...)` before building the DTO (F007). Empty input = no suggestion for that field.
-- [ ] **Step 3: Rewrite the dialog**: keep header, conflict notice (`useConflictReload`), required `Alasan umum` textarea, submit/cancel buttons, 409 → `markStale()`. Above the reason, render `<PoCorrectionOutcomes outcomes={getPreviousOutcomes(po)} currency={po.currency} />` so the approver sees what happened to the previous round. Replace the old field array with `<RequestCorrectionRows po={po} value={suggestions} onChange={setSuggestions} errors={rowErrors} />`. Client guard: a suggestion equal to the current value shows "Usulan sama dengan nilai saat ini" and blocks submit. Server 400 codes show `error.message` in the root alert.
+- [ ] **Step 3: Rewrite the dialog** (imports `RequestPurchaseOrderCorrectionSchema` again, no longer the temporary legacy schema from Task 2): keep header, conflict notice (`useConflictReload`), required `Alasan umum` textarea, submit/cancel buttons, 409 → `markStale()`. Above the reason, render `<PoCorrectionOutcomes outcomes={getPreviousOutcomes(po)} currency={po.currency} />` so the approver sees what happened to the previous round. Replace the old field array with `<RequestCorrectionRows po={po} value={suggestions} onChange={setSuggestions} errors={rowErrors} />`. Client guard: a suggestion equal to the current value shows "Usulan sama dengan nilai saat ini" and blocks submit. Server 400 codes show `error.message` in the root alert.
 - [ ] **Step 4: Typecheck + lint** `cd apps/web && bun run typecheck && bun run check` → 0 errors; every file ≤ 400 lines.
 - [ ] **Step 5: Browser verification** (record in the verification report): open a PENDING_APPROVAL PO as an approver ≠ creator; submit reason-only; submit qty + price + term date + charge suggestions; confirm PO returns to DRAFT and the detail card shows the four rows with labels; invalid precision shows inline error; after the creator resubmits (Task 12 flow), reopen **Minta Koreksi** and confirm "Hasil koreksi pengajuan #n" lists the outcomes with warning tone for `Tidak diubah`/`Diubah berbeda`; mobile width 375 px has no horizontal scroll.
 - [ ] **Step 6: Commit**
@@ -1777,6 +1817,13 @@ test("legacy row shape is rejected", () => {
     expect(RequestPurchaseOrderCorrectionSchema.safeParse({ ...base, corrections: [legacy] }).success).toBe(false);
     expect(RequestPurchaseOrderCorrectionSchema.safeParse({ ...base, corrections: [{ scope: "PO_HEADER", field: "notes", suggested_value: 1 }] }).success).toBe(false);
 });
+test("reason-only stays valid and more than 100 corrections are rejected", () => {
+    expect(RequestPurchaseOrderCorrectionSchema.safeParse(base).success).toBe(true);
+    // 101 distinct anchors, so only the max(100) rule can fail.
+    const many = Array.from({ length: 101 }, (_, i) => ({ scope: "PO_ITEM", rm_slug: `rm-${i}`, field: "ordered_qty", suggested_value: 1 }));
+    expect(RequestPurchaseOrderCorrectionSchema.safeParse({ ...base, corrections: many.slice(0, 100) }).success).toBe(true);
+    expect(RequestPurchaseOrderCorrectionSchema.safeParse({ ...base, corrections: many }).success).toBe(false);
+});
 test("approve requires the snapshot id key", () => {
     expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2 }).success).toBe(false);
 });
@@ -1788,8 +1835,8 @@ test("correction response requires anchors/outcome keys and an enum field", () =
 ```
 and in `po.schema.test.ts` replace the `open_correction_count` tests (~794-800) with one asserting it is rejected and that `rate_locked` / `exchange_rate_history_id` / item `unit_price_idr` are required. Run `cd packages/shared && bun test src/purchase` → FAIL.
 
-- [ ] **Step 2: Tighten the contract**: remove `LegacyCorrectionInputSchema`, the union and `isAnchoredCorrectionInput`'s legacy branch (keep the helper only if still used; otherwise delete); `corrections: z.array(PurchaseOrderCorrectionInputSchema)`; approve `expected_exchange_rate_history_id: z.string().min(1).nullable()`; correction response: drop `target_id`, `field: PurchaseApprovalCorrectionFieldEnumSchema.nullable()`, new keys required; PO schema: `unit_price_idr`, `exchange_rate_history_id`, `rate_locked` required, delete `open_correction_count`.
-- [ ] **Step 3: Consumers**: API service — remove `?? null` in the approve comparison and the legacy branch in `buildCorrectionRows`; API list/detail mappers already emit every key (verify by typecheck). Add `expected_exchange_rate_history_id: null` to every remaining IDR approve call (tests). Update shared/web fixtures listed above (`target_id` removed, `open_correction_count` → `correction_requested`, new required keys).
+- [ ] **Step 2: Tighten the contract**: remove `RequestPurchaseOrderLegacyCorrectionSchema`/`DTO`, `AnyPurchaseOrderCorrectionInputDTO`, `LegacyCorrectionInputSchema`, the union and `isAnchoredCorrectionInput`'s legacy branch (keep the helper only if still used; otherwise delete); `corrections: z.array(PurchaseOrderCorrectionInputSchema).max(100).optional()` (keep the `.superRefine` duplicate check on the request object); approve `expected_exchange_rate_history_id: z.string().min(1).nullable()`; correction response: drop `target_id`, `field: PurchaseApprovalCorrectionFieldEnumSchema.nullable()`, new keys required; PO schema: `unit_price_idr`, `exchange_rate_history_id`, `rate_locked` required, delete `open_correction_count`.
+- [ ] **Step 3: Consumers**: confirm `grep -rn "RequestPurchaseOrderLegacyCorrection" apps packages` is empty (Task 11 already moved the dialog back to `RequestPurchaseOrderCorrectionSchema`); API service — remove `?? null` in the approve comparison and the legacy branch in `buildCorrectionRows`; API list/detail mappers already emit every key (verify by typecheck). Add `expected_exchange_rate_history_id: null` to every remaining IDR approve call (tests). Update shared/web fixtures listed above (`target_id` removed, `open_correction_count` → `correction_requested`, new required keys).
 - [ ] **Step 4: Run** `cd packages/shared && bun test src/purchase && bun run typecheck`; `cd ../../apps/api && bun run typecheck && bun test src/test/purchase/po src/test/forecast/rm/rm-forecast.routes.test.ts`; `cd ../web && bun run typecheck && bunx vitest run src/test/purchase/po`; root `bun run check` → all PASS.
 - [ ] **Step 5: Commit**
 
