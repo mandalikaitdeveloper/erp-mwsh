@@ -1,0 +1,49 @@
+import { describe, expect, test } from "bun:test";
+import { correctionValuesEqual, readCurrentCorrectionValue, resolveCorrectionOutcome, toCorrectionDay, type CorrectionRowsSnapshot } from "./correction-outcome.js";
+
+const rows: CorrectionRowsSnapshot = {
+  items: [{ rm_slug: "rm-a", ordered_qty: 80, unit_price: 2.3 }],
+  payment_terms: [{ percent_of_total: 30, due_date: "2026-11-10" }, { percent_of_total: 70, due_date: "2026-12-10" }],
+  charges: [{ charge_type: "FIXED", percent_value: null, fixed_amount: 90 }, { charge_type: "PERCENT", percent_value: 2, fixed_amount: null }],
+};
+
+describe("resolveCorrectionOutcome", () => {
+  test("APPLIED when current equals suggestion (2-dp tolerant)", () => {
+    expect(resolveCorrectionOutcome({ target: { scope: "PO_ITEM", rm_slug: "rm-a", field: "ordered_qty" }, previous_value: 100, suggested_value: 80.001 }, rows))
+      .toEqual({ outcome: "APPLIED", outcome_value: 80 });
+  });
+  test("UNCHANGED when current equals the snapshot", () => {
+    expect(resolveCorrectionOutcome({ target: { scope: "PAYMENT_TERM", sort_order: 0, field: "percent_of_total" }, previous_value: 30, suggested_value: 50 }, rows).outcome).toBe("UNCHANGED");
+  });
+  test("CHANGED when current differs from both", () => {
+    expect(resolveCorrectionOutcome({ target: { scope: "PO_ITEM", rm_slug: "rm-a", field: "unit_price" }, previous_value: 2.5, suggested_value: 2.2 }, rows))
+      .toEqual({ outcome: "CHANGED", outcome_value: 2.3 });
+  });
+  test("REMOVED when the anchor disappeared", () => {
+    expect(resolveCorrectionOutcome({ target: { scope: "PO_ITEM", rm_slug: "rm-gone", field: "ordered_qty" }, previous_value: 1, suggested_value: 2 }, rows))
+      .toEqual({ outcome: "REMOVED", outcome_value: null });
+    expect(resolveCorrectionOutcome({ target: { scope: "CHARGE", sort_order: 5, field: "fixed_amount" }, previous_value: 1, suggested_value: 2 }, rows).outcome).toBe("REMOVED");
+  });
+  test("charge type flipped → CHANGED with null value", () => {
+    expect(resolveCorrectionOutcome({ target: { scope: "CHARGE", sort_order: 1, field: "fixed_amount" }, previous_value: 120, suggested_value: 90 }, rows))
+      .toEqual({ outcome: "CHANGED", outcome_value: null });
+  });
+  test("due dates compare by day", () => {
+    expect(resolveCorrectionOutcome({ target: { scope: "PAYMENT_TERM", sort_order: 1, field: "due_date" }, previous_value: "2026-11-01", suggested_value: "2026-12-10" }, rows).outcome).toBe("APPLIED");
+  });
+});
+
+describe("helpers", () => {
+  test("correctionValuesEqual numeric at 2 dp, dates by day", () => {
+    expect(correctionValuesEqual("unit_price", 2.304, 2.3)).toBe(true);
+    expect(correctionValuesEqual("unit_price", 2.31, 2.3)).toBe(false);
+    expect(correctionValuesEqual("due_date", "2026-12-10", "2026-12-10")).toBe(true);
+  });
+  test("toCorrectionDay normalizes Date and ISO strings", () => {
+    expect(toCorrectionDay(new Date("2026-12-10T00:00:00.000Z"))).toBe("2026-12-10");
+    expect(toCorrectionDay("2026-12-10T05:00:00.000Z")).toBe("2026-12-10");
+  });
+  test("readCurrentCorrectionValue reports not_applicable for the other charge type", () => {
+    expect(readCurrentCorrectionValue({ scope: "CHARGE", sort_order: 0, field: "percent_value" }, rows)).toEqual({ kind: "not_applicable" });
+  });
+});
