@@ -1,6 +1,19 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
-import { createDraft, detail, replaceDraft, requestPurchaseOrderCorrection, submitPurchaseOrder } from "../../../modules/application/purchase/po/po.service.js";
+import {
+    approvePurchaseOrder,
+    createDraft,
+    detail,
+    isApprovalRateStale,
+    previewPurchaseOrderApproval,
+    replaceDraft,
+    requestPurchaseOrderCorrection,
+    resolveApprovalRate,
+    submitPurchaseOrder,
+} from "../../../modules/application/purchase/po/po.service.js";
+import app from "../../../app.js";
+import { encryptAccess } from "../../../lib/paseto.js";
+import { TEST_STAFF_ID } from "../../setup.js";
 import type { PurchaseOrderChargeInputDTO } from "@erp/shared/purchase/po/po.schema";
 import type { RequestUser } from "../../../types/index.js";
 
@@ -18,6 +31,7 @@ const createdPoIds: string[] = [];
 const createdSupplierIds: number[] = [];
 const createdRawMaterialIds: string[] = [];
 const createdWarehouseIds: string[] = [];
+const createdSnapshotIds: string[] = [];
 
 const cleanupFixtures = async (): Promise<void> => {
     const staleSuppliers = await prisma.supplier.findMany({ where: { code: { startsWith: PREFIX } }, select: { id: true } });
@@ -39,6 +53,8 @@ const cleanupFixtures = async (): Promise<void> => {
     }
     await prisma.rawMaterial.deleteMany({ where: { id: { in: createdRawMaterialIds } } });
     await prisma.warehouse.deleteMany({ where: { id: { in: createdWarehouseIds } } });
+    // Snapshots last: purchase_orders.exchange_rate_history_id is ON DELETE RESTRICT.
+    await prisma.exchangeRateHistory.deleteMany({ where: { id: { in: createdSnapshotIds } } });
 };
 
 beforeEach(async () => {
@@ -47,6 +63,7 @@ beforeEach(async () => {
     createdSupplierIds.length = 0;
     createdRawMaterialIds.length = 0;
     createdWarehouseIds.length = 0;
+    createdSnapshotIds.length = 0;
 });
 
 afterEach(cleanupFixtures);
@@ -264,5 +281,102 @@ describe("resubmit freezes outcomes", () => {
         await expect(submitPurchaseOrder(slug, { expected_version: 99 }, submitterActor, submitterEmail)).rejects.toMatchObject({ statusCode: 409 });
         const row = await prisma.purchaseApprovalCorrection.findFirstOrThrow({ where: { approval: { purchase_order: { slug } } } });
         expect([row.status, row.outcome]).toEqual(["OPEN", null]);
+    });
+});
+
+// Future fetched_at keeps these the latest rows regardless of other snapshots in the test DB.
+const snapshot = async (offsetMs: number, usd: number, jpy: number | null = 110) => {
+    const row = await prisma.exchangeRateHistory.create({
+        data: { usd_sell: usd, cny_sell: 2200, eur_sell: 17500, jpy_sell: jpy, fetched_at: new Date(Date.now() + offsetMs) },
+    });
+    createdSnapshotIds.push(row.id);
+    return row;
+};
+class Rollback extends Error {}
+
+describe("approval rate lock", () => {
+    const approver = actor(["purchase:po:import:approve"], approverEmail);
+
+    test("preview and approve lock the latest snapshot and recompute every IDR amount", async () => {
+        const slug = await seedPendingPo("IMPORT", { currency: "USD", exchangeRate: 15000, qty: 100, unitPrice: 2.5,
+            charges: [{ label: "Freight", charge_type: "PERCENT", percent_value: 10 }],
+            terms: [{ percent_of_total: 50, due_date: new Date("2026-11-01") }, { percent_of_total: 50, due_date: new Date("2026-12-01") }] });
+        const snap = await snapshot(60_000, 16000);
+        const preview = await previewPurchaseOrderApproval(slug, approver);
+        expect(preview).toMatchObject({ exchange_rate: 16000, exchange_rate_history_id: snap.id, subtotal_amount: 250, subtotal_amount_idr: 4_000_000, total_amount: 275, total_amount_idr: 4_400_000, draft_total_amount_idr: 4_125_000, stale: false });
+        const po = await approvePurchaseOrder(slug, { expected_version: 2, expected_exchange_rate_history_id: snap.id }, approver, approverEmail);
+        expect(po).toMatchObject({ status: "ORDERED", exchange_rate: 16000, exchange_rate_history_id: snap.id, rate_locked: true, total_amount_idr: preview.total_amount_idr, subtotal_amount_idr: preview.subtotal_amount_idr });
+        expect(po.items?.[0]).toMatchObject({ unit_price: 2.5, ordered_qty: 100, unit_price_idr: 40000, line_total: 250, line_total_idr: 4_000_000 });
+        expect(po.charges?.[0]).toMatchObject({ amount: 25, amount_idr: 400_000 });
+        expect(po.payment_terms?.map((term) => term.amount_idr)).toEqual([2_200_000, 2_200_000]);
+    });
+
+    test("rejects a stale previewed snapshot with 409 and persists nothing", async () => {
+        const slug = await seedPendingPo("IMPORT", { currency: "USD", exchangeRate: 15000 });
+        const first = await snapshot(60_000, 16000);
+        await snapshot(120_000, 16100);
+        await expect(approvePurchaseOrder(slug, { expected_version: 2, expected_exchange_rate_history_id: first.id }, approver, approverEmail))
+            .rejects.toMatchObject({ statusCode: 409, code: "PURCHASE_EXCHANGE_RATE_CHANGED" });
+        const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug } });
+        expect([po.status, po.exchange_rate_history_id]).toEqual(["PENDING_APPROVAL", null]);
+    });
+
+    test("JPY falls back to the latest snapshot with JPY", async () => {
+        const slug = await seedPendingPo("IMPORT", { currency: "JPY", exchangeRate: 100 });
+        const withJpy = await snapshot(60_000, 16000, 108);
+        await snapshot(120_000, 16100, null);
+        expect((await previewPurchaseOrderApproval(slug, approver)).exchange_rate_history_id).toBe(withJpy.id);
+    });
+
+    test("validity is per currency: USD uses the newest snapshot even when its JPY is null", async () => {
+        const slug = await seedPendingPo("IMPORT", { currency: "USD", exchangeRate: 15000 });
+        await snapshot(60_000, 16000, 108);
+        const newest = await snapshot(120_000, 16100, null);
+        expect(await previewPurchaseOrderApproval(slug, approver)).toMatchObject({ exchange_rate_history_id: newest.id, exchange_rate: 16100 });
+    });
+
+    test("no snapshot with a positive rate for the currency → 400 unavailable", async () => {
+        let outcome: unknown;
+        await prisma.$transaction(async (tx) => {
+            await tx.exchangeRateHistory.updateMany({ data: { jpy_sell: null } });
+            outcome = await resolveApprovalRate(tx, "JPY").catch((error: unknown) => error);
+            throw new Rollback();
+        }).catch((error: unknown) => { if (!(error instanceof Rollback)) throw error; });
+        expect(outcome).toMatchObject({ statusCode: 400, code: "PURCHASE_EXCHANGE_RATE_UNAVAILABLE" });
+    });
+
+    test("IDR locks rate 1 with null snapshot", async () => {
+        const slug = await seedPendingPo("LOCAL");
+        const preview = await previewPurchaseOrderApproval(slug, actor(["purchase:po:local:approve"], approverEmail));
+        expect(preview).toMatchObject({ exchange_rate: 1, exchange_rate_history_id: null, stale: false });
+        const po = await approvePurchaseOrder(slug, { expected_version: 2, expected_exchange_rate_history_id: null }, actor(["purchase:po:local:approve"], approverEmail), approverEmail);
+        expect(po).toMatchObject({ status: "ORDERED", exchange_rate: 1, exchange_rate_history_id: null, rate_locked: true });
+    });
+
+    test("stale flag uses the 26h threshold", () => {
+        const now = new Date("2026-10-12T12:00:00.000Z");
+        expect(isApprovalRateStale(new Date("2026-10-11T09:00:00.000Z"), now)).toBe(true);
+        expect(isApprovalRateStale(new Date("2026-10-11T11:00:00.000Z"), now)).toBe(false);
+    });
+
+    test("after ORDERED, a newer snapshot and master price change leave the PO untouched", async () => {
+        const slug = await seedPendingPo("IMPORT", { currency: "USD", exchangeRate: 15000, qty: 10, unitPrice: 3 });
+        const snap = await snapshot(60_000, 16000);
+        const approved = await approvePurchaseOrder(slug, { expected_version: 2, expected_exchange_rate_history_id: snap.id }, approver, approverEmail);
+        await snapshot(120_000, 17000);
+        await prisma.supplierMaterial.updateMany({ where: { supplier: { slug: approved.supplier.slug } }, data: { unit_price: 9 } });
+        const po = await detail(slug, systemActor);
+        expect(po).toMatchObject({ exchange_rate: 16000, exchange_rate_history_id: snap.id });
+        expect(po.items?.[0]).toMatchObject({ unit_price: 3, unit_price_idr: 48000 });
+    });
+
+    test("preview route requires the approve key", async () => {
+        const slug = await seedPendingPo("LOCAL");
+        const readOnly = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read"], is_system: false, email: "reader@example.test" });
+        const denied = await app.request(`/api/app/purchase/po/${slug}/approval-preview`, { headers: { Authorization: `Bearer ${readOnly}` } });
+        expect(denied.status).toBe(403);
+        const approverToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:approve"], is_system: false, email: approverEmail });
+        const allowed = await app.request(`/api/app/purchase/po/${slug}/approval-preview`, { headers: { Authorization: `Bearer ${approverToken}` } });
+        expect(allowed.status).toBe(200);
     });
 });

@@ -27,7 +27,12 @@ import type {
 } from "@erp/shared/purchase/approval/approval.schema";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import { PurchaseApprovalCorrectionField } from "@erp/shared/enums";
-import { isAnchoredCorrectionInput, type AnyPurchaseOrderCorrectionInputDTO } from "@erp/shared/purchase/approval/approval.schema";
+import {
+    isAnchoredCorrectionInput,
+    ResponsePurchaseOrderApprovalPreviewSchema,
+    type AnyPurchaseOrderCorrectionInputDTO,
+    type ResponsePurchaseOrderApprovalPreviewDTO,
+} from "@erp/shared/purchase/approval/approval.schema";
 import {
     correctionValuesEqual,
     resolveCorrectionOutcome,
@@ -2516,6 +2521,83 @@ export const submitPurchaseOrder = (
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => transitionDraftPurchaseOrder(slug, body, actor, actorEmail, "PENDING_APPROVAL");
 
+const RATE_STALE_MS = 26 * 60 * 60 * 1000; // mirrors exchange-rate.service STALE_THRESHOLD_MS
+export const isApprovalRateStale = (fetchedAt: Date, now: Date = new Date()): boolean =>
+    now.getTime() - fetchedAt.getTime() > RATE_STALE_MS;
+
+type ApprovalSnapshot = { id: string; fetched_at: Date; usd_sell: Prisma.Decimal; cny_sell: Prisma.Decimal; eur_sell: Prisma.Decimal; jpy_sell: Prisma.Decimal | null };
+
+// Validity is per currency: another currency being null/0 does not disqualify a snapshot.
+const findLatestSnapshotFor = (
+    client: Pick<Prisma.TransactionClient, "exchangeRateHistory">,
+    currency: Exclude<PurchaseOrderCurrency, "IDR">,
+): Promise<ApprovalSnapshot | null> => {
+    const orderBy = { fetched_at: "desc" as const };
+    switch (currency) {
+        case "USD": return client.exchangeRateHistory.findFirst({ where: { usd_sell: { gt: 0 } }, orderBy });
+        case "CNY": return client.exchangeRateHistory.findFirst({ where: { cny_sell: { gt: 0 } }, orderBy });
+        case "EUR": return client.exchangeRateHistory.findFirst({ where: { eur_sell: { gt: 0 } }, orderBy });
+        case "JPY": return client.exchangeRateHistory.findFirst({ where: { jpy_sell: { gt: 0 } }, orderBy });
+    }
+};
+
+const snapshotRateFor = (snapshot: ApprovalSnapshot, currency: Exclude<PurchaseOrderCurrency, "IDR">): Prisma.Decimal | null => {
+    switch (currency) {
+        case "USD": return snapshot.usd_sell;
+        case "CNY": return snapshot.cny_sell;
+        case "EUR": return snapshot.eur_sell;
+        case "JPY": return snapshot.jpy_sell;
+    }
+};
+
+export async function resolveApprovalRate(
+    client: Pick<Prisma.TransactionClient, "exchangeRateHistory">,
+    currency: PurchaseOrderCurrency,
+): Promise<{ rate: Prisma.Decimal; snapshotId: string | null; fetchedAt: Date | null; stale: boolean }> {
+    if (currency === "IDR") return { rate: new Prisma.Decimal(1), snapshotId: null, fetchedAt: null, stale: false };
+    const snapshot = await findLatestSnapshotFor(client, currency);
+    const rate = snapshot ? snapshotRateFor(snapshot, currency) : null;
+    if (!snapshot || rate === null) {
+        throw new BadRequestError(`Kurs master ${currency} tidak tersedia, approval tidak bisa dilakukan`, "PURCHASE_EXCHANGE_RATE_UNAVAILABLE");
+    }
+    return { rate, snapshotId: snapshot.id, fetchedAt: snapshot.fetched_at, stale: isApprovalRateStale(snapshot.fetched_at) };
+}
+
+// Recomputes every amount with the locked rate using the same calculators as draft save.
+async function computeLockedAmounts(tx: Prisma.TransactionClient, poId: string, rate: Prisma.Decimal) {
+    const [items, chargeRows, termRows] = await Promise.all([
+        tx.purchaseOrderItem.findMany({ where: { po_id: poId }, select: { id: true, ordered_qty: true, unit_price: true } }),
+        tx.purchaseOrderCharge.findMany({ where: { po_id: poId }, orderBy: { sort_order: "asc" } }),
+        tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: poId }, orderBy: { sort_order: "asc" } }),
+    ]);
+    const totals = calculatePurchaseOrderTotals(items.map((item) => ({ orderedQty: item.ordered_qty, unitPrice: item.unit_price })), rate, chargeInputsFromRows(chargeRows));
+    assertPurchaseTotalsWithinBounds(totals);
+    const terms = calculatePurchaseOrderPaymentTerms(totals.totalAmount, rate, termRows.map((term) => ({ percent_of_total: term.percent_of_total.toNumber(), due_date: term.due_date })));
+    return { items, totals, terms };
+}
+
+export const previewPurchaseOrderApproval = async (slug: string, actor: RequestUser): Promise<ResponsePurchaseOrderApprovalPreviewDTO> =>
+    prisma.$transaction(async (tx) => {
+        const po = await tx.purchaseOrder.findUnique({ where: { slug }, include: { supplier: { select: { source: true, is_fragrance: true } } } });
+        if (!po) throw new NotFoundError("Purchase Order tidak ditemukan");
+        assertPurchaseOrderPermission(actor, po.supplier, "approve");
+        if (po.status !== "PENDING_APPROVAL") throw new ValidationError("Hanya PO pending approval yang dapat dipratinjau");
+        const resolved = await resolveApprovalRate(tx, po.currency);
+        const { totals } = await computeLockedAmounts(tx, po.id, resolved.rate);
+        return ResponsePurchaseOrderApprovalPreviewSchema.parse({
+            currency: po.currency,
+            exchange_rate: toNumber(resolved.rate),
+            exchange_rate_history_id: resolved.snapshotId,
+            fetched_at: resolved.fetchedAt,
+            stale: resolved.stale,
+            subtotal_amount: toMoneyNumber(totals.subtotalAmount),
+            subtotal_amount_idr: toMoneyNumber(totals.subtotalAmountIdr),
+            total_amount: toMoneyNumber(totals.totalAmount),
+            total_amount_idr: toMoneyNumber(totals.totalAmountIdr),
+            draft_total_amount_idr: toMoneyNumber(po.total_amount_idr),
+        });
+    });
+
 export const approvePurchaseOrder = async (
     slug: string,
     body: RequestPurchaseOrderApproveDTO,
@@ -2538,6 +2620,20 @@ export const approvePurchaseOrder = async (
         }
         const items = await lockPurchaseOrderItems(tx, po.id);
         await assertCommitmentPreconditions(tx, po, items);
+        // Lock currency, price and rate: latest master snapshot for the PO currency, guarded by the
+        // snapshot the approver previewed. Expand phase: an omitted key means "no snapshot" (IDR callers).
+        const resolved = await resolveApprovalRate(tx, po.currency);
+        if (resolved.snapshotId !== (body.expected_exchange_rate_history_id ?? null)) {
+            throw new ConflictError("Kurs master berubah sejak pratinjau. Muat ulang sebelum menyetujui", "PURCHASE_EXCHANGE_RATE_CHANGED");
+        }
+        const locked = await computeLockedAmounts(tx, po.id, resolved.rate);
+        await Promise.all(locked.items.map((item) => tx.purchaseOrderItem.update({
+            where: { id: item.id }, data: lineSnapshot(item.ordered_qty, item.unit_price, resolved.rate),
+        })));
+        // Terms are all UNPAID before ORDERED, so replacing them is safe.
+        await tx.purchaseOrderCharge.deleteMany({ where: { po_id: po.id } });
+        await tx.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: po.id } });
+        await createChargesAndPaymentTerms(tx, po.id, locked.totals.resolvedCharges, locked.terms);
         const supplier = await tx.supplier.findUniqueOrThrow({ where: { id: po.supplier_id }, select: { slug: true } });
         const allocations = await tx.pOWorkOrderAllocation.findMany({
             where: { po_item: { po_id: po.id } },
@@ -2550,8 +2646,13 @@ export const approvePurchaseOrder = async (
             await lockPurchaseDocumentSequence(tx, "PO", periodKey),
         );
         await tx.purchaseApproval.update({ where: { id: approval.id }, data: { decision: "APPROVED", decided_by: actorEmail, decided_at: new Date() } });
-        await tx.purchaseOrder.update({ where: { id: po.id }, data: { status: "ORDERED", po_number: poNumber, ordered_by: actorEmail, ordered_at: new Date(), version: po.version + 1, updated_by: actorEmail } });
-        await tx.purchaseOrderChange.create({ data: { po_id: po.id, type: "APPROVED", reason: null, before: { status: "PENDING_APPROVAL", version: po.version }, after: { status: "ORDERED", version: po.version + 1, po_number: poNumber }, created_by: actorEmail } });
+        await tx.purchaseOrder.update({ where: { id: po.id }, data: {
+            status: "ORDERED", po_number: poNumber, ordered_by: actorEmail, ordered_at: new Date(), version: po.version + 1, updated_by: actorEmail,
+            exchange_rate: resolved.rate, exchange_rate_date: resolved.fetchedAt, exchange_rate_history_id: resolved.snapshotId,
+            subtotal_amount: locked.totals.subtotalAmount, subtotal_amount_idr: locked.totals.subtotalAmountIdr,
+            total_amount: locked.totals.totalAmount, total_amount_idr: locked.totals.totalAmountIdr,
+        } });
+        await tx.purchaseOrderChange.create({ data: { po_id: po.id, type: "APPROVED", reason: null, before: { status: "PENDING_APPROVAL", version: po.version }, after: { status: "ORDERED", version: po.version + 1, po_number: poNumber, exchange_rate: resolved.rate.toNumber(), exchange_rate_history_id: resolved.snapshotId }, created_by: actorEmail } });
         if (allocations.length > 0) {
             await tx.rMWorkOrderChange.createMany({
                 data: allocations.map((allocation) => ({
