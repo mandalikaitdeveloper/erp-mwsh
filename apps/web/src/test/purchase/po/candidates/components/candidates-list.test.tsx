@@ -40,7 +40,7 @@ describe("RmCandidatesList", () => {
         expect(await screen.findByText("RM A")).toBeDefined();
         expect(screen.getByText(/Supplier A/)).toBeDefined();
         expect(screen.getByText("APPROVED")).toBeDefined();
-        expect(screen.getByText(/Kuantitas WO: 120/)).toBeDefined();
+        expect(screen.getByText("120 KG")).toBeDefined();
     });
     test("renders DRAFT status badge for draft candidate", () => {
         const draftCandidate = { ...candidate, work_order_status: "DRAFT" as const };
@@ -64,10 +64,10 @@ describe("RmCandidatesList", () => {
     });
     test("shows the per-row estimate and the IDR grand total without fetching rates", () => {
         render(<StaticPanel />, { wrapper: Wrapper });
-        expect(screen.getByText(/Estimasi: Rp180\.000/)).toBeDefined();
         expect(screen.getByText("Estimasi Pembayaran")).toBeDefined();
         expect(screen.getByText("Total IDR")).toBeDefined();
-        expect(screen.getByText("Rp180.000")).toBeDefined();
+        // Row estimate cell + grand total.
+        expect(screen.getAllByText("Rp180.000").length).toBe(2);
         expect(screen.queryByText(/Setara IDR/)).toBeNull();
         expect(apiFetchMock).not.toHaveBeenCalled();
     });
@@ -79,9 +79,9 @@ describe("RmCandidatesList", () => {
             return Promise.reject(new Error(`unexpected ${String(path)}`));
         });
         render(<Panel />, { wrapper: Wrapper });
-        expect(await screen.findByText(/Estimasi: \$25,00 USD ≈ Rp400\.000/)).toBeDefined();
-        expect(screen.getByText("Rp180.000")).toBeDefined();
-        expect(screen.getByText("$25,00 USD")).toBeDefined();
+        expect(await screen.findByText(/≈ Rp400\.000 · kurs live \(belum terkunci\) 31\/8\/2026/)).toBeDefined();
+        expect(screen.getAllByText("Rp180.000").length).toBe(2);
+        expect(screen.getAllByText("$25,00 USD").length).toBe(2);
         expect(screen.getByText("Total IDR")).toBeDefined();
         expect(screen.getByText("Total USD")).toBeDefined();
         expect(screen.getByText(/Setara IDR/)).toBeDefined();
@@ -122,7 +122,7 @@ describe("RmCandidatesList", () => {
         const lockedRow = { ...candidate, rm_slug: "rm-b", rm_name: "RM B", work_order_quantity: 10, unit_price: 2.5, currency: "USD" as const, source: "IMPORT" as const,
             locked_rate: { rates: { USD: 15000, CNY: 2100, EUR: 17000, JPY: 100 }, fetched_at: new Date("2026-10-09T01:00:00.000Z") } };
         render(<StaticPanel row={lockedRow} />, { wrapper: Wrapper });
-        expect(screen.getByText(/Estimasi: \$25,00 USD ≈ Rp375\.000 · kurs terkunci 9\/10\/2026/)).toBeDefined();
+        expect(screen.getByText(/≈ Rp375\.000 · kurs terkunci 9\/10\/2026/)).toBeDefined();
         expect(screen.getByText(/USD 1 = Rp15\.000 · kurs terkunci 9\/10\/2026/)).toBeDefined();
         expect(apiFetchMock).not.toHaveBeenCalled();
     });
@@ -138,7 +138,7 @@ describe("RmCandidatesList", () => {
         const unlockedRow = { ...candidate, rm_slug: "rm-b", rm_name: "RM B", work_order_quantity: 10, unit_price: 2.5, currency: "USD" as const, source: "IMPORT" as const, locked_rate: null };
         apiFetchMock.mockImplementation(() => Promise.reject(new Error("rates down")));
         render(<StaticPanel row={unlockedRow} />, { wrapper: Wrapper });
-        expect(await screen.findByText(/Estimasi: \$25,00 USD · belum terkunci/)).toBeDefined();
+        expect(await screen.findByText("belum terkunci")).toBeDefined();
         expect(await screen.findByText(/Kurs USD belum tersedia/)).toBeDefined();
     });
     test("totals block keeps the locked rate source visible when another row lacks a rate", async () => {
@@ -156,7 +156,7 @@ describe("RmCandidatesList", () => {
             ? Promise.resolve({ id: "9b0f6c2e-1f6a-4c3e-9f0e-2b5f4a7d8c11", base: "IDR", rates: { USD: 16000, CNY: 2200, EUR: 17500, JPY: 108 }, fetched_at: "2026-10-11T00:00:00.000Z", stale: false })
             : Promise.reject(new Error(`unexpected ${String(path)}`)));
         render(<StaticPanel row={usdDraft} />, { wrapper: Wrapper });
-        expect(await screen.findByText(/Estimasi: \$25,00 USD ≈ Rp400\.000 · kurs live 11\/10\/2026/)).toBeDefined();
+        expect(await screen.findByText(/≈ Rp400\.000 · kurs live 11\/10\/2026/)).toBeDefined();
         expect(screen.getByText(/USD 1 = Rp16\.000 · kurs live 11\/10\/2026/)).toBeDefined();
     });
     test("Detail sheet of an APPROVED foreign Work Order shows the locked rate even though the compare table loads the live rate", async () => {

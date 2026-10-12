@@ -107,7 +107,7 @@ describe("PurchaseOrderCandidatesCard", () => {
         expect(await screen.findByText("RM A")).toBeDefined();
         // qty renders inline as "RM-A · Kuantitas WO: 120 KG" in one text node;
         // the row estimate (Rp120.000) also contains "120", so anchor on the label.
-        expect(screen.getByText(/Kuantitas WO: 120/)).toBeDefined();
+        expect(screen.getByText("120 KG")).toBeDefined();
     });
 
     test("renders empty state when there are no candidates", async () => {
