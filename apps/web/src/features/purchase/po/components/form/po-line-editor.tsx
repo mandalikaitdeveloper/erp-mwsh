@@ -11,6 +11,8 @@ import { useDebounce } from "@/shared/hooks";
 import { CURRENCY_SYMBOL } from "@/lib/utils/currency";
 import type { SupplierCurrencyDTO } from "@erp/shared";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
+import { cn } from "@/lib/utils";
+import { PoCorrectionChip, usePendingCorrection } from "./po-correction-chip";
 
 export function PoLineEditor({
     index,
@@ -36,6 +38,7 @@ export function PoLineEditor({
     const { control, watch, getValues, setValue, setError, clearErrors, formState } = useFormContext<PurchaseOrderFormValues>();
     const errors = formState.errors.items?.[index];
     const rm = watch(`items.${index}.rm_slug`);
+    const pricePending = usePendingCorrection((c) => c.scope === "PO_ITEM" && c.anchor_rm_slug === rm && c.field === "unit_price");
     const orderedQty = watch(`items.${index}.ordered_qty`);
     const allocations = watch(`items.${index}.allocations`);
     const unitPrice = watch(`items.${index}.unit_price`);
@@ -237,7 +240,9 @@ export function PoLineEditor({
                     suffix={selectedRm?.unit}
                     error={errors?.ordered_qty}
                 />
-                <div className="flex flex-col gap-3 rounded-md border border-border bg-muted/50 p-3">
+                <PoCorrectionChip match={(c) => c.scope === "PO_ITEM" && c.anchor_rm_slug === rm && c.field === "ordered_qty"} />
+                <div className={cn("flex flex-col gap-3 rounded-md border bg-muted/50 p-3", pricePending ? "border-warning/40" : "border-border")}>
+                    <PoCorrectionChip match={(c) => c.scope === "PO_ITEM" && c.anchor_rm_slug === rm && c.field === "unit_price"} />
                     <div className={isPriceEditing ? undefined : "hidden"}>
                         <div className="flex flex-col gap-3">
                             <InputForm
