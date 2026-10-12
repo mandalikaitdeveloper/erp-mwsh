@@ -174,4 +174,24 @@ describe("RmCandidatesList", () => {
         expect(screen.getAllByText("≈ Rp375.000").length).toBeGreaterThanOrEqual(2);
     });
     test("retry action refetches the query", async () => { apiFetchMock.mockRejectedValueOnce(new Error("network")); render(<Panel />, { wrapper: Wrapper }); const retry = await screen.findByRole("button", { name: /coba lagi/i }); fireEvent.click(retry); expect(apiFetchMock).toHaveBeenCalledTimes(2); });
+    test("search narrows rows by RM name, barcode or supplier and the totals follow", () => {
+        const second = { ...candidate, rm_slug: "rm-b", rm_code: "RM-B", rm_name: "RM B", supplier_name: "Supplier B", work_order_quantity: 10 };
+        render(<StaticPanel rows={[candidate, second]} />, { wrapper: Wrapper });
+        expect(screen.getByText("RM B")).toBeDefined();
+        fireEvent.change(screen.getByRole("textbox", { name: "Cari kandidat" }), { target: { value: "supplier b" } });
+        expect(screen.queryByText("RM A")).toBeNull();
+        expect(screen.getByText("RM B")).toBeDefined();
+        expect(screen.getByText(/Akumulasi 1 dari 2 kandidat/)).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+        expect(screen.getByText("RM A")).toBeDefined();
+        expect(screen.getByText(/Akumulasi 2 kandidat/)).toBeDefined();
+    });
+    test("status filter keeps only matching Work Orders", () => {
+        const draft = { ...candidate, rm_slug: "rm-b", rm_name: "RM B", work_order_status: "DRAFT" as const };
+        render(<StaticPanel rows={[candidate, draft]} />, { wrapper: Wrapper });
+        fireEvent.click(screen.getByRole("combobox", { name: "Filter status WO" }));
+        fireEvent.click(screen.getByRole("option", { name: "DRAFT" }));
+        expect(screen.queryByText("RM A")).toBeNull();
+        expect(screen.getByText("RM B")).toBeDefined();
+    });
 });

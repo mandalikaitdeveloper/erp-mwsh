@@ -27,6 +27,7 @@ export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail }: Props
     {
         id: "rm",
         header: header("RM / Barcode"),
+        meta: { getCellClassName: () => "whitespace-normal min-w-[200px]" },
         cell: ({ row }) => (
             <div className="flex flex-col">
                 <span className="text-sm font-bold text-foreground">{row.original.rm_name}</span>

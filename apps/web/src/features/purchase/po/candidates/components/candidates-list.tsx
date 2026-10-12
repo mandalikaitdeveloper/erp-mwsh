@@ -1,8 +1,10 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, PackageSearch } from "lucide-react";
+import { AlertTriangle, PackageSearch, Search } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DataTable } from "@/components/ui/table/data";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -16,6 +18,8 @@ import { RmSupplierCompareDialog } from "./rm-supplier-compare-dialog";
 import { RmCandidateColumns } from "./table/columns";
 
 const PAGE_LENGTH = [10, 25, 50, 100];
+const EMPTY_ROWS: ResponsePurchaseRmCandidateBucketDTO[] = [];
+type StatusFilter = "ALL" | ResponsePurchaseRmCandidateBucketDTO["work_order_status"];
 
 export type RmCandidateRow = ResponsePurchaseRmCandidateBucketDTO;
 
@@ -48,7 +52,7 @@ export function RmCandidatesList({
     headerAction,
 }: RmCandidatesListProps) {
     const { has } = usePermissions();
-    const candidates = data ?? [];
+    const candidates = data ?? EMPTY_ROWS;
     // Track the slug, not the row: approve/correction refetch the list and the
     // open detail sheet must follow the refreshed Work Order state.
     const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
@@ -57,12 +61,24 @@ export function RmCandidatesList({
     // Locked rows carry their own snapshot; the live rate is fetched only when an unlocked foreign row needs it.
     const needsLiveRate = candidatesNeedLiveRate(candidates);
     const rateQuery = useQuery({ ...exchangeRateQueries.rates(), enabled: needsLiveRate });
-    const totals = summarizeCandidateTotals(candidates, rateQuery.data);
-    // The API returns the whole bucket at once; paging is client-side only.
+    // The API returns the whole bucket at once; search, filter and paging are client-side only.
+    const [search, setSearch] = useState("");
+    const [status, setStatus] = useState<StatusFilter>("ALL");
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(PAGE_LENGTH[1]);
-    const safePage = Math.min(page, Math.max(1, Math.ceil(candidates.length / pageSize)));
-    const pageRows = candidates.slice((safePage - 1) * pageSize, safePage * pageSize);
+    const filterActive = search.trim() !== "" || status !== "ALL";
+    const visibleRows = useMemo(() => {
+        const q = search.trim().toLowerCase();
+        return candidates.filter((row) =>
+            (status === "ALL" || row.work_order_status === status)
+            && (q === "" || [row.rm_name, row.rm_code ?? "", row.supplier_name].some((v) => v.toLowerCase().includes(q))),
+        );
+    }, [candidates, search, status]);
+    // Totals follow the filter so a narrowed list (e.g. one supplier) shows its own estimate.
+    const totals = summarizeCandidateTotals(visibleRows, rateQuery.data);
+    const safePage = Math.min(page, Math.max(1, Math.ceil(visibleRows.length / pageSize)));
+    const pageRows = visibleRows.slice((safePage - 1) * pageSize, safePage * pageSize);
+    const resetFilters = () => { setSearch(""); setStatus("ALL"); setPage(1); };
     const showDetail = detailPerm === undefined || has(detailPerm);
     const rateSnapshot = rateQuery.data;
     const columns = useMemo(
@@ -98,13 +114,42 @@ export function RmCandidatesList({
                         </div>
                     ) : (
                         <div className="flex flex-col gap-3">
+                            <div className="flex flex-col gap-3 rounded-md border border-border bg-muted/50 p-3 md:flex-row md:items-center">
+                                <InputGroup className="w-full bg-card md:w-80">
+                                    <InputGroupAddon>
+                                        <Search className="h-4 w-4 text-muted-foreground" />
+                                    </InputGroupAddon>
+                                    <InputGroupInput
+                                        placeholder="Cari RM, barcode, atau supplier..."
+                                        aria-label="Cari kandidat"
+                                        value={search}
+                                        className="h-9 text-xs font-medium"
+                                        onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+                                    />
+                                </InputGroup>
+                                <Select value={status} onValueChange={(v) => { setStatus(v as StatusFilter); setPage(1); }}>
+                                    <SelectTrigger aria-label="Filter status WO" className="h-9 w-full bg-card text-xs font-medium border-border shadow-none md:w-44">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="ALL" className="text-xs">Semua status WO</SelectItem>
+                                        <SelectItem value="DRAFT" className="text-xs">DRAFT</SelectItem>
+                                        <SelectItem value="APPROVED" className="text-xs">APPROVED</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                                {filterActive && (
+                                    <Button type="button" variant="ghost" size="sm" className="text-xs" onClick={resetFilters}>
+                                        Reset
+                                    </Button>
+                                )}
+                            </div>
                             <DataTable
                                 tableId="rm-wo-candidates"
                                 columns={columns}
                                 data={pageRows}
                                 page={safePage}
                                 pageSize={pageSize}
-                                total={candidates.length}
+                                total={visibleRows.length}
                                 pageLength={PAGE_LENGTH}
                                 onPageChange={setPage}
                                 onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
@@ -116,7 +161,7 @@ export function RmCandidatesList({
                                 <div className="space-y-0.5">
                                     <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Estimasi Pembayaran</p>
                                     <p className="text-[10px] text-muted-foreground">
-                                        Akumulasi {candidates.length} kandidat · harga supplier utama × kuantitas WO
+                                        Akumulasi {visibleRows.length}{filterActive ? ` dari ${candidates.length}` : ""} kandidat · harga supplier utama × kuantitas WO
                                     </p>
                                 </div>
                                 <dl className="flex flex-wrap gap-x-5 gap-y-2 md:justify-end">
