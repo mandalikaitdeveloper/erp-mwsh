@@ -39,6 +39,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "stkimp-cap-" } } });
   await prisma.stockMovement.deleteMany({ where: { created_by: ACTOR } });
   await prisma.fGStock.deleteMany();
   await prisma.outlet.deleteMany({ where: { code: "STKIMP-OUT" } });
@@ -150,6 +151,21 @@ describe("stockImportService.preview — wide format", () => {
     expect(result.rows[0]).toMatchObject({ code: a.code, qty: 0, errors: [] });
   });
 
+  test("throws 413 when wide cells exceed MAX_CELLS", async () => {
+    const columns = Math.ceil((importService.MAX_CELLS + 1) / 5000);
+    const whs = await Promise.all(
+      Array.from({ length: columns }, (_, i) =>
+        prisma.warehouse.create({
+          data: { slug: `stkimp-cap-${i}`, name: `StkImp Cap ${i}`, type: ["FINISH_GOODS"], updated_by: ACTOR },
+        }),
+      ),
+    );
+    const header = ["CODE", ...whs.map((w) => w.slug)].join(",");
+    const rows = Array.from({ length: 5000 }, (_, i) => [`FG-${i}`, ...whs.map(() => "1")].join(","));
+    const buffer = Buffer.from(`${header}\n${rows.join("\n")}\n`);
+    await expect(importService.preview(buffer, ACTOR)).rejects.toMatchObject({ statusCode: 413 });
+  });
+
   test("throws 400 naming the unknown location header", async () => {
     const wh = await seedWarehouse();
     const buffer = Buffer.from(`CODE,${wh.slug},LOKASI-ASING\nX,1,2\n`);
@@ -160,6 +176,16 @@ describe("stockImportService.preview — wide format", () => {
 });
 
 describe("stockImportService.preview — long format location casing", () => {
+  test("skips rows whose QTY cell is empty", async () => {
+    const fg = await seedFg("STKIMP-FG-L12");
+    const wh = await seedWarehouse();
+    const buffer = Buffer.from(`CODE,LOCATION,QTY\n${fg.code},${wh.slug},\n${fg.code},${wh.slug},4\n`);
+
+    const result = await importService.preview(buffer, ACTOR);
+    expect(result.total).toBe(1);
+    expect(result.rows[0]).toMatchObject({ qty: 4, errors: [] });
+  });
+
   test("matches warehouse slug and outlet code case-insensitively", async () => {
     const fg = await seedFg("STKIMP-FG-L11");
     const wh = await seedWarehouse();

@@ -34,27 +34,33 @@ export const applyFGIssuanceImport = async (
     let applied = 0;
     let skipped = 0;
     const warnings: string[] = [];
+    let noOpZeros = 0;
     for (const chunk of chunkArray(rows, IMPORT_CHUNK_SIZE)) {
-        const locked = await prisma.fGIssuance.findMany({
+        const existing = await prisma.fGIssuance.findMany({
             where: {
                 OR: chunk.map((row) => ({
                     fg_id: row.fg_id,
                     channel_id: row.channel_id,
                     year: row.year,
                     month: row.month,
-                    locked_at: { not: null },
                 })),
             },
-            select: { fg_id: true, channel_id: true, year: true, month: true },
+            select: { fg_id: true, channel_id: true, year: true, month: true, qty: true, locked_at: true },
         });
-        const lockedKeys = new Set(locked.map((row) => `${row.fg_id}:${row.channel_id}:${row.year}:${row.month}`));
+        const existingByKey = new Map(existing.map((row) => [`${row.fg_id}:${row.channel_id}:${row.year}:${row.month}`, row]));
         const writable = chunk.filter((row) => {
-            const isLocked = lockedKeys.has(`${row.fg_id}:${row.channel_id}:${row.year}:${row.month}`);
-            if (isLocked) {
+            const current = existingByKey.get(`${row.fg_id}:${row.channel_id}:${row.year}:${row.month}`);
+            if (current?.locked_at) {
                 skipped++;
                 warnings.push(`FG ${row.fg_id} periode ${row.month}/${row.year} dilewati karena terkunci`);
+                return false;
             }
-            return !isLocked;
+            // QTY 0 only matters when it overwrites a non-zero issuance; otherwise skip the write.
+            if (row.qty === 0 && (!current || Number(current.qty) === 0)) {
+                noOpZeros++;
+                return false;
+            }
+            return true;
         });
         if (writable.length === 0) continue;
 
@@ -81,6 +87,10 @@ export const applyFGIssuanceImport = async (
             skipped += racedLocks;
             warnings.push(`${racedLocks} baris dilewati karena terkunci saat import diproses`);
         }
+    }
+    if (noOpZeros > 0) {
+        skipped += noOpZeros;
+        warnings.push(`${noOpZeros} baris QTY 0 dilewati karena tidak mengubah data`);
     }
     return { applied, skipped, warnings };
 };

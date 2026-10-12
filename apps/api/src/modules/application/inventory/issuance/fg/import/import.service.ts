@@ -80,8 +80,10 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
             if (entries > IMPORT_MAX_ENTRIES) throw new PayloadTooLargeError(`File melebihi batas maksimum ${IMPORT_MAX_ENTRIES} entry`);
         }
     }
+    const singleQtyIndex = headers.indexOf("QTY");
     const codeCounts = new Map<string, number>();
     for (const { cells } of dataRows) {
+        if (!multi && !cells[singleQtyIndex]!.trim()) continue;
         const code = cells[codeIndex]!.replace(/^'/, "").trim();
         codeCounts.set(code, (codeCounts.get(code) ?? 0) + 1);
     }
@@ -89,10 +91,10 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
     let emptyCells = 0;
     for (const { cells, sourceRow } of dataRows) {
         const code = cells[codeIndex]!.replace(/^'/, "").trim();
-        const columns = multi ? channelColumns : [{ index: headers.indexOf("QTY"), code: "", name: "" }];
+        const columns = multi ? channelColumns : [{ index: singleQtyIndex, code: "", name: "" }];
         for (const column of columns) {
             const qty = cells[column.index]!;
-            if (multi && !qty.trim()) { emptyCells++; continue; }
+            if (!qty.trim()) { emptyCells++; continue; }
             const parsed = FGIssuanceImportRowSchema.safeParse({ CODE: code, QTY: qty });
             const errors = parsed.success ? [] : parsed.error.issues.map((issue) => issue.message);
             if ((codeCounts.get(code) ?? 0) > 1) errors.push(`CODE '${code}' duplikat dalam file import`);

@@ -103,7 +103,8 @@ describe("multi-channel worker integrity", () => {
     test("pending FG skips entries and corrupt/duplicate caches fail without writes", async () => {
         await setup(); const { id, data } = await cache();
         await prisma.finishGood.update({ where: { code: "ISS-WORKER-B" }, data: { status: "PENDING" } });
-        expect(await run(id)).toMatchObject({ applied: 1, skipped: 2 });
+        // ISS-WORKER-A qty 0 has no existing issuance, so it is skipped as a no-op instead of written.
+        expect(await run(id)).toMatchObject({ applied: 0, skipped: 3 });
         await prisma.fGIssuance.deleteMany({ where: { created_by: ACTOR } });
         await ImportCacheService.save(PREFIX, id, { ...data, rows: [data.rows[0], data.rows[0], data.rows[2]] }, ACTOR);
         await expect(run(id)).rejects.toThrow();

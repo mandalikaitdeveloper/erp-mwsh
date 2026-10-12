@@ -92,7 +92,9 @@ async function resolveExactOrAsOf(
         ORDER BY period_month DESC
         LIMIT 1
     `;
-    return { exact: false, qty: 0, qty_before: asOf[0] ? Number(asOf[0].qty) : 0 };
+    // Carry-forward: a month without its own row opens at the latest earlier month's qty.
+    const carried = asOf[0] ? Number(asOf[0].qty) : 0;
+    return { exact: false, qty: carried, qty_before: carried };
 }
 
 const pivotStocks = (
@@ -400,7 +402,7 @@ export const adjust = async (
                     location_id: wh.id,
                     period_month: targetMonth,
                     qty: qtyAfter,
-                    qty_before: 0,
+                    qty_before: qtyBefore,
                     updated_by: actorEmail,
                 },
                 update: {

@@ -38,7 +38,31 @@ async function resolveExactOrAsOf(
     ORDER BY period_month DESC
     LIMIT 1
   `;
-  return { qty: 0, qty_before: asOf[0]?.qty ?? 0 };
+  // Carry-forward: a month without its own row opens at the latest earlier month's qty.
+  const carried = asOf[0]?.qty ?? 0;
+  return { qty: carried, qty_before: carried };
+}
+
+const ZERO_LOOKUP_CHUNK = 1000;
+
+// QTY 0 where the stock as of the period is already 0 (or never existed) changes nothing;
+// resolve those with one batched read instead of a locked transaction per row.
+async function findNoOpZeroKeys(rows: BulkFGStockRow[], periodMonth: Date): Promise<Set<string>> {
+  const zeroRows = rows.filter((row) => row.qty === 0);
+  const noOp = new Set(zeroRows.map((row) => `${row.fg_id}:${row.location_id}`));
+  for (let index = 0; index < zeroRows.length; index += ZERO_LOOKUP_CHUNK) {
+    const chunk = zeroRows.slice(index, index + ZERO_LOOKUP_CHUNK);
+    const latest = await prisma.$queryRaw<{ fg_id: string; location_id: string; qty: number }[]>`
+      SELECT DISTINCT ON (fg_id, location_id) fg_id, location_id, qty FROM fg_stocks
+      WHERE period_month <= ${periodMonth}
+        AND (fg_id, location_id) IN (${Prisma.join(chunk.map((row) => Prisma.sql`(${row.fg_id}, ${row.location_id})`))})
+      ORDER BY fg_id, location_id, period_month DESC
+    `;
+    for (const stock of latest) {
+      if (Number(stock.qty) !== 0) noOp.delete(`${stock.fg_id}:${stock.location_id}`);
+    }
+  }
+  return noOp;
 }
 
 export async function applyFGStockImport(
@@ -61,7 +85,11 @@ export async function applyFGStockImport(
   let skipped = 0;
   const warnings: string[] = [];
 
-  for (const row of grouped.values()) {
+  const noOpZeroKeys = await findNoOpZeroKeys([...grouped.values()], periodMonth);
+  unchanged += noOpZeroKeys.size;
+
+  for (const [key, row] of grouped) {
+    if (noOpZeroKeys.has(key)) continue;
     try {
       await prisma.$transaction(async (tx) => {
         await tx.$executeRaw`
@@ -105,7 +133,7 @@ export async function applyFGStockImport(
             location_id: row.location_id,
             period_month: periodMonth,
             qty: qtyAfter,
-            qty_before: 0,
+            qty_before: qtyBefore,
             updated_by: actorEmail,
           },
           update: {

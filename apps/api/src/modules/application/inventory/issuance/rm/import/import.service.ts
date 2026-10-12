@@ -38,7 +38,8 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
 
     const barcodeIndex = headers.indexOf(RM_ISSUANCE_IMPORT_HEADERS.barcode);
     const qtyIndex = headers.indexOf(RM_ISSUANCE_IMPORT_HEADERS.qty);
-    const parsedRows = dataRows.map((row) => {
+    // Empty QTY = not counted.
+    const parsedRows = dataRows.filter((row) => (row[qtyIndex] ?? "").trim()).map((row) => {
         const candidate = {
             [RM_ISSUANCE_IMPORT_HEADERS.barcode]: (row[barcodeIndex] ?? "").replace(/^'/, ""),
             [RM_ISSUANCE_IMPORT_HEADERS.qty]: row[qtyIndex] ?? "",

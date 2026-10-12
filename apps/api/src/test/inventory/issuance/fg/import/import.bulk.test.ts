@@ -39,6 +39,29 @@ describe("applyFGIssuanceImport", () => {
     });
 });
 
+describe("applyFGIssuanceImport zero rows", () => {
+    test("QTY 0 without an existing row writes nothing and counts as skipped", async () => {
+        const fg = await prisma.finishGood.create({ data: { code: "ISS-BULK-ZERO", slug: "iss-bulk-zero", name: "Bulk Zero", updated_by: ACTOR } });
+        const channel = await prisma.issuanceChannel.create({ data: { code: "ISS_BULK_ZERO", name: "Bulk Zero", created_by: ACTOR } });
+
+        const result = await applyFGIssuanceImport([{ fg_id: fg.id, channel_id: channel.id, year: 2026, month: 7, qty: 0 }], ACTOR);
+
+        expect(result).toMatchObject({ applied: 0, skipped: 1 });
+        expect(await prisma.fGIssuance.count({ where: { fg_id: fg.id } })).toBe(0);
+    });
+
+    test("QTY 0 overwrites an existing non-zero issuance", async () => {
+        const fg = await prisma.finishGood.create({ data: { code: "ISS-BULK-ZFIX", slug: "iss-bulk-zfix", name: "Bulk Zero Fix", updated_by: ACTOR } });
+        const channel = await prisma.issuanceChannel.create({ data: { code: "ISS_BULK_ZFIX", name: "Bulk Zero Fix", created_by: ACTOR } });
+        await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 7, qty: 50, created_by: ACTOR } });
+
+        const result = await applyFGIssuanceImport([{ fg_id: fg.id, channel_id: channel.id, year: 2026, month: 7, qty: 0 }], ACTOR);
+
+        expect(result).toMatchObject({ applied: 1, skipped: 0 });
+        expect((await prisma.fGIssuance.findFirstOrThrow({ where: { fg_id: fg.id } })).qty).toBe(0);
+    });
+});
+
 describe("atomic bulk lock race", () => {
     test("a lock committed after preflight prevents the conflict update and reports a skipped row", async () => {
         const fg = await prisma.finishGood.create({ data: { code: "ISS-BULK-RACE", slug: "iss-bulk-race", name: "Lock race", updated_by: ACTOR } });

@@ -25,6 +25,7 @@ import { parsePeriodMonth, assertWithinCorrectionWindow } from "../stock.service
 
 const PREFIX = "fg:stock:import";
 const MAX_ROWS = 5000;
+export const MAX_CELLS = 50_000;
 
 type RawCell = { code: string; location: string; qty: string };
 
@@ -34,11 +35,11 @@ function longFormatCells(headers: string[], dataRows: string[][], codeIdx: numbe
   }
   const locationIdx = headers.indexOf(FG_STOCK_IMPORT_HEADERS.location);
   const qtyIdx = headers.indexOf(FG_STOCK_IMPORT_HEADERS.qty);
-  return dataRows.map((r) => ({
-    code: r[codeIdx] ?? "",
-    location: r[locationIdx] ?? "",
-    qty: r[qtyIdx] ?? "",
-  }));
+  // Empty QTY = not counted, same as an empty wide cell.
+  return dataRows.flatMap((r) => {
+    const qty = r[qtyIdx] ?? "";
+    return qty.trim() ? [{ code: r[codeIdx] ?? "", location: r[locationIdx] ?? "", qty }] : [];
+  });
 }
 
 function wideFormatCells(
@@ -124,6 +125,9 @@ export const preview = async (
   const cells = headers.includes(FG_STOCK_IMPORT_HEADERS.location)
     ? longFormatCells(headers, dataRows, codeIdx)
     : wideFormatCells(headers, dataRows, codeIdx, locationByUpper, ambiguous);
+  if (cells.length > MAX_CELLS) {
+    throw new PayloadTooLargeError(`File melebihi batas maksimum ${MAX_CELLS} entry`);
+  }
 
   const parsedRows = cells.map((cell) => {
     const rowObj = {
