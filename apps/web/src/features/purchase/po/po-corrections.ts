@@ -4,9 +4,16 @@ import type {
     PurchaseApprovalCorrectionOutcomeDTO,
     PurchaseApprovalCorrectionScopeDTO,
 } from "@erp/shared/enums";
-import type { ResponsePurchaseApprovalCorrectionDTO } from "@erp/shared/purchase/approval/approval.schema";
+import {
+    correctionAnchorKey,
+    RequestPurchaseOrderCorrectionSchema,
+    type PurchaseOrderCorrectionInputDTO,
+    type RequestPurchaseOrderCorrectionDTO,
+    type ResponsePurchaseApprovalCorrectionDTO,
+} from "@erp/shared/purchase/approval/approval.schema";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import {
+    correctionValuesEqual,
     resolveCorrectionOutcome,
     toCorrectionDay,
     type CorrectionRowsSnapshot,
@@ -182,4 +189,79 @@ export function formatCorrectionValue(field: string | null, value: unknown, curr
     if (field === "unit_price" || field === "fixed_amount") return formatCurrencyAmount(number, currency);
     const text = number.toLocaleString("id-ID", { maximumFractionDigits: 2 });
     return field === "percent_of_total" || field === "percent_value" ? `${text}%` : text;
+}
+
+export type SuggestionDraft = { value: string; reason: string };
+export type SuggestionDrafts = Record<string, SuggestionDraft>;
+type Candidate = { key: string; correction: PurchaseOrderCorrectionInputDTO; current: CorrectionValue };
+
+/**
+ * Turns the approver's per-row drafts into the wire request. Errors are keyed by the
+ * draft key (`correctionAnchorKey`) so the dialog can show them under the right input.
+ */
+export function buildCorrectionRequest(
+    po: ResponsePurchaseOrderDTO,
+    drafts: SuggestionDrafts,
+    reason: string,
+    expectedVersion: number,
+): { body?: RequestPurchaseOrderCorrectionDTO; errors: Record<string, string>; reasonError?: string } {
+    const errors: Record<string, string> = {};
+    const candidates: Candidate[] = [];
+    const note = (noteKey: string): string | null => drafts[noteKey]?.reason.trim() || null;
+    const numberOf = (key: string): number | null => {
+        const raw = drafts[key]?.value.trim() ?? "";
+        if (raw === "") return null;
+        const value = Number(raw);
+        if (!Number.isFinite(value)) { errors[key] = "Angka tidak valid"; return null; }
+        return value;
+    };
+
+    for (const item of po.items ?? []) {
+        const noteKey = correctionAnchorKey({ scope: "PO_ITEM", rm_slug: item.rm.slug, field: "unit_price" });
+        for (const [field, current] of [["ordered_qty", item.ordered_qty], ["unit_price", item.unit_price]] as const) {
+            const key = correctionAnchorKey({ scope: "PO_ITEM", rm_slug: item.rm.slug, field });
+            const value = numberOf(key);
+            if (value !== null) candidates.push({ key, current, correction: { scope: "PO_ITEM", rm_slug: item.rm.slug, field, suggested_value: value, reason: note(noteKey) } });
+        }
+    }
+    (po.payment_terms ?? []).forEach((term, sortOrder) => {
+        const noteKey = correctionAnchorKey({ scope: "PAYMENT_TERM", sort_order: sortOrder, field: "due_date" });
+        const pctKey = correctionAnchorKey({ scope: "PAYMENT_TERM", sort_order: sortOrder, field: "percent_of_total" });
+        const pct = numberOf(pctKey);
+        if (pct !== null) candidates.push({ key: pctKey, current: term.percent_of_total, correction: { scope: "PAYMENT_TERM", sort_order: sortOrder, field: "percent_of_total", suggested_value: pct, reason: note(noteKey) } });
+        const due = drafts[noteKey]?.value.trim() ?? "";
+        if (due !== "") candidates.push({ key: noteKey, current: toCorrectionDay(term.due_date), correction: { scope: "PAYMENT_TERM", sort_order: sortOrder, field: "due_date", suggested_value: due, reason: note(noteKey) } });
+    });
+    (po.charges ?? []).forEach((charge, sortOrder) => {
+        const field = charge.charge_type === "FIXED" ? "fixed_amount" : "percent_value";
+        const key = correctionAnchorKey({ scope: "CHARGE", sort_order: sortOrder, field });
+        const value = numberOf(key);
+        const current = charge.charge_type === "FIXED" ? charge.amount : (charge.percent_value ?? 0);
+        if (value !== null) candidates.push({ key, current, correction: { scope: "CHARGE", sort_order: sortOrder, field, suggested_value: value, reason: note(key) } });
+    });
+
+    for (const candidate of candidates) {
+        if (correctionValuesEqual(candidate.correction.field, candidate.correction.suggested_value, candidate.current)) {
+            errors[candidate.key] = "Usulan sama dengan nilai saat ini";
+        }
+    }
+    const trimmedReason = reason.trim();
+    const body: RequestPurchaseOrderCorrectionDTO = {
+        expected_version: expectedVersion,
+        reason: trimmedReason,
+        ...(candidates.length > 0 ? { corrections: candidates.map((candidate) => candidate.correction) } : {}),
+    };
+    const parsed = RequestPurchaseOrderCorrectionSchema.safeParse(body);
+    let reasonError: string | undefined;
+    if (!parsed.success) {
+        for (const issue of parsed.error.issues) {
+            const [root, index] = issue.path;
+            if (root === "reason") reasonError = "Alasan umum wajib diisi";
+            const candidate = root === "corrections" && typeof index === "number" ? candidates[index] : undefined;
+            if (candidate && !errors[candidate.key]) errors[candidate.key] = issue.message;
+        }
+    }
+    if (!trimmedReason) reasonError = "Alasan umum wajib diisi";
+    if (reasonError || Object.keys(errors).length > 0 || !parsed.success) return { errors, reasonError };
+    return { body, errors };
 }

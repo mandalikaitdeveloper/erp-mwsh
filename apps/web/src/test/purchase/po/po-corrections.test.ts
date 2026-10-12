@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ResponsePurchaseApprovalCorrectionDTO } from "@erp/shared/purchase/approval/approval.schema";
 import {
     applyCorrectionPatch,
+    buildCorrectionRequest,
     getActiveCorrections,
     getPreviousOutcomes,
     liveCorrectionState,
@@ -79,5 +80,45 @@ describe("po-corrections", () => {
         expect(applyCorrectionPatch({ ...termDue, anchor_sort_order: 4 }, { payment_terms: [] }, 1)).toEqual([]);
         expect(applyCorrectionPatch(chargeFixed, { charges: [{ charge_type: "PERCENT", percent_value: "2", fixed_amount: "" }] }, 1)).toEqual([]);
         expect(applyCorrectionPatch(chargeFixed, { charges: [{ charge_type: "FIXED", percent_value: "", fixed_amount: "120" }] }, 1)).toEqual([{ path: "charges.0.fixed_amount", value: "90" }]);
+    });
+});
+
+describe("buildCorrectionRequest", () => {
+    const po = buildPurchaseOrder({
+        currency: "USD",
+        items: [{ rmSlug: "rm-a", qty: 100, price: 2.5 }],
+        payment_terms: [{ percent_of_total: 100, due_date: "2026-11-01T00:00:00.000Z" }],
+        charges: [{ label: "Ongkir", charge_type: "FIXED", percent_value: null, amount: 120 }],
+    });
+    const key = { qty: "PO_ITEM:rm-a:ordered_qty", price: "PO_ITEM:rm-a:unit_price", due: "PAYMENT_TERM:0:due_date", charge: "CHARGE:0:fixed_amount" };
+
+    it("builds anchored rows from filled drafts and carries the row note", () => {
+        const result = buildCorrectionRequest(po, { [key.qty]: { value: "80", reason: "" }, [key.price]: { value: "", reason: "nego" }, [key.due]: { value: "2026-12-01", reason: "" }, [key.charge]: { value: "90", reason: "" } }, " Nego ulang ", 3);
+        expect(result.errors).toEqual({});
+        expect(result.body).toEqual({
+            expected_version: 3, reason: "Nego ulang",
+            corrections: [
+                { scope: "PO_ITEM", rm_slug: "rm-a", field: "ordered_qty", suggested_value: 80, reason: "nego" },
+                { scope: "PAYMENT_TERM", sort_order: 0, field: "due_date", suggested_value: "2026-12-01", reason: null },
+                { scope: "CHARGE", sort_order: 0, field: "fixed_amount", suggested_value: 90, reason: null },
+            ],
+        });
+    });
+
+    it("reason-only request has no corrections key", () => {
+        expect(buildCorrectionRequest(po, {}, "Cek", 3).body).toEqual({ expected_version: 3, reason: "Cek" });
+    });
+
+    it("flags suggestions equal to the current value and invalid precision on their field", () => {
+        const result = buildCorrectionRequest(po, { [key.qty]: { value: "100", reason: "" }, [key.price]: { value: "2.345", reason: "" } }, "x", 3);
+        expect(result.body).toBeUndefined();
+        expect(result.errors[key.qty]).toBe("Usulan sama dengan nilai saat ini");
+        expect(result.errors[key.price]).toMatch(/desimal/);
+    });
+
+    it("requires the general reason", () => {
+        const result = buildCorrectionRequest(po, {}, "   ", 3);
+        expect(result.body).toBeUndefined();
+        expect(result.reasonError).toBe("Alasan umum wajib diisi");
     });
 });
