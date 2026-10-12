@@ -6,7 +6,7 @@ import { useActionPurchaseOrder } from "../../use.po";
 import { PoConflictNotice } from "../form/po-conflict-notice";
 import { useConflictReload } from "./use-conflict-reload";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { RequestPurchaseOrderCorrectionSchema } from "@erp/shared/purchase/approval/approval.schema";
+import { RequestPurchaseOrderLegacyCorrectionSchema } from "@erp/shared/purchase/approval/approval.schema";
 import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
@@ -16,7 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PurchaseApprovalCorrectionScopeEnumSchema } from "@erp/shared/enums";
 
-type FormType = z.infer<typeof RequestPurchaseOrderCorrectionSchema>;
+type FormType = z.infer<typeof RequestPurchaseOrderLegacyCorrectionSchema>;
 
 export function RequestCorrectionDialog({
     open,
@@ -31,7 +31,7 @@ export function RequestCorrectionDialog({
     const { currentVersion, isStale, isReloading, markStale, reload } = useConflictReload({ open, slug: po.slug, version: po.version, refreshAfterConflict });
     
     const form = useForm<FormType>({
-        resolver: zodResolver(RequestPurchaseOrderCorrectionSchema),
+        resolver: zodResolver(RequestPurchaseOrderLegacyCorrectionSchema),
         defaultValues: {
             expected_version: currentVersion,
             reason: "",

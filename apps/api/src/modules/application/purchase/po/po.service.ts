@@ -25,6 +25,7 @@ import type {
     RequestPurchaseOrderCorrectionDTO,
 } from "@erp/shared/purchase/approval/approval.schema";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
+import { isAnchoredCorrectionInput } from "@erp/shared/purchase/approval/approval.schema";
 import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
 import { randomUUID } from "node:crypto";
 import type { PaginatedResponse, RequestUser } from "../../../../types/index.js";
@@ -2541,9 +2542,16 @@ export const requestPurchaseOrderCorrection = async (
         ) {
             throw new ForbiddenError("Pembuat atau pengaju PO tidak dapat meminta koreksi pada PO yang sama");
         }
+        // Expand phase: anchored rows are accepted by the contract but not persisted until the anchored writer lands.
+        const legacyCorrections = (body.corrections ?? []).map((correction) => {
+            if (isAnchoredCorrectionInput(correction)) {
+                throw new BadRequestError("Koreksi per baris belum aktif pada versi ini", "PURCHASE_CORRECTION_ANCHOR_NOT_FOUND");
+            }
+            return correction;
+        });
         await tx.purchaseApproval.update({ where: { id: approval.id }, data: { decision: "CORRECTION_REQUESTED", decided_by: actorEmail, decided_at: new Date(), reason: body.reason } });
-        if (body.corrections?.length) {
-            await tx.purchaseApprovalCorrection.createMany({ data: body.corrections.map((correction) => ({ purchase_approval_id: approval.id, scope: correction.scope, target_id: correction.target_id, field: correction.field, previous_value: correction.previous_value === null ? Prisma.JsonNull : correction.previous_value, suggested_value: correction.suggested_value === null ? Prisma.JsonNull : correction.suggested_value, reason: correction.reason })) });
+        if (legacyCorrections.length > 0) {
+            await tx.purchaseApprovalCorrection.createMany({ data: legacyCorrections.map((correction) => ({ purchase_approval_id: approval.id, scope: correction.scope, target_id: correction.target_id, field: correction.field, previous_value: correction.previous_value === null ? Prisma.JsonNull : correction.previous_value, suggested_value: correction.suggested_value === null ? Prisma.JsonNull : correction.suggested_value, reason: correction.reason })) });
         }
         await tx.purchaseOrder.update({ where: { id: po.id }, data: { status: "DRAFT", version: po.version + 1, updated_by: actorEmail } });
         await tx.purchaseOrderChange.create({ data: { po_id: po.id, type: "CORRECTION_REQUESTED", reason: body.reason, before: { status: "PENDING_APPROVAL", version: po.version }, after: { status: "DRAFT", version: po.version + 1 }, created_by: actorEmail } });

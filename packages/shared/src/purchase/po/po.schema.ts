@@ -270,6 +270,7 @@ const PurchaseOrderItemResponseSchema = z.object({
   manual_qty: z.number().nonnegative(),
   manual_reason: z.string().nullable().optional(),
   unit_price: z.number().nonnegative(),
+  unit_price_idr: z.number().nonnegative().optional(), // required in Task 15
   line_total: z.number().nonnegative(),
   line_total_idr: z.number().nonnegative(),
   expected_delivery_date: zDate.nullable(),
@@ -407,6 +408,8 @@ export const ResponsePurchaseOrderSchema = z.object({
   currency: z.enum(SupplierCurrency),
   exchange_rate: z.number().positive(),
   exchange_rate_date: zDate.nullable(),
+  exchange_rate_history_id: z.string().nullable().optional(), // required in Task 15
+  rate_locked: z.boolean().optional(), // required in Task 15
   version: z.number().int().positive(),
   po_date: zDate,
   expected_delivery_date: zDate.nullable(),
@@ -436,6 +439,8 @@ export const ResponsePurchaseOrderSchema = z.object({
   // List-only signal used to surface drafts that still need correction work.
   // Detail consumers use the full approvals collection below.
   open_correction_count: z.number().int().nonnegative().optional(),
+  // List-only: DRAFT whose latest approval is CORRECTION_REQUESTED (reason-only included).
+  correction_requested: z.boolean().optional(),
   // Detail-only collections: the list endpoint omits them to keep its payload
   // and its aggregate-only SQL unchanged.
   items: z.array(PurchaseOrderItemResponseSchema).optional(),

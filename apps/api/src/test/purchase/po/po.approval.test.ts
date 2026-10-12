@@ -289,6 +289,21 @@ describe("Purchase Order approval separation of duties", () => {
             ),
         ).rejects.toMatchObject({ statusCode: 403 });
     });
+
+    test("expand phase: anchored correction rows are rejected with 400 before any write", async () => {
+        const slug = await seedPendingPo("LOCAL");
+        await expect(
+            requestPurchaseOrderCorrection(
+                slug,
+                { expected_version: 2, reason: "Perlu revisi", corrections: [{ scope: "PAYMENT_TERM", sort_order: 0, field: "percent_of_total", suggested_value: 50 }] },
+                actor(["purchase:po:local:approve"], approverEmail),
+                approverEmail,
+            ),
+        ).rejects.toMatchObject({ statusCode: 400, code: "PURCHASE_CORRECTION_ANCHOR_NOT_FOUND" });
+        const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug }, select: { id: true, status: true } });
+        expect(po.status).toBe("PENDING_APPROVAL");
+        expect(await prisma.purchaseApprovalCorrection.count({ where: { approval: { purchase_order_id: po.id } } })).toBe(0);
+    });
 });
 
 describe("Purchase Order approval timeline parser", () => {

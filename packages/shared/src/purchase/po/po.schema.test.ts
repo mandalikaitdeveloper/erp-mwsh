@@ -800,4 +800,13 @@ describe("Purchase Order approval Phase 1 contract", () => {
       open_correction_count: -1,
     }).success).toBe(false);
   });
+
+  test("list row accepts correction_requested, rate_locked and exchange_rate_history_id", () => {
+    const row = { ...basePendingResponse, correction_requested: true, rate_locked: false, exchange_rate_history_id: null };
+    const parsed = ResponsePurchaseOrderSchema.parse(row);
+    // The header schema strips unknown keys, so assert the values survive parsing.
+    expect(parsed.correction_requested).toBe(true);
+    expect(parsed.rate_locked).toBe(false);
+    expect(parsed.exchange_rate_history_id).toBeNull();
+  });
 });
