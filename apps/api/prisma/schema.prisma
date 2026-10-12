@@ -368,18 +368,14 @@ model FinishGoodForecastParam {
   safety_percentage                 Decimal       @default(0) @db.Decimal(5, 2)
   forecast_group_id                 String?       @db.VarChar(36)
   forecast_role                     ForecastRole?
-  mirror_source_fg_id               String?       @db.VarChar(36)
   created_at                        DateTime      @default(now())
   updated_at                        DateTime      @updatedAt
 
   fg             FinishGood                @relation(fields: [fg_id], references: [id], onDelete: Cascade)
   forecast_group ForecastGroup?            @relation(fields: [forecast_group_id], references: [id], onDelete: SetNull)
-  mirror_source  FinishGoodForecastParam?  @relation("ForecastParamMirror", fields: [mirror_source_fg_id], references: [fg_id], onDelete: SetNull)
-  mirror_targets FinishGoodForecastParam[] @relation("ForecastParamMirror")
 
   @@index([forecast_group_id])
   @@index([forecast_role])
-  @@index([mirror_source_fg_id])
   @@index([forecast_group_id, forecast_role])
   @@map("finish_good_forecast_params")
 }
