@@ -307,9 +307,9 @@ Additive migration `po_correction_rate_lock`:
   `onDelete: Restrict`) + `@@index([exchange_rate_history_id])`.
 - `PurchaseOrderItem`: `unit_price_idr`, `line_total`, `line_total_idr`
   `Decimal(18,2)`, backfilled then set `NOT NULL` in the same migration.
-- List badge query: latest approval per PO via `DISTINCT ON (purchase_order_id)
-  ... ORDER BY submission_no DESC`, covered by the existing
-  `@@unique([purchase_order_id, submission_no])`.
+- List badge: list `findMany` includes the latest approval per PO
+  (`approvals: { orderBy: { submission_no: "desc" }, take: 1 }`), covered by the
+  existing `@@unique([purchase_order_id, submission_no])`.
 
 ## 6. Testing
 
