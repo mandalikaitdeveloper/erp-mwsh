@@ -71,7 +71,7 @@ describe.skipIf(process.env.ARCH_ONLY === "1")("repairPercentageData real DB", (
     const nameKey = `${PREFIX}GROUP`;
     const repairSeed = [{ code: `${PREFIX}A`, status: "ACTIVE", edar: 1, acuan: 0.6, safety: 0.2 }];
     const plans: ForecastGroupSeedPlan[] = [{ name: "Repair", name_key: nameKey,
-        members: [{ fg_code: `${PREFIX}A`, role: "MAIN_BOTTLE", mirror_source_fg_code: null }] }];
+        members: [{ fg_code: `${PREFIX}A`, role: "MAIN_BOTTLE" }] }];
     const options = { seed: repairSeed, groupPlans: plans, actorEmail: ACTOR };
     const cleanup = async (): Promise<void> => {
         await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });

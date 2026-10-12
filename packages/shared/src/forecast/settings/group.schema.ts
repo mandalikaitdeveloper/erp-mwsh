@@ -23,19 +23,13 @@ export const RequestForecastGroupAssignmentSchema = z.object({
   version: z.number({ message: "Versi grup wajib berupa angka" })
     .int("Versi grup harus bilangan bulat").positive("Versi grup harus lebih dari 0"),
   role: z.enum(FORECAST_ROLE, { message: "Peran forecast tidak valid" }).nullable(),
-  mirror_source_fg_slug: z.string({ message: "Sumber mirror wajib berupa teks" }).trim()
-    .min(1, "Sumber mirror wajib diisi").max(150, "Sumber mirror maksimal 150 karakter").nullable(),
-}, { message: "Pilihan grup forecast tidak valid" }).strict().refine((value) => value.role === "VIAL" || value.mirror_source_fg_slug === null, {
-  message: "Sumber mirror hanya berlaku untuk peran Vial",
-  path: ["mirror_source_fg_slug"],
-});
+}, { message: "Pilihan grup forecast tidak valid" }).strict();
 export type RequestForecastGroupAssignmentDTO = z.input<typeof RequestForecastGroupAssignmentSchema>;
 
 export const RequestForecastGroupMemberSchema = z
   .object({
     fg_slug: z.string().trim().min(1).max(150),
     role: ForecastRoleEnumSchema.nullable(),
-    mirror_source_fg_slug: z.string().trim().min(1).max(150).nullable(),
     reference_distribution_percentage: z.number().min(0).max(200).nullable(),
     distribution_percentage: z.number().min(0).max(200),
     safety_percentage: z.number().min(0).max(200),
@@ -48,7 +42,6 @@ const ResponseForecastGroupMemberSchema = z.object({
   fg_code: z.string().nullable(),
   fg_name: z.string(),
   role: ForecastRoleEnumSchema.nullable(),
-  mirror_source_fg_slug: z.string().min(1).max(150).nullable(),
   reference_distribution_percentage: z.number().min(0).max(200).nullable(),
   distribution_percentage: z.number().min(0).max(200),
   safety_percentage: z.number().min(0).max(200),

@@ -23,7 +23,6 @@ export type ForecastGroupSeedPlan = {
     members: Array<{
         fg_code: string;
         role: ResponseForecastGroupMembershipDTO["role"];
-        mirror_source_fg_code: string | null;
     }>;
 };
 
@@ -58,18 +57,9 @@ export function buildForecastGroupSeedPlans(
                         `Seed Forecast Group tidak menemukan kode untuk slug ${member.fg_slug}`,
                     );
                 }
-                const mirrorSourceCode = member.mirror_source_fg_slug
-                    ? codeBySlug.get(member.mirror_source_fg_slug)
-                    : null;
-                if (member.mirror_source_fg_slug && !mirrorSourceCode) {
-                    throw new Error(
-                        `Seed Forecast Group tidak menemukan mirror source ${member.mirror_source_fg_slug}`,
-                    );
-                }
                 return {
                     fg_code: fgCode,
                     role: member.role,
-                    mirror_source_fg_code: mirrorSourceCode ?? null,
                 };
             }),
         }))
@@ -82,7 +72,6 @@ export type ForecastGroupSeedChange = {
     groupId: string | null;
     groupNameKey: string | null;
     role: ResponseForecastGroupMembershipDTO["role"] | null;
-    mirrorSourceFgId: string | null;
 };
 
 export type ForecastGroupSeedPreview = {
@@ -97,17 +86,14 @@ export async function previewForecastGroupSeedPlans(
     managedFgCodes: string[],
     actorEmail: string,
 ): Promise<ForecastGroupSeedPreview> {
-    const plannedCodes = plans.flatMap((plan) => plan.members.flatMap((member) => [
-        member.fg_code,
-        ...(member.mirror_source_fg_code ? [member.mirror_source_fg_code] : []),
-    ]));
+    const plannedCodes = plans.flatMap((plan) => plan.members.map((member) => member.fg_code));
     const requiredCodes = [...new Set([...managedFgCodes, ...plannedCodes])];
     const finishGoods = await tx.finishGood.findMany({
         where: { code: { in: requiredCodes } },
         select: {
             id: true, code: true, deleted_at: true,
             forecast_param: { select: {
-                forecast_group_id: true, forecast_role: true, mirror_source_fg_id: true,
+                forecast_group_id: true, forecast_role: true,
                 forecast_group: { select: { id: true, name_key: true, created_by: true } },
             } },
         },
@@ -134,15 +120,12 @@ export async function previewForecastGroupSeedPlans(
             const fg = byCode.get(member.fg_code)!;
             const param = fg.forecast_param!;
             if (fg.deleted_at || (param.forecast_group && param.forecast_group.created_by !== actorEmail)) continue;
-            const source = member.mirror_source_fg_code ? byCode.get(member.mirror_source_fg_code)! : null;
-            if (source?.deleted_at) continue;
-            const sourceId = source?.id ?? null;
             assignedIds.add(fg.id);
             assignable = true;
             if (param.forecast_group?.name_key === plan.name_key &&
-                param.forecast_role === member.role && param.mirror_source_fg_id === sourceId) continue;
+                param.forecast_role === member.role) continue;
             changes.push({ fgId: fg.id, fgCode: fg.code, groupId: group?.id ?? null, groupNameKey: plan.name_key,
-                role: member.role, mirrorSourceFgId: sourceId });
+                role: member.role });
         }
         if (!group && assignable) createGroups.push({ name: plan.name, name_key: plan.name_key });
     }
@@ -152,7 +135,7 @@ export async function previewForecastGroupSeedPlans(
         if (!fg || fg.deleted_at || !param?.forecast_group ||
             param.forecast_group.created_by !== actorEmail || assignedIds.has(fg.id)) continue;
         changes.push({ fgId: fg.id, fgCode: fg.code, groupId: null, groupNameKey: null,
-            role: null, mirrorSourceFgId: null });
+            role: null });
     }
     return { createGroups, changes };
 }
@@ -187,17 +170,15 @@ export async function applyForecastGroupSeedPlans(
         UPDATE "finish_good_forecast_params" AS "p"
         SET "forecast_group_id" = "v"."forecast_group_id",
             "forecast_role" = "v"."forecast_role"::"ForecastRole",
-            "mirror_source_fg_id" = "v"."mirror_source_fg_id",
             "updated_at" = NOW()
         FROM (SELECT * FROM unnest(
             ${assignments.map((row) => row.fgId)}::text[],
             ${assignments.map((row) => row.groupId)}::text[],
-            ${assignments.map((row) => row.role)}::text[],
-            ${assignments.map((row) => row.mirrorSourceFgId)}::text[]
-        )) AS "v"("fg_id", "forecast_group_id", "forecast_role", "mirror_source_fg_id")
+            ${assignments.map((row) => row.role)}::text[]
+        )) AS "v"("fg_id", "forecast_group_id", "forecast_role")
         WHERE "p"."fg_id" = "v"."fg_id"
-            AND ("p"."forecast_group_id", "p"."forecast_role", "p"."mirror_source_fg_id")
-                IS DISTINCT FROM ("v"."forecast_group_id", "v"."forecast_role"::"ForecastRole", "v"."mirror_source_fg_id")
+            AND ("p"."forecast_group_id", "p"."forecast_role")
+                IS DISTINCT FROM ("v"."forecast_group_id", "v"."forecast_role"::"ForecastRole")
     `;
     return preview;
 }

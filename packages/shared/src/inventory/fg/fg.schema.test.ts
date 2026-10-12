@@ -182,7 +182,7 @@ describe("FG request validation messages", () => {
 
 describe("FG create forecast group assignment", () => {
   const fg = { code: "FG_GROUP", name: "Grouped FG", size: 100 };
-  const assignment = { id: "10000000-0000-4000-8000-000000000001", version: 1, role: "MAIN_BOTTLE", mirror_source_fg_slug: null };
+  const assignment = { id: "10000000-0000-4000-8000-000000000001", version: 1, role: "MAIN_BOTTLE" };
   test("preserves assignment in the create contract", () => {
     expect(RequestFGSchema.parse({ ...fg, forecast_group: assignment })).toHaveProperty("forecast_group", assignment);
   });
@@ -191,13 +191,13 @@ describe("FG create forecast group assignment", () => {
     { ...assignment, version: "1" },
     { ...assignment, version: 0 },
     { ...assignment, role: "BAD" },
-    { ...assignment, mirror_source_fg_slug: "other" },
+    { ...assignment, mirror_source_fg_slug: "other" }, // removed legacy field is an unknown key
     { ...assignment, unexpected: true },
   ])("rejects invalid assignment %#", (forecast_group) => {
     expect(RequestFGSchema.safeParse({ ...fg, forecast_group }).success).toBe(false);
   });
-  test("allows an incomplete role and mirror source for settings diagnostics", () => {
-    const forecast_group = { ...assignment, role: "VIAL", mirror_source_fg_slug: null };
+  test("allows an incomplete role for settings diagnostics", () => {
+    const forecast_group = { ...assignment, role: null };
     expect(RequestFGSchema.parse({ ...fg, forecast_group })).toHaveProperty("forecast_group", forecast_group);
   });
 });

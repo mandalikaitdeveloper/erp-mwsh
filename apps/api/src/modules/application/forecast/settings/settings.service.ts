@@ -53,7 +53,6 @@ type GroupMemberInput = {
     fg_code?: string | null;
     fg_name?: string | null;
     role: "MAIN_BOTTLE" | "VIAL" | "ATOMIZER" | "SINGLE" | null;
-    mirror_source_fg_slug: string | null;
     reference_distribution_percentage: number | null;
     distribution_percentage: number;
     safety_percentage: number;
@@ -70,7 +69,6 @@ const normalizeMembers = (
     members.map((member) => ({
         fg_slug: member.fg_slug,
         role: member.role,
-        mirror_source_fg_slug: member.mirror_source_fg_slug,
         reference_distribution_percentage:
             member.reference_distribution_percentage === null
                 ? null
@@ -113,7 +111,6 @@ function memberSnapshot(
           fg_code?: string | null;
           fg_name?: string | null;
           role: GroupMemberInput["role"];
-          mirror_source_fg_slug: string | null;
           reference_distribution_percentage: number | null;
           distribution_percentage: number;
           safety_percentage: number;
@@ -123,7 +120,6 @@ function memberSnapshot(
         fg_code: member.fg_code,
         fg_name: member.fg_name,
         role: member.role,
-        mirror_source_fg_slug: member.mirror_source_fg_slug,
         reference_distribution_percentage:
             member.reference_distribution_percentage,
         distribution_percentage: member.distribution_percentage,
@@ -258,57 +254,12 @@ type GroupSummaryAggregateRow = {
     acuan_total: Prisma.Decimal | number | string | null;
     warning_count: number;
 };
-type GroupMirrorEdgeRow = {
-    forecast_group_id: string;
-    fg_id: string;
-    mirror_source_fg_id: string | null;
-};
-
-function groupsWithMirrorCycle(edges: GroupMirrorEdgeRow[]): Set<string> {
-    const edgesByGroup = new Map<string, GroupMirrorEdgeRow[]>();
-    for (const edge of edges) {
-        const groupEdges = edgesByGroup.get(edge.forecast_group_id) ?? [];
-        groupEdges.push(edge);
-        edgesByGroup.set(edge.forecast_group_id, groupEdges);
-    }
-    const cyclicGroups = new Set<string>();
-    for (const [groupId, groupEdges] of edgesByGroup) {
-        const memberIds = new Set(groupEdges.map((edge) => edge.fg_id));
-        const nextById = new Map(
-            groupEdges
-                .filter(
-                    (edge) =>
-                        edge.mirror_source_fg_id !== null &&
-                        memberIds.has(edge.mirror_source_fg_id),
-                )
-                .map((edge) => [edge.fg_id, edge.mirror_source_fg_id!]),
-        );
-        const completed = new Set<string>();
-        for (const startId of memberIds) {
-            if (completed.has(startId)) continue;
-            const path = new Set<string>();
-            let currentId: string | undefined = startId;
-            while (currentId && !completed.has(currentId)) {
-                if (path.has(currentId)) {
-                    cyclicGroups.add(groupId);
-                    break;
-                }
-                path.add(currentId);
-                currentId = nextById.get(currentId);
-            }
-            for (const memberId of path) completed.add(memberId);
-        }
-    }
-    return cyclicGroups;
-}
-
 function responseMember(param: ParamRow): ResponseForecastGroupMemberDTO {
     return {
         fg_slug: param.fg.slug,
         fg_code: param.fg.code,
         fg_name: param.fg.name,
         role: param.forecast_role,
-        mirror_source_fg_slug: null,
         reference_distribution_percentage: asNumber(
             param.reference_distribution_percentage,
         ),
@@ -322,13 +273,6 @@ function responseMember(param: ParamRow): ResponseForecastGroupMemberDTO {
 
 function responseGroup(group: GroupRow): ResponseForecastGroupDTO {
     const members = group.members.map(responseMember);
-    const byId = new Map(
-        group.members.map((param) => [param.fg_id, param.fg.slug]),
-    );
-    for (const [index, param] of group.members.entries())
-        members[index]!.mirror_source_fg_slug = param.mirror_source_fg_id
-            ? (byId.get(param.mirror_source_fg_id) ?? null)
-            : null;
     const diagnostics = diagnoseForecastGroup({
         name: group.name,
         members: members.map((member, index) => ({
@@ -382,17 +326,11 @@ function responseGroupSummary(
 }
 
 function inputMembers(group: GroupRow): GroupMemberInput[] {
-    const slugById = new Map(
-        group.members.map((member) => [member.fg_id, member.fg.slug]),
-    );
     return group.members.map((member) => ({
         fg_slug: member.fg.slug,
         fg_code: member.fg.code,
         fg_name: member.fg.name,
         role: member.forecast_role,
-        mirror_source_fg_slug: member.mirror_source_fg_id
-            ? (slugById.get(member.mirror_source_fg_id) ?? null)
-            : null,
         reference_distribution_percentage: asNumber(
             member.reference_distribution_percentage,
         ),
@@ -423,7 +361,6 @@ function hasStructureDiff(
         return (
             !submitted ||
             submitted.role !== member.role ||
-            submitted.mirror_source_fg_slug !== member.mirror_source_fg_slug ||
             submitted.safety_percentage !== member.safety_percentage
         );
     });
@@ -472,26 +409,21 @@ export async function listGroups(
         prisma.forecastGroup.count({ where }),
     ]);
     const groupIds = groups.map((group) => group.id);
-    const [aggregateRows, mirrorEdges] = groupIds.length
-        ? await Promise.all([
-              prisma.$queryRaw<GroupSummaryAggregateRow[]>`
+    const aggregateRows = groupIds.length
+        ? await prisma.$queryRaw<GroupSummaryAggregateRow[]>`
             WITH member_flags AS (
                 SELECT
                     p.forecast_group_id,
                     p.fg_id,
                     p.forecast_role,
-                    p.mirror_source_fg_id,
                     p.reference_distribution_percentage,
                     p.distribution_percentage,
                     fg.status,
                     fg.deleted_at,
-                    LOWER(category.slug) AS category_slug,
-                    source.forecast_group_id AS source_group_id
+                    LOWER(category.slug) AS category_slug
                 FROM finish_good_forecast_params p
                 JOIN finish_goods fg ON fg.id = p.fg_id
                 LEFT JOIN finish_good_categories category ON category.id = fg.category_id
-                LEFT JOIN finish_good_forecast_params source
-                    ON source.fg_id = p.mirror_source_fg_id
                 WHERE p.forecast_group_id IN (${Prisma.join(groupIds)})
             ), grouped AS (
                 SELECT
@@ -517,13 +449,6 @@ export async function listGroups(
                     COALESCE(SUM(COALESCE(reference_distribution_percentage, 0)), 0) AS acuan_total,
                     COUNT(*) FILTER (WHERE forecast_role IS NULL)::int AS missing_role_count,
                     COUNT(*) FILTER (
-                        WHERE forecast_role = 'VIAL' AND mirror_source_fg_id IS NULL
-                    )::int AS missing_mirror_count,
-                    COUNT(*) FILTER (
-                        WHERE mirror_source_fg_id IS NOT NULL
-                          AND (mirror_source_fg_id = fg_id OR source_group_id IS DISTINCT FROM forecast_group_id)
-                    )::int AS invalid_mirror_count,
-                    COUNT(*) FILTER (
                         WHERE deleted_at IS NOT NULL OR status NOT IN ('ACTIVE', 'FAVOURITE')
                     )::int AS ineligible_count,
                     COUNT(*) FILTER (WHERE forecast_role = 'MAIN_BOTTLE')::int AS anchor_count
@@ -537,8 +462,6 @@ export async function listGroups(
                 acuan_total,
                 (
                     missing_role_count
-                    + missing_mirror_count
-                    + invalid_mirror_count
                     + ineligible_count
                     + CASE WHEN anchor_count = 0 THEN 1 ELSE 0 END
                     + CASE WHEN eligible_main_bottle_count > 0 AND ROUND(edar_main_bottle * 100) <> 10000 THEN 1 ELSE 0 END
@@ -546,25 +469,10 @@ export async function listGroups(
                     + CASE WHEN ROUND(acuan_total * 100) <> 10000 THEN 1 ELSE 0 END
                 )::int AS warning_count
             FROM grouped
-        `,
-              prisma.$queryRaw<GroupMirrorEdgeRow[]>`
-                SELECT forecast_group_id, fg_id, mirror_source_fg_id
-                FROM finish_good_forecast_params
-                WHERE forecast_group_id IN (${Prisma.join(groupIds)})
-            `,
-          ])
-        : [[], []];
-    const cyclicGroupIds = groupsWithMirrorCycle(mirrorEdges);
+        `
+        : [];
     const aggregateByGroupId = new Map(
-        aggregateRows.map((row) => [
-            row.forecast_group_id,
-            {
-                ...row,
-                warning_count:
-                    row.warning_count +
-                    (cyclicGroupIds.has(row.forecast_group_id) ? 1 : 0),
-            },
-        ]),
+        aggregateRows.map((row) => [row.forecast_group_id, row]),
     );
     return {
         items: groups.map((group) =>
@@ -579,36 +487,6 @@ export async function listGroups(
 
 export async function getGroup(id: string): Promise<ResponseForecastGroupDTO> {
     return responseGroup(await getGroupRow(prisma, id));
-}
-
-function validateCandidateStructure(members: GroupMemberInput[]): void {
-    const memberSlugs = new Set(members.map((member) => member.fg_slug));
-    for (const member of members) {
-        if (
-            member.mirror_source_fg_slug &&
-            (member.mirror_source_fg_slug === member.fg_slug ||
-                !memberSlugs.has(member.mirror_source_fg_slug))
-        ) {
-            throw new BadRequestError("Mirror source tidak valid");
-        }
-    }
-    const edges = new Map(
-        members.map((member) => [member.fg_slug, member.mirror_source_fg_slug]),
-    );
-    const visiting = new Set<string>();
-    const visited = new Set<string>();
-    const visit = (slug: string): boolean => {
-        if (visiting.has(slug)) return true;
-        if (visited.has(slug)) return false;
-        visiting.add(slug);
-        const source = edges.get(slug);
-        const cycle = source ? visit(source) : false;
-        visiting.delete(slug);
-        visited.add(slug);
-        return cycle;
-    };
-    if (members.map((member) => member.fg_slug).some(visit))
-        throw new BadRequestError("Mirror cycle terdeteksi");
 }
 
 async function validateMembers(
@@ -663,7 +541,6 @@ async function validateMembers(
         )
             throw new ForbiddenError("Perubahan EDAR tidak diizinkan");
     }
-    validateCandidateStructure(members);
     return rows;
 }
 
@@ -739,7 +616,6 @@ async function persistGroup(
         data: {
             forecast_group_id: null,
             forecast_role: null,
-            mirror_source_fg_id: null,
         },
     });
     const attached = await tx.finishGoodForecastParam.updateMany({
@@ -756,15 +632,9 @@ async function persistGroup(
     // guard (a concurrent FG edit drops that row from RETURNING).
     const memberWrites = data.members.map((member) => {
         const row = rows.find((item) => item.fg.slug === member.fg_slug)!;
-        const source = data.members.find(
-            (item) => item.fg_slug === member.mirror_source_fg_slug,
-        );
         return {
             fgId: row.fg_id,
             role: member.role,
-            mirrorSourceFgId: source
-                ? rows.find((item) => item.fg.slug === source.fg_slug)!.fg_id
-                : null,
             referenceDistributionPercentage:
                 row.reference_distribution_percentage === null
                     ? (member.reference_distribution_percentage ??
@@ -787,7 +657,6 @@ async function persistGroup(
             UPDATE "finish_good_forecast_params" AS "p"
             SET
                 "forecast_role" = "v"."role"::"ForecastRole",
-                "mirror_source_fg_id" = "v"."mirror_source_fg_id",
                 "reference_distribution_percentage" = "v"."reference_distribution_percentage",
                 "distribution_percentage" = "v"."distribution_percentage",
                 "safety_percentage" = "v"."safety_percentage",
@@ -797,7 +666,6 @@ async function persistGroup(
                 FROM unnest(
                     ${memberWrites.map((write) => write.fgId)}::text[],
                     ${memberWrites.map((write) => write.role)}::text[],
-                    ${memberWrites.map((write) => write.mirrorSourceFgId)}::text[],
                     ${memberWrites.map((write) => write.referenceDistributionPercentage)}::numeric[],
                     ${memberWrites.map((write) => write.distributionPercentage)}::numeric[],
                     ${memberWrites.map((write) => write.safetyPercentage)}::numeric[],
@@ -808,7 +676,6 @@ async function persistGroup(
             ) AS "v"(
                 "fg_id",
                 "role",
-                "mirror_source_fg_id",
                 "reference_distribution_percentage",
                 "distribution_percentage",
                 "safety_percentage",
@@ -842,7 +709,6 @@ async function persistGroup(
             fg_code: item.fg_code,
             fg_name: item.fg_name,
             role: item.role,
-            mirror_source_fg_slug: item.mirror_source_fg_slug,
             reference_distribution_percentage:
                 item.reference_distribution_percentage,
             distribution_percentage: item.distribution_percentage,
@@ -925,7 +791,6 @@ export async function deleteGroup(
                 data: {
                     forecast_group_id: null,
                     forecast_role: null,
-                    mirror_source_fg_id: null,
                 },
             });
             await tx.forecastGroup.delete({ where: { id } });
@@ -1126,14 +991,10 @@ export async function confirmBootstrap(
             );
             return candidate.members.map((member) => {
                 const row = rowBySlug.get(member.fg_slug)!;
-                const source = member.mirror_source_fg_slug
-                    ? rowBySlug.get(member.mirror_source_fg_slug)
-                    : null;
                 return {
                     groupId,
                     fgId: row.fg_id,
                     role: member.role,
-                    mirrorSourceFgId: source?.fg_id ?? null,
                     referenceDistributionPercentage:
                         row.reference_distribution_percentage === null
                             ? (member.reference_distribution_percentage ??
@@ -1158,7 +1019,6 @@ export async function confirmBootstrap(
                 SET
                     "forecast_group_id" = "v"."group_id",
                     "forecast_role" = "v"."role"::"ForecastRole",
-                    "mirror_source_fg_id" = "v"."mirror_source_fg_id",
                     "reference_distribution_percentage" = "v"."reference_distribution_percentage",
                     "distribution_percentage" = "v"."distribution_percentage",
                     "safety_percentage" = "v"."safety_percentage",
@@ -1169,7 +1029,6 @@ export async function confirmBootstrap(
                         ${memberWrites.map((write) => write.fgId)}::text[],
                         ${memberWrites.map((write) => write.groupId)}::text[],
                         ${memberWrites.map((write) => write.role)}::text[],
-                        ${memberWrites.map((write) => write.mirrorSourceFgId)}::text[],
                         ${memberWrites.map((write) => write.referenceDistributionPercentage)}::numeric[],
                         ${memberWrites.map((write) => write.distributionPercentage)}::numeric[],
                         ${memberWrites.map((write) => write.safetyPercentage)}::numeric[],
@@ -1181,7 +1040,6 @@ export async function confirmBootstrap(
                     "fg_id",
                     "group_id",
                     "role",
-                    "mirror_source_fg_id",
                     "reference_distribution_percentage",
                     "distribution_percentage",
                     "safety_percentage",

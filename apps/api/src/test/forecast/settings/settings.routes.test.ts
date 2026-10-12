@@ -69,7 +69,7 @@ async function cleanup(): Promise<void> {
     await prisma.forecastPercentage.deleteMany({ where: { year: { in: YEARS } } });
     await prisma.finishGoodForecastParam.updateMany({
         where: { fg: { code: { startsWith: PREFIX } } },
-        data: { forecast_group_id: null, forecast_role: null, mirror_source_fg_id: null },
+        data: { forecast_group_id: null, forecast_role: null },
     });
     await prisma.forecastGroup.deleteMany({ where: { name_key: { startsWith: PREFIX } } });
     await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
@@ -129,7 +129,6 @@ function member(fg: { slug: string }, acuan = 100, edar = 100, safety = 20) {
     return {
         fg_slug: fg.slug,
         role: "MAIN_BOTTLE" as const,
-        mirror_source_fg_slug: null,
         reference_distribution_percentage: acuan,
         distribution_percentage: edar,
         safety_percentage: safety,
@@ -582,7 +581,6 @@ describe("forecast settings options, bootstrap, percentages, and history routes"
                 members: group.members.map((item) => ({
                     fg_slug: item.fg_slug,
                     role: item.role,
-                    mirror_source_fg_slug: item.mirror_source_fg_slug,
                     reference_distribution_percentage: item.reference_distribution_percentage,
                     distribution_percentage: item.distribution_percentage,
                     safety_percentage: item.safety_percentage,
@@ -708,7 +706,6 @@ describe("forecast settings options, bootstrap, percentages, and history routes"
                 members: group.members.map((item) => ({
                     fg_slug: item.fg_slug,
                     role: item.role,
-                    mirror_source_fg_slug: item.mirror_source_fg_slug,
                     reference_distribution_percentage: item.reference_distribution_percentage,
                     distribution_percentage: item.distribution_percentage,
                     safety_percentage: item.safety_percentage,

@@ -10,6 +10,6 @@ export function StepForecast() {
         <ForecastGroupFields value={form.watch("fg.forecast_group")} eligible={form.watch("fg.status") !== "PENDING"} onChange={value => {
             form.setValue("fg.forecast_group", value, { shouldDirty: true });
             form.clearErrors("fg.forecast_group");
-        }} errors={{ id: errors?.id?.message, version: errors?.version?.message, role: errors?.role?.message, mirror_source_fg_slug: errors?.mirror_source_fg_slug?.message }} />
+        }} errors={{ id: errors?.id?.message, version: errors?.version?.message, role: errors?.role?.message }} />
     </FGFormSection>;
 }

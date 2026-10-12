@@ -62,15 +62,6 @@ describe("forecast group assignment", () => {
         expect(screen.getByLabelText("Assignment").textContent).toContain(fixture.second.id);
         await waitFor(() => expect(fixture.read).toHaveBeenLastCalledWith(expect.objectContaining({ search: undefined, page: 1 })));
     });
-    test("searches mirror source by FG code in the selection dropdown", () => {
-        render(<Wrapper />);
-        choose("Grup forecast", "Group One (1 FG)");
-        choose("Peran FG", "Vial");
-        fireEvent.click(screen.getByRole("combobox", { name: "Sumber mirror" }));
-        fireEvent.change(screen.getByPlaceholderText("Cari..."), { target: { value: "FG_SRC" } });
-        fireEvent.click(screen.getByRole("option", { name: "FG_SRC — Source FG" }));
-        expect(screen.getByLabelText("Assignment").textContent).toContain('"mirror_source_fg_slug":"source"');
-    });
     test("limits pasted group search to the API maximum of 100 characters", async () => {
         render(<Wrapper />);
         fireEvent.click(screen.getByRole("combobox", { name: "Grup forecast" }));
@@ -116,17 +107,13 @@ describe("forecast group assignment", () => {
         fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
         expect(fixture.listRefetch).toHaveBeenCalledTimes(1);
     });
-    test("changing role clears mirror source; changing group resets role and version", async () => {
+    test("changing group resets role and version", async () => {
         render(<Wrapper />);
         choose("Grup forecast", "Group One (1 FG)");
         choose("Peran FG", "Vial");
-        choose("Sumber mirror", "FG_SRC — Source FG");
-        expect(screen.getByLabelText("Assignment").textContent).toContain('"mirror_source_fg_slug":"source"');
-        choose("Peran FG", "Single");
-        expect(screen.queryByRole("combobox", { name: "Sumber mirror" })).toBeNull();
-        expect(screen.getByLabelText("Assignment").textContent).toContain('"mirror_source_fg_slug":null');
+        expect(screen.getByLabelText("Assignment").textContent).toContain('"role":"VIAL"');
         choose("Grup forecast", "Group Two (0 FG)");
-        await waitFor(() => expect(screen.getByLabelText("Assignment").textContent).toBe(JSON.stringify({ id: fixture.second.id, version: 3, role: null, mirror_source_fg_slug: null })));
+        await waitFor(() => expect(screen.getByLabelText("Assignment").textContent).toBe(JSON.stringify({ id: fixture.second.id, version: 3, role: null })));
         choose("Grup forecast", "Tanpa grup");
         expect(screen.getByLabelText("Assignment").textContent).toBe("null");
     });

@@ -138,7 +138,6 @@ export function BootstrapPreviewDialog({ open, onOpenChange }: BootstrapPreviewD
         members: group.members.map((member) => ({
             fg_slug: member.fg_slug,
             role: member.role,
-            mirror_source_fg_slug: member.mirror_source_fg_slug,
             reference_distribution_percentage: member.reference_distribution_percentage,
             distribution_percentage: member.distribution_percentage,
             safety_percentage: member.safety_percentage,
@@ -246,7 +245,6 @@ export function BootstrapPreviewDialog({ open, onOpenChange }: BootstrapPreviewD
                                                     <BootstrapMemberRow
                                                         key={member.fg_slug}
                                                         member={member}
-                                                        groupMembers={group.members}
                                                         onPatch={(patch) =>
                                                             patchMember(gi, mi, patch)
                                                         }

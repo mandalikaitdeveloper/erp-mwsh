@@ -61,7 +61,7 @@ export const FORECAST_ROLE_LABEL = {
   SINGLE: "Single",
 } as const satisfies Record<(typeof FORECAST_ROLE)[number], string>;
 export const FORECAST_DIAGNOSTIC_CODE = [
-  "MISSING_ROLE", "MISSING_MIRROR_SOURCE", "INVALID_MIRROR_SOURCE", "NO_ANCHOR",
+  "MISSING_ROLE", "NO_ANCHOR",
   "EDAR_TOTAL_NOT_100", "ACUAN_TOTAL_NOT_100", "FG_NOT_ELIGIBLE", "AMBIGUOUS_SUGGESTION",
 ] as const;
 export const FORECAST_DIAGNOSTIC_SEVERITY = ["WARNING"] as const;

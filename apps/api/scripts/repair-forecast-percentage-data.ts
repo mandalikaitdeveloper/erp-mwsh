@@ -106,7 +106,6 @@ export type PercentageRepairSnapshot = PercentageRepairRow & {
     fg_id: string;
     group_name_key: string | null;
     role: ForecastGroupSeedPreview["changes"][number]["role"];
-    mirror_source_fg_id: string | null;
 };
 
 export type PercentageRepairReport = {
@@ -136,7 +135,6 @@ const readSnapshot = async (
             forecast_param: { select: {
                 distribution_percentage: true, reference_distribution_percentage: true,
                 safety_percentage: true, forecast_group_id: true, forecast_role: true,
-                mirror_source_fg_id: true,
                 forecast_group: { select: { name_key: true, created_by: true } },
             } },
         },
@@ -148,7 +146,6 @@ const readSnapshot = async (
             fg_id: fg.id, code: fg.code, status: fg.status, deleted_at: fg.deleted_at,
             group_id: p.forecast_group_id, group_created_by: p.forecast_group?.created_by ?? null,
             group_name_key: p.forecast_group?.name_key ?? null, role: p.forecast_role,
-            mirror_source_fg_id: p.mirror_source_fg_id,
             distribution_percentage: Number(p.distribution_percentage),
             reference_distribution_percentage: p.reference_distribution_percentage === null ? null : Number(p.reference_distribution_percentage),
             safety_percentage: Number(p.safety_percentage),
@@ -158,7 +155,7 @@ const readSnapshot = async (
 
 const comparableSnapshot = (row: PercentageRepairSnapshot): string => JSON.stringify([
     row.code, row.status, row.deleted_at, row.group_name_key, row.group_created_by,
-    row.role, row.mirror_source_fg_id, row.distribution_percentage,
+    row.role, row.distribution_percentage,
     row.reference_distribution_percentage, row.safety_percentage,
 ]);
 
@@ -200,8 +197,7 @@ export async function repairPercentageDataInTransaction(
     const scopedCodes = new Set(codes);
     for (const plan of plans) {
         for (const member of plan.members) {
-            if (!scopedCodes.has(member.fg_code) ||
-                (member.mirror_source_fg_code && !scopedCodes.has(member.mirror_source_fg_code))) {
+            if (!scopedCodes.has(member.fg_code)) {
                 throw new Error(`Forecast Group keluar dari scope fixture: ${member.fg_code}`);
             }
         }
@@ -232,7 +228,7 @@ export async function repairPercentageDataInTransaction(
             group_id: assignment.groupId,
             group_name_key: assignment.groupNameKey,
             group_created_by: assignment.groupNameKey ? actorEmail : null,
-            role: assignment.role, mirror_source_fg_id: assignment.mirrorSourceFgId,
+            role: assignment.role,
         } : {}) };
     });
     let after = expected;

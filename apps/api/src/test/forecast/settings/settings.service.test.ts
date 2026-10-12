@@ -34,7 +34,7 @@ async function cleanup(): Promise<void> {
     await prisma.forecastPercentage.deleteMany({ where: { year: { in: [2096, 2097, 2098] } } });
     await prisma.finishGoodForecastParam.updateMany({
         where: { fg: { code: { startsWith: PREFIX } } },
-        data: { forecast_group_id: null, forecast_role: null, mirror_source_fg_id: null },
+        data: { forecast_group_id: null, forecast_role: null },
     });
     await prisma.forecastGroup.deleteMany({ where: { name_key: { startsWith: PREFIX } } });
     await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
@@ -278,7 +278,6 @@ describe("forecast settings group aggregate", () => {
                 {
                     fg_slug: nullAcuan.slug,
                     role: "MAIN_BOTTLE" as const,
-                    mirror_source_fg_slug: null,
                  reference_distribution_percentage: 35,
                     distribution_percentage: 45,
                     safety_percentage: 25,
@@ -286,7 +285,6 @@ describe("forecast settings group aggregate", () => {
                 {
                     fg_slug: zeroAcuan.slug,
                     role: "SINGLE" as const,
-                    mirror_source_fg_slug: null,
                     reference_distribution_percentage: 0,
                     distribution_percentage: 55,
                     safety_percentage: 25,
@@ -352,7 +350,6 @@ describe("forecast settings group aggregate", () => {
         expect(retained).toMatchObject({
             forecast_group_id: null,
             forecast_role: null,
-            mirror_source_fg_id: null,
             lead_time: 17,
         });
         expect(Number(retained.distribution_percentage)).toBe(50);
@@ -361,15 +358,15 @@ describe("forecast settings group aggregate", () => {
         expect(Number(retained.z_value)).toBe(1.8);
     });
 
-    test("rejects stale versions and structural mirror violations", async () => {
-        const first = await createFg("MIRROR-A", { edar: 50, acuan: 50 });
-        const second = await createFg("MIRROR-B", { edar: 50, acuan: 50 });
+    test("rejects stale aggregate versions", async () => {
+        const first = await createFg("STALE-A", { edar: 50, acuan: 50 });
+        const second = await createFg("STALE-B", { edar: 50, acuan: 50 });
         const group = await createGroup(
             {
-                name: `${PREFIX}MIRROR`,
+                name: `${PREFIX}STALE`,
                 members: [
-                    { fg_slug: first.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
-                    { fg_slug: second.slug, role: "VIAL", mirror_source_fg_slug: first.slug, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
+                    { fg_slug: first.slug, role: "MAIN_BOTTLE", reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
+                    { fg_slug: second.slug, role: "VIAL", reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
                 ],
             },
             ALL_PERMISSIONS,
@@ -384,7 +381,6 @@ describe("forecast settings group aggregate", () => {
                     members: group.members.map((member) => ({
                         fg_slug: member.fg_slug,
                         role: member.role,
-                        mirror_source_fg_slug: member.mirror_source_fg_slug,
                         reference_distribution_percentage: member.reference_distribution_percentage,
                         distribution_percentage: member.distribution_percentage,
                         safety_percentage: member.safety_percentage,
@@ -395,48 +391,6 @@ describe("forecast settings group aggregate", () => {
             ),
         ).rejects.toMatchObject({ statusCode: 409 });
 
-        const base = {
-            name: group.name,
-            version: group.version,
-            members: group.members.map((member) => ({
-                fg_slug: member.fg_slug,
-                role: member.role,
-                mirror_source_fg_slug: member.mirror_source_fg_slug,
-                reference_distribution_percentage: member.reference_distribution_percentage,
-                distribution_percentage: member.distribution_percentage,
-                safety_percentage: member.safety_percentage,
-            })),
-        };
-        await expect(
-            updateGroup(
-                group.id,
-                {
-                    ...base,
-                    members: base.members.map((member) =>
-                        member.fg_slug === second.slug
-                            ? { ...member, mirror_source_fg_slug: second.slug }
-                            : member,
-                    ),
-                },
-                ALL_PERMISSIONS,
-                ACTOR,
-            ),
-        ).rejects.toMatchObject({ statusCode: 400 });
-        await expect(
-            updateGroup(
-                group.id,
-                {
-                    ...base,
-                    members: base.members.map((member) => ({
-                        ...member,
-                        role: "VIAL" as const,
-                        mirror_source_fg_slug: member.fg_slug === first.slug ? second.slug : first.slug,
-                    })),
-                },
-                ALL_PERMISSIONS,
-                ACTOR,
-            ),
-        ).rejects.toMatchObject({ statusCode: 400 });
         expect((await getGroup(group.id)).version).toBe(group.version);
     });
 
@@ -445,7 +399,7 @@ describe("forecast settings group aggregate", () => {
         const group = await createGroup(
             {
                 name: `${PREFIX}VERSION-RACE`,
-                members: [{ fg_slug: fg.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
+                members: [{ fg_slug: fg.slug, role: "MAIN_BOTTLE", reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
             },
             ALL_PERMISSIONS,
             ACTOR,
@@ -458,7 +412,6 @@ describe("forecast settings group aggregate", () => {
                 members: group.members.map((member) => ({
                     fg_slug: member.fg_slug,
                     role: member.role,
-                    mirror_source_fg_slug: member.mirror_source_fg_slug,
                     reference_distribution_percentage: member.reference_distribution_percentage,
                     distribution_percentage: member.distribution_percentage,
                     safety_percentage: member.safety_percentage,
@@ -487,7 +440,7 @@ describe("forecast settings group aggregate", () => {
         const group = await createGroup(
             {
                 name: `${PREFIX}DELETE-RACE`,
-                members: [{ fg_slug: fg.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
+                members: [{ fg_slug: fg.slug, role: "MAIN_BOTTLE", reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
             },
             ALL_PERMISSIONS,
             ACTOR,
@@ -507,15 +460,15 @@ describe("forecast settings group aggregate", () => {
         })).toBe(1);
     });
 
-    test("allows field-only edits without structure permission and preserves mirror snapshots", async () => {
+    test("allows field-only edits without structure permission", async () => {
         const anchor = await createFg("FIELD-A", { edar: 60, acuan: 60 });
-        const mirror = await createFg("FIELD-B", { edar: 40, acuan: 40 });
+        const vial = await createFg("FIELD-B", { edar: 40, acuan: 40 });
         const group = await createGroup(
             {
                 name: `${PREFIX}FIELD`,
                 members: [
-                    { fg_slug: anchor.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 60, distribution_percentage: 60, safety_percentage: 20 },
-                    { fg_slug: mirror.slug, role: "VIAL", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 40, distribution_percentage: 40, safety_percentage: 20 },
+                    { fg_slug: anchor.slug, role: "MAIN_BOTTLE", reference_distribution_percentage: 60, distribution_percentage: 60, safety_percentage: 20 },
+                    { fg_slug: vial.slug, role: "VIAL", reference_distribution_percentage: 40, distribution_percentage: 40, safety_percentage: 20 },
                 ],
             },
             ALL_PERMISSIONS,
@@ -530,9 +483,8 @@ describe("forecast settings group aggregate", () => {
                 members: group.members.map((member) => ({
                     fg_slug: member.fg_slug,
                     role: member.role,
-                    mirror_source_fg_slug: member.mirror_source_fg_slug,
                     reference_distribution_percentage:
-                        member.fg_slug === mirror.slug
+                        member.fg_slug === vial.slug
                             ? 35
                             : member.reference_distribution_percentage,
                     distribution_percentage: member.distribution_percentage,
@@ -547,8 +499,8 @@ describe("forecast settings group aggregate", () => {
             ACTOR,
         );
 
-        expect(updated.members.find((member) => member.fg_slug === mirror.slug)).toMatchObject({
-            mirror_source_fg_slug: anchor.slug,
+        expect(updated.members.find((member) => member.fg_slug === vial.slug)).toMatchObject({
+            role: "VIAL",
             reference_distribution_percentage: 35,
         });
         const history = await prisma.forecastConfigHistory.findFirstOrThrow({
@@ -559,42 +511,23 @@ describe("forecast settings group aggregate", () => {
             kind: "GROUP",
             members: expect.arrayContaining([
                 expect.objectContaining({
-                    fg_slug: mirror.slug,
-                    mirror_source_fg_slug: anchor.slug,
+                    fg_slug: vial.slug,
+                    role: "VIAL",
+                    reference_distribution_percentage: 40,
                 }),
             ]),
         });
     });
 
-    test("returns persisted mirror links from group detail", async () => {
-        const anchor = await createFg("DETAIL-A", { edar: 50, acuan: 50 });
-        const mirror = await createFg("DETAIL-B", { edar: 50, acuan: 50 });
-        const created = await createGroup(
-            {
-                name: `${PREFIX}DETAIL`,
-                members: [
-                    { fg_slug: anchor.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
-                    { fg_slug: mirror.slug, role: "VIAL", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
-                ],
-            },
-            ALL_PERMISSIONS,
-            ACTOR,
-        );
-
-        expect((await getGroup(created.id)).members.find((member) => member.fg_slug === mirror.slug)).toMatchObject({
-            mirror_source_fg_slug: anchor.slug,
-        });
-    });
-
-    test("keeps valid mirror detail and list diagnostics empty", async () => {
+    test("keeps a Main Bottle and Vial group warning-free in detail and list", async () => {
         const anchor = await createFg("PARITY-VALID-A", { edar: 100, acuan: 100 });
-        const mirror = await createFg("PARITY-VALID-B", { edar: 100, acuan: 100 });
+        const vial = await createFg("PARITY-VALID-B", { edar: 100, acuan: 100 });
         const group = await createGroup(
             {
                 name: `${PREFIX}PARITY-VALID`,
                 members: [
-                    { fg_slug: anchor.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 60, distribution_percentage: 100, safety_percentage: 20 },
-                    { fg_slug: mirror.slug, role: "VIAL", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 40, distribution_percentage: 100, safety_percentage: 20 },
+                    { fg_slug: anchor.slug, role: "MAIN_BOTTLE", reference_distribution_percentage: 60, distribution_percentage: 100, safety_percentage: 20 },
+                    { fg_slug: vial.slug, role: "VIAL", reference_distribution_percentage: 40, distribution_percentage: 100, safety_percentage: 20 },
                 ],
             },
             ALL_PERMISSIONS,
@@ -606,74 +539,6 @@ describe("forecast settings group aggregate", () => {
             (item) => item.id === group.id,
         );
         expect(detail.diagnostics).toEqual([]);
-        expect(summary?.warning_count).toBe(detail.diagnostics.length);
-    });
-
-    test("keeps cycle detail and list warning counts aligned", async () => {
-        const anchor = await createFg("PARITY-CYCLE-A", { edar: 100, acuan: 100 });
-        const first = await createFg("PARITY-CYCLE-B", { edar: 50, acuan: 50 });
-        const second = await createFg("PARITY-CYCLE-C", { edar: 50, acuan: 50 });
-        const group = await createGroup(
-            {
-                name: `${PREFIX}PARITY-CYCLE`,
-                members: [
-                    { fg_slug: anchor.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 0, distribution_percentage: 100, safety_percentage: 20 },
-                    { fg_slug: first.slug, role: "VIAL", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
-                    { fg_slug: second.slug, role: "VIAL", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
-                ],
-            },
-            ALL_PERMISSIONS,
-            ACTOR,
-        );
-        await prisma.$transaction([
-            prisma.finishGoodForecastParam.update({
-                where: { fg_id: first.id },
-                data: { mirror_source_fg_id: second.id },
-            }),
-            prisma.finishGoodForecastParam.update({
-                where: { fg_id: second.id },
-                data: { mirror_source_fg_id: first.id },
-            }),
-        ]);
-
-        const detail = await getGroup(group.id);
-        const summary = (await listGroups({ page: 1, take: 25 })).items.find(
-            (item) => item.id === group.id,
-        );
-        expect(detail.diagnostics.map((item) => item.code)).toEqual([
-            "INVALID_MIRROR_SOURCE",
-        ]);
-        expect(detail.diagnostics[0]?.details.toLowerCase()).toContain("cycle");
-        expect(summary?.warning_count).toBe(detail.diagnostics.length);
-    });
-
-    test("counts self-reference as invalid source and cycle in detail and list", async () => {
-        const anchor = await createFg("PARITY-SELF-A", { edar: 100, acuan: 100 });
-        const mirror = await createFg("PARITY-SELF-B", { edar: 100, acuan: 100 });
-        const group = await createGroup(
-            {
-                name: `${PREFIX}PARITY-SELF`,
-                members: [
-                    { fg_slug: anchor.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 60, distribution_percentage: 100, safety_percentage: 20 },
-                    { fg_slug: mirror.slug, role: "VIAL", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 40, distribution_percentage: 100, safety_percentage: 20 },
-                ],
-            },
-            ALL_PERMISSIONS,
-            ACTOR,
-        );
-        await prisma.finishGoodForecastParam.update({
-            where: { fg_id: mirror.id },
-            data: { mirror_source_fg_id: mirror.id },
-        });
-
-        const detail = await getGroup(group.id);
-        const summary = (await listGroups({ page: 1, take: 25 })).items.find(
-            (item) => item.id === group.id,
-        );
-        expect(detail.diagnostics.map((item) => item.code)).toEqual([
-            "INVALID_MIRROR_SOURCE",
-            "INVALID_MIRROR_SOURCE",
-        ]);
         expect(summary?.warning_count).toBe(detail.diagnostics.length);
     });
 
@@ -692,7 +557,7 @@ describe("forecast settings group aggregate", () => {
                 await createGroup(
                     {
                         name: `${PREFIX}${suffix}`,
-                        members: [{ fg_slug: fg.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
+                        members: [{ fg_slug: fg.slug, role: "MAIN_BOTTLE", reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
                     },
                     ALL_PERMISSIONS,
                     ACTOR,
@@ -720,7 +585,7 @@ describe("forecast settings group aggregate", () => {
         const group = await createGroup(
             {
                 name: `${PREFIX}WHITESPACE-CATEGORY`,
-                members: [{ fg_slug: fg.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
+                members: [{ fg_slug: fg.slug, role: "MAIN_BOTTLE", reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
             },
             ALL_PERMISSIONS,
             ACTOR,
@@ -746,7 +611,7 @@ describe("forecast settings group aggregate", () => {
         const group = await createGroup(
             {
                 name: `${PREFIX}CONTROL-WHITESPACE-CATEGORY`,
-                members: [{ fg_slug: fg.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
+                members: [{ fg_slug: fg.slug, role: "MAIN_BOTTLE", reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
             },
             ALL_PERMISSIONS,
             ACTOR,
@@ -758,48 +623,6 @@ describe("forecast settings group aggregate", () => {
         );
         expect(detail.diagnostics.map((item) => item.code)).toEqual([]);
         expect(summary?.warning_count).toBe(detail.diagnostics.length);
-    });
-
-    test("keeps a long acyclic mirror chain warning-free in detail and list", async () => {
-        const fgs = await Promise.all(
-            Array.from({ length: 26 }, (_, index) =>
-                createFg(`LONG-CHAIN-${String(index).padStart(2, "0")}`, {
-                    edar: index === 0 ? 100 : 4,
-                    acuan: index === 0 ? 100 : 4,
-                    size: 9800 + index,
-                }),
-            ),
-        );
-        const group = await createGroup(
-            {
-                name: `${PREFIX}LONG-CHAIN`,
-                members: fgs.map((fg, index) => ({
-                    fg_slug: fg.slug,
-                    role: index === 0 ? "MAIN_BOTTLE" as const : "VIAL" as const,
-                    mirror_source_fg_slug: index === 0 ? null : fgs[0]!.slug,
-                    reference_distribution_percentage: index === 0 ? 0 : 4,
-                    distribution_percentage: index === 0 ? 100 : 4,
-                    safety_percentage: 20,
-                })),
-            },
-            ALL_PERMISSIONS,
-            ACTOR,
-        );
-        await prisma.$transaction(
-            fgs.slice(1).map((fg, index) =>
-                prisma.finishGoodForecastParam.update({
-                    where: { fg_id: fg.id },
-                    data: { mirror_source_fg_id: fgs[index]!.id },
-                }),
-            ),
-        );
-
-        const detail = await getGroup(group.id);
-        const summary = (await listGroups({ page: 1, take: 25 })).items.find(
-            (item) => item.id === group.id,
-        );
-        expect(detail.diagnostics).toEqual([]);
-        expect(summary?.warning_count).toBe(0);
     });
 
     test("restores exact bootstrap size fixture state during cleanup", async () => {
@@ -831,7 +654,7 @@ describe("forecast settings group aggregate", () => {
         const second = await createFg("RACE-B", { edar: 100, acuan: 100 });
         const candidate = (name: string, fgSlug: string) => ({
             name,
-            members: [{ fg_slug: fgSlug, role: "MAIN_BOTTLE" as const, mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
+            members: [{ fg_slug: fgSlug, role: "MAIN_BOTTLE" as const, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
         });
         const nameRace = await Promise.allSettled([
             createGroup(candidate(`${PREFIX}RACE`, first.slug), ALL_PERMISSIONS, ACTOR),
@@ -856,7 +679,7 @@ describe("forecast settings group aggregate", () => {
         })).toBe(1);
     });
 
-    test("allows staged VIAL members without a source as a warning", async () => {
+    test("accepts a Vial without any mirror source and reports no mirror warning", async () => {
         const member = await createFg("STAGED", { edar: 100, acuan: 100 });
 
         const group = await createGroup(
@@ -866,7 +689,6 @@ describe("forecast settings group aggregate", () => {
                     {
                         fg_slug: member.slug,
                         role: "VIAL",
-                        mirror_source_fg_slug: null,
                         reference_distribution_percentage: 100,
                         distribution_percentage: 100,
                         safety_percentage: 20,
@@ -877,14 +699,13 @@ describe("forecast settings group aggregate", () => {
             ACTOR,
         );
 
-        expect(group.diagnostics).toEqual(
-            expect.arrayContaining([
-                expect.objectContaining({
-                    code: "MISSING_MIRROR_SOURCE",
-                    fg_slug: member.slug,
-                }),
-            ]),
+        // Vials own their pool in the PERCENTAGE engine; the only warning left
+        // is the missing Main Bottle, and the list summary must agree.
+        expect(group.diagnostics.map((item) => item.code)).toEqual(["NO_ANCHOR"]);
+        const summary = (await listGroups({ page: 1, take: 25 })).items.find(
+            (item) => item.id === group.id,
         );
+        expect(summary?.warning_count).toBe(1);
     });
 
     test("rejects inactive or deleted FG on manual group create", async () => {
@@ -908,7 +729,6 @@ describe("forecast settings group aggregate", () => {
                             {
                                 fg_slug: fg.slug,
                                 role: "MAIN_BOTTLE",
-                                mirror_source_fg_slug: null,
                                 reference_distribution_percentage: 100,
                                 distribution_percentage: 100,
                                 safety_percentage: 20,
@@ -935,8 +755,8 @@ describe("forecast settings group aggregate", () => {
             {
                 name: `${PREFIX}INELIGIBLE`,
                 members: [
-                    { fg_slug: inactive.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 60, distribution_percentage: 60, safety_percentage: 20 },
-                    { fg_slug: active.slug, role: "SINGLE", mirror_source_fg_slug: null, reference_distribution_percentage: 40, distribution_percentage: 40, safety_percentage: 20 },
+                    { fg_slug: inactive.slug, role: "MAIN_BOTTLE", reference_distribution_percentage: 60, distribution_percentage: 60, safety_percentage: 20 },
+                    { fg_slug: active.slug, role: "SINGLE", reference_distribution_percentage: 40, distribution_percentage: 40, safety_percentage: 20 },
                 ],
             },
             ALL_PERMISSIONS,
@@ -956,7 +776,6 @@ describe("forecast settings group aggregate", () => {
                 members: group.members.map((member) => ({
                     fg_slug: member.fg_slug,
                     role: member.role,
-                    mirror_source_fg_slug: member.mirror_source_fg_slug,
                     reference_distribution_percentage: member.fg_slug === active.slug ? 45 : member.reference_distribution_percentage,
                     distribution_percentage: member.distribution_percentage,
                     safety_percentage: member.safety_percentage,
@@ -998,7 +817,7 @@ describe("forecast settings bootstrap and options", () => {
 
     test("confirms multiple reviewed groups and members atomically", async () => {
         const anchor = await createFg("MULTI-ANCHOR", { edar: 60, acuan: null, category: "edp", size: 100 });
-        const mirror = await createFg("MULTI-MIRROR", { edar: 40, acuan: null, category: "edp", size: 2 });
+        const vial = await createFg("MULTI-VIAL", { edar: 40, acuan: null, category: "edp", size: 2 });
         const solo = await createFg("MULTI-SOLO", { edar: 100, acuan: null, category: "parfum", size: 100 });
 
         const confirmed = await confirmBootstrap(
@@ -1007,14 +826,14 @@ describe("forecast settings bootstrap and options", () => {
                     {
                         name: `${PREFIX}MULTI-ONE`,
                         members: [
-                            { fg_slug: anchor.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: null, distribution_percentage: 60, safety_percentage: 20 },
-                            { fg_slug: mirror.slug, role: "VIAL", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: null, distribution_percentage: 40, safety_percentage: 20 },
+                            { fg_slug: anchor.slug, role: "MAIN_BOTTLE", reference_distribution_percentage: null, distribution_percentage: 60, safety_percentage: 20 },
+                            { fg_slug: vial.slug, role: "VIAL", reference_distribution_percentage: null, distribution_percentage: 40, safety_percentage: 20 },
                         ],
                     },
                     {
                         name: `${PREFIX}MULTI-TWO`,
                         members: [
-                            { fg_slug: solo.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: null, distribution_percentage: 100, safety_percentage: 20 },
+                            { fg_slug: solo.slug, role: "MAIN_BOTTLE", reference_distribution_percentage: null, distribution_percentage: 100, safety_percentage: 20 },
                         ],
                     },
                 ],
@@ -1025,8 +844,8 @@ describe("forecast settings bootstrap and options", () => {
         );
 
         expect(confirmed.groups).toHaveLength(2);
-        const mirrorMember = confirmed.groups.flatMap((group) => group.members).find((member) => member.fg_slug === mirror.slug);
-        expect(mirrorMember).toMatchObject({ role: "VIAL", mirror_source_fg_slug: anchor.slug });
+        const vialMember = confirmed.groups.flatMap((group) => group.members).find((member) => member.fg_slug === vial.slug);
+        expect(vialMember).toMatchObject({ role: "VIAL" });
         // null ACUAN initialized from active EDAR on first grouping
         expect(confirmed.groups.flatMap((group) => group.members).map((member) => Number(member.reference_distribution_percentage)).sort((a, b) => a - b)).toEqual([40, 60, 100]);
         expect(await prisma.forecastConfigHistory.count({
@@ -1046,8 +865,8 @@ describe("forecast settings bootstrap and options", () => {
             confirmBootstrap(
                 {
                     groups: [
-                        { name: `${PREFIX}DUP`, members: [{ fg_slug: first.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }] },
-                        { name: `hampers ${PREFIX.toLowerCase()}dup 100`, members: [{ fg_slug: second.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }] },
+                        { name: `${PREFIX}DUP`, members: [{ fg_slug: first.slug, role: "MAIN_BOTTLE", reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }] },
+                        { name: `hampers ${PREFIX.toLowerCase()}dup 100`, members: [{ fg_slug: second.slug, role: "MAIN_BOTTLE", reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }] },
                     ],
                 },
                 ALL_PERMISSIONS,
@@ -1064,7 +883,7 @@ describe("forecast settings bootstrap and options", () => {
         await createGroup(
             {
                 name: `${PREFIX}BOOT-OWNER`,
-                members: [{ fg_slug: stale.slug, role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
+                members: [{ fg_slug: stale.slug, role: "MAIN_BOTTLE", reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
             },
             ALL_PERMISSIONS,
             ACTOR,

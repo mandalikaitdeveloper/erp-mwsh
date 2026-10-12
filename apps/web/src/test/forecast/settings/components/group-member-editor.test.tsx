@@ -31,8 +31,8 @@ const fgOptionResult = {
 };
 
 const members: ResponseForecastGroupMemberDTO[] = [
-    { fg_slug: "fg-1", fg_code: "FG001", fg_name: "Parfum A", role: "MAIN_BOTTLE", mirror_source_fg_slug: null, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20, is_forecast_eligible: true },
-    { fg_slug: "fg-2", fg_code: "FG002", fg_name: "Parfum B", role: "VIAL", mirror_source_fg_slug: "fg-1", reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20, is_forecast_eligible: true },
+    { fg_slug: "fg-1", fg_code: "FG001", fg_name: "Parfum A", role: "MAIN_BOTTLE", reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20, is_forecast_eligible: true },
+    { fg_slug: "fg-2", fg_code: "FG002", fg_name: "Parfum B", role: "VIAL", reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20, is_forecast_eligible: true },
 ];
 
 function renderEditor(props: Partial<React.ComponentProps<typeof GroupMemberEditor>> = {}) {
@@ -99,7 +99,7 @@ describe("GroupMemberEditor", () => {
     });
 
     test("marks an already-added FG option as disabled", () => {
-        renderEditor({ members: [...members, { fg_slug: "fg-new", fg_code: "FG999", fg_name: "New FG", role: null, mirror_source_fg_slug: null, reference_distribution_percentage: null, distribution_percentage: 0, safety_percentage: 0, is_forecast_eligible: true }] });
+        renderEditor({ members: [...members, { fg_slug: "fg-new", fg_code: "FG999", fg_name: "New FG", role: null, reference_distribution_percentage: null, distribution_percentage: 0, safety_percentage: 0, is_forecast_eligible: true }] });
         const input = screen.getByPlaceholderText(/cari finish good/i);
         fireEvent.change(input, { target: { value: "new" } });
         const addButton = screen.getByRole("button", { name: /sudah ada/i });
@@ -122,7 +122,6 @@ describe("GroupMemberEditor", () => {
             expect.objectContaining({
                 fg_slug: "fg-1",
                 role: "MAIN_BOTTLE",
-                mirror_source_fg_slug: null,
                 reference_distribution_percentage: 125,
                 distribution_percentage: 50,
                 safety_percentage: 20,
@@ -135,7 +134,6 @@ describe("GroupMemberEditor", () => {
             expect.objectContaining({
                 fg_slug: "fg-1",
                 role: "MAIN_BOTTLE",
-                mirror_source_fg_slug: null,
                 reference_distribution_percentage: 50,
                 distribution_percentage: 80,
                 safety_percentage: 20,
@@ -148,7 +146,6 @@ describe("GroupMemberEditor", () => {
             expect.objectContaining({
                 fg_slug: "fg-1",
                 role: "MAIN_BOTTLE",
-                mirror_source_fg_slug: null,
                 reference_distribution_percentage: 50,
                 distribution_percentage: 50,
                 safety_percentage: 35,
