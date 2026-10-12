@@ -27,7 +27,8 @@ import type {
 } from "@erp/shared/purchase/approval/approval.schema";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import { PurchaseApprovalCorrectionField } from "@erp/shared/enums";
-import { isAnchoredCorrectionInput } from "@erp/shared/purchase/approval/approval.schema";
+import { isAnchoredCorrectionInput, type AnyPurchaseOrderCorrectionInputDTO } from "@erp/shared/purchase/approval/approval.schema";
+import { correctionValuesEqual, toCorrectionDay } from "@erp/shared/purchase/approval/correction-outcome";
 import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
 import { randomUUID } from "node:crypto";
 import type { PaginatedResponse, RequestUser } from "../../../../types/index.js";
@@ -2592,23 +2593,67 @@ export const requestPurchaseOrderCorrection = async (
         ) {
             throw new ForbiddenError("Pembuat atau pengaju PO tidak dapat meminta koreksi pada PO yang sama");
         }
-        // Expand phase: anchored rows are accepted by the contract but not persisted until the anchored writer lands.
-        const legacyCorrections = (body.corrections ?? []).map((correction) => {
-            if (isAnchoredCorrectionInput(correction)) {
-                throw new BadRequestError("Koreksi per baris belum aktif pada versi ini", "PURCHASE_CORRECTION_ANCHOR_NOT_FOUND");
-            }
-            return correction;
-        });
+        // Resolve anchors and snapshot previous values before any write so a rejected request changes nothing.
+        const correctionRows = await buildCorrectionRows(tx, po.id, approval.id, body.corrections ?? []);
         await tx.purchaseApproval.update({ where: { id: approval.id }, data: { decision: "CORRECTION_REQUESTED", decided_by: actorEmail, decided_at: new Date(), reason: body.reason } });
-        if (legacyCorrections.length > 0) {
-            await tx.purchaseApprovalCorrection.createMany({ data: legacyCorrections.map((correction) => ({ purchase_approval_id: approval.id, scope: correction.scope, target_id: correction.target_id, field: correction.field, previous_value: correction.previous_value === null ? Prisma.JsonNull : correction.previous_value, suggested_value: correction.suggested_value === null ? Prisma.JsonNull : correction.suggested_value, reason: correction.reason })) });
-        }
+        if (correctionRows.length > 0) await tx.purchaseApprovalCorrection.createMany({ data: correctionRows });
         await tx.purchaseOrder.update({ where: { id: po.id }, data: { status: "DRAFT", version: po.version + 1, updated_by: actorEmail } });
         await tx.purchaseOrderChange.create({ data: { po_id: po.id, type: "CORRECTION_REQUESTED", reason: body.reason, before: { status: "PENDING_APPROVAL", version: po.version }, after: { status: "DRAFT", version: po.version + 1 }, created_by: actorEmail } });
         return po.slug;
     });
     return resolveDetail(resultSlug, actor, false);
 };
+
+async function buildCorrectionRows(
+    tx: Prisma.TransactionClient,
+    poId: string,
+    approvalId: string,
+    input: readonly AnyPurchaseOrderCorrectionInputDTO[],
+): Promise<Prisma.PurchaseApprovalCorrectionCreateManyInput[]> {
+    if (input.length === 0) return [];
+    // Expand phase: the contract still parses the legacy row shape; the service never stores it.
+    const corrections = input.map((correction) => {
+        if (!isAnchoredCorrectionInput(correction)) {
+            throw new BadRequestError("Format koreksi lama tidak didukung; pilih baris PO yang dikoreksi", "PURCHASE_CORRECTION_ANCHOR_NOT_FOUND");
+        }
+        return correction;
+    });
+    const [items, terms, charges] = await Promise.all([
+        tx.purchaseOrderItem.findMany({ where: { po_id: poId }, select: { rm_id: true, ordered_qty: true, unit_price: true, rm: { select: { slug: true } } } }),
+        tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: poId }, select: { sort_order: true, percent_of_total: true, due_date: true } }),
+        tx.purchaseOrderCharge.findMany({ where: { po_id: poId }, select: { sort_order: true, charge_type: true, percent_value: true, amount: true } }),
+    ]);
+    const anchorMissing = (): never => {
+        throw new BadRequestError("Baris yang dikoreksi tidak ditemukan pada PO", "PURCHASE_CORRECTION_ANCHOR_NOT_FOUND");
+    };
+    return corrections.map((correction) => {
+        let previous: number | string;
+        let anchor: { anchor_rm_id: string | null; anchor_sort_order: number | null };
+        if (correction.scope === "PO_ITEM") {
+            const item = items.find((row) => row.rm.slug === correction.rm_slug) ?? anchorMissing();
+            previous = toMoneyNumber(correction.field === "ordered_qty" ? item.ordered_qty : item.unit_price);
+            anchor = { anchor_rm_id: item.rm_id, anchor_sort_order: null };
+        } else if (correction.scope === "PAYMENT_TERM") {
+            const term = terms.find((row) => row.sort_order === correction.sort_order) ?? anchorMissing();
+            previous = correction.field === "due_date" ? toCorrectionDay(term.due_date) : toMoneyNumber(term.percent_of_total);
+            anchor = { anchor_rm_id: null, anchor_sort_order: term.sort_order };
+        } else {
+            const charge = charges.find((row) => row.sort_order === correction.sort_order) ?? anchorMissing();
+            const fits = correction.field === "fixed_amount" ? charge.charge_type === "FIXED" : charge.charge_type === "PERCENT";
+            if (!fits) throw new BadRequestError("Field koreksi tidak sesuai tipe biaya", "PURCHASE_CORRECTION_FIELD_MISMATCH");
+            previous = toMoneyNumber(correction.field === "fixed_amount" ? charge.amount : (charge.percent_value ?? new Prisma.Decimal(0)));
+            anchor = { anchor_rm_id: null, anchor_sort_order: charge.sort_order };
+        }
+        if (correctionValuesEqual(correction.field, previous, correction.suggested_value)) {
+            throw new BadRequestError("Usulan koreksi sama dengan nilai saat ini", "PURCHASE_CORRECTION_NO_CHANGE");
+        }
+        return {
+            purchase_approval_id: approvalId, scope: correction.scope, field: correction.field,
+            ...anchor, previous_value: previous, suggested_value: correction.suggested_value,
+            reason: correction.reason ?? null,
+        };
+    });
+}
 
 async function loadCoverageByItem(
     tx: Prisma.TransactionClient,

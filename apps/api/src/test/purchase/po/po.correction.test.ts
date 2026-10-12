@@ -1,11 +1,17 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
-import { createDraft, detail } from "../../../modules/application/purchase/po/po.service.js";
+import { createDraft, detail, requestPurchaseOrderCorrection, submitPurchaseOrder } from "../../../modules/application/purchase/po/po.service.js";
 import type { PurchaseOrderChargeInputDTO } from "@erp/shared/purchase/po/po.schema";
 import type { RequestUser } from "../../../types/index.js";
 
 const PREFIX = `PC${Date.now().toString(36).slice(-8)}-`;
 const creatorEmail = "creator@example.test";
+const submitterEmail = "submitter@example.test";
+const approverEmail = "approver@example.test";
+const actor = (perms: string[] = [], email = approverEmail): RequestUser => ({
+    id: `correction-${Math.random().toString(36).slice(2)}`, role: "staff", perms, email, is_system: false,
+});
+const submitterActor: RequestUser = { id: "system", role: "staff", perms: [], email: submitterEmail, is_system: true };
 const systemActor: RequestUser = { id: "system", role: "staff", perms: [], email: "system@example.test", is_system: true };
 
 const createdPoIds: string[] = [];
@@ -87,6 +93,16 @@ const seedDraftPo = async (category: "LOCAL" | "IMPORT", options: SeedOptions = 
     return draft.slug;
 };
 
+const seedPendingPo = async (category: "LOCAL" | "IMPORT", options: SeedOptions = {}): Promise<string> => {
+    const slug = await seedDraftPo(category, options);
+    await submitPurchaseOrder(slug, { expected_version: 1 }, submitterActor, submitterEmail);
+    return slug;
+};
+const rmSlugOf = async (slug: string): Promise<string> => {
+    const item = await prisma.purchaseOrderItem.findFirstOrThrow({ where: { po: { slug } }, select: { rm: { select: { slug: true } } } });
+    return item.rm.slug;
+};
+
 describe("PO item snapshots and correction mapping", () => {
     test("draft save persists line snapshots with the draft rate", async () => {
         const slug = await seedDraftPo("IMPORT", { currency: "USD", exchangeRate: 16000, unitPrice: 2.5, qty: 100 });
@@ -121,5 +137,68 @@ describe("PO item snapshots and correction mapping", () => {
         const mapped = await detail(slug, systemActor);
         const correction = mapped.approvals?.[0]?.corrections[0];
         expect(correction).toMatchObject({ is_legacy: true, field: null, anchor_label: null, outcome: null, reason: "Ubah jumlah menjadi 10" });
+    });
+});
+
+describe("requestPurchaseOrderCorrection — anchored", () => {
+    const approver = actor(["purchase:po:local:approve"], approverEmail);
+    const twoTerms = [{ percent_of_total: 30, due_date: new Date("2026-11-10") }, { percent_of_total: 70, due_date: new Date("2026-12-10") }];
+
+    test("snapshots previous values from the DB and returns PO to DRAFT", async () => {
+        const slug = await seedPendingPo("LOCAL", { qty: 100, unitPrice: 1000, terms: twoTerms, charges: [{ label: "Ongkir", charge_type: "FIXED", fixed_amount: 120 }] });
+        const rmSlug = await rmSlugOf(slug);
+        const po = await requestPurchaseOrderCorrection(slug, {
+            expected_version: 2, reason: "Nego ulang",
+            corrections: [
+                { scope: "PO_ITEM", rm_slug: rmSlug, field: "ordered_qty", suggested_value: 80 },
+                { scope: "PAYMENT_TERM", sort_order: 0, field: "due_date", suggested_value: "2026-12-01", reason: "mundur" },
+                { scope: "CHARGE", sort_order: 0, field: "fixed_amount", suggested_value: 90 },
+            ],
+        }, approver, approverEmail);
+        expect(po.status).toBe("DRAFT");
+        const rows = await prisma.purchaseApprovalCorrection.findMany({ where: { approval: { purchase_order: { slug } } }, orderBy: { field: "asc" } });
+        expect(rows.map((row) => [row.field, row.previous_value, row.suggested_value])).toEqual([
+            ["due_date", "2026-11-10", "2026-12-01"], ["fixed_amount", 120, 90], ["ordered_qty", 100, 80],
+        ]);
+        expect(rows[2]?.anchor_rm_id).not.toBeNull();
+        expect(rows[0]?.anchor_sort_order).toBe(0);
+        expect(rows[0]?.reason).toBe("mundur");
+        expect(rows[2]?.reason).toBeNull();
+        const mapped = (await detail(slug, systemActor)).approvals?.at(-1)?.corrections.find((row) => row.field === "ordered_qty");
+        const rm = await prisma.rawMaterial.findFirstOrThrow({ where: { slug: rmSlug }, select: { barcode: true, name: true } });
+        expect(mapped).toMatchObject({ is_legacy: false, anchor_rm_slug: rmSlug, anchor_label: `${rm.barcode} · ${rm.name}` });
+    });
+
+    test("rejects unknown anchors with 400 PURCHASE_CORRECTION_ANCHOR_NOT_FOUND and keeps PENDING_APPROVAL", async () => {
+        const slug = await seedPendingPo("LOCAL");
+        await expect(requestPurchaseOrderCorrection(slug, { expected_version: 2, reason: "x", corrections: [{ scope: "PAYMENT_TERM", sort_order: 3, field: "percent_of_total", suggested_value: 50 }] }, approver, approverEmail))
+            .rejects.toMatchObject({ statusCode: 400, code: "PURCHASE_CORRECTION_ANCHOR_NOT_FOUND" });
+        expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug } })).status).toBe("PENDING_APPROVAL");
+    });
+
+    test("rejects a suggestion equal to the current value", async () => {
+        const slug = await seedPendingPo("LOCAL", { qty: 100 });
+        const rmSlug = await rmSlugOf(slug);
+        await expect(requestPurchaseOrderCorrection(slug, { expected_version: 2, reason: "x", corrections: [{ scope: "PO_ITEM", rm_slug: rmSlug, field: "ordered_qty", suggested_value: 100 }] }, approver, approverEmail))
+            .rejects.toMatchObject({ statusCode: 400, code: "PURCHASE_CORRECTION_NO_CHANGE" });
+    });
+
+    test("rejects a field that does not fit the charge type", async () => {
+        const slug = await seedPendingPo("LOCAL", { charges: [{ label: "Ongkir", charge_type: "FIXED", fixed_amount: 120 }] });
+        await expect(requestPurchaseOrderCorrection(slug, { expected_version: 2, reason: "x", corrections: [{ scope: "CHARGE", sort_order: 0, field: "percent_value", suggested_value: 2 }] }, approver, approverEmail))
+            .rejects.toMatchObject({ statusCode: 400, code: "PURCHASE_CORRECTION_FIELD_MISMATCH" });
+    });
+
+    test("expand-phase legacy row shape is rejected with 400 before any write", async () => {
+        const slug = await seedPendingPo("LOCAL");
+        await expect(requestPurchaseOrderCorrection(slug, { expected_version: 2, reason: "x", corrections: [{ scope: "PO_ITEM", target_id: "item-1", reason: "ubah" }] }, approver, approverEmail))
+            .rejects.toMatchObject({ statusCode: 400, code: "PURCHASE_CORRECTION_ANCHOR_NOT_FOUND" });
+        expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug } })).status).toBe("PENDING_APPROVAL");
+    });
+
+    test("reason-only request still works", async () => {
+        const slug = await seedPendingPo("LOCAL");
+        const po = await requestPurchaseOrderCorrection(slug, { expected_version: 2, reason: "Cek ulang" }, approver, approverEmail);
+        expect(po.status).toBe("DRAFT");
     });
 });
