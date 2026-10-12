@@ -76,6 +76,14 @@ describe("FG issuance import service", () => {
             .toEqual([{ sourceRow: 3, qty: 0 }, { sourceRow: 6, qty: 5 }]);
     });
 
+    test("single preview skips rows whose QTY cell is empty", async () => {
+        const result = await importService.preview(Buffer.from("CODE,QTY\nUNKNOWN-A,\nUNKNOWN-B,1\n"), ACTOR);
+        importIds.add(result.import_id);
+
+        expect(result).toMatchObject({ mode: "single", source_rows: 2, total: 1, empty_cells: 1 });
+        expect(result.rows[0]).toMatchObject({ code: "UNKNOWN-B", qty: 1 });
+    });
+
     test("preview validates CODE,QTY and marks unknown FG codes invalid", async () => {
         const result = await importService.preview(
             Buffer.from("CODE,QTY\nUNKNOWN-FG,12\n"),

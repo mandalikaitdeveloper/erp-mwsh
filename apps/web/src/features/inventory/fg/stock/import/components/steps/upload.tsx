@@ -60,7 +60,9 @@ export function UploadStep({ onUpload, isPending }: UploadStepProps) {
           </h3>
           <p className="text-sm text-muted-foreground max-w-md mt-2">
             Seret dan lepas file CSV di sini, atau klik tombol di bawah.
-            Kolom wajib: CODE, LOCATION, QTY.
+            Format: CODE lalu satu kolom per slug gudang FG / kode outlet
+            (mis. CODE, gfg-sby, PMS), atau CODE, LOCATION, QTY. Sel kosong
+            dilewati; 0 hanya ditulis bila mengubah stok.
           </p>
         </div>
         <div className="flex flex-col items-center gap-4">

@@ -39,8 +39,10 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "stkimp-cap-" } } });
   await prisma.stockMovement.deleteMany({ where: { created_by: ACTOR } });
   await prisma.fGStock.deleteMany();
+  await prisma.outlet.deleteMany({ where: { code: "STKIMP-OUT" } });
   await prisma.finishGood.deleteMany({
     where: { code: { startsWith: "STKIMP-" } },
   });
@@ -96,6 +98,105 @@ describe("stockImportService.preview", () => {
     await expect(importService.preview(buffer, ACTOR)).rejects.toMatchObject({
       statusCode: 413,
     });
+  });
+});
+
+async function seedFg(code: string) {
+  return prisma.finishGood.create({
+    data: {
+      code,
+      slug: code.toLowerCase(),
+      name: `Import Test ${code}`,
+      category: { create: { slug: `stkimp-cat-${code.toLowerCase()}`, name: `StkImp Cat ${code}` } },
+      size: { create: { size: 99000 + Number(code.slice(-2)) } },
+      unit: { create: { slug: `pcs-imp-${code.toLowerCase()}`, name: "PCS" } },
+    },
+  });
+}
+
+async function seedOutlet() {
+  return prisma.outlet.upsert({
+    where: { code: "STKIMP-OUT" },
+    update: { deleted_at: null },
+    create: { code: "STKIMP-OUT", slug: "stkimp-out", name: "StkImp Outlet" },
+  });
+}
+
+describe("stockImportService.preview — wide format", () => {
+  test("maps warehouse and outlet columns to canonical locations regardless of header case", async () => {
+    const fg = await seedFg("STKIMP-FG-W11");
+    const wh = await seedWarehouse();
+    const outlet = await seedOutlet();
+    const buffer = Buffer.from(
+      `CODE,${wh.slug.toUpperCase()},${outlet.code.toLowerCase()}\n${fg.code},5,7\n`,
+    );
+
+    const result = await importService.preview(buffer, ACTOR);
+    expect(result.total).toBe(2);
+    expect(result.valid).toBe(2);
+    expect(result.rows).toEqual([
+      { code: fg.code, location: wh.slug, qty: 5, errors: [] },
+      { code: fg.code, location: outlet.code, qty: 7, errors: [] },
+    ]);
+  });
+
+  test("skips empty cells but keeps explicit zero", async () => {
+    const a = await seedFg("STKIMP-FG-W12");
+    const b = await seedFg("STKIMP-FG-W13");
+    const wh = await seedWarehouse();
+    const buffer = Buffer.from(`CODE,${wh.slug}\n${a.code},0\n${b.code},\n`);
+
+    const result = await importService.preview(buffer, ACTOR);
+    expect(result.total).toBe(1);
+    expect(result.rows[0]).toMatchObject({ code: a.code, qty: 0, errors: [] });
+  });
+
+  test("throws 413 when wide cells exceed MAX_CELLS", async () => {
+    const columns = Math.ceil((importService.MAX_CELLS + 1) / 5000);
+    const whs = await Promise.all(
+      Array.from({ length: columns }, (_, i) =>
+        prisma.warehouse.create({
+          data: { slug: `stkimp-cap-${i}`, name: `StkImp Cap ${i}`, type: ["FINISH_GOODS"], updated_by: ACTOR },
+        }),
+      ),
+    );
+    const header = ["CODE", ...whs.map((w) => w.slug)].join(",");
+    const rows = Array.from({ length: 5000 }, (_, i) => [`FG-${i}`, ...whs.map(() => "1")].join(","));
+    const buffer = Buffer.from(`${header}\n${rows.join("\n")}\n`);
+    await expect(importService.preview(buffer, ACTOR)).rejects.toMatchObject({ statusCode: 413 });
+  });
+
+  test("throws 400 naming the unknown location header", async () => {
+    const wh = await seedWarehouse();
+    const buffer = Buffer.from(`CODE,${wh.slug},LOKASI-ASING\nX,1,2\n`);
+    const error = await importService.preview(buffer, ACTOR).catch((e: unknown) => e);
+    expect(error).toMatchObject({ statusCode: 400 });
+    expect(String((error as Error).message)).toContain("LOKASI-ASING");
+  });
+});
+
+describe("stockImportService.preview — long format location casing", () => {
+  test("skips rows whose QTY cell is empty", async () => {
+    const fg = await seedFg("STKIMP-FG-L12");
+    const wh = await seedWarehouse();
+    const buffer = Buffer.from(`CODE,LOCATION,QTY\n${fg.code},${wh.slug},\n${fg.code},${wh.slug},4\n`);
+
+    const result = await importService.preview(buffer, ACTOR);
+    expect(result.total).toBe(1);
+    expect(result.rows[0]).toMatchObject({ qty: 4, errors: [] });
+  });
+
+  test("matches warehouse slug and outlet code case-insensitively", async () => {
+    const fg = await seedFg("STKIMP-FG-L11");
+    const wh = await seedWarehouse();
+    const outlet = await seedOutlet();
+    const buffer = Buffer.from(
+      `CODE,LOCATION,QTY\n${fg.code},${wh.slug.toUpperCase()},1\n${fg.code},${outlet.code.toLowerCase()},2\n`,
+    );
+
+    const result = await importService.preview(buffer, ACTOR);
+    expect(result.valid).toBe(2);
+    expect(result.rows.map((r) => r.location)).toEqual([wh.slug, outlet.code]);
   });
 });
 

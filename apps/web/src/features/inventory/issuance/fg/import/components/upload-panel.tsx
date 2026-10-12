@@ -72,7 +72,7 @@ export function UploadPanel({ onPreview }: Props) {
                 <div className="w-full rounded-md border border-border bg-background p-4 text-left text-xs text-muted-foreground">
                     <p className="font-bold text-foreground">Multi-channel: SKU,&lt;kode channel master&gt;,...</p>
                     <p className="mt-2">Gunakan kode channel aktif sebagai header. Channel ALL tidak diperbolehkan.</p>
-                    <p className="mt-1">Sel kosong mempertahankan nilai lama; angka 0 menulis nol. Channel yang tidak ada di file tidak diubah.</p>
+                    <p className="mt-1">Sel kosong mempertahankan nilai lama; angka 0 hanya ditulis bila menimpa nilai bukan nol. Channel yang tidak ada di file tidak diubah.</p>
                     <p className="mt-1">Format lama CODE,QTY tetap didukung dengan satu channel pilihan.</p>
                 </div>
                 <input

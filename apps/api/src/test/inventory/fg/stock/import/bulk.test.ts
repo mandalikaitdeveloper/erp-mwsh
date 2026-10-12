@@ -34,7 +34,7 @@ async function seedWh(slugSuffix: string) {
   });
 }
 
-const BULK_SIZES = [91, 92, 93, 94, 95, 96, 97];
+const BULK_SIZES = [91, 92, 93, 94, 95, 96, 97, 98, 99];
 
 beforeEach(async () => {
   await prisma.stockMovement.deleteMany({ where: { created_by: ACTOR } });
@@ -276,5 +276,84 @@ describe("applyFGStockImport", () => {
       where: { fg_stock_period_unique: { fg_id: fg.id, location_id: wh.id, period_month: periodMonth } },
     });
     expect(stock!.qty).toBe(50);
+  });
+});
+
+describe("applyFGStockImport zero rows", () => {
+  test("QTY 0 with no stock history is a no-op: unchanged, no row, no movement", async () => {
+    const item = await seedFg("8");
+    const wh = await seedWh("8");
+
+    const result = await applyFGStockImport([{ fg_id: item.id, location_id: wh.id, qty: 0 }], ACTOR, periodMonth);
+
+    expect(result).toMatchObject({ applied: 0, unchanged: 1, skipped: 0 });
+    expect(await prisma.fGStock.count({ where: { fg_id: item.id } })).toBe(0);
+    expect(await prisma.stockMovement.count({ where: { entity_id: item.id } })).toBe(0);
+  });
+
+  test("QTY 0 still zeroes stock carried from an earlier month", async () => {
+    const item = await seedFg("9");
+    const wh = await seedWh("9");
+    const previousMonth = new Date(Date.UTC(periodMonth.getUTCFullYear(), periodMonth.getUTCMonth() - 1, 1));
+    await prisma.fGStock.create({
+      data: { fg_id: item.id, location_id: wh.id, period_month: previousMonth, qty: 12, qty_before: 0, updated_by: ACTOR },
+    });
+
+    const result = await applyFGStockImport([{ fg_id: item.id, location_id: wh.id, qty: 0 }], ACTOR, periodMonth);
+
+    expect(result).toMatchObject({ applied: 1, unchanged: 0 });
+    const current = await prisma.fGStock.findFirstOrThrow({
+      where: { fg_id: item.id, location_id: wh.id, period_month: periodMonth },
+    });
+    expect(Number(current.qty)).toBe(0);
+    expect(Number(current.qty_before)).toBe(12);
+  });
+
+  test("non-zero import in a new month records the delta from the carried-forward stock", async () => {
+    const item = await seedFg("9");
+    const wh = await seedWh("9");
+    const previousMonth = new Date(Date.UTC(periodMonth.getUTCFullYear(), periodMonth.getUTCMonth() - 1, 1));
+    await prisma.fGStock.create({
+      data: { fg_id: item.id, location_id: wh.id, period_month: previousMonth, qty: 12, qty_before: 0, updated_by: ACTOR },
+    });
+
+    const result = await applyFGStockImport([{ fg_id: item.id, location_id: wh.id, qty: 15 }], ACTOR, periodMonth);
+
+    expect(result.applied).toBe(1);
+    const mov = await prisma.stockMovement.findFirstOrThrow({ where: { entity_id: item.id, period_month: periodMonth } });
+    expect(mov.type).toBe("IN");
+    expect(Number(mov.qty)).toBe(3);
+    expect(Number(mov.qty_before)).toBe(12);
+  });
+
+  test("QTY 0 equal to carried-forward zero is unchanged", async () => {
+    const item = await seedFg("9");
+    const wh = await seedWh("9");
+    const previousMonth = new Date(Date.UTC(periodMonth.getUTCFullYear(), periodMonth.getUTCMonth() - 1, 1));
+    await prisma.fGStock.create({
+      data: { fg_id: item.id, location_id: wh.id, period_month: previousMonth, qty: 0, qty_before: 5, updated_by: ACTOR },
+    });
+
+    const result = await applyFGStockImport([{ fg_id: item.id, location_id: wh.id, qty: 0 }], ACTOR, periodMonth);
+
+    expect(result).toMatchObject({ applied: 0, unchanged: 1 });
+    expect(await prisma.fGStock.count({ where: { fg_id: item.id, period_month: periodMonth } })).toBe(0);
+  });
+
+  test("mixed batch: no-op zeros are counted unchanged while real rows apply", async () => {
+    const zero = await seedFg("8");
+    const real = await seedFg("9");
+    const wh = await seedWh("8");
+
+    const result = await applyFGStockImport(
+      [
+        { fg_id: zero.id, location_id: wh.id, qty: 0 },
+        { fg_id: real.id, location_id: wh.id, qty: 7 },
+      ],
+      ACTOR,
+      periodMonth,
+    );
+
+    expect(result).toMatchObject({ applied: 1, unchanged: 1 });
   });
 });

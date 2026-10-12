@@ -55,6 +55,14 @@ describe("rmIssuanceImport.preview", () => {
         expect(result.rows[0]?.qty).toBe(1.25);
     });
 
+    test("skips rows whose QTY cell is empty", async () => {
+        await createRM("Empty");
+        await createRM("Full");
+        const result = await importService.preview(Buffer.from(`${HEADERS}IMP-RM-Empty,\nIMP-RM-Full,2`, "utf8"), ACTOR);
+        expect(result.total).toBe(1);
+        expect(result.rows[0]).toMatchObject({ barcode: "IMP-RM-Full", qty: 2, errors: [] });
+    });
+
     test("rejects invalid barcodes and missing headers", async () => {
         const csvNoBarcode = Buffer.from("BARCODE,QTY\n,1", "utf8");
         const noBarcode = await importService.preview(csvNoBarcode, ACTOR);

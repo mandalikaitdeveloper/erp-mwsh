@@ -61,7 +61,7 @@ export function UploadStep({ onUpload, isPending }: UploadStepProps) {
             Seret dan lepas file CSV di sini, atau klik tombol di bawah.
             Format: BARCODE lalu satu kolom per slug gudang RM (mis. BARCODE,
             grm-kdn, grm-prd), atau BARCODE, LOCATION, QTY. Sel kosong
-            dilewati.
+            dilewati; 0 hanya ditulis bila mengubah stok.
           </p>
         </div>
         <div className="flex flex-col items-center gap-4">

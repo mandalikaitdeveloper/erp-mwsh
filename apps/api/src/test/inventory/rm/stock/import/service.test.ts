@@ -44,6 +44,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "rm-stkimp-cap-" } } });
   await prisma.stockMovement.deleteMany({ where: { created_by: ACTOR } });
   await prisma.rMStock.deleteMany();
   await prisma.rawMaterial.deleteMany({
@@ -132,6 +133,21 @@ describe("rmStockImportService.preview — wide format", () => {
     expect(String((error as Error).message)).toContain(wh.slug);
   });
 
+  test("throws 413 when wide cells exceed MAX_CELLS", async () => {
+    const columns = Math.ceil((importService.MAX_CELLS + 1) / 5000);
+    const whs = await Promise.all(
+      Array.from({ length: columns }, (_, i) =>
+        prisma.warehouse.create({
+          data: { slug: `rm-stkimp-cap-${i}`, name: `RM StkImp Cap ${i}`, type: ["RAW_MATERIAL"], updated_by: ACTOR },
+        }),
+      ),
+    );
+    const header = ["BARCODE", ...whs.map((w) => w.slug)].join(",");
+    const rows = Array.from({ length: 5000 }, (_, i) => [`BC-${i}`, ...whs.map(() => "1")].join(","));
+    const buffer = Buffer.from(`${header}\n${rows.join("\n")}\n`);
+    await expect(importService.preview(buffer, ACTOR)).rejects.toMatchObject({ statusCode: 413 });
+  });
+
   test("throws 400 when wide header has no warehouse column", async () => {
     const buffer = Buffer.from("BARCODE\nX\n");
     await expect(importService.preview(buffer, ACTOR)).rejects.toMatchObject({
@@ -141,6 +157,18 @@ describe("rmStockImportService.preview — wide format", () => {
 });
 
 describe("rmStockImportService.preview — long format location casing", () => {
+  test("skips rows whose QTY cell is empty", async () => {
+    const rm = await seedRm("RM-SKIMP-BC-L02");
+    const wh = await seedWarehouse();
+    const buffer = Buffer.from(
+      `BARCODE,LOCATION,QTY\n${rm.barcode},${wh.slug},\n${rm.barcode},${wh.slug},4\n`,
+    );
+
+    const result = await importService.preview(buffer, ACTOR);
+    expect(result.total).toBe(1);
+    expect(result.rows[0]).toMatchObject({ qty: 4, errors: [] });
+  });
+
   test("matches LOCATION case-insensitively and returns canonical slug", async () => {
     const rm = await seedRm("RM-SKIMP-BC-L01");
     const wh = await seedWarehouse();

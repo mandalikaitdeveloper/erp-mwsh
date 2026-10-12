@@ -58,10 +58,26 @@
 - Import Stock RM now also accepts a wide CSV: `BARCODE` followed by one
   column per RM warehouse slug (e.g. `BARCODE,grm-kdn,grm-prd`), one row per
   material. Each non-empty cell becomes one preview row; empty cells are
-  skipped and an explicit `0` still sets stock to 0. Warehouse headers and the
+  skipped and an explicit `0` is written only when it changes stock. Warehouse headers and the
   long-format `LOCATION` value are lowercased before matching, and an unknown
   warehouse header fails the upload with the list of valid RM slugs. The
   existing `BARCODE,LOCATION,QTY` format is unchanged.
+
+- Import Stock FG accepts the same wide CSV: `CODE` followed by one column per
+  FG warehouse slug or outlet code (e.g. `CODE,gfg-sby,PMS`), with the same
+  empty-cell and explicit-`0` rules. Location codes in both formats match
+  case-insensitively and are stored in their master form (warehouse slugs
+  lowercase, outlet codes uppercase); an unknown location header fails the
+  upload. `CODE,LOCATION,QTY` is unchanged.
+
+- Imports skip empty and no-op zero quantities to avoid needless writes.
+  Stock FG/RM, Issuance FG/RM: an empty QTY cell in any format is ignored
+  instead of failing the row. A QTY of 0 is only written when it changes
+  data: stock imports count it `unchanged` (resolved with one batched read,
+  no per-row transaction) when the stock as of the period is already 0, and
+  issuance imports skip it (reported as `skipped` with one summary warning)
+  unless it overwrites a non-zero issuance. A 0 that corrects a non-zero
+  value is still applied. Wide stock CSVs are capped at 50,000 cells (413).
 
 - Outlet Safety Stock now follows the Outlet Safety Stock spreadsheet: per outlet
   × product `ROUND(sample SD of weekly Sales × Z)` instead of `CEIL`, so small
@@ -111,6 +127,14 @@
   retain native currency, MOQ, lead time, and preferred-supplier editing.
 
 ### Fixed
+
+- Stock FG/RM import and manual adjust now open a month without its own row
+  at the latest earlier month's quantity (carry-forward, as the monthly stock
+  design and the stock list already assume) instead of 0. Before, importing
+  `0` for an item that had stock last month was counted `unchanged` and the
+  list kept showing the old stock, and a first import/adjust of the month
+  recorded the movement and `qty_before` against 0 rather than the carried
+  quantity.
 
 - Purchase Candidates correction proposals keep a monotonic version across a
   delete: a hard-deleted proposal no longer restarts at version 1 when it is

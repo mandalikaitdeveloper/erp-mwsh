@@ -233,6 +233,27 @@ describe("stockService.adjust", () => {
         expect(Number(mov!.qty_after)).toBe(10);
     });
 
+    test("first adjust in a new month carries forward the latest earlier month as qty_before", async () => {
+        const previousMonth = new Date(Date.UTC(periodMonth.getUTCFullYear(), periodMonth.getUTCMonth() - 1, 1));
+        await prisma.rMStock.create({
+            data: { rm_id: rmId, location_id: locId, period_month: previousMonth, qty: 12, qty_before: 0, updated_by: ACTOR },
+        });
+
+        const result = await stockService.adjust(
+            { rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 3, reason: "Carry" },
+            ACTOR,
+        );
+
+        expect(result.qty_before).toBe(12);
+        expect(result.qty).toBe(15);
+        const stock = await prisma.rMStock.findFirstOrThrow({ where: { rm_id: rmId, location_id: locId, period_month: periodMonth } });
+        expect(Number(stock.qty)).toBe(15);
+        expect(Number(stock.qty_before)).toBe(12);
+        const mov = await prisma.stockMovement.findUniqueOrThrow({ where: { id: result.movement_id } });
+        expect(Number(mov.qty_before)).toBe(12);
+        expect(Number(mov.qty_after)).toBe(15);
+    });
+
     test("updates RMStock on subsequent IN", async () => {
         await stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 10, reason: "First" }, ACTOR);
         const result = await stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 5.5, reason: "Second" }, ACTOR);
