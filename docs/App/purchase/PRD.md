@@ -88,7 +88,7 @@ Aturan yang mengikat:
 
 ### 4.1 Status PO
 
-`DRAFT → PENDING_APPROVAL → ORDERED → PARTIALLY_RECEIVED → RECEIVED`, dengan `CANCELLED` sebagai hasil pembatalan penuh. Permintaan koreksi mengembalikan PO dari `PENDING_APPROVAL` ke `DRAFT`.
+`DRAFT → PENDING_APPROVAL → ORDERED → PARTIALLY_RECEIVED → RECEIVED`, dengan `CANCELLED` sebagai hasil pembatalan penuh. Permintaan koreksi mengembalikan PO dari `PENDING_APPROVAL` ke `DRAFT` dan membawa usulan per baris yang tidak mengubah PO (lihat §15).
 
 Setelah keluar dari DRAFT, **status tidak pernah di-set manual** — selalu dihitung ulang dari kondisi seluruh item, dengan urutan evaluasi:
 
@@ -132,7 +132,8 @@ selain itu                             → MIXED
 |---|---|
 | Presisi | Semua nominal Decimal, dibulatkan **2 desimal, ROUND_HALF_UP** di setiap langkah agregasi |
 | Dual amount | Setiap nominal disimpan ganda: mata uang supplier + IDR |
-| Exchange rate | **Otoritatif di server.** Supplier IDR: rate dipaksa `1`, tanggal `null`, nilai dari klien diabaikan. Non-IDR: klien wajib mengirim rate kecuali ada fallback (rate PO yang sudah tersimpan) |
+| Exchange rate | **Otoritatif di server.** Supplier IDR: rate dipaksa `1`, tanggal `null`, nilai dari klien diabaikan. Non-IDR: rate draft dari klien hanya **estimasi**; saat approve server mengunci snapshot `ExchangeRateHistory` terbaru yang punya kurs > 0 untuk mata uang PO (per mata uang) dan menghitung ulang semua nominal (lihat §15) |
+| Snapshot baris | Setiap item menyimpan `unit_price_idr = round2(unit_price × rate)`, `line_total = round2(qty × unit_price)`, `line_total_idr = round2(line_total × rate)`; diisi saat simpan draft (estimasi) dan dibekukan saat approve |
 | Batas rate | `0 < rate ≤ 1.000.000`, maks 6 desimal |
 | Subtotal | `Σ (ordered_qty × unit_price)` |
 | Charge PERCENT | `subtotal × percent / 100` — **selalu terhadap subtotal**, tidak pernah berantai atas charge lain |
@@ -257,6 +258,11 @@ Kode error yang harus tetap bermakna di desain baru:
 | `PURCHASE_RECEIPT_REVERSAL_TARGET_CHANGED` | Target reversal berubah selama transaksi berjalan |
 | `PURCHASE_RECEIPT_MOVEMENT_LINK_CONFLICT` | Tautan receipt item ↔ stock movement tidak konsisten |
 | `PURCHASE_DOCUMENT_SEQUENCE_EXHAUSTED` | Kuota 9999 nomor dokumen per bulan habis |
+| `PURCHASE_CORRECTION_ANCHOR_NOT_FOUND` (400) | Baris item/termin/biaya yang dikoreksi tidak ada di PO |
+| `PURCHASE_CORRECTION_NO_CHANGE` (400) | Nilai usulan sama dengan nilai saat ini |
+| `PURCHASE_CORRECTION_FIELD_MISMATCH` (400) | Field tidak sesuai tipe biaya (mis. persen pada biaya nominal) |
+| `PURCHASE_EXCHANGE_RATE_CHANGED` (409) | Kurs master berubah sejak pratinjau approve; muat ulang pratinjau |
+| `PURCHASE_EXCHANGE_RATE_UNAVAILABLE` (400) | Tidak ada kurs master > 0 untuk mata uang PO; approve tidak bisa dilakukan |
 
 Selebihnya adalah `ValidationError` (400) berpesan bahasa Indonesia dan `ForbiddenError` (403) berformat `Permission required: <key>`.
 
@@ -352,3 +358,44 @@ Automated verification pada 2026-09-28 lulus untuk shared, web, root checks, dan
 API gate. Full API integration suite belum dapat dijalankan karena PostgreSQL
 dan Redis lokal menolak koneksi. Browser UAT tidak dijalankan; lihat
 [`purchase-p2-permissions-ui-verification.md`](../../testing/purchase-p2-permissions-ui-verification.md).
+
+## 15. Koreksi PO berjangkar dan lock kurs saat approve (2026-10-12)
+
+Spec: `docs/superpowers/specs/2026-10-12-po-correction-rate-lock-design.md`.
+
+**Koreksi = usulan terpisah.** Approver (`purchase:po:<cat>:approve`, bukan
+pembuat/pengaju) mengirim alasan umum wajib plus usulan per baris opsional
+(maks 100) lewat `POST /purchase/po/:slug/request-correction`:
+
+| Jangkar | Field yang bisa diusulkan |
+|---|---|
+| Baris item (`rm_slug`) | `ordered_qty`, `unit_price` |
+| Termin (`sort_order`, 0-based) | `percent_of_total`, `due_date` (`YYYY-MM-DD`) |
+| Biaya (`sort_order`) | `fixed_amount` (FIXED) atau `percent_value` (PERCENT) |
+
+Nilai lama (`previous_value`) selalu diambil server dari PO yang dikunci; klien
+tidak bisa mengirimnya. Header PO tidak dikoreksi per field — cukup lewat alasan
+umum. Approver tidak pernah mengubah PO; pembuat memutuskan di editor
+(tombol *Terapkan* hanya mengisi form).
+
+**Outcome dibekukan saat resubmit.** `POST /:slug/submit` menghitung per koreksi:
+`APPLIED` (nilai = usulan), `CHANGED` (berbeda dari lama dan usulan, termasuk
+tipe biaya berganti), `UNCHANGED` (masih nilai lama), `REMOVED` (jangkar hilang).
+Resubmit tidak pernah diblok. Koreksi format lama tetap terbaca dengan
+`outcome = null`. List draft menandai PO yang approval terakhirnya
+`CORRECTION_REQUESTED` (`correction_requested`).
+
+**Lock kurs dan harga saat approve.** `GET /:slug/approval-preview`
+(permission approve) mengembalikan snapshot kurs yang akan dikunci, flag
+`stale` (> 26 jam, hanya peringatan), dan total final. `POST /:slug/approve`
+wajib membawa `expected_exchange_rate_history_id` (null untuk IDR); jika snapshot
+berubah → 409 `PURCHASE_EXCHANGE_RATE_CHANGED`. Approve menyimpan kurs,
+tanggal, dan FK snapshot, membekukan `unit_price` dan `ordered_qty`, lalu
+menghitung ulang snapshot baris, biaya, termin, serta subtotal/total (mata uang
+PO + IDR). Setelah ORDERED, perubahan harga master supplier atau kurs baru tidak
+memengaruhi PO tersebut.
+
+**Rollout.** Migrasi `20261012170000_po_correction_rate_lock` aditif (kolom
+snapshot baris nullable + backfill) sehingga aman dijalankan selagi API lama
+hidup; API dan web baru dirilis bersamaan setelahnya.
+

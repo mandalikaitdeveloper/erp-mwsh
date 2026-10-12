@@ -4,6 +4,32 @@
 
 ### Added
 
+- Purchase Order correction proposals are now anchored to real PO rows. The
+  approver's **Minta Koreksi** dialog lists the PO's items, payment terms and
+  charges and lets them suggest a new item qty / unit price, term percent / due
+  date, or charge amount / percent, each with an optional note; the general
+  reason stays mandatory. The server snapshots the previous value itself and
+  rejects unknown rows, unchanged values and fields that do not fit the charge
+  type (`PURCHASE_CORRECTION_ANCHOR_NOT_FOUND`, `PURCHASE_CORRECTION_NO_CHANGE`,
+  `PURCHASE_CORRECTION_FIELD_MISMATCH`, all 400). The creator sees a
+  "Koreksi dari Approver" panel and inline suggestions with a **Terapkan**
+  button in Edit Draft and in the Termin / Biaya drawers; resubmitting freezes
+  an outcome per suggestion (`Diterapkan`, `Diubah berbeda`, `Tidak diubah`,
+  `Baris dihapus`) that the approver sees in the detail page and in both
+  approval dialogs. Migration `20261012170000_po_correction_rate_lock`.
+
+- Approving a Purchase Order locks currency, unit price and the latest master
+  exchange rate for the PO currency and recomputes every amount in PO currency
+  and IDR (items, charges, payment terms, totals). New
+  `GET /purchase/po/:slug/approval-preview` (approve permission) shows the rate
+  and final totals in the **Setujui PO** dialog; `POST /purchase/po/:slug/approve`
+  now requires `expected_exchange_rate_history_id` and answers 409
+  `PURCHASE_EXCHANGE_RATE_CHANGED` when the rate moved after the preview (400
+  `PURCHASE_EXCHANGE_RATE_UNAVAILABLE` when no rate exists). PO items store
+  `unit_price_idr`, `line_total` and `line_total_idr` (existing rows
+  backfilled), and the PO response exposes `exchange_rate_history_id` and
+  `rate_locked`.
+
 - Forecast RM Recommendation: "Horizon kebutuhan" and "Horizon Open PO" are now
   stored per planning group (FFO / FP Import / FP Local) in the new
   `rm_recommendation_settings` table (migration
@@ -69,7 +95,14 @@
   returns 404/409 when the proposal is missing or stale. The candidate panel
   replaces "Kosongkan koreksi" with a confirmed "Hapus koreksi" action.
 
+
 ### Changed
+
+- PO list rows expose `correction_requested` instead of `open_correction_count`;
+  the **Perlu Koreksi** badge now appears for every draft returned for
+  correction, including reason-only requests and drafts without items.
+- The PO correction request contract no longer accepts `target_id`,
+  `previous_value` or the `PO_HEADER` scope from clients.
 
 - Forecast FG/Others CSV report: `TOTAL SAFETY STOCK` is now the plain total
   quantity (print keeps the `total (FC a + Toko b)` breakdown), and `SIZE`
@@ -150,6 +183,13 @@
   retain native currency, MOQ, lead time, and preferred-supplier editing.
 
 ### Fixed
+
+- The old correction dialog could not be submitted after clearing the target
+  input, accepted a `field` longer than the 100-character column, and showed
+  corrections twice on the detail page with raw scope codes; all replaced by the
+  anchored flow.
+- Resubmitting a PO no longer marks every correction as handled when nothing
+  changed; the frozen outcome records what actually happened.
 
 - Forecast RM Recommendation: Hide RM / Tampilkan RM no longer requires a Work
   Order. Visibility moves from `rm_work_orders.hidden_at` to the new

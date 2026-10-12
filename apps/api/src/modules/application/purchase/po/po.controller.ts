@@ -97,6 +97,12 @@ export const approveHandler = async (c: PurchaseContext) => {
     return sendSuccess(c, data, 200);
 };
 
+export const approvalPreviewHandler = async (c: PurchaseContext) => {
+    const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
+    const data = await poService.previewPurchaseOrderApproval(slug, c.get("user"));
+    return sendSuccess(c, data, 200);
+};
+
 export const requestCorrectionHandler = async (c: PurchaseContext) => {
     const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
     const body = getValidated<RequestPurchaseOrderCorrectionDTO>(c, "json");

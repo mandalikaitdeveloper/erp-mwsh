@@ -4,6 +4,7 @@ import { QueryClient } from "@tanstack/react-query";
 vi.mock("@/features/purchase/po/po.service", () => ({
     list: vi.fn(),
     detail: vi.fn(),
+    getPurchaseOrderApprovalPreview: vi.fn(),
 }));
 
 import * as poService from "@/features/purchase/po/po.service";
@@ -51,4 +52,13 @@ describe("poQueries", () => {
         expect(detailMock).toHaveBeenCalledWith("po-a");
     });
 
+});
+
+describe("approval preview query", () => {
+    it("uses its own key under the purchase-po root and never serves stale data", () => {
+        expect(purchasePoKeys.approvalPreview("po-a")).toEqual(["purchase-po", "approval-preview", "po-a"]);
+        const options = poQueries.approvalPreview("po-a", 3);
+        expect(options.queryKey).toEqual(["purchase-po", "approval-preview", "po-a", 3]);
+        expect(options.staleTime).toBe(0);
+    });
 });

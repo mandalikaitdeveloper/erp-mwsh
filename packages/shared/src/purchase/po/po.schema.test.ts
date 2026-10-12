@@ -375,7 +375,7 @@ describe("Purchase Order shared contract", () => {
       status: "ORDERED" as const,
       currency: "IDR" as const,
       exchange_rate: 1,
-      exchange_rate_date: null,
+      exchange_rate_date: null, exchange_rate_history_id: null, rate_locked: false,
       version: 2,
       po_date: new Date("2026-08-11T00:00:00.000Z"),
       expected_delivery_date: null,
@@ -403,7 +403,7 @@ describe("Purchase Order shared contract", () => {
         slug: "po-item-a",
         rm: { slug: "alcohol-denatured-96p", code: "RM00001", name: "Alcohol Denatured 96%", uom: "L" },
         ordered_qty: 100, net_received_qty: 0, missing_qty: 0, cancelled_qty: 0, open_qty: 100,
-        manual_qty: 100, unit_price: 45_000, line_total: 4_500_000, line_total_idr: 4_500_000,
+        manual_qty: 100, unit_price: 45_000, unit_price_idr: 45_000, line_total: 4_500_000, line_total_idr: 4_500_000,
         expected_delivery_date: null, estimated_arrival_date: null, notes: null, override_reason: null,
         allocations: [],
       }],
@@ -426,7 +426,7 @@ describe("Purchase Order shared contract", () => {
       supplier: { slug: "supplier-idr", code: "SUP-001", name: "Supplier IDR" },
       category: "LOCAL" as const,
       source: "MANUAL" as const, status: "PARTIALLY_RECEIVED" as const,
-      currency: "IDR" as const, exchange_rate: 1, exchange_rate_date: null,
+      currency: "IDR" as const, exchange_rate: 1, exchange_rate_date: null, exchange_rate_history_id: null, rate_locked: false,
        version: 2, po_date: new Date("2026-08-11T00:00:00.000Z"),
        expected_delivery_date: null, notes: null, subtotal_amount: 8_000, subtotal_amount_idr: 8_000,
        total_amount: 8_000, total_amount_idr: 8_000, payment_status: "UNPAID" as const,
@@ -438,7 +438,7 @@ describe("Purchase Order shared contract", () => {
       items: [{
         slug: "po-item-missing", rm: { slug: "rm-missing", code: "RM-M", name: "RM Missing", uom: "KG" },
         ordered_qty: 8_000, net_received_qty: 770, cancelled_qty: 0, open_qty: 7_200,
-        manual_qty: 8_000, unit_price: 1, line_total: 8_000, line_total_idr: 8_000,
+        manual_qty: 8_000, unit_price: 1, unit_price_idr: 1, line_total: 8_000, line_total_idr: 8_000,
         expected_delivery_date: null, estimated_arrival_date: null, notes: null, override_reason: null, allocations: [],
       }], receipts: [], timeline: [],
     };
@@ -456,7 +456,7 @@ describe("Purchase Order shared contract", () => {
       supplier: { slug: "supplier-idr", code: "SUP-001", name: "Supplier IDR" },
       category: "LOCAL",
       source: "MANUAL", status: "DRAFT", currency: "IDR", exchange_rate: 1,
-      exchange_rate_date: null, version: 1, po_date: new Date("2026-08-11T00:00:00.000Z"),
+      exchange_rate_date: null, exchange_rate_history_id: null, rate_locked: false, version: 1, po_date: new Date("2026-08-11T00:00:00.000Z"),
        expected_delivery_date: null, notes: null, subtotal_amount: 0, subtotal_amount_idr: 0,
        total_amount: 0, total_amount_idr: 0, payment_status: "UNPAID" as const,
       ordered_by: null, ordered_at: null, cancelled_by: null, cancelled_at: null,
@@ -468,7 +468,7 @@ describe("Purchase Order shared contract", () => {
         slug: "po-free-sample-item",
         rm: { slug: "sample-rm", code: null, name: "Free sample", uom: "EA" },
         ordered_qty: 1, net_received_qty: 0, missing_qty: 0, cancelled_qty: 0, open_qty: 1,
-        manual_qty: 1, unit_price: 0, line_total: 0, line_total_idr: 0,
+        manual_qty: 1, unit_price: 0, unit_price_idr: 0, line_total: 0, line_total_idr: 0,
         expected_delivery_date: null, estimated_arrival_date: null, notes: null, override_reason: null, allocations: [],
       }],
       receipts: [], timeline: [],
@@ -483,7 +483,7 @@ describe("Purchase Order shared contract", () => {
       slug: "po-item-a",
       rm: { slug: "alcohol-denatured-96p", code: "RM00001", name: "Alcohol Denatured 96%", uom: "L" },
       ordered_qty: 100, net_received_qty: 0, missing_qty: 0, cancelled_qty: 0, open_qty: 100,
-      manual_qty: 100, unit_price: 45_000, line_total: 4_500_000, line_total_idr: 4_500_000,
+      manual_qty: 100, unit_price: 45_000, unit_price_idr: 45_000, line_total: 4_500_000, line_total_idr: 4_500_000,
       expected_delivery_date: null, estimated_arrival_date: new Date("2026-08-18T00:00:00.000Z"),
       notes: null, override_reason: null, allocations: [],
     };
@@ -664,6 +664,8 @@ describe("Purchase Order approval Phase 1 contract", () => {
     currency: "IDR" as const,
     exchange_rate: 1,
     exchange_rate_date: null,
+    exchange_rate_history_id: null,
+    rate_locked: false,
     version: 2,
     po_date: new Date("2026-09-22T00:00:00.000Z"),
     expected_delivery_date: null,
@@ -772,12 +774,17 @@ describe("Purchase Order approval Phase 1 contract", () => {
         corrections: [{
           id: "correction-1",
           scope: "PO_HEADER",
-          target_id: null,
-          field: "notes",
+          field: null,
+          anchor_rm_slug: null,
+          anchor_sort_order: null,
+          anchor_label: null,
           previous_value: null,
-          suggested_value: "Perbarui catatan",
+          suggested_value: null,
           reason: "Mohon lengkapi catatan",
           status: "OPEN",
+          outcome: null,
+          outcome_value: null,
+          is_legacy: true,
           addressed_at: null,
           created_at: submittedAt,
         }],
@@ -788,16 +795,21 @@ describe("Purchase Order approval Phase 1 contract", () => {
     expect(ResponsePurchaseOrderSchema.parse({ ...basePendingResponse, pending_submission: null }).pending_submission).toBeNull();
   });
 
-  test("parses the optional open correction count used by PO list rows", () => {
-    const parsed = ResponsePurchaseOrderSchema.parse({
-      ...basePendingResponse,
-      open_correction_count: 2,
-    });
+  test("rate lock header keys are required; the old correction count is dropped", () => {
+    const { rate_locked: _rateLocked, ...withoutRateLocked } = basePendingResponse;
+    expect(ResponsePurchaseOrderSchema.safeParse(withoutRateLocked).success).toBe(false);
+    const { exchange_rate_history_id: _snapshot, ...withoutSnapshot } = basePendingResponse;
+    expect(ResponsePurchaseOrderSchema.safeParse(withoutSnapshot).success).toBe(false);
+    const parsed = ResponsePurchaseOrderSchema.parse({ ...basePendingResponse, open_correction_count: 2 });
+    expect("open_correction_count" in parsed).toBe(false);
+  });
 
-    expect(parsed.open_correction_count).toBe(2);
-    expect(ResponsePurchaseOrderSchema.safeParse({
-      ...basePendingResponse,
-      open_correction_count: -1,
-    }).success).toBe(false);
+  test("list row accepts correction_requested, rate_locked and exchange_rate_history_id", () => {
+    const row = { ...basePendingResponse, correction_requested: true, rate_locked: false, exchange_rate_history_id: null };
+    const parsed = ResponsePurchaseOrderSchema.parse(row);
+    // The header schema strips unknown keys, so assert the values survive parsing.
+    expect(parsed.correction_requested).toBe(true);
+    expect(parsed.rate_locked).toBe(false);
+    expect(parsed.exchange_rate_history_id).toBeNull();
   });
 });

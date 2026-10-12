@@ -58,7 +58,7 @@ const po: ResponsePurchaseOrderDTO = {
     status: "PARTIALLY_RECEIVED" as const,
     currency: "IDR" as const,
     exchange_rate: 1,
-    exchange_rate_date: null,
+    exchange_rate_date: null, exchange_rate_history_id: null, rate_locked: false,
     version: 3,
     po_date: new Date("2026-08-11T00:00:00.000Z"),
     expected_delivery_date: null,
@@ -91,7 +91,7 @@ const po: ResponsePurchaseOrderDTO = {
         cancelled_qty: 0,
         open_qty: 5,
         manual_qty: 10,
-        unit_price: 100,
+        unit_price: 100, unit_price_idr: 100,
         line_total: 1000,
         line_total_idr: 1000,
         expected_delivery_date: null,
@@ -181,12 +181,17 @@ describe("PurchaseOrderDetail", () => {
                 corrections: [{
                     id: "correction-1",
                     scope: "PO_ITEM",
-                    target_id: "item-1",
                     field: "ordered_qty",
+                    anchor_rm_slug: "rm-1",
+                    anchor_sort_order: null,
+                    anchor_label: "RM-1 · Bahan Uji",
                     previous_value: 10,
                     suggested_value: 12,
                     reason: "Qty harus mengikuti kebutuhan terbaru",
                     status: "OPEN",
+                    outcome: null,
+                    outcome_value: null,
+                    is_legacy: false,
                     addressed_at: null,
                     created_at: new Date("2026-08-11T03:00:00.000Z"),
                 }],
@@ -195,14 +200,16 @@ describe("PurchaseOrderDetail", () => {
 
         render(<PurchaseOrderDetail po={correctedPo} />, { wrapper });
 
-        const correctionHeading = screen.getByText("Koreksi PO");
+        const correctionHeading = screen.getByText("Koreksi PO · Pengajuan #1");
         const lineHeading = screen.getAllByText("Baris PO")
             .find((element) => element.getAttribute("data-slot") === "card-title");
         expect(lineHeading).toBeDefined();
         if (!lineHeading) throw new Error("Baris PO heading tidak ditemukan");
         expect(correctionHeading.compareDocumentPosition(lineHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(screen.getAllByText("Qty harus mengikuti kebutuhan terbaru")).toHaveLength(2);
-        expect(screen.getByText(/10 → 12/)).toBeDefined();
+        expect(screen.getAllByText("RM-1 · Bahan Uji").length).toBeGreaterThan(0);
+        // previous → suggested is split across spans (previous is struck through)
+        expect(document.body.textContent).toContain("10 → 12");
     });
 
     test("renders exactly the compact six-field summary for a cancelled PO", () => {

@@ -10,6 +10,7 @@ import { ApiClientError } from "@/lib/api";
 import { buildDefaultValues, defaultLine } from "@/features/purchase/po/components/form/po-editor-defaults";
 import { PoLineEditor } from "@/features/purchase/po/components/form/po-line-editor";
 import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
+import { buildPurchaseOrder } from "../fixtures";
 
 class ResizeObserverMock {
     observe() {}
@@ -167,7 +168,7 @@ describe("PurchaseOrderEditor", () => {
             status: "DRAFT",
             currency: "IDR",
             exchange_rate: 1,
-            exchange_rate_date: null,
+            exchange_rate_date: null, exchange_rate_history_id: null, rate_locked: false,
             version: 1,
             po_date: new Date("2026-08-11T00:00:00.000Z"),
             expected_delivery_date: null,
@@ -200,7 +201,7 @@ describe("PurchaseOrderEditor", () => {
                 cancelled_qty: 0,
                 open_qty: 10,
                 manual_qty: 10,
-                unit_price: 1000,
+                unit_price: 1000, unit_price_idr: 1000,
                 line_total: 10000,
                 line_total_idr: 10000,
                 expected_delivery_date: null,
@@ -592,7 +593,7 @@ describe("PurchaseOrderEditor", () => {
             status: "DRAFT",
             currency: "IDR",
             exchange_rate: 1,
-            exchange_rate_date: null,
+            exchange_rate_date: null, exchange_rate_history_id: null, rate_locked: false,
             version: 1,
             po_date: new Date("2026-08-11T00:00:00.000Z"),
             expected_delivery_date: null,
@@ -625,7 +626,7 @@ describe("PurchaseOrderEditor", () => {
                 cancelled_qty: 0,
                 open_qty: 1,
                 manual_qty: 1,
-                unit_price: 777,
+                unit_price: 777, unit_price_idr: 777,
                 line_total: 777,
                 line_total_idr: 777,
                 expected_delivery_date: null,
@@ -1293,7 +1294,7 @@ describe("PurchaseOrderEditor", () => {
             status: "DRAFT",
             currency: "IDR",
             exchange_rate: 1,
-            exchange_rate_date: null,
+            exchange_rate_date: null, exchange_rate_history_id: null, rate_locked: false,
             version: 1,
             po_date: new Date("2026-08-11T00:00:00.000Z"),
             expected_delivery_date: null,
@@ -1326,7 +1327,7 @@ describe("PurchaseOrderEditor", () => {
                 cancelled_qty: 0,
                 open_qty: 1,
                 manual_qty: 1,
-                unit_price: 1,
+                unit_price: 1, unit_price_idr: 1,
                 line_total: 1,
                 line_total_idr: 1,
                 expected_delivery_date: null,
@@ -1425,7 +1426,7 @@ describe("PurchaseOrderEditor", () => {
             status: "DRAFT",
             currency: "IDR",
             exchange_rate: 1,
-            exchange_rate_date: null,
+            exchange_rate_date: null, exchange_rate_history_id: null, rate_locked: false,
             version: 3,
             po_date: new Date("2026-08-11T00:00:00.000Z"),
             expected_delivery_date: null,
@@ -1458,7 +1459,7 @@ describe("PurchaseOrderEditor", () => {
                 cancelled_qty: 0,
                 open_qty: 10,
                 manual_qty: 10,
-                unit_price: 1250,
+                unit_price: 1250, unit_price_idr: 1250,
                 line_total: 12500,
                 line_total_idr: 12500,
                 expected_delivery_date: null,
@@ -1506,7 +1507,7 @@ describe("PurchaseOrderEditor", () => {
             status: "DRAFT",
             currency: "IDR",
             exchange_rate: 1,
-            exchange_rate_date: null,
+            exchange_rate_date: null, exchange_rate_history_id: null, rate_locked: false,
             version: 3,
             po_date: new Date("2026-08-11T00:00:00.000Z"),
             expected_delivery_date: null,
@@ -1539,7 +1540,7 @@ describe("PurchaseOrderEditor", () => {
                 cancelled_qty: 0,
                 open_qty: 10,
                 manual_qty: 10,
-                unit_price: 1000,
+                unit_price: 1000, unit_price_idr: 1000,
                 line_total: 10000,
                 line_total_idr: 10000,
                 expected_delivery_date: null,
@@ -1624,7 +1625,7 @@ describe("PurchaseOrderEditor", () => {
             status: "DRAFT",
             currency: "IDR",
             exchange_rate: 1,
-            exchange_rate_date: null,
+            exchange_rate_date: null, exchange_rate_history_id: null, rate_locked: false,
             version: 2,
             po_date: new Date("2026-08-11T00:00:00.000Z"),
             expected_delivery_date: new Date("2026-09-01T00:00:00.000Z"),
@@ -1657,7 +1658,7 @@ describe("PurchaseOrderEditor", () => {
                 cancelled_qty: 0,
                 open_qty: 10,
                 manual_qty: 10,
-                unit_price: 1000,
+                unit_price: 1000, unit_price_idr: 1000,
                 line_total: 10000,
                 line_total_idr: 10000,
                 expected_delivery_date: null,
@@ -1740,7 +1741,7 @@ describe("PurchaseOrderEditor", () => {
             status: "DRAFT",
             currency: "IDR",
             exchange_rate: 1,
-            exchange_rate_date: null,
+            exchange_rate_date: null, exchange_rate_history_id: null, rate_locked: false,
             version: 2,
             po_date: new Date("2026-08-11T00:00:00.000Z"),
             expected_delivery_date: new Date("2026-09-01T00:00:00.000Z"),
@@ -1773,7 +1774,7 @@ describe("PurchaseOrderEditor", () => {
                 cancelled_qty: 0,
                 open_qty: 10,
                 manual_qty: 10,
-                unit_price: 1000,
+                unit_price: 1000, unit_price_idr: 1000,
                 line_total: 10000,
                 line_total_idr: 10000,
                 expected_delivery_date: null,
@@ -1855,5 +1856,37 @@ describe("PurchaseOrderEditor", () => {
 
         expect(await screen.findByText("Kurs master untuk USD tidak tersedia. Tidak dapat menyimpan PO.")).toBeDefined();
         expect(createDraftMock).not.toHaveBeenCalled();
+    });
+
+    test("approver correction state updates live after Terapkan in the main editor", async () => {
+        const initial = buildPurchaseOrder({
+            items: [{ rmSlug: "rm-a", code: "RM-A", name: "RM A", qty: 1, price: 777 }],
+            approvals: [{
+                submission_no: 1, decision: "CORRECTION_REQUESTED", reason: "Qty kurang",
+                corrections: [{
+                    id: "c1", scope: "PO_ITEM", field: "ordered_qty", anchor_rm_slug: "rm-a", anchor_sort_order: null, anchor_label: "RM-A · RM A",
+                    previous_value: 1, suggested_value: 3, reason: null, status: "OPEN", outcome: null, outcome_value: null, is_legacy: false,
+                    addressed_at: null, created_at: new Date("2026-10-02T00:00:00.000Z"),
+                }],
+            }],
+        });
+        render(<PurchaseOrderEditor initial={initial} />, { wrapper });
+
+        expect(await screen.findByText("1 belum sesuai")).toBeDefined();
+        const [apply] = screen.getAllByRole("button", { name: "Terapkan" });
+        if (!apply) throw new Error("Terapkan button missing");
+        fireEvent.click(apply);
+
+        expect(await screen.findByText("Semua sesuai")).toBeDefined();
+        expect(screen.getByText("Sesuai usulan approver")).toBeDefined();
+
+        // Editing back to the old value must bring the pending state back, repeatedly.
+        const qty = screen.getByLabelText(/^qty order$/i);
+        fireEvent.change(qty, { target: { value: "1" } });
+        expect(await screen.findByText("1 belum sesuai")).toBeDefined();
+        fireEvent.change(qty, { target: { value: "3" } });
+        expect(await screen.findByText("Semua sesuai")).toBeDefined();
+        fireEvent.change(qty, { target: { value: "2" } });
+        expect(await screen.findByText("1 belum sesuai")).toBeDefined();
     });
 });

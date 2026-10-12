@@ -201,7 +201,7 @@ describe("Purchase Order approval numbering", () => {
         const slug = await seedPendingPo("LOCAL");
         const approved = await approvePurchaseOrder(
             slug,
-            { expected_version: 2 },
+            { expected_version: 2, expected_exchange_rate_history_id: null },
             approveActor,
             approverEmail,
         );
@@ -236,7 +236,7 @@ describe("Purchase Order approval separation of duties", () => {
         await expect(
             approvePurchaseOrder(
                 submitterSlug,
-                { expected_version: 2 },
+                { expected_version: 2, expected_exchange_rate_history_id: null },
                 actor(["purchase:po:local:approve"], "submitter@example.test"),
                 "submitter@example.test",
             ),
@@ -246,7 +246,7 @@ describe("Purchase Order approval separation of duties", () => {
         await expect(
             approvePurchaseOrder(
                 creatorSlug,
-                { expected_version: 2 },
+                { expected_version: 2, expected_exchange_rate_history_id: null },
                 actor(["purchase:po:local:approve"], "creator@example.TEST"),
                 "creator@example.TEST",
             ),
@@ -257,7 +257,7 @@ describe("Purchase Order approval separation of duties", () => {
         const slug = await seedPendingPo("LOCAL", "other-submitter@example.test");
         const approved = await approvePurchaseOrder(
             slug,
-            { expected_version: 2 },
+            { expected_version: 2, expected_exchange_rate_history_id: null },
             actor(["purchase:po:local:approve"], "third-party@example.test"),
             "third-party@example.test",
         );
@@ -289,6 +289,7 @@ describe("Purchase Order approval separation of duties", () => {
             ),
         ).rejects.toMatchObject({ statusCode: 403 });
     });
+
 });
 
 describe("Purchase Order approval timeline parser", () => {
@@ -296,7 +297,7 @@ describe("Purchase Order approval timeline parser", () => {
         const slug = await seedPendingPo("LOCAL");
         const approved = await approvePurchaseOrder(
             slug,
-            { expected_version: 2 },
+            { expected_version: 2, expected_exchange_rate_history_id: null },
             actor(["purchase:po:local:approve"]),
             approverEmail,
         );
@@ -328,16 +329,19 @@ describe("Purchase Order approval detail hydration", () => {
 
     test("clears pending submission after correction and preserves addressed history", async () => {
         const slug = await seedPendingPo("LOCAL");
+        const before = await detail(slug, actor(["purchase:po:local:read"]));
+        const item = before.items?.[0];
+        if (!item) throw new Error("fixture PO has no item");
         await requestPurchaseOrderCorrection(
             slug,
-            { expected_version: 2, reason: "Perbaiki dokumen", corrections: [{ scope: "PO_HEADER", field: "notes", reason: "Lengkapi catatan" }] },
+            { expected_version: 2, reason: "Perbaiki dokumen", corrections: [{ scope: "PO_ITEM", rm_slug: item.rm.slug, field: "ordered_qty", suggested_value: item.ordered_qty + 1, reason: "Lengkapi qty" }] },
             actor(["purchase:po:local:approve"]),
             approverEmail,
         );
         const result = await detail(slug, actor(["purchase:po:local:read"]));
         expect(result.pending_submission).toBeNull();
         expect(result.approvals?.[0]).toMatchObject({ decision: "CORRECTION_REQUESTED" });
-        expect(result.approvals?.[0]?.corrections[0]).toMatchObject({ status: "OPEN", scope: "PO_HEADER" });
+        expect(result.approvals?.[0]?.corrections[0]).toMatchObject({ status: "OPEN", scope: "PO_ITEM", anchor_rm_slug: item.rm.slug });
     });
 
     test("orders multiple submissions by submission number", async () => {

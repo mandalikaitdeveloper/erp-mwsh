@@ -50,7 +50,7 @@ const idrPo: ResponsePurchaseOrderDTO = {
     ...basePo,
     currency: "IDR",
     exchange_rate: 1,
-    exchange_rate_date: null,
+    exchange_rate_date: null, exchange_rate_history_id: null, rate_locked: false,
     total_amount: 1_000,
     total_amount_idr: 1_000,
     subtotal_amount: 1_000,
@@ -64,7 +64,7 @@ const usdPo: ResponsePurchaseOrderDTO = {
     po_number: "PO-202608-0002",
     currency: "USD",
     exchange_rate: 16_250,
-    exchange_rate_date: new Date("2026-08-10T00:00:00.000Z"),
+    exchange_rate_date: new Date("2026-08-10T00:00:00.000Z"), exchange_rate_history_id: null, rate_locked: false,
     total_amount: 1_000,
     total_amount_idr: 16_250_000,
     subtotal_amount: 1_000,
@@ -79,7 +79,7 @@ describe("PurchaseOrderListTable", () => {
             items: ["RM A", "RM B"].map((name, index) => ({
                 slug: `item-${index}`, rm: { slug: `rm-${index}`, code: `RM-${index}`, name, uom: "Pcs" },
                 ordered_qty: 50, net_received_qty: 20, missing_qty: 0, cancelled_qty: 0, open_qty: 30,
-                manual_qty: 50, unit_price: 10, line_total: 500, line_total_idr: 500,
+                manual_qty: 50, unit_price: 10, unit_price_idr: 10, line_total: 500, line_total_idr: 500,
                 expected_delivery_date: null, estimated_arrival_date: null, notes: null, override_reason: null, allocations: [],
             })),
         });
@@ -118,7 +118,7 @@ describe("PurchaseOrderListTable", () => {
     test("marks a draft that still has open approval corrections", () => {
         render(
             <PurchaseOrderListTable
-                rows={[{ ...idrPo, status: "DRAFT", open_correction_count: 2 }]}
+                rows={[{ ...idrPo, status: "DRAFT", correction_requested: true }]}
                 total={1}
                 page={1}
                 pageSize={25}
@@ -127,7 +127,7 @@ describe("PurchaseOrderListTable", () => {
             />,
         );
 
-        expect(screen.getByLabelText("2 koreksi terbuka")).toBeDefined();
+        expect(screen.getByLabelText("PO perlu koreksi")).toBeDefined();
     });
 });
 
@@ -141,8 +141,8 @@ describe("PurchaseOrderListCard", () => {
     });
 
     test("marks a draft that still has an open approval correction", () => {
-        render(<PurchaseOrderListCard po={{ ...idrPo, status: "DRAFT", open_correction_count: 1 }} />);
+        render(<PurchaseOrderListCard po={{ ...idrPo, status: "DRAFT", correction_requested: true }} />);
 
-        expect(screen.getByLabelText("1 koreksi terbuka")).toBeDefined();
+        expect(screen.getByLabelText("PO perlu koreksi")).toBeDefined();
     });
 });

@@ -17,6 +17,8 @@ const listRow = {
     currency: "IDR",
     exchange_rate: 1,
     exchange_rate_date: null,
+    exchange_rate_history_id: null,
+    rate_locked: false,
     version: 1,
     po_date: "2026-08-11T00:00:00.000Z",
     expected_delivery_date: null,
@@ -52,6 +54,8 @@ const po = (overrides: Partial<typeof listRow> = {}) => ({
     currency: "IDR",
     exchange_rate: 1,
     exchange_rate_date: null,
+    exchange_rate_history_id: null,
+    rate_locked: false,
     version: 2,
     po_date: "2026-08-11T00:00:00.000Z",
     expected_delivery_date: null,
@@ -182,7 +186,7 @@ describe("purchasePoService", () => {
             supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
             category: "LOCAL",
             source: "MANUAL", status: "DRAFT", currency: "IDR", exchange_rate: 1,
-            exchange_rate_date: null, version: 1, po_date: "2026-08-11T00:00:00.000Z",
+            exchange_rate_date: null, exchange_rate_history_id: null, rate_locked: false, version: 1, po_date: "2026-08-11T00:00:00.000Z",
             expected_delivery_date: null, notes: null, total_amount: 1000,
             total_amount_idr: 1000, ordered_by: null, ordered_at: null,
             cancelled_by: null, cancelled_at: null, created_by: "a@test.local",
@@ -292,5 +296,19 @@ describe("purchasePoService", () => {
             "/purchase/po/po-a/cancel",
             expect.objectContaining({ method: "PATCH", json: expect.any(Object) }),
         );
+    });
+});
+
+describe("approval preview", () => {
+    test("GETs the approval preview and parses dates", async () => {
+        apiFetchMock.mockResolvedValue({
+            version: 2, currency: "USD", exchange_rate: 16000, exchange_rate_history_id: "s1", fetched_at: "2026-10-12T00:00:00.000Z", stale: false,
+            subtotal_amount: 1, subtotal_amount_idr: 16000, total_amount: 1, total_amount_idr: 16000, draft_total_amount_idr: 15000,
+        } as never);
+        const result = await poService.getPurchaseOrderApprovalPreview("po 1");
+        expect(String(apiFetchMock.mock.lastCall?.[0])).toContain("/po%201/approval-preview");
+        expect(apiFetchMock.mock.lastCall?.[1]).toMatchObject({ method: "GET" });
+        expect(result.exchange_rate_history_id).toBe("s1");
+        expect(result.fetched_at).toBeInstanceOf(Date);
     });
 });

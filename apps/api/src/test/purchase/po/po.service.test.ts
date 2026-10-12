@@ -238,7 +238,7 @@ const publishPurchaseOrder = async (
     const submitted = await submitPurchaseOrderService(slug, data, actor, email);
     return approvePurchaseOrderService(
         slug,
-        { expected_version: submitted.version },
+        { expected_version: submitted.version, expected_exchange_rate_history_id: null },
         systemActor,
         `${email}.approver`,
     );
@@ -1596,7 +1596,7 @@ describe("Purchase Order draft lifecycle", () => {
 
         const listed = await list({ status: "DRAFT", page: 1, take: 25 });
         const row = listed.items.find((item) => item.slug === created.slug);
-        expect(row).toMatchObject({ open_correction_count: 1 });
+        expect(row).toMatchObject({ correction_requested: true });
         expect(row?.approvals).toBeUndefined();
     });
 
@@ -2324,7 +2324,9 @@ describe("Purchase Order publication", () => {
         const approval = await prisma.purchaseApproval.findFirstOrThrow({ where: { purchase_order: { slug: draft.slug } } });
         expect(approval).toMatchObject({ submission_no: 1, decision: "PENDING", submitted_by: ACTOR });
 
-        const corrected = await requestPurchaseOrderCorrection(draft.slug, { expected_version: 2, reason: "Lengkapi dokumen supplier", corrections: [{ scope: "PO_HEADER", field: "notes", reason: "Tambahkan nomor dokumen" }] }, "kepala@example.com");
+        const item = draft.items?.[0];
+        if (!item) throw new Error("fixture draft has no item");
+        const corrected = await requestPurchaseOrderCorrection(draft.slug, { expected_version: 2, reason: "Lengkapi dokumen supplier", corrections: [{ scope: "PO_ITEM", rm_slug: item.rm.slug, field: "ordered_qty", suggested_value: item.ordered_qty + 1, reason: "Tambahkan qty" }] }, "kepala@example.com");
         expect(corrected).toMatchObject({ status: "DRAFT", version: 3, po_number: null });
         expect(await prisma.purchaseApproval.findUniqueOrThrow({ where: { id: approval.id } })).toMatchObject({ decision: "CORRECTION_REQUESTED" });
 
@@ -2339,8 +2341,8 @@ describe("Purchase Order publication", () => {
         warehouseId = warehouse.id;
         await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouse.id } });
         await submitPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
-        await expect(approvePurchaseOrder(draft.slug, { expected_version: 2 }, ACTOR)).rejects.toMatchObject({ statusCode: 403 });
-        const approved = await approvePurchaseOrder(draft.slug, { expected_version: 2 }, "kepala@example.com");
+        await expect(approvePurchaseOrder(draft.slug, { expected_version: 2, expected_exchange_rate_history_id: null }, ACTOR)).rejects.toMatchObject({ statusCode: 403 });
+        const approved = await approvePurchaseOrder(draft.slug, { expected_version: 2, expected_exchange_rate_history_id: null }, "kepala@example.com");
         expect(approved).toMatchObject({ status: "ORDERED", version: 3 });
     });
 
@@ -2356,7 +2358,7 @@ describe("Purchase Order publication", () => {
                 await prisma.rMWorkOrder.update({ where: { id: workOrderId }, data: { status: "DRAFT" } });
             }
 
-            await expect(approvePurchaseOrder(draft.slug, { expected_version: 2 }, "approver@test.local"))
+            await expect(approvePurchaseOrder(draft.slug, { expected_version: 2, expected_exchange_rate_history_id: null }, "approver@test.local"))
                 .rejects.toThrow();
             expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug } }))
                 .toMatchObject({ status: "PENDING_APPROVAL", version: 2, po_number: null });
@@ -2388,7 +2390,7 @@ describe("Purchase Order publication", () => {
             data: { work_order_id: workOrderId, po_item_id: item.id, allocated_qty: 70, created_by: ACTOR },
         });
 
-        await expect(approvePurchaseOrder(target.slug, { expected_version: 2 }, "approver@test.local"))
+        await expect(approvePurchaseOrder(target.slug, { expected_version: 2, expected_exchange_rate_history_id: null }, "approver@test.local"))
             .rejects.toMatchObject({ statusCode: 409, code: "WORK_ORDER_ALLOCATION_OVERFLOW" });
         expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: target.slug } }))
             .toMatchObject({ status: "PENDING_APPROVAL", version: 2, po_number: null });
@@ -2404,7 +2406,7 @@ describe("Purchase Order publication", () => {
         }, ACTOR);
         await prisma.purchaseOrder.update({ where: { slug: healthy.slug }, data: { destination_warehouse_id: warehouseId } });
         await submitPurchaseOrder(healthy.slug, { expected_version: 1 }, ACTOR);
-        const approved = await approvePurchaseOrder(healthy.slug, { expected_version: 2 }, "approver@test.local");
+        const approved = await approvePurchaseOrder(healthy.slug, { expected_version: 2, expected_exchange_rate_history_id: null }, "approver@test.local");
         expect(approved.po_number).toBe(`PO-${CURRENT_PERIOD_KEY}-0001`);
     });
 

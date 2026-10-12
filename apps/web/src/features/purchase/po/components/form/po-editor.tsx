@@ -24,6 +24,8 @@ import { purchaseOrderFormPath } from "./po-form-path";
 import { buildDefaultValues, defaultLine } from "./po-editor-defaults";
 import { PoLineEditor } from "./po-line-editor";
 import { PoConflictNotice } from "./po-conflict-notice";
+import { PoCorrectionProvider, itemPatchSetter } from "./po-correction-context";
+import { PoCorrectionPanel } from "./po-correction-panel";
 import { useSupplierRmSubmitGuard } from "./use-supplier-rm-submit-guard";
 import { type PurchaseOrderCategory } from "../../po-permissions";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -153,6 +155,10 @@ export function PurchaseOrderEditor({
         ? [{ value: selectedSupplier.slug, label: [selectedSupplier.code, selectedSupplier.name].filter(Boolean).join(" - ") }, ...supplierMasterOptions]
         : supplierMasterOptions;
     const items = form.watch("items");
+    // form.watch() returns the same array mutated in place, so a memo keyed on it never refreshes.
+    // The editor already re-renders on every change; snapshot the rows each render instead.
+    const correctionSlice = { items: items.map((item) => ({ ...item })) };
+    const applyCorrection = useMemo(() => itemPatchSetter(form.setValue), [form.setValue]);
     const watchedCharges = useWatch({ control: form.control, name: "charges" }) ?? [];
     const foreignRateUnavailable = isForeignCurrency && !ratesLoading && (!hasMasterRate || Boolean(ratesError));
     const displayCurrency = currency || "IDR";
@@ -255,6 +261,8 @@ export function PurchaseOrderEditor({
 
     return (
         <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-5">
+            <PoCorrectionProvider po={initial} slice={correctionSlice} onApply={applyCorrection}>
+                <PoCorrectionPanel />
                 <Card className="rounded-md border-border shadow-none">
                     <CardContent className="flex flex-col gap-4 p-4 md:p-6">
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -378,6 +386,7 @@ export function PurchaseOrderEditor({
                         {create.isPending || replace.isPending ? "Menyimpan..." : initial ? "Simpan Perubahan" : "Simpan Draft"}
                     </Button>
                 </div>
+            </PoCorrectionProvider>
         </Form>
     );
 }

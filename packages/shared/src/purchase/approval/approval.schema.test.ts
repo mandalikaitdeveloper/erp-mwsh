@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import {
   RequestPurchaseOrderApproveSchema,
   RequestPurchaseOrderCorrectionSchema,
+  ResponsePurchaseApprovalCorrectionSchema,
   ResponsePurchaseApprovalSchema,
+  ResponsePurchaseOrderApprovalPreviewSchema,
 } from "./approval.schema.js";
 
 describe("Purchase approval shared contract", () => {
@@ -11,13 +13,13 @@ describe("Purchase approval shared contract", () => {
     expect(RequestPurchaseOrderCorrectionSchema.safeParse({
       expected_version: 2,
       reason: "Perbaiki kuantitas item",
-      corrections: [{ scope: "PO_ITEM", target_id: "item-1", field: "ordered_qty", reason: "Sesuaikan forecast" }],
+      corrections: [{ scope: "PO_ITEM", rm_slug: "rm-1", field: "ordered_qty", suggested_value: 12, reason: "Sesuaikan forecast" }],
     }).success).toBe(true);
   });
 
   test("uses optimistic locking for approval", () => {
-    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2 }).success).toBe(true);
-    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 0 }).success).toBe(false);
+    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2, expected_exchange_rate_history_id: null }).success).toBe(true);
+    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 0, expected_exchange_rate_history_id: null }).success).toBe(false);
   });
 
   test("parses an immutable approval attempt with correction history", () => {
@@ -35,17 +37,137 @@ describe("Purchase approval shared contract", () => {
       corrections: [{
         id: "correction-1",
         scope: "PAYMENT_TERM",
-        target_id: null,
         field: "due_date",
-        previous_value: null,
+        anchor_rm_slug: null,
+        anchor_sort_order: 0,
+        anchor_label: "Termin #1",
+        previous_value: "2026-09-30",
         suggested_value: "2026-10-01",
         reason: "Tanggal jatuh tempo belum ada",
         status: "OPEN",
+        outcome: null,
+        outcome_value: null,
+        is_legacy: false,
         addressed_at: null,
         created_at: "2026-09-22T01:00:00.000Z",
       }],
     });
 
     expect(result.success).toBe(true);
+  });
+});
+
+const base = { expected_version: 3, reason: "Nego ulang harga" };
+
+describe("RequestPurchaseOrderCorrectionSchema", () => {
+  test("accepts reason-only and anchored suggestions", () => {
+    expect(RequestPurchaseOrderCorrectionSchema.safeParse(base).success).toBe(true);
+    const parsed = RequestPurchaseOrderCorrectionSchema.safeParse({
+      ...base,
+      corrections: [
+        { scope: "PO_ITEM", rm_slug: "rm-ethanol", field: "ordered_qty", suggested_value: 80 },
+        { scope: "PO_ITEM", rm_slug: "rm-ethanol", field: "unit_price", suggested_value: 2.3, reason: "harga nego" },
+        { scope: "PAYMENT_TERM", sort_order: 0, field: "percent_of_total", suggested_value: 50 },
+        { scope: "PAYMENT_TERM", sort_order: 1, field: "due_date", suggested_value: "2026-12-01" },
+        { scope: "CHARGE", sort_order: 0, field: "fixed_amount", suggested_value: 90 },
+        { scope: "CHARGE", sort_order: 1, field: "percent_value", suggested_value: 2.5 },
+      ],
+    });
+    expect(parsed.success).toBe(true);
+  });
+
+  test("anchored rows reject client previous_value, target_id and wrong field types", () => {
+    const accepts = (correction: Record<string, string | number>) =>
+      RequestPurchaseOrderCorrectionSchema.safeParse({ ...base, corrections: [correction] }).success;
+    expect(accepts({ scope: "PO_ITEM", rm_slug: "x", field: "ordered_qty", suggested_value: 1, previous_value: 2 })).toBe(false);
+    expect(accepts({ scope: "PO_ITEM", rm_slug: "x", field: "ordered_qty", suggested_value: 1, target_id: "uuid" })).toBe(false);
+    expect(accepts({ scope: "PO_ITEM", rm_slug: "x", field: "due_date", suggested_value: 1 })).toBe(false);
+  });
+
+  test("legacy row shape and header scope are rejected", () => {
+    const legacy = { scope: "PO_ITEM", target_id: "item-1", field: "ordered_qty", reason: "Sesuaikan forecast" };
+    expect(RequestPurchaseOrderCorrectionSchema.safeParse({ ...base, corrections: [legacy] }).success).toBe(false);
+    expect(RequestPurchaseOrderCorrectionSchema.safeParse({ ...base, corrections: [{ scope: "PO_HEADER", field: "notes", suggested_value: 1 }] }).success).toBe(false);
+  });
+
+  test("reason-only stays valid; 100 corrections pass and 101 are rejected", () => {
+    expect(RequestPurchaseOrderCorrectionSchema.safeParse(base).success).toBe(true);
+    // 101 distinct anchors, so only the max(100) rule can fail.
+    const many = Array.from({ length: 101 }, (_, i) => ({ scope: "PO_ITEM", rm_slug: `rm-${i}`, field: "ordered_qty", suggested_value: 1 }));
+    expect(RequestPurchaseOrderCorrectionSchema.safeParse({ ...base, corrections: many.slice(0, 100) }).success).toBe(true);
+    expect(RequestPurchaseOrderCorrectionSchema.safeParse({ ...base, corrections: many }).success).toBe(false);
+  });
+
+  test("enforces precision and ranges", () => {
+    const one = (correction: Record<string, string | number>) =>
+      RequestPurchaseOrderCorrectionSchema.safeParse({ ...base, corrections: [correction] }).success;
+    expect(one({ scope: "PO_ITEM", rm_slug: "x", field: "ordered_qty", suggested_value: 0 })).toBe(false);
+    expect(one({ scope: "PO_ITEM", rm_slug: "x", field: "ordered_qty", suggested_value: 1.234 })).toBe(false);
+    expect(one({ scope: "PO_ITEM", rm_slug: "x", field: "unit_price", suggested_value: 0 })).toBe(true);
+    expect(one({ scope: "PAYMENT_TERM", sort_order: 0, field: "percent_of_total", suggested_value: 100.5 })).toBe(false);
+    expect(one({ scope: "PAYMENT_TERM", sort_order: -1, field: "percent_of_total", suggested_value: 10 })).toBe(false);
+    expect(one({ scope: "PAYMENT_TERM", sort_order: 0, field: "due_date", suggested_value: "01/12/2026" })).toBe(false);
+    expect(one({ scope: "CHARGE", sort_order: 0, field: "fixed_amount", suggested_value: 0 })).toBe(false);
+  });
+
+  test("rejects duplicate anchor+field", () => {
+    const parsed = RequestPurchaseOrderCorrectionSchema.safeParse({
+      ...base,
+      corrections: [
+        { scope: "PO_ITEM", rm_slug: "rm-a", field: "ordered_qty", suggested_value: 2 },
+        { scope: "PO_ITEM", rm_slug: "rm-a", field: "ordered_qty", suggested_value: 3 },
+      ],
+    });
+    expect(parsed.success).toBe(false);
+  });
+
+  test("still requires a non-empty general reason", () => {
+    expect(RequestPurchaseOrderCorrectionSchema.safeParse({ expected_version: 1, reason: "  " }).success).toBe(false);
+  });
+});
+
+describe("approve + preview + correction response", () => {
+  test("approve requires the previewed snapshot id key", () => {
+    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2 }).success).toBe(false);
+    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2, expected_exchange_rate_history_id: "" }).success).toBe(false);
+    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2, expected_exchange_rate_history_id: null }).success).toBe(true);
+    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2, expected_exchange_rate_history_id: "abc" }).success).toBe(true);
+  });
+
+  test("preview carries the PO version it was computed for", () => {
+    const preview = {
+      version: 4, currency: "USD", exchange_rate: 16245, exchange_rate_history_id: "snap", fetched_at: "2026-10-12T01:00:00.000Z",
+      stale: false, subtotal_amount: 100, subtotal_amount_idr: 1624500, total_amount: 110, total_amount_idr: 1786950, draft_total_amount_idr: 1780000,
+    };
+    expect(ResponsePurchaseOrderApprovalPreviewSchema.parse(preview).version).toBe(4);
+    const { version: _version, ...withoutVersion } = preview;
+    expect(ResponsePurchaseOrderApprovalPreviewSchema.safeParse(withoutVersion).success).toBe(false);
+  });
+
+  test("preview parses", () => {
+    const parsed = ResponsePurchaseOrderApprovalPreviewSchema.safeParse({
+      version: 2, currency: "USD", exchange_rate: 16245, exchange_rate_history_id: "snap", fetched_at: "2026-10-12T01:00:00.000Z",
+      stale: false, subtotal_amount: 100, subtotal_amount_idr: 1624500, total_amount: 110, total_amount_idr: 1786950,
+      draft_total_amount_idr: 1780000,
+    });
+    expect(parsed.success).toBe(true);
+  });
+
+  test("correction response requires the anchored keys and an enum field", () => {
+    const row = { id: "c1", scope: "PO_ITEM", field: "notes", anchor_rm_slug: "rm", anchor_sort_order: null, anchor_label: "RM", previous_value: 1, suggested_value: 2, reason: null, status: "OPEN", outcome: null, outcome_value: null, is_legacy: false, addressed_at: null, created_at: new Date() };
+    expect(ResponsePurchaseApprovalCorrectionSchema.safeParse(row).success).toBe(false);
+    expect(ResponsePurchaseApprovalCorrectionSchema.safeParse({ ...row, field: "ordered_qty" }).success).toBe(true);
+    const { is_legacy: _omitted, ...withoutLegacyFlag } = { ...row, field: "ordered_qty" };
+    expect(ResponsePurchaseApprovalCorrectionSchema.safeParse(withoutLegacyFlag).success).toBe(false);
+    expect(ResponsePurchaseApprovalCorrectionSchema.safeParse({ ...row, field: "ordered_qty", target_id: null }).success).toBe(false);
+  });
+
+  test("correction response accepts a legacy row", () => {
+    const parsed = ResponsePurchaseApprovalCorrectionSchema.safeParse({
+      id: "c1", scope: "PO_HEADER", field: null, anchor_rm_slug: null, anchor_sort_order: null, anchor_label: null,
+      previous_value: null, suggested_value: null, reason: "Ubah jumlah menjadi 10", status: "ADDRESSED",
+      outcome: null, outcome_value: null, is_legacy: true, addressed_at: null, created_at: new Date(),
+    });
+    expect(parsed.success).toBe(true);
   });
 });

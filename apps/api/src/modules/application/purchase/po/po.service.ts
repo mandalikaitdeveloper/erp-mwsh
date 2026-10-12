@@ -23,8 +23,22 @@ import type {
 import type {
     RequestPurchaseOrderApproveDTO,
     RequestPurchaseOrderCorrectionDTO,
+    ResponsePurchaseApprovalCorrectionDTO,
 } from "@erp/shared/purchase/approval/approval.schema";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
+import { PurchaseApprovalCorrectionFieldEnumSchema } from "@erp/shared/enums";
+import {
+    ResponsePurchaseOrderApprovalPreviewSchema,
+    type PurchaseOrderCorrectionInputDTO,
+    type ResponsePurchaseOrderApprovalPreviewDTO,
+} from "@erp/shared/purchase/approval/approval.schema";
+import {
+    correctionValuesEqual,
+    resolveCorrectionOutcome,
+    toCorrectionDay,
+    type CorrectionRowsSnapshot,
+    type CorrectionTarget,
+} from "@erp/shared/purchase/approval/correction-outcome";
 import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
 import { randomUUID } from "node:crypto";
 import type { PaginatedResponse, RequestUser } from "../../../../types/index.js";
@@ -300,6 +314,17 @@ export function calculatePurchaseOrderTotals(
 const round2 = (value: Prisma.Decimal): Prisma.Decimal =>
     value.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
 
+// Line snapshot persisted on every item write and frozen at approval.
+const lineSnapshot = (orderedQty: Prisma.Decimal, unitPrice: Prisma.Decimal, rate: Prisma.Decimal): {
+    unit_price_idr: Prisma.Decimal; line_total: Prisma.Decimal; line_total_idr: Prisma.Decimal;
+} => {
+    const lineTotal = round2(orderedQty.mul(unitPrice));
+    return { unit_price_idr: round2(unitPrice.mul(rate)), line_total: lineTotal, line_total_idr: round2(lineTotal.mul(rate)) };
+};
+
+// Amounts are estimates until approval locks the rate.
+const isRateLocked = (status: PurchaseOrderStatus): boolean => status !== "DRAFT" && status !== "PENDING_APPROVAL";
+
 export type ChargeInput = {
     label: string;
     charge_type: "PERCENT" | "FIXED";
@@ -414,6 +439,7 @@ export type LockedPurchaseOrderRow = {
     currency: PurchaseOrderCurrency;
     exchange_rate: Prisma.Decimal;
     exchange_rate_date: Date | null;
+    exchange_rate_history_id: string | null;
     version: number;
     po_date: Date;
     expected_delivery_date: Date | null;
@@ -456,7 +482,7 @@ export type LockedPurchaseOrderItemRow = {
 
 const PURCHASE_ORDER_COLUMNS = `
     po.id, po.slug, po.po_number, po.supplier_id, po.source, po.status, po.currency,
-    exchange_rate, exchange_rate_date, version, po_date, expected_delivery_date,
+    exchange_rate, exchange_rate_date, po.exchange_rate_history_id, version, po_date, expected_delivery_date,
     notes, total_amount, total_amount_idr, ordered_by, ordered_at,
     po.cancelled_by, po.cancelled_at, po.subtotal_amount, po.subtotal_amount_idr,
     po.payment_status, po.destination_warehouse_id, po.created_by, supplier.source AS supplier_source,
@@ -609,6 +635,7 @@ export type PurchaseOrderItemPayload = {
     cancelled_qty: Prisma.Decimal;
     manual_qty: Prisma.Decimal;
     unit_price: Prisma.Decimal;
+    unit_price_idr: Prisma.Decimal;
     expected_delivery_date: Date | null;
     lead_time: number | null;
     notes: string | null;
@@ -670,7 +697,7 @@ export type PurchaseOrderDetailPayload = {
         slug: string; percent_of_total: Prisma.Decimal; due_date: Date; amount: Prisma.Decimal;
         amount_idr: Prisma.Decimal; status: "UNPAID" | "PAID"; paid_at: Date | null;
     }>;
-    approvals: Prisma.PurchaseApprovalGetPayload<{ include: { corrections: true } }>[];
+    approvals: Prisma.PurchaseApprovalGetPayload<{ include: { corrections: { include: { anchor_rm: { select: { slug: true; barcode: true; name: true } } } } } }>[];
 };
 
 export type TimelinePayload = Array<{
@@ -687,6 +714,38 @@ const toNumber = (value: Prisma.Decimal): number => Number(value.toFixed());
 const toMoneyNumber = (value: Prisma.Decimal): number => Number(value.toFixed(2));
 const toDate = (value: Date | null): Date | null =>
     value ? new Date(value.toISOString()) : null;
+
+type CorrectionWithAnchor = PurchaseOrderDetailPayload["approvals"][number]["corrections"][number];
+// Prisma's JsonValue and Zod's JSON type differ structurally; validate instead of casting.
+const CorrectionJsonSchema = z.json().nullable();
+
+// Legacy rows (free text, orphan target_id, field outside the enum) stay readable but carry no anchor.
+const mapApprovalCorrection = (correction: CorrectionWithAnchor): ResponsePurchaseApprovalCorrectionDTO => {
+    const parsedField = PurchaseApprovalCorrectionFieldEnumSchema.safeParse(correction.field);
+    const field = parsedField.success ? parsedField.data : null;
+    const isLegacy = field === null || (correction.anchor_rm_id === null && correction.anchor_sort_order === null);
+    const anchorLabel = isLegacy ? null
+        : correction.anchor_rm ? [correction.anchor_rm.barcode, correction.anchor_rm.name].filter(Boolean).join(" · ")
+        : correction.scope === "PAYMENT_TERM" ? `Termin #${(correction.anchor_sort_order ?? 0) + 1}`
+        : `Biaya #${(correction.anchor_sort_order ?? 0) + 1}`;
+    return {
+        id: correction.id,
+        scope: correction.scope,
+        field: isLegacy ? null : field,
+        anchor_rm_slug: correction.anchor_rm?.slug ?? null,
+        anchor_sort_order: correction.anchor_sort_order,
+        anchor_label: anchorLabel,
+        previous_value: CorrectionJsonSchema.parse(correction.previous_value),
+        suggested_value: CorrectionJsonSchema.parse(correction.suggested_value),
+        reason: correction.reason,
+        status: correction.status,
+        outcome: correction.outcome,
+        outcome_value: CorrectionJsonSchema.parse(correction.outcome_value),
+        is_legacy: isLegacy,
+        addressed_at: toDate(correction.addressed_at),
+        created_at: correction.created_at,
+    };
+};
 
 export function mapPurchaseOrderDetail(
     payload: PurchaseOrderDetailPayload,
@@ -723,6 +782,8 @@ export function mapPurchaseOrderDetail(
         currency: payload.po.currency,
         exchange_rate: toNumber(payload.po.exchange_rate),
         exchange_rate_date: toDate(payload.po.exchange_rate_date),
+        exchange_rate_history_id: payload.po.exchange_rate_history_id,
+        rate_locked: isRateLocked(payload.po.status),
         version: payload.po.version,
         po_date: payload.po.po_date,
         expected_delivery_date: toDate(payload.po.expected_delivery_date),
@@ -755,6 +816,7 @@ export function mapPurchaseOrderDetail(
             open_qty: toNumber(item.open_qty),
             manual_qty: toNumber(item.manual_qty),
             unit_price: toNumber(item.unit_price),
+            unit_price_idr: toMoneyNumber(item.unit_price_idr),
             line_total: toMoneyNumber(item.line_total),
             line_total_idr: toMoneyNumber(item.line_total_idr),
             expected_delivery_date: toDate(item.expected_delivery_date),
@@ -822,18 +884,7 @@ export function mapPurchaseOrderDetail(
             decided_at: toDate(approval.decided_at),
             reason: approval.reason,
             created_at: approval.created_at,
-            corrections: approval.corrections.map((correction) => ({
-                id: correction.id,
-                scope: correction.scope,
-                target_id: correction.target_id,
-                field: correction.field,
-                previous_value: correction.previous_value,
-                suggested_value: correction.suggested_value,
-                reason: correction.reason,
-                status: correction.status,
-                addressed_at: toDate(correction.addressed_at),
-                created_at: correction.created_at,
-            })),
+            corrections: approval.corrections.map(mapApprovalCorrection),
         })),
         pending_submission: payload.approvals.find((approval) => approval.decision === "PENDING")
             ? (() => {
@@ -865,6 +916,7 @@ export type PurchaseOrderListRowPayload = {
     currency: PurchaseOrderCurrency;
     exchange_rate: Prisma.Decimal;
     exchange_rate_date: Date | null;
+    exchange_rate_history_id: string | null;
     version: number;
     po_date: Date;
     expected_delivery_date: Date | null;
@@ -888,7 +940,7 @@ export type PurchaseOrderListRowPayload = {
     missing_qty: Prisma.Decimal;
     cancelled_qty: Prisma.Decimal;
     open_qty: Prisma.Decimal;
-    open_correction_count?: number;
+    correction_requested?: boolean;
 };
 
 export function mapPurchaseOrderListRow(
@@ -904,6 +956,8 @@ export function mapPurchaseOrderListRow(
         currency: row.currency,
         exchange_rate: toNumber(row.exchange_rate),
         exchange_rate_date: toDate(row.exchange_rate_date),
+        exchange_rate_history_id: row.exchange_rate_history_id,
+        rate_locked: isRateLocked(row.status),
         version: row.version,
         po_date: row.po_date,
         expected_delivery_date: toDate(row.expected_delivery_date),
@@ -927,7 +981,7 @@ export function mapPurchaseOrderListRow(
         missing_qty: toNumber(row.missing_qty),
         cancelled_qty: toNumber(row.cancelled_qty),
         open_qty: toNumber(row.open_qty),
-        open_correction_count: row.open_correction_count,
+        correction_requested: row.correction_requested,
     });
 }
 
@@ -1192,7 +1246,7 @@ async function resolveDetail(
             changes: { orderBy: { created_at: "asc" as const } },
             approvals: {
                 orderBy: { submission_no: "asc" as const },
-                include: { corrections: { orderBy: { created_at: "asc" as const } } },
+                include: { corrections: { orderBy: { created_at: "asc" as const }, include: { anchor_rm: { select: { slug: true, barcode: true, name: true } } } } },
             },
             charges: { orderBy: { sort_order: "asc" as const } },
             payment_terms: { orderBy: { sort_order: "asc" as const } },
@@ -1232,6 +1286,8 @@ async function resolveDetail(
             new Prisma.Decimal(0),
         );
         const orderedQty = item.ordered_qty;
+        // Rows written by the previous API during rollout have null snapshots.
+        const fallback = lineSnapshot(orderedQty, item.unit_price, exchangeRate);
         const openQty = Prisma.Decimal.max(
             orderedQty.minus(item.cancelled_qty).minus(netReceivedQty).minus(missingQty),
             new Prisma.Decimal(0),
@@ -1246,14 +1302,15 @@ async function resolveDetail(
             cancelled_qty: item.cancelled_qty,
             manual_qty: item.manual_qty,
             unit_price: item.unit_price,
+            unit_price_idr: item.unit_price_idr ?? fallback.unit_price_idr,
             expected_delivery_date: item.expected_delivery_date,
             lead_time: leadTimeByRmId.get(item.rm_id) ?? null,
             notes: item.notes,
             override_reason: item.override_reason,
             net_received_qty: netReceivedQty,
             missing_qty: missingQty,
-            line_total: orderedQty.mul(item.unit_price),
-            line_total_idr: orderedQty.mul(item.unit_price).mul(exchangeRate),
+            line_total: item.line_total ?? fallback.line_total,
+            line_total_idr: item.line_total_idr ?? fallback.line_total_idr,
             open_qty: openQty,
             allocations: item.allocations.map((allocation) => ({
                 work_order_id: allocation.work_order_id,
@@ -1337,7 +1394,6 @@ type PurchaseOrderListAggregateRow = {
     cancelled_qty: Prisma.Decimal;
     net_received_qty: Prisma.Decimal;
     missing_qty: Prisma.Decimal;
-    open_correction_count: number;
 };
 
 export const list = async (
@@ -1467,6 +1523,7 @@ export const list = async (
                 items: {
                     select: { id: true },
                 },
+                approvals: { orderBy: { submission_no: "desc" }, take: 1, select: { decision: true } },
             },
         }),
         searchPage ? Number(searchPage[0]?.total ?? 0n) : prisma.purchaseOrder.count({ where }),
@@ -1490,28 +1547,17 @@ export const list = async (
                 JOIN purchase_order_items AS poi ON poi.id = pri.po_item_id
                 WHERE poi.po_id IN (${Prisma.join(rows.map((row) => row.id))})
                 GROUP BY pri.po_item_id
-            ), open_corrections AS (
-                SELECT
-                    pa.purchase_order_id AS po_id,
-                    COUNT(*)::int AS open_correction_count
-                FROM purchase_approval_corrections AS pac
-                JOIN purchase_approvals AS pa ON pa.id = pac.purchase_approval_id
-                WHERE pa.purchase_order_id IN (${Prisma.join(rows.map((row) => row.id))})
-                  AND pac.status = 'OPEN'
-                GROUP BY pa.purchase_order_id
             )
             SELECT
                 poi.po_id,
                 COALESCE(SUM(poi.ordered_qty), 0) AS ordered_qty,
                 COALESCE(SUM(poi.cancelled_qty), 0) AS cancelled_qty,
                 COALESCE(SUM(rt.net_received_qty), 0) AS net_received_qty,
-                COALESCE(SUM(rt.missing_qty), 0) AS missing_qty,
-                COALESCE(oc.open_correction_count, 0)::int AS open_correction_count
+                COALESCE(SUM(rt.missing_qty), 0) AS missing_qty
             FROM purchase_order_items AS poi
             LEFT JOIN receipt_totals AS rt ON rt.po_item_id = poi.id
-            LEFT JOIN open_corrections AS oc ON oc.po_id = poi.po_id
             WHERE poi.po_id IN (${Prisma.join(rows.map((row) => row.id))})
-            GROUP BY poi.po_id, oc.open_correction_count
+            GROUP BY poi.po_id
         `);
     const aggregateByPoId = new Map(aggregates.map((aggregate) => [aggregate.po_id, aggregate]));
 
@@ -1534,6 +1580,7 @@ export const list = async (
             currency: row.currency,
             exchange_rate: row.exchange_rate,
             exchange_rate_date: row.exchange_rate_date,
+            exchange_rate_history_id: row.exchange_rate_history_id,
             version: row.version,
             po_date: row.po_date,
             expected_delivery_date: row.expected_delivery_date,
@@ -1557,7 +1604,8 @@ export const list = async (
             missing_qty: missingQty,
             cancelled_qty: cancelledQty,
             open_qty: openQty,
-            open_correction_count: aggregate?.open_correction_count ?? 0,
+            // Latest approval decides it, so reason-only corrections and item-less drafts are flagged too.
+            correction_requested: row.status === "DRAFT" && row.approvals[0]?.decision === "CORRECTION_REQUESTED",
         });
     });
 
@@ -1699,6 +1747,7 @@ export const listApprovals = async (
             currency: row.currency,
             exchange_rate: row.exchange_rate,
             exchange_rate_date: row.exchange_rate_date,
+            exchange_rate_history_id: row.exchange_rate_history_id,
             version: row.version,
             po_date: row.po_date,
             expected_delivery_date: row.expected_delivery_date,
@@ -2155,6 +2204,7 @@ async function createItemsAndAllocationsBatch(
     poId: string,
     validated: ValidatedDraftItem[],
     actorEmail: string,
+    exchangeRate: Prisma.Decimal,
 ): Promise<void> {
     if (validated.length === 0) return;
 
@@ -2178,6 +2228,7 @@ async function createItemsAndAllocationsBatch(
             manual_qty: item.manualQty,
             manual_reason: item.manualReason,
             unit_price: item.unitPrice,
+            ...lineSnapshot(item.orderedQty, item.unitPrice, exchangeRate),
             expected_delivery_date: item.expectedDeliveryDate,
             notes: item.notes,
             override_reason: item.overrideReason,
@@ -2342,7 +2393,7 @@ export const createDraft = async (
             },
         });
 
-        await createItemsAndAllocationsBatch(tx, po.id, validated, actorEmail);
+        await createItemsAndAllocationsBatch(tx, po.id, validated, actorEmail, exchangeRate);
         await createChargesAndPaymentTerms(tx, po.id, totals.resolvedCharges, terms);
     });
 
@@ -2425,10 +2476,7 @@ const transitionDraftPurchaseOrder = async (
         }
 
         const submissionNo = ((await tx.purchaseApproval.findFirst({ where: { purchase_order_id: po.id }, orderBy: { submission_no: "desc" }, select: { submission_no: true } }))?.submission_no ?? 0) + 1;
-        await tx.purchaseApprovalCorrection.updateMany({
-            where: { status: "OPEN", approval: { purchase_order_id: po.id } },
-            data: { status: "ADDRESSED", addressed_at: new Date() },
-        });
+        await freezeCorrectionOutcomes(tx, po.id);
         await tx.purchaseApproval.create({
             data: {
                 purchase_order_id: po.id,
@@ -2461,6 +2509,89 @@ export const submitPurchaseOrder = (
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => transitionDraftPurchaseOrder(slug, body, actor, actorEmail, "PENDING_APPROVAL");
 
+const RATE_STALE_MS = 26 * 60 * 60 * 1000; // mirrors exchange-rate.service STALE_THRESHOLD_MS
+
+// The rate date is a business date: the Asia/Jakarta calendar day of the snapshot (a bootstrap
+// fetch before 07:00 WIB would otherwise land on the previous UTC day).
+const JAKARTA_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" });
+const jakartaDay = (moment: Date): Date => new Date(`${JAKARTA_DAY.format(moment)}T00:00:00.000Z`);
+export const isApprovalRateStale = (fetchedAt: Date, now: Date = new Date()): boolean =>
+    now.getTime() - fetchedAt.getTime() > RATE_STALE_MS;
+
+type ApprovalSnapshot = { id: string; fetched_at: Date; usd_sell: Prisma.Decimal; cny_sell: Prisma.Decimal; eur_sell: Prisma.Decimal; jpy_sell: Prisma.Decimal | null };
+
+// Validity is per currency: another currency being null/0 does not disqualify a snapshot.
+const findLatestSnapshotFor = (
+    client: Pick<Prisma.TransactionClient, "exchangeRateHistory">,
+    currency: Exclude<PurchaseOrderCurrency, "IDR">,
+): Promise<ApprovalSnapshot | null> => {
+    const orderBy = { fetched_at: "desc" as const };
+    switch (currency) {
+        case "USD": return client.exchangeRateHistory.findFirst({ where: { usd_sell: { gt: 0 } }, orderBy });
+        case "CNY": return client.exchangeRateHistory.findFirst({ where: { cny_sell: { gt: 0 } }, orderBy });
+        case "EUR": return client.exchangeRateHistory.findFirst({ where: { eur_sell: { gt: 0 } }, orderBy });
+        case "JPY": return client.exchangeRateHistory.findFirst({ where: { jpy_sell: { gt: 0 } }, orderBy });
+    }
+};
+
+const snapshotRateFor = (snapshot: ApprovalSnapshot, currency: Exclude<PurchaseOrderCurrency, "IDR">): Prisma.Decimal | null => {
+    switch (currency) {
+        case "USD": return snapshot.usd_sell;
+        case "CNY": return snapshot.cny_sell;
+        case "EUR": return snapshot.eur_sell;
+        case "JPY": return snapshot.jpy_sell;
+    }
+};
+
+export async function resolveApprovalRate(
+    client: Pick<Prisma.TransactionClient, "exchangeRateHistory">,
+    currency: PurchaseOrderCurrency,
+): Promise<{ rate: Prisma.Decimal; snapshotId: string | null; fetchedAt: Date | null; stale: boolean }> {
+    if (currency === "IDR") return { rate: new Prisma.Decimal(1), snapshotId: null, fetchedAt: null, stale: false };
+    const snapshot = await findLatestSnapshotFor(client, currency);
+    const rate = snapshot ? snapshotRateFor(snapshot, currency) : null;
+    if (!snapshot || rate === null) {
+        throw new BadRequestError(`Kurs master ${currency} tidak tersedia, approval tidak bisa dilakukan`, "PURCHASE_EXCHANGE_RATE_UNAVAILABLE");
+    }
+    return { rate, snapshotId: snapshot.id, fetchedAt: snapshot.fetched_at, stale: isApprovalRateStale(snapshot.fetched_at) };
+}
+
+// Recomputes every amount with the locked rate using the same calculators as draft save.
+async function computeLockedAmounts(tx: Prisma.TransactionClient, poId: string, rate: Prisma.Decimal) {
+    const [items, chargeRows, termRows] = await Promise.all([
+        tx.purchaseOrderItem.findMany({ where: { po_id: poId }, select: { id: true, ordered_qty: true, unit_price: true } }),
+        tx.purchaseOrderCharge.findMany({ where: { po_id: poId }, orderBy: { sort_order: "asc" } }),
+        tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: poId }, orderBy: { sort_order: "asc" } }),
+    ]);
+    const totals = calculatePurchaseOrderTotals(items.map((item) => ({ orderedQty: item.ordered_qty, unitPrice: item.unit_price })), rate, chargeInputsFromRows(chargeRows));
+    assertPurchaseTotalsWithinBounds(totals);
+    const terms = calculatePurchaseOrderPaymentTerms(totals.totalAmount, rate, termRows.map((term) => ({ percent_of_total: term.percent_of_total.toNumber(), due_date: term.due_date })));
+    return { items, totals, terms };
+}
+
+export const previewPurchaseOrderApproval = async (slug: string, actor: RequestUser): Promise<ResponsePurchaseOrderApprovalPreviewDTO> =>
+    prisma.$transaction(async (tx) => {
+        const po = await tx.purchaseOrder.findUnique({ where: { slug }, include: { supplier: { select: { source: true, is_fragrance: true } } } });
+        if (!po) throw new NotFoundError("Purchase Order tidak ditemukan");
+        assertPurchaseOrderPermission(actor, po.supplier, "approve");
+        if (po.status !== "PENDING_APPROVAL") throw new ValidationError("Hanya PO pending approval yang dapat dipratinjau");
+        const resolved = await resolveApprovalRate(tx, po.currency);
+        const { totals } = await computeLockedAmounts(tx, po.id, resolved.rate);
+        return ResponsePurchaseOrderApprovalPreviewSchema.parse({
+            version: po.version,
+            currency: po.currency,
+            exchange_rate: toNumber(resolved.rate),
+            exchange_rate_history_id: resolved.snapshotId,
+            fetched_at: resolved.fetchedAt,
+            stale: resolved.stale,
+            subtotal_amount: toMoneyNumber(totals.subtotalAmount),
+            subtotal_amount_idr: toMoneyNumber(totals.subtotalAmountIdr),
+            total_amount: toMoneyNumber(totals.totalAmount),
+            total_amount_idr: toMoneyNumber(totals.totalAmountIdr),
+            draft_total_amount_idr: toMoneyNumber(po.total_amount_idr),
+        });
+    });
+
 export const approvePurchaseOrder = async (
     slug: string,
     body: RequestPurchaseOrderApproveDTO,
@@ -2483,6 +2614,20 @@ export const approvePurchaseOrder = async (
         }
         const items = await lockPurchaseOrderItems(tx, po.id);
         await assertCommitmentPreconditions(tx, po, items);
+        // Lock currency, price and rate: latest master snapshot for the PO currency, guarded by the
+        // snapshot the approver previewed.
+        const resolved = await resolveApprovalRate(tx, po.currency);
+        if (resolved.snapshotId !== body.expected_exchange_rate_history_id) {
+            throw new ConflictError("Kurs master berubah sejak pratinjau. Muat ulang sebelum menyetujui", "PURCHASE_EXCHANGE_RATE_CHANGED");
+        }
+        const locked = await computeLockedAmounts(tx, po.id, resolved.rate);
+        await Promise.all(locked.items.map((item) => tx.purchaseOrderItem.update({
+            where: { id: item.id }, data: lineSnapshot(item.ordered_qty, item.unit_price, resolved.rate),
+        })));
+        // Terms are all UNPAID before ORDERED, so replacing them is safe.
+        await tx.purchaseOrderCharge.deleteMany({ where: { po_id: po.id } });
+        await tx.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: po.id } });
+        await createChargesAndPaymentTerms(tx, po.id, locked.totals.resolvedCharges, locked.terms);
         const supplier = await tx.supplier.findUniqueOrThrow({ where: { id: po.supplier_id }, select: { slug: true } });
         const allocations = await tx.pOWorkOrderAllocation.findMany({
             where: { po_item: { po_id: po.id } },
@@ -2495,8 +2640,13 @@ export const approvePurchaseOrder = async (
             await lockPurchaseDocumentSequence(tx, "PO", periodKey),
         );
         await tx.purchaseApproval.update({ where: { id: approval.id }, data: { decision: "APPROVED", decided_by: actorEmail, decided_at: new Date() } });
-        await tx.purchaseOrder.update({ where: { id: po.id }, data: { status: "ORDERED", po_number: poNumber, ordered_by: actorEmail, ordered_at: new Date(), version: po.version + 1, updated_by: actorEmail } });
-        await tx.purchaseOrderChange.create({ data: { po_id: po.id, type: "APPROVED", reason: null, before: { status: "PENDING_APPROVAL", version: po.version }, after: { status: "ORDERED", version: po.version + 1, po_number: poNumber }, created_by: actorEmail } });
+        await tx.purchaseOrder.update({ where: { id: po.id }, data: {
+            status: "ORDERED", po_number: poNumber, ordered_by: actorEmail, ordered_at: new Date(), version: po.version + 1, updated_by: actorEmail,
+            exchange_rate: resolved.rate, exchange_rate_date: resolved.fetchedAt ? jakartaDay(resolved.fetchedAt) : null, exchange_rate_history_id: resolved.snapshotId,
+            subtotal_amount: locked.totals.subtotalAmount, subtotal_amount_idr: locked.totals.subtotalAmountIdr,
+            total_amount: locked.totals.totalAmount, total_amount_idr: locked.totals.totalAmountIdr,
+        } });
+        await tx.purchaseOrderChange.create({ data: { po_id: po.id, type: "APPROVED", reason: null, before: { status: "PENDING_APPROVAL", version: po.version }, after: { status: "ORDERED", version: po.version + 1, po_number: poNumber, exchange_rate: resolved.rate.toNumber(), exchange_rate_history_id: resolved.snapshotId }, created_by: actorEmail } });
         if (allocations.length > 0) {
             await tx.rMWorkOrderChange.createMany({
                 data: allocations.map((allocation) => ({
@@ -2541,16 +2691,124 @@ export const requestPurchaseOrderCorrection = async (
         ) {
             throw new ForbiddenError("Pembuat atau pengaju PO tidak dapat meminta koreksi pada PO yang sama");
         }
+        // Resolve anchors and snapshot previous values before any write so a rejected request changes nothing.
+        const correctionRows = await buildCorrectionRows(tx, po.id, approval.id, body.corrections ?? []);
         await tx.purchaseApproval.update({ where: { id: approval.id }, data: { decision: "CORRECTION_REQUESTED", decided_by: actorEmail, decided_at: new Date(), reason: body.reason } });
-        if (body.corrections?.length) {
-            await tx.purchaseApprovalCorrection.createMany({ data: body.corrections.map((correction) => ({ purchase_approval_id: approval.id, scope: correction.scope, target_id: correction.target_id, field: correction.field, previous_value: correction.previous_value === null ? Prisma.JsonNull : correction.previous_value, suggested_value: correction.suggested_value === null ? Prisma.JsonNull : correction.suggested_value, reason: correction.reason })) });
-        }
+        if (correctionRows.length > 0) await tx.purchaseApprovalCorrection.createMany({ data: correctionRows });
         await tx.purchaseOrder.update({ where: { id: po.id }, data: { status: "DRAFT", version: po.version + 1, updated_by: actorEmail } });
         await tx.purchaseOrderChange.create({ data: { po_id: po.id, type: "CORRECTION_REQUESTED", reason: body.reason, before: { status: "PENDING_APPROVAL", version: po.version }, after: { status: "DRAFT", version: po.version + 1 }, created_by: actorEmail } });
         return po.slug;
     });
     return resolveDetail(resultSlug, actor, false);
 };
+
+// Resubmit freezes what happened to each open correction; it never blocks the resubmit.
+async function freezeCorrectionOutcomes(tx: Prisma.TransactionClient, poId: string): Promise<void> {
+    const open = await tx.purchaseApprovalCorrection.findMany({
+        where: { status: "OPEN", approval: { purchase_order_id: poId } },
+        include: { anchor_rm: { select: { slug: true } } },
+    });
+    if (open.length === 0) return;
+    const [items, terms, charges] = await Promise.all([
+        tx.purchaseOrderItem.findMany({ where: { po_id: poId }, select: { ordered_qty: true, unit_price: true, rm: { select: { slug: true } } } }),
+        tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: poId }, orderBy: { sort_order: "asc" }, select: { percent_of_total: true, due_date: true } }),
+        tx.purchaseOrderCharge.findMany({ where: { po_id: poId }, orderBy: { sort_order: "asc" }, select: { charge_type: true, percent_value: true, amount: true } }),
+    ]);
+    const rows: CorrectionRowsSnapshot = {
+        items: items.map((item) => ({ rm_slug: item.rm.slug, ordered_qty: toMoneyNumber(item.ordered_qty), unit_price: toMoneyNumber(item.unit_price) })),
+        payment_terms: terms.map((term) => ({ percent_of_total: toMoneyNumber(term.percent_of_total), due_date: toCorrectionDay(term.due_date) })),
+        charges: charges.map((charge) => ({
+            charge_type: charge.charge_type,
+            percent_value: charge.percent_value === null ? null : toMoneyNumber(charge.percent_value),
+            fixed_amount: charge.charge_type === "FIXED" ? toMoneyNumber(charge.amount) : null,
+        })),
+    };
+    const addressedAt = new Date();
+    // Bounded by the 100-correction contract limit; runs inside the caller's transaction.
+    await Promise.all(open.map((correction) => {
+        const target = toCorrectionTarget(correction);
+        const previous = correctionScalar(correction.previous_value);
+        const suggested = correctionScalar(correction.suggested_value);
+        const resolved = target && previous !== null && suggested !== null
+            ? resolveCorrectionOutcome({ target, previous_value: previous, suggested_value: suggested }, rows)
+            : null;
+        return tx.purchaseApprovalCorrection.update({
+            where: { id: correction.id },
+            data: {
+                status: "ADDRESSED",
+                addressed_at: addressedAt,
+                outcome: resolved?.outcome ?? null,
+                outcome_value: resolved?.outcome_value ?? Prisma.DbNull,
+            },
+        });
+    }));
+}
+
+const correctionScalar = (value: Prisma.JsonValue): number | string | null =>
+    typeof value === "number" || typeof value === "string" ? value : null;
+
+function toCorrectionTarget(correction: {
+    scope: "PO_HEADER" | "PO_ITEM" | "PAYMENT_TERM" | "CHARGE";
+    field: string | null;
+    anchor_sort_order: number | null;
+    anchor_rm: { slug: string } | null;
+}): CorrectionTarget | null {
+    if (correction.scope === "PO_ITEM" && correction.anchor_rm && (correction.field === "ordered_qty" || correction.field === "unit_price")) {
+        return { scope: "PO_ITEM", rm_slug: correction.anchor_rm.slug, field: correction.field };
+    }
+    if (correction.anchor_sort_order === null) return null;
+    if (correction.scope === "PAYMENT_TERM" && (correction.field === "percent_of_total" || correction.field === "due_date")) {
+        return { scope: "PAYMENT_TERM", sort_order: correction.anchor_sort_order, field: correction.field };
+    }
+    if (correction.scope === "CHARGE" && (correction.field === "fixed_amount" || correction.field === "percent_value")) {
+        return { scope: "CHARGE", sort_order: correction.anchor_sort_order, field: correction.field };
+    }
+    return null;
+}
+
+async function buildCorrectionRows(
+    tx: Prisma.TransactionClient,
+    poId: string,
+    approvalId: string,
+    corrections: readonly PurchaseOrderCorrectionInputDTO[],
+): Promise<Prisma.PurchaseApprovalCorrectionCreateManyInput[]> {
+    if (corrections.length === 0) return [];
+    const [items, terms, charges] = await Promise.all([
+        tx.purchaseOrderItem.findMany({ where: { po_id: poId }, select: { rm_id: true, ordered_qty: true, unit_price: true, rm: { select: { slug: true } } } }),
+        tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: poId }, select: { sort_order: true, percent_of_total: true, due_date: true } }),
+        tx.purchaseOrderCharge.findMany({ where: { po_id: poId }, select: { sort_order: true, charge_type: true, percent_value: true, amount: true } }),
+    ]);
+    const anchorMissing = (): never => {
+        throw new BadRequestError("Baris yang dikoreksi tidak ditemukan pada PO", "PURCHASE_CORRECTION_ANCHOR_NOT_FOUND");
+    };
+    return corrections.map((correction) => {
+        let previous: number | string;
+        let anchor: { anchor_rm_id: string | null; anchor_sort_order: number | null };
+        if (correction.scope === "PO_ITEM") {
+            const item = items.find((row) => row.rm.slug === correction.rm_slug) ?? anchorMissing();
+            previous = toMoneyNumber(correction.field === "ordered_qty" ? item.ordered_qty : item.unit_price);
+            anchor = { anchor_rm_id: item.rm_id, anchor_sort_order: null };
+        } else if (correction.scope === "PAYMENT_TERM") {
+            const term = terms.find((row) => row.sort_order === correction.sort_order) ?? anchorMissing();
+            previous = correction.field === "due_date" ? toCorrectionDay(term.due_date) : toMoneyNumber(term.percent_of_total);
+            anchor = { anchor_rm_id: null, anchor_sort_order: term.sort_order };
+        } else {
+            const charge = charges.find((row) => row.sort_order === correction.sort_order) ?? anchorMissing();
+            const fits = correction.field === "fixed_amount" ? charge.charge_type === "FIXED" : charge.charge_type === "PERCENT";
+            if (!fits) throw new BadRequestError("Field koreksi tidak sesuai tipe biaya", "PURCHASE_CORRECTION_FIELD_MISMATCH");
+            previous = toMoneyNumber(correction.field === "fixed_amount" ? charge.amount : (charge.percent_value ?? new Prisma.Decimal(0)));
+            anchor = { anchor_rm_id: null, anchor_sort_order: charge.sort_order };
+        }
+        if (correctionValuesEqual(correction.field, previous, correction.suggested_value)) {
+            throw new BadRequestError("Usulan koreksi sama dengan nilai saat ini", "PURCHASE_CORRECTION_NO_CHANGE");
+        }
+        return {
+            purchase_approval_id: approvalId, scope: correction.scope, field: correction.field,
+            ...anchor, previous_value: previous, suggested_value: correction.suggested_value,
+            reason: correction.reason ?? null,
+        };
+    });
+}
 
 async function loadCoverageByItem(
     tx: Prisma.TransactionClient,
@@ -3189,6 +3447,7 @@ export const replaceDraft = async (
                 po.id,
                 validated,
                 actorEmail,
+                exchangeRate,
             );
             await createChargesAndPaymentTerms(tx, po.id, totals.resolvedCharges, terms);
 

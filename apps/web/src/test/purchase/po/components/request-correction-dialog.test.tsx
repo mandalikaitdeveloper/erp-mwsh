@@ -1,0 +1,55 @@
+// @vitest-environment jsdom
+import { describe, test, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+
+const requestCorrectionMock = vi.fn();
+vi.mock("@/features/purchase/po/po.service", () => ({
+    requestPurchaseOrderCorrection: (...args: unknown[]) => requestCorrectionMock(...args),
+    detail: vi.fn(),
+}));
+vi.mock("jotai", async () => {
+    const actual = await vi.importActual<typeof import("jotai")>("jotai");
+    return { ...actual, useSetAtom: () => vi.fn() };
+});
+
+import { RequestCorrectionDialog } from "@/features/purchase/po/components/actions/request-correction-dialog";
+import { buildPurchaseOrder } from "../fixtures";
+
+function wrapper({ children }: { children: ReactNode }) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+}
+
+const pendingWith = (itemCount: number) => ({
+    ...buildPurchaseOrder({ status: "PENDING_APPROVAL", items: Array.from({ length: itemCount }, (_, i) => ({ rmSlug: `rm-${i}`, qty: 10, price: 1000 })) }),
+    version: 2,
+});
+
+describe("RequestCorrectionDialog", () => {
+    beforeEach(() => requestCorrectionMock.mockReset());
+
+    test("requires the general reason and sends a reason-only request", async () => {
+        requestCorrectionMock.mockResolvedValue({ ...pendingWith(1), status: "DRAFT" });
+        render(<RequestCorrectionDialog open onOpenChange={() => {}} po={pendingWith(1)} />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Minta Koreksi" }));
+        expect(await screen.findByText("Alasan umum wajib diisi")).toBeDefined();
+        expect(requestCorrectionMock).not.toHaveBeenCalled();
+
+        fireEvent.change(screen.getByLabelText(/Alasan umum/), { target: { value: "Cek ulang harga" } });
+        fireEvent.click(screen.getByRole("button", { name: "Minta Koreksi" }));
+        await waitFor(() => expect(requestCorrectionMock).toHaveBeenCalledWith("po-new", { expected_version: 2, reason: "Cek ulang harga" }));
+    });
+
+    test("shows a visible message when more than 100 suggestions are entered", async () => {
+        render(<RequestCorrectionDialog open onOpenChange={() => {}} po={pendingWith(51)} />, { wrapper });
+        fireEvent.change(screen.getByLabelText(/Alasan umum/), { target: { value: "Banyak koreksi" } });
+        for (const toggle of screen.getAllByRole("button", { name: "Usulkan" })) fireEvent.click(toggle);
+        for (const input of screen.getAllByLabelText("Qty usulan")) fireEvent.change(input, { target: { value: "11" } });
+        for (const input of screen.getAllByLabelText(/^Harga usulan/)) fireEvent.change(input, { target: { value: "999" } });
+        fireEvent.click(screen.getByRole("button", { name: "Minta Koreksi" }));
+        expect(await screen.findByText("Maksimal 100 usulan per pengajuan (saat ini 102)")).toBeDefined();
+        expect(requestCorrectionMock).not.toHaveBeenCalled();
+    }, 120_000); // 153 events over 51 rows is slow in jsdom under full-suite load
+});

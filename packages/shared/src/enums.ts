@@ -72,6 +72,8 @@ export const PurchaseOrderStatus = ["DRAFT", "PENDING_APPROVAL", "ORDERED", "PAR
 export const PurchaseApprovalDecision = ["PENDING", "APPROVED", "CORRECTION_REQUESTED"] as const;
 export const PurchaseApprovalCorrectionScope = ["PO_HEADER", "PO_ITEM", "PAYMENT_TERM", "CHARGE"] as const;
 export const PurchaseApprovalCorrectionStatus = ["OPEN", "ADDRESSED"] as const;
+export const PurchaseApprovalCorrectionField = ["ordered_qty", "unit_price", "percent_of_total", "due_date", "fixed_amount", "percent_value"] as const;
+export const PurchaseApprovalCorrectionOutcome = ["APPLIED", "CHANGED", "UNCHANGED", "REMOVED"] as const;
 export const PurchaseOrderSource = ["FORECAST_WORK_ORDER", "MANUAL", "MIXED"] as const;
 // Wire-only authorization category derived from the current Supplier. This is
 // intentionally not a Prisma enum or PurchaseOrder column.
@@ -115,6 +117,8 @@ export const PurchaseOrderStatusEnumSchema = z.enum(PurchaseOrderStatus);
 export const PurchaseApprovalDecisionEnumSchema = z.enum(PurchaseApprovalDecision);
 export const PurchaseApprovalCorrectionScopeEnumSchema = z.enum(PurchaseApprovalCorrectionScope);
 export const PurchaseApprovalCorrectionStatusEnumSchema = z.enum(PurchaseApprovalCorrectionStatus);
+export const PurchaseApprovalCorrectionFieldEnumSchema = z.enum(PurchaseApprovalCorrectionField);
+export const PurchaseApprovalCorrectionOutcomeEnumSchema = z.enum(PurchaseApprovalCorrectionOutcome);
 export const PurchaseOrderSourceEnumSchema = z.enum(PurchaseOrderSource);
 export const PurchaseOrderCategoryEnumSchema = z.enum(PurchaseOrderCategory);
 export const PurchaseOrderChangeTypeEnumSchema = z.enum(PurchaseOrderChangeType);
@@ -147,6 +151,8 @@ export type PurchaseOrderStatusDTO = z.infer<typeof PurchaseOrderStatusEnumSchem
 export type PurchaseApprovalDecisionDTO = z.infer<typeof PurchaseApprovalDecisionEnumSchema>;
 export type PurchaseApprovalCorrectionScopeDTO = z.infer<typeof PurchaseApprovalCorrectionScopeEnumSchema>;
 export type PurchaseApprovalCorrectionStatusDTO = z.infer<typeof PurchaseApprovalCorrectionStatusEnumSchema>;
+export type PurchaseApprovalCorrectionFieldDTO = z.infer<typeof PurchaseApprovalCorrectionFieldEnumSchema>;
+export type PurchaseApprovalCorrectionOutcomeDTO = z.infer<typeof PurchaseApprovalCorrectionOutcomeEnumSchema>;
 export type PurchaseOrderSourceDTO = z.infer<typeof PurchaseOrderSourceEnumSchema>;
 export type PurchaseOrderCategoryDTO = z.infer<typeof PurchaseOrderCategoryEnumSchema>;
 export type PurchaseOrderChangeTypeDTO = z.infer<typeof PurchaseOrderChangeTypeEnumSchema>;
