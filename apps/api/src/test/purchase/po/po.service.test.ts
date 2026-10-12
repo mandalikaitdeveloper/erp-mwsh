@@ -2324,7 +2324,9 @@ describe("Purchase Order publication", () => {
         const approval = await prisma.purchaseApproval.findFirstOrThrow({ where: { purchase_order: { slug: draft.slug } } });
         expect(approval).toMatchObject({ submission_no: 1, decision: "PENDING", submitted_by: ACTOR });
 
-        const corrected = await requestPurchaseOrderCorrection(draft.slug, { expected_version: 2, reason: "Lengkapi dokumen supplier", corrections: [{ scope: "PO_HEADER", field: "notes", reason: "Tambahkan nomor dokumen" }] }, "kepala@example.com");
+        const item = draft.items?.[0];
+        if (!item) throw new Error("fixture draft has no item");
+        const corrected = await requestPurchaseOrderCorrection(draft.slug, { expected_version: 2, reason: "Lengkapi dokumen supplier", corrections: [{ scope: "PO_ITEM", rm_slug: item.rm.slug, field: "ordered_qty", suggested_value: item.ordered_qty + 1, reason: "Tambahkan qty" }] }, "kepala@example.com");
         expect(corrected).toMatchObject({ status: "DRAFT", version: 3, po_number: null });
         expect(await prisma.purchaseApproval.findUniqueOrThrow({ where: { id: approval.id } })).toMatchObject({ decision: "CORRECTION_REQUESTED" });
 
