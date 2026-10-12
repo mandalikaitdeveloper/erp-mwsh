@@ -2573,6 +2573,7 @@ export const previewPurchaseOrderApproval = async (slug: string, actor: RequestU
         const resolved = await resolveApprovalRate(tx, po.currency);
         const { totals } = await computeLockedAmounts(tx, po.id, resolved.rate);
         return ResponsePurchaseOrderApprovalPreviewSchema.parse({
+            version: po.version,
             currency: po.currency,
             exchange_rate: toNumber(resolved.rate),
             exchange_rate_history_id: resolved.snapshotId,

@@ -134,9 +134,19 @@ describe("approve + preview + correction response", () => {
     expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2, expected_exchange_rate_history_id: "abc" }).success).toBe(true);
   });
 
+  test("preview carries the PO version it was computed for", () => {
+    const preview = {
+      version: 4, currency: "USD", exchange_rate: 16245, exchange_rate_history_id: "snap", fetched_at: "2026-10-12T01:00:00.000Z",
+      stale: false, subtotal_amount: 100, subtotal_amount_idr: 1624500, total_amount: 110, total_amount_idr: 1786950, draft_total_amount_idr: 1780000,
+    };
+    expect(ResponsePurchaseOrderApprovalPreviewSchema.parse(preview).version).toBe(4);
+    const { version: _version, ...withoutVersion } = preview;
+    expect(ResponsePurchaseOrderApprovalPreviewSchema.safeParse(withoutVersion).success).toBe(false);
+  });
+
   test("preview parses", () => {
     const parsed = ResponsePurchaseOrderApprovalPreviewSchema.safeParse({
-      currency: "USD", exchange_rate: 16245, exchange_rate_history_id: "snap", fetched_at: "2026-10-12T01:00:00.000Z",
+      version: 2, currency: "USD", exchange_rate: 16245, exchange_rate_history_id: "snap", fetched_at: "2026-10-12T01:00:00.000Z",
       stale: false, subtotal_amount: 100, subtotal_amount_idr: 1624500, total_amount: 110, total_amount_idr: 1786950,
       draft_total_amount_idr: 1780000,
     });

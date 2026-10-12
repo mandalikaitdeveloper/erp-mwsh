@@ -78,6 +78,8 @@ export const RequestPurchaseOrderCorrectionSchema = z.object({
 export type RequestPurchaseOrderCorrectionDTO = z.input<typeof RequestPurchaseOrderCorrectionSchema>;
 
 export const ResponsePurchaseOrderApprovalPreviewSchema = z.object({
+  // PO version the totals were computed for; the dialog approves only this version.
+  version: z.number().int().positive(),
   currency: z.enum(SupplierCurrency),
   exchange_rate: z.number().positive(),
   exchange_rate_history_id: z.string().nullable(),

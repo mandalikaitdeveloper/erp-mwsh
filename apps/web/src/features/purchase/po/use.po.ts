@@ -70,8 +70,8 @@ export function usePurchaseOrderApprovalQuery(query: import("@erp/shared/purchas
 
 // Wait, let's look at how usePurchaseOrderTableState is implemented.
 /** Detail read, disabled when the PO is inactive. */
-export function usePurchaseOrderApprovalPreview(slug: string, enabled: boolean) {
-    return useQuery({ ...poQueries.approvalPreview(slug), enabled });
+export function usePurchaseOrderApprovalPreview(slug: string, version: number, enabled: boolean) {
+    return useQuery({ ...poQueries.approvalPreview(slug, version), enabled });
 }
 
 export function usePurchaseOrderDetail(slug: string | null) {

@@ -57,8 +57,8 @@ describe("poQueries", () => {
 describe("approval preview query", () => {
     it("uses its own key under the purchase-po root and never serves stale data", () => {
         expect(purchasePoKeys.approvalPreview("po-a")).toEqual(["purchase-po", "approval-preview", "po-a"]);
-        const options = poQueries.approvalPreview("po-a");
-        expect(options.queryKey).toEqual(purchasePoKeys.approvalPreview("po-a"));
+        const options = poQueries.approvalPreview("po-a", 3);
+        expect(options.queryKey).toEqual(["purchase-po", "approval-preview", "po-a", 3]);
         expect(options.staleTime).toBe(0);
     });
 });

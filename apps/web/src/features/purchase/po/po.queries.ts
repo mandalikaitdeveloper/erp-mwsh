@@ -10,14 +10,16 @@ export const purchasePoKeys = {
     list: (query: QueryPurchaseOrderDTO) => [...purchasePoKeys.all, "list", query] as const,
     approvals: (query: QueryPurchaseOrderApprovalDTO) => [...purchasePoKeys.all, "approvals", query] as const,
     detail: (slug: string) => [...purchasePoKeys.all, "detail", slug] as const,
+    // Prefix (slug only) for invalidation; the query itself is keyed per PO version.
     approvalPreview: (slug: string) => [...purchasePoKeys.all, "approval-preview", slug] as const,
+    approvalPreviewAt: (slug: string, version: number) => [...purchasePoKeys.approvalPreview(slug), version] as const,
 };
 
 export const poQueries = {
     // The rate to lock can change any minute; always refetch when the approve dialog opens.
-    approvalPreview: (slug: string) =>
+    approvalPreview: (slug: string, version: number) =>
         queryOptions({
-            queryKey: purchasePoKeys.approvalPreview(slug),
+            queryKey: purchasePoKeys.approvalPreviewAt(slug, version),
             queryFn: () => poService.getPurchaseOrderApprovalPreview(slug),
             staleTime: 0,
         }),

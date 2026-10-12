@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2 } from "lucide-react";
+import { z } from "zod";
+import type { ApiClientError } from "@/lib/api";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useActionPurchaseOrder, usePurchaseOrderApprovalPreview } from "../../use.po";
@@ -11,6 +13,12 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import { formatCurrencyAmount, formatIdr } from "@/lib/utils";
 import { useSetAtom } from "jotai";
 import { notificationAtom } from "@/shared/store";
+
+const ApiErrorCodeSchema = z.object({ code: z.string() });
+const apiErrorCode = (error: ApiClientError): string | null => {
+    const parsed = ApiErrorCodeSchema.safeParse(error.body);
+    return parsed.success ? parsed.data.code : null;
+};
 
 export function ApproveDialog({
     open,
@@ -25,7 +33,10 @@ export function ApproveDialog({
     const { currentVersion, isStale, isReloading, markStale, reload } = useConflictReload({ open, slug: po.slug, version: po.version, refreshAfterConflict });
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const notify = useSetAtom(notificationAtom);
-    const preview = usePurchaseOrderApprovalPreview(po.slug, open);
+    const preview = usePurchaseOrderApprovalPreview(po.slug, currentVersion, open);
+    // Approve only what is on screen: a settled preview computed for the version being confirmed.
+    const previewMatchesVersion = preview.data?.version === currentVersion;
+    const canApprove = preview.isSuccess && !preview.isFetching && previewMatchesVersion;
     
     useEffect(() => {
         if (open) setErrorMessage(null);
@@ -43,9 +54,10 @@ export function ApproveDialog({
                     });
                 },
                 onError: (error) => {
-                    // 409 covers both a stale version and a rate that moved since the preview.
-                    if (error.status === 409) { markStale(); setErrorMessage(error.message); void preview.refetch(); }
-                    else setErrorMessage(error.message);
+                    setErrorMessage(error.message);
+                    // A moved rate is not a version conflict: the approve mutation already invalidates the
+                    // preview, so the dialog just waits for the new rate; only a real 409 marks the PO stale.
+                    if (error.status === 409 && apiErrorCode(error) !== "PURCHASE_EXCHANGE_RATE_CHANGED") markStale();
                 },
             },
         );
@@ -89,6 +101,9 @@ export function ApproveDialog({
                             <Button type="button" variant="outline" size="sm" className="h-7 text-[11px]" onClick={() => void preview.refetch()}>Coba lagi</Button>
                         </div>
                     )}
+                    {preview.data && !previewMatchesVersion && !preview.isFetching && (
+                        <p role="alert" className="text-xs font-semibold text-warning">Pratinjau dibuat untuk versi PO lain. Muat ulang data PO sebelum menyetujui.</p>
+                    )}
                     {preview.data && (
                         <>
                             <p className="font-bold tabular-nums text-foreground">
@@ -115,7 +130,7 @@ export function ApproveDialog({
                     <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
                         Batal
                     </Button>
-                    <Button size="sm" variant="default" disabled={approve.isPending || isReloading || !preview.isSuccess} onClick={submit}>
+                    <Button size="sm" variant="default" disabled={approve.isPending || isReloading || !canApprove} onClick={submit}>
                         {approve.isPending ? "Memproses..." : "Setujui"}
                     </Button>
                 </div>

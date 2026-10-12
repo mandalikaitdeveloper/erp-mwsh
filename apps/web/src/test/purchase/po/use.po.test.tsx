@@ -364,7 +364,7 @@ describe("approval preview hook", () => {
     });
 
     test("does not fetch while the dialog is closed", async () => {
-        const { result } = renderHook(() => usePurchaseOrderApprovalPreview("po-a", false), { wrapper });
+        const { result } = renderHook(() => usePurchaseOrderApprovalPreview("po-a", 2, false), { wrapper });
         await waitFor(() => expect(result.current.fetchStatus).toBe("idle"));
         expect(getPurchaseOrderApprovalPreviewMock).not.toHaveBeenCalled();
     });

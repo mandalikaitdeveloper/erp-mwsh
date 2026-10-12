@@ -297,7 +297,7 @@ describe("approval rate lock", () => {
             terms: [{ percent_of_total: 50, due_date: new Date("2026-11-01") }, { percent_of_total: 50, due_date: new Date("2026-12-01") }] });
         const snap = await snapshot(60_000, 16000);
         const preview = await previewPurchaseOrderApproval(slug, approver);
-        expect(preview).toMatchObject({ exchange_rate: 16000, exchange_rate_history_id: snap.id, subtotal_amount: 250, subtotal_amount_idr: 4_000_000, total_amount: 275, total_amount_idr: 4_400_000, draft_total_amount_idr: 4_125_000, stale: false });
+        expect(preview).toMatchObject({ version: 2, exchange_rate: 16000, exchange_rate_history_id: snap.id, subtotal_amount: 250, subtotal_amount_idr: 4_000_000, total_amount: 275, total_amount_idr: 4_400_000, draft_total_amount_idr: 4_125_000, stale: false });
         const po = await approvePurchaseOrder(slug, { expected_version: 2, expected_exchange_rate_history_id: snap.id }, approver, approverEmail);
         expect(po).toMatchObject({ status: "ORDERED", exchange_rate: 16000, exchange_rate_history_id: snap.id, rate_locked: true, total_amount_idr: preview.total_amount_idr, subtotal_amount_idr: preview.subtotal_amount_idr });
         expect(po.items?.[0]).toMatchObject({ unit_price: 2.5, ordered_qty: 100, unit_price_idr: 40000, line_total: 250, line_total_idr: 4_000_000 });
