@@ -6,7 +6,7 @@ import { ServiceUnavailableError } from "../../../lib/errors.js";
 import type { BiRates } from "../../../modules/application/master/exchange-rate/exchange-rate.schema.js";
 
 // Fixture ids created by this file; cleanup never touches other suites' history rows
-// (rm_work_orders.exchange_rate_history_id references them with ON DELETE RESTRICT).
+// (rm_work_orders and purchase_orders.exchange_rate_history_id reference them with ON DELETE RESTRICT).
 const createdIds: string[] = [];
 const track = <T extends { id: string }>(row: T): T => { createdIds.push(row.id); return row; };
 const ROLLBACK_SENTINEL = new Error("rollback");
@@ -21,6 +21,8 @@ const withEmptyHistory = async (body: (tx: Prisma.TransactionClient) => Promise<
   let failure: unknown = null;
   await prisma.$transaction(async (tx) => {
     await tx.rMWorkOrder.updateMany({ where: { exchange_rate_history_id: { not: null } }, data: { exchange_rate_history_id: null } });
+    // Approved POs lock a snapshot too (ON DELETE RESTRICT); cleared here and restored by the rollback.
+    await tx.purchaseOrder.updateMany({ where: { exchange_rate_history_id: { not: null } }, data: { exchange_rate_history_id: null } });
     await tx.exchangeRateHistory.deleteMany();
     try { await body(tx); } catch (error) { failure = error; }
     throw ROLLBACK_SENTINEL;
@@ -168,3 +170,24 @@ describe("refresh", () => {
     }
   });
 });
+
+describe("withEmptyHistory helper", () => {
+  test("tolerates a Purchase Order locked to a snapshot (FK RESTRICT)", async () => {
+    const code = `ERPO${Date.now().toString(36).slice(-6)}`;
+    const snapshot = track(await prisma.exchangeRateHistory.create({ data: { ...mockBiRates() } }));
+    const supplier = await prisma.supplier.create({ data: { code, slug: code.toLowerCase(), name: code, source: "IMPORT", currency: "USD", updated_by: "test@example.test" } });
+    const po = await prisma.purchaseOrder.create({ data: {
+      slug: `${code.toLowerCase()}-po`, supplier_id: supplier.id, source: "MANUAL", status: "ORDERED", currency: "USD",
+      exchange_rate: 16000, exchange_rate_history_id: snapshot.id, po_date: new Date(), total_amount: 0, total_amount_idr: 0,
+      created_by: "test@example.test", updated_by: "test@example.test",
+    } });
+    try {
+      await expect(withEmptyHistory(async () => {})).resolves.toBeUndefined();
+      expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.id } })).exchange_rate_history_id).toBe(snapshot.id);
+    } finally {
+      await prisma.purchaseOrder.delete({ where: { id: po.id } });
+      await prisma.supplier.delete({ where: { id: supplier.id } });
+    }
+  });
+});
+

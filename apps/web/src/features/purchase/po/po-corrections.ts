@@ -89,11 +89,13 @@ export function getActiveCorrections(po: ResponsePurchaseOrderDTO): ActiveCorrec
     return latest && latest.decision === "CORRECTION_REQUESTED" ? toActive(latest) : null;
 }
 
-/** The latest correction round whose outcomes were frozen on resubmit (shown to approvers). */
+/**
+ * Outcomes of the most recent correction round (shown to approvers). Only that round counts:
+ * a newer reason-only round means there is nothing structured to report, not an older round's result.
+ */
 export function getPreviousOutcomes(po: ResponsePurchaseOrderDTO): ActiveCorrections | null {
-    const round = latestFirst(po).find((approval) =>
-        approval.decision === "CORRECTION_REQUESTED" && approval.corrections.some((c) => c.outcome != null));
-    return round ? toActive(round) : null;
+    const round = latestFirst(po).find((approval) => approval.decision === "CORRECTION_REQUESTED");
+    return round && round.corrections.some((c) => c.outcome != null) ? toActive(round) : null;
 }
 
 const scalar = (value: unknown): CorrectionValue | null =>

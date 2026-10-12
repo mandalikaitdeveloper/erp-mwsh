@@ -2510,6 +2510,11 @@ export const submitPurchaseOrder = (
 ): Promise<ResponsePurchaseOrderDTO> => transitionDraftPurchaseOrder(slug, body, actor, actorEmail, "PENDING_APPROVAL");
 
 const RATE_STALE_MS = 26 * 60 * 60 * 1000; // mirrors exchange-rate.service STALE_THRESHOLD_MS
+
+// The rate date is a business date: the Asia/Jakarta calendar day of the snapshot (a bootstrap
+// fetch before 07:00 WIB would otherwise land on the previous UTC day).
+const JAKARTA_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" });
+const jakartaDay = (moment: Date): Date => new Date(`${JAKARTA_DAY.format(moment)}T00:00:00.000Z`);
 export const isApprovalRateStale = (fetchedAt: Date, now: Date = new Date()): boolean =>
     now.getTime() - fetchedAt.getTime() > RATE_STALE_MS;
 
@@ -2637,7 +2642,7 @@ export const approvePurchaseOrder = async (
         await tx.purchaseApproval.update({ where: { id: approval.id }, data: { decision: "APPROVED", decided_by: actorEmail, decided_at: new Date() } });
         await tx.purchaseOrder.update({ where: { id: po.id }, data: {
             status: "ORDERED", po_number: poNumber, ordered_by: actorEmail, ordered_at: new Date(), version: po.version + 1, updated_by: actorEmail,
-            exchange_rate: resolved.rate, exchange_rate_date: resolved.fetchedAt, exchange_rate_history_id: resolved.snapshotId,
+            exchange_rate: resolved.rate, exchange_rate_date: resolved.fetchedAt ? jakartaDay(resolved.fetchedAt) : null, exchange_rate_history_id: resolved.snapshotId,
             subtotal_amount: locked.totals.subtotalAmount, subtotal_amount_idr: locked.totals.subtotalAmountIdr,
             total_amount: locked.totals.totalAmount, total_amount_idr: locked.totals.totalAmountIdr,
         } });

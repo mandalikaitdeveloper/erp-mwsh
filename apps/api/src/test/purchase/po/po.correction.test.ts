@@ -347,6 +347,19 @@ describe("approval rate lock", () => {
         expect(po).toMatchObject({ status: "ORDERED", exchange_rate: 1, exchange_rate_history_id: null, rate_locked: true });
     });
 
+    test("exchange_rate_date is the Asia/Jakarta day of the locked snapshot", async () => {
+        const slug = await seedPendingPo("IMPORT", { currency: "USD", exchangeRate: 15000 });
+        // 22:30 UTC is 05:30 WIB on the next calendar day; keep it in the future so it is the latest snapshot.
+        const fetchedAt = new Date(Date.now() + 2 * 86_400_000);
+        fetchedAt.setUTCHours(22, 30, 0, 0);
+        const snap = await prisma.exchangeRateHistory.create({ data: { usd_sell: 16000, cny_sell: 2200, eur_sell: 17500, jpy_sell: 110, fetched_at: fetchedAt } });
+        createdSnapshotIds.push(snap.id);
+        await approvePurchaseOrder(slug, { expected_version: 2, expected_exchange_rate_history_id: snap.id }, approver, approverEmail);
+        const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug } });
+        const nextUtcDay = new Date(fetchedAt.getTime() + 86_400_000).toISOString().slice(0, 10);
+        expect(po.exchange_rate_date?.toISOString().slice(0, 10)).toBe(nextUtcDay);
+    });
+
     test("stale flag uses the 26h threshold", () => {
         const now = new Date("2026-10-12T12:00:00.000Z");
         expect(isApprovalRateStale(new Date("2026-10-11T09:00:00.000Z"), now)).toBe(true);

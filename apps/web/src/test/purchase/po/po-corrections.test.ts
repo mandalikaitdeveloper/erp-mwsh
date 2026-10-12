@@ -53,6 +53,16 @@ describe("po-corrections", () => {
         expect(getPreviousOutcomes(po)?.corrections).toEqual([frozen]);
     });
 
+    it("previous outcomes never reach back past a newer reason-only round", () => {
+        const frozen = correction({ status: "ADDRESSED", outcome: "UNCHANGED", outcome_value: 100 });
+        const po = buildPurchaseOrder({ status: "PENDING_APPROVAL", approvals: [
+            { submission_no: 1, decision: "CORRECTION_REQUESTED", corrections: [frozen] },
+            { submission_no: 2, decision: "CORRECTION_REQUESTED", reason: "hanya alasan", corrections: [] },
+            { submission_no: 3, decision: "PENDING", corrections: [] },
+        ] });
+        expect(getPreviousOutcomes(po)).toBeNull();
+    });
+
     it("live state follows the merged slice", () => {
         expect(liveCorrectionState(itemQty, mergedRowsSnapshot(savedPo(), itemSlice()))).toBe("UNCHANGED");
         expect(liveCorrectionState(itemQty, mergedRowsSnapshot(savedPo(), itemSlice({ ordered_qty: "80" })))).toBe("APPLIED");
