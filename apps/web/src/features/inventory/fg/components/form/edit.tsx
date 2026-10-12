@@ -106,7 +106,6 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
                     if (segments[0] !== "forecast_group_change") return null;
                     const field = segments.at(-1);
                     if (field === "role") return "forecast_group.role";
-                    if (field === "mirror_source_fg_slug") return "forecast_group.mirror_source_fg_slug";
                     if (field === "id") return "forecast_group.id";
                     return "forecast_group.version";
                 },
@@ -138,7 +137,6 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
                         id: form.formState.errors.forecast_group?.id?.message,
                         version: form.formState.errors.forecast_group?.version?.message,
                         role: form.formState.errors.forecast_group?.role?.message,
-                        mirror_source_fg_slug: form.formState.errors.forecast_group?.mirror_source_fg_slug?.message,
                     }} />}
                 </Can>
 

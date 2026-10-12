@@ -41,3 +41,6 @@ strix_runs
 # Python/Playwright helper bytecode must never enter the repository.
 __pycache__/
 *.py[cod]
+
+# pm2 process config with production secrets (keep local)
+ecosystem.config.cjs

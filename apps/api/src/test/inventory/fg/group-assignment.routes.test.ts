@@ -18,7 +18,7 @@ for (const builder of [false, true]) describe(`group create route builder=${buil
   const endpoint = `/api/app/inventory/fg${builder ? "/builder" : ""}`;
   async function request(perms: string[], version = 1) {
     const target = await prisma.forecastGroup.create({ data: { name: "Route group", name_key: "fg-create-route-test" } });
-    const body = { ...fg, forecast_group: { id: target.id, version, role: "SINGLE", mirror_source_fg_slug: null } };
+    const body = { ...fg, forecast_group: { id: target.id, version, role: "SINGLE" } };
     return app.request(endpoint, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${await token(perms)}` }, body: JSON.stringify(builder ? { fg: body } : body) });
   }
   test.each([{ perms: ["inventory:fg:write"] }, { perms: ["inventory:fg:write", "forecast:read"] }, { perms: ["inventory:fg:write", "forecast:settings"] }])("403 without both conditional permissions %#", async ({ perms }) => {
@@ -49,7 +49,7 @@ test("PATCH rejects creation-only grouping without changing membership", async (
   const created = await app.request("/api/app/inventory/fg", { method: "POST", headers: { "Content-Type": "application/json", Authorization: auth }, body: JSON.stringify(fg) });
   const envelope = await created.json();
   const group = await prisma.forecastGroup.create({ data: { name: "Route group", name_key: "fg-create-route-test" } });
-  const res = await app.request(`/api/app/inventory/fg/${envelope.data.slug}`, { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: auth }, body: JSON.stringify({ forecast_group: { id: group.id, version: 1, role: null, mirror_source_fg_slug: null } }) });
+  const res = await app.request(`/api/app/inventory/fg/${envelope.data.slug}`, { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: auth }, body: JSON.stringify({ forecast_group: { id: group.id, version: 1, role: null } }) });
   expect(res.status).toBe(422);
   expect((await prisma.forecastGroup.findUniqueOrThrow({ where: { id: group.id } })).version).toBe(1);
   expect(await prisma.finishGoodForecastParam.count({ where: { forecast_group_id: group.id } })).toBe(0);

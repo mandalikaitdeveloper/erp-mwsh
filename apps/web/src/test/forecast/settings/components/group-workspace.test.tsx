@@ -25,8 +25,8 @@ const groupsMock = { items: [
 const groupMock: ResponseForecastGroupDTO = {
     id: "g-1", name: "Parfum A", version: 1,
     members: [
-        { fg_slug: "fg-1", fg_code: "FG001", fg_name: "Parfum A EDP", role: "MAIN_BOTTLE" as const, mirror_source_fg_slug: null, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20, is_forecast_eligible: true },
-        { fg_slug: "fg-2", fg_code: "FG002", fg_name: "Parfum A EDP 2ml", role: "VIAL" as const, mirror_source_fg_slug: "fg-1", reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 25, is_forecast_eligible: true },
+        { fg_slug: "fg-1", fg_code: "FG001", fg_name: "Parfum A EDP", role: "MAIN_BOTTLE" as const, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20, is_forecast_eligible: true },
+        { fg_slug: "fg-2", fg_code: "FG002", fg_name: "Parfum A EDP 2ml", role: "VIAL" as const, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 25, is_forecast_eligible: true },
     ],
     diagnostics: [],
     totals: { edar: 100, acuan: 100 },
@@ -322,7 +322,7 @@ describe("GroupWorkspace", () => {
         });
     });
 
-    test("save submits role, mirror, ACUAN, EDAR, SAFETY, and reason", () => {
+    test("save submits role, ACUAN, EDAR, SAFETY, and reason", () => {
         render(<GroupWorkspace />, { wrapper });
         fireEvent.click(screen.getByText("Parfum A"));
         fireEvent.change(screen.getByLabelText(/alasan perubahan/i), {
@@ -340,7 +340,6 @@ describe("GroupWorkspace", () => {
                     {
                         fg_slug: "fg-1",
                         role: "MAIN_BOTTLE",
-                        mirror_source_fg_slug: null,
                         reference_distribution_percentage: 50,
                         distribution_percentage: 50,
                         safety_percentage: 20,
@@ -348,7 +347,6 @@ describe("GroupWorkspace", () => {
                     {
                         fg_slug: "fg-2",
                         role: "VIAL",
-                        mirror_source_fg_slug: "fg-1",
                         reference_distribution_percentage: 50,
                         distribution_percentage: 50,
                         safety_percentage: 25,
@@ -416,7 +414,6 @@ describe("GroupWorkspace", () => {
                     fg_code: "FG002",
                     fg_name: "Parfum A Hampers",
                     role: "MAIN_BOTTLE" as const,
-                    mirror_source_fg_slug: null,
                     reference_distribution_percentage: 100,
                     distribution_percentage: 100,
                     safety_percentage: 20,

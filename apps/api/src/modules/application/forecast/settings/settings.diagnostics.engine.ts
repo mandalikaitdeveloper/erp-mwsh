@@ -33,40 +33,10 @@ const EDAR_SPLIT_ROLES = [
     { role: "VIAL", label: "Vial" },
 ] as const;
 
-const findMirrorCycle = (members: ForecastGroupMember[]): string | null => {
-    const memberBySlug = new Map(
-        members.map((member) => [member.fg_slug, member]),
-    );
-    const visited = new Set<string>();
-    const visiting = new Set<string>();
-
-    const visit = (slug: string): string | null => {
-        if (visiting.has(slug)) return slug;
-        if (visited.has(slug)) return null;
-
-        visiting.add(slug);
-        const sourceSlug = memberBySlug.get(slug)?.mirror_source_fg_slug;
-        if (sourceSlug && memberBySlug.has(sourceSlug)) {
-            const cycleSlug = visit(sourceSlug);
-            if (cycleSlug) return cycleSlug;
-        }
-        visiting.delete(slug);
-        visited.add(slug);
-        return null;
-    };
-
-    for (const member of members) {
-        const cycleSlug = visit(member.fg_slug);
-        if (cycleSlug) return cycleSlug;
-    }
-    return null;
-};
-
 export function diagnoseForecastGroup(
     group: ForecastDiagnosticGroup,
 ): ResponseForecastDiagnosticDTO[] {
     const diagnostics: ResponseForecastDiagnosticDTO[] = [];
-    const memberSlugs = new Set(group.members.map((member) => member.fg_slug));
 
     for (const member of group.members) {
         if (!member.role) {
@@ -76,31 +46,6 @@ export function diagnoseForecastGroup(
                 fg_slug: member.fg_slug,
                 field: "role",
                 details: "Peran member belum diisi",
-            });
-        }
-
-        if (member.role === "VIAL" && !member.mirror_source_fg_slug) {
-            diagnostics.push({
-                code: "MISSING_MIRROR_SOURCE",
-                severity: "WARNING",
-                fg_slug: member.fg_slug,
-                field: "mirror_source_fg_slug",
-                details: "Vial belum punya source",
-            });
-        }
-
-        if (
-            member.mirror_source_fg_slug &&
-            (member.mirror_source_fg_slug === member.fg_slug ||
-                !memberSlugs.has(member.mirror_source_fg_slug))
-        ) {
-            diagnostics.push({
-                code: "INVALID_MIRROR_SOURCE",
-                severity: "WARNING",
-                fg_slug: member.fg_slug,
-                field: "mirror_source_fg_slug",
-                details:
-                    "Mirror source tidak valid atau tidak berada di group yang sama",
             });
         }
 
@@ -144,17 +89,6 @@ export function diagnoseForecastGroup(
             code: "ACUAN_TOTAL_NOT_100",
             severity: "WARNING",
             details: "Total ACUAN tidak sama dengan 100%",
-        });
-    }
-
-    const cycleSlug = findMirrorCycle(group.members);
-    if (cycleSlug) {
-        diagnostics.push({
-            code: "INVALID_MIRROR_SOURCE",
-            severity: "WARNING",
-            fg_slug: cycleSlug,
-            field: "mirror_source_fg_slug",
-            details: "Mirror cycle terdeteksi",
         });
     }
 

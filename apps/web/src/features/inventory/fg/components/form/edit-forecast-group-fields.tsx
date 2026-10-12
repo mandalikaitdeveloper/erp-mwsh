@@ -17,10 +17,10 @@ function assignment(fg: ResponseFGDTO, group?: ResponseForecastGroupDTO): Assign
     if (!group || group.id !== fg.forecast_group.id) return undefined;
     const member = group.members.find(m => m.fg_slug === fg.slug);
     if (!member) return undefined;
-    return { id: group.id, version: group.version, role: member.role, mirror_source_fg_slug: member.mirror_source_fg_slug };
+    return { id: group.id, version: group.version, role: member.role };
 }
 function sameConfig(left: Assignment, right: Assignment) {
-    return left?.id === right?.id && left?.role === right?.role && left?.mirror_source_fg_slug === right?.mirror_source_fg_slug;
+    return left?.id === right?.id && left?.role === right?.role;
 }
 
 export function EditForecastGroupFields({ fg, refetchFG, eligible, errors, onReloaded, onReloadingChange, onCreatingChange, ref }: {
@@ -75,7 +75,7 @@ export function EditForecastGroupFields({ fg, refetchFG, eligible, errors, onRel
         } finally { setReloading(false); onReloadingChange(false); }
     };
     const failed = current.isError || Boolean(fg.forecast_group && current.data && !assignment(fg, current.data));
-    return <FGFormSection title="Forecast Grouping" description="Ubah grup, peran, atau sumber mirror produk ini.">
+    return <FGFormSection title="Forecast Grouping" description="Ubah grup atau peran produk ini.">
         {!draft && !failed && <p role="status" className="text-xs text-muted-foreground">Memuat grouping produk...</p>}
         {!draft && failed && <p role="alert" className="text-xs text-destructive">Gagal memuat grouping produk. Anda tetap dapat menyimpan informasi produk tanpa mengubah grouping.</p>}
         {draft && <fieldset disabled={reloading} className="min-w-0"><ForecastGroupFields allowCreate onCreatingChange={busy => { setCreating(busy); onCreatingChange(busy); }} value={draft.next} fgSlug={fg.slug} eligible={eligible} errors={errors} onReloadingChange={busy => { setReloading(busy); onReloadingChange(busy); }} onChange={next => {

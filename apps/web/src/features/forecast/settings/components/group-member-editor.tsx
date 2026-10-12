@@ -110,7 +110,6 @@ export function GroupMemberEditor({
                     <GroupMemberCard
                         key={m.fg_slug}
                         member={m}
-                        groupMembers={members}
                         onPatch={(patch) => handlePatch(m.fg_slug, patch)}
                         onRemove={handleRemove}
                         onValidityChange={(field, valid) => handleMemberValidity(`${m.fg_slug}:${field}`, valid)}

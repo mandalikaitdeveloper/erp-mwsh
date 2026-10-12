@@ -20,19 +20,6 @@ const member: ResponseForecastGroupMemberDTO = {
     fg_code: "FG001",
     fg_name: "Parfum A EDP 100ml",
     role: "MAIN_BOTTLE",
-    mirror_source_fg_slug: null,
-    reference_distribution_percentage: 50,
-    distribution_percentage: 50,
-    safety_percentage: 20,
-    is_forecast_eligible: true,
-};
-
-const mirrorSource: ResponseForecastGroupMemberDTO = {
-    fg_slug: "fg-sumber",
-    fg_code: "FG000",
-    fg_name: "Parfum Sumber",
-    role: "MAIN_BOTTLE",
-    mirror_source_fg_slug: null,
     reference_distribution_percentage: 50,
     distribution_percentage: 50,
     safety_percentage: 20,
@@ -45,7 +32,6 @@ function renderCard(
     return render(
         <GroupMemberCard
             member={member}
-            groupMembers={[member]}
             onPatch={() => {}}
             onRemove={() => {}}
             {...props}
@@ -128,17 +114,6 @@ describe("GroupMemberCard", () => {
             target: { value: "" },
         });
         expect(onPatch).toHaveBeenCalledWith({ reference_distribution_percentage: null });
-    });
-
-    test("offers same-group mirror sources for a VIAL member", () => {
-        const mirrorMember: ResponseForecastGroupMemberDTO = {
-            ...member,
-            role: "VIAL",
-            mirror_source_fg_slug: "fg-sumber",
-        };
-        renderCard({ member: mirrorMember, groupMembers: [mirrorMember, mirrorSource] });
-        // Mirror source label uses fg_name, not the raw slug.
-        expect(screen.getByText("Parfum Sumber")).toBeTruthy();
     });
 
     test("renders read-only fields without any write permission", () => {

@@ -18,5 +18,26 @@
             "guidelines",
             "skills"
         ]
+    },
+    "permissions": {
+        "allow": [
+            "command(*)",
+            "read_file(*)",
+            "write_file(*)",
+            "edit_file(*)"
+        ],
+        "ask": [
+            "command(*bun install*)",
+            "command(*bun add*)",
+            "command(*npm install*)",
+            "command(*pnpm install*)",
+            "command(*yarn add*)",
+            "command(*git pull*)",
+            "command(*git push*)",
+            "command(*rm *)",
+            "command(*rmdir*)",
+            "command(*git rm*)"
+        ],
+        "deny": []
     }
 }

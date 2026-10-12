@@ -107,7 +107,6 @@ describe("Forecast Settings contracts", () => {
       members: [{
         fg_slug: "fg-100",
         role: null,
-        mirror_source_fg_slug: null,
         reference_distribution_percentage: null,
         distribution_percentage: 0,
         safety_percentage: 0,
@@ -118,7 +117,6 @@ describe("Forecast Settings contracts", () => {
       members: [{
         fg_slug: "fg-100",
         role: "MAIN_BOTTLE",
-        mirror_source_fg_slug: null,
         reference_distribution_percentage: 200.01,
         distribution_percentage: 0,
         safety_percentage: 0,
@@ -150,7 +148,6 @@ describe("Forecast Settings contracts", () => {
     const member = {
       fg_slug: "fg-100",
       role: null,
-      mirror_source_fg_slug: null,
       reference_distribution_percentage: null,
       distribution_percentage: 0,
       safety_percentage: 0,
@@ -188,7 +185,6 @@ describe("Forecast Settings contracts", () => {
       members: [{
         fg_slug: "fg-100",
         role: "MAIN_BOTTLE",
-        mirror_source_fg_slug: null,
         reference_distribution_percentage: value,
         distribution_percentage: value,
         safety_percentage: value,
@@ -202,7 +198,6 @@ describe("Forecast Settings contracts", () => {
       members: [{
         fg_slug: "fg-100",
         role: "MAIN_BOTTLE",
-        mirror_source_fg_slug: null,
         reference_distribution_percentage: value,
         distribution_percentage: value,
         safety_percentage: value,
@@ -216,7 +211,6 @@ describe("Forecast Settings contracts", () => {
       fg_code: "FG100",
       fg_name: "EDP 100",
       role: "MAIN_BOTTLE" as const,
-      mirror_source_fg_slug: null,
       reference_distribution_percentage: 200,
       distribution_percentage: 200,
       safety_percentage: 200,
@@ -238,7 +232,6 @@ describe("Forecast Settings contracts", () => {
         fg_code: "FG100",
         fg_name: "Parfum EDP 100",
         role: "MAIN_BOTTLE",
-        mirror_source_fg_slug: null,
         reference_distribution_percentage: 100,
         distribution_percentage: 100,
         safety_percentage: 20,
@@ -347,7 +340,6 @@ describe("Forecast Settings contracts", () => {
     const member = {
       fg_slug: "fg-100",
       role: "MAIN_BOTTLE" as const,
-      mirror_source_fg_slug: null,
       reference_distribution_percentage: null,
       distribution_percentage: 0,
       safety_percentage: 20,
@@ -415,7 +407,7 @@ describe("Forecast Settings contracts", () => {
         kind: "GROUP",
         name: "EDP 100",
         version: 1,
-        members: [{ fg_slug: "fg-1", role: null, mirror_source_fg_slug: null, reference_distribution_percentage: null, distribution_percentage: 0, safety_percentage: 0 }],
+        members: [{ fg_slug: "fg-1", role: null, reference_distribution_percentage: null, distribution_percentage: 0, safety_percentage: 0 }],
       }).success,
     ).toBe(true);
     expect(ForecastConfigSnapshotSchema.safeParse({ kind: "PERCENTAGE", entries: [{ year: 2026, month: 1, value: 5 }] }).success).toBe(true);
@@ -445,7 +437,6 @@ describe("Forecast Settings contracts", () => {
       members: [{
         fg_slug: "legacy-fg",
         role: null,
-        mirror_source_fg_slug: null,
         reference_distribution_percentage: null,
         distribution_percentage: 0,
       }],
@@ -462,7 +453,6 @@ describe("Forecast Settings contracts", () => {
       members: [{
         fg_slug: "bad-fg",
         role: null,
-        mirror_source_fg_slug: null,
         reference_distribution_percentage: null,
         distribution_percentage: 0,
         safety_percentage: value,

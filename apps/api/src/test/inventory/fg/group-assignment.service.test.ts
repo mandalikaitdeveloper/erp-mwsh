@@ -19,7 +19,7 @@ describe("create-time grouping", () => {
   for (const mode of ["normal", "builder"] as const) {
     test(`${mode}: attaches without changing existing members and records history`, async () => {
       const target = await group();
-      const body = { ...fg, forecast_group: { id: target.id, version: 1, role: "MAIN_BOTTLE" as const, mirror_source_fg_slug: null } };
+      const body = { ...fg, forecast_group: { id: target.id, version: 1, role: "MAIN_BOTTLE" as const } };
       const response = mode === "normal" ? await fgService.create(body, actor) : (await builderService.create({ fg: body }, actor)).fg;
       expect(response.forecast_group).toEqual({ id: target.id, name: target.name, role: "MAIN_BOTTLE" });
       const param = await prisma.finishGoodForecastParam.findFirstOrThrow({ where: { fg: { slug: response.slug } } });
@@ -34,13 +34,13 @@ describe("create-time grouping", () => {
   }
   test("rejects stale version and rolls back the new FG", async () => {
     const target = await group();
-    await expect(fgService.create({ ...fg, forecast_group: { id: target.id, version: 9, role: null, mirror_source_fg_slug: null } }, actor)).rejects.toThrow("version");
+    await expect(fgService.create({ ...fg, forecast_group: { id: target.id, version: 9, role: null } }, actor)).rejects.toThrow("version");
     expect(await prisma.finishGood.count()).toBe(0);
     expect(await prisma.forecastConfigHistory.count({ where: { actor_email: actor } })).toBe(0);
   });
   test("rejects a missing group with a form field path", async () => {
     try {
-      await fgService.create({ ...fg, forecast_group: { id: "10000000-0000-4000-8000-000000000099", version: 1, role: null, mirror_source_fg_slug: null } }, actor);
+      await fgService.create({ ...fg, forecast_group: { id: "10000000-0000-4000-8000-000000000099", version: 1, role: null } }, actor);
       throw new Error("expected rejection");
     } catch (error) {
       expect(error).toHaveProperty("details", [{ path: ["forecast_group", "id"], message: "Grup forecast tidak ditemukan" }]);
@@ -49,26 +49,12 @@ describe("create-time grouping", () => {
   });
   test("rejects inactive additions", async () => {
     const target = await group();
-    await expect(fgService.create({ ...fg, status: "PENDING", forecast_group: { id: target.id, version: 1, role: null, mirror_source_fg_slug: null } }, actor)).rejects.toThrow("eligible");
+    await expect(fgService.create({ ...fg, status: "PENDING", forecast_group: { id: target.id, version: 1, role: null } }, actor)).rejects.toThrow("eligible");
     expect(await prisma.finishGood.count()).toBe(0);
-  });
-  test("mirror source must belong to the same group", async () => {
-    const target = await group();
-    const source = await fgService.create({ ...fg, code: "SOURCE", name: "Source" }, actor);
-    await expect(fgService.create({ ...fg, forecast_group: { id: target.id, version: 1, role: "VIAL", mirror_source_fg_slug: source.slug } }, actor)).rejects.toThrow("group");
-    expect(await prisma.finishGood.count()).toBe(1);
-  });
-  test("valid mirror references an existing member", async () => {
-    const target = await group();
-    const source = await fgService.create({ ...fg, code: "SOURCE", name: "Source", forecast_group: { id: target.id, version: 1, role: "MAIN_BOTTLE", mirror_source_fg_slug: null } }, actor);
-    const mirror = await fgService.create({ ...fg, forecast_group: { id: target.id, version: 2, role: "VIAL", mirror_source_fg_slug: source.slug } }, actor);
-    const param = await prisma.finishGoodForecastParam.findFirstOrThrow({ where: { fg: { slug: mirror.slug } }, include: { mirror_source: { include: { fg: true } } } });
-    expect(param.mirror_source?.fg.slug).toBe(source.slug);
-    expect(await prisma.finishGoodForecastParam.count({ where: { forecast_group_id: target.id } })).toBe(2);
   });
   test("two concurrent creates at the same version allow only one attachment", async () => {
     const target = await group();
-    const assignment = { id: target.id, version: 1, role: null, mirror_source_fg_slug: null };
+    const assignment = { id: target.id, version: 1, role: null };
     await fgService.create({ ...fg, code: "PREWARM", name: "Prewarm" }, actor);
     const results = await Promise.allSettled(["ONE", "TWO"].map((code) => fgService.create({ ...fg, code, name: code, forecast_group: assignment }, actor)));
     expect(results.filter(result => result.status === "fulfilled")).toHaveLength(1);
@@ -76,7 +62,7 @@ describe("create-time grouping", () => {
   });
   test("a later builder error rolls back group assignment and version", async () => {
     const target = await group();
-    await expect(builderService.create({ fg: { ...fg, forecast_group: { id: target.id, version: 1, role: null, mirror_source_fg_slug: null } }, recipe: { items: [{ mode: "EXISTING", rm_slug: "missing", quantity: 1 }] } }, actor)).rejects.toThrow();
+    await expect(builderService.create({ fg: { ...fg, forecast_group: { id: target.id, version: 1, role: null } }, recipe: { items: [{ mode: "EXISTING", rm_slug: "missing", quantity: 1 }] } }, actor)).rejects.toThrow();
     expect(await prisma.finishGood.count()).toBe(0);
     expect((await prisma.forecastGroup.findUniqueOrThrow({ where: { id: target.id } })).version).toBe(1);
     expect(await prisma.forecastConfigHistory.count({ where: { actor_email: actor } })).toBe(0);

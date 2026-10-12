@@ -111,7 +111,7 @@ describe("suggestForecastGroups", () => {
         ).toBe(true);
     });
 
-    test("suggests anchor and mirrors while preserving ACUAN values", () => {
+    test("suggests Main Bottle and Vial roles while preserving ACUAN values", () => {
         const groups = suggestForecastGroups([
             mkFg({
                 fg_slug: "fg-anchor",
@@ -123,7 +123,7 @@ describe("suggestForecastGroups", () => {
                 reference_distribution_percentage: null,
             }),
             mkFg({
-                fg_slug: "fg-mirror-110",
+                fg_slug: "fg-vial-110",
                 fg_code: "FG-110",
                 fg_name: "Rose 110",
                 category_slug: "parfum",
@@ -132,7 +132,7 @@ describe("suggestForecastGroups", () => {
                 reference_distribution_percentage: 125,
             }),
             mkFg({
-                fg_slug: "fg-mirror-2",
+                fg_slug: "fg-vial-2",
                 fg_code: "FG-002",
                 fg_name: "Rose 2",
                 category_slug: "parfum",
@@ -144,19 +144,19 @@ describe("suggestForecastGroups", () => {
 
         const rose = groups.groups.find((group) => group.name === "ROSE")!;
         expect(rose.members.map((member) => member.fg_slug)).toEqual([
-            "fg-mirror-2",
+            "fg-vial-2",
             "fg-anchor",
-            "fg-mirror-110",
+            "fg-vial-110",
         ]);
         expect(
             rose.members.find((member) => member.fg_slug === "fg-anchor")?.role,
         ).toBe("MAIN_BOTTLE");
         expect(
-            rose.members.find((member) => member.fg_slug === "fg-mirror-110")
+            rose.members.find((member) => member.fg_slug === "fg-vial-110")
                 ?.role,
         ).toBe("VIAL");
         expect(
-            rose.members.find((member) => member.fg_slug === "fg-mirror-2")
+            rose.members.find((member) => member.fg_slug === "fg-vial-2")
                 ?.role,
         ).toBe("VIAL");
         expect(
@@ -164,59 +164,9 @@ describe("suggestForecastGroups", () => {
                 ?.reference_distribution_percentage,
         ).toBe(120);
         expect(
-            rose.members.find((member) => member.fg_slug === "fg-mirror-110")
+            rose.members.find((member) => member.fg_slug === "fg-vial-110")
                 ?.reference_distribution_percentage,
         ).toBe(125);
-        expect(
-            rose.members.find((member) => member.fg_slug === "fg-mirror-110")
-                ?.mirror_source_fg_slug,
-        ).toBe("fg-anchor");
-        expect(
-            rose.members.find((member) => member.fg_slug === "fg-mirror-2")
-                ?.mirror_source_fg_slug,
-        ).toBe("fg-anchor");
-    });
-
-    test("prioritizes mirror source size 100 then lowest FG code", () => {
-        const groups = suggestForecastGroups([
-            mkFg({
-                fg_slug: "fg-120",
-                fg_code: "FG-001",
-                fg_name: "HAMPERS Rose 120",
-                category_slug: "hampers-parfum",
-                size: 120,
-            }),
-            mkFg({
-                fg_slug: "fg-a",
-                fg_code: "FG-020",
-                fg_name: "HAMPERS Rose 100",
-                category_slug: "hampers-parfum",
-                size: 100,
-                distribution_percentage: 100,
-            }),
-            mkFg({
-                fg_slug: "fg-b",
-                fg_code: "FG-010",
-                fg_name: "HAMPERS Rose 100",
-                category_slug: "hampers-parfum",
-                size: 100,
-                distribution_percentage: 100,
-            }),
-            mkFg({
-                fg_slug: "fg-c",
-                fg_code: "FG-030",
-                fg_name: "Rose 2",
-                category_slug: "parfum",
-                size: 2,
-                distribution_percentage: 100,
-            }),
-        ]);
-
-        const rose = groups.groups.find((group) => group.name === "ROSE")!;
-        expect(
-            rose.members.find((member) => member.fg_slug === "fg-c")
-                ?.mirror_source_fg_slug,
-        ).toBe("fg-b");
     });
 
     test("keeps 0, 125, and 200 percentage points without clamping", () => {
@@ -297,13 +247,12 @@ describe("suggestForecastGroups — role from FG code", () => {
         ]);
         const member = result.groups[0]!.members[0]!;
         expect(member.role).toBe("VIAL");
-        expect(member.mirror_source_fg_slug).toBeNull();
         expect(
             result.diagnostics.some((item) => item.fg_slug === "fg-vial"),
-        ).toBe(true);
+        ).toBe(false);
     });
 
-    test("a vial mirrors the Main Bottle of the same family letter", () => {
+    test("a vial code resolves to the Vial role next to its family Main Bottle", () => {
         const result = suggestForecastGroups([
             mkFg({ fg_slug: "main-e", fg_code: "PW110E-ROS", fg_name: "Rose", category_slug: "ext", size: 110 }),
             mkFg({ fg_slug: "main-p", fg_code: "PW110P-ROS", fg_name: "Rose", category_slug: "perfume-intense", size: 110 }),
@@ -314,8 +263,8 @@ describe("suggestForecastGroups — role from FG code", () => {
         const find = (slug: string) => members.find((m) => m.fg_slug === slug)!;
         expect(find("main-e").role).toBe("MAIN_BOTTLE");
         expect(find("main-p").role).toBe("MAIN_BOTTLE");
-        expect(find("vial-e")).toMatchObject({ role: "VIAL", mirror_source_fg_slug: "main-e" });
-        expect(find("vial-p")).toMatchObject({ role: "VIAL", mirror_source_fg_slug: "main-p" });
+        expect(find("vial-e").role).toBe("VIAL");
+        expect(find("vial-p").role).toBe("VIAL");
     });
 
     test("the family letter in the code wins over a mismatching category", () => {
@@ -325,7 +274,7 @@ describe("suggestForecastGroups — role from FG code", () => {
             mkFg({ fg_slug: "vial-p", fg_code: "V2P-MRF", fg_name: "Mr", category_slug: "ext", size: 2 }),
         ]);
         const vial = result.groups[0]!.members.find((m) => m.fg_slug === "vial-p")!;
-        expect(vial).toMatchObject({ role: "VIAL", mirror_source_fg_slug: "main-p" });
+        expect(vial.role).toBe("VIAL");
     });
 
     test.each([

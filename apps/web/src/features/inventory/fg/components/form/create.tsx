@@ -78,11 +78,11 @@ export function CreateFGBody({ onSuccess, onCancel }: Props) {
                 </div>
 
                 <Can allOf={[PERMISSIONS.inventory.fgWrite, PERMISSIONS.forecast.read, PERMISSIONS.forecast.settingsManage]}>
-                    <FGFormSection title="Forecast Grouping" description="Pilih grup, peran, dan sumber mirror produk. Bagian ini opsional.">
+                    <FGFormSection title="Forecast Grouping" description="Pilih grup dan peran produk. Bagian ini opsional.">
                         <ForecastGroupFields allowCreate onCreatingChange={setGroupCreating} value={form.watch("forecast_group")} eligible={form.watch("status") !== "PENDING"} onChange={value => {
                             form.setValue("forecast_group", value, { shouldDirty: true });
                             form.clearErrors("forecast_group");
-                        }} errors={{ id: form.formState.errors.forecast_group?.id?.message, version: form.formState.errors.forecast_group?.version?.message, role: form.formState.errors.forecast_group?.role?.message, mirror_source_fg_slug: form.formState.errors.forecast_group?.mirror_source_fg_slug?.message }} />
+                        }} errors={{ id: form.formState.errors.forecast_group?.id?.message, version: form.formState.errors.forecast_group?.version?.message, role: form.formState.errors.forecast_group?.role?.message }} />
                     </FGFormSection>
                 </Can>
 

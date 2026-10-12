@@ -92,7 +92,6 @@ const fixtures: ResponseForecastHistoryDTO[] = [
                     fg_code: "FG100",
                     fg_name: "Parfum 100ml",
                     role: "MAIN_BOTTLE",
-                    mirror_source_fg_slug: null,
                     reference_distribution_percentage: 100,
                     distribution_percentage: 100,
                     safety_percentage: 20,
@@ -119,7 +118,6 @@ const fixtures: ResponseForecastHistoryDTO[] = [
                     fg_code: "FG100",
                     fg_name: "Parfum 100ml",
                     role: "MAIN_BOTTLE",
-                    mirror_source_fg_slug: null,
                     reference_distribution_percentage: 50,
                     distribution_percentage: 50,
                     safety_percentage: 20,
@@ -136,7 +134,6 @@ const fixtures: ResponseForecastHistoryDTO[] = [
                     fg_code: "FG100",
                     fg_name: "Parfum 100ml",
                     role: "VIAL",
-                    mirror_source_fg_slug: "parfum-hampers",
                     reference_distribution_percentage: 60,
                     distribution_percentage: 75,
                     safety_percentage: 20,
@@ -201,7 +198,7 @@ describe("HistoryPanel", () => {
         expect(screen.queryByText("Sebelum")).toBeNull();
     });
 
-    test("expands a GROUP update and shows per-member role, mirror, ACUAN, and EDAR changes", () => {
+    test("expands a GROUP update and shows per-member role, ACUAN, and EDAR changes", () => {
         render(<HistoryPanel />);
         // Third row (index 2) is the GROUP UPDATE fixture where only member fields change.
         fireEvent.click(screen.getAllByRole("button", { name: /perluas detail/i })[2]!);
@@ -209,15 +206,13 @@ describe("HistoryPanel", () => {
         expect(screen.getByText(/FG100 - Parfum 100ml · EDAR/i)).toBeTruthy();
         expect(screen.getByText(/FG100 - Parfum 100ml · ACUAN/i)).toBeTruthy();
         expect(screen.getByText(/FG100 - Parfum 100ml · Peran/i)).toBeTruthy();
-        expect(screen.getByText(/FG100 - Parfum 100ml · Sumber Mirror/i)).toBeTruthy();
         expect(screen.queryByText(/parfum-100 · EDAR/i)).toBeNull();
         // EDAR 50 -> 75 is visible on both sides even though the slug list is unchanged.
         expect(screen.getAllByText("50%").length).toBeGreaterThan(0);
         expect(screen.getByText("75%")).toBeTruthy();
-        // Role and mirror source changes surface.
+        // Role changes surface.
         expect(screen.getByText("Main Bottle")).toBeTruthy();
         expect(screen.getByText("Vial")).toBeTruthy();
-        expect(screen.queryByText("parfum-hampers")).toBeNull();
     });
 
     test("renders filter controls", () => {

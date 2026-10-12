@@ -11,7 +11,6 @@ const member = (overrides: Partial<MemberInput>): MemberInput => ({
     category_slug:
         overrides.category_slug === undefined ? "parfum" : overrides.category_slug,
     role: overrides.role === undefined ? "MAIN_BOTTLE" : overrides.role,
-    mirror_source_fg_slug: overrides.mirror_source_fg_slug ?? null,
     reference_distribution_percentage:
         overrides.reference_distribution_percentage ?? 100,
     distribution_percentage: overrides.distribution_percentage ?? 100,
@@ -28,7 +27,7 @@ describe("settings diagnostics", () => {
     test("preserves whole-group ACUAN while EDAR splits by role", () => {
         const diagnostics = diagnoseForecastGroup(group([
             member({ fg_slug: "main", reference_distribution_percentage: 60 }),
-            member({ fg_slug: "vial", role: "VIAL", mirror_source_fg_slug: "main", reference_distribution_percentage: 40 }),
+            member({ fg_slug: "vial", role: "VIAL", reference_distribution_percentage: 40 }),
         ]));
         expect(diagnostics).toEqual([]);
     });
@@ -60,7 +59,6 @@ describe("settings diagnostics", () => {
                 member({
                     fg_slug: "fg-source",
                     role: "VIAL",
-                    mirror_source_fg_slug: null,
                     distribution_percentage: 60,
                     reference_distribution_percentage: 60,
                     is_forecast_eligible: false,
@@ -71,35 +69,10 @@ describe("settings diagnostics", () => {
         expect(diagnostics.map((item) => item.code)).toEqual(
             expect.arrayContaining([
                 "MISSING_ROLE",
-                "MISSING_MIRROR_SOURCE",
                 "FG_NOT_ELIGIBLE",
                 "NO_ANCHOR",
             ]),
         );
-    });
-
-    test("reports invalid cross-group and self mirror sources", () => {
-        const diagnostics = diagnoseForecastGroup(
-            group([
-                member({ fg_slug: "fg-anchor" }),
-                member({
-                    fg_slug: "fg-cross",
-                    role: "VIAL",
-                    mirror_source_fg_slug: "outside-group",
-                }),
-                member({
-                    fg_slug: "fg-self",
-                    role: "VIAL",
-                    mirror_source_fg_slug: "fg-self",
-                }),
-            ]),
-        );
-
-        expect(
-            diagnostics
-                .filter((item) => item.code === "INVALID_MIRROR_SOURCE")
-                .map((item) => item.fg_slug),
-        ).toEqual(expect.arrayContaining(["fg-cross", "fg-self"]));
     });
 
     test("reports EDAR and ACUAN totals independently with 0, 125, and 200 values", () => {
@@ -140,52 +113,15 @@ describe("settings diagnostics", () => {
         expect(diagnostics.map((item) => item.code)).not.toContain("ACUAN_TOTAL_NOT_100");
     });
 
-    test("detects a simple mirror cycle", () => {
-        const diagnostics = diagnoseForecastGroup(
-            group([
-                member({ fg_slug: "fg-a" }),
-                member({
-                    fg_slug: "fg-b",
-                    role: "VIAL",
-                    mirror_source_fg_slug: "fg-c",
-                }),
-                member({
-                    fg_slug: "fg-c",
-                    role: "VIAL",
-                    mirror_source_fg_slug: "fg-b",
-                }),
-            ]),
-        );
-
-        expect(
-            diagnostics.some(
-                (item) =>
-                    item.code === "INVALID_MIRROR_SOURCE" &&
-                    item.details.toLowerCase().includes("cycle"),
-            ),
-        ).toBe(true);
-    });
-
-    test("accepts a valid resolved mirror source", () => {
+    test("a Vial without a mirror source is not a warning", () => {
         const diagnostics = diagnoseForecastGroup(
             group([
                 member({ fg_slug: "fg-anchor" }),
-                member({
-                    fg_slug: "fg-mirror",
-                    role: "VIAL",
-                    mirror_source_fg_slug: "fg-anchor",
-                    distribution_percentage: 0,
-                    reference_distribution_percentage: 0,
-                }),
+                member({ fg_slug: "fg-vial", role: "VIAL", distribution_percentage: 100, reference_distribution_percentage: 0 }),
             ]),
         );
 
-        expect(diagnostics.map((item) => item.code)).not.toContain(
-            "MISSING_MIRROR_SOURCE",
-        );
-        expect(diagnostics.map((item) => item.code)).not.toContain(
-            "INVALID_MIRROR_SOURCE",
-        );
+        expect(diagnostics).toEqual([]);
     });
 
     describe("EDAR total is checked per role over eligible members", () => {
@@ -199,8 +135,8 @@ describe("settings diagnostics", () => {
                 codes([
                     member({ fg_slug: "mb-e", distribution_percentage: 60 }),
                     member({ fg_slug: "mb-p", distribution_percentage: 40 }),
-                    member({ fg_slug: "v-e", role: "VIAL", mirror_source_fg_slug: "mb-e", distribution_percentage: 70 }),
-                    member({ fg_slug: "v-p", role: "VIAL", mirror_source_fg_slug: "mb-p", distribution_percentage: 30 }),
+                    member({ fg_slug: "v-e", role: "VIAL", distribution_percentage: 70 }),
+                    member({ fg_slug: "v-p", role: "VIAL", distribution_percentage: 30 }),
                 ]),
             ).toEqual([]);
         });
@@ -217,7 +153,7 @@ describe("settings diagnostics", () => {
         test("flags only the role that is off", () => {
             const result = codes([
                 member({ fg_slug: "mb", distribution_percentage: 100 }),
-                member({ fg_slug: "v", role: "VIAL", mirror_source_fg_slug: "mb", distribution_percentage: 80 }),
+                member({ fg_slug: "v", role: "VIAL", distribution_percentage: 80 }),
             ]);
             expect(result).toHaveLength(1);
             expect(result[0]!.details).toContain("Vial");
@@ -236,7 +172,7 @@ describe("settings diagnostics", () => {
             expect(
                 codes([
                     member({ fg_slug: "mb", distribution_percentage: 100 }),
-                    member({ fg_slug: "v", role: "VIAL", mirror_source_fg_slug: "mb", distribution_percentage: 0, is_forecast_eligible: false }),
+                    member({ fg_slug: "v", role: "VIAL", distribution_percentage: 0, is_forecast_eligible: false }),
                 ]),
             ).toEqual([]);
         });
