@@ -1,17 +1,25 @@
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, PackageSearch } from "lucide-react";
+import { AlertTriangle, PackageSearch, Search } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { DataTable } from "@/components/ui/table/data";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { cn, formatIdr } from "@/lib/utils";
+import { formatIdr } from "@/lib/utils";
 import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-rate.queries";
 import type { PermissionKey } from "@/shared/permissions";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
-import { candidateLineTotal, candidatesNeedLiveRate, formatCandidateAmount, formatRateSourceLabel, lockStatusLabel, rateForRow, summarizeCandidateTotals } from "../candidates.totals";
+import { candidatesNeedLiveRate, formatCandidateAmount, formatRateSourceLabel, summarizeCandidateTotals } from "../candidates.totals";
 import { RmSupplierCompareDialog } from "./rm-supplier-compare-dialog";
+import { RmCandidateColumns } from "./table/columns";
+
+const PAGE_LENGTH = [10, 25, 50, 100];
+const EMPTY_ROWS: ResponsePurchaseRmCandidateBucketDTO[] = [];
+type StatusFilter = "ALL" | ResponsePurchaseRmCandidateBucketDTO["work_order_status"];
 
 export type RmCandidateRow = ResponsePurchaseRmCandidateBucketDTO;
 
@@ -44,7 +52,7 @@ export function RmCandidatesList({
     headerAction,
 }: RmCandidatesListProps) {
     const { has } = usePermissions();
-    const candidates = data ?? [];
+    const candidates = data ?? EMPTY_ROWS;
     // Track the slug, not the row: approve/correction refetch the list and the
     // open detail sheet must follow the refreshed Work Order state.
     const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
@@ -53,7 +61,30 @@ export function RmCandidatesList({
     // Locked rows carry their own snapshot; the live rate is fetched only when an unlocked foreign row needs it.
     const needsLiveRate = candidatesNeedLiveRate(candidates);
     const rateQuery = useQuery({ ...exchangeRateQueries.rates(), enabled: needsLiveRate });
-    const totals = summarizeCandidateTotals(candidates, rateQuery.data);
+    // The API returns the whole bucket at once; search, filter and paging are client-side only.
+    const [search, setSearch] = useState("");
+    const [status, setStatus] = useState<StatusFilter>("ALL");
+    const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState(PAGE_LENGTH[1]);
+    const filterActive = search.trim() !== "" || status !== "ALL";
+    const visibleRows = useMemo(() => {
+        const q = search.trim().toLowerCase();
+        return candidates.filter((row) =>
+            (status === "ALL" || row.work_order_status === status)
+            && (q === "" || [row.rm_name, row.rm_code ?? "", row.supplier_name].some((v) => v.toLowerCase().includes(q))),
+        );
+    }, [candidates, search, status]);
+    // Totals follow the filter so a narrowed list (e.g. one supplier) shows its own estimate.
+    const totals = summarizeCandidateTotals(visibleRows, rateQuery.data);
+    const safePage = Math.min(page, Math.max(1, Math.ceil(visibleRows.length / pageSize)));
+    const pageRows = visibleRows.slice((safePage - 1) * pageSize, safePage * pageSize);
+    const resetFilters = () => { setSearch(""); setStatus("ALL"); setPage(1); };
+    const showDetail = detailPerm === undefined || has(detailPerm);
+    const rateSnapshot = rateQuery.data;
+    const columns = useMemo(
+        () => RmCandidateColumns({ rateSnapshot, showDetail, onDetail: setSelectedSlug }),
+        [rateSnapshot, showDetail],
+    );
 
     if (!has(readPerm)) return null;
 
@@ -82,64 +113,55 @@ export function RmCandidatesList({
                             <p className="text-sm text-muted-foreground">Tidak ada RM yang perlu di-order bulan ini.</p>
                         </div>
                     ) : (
-                        <div className="flex flex-col gap-2">
-                            {candidates.map((row) => (
-                                <div key={row.rm_slug} className="flex items-center justify-between gap-3 rounded-md border border-border p-3">
-                                    <div className="space-y-1">
-                                        <div className="flex items-center gap-2">
-                                            <p className="text-sm font-semibold text-foreground">{row.rm_name}</p>
-                                            {row.work_order_status && (
-                                                <span
-                                                    className={cn(
-                                                        "rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest",
-                                                        row.work_order_status === "APPROVED"
-                                                            ? "border-success/25 bg-success/10 text-success"
-                                                            : "border-warning/25 bg-warning/10 text-warning",
-                                                    )}
-                                                >
-                                                    {row.work_order_status}
-                                                </span>
-                                            )}
-                                        </div>
-                                        <p className="text-xs text-muted-foreground">
-                                            {row.rm_code ?? "-"} · Kuantitas WO: {row.work_order_quantity ?? row.approved_qty} {row.uom ?? ""}
-                                        </p>
-                                        {row.supplier_name != null && (
-                                            <p className="text-[10px] text-muted-foreground">{row.supplier_name} · {row.source ?? "-"}</p>
-                                        )}
-                                        <p className="text-xs font-semibold text-foreground">
-                                            Estimasi: {formatCandidateAmount(candidateLineTotal(row), row.currency)}
-                                            {(() => {
-                                                const rowRate = rateForRow(row, rateQuery.data);
-                                                if (rowRate) return ` ≈ ${formatIdr(candidateLineTotal(row) * rowRate.rate)} · ${formatRateSourceLabel(rowRate)}`;
-                                                // No rate number: still say whether the row is locked, so "belum terkunci" never disappears.
-                                                const lock = lockStatusLabel(row);
-                                                return lock ? ` · ${lock}` : "";
-                                            })()}
-                                        </p>
-                                        {row.correction?.quantity != null && (
-                                            <p className="text-[10px] font-semibold text-info">
-                                                Usulan koreksi: {row.correction.quantity.toLocaleString("id-ID", { maximumFractionDigits: 2 })} {row.uom ?? ""}
-                                            </p>
-                                        )}
-                                    </div>
-                                    {(detailPerm === undefined || has(detailPerm)) && (
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            aria-label={`Detail ${row.rm_name}`}
-                                            onClick={() => setSelectedSlug(row.rm_slug)}
-                                        >
-                                            Detail
-                                        </Button>
-                                    )}
-                                </div>
-                            ))}
-                            <div className="mt-1 flex flex-col gap-2 rounded-md border border-border bg-muted/40 p-3 md:flex-row md:items-end md:justify-between">
+                        <div className="flex flex-col gap-3">
+                            <div className="flex flex-col gap-3 rounded-md border border-border bg-muted/50 p-3 md:flex-row md:items-center">
+                                <InputGroup className="w-full bg-card md:w-80">
+                                    <InputGroupAddon>
+                                        <Search className="h-4 w-4 text-muted-foreground" />
+                                    </InputGroupAddon>
+                                    <InputGroupInput
+                                        placeholder="Cari RM, barcode, atau supplier..."
+                                        aria-label="Cari kandidat"
+                                        value={search}
+                                        className="h-9 text-xs font-medium"
+                                        onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+                                    />
+                                </InputGroup>
+                                <Select value={status} onValueChange={(v) => { setStatus(v as StatusFilter); setPage(1); }}>
+                                    <SelectTrigger aria-label="Filter status WO" className="h-9 w-full bg-card text-xs font-medium border-border shadow-none md:w-44">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="ALL" className="text-xs">Semua status WO</SelectItem>
+                                        <SelectItem value="DRAFT" className="text-xs">DRAFT</SelectItem>
+                                        <SelectItem value="APPROVED" className="text-xs">APPROVED</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                                {filterActive && (
+                                    <Button type="button" variant="ghost" size="sm" className="text-xs" onClick={resetFilters}>
+                                        Reset
+                                    </Button>
+                                )}
+                            </div>
+                            <DataTable
+                                tableId="rm-wo-candidates"
+                                columns={columns}
+                                data={pageRows}
+                                page={safePage}
+                                pageSize={pageSize}
+                                total={visibleRows.length}
+                                pageLength={PAGE_LENGTH}
+                                onPageChange={setPage}
+                                onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
+                                getRowId={(row) => row.rm_slug}
+                                enableReorder={false}
+                                persistState={false}
+                            />
+                            <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/40 p-3 md:flex-row md:items-end md:justify-between">
                                 <div className="space-y-0.5">
                                     <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Estimasi Pembayaran</p>
                                     <p className="text-[10px] text-muted-foreground">
-                                        Akumulasi {candidates.length} kandidat · harga supplier utama × kuantitas WO
+                                        Akumulasi {visibleRows.length}{filterActive ? ` dari ${candidates.length}` : ""} kandidat · harga supplier utama × kuantitas WO
                                     </p>
                                 </div>
                                 <dl className="flex flex-wrap gap-x-5 gap-y-2 md:justify-end">
