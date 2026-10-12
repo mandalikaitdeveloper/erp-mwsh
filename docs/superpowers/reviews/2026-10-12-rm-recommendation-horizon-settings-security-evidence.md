@@ -1,0 +1,21 @@
+# RM Recommendation horizon settings (per-group, shared)
+
+Scope: apps/api (forecast/rm/recommendation-settings/{schema,service,controller,route}.ts, forecast/rm/internal/rm-recommendation-settings.shared.ts, forecast/rm/rm-forecast.route.ts mount, forecast/rm/rm-forecast.service.ts horizon override in get/exportCsv/planningReport/reportRows; prisma schema + migration 20261012160000_rm_recommendation_settings; tests), packages/shared (forecast/rm/recommendation-settings.schema.ts, rbac/permissions.ts `forecast:rm:horizon-settings`), apps/web (forecast/rm recommendation-settings.service.ts, rm.queries.ts, use.recommendation-settings.ts, use.rm.ts table state, components/recommendation-horizon-filters.tsx, components/index.tsx, app/(application)/forecast/rm.tsx loader), docs, CHANGELOG.
+Skills: backend-security-review, frontend-security-review.
+Review basis: feature/forecast-horizon-settings working tree against main (4bf3931c).
+
+## Checklist results
+
+Authorization: new sub-router mounted at `/forecast/rm/settings` with an explicit `requirePerm` on each route — `GET /` `forecast:rm:read`, `PUT /:group` `forecast:rm:horizon-settings` (new registry key; `forecast:rm:adjust` alone is 403, covered by test). No route inherits auth. Migration grants the key only to positions already holding `forecast:rm:adjust`; system positions bypass as usual. FE: route guard unchanged (`forecastRm.read`); the two dropdowns are `disabled` without the key and the component's `save` guard never calls the mutation; sidebar needs no entry (no new page). BE remains the boundary.
+Input handling: `validate("param", ParamRmRecommendationSettingSchema, 400)` (group = `RmPlanningGroupSchema` enum) and `validate("json", RequestRmRecommendationSettingSchema, 400)` (both horizons strict `z.number().int().min(1).max(12)`, no coerce). Unknown group, out-of-range and missing fields are 400 (tested).
+Raw SQL: none. Reads/writes use Prisma `findUnique` / `upsert` / `update` keyed by the enum primary key.
+Transactions/concurrency: `list` creates missing rows with `createMany(skipDuplicates)` and then reads (no write on existing rows); `update` is a single upsert keyed by the enum PK with a P2002 race (two first writes on an unseeded group) mapped to 409 `ConflictError`. Last writer wins on the seeded rows, which is the intended auto-save semantics. No cross-table writes.
+Data exposure: response carries `updated_by` (actor email), consistent with the existing Forecast settings response and visible only to `forecast:rm:read`. No credentials, tokens or raw FKs. The override helper means a client cannot make a recommendation list/report deviate from the stored horizons by passing its own `horizon` / `po_months`.
+Frontend: no token storage, no user-controlled redirect (the loader redirect targets a fixed route), no `dangerouslySetInnerHTML`, no new `VITE_*`. Values rendered are integers from the parsed shared schema. The `/forecast/rm` loader only reads settings when `group` is set.
+
+Findings: none.
+Remediation: none required.
+Re-review: not required (no findings).
+Status: PASS
+
+Verification: packages/shared `bun test` 606/606 (new contract + permission tests red before implementation); apps/api `bun test --serial src/test/forecast/rm/rm-recommendation-settings.routes.test.ts` 16/16 (6 red before implementation; covers 401/403, defaults, side-effect-free reads, PUT persistence + activity log, 400s, list/print overrides) and `rm-recommendation-settings.shared.test.ts` 3/3, `src/test/forecast/rm/{rm-forecast.routes,rm-planning.report,rm-planning.read}.test.ts` + `src/test/arch/` 139/139, migration test `src/test/migration/rm-recommendation-settings.test.ts` 3/3, `bun run typecheck` pass (NODE_OPTIONS=--max-old-space-size=8192); migration applied to `flamboyan_test`; apps/web `vitest run src/test/forecast/rm` 208/208 (new service/queries/hook tests red before implementation), `bun run typecheck`, `bun run check:conventions` pass. apps/api `bun test --serial src/test/forecast src/test/rbac` 994/994 and `src/test/migration/` 98 pass / 0 fail; apps/web `check:arch` 9/9 and `test:logic` 1140/1140; `bun run build` passes for apps/web and apps/api; migration applied to `flamboyan_test` and dev `erp_v1`. Browser verification: skipped — not requested.

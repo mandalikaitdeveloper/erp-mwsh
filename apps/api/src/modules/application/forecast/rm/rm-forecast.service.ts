@@ -51,6 +51,7 @@ import {
     getRmPlanningReport,
 } from "./internal/rm-planning.report.shared.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/errors.js";
+import { applyRecommendationSettings } from "./internal/rm-recommendation-settings.shared.js";
 
 const DEFAULT_FORECAST_HORIZON = 4;
 const EXPORT_MAX_ROWS = 50_000;
@@ -74,11 +75,14 @@ export const run = async (
 ): Promise<ResponseForecastRmRunDTO> => runRmForecast(prisma, body, actorEmail);
 
 export const get = async (
-    query: QueryForecastRmDTO,
-): Promise<PaginatedResponse<ResponseForecastRmDTO, QueryForecastRmDTO>> =>
-    withRmPlanningSnapshot(prisma, (db) => getForecastRm(db, query));
+    request: QueryForecastRmDTO,
+): Promise<PaginatedResponse<ResponseForecastRmDTO, QueryForecastRmDTO>> => {
+    const query = await applyRecommendationSettings(prisma, request);
+    return withRmPlanningSnapshot(prisma, (db) => getForecastRm(db, query));
+};
 
-export const exportCsv = async (query: QueryForecastRmDTO): Promise<Buffer> => {
+export const exportCsv = async (request: QueryForecastRmDTO): Promise<Buffer> => {
+    const query = await applyRecommendationSettings(prisma, request);
     // Explicit table mode: honor filters, selection and exported columns. The
     // legacy request (no export_mode) keeps its original row-per-month shape.
     if (query.export_mode === "table") {
@@ -116,8 +120,11 @@ export const detail = async (
     withRmPlanningSnapshot(prisma, (db) => getForecastRmDetail(db, rm_slug, month, year, horizon));
 
 export const planningReport = async (
-    query: QueryForecastRmDTO,
-): Promise<ResponseForecastRmDTO[]> => withRmPlanningSnapshot(prisma, (db) => getRmPlanningReport(db, query), 120_000);
+    request: QueryForecastRmDTO,
+): Promise<ResponseForecastRmDTO[]> => {
+    const query = await applyRecommendationSettings(prisma, request);
+    return withRmPlanningSnapshot(prisma, (db) => getRmPlanningReport(db, query), 120_000);
+};
 
 export const listOpenPo = async (
     rm_slug: string,
@@ -505,7 +512,7 @@ export const reportRows = async (request: import("@erp/shared/forecast/rm/rm-for
     const { ResponseForecastRmReportSchema } = await import("@erp/shared/forecast/rm/rm-forecast.schema");
     const { singleValue, DEFAULT_RM_PLANNING_COLUMNS } = await import("./internal/rm-planning.report.shared.js");
     const { deriveOpenPoPeriods } = await import("@erp/shared/forecast/rm/open-po-periods");
-    const query: QueryForecastRmDTO = { ...request.query, start_month: request.query?.start_month ?? request.query?.month, start_year: request.query?.start_year ?? request.query?.year };
+    const query = await applyRecommendationSettings(prisma, { ...request.query, start_month: request.query?.start_month ?? request.query?.month, start_year: request.query?.start_year ?? request.query?.year });
     const recommendation = query.group !== undefined;
     return prisma.$transaction(async tx => {
         await tx.$executeRaw`SET TRANSACTION READ ONLY`;

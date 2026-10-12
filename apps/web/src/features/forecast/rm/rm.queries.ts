@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import * as forecastRmService from "./rm.service";
 import * as planningService from "./planning.service";
+import * as recommendationSettingsService from "./recommendation-settings.service";
 import type {
     ForecastRmWorkOrderQueryDTO,
     QueryForecastRmDTO,
@@ -17,6 +18,7 @@ export const forecastRmKeys = {
         [...forecastRmKeys.all, "open-po", rm_slug, params] as const,
     history: (rm_slug: string, query: QueryRmWorkOrderHistoryDTO) =>
         [...forecastRmKeys.all, "history", rm_slug, query] as const,
+    recommendationSettings: () => [...forecastRmKeys.all, "settings"] as const,
 };
 
 export function getCurrentPeriod(now: Date = new Date()): { month: number; year: number } {
@@ -84,5 +86,13 @@ export const forecastRmQueries = {
         queryOptions({
             queryKey: forecastRmKeys.history(rm_slug, query),
             queryFn: () => forecastRmService.getWorkOrderHistory(rm_slug, query),
+        }),
+    // Shared by every user: always stale so each page load re-reads the saved
+    // horizons instead of serving another user's edit from the 15-minute cache.
+    recommendationSettings: () =>
+        queryOptions({
+            queryKey: forecastRmKeys.recommendationSettings(),
+            queryFn: () => recommendationSettingsService.list(),
+            staleTime: 0,
         }),
 };
