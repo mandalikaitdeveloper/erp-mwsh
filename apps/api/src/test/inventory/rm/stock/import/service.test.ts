@@ -91,6 +91,69 @@ describe("rmStockImportService.preview", () => {
   });
 });
 
+describe("rmStockImportService.preview — wide format", () => {
+  test("maps each warehouse column to a row with canonical slug (header case-insensitive)", async () => {
+    const rm = await seedRm("RM-SKIMP-BC-W01");
+    const wh = await seedWarehouse();
+    const buffer = Buffer.from(
+      `BARCODE,${wh.slug.toUpperCase()}\n${rm.barcode},12.5\n`,
+    );
+
+    const result = await importService.preview(buffer, ACTOR);
+    expect(result.total).toBe(1);
+    expect(result.valid).toBe(1);
+    expect(result.rows[0]).toEqual({
+      barcode: rm.barcode!,
+      location: wh.slug,
+      qty: 12.5,
+      errors: [],
+    });
+  });
+
+  test("skips empty cells but keeps explicit zero", async () => {
+    const a = await seedRm("RM-SKIMP-BC-W02");
+    const b = await seedRm("RM-SKIMP-BC-W03");
+    const wh = await seedWarehouse();
+    const buffer = Buffer.from(
+      `BARCODE,${wh.slug}\n${a.barcode},0\n${b.barcode},\n`,
+    );
+
+    const result = await importService.preview(buffer, ACTOR);
+    expect(result.total).toBe(1);
+    expect(result.rows[0]).toMatchObject({ barcode: a.barcode, qty: 0, errors: [] });
+  });
+
+  test("throws 400 naming valid slugs when a warehouse header is unknown", async () => {
+    const wh = await seedWarehouse();
+    const buffer = Buffer.from(`BARCODE,${wh.slug},GUDANG-ASING\nX,1,2\n`);
+    const error = await importService.preview(buffer, ACTOR).catch((e: unknown) => e);
+    expect(error).toMatchObject({ statusCode: 400 });
+    expect(String((error as Error).message)).toContain("gudang-asing");
+    expect(String((error as Error).message)).toContain(wh.slug);
+  });
+
+  test("throws 400 when wide header has no warehouse column", async () => {
+    const buffer = Buffer.from("BARCODE\nX\n");
+    await expect(importService.preview(buffer, ACTOR)).rejects.toMatchObject({
+      statusCode: 400,
+    });
+  });
+});
+
+describe("rmStockImportService.preview — long format location casing", () => {
+  test("matches LOCATION case-insensitively and returns canonical slug", async () => {
+    const rm = await seedRm("RM-SKIMP-BC-L01");
+    const wh = await seedWarehouse();
+    const buffer = Buffer.from(
+      `BARCODE,LOCATION,QTY\n${rm.barcode},${wh.slug.toUpperCase()},3\n`,
+    );
+
+    const result = await importService.preview(buffer, ACTOR);
+    expect(result.valid).toBe(1);
+    expect(result.rows[0]!.location).toBe(wh.slug);
+  });
+});
+
 describe("rmStockImportService.execute", () => {
   test("throws 400 when cache missing", async () => {
     await expect(

@@ -55,6 +55,14 @@
 
 ### Changed
 
+- Import Stock RM now also accepts a wide CSV: `BARCODE` followed by one
+  column per RM warehouse slug (e.g. `BARCODE,grm-kdn,grm-prd`), one row per
+  material. Each non-empty cell becomes one preview row; empty cells are
+  skipped and an explicit `0` still sets stock to 0. Warehouse headers and the
+  long-format `LOCATION` value are lowercased before matching, and an unknown
+  warehouse header fails the upload with the list of valid RM slugs. The
+  existing `BARCODE,LOCATION,QTY` format is unchanged.
+
 - Outlet Safety Stock now follows the Outlet Safety Stock spreadsheet: per outlet
   × product `ROUND(sample SD of weekly Sales × Z)` instead of `CEIL`, so small
   outlets no longer round up to 1 (the spreadsheet's PW110P-GOR example drops
