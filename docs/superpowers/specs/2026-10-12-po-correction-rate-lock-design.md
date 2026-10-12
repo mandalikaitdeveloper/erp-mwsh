@@ -190,9 +190,11 @@ amounts "Estimasi (kurs belum dikunci)".
 **Approval** (`approvePurchaseOrder`, after PO + items are locked, same transaction):
 
 1. Currency = `po.currency` (not re-read from supplier).
-2. Non-IDR: latest valid `ExchangeRateHistory` snapshot (same `VALID_SNAPSHOT_WHERE`
-   ordering as the Work Order lock) that has a value for the currency
-   (`jpy_sell` is nullable). None → 400 `PURCHASE_EXCHANGE_RATE_UNAVAILABLE`.
+2. Non-IDR: latest `ExchangeRateHistory` snapshot (ordered by `fetched_at`
+   desc) whose column for the PO currency is `> 0`. Validity is **per
+   currency** — unlike the Work Order lock's `VALID_SNAPSHOT_WHERE`, a null/0
+   value for another currency (e.g. `jpy_sell`) does not disqualify a snapshot
+   for a USD PO. None → 400 `PURCHASE_EXCHANGE_RATE_UNAVAILABLE`.
    IDR: rate 1, no FK.
 3. `expected_exchange_rate_history_id` from the body must equal the resolved
    snapshot id (both `null` for IDR) → else 409 `PURCHASE_EXCHANGE_RATE_CHANGED`.
@@ -218,7 +220,10 @@ cancellation and payment-term amend keep using the locked rate (existing);
 line snapshots are not overwritten; header totals follow cancellations as today.
 
 **Writers:** every path that writes items (draft create, draft replace,
-approval lock) sets the three snapshot columns.
+approval lock) sets the three snapshot columns. **Readers** fall back to
+`round2(ordered_qty × unit_price)` (× `exchange_rate`) when a column is null —
+only rows written by the previous API between `migrate deploy` and the new API
+start can be null.
 
 **Backfill:** migration fills item `unit_price_idr`, `line_total`,
 `line_total_idr` for all existing POs from stored `unit_price`, `ordered_qty`,
@@ -306,7 +311,9 @@ Additive migration `po_correction_rate_lock`:
 - `PurchaseOrder`: `exchange_rate_history_id String?` (FK → `ExchangeRateHistory`,
   `onDelete: Restrict`) + `@@index([exchange_rate_history_id])`.
 - `PurchaseOrderItem`: `unit_price_idr`, `line_total`, `line_total_idr`
-  `Decimal(18,2)`, backfilled then set `NOT NULL` in the same migration.
+  `Decimal(18,2)` **nullable**, backfilled in the same migration. They are not
+  made `NOT NULL`, so the API version still running during `migrate deploy`
+  keeps writing drafts (rollout compatibility; plan review F1).
 - List badge: list `findMany` includes the latest approval per PO
   (`approvals: { orderBy: { submission_no: "desc" }, take: 1 }`), covered by the
   existing `@@unique([purchase_order_id, submission_no])`.
@@ -333,8 +340,11 @@ Gates: typecheck, check, test, build, `check:security` with security-review evid
 
 ## 7. Rollout
 
-- `prisma migrate deploy` in production **before** the new web build is live
-  (breaking correction contract; FE and BE released together).
+- `prisma migrate deploy` in production first — safe with the current API
+  running (additive nullable columns, backfill, `reason` relaxed).
+- Then deploy the new API and web together (the final correction/approve
+  contract is breaking between web and API). Implementation follows
+  expand → migrate → contract so every intermediate commit stays green.
 - Backfill runs inside the migration; verify on a production snapshot count.
 - Docs: `docs/App/purchase/PRD.md` and `business-flow.md` (correction rules,
   approval lock, endpoints/errors), CHANGELOG.
