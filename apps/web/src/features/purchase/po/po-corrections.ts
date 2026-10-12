@@ -191,6 +191,9 @@ export function formatCorrectionValue(field: string | null, value: unknown, curr
     return field === "percent_of_total" || field === "percent_value" ? `${text}%` : text;
 }
 
+/** Mirrors `corrections.max(100)` in RequestPurchaseOrderCorrectionSchema. */
+const MAX_CORRECTIONS = 100;
+
 export type SuggestionDraft = { value: string; reason: string };
 export type SuggestionDrafts = Record<string, SuggestionDraft>;
 type Candidate = { key: string; correction: PurchaseOrderCorrectionInputDTO; current: CorrectionValue };
@@ -204,7 +207,7 @@ export function buildCorrectionRequest(
     drafts: SuggestionDrafts,
     reason: string,
     expectedVersion: number,
-): { body?: RequestPurchaseOrderCorrectionDTO; errors: Record<string, string>; reasonError?: string } {
+): { body?: RequestPurchaseOrderCorrectionDTO; errors: Record<string, string>; reasonError?: string; formError?: string } {
     const errors: Record<string, string> = {};
     const candidates: Candidate[] = [];
     const note = (noteKey: string): string | null => drafts[noteKey]?.reason.trim() || null;
@@ -253,16 +256,22 @@ export function buildCorrectionRequest(
     };
     const parsed = RequestPurchaseOrderCorrectionSchema.safeParse(body);
     let reasonError: string | undefined;
+    let formError: string | undefined;
     if (!parsed.success) {
         for (const issue of parsed.error.issues) {
             const [root, index] = issue.path;
-            if (root === "reason") reasonError = "Alasan umum wajib diisi";
+            if (root === "reason") { reasonError = "Alasan umum wajib diisi"; continue; }
             const candidate = root === "corrections" && typeof index === "number" ? candidates[index] : undefined;
-            if (candidate && !errors[candidate.key]) errors[candidate.key] = issue.message;
+            if (candidate) { if (!errors[candidate.key]) errors[candidate.key] = issue.message; continue; }
+            // Issues without a row (e.g. the 100-suggestion cap) must still reach the user.
+            formError ??= issue.message;
         }
     }
+    if (candidates.length > MAX_CORRECTIONS) formError = `Maksimal ${MAX_CORRECTIONS} usulan per pengajuan (saat ini ${candidates.length})`;
     if (!trimmedReason) reasonError = "Alasan umum wajib diisi";
-    if (reasonError || Object.keys(errors).length > 0 || !parsed.success) return { errors, reasonError };
+    if (reasonError || formError || Object.keys(errors).length > 0 || !parsed.success) {
+        return { errors, ...(reasonError ? { reasonError } : {}), ...(formError ? { formError } : {}) };
+    }
     return { body, errors };
 }
 

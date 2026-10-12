@@ -131,3 +131,23 @@ describe("correctedAnchors", () => {
         expect(correctedAnchors({ ...po, status: "ORDERED" })).toEqual({ rmSlugs: [], termIndexes: [], chargeIndexes: [] });
     });
 });
+
+describe("buildCorrectionRequest limits", () => {
+    const poWith = (count: number) => buildPurchaseOrder({ items: Array.from({ length: count }, (_, i) => ({ rmSlug: `rm-${i}`, qty: 10, price: 1000 })) });
+    const draftsFor = (count: number) => Object.fromEntries(Array.from({ length: count }).flatMap((_, i) => [
+        [`PO_ITEM:rm-${i}:ordered_qty`, { value: "11", reason: "" }],
+        [`PO_ITEM:rm-${i}:unit_price`, { value: "999", reason: "" }],
+    ]));
+
+    it("accepts exactly 100 suggestions", () => {
+        const result = buildCorrectionRequest(poWith(50), draftsFor(50), "Cek", 2);
+        expect(result.formError).toBeUndefined();
+        expect(result.body?.corrections).toHaveLength(100);
+    });
+
+    it("rejects more than 100 suggestions with a visible message", () => {
+        const result = buildCorrectionRequest(poWith(51), draftsFor(51), "Cek", 2);
+        expect(result.body).toBeUndefined();
+        expect(result.formError).toBe("Maksimal 100 usulan per pengajuan (saat ini 102)");
+    });
+});

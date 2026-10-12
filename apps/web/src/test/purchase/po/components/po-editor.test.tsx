@@ -1879,5 +1879,14 @@ describe("PurchaseOrderEditor", () => {
 
         expect(await screen.findByText("Semua sesuai")).toBeDefined();
         expect(screen.getByText("Sesuai usulan approver")).toBeDefined();
+
+        // Editing back to the old value must bring the pending state back, repeatedly.
+        const qty = screen.getByLabelText(/^qty order$/i);
+        fireEvent.change(qty, { target: { value: "1" } });
+        expect(await screen.findByText("1 belum sesuai")).toBeDefined();
+        fireEvent.change(qty, { target: { value: "3" } });
+        expect(await screen.findByText("Semua sesuai")).toBeDefined();
+        fireEvent.change(qty, { target: { value: "2" } });
+        expect(await screen.findByText("1 belum sesuai")).toBeDefined();
     });
 });

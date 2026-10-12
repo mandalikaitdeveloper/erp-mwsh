@@ -302,7 +302,7 @@ describe("purchasePoService", () => {
 describe("approval preview", () => {
     test("GETs the approval preview and parses dates", async () => {
         apiFetchMock.mockResolvedValue({
-            currency: "USD", exchange_rate: 16000, exchange_rate_history_id: "s1", fetched_at: "2026-10-12T00:00:00.000Z", stale: false,
+            version: 2, currency: "USD", exchange_rate: 16000, exchange_rate_history_id: "s1", fetched_at: "2026-10-12T00:00:00.000Z", stale: false,
             subtotal_amount: 1, subtotal_amount_idr: 16000, total_amount: 1, total_amount_idr: 16000, draft_total_amount_idr: 15000,
         } as never);
         const result = await poService.getPurchaseOrderApprovalPreview("po 1");

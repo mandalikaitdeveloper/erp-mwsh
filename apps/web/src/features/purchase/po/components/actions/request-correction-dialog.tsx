@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { XCircle } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { useForm } from "react-hook-form";
+import { Form } from "@/components/ui/form/main";
+import { TextareaForm } from "@/components/ui/form/text.area";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { useActionPurchaseOrder } from "../../use.po";
 import { buildCorrectionRequest, getPreviousOutcomes, type SuggestionDraft, type SuggestionDrafts } from "../../po-corrections";
@@ -23,20 +24,21 @@ export function RequestCorrectionDialog({
 }) {
     const { requestCorrection, refreshAfterConflict } = useActionPurchaseOrder();
     const { currentVersion, isStale, isReloading, markStale, reload } = useConflictReload({ open, slug: po.slug, version: po.version, refreshAfterConflict });
-    const [reason, setReason] = useState("");
+    // The general reason lives in the form; per-row drafts stay in state because their keys
+    // (`PO_ITEM:<slug>:<field>`) are not react-hook-form paths. Validation runs through the shared
+    // request schema inside buildCorrectionRequest.
+    const form = useForm<{ reason: string }>({ defaultValues: { reason: "" } });
     const [drafts, setDrafts] = useState<SuggestionDrafts>({});
     const [errors, setErrors] = useState<Record<string, string>>({});
-    const [reasonError, setReasonError] = useState<string | null>(null);
     const [rootError, setRootError] = useState<string | null>(null);
 
     useEffect(() => {
         if (!open) return;
-        setReason("");
+        form.reset({ reason: "" });
         setDrafts({});
         setErrors({});
-        setReasonError(null);
         setRootError(null);
-    }, [open, po.slug]);
+    }, [open, po.slug, form]);
 
     const updateDraft = (key: string, next: SuggestionDraft) => {
         setDrafts((current) => ({ ...current, [key]: next }));
@@ -47,13 +49,13 @@ export function RequestCorrectionDialog({
         });
     };
 
-    const submit = (event: React.FormEvent) => {
-        event.preventDefault();
+    const submit = ({ reason }: { reason: string }) => {
         const result = buildCorrectionRequest(po, drafts, reason, currentVersion);
         setErrors(result.errors);
-        setReasonError(result.reasonError ?? null);
+        if (result.reasonError) form.setError("reason", { message: result.reasonError });
+        else form.clearErrors("reason");
+        setRootError(result.formError ?? null);
         if (!result.body) return;
-        setRootError(null);
         requestCorrection.mutate(
             { slug: po.slug, body: result.body },
             {
@@ -82,24 +84,18 @@ export function RequestCorrectionDialog({
                 </DialogHeader>
                 {isStale && <PoConflictNotice reloading={isReloading} onReload={() => void reload().catch(() => undefined)} />}
 
-                <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
+                <Form methods={form} onSubmit={form.handleSubmit(submit)} className="flex flex-col gap-4">
                     <PoCorrectionOutcomes outcomes={getPreviousOutcomes(po)} currency={po.currency} />
 
-                    <div className="flex flex-col gap-1.5">
-                        <Label htmlFor="correction-reason" className="text-[10px] font-extrabold uppercase text-muted-foreground">
-                            Alasan umum <span className="text-destructive">*</span>
-                        </Label>
-                        <Textarea
-                            id="correction-reason"
-                            maxLength={500}
-                            placeholder="Jelaskan kenapa PO ini perlu dikoreksi"
-                            value={reason}
-                            onChange={(event) => { setReason(event.target.value); setReasonError(null); }}
-                            aria-invalid={reasonError ? true : undefined}
-                            className={reasonError ? "border-destructive" : undefined}
-                        />
-                        {reasonError && <p className="text-[11px] text-destructive">{reasonError}</p>}
-                    </div>
+                    <TextareaForm
+                        name="reason"
+                        control={form.control}
+                        // No native `required`: it would block submit before the shared-schema message shows.
+                        label="Alasan umum *"
+                        maxLength={500}
+                        placeholder="Jelaskan kenapa PO ini perlu dikoreksi"
+                        error={form.formState.errors.reason}
+                    />
 
                     <div className="flex flex-col gap-1 border-t border-border pt-4">
                         <p className="text-sm font-semibold text-foreground">Usulan per baris (opsional)</p>
@@ -114,7 +110,7 @@ export function RequestCorrectionDialog({
                             {requestCorrection.isPending ? "Memproses..." : "Minta Koreksi"}
                         </Button>
                     </div>
-                </form>
+                </Form>
             </DialogContent>
         </Dialog>
     );
