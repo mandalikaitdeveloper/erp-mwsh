@@ -70,6 +70,10 @@ export function usePurchaseOrderApprovalQuery(query: import("@erp/shared/purchas
 
 // Wait, let's look at how usePurchaseOrderTableState is implemented.
 /** Detail read, disabled when the PO is inactive. */
+export function usePurchaseOrderApprovalPreview(slug: string, enabled: boolean) {
+    return useQuery({ ...poQueries.approvalPreview(slug), enabled });
+}
+
 export function usePurchaseOrderDetail(slug: string | null) {
     const options = poQueries.detail(slug ?? "");
     return useQuery({
@@ -305,6 +309,8 @@ export function useActionPurchaseOrder() {
         mutationFn: ({ slug, body }) => poService.approvePurchaseOrder(slug, body),
         onSuccess: () => void invalidate(),
         onError: (error, { slug }) => { if (error.status === 409) void refreshAfterConflict(slug).catch(() => undefined); },
+        // Version or rate conflicts both need a fresh preview before the next confirm.
+        onSettled: (_data, _error, { slug }) => void queryClient.invalidateQueries({ queryKey: purchasePoKeys.approvalPreview(slug) }),
     });
     const requestCorrection = useMutation<ResponsePurchaseOrderDTO, ApiClientError, { slug: string; body: RequestPurchaseOrderCorrectionDTO }>({
         mutationFn: ({ slug, body }) => poService.requestPurchaseOrderCorrection(slug, body),

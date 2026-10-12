@@ -12,8 +12,10 @@ import {
 import type {
     RequestPurchaseOrderApproveDTO,
     RequestPurchaseOrderCorrectionDTO,
+    ResponsePurchaseOrderApprovalPreviewDTO,
     RequestPurchaseOrderSubmitDTO,
 } from "@erp/shared/purchase/approval/approval.schema";
+import { ResponsePurchaseOrderApprovalPreviewSchema } from "@erp/shared/purchase/approval/approval.schema";
 
 const BASE = "/purchase/po";
 
@@ -106,6 +108,10 @@ export const submitPurchaseOrder = (
 export const approvePurchaseOrder = (slug: string, body: RequestPurchaseOrderApproveDTO): Promise<ResponsePurchaseOrderDTO> =>
     apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/approve`, { method: "POST", json: body })
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
+
+export const getPurchaseOrderApprovalPreview = (slug: string): Promise<ResponsePurchaseOrderApprovalPreviewDTO> =>
+    apiFetch<ResponsePurchaseOrderApprovalPreviewDTO>(`${BASE}/${encodeURIComponent(slug)}/approval-preview`, { method: "GET" })
+        .then((response) => ResponsePurchaseOrderApprovalPreviewSchema.parse(response));
 
 export const requestPurchaseOrderCorrection = (slug: string, body: RequestPurchaseOrderCorrectionDTO): Promise<ResponsePurchaseOrderDTO> =>
     apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/request-correction`, { method: "POST", json: body })

@@ -14,6 +14,8 @@ const cancelPurchaseOrderMock = vi.fn();
 const unpayPurchaseOrderPaymentTermMock = vi.fn();
 const listMock = vi.fn();
 const detailMock = vi.fn();
+const approvePurchaseOrderMock = vi.fn();
+const getPurchaseOrderApprovalPreviewMock = vi.fn();
 
 vi.mock("@/features/purchase/po/po.service", () => ({
     list: (...args: unknown[]) => listMock(...args),
@@ -25,6 +27,8 @@ vi.mock("@/features/purchase/po/po.service", () => ({
     amendPurchaseOrder: (...args: unknown[]) => amendPurchaseOrderMock(...args),
     cancelPurchaseOrder: (...args: unknown[]) => cancelPurchaseOrderMock(...args),
     unpayPurchaseOrderPaymentTerm: (...args: unknown[]) => unpayPurchaseOrderPaymentTermMock(...args),
+    approvePurchaseOrder: (...args: unknown[]) => approvePurchaseOrderMock(...args),
+    getPurchaseOrderApprovalPreview: (...args: unknown[]) => getPurchaseOrderApprovalPreviewMock(...args),
 }));
 vi.mock("jotai", async (importOriginal) => {
     const actual = await importOriginal<typeof import("jotai")>();
@@ -37,6 +41,7 @@ import {
     useActionPurchaseOrderPayTerm,
     useFormPurchaseOrder,
     usePurchaseOrder,
+    usePurchaseOrderApprovalPreview,
     usePurchaseOrderDetail,
     usePurchaseOrderTableState,
 } from "@/features/purchase/po/use.po";
@@ -349,5 +354,36 @@ describe("usePurchaseOrderTableState scope", () => {
 
         expect(result.current.queryParams.po_month).toBeUndefined();
         expect(result.current.queryParams.po_year).toBeUndefined();
+    });
+});
+
+describe("approval preview hook", () => {
+    beforeEach(() => {
+        approvePurchaseOrderMock.mockReset();
+        getPurchaseOrderApprovalPreviewMock.mockReset();
+    });
+
+    test("does not fetch while the dialog is closed", async () => {
+        const { result } = renderHook(() => usePurchaseOrderApprovalPreview("po-a", false), { wrapper });
+        await waitFor(() => expect(result.current.fetchStatus).toBe("idle"));
+        expect(getPurchaseOrderApprovalPreviewMock).not.toHaveBeenCalled();
+    });
+
+    test("a 409 on approve invalidates the preview so the rate reloads", async () => {
+        approvePurchaseOrderMock.mockRejectedValueOnce(Object.assign(new Error("Kurs berubah"), { status: 409 }));
+        detailMock.mockResolvedValue({ slug: "po-a", version: 2 });
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const qcWrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+        const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
+        const { result } = renderHook(() => useActionPurchaseOrder(), { wrapper: qcWrapper });
+        result.current.approve.mutate({ slug: "po-a", body: { expected_version: 2, expected_exchange_rate_history_id: "s1" } });
+        await waitFor(() => expect(approvePurchaseOrderMock).toHaveBeenCalledTimes(1));
+        await waitFor(() => {
+            const keys = invalidateSpy.mock.calls.flatMap((call) => {
+                const filter = call[0];
+                return filter && "queryKey" in filter && filter.queryKey ? [JSON.stringify(filter.queryKey)] : [];
+            });
+            expect(keys).toContain(JSON.stringify(purchasePoKeys.approvalPreview("po-a")));
+        });
     });
 });
