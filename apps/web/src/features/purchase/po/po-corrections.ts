@@ -1,0 +1,185 @@
+import { PurchaseApprovalCorrectionFieldEnumSchema } from "@erp/shared/enums";
+import type {
+    PurchaseApprovalCorrectionFieldDTO,
+    PurchaseApprovalCorrectionOutcomeDTO,
+    PurchaseApprovalCorrectionScopeDTO,
+} from "@erp/shared/enums";
+import type { ResponsePurchaseApprovalCorrectionDTO } from "@erp/shared/purchase/approval/approval.schema";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import {
+    resolveCorrectionOutcome,
+    toCorrectionDay,
+    type CorrectionRowsSnapshot,
+    type CorrectionTarget,
+    type CorrectionValue,
+} from "@erp/shared/purchase/approval/correction-outcome";
+import { formatCurrencyAmount } from "@/lib/utils";
+
+// The parts of a PO form this module reads. Main editor forms hold all three; the subform
+// drawers hold only `charges` or `payment_terms`, so every helper works on a slice merged
+// over the saved PO and only applies suggestions to scopes the slice owns.
+type FormItemSlice = { rm_slug: string; ordered_qty: string; unit_price: string; override_reason?: string | null };
+type FormTermSlice = { percent_of_total: string; due_date: string };
+type FormChargeSlice = { charge_type: "PERCENT" | "FIXED"; percent_value?: string; fixed_amount?: string };
+export type CorrectionFormSlice = {
+    items?: ReadonlyArray<FormItemSlice>;
+    payment_terms?: ReadonlyArray<FormTermSlice>;
+    charges?: ReadonlyArray<FormChargeSlice>;
+};
+export type CorrectionFormScope = "PO_ITEM" | "PAYMENT_TERM" | "CHARGE";
+export type CorrectionFormPatch = Array<{ path: string; value: string }>;
+export type ActiveCorrections = {
+    submissionNo: number;
+    decidedBy: string | null;
+    reason: string | null;
+    corrections: ResponsePurchaseApprovalCorrectionDTO[];
+};
+
+export const CORRECTION_SCOPE_LABELS: Record<PurchaseApprovalCorrectionScopeDTO, string> = {
+    PO_HEADER: "Header PO",
+    PO_ITEM: "Baris Item",
+    PAYMENT_TERM: "Termin Pembayaran",
+    CHARGE: "Biaya Tambahan",
+};
+export const CORRECTION_FIELD_LABELS: Record<PurchaseApprovalCorrectionFieldDTO, string> = {
+    ordered_qty: "Qty",
+    unit_price: "Harga Satuan",
+    percent_of_total: "Persentase",
+    due_date: "Jatuh Tempo",
+    fixed_amount: "Nominal",
+    percent_value: "Persentase Biaya",
+};
+export const CORRECTION_OUTCOME_LABELS: Record<PurchaseApprovalCorrectionOutcomeDTO, string> = {
+    APPLIED: "Diterapkan",
+    CHANGED: "Diubah berbeda",
+    UNCHANGED: "Tidak diubah",
+    REMOVED: "Baris dihapus",
+};
+
+export const correctionFieldLabel = (field: string | null): string => {
+    const parsed = PurchaseApprovalCorrectionFieldEnumSchema.safeParse(field);
+    return parsed.success ? CORRECTION_FIELD_LABELS[parsed.data] : "Seluruh bagian";
+};
+
+export const scopesOfSlice = (slice: CorrectionFormSlice): CorrectionFormScope[] => [
+    ...(slice.items ? (["PO_ITEM"] as const) : []),
+    ...(slice.payment_terms ? (["PAYMENT_TERM"] as const) : []),
+    ...(slice.charges ? (["CHARGE"] as const) : []),
+];
+
+const toActive = (approval: NonNullable<ResponsePurchaseOrderDTO["approvals"]>[number]): ActiveCorrections => ({
+    submissionNo: approval.submission_no,
+    decidedBy: approval.decided_by,
+    reason: approval.reason,
+    corrections: approval.corrections,
+});
+const latestFirst = (po: ResponsePurchaseOrderDTO) => [...(po.approvals ?? [])].sort((a, b) => b.submission_no - a.submission_no);
+
+/** Corrections the creator still has to act on: latest round, only while the PO is DRAFT. */
+export function getActiveCorrections(po: ResponsePurchaseOrderDTO): ActiveCorrections | null {
+    if (po.status !== "DRAFT") return null;
+    const latest = latestFirst(po)[0];
+    return latest && latest.decision === "CORRECTION_REQUESTED" ? toActive(latest) : null;
+}
+
+/** The latest correction round whose outcomes were frozen on resubmit (shown to approvers). */
+export function getPreviousOutcomes(po: ResponsePurchaseOrderDTO): ActiveCorrections | null {
+    const round = latestFirst(po).find((approval) =>
+        approval.decision === "CORRECTION_REQUESTED" && approval.corrections.some((c) => c.outcome != null));
+    return round ? toActive(round) : null;
+}
+
+const scalar = (value: unknown): CorrectionValue | null =>
+    typeof value === "number" || typeof value === "string" ? value : null;
+
+export function toCorrectionTargetFromResponse(c: ResponsePurchaseApprovalCorrectionDTO): CorrectionTarget | null {
+    if (c.is_legacy) return null;
+    const parsed = PurchaseApprovalCorrectionFieldEnumSchema.safeParse(c.field);
+    if (!parsed.success) return null;
+    const field = parsed.data;
+    if (c.scope === "PO_ITEM" && c.anchor_rm_slug && (field === "ordered_qty" || field === "unit_price")) {
+        return { scope: "PO_ITEM", rm_slug: c.anchor_rm_slug, field };
+    }
+    if (c.anchor_sort_order == null) return null;
+    if (c.scope === "PAYMENT_TERM" && (field === "percent_of_total" || field === "due_date")) {
+        return { scope: "PAYMENT_TERM", sort_order: c.anchor_sort_order, field };
+    }
+    if (c.scope === "CHARGE" && (field === "fixed_amount" || field === "percent_value")) {
+        return { scope: "CHARGE", sort_order: c.anchor_sort_order, field };
+    }
+    return null;
+}
+
+export function savedRowsSnapshot(po: ResponsePurchaseOrderDTO): CorrectionRowsSnapshot {
+    return {
+        items: (po.items ?? []).map((item) => ({ rm_slug: item.rm.slug, ordered_qty: item.ordered_qty, unit_price: item.unit_price })),
+        payment_terms: (po.payment_terms ?? []).map((term) => ({ percent_of_total: term.percent_of_total, due_date: toCorrectionDay(term.due_date) })),
+        charges: (po.charges ?? []).map((charge) => ({
+            charge_type: charge.charge_type,
+            percent_value: charge.percent_value,
+            fixed_amount: charge.charge_type === "FIXED" ? charge.amount : null,
+        })),
+    };
+}
+
+/** Saved PO with the collections the current form owns replaced by the form's (string) values. */
+export function mergedRowsSnapshot(po: ResponsePurchaseOrderDTO, slice: CorrectionFormSlice): CorrectionRowsSnapshot {
+    const saved = savedRowsSnapshot(po);
+    return {
+        items: slice.items
+            ? slice.items.map((item) => ({ rm_slug: item.rm_slug, ordered_qty: Number(item.ordered_qty), unit_price: Number(item.unit_price) }))
+            : saved.items,
+        payment_terms: slice.payment_terms
+            ? slice.payment_terms.map((term) => ({ percent_of_total: Number(term.percent_of_total), due_date: term.due_date }))
+            : saved.payment_terms,
+        charges: slice.charges
+            ? slice.charges.map((charge) => ({
+                charge_type: charge.charge_type,
+                percent_value: charge.charge_type === "PERCENT" ? Number(charge.percent_value) : null,
+                fixed_amount: charge.charge_type === "FIXED" ? Number(charge.fixed_amount) : null,
+            }))
+            : saved.charges,
+    };
+}
+
+export function liveCorrectionState(c: ResponsePurchaseApprovalCorrectionDTO, rows: CorrectionRowsSnapshot): PurchaseApprovalCorrectionOutcomeDTO | null {
+    const target = toCorrectionTargetFromResponse(c);
+    const previous = scalar(c.previous_value);
+    const suggested = scalar(c.suggested_value);
+    if (!target || previous === null || suggested === null) return null;
+    return resolveCorrectionOutcome({ target, previous_value: previous, suggested_value: suggested }, rows).outcome;
+}
+
+/** Form writes for `Terapkan`; empty when the scope is not owned by this form or the anchor no longer fits. */
+export function applyCorrectionPatch(c: ResponsePurchaseApprovalCorrectionDTO, slice: CorrectionFormSlice, submissionNo: number): CorrectionFormPatch {
+    const target = toCorrectionTargetFromResponse(c);
+    const suggested = scalar(c.suggested_value);
+    if (!target || suggested === null || !scopesOfSlice(slice).includes(target.scope)) return [];
+    const value = String(suggested);
+    if (target.scope === "PO_ITEM") {
+        const index = (slice.items ?? []).findIndex((item) => item.rm_slug === target.rm_slug);
+        const item = slice.items?.[index];
+        if (!item) return [];
+        const patch: CorrectionFormPatch = [{ path: `items.${index}.${target.field}`, value }];
+        if (target.field === "unit_price" && !(item.override_reason ?? "").trim()) {
+            patch.push({ path: `items.${index}.override_reason`, value: `Sesuai koreksi approval #${submissionNo}` });
+        }
+        return patch;
+    }
+    if (target.scope === "PAYMENT_TERM") {
+        return slice.payment_terms?.[target.sort_order] ? [{ path: `payment_terms.${target.sort_order}.${target.field}`, value }] : [];
+    }
+    const charge = slice.charges?.[target.sort_order];
+    const fits = charge && (target.field === "fixed_amount" ? charge.charge_type === "FIXED" : charge.charge_type === "PERCENT");
+    return fits ? [{ path: `charges.${target.sort_order}.${target.field}`, value }] : [];
+}
+
+export function formatCorrectionValue(field: string | null, value: unknown, currency: ResponsePurchaseOrderDTO["currency"]): string {
+    const v = scalar(value);
+    if (v === null) return "—";
+    if (field === "due_date") return new Date(`${toCorrectionDay(String(v))}T00:00:00.000Z`).toLocaleDateString("id-ID", { timeZone: "UTC" });
+    const number = Number(v);
+    if (field === "unit_price" || field === "fixed_amount") return formatCurrencyAmount(number, currency);
+    const text = number.toLocaleString("id-ID", { maximumFractionDigits: 2 });
+    return field === "percent_of_total" || field === "percent_value" ? `${text}%` : text;
+}

@@ -1,0 +1,83 @@
+import { describe, expect, it } from "vitest";
+import type { ResponsePurchaseApprovalCorrectionDTO } from "@erp/shared/purchase/approval/approval.schema";
+import {
+    applyCorrectionPatch,
+    getActiveCorrections,
+    getPreviousOutcomes,
+    liveCorrectionState,
+    mergedRowsSnapshot,
+    scopesOfSlice,
+    type CorrectionFormSlice,
+} from "@/features/purchase/po/po-corrections";
+import { buildPurchaseOrder } from "./fixtures";
+
+const created = new Date("2026-10-02T00:00:00.000Z");
+const correction = (overrides: Partial<ResponsePurchaseApprovalCorrectionDTO>): ResponsePurchaseApprovalCorrectionDTO => ({
+    id: "c1", scope: "PO_ITEM", field: "ordered_qty", anchor_rm_slug: "rm-a", anchor_sort_order: null, anchor_label: "RM-A · Ethanol",
+    previous_value: 100, suggested_value: 80, reason: null, status: "OPEN", outcome: null, outcome_value: null, is_legacy: false,
+    addressed_at: null, created_at: created, ...overrides,
+});
+const itemQty = correction({});
+const itemPrice = correction({ id: "c2", field: "unit_price", previous_value: 2.5, suggested_value: 2.3 });
+const termDue = correction({ id: "t", scope: "PAYMENT_TERM", field: "due_date", anchor_rm_slug: null, anchor_sort_order: 0, previous_value: "2026-11-01", suggested_value: "2026-12-01" });
+const chargeFixed = correction({ id: "ch", scope: "CHARGE", field: "fixed_amount", anchor_rm_slug: null, anchor_sort_order: 0, previous_value: 120, suggested_value: 90 });
+
+const savedPo = () => buildPurchaseOrder({
+    currency: "USD",
+    items: [{ rmSlug: "rm-a", qty: 100, price: 2.5 }],
+    payment_terms: [{ percent_of_total: 100, due_date: "2026-11-01T00:00:00.000Z" }],
+});
+const itemSlice = (overrides: Record<string, string> = {}): CorrectionFormSlice => ({
+    items: [{ rm_slug: "rm-a", ordered_qty: "100", unit_price: "2.5", override_reason: "", ...overrides }],
+});
+
+describe("po-corrections", () => {
+    it("returns corrections of the latest CORRECTION_REQUESTED approval only while DRAFT", () => {
+        const po = buildPurchaseOrder({ approvals: [
+            { submission_no: 1, decision: "CORRECTION_REQUESTED", corrections: [itemQty] },
+            { submission_no: 2, decision: "CORRECTION_REQUESTED", reason: "lagi", corrections: [itemPrice] },
+        ] });
+        expect(getActiveCorrections(po)?.corrections.map((c) => c.id)).toEqual(["c2"]);
+        expect(getActiveCorrections(po)?.submissionNo).toBe(2);
+        expect(getActiveCorrections({ ...po, status: "PENDING_APPROVAL" })).toBeNull();
+    });
+
+    it("previous outcomes come from the latest correction round that has frozen outcomes", () => {
+        const frozen = correction({ status: "ADDRESSED", outcome: "UNCHANGED", outcome_value: 100 });
+        const po = buildPurchaseOrder({ status: "PENDING_APPROVAL", approvals: [
+            { submission_no: 1, decision: "CORRECTION_REQUESTED", corrections: [frozen] },
+            { submission_no: 2, decision: "PENDING", corrections: [] },
+        ] });
+        expect(getPreviousOutcomes(po)?.corrections).toEqual([frozen]);
+    });
+
+    it("live state follows the merged slice", () => {
+        expect(liveCorrectionState(itemQty, mergedRowsSnapshot(savedPo(), itemSlice()))).toBe("UNCHANGED");
+        expect(liveCorrectionState(itemQty, mergedRowsSnapshot(savedPo(), itemSlice({ ordered_qty: "80" })))).toBe("APPLIED");
+        expect(liveCorrectionState(itemQty, mergedRowsSnapshot(savedPo(), { items: [] }))).toBe("REMOVED");
+        expect(liveCorrectionState(correction({ is_legacy: true, field: null }), mergedRowsSnapshot(savedPo(), itemSlice()))).toBeNull();
+    });
+
+    it("a terms-only slice (subform drawer) still evaluates item corrections from the saved PO", () => {
+        const termsOnly: CorrectionFormSlice = { payment_terms: [{ percent_of_total: "100", due_date: "2026-12-01" }] };
+        expect(scopesOfSlice(termsOnly)).toEqual(["PAYMENT_TERM"]);
+        expect(liveCorrectionState(itemQty, mergedRowsSnapshot(savedPo(), termsOnly))).toBe("UNCHANGED");
+        expect(liveCorrectionState(termDue, mergedRowsSnapshot(savedPo(), termsOnly))).toBe("APPLIED");
+        expect(applyCorrectionPatch(itemQty, termsOnly, 2)).toEqual([]);
+        expect(applyCorrectionPatch(termDue, termsOnly, 2)).toEqual([{ path: "payment_terms.0.due_date", value: "2026-12-01" }]);
+    });
+
+    it("apply unit_price fills override reason only when empty", () => {
+        expect(applyCorrectionPatch(itemPrice, itemSlice(), 2)).toEqual([
+            { path: "items.0.unit_price", value: "2.3" },
+            { path: "items.0.override_reason", value: "Sesuai koreksi approval #2" },
+        ]);
+        expect(applyCorrectionPatch(itemPrice, itemSlice({ override_reason: "nego" }), 2)).toEqual([{ path: "items.0.unit_price", value: "2.3" }]);
+    });
+
+    it("apply is empty when the anchor index is gone or the charge type does not fit", () => {
+        expect(applyCorrectionPatch({ ...termDue, anchor_sort_order: 4 }, { payment_terms: [] }, 1)).toEqual([]);
+        expect(applyCorrectionPatch(chargeFixed, { charges: [{ charge_type: "PERCENT", percent_value: "2", fixed_amount: "" }] }, 1)).toEqual([]);
+        expect(applyCorrectionPatch(chargeFixed, { charges: [{ charge_type: "FIXED", percent_value: "", fixed_amount: "120" }] }, 1)).toEqual([{ path: "charges.0.fixed_amount", value: "90" }]);
+    });
+});

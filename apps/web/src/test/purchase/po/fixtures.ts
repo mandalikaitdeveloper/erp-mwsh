@@ -35,3 +35,42 @@ export const fullDraftPoFixture = {
     receipts: [],
     timeline: [],
 };
+
+import { ResponsePurchaseOrderSchema, type ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import type { ResponsePurchaseApprovalCorrectionDTO, ResponsePurchaseApprovalDTO } from "@erp/shared/purchase/approval/approval.schema";
+
+type ItemSeed = { rmSlug: string; code?: string; name?: string; qty: number; price: number };
+type ApprovalSeed = { submission_no: number; decision: ResponsePurchaseApprovalDTO["decision"]; reason?: string | null; corrections: ResponsePurchaseApprovalCorrectionDTO[] };
+
+export const buildItem = ({ rmSlug, code = rmSlug.toUpperCase(), name = rmSlug, qty, price }: ItemSeed) => ({
+    slug: `poi-${rmSlug}`, rm: { slug: rmSlug, code, name, uom: "kg" },
+    ordered_qty: qty, net_received_qty: 0, missing_qty: 0, cancelled_qty: 0, open_qty: qty, manual_qty: qty, manual_reason: null,
+    unit_price: price, unit_price_idr: price, line_total: qty * price, line_total_idr: qty * price,
+    expected_delivery_date: null, estimated_arrival_date: null, notes: null, override_reason: null, allocations: [],
+});
+
+export const buildApproval = ({ submission_no, decision, reason = null, corrections }: ApprovalSeed) => ({
+    id: `approval-${submission_no}`, submission_no, po_version: submission_no + 1, submitted_by: "submitter@test.local",
+    submitted_at: "2026-10-01T00:00:00.000Z", decision, decided_by: decision === "PENDING" ? null : "approver@test.local",
+    decided_at: decision === "PENDING" ? null : "2026-10-02T00:00:00.000Z", reason, created_at: "2026-10-01T00:00:00.000Z", corrections,
+});
+
+/** Strictly-parsed PO detail; overrides use wire shapes (ISO strings are fine). */
+export const buildPurchaseOrder = (overrides: {
+    status?: ResponsePurchaseOrderDTO["status"];
+    currency?: ResponsePurchaseOrderDTO["currency"];
+    items?: ItemSeed[];
+    payment_terms?: Array<{ percent_of_total: number; due_date: string }>;
+    charges?: Array<{ label: string; charge_type: "PERCENT" | "FIXED"; percent_value: number | null; amount: number }>;
+    approvals?: ApprovalSeed[];
+} = {}): ResponsePurchaseOrderDTO => ResponsePurchaseOrderSchema.parse({
+    ...fullDraftPoFixture,
+    status: overrides.status ?? "DRAFT",
+    currency: overrides.currency ?? "IDR",
+    items: (overrides.items ?? []).map(buildItem),
+    payment_terms: (overrides.payment_terms ?? []).map((term, index) => ({
+        slug: `pot-${index}`, percent_of_total: term.percent_of_total, due_date: term.due_date, amount: 0, amount_idr: 0, status: "UNPAID", paid_at: null,
+    })),
+    charges: (overrides.charges ?? []).map((charge, index) => ({ slug: `poc-${index}`, amount_idr: charge.amount, ...charge })),
+    approvals: (overrides.approvals ?? []).map(buildApproval),
+});
