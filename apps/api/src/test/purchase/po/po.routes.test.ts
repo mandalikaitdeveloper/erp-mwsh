@@ -296,7 +296,7 @@ describe("purchase PO HTTP lifecycle", () => {
 
         const body = PurchaseOrderListEnvelopeSchema.parse(await response.json()).data;
         expect(body.items.every((item) => item.category === "FRAGRANCE" && item.status === "DRAFT")).toBe(true);
-        expect(body.items.find((item) => item.slug === draft.slug)?.open_correction_count).toBe(1);
+        expect(body.items.find((item) => item.slug === draft.slug)?.correction_requested).toBe(true);
         expect(body.query).toEqual({
             category: "FRAGRANCE",
             status: "DRAFT",

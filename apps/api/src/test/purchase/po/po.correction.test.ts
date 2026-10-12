@@ -5,6 +5,7 @@ import {
     createDraft,
     detail,
     isApprovalRateStale,
+    list,
     previewPurchaseOrderApproval,
     replaceDraft,
     requestPurchaseOrderCorrection,
@@ -378,5 +379,17 @@ describe("approval rate lock", () => {
         const approverToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:approve"], is_system: false, email: approverEmail });
         const allowed = await app.request(`/api/app/purchase/po/${slug}/approval-preview`, { headers: { Authorization: `Bearer ${approverToken}` } });
         expect(allowed.status).toBe(200);
+    });
+});
+
+describe("PO list correction flag", () => {
+    test("flags reason-only corrections, including POs without items", async () => {
+        const slug = await seedPendingPo("LOCAL");
+        await requestPurchaseOrderCorrection(slug, { expected_version: 2, reason: "Cek ulang" }, actor(["purchase:po:local:approve"], approverEmail), approverEmail);
+        const plain = await seedDraftPo("LOCAL");
+        await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug } } }); // zero-item edge
+        const result = await list({ status: "DRAFT", page: 1, take: 100 }, systemActor);
+        expect(result.items.find((item) => item.slug === slug)?.correction_requested).toBe(true);
+        expect(result.items.find((item) => item.slug === plain)?.correction_requested).toBe(false);
     });
 });

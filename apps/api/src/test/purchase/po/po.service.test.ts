@@ -1596,7 +1596,7 @@ describe("Purchase Order draft lifecycle", () => {
 
         const listed = await list({ status: "DRAFT", page: 1, take: 25 });
         const row = listed.items.find((item) => item.slug === created.slug);
-        expect(row).toMatchObject({ open_correction_count: 1 });
+        expect(row).toMatchObject({ correction_requested: true });
         expect(row?.approvals).toBeUndefined();
     });
 
