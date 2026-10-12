@@ -8,7 +8,9 @@ vi.mock("@/features/forecast/rm/rm.service", () => ({
     getWorkOrderHistory: vi.fn(),
 }));
 vi.mock("@/features/forecast/rm/planning.service", () => ({ report: vi.fn() }));
+vi.mock("@/features/forecast/rm/recommendation-settings.service", () => ({ list: vi.fn() }));
 import * as planningService from "@/features/forecast/rm/planning.service";
+import * as recommendationSettingsService from "@/features/forecast/rm/recommendation-settings.service";
 
 import * as forecastRmService from "@/features/forecast/rm/rm.service";
 import { forecastRmQueries, forecastRmKeys, normalizeForecastRmQuery } from "@/features/forecast/rm/rm.queries";
@@ -166,5 +168,25 @@ describe("planning queries", () => {
         expect(forecastRmQueries.list(params).queryKey).not.toEqual(forecastRmQueries.list({ ...params, group: "FP_LOCAL" }).queryKey);
         expect(forecastRmQueries.list(params).queryKey).not.toEqual(forecastRmQueries.list({ ...params, visibility: "HIDDEN" }).queryKey);
         expect(forecastRmQueries.list(params).queryKey).not.toEqual(forecastRmQueries.list({ ...params, start_year: 2027 }).queryKey);
+    });
+});
+
+describe("forecastRmQueries.recommendationSettings", () => {
+    it("uses a stable key under the forecast-rm namespace, outside the 'run' branch", () => {
+        expect(forecastRmKeys.recommendationSettings()).toEqual(["forecast-rm", "settings"]);
+        expect(forecastRmQueries.recommendationSettings().queryKey).toEqual(["forecast-rm", "settings"]);
+    });
+
+    it("is always stale so every page load re-reads the shared horizons instead of a 15-minute cache", () => {
+        expect(forecastRmQueries.recommendationSettings().staleTime).toBe(0);
+    });
+
+    it("delegates to the settings service through the query client", async () => {
+        const rows = [{ group: "FFO" as const, need_horizon: 4, open_po_months: 3, updated_by: null, updated_at: new Date() }];
+        vi.mocked(recommendationSettingsService.list).mockResolvedValueOnce(rows);
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await expect(client.fetchQuery(forecastRmQueries.recommendationSettings())).resolves.toEqual(rows);
+        expect(recommendationSettingsService.list).toHaveBeenCalledTimes(1);
+        client.clear();
     });
 });

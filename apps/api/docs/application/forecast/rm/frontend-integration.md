@@ -10,6 +10,8 @@ The authoritative schemas live in `@erp/shared/forecast/rm/rm-forecast.schema`; 
 | GET | `/forecast/rm/:rm_slug` | `forecast:rm:read` | 200 | Forecast RM detail |
 | GET | `/forecast/rm/workorders` | `forecast:rm:read` | 200 | Purchase Work Order picker reuse |
 | GET | `/purchase/po/open/by-rm/:rm_slug` | `purchase:po:read` | 200 | Forecast Open PO drill-down |
+| GET | `/forecast/rm/settings` | `forecast:rm:read` | 200 | Recommendation page horizon filters (`forecastRmQueries.recommendationSettings`, prefetched by the `/forecast/rm` loader when `group` is set) |
+| PUT | `/forecast/rm/settings/:group` | `forecast:rm:horizon-settings` | 200 | `RecommendationHorizonFilters` auto-save (`useActionRmRecommendationSetting`); read-only dropdowns without the key |
 
 ## Shared Schema Imports
 

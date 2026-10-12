@@ -125,6 +125,7 @@ test("PERMISSIONS exposes every forecastRm permission leaf", () => {
   expect(PERMISSIONS.forecastRm.adjust).toBe("forecast:rm:adjust");
   expect(PERMISSIONS.forecastRm.finalize).toBe("forecast:rm:finalize");
   expect(PERMISSIONS.forecastRm.unfinalize).toBe("forecast:rm:unfinalize");
+  expect(PERMISSIONS.forecastRm.horizonSettings).toBe("forecast:rm:horizon-settings");
 });
 
 test("forecastRm permission keys are registered", () => {
@@ -134,6 +135,7 @@ test("forecastRm permission keys are registered", () => {
     "forecast:rm:adjust",
     "forecast:rm:finalize",
     "forecast:rm:unfinalize",
+    "forecast:rm:horizon-settings",
   ];
   for (const key of keys) expect(isValidPermissionKey(key)).toBe(true);
 });

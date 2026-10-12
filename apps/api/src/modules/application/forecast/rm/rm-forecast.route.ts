@@ -46,6 +46,7 @@ import {
 } from "./rm-forecast.controller.js";
 import type { RequestUser } from "../../../../types/index.js";
 import runRmRoute from "./run/run.route.js";
+import recommendationSettingsRoute from "./recommendation-settings/recommendation-settings.route.js";
 
 const rmForecastRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
@@ -54,6 +55,7 @@ rmForecastRoute.post("/report/csv", requirePerm("forecast:rm:read"), bodyLimit({
 
 // Static paths — MUST come before /:rm_slug
 rmForecastRoute.route("/run", runRmRoute);
+rmForecastRoute.route("/settings", recommendationSettingsRoute);
 rmForecastRoute.patch(
     "/manual-update",
     requirePerm("forecast:rm:adjust"),

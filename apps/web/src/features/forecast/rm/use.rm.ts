@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { useDebounce } from "@/shared/hooks";
@@ -136,8 +136,18 @@ export function useForecastRmTableState() {
         [sortBy, sortOrder, patch],
     );
 
-    const horizon = search.horizon ?? 4;
-    const po_months = search.po_months ?? 3;
+    // Recommendation views (group set) read their horizons from the shared
+    // per-group settings so every user sees the same periods; Master RM keeps
+    // the URL value. `skipToken` keeps Master RM from ever loading settings.
+    const group = search.group;
+    const settingsOptions = forecastRmQueries.recommendationSettings();
+    const settings = useQuery({
+        queryKey: settingsOptions.queryKey,
+        queryFn: group ? settingsOptions.queryFn : skipToken,
+    });
+    const groupSetting = group ? settings.data?.find((item) => item.group === group) : undefined;
+    const horizon = group ? groupSetting?.need_horizon ?? 4 : search.horizon ?? 4;
+    const po_months = group ? groupSetting?.open_po_months ?? 3 : search.po_months ?? 3;
     const currentPeriod = getCurrentPeriod();
     const start_month = search.start_month ?? currentPeriod.month;
     const start_year = search.start_year ?? currentPeriod.year;
@@ -170,17 +180,17 @@ export function useForecastRmTableState() {
             search: search.search ?? undefined,
             sortBy,
             sortOrder,
-            horizon: search.horizon ?? 4,
+            horizon,
             start_month: search.start_month ?? undefined,
             start_year: search.start_year ?? undefined,
             status: search.status,
             month: search.month,
             year: search.year,
-            po_months: search.po_months ?? 3,
+            po_months,
             group: search.group,
             visibility: search.visibility ?? "VISIBLE",
         }),
-        [search, sortBy, sortOrder],
+        [search, sortBy, sortOrder, horizon, po_months],
     );
 
     return {

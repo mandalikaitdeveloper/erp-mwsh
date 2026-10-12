@@ -15,7 +15,14 @@ export const Route = createFileRoute("/(application)/forecast/rm")({
         const settings = await context.queryClient.ensureQueryData(settingsQueries.global());
         const group = rmMasterRedirectGroup(deps.search.group, settings.fg_forecast_active);
         if (group) throw redirect({ to: "/forecast/rm", search: { ...deps.search, group, page: 1, sortBy: undefined, sortOrder: "desc" }, replace: true });
-        return context.queryClient.ensureQueryData(forecastRmQueries.list(deps.search));
+        // Recommendation views list with the shared per-group horizons, so the
+        // prefetch must use the same key the table-state hook derives. The
+        // settings are shared by every user, so a stale cache is re-read here.
+        const saved = deps.search.group
+            ? (await context.queryClient.ensureQueryData({ ...forecastRmQueries.recommendationSettings(), revalidateIfStale: true })).find((item) => item.group === deps.search.group)
+            : undefined;
+        const query = saved ? { ...deps.search, horizon: saved.need_horizon, po_months: saved.open_po_months } : deps.search;
+        return context.queryClient.ensureQueryData(forecastRmQueries.list(query));
     },
     beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.forecastRm.read),
     component: ForecastRmListPage,

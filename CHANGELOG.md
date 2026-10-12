@@ -4,6 +4,22 @@
 
 ### Added
 
+- Forecast RM Recommendation: "Horizon kebutuhan" and "Horizon Open PO" are now
+  stored per planning group (FFO / FP Import / FP Local) in the new
+  `rm_recommendation_settings` table (migration
+  `20261012160000_rm_recommendation_settings`, seeded with the previous page
+  defaults 4 / 3) instead of living only in the page URL, so they no longer
+  reset to the defaults on every reload or navigation and every user sees the
+  same periods. New endpoints `GET /forecast/rm/settings` (`forecast:rm:read`)
+  and `PUT /forecast/rm/settings/:group` (new permission
+  `forecast:rm:horizon-settings`, granted by the migration to every position
+  holding `forecast:rm:adjust`). Holders of the new key change the two
+  dropdowns on the Recommendation page in place (auto-save, activity-logged);
+  everyone else sees them read-only with a hint. The API overrides the
+  request's `horizon` / `po_months` with the stored values whenever a `group`
+  is queried (list, bulk-material scope, CSV export, print/CSV reports), so
+  exports and prints match the screen. Master RM keeps its URL horizon.
+
 - Approving an RM Work Order now locks the latest valid master exchange-rate
   snapshot available at approval time (`rm_work_orders.exchange_rate_history_id`, migration
   `20261011220000_rm_work_order_rate_lock`, which backfills already-approved

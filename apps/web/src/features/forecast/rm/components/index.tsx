@@ -41,6 +41,7 @@ import { BulkMaterialDialog, type RmBulkAction } from "./bulk-material-dialog";
 import { NeedOverrideDialog } from "./need-override-dialog";
 import { BulkHorizonDialog } from "./bulk-horizon-dialog";
 import { BulkHorizonMaterialDialog } from "./bulk-horizon-material-dialog";
+import { RecommendationHorizonFilters } from "./recommendation-horizon-filters";
 
 const STATUS_OPTIONS = [
     { label: "Draft", value: "DRAFT" },
@@ -246,20 +247,15 @@ export function ForecastRmList() {
                                     </Select>
                                 </div>
                             </div>
-                            <div className="w-full">
-                                <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">{table.group ? "Horizon kebutuhan" : "Horizon forecast"}</Label>
-                                <Select value={String(table.horizon)} onValueChange={(v) => table.setHorizon(Number(v))}>
-                                    <SelectTrigger className="h-9 w-full bg-card text-xs font-bold"><SelectValue /></SelectTrigger>
-                                    <SelectContent>{Array.from({ length: 12 }, (_, i) => i + 1).map((h) => <SelectItem key={h} value={String(h)}>{h} Bulan</SelectItem>)}</SelectContent>
-                                </Select>
-                            </div>
-                            {table.group && <div className="w-full">
-                                <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Horizon Open PO</Label>
-                                <Select value={String(table.po_months)} onValueChange={(v) => table.setPoMonths(Number(v))}>
-                                    <SelectTrigger aria-label="Horizon Open PO" className="h-9 w-full bg-card text-xs font-bold"><SelectValue /></SelectTrigger>
-                                    <SelectContent>{Array.from({ length: 12 }, (_, i) => i + 1).map((m) => <SelectItem key={m} value={String(m)}>{m} Bulan</SelectItem>)}</SelectContent>
-                                </Select>
-                            </div>}
+                            {table.group
+                                ? <RecommendationHorizonFilters group={table.group} needHorizon={table.horizon} openPoMonths={table.po_months} />
+                                : <div className="w-full">
+                                    <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Horizon forecast</Label>
+                                    <Select value={String(table.horizon)} onValueChange={(v) => table.setHorizon(Number(v))}>
+                                        <SelectTrigger className="h-9 w-full bg-card text-xs font-bold"><SelectValue /></SelectTrigger>
+                                        <SelectContent>{Array.from({ length: 12 }, (_, i) => i + 1).map((h) => <SelectItem key={h} value={String(h)}>{h} Bulan</SelectItem>)}</SelectContent>
+                                    </Select>
+                                </div>}
                             {(table.visibility !== "VISIBLE" || table.status || table.search) && (
                                 <Button variant="ghost" size="sm" onClick={table.resetFilters} className="h-9 px-3 font-bold text-muted-foreground hover:text-foreground">
                                     <FilterX className="h-4 w-4 mr-2" /> Reset

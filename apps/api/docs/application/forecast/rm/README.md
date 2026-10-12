@@ -157,8 +157,27 @@ export const ResponseForecastRmWorkOrderListItemSchema = z.object({
 | `GET /forecast/rm`                     | `forecast:rm:read` | 200    | Includes server-owned Open PO aggregate per RM row                                |
 | `GET /forecast/rm/:rm_slug`            | `forecast:rm:read` | 200    | Includes server-owned Open PO aggregate for one RM                                |
 | `GET /purchase/po/open/by-rm/:rm_slug` | `purchase:po:read` | 200    | Purchase-owned drill-down, linked from Forecast UI                                |
+| `GET /forecast/rm/settings`            | `forecast:rm:read` | 200    | Shared horizon settings, one row per planning group (missing rows created with defaults 4 / 3) |
+| `PUT /forecast/rm/settings/:group`     | `forecast:rm:horizon-settings` | 200 | Body `{ need_horizon, open_po_months }` (int 1–12 each); 400 unknown group / out of range; 409 on a primary-key race; activity-logged |
 
-Static `/workorders` is registered before `/:rm_slug`.
+Static `/workorders`, `/run` and `/settings` are registered before `/:rm_slug`.
+
+### Recommendation horizon settings (2026-10-12)
+
+`rm_recommendation_settings` (`group` = `RmPlanningGroup` enum PK, `need_horizon`,
+`open_po_months`, `updated_by`, `updated_at`) stores the Recommendation page's
+"Horizon kebutuhan" / "Horizon Open PO" per group so every viewer sees the same
+periods. Contract: `@erp/shared/forecast/rm/recommendation-settings.schema`
+(`Param` / `Request` / `Response` pairs). Module:
+`forecast/rm/recommendation-settings/` (schema re-export, service, controller,
+route) mounted at `/settings`. `applyRecommendationSettings` in
+`internal/rm-recommendation-settings.shared.ts` overrides the request's
+`horizon` / `po_months` with the stored values whenever `group` is set — applied
+in `get` (list), `exportCsv`, `planningReport` (bulk-material scope) and
+`reportRows` (print / CSV). Master RM and Others (no group) keep the request
+values. Migration `20261012160000_rm_recommendation_settings` seeds the three
+rows and appends `forecast:rm:horizon-settings` to positions holding
+`forecast:rm:adjust`.
 
 ## Database / Index
 
