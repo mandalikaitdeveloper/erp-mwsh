@@ -15,7 +15,7 @@
 - Execution mode: `FULL EXECUTION` (user choice "1", 2026-10-12)
 - Executor: `Native — superpowers:executing-plans` (inline, single final whole-branch review)
 - Test slot: `flamboyan_test` + Redis from `apps/api/.env.test` — owner: this session (Claude Code, branch feature/po-correction-rate-lock); released at the end of Task 16
-- Contract commit: (set after Task 3)
+- Contract commit: `4a09bb5e` (Tasks 2–3; expand phase)
 - Branch: `feature/po-correction-rate-lock` (base `main` @ `dab87c4c`)
 
 ## Global Constraints

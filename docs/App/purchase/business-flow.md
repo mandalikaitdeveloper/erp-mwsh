@@ -202,12 +202,18 @@ sequenceDiagram
     S->>S: hitung ulang source (MANUAL / FORECAST_WORK_ORDER / MIXED)
     S->>S: hitung ulang subtotal, charge, total; cek batas nominal
     S->>S: set status PENDING_APPROVAL, versi+1
-    U->>S: approve (slug, expected_version)
+    S->>DB: bekukan outcome koreksi OPEN (APPLIED/CHANGED/UNCHANGED/REMOVED)
+    U->>S: approval-preview (slug)
+    S->>DB: snapshot kurs terbaru untuk mata uang PO (kurs > 0)
+    S-->>U: kurs, flag stale, total final mata uang PO + IDR
+    U->>S: approve (slug, expected_version, expected_exchange_rate_history_id)
     S->>DB: kunci PO + supplier, lalu item, RM, dan Work Order terkait
     S->>S: ulangi validasi supplier/RM aktif dan setiap WO harus APPROVED
     S->>S: hitung alokasi PO ini + reservasi PO lain <= qty WO, jika tidak 409
+    S->>DB: snapshot kurs terbaru; beda dari pratinjau -> 409 PURCHASE_EXCHANGE_RATE_CHANGED
+    S->>S: hitung ulang snapshot baris, biaya, termin, subtotal, total (mata uang PO + IDR)
     S->>DB: ambil nomor urut periode setelah seluruh guard lolos
-    S->>S: set status ORDERED, simpan total, source, approver, versi+1
+    S->>S: set status ORDERED, simpan kurs + FK snapshot, total, source, approver, versi+1
     S->>DB: tulis timeline ORDERED
 ```
 
@@ -218,6 +224,12 @@ sequenceDiagram
 Validasi bulan tertutup hanya dijalankan saat submit, bukan approval, sehingga PO yang sudah menunggu approval tetap dapat disetujui setelah pergantian bulan. Perhitungan open-PO Forecast tidak berubah.
 
 **Yang berubah saat submit:** status menjadi `PENDING_APPROVAL`; versi naik; nomor belum diterbitkan. **Yang berubah saat approval:** status ORDERED; `po_number` terbit; source dikunci; subtotal & total ditulis ulang; approver & waktu approval dicatat; versi naik; timeline `ORDERED` bertambah.
+
+**Minta koreksi (PENDING_APPROVAL → DRAFT):** approver mengirim alasan umum dan usulan per baris yang menempel ke item (`rm_slug`), termin, atau biaya (`sort_order`). Server mengunci PO, meresolve jangkar terhadap baris saat itu, mengambil `previous_value` dari DB, menolak jangkar yang tidak ada / nilai yang sama / field yang tidak cocok tipe biaya (400), lalu mengembalikan PO ke DRAFT. Usulan tidak mengubah PO.
+
+**Resubmit membekukan outcome koreksi** dengan aturan yang sama dengan status live di editor (`@erp/shared/purchase/approval/correction-outcome`). Resubmit tidak pernah diblok; approver melihat usulan yang tidak diikuti di pratinjau dan dialog.
+
+**Lock kurs saat approval:** kurs draft hanyalah estimasi. Approval mengambil snapshot master terbaru untuk mata uang PO, mencocokkannya dengan snapshot yang dipratinjau approver, lalu membekukan harga, kurs, dan seluruh nominal. Setelah ORDERED, harga master supplier atau kurs baru tidak mengubah PO.
 
 **Penomoran:** nomor diambil dari penghitung per (tipe dokumen, periode `YYYYMM`) di bawah kunci baris, sehingga berurutan tanpa lubang dalam kondisi normal. Kuota habis di 9999 per bulan → `PURCHASE_DOCUMENT_SEQUENCE_EXHAUSTED`.
 
