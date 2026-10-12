@@ -13,9 +13,14 @@ Transactions/concurrency: correction request, outcome freeze and approval lock e
 Data exposure: responses add RM slug/label, master exchange rates and totals that PO readers/approvers already see; error messages carry no stack or SQL.
 Frontend: correction reasons, notes and labels render as React text nodes; no `dangerouslySetInnerHTML`, Web Storage, redirect or `VITE_*` change. `buildCorrectionRequest` is UX only; the API re-validates and its error message is shown. Terapkan only fills local form state; persistence goes through the existing validated draft save endpoints.
 
-Findings: 0 security findings. Code-review findings: I1 (stale editor correction state) and M2 (detail card state) fixed with RED→GREEN tests in 0d98718; M1, M3–M6 are non-security minors, deferred and listed in the PR.
+Findings: 0 security findings. Code-review findings (I1, M1–M6, Codex F10–F14) are non-security; all fixed with RED→GREEN tests or dispositioned in 2026-10-13-po-correction-rate-lock-code-review-dispositions.md.
 Remediation: none required for security.
 Re-review: not needed for security.
 Status: PASS
 
-Verification: packages/shared `bun test` 627/627, `bun run check` 0 error; apps/api full `bun run test` 3103/3103 (236 files), `tsc --noEmit` 0 error, `bun run check` (conventions + arch) via pre-commit, `bun run build` OK; apps/web full `vitest run` 2143/2143 (303 files) before the review fix and purchase + palette arch 391/391 after it, `bun run check` 0 error, `bun run build` OK. Migrations applied to flamboyan_test only (via the guard). Browser verification: see the PR body.
+Verification (final snapshot b00dfc4, after the Codex F10–F14 and minor fixes and the latest main merge cd1f966):
+- packages/shared: `bun test` 628/628, `bun run check` 0 error.
+- apps/api: full `bun run test` 3105/3105 (236 files) at cd1f966 (includes every API change; F14 is web-only), `tsc --noEmit` 0 error, `bun run check` via pre-commit, `bun run build` OK at b00dfc4.
+- apps/web: full `vitest run` 2154/2154 (305 files) at cd1f966; incremental after F14 (b00dfc4): purchase + palette arch 401/401, `tsc --noEmit` 0 error, `bun run check` 0 error, `bun run build` OK.
+- Migrations applied to flamboyan_test (guarded) and local dev erp_v1 only; production not touched.
+- Browser verification: not run (dev DB has no PO data; pending the user's decision, see PR body).
