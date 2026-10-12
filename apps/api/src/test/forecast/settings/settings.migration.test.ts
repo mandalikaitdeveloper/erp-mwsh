@@ -103,15 +103,13 @@ describe("Migration: forecast_settings_grouping preservation", () => {
         reference_distribution_percentage: string | null;
         forecast_group_id: string | null;
         forecast_role: string | null;
-        mirror_source_fg_id: string | null;
-      }>(`SELECT reference_distribution_percentage, forecast_group_id, forecast_role, mirror_source_fg_id
+      }>(`SELECT reference_distribution_percentage, forecast_group_id, forecast_role
           FROM "finish_good_forecast_params" WHERE fg_id = 'fg-seed-1'`)
     ).rows;
     expect(rows).toHaveLength(1);
     expect(rows[0]!.reference_distribution_percentage).toBeNull();
     expect(rows[0]!.forecast_group_id).toBeNull();
     expect(rows[0]!.forecast_role).toBeNull();
-    expect(rows[0]!.mirror_source_fg_id).toBeNull();
   });
 
   it("adds the new tables with the expected indexes", async () => {

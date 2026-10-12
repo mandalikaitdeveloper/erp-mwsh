@@ -39,7 +39,6 @@ function makeFG(overrides: Partial<FGWithRelations> = {}): FGWithRelations {
             reference_distribution_percentage: null,
             forecast_group_id:                null,
             forecast_role:                    null,
-            mirror_source_fg_id:              null,
             created_at:                       new Date(),
             updated_at:                       new Date(),
         },
