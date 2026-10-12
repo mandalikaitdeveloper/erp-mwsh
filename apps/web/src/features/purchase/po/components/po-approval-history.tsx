@@ -1,7 +1,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { HelpCircle } from "lucide-react";
+import { PoCorrectionOutcomes } from "./po-correction-outcomes";
+import { PoCorrectionList } from "./po-corrections-table";
 
 export function PurchaseOrderApprovalHistory({ po }: { po: ResponsePurchaseOrderDTO }) {
     if (!po.approvals || po.approvals.length === 0) return null;
@@ -54,37 +54,15 @@ export function PurchaseOrderApprovalHistory({ po }: { po: ResponsePurchaseOrder
                                     </div>
                                 )}
                                 
-                                {approval.corrections.length > 0 && (
+                                {approval.corrections.some((c) => c.outcome != null) ? (
+                                    <PoCorrectionOutcomes
+                                        outcomes={{ submissionNo: approval.submission_no, decidedBy: approval.decided_by, reason: approval.reason, corrections: approval.corrections }}
+                                        currency={po.currency}
+                                    />
+                                ) : approval.corrections.length > 0 && (
                                     <div>
-                                        <p className="font-semibold mb-2">Saran Perbaikan:</p>
-                                        <div className="space-y-2">
-                                            {approval.corrections.map(c => (
-                                                <div key={c.id} className="bg-muted/10 p-2 rounded border border-border flex flex-wrap justify-between gap-2">
-                                                    <div>
-                                                        <span className="font-mono bg-muted px-1 py-0.5 rounded mr-2">{c.scope}</span>
-                                                        {c.target_id && <span className="font-mono text-muted-foreground mr-2">ID: {c.target_id}</span>}
-                                                        <span>{c.reason}</span>
-                                                    </div>
-                                                    <div className="flex items-center gap-1">
-                                                        <span className={c.status === "ADDRESSED" ? "text-success font-medium" : "text-muted-foreground"}>
-                                                            {c.status === "ADDRESSED" ? "Sudah ditindaklanjuti" : "OPEN"}
-                                                        </span>
-                                                        {c.status === "ADDRESSED" && (
-                                                            <TooltipProvider>
-                                                                <Tooltip>
-                                                                    <TooltipTrigger>
-                                                                        <HelpCircle className="size-3.5 text-muted-foreground" />
-                                                                    </TooltipTrigger>
-                                                                    <TooltipContent>
-                                                                        <p className="w-48 text-xs">Status ini berarti PO telah diajukan ulang, bukan jaminan bahwa saran telah diikuti persis.</p>
-                                                                    </TooltipContent>
-                                                                </Tooltip>
-                                                            </TooltipProvider>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                            ))}
-                                        </div>
+                                        <p className="mb-1 font-semibold">Usulan per baris:</p>
+                                        <PoCorrectionList corrections={approval.corrections} currency={po.currency} />
                                     </div>
                                 )}
                             </div>

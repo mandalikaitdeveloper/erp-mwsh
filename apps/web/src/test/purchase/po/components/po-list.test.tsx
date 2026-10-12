@@ -118,7 +118,7 @@ describe("PurchaseOrderListTable", () => {
     test("marks a draft that still has open approval corrections", () => {
         render(
             <PurchaseOrderListTable
-                rows={[{ ...idrPo, status: "DRAFT", open_correction_count: 2 }]}
+                rows={[{ ...idrPo, status: "DRAFT", correction_requested: true }]}
                 total={1}
                 page={1}
                 pageSize={25}
@@ -127,7 +127,7 @@ describe("PurchaseOrderListTable", () => {
             />,
         );
 
-        expect(screen.getByLabelText("2 koreksi terbuka")).toBeDefined();
+        expect(screen.getByLabelText("PO perlu koreksi")).toBeDefined();
     });
 });
 
@@ -141,8 +141,8 @@ describe("PurchaseOrderListCard", () => {
     });
 
     test("marks a draft that still has an open approval correction", () => {
-        render(<PurchaseOrderListCard po={{ ...idrPo, status: "DRAFT", open_correction_count: 1 }} />);
+        render(<PurchaseOrderListCard po={{ ...idrPo, status: "DRAFT", correction_requested: true }} />);
 
-        expect(screen.getByLabelText("1 koreksi terbuka")).toBeDefined();
+        expect(screen.getByLabelText("PO perlu koreksi")).toBeDefined();
     });
 });

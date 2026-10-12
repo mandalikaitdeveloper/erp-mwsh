@@ -265,3 +265,17 @@ export function buildCorrectionRequest(
     if (reasonError || Object.keys(errors).length > 0 || !parsed.success) return { errors, reasonError };
     return { body, errors };
 }
+
+/** Rows of the saved PO that carry an active correction (detail tables mark them). */
+export function correctedAnchors(po: ResponsePurchaseOrderDTO): { rmSlugs: string[]; termIndexes: number[]; chargeIndexes: number[] } {
+    const targets = (getActiveCorrections(po)?.corrections ?? []).flatMap((c) => {
+        const target = toCorrectionTargetFromResponse(c);
+        return target ? [target] : [];
+    });
+    const unique = <T,>(values: T[]): T[] => [...new Set(values)];
+    return {
+        rmSlugs: unique(targets.flatMap((t) => (t.scope === "PO_ITEM" ? [t.rm_slug] : []))),
+        termIndexes: unique(targets.flatMap((t) => (t.scope === "PAYMENT_TERM" ? [t.sort_order] : []))),
+        chargeIndexes: unique(targets.flatMap((t) => (t.scope === "CHARGE" ? [t.sort_order] : []))),
+    };
+}

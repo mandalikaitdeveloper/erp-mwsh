@@ -72,14 +72,14 @@ export function PurchaseOrderListTable({
             cell: ({ row }) => (
                 <div className="flex flex-col items-start gap-1.5">
                     <PurchaseOrderStatusBadge status={row.original.status} />
-                    {(row.original.open_correction_count ?? 0) > 0 && (
+                    {row.original.correction_requested && (
                         <Badge
                             variant="outline"
-                            aria-label={`${row.original.open_correction_count} koreksi terbuka`}
+                            aria-label="PO perlu koreksi"
                             className="border-warning bg-warning px-2.5 py-1 text-[11px] font-black text-warning-foreground shadow-sm"
                         >
                             <AlertTriangle aria-hidden />
-                            {row.original.open_correction_count} Koreksi
+                            Perlu Koreksi
                         </Badge>
                     )}
                 </div>

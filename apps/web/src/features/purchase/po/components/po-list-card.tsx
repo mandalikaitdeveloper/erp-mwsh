@@ -30,14 +30,14 @@ export function PurchaseOrderListCard({ po }: { po: ResponsePurchaseOrderDTO }) 
                 </div>
                 <div className="flex flex-col items-end gap-1.5">
                     <PurchaseOrderStatusBadge status={po.status} />
-                    {(po.open_correction_count ?? 0) > 0 && (
+                    {po.correction_requested && (
                         <Badge
                             variant="outline"
-                            aria-label={`${po.open_correction_count} koreksi terbuka`}
+                            aria-label="PO perlu koreksi"
                             className="border-warning bg-warning px-2.5 py-1 text-[11px] font-black text-warning-foreground shadow-sm"
                         >
                             <AlertTriangle aria-hidden />
-                            {po.open_correction_count} Koreksi
+                            Perlu Koreksi
                         </Badge>
                     )}
                 </div>

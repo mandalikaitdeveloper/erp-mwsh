@@ -3,6 +3,7 @@ import type { ResponsePurchaseApprovalCorrectionDTO } from "@erp/shared/purchase
 import {
     applyCorrectionPatch,
     buildCorrectionRequest,
+    correctedAnchors,
     getActiveCorrections,
     getPreviousOutcomes,
     liveCorrectionState,
@@ -120,5 +121,13 @@ describe("buildCorrectionRequest", () => {
         const result = buildCorrectionRequest(po, {}, "   ", 3);
         expect(result.body).toBeUndefined();
         expect(result.reasonError).toBe("Alasan umum wajib diisi");
+    });
+});
+
+describe("correctedAnchors", () => {
+    it("lists anchors of active structured corrections only", () => {
+        const po = buildPurchaseOrder({ approvals: [{ submission_no: 1, decision: "CORRECTION_REQUESTED", corrections: [itemQty, termDue, chargeFixed, correction({ id: "l", is_legacy: true, field: null, anchor_rm_slug: null })] }] });
+        expect(correctedAnchors(po)).toEqual({ rmSlugs: ["rm-a"], termIndexes: [0], chargeIndexes: [0] });
+        expect(correctedAnchors({ ...po, status: "ORDERED" })).toEqual({ rmSlugs: [], termIndexes: [], chargeIndexes: [] });
     });
 });

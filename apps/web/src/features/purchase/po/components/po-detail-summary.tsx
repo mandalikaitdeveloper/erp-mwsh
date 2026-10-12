@@ -43,6 +43,11 @@ export function PurchaseOrderDetailSummary({
             <dd className="font-mono text-2xl font-bold tabular-nums text-foreground">
               {formatIdr(po.total_amount_idr)}
             </dd>
+            <dd className={po.rate_locked ? "text-[10px] font-bold text-success" : "text-[10px] font-bold text-warning"}>
+              {po.rate_locked
+                ? `Kurs dikunci${po.exchange_rate_date ? ` · ${new Date(po.exchange_rate_date).toLocaleDateString("id-ID")}` : ""}`
+                : "Estimasi (kurs belum dikunci)"}
+            </dd>
           </div>
         )}
         <div className="rounded-md border border-info/25 bg-info/10 p-3">

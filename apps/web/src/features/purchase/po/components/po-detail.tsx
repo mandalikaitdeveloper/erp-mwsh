@@ -15,6 +15,8 @@ import { PurchaseOrderDetailSummary } from "./po-detail-summary";
 import { PurchaseOrderTimeline } from "./po-timeline";
 import { PurchaseOrderApprovalHistory } from "./po-approval-history";
 import { PurchaseOrderCorrectionsTable } from "./po-corrections-table";
+import { PoCorrectionOutcomes } from "./po-correction-outcomes";
+import { correctedAnchors, getPreviousOutcomes } from "../po-corrections";
 import { SubmitDialog } from "./actions/submit-dialog";
 import { ApproveDialog } from "./actions/approve-dialog";
 import { RequestCorrectionDialog } from "./actions/request-correction-dialog";
@@ -98,6 +100,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const paymentActionsEnabled = ["ORDERED", "PARTIALLY_RECEIVED", "RECEIVED"].includes(po.status);
   const editable = po.status === "DRAFT";
   const pendingApproval = po.status === "PENDING_APPROVAL";
+  const corrected = correctedAnchors(po);
   
   const currentUserEmail = user?.email?.toLowerCase() ?? "";
   const isCreator = po.created_by.toLowerCase() === currentUserEmail;
@@ -262,6 +265,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
       </Card>
 
       <PurchaseOrderCorrectionsTable po={po} />
+      {pendingApproval && <PoCorrectionOutcomes outcomes={getPreviousOutcomes(po)} currency={po.currency} />}
 
       <Card className="rounded-md border-border shadow-none">
         <CardHeader>
@@ -283,6 +287,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
               subtotal_amount_idr: po.subtotal_amount_idr,
             }}
             charges={po.charges ?? []}
+            corrected={corrected}
           />
         </CardContent>
       </Card>
@@ -296,6 +301,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
          isUnpaying={unpayTerm.isPending}
          onPay={(termSlug) => payTerm.mutate({ slug: po.slug, termSlug, body: { expected_version: po.version } }, { onError: (error) => setError({ message: error.message }) })}
          onUnpay={setUnpayTarget}
+         correctedIndexes={corrected.termIndexes}
        />
 
       <PurchaseOrderReceiptHistory
