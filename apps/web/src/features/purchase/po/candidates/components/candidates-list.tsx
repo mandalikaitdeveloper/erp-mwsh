@@ -1,17 +1,21 @@
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, PackageSearch } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { DataTable } from "@/components/ui/table/data";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { cn, formatIdr } from "@/lib/utils";
+import { formatIdr } from "@/lib/utils";
 import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-rate.queries";
 import type { PermissionKey } from "@/shared/permissions";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
-import { candidateLineTotal, candidatesNeedLiveRate, formatCandidateAmount, formatRateSourceLabel, lockStatusLabel, rateForRow, summarizeCandidateTotals } from "../candidates.totals";
+import { candidatesNeedLiveRate, formatCandidateAmount, formatRateSourceLabel, summarizeCandidateTotals } from "../candidates.totals";
 import { RmSupplierCompareDialog } from "./rm-supplier-compare-dialog";
+import { RmCandidateColumns } from "./table/columns";
+
+const PAGE_LENGTH = [10, 25, 50, 100];
 
 export type RmCandidateRow = ResponsePurchaseRmCandidateBucketDTO;
 
@@ -54,6 +58,17 @@ export function RmCandidatesList({
     const needsLiveRate = candidatesNeedLiveRate(candidates);
     const rateQuery = useQuery({ ...exchangeRateQueries.rates(), enabled: needsLiveRate });
     const totals = summarizeCandidateTotals(candidates, rateQuery.data);
+    // The API returns the whole bucket at once; paging is client-side only.
+    const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState(PAGE_LENGTH[1]);
+    const safePage = Math.min(page, Math.max(1, Math.ceil(candidates.length / pageSize)));
+    const pageRows = candidates.slice((safePage - 1) * pageSize, safePage * pageSize);
+    const showDetail = detailPerm === undefined || has(detailPerm);
+    const rateSnapshot = rateQuery.data;
+    const columns = useMemo(
+        () => RmCandidateColumns({ rateSnapshot, showDetail, onDetail: setSelectedSlug }),
+        [rateSnapshot, showDetail],
+    );
 
     if (!has(readPerm)) return null;
 
@@ -82,60 +97,22 @@ export function RmCandidatesList({
                             <p className="text-sm text-muted-foreground">Tidak ada RM yang perlu di-order bulan ini.</p>
                         </div>
                     ) : (
-                        <div className="flex flex-col gap-2">
-                            {candidates.map((row) => (
-                                <div key={row.rm_slug} className="flex items-center justify-between gap-3 rounded-md border border-border p-3">
-                                    <div className="space-y-1">
-                                        <div className="flex items-center gap-2">
-                                            <p className="text-sm font-semibold text-foreground">{row.rm_name}</p>
-                                            {row.work_order_status && (
-                                                <span
-                                                    className={cn(
-                                                        "rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest",
-                                                        row.work_order_status === "APPROVED"
-                                                            ? "border-success/25 bg-success/10 text-success"
-                                                            : "border-warning/25 bg-warning/10 text-warning",
-                                                    )}
-                                                >
-                                                    {row.work_order_status}
-                                                </span>
-                                            )}
-                                        </div>
-                                        <p className="text-xs text-muted-foreground">
-                                            {row.rm_code ?? "-"} · Kuantitas WO: {row.work_order_quantity ?? row.approved_qty} {row.uom ?? ""}
-                                        </p>
-                                        {row.supplier_name != null && (
-                                            <p className="text-[10px] text-muted-foreground">{row.supplier_name} · {row.source ?? "-"}</p>
-                                        )}
-                                        <p className="text-xs font-semibold text-foreground">
-                                            Estimasi: {formatCandidateAmount(candidateLineTotal(row), row.currency)}
-                                            {(() => {
-                                                const rowRate = rateForRow(row, rateQuery.data);
-                                                if (rowRate) return ` ≈ ${formatIdr(candidateLineTotal(row) * rowRate.rate)} · ${formatRateSourceLabel(rowRate)}`;
-                                                // No rate number: still say whether the row is locked, so "belum terkunci" never disappears.
-                                                const lock = lockStatusLabel(row);
-                                                return lock ? ` · ${lock}` : "";
-                                            })()}
-                                        </p>
-                                        {row.correction?.quantity != null && (
-                                            <p className="text-[10px] font-semibold text-info">
-                                                Usulan koreksi: {row.correction.quantity.toLocaleString("id-ID", { maximumFractionDigits: 2 })} {row.uom ?? ""}
-                                            </p>
-                                        )}
-                                    </div>
-                                    {(detailPerm === undefined || has(detailPerm)) && (
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            aria-label={`Detail ${row.rm_name}`}
-                                            onClick={() => setSelectedSlug(row.rm_slug)}
-                                        >
-                                            Detail
-                                        </Button>
-                                    )}
-                                </div>
-                            ))}
-                            <div className="mt-1 flex flex-col gap-2 rounded-md border border-border bg-muted/40 p-3 md:flex-row md:items-end md:justify-between">
+                        <div className="flex flex-col gap-3">
+                            <DataTable
+                                tableId="rm-wo-candidates"
+                                columns={columns}
+                                data={pageRows}
+                                page={safePage}
+                                pageSize={pageSize}
+                                total={candidates.length}
+                                pageLength={PAGE_LENGTH}
+                                onPageChange={setPage}
+                                onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
+                                getRowId={(row) => row.rm_slug}
+                                enableReorder={false}
+                                persistState={false}
+                            />
+                            <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/40 p-3 md:flex-row md:items-end md:justify-between">
                                 <div className="space-y-0.5">
                                     <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Estimasi Pembayaran</p>
                                     <p className="text-[10px] text-muted-foreground">
