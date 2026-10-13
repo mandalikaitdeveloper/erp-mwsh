@@ -60,7 +60,9 @@ export function resolveAmendPaymentTerms(input: {
 
     const isPaid = (term: AmendTermInput): boolean => term.slug !== undefined && bySlug.get(term.slug)?.status === "PAID";
     const lastUnpaidIndex = input.incoming.reduce((last, term, index) => (isPaid(term) ? last : index), -1);
-    if (lastUnpaidIndex < 0 && !paidTotal.equals(input.totalAmount)) {
+    // Without an UNPAID term nothing can absorb a difference, in either currency.
+    const paidTotalIdr = paid.reduce((sum, term) => sum.add(term.amount_idr), ZERO);
+    if (lastUnpaidIndex < 0 && (!paidTotal.equals(input.totalAmount) || !paidTotalIdr.equals(input.totalAmountIdr))) {
         throw new BadRequestError("Total termin tidak sama dengan total Purchase Order", "PAYMENT_TERMS_TOTAL_MISMATCH");
     }
 

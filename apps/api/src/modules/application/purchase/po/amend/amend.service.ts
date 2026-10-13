@@ -204,6 +204,7 @@ export const amendPurchaseOrder = async (
         if (updated.count !== 1) stalePurchaseOrder();
 
         const auditChanged = etaChanged || currencyChanged || changedLines.length > 0 || chargesChanged;
+        const hasMoney = changedLines.length > 0 || chargesChanged || totalChanged;
         if (auditChanged) {
             const names = new Map((await tx.purchaseOrderItem.findMany({ where: { id: { in: changedLines.map((line) => line.item.id) } }, select: { id: true, rm_name_snapshot: true } }))
                 .map((row) => [row.id, row.rm_name_snapshot]));
@@ -212,7 +213,9 @@ export const amendPurchaseOrder = async (
                 charges: Array<{ label: string; charge_type: "PERCENT" | "FIXED"; percent_value: number | null; amount: number }>,
                 totals: { subtotal: Prisma.Decimal; total: Prisma.Decimal; totalIdr: Prisma.Decimal }) => ({
                 version, expected_delivery_date: iso(eta),
-                ...(currencyChanged ? { currency, exchange_rate: exchangeRate.toNumber(), exchange_rate_history_id: snapshot } : {}),
+                // Money values are only meaningful with their currency, which may change in a later amend.
+                ...(currencyChanged ? { currency, exchange_rate: exchangeRate.toNumber(), exchange_rate_history_id: snapshot }
+                    : hasMoney ? { currency } : {}),
                 ...(changedLines.length > 0 ? { items: changedLines.map((line) => ({ item_slug: line.item.slug, rm_name: names.get(line.item.id) ?? "", unit_price: price(line).toNumber() })) } : {}),
                 ...(chargesChanged ? { charges } : {}),
                 ...(totalChanged ? { subtotal_amount: totals.subtotal.toNumber(), total_amount: totals.total.toNumber(), total_amount_idr: totals.totalIdr.toNumber() } : {}),

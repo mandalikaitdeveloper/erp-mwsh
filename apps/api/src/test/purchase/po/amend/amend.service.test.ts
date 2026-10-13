@@ -119,6 +119,21 @@ describe("amendPurchaseOrder — price & charges", () => {
         expect(audit.after).toMatchObject({ items: [{ item_slug: po.items[0]!.slug, unit_price: 1200 }], total_amount: 24200 });
     });
 
+    test("records the currency on every financial audit snapshot (Codex F2)", async () => {
+        const po = await ordered();
+        await amend(po.slug, { expected_version: po.version, reason: "Harga", items: [{ item_slug: po.items[0]!.slug, unit_price: 1200 }] });
+        const audit = await prisma.purchaseOrderChange.findFirstOrThrow({ where: { po: { slug: po.slug }, type: "AMENDED" } });
+        expect(audit.before).toMatchObject({ currency: "IDR" });
+        expect(audit.after).toMatchObject({ currency: "IDR" });
+    });
+
+    test("an ETA-only audit stays free of money fields", async () => {
+        const po = await ordered();
+        await amend(po.slug, { expected_version: po.version, reason: "ETA", expected_delivery_date: "2026-11-02" });
+        const audit = await prisma.purchaseOrderChange.findFirstOrThrow({ where: { po: { slug: po.slug }, type: "AMENDED" } });
+        expect(audit.after).toEqual({ version: po.version + 1, expected_delivery_date: "2026-11-02T00:00:00.000Z" });
+    });
+
     test("total change without payment_terms is rejected when the PO has terms", async () => {
         const po = await ordered({ terms: [{ percent_of_total: 100, due_date: due("2026-12-01") }] });
         await expect(amend(po.slug, { expected_version: po.version, reason: "Harga", items: [{ item_slug: po.items[0]!.slug, unit_price: 1100 }] }))

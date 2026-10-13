@@ -96,7 +96,7 @@ Seluruh susunan biaya diganti (`PurchaseOrderChargeInputSchema`, sama dengan dra
   - nominal berubah → 400 `PAID_PAYMENT_TERM_AMOUNT_LOCKED` (kode yang sudah ada).
 - Total baru < Σ nominal PAID → 400 `AMEND_TOTAL_BELOW_PAID`.
 - Termin UNPAID: `amount > 0`. **Termin UNPAID terakhir (urutan payload) menyerap sisa**: nominalnya ditetapkan server = `total − Σ termin lain`; nilai kiriman client untuk termin itu diabaikan. Sisa ≤ 0 → 400 `PAYMENT_TERMS_EXCEED_TOTAL`.
-- Tidak ada termin UNPAID dan Σ PAID ≠ total → 400 `PAYMENT_TERMS_TOTAL_MISMATCH`.
+- Tidak ada termin UNPAID dan Σ PAID ≠ total **atau** Σ nominal IDR PAID ≠ total IDR → 400 `PAYMENT_TERMS_TOTAL_MISMATCH` (tidak ada termin yang bisa menyerap selisih di salah satu mata uang).
 - `amount_idr` = `round2(amount × kurs)`; selisih IDR terhadap `total_amount_idr` diserap termin UNPAID terakhir. Termin PAID mempertahankan `amount_idr` tersimpan.
 - `percent_of_total` disimpan sebagai turunan `round2(amount / total × 100)`. Validasi "Σ persen = 100%" **tetap berlaku untuk draft**, tidak untuk amend.
 - `sort_order` = urutan payload. Slug termin yang dikenali dipertahankan beserta status/`paid_at`/`paid_by` (logika diff yang sudah ada).
@@ -154,7 +154,7 @@ total_amount?: number,
 total_amount_idr?: number,
 ```
 
-`AMENDED` ditulis bila ETA, currency, harga, atau biaya berubah. `PAYMENT_TERMS_AMENDED` tetap seperti sekarang (snapshot termin sebelum/sesudah). Keduanya membawa `reason` yang sama.
+`currency` disimpan di **setiap** sisi audit yang memuat nilai uang (harga, biaya, total), bukan hanya saat currency berubah, agar riwayat tetap benar setelah currency diganti di amend berikutnya. Audit ETA saja tetap tanpa field uang. `AMENDED` ditulis bila ETA, currency, harga, atau biaya berubah. `PAYMENT_TERMS_AMENDED` tetap seperti sekarang (snapshot termin sebelum/sesudah). Keduanya membawa `reason` yang sama.
 
 ### 5.3 Response
 

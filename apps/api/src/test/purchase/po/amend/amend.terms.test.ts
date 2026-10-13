@@ -67,6 +67,12 @@ describe("resolveAmendPaymentTerms", () => {
     ])).toThrow(expect.objectContaining({ code: "PAYMENT_TERMS_TOTAL_MISMATCH" }));
   });
 
+  test("rejects all-PAID terms whose IDR sum differs from the IDR total (Codex F3)", () => {
+    expect(() => run("1000", "1", [paid("p1", "1000", "999.99", "2026-10-20", 0)], [
+      { slug: "p1", amount: 1000, due_date: "2026-10-20" },
+    ])).toThrow(expect.objectContaining({ code: "PAYMENT_TERMS_TOTAL_MISMATCH" }));
+  });
+
   test("accepts all-PAID terms equal to the total", () => {
     const terms = run("1000", "1", [paid("p1", "1000", "1000", "2026-10-20", 0)], [{ slug: "p1", amount: 1000, due_date: "2026-10-20" }]);
     expect(terms).toHaveLength(1);
