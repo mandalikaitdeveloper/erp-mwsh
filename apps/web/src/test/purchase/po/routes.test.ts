@@ -18,6 +18,7 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { AuthUser } from "@/features/auth/auth.schema";
 import { ApiClientError } from "@/lib/api";
+import { PO_VIEW_MODE_KEY } from "@/features/purchase/po/po-view-mode";
 
 const listQueryMock = vi.fn();
 const detailQueryMock = vi.fn();
@@ -261,6 +262,29 @@ describe("purchase PO route guards", () => {
             sort_order: "desc",
         });
         expect(openLinesQueryMock).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["LOCAL", LocalOpenRoute],
+        ["IMPORT", ImportOpenRoute],
+        ["FRAGRANCE", FragranceOpenRoute],
+    ] as const)("%s lifecycle loader skips the per-PO list prefetch when the user prefers the item view", async (category, route) => {
+        listQueryMock.mockClear();
+        window.localStorage.setItem(`${PO_VIEW_MODE_KEY}:u1`, JSON.stringify("item"));
+        try {
+            const loader = route.options.loader;
+            if (typeof loader !== "function") throw new Error("Lifecycle route must define a loader");
+            await loader({
+                context: {
+                    ...routeContext(makeUser()).context,
+                    queryClient: { ensureQueryData: (option: unknown) => option },
+                },
+                deps: { search: { category, page: 2, take: 25, sort_by: "po_date", sort_order: "desc" } },
+            } as never);
+            expect(listQueryMock).not.toHaveBeenCalled();
+        } finally {
+            window.localStorage.clear();
+        }
     });
 
     it("keeps the legacy draft route redirect-only to the PO list", () => {
