@@ -228,19 +228,22 @@ export function PoLineEditor({
                         <p className="text-xs text-destructive">{errors.rm_slug.message}</p>
                     )}
                 </div>
-                <InputForm
-                    name={`items.${index}.ordered_qty`}
-                    control={control}
-                    label="Qty Order"
-                    type="number"
-                    step="any"
-                    min="0.01"
-                    blankNumberValue={null}
-                    numberAsString
-                    suffix={selectedRm?.unit}
-                    error={errors?.ordered_qty}
-                />
-                <PoCorrectionChip match={(c) => c.scope === "PO_ITEM" && c.anchor_rm_slug === rm && c.field === "ordered_qty"} />
+                {/* One grid cell: the chip must sit under the Qty input, not take the next column. */}
+                <div className="flex flex-col gap-1.5">
+                    <InputForm
+                        name={`items.${index}.ordered_qty`}
+                        control={control}
+                        label="Qty Order"
+                        type="number"
+                        step="any"
+                        min="0.01"
+                        blankNumberValue={null}
+                        numberAsString
+                        suffix={selectedRm?.unit}
+                        error={errors?.ordered_qty}
+                    />
+                    <PoCorrectionChip match={(c) => c.scope === "PO_ITEM" && c.anchor_rm_slug === rm && c.field === "ordered_qty"} />
+                </div>
                 <div className={cn("flex flex-col gap-3 rounded-md border bg-muted/50 p-3", pricePending ? "border-warning/40" : "border-border")}>
                     <PoCorrectionChip match={(c) => c.scope === "PO_ITEM" && c.anchor_rm_slug === rm && c.field === "unit_price"} />
                     <div className={isPriceEditing ? undefined : "hidden"}>

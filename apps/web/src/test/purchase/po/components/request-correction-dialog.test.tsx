@@ -42,6 +42,21 @@ describe("RequestCorrectionDialog", () => {
         await waitFor(() => expect(requestCorrectionMock).toHaveBeenCalledWith("po-new", { expected_version: 2, reason: "Cek ulang harga" }));
     });
 
+    test("links a suggestion's validation message to its input via aria-describedby", async () => {
+        render(<RequestCorrectionDialog open onOpenChange={() => {}} po={pendingWith(1)} />, { wrapper });
+        fireEvent.change(screen.getByLabelText(/Alasan umum/), { target: { value: "Cek qty" } });
+        fireEvent.click(screen.getByRole("button", { name: "Usulkan" }));
+        const qty = screen.getByLabelText("Qty usulan");
+        expect(qty.getAttribute("aria-describedby")).toBeNull();
+        fireEvent.change(qty, { target: { value: "10" } }); // equals the current qty
+        fireEvent.click(screen.getByRole("button", { name: "Minta Koreksi" }));
+        const message = await screen.findByText("Usulan sama dengan nilai saat ini");
+        expect(message.id).not.toBe("");
+        expect(qty.getAttribute("aria-invalid")).toBe("true");
+        expect(qty.getAttribute("aria-describedby")).toBe(message.id);
+        expect(requestCorrectionMock).not.toHaveBeenCalled();
+    });
+
     test("shows a visible message when more than 100 suggestions are entered", async () => {
         render(<RequestCorrectionDialog open onOpenChange={() => {}} po={pendingWith(51)} />, { wrapper });
         fireEvent.change(screen.getByLabelText(/Alasan umum/), { target: { value: "Banyak koreksi" } });
