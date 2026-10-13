@@ -4,6 +4,7 @@ vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
 
 import { apiFetch } from "@/lib/api";
 import * as poService from "@/features/purchase/po/po.service";
+import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
 
 const apiFetchMock = apiFetch as Mock<typeof apiFetch>;
 
@@ -283,6 +284,18 @@ describe("purchasePoService", () => {
             "/purchase/po/po%2Fa/amend",
             expect.objectContaining({ json: expect.objectContaining({ expected_version: 2, reason: "Tambah" }) }),
         );
+    });
+
+    test("amendPurchaseOrder() sends the nominal amend contract (price + terms)", async () => {
+        apiFetchMock.mockResolvedValue(po() as never);
+        const body: RequestPurchaseOrderAmendDTO = {
+            expected_version: 4,
+            reason: "Harga baru",
+            items: [{ item_slug: "poi-1", unit_price: 1200 }],
+            payment_terms: [{ slug: "pot-1", amount: 24200, due_date: "2026-12-01" }],
+        };
+        await poService.amendPurchaseOrder("po-a", body);
+        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/po-a/amend", { method: "PATCH", json: body });
     });
 
     test("cancelPurchaseOrder() PATCHes /purchase/po/:slug/cancel", async () => {

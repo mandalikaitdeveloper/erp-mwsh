@@ -1,4 +1,5 @@
 import { apiFetch } from "@/lib/api";
+import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
 import type { PaginatedResponse } from "@erp/shared";
 import {
     QueryPurchaseOrderLineSchema,
@@ -149,11 +150,7 @@ export const requestPurchaseOrderCorrection = (slug: string, body: RequestPurcha
     apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/request-correction`, { method: "POST", json: body })
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
 
-export const amendPurchaseOrder = (
-    slug: string,
-    body: Required<Pick<RequestPurchaseOrderDTO, "expected_version" | "reason">> &
-        Pick<RequestPurchaseOrderDTO, "expected_delivery_date" | "payment_terms">,
-): Promise<ResponsePurchaseOrderDTO> =>
+export const amendPurchaseOrder = (slug: string, body: RequestPurchaseOrderAmendDTO): Promise<ResponsePurchaseOrderDTO> =>
     apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/amend`, { method: "PATCH", json: body })
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
 

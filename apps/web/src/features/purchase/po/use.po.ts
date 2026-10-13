@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 import { ApiClientError } from "@/lib/api";
@@ -368,15 +369,7 @@ export function useActionPurchaseOrder() {
         onSuccess: () => void invalidate(),
         onError: (error, { slug }) => { if (error.status === 409) void refreshAfterConflict(slug).catch(() => undefined); },
     });
-    const amend = useMutation<
-        ResponsePurchaseOrderDTO,
-        ApiClientError,
-        {
-            slug: string;
-            body: Required<Pick<RequestPurchaseOrderDTO, "expected_version" | "reason">> &
-                Pick<RequestPurchaseOrderDTO, "expected_delivery_date" | "payment_terms">;
-        }
-    >({
+    const amend = useMutation<ResponsePurchaseOrderDTO, ApiClientError, { slug: string; body: RequestPurchaseOrderAmendDTO }>({
         mutationFn: ({ slug, body }) => poService.amendPurchaseOrder(slug, body),
         onSuccess: () => void invalidate(),
         onError: (error, { slug }) => {
