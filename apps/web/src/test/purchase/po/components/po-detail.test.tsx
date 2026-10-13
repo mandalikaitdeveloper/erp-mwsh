@@ -5,6 +5,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 
+// Radix measures the amend drawer controls; jsdom has no ResizeObserver.
+class ResizeObserverMock {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+}
+globalThis.ResizeObserver = ResizeObserverMock;
+
 const navigateMock = vi.fn();
 const detailMock = vi.fn();
 const deleteDraftMock = vi.fn();

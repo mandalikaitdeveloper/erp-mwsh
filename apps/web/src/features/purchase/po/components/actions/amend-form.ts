@@ -5,7 +5,6 @@ import type { AmendTermRow } from "../../po-amend-calc";
 
 export type AmendLine = { slug: string; label: string; uom: string | null; effectiveQty: number; initialPrice: number; price: string; syncMasterPrice: boolean };
 export type AmendState = {
-    reason: string;
     expectedDeliveryDate: string;
     currency: SupplierCurrencyDTO;
     lines: AmendLine[];
@@ -17,7 +16,6 @@ const day = (value: Date | string | null | undefined): string => (value ? new Da
 
 export function amendStateFromDetail(po: ResponsePurchaseOrderDTO): AmendState {
     return {
-        reason: "",
         expectedDeliveryDate: day(po.expected_delivery_date),
         currency: po.currency,
         lines: (po.items ?? []).map((item) => ({
