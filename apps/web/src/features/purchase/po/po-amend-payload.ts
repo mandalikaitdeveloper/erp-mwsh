@@ -1,66 +1,62 @@
 import {
-    RequestPurchaseOrderSchema,
-    type RequestPurchaseOrderDTO,
-} from "@erp/shared/purchase/po/po.schema";
+    RequestPurchaseOrderAmendSchema,
+    type RequestPurchaseOrderAmendDTO,
+} from "@erp/shared/purchase/po/amend/amend.schema";
+import type { SupplierCurrencyDTO } from "@erp/shared";
+import type { AmendCalcCharge } from "./po-amend-calc";
 
-type DateValue = Date | string | null | undefined;
-type PaymentTermValue = {
-    slug?: string;
-    percent_of_total: number;
-    due_date: DateValue;
+export type AmendCharge = AmendCalcCharge & { label: string };
+export type AmendSnapshot = {
+    expectedDeliveryDate: string;              // YYYY-MM-DD, "" = kosong
+    currency: SupplierCurrencyDTO;
+    exchangeRateHistoryId: string | null;
+    items: Array<{ slug: string; unitPrice: number; syncMasterPrice: boolean }>;
+    charges: AmendCharge[];
+    terms: Array<{ slug?: string; amount: number; due_date: string }>;
 };
 
-export type PurchaseOrderAmendPayloadInput = {
+const chargeKey = (charges: readonly AmendCharge[]): string =>
+    JSON.stringify(charges.map((c) => [c.label.trim(), c.charge_type, c.percent_value ?? null, c.fixed_amount ?? null]));
+const termKey = (terms: AmendSnapshot["terms"]): string =>
+    JSON.stringify(terms.map((t) => [t.slug ?? null, t.amount, t.due_date]));
+
+export function buildPurchaseOrderAmendPayload(input: {
     expectedVersion: number;
     reason: string;
-    initialExpectedDeliveryDate: DateValue;
-    currentExpectedDeliveryDate: DateValue;
-    initialPaymentTerms: readonly PaymentTermValue[];
-    currentPaymentTerms: readonly PaymentTermValue[];
-};
-type PurchaseOrderAmendPayload = Required<Pick<RequestPurchaseOrderDTO, "expected_version" | "reason">>
-    & Pick<RequestPurchaseOrderDTO, "expected_delivery_date" | "payment_terms">;
-
-const dateKey = (value: DateValue): string | null => {
-    if (value === undefined || value === null || value === "") return null;
-    const date = value instanceof Date ? value : new Date(value);
-    if (Number.isNaN(date.getTime())) return String(value);
-    return date.toISOString().slice(0, 10);
-};
-
-const termsEqual = (left: readonly PaymentTermValue[], right: readonly PaymentTermValue[]): boolean =>
-    left.length === right.length && left.every((term, index) => {
-        const other = right[index];
-        return other !== undefined
-            && term.slug === other.slug
-            && term.percent_of_total === other.percent_of_total
-            && dateKey(term.due_date) === dateKey(other.due_date);
-    });
-
-export function buildPurchaseOrderAmendPayload(input: PurchaseOrderAmendPayloadInput): PurchaseOrderAmendPayload {
-    const payload: Record<string, unknown> = {
-        expected_version: input.expectedVersion,
-        reason: input.reason.trim(),
-    };
-    if (dateKey(input.initialExpectedDeliveryDate) !== dateKey(input.currentExpectedDeliveryDate)) {
-        payload.expected_delivery_date = dateKey(input.currentExpectedDeliveryDate) === null
-            ? null
-            : input.currentExpectedDeliveryDate;
+    initial: AmendSnapshot;
+    current: AmendSnapshot;
+    totalChanged?: boolean;
+}): RequestPurchaseOrderAmendDTO {
+    const { initial, current } = input;
+    const payload: RequestPurchaseOrderAmendDTO = { expected_version: input.expectedVersion, reason: input.reason.trim() };
+    if (initial.expectedDeliveryDate !== current.expectedDeliveryDate) {
+        payload.expected_delivery_date = current.expectedDeliveryDate === "" ? null : current.expectedDeliveryDate;
     }
-    if (!termsEqual(input.initialPaymentTerms, input.currentPaymentTerms)) {
-        payload.payment_terms = input.currentPaymentTerms.map((term) => ({
-            ...(term.slug === undefined ? {} : { slug: term.slug }),
-            percent_of_total: term.percent_of_total,
-            due_date: term.due_date,
+    const currencyChanged = initial.currency !== current.currency;
+    if (currencyChanged) {
+        payload.currency = current.currency;
+        payload.expected_exchange_rate_history_id = current.exchangeRateHistoryId;
+    }
+    const initialPrice = new Map(initial.items.map((item) => [item.slug, item.unitPrice]));
+    // sync_master_price only travels with a real price change (amend changes the PO, not master data alone).
+    const items = current.items.filter((item) => currencyChanged || initialPrice.get(item.slug) !== item.unitPrice);
+    if (items.length > 0) {
+        payload.items = items.map((item) => ({ item_slug: item.slug, unit_price: item.unitPrice, ...(item.syncMasterPrice ? { sync_master_price: true } : {}) }));
+    }
+    if (currencyChanged || chargeKey(initial.charges) !== chargeKey(current.charges)) {
+        payload.charges = current.charges.map((charge) => ({
+            label: charge.label.trim(), charge_type: charge.charge_type,
+            ...(charge.charge_type === "PERCENT" ? { percent_value: charge.percent_value } : { fixed_amount: charge.fixed_amount }),
         }));
     }
-    const parsed = RequestPurchaseOrderSchema.parse(payload);
-    if (parsed.expected_version === undefined || parsed.reason === undefined) {
-        throw new Error("Data amend tidak lengkap");
+    if (input.totalChanged === true || termKey(initial.terms) !== termKey(current.terms)) {
+        if (initial.terms.length > 0 || current.terms.length > 0) {
+            payload.payment_terms = current.terms.map((term) => ({ ...(term.slug === undefined ? {} : { slug: term.slug }), amount: term.amount, due_date: term.due_date }));
+        }
     }
-    return {
-        ...parsed,
-        expected_version: parsed.expected_version,
-        reason: parsed.reason,
-    };
+    const touched = ["expected_delivery_date", "currency", "items", "charges", "payment_terms"].some((key) => key in payload);
+    if (!touched) throw new Error("Tidak ada perubahan pada amend PO");
+    // Validate the wire body but return the input form so dates stay YYYY-MM-DD strings.
+    RequestPurchaseOrderAmendSchema.parse(payload);
+    return payload;
 }

@@ -1,63 +1,50 @@
-import { describe, expect, test } from "vitest";
-import { buildPurchaseOrderAmendPayload } from "@/features/purchase/po/po-amend-payload";
+import { describe, expect, it } from "vitest";
+import { buildPurchaseOrderAmendPayload, type AmendSnapshot } from "@/features/purchase/po/po-amend-payload";
 
-const base = {
-    expectedVersion: 3,
-    reason: "Perubahan jadwal",
-    initialExpectedDeliveryDate: undefined,
-    currentExpectedDeliveryDate: undefined,
-    initialPaymentTerms: [],
-    currentPaymentTerms: [],
+const initial: AmendSnapshot = {
+    expectedDeliveryDate: "2026-11-01", currency: "IDR", exchangeRateHistoryId: null,
+    items: [{ slug: "poi-1", unitPrice: 1000, syncMasterPrice: false }, { slug: "poi-2", unitPrice: 2000, syncMasterPrice: false }],
+    charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 10 }],
+    terms: [{ slug: "pot-1", amount: 22000, due_date: "2026-12-01" }],
 };
+const build = (current: Partial<AmendSnapshot>) =>
+    buildPurchaseOrderAmendPayload({ expectedVersion: 4, reason: "  Revisi  ", initial, current: { ...initial, ...current } });
 
 describe("buildPurchaseOrderAmendPayload", () => {
-    test("omits an untouched ETA instead of defaulting it to null", () => {
-        expect(buildPurchaseOrderAmendPayload(base)).toEqual({
-            expected_version: 3,
-            reason: "Perubahan jadwal",
+    it("sends only ETA when only ETA changed", () => {
+        expect(build({ expectedDeliveryDate: "2026-11-05" })).toEqual({ expected_version: 4, reason: "Revisi", expected_delivery_date: "2026-11-05" });
+    });
+    it("clears ETA with null", () => {
+        expect(build({ expectedDeliveryDate: "" })).toMatchObject({ expected_delivery_date: null });
+    });
+    it("sends changed prices and terms", () => {
+        expect(build({
+            items: [{ slug: "poi-1", unitPrice: 1200, syncMasterPrice: true }, initial.items[1]!],
+            terms: [{ slug: "pot-1", amount: 24200, due_date: "2026-12-01" }],
+        })).toEqual({
+            expected_version: 4, reason: "Revisi",
+            items: [{ item_slug: "poi-1", unit_price: 1200, sync_master_price: true }],
+            payment_terms: [{ slug: "pot-1", amount: 24200, due_date: "2026-12-01" }],
         });
     });
-
-    test("sends null when an existing ETA is cleared", () => {
-        expect(buildPurchaseOrderAmendPayload({
-            ...base,
-            initialExpectedDeliveryDate: new Date("2026-10-12T00:00:00.000Z"),
-            currentExpectedDeliveryDate: "",
-        })).toMatchObject({ expected_delivery_date: null });
-    });
-
-    test("sends a changed ETA as a valid canonical date", () => {
-        expect(buildPurchaseOrderAmendPayload({
-            ...base,
-            currentExpectedDeliveryDate: new Date("2026-11-03T00:00:00.000Z"),
-        })).toMatchObject({ expected_delivery_date: expect.any(Date) });
-    });
-
-    test("omits unchanged payment terms", () => {
-        const terms = [{ slug: "term-a", percent_of_total: 100, due_date: "2026-12-01" }];
-        expect(buildPurchaseOrderAmendPayload({
-            ...base,
-            initialPaymentTerms: terms,
-            currentPaymentTerms: terms,
-        })).not.toHaveProperty("payment_terms");
-    });
-
-    test("preserves payment term slugs when a term changes", () => {
-        const payload = buildPurchaseOrderAmendPayload({
-            ...base,
-            initialPaymentTerms: [{ slug: "term-a", percent_of_total: 100, due_date: "2026-12-01" }],
-            currentPaymentTerms: [{ slug: "term-a", percent_of_total: 100, due_date: "2026-12-15" }],
+    it("sends every item, charges and snapshot id on currency change", () => {
+        const payload = build({ currency: "USD", exchangeRateHistoryId: "8b3c1d2e-0f6a-4b7c-9d8e-1a2b3c4d5e6f",
+            items: [{ slug: "poi-1", unitPrice: 0.07, syncMasterPrice: false }, { slug: "poi-2", unitPrice: 0.13, syncMasterPrice: false }],
+            charges: [], terms: [{ slug: "pot-1", amount: 1.35, due_date: "2026-12-01" }] });
+        expect(payload).toMatchObject({
+            currency: "USD", expected_exchange_rate_history_id: "8b3c1d2e-0f6a-4b7c-9d8e-1a2b3c4d5e6f",
+            items: [{ item_slug: "poi-1", unit_price: 0.07 }, { item_slug: "poi-2", unit_price: 0.13 }], charges: [],
         });
-        expect(payload.payment_terms).toEqual([{ slug: "term-a", percent_of_total: 100, due_date: expect.any(Date) }]);
     });
-
-    test("does not mutate caller terms when validation fails", () => {
-        const terms = [{ slug: "term-a", percent_of_total: 90, due_date: "2026-12-01" }];
-        expect(() => buildPurchaseOrderAmendPayload({
-            ...base,
-            initialPaymentTerms: [],
-            currentPaymentTerms: terms,
-        })).toThrow();
-        expect(terms).toEqual([{ slug: "term-a", percent_of_total: 90, due_date: "2026-12-01" }]);
+    it("sends terms whenever the total changed even if term rows look equal", () => {
+        expect(buildPurchaseOrderAmendPayload({ expectedVersion: 4, reason: "x", initial, current: { ...initial, items: [{ slug: "poi-1", unitPrice: 1100, syncMasterPrice: false }, initial.items[1]!] }, totalChanged: true }))
+            .toHaveProperty("payment_terms");
+    });
+    it("does not send sync_master_price for an unchanged price (review #2)", () => {
+        expect(() => build({ items: [{ slug: "poi-1", unitPrice: 1000, syncMasterPrice: true }, initial.items[1]!] }))
+            .toThrow("Tidak ada perubahan pada amend PO");
+    });
+    it("throws when nothing changed", () => {
+        expect(() => build({})).toThrow("Tidak ada perubahan pada amend PO");
     });
 });
