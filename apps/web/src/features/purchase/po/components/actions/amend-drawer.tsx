@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
 import { useSetAtom } from "jotai";
-import { SquarePen, Save, Loader2 } from "lucide-react";
+import { SquarePen, Save, Loader2, Info, TriangleAlert } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Label } from "@/components/ui/label";
 import { Form } from "@/components/ui/form/main";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { Input } from "@/components/ui/input";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { errorAtom } from "@/shared/store";
 import { handleApiFormError } from "@/lib/utils/error";
@@ -94,7 +96,7 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
     };
 
     return <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetContent className="flex h-dvh w-full flex-col gap-0 overflow-hidden border-border bg-background p-0 sm:max-w-3xl">
+        <SheetContent className="flex h-dvh w-full flex-col gap-0 overflow-hidden border-border bg-background p-0 shadow-elevated sm:max-w-3xl">
             <SheetHeader className="shrink-0 flex-row items-center gap-3 border-b border-border p-4 pr-12 text-left md:p-6 md:pr-14">
                 <div className="shrink-0 rounded-md bg-primary/10 p-2.5"><SquarePen className="size-5 text-primary" /></div>
                 <div className="min-w-0">
@@ -103,46 +105,57 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
                 </div>
             </SheetHeader>
             <Form methods={form} onSubmit={form.handleSubmit(submit)} className="flex min-h-0 flex-1 flex-col">
-            <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4 md:p-6">
-            {isStale && <PoConflictNotice reloading={isReloading} onReload={() => void reload().then((fresh) => { if (fresh) reset(fresh); }).catch(() => undefined)} />}
-            <div className="rounded-md border border-info/25 bg-info/10 p-3 text-xs text-info">Qty tidak bisa diubah — gunakan Cancel Sisa untuk pengurangan.</div>
-            <Card className="rounded-md border-border shadow-none"><CardContent className="flex flex-col gap-4 p-4">
-            <h3 className="text-[10px] font-extrabold uppercase text-muted-foreground">Detail perubahan</h3>
-            <TextareaForm name="reason" control={form.control} label="Alasan perubahan*" aria-label="Alasan Perubahan" maxLength={500}
-                error={form.formState.errors.reason} placeholder="Jelaskan alasan perubahan PO..." className="bg-card" />
-            <div className="grid gap-4 sm:grid-cols-2">
-                <label className="flex flex-col gap-1 text-[10px] font-extrabold uppercase text-muted-foreground">Perkiraan pengiriman
-                    <Input type="date" aria-label="Perkiraan Pengiriman" value={state.expectedDeliveryDate} onChange={(event) => patch({ expectedDeliveryDate: event.target.value })} className="h-9 bg-card text-xs" /></label>
-                <div className="flex flex-col gap-1 text-[10px] font-extrabold uppercase text-muted-foreground">Mata uang
-                    <Select value={state.currency} onValueChange={(value) => { const currency = CURRENCIES.find((entry) => entry === value); if (currency) changeCurrency(currency); }} disabled={hasPaid}>
-                        <SelectTrigger aria-label="Mata uang" className="h-9 w-full bg-card text-xs"><SelectValue /></SelectTrigger>
-                        <SelectContent>{CURRENCIES.map((currency) => <SelectItem key={currency} value={currency}>{currency}</SelectItem>)}</SelectContent>
-                    </Select>
-                    {hasPaid && <p className="text-[11px] font-normal text-muted-foreground">Ada termin lunas — batalkan pelunasan dulu untuk mengganti mata uang.</p>}
+                <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4 md:p-6">
+                    {isStale && <PoConflictNotice reloading={isReloading} onReload={() => void reload().then((fresh) => { if (fresh) reset(fresh); }).catch(() => undefined)} />}
+                    <Alert role="note" className="rounded-md border-info/25 bg-info/10 text-info">
+                        <Info aria-hidden="true" />
+                        <AlertDescription className="text-xs text-info">Qty tidak bisa diubah — gunakan Cancel Sisa untuk pengurangan.</AlertDescription>
+                    </Alert>
+                    <Card className="py-0 rounded-md border-border shadow-none"><CardContent className="flex flex-col gap-4 p-4">
+                        <h3 className="text-[10px] font-extrabold uppercase text-muted-foreground">Detail perubahan</h3>
+                        <TextareaForm name="reason" control={form.control} label="Alasan perubahan*" aria-label="Alasan Perubahan" maxLength={500}
+                            error={form.formState.errors.reason} placeholder="Jelaskan alasan perubahan PO..." className="bg-card" />
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <div className="flex min-w-0 flex-col gap-1.5">
+                                <Label htmlFor="amend-delivery-date" className="text-[10px] font-extrabold uppercase text-muted-foreground">Perkiraan pengiriman</Label>
+                                <Input id="amend-delivery-date" type="date" aria-label="Perkiraan Pengiriman" value={state.expectedDeliveryDate} onChange={(event) => patch({ expectedDeliveryDate: event.target.value })} className="h-9 bg-card text-xs" />
+                            </div>
+                            <div className="flex min-w-0 flex-col gap-1.5">
+                                <Label htmlFor="amend-currency" className="text-[10px] font-extrabold uppercase text-muted-foreground">Mata uang</Label>
+                                <Select value={state.currency} onValueChange={(value) => { const currency = CURRENCIES.find((entry) => entry === value); if (currency) changeCurrency(currency); }} disabled={hasPaid}>
+                                    <SelectTrigger id="amend-currency" aria-label="Mata uang" aria-describedby={hasPaid ? "amend-currency-lock" : undefined} className="h-9 w-full bg-card text-xs"><SelectValue /></SelectTrigger>
+                                    <SelectContent>{CURRENCIES.map((currency) => <SelectItem key={currency} value={currency}>{currency}</SelectItem>)}</SelectContent>
+                                </Select>
+                                {hasPaid && <p id="amend-currency-lock" className="text-[11px] text-muted-foreground">Ada termin lunas — batalkan pelunasan dulu untuk mengganti mata uang.</p>}
+                            </div>
+                        </div>
+                    </CardContent></Card>
+                    {currencyChanged && <Alert className="rounded-md border-warning/25 bg-warning/10 text-warning">
+                        <TriangleAlert aria-hidden="true" />
+                        <AlertDescription className="text-xs text-warning">
+                            {ratesLoading ? "Memuat kurs master..." : rateUnavailable ? `Kurs master ${state.currency} tidak tersedia. Tidak dapat menyimpan amend.`
+                                : `Kurs master: 1 ${state.currency} = Rp${Number(rate).toLocaleString("id-ID")}${rates?.stale ? " · data kurs kedaluwarsa" : ""}`}
+                            <p className="mt-1 font-bold">Semua harga wajib diisi ulang dalam mata uang baru. Periksa biaya nominal.</p>
+                        </AlertDescription>
+                    </Alert>}
+                    <AmendPriceLines lines={state.lines} currency={state.currency} syncDisabledReason={syncDisabledReason} fieldErrors={fieldErrors}
+                        onChange={(index, next) => patch({ lines: state.lines.map((line, i) => (i === index ? { ...line, ...next } : line)) })} />
+                    <AmendCharges charges={state.charges} currencyChanged={currencyChanged} onChange={(charges) => patch({ charges })} />
+                    <AmendSummary before={before} after={after} beforeCurrency={initial.currency} afterCurrency={state.currency} />
+                    <AmendPaymentTerms terms={state.terms} percentages={termSummary.percentages} currency={state.currency} error={termSummary.error}
+                        onChange={(index, next) => updateTerms((terms) => terms.map((term, i) => (i === index ? { ...term, ...next } : term)))}
+                        onAdd={() => updateTerms((terms) => [...terms, { amount: 0, due_date: newTermDueDate(), locked: false }])}
+                        onRemove={(index) => updateTerms((terms) => terms.filter((_, i) => i !== index))} />
+                    {formError && <Alert variant="destructive" className="rounded-md border-destructive/25 bg-destructive/10">
+                        <TriangleAlert aria-hidden="true" /><AlertDescription className="text-xs text-destructive">{formError}</AlertDescription>
+                    </Alert>}
                 </div>
-            </div>
-            </CardContent></Card>
-            {currencyChanged && <div className="rounded-md border border-warning/25 bg-warning/10 p-3 text-xs text-warning">
-                {ratesLoading ? "Memuat kurs master..." : rateUnavailable ? `Kurs master ${state.currency} tidak tersedia. Tidak dapat menyimpan amend.`
-                    : `Kurs master: 1 ${state.currency} = Rp${Number(rate).toLocaleString("id-ID")}${rates?.stale ? " · data kurs kedaluwarsa" : ""}`}
-                <p className="mt-1 font-bold">Semua harga wajib diisi ulang dalam mata uang baru. Periksa biaya nominal.</p>
-            </div>}
-            <AmendPriceLines lines={state.lines} currency={state.currency} syncDisabledReason={syncDisabledReason} fieldErrors={fieldErrors}
-                onChange={(index, next) => patch({ lines: state.lines.map((line, i) => (i === index ? { ...line, ...next } : line)) })} />
-            <AmendCharges charges={state.charges} currencyChanged={currencyChanged} onChange={(charges) => patch({ charges })} />
-            <AmendSummary before={before} after={after} beforeCurrency={initial.currency} afterCurrency={state.currency} />
-            <AmendPaymentTerms terms={state.terms} percentages={termSummary.percentages} currency={state.currency} error={termSummary.error}
-                onChange={(index, next) => updateTerms((terms) => terms.map((term, i) => (i === index ? { ...term, ...next } : term)))}
-                onAdd={() => updateTerms((terms) => [...terms, { amount: 0, due_date: newTermDueDate(), locked: false }])}
-                onRemove={(index) => updateTerms((terms) => terms.filter((_, i) => i !== index))} />
-            {formError && <p role="alert" className="rounded-md border border-destructive/25 bg-destructive/10 p-3 text-xs text-destructive">{formError}</p>}
-            </div>
-            <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-border bg-card p-4 sm:flex-row sm:justify-end md:px-6">
-                <Button type="button" variant="outline" className="rounded-md shadow-none" onClick={() => onOpenChange(false)}>Batal</Button>
-                <Button type="submit" variant="success" className="rounded-md shadow-none" disabled={amend.isPending || isReloading || rateUnavailable}>
-                    {amend.isPending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}{amend.isPending ? "Memproses..." : "Simpan Amend"}
-                </Button>
-            </div>
+                <SheetFooter className="mt-0 shrink-0 flex-col-reverse border-t border-border bg-card sm:flex-row sm:justify-end md:px-6">
+                    <Button type="button" variant="outline" className="rounded-md shadow-none" onClick={() => onOpenChange(false)}>Batal</Button>
+                    <Button type="submit" variant="success" className="rounded-md shadow-none" disabled={amend.isPending || isReloading || rateUnavailable}>
+                        {amend.isPending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}{amend.isPending ? "Memproses..." : "Simpan Amend"}
+                    </Button>
+                </SheetFooter>
             </Form>
         </SheetContent>
     </Sheet>;
