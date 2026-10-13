@@ -1,8 +1,9 @@
-import { describe, test, expect, beforeAll, afterAll } from "bun:test";
+import { describe, test, expect, beforeAll, afterAll, spyOn } from "bun:test";
 import prisma from "../../config/prisma.js";
 import { NotFoundError, ConflictError, ForbiddenError } from "../../lib/errors.js";
 import { verifyPassword } from "../../lib/password.js";
 import * as UserService from "../../modules/application/user/user.service.js";
+import * as s3Lib from "../../lib/s3.js";
 
 const PREFIX = `test-user-${Date.now()}`;
 let divId: string;
@@ -306,6 +307,28 @@ describe("resetPassword", () => {
 });
 
 describe("hardDelete", () => {
+  test("cascades user_signatures and leaves S3 objects untouched", async () => {
+    const deleteSpy = spyOn(s3Lib, "deleteObject").mockImplementation(async () => {});
+    try {
+      const acc = await createAccount(`${PREFIX}-hard-sig@t.com`, regularPosId);
+      const user = await prisma.user.findUniqueOrThrow({ where: { account_id: acc.id } });
+      await prisma.userSignature.create({
+        data: { user_id: user.id, file_key: `signatures/${acc.id}/old.webp`, deactivated_at: new Date() },
+      });
+      await prisma.userSignature.create({
+        data: { user_id: user.id, file_key: `signatures/${acc.id}/active.webp` },
+      });
+      await prisma.account.update({ where: { id: acc.id }, data: { status: "SUSPENDED" } });
+
+      await UserService.hardDelete(acc.id);
+
+      expect(await prisma.userSignature.count({ where: { user_id: user.id } })).toBe(0);
+      expect(deleteSpy).not.toHaveBeenCalled();
+    } finally {
+      deleteSpy.mockRestore();
+    }
+  });
+
   test("permanently deletes a suspended account and cascades", async () => {
     const acc = await createAccount(`${PREFIX}-hard@t.com`, regularPosId);
     await prisma.account.update({ where: { id: acc.id }, data: { status: "SUSPENDED" } });
