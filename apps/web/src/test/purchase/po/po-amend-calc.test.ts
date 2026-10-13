@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { calculateAmendTotals, rebalanceAmendTerms, summarizeAmendTerms, round2 } from "@/features/purchase/po/po-amend-calc";
+
+describe("calculateAmendTotals", () => {
+    it("mirrors server rounding: subtotal once, each charge, IDR per part", () => {
+        const totals = calculateAmendTotals(
+            [{ effectiveQty: 10, unitPrice: 1200 }, { effectiveQty: 5, unitPrice: 2000 }],
+            [{ charge_type: "PERCENT", percent_value: 10 }, { charge_type: "FIXED", fixed_amount: 500 }],
+            1,
+        );
+        expect(totals).toEqual({ subtotal: 22000, chargeTotal: 2700, total: 24700, totalIdr: 24700 });
+    });
+
+    it("converts with the rate", () => {
+        expect(calculateAmendTotals([{ effectiveQty: 10, unitPrice: 0.07 }, { effectiveQty: 5, unitPrice: 0.13 }], [], 16000))
+            .toEqual({ subtotal: 1.35, chargeTotal: 0, total: 1.35, totalIdr: 21600 });
+    });
+});
+
+describe("rebalanceAmendTerms", () => {
+    const paid = { slug: "p1", amount: 500, due_date: "2026-10-20", locked: true };
+    it("puts the remainder on the last unlocked term", () => {
+        expect(rebalanceAmendTerms([paid, { slug: "u1", amount: 1000, due_date: "2026-11-15", locked: false }], 1560, "2026-12-01"))
+            .toEqual([paid, { slug: "u1", amount: 1060, due_date: "2026-11-15", locked: false }]);
+    });
+    it("appends an unlocked term when every term is paid and the total grew", () => {
+        expect(rebalanceAmendTerms([paid], 800, "2026-12-01"))
+            .toEqual([paid, { amount: 300, due_date: "2026-12-01", locked: false }]);
+    });
+    it("leaves an empty term list alone", () => {
+        expect(rebalanceAmendTerms([], 800, "2026-12-01")).toEqual([]);
+    });
+});
+
+describe("summarizeAmendTerms", () => {
+    it("derives percentages and flags no error", () => {
+        expect(summarizeAmendTerms([{ amount: 500, locked: true }, { amount: 600, locked: false }, { amount: 460, locked: false }], 1560))
+            .toEqual({ paidTotal: 500, percentages: [32.05, 38.46, 29.49], error: null });
+    });
+    it("flags total below paid", () => {
+        expect(summarizeAmendTerms([{ amount: 500, locked: true }], 400).error).toBe("Total baru lebih kecil dari nominal yang sudah dibayar");
+    });
+    it("flags a non-positive remainder", () => {
+        expect(summarizeAmendTerms([{ amount: 1000, locked: false }, { amount: 0, locked: false }], 1000).error).toBe("Nominal termin melebihi total PO");
+    });
+});
+
+describe("round2", () => {
+    it("rounds half up", () => { expect(round2(1.005)).toBe(1.01); expect(round2(2.675)).toBe(2.68); });
+});
