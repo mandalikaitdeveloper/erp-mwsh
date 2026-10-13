@@ -57,8 +57,6 @@ async function selectAmendDate(label: string, date: string) {
         if (day && !day.disabled) {
             fireEvent.click(day);
             await waitFor(() => expect(screen.getByRole("button", { name: label }).textContent).not.toContain("Pilih tanggal"));
-            // DatePickerForm keeps its popover open after selection; toggle it closed for the next pick.
-            fireEvent.click(screen.getByRole("button", { name: label }));
             await waitFor(() => expect(document.querySelector("button[data-day]")).toBeNull());
             return;
         }
@@ -227,7 +225,7 @@ describe("PO lifecycle dialogs", () => {
         expect(screen.getByText(/gunakan cancel sisa untuk pengurangan/i)).toBeDefined();
         fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Tambah lead time" } });
         await selectAmendDate("Perkiraan Pengiriman", "2026-09-20");
-        expect(screen.getByRole("button", { name: "Perkiraan Pengiriman" }).textContent).toContain("September 20th, 2026");
+        expect(screen.getByRole("button", { name: "Perkiraan Pengiriman" }).textContent).toContain("20 September 2026");
         expect(document.querySelector('input[type="date"]')).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
         await waitFor(() => expect(amendMock).toHaveBeenCalled());

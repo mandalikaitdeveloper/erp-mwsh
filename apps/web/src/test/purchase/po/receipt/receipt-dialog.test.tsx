@@ -171,7 +171,7 @@ describe("ReceiptDialog", () => {
             vi.setSystemTime(new Date("2026-08-11T18:00:00.000Z"));
             renderDialog();
 
-            expect(screen.getByRole("button", { name: "Tanggal penerimaan" }).textContent).toContain("August 12th, 2026");
+            expect(screen.getByRole("button", { name: "Tanggal penerimaan" }).textContent).toContain("12 Agustus 2026");
         } finally {
             vi.useRealTimers();
         }

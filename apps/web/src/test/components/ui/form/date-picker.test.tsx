@@ -9,7 +9,7 @@ vi.mock("@/components/ui/calendar", () => ({
     Calendar: ({ selected, mode, onSelect }: {
         selected?: Date;
         mode?: string;
-        onSelect?: (range: { from?: Date; to?: Date }) => void;
+        onSelect?: (value: Date | { from?: Date; to?: Date }) => void;
     }) => (
         <>
             <output data-testid="selected-date">
@@ -17,6 +17,11 @@ vi.mock("@/components/ui/calendar", () => ({
                     ? `${selected.getFullYear()}-${selected.getMonth() + 1}-${selected.getDate()}`
                     : "undefined"}
             </output>
+            {mode === "single" && (
+                <button type="button" onClick={() => onSelect?.(new Date(2026, 8, 20))}>
+                    Select date
+                </button>
+            )}
             {mode === "range" && (
                 <button
                     type="button"
@@ -73,7 +78,7 @@ describe("DatePickerForm", () => {
         process.env.TZ = "America/Los_Angeles";
         render(<Harness />);
 
-        expect(screen.getByRole("button", { name: "Tanggal" }).textContent).toContain("August 27th, 2026");
+        expect(screen.getByRole("button", { name: "Tanggal" }).textContent).toContain("27 Agustus 2026");
 
         fireEvent.click(screen.getByRole("button", { name: "Tanggal" }));
         expect(screen.getByTestId("selected-date").textContent).toBe("2026-8-27");
@@ -90,6 +95,17 @@ describe("DatePickerForm", () => {
 
         await waitFor(() => expect(screen.getByTestId("date-value").textContent).toBe("undefined"));
         expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("closes the calendar after a date is selected", async () => {
+        render(<Harness />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Tanggal" }));
+        fireEvent.click(screen.getByRole("button", { name: "Select date" }));
+
+        await waitFor(() => expect(screen.queryByRole("button", { name: "Select date" })).toBeNull());
+        expect(screen.getByTestId("date-value").textContent).toBe("2026-09-20");
+        expect(screen.getByRole("button", { name: "Tanggal" }).textContent).toContain("20 September 2026");
     });
 
     it("notifies onClear when the inline clear button empties the field", () => {
@@ -151,6 +167,6 @@ describe("DateRangePickerFilter", () => {
         else fireEvent.keyDown(clearButton, { key: interaction });
 
         expect(onChange).not.toHaveBeenCalled();
-        expect(screen.getByRole("combobox").textContent).toContain("01 Aug 2026");
+        expect(screen.getByRole("combobox").textContent).toContain("01 Agt 2026");
     });
 });

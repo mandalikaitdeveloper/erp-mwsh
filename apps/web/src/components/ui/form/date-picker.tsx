@@ -1,5 +1,6 @@
 import * as React from "react";
 import { format, parseISO } from "date-fns";
+import { id } from "date-fns/locale";
 import type { DateRange } from "react-day-picker";
 import { Calendar as CalendarIcon, ChevronDown, X } from "lucide-react";
 import { Controller, type Control, type FieldPath, type FieldValues } from "react-hook-form";
@@ -49,6 +50,7 @@ export function DatePickerForm<
     onChange,
     onClear,
 }: DatePickerFormProps<TFieldValues, TName>) {
+    const [open, setOpen] = React.useState(false);
     return (
         <Controller
             name={name}
@@ -62,7 +64,7 @@ export function DatePickerForm<
                         </label>
                     )}
                     <div className="relative">
-                        <Popover>
+                        <Popover open={open} onOpenChange={setOpen}>
                             <PopoverTrigger asChild>
                                 <Button
                                     variant={"outline"}
@@ -78,7 +80,7 @@ export function DatePickerForm<
                                     <CalendarIcon className="mr-2 h-4 w-4 opacity-50" />
                                     {field.value ? (
                                         <>
-                                            {format(parseISO(field.value), "PPP")}
+                                            {format(parseISO(field.value), "PPP", { locale: id })}
                                         </>
                                     ) : (
                                         <span>{placeholder}</span>
@@ -120,8 +122,10 @@ export function DatePickerForm<
                                             const next = format(date, "yyyy-MM-dd");
                                             field.onChange(next);
                                             onChange?.(next);
+                                            setOpen(false);
                                         }
                                     }}
+                                    locale={id}
                                     autoFocus
                                 />
                             </PopoverContent>
@@ -170,10 +174,10 @@ export function DateRangePickerFilter({
 
     const displayText = React.useMemo(() => {
         if (fromDate && toDate) {
-            return `${format(fromDate, "dd MMM yyyy")} - ${format(toDate, "dd MMM yyyy")}`;
+            return `${format(fromDate, "dd MMM yyyy", { locale: id })} - ${format(toDate, "dd MMM yyyy", { locale: id })}`;
         }
-        if (fromDate) return `${format(fromDate, "dd MMM yyyy")} - ...`;
-        if (toDate) return `... - ${format(toDate, "dd MMM yyyy")}`;
+        if (fromDate) return `${format(fromDate, "dd MMM yyyy", { locale: id })} - ...`;
+        if (toDate) return `... - ${format(toDate, "dd MMM yyyy", { locale: id })}`;
         return placeholder;
     }, [fromDate, toDate, placeholder]);
 
@@ -246,6 +250,7 @@ export function DateRangePickerFilter({
                         selected={{ from: fromDate, to: toDate }}
                         onSelect={handleSelect}
                         numberOfMonths={2}
+                        locale={id}
                         autoFocus
                     />
                     <div className="flex items-center justify-between gap-2 border-t border-border p-2">
