@@ -2478,6 +2478,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 | 18 | subagent (read-only) | whole-branch review `04deb8b4..80a20c41` | — | — | 1 critical (candidates re-denominate draft currency), 2 important, 7 minor; user approved 1–7, 9, 10; #8 documented | — |
 | 18 | inline | fixes `59bdef22` (BE, RED→GREEN candidates), `0b6bbfa6` (FE, RED→GREEN), `317a01f3` (docs) | test DB | 0 | candidates 51, amend 32, web logic 207, ui 250 | — |
 | 18 | inline | fresh gates @ `317a01f3`: shared `gate`; api `check`; `bun test --serial src/test/purchase`; web `check`; `test:logic` (full); `test:ui -- src/test/purchase`; `check:security`; `check:workflow` | test DB `mandalika_test_recommendation_20261009`, Redis db 15 | 0 (all) | shared 658/0; api purchase 414/0; web logic 1225/0; web ui purchase 250/0; security PASS 53 files 2 scopes; workflow 0 error | Not run: full API suite outside `src/test/purchase`, full web `test:ui` outside purchase, browser (waived) |
+| 18 | Codex (cross-agent, read-only) | round 1 → REVISE (F1–F4 medium) | — | — | All verified; fixed in `7951355b` (BE) + `083d89c7` (FE), RED→GREEN; legacy-audit backfill in F2 rejected (YAGNI, not deployed); see `docs/superpowers/reviews/2026-10-13-po-amend-price-currency-codex-review.md` | — |
+| 18 | inline | full fresh gates @ `857d91e2` (same script as above) | test DB `mandalika_test_recommendation_20261009`, Redis db 15 | 0 (all) | shared 658/0; api check 0; api purchase 417/0; web check 0; web logic 1226/0; web ui purchase 252/0; security PASS 55 files; workflow 0 | — |
+| 18 | Codex | round 2 → APPROVED + F5 (low, regression from F2) | — | — | fixed `7c8eb8d1` (RED→GREEN) | — |
+| 18 | inline | incremental @ `7c8eb8d1` (web-only change): web `check`; `test:ui -- src/test/purchase`; `check:security` | — | 0 | check 0; ui purchase 253/0; security PASS 55 files. Backend/shared/web-logic evidence from `857d91e2` unaffected (no changes there) | Not run: full API suite outside purchase, full web test:ui outside purchase, browser (waived) |
 
 ## Self-Review (plan vs spec)
 
