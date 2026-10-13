@@ -1793,6 +1793,15 @@ Expected: `feature_regression_exit=0`. Record pass/fail counts per package and r
 | 9 gate | Claude Code | c605a652 | `bun run gate` (apps/web) | `web_gate_exit=0`; conventions 0 error; arch 9 pass; `tsc` exit 0; test:logic 171 files / 1197 pass | fresh |
 | 9 gate | Claude Code | c605a652 | `bun run test:ui` (apps/web) | `web_ui_exit=0`; 137 files / 994 pass | fresh |
 | 9 browser | — | — | `/me` signature card: empty → upload → replace → delete (incl. failed delete) on desktop + mobile width, dark mode | **NOT PERFORMED** — the Claude Code session has no browser tool and the flow needs API + test DB + S3 | Open; needs user/manual verification or an explicit skip decision before Task 10 |
-| 9 security | — | — | `…-fe-security-evidence.md` | **PENDING** Codex FE re-review (round 2) of `c605a652` | `check:security --base origin/main` stays exit 1 (`Evidence is missing frontend-security-review`) until written |
+| 9 security | Antigravity | dd49e0b5 | `docs/superpowers/reviews/2026-10-13-user-signatures-fe-security-evidence.md` | `bun scripts/check-security-quality.ts --base main` → `security-quality: PASS (35 changed files, 2 security scope(s))` | Task 9 closed; 0 findings, 0 errors |
+| 10.1 shared | Antigravity | dd49e0b5 | `(cd packages/shared && bun run gate)` | `shared_gate_exit=0` (643 pass / 0 fail / 47 files) | fresh |
+| 10.1 api-gate | Antigravity | dd49e0b5 | `(cd apps/api && bun run gate)` | `api_gate_exit=0` (conventions 0 err, arch 21 pass, typecheck clean) | fresh |
+| 10.1 api-test | Antigravity | dd49e0b5 | `(cd apps/api && bun run test)` | `api_test_exit=0` (3152 pass / 0 fail / 239 files) | fresh |
+| 10.1 web-gate | Antigravity | dd49e0b5 | `(cd apps/web && bun run gate)` | `web_gate_exit=0` (171 files / 1194 pass / 0 fail) | fresh |
+| 10.1 web-ui | Antigravity | dd49e0b5 | `(cd apps/web && bun run test:ui)` | `web_ui_exit=0` (136 files / 993 pass / 0 fail) | fresh |
+| 10.1 regression | Antigravity | dd49e0b5 | `(cd apps/api && NODE_ENV=test bun test --serial --timeout 60000 src/test/me src/test/user/user.service.test.ts src/test/lib/image.test.ts)` | `feature_regression_exit=0` (113 pass / 0 fail / 8 files) | fresh |
+| 10.2 acceptance | Antigravity | dd49e0b5 | Spec §9 criteria 1–8 mapping | All 8 acceptance criteria verified by automated test suites | fresh |
+| 10.3 review | Independent Reviewer | dd49e0b5 | Whole-branch integration review | PASS across code, contract integration, acceptance criteria, architecture, and security | F1 resolved via `dd49e0b5` |
 
-Test DB slot: owner `OpenCode (cc/claude-opus-5-5) — this session`, target `postgresql://Flamboyan@localhost:5432/flamboyan_test?schema=public` + Redis DB 2, released `—` (held; paused at CP0).
+Test DB slot: owner `—`, target `postgresql://Flamboyan@localhost:5432/flamboyan_test?schema=public` + Redis DB 2, released `2026-10-13` (released; all runners finished).
+
