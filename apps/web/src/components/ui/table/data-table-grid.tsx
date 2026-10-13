@@ -1,5 +1,5 @@
-import { Fragment, useId, type ReactNode } from "react";
-import { flexRender, type Cell, type ColumnOrderState, type RowData, type Table, type Updater } from "@tanstack/react-table";
+import { Fragment, memo, useId, type ReactNode } from "react";
+import { flexRender, type Cell, type ColumnDef, type ColumnOrderState, type Row, type RowData, type Table, type Updater } from "@tanstack/react-table";
 import type { VirtualItem } from "@tanstack/react-virtual";
 import { ArrowUp, ArrowDown, Inbox } from "lucide-react";
 import { Reorder } from "framer-motion";
@@ -31,6 +31,64 @@ function SpacerRow({ height, colSpan }: { height: number; colSpan: number }) {
     return <tr aria-hidden="true"><td colSpan={colSpan} className="p-0" style={{ height }} /></tr>;
 }
 
+interface BodyRowProps<TData> {
+    row: Row<TData>;
+    measureElement?: (element: HTMLTableRowElement | null) => void;
+    renderSubComponent?: (row: TData) => ReactNode;
+    stickyFirstColumn: boolean;
+    /** Row-level table state read by cells; with `columns` and `layoutKey` they decide when the row re-renders. */
+    selected: boolean;
+    expanded: boolean;
+    columns: ColumnDef<TData, unknown>[];
+    /** Visible column ids and pin sides. */
+    layoutKey: string;
+}
+
+/** Memoized so scrolling a virtualized table renders only the rows entering the viewport. */
+const BodyRow = memo(function BodyRow<TData>({ row, measureElement, renderSubComponent, stickyFirstColumn }: BodyRowProps<TData>) {
+    return (
+        <Fragment>
+            <tr
+                ref={measureElement}
+                data-index={measureElement ? row.index : undefined}
+                className="group transition-colors hover:bg-muted/50"
+            >
+                {row.getVisibleCells().map((cell, index) => (
+                    <td
+                        key={cell.id}
+                        data-column-id={cell.column.id}
+                        data-pin-side={cell.column.getIsPinned() || undefined}
+                        className={cn(
+                            "border-b border-r border-border px-4 py-3 text-[11px] whitespace-nowrap text-foreground/80",
+                            cell.column.id === "select" ?
+                                "w-10 px-2 text-center bg-card group-hover:bg-muted transition-colors shadow-card" :
+                                "",
+                            cell.column.columnDef.meta?.getCellClassName?.(row.original, cell),
+                            pinClass(cell.column.getIsPinned(), false),
+                            stickyFirstColumn && index === 0 && "sticky left-0 z-10 bg-card",
+                        )}
+                    >
+                        {flexRender(
+                            cell.column.columnDef.cell,
+                            cell.getContext(),
+                        )}
+                    </td>
+                ))}
+            </tr>
+            {renderSubComponent && row.getIsExpanded() && (
+                <tr>
+                    <td
+                        colSpan={row.getVisibleCells().length}
+                        className="border-b border-r border-border bg-muted/50 p-0"
+                    >
+                        {renderSubComponent(row.original)}
+                    </td>
+                </tr>
+            )}
+        </Fragment>
+    );
+}) as <TData>(props: BodyRowProps<TData>) => ReactNode;
+
 function ColumnHeader({ pinned, value, drag, children, ...props }: {
     pinned: boolean;
     value: string;
@@ -59,6 +117,7 @@ export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setCol
     const rows = table.getRowModel().rows;
     const renderedRows = virtualRows ? virtualRows.items.map((item) => rows[item.index]) : rows;
     const colSpan = table.getVisibleLeafColumns().length;
+    const layoutKey = table.getVisibleLeafColumns().map((column) => `${column.id}:${column.getIsPinned() || ""}`).join("|");
     return (
         <table className="w-full border-collapse border border-border">
             <thead className="sticky top-0 z-30 bg-card border-b shadow-sm">
@@ -137,45 +196,10 @@ export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setCol
                     <>
                     {virtualRows && <SpacerRow height={virtualRows.paddingTop} colSpan={colSpan} />}
                     {renderedRows.map((row) => (
-                        <Fragment key={row.id}>
-                            <tr
-                                ref={virtualRows?.measureElement}
-                                data-index={virtualRows ? row.index : undefined}
-                                className="group transition-colors hover:bg-muted/50"
-                            >
-                                {row.getVisibleCells().map((cell, index) => (
-                                    <td
-                                        key={cell.id}
-                                        data-column-id={cell.column.id}
-                                        data-pin-side={cell.column.getIsPinned() || undefined}
-                                        className={cn(
-                                            "border-b border-r border-border px-4 py-3 text-[11px] whitespace-nowrap text-foreground/80",
-                                            cell.column.id === "select" ?
-                                                "w-10 px-2 text-center bg-card group-hover:bg-muted transition-colors shadow-card" :
-                                                "",
-                                            cell.column.columnDef.meta?.getCellClassName?.(row.original, cell),
-                                            pinClass(cell.column.getIsPinned(), false),
-                                            stickyFirstColumn && index === 0 && "sticky left-0 z-10 bg-card",
-                                        )}
-                                    >
-                                        {flexRender(
-                                            cell.column.columnDef.cell,
-                                            cell.getContext(),
-                                        )}
-                                    </td>
-                                ))}
-                            </tr>
-                            {renderSubComponent && row.getIsExpanded() && (
-                                <tr>
-                                    <td
-                                        colSpan={row.getVisibleCells().length}
-                                        className="border-b border-r border-border bg-muted/50 p-0"
-                                    >
-                                        {renderSubComponent(row.original)}
-                                    </td>
-                                </tr>
-                            )}
-                        </Fragment>
+                        <BodyRow key={row.id} row={row} measureElement={virtualRows?.measureElement}
+                            renderSubComponent={renderSubComponent} stickyFirstColumn={stickyFirstColumn}
+                            selected={row.getIsSelected()} expanded={row.getIsExpanded()}
+                            columns={table.options.columns} layoutKey={layoutKey} />
                     ))}
                     {virtualRows && <SpacerRow height={virtualRows.paddingBottom} colSpan={colSpan} />}
                     </>

@@ -56,7 +56,7 @@ interface DataTableProps<TData, TValue> {
     renderSubComponent?: (row: TData) => React.ReactNode;
     showFooter?: boolean;
     stickyFirstColumn?: boolean;
-    /** Render only the rows inside the scroll viewport. Ignored with `renderSubComponent`. */
+    /** Render only the rows inside the scroll viewport (default on). Ignored with `renderSubComponent`. */
     virtualize?: boolean;
 }
 
@@ -109,7 +109,7 @@ function DataTableView<TData, TValue>({
     onVisibleColumnIdsChange,
     showFooter = false,
     stickyFirstColumn = false,
-    virtualize = false,
+    virtualize = true,
 }: DataTableProps<TData, TValue>) {
     const { pinning, isReady: pinningReady, setPinning, reset: resetPinning } = useColumnPinning(tableId, persistState);
     const containerRef = useRef<HTMLDivElement>(null);
