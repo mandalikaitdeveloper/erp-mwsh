@@ -34,6 +34,7 @@
 | Feature | Endpoint | Permission | Success |
 |---|---|---|---|
 | List PO docs | `GET /purchase/po` | `purchase:po:read` | 200 |
+| List lifecycle PO lines (per item) | `GET /purchase/po/lines` | any category read; rows limited to readable categories | 200 |
 | Create PO draft | `POST /purchase/po` | `purchase:po:create` OR fragrance-create; data-scoped below | 201 |
 | PO detail | `GET /purchase/po/:slug` | `purchase:po:read` | 200 |
 | Replace draft | `PUT /purchase/po/:slug` | `purchase:po:create` OR fragrance-create; data-scoped below | 200 |
@@ -333,6 +334,7 @@ one transaction.
 | Method + Path | Permission | Status |
 |---|---|---|
 | `GET /purchase/po` | read | 200 |
+| `GET /purchase/po/lines` | read (category-scoped rows; strict lifecycle query, 400 on draft status/unknown field) | 200 |
 | `POST /purchase/po` | po:create OR candidates:fragrance:create; capability middleware also requires fragrance-read for fragrance scope | 201 |
 | `GET /purchase/po/:slug` | read | 200 |
 | `PUT /purchase/po/:slug` | po:create OR candidates:fragrance:create; capability middleware also requires fragrance-read for fragrance scope | 200 |

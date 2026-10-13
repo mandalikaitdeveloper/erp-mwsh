@@ -3,6 +3,7 @@ import { validate } from "../../../../lib/validator.js";
 import {
     ParamPurchaseOrderSchema,
     QueryPurchaseOrderSchema,
+    QueryPurchaseOrderLineSchema,
     QueryPurchaseOrderApprovalSchema,
     RequestPurchaseOrderSchema,
     ParamPurchaseOrderPaymentTermSchema,
@@ -17,6 +18,7 @@ import {
     deleteDraftHandler,
     detailHandler,
     listHandler,
+    listLinesHandler,
     listApprovalsHandler,
     submitHandler,
     approveHandler,
@@ -121,6 +123,7 @@ poRoute.route("/candidates", candidatesRoute);
 poRoute.get("/candidates", requireAnyPerm(...readPermissions), (c) => c.notFound());
 poRoute.get("/open-lines", requireAnyPerm(...readPermissions), (c) => c.notFound());
 poRoute.get("/open/by-rm/:rm_slug", requireAnyPerm(...readPermissions), (c) => c.notFound());
+poRoute.get("/lines", requireAnyPerm(...readPermissions), validate("query", QueryPurchaseOrderLineSchema, 400), listLinesHandler);
 poRoute.post("/", requireAnyPerm(...writePermissions), validate("json", createDraftSchema, 400), createDraftHandler);
 poRoute.post("/:slug/submit", requireAnyPerm(...orderPermissions), validate("param", slugSchema, 400), validate("json", versionSchema, 400), submitHandler);
 poRoute.get("/:slug/approval-preview", requireAnyPerm(...approvePermissions), validate("param", slugSchema, 400), approvalPreviewHandler);
