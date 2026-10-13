@@ -12,6 +12,7 @@ type FieldSpec = { key: string; label: string; type: "number" | "date" };
 
 const SuggestionField = ({ spec, draft, error, onChange }: { spec: FieldSpec; draft: SuggestionDraft | undefined; error?: string; onChange: (next: SuggestionDraft) => void }) => {
     const id = `suggest-${spec.key.replace(/[^a-zA-Z0-9]/g, "-")}`;
+    const errorId = `${id}-error`;
     return (
         <div className="flex min-w-0 flex-col gap-1.5">
             <Label htmlFor={id} className="text-[10px] font-extrabold uppercase text-muted-foreground">{spec.label}</Label>
@@ -24,8 +25,9 @@ const SuggestionField = ({ spec, draft, error, onChange }: { spec: FieldSpec; dr
                 onChange={(event) => onChange({ value: event.target.value, reason: draft?.reason ?? "" })}
                 className={error ? "h-8 border-destructive text-xs" : "h-8 text-xs"}
                 aria-invalid={error ? true : undefined}
+                aria-describedby={error ? errorId : undefined}
             />
-            {error && <p className="text-[11px] text-destructive">{error}</p>}
+            {error && <p id={errorId} className="text-[11px] text-destructive">{error}</p>}
         </div>
     );
 };
