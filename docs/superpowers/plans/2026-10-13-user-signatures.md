@@ -1749,9 +1749,11 @@ git -C "$ROOT" rev-parse --short HEAD
 (cd "$ROOT/apps/api" && bun run test)        > "$TMPDIR/sig-final-api-test.log" 2>&1;    echo "api_test_exit=$?"
 (cd "$ROOT/apps/web" && bun run gate)        > "$TMPDIR/sig-final-web-gate.log" 2>&1;    echo "web_gate_exit=$?"
 (cd "$ROOT/apps/web" && bun run test:ui)     > "$TMPDIR/sig-final-web-ui.log" 2>&1;      echo "web_ui_exit=$?"
+git -C "$ROOT" fetch origin main
+(cd "$ROOT" && bun scripts/check-security-quality.ts --base origin/main) > "$TMPDIR/sig-final-security.log" 2>&1; echo "security_exit=$?"
 ```
 Inspect the tail of any log whose exit is nonzero.
-Expected: `shared_gate_exit`, `api_gate_exit`, `web_gate_exit`, `web_ui_exit` all `0`. `api_test_exit=0`; otherwise record it as `FAILED`, compare the failure set in `$TMPDIR/sig-final-api-test.log` with `$TMPDIR/sig-baseline-api.log`, and continue only if the Baseline Decision covers exactly that set. Any new or changed failure blocks. Then run the feature regression set on its own:
+Expected: `shared_gate_exit`, `api_gate_exit`, `web_gate_exit`, `web_ui_exit`, `security_exit` all `0` (`security_exit` mirrors the CI "Security scanner and evidence gate" job; it needs committed BE and FE `-security-evidence.md` artifacts). `api_test_exit=0`; otherwise record it as `FAILED`, compare the failure set in `$TMPDIR/sig-final-api-test.log` with `$TMPDIR/sig-baseline-api.log`, and continue only if the Baseline Decision covers exactly that set. Any new or changed failure blocks. Then run the feature regression set on its own:
 ```bash
 ROOT="$(git rev-parse --show-toplevel)"
 (cd "$ROOT/apps/api" && NODE_ENV=test bun test --serial --timeout 60000 src/test/me src/test/user/user.service.test.ts src/test/lib/image.test.ts) > "$TMPDIR/sig-final-feature-regression.log" 2>&1
