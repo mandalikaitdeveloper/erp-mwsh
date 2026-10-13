@@ -2864,3 +2864,37 @@ describe("Purchase Order detail supplier", () => {
         expect((await detail(created.slug)).supplier).toMatchObject({ slug: "po-svc-supplier", currency: "IDR" });
     });
 });
+
+describe("Purchase Order draft currency", () => {
+    const base = () => ({ supplier_slug: "po-svc-supplier", po_date: inMonth(0, 11) });
+
+    test("defaults to the supplier currency", async () => {
+        const po = await createDraft({ ...base(), items: [{ rm_slug: RM_SLUG, ordered_qty: 1, manual_qty: 1, unit_price: 1000, allocations: [] }] }, ACTOR);
+        expect(po.currency).toBe("IDR");
+    });
+
+    test("honours a different currency and requires override_reason on every line", async () => {
+        await expect(createDraft({ ...base(), currency: "USD", exchange_rate: 16000, exchange_rate_date: inMonth(0, 10),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 1, manual_qty: 1, unit_price: 1000, allocations: [] }] }, ACTOR))
+            .rejects.toMatchObject({ statusCode: 422, details: [{ path: ["items", 0, "override_reason"] }] });
+        const po = await createDraft({ ...base(), currency: "USD", exchange_rate: 16000, exchange_rate_date: inMonth(0, 10),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 1, manual_qty: 1, unit_price: 0.07, override_reason: "Harga USD", allocations: [] }] }, ACTOR);
+        expect(po).toMatchObject({ currency: "USD", exchange_rate: 16000 });
+    });
+
+    test("rejects sync_master_price when the PO currency differs from the supplier", async () => {
+        await expect(createDraft({ ...base(), currency: "USD", exchange_rate: 16000, exchange_rate_date: inMonth(0, 10),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 1, manual_qty: 1, unit_price: 0.07, override_reason: "USD", sync_master_price: true, allocations: [] }] }, ACTOR))
+            .rejects.toMatchObject({ statusCode: 422, details: [{ path: ["items", 0, "sync_master_price"] }] });
+        const master = await prisma.supplierMaterial.findFirstOrThrow({ where: { supplier_id: supplierId, raw_material_id: RM_ID } });
+        expect(master.unit_price.toFixed(2)).toBe("1000.00");
+    });
+
+    test("replaceDraft keeps an explicitly chosen currency", async () => {
+        const po = await createDraft({ ...base(), currency: "USD", exchange_rate: 16000, exchange_rate_date: inMonth(0, 10),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 1, manual_qty: 1, unit_price: 0.07, override_reason: "USD", allocations: [] }] }, ACTOR);
+        const replaced = await replaceDraft(po.slug, { ...base(), expected_version: po.version, currency: "USD", exchange_rate: 16000, exchange_rate_date: inMonth(0, 10),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 2, manual_qty: 2, unit_price: 0.07, override_reason: "USD", allocations: [] }] }, ACTOR);
+        expect(replaced.currency).toBe("USD");
+    });
+});

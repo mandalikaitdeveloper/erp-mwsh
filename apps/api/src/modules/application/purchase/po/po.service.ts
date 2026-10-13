@@ -1993,7 +1993,7 @@ async function fetchReservedByWorkOrder(
 
 function validateDraftItems(
     body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items">>
-        & Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">,
+        & Pick<z.output<typeof RequestPurchaseOrderSchema>, "currency" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">,
     ctx: {
         rmsBySlug: Map<
             string,
@@ -2005,6 +2005,8 @@ function validateDraftItems(
             }
         >;
         supplierMaterialsByRmId: Map<string, SupplierMaterialPrice>;
+        // PO currency differs from the supplier: master prices are in another currency.
+        currencyMismatch: boolean;
     },
     workOrderInfos: Map<number, { rm_id: string; quantity: Prisma.Decimal }>,
 ): Array<{
@@ -2059,6 +2061,15 @@ function validateDraftItems(
         }
 
         const supplierMaterial = ctx.supplierMaterialsByRmId.get(rm.id);
+        if (ctx.currencyMismatch && item.sync_master_price === true) {
+            throw new ValidationError(
+                "Harga master tidak dapat disimpan karena mata uang PO berbeda dari supplier",
+                [{
+                    path: ["items", index, "sync_master_price"],
+                    message: "Mata uang PO berbeda dari mata uang supplier",
+                }],
+            );
+        }
         if (item.sync_master_price === true && !supplierMaterial) {
             throw new ValidationError(
                 `Supplier belum terdaftar untuk RM ${item.rm_slug}`,
@@ -2068,7 +2079,7 @@ function validateDraftItems(
                 }],
             );
         }
-        const defaultPrice = supplierMaterial?.unitPrice;
+        const defaultPrice = ctx.currencyMismatch ? undefined : supplierMaterial?.unitPrice;
         const unitPrice = new Prisma.Decimal(item.unit_price);
         if (
             (defaultPrice === undefined || !unitPrice.equals(defaultPrice)) &&
@@ -2132,7 +2143,7 @@ type LockedDraftResources = {
 async function lockDraftResources(
     tx: Prisma.TransactionClient,
     body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items">>
-        & Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">,
+        & Pick<z.output<typeof RequestPurchaseOrderSchema>, "currency" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">,
     supplier: { slug: string } | { id: number },
     existingRmIds: readonly string[] = [],
 ): Promise<LockedDraftResources> {
@@ -2461,7 +2472,7 @@ const resolveDestinationWarehouseId = async (
 
 export const createDraft = async (
     body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items">>
-        & Pick<z.output<typeof RequestPurchaseOrderSchema>, "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">,
+        & Pick<z.output<typeof RequestPurchaseOrderSchema>, "currency" | "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">,
     actor: RequestUser,
     candidateScopeAssertion: ((tx: Prisma.TransactionClient) => Promise<void>) | undefined,
     actorEmail: string,
@@ -2477,8 +2488,9 @@ export const createDraft = async (
         await candidateScopeAssertion?.(tx);
         assertPurchaseOrderPermission(actor, lockedSupplier, "write");
         const destinationWarehouseId = await resolveDestinationWarehouseId(tx, body.destination_warehouse_slug);
+        const poCurrency = body.currency ?? lockedSupplier.currency;
         const { exchangeRate, exchangeRateDate } = resolvePurchaseExchangeRate({
-            currency: lockedSupplier.currency,
+            currency: poCurrency,
             clientExchangeRate: body.exchange_rate,
             clientExchangeRateDate: body.exchange_rate_date ?? null,
         });
@@ -2486,7 +2498,7 @@ export const createDraft = async (
         const workOrderInfos = await collectWorkOrders(tx, body.items);
         const validated = await validateDraftItems(
             body,
-            { rmsBySlug, supplierMaterialsByRmId },
+            { rmsBySlug, supplierMaterialsByRmId, currencyMismatch: poCurrency !== lockedSupplier.currency },
             workOrderInfos,
         );
         const source = derivePurchaseOrderSource(
@@ -2544,7 +2556,7 @@ export const createDraft = async (
                 supplier_id: lockedSupplier.id,
                 source,
                 status: "DRAFT",
-                currency: lockedSupplier.currency,
+                currency: poCurrency,
                 exchange_rate: exchangeRate,
                 exchange_rate_date: exchangeRateDate,
                 version: 1,
@@ -3320,7 +3332,7 @@ export const cancelPurchaseOrder = async (
 export const replaceDraft = async (
     slug: string,
     body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items" | "expected_version">>
-        & Pick<z.output<typeof RequestPurchaseOrderSchema>, "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">,
+        & Pick<z.output<typeof RequestPurchaseOrderSchema>, "currency" | "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">,
     actor: RequestUser,
     candidateScopeAssertion: ((tx: Prisma.TransactionClient) => Promise<void>) | undefined,
     actorEmail: string,
@@ -3358,8 +3370,9 @@ export const replaceDraft = async (
             }
             await candidateScopeAssertion?.(tx);
             assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "write");
+            const poCurrency = body.currency ?? lockedSupplier.currency;
             const { exchangeRate, exchangeRateDate } = resolvePurchaseExchangeRate({
-                currency: lockedSupplier.currency,
+                currency: poCurrency,
                 clientExchangeRate: body.exchange_rate,
                 clientExchangeRateDate: body.exchange_rate_date ?? null,
             });
@@ -3368,7 +3381,7 @@ export const replaceDraft = async (
             const workOrderInfos = await collectWorkOrders(tx, body.items);
             const validated = await validateDraftItems(
                 body,
-                { rmsBySlug, supplierMaterialsByRmId },
+                { rmsBySlug, supplierMaterialsByRmId, currencyMismatch: poCurrency !== lockedSupplier.currency },
                 workOrderInfos,
             );
             const source = derivePurchaseOrderSource(
@@ -3442,7 +3455,7 @@ export const replaceDraft = async (
                 data: {
                     supplier_id: lockedSupplier.id,
                     source,
-                    currency: lockedSupplier.currency,
+                    currency: poCurrency,
                     exchange_rate: exchangeRate,
                     exchange_rate_date: exchangeRateDate,
                     po_date: new Date(body.po_date),
