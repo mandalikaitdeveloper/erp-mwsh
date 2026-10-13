@@ -97,7 +97,7 @@ export function usePurchaseOrderViewMode(): readonly [PurchaseOrderViewMode, (mo
         writePurchaseOrderViewMode(userId, mode);
         setState({ userId, mode });
     }, [userId]);
-    return [state.userId === userId ? state.mode : readPurchaseOrderViewMode(userId), setMode] as const;
+    return [state.mode, setMode] as const;
 }
 
 // Wait, let's look at how usePurchaseOrderTableState is implemented.
