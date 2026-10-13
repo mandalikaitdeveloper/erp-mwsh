@@ -2,6 +2,7 @@ import { Plus, Trash2, TriangleAlert } from "lucide-react";
 import { useFormContext } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { InputForm } from "@/components/ui/form/input";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -42,8 +43,8 @@ export function AmendPaymentTerms({ terms, percentages, currency, error, onChang
                             className={`text-right text-xs tabular-nums ${term.locked || auto ? "bg-muted/30 font-bold" : "bg-card"}`} />
                     </div>
                     <div className="flex min-w-0 flex-col gap-1.5">
-                        <InputForm name={`terms.${index}.due_date`} control={control} label="Jatuh tempo" type="date" aria-label={`Jatuh tempo termin ${index + 1}`} disabled={term.locked}
-                            onChange={(event) => onChange(index, { due_date: event.target.value })} className="bg-card text-xs" />
+                        <DatePickerForm name={`terms.${index}.due_date`} control={control} label={`Jatuh tempo termin ${index + 1}`} placeholder="Pilih tanggal jatuh tempo" disabled={term.locked}
+                            onChange={(date) => onChange(index, { due_date: date })} className="min-w-0" />
                     </div>
                 </div>
                 <div className="flex items-center justify-between gap-2">

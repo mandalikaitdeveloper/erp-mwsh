@@ -50,6 +50,25 @@ function wrapper({ children }: { children: ReactNode }) {
     return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
 }
 
+async function selectAmendDate(label: string, date: string) {
+    fireEvent.click(screen.getByRole("button", { name: label }));
+    for (let month = 0; month < 12; month += 1) {
+        const day = document.querySelector<HTMLButtonElement>(`button[data-day="${date}"]`);
+        if (day && !day.disabled) {
+            fireEvent.click(day);
+            await waitFor(() => expect(screen.getByRole("button", { name: label }).textContent).not.toContain("Pilih tanggal"));
+            // DatePickerForm keeps its popover open after selection; toggle it closed for the next pick.
+            fireEvent.click(screen.getByRole("button", { name: label }));
+            await waitFor(() => expect(document.querySelector("button[data-day]")).toBeNull());
+            return;
+        }
+        const navigation = document.querySelector<HTMLButtonElement>(".rdp-button_previous");
+        if (!navigation) break;
+        fireEvent.click(navigation);
+    }
+    throw new Error(`Tanggal ${date} tidak ditemukan pada kalender ${label}`);
+}
+
 const po: ResponsePurchaseOrderDTO = {
     slug: "po-a",
     po_number: "PO-202608-0001",
@@ -207,7 +226,9 @@ describe("PO lifecycle dialogs", () => {
         expect(screen.queryByLabelText(/catatan|notes/i)).toBeNull();
         expect(screen.getByText(/gunakan cancel sisa untuk pengurangan/i)).toBeDefined();
         fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Tambah lead time" } });
-        fireEvent.change(screen.getByLabelText("Perkiraan Pengiriman"), { target: { value: "2026-09-20" } });
+        await selectAmendDate("Perkiraan Pengiriman", "2026-09-20");
+        expect(screen.getByRole("button", { name: "Perkiraan Pengiriman" }).textContent).toContain("September 20th, 2026");
+        expect(document.querySelector('input[type="date"]')).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
         await waitFor(() => expect(amendMock).toHaveBeenCalled());
 
@@ -272,8 +293,8 @@ describe("PO lifecycle dialogs", () => {
         ] }} />, { wrapper });
 
         fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Perbarui termin" } });
-        fireEvent.change(screen.getByLabelText("Jatuh tempo termin 1"), { target: { value: "2026-09-20" } });
-        expect((screen.getByLabelText("Jatuh tempo termin 2") as HTMLInputElement).disabled).toBe(true);
+        await selectAmendDate("Jatuh tempo termin 1", "2026-09-20");
+        expect((screen.getByLabelText("Jatuh tempo termin 2") as HTMLButtonElement).disabled).toBe(true);
         fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
 
         await waitFor(() => expect(amendMock).toHaveBeenCalled());
@@ -291,7 +312,7 @@ describe("PO lifecycle dialogs", () => {
         render(<AmendDrawer open={open} onOpenChange={setOpen} po={po} />, { wrapper });
 
         fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Lama" } });
-        fireEvent.change(screen.getByLabelText("Perkiraan Pengiriman"), { target: { value: "2026-09-20" } });
+        await selectAmendDate("Perkiraan Pengiriman", "2026-09-20");
         fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
         expect(await screen.findByRole("alert")).toBeDefined();
         expect(setOpen).not.toHaveBeenCalledWith(false);
@@ -300,9 +321,9 @@ describe("PO lifecycle dialogs", () => {
         await waitFor(() => expect(detailMock).toHaveBeenCalled());
         await waitFor(() => expect((screen.getByLabelText("Alasan Perubahan") as HTMLTextAreaElement).value).toBe(""));
         fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Baru" } });
-        fireEvent.change(screen.getByLabelText("Perkiraan Pengiriman"), { target: { value: "2026-09-21" } });
+        await selectAmendDate("Perkiraan Pengiriman", "2026-09-21");
         fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
-        await waitFor(() => expect(amendMock).toHaveBeenLastCalledWith("po-a", expect.objectContaining({ expected_version: 4, reason: "Baru" })));
+        await waitFor(() => expect(amendMock).toHaveBeenLastCalledWith("po-a", expect.objectContaining({ expected_version: 4, reason: "Baru", expected_delivery_date: "2026-09-21" })));
     });
 
     test("amend ignores a reload completion after unmount", async () => {
@@ -314,7 +335,7 @@ describe("PO lifecycle dialogs", () => {
         const { unmount } = render(<AmendDrawer open={open} onOpenChange={setOpen} po={po} />, { wrapper });
 
         fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Perbarui" } });
-        fireEvent.change(screen.getByLabelText("Perkiraan Pengiriman"), { target: { value: "2026-09-20" } });
+        await selectAmendDate("Perkiraan Pengiriman", "2026-09-20");
         fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
         fireEvent.click(await screen.findByRole("button", { name: "Muat Ulang Data" }));
         unmount();
@@ -335,7 +356,7 @@ describe("PO lifecycle dialogs", () => {
         render(<AmendDrawer open={open} onOpenChange={setOpen} po={po} />, { wrapper });
 
         fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Tambah lead time" } });
-        fireEvent.change(screen.getByLabelText("Perkiraan Pengiriman"), { target: { value: "2026-09-20" } });
+        await selectAmendDate("Perkiraan Pengiriman", "2026-09-20");
         fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
 
         expect(await screen.findByText("Alasan tidak valid")).toBeDefined();
@@ -349,7 +370,7 @@ describe("PO lifecycle dialogs", () => {
         render(<AmendDrawer open={open} onOpenChange={setOpen} po={po} />, { wrapper });
 
         fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Ubah ETA" } });
-        fireEvent.change(screen.getByLabelText("Perkiraan Pengiriman"), { target: { value: "2026-09-20" } });
+        await selectAmendDate("Perkiraan Pengiriman", "2026-09-20");
         fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
 
         await waitFor(() => expect(setAtomMock).toHaveBeenCalledWith({ message: "Identitas termin pembayaran tidak boleh duplikat" }));

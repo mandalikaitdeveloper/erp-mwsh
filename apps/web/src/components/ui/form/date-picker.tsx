@@ -28,6 +28,8 @@ interface DatePickerFormProps<
     /** Fired only on picking a date, never on clear — clear is observable via
      * the form field itself turning undefined. */
     onChange?: (date: string) => void;
+    /** Fired when a clearable field is emptied by its inline clear button. */
+    onClear?: () => void;
 }
 
 export function DatePickerForm<
@@ -45,6 +47,7 @@ export function DatePickerForm<
     error,
     className,
     onChange,
+    onClear,
 }: DatePickerFormProps<TFieldValues, TName>) {
     return (
         <Controller
@@ -93,6 +96,7 @@ export function DatePickerForm<
                                         event.preventDefault();
                                         event.stopPropagation();
                                         field.onChange(undefined);
+                                        onClear?.();
                                     }}
                                     onKeyDown={(event) => {
                                         if (disabled) return;
@@ -100,6 +104,7 @@ export function DatePickerForm<
                                         event.preventDefault();
                                         event.stopPropagation();
                                         field.onChange(undefined);
+                                        onClear?.();
                                     }}
                                 >
                                     <X className="h-4 w-4" aria-hidden="true" />

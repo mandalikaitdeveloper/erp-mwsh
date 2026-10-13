@@ -7,7 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Form } from "@/components/ui/form/main";
 import { TextareaForm } from "@/components/ui/form/text.area";
-import { InputForm } from "@/components/ui/form/input";
+import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { SelectForm } from "@/components/ui/form/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { errorAtom } from "@/shared/store";
@@ -131,8 +131,8 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
                         <TextareaForm name="reason" control={form.control} label="Alasan perubahan*" aria-label="Alasan Perubahan" maxLength={500}
                             error={form.formState.errors.reason} placeholder="Jelaskan alasan perubahan PO..." className="bg-card" />
                         <div className="grid gap-4 sm:grid-cols-2">
-                            <InputForm name="expectedDeliveryDate" control={form.control} label="Perkiraan pengiriman" type="date" aria-label="Perkiraan Pengiriman"
-                                onChange={(event) => patch({ expectedDeliveryDate: event.target.value })} className="bg-card text-xs" />
+                            <DatePickerForm name="expectedDeliveryDate" control={form.control} label="Perkiraan Pengiriman" placeholder="Pilih tanggal pengiriman" clearable
+                                onChange={(date) => patch({ expectedDeliveryDate: date })} onClear={() => patch({ expectedDeliveryDate: "" })} className="min-w-0" />
                             <div className="flex min-w-0 flex-col gap-1.5">
                                 <SelectForm name="currency" control={form.control} label="Mata uang" options={CURRENCY_OPTIONS} disabled={hasPaid}
                                     onValueChange={(value) => { const currency = CURRENCIES.find((entry) => entry === value); if (currency && currency !== state.currency) changeCurrency(currency); }} />

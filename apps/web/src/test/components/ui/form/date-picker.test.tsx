@@ -92,6 +92,18 @@ describe("DatePickerForm", () => {
         expect(screen.queryByRole("dialog")).toBeNull();
     });
 
+    it("notifies onClear when the inline clear button empties the field", () => {
+        const onClear = vi.fn();
+        function ClearHarness() {
+            const form = useForm<FormValues>({ defaultValues: { date: "2026-08-27" } });
+            return <DatePickerForm name="date" control={form.control} label="Tanggal" clearable onClear={onClear} />;
+        }
+        render(<ClearHarness />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Hapus tanggal" }));
+        expect(onClear).toHaveBeenCalledTimes(1);
+    });
+
     it("does not clear a disabled date with click or keyboard", () => {
         render(<DisabledHarness />);
 
