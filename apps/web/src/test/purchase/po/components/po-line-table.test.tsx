@@ -1,0 +1,80 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
+import type { ResponsePurchaseOrderLineDTO } from "@erp/shared/purchase/po/po.schema";
+import { PurchaseOrderLineTable } from "@/features/purchase/po/components/po-line-table";
+
+vi.mock("@tanstack/react-router", () => ({
+    Link: ({ children, to }: { children: ReactNode; to?: string }) => <a data-to={to}>{children}</a>,
+}));
+let canRead = true;
+vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => canRead, hasAll: () => canRead }) }));
+
+const line = (
+    po: { slug: string; po_number: string },
+    lineSlug: string,
+    rmName: string,
+    flags: Partial<Pick<ResponsePurchaseOrderLineDTO, "continues_from_previous" | "continues_on_next">> = {},
+): ResponsePurchaseOrderLineDTO => ({
+    po: {
+        ...po,
+        category: "LOCAL",
+        status: "ORDERED",
+        currency: "IDR",
+        po_date: new Date("2026-09-10T00:00:00.000Z"),
+        supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+    },
+    line: {
+        slug: lineSlug,
+        rm: { slug: `${lineSlug}-rm`, code: null, name: rmName, uom: "KG" },
+        ordered_qty: 100, net_received_qty: 40, missing_qty: 10, cancelled_qty: 0, open_qty: 50,
+        unit_price: 1000, unit_price_idr: 1000, line_total: 100000, line_total_idr: 100000,
+        expected_delivery_date: null, estimated_arrival_date: null, notes: null,
+    },
+    continues_from_previous: flags.continues_from_previous ?? false,
+    continues_on_next: flags.continues_on_next ?? false,
+});
+
+const poA = { slug: "po-a", po_number: "PO-A" };
+const poB = { slug: "po-b", po_number: "PO-B" };
+
+const renderTable = (rows: ResponsePurchaseOrderLineDTO[]) => render(
+    <PurchaseOrderLineTable rows={rows} total={rows.length} page={1} pageSize={25} onPageChange={() => undefined} onPageSizeChange={() => undefined} />,
+);
+
+describe("PurchaseOrderLineTable", () => {
+    beforeEach(() => { canRead = true; });
+
+    test("shows PO details only on the first row of each group and notes a continuing group", () => {
+        renderTable([
+            line(poA, "a1", "Alcohol"),
+            line(poA, "a2", "Bottle"),
+            line(poB, "b1", "Cap", { continues_on_next: true }),
+        ]);
+
+        for (const rm of ["Alcohol", "Bottle", "Cap"]) expect(screen.getByText(rm)).toBeTruthy();
+        expect(screen.getAllByText("PO-A")).toHaveLength(1);
+        expect(screen.getAllByText("PO-B")).toHaveLength(1);
+        expect(screen.getAllByText("Supplier A")).toHaveLength(2);
+        expect(screen.getAllByText("Detail")).toHaveLength(2);
+        expect(screen.queryByText("Lanjutan")).toBeNull();
+        expect(screen.getByText("PO PO-B berlanjut di halaman berikutnya.")).toBeTruthy();
+    });
+
+    test("marks a group that started on the previous page", () => {
+        renderTable([line(poA, "a2", "Bottle", { continues_from_previous: true }), line(poB, "b1", "Cap")]);
+
+        expect(screen.getAllByText("Lanjutan")).toHaveLength(1);
+        expect(screen.queryByText(/berlanjut di halaman berikutnya/)).toBeNull();
+    });
+
+    test("hides PO links and detail actions without read permission", () => {
+        canRead = false;
+        const { container } = renderTable([line(poA, "a1", "Alcohol")]);
+
+        expect(screen.getByText("PO-A")).toBeTruthy();
+        expect(container.querySelector('a[data-to="/purchase/po/$slug"]')).toBeNull();
+        expect(screen.queryByText("Detail")).toBeNull();
+    });
+});
