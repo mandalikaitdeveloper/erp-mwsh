@@ -880,7 +880,7 @@ describe("purchase PO boundary and domain errors", () => {
     });
 
     test("boundary parse failures return 400", async () => {
-        const tooLarge = await app.request("/api/app/purchase/po?take=101", { headers: auth(readToken) });
+        const tooLarge = await app.request("/api/app/purchase/po?take=501", { headers: auth(readToken) });
         expect(tooLarge.status).toBe(400);
 
         const badSlug = await app.request("/api/app/purchase/po/%20", { headers: auth(readToken) });
@@ -1099,7 +1099,7 @@ describe("purchase PO lines route", () => {
     });
 
     test("validates the strict lifecycle query", async () => {
-        for (const query of ["", "?status=DRAFT", "?status=ORDERED&scope=draft", "?status=ORDERED&take=101", "?status=ORDERED&foo=bar"]) {
+        for (const query of ["", "?status=DRAFT", "?status=ORDERED&scope=draft", "?status=ORDERED&take=501", "?status=ORDERED&foo=bar"]) {
             expect((await app.request(`/api/app/purchase/po/lines${query}`, { headers: auth(readToken) })).status).toBe(400);
         }
     });

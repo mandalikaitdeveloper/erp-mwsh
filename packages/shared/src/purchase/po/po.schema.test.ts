@@ -334,6 +334,11 @@ describe("Purchase Order shared contract", () => {
     });
   });
 
+  test("accepts every table page size up to 500", () => {
+    expect(QueryPurchaseOrderSchema.parse({ take: "500" }).take).toBe(500);
+    expect(QueryPurchaseOrderSchema.safeParse({ take: "501" }).success).toBe(false);
+  });
+
   test("PO detail receipt history exposes reversal and reversibility links", () => {
     const receipt = {
       slug: "receipt-a", receipt_number: "RCV-202608-0001", type: "RECEIPT" as const,
@@ -853,14 +858,19 @@ describe("Purchase Order line contract", () => {
     expect(QueryPurchaseOrderLineSchema.safeParse({}).success).toBe(false);
   });
 
+  test("accepts every table page size up to 500", () => {
+    expect(QueryPurchaseOrderLineSchema.parse({ status: "ORDERED", take: "500" }).take).toBe(500);
+    expect(QueryPurchaseOrderLineSchema.safeParse({ status: "ORDERED", take: "501" }).success).toBe(false);
+  });
+
   test.each(["DRAFT", "PENDING_APPROVAL"])("rejects non-lifecycle status %p", (status) => {
     expect(QueryPurchaseOrderLineSchema.safeParse({ status }).success).toBe(false);
   });
 
-  test("rejects scope, unknown fields and take above 100", () => {
+  test("rejects scope, unknown fields and take above 500", () => {
     expect(QueryPurchaseOrderLineSchema.safeParse({ status: "ORDERED", scope: "draft" }).success).toBe(false);
     expect(QueryPurchaseOrderLineSchema.safeParse({ status: "ORDERED", foo: "bar" }).success).toBe(false);
-    expect(QueryPurchaseOrderLineSchema.safeParse({ status: "ORDERED", take: "101" }).success).toBe(false);
+    expect(QueryPurchaseOrderLineSchema.safeParse({ status: "ORDERED", take: "501" }).success).toBe(false);
   });
 
   test("accepts every PO list filter except scope", () => {
