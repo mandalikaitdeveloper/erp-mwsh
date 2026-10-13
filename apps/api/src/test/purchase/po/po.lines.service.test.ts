@@ -96,6 +96,23 @@ describe("listLines", () => {
         expect(asc.items.map((row) => row.po.po_number)).toEqual(["PO-LINES-0002", "PO-LINES-0002", "PO-LINES-0001", "PO-LINES-0001"]);
     });
 
+    test("orders PO groups by every supported sort_by, nulls last for po_number", async () => {
+        const { po1, po2 } = await seedTwoOrderedPos();
+        const unnumbered = await seedPo("unnumbered", null, "ORDERED", "2026-09-08", localSupplierId, [{ rm: RM_A, ordered: 1, price: 1 }]);
+        await prisma.purchaseOrder.update({ where: { id: po1.po.id }, data: { total_amount: 100, created_at: new Date("2026-09-01T00:00:00.000Z") } });
+        await prisma.purchaseOrder.update({ where: { id: po2.po.id }, data: { total_amount: 300, created_at: new Date("2026-09-02T00:00:00.000Z") } });
+        await prisma.purchaseOrder.update({ where: { id: unnumbered.po.id }, data: { total_amount: 200, created_at: new Date("2026-09-03T00:00:00.000Z") } });
+        const groups = async (sort_by: "po_number" | "total_amount" | "created_at", sort_order: "asc" | "desc") => {
+            const result = await listLines({ status: "ORDERED", supplier_slug: LOCAL_SUP, sort_by, sort_order, page: 1, take: 25 }, systemActor);
+            return [...new Set(result.items.map((row) => row.po.slug.replace(PREFIX, "")))];
+        };
+
+        expect(await groups("po_number", "desc")).toEqual(["po2", "po1", "unnumbered"]);
+        expect(await groups("po_number", "asc")).toEqual(["po1", "po2", "unnumbered"]);
+        expect(await groups("total_amount", "desc")).toEqual(["po2", "unnumbered", "po1"]);
+        expect(await groups("created_at", "desc")).toEqual(["unnumbered", "po2", "po1"]);
+    });
+
     test("flags PO groups split across page boundaries", async () => {
         await seedTwoOrderedPos();
         const query = { status: "ORDERED", category: "LOCAL", supplier_slug: LOCAL_SUP, sort_by: "po_date", sort_order: "desc", take: 3 } as const;
