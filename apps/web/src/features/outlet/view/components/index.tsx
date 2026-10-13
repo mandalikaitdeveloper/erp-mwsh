@@ -266,7 +266,6 @@ export function OutletDataView({
                                         onPageSizeChange={(take) => state.patch({ take })}
                                         getRowId={(row) => row.product_code}
                                         enableReorder={false}
-                                        persistState={false}
                                         showFooter
                                         stickyFirstColumn
                                     />

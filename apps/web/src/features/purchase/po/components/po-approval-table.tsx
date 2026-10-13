@@ -106,6 +106,7 @@ export function PurchaseOrderApprovalTable({
 
     return (
         <DataTable
+            tableId="purchase-po-approval"
             columns={columns}
             data={data}
             page={page}
@@ -113,7 +114,6 @@ export function PurchaseOrderApprovalTable({
             total={total}
             onPageChange={onPageChange}
             onPageSizeChange={onPageSizeChange}
-            persistState={false}
         />
     );
 }

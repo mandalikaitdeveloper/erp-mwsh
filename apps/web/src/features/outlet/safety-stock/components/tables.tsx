@@ -39,7 +39,6 @@ export function DetailTable({
             onPageSizeChange={onPageSizeChange}
             getRowId={(row) => `${row.outlet_code}|${row.product_code}`}
             enableReorder={false}
-            persistState={false}
             stickyFirstColumn
         />
     );
@@ -75,7 +74,6 @@ export function SummaryTable({
             onPageSizeChange={onPageSizeChange}
             getRowId={(row) => row.product_code}
             enableReorder={false}
-            persistState={false}
         />
     );
 }

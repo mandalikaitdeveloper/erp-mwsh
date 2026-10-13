@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { Can } from "@/components/auth/can";
+import { UserAvatar } from "./user-avatar";
 
 /**
  * Sidebar shell — brand, scrollable nav, user footer. Rendered as a fixed column
@@ -67,7 +68,7 @@ export function Sidebar({ onNavigate, collapsed = false }: { onNavigate?: () => 
               )}
             >
               <span className="grid size-9 shrink-0 place-items-center rounded-full bg-sidebar-accent/15 text-xs font-bold text-sidebar-accent ring-1 ring-sidebar-accent/30">
-                {initials}
+                <UserAvatar initials={initials} className="size-9" fallbackClassName="bg-transparent" />
               </span>
               {!collapsed && (
                 <>

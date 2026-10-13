@@ -144,6 +144,7 @@ export function PurchaseOrderListTable({
 
     return (
         <DataTable
+            tableId="purchase-po-list"
             columns={columns}
             data={rows}
             page={page}
@@ -151,7 +152,6 @@ export function PurchaseOrderListTable({
             total={total}
             onPageChange={onPageChange}
             onPageSizeChange={onPageSizeChange}
-            persistState={false}
         />
     );
 }

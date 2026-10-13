@@ -74,7 +74,6 @@ export function FGStockSummaryPage() {
                             onPageChange={table.setPage}
                             onPageSizeChange={table.setPageSize}
                             enableReorder={false}
-                            persistState={false}
                         />
                     )}
                 </CardContent>

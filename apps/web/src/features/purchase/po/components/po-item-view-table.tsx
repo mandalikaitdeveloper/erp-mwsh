@@ -161,6 +161,7 @@ export function PurchaseOrderItemViewTable({
     return (
         <div className="space-y-2">
             <DataTable
+                tableId="purchase-po-item-view"
                 columns={columns}
                 data={rows}
                 page={page}
@@ -169,7 +170,6 @@ export function PurchaseOrderItemViewTable({
                 onPageChange={onPageChange}
                 onPageSizeChange={onPageSizeChange}
                 getRowId={(row) => row.line.slug}
-                persistState={false}
             />
             {last?.continues_on_next && (
                 <p className="text-xs text-muted-foreground">PO {formatPoNumberLabel(last.po)} berlanjut di halaman berikutnya.</p>
