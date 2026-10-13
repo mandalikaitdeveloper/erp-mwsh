@@ -85,7 +85,7 @@ Gate rules dari SOP (spec §15–§16) yang berlaku di setiap task:
 ```
 Phase 0  Task 1 (baseline + DB no-change gate)
 Phase 1  Task 2 → Task 3   (shared contract; commit = contract commit)
-Phase 2  ┌ BE track: Task 4 → 5 → 6 → 7 → 8 → 9 (gate) 
+Phase 2  ┌ BE track: Task 4 → 5 → 6 → 7 → 8 → 9 (gate)
          └ FE track: Task 10 → 11 → 12 → 13 → 14 → 15 → 16 (gate)   [paralel dengan BE setelah Task 3]
 Phase 3  Task 17 (docs) → Task 18 (integration review + fresh gates)
 ```
