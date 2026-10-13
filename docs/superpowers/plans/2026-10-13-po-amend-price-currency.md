@@ -2474,6 +2474,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 | 16 | inline | `check:security` | — | 0 | PASS (43 files, 2 scopes) | — |
 | 16 | inline | frontend-code-review → 3 urgent (IDR snapshot null, rescale termin saat ganti currency, error path tak dirender hilang) + hook extraction (RED→GREEN) | — | 0 | logic 200, ui 249, check 0; fix #3 pertama (mapPath) terbukti tidak efektif oleh test, diganti filter di setError | — |
 | 13–15 | — | Browser verification | — | — | skipped — not requested (user; prod pm2 pada :3000/:3001) | — |
+| 17 | inline | `check:workflow` + `git diff --check` | — | 0 | 0 error | — |
+| 18 | subagent (read-only) | whole-branch review `04deb8b4..80a20c41` | — | — | 1 critical (candidates re-denominate draft currency), 2 important, 7 minor; user approved 1–7, 9, 10; #8 documented | — |
+| 18 | inline | fixes `59bdef22` (BE, RED→GREEN candidates), `0b6bbfa6` (FE, RED→GREEN), `317a01f3` (docs) | test DB | 0 | candidates 51, amend 32, web logic 207, ui 250 | — |
+| 18 | inline | fresh gates @ `317a01f3`: shared `gate`; api `check`; `bun test --serial src/test/purchase`; web `check`; `test:logic` (full); `test:ui -- src/test/purchase`; `check:security`; `check:workflow` | test DB `mandalika_test_recommendation_20261009`, Redis db 15 | 0 (all) | shared 658/0; api purchase 414/0; web logic 1225/0; web ui purchase 250/0; security PASS 53 files 2 scopes; workflow 0 error | Not run: full API suite outside `src/test/purchase`, full web `test:ui` outside purchase, browser (waived) |
 
 ## Self-Review (plan vs spec)
 
