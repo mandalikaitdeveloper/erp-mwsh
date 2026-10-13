@@ -67,6 +67,7 @@ Both modes still stop for material ambiguity, missing authority, a destructive a
 
 - PR #96 (PO per-item view): browser/visual verification of `/purchase/po/local` is still outstanding per `docs/superpowers/reviews/2026-10-13-po-item-view/verification.md:51`. Tests and builds on this branch are **not** evidence for that UI; Task 8 browser evidence covers `/me` only.
 - The forecast query-count failure (Baseline Policy) was fixed at CP0 on this branch (`804bb169`, test env isolation) per user decision.
+- **Image decompression bombs (review S2, deferred):** `lib/image.ts` `toWebp` calls `sharp(buffer)` with the default `limitInputPixels` (~268 MP), so it affects `/me/photo` and `/me/signature`. Add a pixel limit to the shared helper in a separate approved change.
 - **Schema drift (pre-existing, out of scope):** `prisma migrate diff` DB→schema reports `purchase_approvals`/`purchase_approval_corrections` id columns `VARCHAR` in the DB vs `TEXT` in `schema.prisma`, and raw-SQL indexes `supplier_materials_one_preferred_per_rm` / `units_name_trgm_idx` unrepresented in the schema. Needs its own design + approval (touches production tables); until then `migrate diff --exit-code` cannot be used as a no-drift gate.
 
 ## Global Constraints (carried from spec SOP Compliance)

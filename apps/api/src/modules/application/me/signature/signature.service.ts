@@ -17,6 +17,19 @@ import type { ResponseSignatureDTO } from "./signature.schema.js";
 
 const MAX_SIGNATURE_BYTES = 2 * 1024 * 1024;
 const ALLOWED_MIME: readonly string[] = ["image/png", "image/jpeg", "image/webp"];
+const FORMAT_MESSAGE = "Format tanda tangan harus PNG, JPEG, atau WebP";
+
+// Bun derives File.type from the filename extension, so the MIME allowlist alone
+// does not inspect content. Verify the magic bytes before any decoder sees the buffer.
+function hasAllowedImageSignature(buf: Buffer): boolean {
+    const isPng = buf.length >= 8
+        && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    const isJpeg = buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+    const isWebp = buf.length >= 12
+        && buf.toString("ascii", 0, 4) === "RIFF"
+        && buf.toString("ascii", 8, 12) === "WEBP";
+    return isPng || isJpeg || isWebp;
+}
 
 export interface SignatureOwner {
     accountId: string;
@@ -39,13 +52,18 @@ export async function uploadSignature(
     file: File,
 ): Promise<ResponseSignatureDTO> {
     if (!ALLOWED_MIME.includes(file.type)) {
-        throw new ValidationError("Format tanda tangan harus PNG, JPEG, atau WebP");
+        throw new ValidationError(FORMAT_MESSAGE);
     }
     if (file.size > MAX_SIGNATURE_BYTES) {
         throw new AppError("Ukuran tanda tangan maksimal 2 MB", 413, "IMAGE_TOO_LARGE");
     }
 
-    const webp = await toWebp(Buffer.from(await file.arrayBuffer()), { maxSize: 800, quality: 90 });
+    const input = Buffer.from(await file.arrayBuffer());
+    if (!hasAllowedImageSignature(input)) {
+        throw new ValidationError(FORMAT_MESSAGE);
+    }
+
+    const webp = await toWebp(input, { maxSize: 800, quality: 90 });
     const key = generateKey("signatures", owner.accountId, "webp");
 
     // S3 first: the DB row is a permanent reference and must never point at a missing object.

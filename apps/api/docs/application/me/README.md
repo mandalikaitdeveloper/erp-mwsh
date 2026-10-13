@@ -3,9 +3,9 @@
 **Base Path:** `/api/app/me`
 **Source:** `src/modules/application/me/`
 **Tests:** `src/test/me/`
-**Prisma Models:** `User`, `Address`, `Account`, `RefreshToken`
+**Prisma Models:** `User`, `Address`, `UserSignature`, `Account`, `RefreshToken`
 
-Modul self-service: user yang terautentikasi mengelola **datanya sendiri** — profil dasar (nama, telepon, foto), ganti password, dan address (CRUD + set default). Identitas selalu dari PASETO token (`account.id`) — tidak ada parameter user lain, sehingga user hanya bisa menyentuh data miliknya sendiri.
+Modul self-service: user yang terautentikasi mengelola **datanya sendiri** — profil dasar (nama, telepon, foto), ganti password, address (CRUD + set default), dan tanda tangan digital (satu aktif + riwayat non-destruktif). Identitas selalu dari PASETO token (`account.id`) — tidak ada parameter user lain, sehingga user hanya bisa menyentuh data miliknya sendiri.
 
 Lihat [`frontend-integration.md`](frontend-integration.md) untuk FE contract lengkap.
 
@@ -16,9 +16,9 @@ Lihat [`frontend-integration.md`](frontend-integration.md) untuk FE contract len
 | Key           | Value                                                                |
 | ------------- | -------------------------------------------------------------------- |
 | Base path     | `/api/app/me`                                                        |
-| Source        | `src/modules/application/me/` (+ `address/` sub-folder)              |
+| Source        | `src/modules/application/me/` (+ `address/`, `signature/` sub-folder) |
 | Tests         | `src/test/me/`                                                       |
-| Prisma models | `User`, `Address`, `Account`, `RefreshToken`                         |
+| Prisma models | `User`, `Address`, `UserSignature`, `Account`, `RefreshToken`        |
 | Middleware    | `authenticate` + `requireActive` (keduanya di `app.routes.ts` level) |
 
 ---
@@ -37,6 +37,9 @@ Lihat [`frontend-integration.md`](frontend-integration.md) untuk FE contract len
 | Update address      | PATCH  | `/api/app/me/addresses/:id`         |
 | Hapus address       | DELETE | `/api/app/me/addresses/:id`         |
 | Set address default | PATCH  | `/api/app/me/addresses/:id/default` |
+| Baca tanda tangan aktif | GET | `/api/app/me/signature`           |
+| Upload/ganti tanda tangan | POST | `/api/app/me/signature`         |
+| Nonaktifkan tanda tangan | DELETE | `/api/app/me/signature`        |
 
 **Out of scope:**
 
@@ -62,7 +65,20 @@ me.route.ts           ← requireActive diwarisi dari app.routes.ts
         └─ address.controller.ts
               └─ address.service.ts
                     └─ prisma  (User → Address)
+  └─ signature.route.ts   ← bodyLimit 3 MB pada POST
+        └─ signature.controller.ts
+              └─ signature.service.ts
+                    └─ prisma  (User → UserSignature)
+                    └─ src/lib/s3.ts, src/lib/image.ts (toWebp 800px / q90)
 ```
+
+### Tanda tangan — riwayat non-destruktif
+
+- Maksimal **satu** baris aktif per user (`deactivated_at IS NULL`), dijamin partial unique index `user_signatures_one_active_per_user`.
+- Upload: validasi MIME (`File.type`) → ukuran ≤ 2 MB → **magic bytes** (PNG/JPEG/WebP; Bun menurunkan `File.type` dari ekstensi nama file, jadi isi file harus dicek terpisah) → `toWebp` → `putObject("signatures/{accountId}/{uuid}.webp")` → `$transaction` (`updateMany` nonaktifkan yang lama + `create` baru).
+- Object S3 dihapus **hanya** bila transaksi gagal. Setelah commit, object lama tetap disimpan (riwayat/audit) — DELETE hanya menonaktifkan baris, tidak menghapus object.
+- Upload paralel yang kalah balapan → P2002 → 409 `SIGNATURE_UPLOAD_CONFLICT`.
+- Hard-delete user → baris `user_signatures` ikut terhapus (FK `ON DELETE CASCADE`); object S3 tidak disentuh.
 
 ### Upload foto — flow detail
 
@@ -116,7 +132,7 @@ sequenceDiagram
 
 ## 3. DTO / Schema (SSOT)
 
-> Source of truth: `src/modules/application/me/me.schema.ts` dan `src/modules/application/me/address/address.schema.ts`
+> Source of truth: `src/modules/application/me/me.schema.ts`, `src/modules/application/me/address/address.schema.ts`, dan `@erp/shared/me/signature/signature.schema` (di-re-export oleh `signature/signature.schema.ts`)
 
 ### 3.1 `RequestMeProfileSchema` — PATCH /api/app/me
 
@@ -251,6 +267,17 @@ export type ResponseAddressListDTO = z.infer<typeof ResponseAddressListSchema>;
 // PATCH /api/app/me/addresses/:id/default → 200
 export const ResponseAddressItemSchema = AddressSchema;
 export type ResponseAddressItemDTO = z.infer<typeof ResponseAddressItemSchema>;
+
+// @erp/shared/me/signature/signature.schema
+// GET /api/app/me/signature → 200 (data: ResponseSignatureDTO | null)
+// POST /api/app/me/signature → 201 (data: ResponseSignatureDTO)
+export const ResponseSignatureSchema = z.object({
+    id: z.string().guid(),
+    url: z.string().min(1), // presigned GET URL (TTL = S3_PRESIGNED_TTL_SEC); file_key tidak pernah dikirim
+    created_at: zDate,
+});
+export type ResponseSignatureDTO = z.infer<typeof ResponseSignatureSchema>;
+// DELETE /api/app/me/signature → 200 { ok: true }
 ```
 
 ---
@@ -271,6 +298,9 @@ Semua endpoint protected: `authenticate` + `requireActive` (keduanya di-mount di
 | 8   | PATCH  | `/api/app/me/addresses/:id`         | `Partial<RequestAddressDTO>`   | 200    | 401, 403, 404, 422      |
 | 9   | DELETE | `/api/app/me/addresses/:id`         | —                              | 200    | 401, 403, 404           |
 | 10  | PATCH  | `/api/app/me/addresses/:id/default` | —                              | 200    | 401, 403, 404           |
+| 11  | GET    | `/api/app/me/signature`             | —                              | 200    | 401, 403                |
+| 12  | POST   | `/api/app/me/signature`             | multipart `file`               | 201    | 401, 403, 409, 413, 422, 500, 502 |
+| 13  | DELETE | `/api/app/me/signature`             | —                              | 200    | 401, 403, 404           |
 
 Konvensi response shape (`{ status: "success", data: T }`) → [`docs/CONVENTIONS.md`](../../CONVENTIONS.md).
 
@@ -315,6 +345,19 @@ model Address {
   @@index([user_id, is_default])  // dipakai oleh updateMany({ where: { user_id, is_default: true } })
   @@map("addresses")
 }
+
+model UserSignature {
+  id             String    @id @default(uuid())
+  user_id        String
+  file_key       String    @db.VarChar(255)   // key S3 — e.g. "signatures/{accountId}/{uuid}.webp"
+  created_at     DateTime  @default(now())
+  deactivated_at DateTime?                    // NULL = aktif
+  user           User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, created_at])
+  @@unique([user_id], where: raw("deactivated_at IS NULL"), map: "user_signatures_one_active_per_user")
+  @@map("user_signatures")
+}
 ```
 
 **Index coverage:**
@@ -327,6 +370,7 @@ model Address {
 | `address.updateMany({ user_id, is_default: true })` (unset default) | `user_id` + `is_default`  | `@@index([user_id, is_default])` ✅ |
 | `account.findUnique({ id })` (requireActive)                        | PK                        | `@id` ✅                            |
 | `refreshToken.updateMany({ account_id, revoked_at: null })`         | `RefreshToken.account_id` | `@@index([account_id])` ✅          |
+| `userSignature.findFirst/updateMany({ user_id, deactivated_at: null })` | `user_id` + aktif | partial unique `user_signatures_one_active_per_user` ✅ |
 
 ---
 
@@ -341,6 +385,12 @@ model Address {
 | 401  | `UNAUTHORIZED`        | `"Current password is incorrect"`   | `current_password` salah                                          |
 | 403  | `FORBIDDEN`           | `"Account is not active"`           | `account.status !== "ACTIVE"`                                     |
 | 404  | `NOT_FOUND`           | `"Address not found"`               | `:id` tidak ada atau bukan milik user ini                         |
+| 404  | `NOT_FOUND`           | `"Tanda tangan tidak ditemukan"`    | DELETE signature saat tidak ada tanda tangan aktif                |
+| 409  | `SIGNATURE_UPLOAD_CONFLICT` | `"Upload tanda tangan lain sedang diproses, coba lagi"` | Upload signature paralel kalah balapan (P2002) |
+| 413  | `IMAGE_TOO_LARGE`     | `"Ukuran tanda tangan maksimal 2 MB"` | File signature > 2 MB                                          |
+| 413  | `PAYLOAD_TOO_LARGE`   | `"Ukuran multipart tanda tangan melebihi batas"` | Body multipart signature > 3 MB (`bodyLimit`)      |
+| 422  | `VALIDATION_ERROR`    | `"File tanda tangan wajib diisi"`   | Field `file` signature kosong / bukan file                        |
+| 422  | `VALIDATION_ERROR`    | `"Format tanda tangan harus PNG, JPEG, atau WebP"` | MIME di luar allowlist **atau** magic bytes bukan PNG/JPEG/WebP |
 | 413  | `PAYLOAD_TOO_LARGE`   | `"Image too large"`                 | File > 5MB                                                        |
 | 422  | `VALIDATION_ERROR`    | `"Validation failed"` + `details`   | Body gagal Zod parse                                              |
 | 500  | `IMAGE_PROCESS_ERROR` | `"Image processing failed"`         | sharp gagal memproses buffer                                      |
@@ -357,10 +407,15 @@ Lihat [`docs/ERROR_HANDLING.md`](../../ERROR_HANDLING.md) untuk error shape & ko
 src/test/me/
 ├── me.service.test.ts        # unit service (real DB, S3 mock)
 ├── me.route.test.ts          # integration route
-└── address/
-    ├── address.service.test.ts
-    └── address.route.test.ts
+├── address/
+│   ├── address.service.test.ts
+│   └── address.route.test.ts
+└── signature/
+    ├── signature.service.test.ts   # riwayat, rollback transaksi nyata, race 409, magic bytes
+    └── signature.route.test.ts     # 401, 201/200/404, 413 ×2, 422 ×4, isolasi akun
 ```
+
+Regresi terkait: `src/test/user/user.service.test.ts` (`hardDelete` cascade `user_signatures`, S3 tidak disentuh) dan `src/test/lib/image.test.ts` (alpha PNG tetap transparan).
 
 ```bash
 cd api && bun test src/test/me
@@ -386,6 +441,7 @@ cd api && bun test src/test/me
 | Param `:id`       | Non-uuid → 422                                                                                     |
 | Auth gate         | Tanpa Bearer → 401; account SUSPENDED → 403                                                        |
 | Contract          | Response lolos `Response*Schema.safeParse()`                                                       |
+| Signature         | Upload menonaktifkan yang lama (riwayat); DELETE → 404 bila tidak aktif; isi bukan gambar → 422    |
 
 ---
 
@@ -412,3 +468,5 @@ cd api && bun test src/test/me
 - [`docs/application/rbac/README.md`](../rbac/README.md) — RBAC (Position/Division) — sumber jabatan & divisi di response profil
 - **Spec:** [`docs/superpowers/specs/2026-06-17-me-self-service-design.md`](../../superpowers/specs/2026-06-17-me-self-service-design.md)
 - **Plan:** [`docs/superpowers/plans/2026-06-17-me-self-service.md`](../../superpowers/plans/2026-06-17-me-self-service.md)
+- **Spec (signature):** `docs/superpowers/specs/2026-10-13-user-signatures-design.md` (root repo)
+- **Plan (signature):** `docs/superpowers/plans/2026-10-13-user-signatures.md` (root repo)

@@ -148,6 +148,16 @@ export type UpdateAddressInput = z.input<typeof UpdateAddressSchema>;
 
 ---
 
+### 1.4 Signature — `@erp/shared/me/signature/signature.schema`
+
+FE mengimpor kontrak langsung (tanpa mirror):
+
+```ts
+import { ResponseSignatureSchema, type ResponseSignatureDTO } from "@erp/shared/me/signature/signature.schema";
+// { id: uuid, url: presigned GET URL, created_at: Date (zDate) }
+// GET mengembalikan `ResponseSignatureSchema.nullable()` — null = belum ada tanda tangan aktif.
+```
+
 ## 2. Endpoint Table
 
 | #   | Method | Path                                | Body                         | Status sukses | Error utama             |
@@ -162,6 +172,9 @@ export type UpdateAddressInput = z.input<typeof UpdateAddressSchema>;
 | 8   | PATCH  | `/api/app/me/addresses/:id`         | `UpdateAddressInput` (JSON)  | 200           | 401, 403, 404, 422      |
 | 9   | DELETE | `/api/app/me/addresses/:id`         | —                            | 200           | 401, 403, 404           |
 | 10  | PATCH  | `/api/app/me/addresses/:id/default` | —                            | 200           | 401, 403, 404           |
+| 11  | GET    | `/api/app/me/signature`             | —                            | 200 (`ResponseSignatureDTO \| null`) | 401, 403 |
+| 12  | POST   | `/api/app/me/signature`             | `FormData` field `file`      | 201 (`ResponseSignatureDTO`) | 401, 403, 409, 413, 422, 500, 502 |
+| 13  | DELETE | `/api/app/me/signature`             | —                            | 200 (`{ ok: true }`) | 401, 403, 404 |
 
 Response envelope: `{ status: "success", data: T }`. Error: `{ status: "error", message, code }`.
 
@@ -486,3 +499,8 @@ sequenceDiagram
 | Address `is_default` saat create        | `is_default: true` unset semua is_default lain dalam tx                       | Dijamin atomic                                                                           |
 | Account non-ACTIVE                      | `requireActive` di `app.routes.ts` → 403 `"Account is not active"`            | Tampilkan pesan + redirect logout                                                        |
 | Token valid tapi account terhapus       | `requireActive` → 401 `"Account not found"`                                   | FE re-login                                                                              |
+| Signature `url` adalah presigned URL    | Expire setelah `S3_PRESIGNED_TTL_SEC`                                         | Re-fetch GET signature untuk URL baru                                                    |
+| Upload signature — validasi             | MIME + ≤2 MB + magic bytes PNG/JPEG/WebP; multipart > 3 MB → 413               | Validasi tipe/ukuran di client juga; tampilkan pesan 422/413 dari BE                     |
+| Upload signature — riwayat              | Yang lama dinonaktifkan (tidak dihapus); hanya satu aktif                      | Setelah sukses, invalidasi query signature                                               |
+| Upload signature paralel                | 409 `SIGNATURE_UPLOAD_CONFLICT`                                               | Tampilkan "coba lagi"; disable tombol saat pending                                       |
+| DELETE signature tanpa yang aktif       | 404 `"Tanda tangan tidak ditemukan"`                                          | Sembunyikan tombol hapus saat GET mengembalikan `null`                                   |

@@ -34,8 +34,14 @@ async function createOwner(suffix: string) {
     return { accountId: account.id, userId: user.id };
 }
 
+const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+// Content starts with the PNG signature so the magic-byte check passes;
+// toWebp is mocked, so the rest of the bytes do not need to decode.
 function pngFile(bytes = 16, type = "image/png") {
-    return new File([new Uint8Array(bytes)], "ttd.png", { type });
+    const buf = new Uint8Array(bytes);
+    buf.set(PNG_MAGIC.slice(0, bytes));
+    return new File([buf], "ttd.png", { type });
 }
 
 beforeAll(async () => {
@@ -167,6 +173,20 @@ describe("uploadSignature rejections keep the existing active signature", () => 
         await expect(uploadSignature(ownerA, pngFile(2 * 1024 * 1024 + 1))).rejects.toThrow(AppError);
         expect(mockPutObject).not.toHaveBeenCalled();
         await expectExistingUnchanged();
+    });
+
+    test("non-image content declared as image/png (422, nothing stored)", async () => {
+        const fake = new File([new TextEncoder().encode("not an image at all")], "ttd.png", { type: "image/png" });
+        const err = await uploadSignature(ownerA, fake).catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(ValidationError);
+        expect(mockPutObject).not.toHaveBeenCalled();
+        await expectExistingUnchanged();
+    });
+
+    test("GIF content renamed to .png (422)", async () => {
+        const gif = new File([new TextEncoder().encode("GIF89a\x01\x00\x01\x00")], "ttd.png", { type: "image/png" });
+        await expect(uploadSignature(ownerA, gif)).rejects.toThrow(ValidationError);
+        expect(mockPutObject).not.toHaveBeenCalled();
     });
 
     test("corrupt image (toWebp fails)", async () => {

@@ -36,8 +36,11 @@ function upload(token: string, file?: File | string) {
 
 // Bun's multipart parser derives File.type from the filename extension, so the
 // fixture name must carry the declared type's extension.
+// Content starts with the PNG signature so the magic-byte check passes.
 function png(bytes = 16, type = "image/png") {
-    return new File([new Uint8Array(bytes)], `ttd.${type.split("/")[1]}`, { type });
+    const buf = new Uint8Array(bytes);
+    buf.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].slice(0, bytes));
+    return new File([buf], `ttd.${type.split("/")[1]}`, { type });
 }
 
 beforeAll(async () => {
@@ -92,6 +95,11 @@ describe("POST /api/app/me/signature", () => {
 
     test("422 when the file field is not a file", async () => {
         expect((await upload(tokenA, "not-a-file")).status).toBe(422);
+    });
+
+    test("422 for non-image content named .png", async () => {
+        const fake = new File([new TextEncoder().encode("not an image at all")], "ttd.png", { type: "image/png" });
+        expect((await upload(tokenA, fake)).status).toBe(422);
     });
 
     test("422 for an unsupported MIME type", async () => {
