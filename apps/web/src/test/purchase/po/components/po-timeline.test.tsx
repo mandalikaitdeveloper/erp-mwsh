@@ -45,4 +45,17 @@ describe("PurchaseOrderTimeline AMENDED details", () => {
         }]} />);
         expect(screen.getByText("Biaya: PPN Rp2.000 → PPN Rp2.200, Ongkir Rp500")).toBeDefined();
     });
+
+    test("each AMENDED entry keeps its own currency across a later currency switch (Codex F2)", () => {
+        render(<PurchaseOrderTimeline currency="IDR" timeline={[
+            { type: "AMENDED", reason: "Harga USD", actor: "a@x.id", created_at: new Date("2026-10-13"),
+              before: { version: 2, expected_delivery_date: null, currency: "USD", items: [{ item_slug: "poi-1", rm_name: "Ethanol", unit_price: 10 }] },
+              after: { version: 3, expected_delivery_date: null, currency: "USD", items: [{ item_slug: "poi-1", rm_name: "Ethanol", unit_price: 12 }] } },
+            { type: "AMENDED", reason: "Ke IDR", actor: "a@x.id", created_at: new Date("2026-10-14"),
+              before: { version: 3, expected_delivery_date: null, currency: "USD", exchange_rate: 16000, items: [{ item_slug: "poi-1", rm_name: "Ethanol", unit_price: 12 }] },
+              after: { version: 4, expected_delivery_date: null, currency: "IDR", exchange_rate: 1, items: [{ item_slug: "poi-1", rm_name: "Ethanol", unit_price: 192000 }] } },
+        ]} />);
+        expect(screen.getByText("Ethanol: $10,00 → $12,00")).toBeDefined();
+        expect(screen.getByText("Ethanol: $12,00 → Rp192.000")).toBeDefined();
+    });
 });

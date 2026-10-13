@@ -48,4 +48,18 @@ describe("useAmendDrawerState", () => {
         act(() => result.current.patch({ lines: result.current.state.lines.map((line) => ({ ...line, price: "0.3" })) }));
         expect(result.current.state.terms.map((term) => term.amount)).toEqual([1.5, 1.5]);
     });
+
+    it("treats an IDR-only total change as a total change (Codex F1)", () => {
+        const base = buildPurchaseOrder({ status: "ORDERED", currency: "USD", items: [{ rmSlug: "a", qty: 1, price: 1 }],
+            charges: [{ label: "Ongkir", charge_type: "FIXED", percent_value: null, amount: 1 }] });
+        const usdPo = { ...base, exchange_rate: 16000.25 };
+        const { result } = renderHook(() => useAmendDrawerState({ open: true, po: usdPo, rates }));
+        act(() => result.current.patch({
+            lines: result.current.state.lines.map((line) => ({ ...line, price: "1.02" })),
+            charges: result.current.state.charges.map((charge) => ({ ...charge, value: "0.98" })),
+        }));
+        expect(result.current.after.total).toBe(result.current.before.total);
+        expect(result.current.after.totalIdr).not.toBe(result.current.before.totalIdr);
+        expect(result.current.totalChanged).toBe(true);
+    });
 });

@@ -80,7 +80,8 @@ export function useAmendDrawerState({ open, po, rates }: { open: boolean; po: Re
         source, initial, state, patch, changeCurrency, updateTerms, reset,
         currencyChanged, rate, rateUnavailable, before, after,
         // A currency switch always changes the IDR total, even when the numeric total happens to match.
-        totalChanged: currencyChanged || after.total !== before.total,
+        // The server compares both totals; IDR rounds per part, so it can move while the PO-currency total does not.
+        totalChanged: currencyChanged || after.total !== before.total || after.totalIdr !== before.totalIdr,
         termSummary: summarizeAmendTerms(state.terms, after.total),
         pricesMissing: state.lines.some((line) => line.price.trim() === "" || !Number.isFinite(Number(line.price))),
         hasPaid: initial.terms.some((term) => term.locked),
