@@ -9,6 +9,7 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useCurrentPageTitle } from "@/components/providers/page-title";
+import { UserAvatar } from "./user-avatar";
 
 interface TopbarProps {
     onMenuClick?: () => void;
@@ -68,7 +69,7 @@ export function Topbar({ onMenuClick, onToggleSidebar, sidebarCollapsed = false 
                             className="grid size-8 cursor-pointer place-items-center rounded-full bg-secondary text-xs font-bold text-primary ring-1 ring-primary/30 transition-shadow hover:ring-primary/60"
                             aria-label="Akun"
                         >
-                            {initials}
+                            <UserAvatar initials={initials} className="size-8" fallbackClassName="bg-transparent" />
                         </button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-52">
