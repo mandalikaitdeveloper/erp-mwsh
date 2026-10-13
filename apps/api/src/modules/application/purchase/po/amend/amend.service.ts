@@ -50,7 +50,12 @@ export const amendPurchaseOrder = async (
             if (body.charges === undefined) {
                 throw new BadRequestError("Ganti mata uang wajib menyertakan biaya tambahan", "AMEND_CURRENCY_REQUIRES_CHARGES");
             }
-            const resolved = await resolveApprovalRate(tx, nextCurrency);
+            const resolved = await resolveApprovalRate(tx, nextCurrency).catch((error: unknown) => {
+                if (error instanceof BadRequestError && error.code === "PURCHASE_EXCHANGE_RATE_UNAVAILABLE") {
+                    throw new BadRequestError(`Kurs master ${nextCurrency} tidak tersedia, amend mata uang tidak bisa dilakukan`, error.code);
+                }
+                throw error;
+            });
             if (resolved.snapshotId !== (body.expected_exchange_rate_history_id ?? null)) {
                 throw new ConflictError("Kurs master berubah sejak pratinjau. Muat ulang sebelum menyimpan amend", "PURCHASE_EXCHANGE_RATE_CHANGED");
             }

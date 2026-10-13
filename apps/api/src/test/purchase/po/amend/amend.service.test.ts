@@ -208,6 +208,15 @@ describe("amendPurchaseOrder — currency", () => {
         expect(activity).toBe(`Purchase Order di-amend ${po.slug}: mata uang IDR→USD, harga 2 item, termin`);
     });
 
+    test("missing master rate → 400 with an amend-specific message", async () => {
+        const po = await ordered();
+        expect(await prisma.exchangeRateHistory.count({ where: { cny_sell: { gt: 0 } } })).toBe(0);
+        await expect(amend(po.slug, {
+            expected_version: po.version, reason: "CNY", currency: "CNY", expected_exchange_rate_history_id: null,
+            items: [{ item_slug: po.items[0]!.slug, unit_price: 1 }, { item_slug: po.items[1]!.slug, unit_price: 1 }], charges: [],
+        })).rejects.toMatchObject({ statusCode: 400, code: "PURCHASE_EXCHANGE_RATE_UNAVAILABLE", message: "Kurs master CNY tidak tersedia, amend mata uang tidak bisa dilakukan" });
+    });
+
     test("rejects currency change with a PAID term", async () => {
         const po = await ordered({ terms: [{ percent_of_total: 100, due_date: due("2026-12-01") }] });
         const paidPo = await payPurchaseOrderPaymentTerm(po.slug, po.terms[0]!.slug, { expected_version: po.version }, system, ACTOR);
