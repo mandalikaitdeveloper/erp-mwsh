@@ -16,7 +16,7 @@ import type { PurchaseOrderListMode, PurchaseOrderTableState } from "../use.po";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PurchaseOrderListTable } from "./po-list-table";
 import { PurchaseOrderListCard } from "./po-list-card";
-import { PurchaseOrderLineTable } from "./po-line-table";
+import { PurchaseOrderItemViewTable } from "./po-item-view-table";
 import { PurchaseOrderViewModeToggle } from "./po-view-mode-toggle";
 import { PurchaseOrderFilters } from "./po-filters";
 import { lifecycleStatusLabel, PurchaseOrderStatusRadio } from "./po-status-radio";
@@ -276,7 +276,7 @@ function PurchaseOrderLineList({ table }: { table: Extract<PurchaseOrderTableSta
         />;
     }
     return (
-        <PurchaseOrderLineTable
+        <PurchaseOrderItemViewTable
             rows={data}
             total={meta?.total ?? 0}
             page={table.page}

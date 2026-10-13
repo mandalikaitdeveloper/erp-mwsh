@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderLineDTO } from "@erp/shared/purchase/po/po.schema";
-import { PurchaseOrderLineTable } from "@/features/purchase/po/components/po-line-table";
+import { PurchaseOrderItemViewTable } from "@/features/purchase/po/components/po-item-view-table";
 
 vi.mock("@tanstack/react-router", () => ({
     Link: ({ children, to }: { children: ReactNode; to?: string }) => <a data-to={to}>{children}</a>,
@@ -40,10 +40,10 @@ const poA = { slug: "po-a", po_number: "PO-A" };
 const poB = { slug: "po-b", po_number: "PO-B" };
 
 const renderTable = (rows: ResponsePurchaseOrderLineDTO[]) => render(
-    <PurchaseOrderLineTable rows={rows} total={rows.length} page={1} pageSize={25} onPageChange={() => undefined} onPageSizeChange={() => undefined} />,
+    <PurchaseOrderItemViewTable rows={rows} total={rows.length} page={1} pageSize={25} onPageChange={() => undefined} onPageSizeChange={() => undefined} />,
 );
 
-describe("PurchaseOrderLineTable", () => {
+describe("PurchaseOrderItemViewTable", () => {
     beforeEach(() => { canRead = true; });
 
     test("shows PO details only on the first row of each group and notes a continuing group", () => {

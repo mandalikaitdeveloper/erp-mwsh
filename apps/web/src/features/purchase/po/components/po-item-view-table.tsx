@@ -18,7 +18,7 @@ type Row = ResponsePurchaseOrderLineDTO;
 const formatDate = (value: Date | null): string => (value ? value.toLocaleDateString("id-ID") : "—");
 const qty = (value: number, tone = "text-foreground") => <span className={cn("font-mono text-sm font-bold", tone)}>{value}</span>;
 
-export function PurchaseOrderLineTable({
+export function PurchaseOrderItemViewTable({
     rows,
     total,
     page,
