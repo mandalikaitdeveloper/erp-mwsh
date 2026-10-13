@@ -39,3 +39,17 @@ describe("toWebp", () => {
         await expect(toWebp(bad)).rejects.toThrow(ImageProcessError);
     });
 });
+
+describe("toWebp alpha channel", () => {
+    test("keeps transparency for a transparent PNG signature", async () => {
+        const png = await sharp({
+            create: { width: 40, height: 20, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+        }).png().toBuffer();
+
+        const webp = await toWebp(png, { maxSize: 800, quality: 90 });
+        const meta = await sharp(webp).metadata();
+
+        expect(meta.format).toBe("webp");
+        expect(meta.hasAlpha).toBe(true);
+    });
+});
