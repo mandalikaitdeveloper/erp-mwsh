@@ -1,0 +1,179 @@
+import { useMemo } from "react";
+import type { ColumnDef } from "@tanstack/react-table";
+import { Link } from "@tanstack/react-router";
+import { Eye } from "lucide-react";
+import type { ResponsePurchaseOrderLineDTO } from "@erp/shared/purchase/po/po.schema";
+import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { DataTable } from "@/components/ui/table/data";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { cn, formatCurrencyAmount, formatIdr } from "@/lib/utils";
+import { formatPoNumberLabel } from "../po-number-label";
+import { getPurchaseOrderLineGroups } from "../po-line-groups";
+import { PurchaseOrderStatusBadge } from "./po-status-badge";
+
+type Row = ResponsePurchaseOrderLineDTO;
+
+const formatDate = (value: Date | null): string => (value ? value.toLocaleDateString("id-ID") : "—");
+const qty = (value: number, tone = "text-foreground") => <span className={cn("font-mono text-sm font-bold", tone)}>{value}</span>;
+
+export function PurchaseOrderLineTable({
+    rows,
+    total,
+    page,
+    pageSize,
+    onPageChange,
+    onPageSizeChange,
+}: {
+    rows: Row[];
+    total: number;
+    page: number;
+    pageSize: number;
+    onPageChange: (page: number) => void;
+    onPageSizeChange: (size: number) => void;
+}) {
+    const { hasAll } = usePermissions();
+    const groups = useMemo(() => getPurchaseOrderLineGroups(rows), [rows]);
+
+    const columns = useMemo<ColumnDef<Row>[]>(() => {
+        const isStart = (row: Row): boolean => groups.get(row.line.slug)?.isGroupStart ?? true;
+        const canRead = (row: Row): boolean => hasAll(purchaseCapabilityPermissions(row.po.category, "read"));
+        const base: ColumnDef<Row>[] = [
+            {
+                id: "po_number",
+                header: "Nomor",
+                cell: ({ row }) => isStart(row.original) ? (
+                    <div className="flex flex-col items-start gap-1">
+                        {canRead(row.original) ? (
+                            <Link to="/purchase/po/$slug" params={{ slug: row.original.po.slug }} className="font-mono text-sm font-bold text-info hover:underline">
+                                {formatPoNumberLabel(row.original.po)}
+                            </Link>
+                        ) : <span className="font-mono text-sm font-bold text-foreground">{formatPoNumberLabel(row.original.po)}</span>}
+                        {row.original.continues_from_previous && (
+                            <Badge variant="outline" className="px-1.5 py-0 text-[10px] font-bold text-muted-foreground">Lanjutan</Badge>
+                        )}
+                    </div>
+                ) : null,
+            },
+            {
+                id: "supplier",
+                header: "Supplier",
+                cell: ({ row }) => isStart(row.original) ? (
+                    <div className="flex flex-col">
+                        <span className="text-sm font-bold text-foreground">{row.original.po.supplier.name}</span>
+                        <span className="text-[9px] text-muted-foreground">{row.original.po.supplier.code}</span>
+                    </div>
+                ) : null,
+            },
+            {
+                id: "po_date",
+                header: "Tanggal PO",
+                cell: ({ row }) => isStart(row.original)
+                    ? <span className="text-[9px] font-semibold text-muted-foreground">{formatDate(row.original.po.po_date)}</span>
+                    : null,
+            },
+            {
+                id: "status",
+                header: "Status",
+                cell: ({ row }) => isStart(row.original) ? <PurchaseOrderStatusBadge status={row.original.po.status} /> : null,
+            },
+            {
+                id: "rm",
+                header: "Material",
+                cell: ({ row }) => (
+                    <div className="flex min-w-40 flex-col">
+                        <span className="text-sm font-bold text-foreground">{row.original.line.rm.name}</span>
+                        <span className="text-[9px] text-muted-foreground">
+                            {[row.original.line.rm.code, row.original.line.rm.uom].filter(Boolean).join(" · ") || "—"}
+                        </span>
+                    </div>
+                ),
+            },
+            { id: "ordered_qty", header: "Order", cell: ({ row }) => qty(row.original.line.ordered_qty) },
+            { id: "net_received_qty", header: "Terima", cell: ({ row }) => qty(row.original.line.net_received_qty) },
+            { id: "missing_qty", header: "Missing", cell: ({ row }) => qty(row.original.line.missing_qty) },
+            { id: "cancelled_qty", header: "Batal", cell: ({ row }) => qty(row.original.line.cancelled_qty) },
+            { id: "open_qty", header: "Open", cell: ({ row }) => qty(row.original.line.open_qty, "text-info") },
+            {
+                id: "unit_price",
+                header: "Harga Satuan",
+                cell: ({ row }) => (
+                    <span className="font-mono text-sm text-foreground">{formatCurrencyAmount(row.original.line.unit_price, row.original.po.currency)}</span>
+                ),
+            },
+            {
+                id: "line_total",
+                header: "Total Line",
+                cell: ({ row }) => (
+                    <div>
+                        <span className="font-mono text-sm font-bold text-foreground">{formatCurrencyAmount(row.original.line.line_total, row.original.po.currency)}</span>
+                        {row.original.po.currency !== "IDR" && (
+                            <span className="block text-[10px] text-muted-foreground">{formatIdr(row.original.line.line_total_idr)}</span>
+                        )}
+                    </div>
+                ),
+            },
+            {
+                id: "eta",
+                header: "ETA",
+                cell: ({ row }) => (
+                    <span className="text-[9px] font-semibold text-muted-foreground">
+                        {formatDate(row.original.line.estimated_arrival_date ?? row.original.line.expected_delivery_date)}
+                    </span>
+                ),
+            },
+            {
+                id: "notes",
+                header: "Catatan",
+                cell: ({ row }) => row.original.line.notes
+                    ? <span title={row.original.line.notes} className="block max-w-48 truncate text-xs text-muted-foreground">{row.original.line.notes}</span>
+                    : <span className="text-xs text-muted-foreground">—</span>,
+            },
+            {
+                id: "actions",
+                header: "",
+                cell: ({ row }) => isStart(row.original) && canRead(row.original) ? (
+                    <div className="flex justify-end">
+                        <Link to="/purchase/po/$slug" params={{ slug: row.original.po.slug }}>
+                            <Button variant="outline" size="sm" className="h-7 border-border px-2 py-0 text-[10px] font-black uppercase text-foreground hover:bg-muted">
+                                <Eye className="mr-1 h-3.5 w-3.5" /> Detail
+                            </Button>
+                        </Link>
+                    </div>
+                ) : null,
+            },
+        ];
+        return base.map((column) => ({
+            ...column,
+            meta: {
+                ...column.meta,
+                getCellClassName: (row: Row) => cn(
+                    "align-top",
+                    groups.get(row.line.slug)?.tone,
+                    groups.get(row.line.slug)?.isGroupStart && "border-t border-border",
+                ),
+            },
+        }));
+    }, [groups, hasAll]);
+
+    const last = rows.at(-1);
+    return (
+        <div className="space-y-2">
+            <DataTable
+                columns={columns}
+                data={rows}
+                page={page}
+                pageSize={pageSize}
+                total={total}
+                onPageChange={onPageChange}
+                onPageSizeChange={onPageSizeChange}
+                getRowId={(row) => row.line.slug}
+                persistState={false}
+            />
+            {last?.continues_on_next && (
+                <p className="text-xs text-muted-foreground">PO {formatPoNumberLabel(last.po)} berlanjut di halaman berikutnya.</p>
+            )}
+        </div>
+    );
+}

@@ -6,13 +6,18 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import {
+    toPurchaseOrderLineQuery,
+    usePurchaseOrderLinesQuery,
     usePurchaseOrderQuery,
     usePurchaseOrderTableState,
+    usePurchaseOrderViewMode,
 } from "../use.po";
 import type { PurchaseOrderListMode, PurchaseOrderTableState } from "../use.po";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PurchaseOrderListTable } from "./po-list-table";
 import { PurchaseOrderListCard } from "./po-list-card";
+import { PurchaseOrderLineTable } from "./po-line-table";
+import { PurchaseOrderViewModeToggle } from "./po-view-mode-toggle";
 import { PurchaseOrderFilters } from "./po-filters";
 import { lifecycleStatusLabel, PurchaseOrderStatusRadio } from "./po-status-radio";
 import { PurchaseOrderDrawerButton } from "./form/po-editor-drawer";
@@ -104,11 +109,13 @@ function PurchaseOrderListLayout({
     mode,
     category,
     table,
+    toolbar,
     children,
 }: {
     mode: PurchaseOrderListMode;
     category: PurchaseOrderCategory;
     table: Exclude<PurchaseOrderTableState, { mode: "open" }>;
+    toolbar?: ReactNode;
     children: ReactNode;
 }) {
     const copy = LIST_COPY[mode];
@@ -156,6 +163,7 @@ function PurchaseOrderListLayout({
 
             <Card className="rounded-md border-border shadow-none">
                 <CardHeader className="space-y-4 p-4 md:p-6">
+                    {toolbar}
                     <PurchaseOrderFilters table={table} />
                 </CardHeader>
                 <CardContent className="border-t border-border p-6">
@@ -177,6 +185,7 @@ function PurchaseOrderDocumentListPage({
     search?: QueryPurchaseOrderDTO;
     onPatchSearch: (next: Partial<QueryPurchaseOrderDTO>) => void;
 }) {
+    const [viewMode, setViewMode] = usePurchaseOrderViewMode();
     if (mode === "draft") {
         const table = usePurchaseOrderTableState({ mode, searchValues: search ?? { category, scope: "draft", page: 1, take: 25 }, onPatch: onPatchSearch });
         return <PurchaseOrderListLayout mode={mode} category={category} table={table}>
@@ -193,8 +202,21 @@ function PurchaseOrderDocumentListPage({
         take: search?.take ?? 25,
     };
     const table = usePurchaseOrderTableState({ mode: "lifecycle", searchValues: lifecycleSearch, onPatch: onPatchSearch });
-    return <PurchaseOrderListLayout mode={mode} category={category} table={table}>
-        <PurchaseOrderDocumentList query={table.queryParams} table={table} />
+    const changeViewMode = (next: typeof viewMode) => {
+        if (next === viewMode) return;
+        setViewMode(next);
+        // Page numbers mean PO pages vs line pages; restart at page 1.
+        onPatchSearch({ page: 1 });
+    };
+    return <PurchaseOrderListLayout
+        mode={mode}
+        category={category}
+        table={table}
+        toolbar={<PurchaseOrderViewModeToggle mode={viewMode} onModeChange={changeViewMode} />}
+    >
+        {viewMode === "item"
+            ? <PurchaseOrderLineList table={table} />
+            : <PurchaseOrderDocumentList query={table.queryParams} table={table} />}
     </PurchaseOrderListLayout>;
 }
 
@@ -236,5 +258,31 @@ function PurchaseOrderDocumentList({
                 ))}
             </div>
         </>
+    );
+}
+
+/** Lifecycle per-item rows; mounted only in the item view so the lines query runs only there. */
+function PurchaseOrderLineList({ table }: { table: Extract<PurchaseOrderTableState, { mode: "lifecycle" }> }) {
+    const { data, meta, isLoading, isError, refetch } = usePurchaseOrderLinesQuery(
+        toPurchaseOrderLineQuery(table.queryParams, table.status),
+    );
+
+    if (isLoading && data.length === 0) return <PurchaseOrderListSkeleton />;
+    if (isError) return <PurchaseOrderListError onRetry={refetch} />;
+    if (data.length === 0) {
+        return <PurchaseOrderEmptyState
+            title={`Belum ada item PO berstatus ${lifecycleStatusLabel(table.status)}`}
+            hint="Sesuaikan filter atau pencarian."
+        />;
+    }
+    return (
+        <PurchaseOrderLineTable
+            rows={data}
+            total={meta?.total ?? 0}
+            page={table.page}
+            pageSize={table.take}
+            onPageChange={table.setPage}
+            onPageSizeChange={table.setTake}
+        />
     );
 }
