@@ -1,0 +1,251 @@
+import { Prisma } from "@prisma/client";
+import { prisma } from "../../../../../config/prisma.js";
+import { BadRequestError, ConflictError, ValidationError } from "../../../../../lib/errors.js";
+import type { RequestUser } from "../../../../../types/index.js";
+import type { ResponsePurchaseOrderDTO } from "../po.schema.js";
+import type { RequestPurchaseOrderAmendDTO } from "./amend.schema.js";
+import {
+    assertPurchaseOrderPermission, assertPurchaseTotalsWithinBounds, calculatePurchaseOrderTotals,
+    chargeInputsFromRows, jakartaDay, lineSnapshot, lockPurchaseOrder, lockPurchaseOrderItems, makeSlug,
+    recalculatePaymentStatus, resolveApprovalRate, resolveDetail, stalePurchaseOrder, supplierFromLockedPo,
+    type ChargeInput,
+} from "../po.service.js";
+import { resolveAmendPaymentTerms, type ResolvedAmendTerm } from "./amend.utils.js";
+
+export type AmendPurchaseOrderResult = { data: ResponsePurchaseOrderDTO; activity: string };
+
+const iso = (value: Date | null): string | null => value?.toISOString() ?? null;
+const sameDay = (left: Date | null, right: Date | null): boolean => (left?.getTime() ?? null) === (right?.getTime() ?? null);
+
+export const amendPurchaseOrder = async (
+    slug: string,
+    body: RequestPurchaseOrderAmendDTO,
+    actor: RequestUser,
+    actorEmail: string,
+): Promise<AmendPurchaseOrderResult> => {
+    const result = await prisma.$transaction(async (tx) => {
+        const po = await lockPurchaseOrder(tx, slug);
+        assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "order");
+        if (po.status !== "ORDERED" && po.status !== "PARTIALLY_RECEIVED") {
+            throw new ValidationError("Purchase Order tidak dapat di-amend pada status ini");
+        }
+        if (po.version !== body.expected_version) stalePurchaseOrder();
+
+        const items = await lockPurchaseOrderItems(tx, po.id);
+        const existingTerms = await tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } });
+        const nextCurrency = body.currency ?? po.currency;
+        const currencyChanged = nextCurrency !== po.currency;
+
+        let rate = po.exchange_rate;
+        let rateDate = po.exchange_rate_date;
+        let historyId = po.exchange_rate_history_id;
+        if (currencyChanged) {
+            if (existingTerms.some((term) => term.status === "PAID")) {
+                throw new BadRequestError("Mata uang tidak dapat diganti selama ada termin yang sudah dibayar", "AMEND_CURRENCY_PAID_TERM_EXISTS");
+            }
+            const priced = new Set((body.items ?? []).map((item) => item.item_slug));
+            if (items.some((item) => !priced.has(item.slug))) {
+                throw new BadRequestError("Ganti mata uang wajib menyertakan harga baru untuk semua item", "AMEND_CURRENCY_REQUIRES_ALL_PRICES");
+            }
+            if (body.charges === undefined) {
+                throw new BadRequestError("Ganti mata uang wajib menyertakan biaya tambahan", "AMEND_CURRENCY_REQUIRES_CHARGES");
+            }
+            const resolved = await resolveApprovalRate(tx, nextCurrency);
+            if (resolved.snapshotId !== (body.expected_exchange_rate_history_id ?? null)) {
+                throw new ConflictError("Kurs master berubah sejak pratinjau. Muat ulang sebelum menyimpan amend", "PURCHASE_EXCHANGE_RATE_CHANGED");
+            }
+            rate = resolved.rate;
+            rateDate = resolved.fetchedAt ? jakartaDay(resolved.fetchedAt) : null;
+            historyId = resolved.snapshotId;
+        }
+
+        const itemBySlug = new Map(items.map((item) => [item.slug, item]));
+        const priceInputs = (body.items ?? []).map((input, index) => {
+            const item = itemBySlug.get(input.item_slug);
+            if (!item) throw new ValidationError("Item PO tidak ditemukan", [{ path: ["items", index, "item_slug"], message: "Item bukan milik Purchase Order ini" }]);
+            return { item, index, unitPrice: new Prisma.Decimal(input.unit_price), sync: input.sync_master_price === true };
+        });
+
+        const syncInputs = priceInputs.filter((input) => input.sync);
+        const syncWrites: Array<{ supplierMaterialId: number; unitPrice: Prisma.Decimal }> = [];
+        if (syncInputs.length > 0) {
+            const supplier = await tx.supplier.findUniqueOrThrow({ where: { id: po.supplier_id }, select: { currency: true } });
+            const materials = await tx.$queryRaw<Array<{ id: number; raw_material_id: string }>>(Prisma.sql`
+                SELECT id, raw_material_id FROM "supplier_materials"
+                WHERE supplier_id = ${po.supplier_id} AND raw_material_id IN (${Prisma.join(syncInputs.map((input) => input.item.rm_id))})
+                ORDER BY id
+                FOR UPDATE
+            `);
+            const materialByRm = new Map(materials.map((row) => [row.raw_material_id, row.id]));
+            for (const input of syncInputs) {
+                const path = ["items", input.index, "sync_master_price"];
+                if (supplier.currency !== nextCurrency) {
+                    throw new ValidationError("Harga master tidak dapat disimpan karena mata uang PO berbeda dari supplier", [{ path, message: "Mata uang PO berbeda dari mata uang supplier" }]);
+                }
+                const supplierMaterialId = materialByRm.get(input.item.rm_id);
+                if (supplierMaterialId === undefined) {
+                    throw new ValidationError("Supplier belum terdaftar untuk RM ini", [{ path, message: "Supplier belum terdaftar untuk RM ini" }]);
+                }
+                syncWrites.push({ supplierMaterialId, unitPrice: input.unitPrice });
+            }
+        }
+
+        const priceBySlug = new Map(priceInputs.map((input) => [input.item.slug, input.unitPrice]));
+        const nextLines = items.map((item) => ({ item, unitPrice: priceBySlug.get(item.slug) ?? item.unit_price }));
+        const changedLines = currencyChanged ? nextLines : nextLines.filter((line) => !line.unitPrice.equals(line.item.unit_price));
+
+        const chargeRows = await tx.purchaseOrderCharge.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } });
+        const financialsTouched = currencyChanged || body.items !== undefined || body.charges !== undefined;
+        const chargeInputs: ChargeInput[] = body.charges ?? chargeInputsFromRows(chargeRows);
+        const computed = financialsTouched
+            ? calculatePurchaseOrderTotals(nextLines.map((line) => ({ orderedQty: line.item.ordered_qty.minus(line.item.cancelled_qty), unitPrice: line.unitPrice })), rate, chargeInputs)
+            : null;
+        if (computed) assertPurchaseTotalsWithinBounds(computed);
+        const amounts = computed ?? { subtotalAmount: po.subtotal_amount, subtotalAmountIdr: po.subtotal_amount_idr, totalAmount: po.total_amount, totalAmountIdr: po.total_amount_idr, resolvedCharges: [] };
+        const totalChanged = !amounts.totalAmount.equals(po.total_amount) || !amounts.totalAmountIdr.equals(po.total_amount_idr);
+        const chargesChanged = computed !== null && (
+            chargeRows.length !== computed.resolvedCharges.length
+            || computed.resolvedCharges.some((charge, index) => {
+                const old = chargeRows[index];
+                return old === undefined || old.label !== charge.label || old.charge_type !== charge.chargeType
+                    || (old.percent_value?.toFixed(2) ?? null) !== (charge.percentValue?.toFixed(2) ?? null)
+                    || !old.amount.equals(charge.amount) || !old.amount_idr.equals(charge.amountIdr);
+            })
+        );
+
+        if (totalChanged && body.payment_terms === undefined && existingTerms.length > 0) {
+            throw new BadRequestError("Total PO berubah; susunan termin pembayaran wajib dikirim", "AMEND_PAYMENT_TERMS_REQUIRED");
+        }
+        let resolvedTerms: ResolvedAmendTerm[] | null = null;
+        if (body.payment_terms !== undefined) {
+            resolvedTerms = resolveAmendPaymentTerms({
+                totalAmount: amounts.totalAmount, totalAmountIdr: amounts.totalAmountIdr, exchangeRate: rate,
+                existing: existingTerms, newSlug: () => makeSlug("pot"),
+                incoming: body.payment_terms.map((term) => ({ ...(term.slug === undefined ? {} : { slug: term.slug }), amount: term.amount, due_date: new Date(term.due_date) })),
+            });
+        }
+        const existingBySlug = new Map(existingTerms.map((term) => [term.slug, term]));
+        const isUnchangedTerm = (term: ResolvedAmendTerm): boolean => {
+            const old = existingBySlug.get(term.slug);
+            return old !== undefined && old.sort_order === term.sortOrder && old.amount.equals(term.amount)
+                && old.amount_idr.equals(term.amountIdr) && old.percent_of_total.equals(term.percentOfTotal)
+                && old.due_date.getTime() === term.dueDate.getTime();
+        };
+        const termsChanged = resolvedTerms !== null
+            && (resolvedTerms.length !== existingTerms.length || resolvedTerms.some((term) => !isUnchangedTerm(term)));
+
+        const nextEta = body.expected_delivery_date === undefined ? po.expected_delivery_date
+            : body.expected_delivery_date === null ? null : new Date(body.expected_delivery_date);
+        const etaChanged = !sameDay(po.expected_delivery_date, nextEta);
+
+        if (!etaChanged && !currencyChanged && changedLines.length === 0 && !chargesChanged && !termsChanged) {
+            throw new ValidationError("Tidak ada perubahan pada amend PO");
+        }
+
+        if (changedLines.length > 0) {
+            const rows = changedLines.map((line) => {
+                const snap = lineSnapshot(line.item.ordered_qty, line.unitPrice, rate);
+                return Prisma.sql`(${line.item.id}, ${line.unitPrice.toFixed(2)}::numeric, ${snap.unit_price_idr.toFixed(2)}::numeric, ${snap.line_total.toFixed(2)}::numeric, ${snap.line_total_idr.toFixed(2)}::numeric)`;
+            });
+            await tx.$executeRaw(Prisma.sql`
+                UPDATE purchase_order_items AS i
+                SET unit_price = v.unit_price, unit_price_idr = v.unit_price_idr, line_total = v.line_total, line_total_idr = v.line_total_idr, updated_at = NOW()
+                FROM (VALUES ${Prisma.join(rows)}) AS v(id, unit_price, unit_price_idr, line_total, line_total_idr)
+                WHERE i.id = v.id
+            `);
+        }
+        if (syncWrites.length > 0) {
+            await tx.$executeRaw(Prisma.sql`
+                UPDATE supplier_materials AS sm
+                SET unit_price = v.unit_price, updated_at = NOW()
+                FROM (VALUES ${Prisma.join(syncWrites.map((w) => Prisma.sql`(${w.supplierMaterialId}::integer, ${w.unitPrice.toFixed(2)}::numeric)`))}) AS v(id, unit_price)
+                WHERE sm.id = v.id
+            `);
+        }
+        if (chargesChanged && computed) {
+            await tx.purchaseOrderCharge.deleteMany({ where: { po_id: po.id } });
+            if (computed.resolvedCharges.length > 0) {
+                await tx.purchaseOrderCharge.createMany({ data: computed.resolvedCharges.map((charge) => ({
+                    slug: makeSlug("poc"), po_id: po.id, label: charge.label, charge_type: charge.chargeType,
+                    percent_value: charge.percentValue, amount: charge.amount, amount_idr: charge.amountIdr, sort_order: charge.sortOrder,
+                })) });
+            }
+        }
+        let nextPaymentStatus = po.payment_status;
+        if (termsChanged && resolvedTerms) {
+            const keep = resolvedTerms.filter(isUnchangedTerm).map((term) => term.slug);
+            await tx.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: po.id, slug: { notIn: keep } } });
+            const create = resolvedTerms.filter((term) => !keep.includes(term.slug));
+            if (create.length > 0) {
+                await tx.purchaseOrderPaymentTerm.createMany({ data: create.map((term) => ({
+                    slug: term.slug, po_id: po.id, percent_of_total: term.percentOfTotal, due_date: term.dueDate,
+                    amount: term.amount, amount_idr: term.amountIdr, status: term.status, paid_at: term.paidAt,
+                    paid_by: term.paidBy, sort_order: term.sortOrder,
+                })) });
+            }
+            nextPaymentStatus = recalculatePaymentStatus(resolvedTerms.filter((term) => term.status === "PAID").length, resolvedTerms.length);
+        }
+
+        const updated = await tx.purchaseOrder.updateMany({
+            where: { id: po.id, version: po.version },
+            data: {
+                expected_delivery_date: nextEta, currency: nextCurrency, exchange_rate: rate,
+                exchange_rate_date: rateDate, exchange_rate_history_id: historyId,
+                subtotal_amount: amounts.subtotalAmount, subtotal_amount_idr: amounts.subtotalAmountIdr,
+                total_amount: amounts.totalAmount, total_amount_idr: amounts.totalAmountIdr,
+                payment_status: nextPaymentStatus, version: po.version + 1, updated_by: actorEmail,
+            },
+        });
+        if (updated.count !== 1) stalePurchaseOrder();
+
+        const auditChanged = etaChanged || currencyChanged || changedLines.length > 0 || chargesChanged;
+        if (auditChanged) {
+            const names = new Map((await tx.purchaseOrderItem.findMany({ where: { id: { in: changedLines.map((line) => line.item.id) } }, select: { id: true, rm_name_snapshot: true } }))
+                .map((row) => [row.id, row.rm_name_snapshot]));
+            const side = (version: number, eta: Date | null, currency: string, exchangeRate: Prisma.Decimal, snapshot: string | null,
+                price: (line: (typeof nextLines)[number]) => Prisma.Decimal,
+                charges: Array<{ label: string; charge_type: "PERCENT" | "FIXED"; percent_value: number | null; amount: number }>,
+                totals: { subtotal: Prisma.Decimal; total: Prisma.Decimal; totalIdr: Prisma.Decimal }) => ({
+                version, expected_delivery_date: iso(eta),
+                ...(currencyChanged ? { currency, exchange_rate: exchangeRate.toNumber(), exchange_rate_history_id: snapshot } : {}),
+                ...(changedLines.length > 0 ? { items: changedLines.map((line) => ({ item_slug: line.item.slug, rm_name: names.get(line.item.id) ?? "", unit_price: price(line).toNumber() })) } : {}),
+                ...(chargesChanged ? { charges } : {}),
+                ...(totalChanged ? { subtotal_amount: totals.subtotal.toNumber(), total_amount: totals.total.toNumber(), total_amount_idr: totals.totalIdr.toNumber() } : {}),
+            });
+            await tx.purchaseOrderChange.create({ data: {
+                po_id: po.id, type: "AMENDED", reason: body.reason, created_by: actorEmail,
+                before: side(po.version, po.expected_delivery_date, po.currency, po.exchange_rate, po.exchange_rate_history_id, (line) => line.item.unit_price,
+                    chargeRows.map((row) => ({ label: row.label, charge_type: row.charge_type, percent_value: row.percent_value?.toNumber() ?? null, amount: row.amount.toNumber() })),
+                    { subtotal: po.subtotal_amount, total: po.total_amount, totalIdr: po.total_amount_idr }),
+                after: side(po.version + 1, nextEta, nextCurrency, rate, historyId, (line) => line.unitPrice,
+                    amounts.resolvedCharges.map((charge) => ({ label: charge.label, charge_type: charge.chargeType, percent_value: charge.percentValue?.toNumber() ?? null, amount: charge.amount.toNumber() })),
+                    { subtotal: amounts.subtotalAmount, total: amounts.totalAmount, totalIdr: amounts.totalAmountIdr }),
+            } });
+        }
+        if (termsChanged && resolvedTerms) {
+            const auditTerm = (term: { slug: string; percent_of_total: Prisma.Decimal; due_date: Date; amount: Prisma.Decimal; amount_idr: Prisma.Decimal; status: "PAID" | "UNPAID"; paid_at: Date | null; paid_by: string | null; sort_order: number }) => ({
+                slug: term.slug, percent_of_total: term.percent_of_total.toNumber(), due_date: term.due_date.toISOString(),
+                amount: term.amount.toNumber(), amount_idr: term.amount_idr.toNumber(), status: term.status,
+                paid_at: term.paid_at?.toISOString() ?? null, paid_by: term.paid_by, sort_order: term.sort_order,
+            });
+            await tx.purchaseOrderChange.create({ data: {
+                po_id: po.id, type: "PAYMENT_TERMS_AMENDED", reason: body.reason, created_by: actorEmail,
+                before: { version: po.version, term_count: existingTerms.length, terms: existingTerms.map(auditTerm) },
+                after: { version: po.version + 1, term_count: resolvedTerms.length, terms: resolvedTerms.map((term) => auditTerm({
+                    slug: term.slug, percent_of_total: term.percentOfTotal, due_date: term.dueDate, amount: term.amount, amount_idr: term.amountIdr,
+                    status: term.status, paid_at: term.paidAt, paid_by: term.paidBy, sort_order: term.sortOrder,
+                })) },
+            } });
+        }
+
+        const parts = [
+            etaChanged ? "ETA" : null,
+            currencyChanged ? `mata uang ${po.currency}→${nextCurrency}` : null,
+            changedLines.length > 0 ? `harga ${changedLines.length} item` : null,
+            chargesChanged ? "biaya" : null,
+            termsChanged ? "termin" : null,
+        ].filter((part): part is string => part !== null);
+        return { slug: po.slug, activity: `Purchase Order di-amend ${po.slug}: ${parts.join(", ")}` };
+    });
+    return { data: await resolveDetail(result.slug, actor, false), activity: result.activity };
+};

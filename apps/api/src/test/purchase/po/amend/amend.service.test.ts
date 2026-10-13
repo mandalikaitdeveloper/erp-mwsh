@@ -1,0 +1,271 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import prisma from "../../../../config/prisma.js";
+import {
+    approvePurchaseOrder, createDraft, payPurchaseOrderPaymentTerm, submitPurchaseOrder,
+} from "../../../../modules/application/purchase/po/po.service.js";
+import { amendPurchaseOrder } from "../../../../modules/application/purchase/po/amend/amend.service.js";
+import type { RequestUser } from "../../../../types/index.js";
+
+const ACTOR = "po-amend@test.local";
+const RM_ID = "rm-po-amend-001";
+const RM2_ID = "rm-po-amend-002";
+const system: RequestUser = { id: "po-amend-system", role: "superadmin", perms: [], is_system: true, email: ACTOR };
+let supplierId = 0;
+let warehouseId = "";
+const snapshotIds: string[] = [];
+const today = new Date();
+const poDate = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 11));
+
+async function cleanup() {
+    if (supplierId) {
+        await prisma.purchaseOrderChange.deleteMany({ where: { po: { supplier_id: supplierId } } });
+        await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: { supplier_id: supplierId } } } });
+        await prisma.purchaseApproval.deleteMany({ where: { purchase_order: { supplier_id: supplierId } } });
+        await prisma.purchaseOrderItem.deleteMany({ where: { po: { supplier_id: supplierId } } });
+        await prisma.purchaseOrder.deleteMany({ where: { supplier_id: supplierId } });
+        await prisma.supplierMaterial.deleteMany({ where: { supplier_id: supplierId } });
+        await prisma.supplier.delete({ where: { id: supplierId } });
+        supplierId = 0;
+    }
+    await prisma.rawMaterial.deleteMany({ where: { id: { in: [RM_ID, RM2_ID] } } });
+    if (warehouseId) { await prisma.warehouse.deleteMany({ where: { id: warehouseId } }); warehouseId = ""; }
+    if (snapshotIds.length) { await prisma.exchangeRateHistory.deleteMany({ where: { id: { in: snapshotIds.splice(0) } } }); }
+}
+
+beforeEach(async () => {
+    await cleanup();
+    const supplier = await prisma.supplier.create({ data: { code: "PO-AMD-SUP", slug: "po-amend-supplier", name: "PO Amend Supplier", source: "LOCAL", currency: "IDR", updated_by: ACTOR } });
+    supplierId = supplier.id;
+    await prisma.rawMaterial.createMany({ data: [
+        { id: RM_ID, slug: RM_ID, barcode: "RM-PO-AMD-1", name: "RM Amend 1", is_others: false, updated_by: ACTOR },
+        { id: RM2_ID, slug: RM2_ID, barcode: "RM-PO-AMD-2", name: "RM Amend 2", is_others: false, updated_by: ACTOR },
+    ] });
+    await prisma.supplierMaterial.createMany({ data: [
+        { supplier_id: supplierId, raw_material_id: RM_ID, unit_price: 1000, is_preferred: true },
+        { supplier_id: supplierId, raw_material_id: RM2_ID, unit_price: 2000, is_preferred: true },
+    ] });
+    const warehouse = await prisma.warehouse.create({ data: { slug: `po-amend-wh-${Date.now()}`, name: "PO Amend WH", type: ["RAW_MATERIAL"], updated_by: ACTOR } });
+    warehouseId = warehouse.id;
+});
+afterEach(cleanup);
+
+async function ordered(opts: { terms?: Array<{ percent_of_total: number; due_date: Date }>; charges?: Array<{ label: string; charge_type: "PERCENT" | "FIXED"; percent_value?: number; fixed_amount?: number }> } = {}) {
+    const draft = await createDraft({
+        supplier_slug: "po-amend-supplier", po_date: poDate,
+        items: [
+            { rm_slug: RM_ID, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] },
+            { rm_slug: RM2_ID, ordered_qty: 5, manual_qty: 5, unit_price: 2000, allocations: [] },
+        ],
+        ...(opts.terms ? { payment_terms: opts.terms } : {}),
+        ...(opts.charges ? { charges: opts.charges } : {}),
+    }, system, undefined, ACTOR);
+    await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouseId } });
+    const submitted = await submitPurchaseOrder(draft.slug, { expected_version: draft.version }, system, ACTOR);
+    const approved = await approvePurchaseOrder(draft.slug, { expected_version: submitted.version, expected_exchange_rate_history_id: null }, system, `${ACTOR}.approver`);
+    const items = await prisma.purchaseOrderItem.findMany({ where: { po: { slug: draft.slug } }, orderBy: { rm_id: "asc" } });
+    const terms = await prisma.purchaseOrderPaymentTerm.findMany({ where: { po: { slug: draft.slug } }, orderBy: { sort_order: "asc" } });
+    return { slug: draft.slug, version: approved.version, items, terms };
+}
+
+const amend = (slug: string, body: Parameters<typeof amendPurchaseOrder>[1]) => amendPurchaseOrder(slug, body, system, ACTOR);
+const due = (v: string) => new Date(`${v}T00:00:00.000Z`);
+
+describe("amendPurchaseOrder — ETA", () => {
+    test("changes ETA only and writes an ETA-only AMENDED audit", async () => {
+        const po = await ordered();
+        const { data, activity } = await amend(po.slug, { expected_version: po.version, reason: "Jadwal kirim", expected_delivery_date: "2026-11-02" });
+        expect(data.version).toBe(po.version + 1);
+        expect(activity).toBe(`Purchase Order di-amend ${po.slug}: ETA`);
+        const change = await prisma.purchaseOrderChange.findFirstOrThrow({ where: { po: { slug: po.slug }, type: "AMENDED" } });
+        expect(change.after).toEqual({ version: po.version + 1, expected_delivery_date: "2026-11-02T00:00:00.000Z" });
+    });
+
+    test("no-op returns 422 without writes", async () => {
+        const po = await ordered();
+        const before = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug }, include: { changes: true, payment_terms: true, items: true } });
+        await expect(amend(po.slug, { expected_version: po.version, reason: "Tidak berubah", items: [{ item_slug: po.items[0]!.slug, unit_price: 1000 }] }))
+            .rejects.toMatchObject({ statusCode: 422, message: "Tidak ada perubahan pada amend PO" });
+        expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug }, include: { changes: true, payment_terms: true, items: true } })).toEqual(before);
+    });
+
+    test("stale version → 409", async () => {
+        const po = await ordered();
+        await expect(amend(po.slug, { expected_version: po.version - 1, reason: "Lama", expected_delivery_date: "2026-11-02" }))
+            .rejects.toMatchObject({ statusCode: 409, code: "STALE_PURCHASE_ORDER_VERSION" });
+    });
+});
+
+describe("amendPurchaseOrder — price & charges", () => {
+    test("reprices one item, recomputes snapshots/totals with the locked rate and keeps qty/status", async () => {
+        const po = await ordered({ charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 10 }], terms: [{ percent_of_total: 100, due_date: due("2026-12-01") }] });
+        const { data } = await amend(po.slug, {
+            expected_version: po.version, reason: "Harga baru supplier",
+            items: [{ item_slug: po.items[0]!.slug, unit_price: 1200 }],
+            payment_terms: [{ slug: po.terms[0]!.slug, amount: 1, due_date: "2026-12-01" }],
+        });
+        // subtotal 10*1200 + 5*2000 = 22000; PPN 10% = 2200; total 24200
+        expect(data).toMatchObject({ subtotal_amount: 22000, total_amount: 24200, total_amount_idr: 24200, status: "ORDERED" });
+        const item = await prisma.purchaseOrderItem.findUniqueOrThrow({ where: { id: po.items[0]!.id } });
+        expect(item.unit_price.toFixed(2)).toBe("1200.00");
+        expect(item.line_total?.toFixed(2)).toBe("12000.00");
+        expect(item.ordered_qty.toFixed(2)).toBe("10.00");
+        const charge = await prisma.purchaseOrderCharge.findFirstOrThrow({ where: { po: { slug: po.slug } } });
+        expect(charge.amount.toFixed(2)).toBe("2200.00");
+        const terms = await prisma.purchaseOrderPaymentTerm.findMany({ where: { po: { slug: po.slug } } });
+        expect(terms.map((t) => t.amount.toFixed(2))).toEqual(["24200.00"]);
+        expect(terms[0]!.slug).toBe(po.terms[0]!.slug);
+        const audit = await prisma.purchaseOrderChange.findFirstOrThrow({ where: { po: { slug: po.slug }, type: "AMENDED" } });
+        expect(audit.before).toMatchObject({ items: [{ item_slug: po.items[0]!.slug, rm_name: "RM Amend 1", unit_price: 1000 }], total_amount: 22000 });
+        expect(audit.after).toMatchObject({ items: [{ item_slug: po.items[0]!.slug, unit_price: 1200 }], total_amount: 24200 });
+    });
+
+    test("total change without payment_terms is rejected when the PO has terms", async () => {
+        const po = await ordered({ terms: [{ percent_of_total: 100, due_date: due("2026-12-01") }] });
+        await expect(amend(po.slug, { expected_version: po.version, reason: "Harga", items: [{ item_slug: po.items[0]!.slug, unit_price: 1100 }] }))
+            .rejects.toMatchObject({ statusCode: 400, code: "AMEND_PAYMENT_TERMS_REQUIRED" });
+    });
+
+    test("PO without terms can be repriced without sending terms", async () => {
+        const po = await ordered();
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Harga", items: [{ item_slug: po.items[0]!.slug, unit_price: 1100 }] });
+        expect(data.total_amount).toBe(21000);
+    });
+
+    test("replaces charges", async () => {
+        const po = await ordered();
+        const { data, activity } = await amend(po.slug, { expected_version: po.version, reason: "Ongkir", charges: [{ label: "Ongkir", charge_type: "FIXED", fixed_amount: 500 }] });
+        expect(data.total_amount).toBe(20500);
+        expect(activity).toBe(`Purchase Order di-amend ${po.slug}: biaya`);
+    });
+
+    test("unknown item slug → 422 with field path", async () => {
+        const po = await ordered();
+        await expect(amend(po.slug, { expected_version: po.version, reason: "x", items: [{ item_slug: "poi-unknown", unit_price: 1 }] }))
+            .rejects.toMatchObject({ statusCode: 422, details: [{ path: ["items", 0, "item_slug"] }] });
+    });
+
+    test("sync_master_price updates supplier master price in the same transaction", async () => {
+        const po = await ordered();
+        await amend(po.slug, { expected_version: po.version, reason: "Harga baru", items: [{ item_slug: po.items[0]!.slug, unit_price: 1300, sync_master_price: true }] });
+        const master = await prisma.supplierMaterial.findFirstOrThrow({ where: { supplier_id: supplierId, raw_material_id: RM_ID } });
+        expect(master.unit_price.toFixed(2)).toBe("1300.00");
+    });
+
+    test("sync_master_price without supplier material → 422 at the row", async () => {
+        const po = await ordered();
+        await prisma.supplierMaterial.deleteMany({ where: { supplier_id: supplierId, raw_material_id: RM_ID } });
+        await expect(amend(po.slug, { expected_version: po.version, reason: "x", items: [{ item_slug: po.items[0]!.slug, unit_price: 1300, sync_master_price: true }] }))
+            .rejects.toMatchObject({ statusCode: 422, details: [{ path: ["items", 0, "sync_master_price"] }] });
+    });
+});
+
+describe("amendPurchaseOrder — PAID terms", () => {
+    test("keeps PAID nominal and rebalances the last UNPAID term", async () => {
+        const po = await ordered({ terms: [{ percent_of_total: 50, due_date: due("2026-11-01") }, { percent_of_total: 50, due_date: due("2026-12-01") }] });
+        const paidPo = await payPurchaseOrderPaymentTerm(po.slug, po.terms[0]!.slug, { expected_version: po.version }, system, ACTOR);
+        const { data } = await amend(po.slug, {
+            expected_version: paidPo.version, reason: "Harga naik",
+            items: [{ item_slug: po.items[0]!.slug, unit_price: 2000 }],
+            payment_terms: [
+                { slug: po.terms[0]!.slug, amount: 10000, due_date: "2026-11-01" },
+                { slug: po.terms[1]!.slug, amount: 1, due_date: "2026-12-01" },
+            ],
+        });
+        // total 10*2000 + 5*2000 = 30000; paid 10000 stays; last absorbs 20000
+        expect(data.payment_terms?.map((t) => [t.amount, t.status])).toEqual([[10000, "PAID"], [20000, "UNPAID"]]);
+        expect(data.payment_status).toBe("PARTIALLY_PAID");
+    });
+
+    test("total below paid amount → AMEND_TOTAL_BELOW_PAID", async () => {
+        const po = await ordered({ terms: [{ percent_of_total: 100, due_date: due("2026-11-01") }] });
+        const paidPo = await payPurchaseOrderPaymentTerm(po.slug, po.terms[0]!.slug, { expected_version: po.version }, system, ACTOR);
+        await expect(amend(po.slug, {
+            expected_version: paidPo.version, reason: "Diskon",
+            items: [{ item_slug: po.items[0]!.slug, unit_price: 500 }],
+            payment_terms: [{ slug: po.terms[0]!.slug, amount: 20000, due_date: "2026-11-01" }],
+        })).rejects.toMatchObject({ code: "AMEND_TOTAL_BELOW_PAID" });
+    });
+});
+
+describe("amendPurchaseOrder — currency", () => {
+    async function snapshot(usd: string) {
+        const row = await prisma.exchangeRateHistory.create({ data: { usd_sell: usd, cny_sell: "2200", eur_sell: "17500", jpy_sell: "110", fetched_at: new Date() } });
+        snapshotIds.push(row.id);
+        return row.id;
+    }
+
+    test("switches IDR → USD with the latest master snapshot and requires all prices + charges", async () => {
+        const po = await ordered({ terms: [{ percent_of_total: 100, due_date: due("2026-12-01") }] });
+        const snapshotId = await snapshot("16000");
+        const { data, activity } = await amend(po.slug, {
+            expected_version: po.version, reason: "Supplier tagih USD", currency: "USD", expected_exchange_rate_history_id: snapshotId,
+            items: [{ item_slug: po.items[0]!.slug, unit_price: 0.07 }, { item_slug: po.items[1]!.slug, unit_price: 0.13 }],
+            charges: [],
+            payment_terms: [{ slug: po.terms[0]!.slug, amount: 1, due_date: "2026-12-01" }],
+        });
+        // subtotal 10*0.07 + 5*0.13 = 1.35 USD; IDR 21600
+        expect(data).toMatchObject({ currency: "USD", exchange_rate: 16000, exchange_rate_history_id: snapshotId, total_amount: 1.35, total_amount_idr: 21600 });
+        expect(activity).toBe(`Purchase Order di-amend ${po.slug}: mata uang IDR→USD, harga 2 item, termin`);
+    });
+
+    test("rejects currency change with a PAID term", async () => {
+        const po = await ordered({ terms: [{ percent_of_total: 100, due_date: due("2026-12-01") }] });
+        const paidPo = await payPurchaseOrderPaymentTerm(po.slug, po.terms[0]!.slug, { expected_version: po.version }, system, ACTOR);
+        const snapshotId = await snapshot("16000");
+        await expect(amend(po.slug, {
+            expected_version: paidPo.version, reason: "USD", currency: "USD", expected_exchange_rate_history_id: snapshotId,
+            items: [{ item_slug: po.items[0]!.slug, unit_price: 1 }, { item_slug: po.items[1]!.slug, unit_price: 1 }], charges: [],
+        })).rejects.toMatchObject({ code: "AMEND_CURRENCY_PAID_TERM_EXISTS" });
+    });
+
+    test("rejects currency change without every item price", async () => {
+        const po = await ordered();
+        const snapshotId = await snapshot("16000");
+        await expect(amend(po.slug, {
+            expected_version: po.version, reason: "USD", currency: "USD", expected_exchange_rate_history_id: snapshotId,
+            items: [{ item_slug: po.items[0]!.slug, unit_price: 1 }], charges: [],
+        })).rejects.toMatchObject({ code: "AMEND_CURRENCY_REQUIRES_ALL_PRICES" });
+    });
+
+    test("rejects currency change without charges", async () => {
+        const po = await ordered();
+        const snapshotId = await snapshot("16000");
+        await expect(amend(po.slug, {
+            expected_version: po.version, reason: "USD", currency: "USD", expected_exchange_rate_history_id: snapshotId,
+            items: [{ item_slug: po.items[0]!.slug, unit_price: 1 }, { item_slug: po.items[1]!.slug, unit_price: 1 }],
+        })).rejects.toMatchObject({ code: "AMEND_CURRENCY_REQUIRES_CHARGES" });
+    });
+
+    test("stale snapshot id → 409 PURCHASE_EXCHANGE_RATE_CHANGED", async () => {
+        const po = await ordered();
+        const old = await snapshot("15900");
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        await snapshot("16000");
+        await expect(amend(po.slug, {
+            expected_version: po.version, reason: "USD", currency: "USD", expected_exchange_rate_history_id: old,
+            items: [{ item_slug: po.items[0]!.slug, unit_price: 1 }, { item_slug: po.items[1]!.slug, unit_price: 1 }], charges: [],
+        })).rejects.toMatchObject({ statusCode: 409, code: "PURCHASE_EXCHANGE_RATE_CHANGED" });
+    });
+
+    test("sync_master_price is rejected when PO currency differs from supplier currency", async () => {
+        const po = await ordered();
+        const snapshotId = await snapshot("16000");
+        await expect(amend(po.slug, {
+            expected_version: po.version, reason: "USD", currency: "USD", expected_exchange_rate_history_id: snapshotId,
+            items: [{ item_slug: po.items[0]!.slug, unit_price: 1, sync_master_price: true }, { item_slug: po.items[1]!.slug, unit_price: 1 }], charges: [],
+        })).rejects.toMatchObject({ statusCode: 422, details: [{ path: ["items", 0, "sync_master_price"] }] });
+    });
+});
+
+describe("amendPurchaseOrder — concurrency", () => {
+    test("amend and pay racing on the same version: exactly one succeeds", async () => {
+        const po = await ordered({ terms: [{ percent_of_total: 50, due_date: due("2026-11-01") }, { percent_of_total: 50, due_date: due("2026-12-01") }] });
+        const results = await Promise.allSettled([
+            amend(po.slug, { expected_version: po.version, reason: "ETA", expected_delivery_date: "2026-11-05" }),
+            payPurchaseOrderPaymentTerm(po.slug, po.terms[0]!.slug, { expected_version: po.version }, system, ACTOR),
+        ]);
+        expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+        const rejected = results.find((r) => r.status === "rejected");
+        expect(rejected?.status === "rejected" && rejected.reason).toMatchObject({ statusCode: 409 });
+    });
+});
