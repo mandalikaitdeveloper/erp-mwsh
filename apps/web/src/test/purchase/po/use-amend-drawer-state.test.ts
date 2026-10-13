@@ -1,0 +1,51 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+import type { ResponseExchangeRateDTO } from "@/features/master/exchange-rate/exchange-rate.schema";
+import { useAmendDrawerState } from "@/features/purchase/po/components/actions/use-amend-drawer-state";
+import { buildPurchaseOrder } from "./fixtures";
+
+const po = (() => {
+    const base = buildPurchaseOrder({ status: "ORDERED", items: [{ rmSlug: "a", qty: 10, price: 1 }] });
+    return {
+        ...base,
+        payment_terms: [
+            { slug: "pot-0", percent_of_total: 50, due_date: new Date("2026-11-01"), amount: 5, amount_idr: 5, status: "UNPAID" as const, paid_at: null },
+            { slug: "pot-1", percent_of_total: 50, due_date: new Date("2026-12-01"), amount: 5, amount_idr: 5, status: "UNPAID" as const, paid_at: null },
+        ],
+    };
+})();
+const rates: ResponseExchangeRateDTO = {
+    id: "8b3c1d2e-0f6a-4b7c-9d8e-1a2b3c4d5e6f", base: "IDR",
+    rates: { USD: 16000, CNY: 2200, EUR: 17500, JPY: 110 },
+    fetched_at: new Date("2026-10-13"), stale: false,
+} as ResponseExchangeRateDTO;
+
+const setup = () => renderHook(() => useAmendDrawerState({ open: true, po, rates }));
+
+describe("useAmendDrawerState", () => {
+    it("treats a currency change as a total change even when the numeric total is equal", () => {
+        const { result } = setup();
+        act(() => result.current.changeCurrency("USD"));
+        act(() => result.current.patch({ lines: result.current.state.lines.map((line) => ({ ...line, price: "1" })) }));
+        expect(result.current.after.total).toBe(result.current.before.total);
+        expect(result.current.totalChanged).toBe(true);
+    });
+
+    it("keeps user-edited terms while prices are typed after a currency change", () => {
+        const { result } = setup();
+        act(() => result.current.changeCurrency("USD"));
+        act(() => result.current.patch({ lines: result.current.state.lines.map((line) => ({ ...line, price: "0.5" })) }));
+        act(() => result.current.updateTerms((terms) => terms.map((term, index) => (index === 0 ? { ...term, amount: 1, due_date: "2026-11-15" } : term))));
+        act(() => result.current.patch({ lines: result.current.state.lines.map((line) => ({ ...line, price: "0.6" })) }));
+        expect(result.current.state.terms[0]).toMatchObject({ amount: 1, due_date: "2026-11-15" });
+        expect(result.current.state.terms[1]?.amount).toBe(5);
+    });
+
+    it("rescales the original term shares until the user edits terms", () => {
+        const { result } = setup();
+        act(() => result.current.changeCurrency("USD"));
+        act(() => result.current.patch({ lines: result.current.state.lines.map((line) => ({ ...line, price: "0.3" })) }));
+        expect(result.current.state.terms.map((term) => term.amount)).toEqual([1.5, 1.5]);
+    });
+});

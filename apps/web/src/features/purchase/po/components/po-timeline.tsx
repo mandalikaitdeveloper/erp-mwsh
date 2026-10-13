@@ -1,3 +1,4 @@
+import { formatCurrencyAmount } from "@/lib/utils/currency";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 
 const TIMELINE_LABELS: Record<string, string> = {
@@ -11,10 +12,15 @@ const TIMELINE_LABELS: Record<string, string> = {
     PAYMENT_TERM_UNPAID: "Pembayaran Termin Dibatalkan",
 };
 
+type Currency = ResponsePurchaseOrderDTO["currency"];
+const money = (amount: number, currency: Currency): string => formatCurrencyAmount(amount, currency);
+const charges = (rows: ReadonlyArray<{ label: string; amount: number }> | undefined, currency: Currency): string =>
+    rows && rows.length > 0 ? rows.map((row) => `${row.label} ${money(row.amount, currency)}`).join(", ") : "—";
+
 const formatEta = (value: Date | string | null): string =>
     value === null ? "Belum ditentukan" : new Date(value).toLocaleDateString("id-ID", { dateStyle: "medium" });
 
-export function PurchaseOrderTimeline({ timeline, legacySkipped = false }: { timeline: ResponsePurchaseOrderDTO["timeline"]; legacySkipped?: boolean }) {
+export function PurchaseOrderTimeline({ timeline, legacySkipped = false, currency = "IDR" }: { timeline: ResponsePurchaseOrderDTO["timeline"]; legacySkipped?: boolean; currency?: ResponsePurchaseOrderDTO["currency"] }) {
     if ((timeline ?? []).length === 0) {
         return <p className="text-xs text-muted-foreground">{legacySkipped ? "Riwayat lama tidak ditampilkan." : "Belum ada riwayat perubahan."}</p>;
     }
@@ -41,10 +47,10 @@ export function PurchaseOrderTimeline({ timeline, legacySkipped = false }: { tim
                             {entry.after.currency && <p>Mata uang: {entry.before.currency} → {entry.after.currency} (kurs {entry.before.exchange_rate?.toLocaleString("id-ID")} → {entry.after.exchange_rate?.toLocaleString("id-ID")})</p>}
                             {(entry.after.items ?? []).map((item) => {
                                 const old = entry.before.items?.find((row) => row.item_slug === item.item_slug);
-                                return <p key={item.item_slug}>{item.rm_name}: {old?.unit_price.toLocaleString("id-ID")} → {item.unit_price.toLocaleString("id-ID")}</p>;
+                                return <p key={item.item_slug}>{`${item.rm_name}: ${old ? money(old.unit_price, entry.before.currency ?? currency) : "—"} → ${money(item.unit_price, entry.after.currency ?? currency)}`}</p>;
                             })}
-                            {entry.after.charges && <p>Biaya: {(entry.before.charges ?? []).map((c) => c.label).join(", ") || "—"} → {entry.after.charges.map((c) => c.label).join(", ") || "—"}</p>}
-                            {entry.after.total_amount !== undefined && <p>Total: {entry.before.total_amount?.toLocaleString("id-ID")} → {entry.after.total_amount.toLocaleString("id-ID")}</p>}
+                            {entry.after.charges && <p>{`Biaya: ${charges(entry.before.charges, entry.before.currency ?? currency)} → ${charges(entry.after.charges, entry.after.currency ?? currency)}`}</p>}
+                            {entry.after.total_amount !== undefined && <p>{`Total: ${entry.before.total_amount === undefined ? "—" : money(entry.before.total_amount, entry.before.currency ?? currency)} → ${money(entry.after.total_amount, entry.after.currency ?? currency)}`}</p>}
                         </div>
                     )}
                 </li>

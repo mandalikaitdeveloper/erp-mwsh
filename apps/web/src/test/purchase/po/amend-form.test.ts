@@ -13,6 +13,14 @@ describe("amendSnapshotId", () => {
     });
 });
 
+describe("amendFieldPath with payload items", () => {
+    it("translates the payload item index back to the drawer line index", () => {
+        const items = { payload: ["poi-b"], lines: ["poi-a", "poi-b", "poi-c"] };
+        expect(amendFieldPath(["items", 0, "sync_master_price"], items)).toBe("items.1.sync_master_price");
+        expect(amendFieldPath(["items", 3, "unit_price"], items)).toBeNull();
+    });
+});
+
 describe("amendFieldPath", () => {
     it("maps only the fields the drawer renders", () => {
         expect(amendFieldPath(["reason"])).toBe("reason");

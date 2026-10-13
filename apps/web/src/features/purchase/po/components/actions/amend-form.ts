@@ -57,7 +57,13 @@ export function amendSnapshotId(input: { currencyChanged: boolean; targetCurrenc
 const RENDERED_FIELD = /^(reason|items\.\d+\.(item_slug|unit_price|sync_master_price))$/;
 
 // Only paths the drawer renders become field errors; everything else must surface as a global message.
-export function amendFieldPath(path: string | Array<string | number>): string | null {
+// The server reports `items.<payload index>`; the payload only carries changed rows, so map back by slug.
+export function amendFieldPath(path: string | Array<string | number>, items?: { payload: readonly string[]; lines: readonly string[] }): string | null {
     const key = Array.isArray(path) ? path.join(".") : path;
-    return RENDERED_FIELD.test(key) ? key : null;
+    if (!RENDERED_FIELD.test(key)) return null;
+    const match = /^items\.(\d+)\.(.+)$/.exec(key);
+    if (!match || !items) return key;
+    const slug = items.payload[Number(match[1])];
+    const line = slug === undefined ? -1 : items.lines.indexOf(slug);
+    return line < 0 ? null : `items.${line}.${match[2]}`;
 }

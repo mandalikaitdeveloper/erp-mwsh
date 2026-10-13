@@ -65,7 +65,7 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
                     error,
                     // Paths the drawer does not render must not disappear into fieldErrors.
                     (name, issue) => {
-                        const field = amendFieldPath(name);
+                        const field = amendFieldPath(name, { payload: body.items?.map((item) => item.item_slug) ?? [], lines: state.lines.map((line) => line.slug) });
                         if (field) setFieldErrors((current) => ({ ...current, [field]: issue.message ?? "" }));
                         else setError({ message: issue.message ?? error.message });
                     },

@@ -32,8 +32,17 @@ describe("PurchaseOrderTimeline AMENDED details", () => {
             after: { version: 3, expected_delivery_date: null, currency: "USD", exchange_rate: 16000, items: [{ item_slug: "poi-1", rm_name: "Ethanol", unit_price: 0.07 }], total_amount: 1.35 },
         }]} />);
         expect(screen.getByText(/Mata uang: IDR → USD/)).toBeDefined();
-        expect(screen.getByText(/Ethanol:/)).toBeDefined();
-        expect(screen.getByText(/Total:/)).toBeDefined();
+        expect(screen.getByText("Ethanol: Rp1.000 → $0,07")).toBeDefined();
+        expect(screen.getByText("Total: Rp22.000 → $1,35")).toBeDefined();
         expect(screen.queryByText(/ETA:/)).toBeNull();
+    });
+
+    test("renders charge amounts old → new in the PO currency", () => {
+        render(<PurchaseOrderTimeline currency="IDR" timeline={[{
+            type: "AMENDED", reason: "Ongkir", actor: "a@x.id", created_at: new Date("2026-10-13"),
+            before: { version: 2, expected_delivery_date: null, charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 10, amount: 2000 }] },
+            after: { version: 3, expected_delivery_date: null, charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 10, amount: 2200 }, { label: "Ongkir", charge_type: "FIXED", percent_value: null, amount: 500 }] },
+        }]} />);
+        expect(screen.getByText("Biaya: PPN Rp2.000 → PPN Rp2.200, Ongkir Rp500")).toBeDefined();
     });
 });

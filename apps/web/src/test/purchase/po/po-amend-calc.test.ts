@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateAmendTotals, rebalanceAmendTerms, rescaleAmendTerms, summarizeAmendTerms, round2 } from "@/features/purchase/po/po-amend-calc";
+import { calculateAmendTotals, parseAmountInput, rebalanceAmendTerms, rescaleAmendTerms, summarizeAmendTerms, round2 } from "@/features/purchase/po/po-amend-calc";
 
 describe("calculateAmendTotals", () => {
     it("mirrors server rounding: subtotal once, each charge, IDR per part", () => {
@@ -64,5 +64,24 @@ describe("rescaleAmendTerms", () => {
             { amount: 0, due_date: "2026-11-01", locked: false },
             { amount: 0, due_date: "2026-12-01", locked: false },
         ], 0, 10).map((t) => t.amount)).toEqual([5, 5]);
+    });
+});
+
+describe("parseAmountInput", () => {
+    it("accepts a dot or an id-ID comma decimal separator", () => {
+        expect(parseAmountInput("1500.5")).toBe(1500.5);
+        expect(parseAmountInput("1500,5")).toBe(1500.5);
+        expect(parseAmountInput(" 12 ")).toBe(12);
+    });
+    it("returns NaN for empty or malformed input", () => {
+        expect(parseAmountInput("")).toBeNaN();
+        expect(parseAmountInput("1.2.3")).toBeNaN();
+        expect(parseAmountInput("abc")).toBeNaN();
+    });
+});
+
+describe("summarizeAmendTerms invalid amounts", () => {
+    it("flags a non-finite term amount", () => {
+        expect(summarizeAmendTerms([{ amount: Number.NaN, locked: false }, { amount: 100, locked: false }], 100).error).toBe("Nominal termin tidak valid");
     });
 });
