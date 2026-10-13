@@ -41,7 +41,7 @@ berhak menandatangani. Backend approval wajib memeriksa permission penandatangan
 - RBAC/permission penandatangan dan alur approval dokumen.
 - Menempelkan TTD ke print/PDF (Recommendation, PO, dll.) dan snapshot TTD per dokumen.
 - Riwayat TTD di UI, re-aktivasi TTD lama.
-- Cleanup objek S3/baris TTD nonaktif yang tidak pernah dirujuk (tugas terpisah).
+- Cleanup objek S3/baris TTD nonaktif yang tidak pernah dirujuk, termasuk objek S3 milik akun yang sudah di-hard-delete (tugas terpisah).
 - Menggambar TTD di canvas, crop/edit gambar di client.
 - Melihat TTD milik user lain.
 
@@ -57,7 +57,7 @@ model UserSignature {
   file_key       String    @db.VarChar(255)
   created_at     DateTime  @default(now())
   deactivated_at DateTime?
-  user           User      @relation(fields: [user_id], references: [id], onDelete: Restrict)
+  user           User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
   @@unique([user_id], where: raw("deactivated_at IS NULL"), map: "user_signatures_one_active_per_user")
   @@index([user_id, created_at])
@@ -76,10 +76,17 @@ model UserSignature {
 - **Query paths & index:** `GET`/`DELETE`/`POST` mencari `where { user_id, deactivated_at: null }`
   → dilayani partial unique index. `@@index([user_id, created_at])` disiapkan untuk
   lookup riwayat oleh tahap approval/cleanup (kolom yang sama, biaya kecil).
-- `onDelete: Restrict` — baris TTD tidak ikut terhapus diam-diam. Catatan: `User`
-  di-soft-delete (`deleted_at`), dan `Account → User` memakai `Cascade`; hard-delete
-  akun yang punya TTD akan ditolak FK. **[Likely]** tidak ada alur hard-delete akun
-  aktif saat ini; plan memverifikasi via pencarian `account.delete`/`user.delete`.
+- `onDelete: Cascade` — hard-delete akun (`hardDelete` di
+  `apps/api/src/modules/application/user/user.service.ts`, hanya untuk akun `SUSPENDED`)
+  berantai `Account → User → UserSignature`, sama seperti `Address`. `user.service.ts`
+  **tidak diubah** dan **tidak menghapus objek S3** — konsisten dengan perilaku foto
+  profil saat ini. Objek `signatures/{accountId}/…` milik akun terhapus tetap di S3
+  (yatim, kecil) dan masuk scope tugas cleanup terpisah (sapu prefix akun yang tidak ada).
+  Aturan D4 (tanpa hard-delete) berlaku untuk aksi user di `/me`, bukan pemusnahan akun
+  oleh admin. Proteksi dokumen kelak datang dari FK dokumen approval → `user_signatures`
+  (`Restrict`) di spec approval.
+- Reset test (`apps/api/src/test/setup.ts`) tidak perlu diubah: `account.deleteMany()`
+  ikut menghapus `user_signatures` lewat cascade.
 - Migration: tambah tabel + index; tidak ada backfill.
 
 ## 5. Shared Contract (`@erp/shared`)
@@ -124,7 +131,7 @@ Route: `bodyLimit` 3 MB (multipart overhead di atas batas file 2 MB) dengan
 
 Service `uploadSignature(accountId, file)`:
 1. Validasi `file` ada dan berupa `File`; MIME ∈ `image/png | image/jpeg | image/webp`
-   → selain itu `ValidationError` (400). Ukuran > 2 MB → `AppError` 413 `IMAGE_TOO_LARGE`.
+   → selain itu `ValidationError` (422, default constructor — konsisten dengan `/me/photo` dan `validator.ts`). Ukuran > 2 MB → `AppError` 413 `IMAGE_TOO_LARGE`.
 2. `toWebp(buf, { maxSize: 800, quality: 90 })` (`src/lib/image.ts`). Gagal → `ImageProcessError` existing.
 3. Resolve `user` dari `account_id`; tidak ada → `UnauthorizedError`.
 4. `key = generateKey("signatures", accountId, "webp")` → `putObject(key, webp, "image/webp")`.
@@ -164,7 +171,7 @@ Controller tipis, `sendSuccess`, `logActivity`:
 | Kondisi | Status |
 |---------|--------|
 | Tanpa token / token invalid | 401 (middleware existing) |
-| `file` hilang / bukan file / MIME tidak didukung | 400 |
+| `file` hilang / bukan file / MIME tidak didukung | 422 `VALIDATION_ERROR` |
 | File > 2 MB | 413 `IMAGE_TOO_LARGE` |
 | Multipart > 3 MB | 413 (`bodyLimit`) |
 | Gambar korup | error `ImageProcessError` existing |
@@ -191,7 +198,17 @@ apps/web/src/features/me/signature/
 - Mutation generic eksplisit: `useMutation<ResponseSignatureDTO, ApiClientError, File>`
   dan `useMutation<void, ApiClientError, void>`; sukses → `invalidateQueries(["me","signature"])`
   + toast; error → toast pesan `ApiClientError` (pola foto).
-- Route loader `/me` boleh `ensureQueryData(signatureQueryOptions)` mengikuti pola `/me` existing.
+- **Tanpa prefetch di loader `/me`.** Loader existing tetap hanya `ensureQueryData(meQueries.profile())`;
+  `SignatureCard` mengambil data lewat `useSignature` miliknya sendiri, sehingga kegagalan
+  `GET /me/signature` tidak menolak loader dan tidak menjatuhkan halaman profil.
+- **Presigned URL kedaluwarsa** (TTL default `S3_PRESIGNED_TTL_SEC` = 3600 dtk;
+  `refetchOnWindowFocus: false` global):
+  - `signatureQueryOptions` memakai `staleTime` 30 menit (di bawah TTL) sehingga
+    mount ulang kartu mengambil URL baru.
+  - `<img onError>` → refetch query signature **sekali** per URL (guard menyimpan URL
+    yang sudah dicoba). Jika URL baru tetap gagal dimuat → tampilkan state error
+    gambar dengan tombol **Muat ulang** (refetch manual), tanpa loop otomatis.
+  - Logic guard retry dipisah ke helper/hook murni agar dapat diuji unit.
 
 **Perilaku kartu (`frontend-ui-design`, baseline `apps/web/src/styles.css`):**
 - *Loading:* skeleton area pratinjau.
@@ -202,19 +219,20 @@ apps/web/src/features/me/signature/
 - Input file `accept="image/png,image/jpeg,image/webp"`; pengecekan tipe/ukuran di
   client hanya untuk UX, backend tetap otoritatif.
 - Tombol disabled + indikator saat mutation pending.
-- *Error GET:* pesan error di dalam kartu, halaman `/me` lain tetap berfungsi.
+- *Error GET:* pesan error + tombol **Muat ulang** di dalam kartu; profil, foto, dan password di `/me` tetap tampil.
 
 ## 8. Testing (`docs/conventions/testing-policy.md`)
 
 **Backend (TDD wajib)** — `apps/api/src/test/me/signature/`:
 - Service: upload pertama membuat baris aktif + memanggil `putObject`; upload kedua
   menonaktifkan baris lama (baris lama tetap ada, `deactivated_at` terisi) dan tidak
-  memanggil `deleteObject` untuk key lama; MIME tidak didukung → 400; > 2 MB → 413;
+  memanggil `deleteObject` untuk key lama; `file` hilang / bukan file / MIME tidak didukung → 422; > 2 MB → 413;
   transaksi gagal → `deleteObject(key baru)` dipanggil; `DELETE` menonaktifkan tanpa
   `deleteObject`; `DELETE` tanpa TTD aktif → 404; `GET` tanpa TTD → `null`.
 - Race: dua upload bersamaan → tepat satu baris aktif, satu request 409 atau keduanya
   berurutan sukses — invariant "≤1 aktif" selalu terpenuhi.
 - Image: hasil `toWebp` dari PNG transparan tetap memiliki alpha channel (sharp metadata `hasAlpha`).
+- Regression `hardDelete`: akun `SUSPENDED` yang punya TTD aktif + nonaktif berhasil dihapus permanen; baris `user_signatures`-nya ikut hilang; `deleteObject` tidak dipanggil.
 - Route (`app.request`): status 401 tanpa token, 201/200/404 sesuai matriks;
   isolasi akun (akun A tidak melihat/menghapus TTD akun B).
 - S3 dimock mengikuti pola `apps/api/src/test/me/me.service.test.ts`.
@@ -224,6 +242,10 @@ apps/web/src/features/me/signature/
 **Frontend (Vitest)** — `apps/web/src/test/me/signature/`:
 - Service: path, method, `FormData` field `file`.
 - Hooks: invalidate `["me","signature"]` setelah upload/hapus sukses.
+- Retry gambar: `onError` pertama untuk sebuah URL memicu tepat satu refetch; `onError`
+  kedua untuk URL yang sama tidak memicu refetch dan masuk state error.
+- Browser: `/me` tetap menampilkan profil ketika `GET /me/signature` gagal (mis. 500 via
+  network override).
 - Kartu: verifikasi browser + screenshot untuk kosong → upload → ganti → hapus →
   error, termasuk keyboard/focus dan responsive (tanpa unit test komponen sesuai policy).
 
@@ -261,7 +283,7 @@ apps/web/src/features/me/signature/
 | Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | yes | Struktur `me/signature/signature.*.ts` meniru `me/address`; `lib/s3`, `lib/image` dipakai via import ke `lib`, tidak ada import service lintas feature |
 | Index design (backend-database) | yes | Partial unique `(user_id) WHERE deactivated_at IS NULL` + `@@index([user_id, created_at])` (§4) |
 | Raw SQL safety (backend-service §B) | N/A | Tidak ada raw SQL; partial index via Prisma `where: raw(...)` di schema (DDL statis) |
-| HTTP status codes (backend-controller-routes) | yes | 200/201; 400/404/409/413 per matriks §6.5; 409 untuk konflik konkurensi |
+| HTTP status codes (backend-controller-routes) | yes | 200/201; 404/409/413/422 per matriks §6.5; 409 untuk konflik konkurensi |
 | Type safety — no any, Record<string, any>, bare Function (R001) | yes | `File` type guard di service; return type DTO eksplisit |
 | No z.coerce.* (R009/F007) | yes | `created_at` memakai `zDate`; tanpa coerce |
 | Testing — unit + integration (backend-testing) | yes | §8 backend |
