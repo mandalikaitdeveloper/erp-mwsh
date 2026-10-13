@@ -304,6 +304,24 @@ export const PurchaseOrderPaymentTermResponseSchema = z.object({
 }).strict();
 export type PurchaseOrderPaymentTermResponseDTO = z.infer<typeof PurchaseOrderPaymentTermResponseSchema>;
 
+
+export const PurchaseOrderAmendAuditSchema = z.object({
+  version: z.number().int().positive(),
+  expected_delivery_date: zDate.nullable(),
+  currency: z.enum(SupplierCurrency).optional(),
+  exchange_rate: z.number().positive().optional(),
+  exchange_rate_history_id: z.string().nullable().optional(),
+  items: z.array(z.object({ item_slug: z.string(), rm_name: z.string(), unit_price: z.number().nonnegative() }).strict()).optional(),
+  charges: z.array(z.object({
+    label: z.string(), charge_type: PurchaseOrderChargeTypeEnumSchema,
+    percent_value: z.number().nullable(), amount: z.number().nonnegative(),
+  }).strict()).optional(),
+  subtotal_amount: z.number().nonnegative().optional(),
+  total_amount: z.number().nonnegative().optional(),
+  total_amount_idr: z.number().nonnegative().optional(),
+}).strict();
+export type PurchaseOrderAmendAuditDTO = z.infer<typeof PurchaseOrderAmendAuditSchema>;
+
 export const PurchaseOrderTimelineEntrySchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("SUBMITTED"), reason: z.null(), actor: z.string(), created_at: zDate,
@@ -325,14 +343,8 @@ export const PurchaseOrderTimelineEntrySchema = z.discriminatedUnion("type", [
     reason: z.string().min(1),
     actor: z.string(),
     created_at: zDate,
-    before: z.object({
-      version: z.number().int().positive(),
-      expected_delivery_date: zDate.nullable(),
-    }),
-    after: z.object({
-      version: z.number().int().positive(),
-      expected_delivery_date: zDate.nullable(),
-    }),
+    before: PurchaseOrderAmendAuditSchema,
+    after: PurchaseOrderAmendAuditSchema,
   }),
   z.object({
     type: z.literal("REMAINDER_CANCELLED"),
@@ -403,7 +415,7 @@ const PurchaseOrderReceiptSummarySchema = z.object({
 export const ResponsePurchaseOrderSchema = z.object({
   slug: z.string(),
   po_number: z.string().nullable(),
-  supplier: z.object({ slug: z.string(), code: z.string(), name: z.string() }),
+  supplier: z.object({ slug: z.string(), code: z.string(), name: z.string(), currency: z.enum(SupplierCurrency).optional() }),
   category: z.enum(PurchaseOrderCategory),
   source: z.enum(PurchaseOrderSource),
   status: z.enum(PurchaseOrderStatus),

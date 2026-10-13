@@ -13,6 +13,7 @@ import {
   PurchaseOrderChargeResponseSchema,
   PurchaseOrderPaymentTermResponseSchema,
   PurchaseOrderTimelineEntrySchema,
+  PurchaseOrderAmendAuditSchema,
   ResponsePurchaseOrderLineSchema,
   ResponsePurchaseOrderSchema,
 } from "./po.schema.js";
@@ -902,5 +903,40 @@ describe("Purchase Order line contract", () => {
     expect(ResponsePurchaseOrderLineSchema.safeParse({ ...validLine, extra: 1 }).success).toBe(false);
     expect(ResponsePurchaseOrderLineSchema.safeParse({ ...validLine, line: { ...validLine.line, allocations: [] } }).success).toBe(false);
     expect(ResponsePurchaseOrderLineSchema.safeParse({ ...validLine, po: { ...validLine.po, total_amount: 1 } }).success).toBe(false);
+  });
+});
+
+describe("AMENDED timeline audit", () => {
+  const entry = (before: object, after: object) => ({
+    type: "AMENDED", reason: "Revisi", actor: "a@x.id", created_at: "2026-10-13T00:00:00.000Z", before, after,
+  });
+
+  test("legacy ETA-only rows still parse", () => {
+    expect(PurchaseOrderTimelineEntrySchema.safeParse(entry(
+      { version: 2, expected_delivery_date: null },
+      { version: 3, expected_delivery_date: "2026-11-02T00:00:00.000Z" },
+    )).success).toBe(true);
+  });
+
+  test("price, currency, charge and total snapshots parse", () => {
+    const parsed = PurchaseOrderTimelineEntrySchema.safeParse(entry(
+      { version: 2, expected_delivery_date: null, currency: "USD", exchange_rate: 16000, exchange_rate_history_id: "8b3c1d2e-0f6a-4b7c-9d8e-1a2b3c4d5e6f",
+        items: [{ item_slug: "poi-1", rm_name: "Ethanol", unit_price: 12.5 }],
+        charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 11, amount: 165 }],
+        subtotal_amount: 1500, total_amount: 1665, total_amount_idr: 26640000 },
+      { version: 3, expected_delivery_date: null, currency: "IDR", exchange_rate: 1, exchange_rate_history_id: null,
+        items: [{ item_slug: "poi-1", rm_name: "Ethanol", unit_price: 200000 }],
+        charges: [], subtotal_amount: 24000000, total_amount: 24000000, total_amount_idr: 24000000 },
+    ));
+    expect(parsed.success).toBe(true);
+  });
+
+  test("PurchaseOrderAmendAuditSchema rejects unknown keys", () => {
+    expect(PurchaseOrderAmendAuditSchema.safeParse({ version: 1, expected_delivery_date: null, qty: 4 }).success).toBe(false);
+  });
+
+  test("detail supplier currency is optional", () => {
+    expect(ResponsePurchaseOrderSchema.shape.supplier.safeParse({ slug: "s", code: "S", name: "Sup" }).success).toBe(true);
+    expect(ResponsePurchaseOrderSchema.shape.supplier.safeParse({ slug: "s", code: "S", name: "Sup", currency: "USD" }).success).toBe(true);
   });
 });
