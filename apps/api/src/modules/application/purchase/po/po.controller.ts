@@ -9,6 +9,7 @@ import { z } from "zod";
 import type {
     ParamPurchaseOrderDTO,
     QueryPurchaseOrderDTO,
+    QueryPurchaseOrderLineDTO,
     QueryPurchaseOrderApprovalDTO,
     RequestPurchaseOrderDTO,
     ParamPurchaseOrderPaymentTermDTO,
@@ -32,6 +33,11 @@ export const deletedDraftDetailHandler = async (c: PurchaseContext) => {
 export const listHandler = async (c: PurchaseContext) => {
     const query = getValidated<QueryPurchaseOrderDTO>(c, "query");
     return sendSuccess(c, await poService.list(query, c.get("user")), 200);
+};
+
+export const listLinesHandler = async (c: PurchaseContext) => {
+    const query = getValidated<QueryPurchaseOrderLineDTO>(c, "query");
+    return sendSuccess(c, await poService.listLines(query, c.get("user")), 200);
 };
 
 export const listApprovalsHandler = async (c: PurchaseContext) => {

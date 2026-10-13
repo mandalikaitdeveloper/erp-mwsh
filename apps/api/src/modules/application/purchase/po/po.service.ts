@@ -14,10 +14,12 @@ import { z } from "zod";
 import { zDate } from "@erp/shared/lib/boundary";
 import type {
     QueryPurchaseOrderDTO,
+    QueryPurchaseOrderLineDTO,
     RequestPurchaseOrderDTO,
     RequestPurchaseOrderPaymentTermUnpayDTO,
     QueryPurchaseOrderApprovalDTO,
     ResponsePurchaseOrderDTO,
+    ResponsePurchaseOrderLineDTO,
     RequestPurchaseOrderDeleteDTO,
 } from "@erp/shared/purchase/po/po.schema";
 import type {
@@ -1396,6 +1398,52 @@ type PurchaseOrderListAggregateRow = {
     missing_qty: Prisma.Decimal;
 };
 
+type PurchaseOrderListFilters = Pick<
+    QueryPurchaseOrderDTO,
+    "status" | "scope" | "supplier_slug" | "rm_slug" | "po_month" | "po_year" | "payment_status"
+>;
+
+/** PO-level filters shared by the PO list and the per-item line list. */
+function buildPurchaseOrderListWhere(
+    query: PurchaseOrderListFilters,
+    categories: readonly PurchaseOrderCategoryDTO[],
+    options: { includeRmFilter: boolean } = { includeRmFilter: true },
+): Prisma.PurchaseOrderWhereInput {
+    const poMonth = query.po_month !== undefined ? Number(query.po_month) : undefined;
+    const poYear = query.po_year !== undefined ? Number(query.po_year) : undefined;
+    const categoryWhere = supplierCategoryWhere(categories);
+    const listStatusFilter = query.status !== undefined
+        ? query.status
+        : query.scope === "draft"
+            ? { in: ["DRAFT", "PENDING_APPROVAL"] as PurchaseOrderStatus[] }
+            : { notIn: ["DRAFT", "PENDING_APPROVAL"] as PurchaseOrderStatus[] };
+    return {
+        status: listStatusFilter,
+        ...(query.supplier_slug
+            ? { supplier: { is: { AND: [{ slug: query.supplier_slug }, categoryWhere] } } }
+            : { supplier: { is: categoryWhere } }),
+        ...(options.includeRmFilter && query.rm_slug
+            ? { items: { some: { rm: { slug: query.rm_slug } } } }
+            : {}),
+        ...(poMonth !== undefined && poYear !== undefined
+            ? {
+                  po_date: {
+                      gte: new Date(Date.UTC(poYear, poMonth - 1, 1)),
+                      lt: new Date(Date.UTC(poYear, poMonth, 1)),
+                  },
+              }
+            : poYear !== undefined
+              ? {
+                    po_date: {
+                        gte: new Date(Date.UTC(poYear, 0, 1)),
+                        lt: new Date(Date.UTC(poYear + 1, 0, 1)),
+                    },
+                }
+              : {}),
+        ...(query.payment_status === undefined ? {} : { payment_status: query.payment_status }),
+    };
+}
+
 export const list = async (
     query: QueryPurchaseOrderDTO,
     actor: RequestUser,
@@ -1416,37 +1464,7 @@ export const list = async (
         return { items: [], total: 0, page, take: limit, query };
     }
     const categories = query.category ? [query.category] : readableCategories;
-    const categoryWhere = supplierCategoryWhere(categories);
-    const listStatusFilter = query.status !== undefined
-        ? query.status
-        : query.scope === "draft"
-            ? { in: ["DRAFT", "PENDING_APPROVAL"] as PurchaseOrderStatus[] }
-            : { notIn: ["DRAFT", "PENDING_APPROVAL"] as PurchaseOrderStatus[] };
-    const where: Prisma.PurchaseOrderWhereInput = {
-        status: listStatusFilter,
-        ...(query.supplier_slug
-            ? { supplier: { is: { AND: [{ slug: query.supplier_slug }, categoryWhere] } } }
-            : { supplier: { is: categoryWhere } }),
-        ...(query.rm_slug
-            ? { items: { some: { rm: { slug: query.rm_slug } } } }
-            : {}),
-        ...(poMonth !== undefined && poYear !== undefined
-            ? {
-                  po_date: {
-                      gte: new Date(Date.UTC(poYear, poMonth - 1, 1)),
-                      lt: new Date(Date.UTC(poYear, poMonth, 1)),
-                  },
-              }
-            : poYear !== undefined
-              ? {
-                    po_date: {
-                        gte: new Date(Date.UTC(poYear, 0, 1)),
-                        lt: new Date(Date.UTC(poYear + 1, 0, 1)),
-                    },
-                }
-              : {}),
-        ...(query.payment_status === undefined ? {} : { payment_status: query.payment_status }),
-    };
+    const where = buildPurchaseOrderListWhere(query, categories);
 
     const sortBy = query.sort_by ?? "created_at";
     const sortOrder = query.sort_order ?? "desc";
@@ -1607,6 +1625,158 @@ export const list = async (
             // Latest approval decides it, so reason-only corrections and item-less drafts are flagged too.
             correction_requested: row.status === "DRAFT" && row.approvals[0]?.decision === "CORRECTION_REQUESTED",
         });
+    });
+
+    return { items, total, page, take: limit, query };
+};
+
+type PurchaseOrderLineReceiptRow = {
+    po_item_id: string;
+    net_received_qty: Prisma.Decimal;
+    missing_qty: Prisma.Decimal;
+};
+
+/**
+ * Lifecycle per-item list. PO-level filters come from the shared list builder;
+ * rm_slug and search filter individual lines. One extra row on each side of the
+ * page tells whether the first/last PO group continues across the page boundary.
+ */
+export const listLines = async (
+    query: QueryPurchaseOrderLineDTO,
+    actor: RequestUser,
+): Promise<PaginatedResponse<ResponsePurchaseOrderLineDTO, QueryPurchaseOrderLineDTO>> => {
+    const page = Number(query.page ?? 1);
+    const take = Number(query.take ?? 25);
+    const { skip, take: limit } = GetPagination(page, take);
+
+    const readableCategories = purchaseOrderCategoriesForAction(actor, "read");
+    if (readableCategories.length === 0) return { items: [], total: 0, page, take: limit, query };
+    if (query.category && !readableCategories.includes(query.category)) {
+        return { items: [], total: 0, page, take: limit, query };
+    }
+    const categories = query.category ? [query.category] : readableCategories;
+
+    const where: Prisma.PurchaseOrderItemWhereInput = {
+        po: buildPurchaseOrderListWhere(query, categories, { includeRmFilter: false }),
+        ...(query.rm_slug ? { rm: { slug: query.rm_slug } } : {}),
+        ...(query.search
+            ? {
+                  OR: [
+                      { po: { po_number: { contains: query.search, mode: "insensitive" } } },
+                      { po: { slug: { contains: query.search, mode: "insensitive" } } },
+                      { rm_code_snapshot: { contains: query.search, mode: "insensitive" } },
+                      { rm_name_snapshot: { contains: query.search, mode: "insensitive" } },
+                  ],
+              }
+            : {}),
+    };
+
+    const sortOrder = query.sort_order ?? "desc";
+    const sortBy = query.sort_by ?? "created_at";
+    const poOrder: Prisma.PurchaseOrderItemOrderByWithRelationInput =
+        sortBy === "po_date"
+            ? { po: { po_date: sortOrder } }
+            : sortBy === "po_number"
+              ? { po: { po_number: { sort: sortOrder, nulls: "last" } } }
+              : sortBy === "total_amount"
+                ? { po: { total_amount: sortOrder } }
+                : { po: { created_at: sortOrder } };
+
+    const lookBehind = skip > 0 ? 1 : 0;
+    const [windowRows, total] = await Promise.all([
+        prisma.purchaseOrderItem.findMany({
+            where,
+            orderBy: [poOrder, { po_id: "asc" }, { created_at: "asc" }, { id: "asc" }],
+            skip: skip - lookBehind,
+            take: limit + lookBehind + 1,
+            include: {
+                po: {
+                    select: {
+                        slug: true,
+                        po_number: true,
+                        status: true,
+                        currency: true,
+                        exchange_rate: true,
+                        po_date: true,
+                        supplier_id: true,
+                        supplier: { select: { slug: true, code: true, name: true, source: true, is_fragrance: true } },
+                    },
+                },
+                rm: { select: { slug: true, barcode: true, name: true, unit: { select: { name: true } } } },
+            },
+        }),
+        prisma.purchaseOrderItem.count({ where }),
+    ]);
+
+    const previous = lookBehind === 1 ? windowRows[0] : undefined;
+    const rows = windowRows.slice(lookBehind, lookBehind + limit);
+    const next = windowRows[lookBehind + limit];
+    if (rows.length === 0) return { items: [], total, page, take: limit, query };
+
+    const [receiptTotals, supplierMaterials] = await Promise.all([
+        prisma.$queryRaw<PurchaseOrderLineReceiptRow[]>(Prisma.sql`
+            SELECT
+                pri.po_item_id,
+                COALESCE(SUM(CASE WHEN pri.type = 'RECEIPT' THEN pri.qty WHEN pri.type = 'REVERSAL' THEN -pri.qty ELSE 0 END), 0) AS net_received_qty,
+                COALESCE(SUM(CASE WHEN pri.type = 'RECEIPT' THEN pri.missing_qty WHEN pri.type = 'REVERSAL' THEN -pri.missing_qty ELSE 0 END), 0) AS missing_qty
+            FROM purchase_receipt_items AS pri
+            WHERE pri.po_item_id IN (${Prisma.join(rows.map((row) => row.id))})
+            GROUP BY pri.po_item_id
+        `),
+        prisma.supplierMaterial.findMany({
+            where: {
+                supplier_id: { in: [...new Set(rows.map((row) => row.po.supplier_id))] },
+                raw_material_id: { in: [...new Set(rows.map((row) => row.rm_id))] },
+            },
+            select: { supplier_id: true, raw_material_id: true, lead_time: true },
+        }),
+    ]);
+    const receiptByItemId = new Map(receiptTotals.map((row) => [row.po_item_id, row]));
+    const leadTimeByPair = new Map(
+        supplierMaterials.map((material) => [`${material.supplier_id}:${material.raw_material_id}`, material.lead_time]),
+    );
+    const zero = new Prisma.Decimal(0);
+
+    const items = rows.map((row, index): ResponsePurchaseOrderLineDTO => {
+        const receipt = receiptByItemId.get(row.id);
+        const netReceivedQty = new Prisma.Decimal(receipt?.net_received_qty ?? zero);
+        const missingQty = new Prisma.Decimal(receipt?.missing_qty ?? zero);
+        const openQty = Prisma.Decimal.max(
+            row.ordered_qty.minus(row.cancelled_qty).minus(netReceivedQty).minus(missingQty),
+            zero,
+        );
+        // Rows written by the previous API during rollout have null snapshots.
+        const fallback = lineSnapshot(row.ordered_qty, row.unit_price, new Prisma.Decimal(row.po.exchange_rate));
+        const leadTime = leadTimeByPair.get(`${row.po.supplier_id}:${row.rm_id}`) ?? null;
+        return {
+            po: {
+                slug: row.po.slug,
+                po_number: row.po.po_number,
+                category: derivePurchaseOrderCategory(row.po.supplier),
+                status: row.po.status,
+                currency: row.po.currency,
+                po_date: row.po.po_date,
+                supplier: { slug: row.po.supplier.slug, code: row.po.supplier.code, name: row.po.supplier.name },
+            },
+            line: {
+                slug: row.slug,
+                rm: { slug: row.rm.slug, code: row.rm.barcode, name: row.rm.name, uom: row.rm.unit?.name ?? null },
+                ordered_qty: toNumber(row.ordered_qty),
+                net_received_qty: toNumber(netReceivedQty),
+                missing_qty: toNumber(missingQty),
+                cancelled_qty: toNumber(row.cancelled_qty),
+                open_qty: toNumber(openQty),
+                unit_price: toNumber(row.unit_price),
+                unit_price_idr: toMoneyNumber(row.unit_price_idr ?? fallback.unit_price_idr),
+                line_total: toMoneyNumber(row.line_total ?? fallback.line_total),
+                line_total_idr: toMoneyNumber(row.line_total_idr ?? fallback.line_total_idr),
+                expected_delivery_date: toDate(row.expected_delivery_date),
+                estimated_arrival_date: leadTime === null ? null : new Date(row.po.po_date.getTime() + leadTime * MS_PER_DAY),
+                notes: row.notes,
+            },
+            continues_from_previous: index === 0 && previous?.po_id === row.po_id,
+            continues_on_next: index === rows.length - 1 && next?.po_id === row.po_id,
+        };
     });
 
     return { items, total, page, take: limit, query };

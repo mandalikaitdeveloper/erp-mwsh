@@ -3,6 +3,7 @@ import {
   ParamPurchaseOrderSchema,
   ParamPurchaseOrderPaymentTermSchema,
   QueryPurchaseOrderApprovalSchema,
+  QueryPurchaseOrderLineSchema,
   QueryPurchaseOrderSchema,
   RequestPurchaseOrderSchema,
   RequestPurchaseOrderPaymentTermPaySchema,
@@ -12,6 +13,7 @@ import {
   PurchaseOrderChargeResponseSchema,
   PurchaseOrderPaymentTermResponseSchema,
   PurchaseOrderTimelineEntrySchema,
+  ResponsePurchaseOrderLineSchema,
   ResponsePurchaseOrderSchema,
 } from "./po.schema.js";
 import {
@@ -811,5 +813,82 @@ describe("Purchase Order approval Phase 1 contract", () => {
     expect(parsed.correction_requested).toBe(true);
     expect(parsed.rate_locked).toBe(false);
     expect(parsed.exchange_rate_history_id).toBeNull();
+  });
+});
+
+describe("Purchase Order line contract", () => {
+  const validLine = {
+    po: {
+      slug: "po-a",
+      po_number: "PO-202609-0001",
+      category: "LOCAL",
+      status: "ORDERED",
+      currency: "IDR",
+      po_date: "2026-09-10T00:00:00.000Z",
+      supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+    },
+    line: {
+      slug: "poi-a",
+      rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+      ordered_qty: 100,
+      net_received_qty: 40,
+      missing_qty: 10,
+      cancelled_qty: 0,
+      open_qty: 50,
+      unit_price: 1000,
+      unit_price_idr: 1000,
+      line_total: 100000,
+      line_total_idr: 100000,
+      expected_delivery_date: null,
+      estimated_arrival_date: "2026-09-17T00:00:00.000Z",
+      notes: null,
+    },
+    continues_from_previous: false,
+    continues_on_next: true,
+  };
+
+  test("requires a lifecycle status and parses URL numbers", () => {
+    expect(QueryPurchaseOrderLineSchema.parse({ status: "ORDERED", page: "2", take: "50" }))
+      .toMatchObject({ status: "ORDERED", page: 2, take: 50 });
+    expect(QueryPurchaseOrderLineSchema.safeParse({}).success).toBe(false);
+  });
+
+  test.each(["DRAFT", "PENDING_APPROVAL"])("rejects non-lifecycle status %p", (status) => {
+    expect(QueryPurchaseOrderLineSchema.safeParse({ status }).success).toBe(false);
+  });
+
+  test("rejects scope, unknown fields and take above 100", () => {
+    expect(QueryPurchaseOrderLineSchema.safeParse({ status: "ORDERED", scope: "draft" }).success).toBe(false);
+    expect(QueryPurchaseOrderLineSchema.safeParse({ status: "ORDERED", foo: "bar" }).success).toBe(false);
+    expect(QueryPurchaseOrderLineSchema.safeParse({ status: "ORDERED", take: "101" }).success).toBe(false);
+  });
+
+  test("accepts every PO list filter except scope", () => {
+    expect(QueryPurchaseOrderLineSchema.parse({
+      status: "PARTIALLY_RECEIVED", search: "abc", category: "IMPORT", supplier_slug: "sup", rm_slug: "rm",
+      po_month: "9", po_year: "2026", sort_by: "po_number", sort_order: "asc", payment_status: "UNPAID",
+    })).toMatchObject({ status: "PARTIALLY_RECEIVED", po_month: 9, po_year: 2026, sort_by: "po_number" });
+  });
+
+  test("parses a valid line row into dates", () => {
+    const parsed = ResponsePurchaseOrderLineSchema.parse(validLine);
+    expect(parsed.po.po_date).toBeInstanceOf(Date);
+    expect(parsed.line.estimated_arrival_date).toBeInstanceOf(Date);
+  });
+
+  test("keeps every PO list filter except scope so the item view never drops one", () => {
+    const listKeys = Object.keys(QueryPurchaseOrderSchema.shape).filter((key) => key !== "scope").sort();
+    expect(Object.keys(QueryPurchaseOrderLineSchema.shape).sort()).toEqual(listKeys);
+  });
+
+  test("rejects unknown fields inside nested RM and supplier objects", () => {
+    expect(ResponsePurchaseOrderLineSchema.safeParse({ ...validLine, line: { ...validLine.line, rm: { ...validLine.line.rm, cost: 1 } } }).success).toBe(false);
+    expect(ResponsePurchaseOrderLineSchema.safeParse({ ...validLine, po: { ...validLine.po, supplier: { ...validLine.po.supplier, email: "x" } } }).success).toBe(false);
+  });
+
+  test("rejects unknown fields and detail-only line fields", () => {
+    expect(ResponsePurchaseOrderLineSchema.safeParse({ ...validLine, extra: 1 }).success).toBe(false);
+    expect(ResponsePurchaseOrderLineSchema.safeParse({ ...validLine, line: { ...validLine.line, allocations: [] } }).success).toBe(false);
+    expect(ResponsePurchaseOrderLineSchema.safeParse({ ...validLine, po: { ...validLine.po, total_amount: 1 } }).success).toBe(false);
   });
 });

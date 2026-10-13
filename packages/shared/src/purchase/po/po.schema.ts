@@ -457,3 +457,62 @@ export const ResponsePurchaseOrderSchema = z.object({
 export type ResponsePurchaseOrderDTO = z.infer<
   typeof ResponsePurchaseOrderSchema
 >;
+
+// Lifecycle per-item list: the PO list filters with one exact lifecycle status and no draft scope.
+export const QueryPurchaseOrderLineSchema = z.object({
+  search: z.string().trim().max(100).optional(),
+  status: z.enum(["ORDERED", "PARTIALLY_RECEIVED", "RECEIVED", "CANCELLED"]),
+  category: z.enum(PurchaseOrderCategory).optional(),
+  supplier_slug: z.string().trim().min(1).max(255).optional(),
+  rm_slug: z.string().trim().min(1).max(255).optional(),
+  po_month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
+  po_year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)).optional(),
+  page: zQueryNumber.pipe(z.number().int().positive()).default(1).optional(),
+  take: zQueryNumber.pipe(z.number().int().positive().max(100)).default(25).optional(),
+  sort_by: z
+    .enum(["created_at", "po_date", "po_number", "total_amount"])
+    .default("created_at")
+    .optional(),
+  sort_order: z.enum(["asc", "desc"]).default("desc").optional(),
+  payment_status: PurchaseOrderPaymentStatusEnumSchema.optional(),
+}).strict();
+export type QueryPurchaseOrderLineDTO = z.infer<typeof QueryPurchaseOrderLineSchema>;
+
+// One PO line with its PO summary. Detail-only fields (allocations, manual/override reasons) are excluded.
+export const ResponsePurchaseOrderLineSchema = z.object({
+  po: z.object({
+    slug: z.string(),
+    po_number: z.string().nullable(),
+    category: z.enum(PurchaseOrderCategory),
+    status: z.enum(PurchaseOrderStatus),
+    currency: z.enum(SupplierCurrency),
+    po_date: zDate,
+    supplier: z.object({ slug: z.string(), code: z.string(), name: z.string() }).strict(),
+  }).strict(),
+  line: z.object({
+    slug: z.string(),
+    rm: z.object({
+      slug: z.string(),
+      code: z.string().nullable(),
+      name: z.string(),
+      uom: z.string().nullable(),
+    }).strict(),
+    ordered_qty: z.number().positive(),
+    net_received_qty: z.number().nonnegative(),
+    missing_qty: z.number().nonnegative(),
+    cancelled_qty: z.number().nonnegative(),
+    open_qty: z.number().nonnegative(),
+    unit_price: z.number().nonnegative(),
+    unit_price_idr: z.number().nonnegative(),
+    line_total: z.number().nonnegative(),
+    line_total_idr: z.number().nonnegative(),
+    expected_delivery_date: zDate.nullable(),
+    estimated_arrival_date: zDate.nullable(),
+    notes: z.string().nullable(),
+  }).strict(),
+  // True only on the first page row whose PO started on the previous page.
+  continues_from_previous: z.boolean(),
+  // True only on the last page row whose PO continues on the next page.
+  continues_on_next: z.boolean(),
+}).strict();
+export type ResponsePurchaseOrderLineDTO = z.infer<typeof ResponsePurchaseOrderLineSchema>;

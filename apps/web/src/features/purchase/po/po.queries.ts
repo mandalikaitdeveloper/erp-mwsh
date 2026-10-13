@@ -1,6 +1,7 @@
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import type {
     QueryPurchaseOrderDTO,
+    QueryPurchaseOrderLineDTO,
     QueryPurchaseOrderApprovalDTO,
 } from "@erp/shared/purchase/po/po.schema";
 import * as poService from "./po.service";
@@ -8,6 +9,7 @@ import * as poService from "./po.service";
 export const purchasePoKeys = {
     all: ["purchase-po"] as const,
     list: (query: QueryPurchaseOrderDTO) => [...purchasePoKeys.all, "list", query] as const,
+    lines: (query: QueryPurchaseOrderLineDTO) => [...purchasePoKeys.all, "lines", query] as const,
     approvals: (query: QueryPurchaseOrderApprovalDTO) => [...purchasePoKeys.all, "approvals", query] as const,
     detail: (slug: string) => [...purchasePoKeys.all, "detail", slug] as const,
     // Prefix (slug only) for invalidation; the query itself is keyed per PO version.
@@ -27,6 +29,12 @@ export const poQueries = {
         queryOptions({
             queryKey: purchasePoKeys.list(query),
             queryFn: () => poService.list(query),
+            placeholderData: keepPreviousData,
+        }),
+    lines: (query: QueryPurchaseOrderLineDTO) =>
+        queryOptions({
+            queryKey: purchasePoKeys.lines(query),
+            queryFn: () => poService.listLines(query),
             placeholderData: keepPreviousData,
         }),
     approvals: (query: QueryPurchaseOrderApprovalDTO) =>

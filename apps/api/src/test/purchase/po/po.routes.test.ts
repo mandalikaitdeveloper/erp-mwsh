@@ -6,7 +6,9 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import prisma from "../../../config/prisma.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import {
+    QueryPurchaseOrderLineSchema,
     QueryPurchaseOrderSchema,
+    ResponsePurchaseOrderLineSchema,
     ResponsePurchaseOrderSchema,
 } from "@erp/shared/purchase/po/po.schema";
 
@@ -1074,5 +1076,43 @@ describe("purchase PO boundary and domain errors", () => {
         // Mounted routes reject with boundary validation (400), not 404.
         expect(create.status).toBe(400);
         expect(reverse.status).toBe(400);
+    });
+});
+
+describe("purchase PO lines route", () => {
+    const PurchaseOrderLineEnvelopeSchema = z.object({
+        status: z.literal("success"),
+        data: z.object({
+            items: ResponsePurchaseOrderLineSchema.array(),
+            total: z.number().int().nonnegative(),
+            page: z.number().int().positive(),
+            take: z.number().int().positive(),
+            query: QueryPurchaseOrderLineSchema,
+        }),
+    });
+
+    test("resolves /lines before /:slug and returns a paginated line envelope", async () => {
+        const response = await app.request("/api/app/purchase/po/lines?status=ORDERED&category=LOCAL", { headers: auth(readToken) });
+        expect(response.status).toBe(200);
+        const body = PurchaseOrderLineEnvelopeSchema.parse(await response.json());
+        expect(body.data).toMatchObject({ page: 1, take: 25 });
+    });
+
+    test("validates the strict lifecycle query", async () => {
+        for (const query of ["", "?status=DRAFT", "?status=ORDERED&scope=draft", "?status=ORDERED&take=101", "?status=ORDERED&foo=bar"]) {
+            expect((await app.request(`/api/app/purchase/po/lines${query}`, { headers: auth(readToken) })).status).toBe(400);
+        }
+    });
+
+    test("requires authentication and a PO read permission", async () => {
+        expect((await app.request("/api/app/purchase/po/lines?status=ORDERED")).status).toBe(401);
+        expect((await app.request("/api/app/purchase/po/lines?status=ORDERED", { headers: auth(noPermToken) })).status).toBe(403);
+        expect((await app.request("/api/app/purchase/po/lines?status=ORDERED", { headers: auth(forecastOnlyToken) })).status).toBe(403);
+    });
+
+    test("returns an empty page for an unreadable category", async () => {
+        const response = await app.request("/api/app/purchase/po/lines?status=ORDERED&category=FRAGRANCE", { headers: auth(readToken) });
+        expect(response.status).toBe(200);
+        expect(PurchaseOrderLineEnvelopeSchema.parse(await response.json()).data).toMatchObject({ items: [], total: 0 });
     });
 });

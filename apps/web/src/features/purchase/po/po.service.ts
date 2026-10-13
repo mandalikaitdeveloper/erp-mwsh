@@ -1,13 +1,17 @@
 import { apiFetch } from "@/lib/api";
 import type { PaginatedResponse } from "@erp/shared";
 import {
+    QueryPurchaseOrderLineSchema,
     QueryPurchaseOrderSchema,
+    ResponsePurchaseOrderLineSchema,
     ResponsePurchaseOrderSchema,
     type QueryPurchaseOrderDTO,
+    type QueryPurchaseOrderLineDTO,
     type RequestPurchaseOrderDTO,
     type RequestPurchaseOrderPaymentTermPayDTO,
     type RequestPurchaseOrderPaymentTermUnpayDTO,
     type ResponsePurchaseOrderDTO,
+    type ResponsePurchaseOrderLineDTO,
 } from "@erp/shared/purchase/po/po.schema";
 import type {
     RequestPurchaseOrderApproveDTO,
@@ -47,6 +51,34 @@ export const list = (
     }).then((response) => ({
         ...response,
         items: ResponsePurchaseOrderSchema.array().parse(response.items),
+    }));
+
+const toLineParams = (query: QueryPurchaseOrderLineDTO): QueryParams => {
+    const parsed = QueryPurchaseOrderLineSchema.parse(query);
+    return {
+        search: parsed.search,
+        status: parsed.status,
+        category: parsed.category,
+        supplier_slug: parsed.supplier_slug,
+        rm_slug: parsed.rm_slug,
+        po_month: parsed.po_month,
+        po_year: parsed.po_year,
+        page: parsed.page,
+        take: parsed.take,
+        sort_by: parsed.sort_by,
+        sort_order: parsed.sort_order,
+        payment_status: parsed.payment_status,
+    };
+};
+
+export const listLines = (
+    query: QueryPurchaseOrderLineDTO,
+): Promise<PaginatedResponse<ResponsePurchaseOrderLineDTO, QueryPurchaseOrderLineDTO>> =>
+    apiFetch<PaginatedResponse<ResponsePurchaseOrderLineDTO, QueryPurchaseOrderLineDTO>>(`${BASE}/lines`, {
+        searchParams: toLineParams(query),
+    }).then((response) => ({
+        ...response,
+        items: ResponsePurchaseOrderLineSchema.array().parse(response.items),
     }));
 
 import { QueryPurchaseOrderApprovalSchema, type QueryPurchaseOrderApprovalDTO } from "@erp/shared/purchase/po/po.schema";
