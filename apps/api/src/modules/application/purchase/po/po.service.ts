@@ -992,6 +992,8 @@ const OrderedAfterSchema = z.object({ status: z.literal("ORDERED"), version: z.n
 const SubmittedAfterSchema = z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number() });
 const ApprovedBeforeSchema = z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number() });
 const CorrectionAfterSchema = z.object({ status: z.literal("DRAFT"), version: z.number() });
+// Migrated audits carry internal metadata that must not enter the public response.
+const PersistedAmendPayloadSchema = PurchaseOrderAmendAuditSchema.strip();
 const CancelledBodySchema = z.object({ version: z.number(), status: z.enum(PurchaseOrderStatus) });
 const SUPPORTED_TIMELINE_TYPES = new Set([
     "SUBMITTED",
@@ -1033,8 +1035,8 @@ export function mapPurchaseOrderTimeline(
                 return null;
             case "AMENDED": {
                 if (!row.reason?.trim()) throw new ValidationError("Timeline AMENDED wajib memiliki alasan");
-                const before = PurchaseOrderAmendAuditSchema.parse(row.before);
-                const after = PurchaseOrderAmendAuditSchema.parse(row.after);
+                const before = PersistedAmendPayloadSchema.parse(row.before);
+                const after = PersistedAmendPayloadSchema.parse(row.after);
                 return { type: "AMENDED", reason: row.reason, actor: row.created_by, created_at: row.created_at, before, after };
             }
             case "PAYMENT_TERMS_AMENDED": {

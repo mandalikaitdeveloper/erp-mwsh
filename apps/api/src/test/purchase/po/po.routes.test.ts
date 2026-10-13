@@ -498,6 +498,30 @@ describe("purchase PO HTTP lifecycle", () => {
         return PurchaseOrderEnvelopeSchema.parse(await res.json()).data;
     }
 
+    test("detail returns 200 for legacy AMENDED metadata and preserves the stored audit", async () => {
+        const draft = await createDraft();
+        const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug }, select: { id: true } });
+        const metadata = {
+            batch: "legacy-import", import: true, status: "ORDERED", sourceHash: "legacy-hash",
+            audit_repair: true, source_po_number: "POI/2026/09/29001", original_po_number: "POI/2026/09/29001",
+            migration_original_after: { version: 2 }, migration_original_before: { version: 1 },
+            historical_receipts_without_stock_changes: true,
+        };
+        const change = await prisma.purchaseOrderChange.create({ data: {
+            po_id: po.id, type: "AMENDED", reason: "Audit legacy", created_by: ACTOR,
+            before: { version: 1, expected_delivery_date: null, ...metadata },
+            after: { version: 2, expected_delivery_date: "2026-09-20T00:00:00.000Z", ...metadata },
+        } });
+
+        const response = await app.request(`/api/app/purchase/po/${draft.slug}`, { headers: auth(readToken) });
+        expect(response.status).toBe(200);
+        const data = PurchaseOrderEnvelopeSchema.parse(await response.json()).data;
+        const entry = data.timeline?.find((row) => row.type === "AMENDED");
+        expect(entry?.before).toEqual({ version: 1, expected_delivery_date: null });
+        expect(entry?.after).toEqual({ version: 2, expected_delivery_date: new Date("2026-09-20T00:00:00.000Z") });
+        expect(await prisma.purchaseOrderChange.findUniqueOrThrow({ where: { id: change.id } })).toEqual(change);
+    });
+
     test("request-correction endpoint rejects the PO creator and submitter", async () => {
         const draft = await createDraft();
         const submitted = await app.request(`/api/app/purchase/po/${draft.slug}/submit`, {

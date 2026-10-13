@@ -111,6 +111,41 @@ describe("mapPurchaseOrderTimeline", () => {
         }]);
     });
 
+    test("maps legacy AMENDED metadata without exposing it in the response", () => {
+        const metadata = {
+            batch: "legacy-import", import: true, status: "ORDERED", sourceHash: "legacy-hash",
+            audit_repair: true, source_po_number: "POI/2026/09/29001", original_po_number: "POI/2026/09/29001",
+            migration_original_after: { version: 3 }, migration_original_before: { version: 2 },
+            historical_receipts_without_stock_changes: true,
+        };
+        const before = { version: 2, expected_delivery_date: null, currency: "USD", total_amount: 10, ...metadata };
+        const after = {
+            version: 3, expected_delivery_date: "2026-10-05T00:00:00.000Z", currency: "USD", total_amount: 12,
+            items: [{ item_slug: "poi-legacy", rm_name: "RM legacy", unit_price: 12 }], ...metadata,
+        };
+        const timeline = mapPurchaseOrderTimeline([{
+            type: "AMENDED", reason: "Audit legacy", before, after,
+            created_by: "actor@test.local", created_at: new Date("2026-09-29T00:00:00.000Z"),
+        }]);
+
+        expect(timeline?.[0]?.before).toEqual({ version: 2, expected_delivery_date: null, currency: "USD", total_amount: 10 });
+        expect(timeline?.[0]?.after).toEqual({
+            version: 3, expected_delivery_date: new Date("2026-10-05T00:00:00.000Z"), currency: "USD", total_amount: 12,
+            items: [{ item_slug: "poi-legacy", rm_name: "RM legacy", unit_price: 12 }],
+        });
+        expect(before).toHaveProperty("audit_repair", true);
+        expect(after).toHaveProperty("sourceHash", "legacy-hash");
+    });
+
+    test("still rejects malformed AMENDED fields alongside legacy metadata", () => {
+        expect(() => mapPurchaseOrderTimeline([{
+            type: "AMENDED", reason: "Audit legacy",
+            before: { version: "invalid", expected_delivery_date: null, batch: "legacy-import" },
+            after: { version: 3, expected_delivery_date: null, audit_repair: true },
+            created_by: "actor@test.local", created_at: new Date(),
+        }])).toThrow(ZodError);
+    });
+
     test("accepts persisted JSON values at the timeline boundary and narrows them", () => {
         const timeline = mapPurchaseOrderTimeline([{
             type: "APPROVED",
