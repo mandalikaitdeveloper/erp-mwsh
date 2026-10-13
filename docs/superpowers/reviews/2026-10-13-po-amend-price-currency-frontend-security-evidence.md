@@ -20,6 +20,6 @@ Findings: no blocking findings.
 
 Remediation: none required.
 
-Re-review: re-checked after Task 15 (`d0005760`) and again after the frontend-code-review fixes (`d9579604`: IDR snapshot, term rescale, unrendered errors routed to the global error, which adds no new rendering sink). The purchase web suites pass (logic 200, ui 249) and `bun run check` exits 0.
+Re-review: re-checked after Task 15 (`d0005760`) and again after the frontend-code-review fixes (`d9579604`: IDR snapshot, term rescale, unrendered errors routed to the global error, which adds no new rendering sink). Re-checked again after the whole-branch review fixes (`0b6bbfa6`: payload-index → row mapping for field errors, term amount text input, timeline currency formatting — values still render as React text). The purchase web suites pass (logic 207, ui 250) and `bun run check` exits 0.
 
 Status: PASS

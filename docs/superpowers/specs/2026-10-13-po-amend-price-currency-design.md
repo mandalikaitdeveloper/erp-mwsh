@@ -3,7 +3,7 @@
 **Date:** 2026-10-13
 **Branch:** `feature/po-amend-payment-invoice`
 **Base:** `main` @ `04deb8b4`
-**Status:** Draft — menunggu review user
+**Status:** Approved (2026-10-13); diimplementasikan di branch ini
 **Scope:** Spec A dari dua spec. Spec B (upload invoice saat pembayaran termin) dirancang terpisah setelah spec ini.
 **Domain sources:** [`docs/App/purchase/PRD.md`](../../App/purchase/PRD.md), [`docs/App/purchase/business-flow.md`](../../App/purchase/business-flow.md)
 **Related specs:** `2026-09-24-purchase-amend-activity-message-design.md`, `2026-10-12-po-correction-rate-lock-design.md`, `2026-09-24-purchase-v15-phase-2a-payment-unpay-design.md`
@@ -235,7 +235,7 @@ Di `createDraft` / `replaceDraft`: `currency = body.currency ?? lockedSupplier.c
 | `PURCHASE_EXCHANGE_RATE_CHANGED` | 409 | Sudah ada; dipakai ulang |
 | `PURCHASE_EXCHANGE_RATE_UNAVAILABLE` | 400 | Sudah ada; dipakai ulang |
 | (validasi, path `items[i].item_slug`) | 422 | `item_slug` bukan milik PO |
-| (validasi) | 422 | Tidak ada perubahan (`Tidak ada perubahan pada amend PO`) |
+| (validasi) | 422 | Tidak ada perubahan (`Tidak ada perubahan pada amend PO`). `sync_master_price` pada baris yang harganya tidak berubah tidak dihitung sebagai perubahan — amend mengubah PO, bukan master saja |
 
 ## 8. Frontend
 
@@ -335,7 +335,7 @@ Gates: `bun run check` (conventions, architecture, typecheck) per paket terdampa
 5. Draft dapat memilih currency; bila ≠ supplier, harga master tidak dipakai, `override_reason` wajib, tidak ada penulisan ke master.
 6. Timeline `AMENDED` menampilkan before/after currency, kurs, harga per item, biaya, total; timeline lama tetap tampil.
 7. Satu baris activity log per amend dengan ringkasan bagian yang berubah.
-8. Semua test baru & yang dimigrasi lulus; convention/architecture/typecheck lulus; bukti browser tersimpan; bukti `backend-security-review` dan `frontend-security-review` tercatat.
+8. Semua test baru & yang dimigrasi lulus; convention/architecture/typecheck lulus; bukti `backend-security-review` dan `frontend-security-review` tercatat. Bukti browser **dikecualikan atas keputusan user (2026-10-13)** karena web/API dev di host ini terhubung ke DB produksi; verifikasi manual dilakukan setelah deploy.
 
 ## 13. Temuan di Luar Scope
 
@@ -343,6 +343,8 @@ Gates: `bun run check` (conventions, architecture, typecheck) per paket terdampa
 - **Persen termin pada PO hasil amend tidak lagi berjumlah tepat 100,00** (turunan dibulatkan). Tampilan apa pun yang menjumlahkan persen harus memakai nominal.
 
 - **Cancel Sisa membuang biaya dari total [Certain].** `cancelPurchaseOrder` memanggil `calculatePurchaseOrderTotals(lines, po.exchange_rate)` tanpa argumen `charges`, sehingga `total_amount` setelah cancel = subtotal tanpa biaya, dan `subtotal_amount` tidak diperbarui. Amend v2 menghitung total dengan biaya tersimpan, sehingga amend pertama setelah Cancel Sisa akan "mengembalikan" biaya ke total. Perbaikan Cancel Sisa butuh spec/bugfix tersendiri.
+
+- **Candidates "tambah ke draft" dan draft beda mata uang [Certain, diperbaiki di branch ini].** `replaceDraft` mendenominasi ulang ke mata uang supplier. Candidates kini hanya menggabungkan ke draft bermata uang supplier; draft bermata uang lain tidak disentuh (RM sama → BR-1 422, RM lain → draft baru).
 
 ## 14. Risiko
 

@@ -21,6 +21,6 @@ Findings: no blocking findings. One informational note: holders of the `order` p
 
 Remediation: none required.
 
-Re-review: re-checked after Task 8 (draft currency) landed on `28064f97`; the purchase suite passes 409/409.
+Re-review: re-checked after Task 8 (draft currency, `28064f97`; purchase suite 409/409) and again after the whole-branch review fixes (`59bdef22`): candidate add-to-draft now filters drafts by the supplier currency using the validated `supplier_slug` (Prisma query, no raw SQL) and returns 409 if the draft currency changes between lookup and detail read. Candidates 51/51 and amend 32/32 pass.
 
 Status: PASS

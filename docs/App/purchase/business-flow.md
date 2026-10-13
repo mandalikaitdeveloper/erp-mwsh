@@ -155,7 +155,7 @@ flowchart TD
 
 **Catatan urutan kunci:** supplier dikunci lebih dulu, baru RM (terurut). Urutan ini wajib dipertahankan di semua flow agar tidak deadlock.
 
-**Mata uang draft (2026-10-13):** draft boleh memakai mata uang berbeda dari supplier (default = mata uang supplier, termasuk saat replace tanpa `currency`). Pilihan ini tidak pernah ditulis ke master. Bila berbeda, harga master tidak menjadi pembanding (setiap baris wajib `override_reason`) dan `sync_master_price` ditolak.
+**Mata uang draft (2026-10-13):** draft boleh memakai mata uang berbeda dari supplier (default = mata uang supplier, termasuk saat replace tanpa `currency`). Pilihan ini tidak pernah ditulis ke master. Bila berbeda, harga master tidak menjadi pembanding (setiap baris wajib `override_reason`) dan `sync_master_price` ditolak. Alur Candidates "tambah ke draft" hanya menggabungkan ke draft bermata uang supplier; draft bermata uang lain tidak disentuh.
 
 ### 4.2 Mengganti draft (replace penuh)
 
@@ -248,7 +248,7 @@ Validasi bulan tertutup hanya dijalankan saat submit, bukan approval, sehingga P
 3. Item yang dikirim harus milik PO. `sync_master_price` hanya bila mata uang PO = mata uang supplier dan supplier-material terdaftar (422 per baris).
 4. Hitung ulang snapshot baris (`ordered_qty × harga`), subtotal dan total atas **qty efektif** (`ordered − cancelled`) **plus biaya**, dengan kurs terkunci (atau kurs baru bila mata uang berubah). Total hanya dihitung ulang bila mata uang, harga, atau biaya dikirim.
 5. Termin: total berubah pada PO bertermin tanpa termin dikirim → `AMEND_PAYMENT_TERMS_REQUIRED`. Termin PAID wajib hadir dengan nominal dan due date identik (`PAID_PAYMENT_TERM_LOCKED` / `PAID_PAYMENT_TERM_AMOUNT_LOCKED`). Total < Σ PAID → `AMEND_TOTAL_BELOW_PAID`. Termin UNPAID terakhir menyerap sisa (IDR juga); sisa ≤ 0 → `PAYMENT_TERMS_EXCEED_TOTAL`; tanpa termin UNPAID dan Σ PAID ≠ total → `PAYMENT_TERMS_TOTAL_MISMATCH`.
-6. Tidak ada perubahan → 422 sebelum penulisan apa pun.
+6. Tidak ada perubahan → 422 sebelum penulisan apa pun. `sync_master_price` pada harga yang tidak berubah tidak dihitung sebagai perubahan.
 
 **Yang berubah:** harga dan snapshot item yang berubah; harga master bila `sync_master_price`; biaya; termin (slug lama dipertahankan, persen menjadi turunan nominal); mata uang, kurs, dan snapshot kurs bila berubah; subtotal/total; payment status; versi naik satu. Timeline `AMENDED` (ETA, mata uang/kurs, harga per item, biaya, total sebelum/sesudah) dan — bila termin berubah — `PAYMENT_TERMS_AMENDED`. Satu baris activity log berisi ringkasan bagian yang berubah.
 
