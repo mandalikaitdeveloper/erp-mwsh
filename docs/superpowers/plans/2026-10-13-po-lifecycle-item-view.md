@@ -14,8 +14,8 @@
 
 ## Execution Context
 
-- Execution mode: `PENDING`
-- Executor: `PENDING`
+- Execution mode: `1 = FULL EXECUTION` (dipilih user 2026-10-13)
+- Executor: `inline (executing-plans), Claude Code session ini`
 - Branch: `feature/po-open-item-view`, base `main` @ `dd54f512`
 - Contract commit: `PENDING` (recorded after Task 2)
 
@@ -264,6 +264,8 @@ export type ResponsePurchaseOrderLineDTO = z.infer<typeof ResponsePurchaseOrderL
 ```
 
 `PurchaseOrderItemResponseSchema` stays a private `const`. Do not export it (R005 would then require a DTO pair).
+
+> **Execution deviation (recorded during Task 2):** implemented as standalone `z.object` schemas with identical fields, types and `.strict()` instead of `.omit()/.extend()/.pick()`. Reason: the `backend-schema-dto` Iron Law forbids `.pick()`/`.omit()` in schema files, and `packages/shared` has no such usage. The wire contract is unchanged. An extra test covers that every list filter except `scope` is accepted.
 
 - [ ] **Step 4: Run the tests and conventions to verify they pass**
 
@@ -1973,4 +1975,7 @@ git stash pop
 
 | # | Task | Owner | Command | Env / slot | Exit | Evidence | Notes |
 |---|---|---|---|---|---|---|---|
-| | | | | | | | |
+| 1 | 0 | Claude (inline) | `bun test src/purchase/po/po.schema.test.ts` (shared) | local | 0 | 57 pass | baseline |
+| 2 | 0 | Claude (inline) | `vitest run --config vitest.logic.config.ts src/test/purchase/po` (web) | jsdom | 0 | 18 files / 157 pass | baseline |
+| 3 | 0 | Claude (inline) | `NODE_ENV=test bun test --serial po.service.test.ts po.routes.test.ts` (api) | test DB `mandalika_test_recommendation_20261009`, Redis db 15; slot owner this session | 1 → 0 | first run 58 pass / 129 fail (Prisma P2022); `migrate status` showed `20261012170000_po_correction_rate_lock` pending on the test DB; after `migrate deploy` (explicit .env.test URL) 187 pass / 0 fail | environment fix, not code; slot released |
+| 4 | 1 | Claude (inline) | inspect `schema.prisma` indexes | n/a | n/a | PO `@@index([status, po_date])`, `created_at`/`total_amount` sort indexes, trigram `po_number`/`slug`; item `@@unique([po_id, rm_id])`, `@@index([rm_id, po_id])`, trigram `rm_code_snapshot`/`rm_name_snapshot`; receipt item `@@index([po_item_id])`; supplier material `@@unique([supplier_id, raw_material_id])` | DB gate: no schema change, no migration, no generate. EXPLAIN ANALYZE deferred to Task 11 |

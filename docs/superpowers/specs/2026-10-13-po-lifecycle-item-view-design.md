@@ -78,7 +78,7 @@ export const ResponsePurchaseOrderLineSchema = z.object({
 export type ResponsePurchaseOrderLineDTO = z.infer<typeof ResponsePurchaseOrderLineSchema>;
 ```
 
-- `PurchaseOrderItemResponseSchema` tetap `const` privat; `.pick()` di file yang sama tidak memerlukan export, sehingga R005 tetap terpenuhi tanpa menambah pasangan DTO.
+- **Catatan implementasi (2026-10-13, Task 2):** kedua schema ditulis sebagai `z.object` mandiri, bukan lewat `.omit()`/`.extend()`/`.pick()` seperti contoh di atas. Iron Law `backend-schema-dto` melarang `.pick()`/`.omit()` di file schema, dan tidak ada preseden penggunaannya di `packages/shared` (`QueryPurchaseOrderApprovalSchema` juga mandiri). Field, tipe, dan strictness wire contract identik dengan contoh di atas. `PurchaseOrderItemResponseSchema` tetap privat dan tidak berubah.
 - Query/Param memakai `zQueryNumber` yang diwarisi dari `QueryPurchaseOrderSchema`; tidak ada `z.coerce.*`.
 - `status` wajib dan hanya status lifecycle. DRAFT/PENDING_APPROVAL ditolak 400 di validasi.
 - `allocations`, `manual_qty`, `manual_reason`, dan `override_reason` sengaja tidak dikirim. Payload jadi ramping dan data alokasi work order tidak bocor ke tampilan list.
@@ -224,7 +224,7 @@ Mengikuti `docs/conventions/testing-policy.md`: TDD (RED → GREEN) untuk shared
 | Rule (ID) | Applies? | How the design satisfies it |
 |-----------|----------|-----------------------------|
 | Schema in `@erp/shared` only — BE re-exports (R005 / CS1) | yes | `QueryPurchaseOrderLineSchema` dan `ResponsePurchaseOrderLineSchema` di `packages/shared/src/purchase/po/po.schema.ts`; `apps/api/.../po/po.schema.ts` tetap re-export saja |
-| Schema 4-pair + Iron Law (R005) | yes | Setiap `*Schema` baru punya `*DTO` (`z.infer` untuk Query/Response). `PurchaseOrderItemResponseSchema` tetap privat (dipakai `.pick()` di file sama). Tidak ada derivative `RequestCreate*`/`RequestUpdate*` |
+| Schema 4-pair + Iron Law (R005) | yes | Setiap `*Schema` baru punya `*DTO` (`z.infer` untuk Query/Response). Kedua schema ditulis sebagai `z.object` mandiri, tanpa `.pick()`/`.omit()` di file schema. Tidak ada derivative `RequestCreate*`/`RequestUpdate*` |
 | Mutation handler logActivity (R002) | N/A | Endpoint baru hanya GET; tidak ada mutasi |
 | ≥2 mutations → $transaction (R003) | N/A | Tidak ada mutasi |
 | Single mutation try/catch (R007) | N/A | Tidak ada mutasi |
