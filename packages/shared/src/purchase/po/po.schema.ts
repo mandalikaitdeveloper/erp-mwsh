@@ -32,7 +32,7 @@ const PurchaseOrderPaymentTermAuditSchema = z.object({
 // unit_price 0, and a fully-allocated line has manual_qty 0. Same 2-decimal
 // precision rule as PurchaseQuantitySchema (columns are Decimal(18,2)), but
 // without its min(0.01) floor.
-const PurchaseNonnegativeDecimalSchema = z
+export const PurchaseNonnegativeDecimalSchema = z
   .number()
   .finite()
   .min(0)
@@ -41,6 +41,9 @@ const PurchaseNonnegativeDecimalSchema = z
     (value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8,
     "Maksimal 2 angka desimal",
   );
+export type PurchaseNonnegativeDecimalDTO = z.infer<typeof PurchaseNonnegativeDecimalSchema>;
+export const PurchasePositiveMoneySchema = PurchaseNonnegativeDecimalSchema.refine((value) => value > 0, "Nominal wajib lebih dari 0");
+export type PurchasePositiveMoneyDTO = z.infer<typeof PurchasePositiveMoneySchema>;
 
 export const PurchaseOrderChargeInputSchema = z.object({
   label: z.string().trim().min(1, "Label biaya wajib diisi").max(120),

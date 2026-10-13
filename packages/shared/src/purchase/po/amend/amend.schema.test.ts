@@ -1,0 +1,59 @@
+import { describe, expect, test } from "bun:test";
+import { RequestPurchaseOrderAmendSchema } from "./amend.schema.js";
+
+const base = { expected_version: 3, reason: "Supplier revisi harga" };
+
+describe("RequestPurchaseOrderAmendSchema", () => {
+  test("accepts an ETA-only amend", () => {
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, expected_delivery_date: "2026-11-02" }).success).toBe(true);
+  });
+
+  test("accepts price, charges and nominal terms together", () => {
+    const parsed = RequestPurchaseOrderAmendSchema.safeParse({
+      ...base,
+      items: [{ item_slug: "poi-1", unit_price: 12.5, sync_master_price: true }],
+      charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 11 }],
+      payment_terms: [{ slug: "pot-1", amount: 500, due_date: "2026-10-20" }, { amount: 1060, due_date: "2026-12-15" }],
+    });
+    expect(parsed.success).toBe(true);
+  });
+
+  test("requires at least one amendable section", () => {
+    const parsed = RequestPurchaseOrderAmendSchema.safeParse(base);
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues[0]?.message).toBe("Minimal satu perubahan wajib diisi");
+  });
+
+  test("rejects unknown fields such as qty, notes and supplier", () => {
+    for (const extra of [{ notes: "x" }, { supplier_slug: "s" }]) {
+      expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, expected_delivery_date: null, ...extra }).success).toBe(false);
+    }
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, items: [{ item_slug: "poi-1", unit_price: 1, ordered_qty: 5 }] }).success).toBe(false);
+  });
+
+  test("rejects an empty items array", () => {
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, items: [] }).success).toBe(false);
+  });
+
+  test("rejects duplicate item slugs and duplicate term slugs", () => {
+    const items = RequestPurchaseOrderAmendSchema.safeParse({ ...base, items: [{ item_slug: "a", unit_price: 1 }, { item_slug: "a", unit_price: 2 }] });
+    expect(items.error?.issues[0]).toMatchObject({ path: ["items", 1, "item_slug"], message: "Item PO tidak boleh duplikat" });
+    const terms = RequestPurchaseOrderAmendSchema.safeParse({ ...base, payment_terms: [{ slug: "t", amount: 1, due_date: "2026-10-01" }, { slug: "t", amount: 1, due_date: "2026-10-02" }] });
+    expect(terms.error?.issues[0]).toMatchObject({ path: ["payment_terms", 1, "slug"], message: "Identitas termin pembayaran tidak boleh duplikat" });
+  });
+
+  test("term amount must be positive with at most 2 decimals", () => {
+    for (const amount of [0, -1, 1.234]) {
+      expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, payment_terms: [{ amount, due_date: "2026-10-01" }] }).success).toBe(false);
+    }
+  });
+
+  test("currency requires expected_exchange_rate_history_id to be present (null allowed)", () => {
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, currency: "USD" }).error?.issues[0]).toMatchObject({ path: ["expected_exchange_rate_history_id"] });
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, currency: "IDR", expected_exchange_rate_history_id: null }).success).toBe(true);
+  });
+
+  test("does not coerce numeric strings", () => {
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, items: [{ item_slug: "a", unit_price: "12" }] }).success).toBe(false);
+  });
+});

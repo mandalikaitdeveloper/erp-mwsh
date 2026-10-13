@@ -1,0 +1,52 @@
+import { z } from "zod";
+import { zDate } from "../../../lib/boundary.js";
+import { SupplierCurrency } from "../../../enums.js";
+import {
+  PurchaseNonnegativeDecimalSchema,
+  PurchaseOrderChargeInputSchema,
+  PurchasePositiveMoneySchema,
+} from "../po.schema.js";
+
+const uniqueBy = <T>(key: (row: T) => string | undefined, field: string, message: string) =>
+  (rows: readonly T[], ctx: z.RefinementCtx): void => {
+    const seen = new Set<string>();
+    rows.forEach((row, index) => {
+      const value = key(row);
+      if (value === undefined) return;
+      if (seen.has(value)) ctx.addIssue({ code: "custom", path: [index, field], message });
+      seen.add(value);
+    });
+  };
+
+const AmendItemSchema = z.object({
+  item_slug: z.string().trim().min(1).max(255),
+  unit_price: PurchaseNonnegativeDecimalSchema,
+  sync_master_price: z.boolean().optional(),
+}).strict();
+
+const AmendPaymentTermSchema = z.object({
+  slug: z.string().trim().min(1).max(255).optional(),
+  amount: PurchasePositiveMoneySchema,
+  due_date: zDate,
+}).strict();
+
+export const RequestPurchaseOrderAmendSchema = z.object({
+  expected_version: z.number().int().positive(),
+  reason: z.string().trim().min(1, "Alasan amend wajib diisi").max(500),
+  expected_delivery_date: zDate.nullable().optional(),
+  currency: z.enum(SupplierCurrency).optional(),
+  expected_exchange_rate_history_id: z.string().uuid().nullable().optional(),
+  items: z.array(AmendItemSchema).min(1).max(200)
+    .superRefine(uniqueBy((row) => row.item_slug, "item_slug", "Item PO tidak boleh duplikat")).optional(),
+  charges: z.array(PurchaseOrderChargeInputSchema).max(20, "Maksimal 20 biaya tambahan").optional(),
+  payment_terms: z.array(AmendPaymentTermSchema).max(20, "Maksimal 20 termin pembayaran")
+    .superRefine(uniqueBy((row) => row.slug, "slug", "Identitas termin pembayaran tidak boleh duplikat")).optional(),
+}).strict().superRefine((value, ctx) => {
+  const touched = value.expected_delivery_date !== undefined || value.currency !== undefined
+    || value.items !== undefined || value.charges !== undefined || value.payment_terms !== undefined;
+  if (!touched) ctx.addIssue({ code: "custom", path: [], message: "Minimal satu perubahan wajib diisi" });
+  if (value.currency !== undefined && value.expected_exchange_rate_history_id === undefined) {
+    ctx.addIssue({ code: "custom", path: ["expected_exchange_rate_history_id"], message: "Snapshot kurs wajib dikirim saat mengganti mata uang" });
+  }
+});
+export type RequestPurchaseOrderAmendDTO = z.input<typeof RequestPurchaseOrderAmendSchema>;

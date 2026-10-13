@@ -2452,7 +2452,11 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 | Task | Owner | Command | Environment | Exit | Evidence | Pending |
 |---|---|---|---|---|---|---|
-| 1 | — | `prisma validate` / `migrate diff` | — | — | — | ya |
+| 1 | inline | `prisma validate` | apps/api | 0 | "schema is valid"; tidak ada perubahan `prisma/` (no-change decision) | — |
+| 1 | inline | `CREATE DATABASE` + `migrate deploy` + `migrate status` | test DB `mandalika_test_recommendation_20261009`, Redis db 15 (DB sebelumnya sengaja di-drop) | 0 | "Database schema is up to date!" | — |
+| 1 | inline | `NODE_ENV=test bun test po.service/po.routes/po.payment-terms` | test DB | 0 | 193 pass / 0 fail | — |
+| 1 | inline | `bun test src/purchase/po` (shared) | — | 0 | 78 pass | — |
+| 1 | inline | `bun run test:logic -- src/test/purchase/po` (web) | — | 0 | 21 files / 178 pass | — |
 
 ## Self-Review (plan vs spec)
 
