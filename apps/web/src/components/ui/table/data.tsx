@@ -11,6 +11,7 @@ import {
     type Updater,
     type ColumnOrderState,
 } from "@tanstack/react-table";
+import { measureElement as measureVirtualRow, useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowRightLeft as SwipeIcon } from "lucide-react";
 
 import { Checkbox } from "@/components/ui/checkbox";
@@ -55,7 +56,14 @@ interface DataTableProps<TData, TValue> {
     renderSubComponent?: (row: TData) => React.ReactNode;
     showFooter?: boolean;
     stickyFirstColumn?: boolean;
+    /** Render only the rows inside the scroll viewport. Ignored with `renderSubComponent`. */
+    virtualize?: boolean;
 }
+
+/** Row height estimate until the first row is measured; then that height estimates unseen rows. */
+const VIRTUAL_ROW_ESTIMATE = 41;
+/** Matches the scroll container's max-h-[600px] so the first render already shows a window of rows. */
+const VIRTUAL_INITIAL_RECT = { width: 0, height: 600 };
 
 const isColumnOrderState = (value: unknown): value is ColumnOrderState =>
     Array.isArray(value) && value.every((columnId) => typeof columnId === "string");
@@ -101,6 +109,7 @@ function DataTableView<TData, TValue>({
     onVisibleColumnIdsChange,
     showFooter = false,
     stickyFirstColumn = false,
+    virtualize = false,
 }: DataTableProps<TData, TValue>) {
     const { pinning, isReady: pinningReady, setPinning, reset: resetPinning } = useColumnPinning(tableId, persistState);
     const containerRef = useRef<HTMLDivElement>(null);
@@ -265,7 +274,32 @@ function DataTableView<TData, TValue>({
             right: [...normalizedPinning.right, ...(saved.right ?? []).filter((id) => !leafIds.has(id))],
         }));
     }, [pinSignature, setPinning, pinningReady]);
-    const layoutRevision = JSON.stringify([columnOrder, columnVisibility, page]);
+    const rows = table.getRowModel().rows;
+    const measuredRowHeight = useRef<number | undefined>(undefined);
+    const rowVirtualizer = useVirtualizer({
+        count: virtualize && !renderSubComponent ? rows.length : 0,
+        getScrollElement: () => containerRef.current,
+        estimateSize: () => measuredRowHeight.current ?? VIRTUAL_ROW_ESTIMATE,
+        measureElement: (element, entry, instance) => {
+            const height = measureVirtualRow(element, entry, instance);
+            if (height > 0) measuredRowHeight.current ??= height;
+            return height;
+        },
+        initialRect: VIRTUAL_INITIAL_RECT,
+        overscan: 10,
+    });
+    const virtualItems = rowVirtualizer.getVirtualItems();
+    // A container without measured height (e.g. hidden) yields no items: render every row instead.
+    const isVirtual = virtualItems.length > 0;
+    const virtualRows = isVirtual ? {
+        items: virtualItems,
+        paddingTop: virtualItems[0]?.start ?? 0,
+        paddingBottom: rowVirtualizer.getTotalSize() - (virtualItems.at(-1)?.end ?? 0),
+        measureElement: rowVirtualizer.measureElement,
+    } : undefined;
+    // Pin offsets are written per cell, so newly rendered virtual rows need a re-measure.
+    const virtualRange = isVirtual ? `${virtualItems[0]?.index ?? 0}-${virtualItems.at(-1)?.index ?? 0}` : "";
+    const layoutRevision = JSON.stringify([columnOrder, columnVisibility, page, virtualRange]);
     const visibleColumnIds = table.getHeaderGroups().at(-1)?.headers.map((header) => header.column.id) ?? [];
     const visibleColumnSignature = visibleColumnIds.join("|");
     useEffect(() => {
@@ -337,7 +371,7 @@ function DataTableView<TData, TValue>({
                 >
                     <DataTableGrid table={table} columnOrder={columnOrder} enableReorder={enableReorder}
                         setColumnOrder={updateColumnOrder} renderSubComponent={renderSubComponent}
-                        showFooter={showFooter} stickyFirstColumn={stickyFirstColumn} />
+                        showFooter={showFooter} stickyFirstColumn={stickyFirstColumn} virtualRows={virtualRows} />
                 </div>
             </div>
 
