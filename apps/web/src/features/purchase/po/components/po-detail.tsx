@@ -20,7 +20,7 @@ import { correctedAnchors, getPreviousOutcomes } from "../po-corrections";
 import { SubmitDialog } from "./actions/submit-dialog";
 import { ApproveDialog } from "./actions/approve-dialog";
 import { RequestCorrectionDialog } from "./actions/request-correction-dialog";
-import { AmendDialog } from "./actions/amend-dialog";
+import { AmendDrawer } from "./actions/amend-drawer";
 import { CancelDialog } from "./actions/cancel-dialog";
 import { UnpayTermDialog } from "./actions/unpay-term-dialog";
 import { PurchaseOrderDrawerButton } from "./form/po-editor-drawer";
@@ -338,14 +338,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
         onOpenChange={setRequestCorrectionOpen}
         po={po}
       />
-      <AmendDialog
-        open={amendOpen}
-        onOpenChange={setAmendOpen}
-        slug={po.slug}
-        version={po.version}
-        expectedDeliveryDate={po.expected_delivery_date}
-        paymentTerms={po.payment_terms ?? []}
-      />
+      <AmendDrawer open={amendOpen} onOpenChange={setAmendOpen} po={po} />
       <CancelDialog open={cancelOpen} onOpenChange={setCancelOpen} po={po} />
       {unpayTarget && (
         <UnpayTermDialog

@@ -1,0 +1,49 @@
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import type { SupplierCurrencyDTO } from "@erp/shared";
+import type { AmendCharge, AmendSnapshot } from "../../po-amend-payload";
+import type { AmendTermRow } from "../../po-amend-calc";
+
+export type AmendLine = { slug: string; label: string; uom: string | null; effectiveQty: number; initialPrice: number; price: string; syncMasterPrice: boolean };
+export type AmendState = {
+    reason: string;
+    expectedDeliveryDate: string;
+    currency: SupplierCurrencyDTO;
+    lines: AmendLine[];
+    charges: Array<{ label: string; charge_type: "PERCENT" | "FIXED"; value: string }>;
+    terms: AmendTermRow[];
+};
+
+const day = (value: Date | string | null | undefined): string => (value ? new Date(value).toISOString().slice(0, 10) : "");
+
+export function amendStateFromDetail(po: ResponsePurchaseOrderDTO): AmendState {
+    return {
+        reason: "",
+        expectedDeliveryDate: day(po.expected_delivery_date),
+        currency: po.currency,
+        lines: (po.items ?? []).map((item) => ({
+            slug: item.slug, label: `${item.rm.code ?? ""} ${item.rm.name}`.trim(), uom: item.rm.uom,
+            effectiveQty: item.ordered_qty - item.cancelled_qty, initialPrice: item.unit_price, price: String(item.unit_price), syncMasterPrice: false,
+        })),
+        charges: (po.charges ?? []).map((charge) => ({
+            label: charge.label, charge_type: charge.charge_type,
+            value: String(charge.charge_type === "PERCENT" ? charge.percent_value ?? 0 : charge.amount),
+        })),
+        terms: (po.payment_terms ?? []).map((term) => ({ slug: term.slug, amount: term.amount, due_date: day(term.due_date), locked: term.status === "PAID" })),
+    };
+}
+
+export const chargesFromState = (charges: AmendState["charges"]): AmendCharge[] => charges.map((charge) => ({
+    label: charge.label, charge_type: charge.charge_type,
+    ...(charge.charge_type === "PERCENT" ? { percent_value: Number(charge.value) } : { fixed_amount: Number(charge.value) }),
+}));
+
+export function snapshotFromState(state: AmendState, exchangeRateHistoryId: string | null): AmendSnapshot {
+    return {
+        expectedDeliveryDate: state.expectedDeliveryDate,
+        currency: state.currency,
+        exchangeRateHistoryId,
+        items: state.lines.map((line) => ({ slug: line.slug, unitPrice: Number(line.price), syncMasterPrice: line.syncMasterPrice })),
+        charges: chargesFromState(state.charges),
+        terms: state.terms.map((term) => ({ ...(term.slug === undefined ? {} : { slug: term.slug }), amount: term.amount, due_date: term.due_date })),
+    };
+}

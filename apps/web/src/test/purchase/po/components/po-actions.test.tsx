@@ -3,10 +3,7 @@ import { describe, test, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import type {
-    RequestPurchaseOrderDTO,
-    ResponsePurchaseOrderDTO,
-} from "@erp/shared/purchase/po/po.schema";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { ApiClientError } from "@/lib/api";
 
 class ResizeObserverMock {
@@ -42,7 +39,8 @@ vi.mock("jotai", async () => {
 });
 
 import { SubmitDialog } from "@/features/purchase/po/components/actions/submit-dialog";
-import { AmendDialog } from "@/features/purchase/po/components/actions/amend-dialog";
+import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
+import { AmendDrawer } from "@/features/purchase/po/components/actions/amend-drawer";
 import { CancelDialog } from "@/features/purchase/po/components/actions/cancel-dialog";
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -105,11 +103,7 @@ const po: ResponsePurchaseOrderDTO = {
     timeline: [],
 };
 
-type AmendPurchaseOrderPayload = Required<Pick<RequestPurchaseOrderDTO, "expected_version" | "reason">>
-    & Pick<RequestPurchaseOrderDTO, "expected_delivery_date">
-    & {
-        payment_terms?: Array<NonNullable<RequestPurchaseOrderDTO["payment_terms"]>[number] & { slug?: string }>;
-    };
+type AmendPurchaseOrderPayload = RequestPurchaseOrderAmendDTO;
 
 describe("PO lifecycle dialogs", () => {
     const open = true;
@@ -196,80 +190,89 @@ describe("PO lifecycle dialogs", () => {
         expect(screen.queryByRole("button", { name: "Muat Ulang Data" })).toBeNull();
     });
 
-    test("amend dialog requires a trimmed reason", async () => {
-        render(<AmendDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} />, { wrapper });
+    test("amend drawer requires a trimmed reason", async () => {
+        render(<AmendDrawer open={open} onOpenChange={setOpen} po={po} />, { wrapper });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
         expect(await screen.findByText(/alasan amend wajib diisi/i)).toBeDefined();
         expect(amendMock).not.toHaveBeenCalled();
     });
 
-    test("amend dialog exposes only reason and delivery date, then submits no notes", async () => {
+    test("amend drawer has reason and delivery date, no notes, and sends only the changed ETA", async () => {
         amendMock.mockResolvedValue({ slug: "po-a" });
-        render(<AmendDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} />, { wrapper });
+        render(<AmendDrawer open={open} onOpenChange={setOpen} po={po} />, { wrapper });
         expect(screen.getByLabelText("Alasan Perubahan")).toBeDefined();
         expect(screen.getByLabelText("Perkiraan Pengiriman")).toBeDefined();
         expect(screen.queryByLabelText(/catatan|notes/i)).toBeNull();
         expect(screen.getByText(/gunakan cancel sisa untuk pengurangan/i)).toBeDefined();
         fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Tambah lead time" } });
+        fireEvent.change(screen.getByLabelText("Perkiraan Pengiriman"), { target: { value: "2026-09-20" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
         await waitFor(() => expect(amendMock).toHaveBeenCalled());
 
         const [, body] = amendMock.mock.calls[0] as [string, AmendPurchaseOrderPayload];
-        expect(body).toEqual({
-            expected_version: 3,
-            reason: "Tambah lead time",
-        });
-        expect("items" in body).toBe(false);
+        expect(body).toEqual({ expected_version: 3, reason: "Tambah lead time", expected_delivery_date: "2026-09-20" });
         expect("notes" in body).toBe(false);
     });
 
-    test("amend dialog preserves every payment term slug in the payload", async () => {
+    test("amend drawer blocks a no-op before calling the API", async () => {
+        render(<AmendDrawer open={open} onOpenChange={setOpen} po={po} />, { wrapper });
+        fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Tanpa perubahan" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
+        expect(await screen.findByText("Tidak ada perubahan pada amend PO")).toBeDefined();
+        expect(amendMock).not.toHaveBeenCalled();
+    });
+
+    test("amend drawer preserves every payment term slug and sends nominal amounts", async () => {
         amendMock.mockResolvedValue({ slug: "po-a" });
-        render(<AmendDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} paymentTerms={[
-            { slug: "term-unpaid", percent_of_total: 60, due_date: "2026-09-15", status: "UNPAID" },
-            { slug: "term-paid", percent_of_total: 40, due_date: "2026-10-15", status: "PAID" },
-        ]} />, { wrapper });
+        render(<AmendDrawer open={open} onOpenChange={setOpen} po={{ ...po, payment_status: "PARTIALLY_PAID", payment_terms: [
+            { slug: "term-unpaid", percent_of_total: 60, due_date: new Date("2026-09-15"), amount: 600, amount_idr: 600, status: "UNPAID", paid_at: null },
+            { slug: "term-paid", percent_of_total: 40, due_date: new Date("2026-10-15"), amount: 400, amount_idr: 400, status: "PAID", paid_at: new Date("2026-09-01") },
+        ] }} />, { wrapper });
 
         fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Perbarui termin" } });
         fireEvent.change(screen.getByLabelText("Jatuh tempo termin 1"), { target: { value: "2026-09-20" } });
+        expect((screen.getByLabelText("Jatuh tempo termin 2") as HTMLInputElement).disabled).toBe(true);
         fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
 
         await waitFor(() => expect(amendMock).toHaveBeenCalled());
         const [, body] = amendMock.mock.calls[0] as [string, AmendPurchaseOrderPayload];
         expect(body.payment_terms).toEqual([
-            { slug: "term-unpaid", percent_of_total: 60, due_date: new Date("2026-09-20") },
-            { slug: "term-paid", percent_of_total: 40, due_date: new Date("2026-10-15") },
+            { slug: "term-unpaid", amount: 600, due_date: "2026-09-20" },
+            { slug: "term-paid", amount: 400, due_date: "2026-10-15" },
         ]);
     });
 
-    test("amend conflict keeps the dialog open and reload resets the form with the refreshed version", async () => {
-        const conflict = Object.assign(new Error("Versi PO sudah berubah"), { status: 409 });
+    test("amend conflict keeps the drawer open and reload resets the form with the refreshed version", async () => {
+        const conflict = Object.assign(new ApiClientError(409, "Versi PO sudah berubah"), {});
         amendMock.mockRejectedValueOnce(conflict).mockResolvedValueOnce({ slug: "po-a" });
         detailMock.mockResolvedValue({ ...po, version: 4 });
-        render(<AmendDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} />, { wrapper });
+        render(<AmendDrawer open={open} onOpenChange={setOpen} po={po} />, { wrapper });
 
         fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Lama" } });
+        fireEvent.change(screen.getByLabelText("Perkiraan Pengiriman"), { target: { value: "2026-09-20" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
         expect(await screen.findByRole("alert")).toBeDefined();
         expect(setOpen).not.toHaveBeenCalledWith(false);
 
         fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Data" }));
         await waitFor(() => expect(detailMock).toHaveBeenCalled());
-        expect((screen.getByLabelText("Alasan Perubahan") as HTMLTextAreaElement).value).toBe("");
+        await waitFor(() => expect((screen.getByLabelText("Alasan Perubahan") as HTMLTextAreaElement).value).toBe(""));
         fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Baru" } });
+        fireEvent.change(screen.getByLabelText("Perkiraan Pengiriman"), { target: { value: "2026-09-21" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
         await waitFor(() => expect(amendMock).toHaveBeenLastCalledWith("po-a", expect.objectContaining({ expected_version: 4, reason: "Baru" })));
     });
 
     test("amend ignores a reload completion after unmount", async () => {
-        const conflict = Object.assign(new Error("Versi PO sudah berubah"), { status: 409 });
+        const conflict = new ApiClientError(409, "Versi PO sudah berubah");
         const latest = deferred<ResponsePurchaseOrderDTO>();
         const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
         amendMock.mockRejectedValueOnce(conflict);
         detailMock.mockReturnValue(latest.promise);
-        const { unmount } = render(<AmendDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} />, { wrapper });
+        const { unmount } = render(<AmendDrawer open={open} onOpenChange={setOpen} po={po} />, { wrapper });
 
         fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Perbarui" } });
+        fireEvent.change(screen.getByLabelText("Perkiraan Pengiriman"), { target: { value: "2026-09-20" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
         fireEvent.click(await screen.findByRole("button", { name: "Muat Ulang Data" }));
         unmount();
@@ -280,16 +283,17 @@ describe("PO lifecycle dialogs", () => {
         consoleError.mockRestore();
     });
 
-    test("amend 400 with a mixed mappable/unmappable issue surfaces both the field error and the global message", async () => {
-        amendMock.mockRejectedValueOnce(new ApiClientError(400, "Validasi gagal", {
+    test("amend 422 with a mixed mappable/unmappable issue surfaces both the field error and the global message", async () => {
+        amendMock.mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal", {
             details: [
                 { path: ["reason"], message: "Alasan tidak valid" },
                 { path: [], message: "PO tidak dapat diamend saat ini" },
             ],
         }));
-        render(<AmendDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} />, { wrapper });
+        render(<AmendDrawer open={open} onOpenChange={setOpen} po={po} />, { wrapper });
 
         fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Tambah lead time" } });
+        fireEvent.change(screen.getByLabelText("Perkiraan Pengiriman"), { target: { value: "2026-09-20" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
 
         expect(await screen.findByText("Alasan tidak valid")).toBeDefined();
