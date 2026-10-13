@@ -27,6 +27,7 @@ export const buildDefaultValues = (initial?: ResponsePurchaseOrderDTO): Purchase
             expected_version: initial.version,
             notes: initial.notes,
             currency: initial.currency,
+            supplier_currency: initial.supplier.currency,
                 exchange_rate: initial.currency === "IDR" ? undefined : String(initial.exchange_rate),
             exchange_rate_date: initial.exchange_rate_date
                     ? new Date(initial.exchange_rate_date).toISOString().slice(0, 10)

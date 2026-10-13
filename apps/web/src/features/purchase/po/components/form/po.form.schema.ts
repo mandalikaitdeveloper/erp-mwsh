@@ -47,7 +47,10 @@ export const PurchaseOrderFormSchema = RequestPurchaseOrderSchema.extend({
     items: z.array(PurchaseOrderFormItemSchema).min(1).max(100),
     charges: z.array(PurchaseOrderFormChargeSchema).max(20).optional(),
     payment_terms: z.array(PurchaseOrderFormPaymentTermSchema).max(20).optional(),
+    // FE-only baseline: the supplier's currency. toPurchaseOrderRequest builds fields explicitly, so it is never sent.
+    supplier_currency: RequestPurchaseOrderSchema.shape.currency,
 }).superRefine((value, ctx) => {
+    const currencyMismatch = value.supplier_currency !== undefined && value.currency !== undefined && value.currency !== value.supplier_currency;
     const seenRmSlugs = new Set<string>();
     value.items.forEach((item, index) => {
         if (seenRmSlugs.has(item.rm_slug)) ctx.addIssue({ code: "custom", path: ["items", index, "rm_slug"], message: "Raw Material tidak boleh duplikat dalam satu PO" });
@@ -61,7 +64,9 @@ export const PurchaseOrderFormSchema = RequestPurchaseOrderSchema.extend({
             && Number(item.unit_price) !== Number(item.master_unit_price);
         if (completeNumericText.test(item.ordered_qty) && ordered < allocated) ctx.addIssue({ code: "custom", path: ["items", index, "ordered_qty"], message: "Qty Order tidak boleh lebih kecil dari total alokasi Work Order" });
         if (item.allocations.length > 0 && completeNumericText.test(item.ordered_qty) && ordered !== allocated && !(item.override_reason ?? "").trim()) ctx.addIssue({ code: "custom", path: ["items", index, "override_reason"], message: "Alasan override wajib diisi" });
-        if (hasPriceOverride && !(item.override_reason ?? "").trim()) ctx.addIssue({ code: "custom", path: ["items", index, "override_reason"], message: "Alasan override harga wajib diisi" });
+        if (hasPriceOverride && !currencyMismatch && !(item.override_reason ?? "").trim()) ctx.addIssue({ code: "custom", path: ["items", index, "override_reason"], message: "Alasan override harga wajib diisi" });
+        if (currencyMismatch && !(item.override_reason ?? "").trim()) ctx.addIssue({ code: "custom", path: ["items", index, "override_reason"], message: "Alasan wajib diisi karena mata uang PO berbeda dari supplier" });
+        if (currencyMismatch && item.sync_master_price === true) ctx.addIssue({ code: "custom", path: ["items", index, "sync_master_price"], message: "Harga master tidak dapat disimpan karena mata uang PO berbeda dari supplier" });
     });
     if (value.currency && value.currency !== "IDR") {
         if (!value.exchange_rate || !completeNumericText.test(value.exchange_rate)) ctx.addIssue({ code: "custom", path: ["exchange_rate"], message: "Kurs wajib diisi untuk supplier non-IDR" });

@@ -5,6 +5,8 @@ import { useSetAtom } from "jotai";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
+import { PoCurrencySelect } from "./po-currency-select";
+import { PoExchangeRatePanel } from "./po-exchange-rate-panel";
 import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { TextareaForm } from "@/components/ui/form/text.area";
@@ -73,15 +75,21 @@ function useSupplierCurrencySync(
         if (supplier) setSelectedSupplierOption(supplier);
     }, [supplierSlug, suppliers]);
 
-    // Currency is supplier-derived; clear stale exchange data when returning to IDR.
+    // Reset to the supplier currency only when the supplier changes; a user-chosen currency survives re-renders.
+    const lastSupplierSlug = useRef<string | undefined>(undefined);
     useEffect(() => {
-        if (!selectedSupplier || form.getValues("currency") === selectedSupplier.currency) return;
-        form.setValue("currency", selectedSupplier.currency);
-        if (selectedSupplier.currency === "IDR") {
-            form.setValue("exchange_rate", undefined);
-            form.setValue("exchange_rate_date", null);
-        }
+        if (!selectedSupplier || lastSupplierSlug.current === selectedSupplier.slug) return;
+        const isInitialEdit = lastSupplierSlug.current === undefined && form.getValues("supplier_currency") !== undefined;
+        lastSupplierSlug.current = selectedSupplier.slug;
+        form.setValue("supplier_currency", selectedSupplier.currency);
+        if (!isInitialEdit) form.setValue("currency", selectedSupplier.currency);
     }, [form, selectedSupplier]);
+    // Clear stale exchange data when the PO currency returns to IDR.
+    useEffect(() => {
+        if (currency !== "IDR") return;
+        form.setValue("exchange_rate", undefined);
+        form.setValue("exchange_rate_date", null);
+    }, [currency, form]);
 
     useEffect(() => {
         if (isForeignCurrency && hasMasterRate && rates) {
@@ -162,6 +170,8 @@ export function PurchaseOrderEditor({
     const watchedCharges = useWatch({ control: form.control, name: "charges" }) ?? [];
     const foreignRateUnavailable = isForeignCurrency && !ratesLoading && (!hasMasterRate || Boolean(ratesError));
     const displayCurrency = currency || "IDR";
+    const supplierCurrency = form.watch("supplier_currency");
+    const currencyMismatch = supplierCurrency !== undefined && currency !== undefined && currency !== supplierCurrency;
     const calculatedGrandTotal = items.reduce((total, item) => {
         const quantity = item.ordered_qty;
         const price = item.unit_price;
@@ -286,6 +296,7 @@ export function PurchaseOrderEditor({
                                     </p>
                                 )}
                             </div>
+                            <PoCurrencySelect control={form.control} supplierCurrency={supplierCurrency} currency={currency} />
                             <div>
                                 <DatePickerForm
                                     name="po_date"
@@ -327,23 +338,7 @@ export function PurchaseOrderEditor({
                             </div>
                         </div>
 
-                        {isForeignCurrency && (
-                            <div className="rounded-md border border-border bg-muted/40 p-3">
-                                <div>
-                                    <p className="text-[10px] font-extrabold uppercase text-muted-foreground">
-                                        Kurs {currency} — supplier ini menggunakan mata uang non-IDR
-                                    </p>
-                                </div>
-                                {ratesLoading && <p className="mt-2 text-xs text-muted-foreground">Memuat kurs master...</p>}
-                                {!ratesLoading && masterRate !== undefined && rates && (
-                                    <p className="mt-2 text-xs text-muted-foreground">
-                                        Kurs master: <span className="font-mono text-foreground">1 {currency} = Rp{masterRate.toLocaleString("id-ID")}</span> · {rates.fetched_at.toLocaleDateString("id-ID")}
-                                        {rates.stale && <span className="ml-2 text-warning">Data kurs sudah kedaluwarsa.</span>}
-                                    </p>
-                                )}
-                                {foreignRateUnavailable && <p className="mt-2 text-xs text-destructive">Kurs master untuk {currency} tidak tersedia. Tidak dapat menyimpan PO.</p>}
-                            </div>
-                        )}
+                        {isForeignCurrency && currency && <PoExchangeRatePanel currency={currency} rates={rates} ratesLoading={ratesLoading} masterRate={masterRate} unavailable={foreignRateUnavailable} />}
 
                         <div className="flex flex-col gap-3">
                             <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Baris PO</p>
@@ -359,6 +354,7 @@ export function PurchaseOrderEditor({
                                     isEditing={Boolean(initial)}
                                     lineId={field.id}
                                     onSupplierRmTransitionChange={onSupplierRmTransitionChange}
+                                    currencyMismatch={currencyMismatch}
                                 />
                             ))}
                             <Button type="button" variant="outline" size="sm" className="w-fit" onClick={addLine}>

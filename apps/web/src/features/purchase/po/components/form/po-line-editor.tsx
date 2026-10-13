@@ -24,6 +24,7 @@ export function PoLineEditor({
     isEditing = false,
     lineId,
     onSupplierRmTransitionChange,
+    currencyMismatch = false,
 }: {
     index: number;
     onRemove?: () => void;
@@ -34,6 +35,8 @@ export function PoLineEditor({
     isEditing?: boolean;
     lineId: string;
     onSupplierRmTransitionChange?: (lineId: string, isBlocking: boolean) => void;
+    // PO currency differs from the supplier: master prices are in another currency.
+    currencyMismatch?: boolean;
 }) {
     const { control, watch, getValues, setValue, setError, clearErrors, formState } = useFormContext<PurchaseOrderFormValues>();
     const errors = formState.errors.items?.[index];
@@ -90,20 +93,21 @@ export function PoLineEditor({
     useEffect(() => {
         setValue(
             `items.${index}.master_unit_price`,
-            typeof masterPrice === "number" && Number.isFinite(masterPrice) ? String(masterPrice) : null,
+            !currencyMismatch && typeof masterPrice === "number" && Number.isFinite(masterPrice) ? String(masterPrice) : null,
             { shouldDirty: false },
         );
-    }, [index, masterPrice, setValue]);
+        if (currencyMismatch) setValue(`items.${index}.sync_master_price`, false);
+    }, [currencyMismatch, index, masterPrice, setValue]);
     useEffect(() => {
         const preserveInitialEditSnapshot = isEditing && !rmWasChangedRef.current;
-        if (preserveInitialEditSnapshot || !supplierSlug || !selectedRm || formState.dirtyFields.items?.[index]?.unit_price) return;
+        if (currencyMismatch || preserveInitialEditSnapshot || !supplierSlug || !selectedRm || formState.dirtyFields.items?.[index]?.unit_price) return;
         if (typeof masterPrice !== "number" || !Number.isFinite(masterPrice)) return;
 
         const priceKey = `${supplierSlug}:${selectedRm.slug}`;
         if (appliedMasterPriceRef.current === priceKey) return;
         appliedMasterPriceRef.current = priceKey;
         setValue(`items.${index}.unit_price`, String(masterPrice), { shouldDirty: false });
-    }, [formState.dirtyFields, index, isEditing, masterPrice, selectedRm, setValue, supplierSlug]);
+    }, [currencyMismatch, formState.dirtyFields, index, isEditing, masterPrice, selectedRm, setValue, supplierSlug]);
     useEffect(() => {
         const selected = rms.find((item) => item.slug === rm);
         if (selected && !supplierTransitioning && supplierSlug) {
@@ -260,7 +264,10 @@ export function PoLineEditor({
                                 suffix={CURRENCY_SYMBOL[currency]}
                                 error={errors?.unit_price}
                             />
-                            {rm && selectedRm && (
+                            {rm && selectedRm && currencyMismatch && (
+                                <p className="text-[11px] text-muted-foreground">Simpan ke harga master nonaktif: mata uang PO berbeda dari supplier.</p>
+                            )}
+                            {rm && selectedRm && !currencyMismatch && (
                                 <CheckboxForm
                                     name={`items.${index}.sync_master_price`}
                                     control={control}
