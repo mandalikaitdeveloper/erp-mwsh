@@ -57,7 +57,7 @@ Qty, item, RM, supplier, dan gudang tetap terkunci setelah ORDERED. Pengurangan 
 - `RequestPurchaseOrderSchema.currency` (sudah ada, saat ini diabaikan server) **dihormati**. Bila tidak dikirim → `Supplier.currency`.
 - Bila `currency ≠ Supplier.currency`:
   - harga master tidak dipakai sebagai default maupun pembanding; setiap baris **wajib** `override_reason` (perluasan BR-8), ditegakkan server;
-  - `sync_master_price = true` pada baris mana pun → 400 `PURCHASE_SYNC_PRICE_CURRENCY_MISMATCH` dengan path `items[i].sync_master_price`.
+  - `sync_master_price = true` pada baris mana pun → 422 `VALIDATION_ERROR` dengan path `items[i].sync_master_price` (pola error sync draft yang sudah ada).
 - Kurs draft tetap estimasi dari input client (perilaku sekarang, `resolvePurchaseExchangeRate`). Approve tetap mengunci kurs master untuk `po.currency` (`resolveApprovalRate` sudah generik per currency).
 - Alur Candidates ("tambah ke draft") tetap memakai currency supplier.
 - Approval correction/resubmit tidak berubah.
@@ -70,7 +70,7 @@ Permission `order`; status `ORDERED` atau `PARTIALLY_RECEIVED`; `expected_versio
 
 - Hanya item yang dikirim yang berubah; item lain tetap.
 - Kurs yang dipakai = kurs terkunci di PO (`po.exchange_rate`).
-- Snapshot baris (`unit_price_idr`, `line_total`, `line_total_idr`) dihitung ulang atas **qty efektif** (`ordered_qty − cancelled_qty`), konsisten dengan perhitungan total Cancel Sisa.
+- Snapshot baris (`unit_price_idr`, `line_total`, `line_total_idr`) dihitung ulang dengan `lineSnapshot(ordered_qty, unit_price, kurs)` — semantik yang sama dengan approve. Subtotal/total PO dihitung atas **qty efektif** (`ordered_qty − cancelled_qty`) **plus biaya**, konsisten dengan Cancel Sisa untuk qty.
 - `sync_master_price = true` hanya boleh bila `po.currency = Supplier.currency` **dan** supplier-material terdaftar; jika tidak → 400 dengan path baris. Bila valid, `SupplierMaterial.unit_price` ikut diperbarui dalam transaksi yang sama (perilaku sama dengan draft).
 - `override_reason` per baris **tidak** diminta di amend; alasan amend (wajib) adalah jejak auditnya. `override_reason` lama pada item tidak diubah.
 
@@ -89,7 +89,8 @@ Seluruh susunan biaya diganti (`PurchaseOrderChargeInputSchema`, sama dengan dra
 
 ### 4.6 Termin (BR-15 direvisi)
 
-- **Termin wajib dikirim bila total berubah** → jika tidak 400 `AMEND_PAYMENT_TERMS_REQUIRED`. Server tidak menyeimbangkan termin diam-diam.
+- **Termin wajib dikirim bila total berubah dan PO punya termin** → jika tidak 400 `AMEND_PAYMENT_TERMS_REQUIRED`. Server tidak menyeimbangkan termin diam-diam. Total hanya dihitung ulang bila `currency`, `items`, atau `charges` dikirim; amend ETA/termin saja memakai total tersimpan.
+- `payment_terms: []` diizinkan bila tidak ada termin PAID (PO tanpa termin, sama seperti draft).
 - Termin PAID wajib hadir (dicocokkan lewat `slug`) dengan `amount` dan `due_date` identik dengan tersimpan:
   - hilang / due date berubah → 400 `PAID_PAYMENT_TERM_LOCKED` (kode yang sudah ada);
   - nominal berubah → 400 `PAID_PAYMENT_TERM_AMOUNT_LOCKED` (kode yang sudah ada).
@@ -146,7 +147,7 @@ export type RequestPurchaseOrderAmendDTO = z.input<typeof RequestPurchaseOrderAm
 currency?: SupplierCurrency,
 exchange_rate?: number,
 exchange_rate_history_id?: string | null,
-items?: Array<{ item_slug: string, rm_name: string, unit_price: number, line_total: number }>, // hanya item yang berubah
+items?: Array<{ item_slug: string, rm_name: string, unit_price: number }>, // hanya item yang berubah
 charges?: Array<{ label: string, charge_type: "PERCENT" | "FIXED", percent_value: number | null, amount: number }>,
 subtotal_amount?: number,
 total_amount?: number,
@@ -157,7 +158,7 @@ total_amount_idr?: number,
 
 ### 5.3 Response
 
-`ResponsePurchaseOrderDTO` tidak berubah — detail sudah memuat item, harga, biaya, termin, `currency`, `exchange_rate`, dan supplier.
+`ResponsePurchaseOrderDTO.supplier` mendapat field **opsional** `currency` (diisi `resolveDetail`), agar drawer amend tahu apakah currency PO = currency supplier. Field lain tidak berubah.
 
 ## 6. Database
 
@@ -188,18 +189,18 @@ Semua di dalam satu `prisma.$transaction`:
 
 1. Validasi skema (middleware).
 2. `lockPurchaseOrder` (PO + supplier) → permission `order` → status ORDERED/PARTIALLY_RECEIVED → versi (409).
-3. Bila `currency` dikirim dan ≠ `po.currency`:
+3. `lockPurchaseOrderItems` (dibutuhkan untuk guard currency dan harga). Bila `currency` dikirim dan ≠ `po.currency`:
    a. ada termin PAID → `AMEND_CURRENCY_PAID_TERM_EXISTS`;
    b. tidak semua item hadir di `items` → `AMEND_CURRENCY_REQUIRES_ALL_PRICES`;
    c. `charges` tidak dikirim → `AMEND_CURRENCY_REQUIRES_CHARGES`;
    d. `resolveApprovalRate(tx, currency)` → bandingkan `snapshotId` dengan `expected_exchange_rate_history_id` → 409 `PURCHASE_EXCHANGE_RATE_CHANGED`.
-4. Bila `items` dikirim: `lockPurchaseOrderItems` → setiap `item_slug` harus milik PO (400) → validasi `sync_master_price` (§4.3) dengan supplier-material dibaca batch (`IN`).
+4. Bila `items` dikirim: setiap `item_slug` harus milik PO (422, path `items[i].item_slug`) → validasi `sync_master_price` (§4.3) dengan supplier-material dikunci batch (`IN ... FOR UPDATE`).
 5. Hitung snapshot baris, subtotal, biaya, total, dan IDR dengan kurs efektif (baru bila currency berubah, terkunci bila tidak), atas qty efektif.
 6. Termin (§4.6) berurutan: `AMEND_PAYMENT_TERMS_REQUIRED` → kunci PAID → `AMEND_TOTAL_BELOW_PAID` → penyusunan nominal → `PAYMENT_TERMS_EXCEED_TOTAL` / `PAYMENT_TERMS_TOTAL_MISMATCH`.
 7. Diff terhadap snapshot terkunci; tidak ada perubahan → 422 (sebelum penulisan apa pun).
 8. Penulisan:
-   - item yang berubah: satu `UPDATE purchase_order_items ... FROM unnest(...)` (tagged template, `Prisma.join`/array param, row type eksplisit) — tanpa `await` per baris;
-   - harga master untuk baris `sync_master_price`: satu `UPDATE supplier_materials ... FROM unnest(...)`;
+   - item yang berubah: satu `UPDATE purchase_order_items ... FROM (VALUES ...)` (tagged template + `Prisma.join`, pola `syncMasterPrices` yang sudah ada) — tanpa `await` per baris;
+   - harga master untuk baris `sync_master_price`: satu `UPDATE supplier_materials ... FROM (VALUES ...)`;
    - biaya: `deleteMany` + `createMany` bila berubah;
    - termin: logika replace-by-diff yang sudah ada;
    - PO: `updateMany({ where: { id, version } })` (currency/kurs bila berubah, subtotal, total, IDR, ETA, `payment_status`, `version + 1`, `updated_by`) → `count !== 1` → 409.
@@ -212,7 +213,7 @@ Receipt, reversal, cancel, pay, unpay, dan amend semuanya mengunci baris PO lebi
 
 ### 7.4 Controller & activity log
 
-`amendHandler` tipis: ambil payload via `getValidated`, panggil service, `logActivity(c, "UPDATE", <pesan>)` **satu baris per request** (kontrak dari spec activity-message 2026-09-24), `sendSuccess(c, data, 200)`. Pesan diperluas menjadi ringkasan bagian yang berubah, misalnya `Purchase Order di-amend {slug}: harga 3 item, currency USD→IDR, biaya, termin`.
+`amendHandler` tipis: ambil payload via `getValidated`, panggil service (mengembalikan `{ data, activity }`), `logActivity(c, "UPDATE", activity)` **satu baris per request** (kontrak dari spec activity-message 2026-09-24), `sendSuccess(c, data, 200)`. Pesan diperluas menjadi ringkasan bagian yang berubah, misalnya `Purchase Order di-amend {slug}: harga 3 item, currency USD→IDR, biaya, termin`.
 
 ### 7.5 Draft currency (create / replace)
 
@@ -229,11 +230,12 @@ Di `createDraft` / `replaceDraft`: `currency = body.currency ?? lockedSupplier.c
 | `AMEND_TOTAL_BELOW_PAID` | 400 | Total baru < Σ PAID |
 | `PAYMENT_TERMS_EXCEED_TOTAL` | 400 | Sisa untuk termin UNPAID terakhir ≤ 0 |
 | `PAYMENT_TERMS_TOTAL_MISMATCH` | 400 | Tidak ada UNPAID dan Σ PAID ≠ total |
-| `PURCHASE_SYNC_PRICE_CURRENCY_MISMATCH` | 400 | `sync_master_price` saat currency PO ≠ supplier |
+| (validasi, path `items[i].sync_master_price`) | 422 `VALIDATION_ERROR` | `sync_master_price` saat currency PO ≠ supplier atau supplier-material belum terdaftar — sama dengan error sync draft yang sudah ada, agar FE memetakan ke field |
 | `PAID_PAYMENT_TERM_LOCKED` / `PAID_PAYMENT_TERM_AMOUNT_LOCKED` | 400 | Sudah ada; arti nominal kini eksplisit |
 | `PURCHASE_EXCHANGE_RATE_CHANGED` | 409 | Sudah ada; dipakai ulang |
 | `PURCHASE_EXCHANGE_RATE_UNAVAILABLE` | 400 | Sudah ada; dipakai ulang |
-| (validasi) | 422 | Tidak ada perubahan |
+| (validasi, path `items[i].item_slug`) | 422 | `item_slug` bukan milik PO |
+| (validasi) | 422 | Tidak ada perubahan (`Tidak ada perubahan pada amend PO`) |
 
 ## 8. Frontend
 
@@ -277,7 +279,7 @@ Perilaku:
 - Select currency disabled bila ada termin PAID, dengan teks "Ada termin lunas — batalkan pelunasan dulu untuk mengganti mata uang".
 - Ganti currency → semua harga baru dikosongkan & wajib; biaya FIXED ditandai wajib dicek; kurs dari `useExchangeRates()`; kurs tidak tersedia → simpan diblokir.
 - Baris berubah di-highlight, harga lama dicoret.
-- Toggle `sync_master_price` disabled bila currency PO ≠ currency supplier atau supplier-material belum terdaftar (tooltip menjelaskan).
+- Toggle `sync_master_price` disabled bila currency PO ≠ `supplier.currency` atau `supplier.currency` tidak diketahui (tooltip menjelaskan). Supplier-material yang belum terdaftar ditolak server (422) dan dipetakan ke field baris.
 - Termin PAID read-only; UNPAID input nominal + due date + persen turunan; UNPAID terakhir read-only "Sisa otomatis"; total berubah → rebalance otomatis lewat termin terakhir sebelum user mengedit.
 - Pratinjau bukan otoritas; setelah sukses detail di-refetch.
 - 409 → `PoConflictNotice` + `useConflictReload` (sudah ada).
@@ -339,6 +341,8 @@ Gates: `bun run check` (conventions, architecture, typecheck) per paket terdampa
 
 - **Cancel Sisa tidak menyeimbangkan termin [Certain].** `cancelPurchaseOrder` (`po.service.ts:3252`) menurunkan `total_amount` tanpa menyentuh termin, sehingga Σ nominal termin > total setelah cancel. Amend v2 menuntut Σ = total, jadi amend berikutnya pada PO tersebut memaksa rebalance (FE melakukannya otomatis). Perbaikan di Cancel Sisa membutuhkan spec tersendiri.
 - **Persen termin pada PO hasil amend tidak lagi berjumlah tepat 100,00** (turunan dibulatkan). Tampilan apa pun yang menjumlahkan persen harus memakai nominal.
+
+- **Cancel Sisa membuang biaya dari total [Certain].** `cancelPurchaseOrder` memanggil `calculatePurchaseOrderTotals(lines, po.exchange_rate)` tanpa argumen `charges`, sehingga `total_amount` setelah cancel = subtotal tanpa biaya, dan `subtotal_amount` tidak diperbarui. Amend v2 menghitung total dengan biaya tersimpan, sehingga amend pertama setelah Cancel Sisa akan "mengembalikan" biaya ke total. Perbaikan Cancel Sisa butuh spec/bugfix tersendiri.
 
 ## 14. Risiko
 
