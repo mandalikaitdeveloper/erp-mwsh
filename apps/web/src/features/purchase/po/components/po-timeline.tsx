@@ -36,9 +36,16 @@ export function PurchaseOrderTimeline({ timeline, legacySkipped = false }: { tim
                         v{entry.before.version} → v{entry.after.version}
                     </p>
                     {entry.type === "AMENDED" && (
-                        <p className="mt-1 text-xs text-muted-foreground">
-                            ETA: {formatEta(entry.before.expected_delivery_date)} → {formatEta(entry.after.expected_delivery_date)}
-                        </p>
+                        <div className="mt-1 flex flex-col gap-0.5 text-xs text-muted-foreground">
+                            {formatEta(entry.before.expected_delivery_date) !== formatEta(entry.after.expected_delivery_date) && <p>ETA: {formatEta(entry.before.expected_delivery_date)} → {formatEta(entry.after.expected_delivery_date)}</p>}
+                            {entry.after.currency && <p>Mata uang: {entry.before.currency} → {entry.after.currency} (kurs {entry.before.exchange_rate?.toLocaleString("id-ID")} → {entry.after.exchange_rate?.toLocaleString("id-ID")})</p>}
+                            {(entry.after.items ?? []).map((item) => {
+                                const old = entry.before.items?.find((row) => row.item_slug === item.item_slug);
+                                return <p key={item.item_slug}>{item.rm_name}: {old?.unit_price.toLocaleString("id-ID")} → {item.unit_price.toLocaleString("id-ID")}</p>;
+                            })}
+                            {entry.after.charges && <p>Biaya: {(entry.before.charges ?? []).map((c) => c.label).join(", ") || "—"} → {entry.after.charges.map((c) => c.label).join(", ") || "—"}</p>}
+                            {entry.after.total_amount !== undefined && <p>Total: {entry.before.total_amount?.toLocaleString("id-ID")} → {entry.after.total_amount.toLocaleString("id-ID")}</p>}
+                        </div>
                     )}
                 </li>
             ))}

@@ -23,3 +23,17 @@ describe("PurchaseOrderTimeline", () => {
         expect(screen.getByText(/Perubahan jadwal/i)).toBeDefined();
     });
 });
+
+describe("PurchaseOrderTimeline AMENDED details", () => {
+    test("renders price, currency and total changes of an AMENDED entry", () => {
+        render(<PurchaseOrderTimeline timeline={[{
+            type: "AMENDED", reason: "Revisi", actor: "a@x.id", created_at: new Date("2026-10-13"),
+            before: { version: 2, expected_delivery_date: null, currency: "IDR", exchange_rate: 1, items: [{ item_slug: "poi-1", rm_name: "Ethanol", unit_price: 1000 }], total_amount: 22000 },
+            after: { version: 3, expected_delivery_date: null, currency: "USD", exchange_rate: 16000, items: [{ item_slug: "poi-1", rm_name: "Ethanol", unit_price: 0.07 }], total_amount: 1.35 },
+        }]} />);
+        expect(screen.getByText(/Mata uang: IDR → USD/)).toBeDefined();
+        expect(screen.getByText(/Ethanol:/)).toBeDefined();
+        expect(screen.getByText(/Total:/)).toBeDefined();
+        expect(screen.queryByText(/ETA:/)).toBeNull();
+    });
+});
