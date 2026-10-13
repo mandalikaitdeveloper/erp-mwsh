@@ -876,6 +876,16 @@ describe("Purchase Order line contract", () => {
     expect(parsed.line.estimated_arrival_date).toBeInstanceOf(Date);
   });
 
+  test("keeps every PO list filter except scope so the item view never drops one", () => {
+    const listKeys = Object.keys(QueryPurchaseOrderSchema.shape).filter((key) => key !== "scope").sort();
+    expect(Object.keys(QueryPurchaseOrderLineSchema.shape).sort()).toEqual(listKeys);
+  });
+
+  test("rejects unknown fields inside nested RM and supplier objects", () => {
+    expect(ResponsePurchaseOrderLineSchema.safeParse({ ...validLine, line: { ...validLine.line, rm: { ...validLine.line.rm, cost: 1 } } }).success).toBe(false);
+    expect(ResponsePurchaseOrderLineSchema.safeParse({ ...validLine, po: { ...validLine.po, supplier: { ...validLine.po.supplier, email: "x" } } }).success).toBe(false);
+  });
+
   test("rejects unknown fields and detail-only line fields", () => {
     expect(ResponsePurchaseOrderLineSchema.safeParse({ ...validLine, extra: 1 }).success).toBe(false);
     expect(ResponsePurchaseOrderLineSchema.safeParse({ ...validLine, line: { ...validLine.line, allocations: [] } }).success).toBe(false);

@@ -487,7 +487,7 @@ export const ResponsePurchaseOrderLineSchema = z.object({
     status: z.enum(PurchaseOrderStatus),
     currency: z.enum(SupplierCurrency),
     po_date: zDate,
-    supplier: z.object({ slug: z.string(), code: z.string(), name: z.string() }),
+    supplier: z.object({ slug: z.string(), code: z.string(), name: z.string() }).strict(),
   }).strict(),
   line: z.object({
     slug: z.string(),
@@ -496,7 +496,7 @@ export const ResponsePurchaseOrderLineSchema = z.object({
       code: z.string().nullable(),
       name: z.string(),
       uom: z.string().nullable(),
-    }),
+    }).strict(),
     ordered_qty: z.number().positive(),
     net_received_qty: z.number().nonnegative(),
     missing_qty: z.number().nonnegative(),
