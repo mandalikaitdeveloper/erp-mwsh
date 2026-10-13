@@ -58,4 +58,14 @@ describe("PurchaseOrderTimeline AMENDED details", () => {
         expect(screen.getByText("Ethanol: $10,00 → $12,00")).toBeDefined();
         expect(screen.getByText("Ethanol: $12,00 → Rp192.000")).toBeDefined();
     });
+
+    test("a price-only amend does not show a currency line when the currency is unchanged (Codex F5)", () => {
+        render(<PurchaseOrderTimeline currency="USD" timeline={[{
+            type: "AMENDED", reason: "Harga", actor: "a@x.id", created_at: new Date("2026-10-13"),
+            before: { version: 2, expected_delivery_date: null, currency: "USD", items: [{ item_slug: "poi-1", rm_name: "Ethanol", unit_price: 10 }] },
+            after: { version: 3, expected_delivery_date: null, currency: "USD", items: [{ item_slug: "poi-1", rm_name: "Ethanol", unit_price: 12 }] },
+        }]} />);
+        expect(screen.queryByText(/Mata uang:/)).toBeNull();
+        expect(screen.getByText("Ethanol: $10,00 → $12,00")).toBeDefined();
+    });
 });
