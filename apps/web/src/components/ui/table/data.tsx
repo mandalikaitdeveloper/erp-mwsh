@@ -66,7 +66,16 @@ const isVisibilityState = (value: unknown): value is VisibilityState =>
     !Array.isArray(value) &&
     Object.values(value).every((isVisible) => typeof isVisible === "boolean");
 
-export function DataTable<TData, TValue>({
+/** Keep 'select' pinned to the front of any column order. */
+const withSelectFirst = (order: ColumnOrderState): ColumnOrderState =>
+    order.includes("select") ? ["select", ...order.filter((id) => id !== "select")] : order;
+
+/** Remounts per tableId so each table starts from its own saved preferences. */
+export function DataTable<TData, TValue>(props: DataTableProps<TData, TValue>) {
+    return <DataTableView key={props.tableId} {...props} />;
+}
+
+function DataTableView<TData, TValue>({
     tableId,
     columns: userColumns,
     data,
@@ -109,21 +118,19 @@ export function DataTable<TData, TValue>({
               isVisibilityState,
           )
         : [{} as VisibilityState, () => {}];
-    const [persistedOrder, setPersistedOrder] = persistState
+    const [localOrder, setLocalOrder] = useState<ColumnOrderState>([]);
+    // The saved order may hold ids of columns not rendered yet (data-driven columns);
+    // `columnOrder` is its projection onto the current columns.
+    const [savedOrder, setSavedOrder] = persistState
         ? useLocalStorage<ColumnOrderState>(
               tableId ? `${tableId}-order` : `unpersisted-ord-${fallbackId}`,
               [],
               isColumnOrderState,
           )
-        : [[] as ColumnOrderState, () => {}];
+        : [localOrder, setLocalOrder];
 
     const [columnVisibility, setColumnVisibility] = useState<VisibilityState>(persistedVisibility);
-    // Keep 'select' pinned to the front; user may have a persisted order with it elsewhere
-    const [columnOrder, setColumnOrder] = useState<ColumnOrderState>(() => {
-        const base = enableReorder ? persistedOrder : [];
-        const withoutSelect = base.filter((id) => id !== "select");
-        return base.includes("select") ? ["select", ...withoutSelect] : base;
-    });
+    const [columnOrder, setColumnOrder] = useState<ColumnOrderState>(() => withSelectFirst(enableReorder ? savedOrder : []));
 
     // Sync with persistence ONLY if fully controlled by parent
     useEffect(() => {
@@ -137,12 +144,6 @@ export function DataTable<TData, TValue>({
             setPersistedVisibility(columnVisibility);
         }
     }, [columnVisibility, tableId]);
-
-    useEffect(() => {
-        if (tableId && enableReorder) {
-            setPersistedOrder(columnOrder);
-        }
-    }, [columnOrder, tableId, enableReorder]);
 
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
@@ -194,6 +195,13 @@ export function DataTable<TData, TValue>({
         return [selectColumn, ...baseColumns];
     }, [userColumns, enableMultiSelect]);
 
+    // User reorder: saved ids of columns not rendered right now stay in the saved order.
+    const updateColumnOrder = (updater: Updater<ColumnOrderState>) => {
+        const next = withSelectFirst(typeof updater === "function" ? updater(columnOrder) : updater);
+        setColumnOrder(next);
+        if (enableReorder) setSavedOrder([...next, ...savedOrder.filter((id) => !next.includes(id))]);
+    };
+
     const table = useReactTable({
         data,
         columns,
@@ -234,13 +242,7 @@ export function DataTable<TData, TValue>({
             setColumnVisibility(next);
             externalOnColumnVisibilityChange?.(updater);
         },
-        onColumnOrderChange: (updater) => {
-            setColumnOrder((prev) => {
-                const next = typeof updater === "function" ? updater(prev) : updater;
-                const withoutSelect = next.filter((id) => id !== "select");
-                return next.includes("select") ? ["select", ...withoutSelect] : next;
-            });
-        },
+        onColumnOrderChange: updateColumnOrder,
         getRowId,
         onPaginationChange: (updater) => {
             const next =
@@ -254,7 +256,15 @@ export function DataTable<TData, TValue>({
     const normalizedPinning = normalizePinning(pinning, table.getAllLeafColumns().map((column) => column.id), enableMultiSelect);
     table.setOptions((options) => ({ ...options, state: { ...options.state, columnPinning: normalizedPinning } }));
     const pinSignature = JSON.stringify(normalizedPinning);
-    useEffect(() => { if (pinningReady) setPinning(normalizedPinning); }, [pinSignature, setPinning, pinningReady]);
+    // Persist the normalized pins, keeping saved pins of columns not rendered yet.
+    useEffect(() => {
+        if (!pinningReady) return;
+        const leafIds = new Set(table.getAllLeafColumns().map((column) => column.id));
+        setPinning((saved) => ({
+            left: [...normalizedPinning.left, ...(saved.left ?? []).filter((id) => !leafIds.has(id))],
+            right: [...normalizedPinning.right, ...(saved.right ?? []).filter((id) => !leafIds.has(id))],
+        }));
+    }, [pinSignature, setPinning, pinningReady]);
     const layoutRevision = JSON.stringify([columnOrder, columnVisibility, page]);
     const visibleColumnIds = table.getHeaderGroups().at(-1)?.headers.map((header) => header.column.id) ?? [];
     const visibleColumnSignature = visibleColumnIds.join("|");
@@ -269,47 +279,14 @@ export function DataTable<TData, TValue>({
         setIsOverflowing(scrollWidth > clientWidth);
     }, [data, columns, columnVisibility]);
 
-    // Synchronize column order with actual columns (handling added/removed columns like 'select')
+    // Project the saved order onto the actual columns (handling added/removed columns like 'select');
+    // columns without a saved position are appended. Never writes back, so late columns keep their place.
     useEffect(() => {
         const allColumnIds = table.getAllLeafColumns().map((c) => c.id);
-
-        setColumnOrder((prevOrder) => {
-            // Filter out stale IDs
-            const filteredOrder = prevOrder.filter((id) => allColumnIds.includes(id));
-
-            // Find missing IDs
-            const missingIds = allColumnIds.filter((id) => !filteredOrder.includes(id));
-
-            // If nothing changed, return previous state
-            if (
-                missingIds.length === 0 &&
-                filteredOrder.length === prevOrder.length &&
-                prevOrder.length > 0
-            ) {
-                return prevOrder;
-            }
-
-            // If prevOrder was empty, just use all identifiers
-            if (prevOrder.length === 0) return allColumnIds;
-
-            // Otherwise, construct new order
-            let newOrder = [...filteredOrder];
-
-            // If 'select' is missing and should be there, put it at the start
-            if (missingIds.includes("select")) {
-                newOrder = ["select", ...newOrder];
-            }
-
-            // Add remaining missing IDs at the end
-            missingIds
-                .filter((id) => id !== "select")
-                .forEach((id) => {
-                    if (!newOrder.includes(id)) newOrder.push(id);
-                });
-
-            return newOrder;
-        });
-    }, [columns, enableMultiSelect]);
+        const base = enableReorder ? savedOrder.filter((id) => allColumnIds.includes(id)) : [];
+        const next = withSelectFirst([...base, ...allColumnIds.filter((id) => !base.includes(id))]);
+        setColumnOrder((prevOrder) => (prevOrder.join("\u0000") === next.join("\u0000") ? prevOrder : next));
+    }, [columns, enableMultiSelect, enableReorder, savedOrder]);
 
     return (
         <div className="flex flex-col gap-3 w-full">
@@ -328,7 +305,7 @@ export function DataTable<TData, TValue>({
                 </div>
 
                 <ColumnSettings table={table} columnOrder={columnOrder} enableReorder={enableReorder}
-                    onOrderChange={setColumnOrder} onResetPinning={resetPinning} />
+                    onOrderChange={updateColumnOrder} onResetPinning={resetPinning} />
             </div>
 
             {/* MAIN TABLE CONTAINER */}
@@ -359,7 +336,7 @@ export function DataTable<TData, TValue>({
                     className="overflow-auto max-h-[600px] scrollbar-thin scrollbar-thumb-border"
                 >
                     <DataTableGrid table={table} columnOrder={columnOrder} enableReorder={enableReorder}
-                        setColumnOrder={setColumnOrder} renderSubComponent={renderSubComponent}
+                        setColumnOrder={updateColumnOrder} renderSubComponent={renderSubComponent}
                         showFooter={showFooter} stickyFirstColumn={stickyFirstColumn} />
                 </div>
             </div>

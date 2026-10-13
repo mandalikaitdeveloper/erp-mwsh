@@ -77,10 +77,9 @@ describe("DataTable grid borders", () => {
         );
 
         expect(screen.getByRole("table")).toBeTruthy();
-        expect(JSON.parse(window.localStorage.getItem("forecast-table-order") ?? "null")).toEqual([
-            "code",
-            "name",
-        ]);
+        // Only user reorders are saved; the derived default order is never written back.
+        expect(JSON.parse(window.localStorage.getItem("forecast-table-order") ?? "null")).toEqual([]);
+        expect(screen.getAllByRole("columnheader").map((cell) => cell.dataset.columnId)).toEqual(["code", "name"]);
         expect(JSON.parse(window.localStorage.getItem("forecast-table-visibility") ?? "null")).toEqual({});
     });
 });

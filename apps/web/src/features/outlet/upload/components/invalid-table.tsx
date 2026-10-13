@@ -33,8 +33,8 @@ export function InvalidTable({ kind, uploadId, count, busy, onSessionInvalid }: 
             <div role="alert" className="space-y-3 rounded-md border border-destructive/25 bg-destructive/5 p-3 text-sm text-destructive"><p>{error}</p><Button type="button" variant="outline" disabled={busy || report.isFetching} onClick={() => void report.refetch()}>Coba lagi</Button></div> :
             <fieldset disabled={busy} className="min-w-0 [&_td]:border [&_td]:border-border [&_th]:border [&_th]:border-border">
                 <legend className="sr-only">Detail baris invalid</legend>
-                <DataTable columns={columns} data={report.data?.invalid.items ?? []} page={query.page} pageSize={query.take}
-                    total={report.data?.invalid.total ?? count} enableReorder={false} persistState={false} pageLength={[25, 50, 100]}
+                <DataTable tableId="outlet-upload-invalid-table" columns={columns} data={report.data?.invalid.items ?? []} page={query.page} pageSize={query.take}
+                    total={report.data?.invalid.total ?? count} enableReorder={false} pageLength={[25, 50, 100]}
                     getRowId={(row) => String(row.row_number)}
                     onPageChange={(page) => { if (!busy) setQuery((prev) => ({ ...prev, page })); }}
                     onPageSizeChange={(take) => { if (!busy) setQuery({ page: 1, take }); }} />

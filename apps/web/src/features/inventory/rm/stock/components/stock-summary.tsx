@@ -74,7 +74,6 @@ export function RMStockSummaryPage() {
                             onPageChange={table.setPage}
                             onPageSizeChange={table.setPageSize}
                             enableReorder={false}
-                            persistState={false}
                         />
                     )}
                 </CardContent>

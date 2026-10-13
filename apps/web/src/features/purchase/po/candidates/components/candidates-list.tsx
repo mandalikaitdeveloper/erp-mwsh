@@ -155,7 +155,6 @@ export function RmCandidatesList({
                                 onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
                                 getRowId={(row) => row.rm_slug}
                                 enableReorder={false}
-                                persistState={false}
                             />
                             <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/40 p-3 md:flex-row md:items-end md:justify-between">
                                 <div className="space-y-0.5">
