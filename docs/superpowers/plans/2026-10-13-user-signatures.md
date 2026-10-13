@@ -17,6 +17,39 @@
 - Executor: `PENDING`
 - Branch: `feature/user-signatures` (base `main`, merged at `2d11dd38`)
 - Contract commit: `PENDING` (recorded after Task 2)
+- Baseline commit: `PENDING` (recorded in Task 0)
+
+**Mode gate:** while `Execution mode` is `PENDING`, execution MUST NOT start (not even Task 0). The user chooses `1 = FULL EXECUTION` or `2 = STEP-BY-STEP`; the executor identity never fills the mode.
+
+### Checkpoints
+
+| Checkpoint | FULL EXECUTION | STEP-BY-STEP |
+|------------|----------------|--------------|
+| CP0 — after Task 0 baseline | Continue only if the baseline matches the Known Baseline Failures list; any other failure → STOP and ask the user | STOP: present baseline evidence, wait for approval |
+| CP1 — after Task 2 (contract commit) | Continue | STOP: wait for approval |
+| CP2 — after each BE/FE layer task (3, 4, 6, 7, 8) | Continue | STOP: wait for approval |
+| CP3 — after review findings (Tasks 5, 9, 10) | Builder fixes CONFIRMED low/medium findings that do not change the spec, then independent re-review. STOP and ask the user for any high/critical finding, any finding that changes spec behavior, or any reviewer/builder disagreement | STOP: present findings + proposed dispositions, wait for approval before any fix |
+| CP4 — before `finishing-a-development-branch` | STOP: present final evidence | STOP: present final evidence |
+
+### Review independence (applies to Tasks 5, 9, 10)
+
+- Reviewer = a fresh subagent that did not write the code under review, dispatched **read-only** (no Edit/Write, no commits). The controller does not review its own implementation.
+- Reviewer output: findings with severity, evidence (`file:line`), and CONFIRMED/PLAUSIBLE verdict, against an exact commit hash.
+- Fixes are applied by the builder (the track implementer), never by the reviewer, after the CP3 rule for the active mode.
+- Every fix commit gets a re-review by an independent read-only reviewer scoped to `git diff <reviewed-commit>..<fix-commit>`, plus the affected tests. Repeat until no open high/medium findings.
+
+## Known Baseline Failures (not caused by this branch)
+
+| Test | Evidence | Since | Disposition |
+|------|----------|-------|-------------|
+| `apps/api/src/test/forecast/forecast.service.test.ts` → `forecast.service.get > uses a constant number of database calls` (expected 10 queries, received 11) | `docs/superpowers/reviews/2026-10-13-po-item-view/verification.md:33` — reproduced on base `dd54f512` | before `dd54f512` | Out of scope. Re-confirm in Task 0; do not fix on this branch unless the user decides otherwise at CP0. Report it separately in the PR. |
+
+A gate counts as green for this branch when it exits 0, **or** when its only failures are exactly the rows above with identical failure messages as recorded in Task 0. Any new or changed failure blocks.
+
+## Handoff Notes (outside this feature)
+
+- PR #96 (PO per-item view): browser/visual verification of `/purchase/po/local` is still outstanding per `docs/superpowers/reviews/2026-10-13-po-item-view/verification.md:51`. Tests and builds on this branch are **not** evidence for that UI; Task 8 browser evidence covers `/me` only.
+- The forecast query-count failure above needs its own bugfix branch (`systematic-debugging`).
 
 ## Global Constraints (carried from spec SOP Compliance)
 
@@ -42,7 +75,7 @@ Testing (`docs/conventions/testing-policy.md`):
 ## Dependency Order
 
 ```
-Task 1 (DB) → Task 2 (shared contract, commit = contract handoff)
+Task 0 (test DB + baseline) → CP0 → Task 1 (DB) → Task 2 (shared contract, commit = contract handoff) → CP1
    ├── BE track: Task 3 → Task 4 → Task 5
    └── FE track: Task 6 → Task 7 → Task 8 → Task 9      (does not wait for BE)
 Task 10 (integration review + full gates) after both tracks
@@ -77,6 +110,72 @@ BE and FE tracks own disjoint files and may run in parallel after Task 2. Only t
 
 ---
 
+### TASK 0: Test database prerequisite and baseline
+
+**REQUIRED SKILL:** `backend-testing`, `verification-before-completion`
+
+**Owner / boundary:** controller; acquires the test DB slot (PostgreSQL `flamboyan_test` + Redis DB `2` from `apps/api/.env.test`). No source edits. Working dir: `apps/api`.
+
+**Verification:** test DB reachable and at the latest migration; baseline API suite result recorded; failures match the Known Baseline Failures table exactly.
+
+- [ ] **Step 1: Validate the target**
+
+```bash
+export TEST_DB_URL="$(grep -E '^DATABASE_URL=' .env.test | cut -d= -f2- | tr -d '"')"
+echo "$TEST_DB_URL" | grep -Eq '/[A-Za-z0-9_]+_test(\?|$)' && echo TARGET_OK
+grep -E '^REDIS_DB=' .env.test
+```
+Expected: `TARGET_OK` and `REDIS_DB=2`. Otherwise STOP — never run Prisma CLI or tests against a non-`_test` target.
+Record owner, target (no password), and session ID in the Evidence Log.
+
+- [ ] **Step 2: Check the database exists and is reachable**
+
+```bash
+psql "${TEST_DB_URL%%\?*}" -c 'select 1' -tA
+```
+Expected: `1`.
+- `database "flamboyan_test" does not exist` → create it (non-destructive):
+  ```bash
+  createdb -h localhost -p 5432 -U Flamboyan flamboyan_test
+  ```
+- Connection refused → STOP: PostgreSQL is not running; ask the user.
+- Database exists but is corrupted / migrations cannot apply (Step 3 fails with a checksum, `P3009` failed-migration, or schema drift unrelated to this branch) → STOP and ask the user before any `dropdb` / `prisma migrate reset`. Recreating the test DB is destructive and needs explicit approval at that moment.
+
+- [ ] **Step 3: Apply all migrations and generate the client**
+
+```bash
+DATABASE_URL="$TEST_DB_URL" bunx prisma migrate deploy
+DATABASE_URL="$TEST_DB_URL" bunx prisma migrate status
+bunx prisma generate
+```
+Expected: `migrate status` → `Database schema is up to date!`.
+
+- [ ] **Step 4: Baseline API suite**
+
+```bash
+git rev-parse --short HEAD
+bun run test 2>&1 | tee "$TMPDIR/sig-baseline-api.log" | tail -40
+```
+Expected: pass count recorded; failures limited to the Known Baseline Failures table (currently `forecast.service.get > uses a constant number of database calls`, expected 10, received 11). Record the commit as **Baseline commit**, the pass/fail counts, and the exact failure message in the Evidence Log.
+Any other failure → STOP (CP0) — a red baseline is not silently attributed to this feature.
+
+- [ ] **Step 5: Baseline web logic + shared**
+
+```bash
+cd ../web && bun run test:logic 2>&1 | tail -15
+cd ../../packages/shared && bun test 2>&1 | tail -5
+```
+Expected: both pass. Record counts. Any failure → STOP (CP0).
+
+- [ ] **Step 6: Confirm no runner is left behind**
+
+```bash
+pgrep -fl "bun test" || echo NO_RUNNERS
+```
+Expected: `NO_RUNNERS`. Keep the slot for Task 1.
+
+---
+
 ### TASK 1: Database — `UserSignature` model and migration
 
 **REQUIRED SKILL:** `backend-database`, `backend-type-safety`
@@ -85,27 +184,20 @@ BE and FE tracks own disjoint files and may run in parallel after Task 2. Only t
 
 **Verification:** migration applied to the test DB, `prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code` against the test DB exits `0` (no drift).
 
-- [ ] **Step 1: Validate the test DB target**
+- [ ] **Step 1: Re-export and re-validate the target** (new shell sessions lose Task 0's variable)
 
-Run from `apps/api`:
-```bash
-grep -E '^DATABASE_URL=' .env.test
-```
-Expected: a URL whose database name ends with `_test` (e.g. `flamboyan_test`). Export it for this task only:
 ```bash
 export TEST_DB_URL="$(grep -E '^DATABASE_URL=' .env.test | cut -d= -f2- | tr -d '"')"
-echo "$TEST_DB_URL" | grep -q '_test' && echo OK
+echo "$TEST_DB_URL" | grep -Eq '/[A-Za-z0-9_]+_test(\?|$)' && echo TARGET_OK
 ```
-Expected: `OK`. If not `OK`, STOP — do not run Prisma CLI.
+Expected: `TARGET_OK`. Otherwise STOP.
 
-Record in the Evidence Log: owner, `TEST_DB_URL` (without password), command list.
-
-- [ ] **Step 2: Confirm the test DB is at the latest migration (baseline)**
+- [ ] **Step 2: Confirm Task 0 state still holds**
 
 ```bash
 DATABASE_URL="$TEST_DB_URL" bunx prisma migrate status
 ```
-Expected: `Database schema is up to date!`. If pending migrations exist, run `DATABASE_URL="$TEST_DB_URL" bunx prisma migrate deploy` first and re-check.
+Expected: `Database schema is up to date!` (Task 0 applied everything). Anything else → STOP and return to Task 0.
 
 - [ ] **Step 3: Add the model to `schema.prisma`**
 
@@ -324,7 +416,9 @@ import {
     uploadSignature,
     deleteSignature,
 } from "../../../modules/application/me/signature/signature.service.js";
-import { AppError, ConflictError, NotFoundError, ValidationError } from "../../../lib/errors.js";
+import {
+    AppError, ConflictError, ImageProcessError, NotFoundError, StorageError, ValidationError,
+} from "../../../lib/errors.js";
 
 // spyOn (not mock.module) keeps mocks scoped to this file.
 const mockPutObject    = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
@@ -441,6 +535,76 @@ describe("uploadSignature", () => {
         }
         expect(results.some((r) => r.status === "fulfilled")).toBe(true);
     });
+
+    test("presign failure after commit keeps the committed row and its object", async () => {
+        mockPresignUrl.mockImplementationOnce(() => { throw new Error("presign boom"); });
+
+        await expect(uploadSignature(ownerA, pngFile())).rejects.toThrow("presign boom");
+
+        const active = await prisma.userSignature.findFirstOrThrow({ where: { user_id: ownerA.userId, deactivated_at: null } });
+        const [uploadedKey] = mockPutObject.mock.calls[0]!;
+        expect(active.file_key).toBe(uploadedKey);
+        expect(mockDeleteObject).not.toHaveBeenCalled();
+    });
+});
+
+describe("uploadSignature rejections keep the existing active signature", () => {
+    let existing: { id: string; file_key: string };
+
+    beforeEach(async () => {
+        const uploaded = await uploadSignature(ownerA, pngFile());
+        existing = await prisma.userSignature.findUniqueOrThrow({ where: { id: uploaded.id }, select: { id: true, file_key: true } });
+        mockPutObject.mockClear();
+        mockDeleteObject.mockClear();
+    });
+
+    async function expectExistingUnchanged() {
+        const rows = await prisma.userSignature.findMany({ where: { user_id: ownerA.userId } });
+        expect(rows).toHaveLength(1);
+        expect(rows[0]!.id).toBe(existing.id);
+        expect(rows[0]!.deactivated_at).toBeNull();
+        expect(mockDeleteObject).not.toHaveBeenCalledWith(existing.file_key);
+    }
+
+    test("unsupported MIME", async () => {
+        await expect(uploadSignature(ownerA, pngFile(16, "image/gif"))).rejects.toThrow(ValidationError);
+        expect(mockPutObject).not.toHaveBeenCalled();
+        await expectExistingUnchanged();
+    });
+
+    test("file larger than 2 MB", async () => {
+        await expect(uploadSignature(ownerA, pngFile(2 * 1024 * 1024 + 1))).rejects.toThrow(AppError);
+        expect(mockPutObject).not.toHaveBeenCalled();
+        await expectExistingUnchanged();
+    });
+
+    test("corrupt image (toWebp fails)", async () => {
+        mockToWebp.mockImplementationOnce(async () => { throw new ImageProcessError(); });
+        await expect(uploadSignature(ownerA, pngFile())).rejects.toThrow(ImageProcessError);
+        expect(mockPutObject).not.toHaveBeenCalled();
+        await expectExistingUnchanged();
+    });
+
+    test("S3 upload failure", async () => {
+        mockPutObject.mockImplementationOnce(async () => { throw new StorageError("Failed to upload file", "S3_UPLOAD_ERROR"); });
+        await expect(uploadSignature(ownerA, pngFile())).rejects.toThrow(StorageError);
+        await expectExistingUnchanged();
+    });
+
+    test("transaction failure removes only the new object", async () => {
+        // [Likely] the PrismaClient instance method is spy-able; if spyOn throws
+        // "not configurable", STOP and report — do not drop this test.
+        const txSpy = spyOn(prisma, "$transaction").mockImplementationOnce(async () => { throw new Error("tx boom"); });
+        try {
+            await expect(uploadSignature(ownerA, pngFile())).rejects.toThrow("tx boom");
+        } finally {
+            txSpy.mockRestore();
+        }
+        const [newKey] = mockPutObject.mock.calls[0]!;
+        expect(newKey).not.toBe(existing.file_key);
+        expect(mockDeleteObject).toHaveBeenCalledWith(newKey);
+        await expectExistingUnchanged();
+    });
 });
 
 describe("deleteSignature", () => {
@@ -548,8 +712,9 @@ export async function uploadSignature(
     // S3 first: the DB row is a permanent reference and must never point at a missing object.
     await putObject(key, webp, "image/webp");
 
+    let row: SignatureRow;
     try {
-        const row = await prisma.$transaction(async (tx) => {
+        row = await prisma.$transaction(async (tx) => {
             await tx.userSignature.updateMany({
                 where: { user_id: owner.userId, deactivated_at: null },
                 data: { deactivated_at: new Date() },
@@ -559,8 +724,8 @@ export async function uploadSignature(
                 select: signatureSelect,
             });
         });
-        return toSignatureDTO(row);
     } catch (err) {
+        // Cleanup is limited to transaction failure: after commit the row references this object.
         deleteObject(key).catch(() => {});
         if (isPrismaUniqueError(err)) {
             throw new ConflictError(
@@ -570,6 +735,8 @@ export async function uploadSignature(
         }
         throw err;
     }
+    // Built outside the try: a presign failure after commit must never delete the committed object.
+    return toSignatureDTO(row);
 }
 
 export async function deleteSignature(userId: string): Promise<{ ok: true }> {
@@ -897,15 +1064,17 @@ git commit -m "feat(me): expose /me/signature endpoints"
 
 **REQUIRED SKILL:** `backend-security-review`, `backend-code-review`
 
-**Owner / boundary:** BE track reviewer (fresh agent or controller). Read-only except fixes to Task 3/4 files.
+**Owner / boundary:** reviewer = fresh **read-only** subagent that did not build Tasks 3–4 (see "Review independence"). Fixes = BE builder. Re-review = another read-only dispatch.
 
-**Verification:** both reviews recorded in the Evidence Log with findings and dispositions; any fix re-runs Task 4 Step 7 command → pass.
+**Verification:** reviews recorded against an exact commit with findings + dispositions; CP3 applied for the active mode; after fixes, Task 4 Step 7 command passes and an independent re-review reports no open high/medium findings.
 
-- [ ] **Step 1:** Run `backend-security-review` over `apps/api/src/modules/application/me/signature/**` and the migration. Must explicitly check: no client-supplied IDs (IDOR), MIME + size + sharp re-encode, bodyLimit, presigned GET only, no S3 key leak beyond the presigned URL, activity log on mutations.
-- [ ] **Step 2:** Run `backend-code-review` on the same diff (`git diff <contract-commit>..HEAD -- apps/api`).
-- [ ] **Step 3:** Fix confirmed findings with a failing test first where behavior changes; re-run Task 4 Step 7 + `bun run gate`.
-- [ ] **Step 4:** Release the test DB slot in the Evidence Log (confirm no `bun test` processes remain: `pgrep -fl "bun test"` → empty).
-- [ ] **Step 5: Commit** fixes (if any): `git commit -m "fix(me): address signature backend review findings"`.
+- [ ] **Step 1: Freeze the review target** — `git rev-parse --short HEAD` → record as `BE review commit`.
+- [ ] **Step 2: Dispatch read-only `backend-security-review`** over `apps/api/src/modules/application/me/signature/**` and the migration. Must check: no client-supplied IDs (IDOR), MIME + size + sharp re-encode, bodyLimit, presigned GET only, no S3 key leak beyond the presigned URL, activity log on mutations, cleanup only on transaction failure.
+- [ ] **Step 3: Dispatch read-only `backend-code-review`** on `git diff <contract-commit>..<BE review commit> -- apps/api`.
+- [ ] **Step 4: CP3** — record findings and proposed dispositions; apply the CP3 rule for the active mode (STEP-BY-STEP stops here for approval).
+- [ ] **Step 5: Builder fixes** approved/CONFIRMED findings: failing test first when behavior changes, then `NODE_ENV=test bun test --serial --timeout 60000 src/test/me/signature src/test/user/user.service.test.ts` + `bun run gate` → pass. Commit: `git commit -m "fix(me): address signature backend review findings"`.
+- [ ] **Step 6: Independent re-review** (read-only) of `git diff <BE review commit>..HEAD` → no open high/medium findings; otherwise loop Steps 4–6.
+- [ ] **Step 7:** Release the test DB slot in the Evidence Log after `pgrep -fl "bun test"` → empty.
 
 ---
 
@@ -1492,14 +1661,16 @@ git commit -m "feat(web): add signature card to profile page"
 
 **REQUIRED SKILL:** `frontend-security-review`, `frontend-code-review`
 
-**Owner / boundary:** FE track reviewer. Read-only except fixes to Task 6–8 files.
+**Owner / boundary:** reviewer = fresh **read-only** subagent that did not build Tasks 6–8. Fixes = FE builder. Re-review = another read-only dispatch.
 
-**Verification:** reviews recorded; after any fix `cd apps/web && bun run gate` → exit 0.
+**Verification:** reviews recorded against an exact commit; CP3 applied; after fixes `cd apps/web && bun run gate` → exit 0 and an independent re-review reports no open high/medium findings.
 
-- [ ] **Step 1:** `frontend-security-review` on `apps/web/src/features/me/signature/**`: no token/URL persistence beyond React Query memory, `<img src>` only from the parsed contract, no `dangerouslySetInnerHTML`, no new `VITE_` vars.
-- [ ] **Step 2:** `frontend-code-review` on `git diff <contract-commit>..HEAD -- apps/web`.
-- [ ] **Step 3:** Fix confirmed findings (failing hook/service test first when logic changes); run `bun run gate`.
-- [ ] **Step 4: Commit** fixes (if any): `git commit -m "fix(web): address signature frontend review findings"`.
+- [ ] **Step 1: Freeze the review target** — `git rev-parse --short HEAD` → record as `FE review commit`.
+- [ ] **Step 2: Dispatch read-only `frontend-security-review`** on `apps/web/src/features/me/signature/**`: no token/URL persistence beyond React Query memory, `<img src>` only from the parsed contract, no `dangerouslySetInnerHTML`, no new `VITE_` vars.
+- [ ] **Step 3: Dispatch read-only `frontend-code-review`** on `git diff <contract-commit>..<FE review commit> -- apps/web`.
+- [ ] **Step 4: CP3** — record findings and dispositions; apply the CP3 rule for the active mode.
+- [ ] **Step 5: Builder fixes** approved/CONFIRMED findings (failing hook/service test first when logic changes; browser re-check for UI changes); `bun run gate` → exit 0. Commit: `git commit -m "fix(web): address signature frontend review findings"`.
+- [ ] **Step 6: Independent re-review** (read-only) of `git diff <FE review commit>..HEAD` → no open high/medium findings; otherwise loop Steps 4–6.
 
 ---
 
@@ -1507,9 +1678,9 @@ git commit -m "feat(web): add signature card to profile page"
 
 **REQUIRED SKILL:** `requesting-code-review`, `verification-before-completion`
 
-**Owner / boundary:** controller. Requires Task 5 and Task 9 closed. Acquire the test DB slot.
+**Owner / boundary:** controller runs gates; whole-branch review = fresh read-only subagent; fixes = the owning track's builder. Requires Task 5 and Task 9 closed. Acquire the test DB slot.
 
-**Verification:** every command below exits 0 on the final commit; results recorded with the commit hash.
+**Verification:** every gate below is green per the Known Baseline Failures rule (exit 0, or only the recorded baseline failures with identical messages) on the final commit; results recorded with the commit hash. Never report "all gates pass" while a baseline failure is present — report it explicitly.
 
 - [ ] **Step 1: Fresh gates** (serialize; memory-heavy)
 
@@ -1518,11 +1689,12 @@ cd packages/shared && bun run gate
 cd ../../apps/api && bun run gate && bun run test
 cd ../web && bun run gate && bun run test:ui
 ```
-Expected: all exit 0. Record pass/fail counts.
+Expected: shared and web exit 0. API `bun run test` exits 0, or fails **only** with the Known Baseline Failures entry and the same message recorded in Task 0. Compare against `$TMPDIR/sig-baseline-api.log`; any new failure blocks. Record pass/fail counts per package.
 
 - [ ] **Step 2: Acceptance check** — map spec §9 criteria 1–8 to evidence (test name or screenshot) in the Evidence Log.
-- [ ] **Step 3: Whole-branch review** via `requesting-code-review` over `git diff main...HEAD`.
-- [ ] **Step 4:** Resolve findings, re-run only affected checks, release the test DB slot, then hand off to `finishing-a-development-branch`.
+- [ ] **Step 3: Whole-branch review** — dispatch `requesting-code-review` as a read-only subagent over `git diff main...HEAD` at a frozen commit.
+- [ ] **Step 4: CP3** for its findings; builder fixes; independent re-review of the fix range; re-run only affected checks.
+- [ ] **Step 5:** Release the test DB slot, then **CP4**: present final evidence (including the baseline failure and the Handoff Notes) before `finishing-a-development-branch`.
 
 ---
 
