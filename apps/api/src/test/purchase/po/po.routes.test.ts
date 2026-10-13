@@ -567,8 +567,8 @@ describe("purchase PO HTTP lifecycle", () => {
         const amended = (await amendRes.json()).data;
         expect(amended).toMatchObject({ expected_delivery_date: "2026-09-20T00:00:00.000Z", notes: null });
         expect(amended.items[0]).toMatchObject({ ordered_qty: 40, unit_price: 1000 });
-        const amendActivity = await prisma.loggingActivity.findFirst({ where: { email: ACTOR, activity: "UPDATE", description: `Purchase Order di-amend ${draft.slug}` } });
-        expect(amendActivity?.description).toBe(`Purchase Order di-amend ${draft.slug}`);
+        const amendActivity = await prisma.loggingActivity.findFirst({ where: { email: ACTOR, activity: "UPDATE", description: `Purchase Order di-amend ${draft.slug}: ETA` } });
+        expect(amendActivity?.description).toBe(`Purchase Order di-amend ${draft.slug}: ETA`);
 
         const cancelRes = await app.request(`/api/app/purchase/po/${draft.slug}/cancel`, {
             method: "PATCH",
@@ -609,7 +609,7 @@ describe("purchase PO HTTP lifecycle", () => {
         });
 
         expect(response.status).toBe(422);
-        expect(await response.json()).toMatchObject({ message: "Tidak ada perubahan ETA atau termin pembayaran" });
+        expect(await response.json()).toMatchObject({ message: "Tidak ada perubahan pada amend PO" });
         const after = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug }, include: { payment_terms: true, changes: true } });
         expect(after).toEqual(before);
         expect(await prisma.loggingActivity.count({ where: { email: ACTOR } })).toBe(activityCount);
@@ -623,8 +623,8 @@ describe("purchase PO HTTP lifecycle", () => {
                 expected_version: 1,
                 reason: "Identitas tidak valid",
                 payment_terms: [
-                    { slug: "payment-term-a", percent_of_total: 50, due_date: "2026-10-11" },
-                    { slug: "payment-term-a", percent_of_total: 50, due_date: "2026-11-11" },
+                    { slug: "payment-term-a", amount: 50, due_date: "2026-10-11" },
+                    { slug: "payment-term-a", amount: 50, due_date: "2026-11-11" },
                 ],
             }),
         });
@@ -633,6 +633,14 @@ describe("purchase PO HTTP lifecycle", () => {
         expect(await response.json()).toMatchObject({
             details: [{ message: "Identitas termin pembayaran tidak boleh duplikat", path: ["payment_terms", 1, "slug"] }],
         });
+    });
+
+    test("amend rejects percent-based terms with 400", async () => {
+        const res = await app.request("/api/app/purchase/po/po-route-detail-a/amend", {
+            method: "PATCH", headers: json(orderToken),
+            body: JSON.stringify({ expected_version: 1, reason: "Format lama", payment_terms: [{ percent_of_total: 100, due_date: "2026-10-11" }] }),
+        });
+        expect(res.status).toBe(400);
     });
 
     test("logs CREATE, UPDATE, and DELETE activity", async () => {
@@ -996,7 +1004,7 @@ describe("purchase PO boundary and domain errors", () => {
         expect(res.status).toBe(400);
     });
 
-    test("amend rejects notes, item, or supplier fields with 400", async () => {
+    test("amend rejects notes, empty items, or supplier fields with 400", async () => {
         const ordered = await createOrdered();
         for (const body of [
             { expected_version: ordered.version, reason: "Tidak boleh ubah catatan", notes: "Catatan baru" },
@@ -1010,6 +1018,24 @@ describe("purchase PO boundary and domain errors", () => {
             });
             expect(res.status).toBe(400);
         }
+    });
+
+    test("amend reprices an ordered PO with nominal terms and logs one activity row", async () => {
+        const ordered = await createOrdered();
+        const row = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug }, include: { items: true, payment_terms: true } });
+        const res = await app.request(`/api/app/purchase/po/${ordered.slug}/amend`, {
+            method: "PATCH", headers: json(orderToken),
+            body: JSON.stringify({
+                expected_version: ordered.version, reason: "Harga baru",
+                items: [{ item_slug: row.items[0]!.slug, unit_price: 1100 }],
+                payment_terms: row.payment_terms.map((term) => ({ slug: term.slug, amount: Number(term.amount), due_date: term.due_date.toISOString().slice(0, 10) })),
+            }),
+        });
+        expect(res.status).toBe(200);
+        const body = (await res.json()).data;
+        expect(body.items[0]).toMatchObject({ unit_price: 1100 });
+        expect(body.payment_terms[0]).toMatchObject({ amount: 44000 });
+        expect(await prisma.loggingActivity.count({ where: { activity: "UPDATE", description: `Purchase Order di-amend ${ordered.slug}: harga 1 item, termin` } })).toBe(1);
     });
 
     test("cancellation distribution mismatch returns 422", async () => {

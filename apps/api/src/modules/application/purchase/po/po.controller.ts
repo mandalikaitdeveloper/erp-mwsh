@@ -118,18 +118,6 @@ export const requestCorrectionHandler = async (c: PurchaseContext) => {
     return sendSuccess(c, data, 200);
 };
 
-export const amendHandler = async (c: PurchaseContext) => {
-    const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
-    const body = getValidated<
-        Required<Pick<RequestPurchaseOrderDTO, "expected_version" | "reason">>
-        & Pick<RequestPurchaseOrderDTO, "expected_delivery_date" | "payment_terms">
-    >(c, "json");
-    const actor = c.get("user");
-    const data = await poService.amendPurchaseOrder(slug, body, actor, actor.email);
-    await logActivity(c, "UPDATE", `Purchase Order di-amend ${slug}`);
-    return sendSuccess(c, data, 200);
-};
-
 export const payHandler = async (c: PurchaseContext) => {
     const { slug, term_slug } = getValidated<ParamPurchaseOrderPaymentTermDTO>(c, "param");
     const body = getValidated<RequestPurchaseOrderPaymentTermPayDTO>(c, "json");

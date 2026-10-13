@@ -4,7 +4,6 @@ import { ZodError } from "zod";
 import { Client } from "pg";
 import prisma from "../../../config/prisma.js";
 import {
-    amendPurchaseOrder as amendPurchaseOrderService,
     assertPurchaseOrderPermission,
     assertCancellationDistribution,
     cancelPurchaseOrder as cancelPurchaseOrderService,
@@ -26,6 +25,7 @@ import {
     replaceDraft as replaceDraftService,
     updateDraftFinancials as updateDraftFinancialsService,
 } from "../../../modules/application/purchase/po/po.service.js";
+import { amendPurchaseOrder as amendPurchaseOrderService } from "../../../modules/application/purchase/po/amend/amend.service.js";
 import * as receiptServiceModule from "../../../modules/application/purchase/po/receipt/receipt.service.js";
 import {
     bulkUpsertRawMaterials,
@@ -246,7 +246,7 @@ const publishPurchaseOrder = async (
 const submitPurchaseOrder = (slug: string, data: Parameters<typeof submitPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => submitPurchaseOrderService(slug, data, actor, email);
 const approvePurchaseOrder = (slug: string, data: Parameters<typeof approvePurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => approvePurchaseOrderService(slug, data, actor, email);
 const requestPurchaseOrderCorrection = (slug: string, data: Parameters<typeof requestPurchaseOrderCorrectionService>[1], email: string, actor: RequestUser = systemActor) => requestPurchaseOrderCorrectionService(slug, data, actor, email);
-const amendPurchaseOrder = (slug: string, data: Parameters<typeof amendPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => amendPurchaseOrderService(slug, data, actor, email);
+const amendPurchaseOrder = async (slug: string, data: Parameters<typeof amendPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => (await amendPurchaseOrderService(slug, data, actor, email)).data;
 const cancelPurchaseOrder = (slug: string, data: Parameters<typeof cancelPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => cancelPurchaseOrderService(slug, data, actor, email);
 const replaceDraft = (slug: string, data: Parameters<typeof replaceDraftService>[1], email: string, actor: RequestUser = systemActor) => replaceDraftService(slug, data, actor, undefined, email);
 const deleteDraft = (slug: string, data: Parameters<typeof deleteDraftService>[1], email: string, actor: RequestUser = systemActor) => deleteDraftService(slug, data, actor, email);
@@ -2609,10 +2609,10 @@ describe("Purchase Order amend and cancel", () => {
             expected_version: po.version,
             reason: "Tidak ada perubahan",
             expected_delivery_date: "2026-09-20",
-        }, ACTOR)).rejects.toThrow("Tidak ada perubahan ETA atau termin pembayaran");
+        }, ACTOR)).rejects.toThrow("Tidak ada perubahan pada amend PO");
         await expect(amendPurchaseOrder(po.slug, {
             expected_version: po.version, reason: "Alasan saja",
-        }, ACTOR)).rejects.toThrow("Tidak ada perubahan ETA atau termin pembayaran");
+        }, ACTOR)).rejects.toThrow("Tidak ada perubahan pada amend PO");
 
         const after = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug }, include: { payment_terms: true, changes: true } });
         expect(after).toEqual(before);
@@ -2630,8 +2630,8 @@ describe("Purchase Order amend and cancel", () => {
         await expect(amendPurchaseOrder(ordered.slug, {
             expected_version: ordered.version,
             reason: "Termin identik",
-            payment_terms: [{ slug: original.slug, percent_of_total: 100, due_date: original.due_date }],
-        }, ACTOR)).rejects.toThrow("Tidak ada perubahan ETA atau termin pembayaran");
+            payment_terms: [{ slug: original.slug, amount: 40000, due_date: original.due_date }],
+        }, ACTOR)).rejects.toThrow("Tidak ada perubahan pada amend PO");
 
         const after = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug }, include: { payment_terms: true, changes: true } });
         expect(after).toEqual(before);
@@ -2656,10 +2656,10 @@ describe("Purchase Order amend and cancel", () => {
             expected_version: ordered.version,
             reason: "Ubah termin pertama dan terakhir",
             payment_terms: [
-                { slug: original[0]!.slug, percent_of_total: 50, due_date: original[0]!.due_date },
-                { slug: original[1]!.slug, percent_of_total: 20, due_date: original[1]!.due_date },
-                { slug: original[2]!.slug, percent_of_total: 20, due_date: original[2]!.due_date },
-                { slug: original[3]!.slug, percent_of_total: 10, due_date: original[3]!.due_date },
+                { slug: original[0]!.slug, amount: 20000, due_date: original[0]!.due_date },
+                { slug: original[1]!.slug, amount: 8000, due_date: original[1]!.due_date },
+                { slug: original[2]!.slug, amount: 8000, due_date: original[2]!.due_date },
+                { slug: original[3]!.slug, amount: 4000, due_date: original[3]!.due_date },
             ],
         }, ACTOR);
 
@@ -2684,8 +2684,8 @@ describe("Purchase Order amend and cancel", () => {
             reason: "Perubahan ETA dan termin",
             expected_delivery_date: "2026-09-20",
             payment_terms: [
-                { slug: original.slug, percent_of_total: 50, due_date: "2026-10-11" },
-                { percent_of_total: 50, due_date: "2026-11-11" },
+                { slug: original.slug, amount: 20000, due_date: "2026-10-11" },
+                { amount: 20000, due_date: "2026-11-11" },
             ],
         }, ACTOR);
 
@@ -2739,7 +2739,7 @@ describe("Purchase Order amend and cancel", () => {
         const termsOnly = await amendPurchaseOrder(ordered.slug, {
             expected_version: ordered.version,
             reason: "Ubah tanggal termin",
-            payment_terms: [{ slug: term.slug, percent_of_total: 100, due_date: "2026-11-15" }],
+            payment_terms: [{ slug: term.slug, amount: 40000, due_date: "2026-11-15" }],
         }, ACTOR);
         expect(termsOnly.expected_delivery_date).toBeNull();
         const afterTerms = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug }, include: { payment_terms: true, changes: true } });
@@ -2752,7 +2752,7 @@ describe("Purchase Order amend and cancel", () => {
             expected_version: termsOnly.version,
             reason: "Ubah ETA, termin tetap",
             expected_delivery_date: "2026-09-20",
-            payment_terms: [{ slug: currentTerm.slug, percent_of_total: 100, due_date: "2026-11-15T00:00:00.000Z" }],
+            payment_terms: [{ slug: currentTerm.slug, amount: 40000, due_date: "2026-11-15T00:00:00.000Z" }],
         }, ACTOR);
         const final = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug }, include: { payment_terms: true, changes: true } });
         expect(etaOnly.version).toBe(termsOnly.version + 1);

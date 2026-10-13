@@ -12,7 +12,6 @@ import {
     RequestPurchaseOrderDeleteSchema,
 } from "./po.schema.js";
 import {
-    amendHandler,
     cancelHandler,
     createDraftHandler,
     deleteDraftHandler,
@@ -30,6 +29,7 @@ import {
     unpayHandler,
 } from "./po.controller.js";
 import receiptRoute from "./receipt/receipt.route.js";
+import amendRoute from "./amend/amend.route.js";
 import candidatesRoute from "./candidates/candidates.route.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { requireAnyPerm } from "../../../../middleware/permission.js";
@@ -84,28 +84,6 @@ const financialsSchema = z.object({
     charges: RequestPurchaseOrderSchema.shape.charges.optional(),
     payment_terms: RequestPurchaseOrderSchema.shape.payment_terms.optional(),
 }).strict().refine((value) => value.charges !== undefined || value.payment_terms !== undefined, "Biaya atau termin wajib diisi");
-const sharedPaymentTermsSchema = RequestPurchaseOrderSchema.shape.payment_terms.unwrap();
-const amendPaymentTermSchema = z.object({ slug: z.string().min(1).optional() }).and(sharedPaymentTermsSchema.element);
-const amendPaymentTermsSchema = z.array(amendPaymentTermSchema).max(20).superRefine((terms, ctx) => {
-    const parsed = sharedPaymentTermsSchema.safeParse(terms.map(({ percent_of_total, due_date }) => ({ percent_of_total, due_date })));
-    if (!parsed.success) for (const issue of parsed.error.issues) ctx.addIssue({ code: "custom", path: issue.path, message: issue.message });
-    const seenSlugs = new Set<string>();
-    terms.forEach((term, index) => {
-        if (term.slug === undefined) return;
-        if (seenSlugs.has(term.slug)) {
-            ctx.addIssue({ code: "custom", path: [index, "slug"], message: "Identitas termin pembayaran tidak boleh duplikat" });
-        }
-        seenSlugs.add(term.slug);
-    });
-});
-const amendSchema = RequestPurchaseOrderSchema.pick({
-    expected_version: true,
-    reason: true,
-    expected_delivery_date: true,
-    payment_terms: true,
-}).extend({
-    payment_terms: amendPaymentTermsSchema.optional(),
-}).required({ expected_version: true, reason: true }).strict();
 const cancelSchema = RequestPurchaseOrderSchema.pick({
     expected_version: true,
     reason: true,
@@ -118,6 +96,7 @@ poRoute.get("/deleted-drafts", requireAnyPerm(...readPermissions), validate("que
 poRoute.get("/deleted-drafts/:id", requireAnyPerm(...readPermissions), validate("param", ParamPurchaseOrderDeletionAuditSchema, 400), deletedDraftDetailHandler);
 poRoute.get("/supplier-options", requireAnyPerm(...readPermissions, ...writePermissions), (c) => c.notFound());
 poRoute.route("/", receiptRoute);
+poRoute.route("/", amendRoute);
 poRoute.route("/candidates", candidatesRoute);
 // Deprecated collection endpoints must not fall through to the dynamic PO route.
 poRoute.get("/candidates", requireAnyPerm(...readPermissions), (c) => c.notFound());
@@ -131,7 +110,6 @@ poRoute.post("/:slug/approve", requireAnyPerm(...approvePermissions), validate("
 poRoute.post("/:slug/request-correction", requireAnyPerm(...approvePermissions), validate("param", slugSchema, 400), validate("json", RequestPurchaseOrderCorrectionSchema, 400), requestCorrectionHandler);
 poRoute.patch("/:slug/payment-terms/:term_slug/pay", requireAnyPerm(...payPermissions), validate("param", ParamPurchaseOrderPaymentTermSchema, 400), validate("json", RequestPurchaseOrderPaymentTermPaySchema, 400), payHandler);
 poRoute.patch("/:slug/payment-terms/:term_slug/unpay", requireAnyPerm(...payPermissions), validate("param", ParamPurchaseOrderPaymentTermSchema, 400), validate("json", RequestPurchaseOrderPaymentTermUnpaySchema, 400), unpayHandler);
-poRoute.patch("/:slug/amend", requireAnyPerm(...orderPermissions), validate("param", slugSchema, 400), validate("json", amendSchema, 400), amendHandler);
 poRoute.patch("/:slug/cancel", requireAnyPerm(...orderPermissions), validate("param", slugSchema, 400), validate("json", cancelSchema, 400), cancelHandler);
 poRoute.get("/:slug", requireAnyPerm(...readPermissions), validate("param", slugSchema, 400), detailHandler);
 poRoute.put("/:slug", requireAnyPerm(...writePermissions), validate("param", slugSchema, 400), validate("json", replaceDraftSchema, 400), replaceDraftHandler);
