@@ -204,7 +204,7 @@ describe("DataTable flexible pins", () => {
 
 describe("DataTable row virtualization", () => {
     const manyRows = Array.from({ length: 500 }, (_, index) => ({ code: `FG${index}`, name: `Parfum ${index}` }));
-    const renderTable = (virtualize: boolean) => render(
+    const renderTable = (virtualize?: boolean) => render(
         <DataTable tableId="virtual-test" columns={columns} data={manyRows} page={1} pageSize={500} total={500}
             onPageChange={() => {}} onPageSizeChange={() => {}} enableReorder={false} persistState={false}
             virtualize={virtualize} />,
@@ -226,6 +226,12 @@ describe("DataTable row virtualization", () => {
         expect(bodyRows.length).toBeGreaterThan(0);
         expect(bodyRows.length).toBeLessThan(60);
         expect(screen.queryByRole("cell", { name: "FG499" })).toBeNull();
+    });
+
+    test("virtualizes by default", async () => {
+        renderTable();
+        await waitFor(() => expect(screen.getByRole("cell", { name: "FG0" })).toBeTruthy());
+        expect(screen.getByRole("table").querySelectorAll("tbody tr:not([aria-hidden])").length).toBeLessThan(60);
     });
 
     test("renders every row when virtualization is off", () => {

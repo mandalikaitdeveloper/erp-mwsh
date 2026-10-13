@@ -152,7 +152,6 @@ export function PurchaseOrderListTable({
             total={total}
             onPageChange={onPageChange}
             onPageSizeChange={onPageSizeChange}
-            virtualize
         />
     );
 }
