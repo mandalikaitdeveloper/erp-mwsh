@@ -1145,8 +1145,8 @@ model PurchaseOrderChange {
 }
 
 model PurchaseApproval {
-  id                String                   @id @default(uuid())
-  purchase_order_id String
+  id                String                   @id @default(uuid()) @db.VarChar(36)
+  purchase_order_id String                   @db.VarChar(36)
   submission_no     Int
   po_version        Int
   submitted_by      String                   @db.VarChar(100)
@@ -1167,8 +1167,8 @@ model PurchaseApproval {
 }
 
 model PurchaseApprovalCorrection {
-  id                   String                           @id @default(uuid())
-  purchase_approval_id String
+  id                   String                           @id @default(uuid()) @db.VarChar(36)
+  purchase_approval_id String                           @db.VarChar(36)
   scope                PurchaseApprovalCorrectionScope
   target_id            String?                          @db.VarChar(255)
   field                String?                          @db.VarChar(100)
