@@ -40,7 +40,7 @@
 | Replace draft | `PUT /purchase/po/:slug` | `purchase:po:create` OR fragrance-create; data-scoped below | 200 |
 | Delete draft | `DELETE /purchase/po/:slug` | `purchase:po:delete` | 200 |
 | Order (publish) | `PATCH /purchase/po/:slug/order` | `purchase:po:order` | 200 |
-| Amend ordered | `PATCH /purchase/po/:slug/amend` | `purchase:po:order` | 200 |
+| Amend ordered (ETA, price, currency, charges, nominal terms) | `PATCH /purchase/po/:slug/amend` | `purchase:po:order` | 200 |
 | Cancel remainder | `PATCH /purchase/po/:slug/cancel` | `purchase:po:order` | 200 |
 | Forecast Work Order list | `GET /forecast/rm/workorders` | `forecast:rm:read` | 200 |
 | Post receipt | `POST /purchase/po/:slug/receipts` | `purchase:receipt:create` | 201 |
@@ -84,7 +84,7 @@ flowchart LR
 
 ## DTO / Schema (SSOT)
 
-Wire contracts live in `@erp/shared/purchase/po/po.schema.ts` (PO), `@erp/shared/purchase/po/open-by-rm.schema.ts` (Open-by-RM), and `@erp/shared/purchase/receipt/receipt.schema.ts` (receipt). `apps/api/src/modules/application/purchase/po/po.schema.ts` only re-exports them. Action bodies are derived with `.pick()`/`.required()` at the route; no `RequestCreate*`/`RequestAmend*` exports.
+Wire contracts live in `@erp/shared/purchase/po/po.schema.ts` (PO), `@erp/shared/purchase/po/open-by-rm.schema.ts` (Open-by-RM), and `@erp/shared/purchase/receipt/receipt.schema.ts` (receipt). `apps/api/src/modules/application/purchase/po/po.schema.ts` only re-exports them. Action bodies are derived with `.pick()`/`.required()` at the route, except amend, which validates `RequestPurchaseOrderAmendSchema` from `@erp/shared/purchase/po/amend/amend.schema.ts` in the `po/amend/` sub-feature (2026-10-13). No `RequestCreate*`/`RequestUpdate*` exports.
 
 ### Candidate contract gates and authoritative blocks
 

@@ -85,8 +85,20 @@ Route guards/sidebar hide unavailable surfaces, but backend service classificati
 
 Action bodies derive from `RequestPurchaseOrderSchema` (`.pick` + `.required`).
 Normal draft input requires `supplier_slug`, `po_date`, `items[]`; order/delete
-require `expected_version`; amend requires `expected_version` + `reason` +
-`items[]`; cancel requires `expected_version` + `reason` + `cancellations[]`.
+require `expected_version`; cancel requires `expected_version` + `reason` +
+`cancellations[]`.
+
+**Amend (2026-10-13)** uses its own shared contract
+`RequestPurchaseOrderAmendSchema` (`@erp/shared/purchase/po/amend/amend.schema`):
+`expected_version` + `reason` plus at least one of `expected_delivery_date`,
+`currency` (requires `expected_exchange_rate_history_id`: the latest
+`/master/exchange-rates` `id` for a foreign currency, `null` for IDR),
+`items[]` (`item_slug`, `unit_price`, optional `sync_master_price` — send only
+rows whose price changed), `charges[]` (full replace), and `payment_terms[]`
+(`slug?`, `amount`, `due_date` — **nominal**, not percent). The server lets the
+last UNPAID term absorb the remainder, keeps PAID terms locked, and requires
+terms whenever a PO with terms changes total. Build the body with
+`buildPurchaseOrderAmendPayload` (`features/purchase/po/po-amend-payload.ts`).
 
 Line item input:
 ```

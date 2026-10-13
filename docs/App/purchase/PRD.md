@@ -158,14 +158,14 @@ Konsekuensi termin yang harus dipahami: validasi Σ persen = 100% dan aturan "te
 | **BR-5** | Work Order yang dialokasikan harus milik RM yang sama dengan item | Create/replace draft |
 | **BR-6** | Total alokasi lintas PO terhadap satu Work Order tidak boleh melebihi qty WO yang disetujui | Create/replace draft, publish |
 | **BR-7** | Work Order harus berstatus **APPROVED** saat publish | Publish |
-| **BR-8** | Harga satuan yang berbeda dari harga master supplier wajib disertai `override_reason` — termasuk saat supplier-material belum terdaftar | Create/replace draft |
+| **BR-8** | Harga satuan yang berbeda dari harga master supplier wajib disertai `override_reason` — termasuk saat supplier-material belum terdaftar. Bila mata uang PO berbeda dari mata uang supplier, harga master tidak menjadi pembanding: setiap baris wajib `override_reason` dan `sync_master_price` ditolak (2026-10-13) | Create/replace draft |
 | **BR-9** | `sync_master_price` hanya boleh untuk RM yang punya supplier-material terdaftar | Create/replace draft |
 | **BR-10** | Supplier dan seluruh RM harus aktif (belum soft-deleted) | Create/replace draft, publish, receipt |
 | **BR-11** | Pembatalan item = Σ pembatalan alokasi + pembatalan manual | Cancel |
 | **BR-12** | Qty pembatalan ≤ outstanding item (`effective − netReceived − netMissing`) | Cancel |
 | **BR-13** | Pembatalan alokasi kumulatif ≤ qty alokasi | Cancel |
 | **BR-14** | Alasan wajib untuk **amend** dan **cancel** | Amend, cancel |
-| **BR-15** | Termin yang sudah PAID tidak boleh berubah persen, due date, maupun nominalnya | Amend termin |
+| **BR-15** | Termin yang sudah PAID tidak boleh berubah **nominal, nominal IDR, maupun due date**; persennya turunan `nominal / total`. Amend yang mengubah total menyusun ulang termin UNPAID dalam nominal; termin UNPAID terakhir menyerap sisa (direvisi 2026-10-13) | Amend termin |
 | **BR-16** | Termin yang sudah PAID tidak bisa dibayar ulang | Pay |
 | **BR-17** | Penerimaan hanya untuk PO berstatus ORDERED / PARTIALLY_RECEIVED | Receipt |
 | **BR-18** | Gudang tujuan receipt harus aktif dan bertipe mencakup `RAW_MATERIAL` | Receipt |
@@ -212,7 +212,7 @@ Dua mekanisme berbeda, keduanya wajib dipertahankan:
 | Ubah biaya & termin draft | `write` | Charge dan termin diganti atomik (keduanya saling terkait) |
 | Submit PO | `order` | Pindahkan DRAFT ke PENDING_APPROVAL; tetap reservasi RM dan alokasi WO, tanpa nomor PO |
 | Approve PO | `approve` | Validasi ulang supplier, RM, WO, kuota alokasi, dan batas nominal; terbitkan `po_number` hanya setelah seluruh guard lolos |
-| Amend PO | `order` | Ubah tanggal kirim dan/atau susunan termin, alasan wajib |
+| Amend PO | `order` | Ubah tanggal kirim, harga per item, mata uang (hanya tanpa termin PAID), biaya, dan termin nominal dalam satu operasi; alasan wajib. Qty tetap lewat Batalkan sisa |
 | Batalkan sisa PO | `order` | Batalkan qty outstanding per item + distribusinya ke alokasi WO |
 | Tandai termin lunas | `pay` | Satu termin per aksi pada PO non-DRAFT, memperbarui payment status PO |
 | **Batalkan pelunasan termin** *(v2, §12.1)* | `pay` | Satu termin per aksi, alasan wajib, membuka kembali termin dari penguncian amend |
@@ -245,8 +245,14 @@ Kode error yang harus tetap bermakna di desain baru:
 |---|---|
 | `STALE_PURCHASE_ORDER_VERSION` / `PURCHASE_PO_STALE_VERSION` | Versi PO sudah berubah (dua kode untuk satu makna — **satukan**) |
 | `WORK_ORDER_ALLOCATION_OVERFLOW` | Alokasi lintas PO melebihi qty Work Order yang disetujui |
-| `PAID_PAYMENT_TERM_LOCKED` | Amend mengubah persen/due date termin yang sudah lunas |
-| `PAID_PAYMENT_TERM_AMOUNT_LOCKED` | Amend mengubah nominal efektif termin yang sudah lunas |
+| `PAID_PAYMENT_TERM_LOCKED` | Amend menghilangkan termin lunas atau mengubah due date-nya |
+| `PAID_PAYMENT_TERM_AMOUNT_LOCKED` | Amend mengubah nominal termin yang sudah lunas |
+| `AMEND_TOTAL_BELOW_PAID` | Total baru hasil amend lebih kecil dari nominal yang sudah dibayar |
+| `AMEND_PAYMENT_TERMS_REQUIRED` | Amend mengubah total PO yang punya termin tanpa mengirim susunan termin |
+| `PAYMENT_TERMS_EXCEED_TOTAL` | Termin UNPAID selain yang terakhir menghabiskan total sehingga sisa ≤ 0 |
+| `PAYMENT_TERMS_TOTAL_MISMATCH` | Tidak ada termin UNPAID dan Σ termin lunas ≠ total |
+| `AMEND_CURRENCY_PAID_TERM_EXISTS` | Ganti mata uang saat masih ada termin lunas |
+| `AMEND_CURRENCY_REQUIRES_ALL_PRICES` / `AMEND_CURRENCY_REQUIRES_CHARGES` | Ganti mata uang tanpa harga baru semua item / tanpa biaya |
 | `PAYMENT_TERM_ALREADY_PAID` | Termin dibayar dua kali |
 | `PAYMENT_TERM_NOT_PAID` *(v2, §12.1)* | Pembatalan pelunasan atas termin yang belum lunas |
 | `PURCHASE_PO_NOT_FOUND` / `PURCHASE_PO_ITEM_NOT_FOUND` | Target tidak ada atau di luar cakupan user |
@@ -285,7 +291,7 @@ Sisanya, masih terbuka:
 4. **Permission `order` merangkap publish + amend + cancel.** Tiga aksi dengan risiko bisnis berbeda berbagi satu gerbang.
 5. **PO tanpa termin tidak bisa berstatus PAID.** Perlu keputusan produk eksplisit.
 6. **Batas keras tanpa paginasi**: candidates dipotong di 500, supplier options di 50. Aman untuk skala sekarang; harus dijadikan paginasi jika volume naik.
-7. **Amend hanya menyentuh tanggal kirim dan termin.** Perubahan qty/harga setelah ORDERED hanya bisa lewat cancel sisa + PO baru. Konfirmasikan apakah ini memang keinginan bisnis atau keterbatasan implementasi.
+7. ~~**Amend hanya menyentuh tanggal kirim dan termin.**~~ **Diputuskan 2026-10-13:** harga, mata uang, biaya, dan termin (nominal) boleh di-amend; qty tetap lewat Batalkan sisa. Lihat [spec](../../superpowers/specs/2026-10-13-po-amend-price-currency-design.md).
 
 ---
 

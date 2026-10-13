@@ -175,6 +175,7 @@ export function PurchaseGuidePage() {
             <p><CheckCircle2 className="mr-2 inline size-4 text-primary" />Kategori PO otomatis mengikuti supplier: Fragrance, Import, atau Local.</p>
             <p><CheckCircle2 className="mr-2 inline size-4 text-primary" />Tanggal PO tidak boleh mendahului bulan berjalan.</p>
             <p><CheckCircle2 className="mr-2 inline size-4 text-primary" />Amend, cancel, over-receipt, dan reversal wajib memiliki alasan.</p>
+            <p><CheckCircle2 className="mr-2 inline size-4 text-primary" />Amend dapat mengubah ETA, harga per item, mata uang (selama belum ada termin lunas), biaya, dan nominal termin. Qty dikurangi lewat Cancel Sisa.</p>
             <p><CheckCircle2 className="mr-2 inline size-4 text-primary" />Perubahan memakai versi dokumen agar konflik dua operator terdeteksi.</p>
           </CardContent>
         </Card>

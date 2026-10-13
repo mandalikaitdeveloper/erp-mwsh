@@ -155,6 +155,8 @@ flowchart TD
 
 **Catatan urutan kunci:** supplier dikunci lebih dulu, baru RM (terurut). Urutan ini wajib dipertahankan di semua flow agar tidak deadlock.
 
+**Mata uang draft (2026-10-13):** draft boleh memakai mata uang berbeda dari supplier (default = mata uang supplier, termasuk saat replace tanpa `currency`). Pilihan ini tidak pernah ditulis ke master. Bila berbeda, harga master tidak menjadi pembanding (setiap baris wajib `override_reason`) dan `sync_master_price` ditolak.
+
 ### 4.2 Mengganti draft (replace penuh)
 
 Semantiknya **replace**, bukan patch: seluruh item dan alokasi lama dihapus, lalu dibuat ulang dari payload.
@@ -237,20 +239,20 @@ Validasi bulan tertutup hanya dijalankan saat submit, bukan approval, sehingga P
 
 ## 6. Flow: Amend
 
-Amend hanya menyentuh **tanggal kirim yang diharapkan** dan **susunan termin pembayaran**. Qty, harga, item, dan supplier **tidak bisa diubah** setelah ORDERED.
+> Direvisi 2026-10-13 ([spec](../../superpowers/specs/2026-10-13-po-amend-price-currency-design.md)). Amend adalah **satu operasi atomik** yang dapat mengubah **tanggal kirim**, **harga satuan per item**, **mata uang**, **biaya**, dan **susunan termin (nominal)**. Qty, item, RM, supplier, dan gudang **tidak bisa diubah**; pengurangan qty tetap lewat Batalkan sisa (§7). Tidak ada approval ulang: kontrolnya alasan wajib, timeline, dan activity log.
 
-**Ditolak jika:** alasan kosong; permission `order` tidak dimiliki; status bukan ORDERED/PARTIALLY_RECEIVED; versi tidak cocok.
+**Urutan guard** (error pertama yang dilihat user mengikuti urutan ini):
 
-**Guard khusus termin (bila termin dikirim):**
+1. Kunci PO + supplier → permission `order` → status ORDERED/PARTIALLY_RECEIVED → versi (409).
+2. Kunci item PO. Bila mata uang berubah: tolak bila ada termin PAID (`AMEND_CURRENCY_PAID_TERM_EXISTS`), wajib harga baru untuk semua item (`AMEND_CURRENCY_REQUIRES_ALL_PRICES`) dan biaya dikirim (`AMEND_CURRENCY_REQUIRES_CHARGES`), lalu ambil snapshot kurs master terbaru dan cocokkan dengan snapshot yang dipratinjau (409 `PURCHASE_EXCHANGE_RATE_CHANGED`).
+3. Item yang dikirim harus milik PO. `sync_master_price` hanya bila mata uang PO = mata uang supplier dan supplier-material terdaftar (422 per baris).
+4. Hitung ulang snapshot baris (`ordered_qty × harga`), subtotal dan total atas **qty efektif** (`ordered − cancelled`) **plus biaya**, dengan kurs terkunci (atau kurs baru bila mata uang berubah). Total hanya dihitung ulang bila mata uang, harga, atau biaya dikirim.
+5. Termin: total berubah pada PO bertermin tanpa termin dikirim → `AMEND_PAYMENT_TERMS_REQUIRED`. Termin PAID wajib hadir dengan nominal dan due date identik (`PAID_PAYMENT_TERM_LOCKED` / `PAID_PAYMENT_TERM_AMOUNT_LOCKED`). Total < Σ PAID → `AMEND_TOTAL_BELOW_PAID`. Termin UNPAID terakhir menyerap sisa (IDR juga); sisa ≤ 0 → `PAYMENT_TERMS_EXCEED_TOTAL`; tanpa termin UNPAID dan Σ PAID ≠ total → `PAYMENT_TERMS_TOTAL_MISMATCH`.
+6. Tidak ada perubahan → 422 sebelum penulisan apa pun.
 
-1. setiap termin yang berstatus PAID **wajib hadir kembali** di payload dengan persen dan due date identik → jika tidak, `PAID_PAYMENT_TERM_LOCKED`;
-2. setelah nominal dihitung ulang terhadap total saat ini, nominal termin yang sudah PAID **harus sama persis** dengan nominal tersimpan → jika tidak, `PAID_PAYMENT_TERM_AMOUNT_LOCKED`.
+**Yang berubah:** harga dan snapshot item yang berubah; harga master bila `sync_master_price`; biaya; termin (slug lama dipertahankan, persen menjadi turunan nominal); mata uang, kurs, dan snapshot kurs bila berubah; subtotal/total; payment status; versi naik satu. Timeline `AMENDED` (ETA, mata uang/kurs, harga per item, biaya, total sebelum/sesudah) dan — bila termin berubah — `PAYMENT_TERMS_AMENDED`. Satu baris activity log berisi ringkasan bagian yang berubah.
 
-Guard kedua adalah konsekuensi langsung dari aturan "termin terakhir menyerap sisa": mengubah termin lain bisa menggeser nominal termin yang sudah dibayar, dan itu dilarang.
-
-**Yang berubah:** tanggal kirim; seluruh termin diganti (termin lama yang dikenali mempertahankan identitas, status lunas, dan waktu bayarnya); payment status dihitung ulang; versi naik; timeline `AMENDED` dan — bila termin diubah — `PAYMENT_TERMS_AMENDED` (menyimpan snapshot termin sebelum dan sesudah) bertambah.
-
-**Catatan perilaku:** timeline `AMENDED` mencatat total sebelum dan sesudah, padahal amend tidak pernah mengubah total. Nilainya selalu identik — **jejak audit yang tidak informatif**, kandidat perbaikan.
+**Yang tidak berubah:** qty, alokasi WO, status barang, receipt, stok RM. Laporan selisih membaca harga dan kurs saat ini, sehingga otomatis mencerminkan amend.
 
 ---
 
@@ -454,7 +456,7 @@ Penghitung nomor dokumen dikunci **sedekat mungkin dengan penulisan** agar tidak
 | Hapus draft | `delete` | DRAFT | ya | tidak | tidak |
 | Submit | `order` | DRAFT | ya | tidak | tidak |
 | Approve | `approve` | PENDING_APPROVAL | ya + SoD | tidak | tidak |
-| Amend | `order` | ORDERED, PARTIALLY_RECEIVED | ya | **ya** | tidak |
+| Amend (ETA, harga, mata uang, biaya, termin nominal) | `order` | ORDERED, PARTIALLY_RECEIVED | ya | **ya** | tidak |
 | Batalkan sisa | `order` | selain DRAFT & CANCELLED | ya | **ya** | tidak |
 | Bayar termin | `pay` | ORDERED, PARTIALLY_RECEIVED, RECEIVED, CANCELLED | ya | tidak | tidak |
 | Batalkan pelunasan *(v2, §8.1)* | `pay` | ORDERED, PARTIALLY_RECEIVED, RECEIVED | ya | **ya** | tidak |
@@ -492,3 +494,12 @@ Urutan flow berikut adalah tambahan terhadap flow historis di atas:
 Klaim di atas diverifikasi lewat service/schema/unit tests dan typecheck. Flow
 browser real-role serta fixture reset belum dijalankan pada inspeksi ini; status
 terperinci ada di [`purchase-p2-permissions-ui-verification.md`](../../testing/purchase-p2-permissions-ui-verification.md).
+
+## 16. Delta 2026-10-13 — Amend harga/mata uang dan temuan terbuka
+
+1. Amend diperluas (§6) dan dipindah ke sub-fitur `po/amend/`; kontrak di `@erp/shared/purchase/po/amend/amend.schema`. Termin amend berbasis nominal (breaking terhadap kontrak persen sebelumnya).
+2. Draft boleh memilih mata uang (§4.1).
+3. **Temuan terbuka — Batalkan sisa tidak menyeimbangkan termin:** `cancelPurchaseOrder` menurunkan total tanpa menyesuaikan nominal termin, sehingga Σ termin > total setelah cancel.
+4. **Temuan terbuka — Batalkan sisa membuang biaya dari total:** total dihitung ulang tanpa biaya dan `subtotal_amount` tidak diperbarui. Amend berikutnya menghitung total dengan biaya tersimpan sehingga "mengembalikan" biaya ke total.
+
+Kedua temuan membutuhkan bugfix tersendiri.
