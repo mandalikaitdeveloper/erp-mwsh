@@ -37,6 +37,8 @@ export function ConfirmDialog({
         try {
             await onConfirm();
             setOpen(false);
+        } catch {
+            // Callers surface the failure (mutation onError); keep the dialog open so the user can retry.
         } finally {
             setLoading(false);
         }

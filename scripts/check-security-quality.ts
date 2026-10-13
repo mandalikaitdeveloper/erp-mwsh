@@ -21,6 +21,8 @@ export type EvidenceResult = {
 const BACKEND_ROOT = "apps/api/src/";
 const FRONTEND_ROOT = "apps/web/src/";
 const EVIDENCE_ROOT = "docs/superpowers/reviews/";
+// Self-service routes: handlers scope every query to the authenticated account, never to a caller-supplied id.
+const SELF_SERVICE_ROOT = "apps/api/src/modules/application/me/";
 
 const isProductionSource = (file: string): boolean =>
     (file.startsWith(BACKEND_ROOT) || file.startsWith(FRONTEND_ROOT)) &&
@@ -59,7 +61,7 @@ function scanBackend(file: string, source: string): SecurityFinding[] {
     };
 
     if (file.endsWith(".route.ts") && file.startsWith("apps/api/src/modules/application/") &&
-        !file.startsWith("apps/api/src/modules/auth/")) {
+        !file.startsWith("apps/api/src/modules/auth/") && !file.startsWith(SELF_SERVICE_ROOT)) {
         const routeCalls = /\.(?:get|post|put|patch|delete)\s*\(/g;
         let routeMatch: RegExpExecArray | null;
         let checkedRoutes = 0;

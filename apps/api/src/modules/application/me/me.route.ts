@@ -15,6 +15,7 @@ import {
 } from "./me.schema.js";
 
 import addressRoute from "./address/address.route.js";
+import signatureRoute from "./signature/signature.route.js";
 
 const meRoute = new Hono();
 
@@ -40,5 +41,6 @@ meRoute.patch(
 );
 
 meRoute.route("/addresses", addressRoute);
+meRoute.route("/signature", signatureRoute);
 
 export default meRoute;

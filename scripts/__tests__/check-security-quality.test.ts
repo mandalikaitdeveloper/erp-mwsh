@@ -100,6 +100,39 @@ test("allows an application router that only mounts explicitly protected child r
     expect(scanChangedFiles(root, ["apps/api/src/modules/application/purchase/purchase.route.ts"])).toEqual([]);
 });
 
+test("allows self-service /me routes without a permission middleware", async () => {
+    const root = await fixture({
+        "apps/api/src/modules/application/me/me.route.ts":
+            'meRoute.get("/", getProfileHandler);\nmeRoute.route("/signature", signatureRoute);\n',
+        "apps/api/src/modules/application/me/signature/signature.route.ts":
+            'signatureRoute.post("/", bodyLimit({ maxSize: 1 }), uploadHandler);\n',
+    });
+    expect(scanChangedFiles(root, [
+        "apps/api/src/modules/application/me/me.route.ts",
+        "apps/api/src/modules/application/me/signature/signature.route.ts",
+    ])).toEqual([]);
+});
+
+test("does not extend the /me exemption to modules sharing the prefix", async () => {
+    const root = await fixture({
+        "apps/api/src/modules/application/member/member.route.ts":
+            'memberRoute.get("/", listHandler);\n',
+    });
+    expect(scanChangedFiles(root, ["apps/api/src/modules/application/member/member.route.ts"])).toEqual([
+        expect.objectContaining({ rule: "BSEC001" }),
+    ]);
+});
+
+test("keeps other backend rules active for /me controllers", async () => {
+    const root = await fixture({
+        "apps/api/src/modules/application/me/me.controller.ts":
+            "export const handler = async (c) => c.json(await c.req.json());\n",
+    });
+    expect(scanChangedFiles(root, ["apps/api/src/modules/application/me/me.controller.ts"])).toEqual([
+        expect.objectContaining({ rule: "BSEC002" }),
+    ]);
+});
+
 test("flags direct request parsing in a changed controller", async () => {
     const root = await fixture({
         "apps/api/src/modules/application/user/user.controller.ts":

@@ -890,10 +890,19 @@ describe("forecast.service.get", () => {
             sortOrder: "asc" as const,
         };
 
+        // Pin Outlet JSON storage off: a value leaked from a local .env adds the
+        // optional outlet safety-stock settings read and makes the cap env-dependent.
+        const previousOutletRoot = process.env.OUTLET_JSON_STORAGE_DIR;
+        process.env.OUTLET_JSON_STORAGE_DIR = "";
         const oneRowDatabase = createCountingDatabase(prisma);
-        await getForecast(oneRowDatabase.db, { ...query, take: 1 });
         const manyRowDatabase = createCountingDatabase(prisma);
-        await getForecast(manyRowDatabase.db, { ...query, take: 25 });
+        try {
+            await getForecast(oneRowDatabase.db, { ...query, take: 1 });
+            await getForecast(manyRowDatabase.db, { ...query, take: 25 });
+        } finally {
+            if (previousOutletRoot === undefined) delete process.env.OUTLET_JSON_STORAGE_DIR;
+            else process.env.OUTLET_JSON_STORAGE_DIR = previousOutletRoot;
+        }
 
         // Existing batched reads plus one whole-period status aggregate and one
         // finalized-membership read; no per-FG reads.

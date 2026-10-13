@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { usePageTitle } from "@/components/providers/page-title";
 import { useActionAuth } from "@/features/auth/use.auth";
 import { useMe, useFormMe } from "../use.me";
+import { SignatureCard } from "../signature/components/signature-card";
 import { ApiClientError } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom } from "@/shared/store";
@@ -166,6 +167,8 @@ export function MeProfilePage() {
                             )}
                         </CardContent>
                     </Card>
+
+                    <SignatureCard />
 
                     <Card className="border-border rounded-md shadow-none">
                         <CardHeader className="flex flex-row items-center gap-3">
