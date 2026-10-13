@@ -18,7 +18,7 @@
 - Executor: `Inline — superpowers:executing-plans (Claude Code, sesi ini)`
 - Branch: `feature/po-amend-payment-invoice` (base `main` @ `04deb8b4`)
 - Spec commit: `1f1c1f43` (+ koreksi spec di commit plan ini)
-- Contract commit: `PENDING` (diisi setelah Task 3)
+- Contract commit: `2968be54` (Task 3)
 
 ## Global Constraints
 
@@ -409,7 +409,7 @@ git rev-parse --short HEAD   # tulis ke "Contract commit"
 **REQUIRED SKILL:** `backend-service`, `backend-type-safety`, `backend-testing`, `test-driven-development`
 
 **Files:**
-- Create: `apps/api/src/modules/application/purchase/po/amend/amend.terms.ts`
+- Create: `apps/api/src/modules/application/purchase/po/amend/amend.utils.ts`
 - Test: `apps/api/src/test/purchase/po/amend/amend.terms.test.ts`
 
 **Verification:** `cd apps/api && NODE_ENV=test bun test src/test/purchase/po/amend/amend.terms.test.ts` → PASS
@@ -422,7 +422,7 @@ Fungsi ini sengaja di file terpisah tanpa import prisma agar dapat diuji murni. 
 // apps/api/src/test/purchase/po/amend/amend.terms.test.ts
 import { describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
-import { resolveAmendPaymentTerms, type ExistingAmendTerm } from "../../../../modules/application/purchase/po/amend/amend.terms.js";
+import { resolveAmendPaymentTerms, type ExistingAmendTerm } from "../../../../modules/application/purchase/po/amend/amend.utils.js";
 
 const d = (v: string) => new Prisma.Decimal(v);
 const day = (v: string) => new Date(`${v}T00:00:00.000Z`);
@@ -513,7 +513,7 @@ Expected: FAIL — module not found
 - [ ] **Step 3: Implementasi**
 
 ```ts
-// apps/api/src/modules/application/purchase/po/amend/amend.terms.ts
+// apps/api/src/modules/application/purchase/po/amend/amend.utils.ts
 import { Prisma } from "@prisma/client";
 import { BadRequestError } from "../../../../../lib/errors.js";
 
@@ -620,7 +620,7 @@ Expected: PASS (9 tests). Bila angka persen pada test pertama berbeda karena pem
 - [ ] **Step 5: Commit**
 
 ```bash
-git add apps/api/src/modules/application/purchase/po/amend/amend.terms.ts apps/api/src/test/purchase/po/amend/amend.terms.test.ts
+git add apps/api/src/modules/application/purchase/po/amend/amend.utils.ts apps/api/src/test/purchase/po/amend/amend.terms.test.ts
 TURBO_CONCURRENCY=1 git commit -m "feat(api): resolve nominal payment terms for PO amend
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
@@ -1017,7 +1017,7 @@ import {
     recalculatePaymentStatus, resolveApprovalRate, resolveDetail, stalePurchaseOrder, supplierFromLockedPo,
     type ChargeInput,
 } from "../po.service.js";
-import { resolveAmendPaymentTerms, type ResolvedAmendTerm } from "./amend.terms.js";
+import { resolveAmendPaymentTerms, type ResolvedAmendTerm } from "./amend.utils.js";
 
 export type AmendPurchaseOrderResult = { data: ResponsePurchaseOrderDTO; activity: string };
 
