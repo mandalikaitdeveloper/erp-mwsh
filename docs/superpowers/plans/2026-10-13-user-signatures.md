@@ -760,7 +760,7 @@ describe("account isolation", () => {
 });
 ```
 
-- [ ] **Step 2: Write the hardDelete regression** — in `apps/api/src/test/user/user.service.test.ts` change line 1 to `import { describe, test, expect, beforeAll, afterAll, spyOn } from "bun:test";`, add `import * as s3Lib from "../../lib/s3.js";` after the `UserService` import, then add inside `describe("hardDelete", ...)` (with the fallback branch of Task 1, Step 6's drift check also covers the manual index):
+- [ ] **Step 2: Write the hardDelete regression** — in `apps/api/src/test/user/user.service.test.ts` change line 1 to `import { describe, test, expect, beforeAll, afterAll, spyOn } from "bun:test";`, add `import * as s3Lib from "../../lib/s3.js";` after the `UserService` import, then add inside `describe("hardDelete", ...)`:
 
 ```ts
   test("cascades user_signatures and leaves S3 objects untouched", async () => {
