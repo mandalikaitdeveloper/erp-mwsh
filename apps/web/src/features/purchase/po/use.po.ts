@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAtomValue } from "jotai";
 import { ApiClientError } from "@/lib/api";
 import type {
     QueryPurchaseOrderDTO,
+    QueryPurchaseOrderLineDTO,
     RequestPurchaseOrderDTO,
     RequestPurchaseOrderPaymentTermPayDTO,
     RequestPurchaseOrderPaymentTermUnpayDTO,
@@ -16,6 +18,8 @@ import type { PaginatedResponse } from "@erp/shared";
 import { forecastRmKeys } from "../../forecast/rm/rm.queries";
 import { candidatesKeys } from "./candidates/candidates.queries";
 import { useDebounce } from "@/shared/hooks";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { readPurchaseOrderViewMode, writePurchaseOrderViewMode, type PurchaseOrderViewMode } from "./po-view-mode";
 
 type DeleteDraftResult = { deleted_slug: string; matched_version: number };
 
@@ -68,6 +72,34 @@ export function usePurchaseOrderApprovalQuery(query: import("@erp/shared/purchas
 }
 
 
+/** Lifecycle per-item rows + pagination envelope. Mounted only in the item view. */
+export function usePurchaseOrderLinesQuery(query: QueryPurchaseOrderLineDTO) {
+    const queryResult = useQuery(poQueries.lines(query));
+    return {
+        data: queryResult.data?.items ?? [],
+        meta: queryResult.data,
+        isLoading: queryResult.isLoading,
+        isError: queryResult.isError,
+        isFetching: queryResult.isFetching,
+        refetch: queryResult.refetch,
+    };
+}
+
+/** Per-user list view preference ("po" | "item"), persisted in localStorage. */
+export function usePurchaseOrderViewMode(): readonly [PurchaseOrderViewMode, (mode: PurchaseOrderViewMode) => void] {
+    const userId = useAtomValue(currentUserAtom)?.id ?? null;
+    const [state, setState] = useState(() => ({ userId, mode: readPurchaseOrderViewMode(userId) }));
+    if (state.userId !== userId) {
+        // Another user signed in on this browser: adopt their stored preference.
+        setState({ userId, mode: readPurchaseOrderViewMode(userId) });
+    }
+    const setMode = useCallback((mode: PurchaseOrderViewMode) => {
+        writePurchaseOrderViewMode(userId, mode);
+        setState({ userId, mode });
+    }, [userId]);
+    return [state.userId === userId ? state.mode : readPurchaseOrderViewMode(userId), setMode] as const;
+}
+
 // Wait, let's look at how usePurchaseOrderTableState is implemented.
 /** Detail read, disabled when the PO is inactive. */
 export function usePurchaseOrderApprovalPreview(slug: string, version: number, enabled: boolean) {
@@ -89,6 +121,25 @@ type LifecycleStatus = Extract<
     QueryPurchaseOrderDTO["status"],
     "ORDERED" | "PARTIALLY_RECEIVED" | "RECEIVED" | "CANCELLED"
 >;
+
+/** Lifecycle list query → strict line query (drops draft scope, pins the exact lifecycle status). */
+export const toPurchaseOrderLineQuery = (
+    query: QueryPurchaseOrderDTO,
+    status: LifecycleStatus,
+): QueryPurchaseOrderLineDTO => ({
+    ...(query.search === undefined ? {} : { search: query.search }),
+    status,
+    ...(query.category === undefined ? {} : { category: query.category }),
+    ...(query.supplier_slug === undefined ? {} : { supplier_slug: query.supplier_slug }),
+    ...(query.rm_slug === undefined ? {} : { rm_slug: query.rm_slug }),
+    ...(query.po_month === undefined ? {} : { po_month: query.po_month }),
+    ...(query.po_year === undefined ? {} : { po_year: query.po_year }),
+    ...(query.page === undefined ? {} : { page: query.page }),
+    ...(query.take === undefined ? {} : { take: query.take }),
+    ...(query.sort_by === undefined ? {} : { sort_by: query.sort_by }),
+    ...(query.sort_order === undefined ? {} : { sort_order: query.sort_order }),
+    ...(query.payment_status === undefined ? {} : { payment_status: query.payment_status }),
+});
 
 type PurchaseOrderTableStateBase = {
     search: string;

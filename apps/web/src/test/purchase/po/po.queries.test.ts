@@ -3,6 +3,7 @@ import { QueryClient } from "@tanstack/react-query";
 
 vi.mock("@/features/purchase/po/po.service", () => ({
     list: vi.fn(),
+    listLines: vi.fn(),
     detail: vi.fn(),
     getPurchaseOrderApprovalPreview: vi.fn(),
 }));
@@ -12,10 +13,12 @@ import { poQueries, purchasePoKeys } from "@/features/purchase/po/po.queries";
 
 const listMock = vi.mocked(poService.list);
 const detailMock = vi.mocked(poService.detail);
+const listLinesMock = vi.mocked(poService.listLines);
 
 beforeEach(() => {
     listMock.mockReset();
     detailMock.mockReset();
+    listLinesMock.mockReset();
 });
 
 describe("purchasePoKeys", () => {
@@ -60,5 +63,20 @@ describe("approval preview query", () => {
         const options = poQueries.approvalPreview("po-a", 3);
         expect(options.queryKey).toEqual(["purchase-po", "approval-preview", "po-a", 3]);
         expect(options.staleTime).toBe(0);
+    });
+});
+
+describe("purchase PO line queries", () => {
+    it("keys lines under the purchase-po root so PO mutations invalidate them", () => {
+        const query = { status: "ORDERED" as const, page: 1, take: 25 };
+        expect(purchasePoKeys.lines(query)).toEqual(["purchase-po", "lines", query]);
+        expect(poQueries.lines(query).queryKey).toEqual(purchasePoKeys.lines(query));
+    });
+
+    it("delegates lines to the service", async () => {
+        listLinesMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: { status: "ORDERED" } } as never);
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await qc.fetchQuery(poQueries.lines({ status: "ORDERED", page: 1, take: 25 }));
+        expect(listLinesMock).toHaveBeenCalledWith({ status: "ORDERED", page: 1, take: 25 });
     });
 });
