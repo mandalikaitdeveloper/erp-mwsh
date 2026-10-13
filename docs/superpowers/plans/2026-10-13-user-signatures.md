@@ -174,7 +174,8 @@ Expected: `1`.
 - [ ] **Step 3: Apply all migrations and generate the client**
 
 ```bash
-DATABASE_URL="$TEST_DB_URL" bunx prisma migrate status | tee "$TMPDIR/sig-migrate-status.txt"
+DATABASE_URL="$TEST_DB_URL" bunx prisma migrate status > "$TMPDIR/sig-migrate-status.txt" 2>&1
+echo "migrate_status_exit=$?"; cat "$TMPDIR/sig-migrate-status.txt"
 grep -F 'PostgreSQL database "flamboyan_test", schema "public" at "localhost:5432"' "$TMPDIR/sig-migrate-status.txt" && echo PRISMA_TARGET_OK
 ```
 Expected: `PRISMA_TARGET_OK` — proves Prisma resolved the validated target (not `.env` via `prisma.config.ts`'s `dotenv/config`). Missing → STOP. Then:
@@ -187,20 +188,27 @@ Expected: `migrate status` → `Database schema is up to date!`.
 
 - [ ] **Step 4: Baseline API suite**
 
+No pipelines: the runner's own exit code is captured before any log excerpt is shown.
 ```bash
-git rev-parse --short HEAD
-bun run test 2>&1 | tee "$TMPDIR/sig-baseline-api.log" | tail -40
+ROOT="$(git rev-parse --show-toplevel)"
+git -C "$ROOT" rev-parse --short HEAD
+(cd "$ROOT/apps/api" && bun run test) > "$TMPDIR/sig-baseline-api.log" 2>&1
+echo "baseline_api_exit=$?"
+tail -40 "$TMPDIR/sig-baseline-api.log"
 ```
-Expected: exit 0. Record the commit as **Baseline commit**, pass/fail counts, and every failure's exact name + message in the Evidence Log.
+Expected: `baseline_api_exit=0`. Record the commit as **Baseline commit**, pass/fail counts, and every failure's exact name + message in the Evidence Log.
 Any failure (including the known `forecast.service.get` query-count test) → STOP at CP0 and apply the Baseline Policy; do not continue until the user records a Baseline Decision.
 
 - [ ] **Step 5: Baseline web logic + shared**
 
 ```bash
-cd ../web && bun run test:logic 2>&1 | tail -15
-cd ../../packages/shared && bun test 2>&1 | tail -5
+ROOT="$(git rev-parse --show-toplevel)"
+(cd "$ROOT/apps/web" && bun run test:logic) > "$TMPDIR/sig-baseline-web-logic.log" 2>&1
+echo "baseline_web_logic_exit=$?"; tail -15 "$TMPDIR/sig-baseline-web-logic.log"
+(cd "$ROOT/packages/shared" && bun test) > "$TMPDIR/sig-baseline-shared.log" 2>&1
+echo "baseline_shared_exit=$?"; tail -5 "$TMPDIR/sig-baseline-shared.log"
 ```
-Expected: both exit 0. Record counts. Any failure → STOP at CP0 (Baseline Policy).
+Expected: `baseline_web_logic_exit=0` and `baseline_shared_exit=0`. Record each suite's exit and counts separately. Any failure → STOP at CP0 (Baseline Policy).
 
 - [ ] **Step 6: Confirm no runner is left behind**
 
@@ -1728,16 +1736,24 @@ git commit -m "feat(web): add signature card to profile page"
 
 - [ ] **Step 1: Fresh gates** (serialize; memory-heavy)
 
+Every block runs from the repository root via absolute paths; each runner's exit code is recorded separately (no `&&` chains that hide which step failed, no pipelines).
 ```bash
-cd packages/shared && bun run gate
-cd ../../apps/api && bun run gate && bun run test
-cd ../web && bun run gate && bun run test:ui
+ROOT="$(git rev-parse --show-toplevel)"
+git -C "$ROOT" rev-parse --short HEAD
+(cd "$ROOT/packages/shared" && bun run gate) > "$TMPDIR/sig-final-shared-gate.log" 2>&1; echo "shared_gate_exit=$?"
+(cd "$ROOT/apps/api" && bun run gate)        > "$TMPDIR/sig-final-api-gate.log" 2>&1;    echo "api_gate_exit=$?"
+(cd "$ROOT/apps/api" && bun run test)        > "$TMPDIR/sig-final-api-test.log" 2>&1;    echo "api_test_exit=$?"
+(cd "$ROOT/apps/web" && bun run gate)        > "$TMPDIR/sig-final-web-gate.log" 2>&1;    echo "web_gate_exit=$?"
+(cd "$ROOT/apps/web" && bun run test:ui)     > "$TMPDIR/sig-final-web-ui.log" 2>&1;      echo "web_ui_exit=$?"
 ```
-Expected: shared and web exit 0. API `bun run test`: exit 0; otherwise record it as `FAILED`, compare its failure set with `$TMPDIR/sig-baseline-api.log`, and continue only if the Baseline Decision covers exactly that set. Any new or changed failure blocks. Then run the feature regression set on its own:
+Inspect the tail of any log whose exit is nonzero.
+Expected: `shared_gate_exit`, `api_gate_exit`, `web_gate_exit`, `web_ui_exit` all `0`. `api_test_exit=0`; otherwise record it as `FAILED`, compare the failure set in `$TMPDIR/sig-final-api-test.log` with `$TMPDIR/sig-baseline-api.log`, and continue only if the Baseline Decision covers exactly that set. Any new or changed failure blocks. Then run the feature regression set on its own:
 ```bash
-cd apps/api && NODE_ENV=test bun test --serial --timeout 60000 src/test/me src/test/user/user.service.test.ts src/test/lib/image.test.ts
+ROOT="$(git rev-parse --show-toplevel)"
+(cd "$ROOT/apps/api" && NODE_ENV=test bun test --serial --timeout 60000 src/test/me src/test/user/user.service.test.ts src/test/lib/image.test.ts) > "$TMPDIR/sig-final-feature-regression.log" 2>&1
+echo "feature_regression_exit=$?"; tail -20 "$TMPDIR/sig-final-feature-regression.log"
 ```
-Expected: exit 0. Record pass/fail counts per package and report baseline status and feature regression status separately.
+Expected: `feature_regression_exit=0`. Record pass/fail counts per package and report baseline status and feature regression status separately.
 
 - [ ] **Step 2: Acceptance check** — map spec §9 criteria 1–8 to evidence (test name or screenshot) in the Evidence Log.
 - [ ] **Step 3: CP-review-pre**, then dispatch `requesting-code-review` as a new read-only session over `git diff main...HEAD` at a frozen commit.
