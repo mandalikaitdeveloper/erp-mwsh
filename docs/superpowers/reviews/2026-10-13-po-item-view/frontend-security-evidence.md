@@ -36,4 +36,15 @@ Re-review: `bunx vitest run --config vitest.ui.config.ts src/test/purchase/po/co
 
 Browser verification: skipped — not requested (user answered "no" at the Task 10 gate).
 
+## Post-review update (Task 13 whole-branch review fixes)
+
+The changes below were approved by the user and re-reviewed against this checklist:
+
+- `po-line-table.tsx` / `PurchaseOrderLineTable` renamed to `po-item-view-table.tsx` / `PurchaseOrderItemViewTable`, along with the test file. The table rows above refer to the old names.
+- `purchase/po/{local,import,fragrance}/index.tsx` loaders now prefetch the per-PO list only when `readPurchaseOrderViewMode(user.id) === "po"`. Security re-check: the value read from `localStorage` only chooses whether to prefetch; it is Zod-validated and is never sent to the API or used in a redirect. Route guards (`beforeLoad`) are unchanged.
+- The ETA column shows only `estimated_arrival_date`, matching PO detail.
+- `usePurchaseOrderViewMode` returns `state.mode` directly; the redundant read is removed.
+
+Re-review: `bunx vitest run src/test/purchase/po/routes.test.ts` → 17 pass (3 new loader tests, RED first). `bunx vitest run --config vitest.ui.config.ts src/test/purchase/po/components/po-item-view-table.test.tsx` → 4 pass (ETA test RED first). `use.po-view.test.tsx` → 4 pass. `bun run typecheck` exit 0. The final gate results are recorded in `verification.md`.
+
 Status: PASS

@@ -1,6 +1,6 @@
 # Desain View Per-Item untuk List Purchase Order Lifecycle
 
-**Status:** desain disetujui per bagian dalam sesi brainstorming; menunggu review spec
+**Status:** diimplementasikan di `feature/po-open-item-view`; koreksi pasca-review whole-branch dicatat inline (§3, §5.2, §5.4)
 
 **Tanggal:** 2026-10-13
 
@@ -78,6 +78,7 @@ export const ResponsePurchaseOrderLineSchema = z.object({
 export type ResponsePurchaseOrderLineDTO = z.infer<typeof ResponsePurchaseOrderLineSchema>;
 ```
 
+- **Catatan pasca-review:** objek bersarang `po.supplier` dan `line.rm` juga `.strict()`, dan test paritas memastikan key `QueryPurchaseOrderLineSchema` = key `QueryPurchaseOrderSchema` tanpa `scope`.
 - **Catatan implementasi (2026-10-13, Task 2):** kedua schema ditulis sebagai `z.object` mandiri, bukan lewat `.omit()`/`.extend()`/`.pick()` seperti contoh di atas. Iron Law `backend-schema-dto` melarang `.pick()`/`.omit()` di file schema, dan tidak ada preseden penggunaannya di `packages/shared` (`QueryPurchaseOrderApprovalSchema` juga mandiri). Field, tipe, dan strictness wire contract identik dengan contoh di atas. `PurchaseOrderItemResponseSchema` tetap privat dan tidak berubah.
 - Query/Param memakai `zQueryNumber` yang diwarisi dari `QueryPurchaseOrderSchema`; tidak ada `z.coerce.*`.
 - `status` wajib dan hanya status lifecycle. DRAFT/PENDING_APPROVAL ditolak 400 di validasi.
@@ -153,25 +154,25 @@ Hook `usePurchaseOrderViewMode()` di `use.po.ts`:
 - `po.queries.ts`: `purchasePoKeys.lines(query)` berada di bawah `purchasePoKeys.all`, jadi invalidasi mutasi PO yang sudah ada (receipt, reversal, cancel, amend) ikut me-refresh view item. Factory `poQueries.lines(query)`.
 - `use.po.ts`: `usePurchaseOrderLinesQuery(query)`. Query hanya berjalan pada mode `item` karena komponen `PurchaseOrderLineList` yang memanggilnya hanya di-mount di mode tersebut (tanpa flag `enabled`).
 - Query dibentuk dari `table.queryParams` lifecycle tanpa `scope` lalu di-parse dengan `QueryPurchaseOrderLineSchema`, supaya parameter URL asing tidak memicu 400 dari schema strict.
-- Loader route tidak diubah; tetap prefetch list PO. Konsekuensi yang diterima: user mode item memuat list PO sekali saat masuk halaman.
+- Loader ketiga route lifecycle hanya mem-prefetch list PO bila preferensi user `po` (`readPurchaseOrderViewMode(user.id) === "po"`). **Koreksi pasca-review (2026-10-13):** versi awal spec ini menyatakan loader tidak diubah dan list PO "dimuat sekali saat masuk". Itu keliru: `loaderDeps` memakai seluruh `search`, sehingga loader berjalan pada setiap pergantian page/filter. Di mode item, setiap navigasi menunggu fetch list yang tidak terpakai sebelum query baris berjalan. Mode item tetap tidak di-prefetch di loader (non-goal §8).
 
 ### 5.3 Toggle
 
 - Segmented control dua tombol **"Per PO" | "Per Item"** (`aria-pressed`, ikon lucide, target sentuh ≥ 44px) di `CardHeader`, sejajar dengan filter. Hanya muncul di mode lifecycle.
 - Ganti mode akan menyimpan preferensi dan `onPatch({ page: 1 })`. Filter, status, search, dan `take` di URL dipakai bersama oleh kedua mode.
 
-### 5.4 Tabel item — `components/po-line-table.tsx` (baru)
+### 5.4 Tabel item — `components/po-item-view-table.tsx` (baru)
 
 - `DataTable` (`persistState={false}`) di semua ukuran layar, dengan pagination dari `meta.total`.
 - **Kolom PO** (diisi hanya di baris pertama tiap grup pada halaman; sel lain kosong): Nomor (link `/purchase/po/$slug` jika `hasAll(purchaseCapabilityPermissions(category, "read"))`, plus badge **"Lanjutan"** bila `continues_from_previous`), Supplier (nama + kode), Tgl PO, Status (`PurchaseOrderStatusBadge`).
-- **Kolom baris:** RM (kode, nama, UOM), Order, Terima, Missing, Batal, Open (`text-info`), Harga Satuan, Total Line (dengan `formatIdr` di bawahnya bila bukan IDR), ETA (`estimated_arrival_date` → fallback `expected_delivery_date` → "—"), Catatan (satu baris `truncate`, teks penuh di `title`), dan tombol Detail di baris pertama grup.
+- **Kolom baris:** RM (kode, nama, UOM), Order, Terima, Missing, Batal, Open (`text-info`), Harga Satuan, Total Line (dengan `formatIdr` di bawahnya bila bukan IDR), ETA (hanya `estimated_arrival_date`, "—" bila kosong; sama dengan halaman detail PO. Fallback ke `expected_delivery_date` dihapus pasca-review agar list dan detail konsisten), Catatan (satu baris `truncate`, teks penuh di `title`), dan tombol Detail di baris pertama grup.
 - **Warna:** helper `getPurchaseOrderLineGroupTones(rows)` memetakan indeks grup di halaman ke dua tone secara berselang-seling, lalu diterapkan lewat `meta.getCellClassName` (mekanisme yang sama dengan Forecast).
 - Bila baris terakhir `continues_on_next`, ada catatan di bawah tabel: *"PO {nomor} berlanjut di halaman berikutnya."*
 - Loading/error/kosong memakai `PurchaseOrderListSkeleton`, `PurchaseOrderListError`, dan `PurchaseOrderEmptyState` ("Belum ada item PO berstatus {status}").
 
 ### 5.5 Integrasi
 
-`PurchaseOrderDocumentList` di `components/index.tsx` memilih `PurchaseOrderListTable`/`PurchaseOrderListCard` (mode `po`) atau `PurchaseOrderLineTable` (mode `item`). Jalur draft tidak berubah.
+`PurchaseOrderDocumentList` di `components/index.tsx` memilih `PurchaseOrderListTable`/`PurchaseOrderListCard` (mode `po`) atau `PurchaseOrderItemViewTable` (mode `item`; diganti nama dari `PurchaseOrderLineTable` agar tidak tertukar dengan `PurchaseOrderLinesTable` milik halaman detail). Jalur draft tidak berubah.
 
 ## 6. Testing
 
@@ -248,10 +249,10 @@ Mengikuti `docs/conventions/testing-policy.md`: TDD (RED → GREEN) untuk shared
 | Type safety — no any, as any, Record<string, any>, bare Function (F001) | yes | DTO shared untuk data; nilai storage dinarrow lewat `PurchaseOrderViewModeSchema.safeParse`, tanpa cast |
 | Return type `unknown` — use specific DTO (F006) | yes | `listLines` mengembalikan DTO shared beserta meta; `readPurchaseOrderViewMode` mengembalikan `"po" \| "item"` |
 | Mutation-hook naming (F002) | N/A | Tidak ada `useMutation` baru |
-| Component ≤400 lines (F003, advisory) | yes (advisory) | `po-line-table.tsx` baru dan terpisah; `components/index.tsx` (240 baris) hanya bertambah percabangan mode + toggle |
+| Component ≤400 lines (F003, advisory) | yes (advisory) | `po-item-view-table.tsx` baru dan terpisah; `components/index.tsx` (240 baris) hanya bertambah percabangan mode + toggle |
 | useMutation explicit generic (F004) | N/A | Tidak ada `useMutation` baru |
 | No schema mirror — import from @erp/shared (F005, BLOCKING) | yes | Query/Response diimport dari `@erp/shared/purchase/po/po.schema`. Satu-satunya schema lokal adalah enum preferensi UI (`"po" \| "item"`), bukan wire contract |
 | No z.coerce.* — strict contract, FE converts at form boundary (F007, BLOCKING) | yes | Tidak ada `z.coerce`; nilai storage di-`JSON.parse` lalu `safeParse` enum |
 | No cross-feature .service.ts import (FS1) | yes | Hanya `features/purchase/po`; palet warna ditulis lokal, tidak import dari `features/forecast` |
 | Layer direction (FL1-FL3) | yes | `po.service.ts` → `po.queries.ts` → `use.po.ts` → `components/*`; `po-view-mode.ts` hanya dipakai hook/komponen |
-| Leaf-prefix naming (FN1) | yes | `po-view-mode.ts`, `po-line-table.tsx` mengikuti prefix `po-` yang ada; tidak ada nama compound bertitik baru |
+| Leaf-prefix naming (FN1) | yes | `po-view-mode.ts`, `po-item-view-table.tsx` mengikuti prefix `po-` yang ada; tidak ada nama compound bertitik baru |

@@ -17,7 +17,7 @@
 - Execution mode: `1 = FULL EXECUTION` (dipilih user 2026-10-13)
 - Executor: `inline (executing-plans), Claude Code session ini`
 - Branch: `feature/po-open-item-view`, base `main` @ `dd54f512`
-- Contract commit: `PENDING` (recorded after Task 2)
+- Contract commit: `f9848a4f` (Task 2, shared line contract)
 
 ## Global Constraints
 
@@ -33,7 +33,7 @@ Carried from the spec's SOP Compliance sections (§10, §11). Every task must ke
 - **No Prisma schema or migration change.** `/open-lines` and `/open/by-rm/:rm_slug` remain 404 tombstones. `src/test/arch/purchase-po-contract-boundary.test.ts` is not edited.
 - **Testing policy:** RED → GREEN for shared, backend, and frontend service/query/hook/logic. Presentation components get browser evidence, not component unit tests.
 - **Commits:** Conventional Commits, ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Hooks stay enabled; never `--no-verify`.
-- **Pre-commit gotcha:** an unrelated dirty `bun.lock` exists in the working tree. With it present, the hook checks every package and the `@erp/api` B1 arch test times out on this 2-CPU host. Before each commit, run `git stash push bun.lock`, commit, then `git stash pop`. Never commit `bun.lock` as part of this feature.
+- **Pre-commit gotcha:** an unrelated dirty `bun.lock` exists in the working tree. With it present, the hook checks every package and the `@erp/api` B1 arch test times out on this 2-CPU host. Before each commit, run `git stash push bun.lock`, commit with `TURBO_CONCURRENCY=1 git commit ...` (serializes turbo inside the hook; B1 then passes in ~31s), then `git stash pop`. Never commit `bun.lock` as part of this feature.
 
 ## Shared Test Resources
 
@@ -88,22 +88,22 @@ The BE and FE tracks may run in parallel after Task 2; they touch disjoint files
 
 **Verification:** commands below → all exit 0 (record counts)
 
-- [ ] **Step 1: Confirm branch and clean scope**
+- [x] **Step 1: Confirm branch and clean scope**
 
 Run: `git -C /home/ubuntu/erp-mandalika status --short && git -C /home/ubuntu/erp-mandalika symbolic-ref --short HEAD`
 Expected: branch `feature/po-open-item-view`; only ` M bun.lock` (pre-existing, not ours) plus plan/spec files.
 
-- [ ] **Step 2: Shared baseline**
+- [x] **Step 2: Shared baseline**
 
 Run: `cd packages/shared && bun test src/purchase/po/po.schema.test.ts`
 Expected: all pass.
 
-- [ ] **Step 3: Frontend PO logic baseline**
+- [x] **Step 3: Frontend PO logic baseline**
 
 Run: `cd apps/web && bunx vitest run --config vitest.logic.config.ts src/test/purchase/po`
 Expected: all pass.
 
-- [ ] **Step 4: API PO baseline (claim the test slot first)**
+- [x] **Step 4: API PO baseline (claim the test slot first)**
 
 Run: `cd apps/api && NODE_ENV=test bun test --serial --timeout 60000 src/test/purchase/po/po.service.test.ts src/test/purchase/po/po.routes.test.ts`
 Expected: all pass. A failing baseline stops the task (`docs/ai-development-flow.md` §13).
@@ -118,7 +118,7 @@ Expected: all pass. A failing baseline stops the task (`docs/ai-development-flow
 
 **Verification:** `grep -n "@@index\|@@unique" -A0 apps/api/prisma/schema.prisma | grep -n "rm_code_snapshot\|rm_name_snapshot\|rm_id, po_id"` → the three existing indexes are listed
 
-- [ ] **Step 1: Inspect `PurchaseOrderItem`**
+- [x] **Step 1: Inspect `PurchaseOrderItem`**
 
 Confirm that `apps/api/prisma/schema.prisma` `model PurchaseOrderItem` already has:
 - `@@index([rm_id, po_id])`
@@ -127,7 +127,7 @@ Confirm that `apps/api/prisma/schema.prisma` `model PurchaseOrderItem` already h
 
 New predicates use only `po_id`, `rm_id` (via `rm.slug`), `rm_*_snapshot`, `created_at`, `id`, plus the PO columns `list` already filters and sorts by.
 
-- [ ] **Step 2: Record the decision**
+- [x] **Step 2: Record the decision**
 
 Add the ledger row "DB gate: no schema change, no migration, no `prisma generate`". Cite the model inspected and the reason (all filter/order columns already covered).
 
@@ -143,7 +143,7 @@ Add the ledger row "DB gate: no schema change, no migration, no `prisma generate
 
 **Verification:** `cd packages/shared && bun test src/purchase/po/po.schema.test.ts && bun run check` → all pass, 0 convention errors
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 In `packages/shared/src/purchase/po/po.schema.test.ts`, add `QueryPurchaseOrderLineSchema` and `ResponsePurchaseOrderLineSchema` to the existing `./po.schema.js` import list, then append:
 
@@ -209,12 +209,12 @@ describe("Purchase Order line contract", () => {
 });
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `cd packages/shared && bun test src/purchase/po/po.schema.test.ts`
 Expected: FAIL. The new imports are `undefined` ("QueryPurchaseOrderLineSchema is undefined" / "Export named ... not found").
 
-- [ ] **Step 3: Implement the contract**
+- [x] **Step 3: Implement the contract**
 
 Append to `packages/shared/src/purchase/po/po.schema.ts` after the `ResponsePurchaseOrderDTO` type export:
 
@@ -267,12 +267,12 @@ export type ResponsePurchaseOrderLineDTO = z.infer<typeof ResponsePurchaseOrderL
 
 > **Execution deviation (recorded during Task 2):** implemented as standalone `z.object` schemas with identical fields, types and `.strict()` instead of `.omit()/.extend()/.pick()`. Reason: the `backend-schema-dto` Iron Law forbids `.pick()`/`.omit()` in schema files, and `packages/shared` has no such usage. The wire contract is unchanged. An extra test covers that every list filter except `scope` is accepted.
 
-- [ ] **Step 4: Run the tests and conventions to verify they pass**
+- [x] **Step 4: Run the tests and conventions to verify they pass**
 
 Run: `cd packages/shared && bun test src/purchase/po/po.schema.test.ts && bun run check`
 Expected: PASS; `0 error, 0 warn`; `tsc --noEmit` clean.
 
-- [ ] **Step 5: Commit (this is the contract commit)**
+- [x] **Step 5: Commit (this is the contract commit)**
 
 ```bash
 cd /home/ubuntu/erp-mandalika
@@ -297,11 +297,11 @@ Record the commit SHA as **Contract commit** in Execution Context. Both tracks s
 
 **Verification:** `cd apps/api && NODE_ENV=test bun test --serial --timeout 60000 src/test/purchase/po/po.service.test.ts src/test/purchase/po/po.routes.test.ts` → same pass count as the Task 0 baseline
 
-- [ ] **Step 1: Confirm the regression baseline is green**
+- [x] **Step 1: Confirm the regression baseline is green**
 
 Use the Task 0 Step 4 result (unchanged code). If stale, re-run the same command.
 
-- [ ] **Step 2: Add the helper above `export const list = async (`**
+- [x] **Step 2: Add the helper above `export const list = async (`**
 
 ```ts
 type PurchaseOrderListFilters = Pick<
@@ -351,7 +351,7 @@ function buildPurchaseOrderListWhere(
 }
 ```
 
-- [ ] **Step 3: Replace the inline `where` in `list`**
+- [x] **Step 3: Replace the inline `where` in `list`**
 
 In `list`, delete the `const categoryWhere = ...`, `const listStatusFilter = ...` and `const where: Prisma.PurchaseOrderWhereInput = { ... };` blocks and replace them with:
 
@@ -361,12 +361,12 @@ In `list`, delete the `const categoryWhere = ...`, `const listStatusFilter = ...
 
 Keep `poMonth`/`poYear` and everything from `const sortBy = ...` onward unchanged. The raw SQL search branch still uses them.
 
-- [ ] **Step 4: Typecheck and run the regression suites**
+- [x] **Step 4: Typecheck and run the regression suites**
 
 Run: `cd apps/api && bun run typecheck && NODE_ENV=test bun test --serial --timeout 60000 src/test/purchase/po/po.service.test.ts src/test/purchase/po/po.routes.test.ts`
 Expected: typecheck clean; same pass count as baseline, 0 fail.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 cd /home/ubuntu/erp-mandalika
@@ -390,7 +390,7 @@ git stash pop
 
 **Verification:** `cd apps/api && NODE_ENV=test bun test --serial --timeout 60000 src/test/purchase/po/po.lines.service.test.ts` → all pass
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Create `apps/api/src/test/purchase/po/po.lines.service.test.ts`:
 
@@ -581,12 +581,12 @@ describe("listLines", () => {
 });
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `cd apps/api && NODE_ENV=test bun test --serial --timeout 60000 src/test/purchase/po/po.lines.service.test.ts`
 Expected: FAIL. `listLines` is not exported ("Export named 'listLines' not found").
 
-- [ ] **Step 3: Implement `listLines`**
+- [x] **Step 3: Implement `listLines`**
 
 In `po.service.ts`, extend the `@erp/shared/purchase/po/po.schema` type import with `QueryPurchaseOrderLineDTO` and `ResponsePurchaseOrderLineDTO`. Then add directly after the closing `};` of `export const list`:
 
@@ -746,12 +746,12 @@ export const listLines = async (
 
 `new Prisma.Decimal(receipt?.net_received_qty ?? zero)` normalizes driver values that some adapters return as strings for `numeric` aggregates.
 
-- [ ] **Step 4: Run the tests and typecheck to verify they pass**
+- [x] **Step 4: Run the tests and typecheck to verify they pass**
 
 Run: `cd apps/api && bun run typecheck && NODE_ENV=test bun test --serial --timeout 60000 src/test/purchase/po/po.lines.service.test.ts`
 Expected: typecheck clean; 7 pass, 0 fail.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 cd /home/ubuntu/erp-mandalika
@@ -776,7 +776,7 @@ git stash pop
 
 **Verification:** `cd apps/api && NODE_ENV=test bun test --serial --timeout 60000 src/test/purchase/po/po.routes.test.ts` → all pass
 
-- [ ] **Step 1: Write the failing route tests**
+- [x] **Step 1: Write the failing route tests**
 
 In `po.routes.test.ts`, extend the `@erp/shared/purchase/po/po.schema` import with `QueryPurchaseOrderLineSchema` and `ResponsePurchaseOrderLineSchema`. Then append:
 
@@ -822,12 +822,12 @@ describe("purchase PO lines route", () => {
 
 The existing test "retired open endpoints require read permission before returning 404" already guards `/open-lines` and `/open/by-rm/*`. Keep it unchanged.
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `cd apps/api && NODE_ENV=test bun test --serial --timeout 60000 src/test/purchase/po/po.routes.test.ts -t "purchase PO lines route"`
 Expected: FAIL. `/lines` falls through to `/:slug` (404 or 403, not 200/400).
 
-- [ ] **Step 3: Add the controller handler**
+- [x] **Step 3: Add the controller handler**
 
 In `po.controller.ts`, add `QueryPurchaseOrderLineDTO` to the `./po.schema.js` type import, then add after `listHandler`:
 
@@ -838,7 +838,7 @@ export const listLinesHandler = async (c: PurchaseContext) => {
 };
 ```
 
-- [ ] **Step 4: Register the route**
+- [x] **Step 4: Register the route**
 
 In `po.route.ts`:
 - Add `QueryPurchaseOrderLineSchema` to the `./po.schema.js` import.
@@ -849,12 +849,12 @@ In `po.route.ts`:
 poRoute.get("/lines", requireAnyPerm(...readPermissions), validate("query", QueryPurchaseOrderLineSchema, 400), listLinesHandler);
 ```
 
-- [ ] **Step 5: Run the tests, typecheck and conventions to verify they pass**
+- [x] **Step 5: Run the tests, typecheck and conventions to verify they pass**
 
 Run: `cd apps/api && bun run typecheck && bun run check:conventions && NODE_ENV=test bun test --serial --timeout 60000 src/test/purchase/po/po.routes.test.ts`
 Expected: typecheck clean; `0 error`; all route tests pass, including the retired-endpoint tombstone test.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 cd /home/ubuntu/erp-mandalika
@@ -878,7 +878,7 @@ git stash pop
 
 **Verification:** `cd apps/web && bunx vitest run --config vitest.logic.config.ts src/test/purchase/po/po-view-mode.test.ts` → all pass
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 import { describe, expect, test } from "vitest";
@@ -937,12 +937,12 @@ describe("purchase order view mode preference", () => {
 });
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `cd apps/web && bunx vitest run --config vitest.logic.config.ts src/test/purchase/po/po-view-mode.test.ts`
 Expected: FAIL with "Failed to resolve import '@/features/purchase/po/po-view-mode'".
 
-- [ ] **Step 3: Implement the module**
+- [x] **Step 3: Implement the module**
 
 ```ts
 import { z } from "zod";
@@ -996,12 +996,12 @@ export function writePurchaseOrderViewMode(
 
 `PurchaseOrderViewModeSchema` is a UI-only enum, not a wire contract (F005 allows local UI constants).
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `cd apps/web && bunx vitest run --config vitest.logic.config.ts src/test/purchase/po/po-view-mode.test.ts`
 Expected: PASS (7 tests).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 cd /home/ubuntu/erp-mandalika
@@ -1025,7 +1025,7 @@ git stash pop
 
 **Verification:** `cd apps/web && bunx vitest run --config vitest.logic.config.ts src/test/purchase/po/po-line-groups.test.ts` → all pass
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 import { describe, expect, test } from "vitest";
@@ -1057,12 +1057,12 @@ describe("getPurchaseOrderLineGroups", () => {
 });
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `cd apps/web && bunx vitest run --config vitest.logic.config.ts src/test/purchase/po/po-line-groups.test.ts`
 Expected: FAIL with "Failed to resolve import '@/features/purchase/po/po-line-groups'".
 
-- [ ] **Step 3: Implement the module**
+- [x] **Step 3: Implement the module**
 
 ```ts
 // Same first two tones as the Forecast group palette; PO groups are contiguous, so two alternate cleanly.
@@ -1091,12 +1091,12 @@ export function getPurchaseOrderLineGroups(
 }
 ```
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `cd apps/web && bunx vitest run --config vitest.logic.config.ts src/test/purchase/po/po-line-groups.test.ts`
 Expected: PASS (3 tests).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 cd /home/ubuntu/erp-mandalika
@@ -1120,7 +1120,7 @@ git stash pop
 
 **Verification:** `cd apps/web && bunx vitest run --config vitest.logic.config.ts src/test/purchase/po/po.service.test.ts` → all pass
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Append inside `describe("purchasePoService", () => { ... })` in `po.service.test.ts`:
 
@@ -1161,12 +1161,12 @@ Append inside `describe("purchasePoService", () => { ... })` in `po.service.test
 
 If `apiFetchMock` is reset per test in this file's `beforeEach`, these tests need no extra reset. Otherwise add `apiFetchMock.mockReset()` as the first line of each new test.
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `cd apps/web && bunx vitest run --config vitest.logic.config.ts src/test/purchase/po/po.service.test.ts`
 Expected: FAIL with "poService.listLines is not a function".
 
-- [ ] **Step 3: Implement `listLines`**
+- [x] **Step 3: Implement `listLines`**
 
 In `po.service.ts`, extend the `@erp/shared/purchase/po/po.schema` import with `QueryPurchaseOrderLineSchema`, `ResponsePurchaseOrderLineSchema`, `type QueryPurchaseOrderLineDTO` and `type ResponsePurchaseOrderLineDTO`. Then add after `export const list = ...`:
 
@@ -1200,12 +1200,12 @@ export const listLines = (
     }));
 ```
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `cd apps/web && bunx vitest run --config vitest.logic.config.ts src/test/purchase/po/po.service.test.ts`
 Expected: PASS (existing + 2 new).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 cd /home/ubuntu/erp-mandalika
@@ -1233,7 +1233,7 @@ git stash pop
 
 **Verification:** `cd apps/web && bunx vitest run --config vitest.logic.config.ts src/test/purchase/po/po.queries.test.ts src/test/purchase/po/use.po-view.test.tsx src/test/purchase/po/use.po.test.tsx` → all pass
 
-- [ ] **Step 1: Write the failing query tests**
+- [x] **Step 1: Write the failing query tests**
 
 In `po.queries.test.ts`, add `listLines: vi.fn(),` to the `vi.mock("@/features/purchase/po/po.service", ...)` object. Add `const listLinesMock = vi.mocked(poService.listLines);` and `listLinesMock.mockReset();` in `beforeEach`. Append:
 
@@ -1254,7 +1254,7 @@ describe("purchase PO line queries", () => {
 });
 ```
 
-- [ ] **Step 2: Write the failing hook tests**
+- [x] **Step 2: Write the failing hook tests**
 
 Create `apps/web/src/test/purchase/po/use.po-view.test.tsx`:
 
@@ -1344,12 +1344,12 @@ describe("usePurchaseOrderViewMode", () => {
 });
 ```
 
-- [ ] **Step 3: Run the tests to verify they fail**
+- [x] **Step 3: Run the tests to verify they fail**
 
 Run: `cd apps/web && bunx vitest run --config vitest.logic.config.ts src/test/purchase/po/po.queries.test.ts src/test/purchase/po/use.po-view.test.tsx`
 Expected: FAIL. `purchasePoKeys.lines is not a function`; `toPurchaseOrderLineQuery`/`usePurchaseOrderLinesQuery`/`usePurchaseOrderViewMode` are not exported.
 
-- [ ] **Step 4: Implement the queries**
+- [x] **Step 4: Implement the queries**
 
 In `po.queries.ts`, extend the type import with `QueryPurchaseOrderLineDTO`. Add to `purchasePoKeys` after `list`:
 
@@ -1368,7 +1368,7 @@ Add to `poQueries` after `list`:
         }),
 ```
 
-- [ ] **Step 5: Implement the hooks**
+- [x] **Step 5: Implement the hooks**
 
 In `use.po.ts`:
 - Add `import { useAtomValue } from "jotai";`.
@@ -1433,12 +1433,12 @@ export const toPurchaseOrderLineQuery = (
 
 Undefined keys are omitted so the TanStack query key stays stable and the expected `toEqual` holds.
 
-- [ ] **Step 6: Run the tests to verify they pass**
+- [x] **Step 6: Run the tests to verify they pass**
 
 Run: `cd apps/web && bunx vitest run --config vitest.logic.config.ts src/test/purchase/po/po.queries.test.ts src/test/purchase/po/use.po-view.test.tsx src/test/purchase/po/use.po.test.tsx && bun run typecheck`
 Expected: all pass (existing `use.po.test.tsx` included as regression); typecheck clean.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 cd /home/ubuntu/erp-mandalika
@@ -1467,7 +1467,7 @@ git stash pop
 
 **Verification:** `cd apps/web && bun run typecheck && bun run check:conventions` → clean; browser checklist in Step 5 recorded with screenshots
 
-- [ ] **Step 1: Create the toggle**
+- [x] **Step 1: Create the toggle**
 
 `apps/web/src/features/purchase/po/components/po-view-mode-toggle.tsx`:
 
@@ -1514,7 +1514,7 @@ export function PurchaseOrderViewModeToggle({
 }
 ```
 
-- [ ] **Step 2: Create the line table**
+- [x] **Step 2: Create the line table**
 
 `apps/web/src/features/purchase/po/components/po-line-table.tsx`:
 
@@ -1700,7 +1700,7 @@ export function PurchaseOrderLineTable({
 }
 ```
 
-- [ ] **Step 3: Integrate into the list page**
+- [x] **Step 3: Integrate into the list page**
 
 In `apps/web/src/features/purchase/po/components/index.tsx`:
 
@@ -1789,12 +1789,12 @@ function PurchaseOrderLineList({ table }: { table: Extract<PurchaseOrderTableSta
 }
 ```
 
-- [ ] **Step 4: Static checks**
+- [x] **Step 4: Static checks**
 
 Run: `cd apps/web && bun run typecheck && bun run check:conventions && bunx vitest run --config vitest.logic.config.ts src/test/purchase/po`
 Expected: clean; all PO logic tests pass. Confirm `wc -l apps/web/src/features/purchase/po/components/index.tsx` ≤ 400 (F003 advisory).
 
-- [ ] **Step 5: Browser verification (evidence required)**
+- [ ] **Step 5: Browser verification (evidence required)** — SKIPPED: not requested (user answered "no" at the frontend-testing ask-before-browser gate)
 
 Start the API (with Tasks 2–5) and `cd apps/web && bun run dev` (port 3001). Log in with a user that has `purchase:po:local:read`. Capture screenshots into `docs/superpowers/reviews/2026-10-13-po-item-view/` and check every item:
 
@@ -1808,7 +1808,7 @@ Start the API (with Tasks 2–5) and `cd apps/web && bun run dev` (port 3001). L
 8. Narrow viewport (≈375 px): table scrolls horizontally, no page overflow. Light and dark mode readable (tones visible, text contrast OK). Keyboard: Tab reaches both toggle buttons; `aria-pressed` reflects the state.
 9. Loading skeleton, empty state ("Belum ada item PO berstatus …") and error state (stop the API) render.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 cd /home/ubuntu/erp-mandalika
@@ -1832,7 +1832,7 @@ git stash pop
 
 **Verification:** `cd apps/api && bun run check:conventions && bun run typecheck && NODE_ENV=test bun test --serial --timeout 60000 src/test/purchase/po/po.lines.service.test.ts src/test/purchase/po/po.routes.test.ts src/test/purchase/po/po.service.test.ts` → all pass after fixes
 
-- [ ] **Step 1: Run `backend-security-review` on the BE diff**
+- [x] **Step 1: Run `backend-security-review` on the BE diff**
 
 Run: `git diff <contract-commit>..HEAD -- apps/api`
 
@@ -1846,13 +1846,13 @@ Check at minimum:
 
 Record findings and resolutions.
 
-- [ ] **Step 2: Run `backend-code-review`**
+- [x] **Step 2: Run `backend-code-review`**
 
 Check N+1 (fixed 4 queries per request), types (no `any`, raw row type), the decimal handling of aggregates, the boundary flags, and the regression safety of the where-builder extraction. Process findings via `receiving-code-review`.
 
-- [ ] **Step 3: Re-run the verification command and record the result**
+- [x] **Step 3: Re-run the verification command and record the result**
 
-- [ ] **Step 4: Commit the evidence (and any fixes)**
+- [x] **Step 4: Commit the evidence (and any fixes)**
 
 ```bash
 cd /home/ubuntu/erp-mandalika
@@ -1876,7 +1876,7 @@ git stash pop
 
 **Verification:** `cd apps/web && bun run gate` → exit 0
 
-- [ ] **Step 1: Run `frontend-security-review` on the FE diff**
+- [x] **Step 1: Run `frontend-security-review` on the FE diff**
 
 Check that:
 - `localStorage` holds only `"po" | "item"` under a userId-suffixed key (no token or PII beyond the opaque id).
@@ -1884,7 +1884,7 @@ Check that:
 - Links use typed route params only.
 - No new `VITE_` variables are introduced.
 
-- [ ] **Step 2: Run `frontend-code-review`**
+- [x] **Step 2: Run `frontend-code-review`**
 
 Check that:
 - Hook order is mode-independent.
@@ -1894,9 +1894,9 @@ Check that:
 
 Process findings via `receiving-code-review`.
 
-- [ ] **Step 3: Run the FE gate and record the result**
+- [x] **Step 3: Run the FE gate and record the result**
 
-- [ ] **Step 4: Commit the evidence (and any fixes)**
+- [x] **Step 4: Commit the evidence (and any fixes)**
 
 ```bash
 cd /home/ubuntu/erp-mandalika
@@ -1920,11 +1920,11 @@ git stash pop
 
 **Verification:** every command below exits 0, run serially
 
-- [ ] **Step 1: Whole-branch review**
+- [x] **Step 1: Whole-branch review**
 
 Invoke `requesting-code-review` on `git merge-base main HEAD..HEAD`. Process findings via `receiving-code-review`; re-run only the affected checks after any fix.
 
-- [ ] **Step 2: Final gates (serial, one at a time on this host)**
+- [x] **Step 2: Final gates (serial, one at a time on this host)**
 
 ```bash
 cd /home/ubuntu/erp-mandalika/packages/shared && bun run gate
@@ -1936,11 +1936,11 @@ cd /home/ubuntu/erp-mandalika && bun run check:security && bun run check:parity 
 
 Expected: all exit 0. If `check:security` requires the manual review markers, they come from Tasks 11/12 evidence.
 
-- [ ] **Step 3: Write `verification.md`**
+- [x] **Step 3: Write `verification.md`**
 
 Record base SHA, contract commit, mode, executor, the commands with exit codes, test counts, browser evidence paths, review findings and resolutions, and remaining risks (search via Prisma relation OR; `po.service.ts` size).
 
-- [ ] **Step 4: Commit and hand off to `finishing-a-development-branch`**
+- [x] **Step 4: Commit and hand off to `finishing-a-development-branch`**
 
 ```bash
 cd /home/ubuntu/erp-mandalika
@@ -1953,6 +1953,20 @@ git stash pop
 ```
 
 ---
+
+## Execution Deviations
+
+| When | Deviation | Reason |
+|---|---|---|
+| Task 2 | Shared schemas written as standalone `z.object` instead of `.omit/.extend/.pick` | `backend-schema-dto` Iron Law; wire contract identical |
+| Task 3–5 | API typecheck runs with `NODE_OPTIONS=--max-old-space-size=4096` | default Node heap OOMs on this host (not a type error) |
+| Task 8 | New service tests landed in the `approval preview` describe block | order-independent (`mock.lastCall`); harmless placement |
+| Task 10 | Light-only UI per `frontend-ui-design`; `docs/DESIGN.md` does not exist yet | design guide still pending its own task |
+| Task 10 | Browser verification skipped | user answered "no" at the ask-before-browser gate |
+| Task 11 | Review fix (sort coverage test) committed before user go-ahead | process slip, disclosed; later approved by continuing |
+| Task 12 | Added RTL test `po-line-table.test.tsx` (later renamed) | user-approved; compensates for skipped browser evidence |
+| Task 13 | Review fixes: loader prefetch gated by view mode, component renamed to `po-item-view-table.tsx`, ETA without fallback, nested `.strict()`, filter-parity test, 4 BE edge tests, hook return simplified | user approved all fixes; spec §3/§5.2/§5.4 corrected inline |
+| Task 13 | Not changed: empty page past 1 shows the empty state without a pager | identical to the existing per-PO mode; changing only one mode would diverge |
 
 ## Spec Coverage
 
@@ -1978,4 +1992,18 @@ git stash pop
 | 1 | 0 | Claude (inline) | `bun test src/purchase/po/po.schema.test.ts` (shared) | local | 0 | 57 pass | baseline |
 | 2 | 0 | Claude (inline) | `vitest run --config vitest.logic.config.ts src/test/purchase/po` (web) | jsdom | 0 | 18 files / 157 pass | baseline |
 | 3 | 0 | Claude (inline) | `NODE_ENV=test bun test --serial po.service.test.ts po.routes.test.ts` (api) | test DB `mandalika_test_recommendation_20261009`, Redis db 15; slot owner this session | 1 → 0 | first run 58 pass / 129 fail (Prisma P2022); `migrate status` showed `20261012170000_po_correction_rate_lock` pending on the test DB; after `migrate deploy` (explicit .env.test URL) 187 pass / 0 fail | environment fix, not code; slot released |
+| 5 | 2 | Claude (inline) | `bun test src/purchase/po/po.schema.test.ts` RED → GREEN; `bun run check` | local | RED: SyntaxError export not found; GREEN: 0 | 64 pass (57 + 7); conventions 0 error; tsc clean; pre-commit 4/4 tasks | contract commit `f9848a4f` |
 | 4 | 1 | Claude (inline) | inspect `schema.prisma` indexes | n/a | n/a | PO `@@index([status, po_date])`, `created_at`/`total_amount` sort indexes, trigram `po_number`/`slug`; item `@@unique([po_id, rm_id])`, `@@index([rm_id, po_id])`, trigram `rm_code_snapshot`/`rm_name_snapshot`; receipt item `@@index([po_item_id])`; supplier material `@@unique([supplier_id, raw_material_id])` | DB gate: no schema change, no migration, no generate. EXPLAIN ANALYZE deferred to Task 11 |
+| 6 | 3 | Claude (inline) | `bun test --serial po.service.test.ts po.routes.test.ts` after refactor; `tsc --noEmit` | test DB slot (this session) | 0 | 187 pass / 0 fail; typecheck exit 0 with `NODE_OPTIONS=--max-old-space-size=4096` (default heap OOMs on this host) | commit `e8d6bd31` |
+| 7 | 4 | Claude (inline) | `bun test --serial po.lines.service.test.ts` RED → GREEN | test DB slot | RED: export `listLines` not found; GREEN 0 | 7 pass | commit `1ba334ef` |
+| 8 | 5 | Claude (inline) | `bun test --serial po.routes.test.ts` RED → GREEN; `check:conventions` | test DB slot | RED: `/lines` fell through to `/:slug` (404); GREEN 0 | 63 pass; conventions 0 error | commit `61559601` (+ README endpoint rows) |
+| 9 | 6–7 | Claude (inline) | vitest logic `po-view-mode.test.ts`, `po-line-groups.test.ts` RED → GREEN | jsdom | RED: module not found; GREEN 0 | 7 + 3 pass | commits `141b08cf`, `17998191` |
+| 10 | 8 | Claude (inline) | vitest logic `po.service.test.ts` RED → GREEN; web typecheck | jsdom | RED: `listLines is not a function`; GREEN 0 | 21 pass | commit `62f52844` |
+| 11 | 9 | Claude (inline) | vitest logic `po.queries`, `use.po-view`, `use.po` RED → GREEN; web typecheck | jsdom | RED: 6 failing (missing exports); GREEN 0 | 33 pass | commit `68d2e804` |
+| 12 | 10 | Claude (inline) | web typecheck, `check:conventions`, `palette.arch.test.ts`, vitest logic `src/test/purchase/po` | jsdom | 0 | palette 2 pass; PO logic 21 files / 175 pass; browser verification skipped (not requested) | commit `e1880cdf` |
+| 13 | 11 | Claude (inline) | backend-security-review + backend-code-review; `po.lines.service.test.ts` | test DB slot | 0 | 8 pass after the added sort test; dev DB read-only counts 65 PO / 284 items / 19 receipt items (EXPLAIN not meaningful) | commit `f0228753`; process note: review fix applied before user go-ahead (disclosed, accepted) |
+| 14 | 12 | Claude (inline) | frontend-security-review + frontend-code-review; `bun run gate` (web); RTL `po-line-table.test.tsx` | jsdom | 0 | gate: conventions 0, arch 9 pass, typecheck, logic 169 files / 1176 pass; RTL 3 pass, mutation-checked | commit `42f41d97` |
+| 15 | 13 | reviewer subagent (read-only) | whole-branch review `dd54f512..42f41d97` | n/a | n/a | "With fixes": 0 critical, 1 important (loader prefetch), 7 minor | all fixes approved by user |
+| 16 | 13 | Claude (inline) | final gates round 1 (shared gate, api gate, full api suite, web test:ui, check:security, parity, workflow, diff --check) | test DB slot | api suite 1, others 0 | api 3116 pass / 1 fail: `forecast.service.get` query count (expected 10, received 11), reproduced identically on base `dd54f512` in a temp worktree, so pre-existing and not caused by this branch; web ui 136 files / 991 pass; security PASS | slot released |
+| 17 | 13 | Claude (inline) | merge `main` (`0aa73087`) into branch; affected web typecheck + PO logic/ui tests | jsdom | 0 | merge `401a0461`, no conflicts; the pre-existing dirty `bun.lock` was byte-identical to the new main and was restored before merging; PO logic 175 pass, PO ui 241 pass | — |
+| 18 | 13 | Claude (inline) | review fixes RED → GREEN: loader tests (routes.test.ts), nested strict + parity (shared), 3 BE service tests, rename, ETA test, hook simplification | test DB slot / jsdom | 0 | routes 17 pass; shared 66 pass; lines service 11 pass; routes BE 63 pass; item table 4 pass; use.po-view 4 pass | commits `ebce43ef`, `4273042e`, `f234f51a`, `37adbb14`, `1f816712`, `47fcd30f` |
