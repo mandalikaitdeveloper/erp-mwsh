@@ -69,6 +69,17 @@ describe("PurchaseOrderItemViewTable", () => {
         expect(screen.queryByText(/berlanjut di halaman berikutnya/)).toBeNull();
     });
 
+    test("shows only the lead-time ETA, like the PO detail page", () => {
+        const withTargetOnly = line(poA, "a1", "Alcohol");
+        withTargetOnly.line.expected_delivery_date = new Date("2026-09-30T00:00:00.000Z");
+        const withEta = line(poB, "b1", "Cap");
+        withEta.line.estimated_arrival_date = new Date("2026-09-17T00:00:00.000Z");
+        renderTable([withTargetOnly, withEta]);
+
+        expect(screen.queryByText(new Date("2026-09-30T00:00:00.000Z").toLocaleDateString("id-ID"))).toBeNull();
+        expect(screen.getByText(new Date("2026-09-17T00:00:00.000Z").toLocaleDateString("id-ID"))).toBeTruthy();
+    });
+
     test("hides PO links and detail actions without read permission", () => {
         canRead = false;
         const { container } = renderTable([line(poA, "a1", "Alcohol")]);

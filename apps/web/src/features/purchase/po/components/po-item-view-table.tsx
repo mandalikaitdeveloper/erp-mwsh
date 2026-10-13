@@ -119,7 +119,7 @@ export function PurchaseOrderItemViewTable({
                 header: "ETA",
                 cell: ({ row }) => (
                     <span className="text-[9px] font-semibold text-muted-foreground">
-                        {formatDate(row.original.line.estimated_arrival_date ?? row.original.line.expected_delivery_date)}
+                        {formatDate(row.original.line.estimated_arrival_date)}
                     </span>
                 ),
             },
