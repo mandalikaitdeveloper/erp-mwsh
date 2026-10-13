@@ -13,11 +13,11 @@
 ---
 
 ## Execution Context
-- Execution mode: `PENDING`
-- Executor: `PENDING`
+- Execution mode: `FULL EXECUTION` (chosen by user 2026-10-13; scope this session: BE track — Tasks 0–5)
+- Executor: OpenCode (cc/claude-opus-5-5), executing-plans
 - Branch: `feature/user-signatures` (base `main`, merged at `2d11dd38`)
 - Contract commit: `PENDING` (recorded after Task 2)
-- Baseline commit: `PENDING` (recorded in Task 0)
+- Baseline commit: `804bb169` (API suite exit 0 after CP0 fix)
 
 **Mode gate:** while `Execution mode` is `PENDING`, execution MUST NOT start (not even Task 0). The user chooses `1 = FULL EXECUTION` or `2 = STEP-BY-STEP`; the executor identity never fills the mode.
 
@@ -60,13 +60,14 @@ Both modes still stop for material ambiguity, missing authority, a destructive a
 
 ### Baseline Decision
 
-- Decision: `PENDING` (set at CP0)
-- Authorized by / date / scope: `PENDING`
+- Decision: **Option 1 — Fix first**, modified by user: fix on the current branch `feature/user-signatures` (no separate `bugfix/*` branch), as its own commit before Task 1; Task 0 API baseline re-runs to exit 0 afterwards.
+- Authorized by / date / scope: user, 2026-10-13 at CP0; scope = `forecast.service.get > uses a constant number of database calls for one or many rows` only (`systematic-debugging`).
 
 ## Handoff Notes (outside this feature)
 
 - PR #96 (PO per-item view): browser/visual verification of `/purchase/po/local` is still outstanding per `docs/superpowers/reviews/2026-10-13-po-item-view/verification.md:51`. Tests and builds on this branch are **not** evidence for that UI; Task 8 browser evidence covers `/me` only.
-- The forecast query-count failure (Baseline Policy) needs its own `bugfix/*` branch (`systematic-debugging`) unless the user grants a bounded exception at CP0.
+- The forecast query-count failure (Baseline Policy) was fixed at CP0 on this branch (`804bb169`, test env isolation) per user decision.
+- **Schema drift (pre-existing, out of scope):** `prisma migrate diff` DB→schema reports `purchase_approvals`/`purchase_approval_corrections` id columns `VARCHAR` in the DB vs `TEXT` in `schema.prisma`, and raw-SQL indexes `supplier_materials_one_preferred_per_rm` / `units_name_trgm_idx` unrepresented in the schema. Needs its own design + approval (touches production tables); until then `migrate diff --exit-code` cannot be used as a no-drift gate.
 
 ## Global Constraints (carried from spec SOP Compliance)
 
@@ -329,6 +330,8 @@ DATABASE_URL="$TEST_DB_URL" bunx prisma migrate diff \
 echo "exit=$?"
 ```
 Expected: deploy applies `20261013090000_user_signatures`; diff prints `No difference detected.` and `exit=0`.
+
+> **Amended at execution (user decision 2026-10-13, option 1):** the test DB carries pre-existing drift unrelated to this feature (identical diff against the `HEAD` schema without `UserSignature`): `purchase_approvals`/`purchase_approval_corrections` id columns `VARCHAR` vs schema `TEXT` (DropForeignKey/AlterTable/AddForeignKey ×2) and raw-SQL indexes `supplier_materials_one_preferred_per_rm` + `units_name_trgm_idx` absent from `schema.prisma` (DropIndex ×2). Hence: Step 5 migration is hand-written with exactly the 4 expected statements; Step 6 passes when the post-apply diff contains **zero** `user_signatures` statements and its remaining set equals that pre-existing drift exactly, and `pg_indexes`/`pg_constraint` show the table's PK, both indexes, and the cascade FK. Drift fix is a handoff item (see Handoff Notes).
 
 - [ ] **Step 7: Typecheck**
 
@@ -1766,6 +1769,15 @@ Expected: `feature_regression_exit=0`. Record pass/fail counts per package and r
 
 | Task | Owner | Commit | Command | Result | Notes |
 |------|-------|--------|---------|--------|-------|
-| — | — | — | — | — | Filled during execution |
+| 0.1 | OpenCode | 5d15df7b | parsed `.env.test` target check; `grep REDIS_DB` | `TARGET_OK` exit 0; `REDIS_DB=2` | fresh |
+| 0.2 | OpenCode | 5d15df7b | `psql ... flamboyan_test -c 'select 1'` | `1` | DB exists; no createdb |
+| 0.3 | OpenCode | 5d15df7b | `prisma migrate status/deploy` (explicit `$TEST_DB_URL`), `prisma generate` | exit 0; `PRISMA_TARGET_OK`; 87 migrations, "No pending migrations", "Database schema is up to date!" | fresh |
+| 0.4 | OpenCode | 5d15df7b (**Baseline commit**) | `bun run test` (apps/api) → `$TMPDIR/sig-baseline-api.log` | **FAILED** `baseline_api_exit=1`; 3119 pass / 1 fail / 3120 tests / 237 files | Only failure: `forecast.service.get > uses a constant number of database calls for one or many rows` — `expect(received).toBe(expected)` Expected: 10, Received: 11 (matches the known Baseline Policy entry) |
+| 0.5 | OpenCode | 5d15df7b | `bun run test:logic` (apps/web) | exit 0; 169 files / 1179 tests passed | fresh |
+| 0.5 | OpenCode | 5d15df7b | `bun test` (packages/shared) | exit 0; 637 pass / 0 fail / 46 files | fresh |
+| 0.6 | OpenCode | 5d15df7b | `pgrep -fl "bun test"` | `NO_RUNNERS` | slot held for Task 1 |
+| CP0 fix | OpenCode | 804bb169 | root cause (`systematic-debugging`): `OUTLET_JSON_STORAGE_DIR` leaks from local `apps/api/.env` → `loadForecastOutletSafetyStock` adds `forecastSetting.findUnique` (+1 call). Repro: test with `OUTLET_JSON_STORAGE_DIR=` → pass; with env → 11. Fix: test pins the env off (restored in `finally`) | `forecast.service.test.ts` exit 0 (148 pass / 0 fail) | Test-only change; service behavior untouched; separate commit on this branch per user decision |
+| 0.4 rerun | OpenCode | 804bb169 (**Baseline commit**) | `bun run test` (apps/api) → `$TMPDIR/sig-baseline-api-rerun.log` | `baseline_api_rerun_exit=0`; 3120 pass / 0 fail / 237 files | CP0 passed; web/shared baselines reused from 5d15df7b (test-only API change) |
+| 1 | OpenCode | (Task 1 commit) | `prisma validate`; hand-written migration; `migrate deploy`; `generate`; `migrate diff --script`; `pg_indexes`/`pg_constraint`; `bun run typecheck` | validate OK (primary branch: `@@unique(..., where: raw(...))` accepted, no fallback); deploy applied `20261013090000_user_signatures`; post-diff = 8 pre-existing drift sections, 0 `user_signatures` lines; PK + `user_id_created_at_idx` + partial unique `one_active_per_user` + FK `ON DELETE CASCADE` present; typecheck exit 0 | Generated diff contained unrelated drift → STOP; user chose option 1 (hand-written migration, amended Step 6) |
 
-Test DB slot: owner `—`, target `—`, released `—`.
+Test DB slot: owner `OpenCode (cc/claude-opus-5-5) — this session`, target `postgresql://Flamboyan@localhost:5432/flamboyan_test?schema=public` + Redis DB 2, released `—` (held; paused at CP0).

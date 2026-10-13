@@ -181,6 +181,7 @@ model User {
   updated_at DateTime  @updatedAt
   deleted_at DateTime?
   addresses  Address[]
+  signatures UserSignature[]
   account    Account   @relation(fields: [account_id], references: [id], onDelete: Cascade)
 
   @@index([first_name])
@@ -206,6 +207,19 @@ model Address {
   @@index([user_id])
   @@index([user_id, is_default])
   @@map("addresses")
+}
+
+model UserSignature {
+  id             String    @id @default(uuid())
+  user_id        String
+  file_key       String    @db.VarChar(255)
+  created_at     DateTime  @default(now())
+  deactivated_at DateTime?
+  user           User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id], where: raw("deactivated_at IS NULL"), map: "user_signatures_one_active_per_user")
+  @@index([user_id, created_at])
+  @@map("user_signatures")
 }
 
 model RefreshToken {
