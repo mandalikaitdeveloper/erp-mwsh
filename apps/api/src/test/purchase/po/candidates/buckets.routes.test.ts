@@ -181,6 +181,34 @@ describe("fragrance candidate scoped workflow", () => {
     ]);
   });
 
+  test("add-to-draft never merges into a draft whose currency differs from the supplier", async () => {
+    const created = await add(fragranceRm, body(fragranceSupplier, 2));
+    expect(created.status).toBe(201);
+    const first = PoEnvelopeSchema.parse(await created.json()).data;
+    const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: fragranceSupplier } });
+    const otherCurrency = supplier.currency === "USD" ? "EUR" : "USD";
+    await prisma.purchaseOrder.update({ where: { slug: first.slug }, data: { currency: otherCurrency, exchange_rate: 16000 } });
+    const before = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: first.slug }, include: { items: true } });
+
+    // Same RM: BR-1 rejects a second active PO and points at the existing draft; nothing is re-denominated.
+    const sameRm = await add(fragranceRm, body(fragranceSupplier, 3));
+    expect(sameRm.status).toBe(422);
+    expect((await sameRm.json()).message).toContain(first.slug);
+
+    // Another RM: a new draft in the supplier currency is created instead of merging.
+    const secondRmSlug = `${prefix}fragrance-currency`;
+    const secondRm = await prisma.rawMaterial.create({ data: { id: secondRmSlug, slug: secondRmSlug, name: "fragrance currency", is_others: false, updated_by: actor } });
+    await prisma.supplierMaterial.create({ data: { raw_material_id: secondRm.id, supplier_id: supplier.id, unit_price: 1, min_buy: 1, lead_time: 1, is_preferred: true } });
+    await prisma.rMWorkOrder.create({ data: { rm_id: secondRm.id, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: actor, approved_at: new Date(), created_by: actor } });
+    const otherRm = await add(secondRmSlug, body(fragranceSupplier, 3));
+    expect(otherRm.status).toBe(201);
+    const second = PoEnvelopeSchema.parse(await otherRm.json()).data;
+    expect(second.slug).not.toBe(first.slug);
+    expect(second.currency).toBe(supplier.currency);
+
+    expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: first.slug }, include: { items: true } })).toEqual(before);
+  });
+
   test("add-to-draft rejects a legacy PAID Draft without changing its snapshot", async () => {
     const created = await add(fragranceRm, body(fragranceSupplier, 2));
     expect(created.status).toBe(201);

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../../config/prisma.js";
 import {
-    approvePurchaseOrder, createDraft, payPurchaseOrderPaymentTerm, submitPurchaseOrder,
+    approvePurchaseOrder, cancelPurchaseOrder, createDraft, payPurchaseOrderPaymentTerm, submitPurchaseOrder,
 } from "../../../../modules/application/purchase/po/po.service.js";
 import { amendPurchaseOrder } from "../../../../modules/application/purchase/po/amend/amend.service.js";
 import type { RequestUser } from "../../../../types/index.js";
@@ -159,6 +159,29 @@ describe("amendPurchaseOrder — price & charges", () => {
     });
 });
 
+describe("amendPurchaseOrder — totals edge cases", () => {
+    test("totals use the effective qty after a remainder cancel", async () => {
+        const po = await ordered();
+        const cancelled = await cancelPurchaseOrder(po.slug, {
+            expected_version: po.version, reason: "Kurangi",
+            cancellations: [{ item_slug: po.items[0]!.slug, cancel_qty: 4, allocation_cancellations: [], manual_cancel_qty: 4 }],
+        }, system, ACTOR);
+        const { data } = await amend(po.slug, { expected_version: cancelled.version, reason: "Harga", items: [{ item_slug: po.items[0]!.slug, unit_price: 2000 }] });
+        // (10 - 4) * 2000 + 5 * 2000
+        expect(data).toMatchObject({ subtotal_amount: 22000, total_amount: 22000 });
+        const item = await prisma.purchaseOrderItem.findUniqueOrThrow({ where: { id: po.items[0]!.id } });
+        expect(item.line_total?.toFixed(2)).toBe("20000.00");
+    });
+
+    test("percent charges follow the new subtotal when charges are omitted", async () => {
+        const po = await ordered({ charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 10 }] });
+        const { data, activity } = await amend(po.slug, { expected_version: po.version, reason: "Harga", items: [{ item_slug: po.items[0]!.slug, unit_price: 1100 }] });
+        expect(data).toMatchObject({ subtotal_amount: 21000, total_amount: 23100 });
+        expect((await prisma.purchaseOrderCharge.findFirstOrThrow({ where: { po: { slug: po.slug } } })).amount.toFixed(2)).toBe("2100.00");
+        expect(activity).toBe(`Purchase Order di-amend ${po.slug}: harga 1 item, biaya`);
+    });
+});
+
 describe("amendPurchaseOrder — PAID terms", () => {
     test("keeps PAID nominal and rebalances the last UNPAID term", async () => {
         const po = await ordered({ terms: [{ percent_of_total: 50, due_date: due("2026-11-01") }, { percent_of_total: 50, due_date: due("2026-12-01") }] });
@@ -215,6 +238,20 @@ describe("amendPurchaseOrder — currency", () => {
             expected_version: po.version, reason: "CNY", currency: "CNY", expected_exchange_rate_history_id: null,
             items: [{ item_slug: po.items[0]!.slug, unit_price: 1 }, { item_slug: po.items[1]!.slug, unit_price: 1 }], charges: [],
         })).rejects.toMatchObject({ statusCode: 400, code: "PURCHASE_EXCHANGE_RATE_UNAVAILABLE", message: "Kurs master CNY tidak tersedia, amend mata uang tidak bisa dilakukan" });
+    });
+
+    test("switches USD → IDR with a null snapshot, rate 1 and no rate date", async () => {
+        const po = await ordered();
+        const snapshotId = await snapshot("16000");
+        const usd = await amend(po.slug, {
+            expected_version: po.version, reason: "USD", currency: "USD", expected_exchange_rate_history_id: snapshotId,
+            items: [{ item_slug: po.items[0]!.slug, unit_price: 0.07 }, { item_slug: po.items[1]!.slug, unit_price: 0.13 }], charges: [],
+        });
+        const { data } = await amend(po.slug, {
+            expected_version: usd.data.version, reason: "Kembali ke IDR", currency: "IDR", expected_exchange_rate_history_id: null,
+            items: [{ item_slug: po.items[0]!.slug, unit_price: 1000 }, { item_slug: po.items[1]!.slug, unit_price: 2000 }], charges: [],
+        });
+        expect(data).toMatchObject({ currency: "IDR", exchange_rate: 1, exchange_rate_date: null, exchange_rate_history_id: null, total_amount: 20000, total_amount_idr: 20000 });
     });
 
     test("rejects currency change with a PAID term", async () => {

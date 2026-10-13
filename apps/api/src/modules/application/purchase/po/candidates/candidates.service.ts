@@ -321,8 +321,11 @@ const addCandidateToDraft = async (
   actor: RequestUser,
   supplierWhere: { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" },
 ): Promise<ResponsePurchaseOrderDTO> => {
-    const draft = await prisma.purchaseOrder.findFirst({
-      where: { status: "DRAFT", supplier: { slug: body.supplier_slug } },
+    // Only merge into a draft priced in the supplier's currency: replaceDraft re-denominates to the supplier
+    // currency, so merging into a draft saved in another currency would silently corrupt its prices.
+    const supplierCurrency = (await prisma.supplier.findUnique({ where: { slug: body.supplier_slug }, select: { currency: true } }))?.currency;
+    const draft = supplierCurrency === undefined ? null : await prisma.purchaseOrder.findFirst({
+      where: { status: "DRAFT", supplier: { slug: body.supplier_slug }, currency: supplierCurrency },
       orderBy: [{ created_at: "desc" }, { id: "asc" }],
       select: { slug: true },
     });
@@ -343,6 +346,9 @@ const addCandidateToDraft = async (
     }
 
     const detail = await poService.detailForWrite(draft.slug, actor);
+    if (detail.currency !== supplierCurrency) {
+      throw new ConflictError("Mata uang draft berubah; muat ulang lalu coba lagi", "STALE_PURCHASE_ORDER_VERSION");
+    }
     const currentItems = detail.items ?? [];
     const existing = currentItems.find((item) => item.rm.slug === rmSlug);
     const items: NonNullable<z.output<typeof RequestPurchaseOrderSchema>["items"]> = currentItems.map((item) => ({
