@@ -311,4 +311,37 @@ describe("approval preview", () => {
         expect(result.exchange_rate_history_id).toBe("s1");
         expect(result.fetched_at).toBeInstanceOf(Date);
     });
+
+    const lineRow = {
+        po: {
+            slug: "po-a", po_number: "PO-202609-0001", category: "LOCAL", status: "ORDERED", currency: "IDR",
+            po_date: "2026-09-10T00:00:00.000Z", supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+        },
+        line: {
+            slug: "poi-a", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+            ordered_qty: 100, net_received_qty: 40, missing_qty: 10, cancelled_qty: 0, open_qty: 50,
+            unit_price: 1000, unit_price_idr: 1000, line_total: 100000, line_total_idr: 100000,
+            expected_delivery_date: null, estimated_arrival_date: null, notes: null,
+        },
+        continues_from_previous: false,
+        continues_on_next: false,
+    };
+
+    test("listLines() calls GET /purchase/po/lines with the strict line query", async () => {
+        apiFetchMock.mockResolvedValue({ items: [lineRow], total: 1, page: 1, take: 25, query: {} } as never);
+
+        const result = await poService.listLines({ status: "ORDERED", category: "LOCAL", rm_slug: "rm-a", page: 1, take: 25, sort_by: "po_date", sort_order: "desc" });
+
+        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/lines", {
+            searchParams: expect.objectContaining({ status: "ORDERED", category: "LOCAL", rm_slug: "rm-a", sort_by: "po_date", sort_order: "desc" }),
+        });
+        const [, options] = apiFetchMock.mock.lastCall!;
+        expect(options?.searchParams).not.toHaveProperty("scope");
+        expect(result.items[0]!.po.po_date).toBeInstanceOf(Date);
+    });
+
+    test("listLines() rejects rows that violate the shared line schema", async () => {
+        apiFetchMock.mockResolvedValue({ items: [{ ...lineRow, continues_on_next: "yes" }], total: 1, page: 1, take: 25, query: {} } as never);
+        await expect(poService.listLines({ status: "ORDERED", page: 1, take: 25 })).rejects.toThrow();
+    });
 });
