@@ -7,6 +7,7 @@ const PREFIX = "po-lines-svc-";
 const ACTOR = "po-lines@test.local";
 const RM_A = `${PREFIX}rm-a`;
 const RM_B = `${PREFIX}rm-b`;
+const RM_C = `${PREFIX}rm-c`;
 const LOCAL_SUP = `${PREFIX}local`;
 const actorWith = (...perms: string[]): RequestUser => ({ id: "po-lines-actor", role: "staff", perms, email: ACTOR, is_system: false });
 const systemActor: RequestUser = { ...actorWith(), is_system: true };
@@ -16,14 +17,14 @@ let importSupplierId = 0;
 let warehouseId = "";
 
 async function cleanup() {
-    await prisma.purchaseReceiptItem.deleteMany({ where: { po_item: { rm_id: { in: [RM_A, RM_B] } } } });
+    await prisma.purchaseReceiptItem.deleteMany({ where: { po_item: { rm_id: { in: [RM_A, RM_B, RM_C] } } } });
     await prisma.purchaseReceipt.deleteMany({ where: { slug: { startsWith: PREFIX } } });
-    await prisma.purchaseOrderItem.deleteMany({ where: { rm_id: { in: [RM_A, RM_B] } } });
+    await prisma.purchaseOrderItem.deleteMany({ where: { rm_id: { in: [RM_A, RM_B, RM_C] } } });
     await prisma.purchaseOrder.deleteMany({ where: { slug: { startsWith: PREFIX } } });
-    await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: { in: [RM_A, RM_B] } } });
+    await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: { in: [RM_A, RM_B, RM_C] } } });
     await prisma.supplier.deleteMany({ where: { slug: { startsWith: PREFIX } } });
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: PREFIX } } });
-    await prisma.rawMaterial.deleteMany({ where: { id: { in: [RM_A, RM_B] } } });
+    await prisma.rawMaterial.deleteMany({ where: { id: { in: [RM_A, RM_B, RM_C] } } });
 }
 
 type Line = { rm: string; ordered: number; cancelled?: number; price: number; snapshots?: boolean; notes?: string };
@@ -57,6 +58,7 @@ beforeEach(async () => {
     importSupplierId = (await prisma.supplier.create({ data: { code: "PO-LINES-I", slug: `${PREFIX}import`, name: "Lines Import", source: "IMPORT", currency: "IDR", updated_by: ACTOR } })).id;
     await prisma.rawMaterial.create({ data: { id: RM_A, slug: RM_A, barcode: "PLS-RM-A", name: "Lines Alcohol", is_others: false, updated_by: ACTOR } });
     await prisma.rawMaterial.create({ data: { id: RM_B, slug: RM_B, barcode: "PLS-RM-B", name: "Lines Bottle", is_others: false, updated_by: ACTOR } });
+    await prisma.rawMaterial.create({ data: { id: RM_C, slug: RM_C, barcode: "PLS-RM-C", name: "Lines Cap", is_others: false, updated_by: ACTOR } });
     // Only RM A has a lead time for the local supplier, so RM B's ETA is null.
     await prisma.supplierMaterial.create({ data: { supplier_id: localSupplierId, raw_material_id: RM_A, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
     warehouseId = (await prisma.warehouse.create({ data: { slug: `${PREFIX}wh`, name: "Lines WH", type: ["RAW_MATERIAL"], updated_by: ACTOR } })).id;
@@ -127,6 +129,26 @@ describe("listLines", () => {
         expect(page2.items[0]).toMatchObject({ po: { po_number: "PO-LINES-0002" }, continues_from_previous: true, continues_on_next: false });
     });
 
+    test("sets both continuation flags on a single row inside a PO spanning three pages", async () => {
+        await seedPo("three", "PO-LINES-0003", "ORDERED", "2026-09-10", localSupplierId, [
+            { rm: RM_A, ordered: 1, price: 1 },
+            { rm: RM_B, ordered: 1, price: 1 },
+            { rm: RM_C, ordered: 1, price: 1 },
+        ]);
+        const query = { status: "ORDERED", supplier_slug: LOCAL_SUP, sort_by: "po_date", sort_order: "desc", take: 1 } as const;
+
+        const middle = await listLines({ ...query, page: 2 }, systemActor);
+        expect(middle.total).toBe(3);
+        expect(middle.items).toHaveLength(1);
+        expect(middle.items[0]).toMatchObject({ line: { rm: { slug: RM_B } }, continues_from_previous: true, continues_on_next: true });
+    });
+
+    test("returns an empty page with the real total past the last page", async () => {
+        await seedTwoOrderedPos();
+        const result = await listLines({ status: "ORDERED", supplier_slug: LOCAL_SUP, page: 10, take: 25 }, systemActor);
+        expect(result).toMatchObject({ items: [], total: 4, page: 10, take: 25 });
+    });
+
     test("filters rows by RM and by search on RM or PO number", async () => {
         await seedTwoOrderedPos();
         const base = { status: "ORDERED", category: "LOCAL", supplier_slug: LOCAL_SUP, page: 1, take: 25 } as const;
@@ -152,6 +174,17 @@ describe("listLines", () => {
 
         const august = await listLines({ status: "ORDERED", supplier_slug: LOCAL_SUP, po_month: 8, po_year: 2026, page: 1, take: 25 }, systemActor);
         expect(august.items).toHaveLength(0);
+
+        const september = await listLines({ status: "ORDERED", supplier_slug: LOCAL_SUP, po_month: 9, po_year: 2026, page: 1, take: 25 }, systemActor);
+        expect(september.total).toBe(4);
+    });
+
+    test("applies the PO payment status filter", async () => {
+        const { po1 } = await seedTwoOrderedPos();
+        await prisma.purchaseOrder.update({ where: { id: po1.po.id }, data: { payment_status: "PAID" } });
+
+        const paid = await listLines({ status: "ORDERED", supplier_slug: LOCAL_SUP, payment_status: "PAID", page: 1, take: 25 }, systemActor);
+        expect(paid.items.map((row) => row.po.po_number)).toEqual(["PO-LINES-0001", "PO-LINES-0001"]);
     });
 
     test("computes received, missing and open per line including reversals", async () => {
