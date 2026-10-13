@@ -22,7 +22,8 @@ import {
     useSignatureImageRetry,
 } from "@/features/me/signature/use.signature";
 import { signatureQueries, SIGNATURE_STALE_TIME_MS } from "@/features/me/signature/signature.queries";
-import { notificationAtom } from "@/shared/store";
+import { errorAtom, notificationAtom } from "@/shared/store";
+import { ApiClientError } from "@/lib/api";
 
 const SIG = { id: "sig-1", url: "https://cdn.example.com/a.webp", created_at: new Date() };
 
@@ -78,6 +79,55 @@ describe("useFormSignature", () => {
 
         expect(invalidate).toHaveBeenCalledWith({ queryKey: ["me", "signature"] });
         expect(store.get(notificationAtom)).toMatchObject({ title: "Hapus Tanda Tangan" });
+    });
+
+    it("upload failure surfaces the error without notifying or invalidating", async () => {
+        uploadSignatureMock.mockRejectedValueOnce(new ApiClientError(422, "Format tanda tangan tidak didukung"));
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        const { result } = renderHook(() => useFormSignature(), { wrapper });
+
+        const file = new File(["x"], "ttd.png", { type: "image/png" });
+        await act(() => result.current.uploadSignature.mutateAsync(file).catch(() => {}));
+
+        expect(store.get(errorAtom)).toMatchObject({ message: "Format tanda tangan tidak didukung" });
+        expect(store.get(notificationAtom)).toEqual({ title: "", message: "" });
+        expect(invalidate).not.toHaveBeenCalled();
+        expect(result.current.uploadSignature.isPending).toBe(false);
+    });
+
+    it("delete failure surfaces the error without notifying or invalidating", async () => {
+        deleteSignatureMock.mockRejectedValueOnce(new ApiClientError(404, "Tanda tangan tidak ditemukan"));
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        const { result } = renderHook(() => useFormSignature(), { wrapper });
+
+        await act(() => result.current.deleteSignature.mutateAsync().catch(() => {}));
+
+        expect(store.get(errorAtom)).toMatchObject({ message: "Tanda tangan tidak ditemukan" });
+        expect(store.get(notificationAtom)).toEqual({ title: "", message: "" });
+        expect(invalidate).not.toHaveBeenCalled();
+        expect(result.current.deleteSignature.isPending).toBe(false);
+    });
+});
+
+describe("image recovery when the refetch fails", () => {
+    it("moves to the query error state, then recovers after a manual reload", async () => {
+        const { result } = renderHook(() => {
+            const query = useSignature();
+            const retry = useSignatureImageRetry(query.data?.id, query.refetch);
+            return { query, retry };
+        }, { wrapper });
+        await waitFor(() => expect(result.current.query.data).toEqual(SIG));
+
+        getSignatureMock.mockRejectedValueOnce(new ApiClientError(502, "Storage tidak tersedia"));
+        act(() => result.current.retry.onImageError());
+        await waitFor(() => expect(result.current.query.isError).toBe(true));
+        expect(getSignatureMock).toHaveBeenCalledTimes(2);
+
+        act(() => result.current.retry.resetImageRetry());
+        await act(() => result.current.query.refetch());
+        await waitFor(() => expect(result.current.query.isError).toBe(false));
+        expect(result.current.query.data).toEqual(SIG);
+        expect(result.current.retry.imageFailed).toBe(false);
     });
 });
 

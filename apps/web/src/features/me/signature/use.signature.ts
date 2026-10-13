@@ -50,7 +50,7 @@ export function nextImageErrorAction(
 
 export function useSignatureImageRetry(
     signatureId: string | undefined,
-    refetch: () => unknown,
+    refetch: () => void,
 ) {
     const retriedIdRef = useRef<string | null>(null);
     const [imageFailed, setImageFailed] = useState(false);
