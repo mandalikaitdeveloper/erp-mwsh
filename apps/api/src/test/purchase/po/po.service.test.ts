@@ -2854,3 +2854,13 @@ describe("Purchase Order amend and cancel", () => {
         }, ACTOR)).rejects.toThrow("outstanding");
     });
 });
+
+describe("Purchase Order detail supplier", () => {
+    test("detail exposes the supplier currency", async () => {
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier", po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 1, manual_qty: 1, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        expect((await detail(created.slug)).supplier).toMatchObject({ slug: "po-svc-supplier", currency: "IDR" });
+    });
+});

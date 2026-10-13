@@ -7,6 +7,7 @@ import {
     SupplierCurrency,
 } from "@erp/shared/enums";
 import {
+    PurchaseOrderAmendAuditSchema,
     RequestPurchaseOrderSchema,
     ResponsePurchaseOrderSchema,
 } from "@erp/shared/purchase/po/po.schema";
@@ -166,7 +167,7 @@ export const MAX_DOCUMENT_TOTAL = new Prisma.Decimal("90000000000000.00");
 
 const MS_PER_DAY = 86_400_000;
 
-const supplierFromLockedPo = (po: LockedPurchaseOrderRow): PurchaseOrderSupplierCategory => ({
+export const supplierFromLockedPo = (po: LockedPurchaseOrderRow): PurchaseOrderSupplierCategory => ({
     source: po.supplier_source,
     is_fragrance: po.supplier_is_fragrance,
 });
@@ -313,11 +314,11 @@ export function calculatePurchaseOrderTotals(
     };
 }
 
-const round2 = (value: Prisma.Decimal): Prisma.Decimal =>
+export const round2 = (value: Prisma.Decimal): Prisma.Decimal =>
     value.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
 
 // Line snapshot persisted on every item write and frozen at approval.
-const lineSnapshot = (orderedQty: Prisma.Decimal, unitPrice: Prisma.Decimal, rate: Prisma.Decimal): {
+export const lineSnapshot = (orderedQty: Prisma.Decimal, unitPrice: Prisma.Decimal, rate: Prisma.Decimal): {
     unit_price_idr: Prisma.Decimal; line_total: Prisma.Decimal; line_total_idr: Prisma.Decimal;
 } => {
     const lineTotal = round2(orderedQty.mul(unitPrice));
@@ -334,7 +335,7 @@ export type ChargeInput = {
     fixed_amount?: number;
 };
 
-const chargeInputsFromRows = (rows: ReadonlyArray<{
+export const chargeInputsFromRows = (rows: ReadonlyArray<{
     label: string;
     charge_type: "PERCENT" | "FIXED";
     percent_value: Prisma.Decimal | null;
@@ -414,7 +415,7 @@ export const calculatePurchaseOrderPaymentTerms = (
     });
 };
 
-const assertPurchaseTotalsWithinBounds = (totals: PurchaseOrderTotals): void => {
+export const assertPurchaseTotalsWithinBounds = (totals: PurchaseOrderTotals): void => {
     if (
         totals.totalAmount.greaterThan(MAX_DOCUMENT_TOTAL) ||
         totals.totalAmountIdr.greaterThan(MAX_DOCUMENT_TOTAL)
@@ -686,7 +687,7 @@ export type PurchaseOrderDetailPayload = {
         created_at: Date;
         updated_at: Date;
     };
-    supplier: { slug: string; code: string; name: string } & PurchaseOrderSupplierCategory;
+    supplier: { slug: string; code: string; name: string; currency?: ResponsePurchaseOrderDTO["currency"] } & PurchaseOrderSupplierCategory;
     items: PurchaseOrderItemPayload[];
     receipts: ReceiptSummaryPayload[];
     timeline: ResponsePurchaseOrderDTO["timeline"];
@@ -991,7 +992,6 @@ const OrderedAfterSchema = z.object({ status: z.literal("ORDERED"), version: z.n
 const SubmittedAfterSchema = z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number() });
 const ApprovedBeforeSchema = z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number() });
 const CorrectionAfterSchema = z.object({ status: z.literal("DRAFT"), version: z.number() });
-const AmendPayloadSchema = z.object({ version: z.number().int().positive(), expected_delivery_date: zDate.nullable() });
 const CancelledBodySchema = z.object({ version: z.number(), status: z.enum(PurchaseOrderStatus) });
 const SUPPORTED_TIMELINE_TYPES = new Set([
     "SUBMITTED",
@@ -1033,8 +1033,8 @@ export function mapPurchaseOrderTimeline(
                 return null;
             case "AMENDED": {
                 if (!row.reason?.trim()) throw new ValidationError("Timeline AMENDED wajib memiliki alasan");
-                const before = AmendPayloadSchema.parse(row.before);
-                const after = AmendPayloadSchema.parse(row.after);
+                const before = PurchaseOrderAmendAuditSchema.parse(row.before);
+                const after = PurchaseOrderAmendAuditSchema.parse(row.after);
                 return { type: "AMENDED", reason: row.reason, actor: row.created_by, created_at: row.created_at, before, after };
             }
             case "PAYMENT_TERMS_AMENDED": {
@@ -1121,7 +1121,7 @@ export const updateDraftFinancials = async (
     return po.slug;
 }).then((resultSlug) => resolveDetail(resultSlug, actor, false));
 
-const makeSlug = (prefix: string): string =>
+export const makeSlug = (prefix: string): string =>
     `${prefix}-${randomUUID().slice(0, 12)}`;
 
 const createChargesAndPaymentTerms = async (
@@ -1179,7 +1179,7 @@ function resolvePurchaseExchangeRate(input: {
     );
 }
 
-async function resolveDetail(
+export async function resolveDetail(
     slug: string,
     actor: RequestUser,
     enforceRead = true,
@@ -1187,7 +1187,7 @@ async function resolveDetail(
     const po = await prisma.purchaseOrder.findUnique({
         where: { slug },
         include: {
-            supplier: { select: { slug: true, code: true, name: true, source: true, is_fragrance: true } },
+            supplier: { select: { slug: true, code: true, name: true, source: true, is_fragrance: true, currency: true } },
             destination_warehouse: { select: { slug: true, name: true } },
             items: {
                 include: {
@@ -2684,7 +2684,7 @@ const RATE_STALE_MS = 26 * 60 * 60 * 1000; // mirrors exchange-rate.service STAL
 // The rate date is a business date: the Asia/Jakarta calendar day of the snapshot (a bootstrap
 // fetch before 07:00 WIB would otherwise land on the previous UTC day).
 const JAKARTA_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" });
-const jakartaDay = (moment: Date): Date => new Date(`${JAKARTA_DAY.format(moment)}T00:00:00.000Z`);
+export const jakartaDay = (moment: Date): Date => new Date(`${JAKARTA_DAY.format(moment)}T00:00:00.000Z`);
 export const isApprovalRateStale = (fetchedAt: Date, now: Date = new Date()): boolean =>
     now.getTime() - fetchedAt.getTime() > RATE_STALE_MS;
 
