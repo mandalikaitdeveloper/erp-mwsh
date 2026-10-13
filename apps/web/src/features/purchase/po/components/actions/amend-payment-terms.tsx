@@ -1,13 +1,14 @@
 import { Plus, Trash2, TriangleAlert } from "lucide-react";
+import { useFormContext } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { InputForm } from "@/components/ui/form/input";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { formatCurrencyAmount } from "@/lib/utils";
+import { CURRENCY_SYMBOL } from "@/lib/utils/currency";
 import type { SupplierCurrencyDTO } from "@erp/shared";
 import { parseAmountInput, type AmendTermRow } from "../../po-amend-calc";
+import type { AmendFormValues } from "./amend-form";
 
 export function AmendPaymentTerms({ terms, percentages, currency, error, onChange, onAdd, onRemove }: {
     terms: AmendTermRow[];
@@ -18,6 +19,7 @@ export function AmendPaymentTerms({ terms, percentages, currency, error, onChang
     onAdd: () => void;
     onRemove: (index: number) => void;
 }) {
+    const { control } = useFormContext<AmendFormValues>();
     const lastUnlocked = terms.reduce((last, term, index) => (term.locked ? last : index), -1);
     return <section className="flex flex-col gap-3" aria-label="Termin pembayaran">
         <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-[10px] font-extrabold uppercase text-muted-foreground">Termin Pembayaran</h3>
@@ -34,14 +36,14 @@ export function AmendPaymentTerms({ terms, percentages, currency, error, onChang
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                     <div className="flex min-w-0 flex-col gap-1.5">
-                        <Label htmlFor={`amend-term-amount-${index}`} className="text-[10px] font-extrabold uppercase text-muted-foreground">Nominal</Label>
-                        {term.locked || auto
-                            ? <Input id={`amend-term-amount-${index}`} readOnly aria-label={`Nominal termin ${index + 1}`} value={formatCurrencyAmount(term.amount, currency)} className="h-9 bg-muted/30 text-right text-sm font-bold tabular-nums" />
-                            : <Input id={`amend-term-amount-${index}`} inputMode="decimal" aria-label={`Nominal termin ${index + 1}`} value={term.input ?? String(term.amount)} onChange={(event) => onChange(index, { input: event.target.value, amount: parseAmountInput(event.target.value) })} className="h-9 bg-card text-right text-xs tabular-nums" />}
+                        <InputForm name={`terms.${index}.input`} control={control} label="Nominal" readOnly={term.locked || auto} inputMode="decimal" aria-label={`Nominal termin ${index + 1}`}
+                            onChange={(event) => { if (!term.locked && !auto) onChange(index, { input: event.target.value, amount: parseAmountInput(event.target.value) }); }}
+                            suffix={!term.locked && !auto ? <span className="text-[11px] text-muted-foreground">{CURRENCY_SYMBOL[currency]}</span> : undefined}
+                            className={`text-right text-xs tabular-nums ${term.locked || auto ? "bg-muted/30 font-bold" : "bg-card"}`} />
                     </div>
                     <div className="flex min-w-0 flex-col gap-1.5">
-                        <Label htmlFor={`amend-term-date-${index}`} className="text-[10px] font-extrabold uppercase text-muted-foreground">Jatuh tempo</Label>
-                        <Input id={`amend-term-date-${index}`} type="date" aria-label={`Jatuh tempo termin ${index + 1}`} disabled={term.locked} value={term.due_date} onChange={(event) => onChange(index, { due_date: event.target.value })} className="h-9 bg-card text-xs" />
+                        <InputForm name={`terms.${index}.due_date`} control={control} label="Jatuh tempo" type="date" aria-label={`Jatuh tempo termin ${index + 1}`} disabled={term.locked}
+                            onChange={(event) => onChange(index, { due_date: event.target.value })} className="bg-card text-xs" />
                     </div>
                 </div>
                 <div className="flex items-center justify-between gap-2">

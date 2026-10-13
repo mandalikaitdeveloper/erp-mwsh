@@ -2,6 +2,7 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import type { SupplierCurrencyDTO } from "@erp/shared";
 import type { AmendCharge, AmendSnapshot } from "../../po-amend-payload";
 import type { AmendTermRow } from "../../po-amend-calc";
+import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
 
 export type AmendLine = { slug: string; label: string; uom: string | null; effectiveQty: number; initialPrice: number; price: string; syncMasterPrice: boolean };
 export type AmendState = {
@@ -11,6 +12,7 @@ export type AmendState = {
     charges: Array<{ label: string; charge_type: "PERCENT" | "FIXED"; value: string }>;
     terms: AmendTermRow[];
 };
+export type AmendFormValues = AmendState & Pick<RequestPurchaseOrderAmendDTO, "reason">;
 
 const day = (value: Date | string | null | undefined): string => (value ? new Date(value).toISOString().slice(0, 10) : "");
 

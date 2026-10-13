@@ -5,25 +5,24 @@ import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Label } from "@/components/ui/label";
 import { Form } from "@/components/ui/form/main";
 import { TextareaForm } from "@/components/ui/form/text.area";
-import { Input } from "@/components/ui/input";
+import { InputForm } from "@/components/ui/form/input";
+import { SelectForm } from "@/components/ui/form/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { errorAtom } from "@/shared/store";
 import { handleApiFormError } from "@/lib/utils/error";
 import { SupplierCurrency } from "@erp/shared/enums";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { SupplierCurrencyDTO } from "@erp/shared";
-import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
+import { formatCurrencyAmount } from "@/lib/utils";
 import { useExchangeRates } from "@/features/master/exchange-rate/use.exchange-rate";
 import { useActionPurchaseOrder } from "../../use.po";
 import { buildPurchaseOrderAmendPayload } from "../../po-amend-payload";
 import { formatPoNumberLabel } from "../../po-number-label";
 import { PoConflictNotice } from "../form/po-conflict-notice";
 import { useConflictReload } from "./use-conflict-reload";
-import { amendFieldPath, amendSnapshotId, snapshotFromState } from "./amend-form";
+import { amendFieldPath, amendSnapshotId, amendStateFromDetail, snapshotFromState, type AmendFormValues } from "./amend-form";
 import { useAmendDrawerState } from "./use-amend-drawer-state";
 import { AmendPriceLines } from "./amend-price-lines";
 import { AmendPaymentTerms } from "./amend-payment-terms";
@@ -31,7 +30,7 @@ import { AmendSummary } from "./amend-summary";
 import { AmendCharges } from "./amend-charges";
 
 const CURRENCIES: readonly SupplierCurrencyDTO[] = SupplierCurrency;
-type AmendReasonForm = Pick<RequestPurchaseOrderAmendDTO, "reason">;
+const CURRENCY_OPTIONS = CURRENCIES.map((value) => ({ value, label: value }));
 
 export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenChange: (open: boolean) => void; po: ResponsePurchaseOrderDTO }) {
     const { amend, refreshAfterConflict } = useActionPurchaseOrder();
@@ -42,18 +41,34 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
         source, initial, state, patch, changeCurrency, updateTerms, reset, currencyChanged, rate, rateUnavailable,
         before, after, totalChanged, termSummary, pricesMissing, hasPaid, newTermDueDate, syncDisabledReason,
     } = useAmendDrawerState({ open, po, rates });
-    const form = useForm<AmendReasonForm>({ defaultValues: { reason: "" } });
+    const form = useForm<AmendFormValues>({ defaultValues: { ...initial, reason: "" } });
     const [formError, setFormError] = useState<string | null>(null);
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
     useEffect(() => {
         if (open) {
-            form.reset({ reason: "" });
+            form.reset({ ...amendStateFromDetail(source), reason: "" });
             setFormError(null);
             setFieldErrors({});
         }
     }, [open, source, form]);
 
-    const submit = ({ reason }: AmendReasonForm) => {
+    // Keep shared form controls aligned with the financial hook's currency
+    // resets and automatic remainder. The hook remains the payload source.
+    useEffect(() => {
+        form.setValue("expectedDeliveryDate", state.expectedDeliveryDate);
+        form.setValue("currency", state.currency);
+        form.setValue("lines", state.lines);
+        form.setValue("charges", state.charges);
+        const lastUnlocked = state.terms.reduce((last, term, index) => term.locked ? last : index, -1);
+        form.setValue("terms", state.terms.map((term, index) => ({
+            ...term,
+            input: term.locked || index === lastUnlocked
+                ? formatCurrencyAmount(term.amount, state.currency)
+                : term.input ?? String(term.amount),
+        })));
+    }, [form, state]);
+
+    const submit = ({ reason }: AmendFormValues) => {
         if (amend.isPending || isReloading) return;
         setFormError(null);
         setFieldErrors({});
@@ -116,16 +131,11 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
                         <TextareaForm name="reason" control={form.control} label="Alasan perubahan*" aria-label="Alasan Perubahan" maxLength={500}
                             error={form.formState.errors.reason} placeholder="Jelaskan alasan perubahan PO..." className="bg-card" />
                         <div className="grid gap-4 sm:grid-cols-2">
+                            <InputForm name="expectedDeliveryDate" control={form.control} label="Perkiraan pengiriman" type="date" aria-label="Perkiraan Pengiriman"
+                                onChange={(event) => patch({ expectedDeliveryDate: event.target.value })} className="bg-card text-xs" />
                             <div className="flex min-w-0 flex-col gap-1.5">
-                                <Label htmlFor="amend-delivery-date" className="text-[10px] font-extrabold uppercase text-muted-foreground">Perkiraan pengiriman</Label>
-                                <Input id="amend-delivery-date" type="date" aria-label="Perkiraan Pengiriman" value={state.expectedDeliveryDate} onChange={(event) => patch({ expectedDeliveryDate: event.target.value })} className="h-9 bg-card text-xs" />
-                            </div>
-                            <div className="flex min-w-0 flex-col gap-1.5">
-                                <Label htmlFor="amend-currency" className="text-[10px] font-extrabold uppercase text-muted-foreground">Mata uang</Label>
-                                <Select value={state.currency} onValueChange={(value) => { const currency = CURRENCIES.find((entry) => entry === value); if (currency) changeCurrency(currency); }} disabled={hasPaid}>
-                                    <SelectTrigger id="amend-currency" aria-label="Mata uang" aria-describedby={hasPaid ? "amend-currency-lock" : undefined} className="h-9 w-full bg-card text-xs"><SelectValue /></SelectTrigger>
-                                    <SelectContent>{CURRENCIES.map((currency) => <SelectItem key={currency} value={currency}>{currency}</SelectItem>)}</SelectContent>
-                                </Select>
+                                <SelectForm name="currency" control={form.control} label="Mata uang" options={CURRENCY_OPTIONS} disabled={hasPaid}
+                                    onValueChange={(value) => { const currency = CURRENCIES.find((entry) => entry === value); if (currency && currency !== state.currency) changeCurrency(currency); }} />
                                 {hasPaid && <p id="amend-currency-lock" className="text-[11px] text-muted-foreground">Ada termin lunas — batalkan pelunasan dulu untuk mengganti mata uang.</p>}
                             </div>
                         </div>

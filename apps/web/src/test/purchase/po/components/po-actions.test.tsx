@@ -12,6 +12,8 @@ class ResizeObserverMock {
     disconnect() {}
 }
 globalThis.ResizeObserver = ResizeObserverMock;
+// cmdk scrolls its active option; jsdom does not implement element scrolling.
+HTMLElement.prototype.scrollIntoView = vi.fn();
 
 const orderMock = vi.fn();
 const amendMock = vi.fn();
@@ -220,6 +222,46 @@ describe("PO lifecycle dialogs", () => {
         fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
         expect(await screen.findByText("Tidak ada perubahan pada amend PO")).toBeDefined();
         expect(amendMock).not.toHaveBeenCalled();
+    });
+
+    test("shared currency control resets price fields and preserves the amend reason", async () => {
+        render(<AmendDrawer open={open} onOpenChange={setOpen} po={po} />, { wrapper });
+        fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Ganti mata uang" } });
+        fireEvent.change(screen.getByLabelText("Harga baru RM-A RM A"), { target: { value: "125" } });
+
+        fireEvent.click(screen.getByRole("combobox", { name: "Mata uang" }));
+        fireEvent.click(await screen.findByRole("option", { name: "USD" }));
+        await waitFor(() => expect((screen.getByLabelText("Harga baru RM-A RM A") as HTMLInputElement).value).toBe(""));
+        expect((screen.getByLabelText("Alasan Perubahan") as HTMLTextAreaElement).value).toBe("Ganti mata uang");
+
+        fireEvent.click(screen.getByRole("combobox", { name: "Mata uang" }));
+        fireEvent.click(await screen.findByRole("option", { name: "IDR" }));
+        await waitFor(() => expect((screen.getByLabelText("Harga baru RM-A RM A") as HTMLInputElement).value).toBe("100"));
+    });
+
+    test("shared charge fields clear switched values and submit the updated charge with balanced terms", async () => {
+        amendMock.mockResolvedValue({ slug: "po-a" });
+        render(<AmendDrawer open={open} onOpenChange={setOpen} po={po} />, { wrapper });
+        fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Tambah biaya" } });
+        fireEvent.click(screen.getByRole("button", { name: "Tambah biaya" }));
+        fireEvent.change(screen.getByLabelText("Label biaya 1"), { target: { value: "Ongkir" } });
+        fireEvent.change(screen.getByLabelText("Nilai biaya 1"), { target: { value: "50" } });
+        fireEvent.click(screen.getByRole("combobox", { name: "Tipe biaya 1" }));
+        fireEvent.click(await screen.findByRole("option", { name: "Nominal" }));
+        expect((screen.getByLabelText("Nilai biaya 1") as HTMLInputElement).value).toBe("50");
+        fireEvent.click(screen.getByRole("combobox", { name: "Tipe biaya 1" }));
+        fireEvent.click(await screen.findByRole("option", { name: "Persentase" }));
+        await waitFor(() => expect((screen.getByLabelText("Nilai biaya 1") as HTMLInputElement).value).toBe(""));
+        fireEvent.change(screen.getByLabelText("Nilai biaya 1"), { target: { value: "10" } });
+        fireEvent.click(screen.getByRole("button", { name: "Tambah termin" }));
+        expect((screen.getByLabelText("Nominal termin 1") as HTMLInputElement).readOnly).toBe(true);
+        expect((screen.getByLabelText("Nominal termin 1") as HTMLInputElement).value).toBe("Rp1.100");
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
+        await waitFor(() => expect(amendMock).toHaveBeenCalled());
+        const [, body] = amendMock.mock.calls[0] as [string, AmendPurchaseOrderPayload];
+        expect(body.charges).toEqual([{ label: "Ongkir", charge_type: "PERCENT", percent_value: 10 }]);
+        expect(body.payment_terms?.[0]?.amount).toBe(1100);
+        expect(body.reason).toBe("Tambah biaya");
     });
 
     test("amend drawer preserves every payment term slug and sends nominal amounts", async () => {
