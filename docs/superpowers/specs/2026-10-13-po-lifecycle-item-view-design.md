@@ -151,7 +151,7 @@ Hook `usePurchaseOrderViewMode()` di `use.po.ts`:
 
 - `po.service.ts`: `listLines(query: QueryPurchaseOrderLineDTO)` → `apiFetch` GET `/purchase/po/lines`. Return type eksplisit memakai DTO shared.
 - `po.queries.ts`: `purchasePoKeys.lines(query)` berada di bawah `purchasePoKeys.all`, jadi invalidasi mutasi PO yang sudah ada (receipt, reversal, cancel, amend) ikut me-refresh view item. Factory `poQueries.lines(query)`.
-- `use.po.ts`: `usePurchaseOrderLinesQuery(query, { enabled })`, aktif hanya pada mode `item`.
+- `use.po.ts`: `usePurchaseOrderLinesQuery(query)`. Query hanya berjalan pada mode `item` karena komponen `PurchaseOrderLineList` yang memanggilnya hanya di-mount di mode tersebut (tanpa flag `enabled`).
 - Query dibentuk dari `table.queryParams` lifecycle tanpa `scope` lalu di-parse dengan `QueryPurchaseOrderLineSchema`, supaya parameter URL asing tidak memicu 400 dari schema strict.
 - Loader route tidak diubah; tetap prefetch list PO. Konsekuensi yang diterima: user mode item memuat list PO sekali saat masuk halaman.
 
@@ -185,7 +185,7 @@ Mengikuti `docs/conventions/testing-policy.md`: TDD (RED → GREEN) untuk shared
 | BE route | `apps/api/src/test/purchase/po/po.routes.test.ts` | 200 bentuk paginasi; 400 query tidak valid; 401 tanpa token; 403 tanpa permission read; `/lines` tidak tertangkap sebagai `/:slug`; `/open-lines` dan `/open/by-rm/x` tetap 404. |
 | BE arch | `apps/api/src/test/arch/purchase-po-contract-boundary.test.ts` | Tidak diubah; tetap hijau (tidak ada folder `open-lines`/`open-by-rm`). |
 | FE logika | `apps/web/src/test/purchase/po/po-view-mode.test.ts` (baru) | Default `po`; key terpisah per userId; nilai rusak/asing → default; `getItem`/`setItem` throw → tidak crash. |
-| FE data | `po.service.test.ts`, `po.queries.test.ts`, `use.po.test.tsx` | URL + query string `/purchase/po/lines`; key `lines` di bawah `all`; query hanya aktif saat mode `item`; `scope` dibuang dari query; hook view mode mengikuti user. |
+| FE data | `po.service.test.ts`, `po.queries.test.ts`, `use.po-view.test.tsx` | URL + query string `/purchase/po/lines`; key `lines` di bawah `all`; `scope` dibuang dari query; hook view mode mengikuti user. Query hanya jalan di mode `item` karena mount-gated (dicek di browser). |
 | FE UI | Verifikasi browser + screenshot | Toggle dan fokus keyboard; persistensi setelah reload; dua tone per grup; info PO hanya di baris pertama; badge "Lanjutan" dan catatan berlanjut; scroll di layar sempit; light/dark; loading/error/kosong. |
 
 **Gate:** `backend-security-review` (route baru, input search ke Prisma), `frontend-security-review` (`localStorage` hanya berisi preferensi), `backend-code-review`, `frontend-code-review`, `requesting-code-review` untuk seluruh branch, `bun run check:security`, dan gate typecheck/convention/architecture yang berlaku.
