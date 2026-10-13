@@ -300,6 +300,19 @@ describe("PO lifecycle dialogs", () => {
         await waitFor(() => expect(setAtomMock).toHaveBeenCalledWith({ message: "PO tidak dapat diamend saat ini" }));
     });
 
+    test("amend 400 on a field the drawer does not render surfaces as a global message", async () => {
+        amendMock.mockRejectedValueOnce(new ApiClientError(400, "Validasi gagal", {
+            details: [{ path: ["payment_terms", 1, "slug"], message: "Identitas termin pembayaran tidak boleh duplikat" }],
+        }));
+        render(<AmendDrawer open={open} onOpenChange={setOpen} po={po} />, { wrapper });
+
+        fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Ubah ETA" } });
+        fireEvent.change(screen.getByLabelText("Perkiraan Pengiriman"), { target: { value: "2026-09-20" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
+
+        await waitFor(() => expect(setAtomMock).toHaveBeenCalledWith({ message: "Identitas termin pembayaran tidak boleh duplikat" }));
+    });
+
     test("cancel dialog requires a reason", async () => {
         render(<CancelDialog open={open} onOpenChange={setOpen} po={po} />, { wrapper });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Cancel" }));

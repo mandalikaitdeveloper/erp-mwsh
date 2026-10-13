@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useSetAtom } from "jotai";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,12 +12,12 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import type { SupplierCurrencyDTO } from "@erp/shared";
 import { useExchangeRates } from "@/features/master/exchange-rate/use.exchange-rate";
 import { useActionPurchaseOrder } from "../../use.po";
-import { calculateAmendTotals, rebalanceAmendTerms, summarizeAmendTerms } from "../../po-amend-calc";
 import { buildPurchaseOrderAmendPayload } from "../../po-amend-payload";
 import { formatPoNumberLabel } from "../../po-number-label";
 import { PoConflictNotice } from "../form/po-conflict-notice";
 import { useConflictReload } from "./use-conflict-reload";
-import { amendStateFromDetail, chargesFromState, snapshotFromState, type AmendState } from "./amend-form";
+import { amendFieldPath, amendSnapshotId, snapshotFromState } from "./amend-form";
+import { useAmendDrawerState } from "./use-amend-drawer-state";
 import { AmendPriceLines } from "./amend-price-lines";
 import { AmendPaymentTerms } from "./amend-payment-terms";
 import { AmendSummary } from "./amend-summary";
@@ -29,38 +29,13 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
     const setError = useSetAtom(errorAtom);
     const { currentVersion, isStale, isReloading, markStale, reload } = useConflictReload({ open, slug: po.slug, version: po.version, refreshAfterConflict });
     const { rates, isLoading: ratesLoading } = useExchangeRates();
-    const [source, setSource] = useState(po);
-    const initial = useMemo(() => amendStateFromDetail(source), [source]);
-    const [state, setState] = useState<AmendState>(initial);
+    const {
+        source, initial, state, patch, changeCurrency, updateTerms, reset, currencyChanged, rate, rateUnavailable,
+        before, after, totalChanged, termSummary, pricesMissing, hasPaid, newTermDueDate, syncDisabledReason,
+    } = useAmendDrawerState({ open, po, rates });
     const [formError, setFormError] = useState<string | null>(null);
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-
-    useEffect(() => { if (open) { setSource(po); setState(amendStateFromDetail(po)); setFormError(null); setFieldErrors({}); } }, [open, po.slug, po.version]); // eslint-disable-line react-hooks/exhaustive-deps
-
-    const hasPaid = initial.terms.some((term) => term.locked);
-    const currencyChanged = state.currency !== initial.currency;
-    const rate = state.currency === "IDR" ? 1 : currencyChanged ? rates?.rates[state.currency] : source.exchange_rate;
-    const rateUnavailable = currencyChanged && state.currency !== "IDR" && !(typeof rate === "number" && rate > 0);
-    const supplierCurrency = source.supplier.currency;
-    const syncDisabledReason = supplierCurrency === undefined ? "Mata uang supplier tidak diketahui"
-        : supplierCurrency !== state.currency ? `Mata uang PO berbeda dari mata uang supplier (${supplierCurrency})` : null;
-
-    const before = calculateAmendTotals(initial.lines.map((l) => ({ effectiveQty: l.effectiveQty, unitPrice: l.initialPrice })), chargesFromState(initial.charges), source.exchange_rate);
-    const after = calculateAmendTotals(state.lines.map((l) => ({ effectiveQty: l.effectiveQty, unitPrice: Number(l.price) || 0 })), chargesFromState(state.charges), typeof rate === "number" ? rate : 0);
-    const totalChanged = after.total !== before.total;
-    const termSummary = summarizeAmendTerms(state.terms, after.total);
-    const pricesMissing = state.lines.some((line) => line.price.trim() === "" || !Number.isFinite(Number(line.price)));
-
-    // Rebalance through the last unlocked term whenever the total moves.
-    useEffect(() => {
-        setState((current) => ({ ...current, terms: rebalanceAmendTerms(current.terms, after.total, current.expectedDeliveryDate || new Date().toISOString().slice(0, 10)) }));
-    }, [after.total]);
-
-    const patch = (next: Partial<AmendState>) => setState((current) => ({ ...current, ...next }));
-    const changeCurrency = (currency: SupplierCurrencyDTO) => patch({
-        currency,
-        lines: state.lines.map((line) => ({ ...line, price: currency === initial.currency ? String(line.initialPrice) : "", syncMasterPrice: false })),
-    });
+    useEffect(() => { if (open) { setFormError(null); setFieldErrors({}); } }, [open]);
 
     const submit = () => {
         setFormError(null);
@@ -74,7 +49,9 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
             body = buildPurchaseOrderAmendPayload({
                 expectedVersion: currentVersion, reason: state.reason,
                 initial: snapshotFromState(initial, source.exchange_rate_history_id),
-                current: snapshotFromState(state, currencyChanged ? rates?.id ?? null : source.exchange_rate_history_id),
+                current: snapshotFromState(state, amendSnapshotId({
+                    currencyChanged, targetCurrency: state.currency, ratesId: rates?.id ?? null, poSnapshotId: source.exchange_rate_history_id,
+                })),
                 totalChanged,
             });
         } catch (error) {
@@ -86,7 +63,12 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
                 if (error.status === 409) return markStale();
                 const handled = handleApiFormError<Record<string, string>>(
                     error,
-                    (name, issue) => setFieldErrors((current) => ({ ...current, [name]: issue.message ?? "" })),
+                    // Paths the drawer does not render must not disappear into fieldErrors.
+                    (name, issue) => {
+                        const field = amendFieldPath(name);
+                        if (field) setFieldErrors((current) => ({ ...current, [field]: issue.message ?? "" }));
+                        else setError({ message: issue.message ?? error.message });
+                    },
                     { onUnmappedIssue: (message) => setError({ message }) },
                 );
                 if (!handled) setError({ message: error.message });
@@ -100,7 +82,7 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
                 <SheetTitle>Amend PO {formatPoNumberLabel(source)} · {source.supplier.name} · v{currentVersion}</SheetTitle>
                 <SheetDescription>Qty tidak bisa diubah — gunakan Cancel Sisa untuk pengurangan.</SheetDescription>
             </SheetHeader>
-            {isStale && <PoConflictNotice reloading={isReloading} onReload={() => void reload().then((fresh) => { if (fresh) { setSource(fresh); setState(amendStateFromDetail(fresh)); } }).catch(() => undefined)} />}
+            {isStale && <PoConflictNotice reloading={isReloading} onReload={() => void reload().then((fresh) => { if (fresh) reset(fresh); }).catch(() => undefined)} />}
             <label className="flex flex-col gap-1 text-[10px] font-extrabold uppercase text-muted-foreground">Alasan perubahan*
                 <Textarea aria-label="Alasan Perubahan" value={state.reason} maxLength={500} onChange={(event) => patch({ reason: event.target.value })} placeholder="Alasan perubahan..." />
                 {fieldErrors.reason && <span className="text-xs font-normal normal-case text-destructive">{fieldErrors.reason}</span>}</label>
@@ -137,9 +119,9 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
             </section>
             <AmendSummary before={before} after={after} beforeCurrency={initial.currency} afterCurrency={state.currency} />
             <AmendPaymentTerms terms={state.terms} percentages={termSummary.percentages} currency={state.currency} error={termSummary.error}
-                onChange={(index, next) => setState((current) => ({ ...current, terms: rebalanceAmendTerms(current.terms.map((term, i) => (i === index ? { ...term, ...next } : term)), after.total, current.expectedDeliveryDate) }))}
-                onAdd={() => setState((current) => ({ ...current, terms: rebalanceAmendTerms([...current.terms, { amount: 0, due_date: current.expectedDeliveryDate || new Date().toISOString().slice(0, 10), locked: false }], after.total, current.expectedDeliveryDate) }))}
-                onRemove={(index) => setState((current) => ({ ...current, terms: rebalanceAmendTerms(current.terms.filter((_, i) => i !== index), after.total, current.expectedDeliveryDate) }))} />
+                onChange={(index, next) => updateTerms((terms) => terms.map((term, i) => (i === index ? { ...term, ...next } : term)))}
+                onAdd={() => updateTerms((terms) => [...terms, { amount: 0, due_date: newTermDueDate(), locked: false }])}
+                onRemove={(index) => updateTerms((terms) => terms.filter((_, i) => i !== index))} />
             {formError && <p role="alert" className="text-xs text-destructive">{formError}</p>}
             <div className="flex justify-end gap-2">
                 <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>Batal</Button>

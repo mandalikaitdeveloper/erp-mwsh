@@ -42,6 +42,8 @@ Gate rules dari SOP (spec §15–§16) yang berlaku di setiap task:
 | Spec | Plan | Alasan |
 |---|---|---|
 | §9 route test di file baru `amend.routes.test.ts` | Route test amend tetap di `apps/api/src/test/purchase/po/po.routes.test.ts` | Fixture token/RBAC/warehouse sudah ada di file itu; menyalin fixture = duplikasi |
+| Task 13 drawer memakai `<Form methods>` (frontend-ui-design) | Drawer memakai state React (`useAmendDrawerState`), bukan react-hook-form | Baris harga/biaya/termin saling menghitung ulang; `useFieldArray` + `watch` lebih rumit dan rawan render loop. Konsekuensi: Enter tidak submit. Disetujui user saat frontend-code-review |
+| Task 4 `amend.terms.ts` | `amend.utils.ts` | Gate N1/N2 hanya mengizinkan suffix tertentu |
 | §9 service test lama dipindah | Test amend lama di `po.service.test.ts` (describe "Purchase Order amend and cancel") dipindah ke `amend/amend.service.test.ts`; test cancel tetap | File baru punya fixture sendiri yang ringkas |
 
 ## File Structure
@@ -2464,7 +2466,14 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 | 6 | inline | `bun test --serial amend/amend.service.test.ts` (RED→GREEN) | test DB | 0 | 19/19 (junit names verified) | — |
 | 7 | inline | `bun test --serial src/test/purchase/po/` + `bun run check` (api) | test DB | 0 | 348 pass; check 0 | — |
 | 8 | inline | `-t "draft currency"` (RED→GREEN) + `bun test --serial src/test/purchase/` | test DB | 0 | 4 pass; 409 pass (replace default kept = supplier currency, as spec; existing lock test enforces it) | — |
-| 9 | inline | `bun run check:security` | — | 0 | PASS (19 files, backend scope) | code review pending |
+| 9 | inline | `bun run check:security` | — | 0 | PASS (19 files, backend scope) | — |
+| 9 | inline | backend-code-review → fix #1 (pesan kurs amend, RED→GREEN) | test DB | 0 | amend 29 pass; tsc 0; fix #2 dipindah ke FE (sync hanya untuk harga berubah) | — |
+| 10–13 | inline | `test:logic`/`test:ui` purchase + `bun run check` (web) | — | 0 | logic 190, ui 247; 7 test amend-dialog dimigrasi ke drawer | — |
+| 14 | inline | po-timeline test (RED→GREEN) | — | 0 | ui 244 | — |
+| 15 | inline | po-form-currency (RED→GREEN, test 1 diperketat agar tidak lulus karena aturan harga lama) | — | 0 | logic 194, ui 248; po-editor 388 baris | — |
+| 16 | inline | `check:security` | — | 0 | PASS (43 files, 2 scopes) | — |
+| 16 | inline | frontend-code-review → 3 urgent (IDR snapshot null, rescale termin saat ganti currency, error path tak dirender hilang) + hook extraction (RED→GREEN) | — | 0 | logic 200, ui 249, check 0; fix #3 pertama (mapPath) terbukti tidak efektif oleh test, diganti filter di setError | — |
+| 13–15 | — | Browser verification | — | — | skipped — not requested (user; prod pm2 pada :3000/:3001) | — |
 
 ## Self-Review (plan vs spec)
 

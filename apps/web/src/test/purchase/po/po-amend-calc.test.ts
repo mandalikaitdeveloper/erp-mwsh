@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateAmendTotals, rebalanceAmendTerms, summarizeAmendTerms, round2 } from "@/features/purchase/po/po-amend-calc";
+import { calculateAmendTotals, rebalanceAmendTerms, rescaleAmendTerms, summarizeAmendTerms, round2 } from "@/features/purchase/po/po-amend-calc";
 
 describe("calculateAmendTotals", () => {
     it("mirrors server rounding: subtotal once, each charge, IDR per part", () => {
@@ -47,4 +47,22 @@ describe("summarizeAmendTerms", () => {
 
 describe("round2", () => {
     it("rounds half up", () => { expect(round2(1.005)).toBe(1.01); expect(round2(2.675)).toBe(2.68); });
+});
+
+describe("rescaleAmendTerms", () => {
+    it("keeps each term's share of the old total and lets the last term absorb rounding", () => {
+        expect(rescaleAmendTerms([
+            { slug: "a", amount: 11000000, due_date: "2026-11-01", locked: false },
+            { slug: "b", amount: 11000000, due_date: "2026-12-01", locked: false },
+        ], 22000000, 1.35)).toEqual([
+            { slug: "a", amount: 0.68, due_date: "2026-11-01", locked: false },
+            { slug: "b", amount: 0.67, due_date: "2026-12-01", locked: false },
+        ]);
+    });
+    it("splits evenly when the old total is zero", () => {
+        expect(rescaleAmendTerms([
+            { amount: 0, due_date: "2026-11-01", locked: false },
+            { amount: 0, due_date: "2026-12-01", locked: false },
+        ], 0, 10).map((t) => t.amount)).toEqual([5, 5]);
+    });
 });

@@ -40,3 +40,16 @@ export function summarizeAmendTerms(terms: ReadonlyArray<{ amount: number; locke
         : null;
     return { paidTotal, percentages, error };
 }
+
+// Currency change (only allowed without PAID terms): keep each unlocked term's share of the old
+// total, so nominal amounts never carry over from the previous currency.
+export function rescaleAmendTerms(terms: readonly AmendTermRow[], fromTotal: number, toTotal: number): AmendTermRow[] {
+    const lastUnlocked = terms.reduce((last, term, index) => (term.locked ? last : index), -1);
+    const unlockedCount = terms.filter((term) => !term.locked).length;
+    const scaled = terms.map((term) => {
+        if (term.locked) return term;
+        const amount = fromTotal > 0 ? round2(term.amount * toTotal / fromTotal) : round2(toTotal / unlockedCount);
+        return { ...term, amount };
+    });
+    return lastUnlocked < 0 ? scaled : rebalanceAmendTerms(scaled, toTotal, scaled[lastUnlocked]!.due_date);
+}

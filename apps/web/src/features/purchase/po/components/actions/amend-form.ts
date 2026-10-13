@@ -47,3 +47,17 @@ export function snapshotFromState(state: AmendState, exchangeRateHistoryId: stri
         terms: state.terms.map((term) => ({ ...(term.slug === undefined ? {} : { slug: term.slug }), amount: term.amount, due_date: term.due_date })),
     };
 }
+
+// IDR never has a master snapshot (server resolves it as null); a foreign target uses the latest master snapshot.
+export function amendSnapshotId(input: { currencyChanged: boolean; targetCurrency: SupplierCurrencyDTO; ratesId: string | null; poSnapshotId: string | null }): string | null {
+    if (!input.currencyChanged) return input.poSnapshotId;
+    return input.targetCurrency === "IDR" ? null : input.ratesId;
+}
+
+const RENDERED_FIELD = /^(reason|items\.\d+\.(item_slug|unit_price|sync_master_price))$/;
+
+// Only paths the drawer renders become field errors; everything else must surface as a global message.
+export function amendFieldPath(path: string | Array<string | number>): string | null {
+    const key = Array.isArray(path) ? path.join(".") : path;
+    return RENDERED_FIELD.test(key) ? key : null;
+}
