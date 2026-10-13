@@ -1508,7 +1508,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 **REQUIRED SKILL:** `backend-security-review`, `backend-testing`, `backend-code-review`
 
-**Files:** bukti di `docs/superpowers/reviews/2026-10-13-po-amend-price-currency-backend-security.md` (format mengikuti review security PO sebelumnya, mis. `docs/superpowers/reviews/2026-10-09-po-detail-items-security-evidence.md`).
+**Files:** bukti di `docs/superpowers/reviews/2026-10-13-po-amend-price-currency-backend-security-evidence.md` (format mengikuti review security PO sebelumnya, mis. `docs/superpowers/reviews/2026-10-09-po-detail-items-security-evidence.md`).
 
 **Verification:** `bun run check:security` → PASS; `cd apps/api && NODE_ENV=test bun test src/test/purchase` → PASS
 
@@ -2384,7 +2384,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 **REQUIRED SKILL:** `frontend-security-review`, `frontend-testing`, `frontend-code-review`
 
-**Files:** `docs/superpowers/reviews/2026-10-13-po-amend-price-currency-frontend-security.md`
+**Files:** `docs/superpowers/reviews/2026-10-13-po-amend-price-currency-frontend-security-evidence.md`
 
 **Verification:** `cd apps/web && bun run check && bun run test:logic` → PASS; `bun run check:security` → PASS
 
@@ -2457,6 +2457,14 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 | 1 | inline | `NODE_ENV=test bun test po.service/po.routes/po.payment-terms` | test DB | 0 | 193 pass / 0 fail | — |
 | 1 | inline | `bun test src/purchase/po` (shared) | — | 0 | 78 pass | — |
 | 1 | inline | `bun run test:logic -- src/test/purchase/po` (web) | — | 0 | 21 files / 178 pass | — |
+| 2 | inline | `bun test src/purchase/po/amend` (RED→GREEN) + `bun run check` (shared) | — | 0 | 9 pass; 0 error | — |
+| 3 | inline | `bun test src/purchase/po` + api/web `tsc --noEmit` (4GB heap) | — | 0 | 91 pass; tsc 0 | — |
+| 4 | inline | `bun test --serial amend/amend.terms.test.ts` (RED→GREEN) + `check:arch` | test DB | 0 | 9 pass; arch 21 pass (file renamed `amend.terms.ts`→`amend.utils.ts` for N1/N2) | — |
+| 5 | inline | api `tsc` + `po.service.test.ts` | test DB | 0 | 129 pass (supplier.currency assertion added after the change; no RED captured) | — |
+| 6 | inline | `bun test --serial amend/amend.service.test.ts` (RED→GREEN) | test DB | 0 | 19/19 (junit names verified) | — |
+| 7 | inline | `bun test --serial src/test/purchase/po/` + `bun run check` (api) | test DB | 0 | 348 pass; check 0 | — |
+| 8 | inline | `-t "draft currency"` (RED→GREEN) + `bun test --serial src/test/purchase/` | test DB | 0 | 4 pass; 409 pass (replace default kept = supplier currency, as spec; existing lock test enforces it) | — |
+| 9 | inline | `bun run check:security` | — | 0 | PASS (19 files, backend scope) | code review pending |
 
 ## Self-Review (plan vs spec)
 
