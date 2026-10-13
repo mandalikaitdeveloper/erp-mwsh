@@ -1396,6 +1396,52 @@ type PurchaseOrderListAggregateRow = {
     missing_qty: Prisma.Decimal;
 };
 
+type PurchaseOrderListFilters = Pick<
+    QueryPurchaseOrderDTO,
+    "status" | "scope" | "supplier_slug" | "rm_slug" | "po_month" | "po_year" | "payment_status"
+>;
+
+/** PO-level filters shared by the PO list and the per-item line list. */
+function buildPurchaseOrderListWhere(
+    query: PurchaseOrderListFilters,
+    categories: readonly PurchaseOrderCategoryDTO[],
+    options: { includeRmFilter: boolean } = { includeRmFilter: true },
+): Prisma.PurchaseOrderWhereInput {
+    const poMonth = query.po_month !== undefined ? Number(query.po_month) : undefined;
+    const poYear = query.po_year !== undefined ? Number(query.po_year) : undefined;
+    const categoryWhere = supplierCategoryWhere(categories);
+    const listStatusFilter = query.status !== undefined
+        ? query.status
+        : query.scope === "draft"
+            ? { in: ["DRAFT", "PENDING_APPROVAL"] as PurchaseOrderStatus[] }
+            : { notIn: ["DRAFT", "PENDING_APPROVAL"] as PurchaseOrderStatus[] };
+    return {
+        status: listStatusFilter,
+        ...(query.supplier_slug
+            ? { supplier: { is: { AND: [{ slug: query.supplier_slug }, categoryWhere] } } }
+            : { supplier: { is: categoryWhere } }),
+        ...(options.includeRmFilter && query.rm_slug
+            ? { items: { some: { rm: { slug: query.rm_slug } } } }
+            : {}),
+        ...(poMonth !== undefined && poYear !== undefined
+            ? {
+                  po_date: {
+                      gte: new Date(Date.UTC(poYear, poMonth - 1, 1)),
+                      lt: new Date(Date.UTC(poYear, poMonth, 1)),
+                  },
+              }
+            : poYear !== undefined
+              ? {
+                    po_date: {
+                        gte: new Date(Date.UTC(poYear, 0, 1)),
+                        lt: new Date(Date.UTC(poYear + 1, 0, 1)),
+                    },
+                }
+              : {}),
+        ...(query.payment_status === undefined ? {} : { payment_status: query.payment_status }),
+    };
+}
+
 export const list = async (
     query: QueryPurchaseOrderDTO,
     actor: RequestUser,
@@ -1416,37 +1462,7 @@ export const list = async (
         return { items: [], total: 0, page, take: limit, query };
     }
     const categories = query.category ? [query.category] : readableCategories;
-    const categoryWhere = supplierCategoryWhere(categories);
-    const listStatusFilter = query.status !== undefined
-        ? query.status
-        : query.scope === "draft"
-            ? { in: ["DRAFT", "PENDING_APPROVAL"] as PurchaseOrderStatus[] }
-            : { notIn: ["DRAFT", "PENDING_APPROVAL"] as PurchaseOrderStatus[] };
-    const where: Prisma.PurchaseOrderWhereInput = {
-        status: listStatusFilter,
-        ...(query.supplier_slug
-            ? { supplier: { is: { AND: [{ slug: query.supplier_slug }, categoryWhere] } } }
-            : { supplier: { is: categoryWhere } }),
-        ...(query.rm_slug
-            ? { items: { some: { rm: { slug: query.rm_slug } } } }
-            : {}),
-        ...(poMonth !== undefined && poYear !== undefined
-            ? {
-                  po_date: {
-                      gte: new Date(Date.UTC(poYear, poMonth - 1, 1)),
-                      lt: new Date(Date.UTC(poYear, poMonth, 1)),
-                  },
-              }
-            : poYear !== undefined
-              ? {
-                    po_date: {
-                        gte: new Date(Date.UTC(poYear, 0, 1)),
-                        lt: new Date(Date.UTC(poYear + 1, 0, 1)),
-                    },
-                }
-              : {}),
-        ...(query.payment_status === undefined ? {} : { payment_status: query.payment_status }),
-    };
+    const where = buildPurchaseOrderListWhere(query, categories);
 
     const sortBy = query.sort_by ?? "created_at";
     const sortOrder = query.sort_order ?? "desc";
