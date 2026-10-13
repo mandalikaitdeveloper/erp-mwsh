@@ -21,35 +21,52 @@
 
 **Mode gate:** while `Execution mode` is `PENDING`, execution MUST NOT start (not even Task 0). The user chooses `1 = FULL EXECUTION` or `2 = STEP-BY-STEP`; the executor identity never fills the mode.
 
-### Checkpoints
+### Checkpoints (`docs/ai-development-flow.md` §3 execution modes)
 
 | Checkpoint | FULL EXECUTION | STEP-BY-STEP |
 |------------|----------------|--------------|
-| CP0 — after Task 0 baseline | Continue only if the baseline matches the Known Baseline Failures list; any other failure → STOP and ask the user | STOP: present baseline evidence, wait for approval |
-| CP1 — after Task 2 (contract commit) | Continue | STOP: wait for approval |
-| CP2 — after each BE/FE layer task (3, 4, 6, 7, 8) | Continue | STOP: wait for approval |
-| CP3 — after review findings (Tasks 5, 9, 10) | Builder fixes CONFIRMED low/medium findings that do not change the spec, then independent re-review. STOP and ask the user for any high/critical finding, any finding that changes spec behavior, or any reviewer/builder disagreement | STOP: present findings + proposed dispositions, wait for approval before any fix |
-| CP4 — before `finishing-a-development-branch` | STOP: present final evidence | STOP: present final evidence |
+| CP0 — after Task 0 baseline | STOP if any baseline check fails (a failed baseline stops the task, `ai-development-flow.md:140`); wait for the user's baseline decision (see Baseline Policy). Continue without pausing only if every baseline check exits 0 | STOP: present baseline evidence, wait for approval |
+| CP-pre — before each task row (Tasks 1–10) | Announce `Invoking <skill> for <Layer>.` and continue | Announce, then STOP and wait for approval **before writing any file** for that row |
+| CP-review-pre — before running a security/code review (Tasks 5, 9, 10) | Announce and run the review | STOP after the announcement, before dispatching the reviewer |
+| CP-review-post — after each review round presents findings (Tasks 5, 9, 10) | STOP: present findings + proposed dispositions; wait for explicit go-ahead before applying any fix or starting the next layer | STOP: same |
+| CP-final — before `finishing-a-development-branch` | STOP: present final evidence | STOP: present final evidence |
 
-### Review independence (applies to Tasks 5, 9, 10)
+Both modes still stop for material ambiguity, missing authority, a destructive action (e.g. `dropdb`, `prisma migrate reset`), or an unresolved external blocker. BE and FE tracks have independent checkpoints; approving one does not approve the other. Silence is never approval.
 
-- Reviewer = a fresh subagent that did not write the code under review, dispatched **read-only** (no Edit/Write, no commits). The controller does not review its own implementation.
-- Reviewer output: findings with severity, evidence (`file:line`), and CONFIRMED/PLAUSIBLE verdict, against an exact commit hash.
-- Fixes are applied by the builder (the track implementer), never by the reviewer, after the CP3 rule for the active mode.
-- Every fix commit gets a re-review by an independent read-only reviewer scoped to `git diff <reviewed-commit>..<fix-commit>`, plus the affected tests. Repeat until no open high/medium findings.
+### Review independence and rounds (Tasks 5, 9, 10)
 
-## Known Baseline Failures (not caused by this branch)
+- Reviewer = a fresh subagent that did not write the code under review, dispatched **read-only** (no Edit/Write, no commits). The controller does not review its own implementation. Code review always uses a new session (`.agents/prompt-review.md`).
+- Each review is bound to an exact commit hash; any later change invalidates it.
+- Reviewer output: findings with severity, evidence (`file:line`), and CONFIRMED/PLAUSIBLE verdict.
+- Fixes are applied by the builder (track implementer), never by the reviewer, only after CP-review-post approval.
+- Every fix commit gets a re-review by a new independent read-only reviewer scoped to `git diff <reviewed-commit>..<fix-commit>` plus the affected tests.
+- **Cap: 3 review rounds per stage** (initial review + up to 2 re-reviews). If findings remain after round 3, STOP and report them to the user with evidence; do not force convergence.
 
-| Test | Evidence | Since | Disposition |
-|------|----------|-------|-------------|
-| `apps/api/src/test/forecast/forecast.service.test.ts` → `forecast.service.get > uses a constant number of database calls` (expected 10 queries, received 11) | `docs/superpowers/reviews/2026-10-13-po-item-view/verification.md:33` — reproduced on base `dd54f512` | before `dd54f512` | Out of scope. Re-confirm in Task 0; do not fix on this branch unless the user decides otherwise at CP0. Report it separately in the PR. |
+## Baseline Policy
 
-A gate counts as green for this branch when it exits 0, **or** when its only failures are exactly the rows above with identical failure messages as recorded in Task 0. Any new or changed failure blocks.
+`ai-development-flow.md:140`: a failed baseline stops the task and is never silently attributed to the change. Accordingly:
+
+- Gate and suite results are reported **as they are**: a nonzero exit is `FAILED`, never "green". CI requirements are not loosened.
+- **Known pre-existing failure (evidence, not authorization):**
+
+  | Test | Evidence | Reproduced on |
+  |------|----------|---------------|
+  | `apps/api/src/test/forecast/forecast.service.test.ts` → `forecast.service.get > uses a constant number of database calls` (expected 10 queries, received 11) | `docs/superpowers/reviews/2026-10-13-po-item-view/verification.md:33` | base `dd54f512` |
+
+- If Task 0 reproduces it (or any other failure), execution STOPS at CP0. The user chooses one:
+  1. **Fix first:** a separate `bugfix/*` branch fixes the baseline (`systematic-debugging`), merges to `main`, this branch merges `main`, Task 0 re-runs to exit 0.
+  2. **Explicit bounded exception:** the user authorizes continuing with exactly the named test(s) and exact failure message(s) recorded in Task 0. Record the authorization (who, when, scope) under "Baseline Decision" below. The exception covers only those tests; any other or changed failure stops execution. The full API suite and the PR/CI status remain reported as `FAILED (pre-existing: <test>)`.
+- **Feature regression evidence is reported separately from baseline status:** the focused suites for this branch (`src/test/me/**`, `src/test/user/user.service.test.ts`, `src/test/lib/image.test.ts`, shared and web signature tests) must exit 0 on their own, and the full-suite failure set must equal the Task 0 failure set exactly.
+
+### Baseline Decision
+
+- Decision: `PENDING` (set at CP0)
+- Authorized by / date / scope: `PENDING`
 
 ## Handoff Notes (outside this feature)
 
 - PR #96 (PO per-item view): browser/visual verification of `/purchase/po/local` is still outstanding per `docs/superpowers/reviews/2026-10-13-po-item-view/verification.md:51`. Tests and builds on this branch are **not** evidence for that UI; Task 8 browser evidence covers `/me` only.
-- The forecast query-count failure above needs its own bugfix branch (`systematic-debugging`).
+- The forecast query-count failure (Baseline Policy) needs its own `bugfix/*` branch (`systematic-debugging`) unless the user grants a bounded exception at CP0.
 
 ## Global Constraints (carried from spec SOP Compliance)
 
@@ -75,7 +92,7 @@ Testing (`docs/conventions/testing-policy.md`):
 ## Dependency Order
 
 ```
-Task 0 (test DB + baseline) → CP0 → Task 1 (DB) → Task 2 (shared contract, commit = contract handoff) → CP1
+Task 0 (test DB + baseline) → CP0 → Task 1 (DB) → Task 2 (shared contract, commit = contract handoff)
    ├── BE track: Task 3 → Task 4 → Task 5
    └── FE track: Task 6 → Task 7 → Task 8 → Task 9      (does not wait for BE)
 Task 10 (integration review + full gates) after both tracks
@@ -116,22 +133,35 @@ BE and FE tracks own disjoint files and may run in parallel after Task 2. Only t
 
 **Owner / boundary:** controller; acquires the test DB slot (PostgreSQL `flamboyan_test` + Redis DB `2` from `apps/api/.env.test`). No source edits. Working dir: `apps/api`.
 
-**Verification:** test DB reachable and at the latest migration; baseline API suite result recorded; failures match the Known Baseline Failures table exactly.
+**Verification:** test DB reachable and at the latest migration; baseline API, web logic, and shared results recorded with exact failure names/messages; any failure stops at CP0 (Baseline Policy).
 
-- [ ] **Step 1: Validate the target**
+- [ ] **Step 1: Validate the target (parsed, not pattern-matched)**
 
 ```bash
 export TEST_DB_URL="$(grep -E '^DATABASE_URL=' .env.test | cut -d= -f2- | tr -d '"')"
-echo "$TEST_DB_URL" | grep -Eq '/[A-Za-z0-9_]+_test(\?|$)' && echo TARGET_OK
+TEST_DB_URL="$TEST_DB_URL" bun -e '
+const u = new URL(process.env.TEST_DB_URL ?? "");
+const approved = { protocols: ["postgresql:", "postgres:"], host: "localhost", port: "5432", db: "/flamboyan_test", schema: "public" };
+const ok = approved.protocols.includes(u.protocol)
+  && u.hostname === approved.host
+  && (u.port || "5432") === approved.port
+  && u.pathname === approved.db
+  && (u.searchParams.get("schema") ?? "public") === approved.schema;
+console.log(ok ? "TARGET_OK" : `TARGET_MISMATCH ${u.protocol}//${u.hostname}:${u.port || "5432"}${u.pathname} schema=${u.searchParams.get("schema")}`);
+process.exit(ok ? 0 : 1);'
+```
+Expected: `TARGET_OK` (exit 0). The approved target is fixed: PostgreSQL at `localhost:5432`, database `flamboyan_test`, schema `public` — the value `apps/api/.env.test` and `test:setup` already use. Any mismatch → STOP; never run `psql`, Prisma CLI, or tests. Every later command uses this validated `$TEST_DB_URL` (Prisma CLI) or the same validated parts (`psql`/`createdb`).
+
+```bash
 grep -E '^REDIS_DB=' .env.test
 ```
-Expected: `TARGET_OK` and `REDIS_DB=2`. Otherwise STOP — never run Prisma CLI or tests against a non-`_test` target.
+Expected: `REDIS_DB=2`. Otherwise STOP.
 Record owner, target (no password), and session ID in the Evidence Log.
 
 - [ ] **Step 2: Check the database exists and is reachable**
 
 ```bash
-psql "${TEST_DB_URL%%\?*}" -c 'select 1' -tA
+psql -h localhost -p 5432 -U Flamboyan -d flamboyan_test -c 'select 1' -tA
 ```
 Expected: `1`.
 - `database "flamboyan_test" does not exist` → create it (non-destructive):
@@ -143,6 +173,11 @@ Expected: `1`.
 
 - [ ] **Step 3: Apply all migrations and generate the client**
 
+```bash
+DATABASE_URL="$TEST_DB_URL" bunx prisma migrate status | tee "$TMPDIR/sig-migrate-status.txt"
+grep -F 'PostgreSQL database "flamboyan_test", schema "public" at "localhost:5432"' "$TMPDIR/sig-migrate-status.txt" && echo PRISMA_TARGET_OK
+```
+Expected: `PRISMA_TARGET_OK` — proves Prisma resolved the validated target (not `.env` via `prisma.config.ts`'s `dotenv/config`). Missing → STOP. Then:
 ```bash
 DATABASE_URL="$TEST_DB_URL" bunx prisma migrate deploy
 DATABASE_URL="$TEST_DB_URL" bunx prisma migrate status
@@ -156,8 +191,8 @@ Expected: `migrate status` → `Database schema is up to date!`.
 git rev-parse --short HEAD
 bun run test 2>&1 | tee "$TMPDIR/sig-baseline-api.log" | tail -40
 ```
-Expected: pass count recorded; failures limited to the Known Baseline Failures table (currently `forecast.service.get > uses a constant number of database calls`, expected 10, received 11). Record the commit as **Baseline commit**, the pass/fail counts, and the exact failure message in the Evidence Log.
-Any other failure → STOP (CP0) — a red baseline is not silently attributed to this feature.
+Expected: exit 0. Record the commit as **Baseline commit**, pass/fail counts, and every failure's exact name + message in the Evidence Log.
+Any failure (including the known `forecast.service.get` query-count test) → STOP at CP0 and apply the Baseline Policy; do not continue until the user records a Baseline Decision.
 
 - [ ] **Step 5: Baseline web logic + shared**
 
@@ -165,7 +200,7 @@ Any other failure → STOP (CP0) — a red baseline is not silently attributed t
 cd ../web && bun run test:logic 2>&1 | tail -15
 cd ../../packages/shared && bun test 2>&1 | tail -5
 ```
-Expected: both pass. Record counts. Any failure → STOP (CP0).
+Expected: both exit 0. Record counts. Any failure → STOP at CP0 (Baseline Policy).
 
 - [ ] **Step 6: Confirm no runner is left behind**
 
@@ -188,16 +223,25 @@ Expected: `NO_RUNNERS`. Keep the slot for Task 1.
 
 ```bash
 export TEST_DB_URL="$(grep -E '^DATABASE_URL=' .env.test | cut -d= -f2- | tr -d '"')"
-echo "$TEST_DB_URL" | grep -Eq '/[A-Za-z0-9_]+_test(\?|$)' && echo TARGET_OK
+TEST_DB_URL="$TEST_DB_URL" bun -e '
+const u = new URL(process.env.TEST_DB_URL ?? "");
+const approved = { protocols: ["postgresql:", "postgres:"], host: "localhost", port: "5432", db: "/flamboyan_test", schema: "public" };
+const ok = approved.protocols.includes(u.protocol)
+  && u.hostname === approved.host
+  && (u.port || "5432") === approved.port
+  && u.pathname === approved.db
+  && (u.searchParams.get("schema") ?? "public") === approved.schema;
+console.log(ok ? "TARGET_OK" : `TARGET_MISMATCH ${u.protocol}//${u.hostname}:${u.port || "5432"}${u.pathname} schema=${u.searchParams.get("schema")}`);
+process.exit(ok ? 0 : 1);'
 ```
-Expected: `TARGET_OK`. Otherwise STOP.
+Expected: `TARGET_OK` (exit 0). The approved target is fixed: PostgreSQL at `localhost:5432`, database `flamboyan_test`, schema `public` — the value `apps/api/.env.test` and `test:setup` already use. Any mismatch → STOP; never run `psql`, Prisma CLI, or tests. Every later command uses this validated `$TEST_DB_URL` (Prisma CLI) or the same validated parts (`psql`/`createdb`).
 
 - [ ] **Step 2: Confirm Task 0 state still holds**
 
 ```bash
 DATABASE_URL="$TEST_DB_URL" bunx prisma migrate status
 ```
-Expected: `Database schema is up to date!` (Task 0 applied everything). Anything else → STOP and return to Task 0.
+Expected: output contains `PostgreSQL database "flamboyan_test", schema "public" at "localhost:5432"` and `Database schema is up to date!`. Anything else → STOP and return to Task 0.
 
 - [ ] **Step 3: Add the model to `schema.prisma`**
 
@@ -591,18 +635,18 @@ describe("uploadSignature rejections keep the existing active signature", () => 
         await expectExistingUnchanged();
     });
 
-    test("transaction failure removes only the new object", async () => {
-        // [Likely] the PrismaClient instance method is spy-able; if spyOn throws
-        // "not configurable", STOP and report — do not drop this test.
-        const txSpy = spyOn(prisma, "$transaction").mockImplementationOnce(async () => { throw new Error("tx boom"); });
-        try {
-            await expect(uploadSignature(ownerA, pngFile())).rejects.toThrow("tx boom");
-        } finally {
-            txSpy.mockRestore();
-        }
-        const [newKey] = mockPutObject.mock.calls[0]!;
-        expect(newKey).not.toBe(existing.file_key);
-        expect(mockDeleteObject).toHaveBeenCalledWith(newKey);
+    test("real transaction failure rolls back the deactivation and removes only the new object", async () => {
+        // Real DB error inside the transaction (no Prisma mock): file_key is VARCHAR(255), so a
+        // 300-char key makes the INSERT fail AFTER updateMany deactivated the existing row.
+        const tooLongKey = `signatures/${ownerA.accountId}/${"x".repeat(300)}.webp`;
+        mockGenerateKey.mockImplementationOnce(() => tooLongKey);
+
+        await expect(uploadSignature(ownerA, pngFile())).rejects.toThrow();
+
+        expect(mockPutObject).toHaveBeenCalledWith(tooLongKey, expect.anything(), "image/webp");
+        expect(mockDeleteObject).toHaveBeenCalledTimes(1);
+        expect(mockDeleteObject).toHaveBeenCalledWith(tooLongKey);
+        // Rollback: the previously active row is active again and untouched.
         await expectExistingUnchanged();
     });
 });
@@ -1066,14 +1110,14 @@ git commit -m "feat(me): expose /me/signature endpoints"
 
 **Owner / boundary:** reviewer = fresh **read-only** subagent that did not build Tasks 3–4 (see "Review independence"). Fixes = BE builder. Re-review = another read-only dispatch.
 
-**Verification:** reviews recorded against an exact commit with findings + dispositions; CP3 applied for the active mode; after fixes, Task 4 Step 7 command passes and an independent re-review reports no open high/medium findings.
+**Verification:** reviews recorded against an exact commit with findings + dispositions; CP-review-pre/post applied; after fixes, Task 4 Step 7 command passes and an independent re-review reports no open high/medium findings.
 
-- [ ] **Step 1: Freeze the review target** — `git rev-parse --short HEAD` → record as `BE review commit`.
+- [ ] **Step 1: CP-review-pre + freeze the review target** — announce; STEP-BY-STEP waits for approval. `git rev-parse --short HEAD` → record as `BE review commit`.
 - [ ] **Step 2: Dispatch read-only `backend-security-review`** over `apps/api/src/modules/application/me/signature/**` and the migration. Must check: no client-supplied IDs (IDOR), MIME + size + sharp re-encode, bodyLimit, presigned GET only, no S3 key leak beyond the presigned URL, activity log on mutations, cleanup only on transaction failure.
 - [ ] **Step 3: Dispatch read-only `backend-code-review`** on `git diff <contract-commit>..<BE review commit> -- apps/api`.
-- [ ] **Step 4: CP3** — record findings and proposed dispositions; apply the CP3 rule for the active mode (STEP-BY-STEP stops here for approval).
-- [ ] **Step 5: Builder fixes** approved/CONFIRMED findings: failing test first when behavior changes, then `NODE_ENV=test bun test --serial --timeout 60000 src/test/me/signature src/test/user/user.service.test.ts` + `bun run gate` → pass. Commit: `git commit -m "fix(me): address signature backend review findings"`.
-- [ ] **Step 6: Independent re-review** (read-only) of `git diff <BE review commit>..HEAD` → no open high/medium findings; otherwise loop Steps 4–6.
+- [ ] **Step 4: CP-review-post** — record findings and proposed dispositions; STOP (both modes) for explicit go-ahead.
+- [ ] **Step 5: Builder fixes** the approved findings: failing test first when behavior changes, then `NODE_ENV=test bun test --serial --timeout 60000 src/test/me/signature src/test/user/user.service.test.ts` + `bun run gate` → pass. Commit: `git commit -m "fix(me): address signature backend review findings"`.
+- [ ] **Step 6: Independent re-review** (new read-only session) of `git diff <BE review commit>..HEAD` → CP-review-post again. Max 3 rounds for this stage; open findings after round 3 → report to the user.
 - [ ] **Step 7:** Release the test DB slot in the Evidence Log after `pgrep -fl "bun test"` → empty.
 
 ---
@@ -1663,14 +1707,14 @@ git commit -m "feat(web): add signature card to profile page"
 
 **Owner / boundary:** reviewer = fresh **read-only** subagent that did not build Tasks 6–8. Fixes = FE builder. Re-review = another read-only dispatch.
 
-**Verification:** reviews recorded against an exact commit; CP3 applied; after fixes `cd apps/web && bun run gate` → exit 0 and an independent re-review reports no open high/medium findings.
+**Verification:** reviews recorded against an exact commit; CP-review-pre/post applied; after fixes `cd apps/web && bun run gate` → exit 0 and an independent re-review reports no open high/medium findings.
 
-- [ ] **Step 1: Freeze the review target** — `git rev-parse --short HEAD` → record as `FE review commit`.
+- [ ] **Step 1: CP-review-pre + freeze the review target** — announce; STEP-BY-STEP waits for approval. `git rev-parse --short HEAD` → record as `FE review commit`.
 - [ ] **Step 2: Dispatch read-only `frontend-security-review`** on `apps/web/src/features/me/signature/**`: no token/URL persistence beyond React Query memory, `<img src>` only from the parsed contract, no `dangerouslySetInnerHTML`, no new `VITE_` vars.
 - [ ] **Step 3: Dispatch read-only `frontend-code-review`** on `git diff <contract-commit>..<FE review commit> -- apps/web`.
-- [ ] **Step 4: CP3** — record findings and dispositions; apply the CP3 rule for the active mode.
-- [ ] **Step 5: Builder fixes** approved/CONFIRMED findings (failing hook/service test first when logic changes; browser re-check for UI changes); `bun run gate` → exit 0. Commit: `git commit -m "fix(web): address signature frontend review findings"`.
-- [ ] **Step 6: Independent re-review** (read-only) of `git diff <FE review commit>..HEAD` → no open high/medium findings; otherwise loop Steps 4–6.
+- [ ] **Step 4: CP-review-post** — record findings and dispositions; STOP (both modes) for explicit go-ahead.
+- [ ] **Step 5: Builder fixes** the approved findings (failing hook/service test first when logic changes; browser re-check for UI changes); `bun run gate` → exit 0. Commit: `git commit -m "fix(web): address signature frontend review findings"`.
+- [ ] **Step 6: Independent re-review** (new read-only session) of `git diff <FE review commit>..HEAD` → CP-review-post again. Max 3 rounds for this stage; open findings after round 3 → report to the user.
 
 ---
 
@@ -1680,7 +1724,7 @@ git commit -m "feat(web): add signature card to profile page"
 
 **Owner / boundary:** controller runs gates; whole-branch review = fresh read-only subagent; fixes = the owning track's builder. Requires Task 5 and Task 9 closed. Acquire the test DB slot.
 
-**Verification:** every gate below is green per the Known Baseline Failures rule (exit 0, or only the recorded baseline failures with identical messages) on the final commit; results recorded with the commit hash. Never report "all gates pass" while a baseline failure is present — report it explicitly.
+**Verification:** each gate's real result recorded with the commit hash. Shared and web gates exit 0. API: exit 0, or — only if a Baseline Decision granted a bounded exception — status reported as `FAILED (pre-existing: <test>)` with a failure set identical to Task 0, plus separate feature regression evidence (Baseline Policy). Never report "all gates pass" while any suite exits nonzero.
 
 - [ ] **Step 1: Fresh gates** (serialize; memory-heavy)
 
@@ -1689,12 +1733,16 @@ cd packages/shared && bun run gate
 cd ../../apps/api && bun run gate && bun run test
 cd ../web && bun run gate && bun run test:ui
 ```
-Expected: shared and web exit 0. API `bun run test` exits 0, or fails **only** with the Known Baseline Failures entry and the same message recorded in Task 0. Compare against `$TMPDIR/sig-baseline-api.log`; any new failure blocks. Record pass/fail counts per package.
+Expected: shared and web exit 0. API `bun run test`: exit 0; otherwise record it as `FAILED`, compare its failure set with `$TMPDIR/sig-baseline-api.log`, and continue only if the Baseline Decision covers exactly that set. Any new or changed failure blocks. Then run the feature regression set on its own:
+```bash
+cd apps/api && NODE_ENV=test bun test --serial --timeout 60000 src/test/me src/test/user/user.service.test.ts src/test/lib/image.test.ts
+```
+Expected: exit 0. Record pass/fail counts per package and report baseline status and feature regression status separately.
 
 - [ ] **Step 2: Acceptance check** — map spec §9 criteria 1–8 to evidence (test name or screenshot) in the Evidence Log.
-- [ ] **Step 3: Whole-branch review** — dispatch `requesting-code-review` as a read-only subagent over `git diff main...HEAD` at a frozen commit.
-- [ ] **Step 4: CP3** for its findings; builder fixes; independent re-review of the fix range; re-run only affected checks.
-- [ ] **Step 5:** Release the test DB slot, then **CP4**: present final evidence (including the baseline failure and the Handoff Notes) before `finishing-a-development-branch`.
+- [ ] **Step 3: CP-review-pre**, then dispatch `requesting-code-review` as a new read-only session over `git diff main...HEAD` at a frozen commit.
+- [ ] **Step 4: CP-review-post** (STOP, both modes); builder fixes approved findings; new read-only re-review of the fix range; re-run only affected checks. Max 3 rounds; remaining findings → report to the user.
+- [ ] **Step 5:** Release the test DB slot, then **CP-final**: present final evidence (baseline status, feature regression status, Handoff Notes) before `finishing-a-development-branch`.
 
 ---
 
