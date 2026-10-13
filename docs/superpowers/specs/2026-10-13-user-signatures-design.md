@@ -157,8 +157,8 @@ Objek S3 TTD lama **tidak** dihapus (D4).
 
 `updateMany({ where: { user_id, deactivated_at: null }, data: { deactivated_at: now } })`;
 `count === 0` → `NotFoundError` 404 "Tanda tangan tidak ditemukan". Tidak memanggil
-`deleteObject`. Mutasi tunggal atomik (tanpa read-then-write), dibungkus try/catch
-sesuai R007.
+`deleteObject`. Mutasi tunggal atomik (tanpa read-then-write). `updateMany` tidak
+pernah melempar P2025/P2002, jadi pemetaan R007 dilakukan lewat cek `count`, bukan try/catch.
 
 ### 6.4 Controller & activity log
 
@@ -205,8 +205,9 @@ apps/web/src/features/me/signature/
   `refetchOnWindowFocus: false` global):
   - `signatureQueryOptions` memakai `staleTime` 30 menit (di bawah TTL) sehingga
     mount ulang kartu mengambil URL baru.
-  - `<img onError>` → refetch query signature **sekali** per URL (guard menyimpan URL
-    yang sudah dicoba). Jika URL baru tetap gagal dimuat → tampilkan state error
+  - `<img onError>` → refetch query signature **sekali** per TTD (guard menyimpan `id`
+    TTD yang sudah dicoba — bukan URL, karena setiap refetch menghasilkan URL baru dan
+    guard per-URL akan berulang tanpa batas). Jika URL baru tetap gagal dimuat → tampilkan state error
     gambar dengan tombol **Muat ulang** (refetch manual), tanpa loop otomatis.
   - Logic guard retry dipisah ke helper/hook murni agar dapat diuji unit.
 
@@ -242,8 +243,9 @@ apps/web/src/features/me/signature/
 **Frontend (Vitest)** — `apps/web/src/test/me/signature/`:
 - Service: path, method, `FormData` field `file`.
 - Hooks: invalidate `["me","signature"]` setelah upload/hapus sukses.
-- Retry gambar: `onError` pertama untuk sebuah URL memicu tepat satu refetch; `onError`
-  kedua untuk URL yang sama tidak memicu refetch dan masuk state error.
+- Retry gambar: `onError` pertama untuk sebuah TTD (`id`) memicu tepat satu refetch;
+  `onError` berikutnya untuk `id` yang sama tidak memicu refetch dan masuk state error;
+  "Muat ulang" manual mereset guard.
 - Browser: `/me` tetap menampilkan profil ketika `GET /me/signature` gagal (mis. 500 via
   network override).
 - Kartu: verifikasi browser + screenshot untuk kosong → upload → ganti → hapus →
@@ -276,7 +278,7 @@ apps/web/src/features/me/signature/
 | Schema 4-pair + Iron Law (R005) | partial | Hanya `Response` pair; Request = multipart divalidasi service (pola `/me/photo`), tidak ada query/param. Tidak ada `RequestCreate*`/`RequestUpdate*` |
 | Mutation handler logActivity (R002) | yes | `POST` → UPDATE, `DELETE` → DELETE (§6.4) |
 | ≥2 mutations → $transaction (R003) | yes | Upload: `updateMany` + `create` dalam `$transaction` (§6.1) |
-| Single mutation try/catch (R007) | yes | `DELETE` single `updateMany` dalam try/catch dengan mapping prisma-errors |
+| Single mutation try/catch (R007) | yes | `DELETE` = single `updateMany` (tidak melempar P2025/P2002); `count === 0` → 404. Upload memetakan P2002 → 409 di catch transaksi |
 | ApiResponse not c.json (R004) | yes | Semua handler `sendSuccess` |
 | Route default export (R006) | yes | `export default signatureRoute` |
 | DB-isolation — only service touches prisma (D1) | yes | Prisma hanya di `signature.service.ts` |
