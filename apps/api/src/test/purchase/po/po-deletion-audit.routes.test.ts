@@ -62,7 +62,7 @@ describe("deleted PO draft audit routes", () => {
         expect(z.object({ data: ResponsePurchaseOrderDeletionAuditSchema }).parse(await legacy.json()).data.category).toBeNull();
     });
     test("validates pagination and ids", async () => {
-        expect((await app.request(`${base}?take=101`, { headers: auth(localToken) })).status).toBe(400);
+        expect((await app.request(`${base}?take=501`, { headers: auth(localToken) })).status).toBe(400);
         expect((await app.request(`${base}/not-a-uuid`, { headers: auth(localToken) })).status).toBe(400);
     });
 });

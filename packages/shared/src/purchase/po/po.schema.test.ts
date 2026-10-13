@@ -710,6 +710,8 @@ describe("Purchase Order approval Phase 1 contract", () => {
       take: 50,
     });
     expect(QueryPurchaseOrderApprovalSchema.safeParse({ take: "100000" }).success).toBe(false);
+    expect(QueryPurchaseOrderApprovalSchema.parse({ take: "500" }).take).toBe(500);
+    expect(QueryPurchaseOrderApprovalSchema.safeParse({ take: "501" }).success).toBe(false);
     expect(QueryPurchaseOrderApprovalSchema.safeParse({ page: "-1" }).success).toBe(false);
     expect(QueryPurchaseOrderApprovalSchema.safeParse({ sort_by: "total_amount;DROP TABLE" }).success).toBe(false);
     expect(QueryPurchaseOrderApprovalSchema.safeParse({ status: "HACKED" }).success).toBe(false);

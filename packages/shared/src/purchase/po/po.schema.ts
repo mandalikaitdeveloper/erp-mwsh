@@ -225,7 +225,7 @@ export const QueryPurchaseOrderApprovalSchema = z.object({
   search: z.string().trim().max(100).optional(),
   category: z.enum(PurchaseOrderCategory).optional(),
   page: zQueryNumber.pipe(z.number().int().positive()).default(1).optional(),
-  take: zQueryNumber.pipe(z.number().int().positive().max(100)).default(25).optional(),
+  take: zQueryNumber.pipe(z.number().int().positive().max(500)).default(25).optional(),
   sort_by: z.enum(["submitted_at", "po_date", "total_amount"]).default("submitted_at").optional(),
   sort_order: z.enum(["asc", "desc"]).default("desc").optional(),
 }).strict();

@@ -6,7 +6,7 @@ export const QueryPurchaseOrderDeletionAuditSchema = z.object({
     search: z.string().trim().max(100).optional(),
     category: z.enum(PurchaseOrderCategory).optional(),
     page: zQueryNumber.pipe(z.number().int().min(1).max(100000)).default(1),
-    take: zQueryNumber.pipe(z.number().int().min(1).max(100)).default(20),
+    take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(20),
 });
 export type QueryPurchaseOrderDeletionAuditDTO = z.infer<typeof QueryPurchaseOrderDeletionAuditSchema>;
 

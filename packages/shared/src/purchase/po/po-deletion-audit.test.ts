@@ -4,7 +4,8 @@ import { QueryPurchaseOrderDeletionAuditSchema, ResponsePurchaseOrderDeletionAud
 describe("deleted draft audit contract", () => {
     test("normalizes pagination and rejects invalid bounds", () => {
         expect(QueryPurchaseOrderDeletionAuditSchema.parse({ page: "2", take: "10" }).page).toBe(2);
-        for (const take of [0, 101, "abc", true]) expect(QueryPurchaseOrderDeletionAuditSchema.safeParse({ take }).success).toBe(false);
+        expect(QueryPurchaseOrderDeletionAuditSchema.parse({ take: "500" }).take).toBe(500);
+        for (const take of [0, 501, "abc", true]) expect(QueryPurchaseOrderDeletionAuditSchema.safeParse({ take }).success).toBe(false);
         expect(QueryPurchaseOrderDeletionAuditSchema.safeParse({ category: "OTHER" }).success).toBe(false);
     });
     test("normalizes dates and validates snapshot JSON", () => {
