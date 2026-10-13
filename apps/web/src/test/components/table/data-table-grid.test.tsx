@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { DataTable } from "@/components/ui/table/data";
 
 type Row = { code: string; name: string };
@@ -200,4 +200,36 @@ describe("DataTable flexible pins", () => {
         expect(JSON.parse(localStorage.getItem("two-pinning")!).right).toEqual(["name"]);
     });
 
+});
+
+describe("DataTable row virtualization", () => {
+    const manyRows = Array.from({ length: 500 }, (_, index) => ({ code: `FG${index}`, name: `Parfum ${index}` }));
+    const renderTable = (virtualize: boolean) => render(
+        <DataTable tableId="virtual-test" columns={columns} data={manyRows} page={1} pageSize={500} total={500}
+            onPageChange={() => {}} onPageSizeChange={() => {}} enableReorder={false} persistState={false}
+            virtualize={virtualize} />,
+    );
+
+    afterEach(() => vi.restoreAllMocks());
+
+    beforeEach(() => {
+        window.localStorage.clear();
+        // jsdom has no layout; give the scroll container a 600px viewport.
+        vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(600);
+        vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(800);
+    });
+
+    test("renders only the rows inside the viewport plus overscan", async () => {
+        renderTable(true);
+        await waitFor(() => expect(screen.getByRole("cell", { name: "FG0" })).toBeTruthy());
+        const bodyRows = screen.getByRole("table").querySelectorAll("tbody tr:not([aria-hidden])");
+        expect(bodyRows.length).toBeGreaterThan(0);
+        expect(bodyRows.length).toBeLessThan(60);
+        expect(screen.queryByRole("cell", { name: "FG499" })).toBeNull();
+    });
+
+    test("renders every row when virtualization is off", () => {
+        renderTable(false);
+        expect(screen.getByRole("table").querySelectorAll("tbody tr")).toHaveLength(500);
+    });
 });

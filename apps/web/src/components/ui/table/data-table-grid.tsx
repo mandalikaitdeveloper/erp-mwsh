@@ -1,5 +1,6 @@
 import { Fragment, useId, type ReactNode } from "react";
 import { flexRender, type Cell, type ColumnOrderState, type RowData, type Table, type Updater } from "@tanstack/react-table";
+import type { VirtualItem } from "@tanstack/react-virtual";
 import { ArrowUp, ArrowDown, Inbox } from "lucide-react";
 import { Reorder } from "framer-motion";
 import { ColumnPinControl } from "./column-pin-control";
@@ -18,6 +19,18 @@ function pinClass(side: false | "left" | "right", header: boolean): string {
         side && (header ? "z-20" : "z-10 bg-[linear-gradient(var(--column-pin-tint,transparent),var(--column-pin-tint,transparent)),linear-gradient(var(--card),var(--card))]"));
 }
 
+export interface VirtualRows {
+    items: VirtualItem[];
+    paddingTop: number;
+    paddingBottom: number;
+    measureElement: (element: HTMLTableRowElement | null) => void;
+}
+
+function SpacerRow({ height, colSpan }: { height: number; colSpan: number }) {
+    if (height <= 0) return null;
+    return <tr aria-hidden="true"><td colSpan={colSpan} className="p-0" style={{ height }} /></tr>;
+}
+
 function ColumnHeader({ pinned, value, drag, children, ...props }: {
     pinned: boolean;
     value: string;
@@ -32,7 +45,7 @@ function ColumnHeader({ pinned, value, drag, children, ...props }: {
     return pinned ? <th {...props}>{children}</th> : <Reorder.Item as="th" value={value} drag={drag} {...props}>{children}</Reorder.Item>;
 }
 
-export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setColumnOrder, renderSubComponent, showFooter = false, stickyFirstColumn = false }: {
+export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setColumnOrder, renderSubComponent, showFooter = false, stickyFirstColumn = false, virtualRows }: {
     table: Table<TData>;
     columnOrder: ColumnOrderState;
     enableReorder: boolean;
@@ -40,8 +53,12 @@ export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setCol
     renderSubComponent?: (row: TData) => ReactNode;
     showFooter?: boolean;
     stickyFirstColumn?: boolean;
+    virtualRows?: VirtualRows;
 }) {
     const headerId = useId();
+    const rows = table.getRowModel().rows;
+    const renderedRows = virtualRows ? virtualRows.items.map((item) => rows[item.index]) : rows;
+    const colSpan = table.getVisibleLeafColumns().length;
     return (
         <table className="w-full border-collapse border border-border">
             <thead className="sticky top-0 z-30 bg-card border-b shadow-sm">
@@ -116,10 +133,14 @@ export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setCol
                 ))}
             </thead>
             <tbody className="bg-background">
-                {table.getRowModel().rows.length ? (
-                    table.getRowModel().rows.map((row) => (
+                {rows.length ? (
+                    <>
+                    {virtualRows && <SpacerRow height={virtualRows.paddingTop} colSpan={colSpan} />}
+                    {renderedRows.map((row) => (
                         <Fragment key={row.id}>
                             <tr
+                                ref={virtualRows?.measureElement}
+                                data-index={virtualRows ? row.index : undefined}
                                 className="group transition-colors hover:bg-muted/50"
                             >
                                 {row.getVisibleCells().map((cell, index) => (
@@ -155,7 +176,9 @@ export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setCol
                                 </tr>
                             )}
                         </Fragment>
-                    ))
+                    ))}
+                    {virtualRows && <SpacerRow height={virtualRows.paddingBottom} colSpan={colSpan} />}
+                    </>
                 ) : (
                     <tr>
                         <td
