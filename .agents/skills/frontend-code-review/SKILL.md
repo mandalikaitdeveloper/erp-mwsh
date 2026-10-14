@@ -47,10 +47,11 @@ This review is the **last gate** in `frontend-dev-flow`'s Checklist Sebelum Comm
 - **Env access — auto-block**: ❌ `process.env.NEXT_PUBLIC_*`. ✅ `import.meta.env.VITE_*`.
 
 ### 3. Styling & UI
-- **Tailwind only**: No `.module.css`, no inline `style={{...}}`. (See `frontend-ui-design` §6.)
+- **Tailwind only**: No `.module.css`, no inline `style={{...}}`. (See `frontend-ui-design` → Color Rules, Layout Rules.)
 - **Shadcn first**: Standard UI components (`Card`, `Button`, `DataTable`, form primitives in `@/components/ui/form/*`) used instead of raw HTML.
-- **Form wrapper**: `<Form methods={form}>` from `@/components/ui/form/main.tsx` — never raw `<form>`. (See `frontend-ui-design` §8.3.)
-- **Design tokens**: Use `bg-primary`, `text-foreground`, semantic accents (emerald/blue/red/amber/rose/slate) — no hardcoded hex.
+- **No native browser UI** (Urgent in `features/**` and `app/**`, DS-N01–N03): `<select>`, native `type="date|checkbox|radio|range|time"`, raw `<button>`/`<input>`/`<textarea>`, `window.alert/confirm/prompt`, `<dialog>`, `<details>`, `<progress>`, `title=` tooltips, browser validation bubbles. Each must use its shadcn replacement from the table in `frontend-ui-design` → Native Browser UI Ban. A missing component is added to `components/ui/` via the shadcn registry or composed from shadcn primitives. Never a native fallback or a third-party UI kit.
+- **Form wrapper**: `<Form methods={form}>` from `@/components/ui/form/main.tsx` — never raw `<form>`. (See `frontend-ui-design` → Native Browser UI Ban.)
+- **Design tokens** (DS-C01–C07): Use `bg-primary`, `text-foreground`, and semantic status tokens (`success`/`warning`/`info`/`destructive`). Named Tailwind palettes (`slate-*`, `emerald-*`, `blue-*`, `amber-*`, `red-*`, …), `bg-white`/`text-white`, and hardcoded hex are Urgent in screen UI. Canonical rules: `docs/DESIGN.md`.
 
 ### 4. Technical Quality
 - **Error Handling**: Mutation error type `ApiClientError` (`@/lib/api`); form-field error (400) → `handleApiFormError(error, form.setError)` in the component; success → `notificationAtom`, global error → `errorAtom` — NOT manual toasts in services. (`FetchError`/`ResponseError` = axios legacy, jangan dipakai. See `frontend-service` API Client & Error Handling.)
