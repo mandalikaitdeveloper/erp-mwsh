@@ -2411,7 +2411,7 @@ describe("Purchase Order publication", () => {
             data: {
                 slug: "po-revalidate-cross-period-competitor", supplier_id: supplierId,
                 source: "FORECAST_WORK_ORDER", status: "PENDING_APPROVAL", currency: "IDR",
-                exchange_rate: 1, po_date: inMonth(1, 11), total_amount: 70000, total_amount_idr: 70000,
+                exchange_rate: 1, po_date: inMonth(1, 11), total_amount: 70000, total_amount_idr: 70000, supplier_payable_amount: 70000, supplier_payable_amount_idr: 70000,
                 created_by: ACTOR, updated_by: ACTOR,
             },
         });

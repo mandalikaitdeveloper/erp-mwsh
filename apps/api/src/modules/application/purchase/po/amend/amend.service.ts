@@ -6,7 +6,7 @@ import type { ResponsePurchaseOrderDTO } from "../po.schema.js";
 import type { RequestPurchaseOrderAmendDTO } from "./amend.schema.js";
 import {
     assertPurchaseOrderPermission, assertPurchaseTotalsWithinBounds, calculatePurchaseOrderTotals,
-    chargeInputsFromRows, jakartaDay, lineSnapshot, lockPurchaseOrder, lockPurchaseOrderItems, makeSlug,
+    chargeInputsFromRows, jakartaDay, legacyChargeCategoryId, lineSnapshot, lockPurchaseOrder, lockPurchaseOrderItems, makeSlug,
     recalculatePaymentStatus, resolveApprovalRate, resolveDetail, stalePurchaseOrder, supplierFromLockedPo,
     type ChargeInput,
 } from "../po.service.js";
@@ -170,9 +170,11 @@ export const amendPurchaseOrder = async (
         if (chargesChanged && computed) {
             await tx.purchaseOrderCharge.deleteMany({ where: { po_id: po.id } });
             if (computed.resolvedCharges.length > 0) {
+                const categoryId = await legacyChargeCategoryId(tx);
                 await tx.purchaseOrderCharge.createMany({ data: computed.resolvedCharges.map((charge) => ({
                     slug: makeSlug("poc"), po_id: po.id, label: charge.label, charge_type: charge.chargeType,
                     percent_value: charge.percentValue, amount: charge.amount, amount_idr: charge.amountIdr, sort_order: charge.sortOrder,
+                    category_id: categoryId, treatment: "LANDED_COST", billed_by: "SUPPLIER",
                 })) });
             }
         }
@@ -198,6 +200,7 @@ export const amendPurchaseOrder = async (
                 exchange_rate_date: rateDate, exchange_rate_history_id: historyId,
                 subtotal_amount: amounts.subtotalAmount, subtotal_amount_idr: amounts.subtotalAmountIdr,
                 total_amount: amounts.totalAmount, total_amount_idr: amounts.totalAmountIdr,
+                supplier_payable_amount: amounts.totalAmount, supplier_payable_amount_idr: amounts.totalAmountIdr,
                 payment_status: nextPaymentStatus, version: po.version + 1, updated_by: actorEmail,
             },
         });

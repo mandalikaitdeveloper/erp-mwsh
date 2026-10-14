@@ -1119,12 +1119,16 @@ export const updateDraftFinancials = async (
     await createChargesAndPaymentTerms(tx, po.id, totals.resolvedCharges, terms);
     // The PO row is held by lockPurchaseOrder for this transaction, so this
     // single-record update cannot reach P2025 without an invariant violation.
-    await tx.purchaseOrder.update({ where: { id: po.id }, data: { total_amount: totals.totalAmount, total_amount_idr: totals.totalAmountIdr, subtotal_amount: totals.subtotalAmount, subtotal_amount_idr: totals.subtotalAmountIdr, version: { increment: 1 }, updated_by: actorEmail } });
+    await tx.purchaseOrder.update({ where: { id: po.id }, data: { total_amount: totals.totalAmount, total_amount_idr: totals.totalAmountIdr, supplier_payable_amount: totals.totalAmount, supplier_payable_amount_idr: totals.totalAmountIdr, subtotal_amount: totals.subtotalAmount, subtotal_amount_idr: totals.subtotalAmountIdr, version: { increment: 1 }, updated_by: actorEmail } });
     return po.slug;
 }).then((resultSlug) => resolveDetail(resultSlug, actor, false));
 
 export const makeSlug = (prefix: string): string =>
     `${prefix}-${randomUUID().slice(0, 12)}`;
+
+// TEMPORARY (removed when charges carry a category): every charge is the migration's legacy category.
+export const legacyChargeCategoryId = async (tx: Prisma.TransactionClient): Promise<number> =>
+    (await tx.purchaseChargeCategory.findUniqueOrThrow({ where: { slug: "legacy-other" }, select: { id: true } })).id;
 
 const createChargesAndPaymentTerms = async (
     tx: Prisma.TransactionClient,
@@ -1133,11 +1137,13 @@ const createChargesAndPaymentTerms = async (
     terms: ResolvedPaymentTerm[],
 ): Promise<void> => {
     if (charges.length > 0) {
+        const categoryId = await legacyChargeCategoryId(tx);
         await tx.purchaseOrderCharge.createMany({
             data: charges.map((charge) => ({
                 slug: makeSlug("poc"), po_id: poId, label: charge.label,
                 charge_type: charge.chargeType, percent_value: charge.percentValue,
                 amount: charge.amount, amount_idr: charge.amountIdr, sort_order: charge.sortOrder,
+                category_id: categoryId, treatment: "LANDED_COST", billed_by: "SUPPLIER",
             })),
         });
     }
@@ -2569,6 +2575,8 @@ export const createDraft = async (
                 notes: body.notes ?? null,
                 total_amount: totals.totalAmount,
                 total_amount_idr: totals.totalAmountIdr,
+                supplier_payable_amount: totals.totalAmount,
+                supplier_payable_amount_idr: totals.totalAmountIdr,
                 subtotal_amount: totals.subtotalAmount,
                 subtotal_amount_idr: totals.subtotalAmountIdr,
                 created_by: actorEmail,
@@ -2650,6 +2658,8 @@ const transitionDraftPurchaseOrder = async (
                 source,
                 total_amount: totals.totalAmount,
                 total_amount_idr: totals.totalAmountIdr,
+                supplier_payable_amount: totals.totalAmount,
+                supplier_payable_amount_idr: totals.totalAmountIdr,
                 subtotal_amount: totals.subtotalAmount,
                 subtotal_amount_idr: totals.subtotalAmountIdr,
                 updated_by: actorEmail,
@@ -2829,6 +2839,7 @@ export const approvePurchaseOrder = async (
             exchange_rate: resolved.rate, exchange_rate_date: resolved.fetchedAt ? jakartaDay(resolved.fetchedAt) : null, exchange_rate_history_id: resolved.snapshotId,
             subtotal_amount: locked.totals.subtotalAmount, subtotal_amount_idr: locked.totals.subtotalAmountIdr,
             total_amount: locked.totals.totalAmount, total_amount_idr: locked.totals.totalAmountIdr,
+            supplier_payable_amount: locked.totals.totalAmount, supplier_payable_amount_idr: locked.totals.totalAmountIdr,
         } });
         await tx.purchaseOrderChange.create({ data: { po_id: po.id, type: "APPROVED", reason: null, before: { status: "PENDING_APPROVAL", version: po.version }, after: { status: "ORDERED", version: po.version + 1, po_number: poNumber, exchange_rate: resolved.rate.toNumber(), exchange_rate_history_id: resolved.snapshotId }, created_by: actorEmail } });
         if (allocations.length > 0) {
@@ -3309,6 +3320,8 @@ export const cancelPurchaseOrder = async (
                 cancelled_at: cancelled ? new Date() : null,
                 total_amount: totals.totalAmount,
                 total_amount_idr: totals.totalAmountIdr,
+                supplier_payable_amount: totals.totalAmount,
+                supplier_payable_amount_idr: totals.totalAmountIdr,
                 updated_by: actorEmail,
             },
         });
@@ -3475,6 +3488,8 @@ export const replaceDraft = async (
                     notes: body.notes ?? null,
                     total_amount: totals.totalAmount,
                     total_amount_idr: totals.totalAmountIdr,
+                    supplier_payable_amount: totals.totalAmount,
+                    supplier_payable_amount_idr: totals.totalAmountIdr,
                     subtotal_amount: totals.subtotalAmount,
                     subtotal_amount_idr: totals.subtotalAmountIdr,
                     version: po.version + 1,

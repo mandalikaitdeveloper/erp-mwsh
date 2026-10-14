@@ -57,7 +57,7 @@ describe("Purchase persistence", () => {
       slug: `${PREFIX}defaults`, supplier_id: supplierId, source: "MANUAL",
       currency: "IDR", exchange_rate: 1,
       po_date: new Date("2026-08-11T00:00:00.000Z"),
-      total_amount: 0, total_amount_idr: 0,
+      total_amount: 0, total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0,
       created_by: "po-db@test.local", updated_by: "po-db@test.local",
     } });
     expect(po).toMatchObject({ status: "DRAFT", version: 1, po_number: null });
@@ -129,7 +129,7 @@ describe("Purchase persistence", () => {
     const po = await prisma.purchaseOrder.create({ data: {
       slug: `${PREFIX}unique-rm`, supplier_id: supplierId, source: "MANUAL",
       currency: "IDR", exchange_rate: 1, po_date: new Date("2026-08-11T00:00:00.000Z"),
-      total_amount: 0, total_amount_idr: 0, created_by: "po-db@test.local", updated_by: "po-db@test.local",
+      total_amount: 0, total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0, created_by: "po-db@test.local", updated_by: "po-db@test.local",
     } });
     const itemData = {
       po_id: po.id, rm_id: rm.id, rm_name_snapshot: rm.name,
@@ -278,7 +278,7 @@ describe("Purchase persistence", () => {
     const po = await prisma.purchaseOrder.create({ data: {
       slug: `${PREFIX}free-sample`, supplier_id: supplierId, source: "MANUAL",
       currency: "IDR", exchange_rate: 1, po_date: new Date("2026-08-11T00:00:00.000Z"),
-      total_amount: 0, total_amount_idr: 0, created_by: "po-db@test.local", updated_by: "po-db@test.local",
+      total_amount: 0, total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0, created_by: "po-db@test.local", updated_by: "po-db@test.local",
     } });
 
     const item = await prisma.purchaseOrderItem.create({ data: {

@@ -204,10 +204,10 @@ describe("Purchase hardening: measured normal-planner access", () => {
         'RM-'||CASE WHEN i%5000=0 THEN 'qzxneedle-' ELSE '' END||i FROM generate_series(1, ${ROWS}) i;
       INSERT INTO purchase_orders (id, slug, po_number, supplier_id, source, status, currency,
         exchange_rate, po_date, subtotal_amount, subtotal_amount_idr, total_amount, total_amount_idr,
-        created_by, updated_by, created_at, updated_at)
+        supplier_payable_amount, supplier_payable_amount_idr, created_by, updated_by, created_at, updated_at)
       SELECT 'po-'||i, 'purchase-'||md5(i::text)||CASE WHEN i%5000=0 THEN '-qzxneedle' ELSE '' END,
         'PO-'||CASE WHEN i%5000=0 THEN 'qzxneedle-' ELSE '' END||i, 1+(i%100), 'MANUAL', 'ORDERED', 'IDR',
-        1, date '2026-01-01'+(i%240), 100, 100, 100, 100, 'plan@test.local', 'plan@test.local',
+        1, date '2026-01-01'+(i%240), 100, 100, 100, 100, 100, 100, 'plan@test.local', 'plan@test.local',
         timestamp '2026-01-01'+i*interval '1 minute', timestamp '2026-01-01'
       FROM generate_series(1, ${ROWS}) i;
       INSERT INTO purchase_order_items (id, slug, po_id, rm_id, rm_code_snapshot, rm_name_snapshot,
@@ -223,8 +223,9 @@ describe("Purchase hardening: measured normal-planner access", () => {
       INSERT INTO purchase_receipt_items (id, slug, receipt_id, po_id, po_item_id, type, qty, missing_qty, created_by)
       SELECT 'received-'||i, 'received-'||i, 'receipt-'||i, 'po-'||i, 'item-'||i,
         'RECEIPT', 2, 1, 'plan@test.local' FROM generate_series(1, ${ROWS}) i;
-      INSERT INTO purchase_order_charges (id, slug, po_id, label, charge_type, amount, amount_idr, sort_order, updated_at)
-      SELECT 'charge-'||i, 'charge-'||i, 'po-'||i, 'Freight', 'FIXED', 1, 1, 0, timestamp '2026-01-01'
+      INSERT INTO purchase_order_charges (id, slug, po_id, label, charge_type, amount, amount_idr, sort_order, category_id, treatment, billed_by, updated_at)
+      SELECT 'charge-'||i, 'charge-'||i, 'po-'||i, 'Freight', 'FIXED', 1, 1, 0,
+        (SELECT id FROM purchase_charge_categories WHERE slug = 'legacy-other'), 'LANDED_COST', 'SUPPLIER', timestamp '2026-01-01'
       FROM generate_series(1, ${ROWS}) i;
       INSERT INTO purchase_order_payment_terms (id, slug, po_id, percent_of_total, due_date, amount, amount_idr, sort_order, updated_at)
       SELECT 'term-'||i, 'term-'||i, 'po-'||i, 100, date '2026-10-01', 101, 101, 0, timestamp '2026-01-01'

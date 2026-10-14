@@ -100,6 +100,18 @@ enum PurchaseOrderChargeType {
   FIXED
 }
 
+enum PurchaseChargeTreatment {
+  LANDED_COST
+  INPUT_VAT
+  PREPAID_TAX
+  PERIOD_EXPENSE
+}
+
+enum PurchaseChargeBilledBy {
+  SUPPLIER
+  THIRD_PARTY
+}
+
 enum PurchaseOrderPaymentStatus {
   UNPAID
   PARTIALLY_PAID
@@ -974,6 +986,9 @@ model PurchaseOrder {
   total_amount_idr         Decimal                    @db.Decimal(18, 2)
   subtotal_amount          Decimal                    @default(0) @db.Decimal(18, 2)
   subtotal_amount_idr      Decimal                    @default(0) @db.Decimal(18, 2)
+  // Goods + charges billed by the supplier: the payment-term and payment-status basis.
+  supplier_payable_amount     Decimal                 @db.Decimal(18, 2)
+  supplier_payable_amount_idr Decimal                 @db.Decimal(18, 2)
   payment_status           PurchaseOrderPaymentStatus @default(UNPAID)
   created_by               String                     @db.VarChar(100)
   updated_by               String                     @db.VarChar(100)
@@ -1067,6 +1082,24 @@ model PurchaseOrderItem {
   @@map("purchase_order_items")
 }
 
+model PurchaseChargeCategory {
+  id                    Int                      @id @default(autoincrement())
+  slug                  String                   @unique @db.VarChar(100)
+  name                  String                   @unique @db.VarChar(100)
+  treatment             PurchaseChargeTreatment
+  billed_by             PurchaseChargeBilledBy
+  default_charge_type   PurchaseOrderChargeType?
+  default_percent_value Decimal?                 @db.Decimal(6, 2)
+  is_active             Boolean                  @default(true)
+  is_system             Boolean                  @default(false)
+  created_at            DateTime                 @default(now())
+  updated_at            DateTime                 @updatedAt
+  charges               PurchaseOrderCharge[]
+
+  @@index([is_active, name])
+  @@map("purchase_charge_categories")
+}
+
 model PurchaseOrderCharge {
   id            String                  @id @default(uuid())
   slug          String                  @unique
@@ -1077,11 +1110,17 @@ model PurchaseOrderCharge {
   amount        Decimal                 @db.Decimal(18, 2)
   amount_idr    Decimal                 @db.Decimal(18, 2)
   sort_order    Int
+  category_id   Int
+  // Snapshot of the master at write time: accounting may retire or re-classify a category later.
+  treatment     PurchaseChargeTreatment
+  billed_by     PurchaseChargeBilledBy
   created_at    DateTime                @default(now())
   updated_at    DateTime                @updatedAt
   po            PurchaseOrder           @relation(fields: [po_id], references: [id], onDelete: Cascade)
+  category      PurchaseChargeCategory  @relation(fields: [category_id], references: [id], onDelete: Restrict)
 
   @@unique([po_id, sort_order])
+  @@index([category_id])
   @@map("purchase_order_charges")
 }
 

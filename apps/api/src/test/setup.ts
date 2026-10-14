@@ -19,6 +19,8 @@ export async function resetDatabase(): Promise<void> {
   await prisma.pOWorkOrderAllocation.deleteMany();
   await prisma.purchaseOrderItem.deleteMany();
   await prisma.purchaseOrder.deleteMany();
+  // Charges cascade with their PO; drop test-created categories but keep the migration's system row.
+  await prisma.purchaseChargeCategory.deleteMany({ where: { is_system: false } });
   await prisma.purchaseDocumentSequence.deleteMany();
   await prisma.rMWorkOrderChange.deleteMany();
   await prisma.rMRecommendationCorrection.deleteMany();
@@ -53,6 +55,18 @@ export async function resetDatabase(): Promise<void> {
   await prisma.suspiciousActivity.deleteMany();
   await prisma.account.deleteMany();    // cascades → user → addresses
   await seedPositions();
+  await ensureLegacyChargeCategory();
+}
+
+export const LEGACY_CHARGE_CATEGORY_SLUG = "legacy-other";
+
+// The migration inserts this row; recreate it if a test database was built without it.
+export async function ensureLegacyChargeCategory(): Promise<void> {
+  await prisma.purchaseChargeCategory.upsert({
+    where: { slug: LEGACY_CHARGE_CATEGORY_SLUG },
+    create: { slug: LEGACY_CHARGE_CATEGORY_SLUG, name: "Biaya lain (legacy)", treatment: "LANDED_COST", billed_by: "SUPPLIER", is_system: true },
+    update: {},
+  });
 }
 
 async function seedPositions(): Promise<void> {
