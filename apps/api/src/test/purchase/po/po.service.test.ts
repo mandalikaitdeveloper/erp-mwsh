@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { LEGACY_CHARGE_CATEGORY_SLUG } from "../../setup.js";
 import { Prisma } from "@prisma/client";
 import { ZodError } from "zod";
 import { Client } from "pg";
@@ -484,7 +485,7 @@ describe("Purchase Order draft lifecycle", () => {
                 : operation === "financials"
                     ? updateDraftFinancials(fixture.slug, {
                         expected_version: fixture.version,
-                        charges: [{ label: "Handling", charge_type: "FIXED", fixed_amount: 1 }],
+                        charges: [{ label: "Handling", charge_type: "FIXED", fixed_amount: 1, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }],
                     }, ACTOR)
                     : deleteDraft(fixture.slug, { expected_version: fixture.version }, ACTOR);
 
@@ -1998,7 +1999,7 @@ describe("Purchase Order draft lifecycle", () => {
             const before = await snapshotPurchaseOrder((await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug }, select: { id: true } })).id);
             const action = operation === "replace"
                 ? replaceDraft(created.slug, { ...base, expected_version: created.version, items: [{ ...base.items[0]!, unit_price: 100_001 }] }, ACTOR)
-                : updateDraftFinancials(created.slug, { expected_version: created.version, charges: [{ label: "Overflow", charge_type: "FIXED", fixed_amount: 1_000_000_000 }] }, ACTOR);
+                : updateDraftFinancials(created.slug, { expected_version: created.version, charges: [{ label: "Overflow", charge_type: "FIXED", fixed_amount: 1_000_000_000, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }] }, ACTOR);
             await expect(action).rejects.toThrow("Total Purchase Order melebihi batas yang diizinkan");
             const persisted = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug }, select: { id: true } });
             expect(await snapshotPurchaseOrder(persisted.id)).toEqual(before);
@@ -2024,7 +2025,7 @@ describe("Purchase Order draft lifecycle", () => {
             const before = await snapshotPurchaseOrder((await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug }, select: { id: true } })).id);
             const action = operation === "replace"
                 ? replaceDraft(created.slug, { ...base, expected_version: created.version }, ACTOR)
-                : updateDraftFinancials(created.slug, { expected_version: created.version, charges: [{ label: "IDR overflow", charge_type: "PERCENT", percent_value: 1 }] }, ACTOR);
+                : updateDraftFinancials(created.slug, { expected_version: created.version, charges: [{ label: "IDR overflow", charge_type: "PERCENT", percent_value: 1, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }] }, ACTOR);
             await expect(action).rejects.toThrow("Total Purchase Order melebihi batas yang diizinkan");
             const persisted = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug }, select: { id: true } });
             expect(await snapshotPurchaseOrder(persisted.id)).toEqual(before);
@@ -2411,7 +2412,7 @@ describe("Purchase Order publication", () => {
             data: {
                 slug: "po-revalidate-cross-period-competitor", supplier_id: supplierId,
                 source: "FORECAST_WORK_ORDER", status: "PENDING_APPROVAL", currency: "IDR",
-                exchange_rate: 1, po_date: inMonth(1, 11), total_amount: 70000, total_amount_idr: 70000,
+                exchange_rate: 1, po_date: inMonth(1, 11), total_amount: 70000, total_amount_idr: 70000, supplier_payable_amount: 70000, supplier_payable_amount_idr: 70000,
                 created_by: ACTOR, updated_by: ACTOR,
             },
         });

@@ -1,6 +1,7 @@
 import { createReportRequestSchema, ResponseTableReportSchema } from "../../report/report.schema.js";
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { UnitPriceSchema } from "../../lib/unit-price.js";
 import { SupplierSource, SupplierCurrency } from "../../enums.js";
 
 export const DEFAULT_RM_Z_VALUE = 1.65;
@@ -24,7 +25,7 @@ export type SupplierRefDTO = z.input<typeof SupplierRefSchema>;
 export const RequestSupplierMaterialSchema = z.object({
   supplier_slug: z.string().trim().min(1).optional(),
   supplier: SupplierRefSchema.optional(),
-  unit_price: z.number().min(0),
+  unit_price: UnitPriceSchema,
   min_buy: z.number().min(0).nullable().optional(),
   lead_time: z.number().int().positive().nullable().optional(),
   is_preferred: z.boolean().default(false),

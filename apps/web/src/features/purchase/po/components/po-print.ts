@@ -76,14 +76,20 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
     })
     .join("");
 
+  // The PO goes to the supplier: its TOTAL is what the supplier bills. Third-party charges are listed separately.
+  const supplierCharges = (po.charges ?? []).filter((charge) => charge.billed_by !== "THIRD_PARTY");
+  const thirdPartyCharges = (po.charges ?? []).filter((charge) => charge.billed_by === "THIRD_PARTY");
   const totalIdrCell = showIdr
-    ? `<td class="num">${escapeHtml(formatIdr(po.total_amount_idr))}</td>`
+    ? `<td class="num">${escapeHtml(formatIdr(po.supplier_payable_amount_idr))}</td>`
     : "";
-  const chargesHtml = (po.charges ?? []).length > 0
-    ? `<section class="financial-section"><h2>Biaya Tambahan</h2><table><thead><tr><th>Biaya</th><th>Tipe</th><th>Nilai</th><th>Jumlah</th></tr></thead><tbody>${(po.charges ?? []).map((charge) => `<tr><td>${escapeHtml(charge.label)}</td><td>${charge.percent_value === null ? "Nominal" : "Persentase"}</td><td class="num">${escapeHtml(charge.percent_value === null ? formatCurrencyAmount(charge.amount, po.currency) : `${charge.percent_value}%`)}</td><td class="num">${escapeHtml(formatCurrencyAmount(charge.amount, po.currency))}</td></tr>`).join("")}</tbody></table></section>`
+  const chargesHtml = supplierCharges.length > 0
+    ? `<section class="financial-section"><h2>Biaya Tambahan</h2><table><thead><tr><th>Biaya</th><th>Jenis</th><th>Tipe</th><th>Nilai</th><th>Jumlah</th></tr></thead><tbody>${supplierCharges.map((charge) => `<tr><td>${escapeHtml(charge.label)}</td><td>${escapeHtml(charge.category.name)}</td><td>${charge.percent_value === null ? "Nominal" : "Persentase"}</td><td class="num">${escapeHtml(charge.percent_value === null ? formatCurrencyAmount(charge.amount, po.currency) : `${charge.percent_value}%`)}</td><td class="num">${escapeHtml(formatCurrencyAmount(charge.amount, po.currency))}</td></tr>`).join("")}</tbody></table></section>`
     : "";
   const paymentTermsHtml = (po.payment_terms ?? []).length > 0
-    ? `<section class="financial-section"><h2>Termin Pembayaran</h2><table><thead><tr><th>Termin</th><th>Jatuh Tempo</th><th>Status</th><th>Jumlah</th></tr></thead><tbody>${(po.payment_terms ?? []).map((term, index) => `<tr><td>Termin ${index + 1} (${escapeHtml(term.percent_of_total)}%)</td><td>${escapeHtml(formatPrintDate(term.due_date))}</td><td>${escapeHtml(term.status)}</td><td class="num">${escapeHtml(formatCurrencyAmount(term.amount, po.currency))}</td></tr>`).join("")}</tbody></table></section>`
+    ? `<section class="financial-section"><h2>Termin Pembayaran</h2><table><thead><tr><th>Termin</th><th>Jatuh Tempo</th><th>Status</th><th>Jumlah</th></tr></thead><tbody>${(po.payment_terms ?? []).map((term, index) => `<tr><td>Termin ${index + 1} (${escapeHtml(term.percent_of_total)}% dari tagihan supplier)</td><td>${escapeHtml(formatPrintDate(term.due_date))}</td><td>${escapeHtml(term.status)}</td><td class="num">${escapeHtml(formatCurrencyAmount(term.amount, po.currency))}</td></tr>`).join("")}</tbody></table></section>`
+    : "";
+  const thirdPartyHtml = thirdPartyCharges.length > 0
+    ? `<section class="financial-section"><h2>Biaya Impor / Pihak Ketiga</h2><table><thead><tr><th>Biaya</th><th>Jenis</th><th>Jumlah</th></tr></thead><tbody>${thirdPartyCharges.map((charge) => `<tr><td>${escapeHtml(charge.label)}</td><td>${escapeHtml(charge.category.name)}</td><td class="num">${escapeHtml(formatCurrencyAmount(charge.amount, po.currency))}</td></tr>`).join("")}</tbody><tfoot><tr class="total-row"><td colspan="2" class="total-label">TOTAL PIHAK KETIGA</td><td class="num">${escapeHtml(formatCurrencyAmount(thirdPartyCharges.reduce((sum, charge) => sum + charge.amount, 0), po.currency))}</td></tr></tfoot></table></section>`
     : "";
 
   return `<!doctype html>
@@ -246,8 +252,8 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
         <tbody>${tbody}</tbody>
         <tfoot>
             <tr class="total-row">
-                <td colspan="6" class="total-label">TOTAL</td>
-                <td class="num">${escapeHtml(formatCurrencyAmount(po.total_amount, po.currency))}</td>
+                <td colspan="6" class="total-label">TOTAL TAGIHAN SUPPLIER</td>
+                <td class="num">${escapeHtml(formatCurrencyAmount(po.supplier_payable_amount, po.currency))}</td>
                 ${totalIdrCell}
             </tr>
         </tfoot>
@@ -255,6 +261,7 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
 
     ${chargesHtml}
     ${paymentTermsHtml}
+    ${thirdPartyHtml}
 
     <div class="signature-area">
         <div class="sig-box">

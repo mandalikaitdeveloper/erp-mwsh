@@ -178,7 +178,7 @@ describe("withEmptyHistory helper", () => {
     const supplier = await prisma.supplier.create({ data: { code, slug: code.toLowerCase(), name: code, source: "IMPORT", currency: "USD", updated_by: "test@example.test" } });
     const po = await prisma.purchaseOrder.create({ data: {
       slug: `${code.toLowerCase()}-po`, supplier_id: supplier.id, source: "MANUAL", status: "ORDERED", currency: "USD",
-      exchange_rate: 16000, exchange_rate_history_id: snapshot.id, po_date: new Date(), total_amount: 0, total_amount_idr: 0,
+      exchange_rate: 16000, exchange_rate_history_id: snapshot.id, po_date: new Date(), total_amount: 0, total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0,
       created_by: "test@example.test", updated_by: "test@example.test",
     } });
     try {

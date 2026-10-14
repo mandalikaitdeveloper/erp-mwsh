@@ -5,6 +5,7 @@ import sizeRoute from "./size/size.route.js";
 import fgCategoryRoute from "./fg-category/fg-category.route.js";
 import unitRoute from "./unit/unit.route.js";
 import rmCategoryRoute from "./rm-category/rm-category.route.js";
+import chargeCategoryRoute from "./charge-category/charge-category.route.js";
 
 const masterRoute = new Hono();
 
@@ -14,5 +15,6 @@ masterRoute.route("/size", sizeRoute);
 masterRoute.route("/fg-category", fgCategoryRoute);
 masterRoute.route("/unit", unitRoute);
 masterRoute.route("/rm-category", rmCategoryRoute);
+masterRoute.route("/charge-category", chargeCategoryRoute);
 
 export default masterRoute;

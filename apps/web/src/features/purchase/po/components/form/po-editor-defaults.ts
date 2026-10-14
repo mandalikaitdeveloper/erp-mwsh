@@ -12,7 +12,7 @@ export const defaultLine = (): PurchaseOrderFormValues["items"][number] => ({
     sync_master_price: false,
     allocations: [],
 });
-export const defaultCharge = () => ({ label: "", charge_type: "PERCENT" as const, percent_value: "", fixed_amount: "" });
+export const defaultCharge = () => ({ label: "", charge_type: "PERCENT" as const, percent_value: "", fixed_amount: "", category_slug: "" });
 export const defaultPaymentTerm = () => ({ percent_of_total: "", due_date: "" });
 
 export const buildDefaultValues = (initial?: ResponsePurchaseOrderDTO): PurchaseOrderFormValues => {
@@ -51,7 +51,7 @@ export const buildDefaultValues = (initial?: ResponsePurchaseOrderDTO): Purchase
                     allocated_qty: String(a.allocated_qty),
                 })),
             })),
-            charges: (initial.charges ?? []).map((charge) => ({ label: charge.label, charge_type: charge.charge_type, percent_value: charge.percent_value === null ? "" : String(charge.percent_value), fixed_amount: charge.percent_value === null ? String(charge.amount) : "" })),
+            charges: (initial.charges ?? []).map((charge) => ({ label: charge.label, charge_type: charge.charge_type, percent_value: charge.percent_value === null ? "" : String(charge.percent_value), fixed_amount: charge.percent_value === null ? String(charge.amount) : "", category_slug: charge.category.slug })),
             payment_terms: (initial.payment_terms ?? []).map((term) => ({ slug: term.slug, percent_of_total: String(term.percent_of_total), due_date: new Date(term.due_date).toISOString().slice(0, 10) })),
         };
     }

@@ -72,7 +72,7 @@ const po: ResponsePurchaseOrderDTO = {
     expected_delivery_date: null,
     notes: null,
     total_amount: 1000,
-    total_amount_idr: 1000,
+    total_amount_idr: 1000, supplier_payable_amount: 1000, supplier_payable_amount_idr: 1000,
     subtotal_amount: 1000,
     subtotal_amount_idr: 1000,
     payment_status: "UNPAID",
@@ -296,7 +296,7 @@ describe("PurchaseOrderDetail", () => {
             exchange_rate: 16_250,
             exchange_rate_date: new Date("2026-08-10T00:00:00.000Z"),
             total_amount: 1_000,
-            total_amount_idr: 16_250_000,
+            total_amount_idr: 16_250_000, supplier_payable_amount: 1_000, supplier_payable_amount_idr: 16_250_000,
             subtotal_amount: 1_000,
             subtotal_amount_idr: 16_250_000,
             payment_status: "UNPAID",
@@ -322,7 +322,8 @@ describe("PurchaseOrderDetail", () => {
         const rows = within(screen.getByRole("table")).getAllByRole("row");
         const footer = rows[rows.length - 1];
         const footerCells = within(footer).getAllByRole("cell").map((cell) => cell.textContent);
-        expect(within(footer).getByText("Total PO")).toBeDefined();
+        expect(within(footer).getByText("Total kas keluar")).toBeDefined();
+        expect(within(screen.getByRole("table")).getByText("Tagihan supplier")).toBeDefined();
         expect(footerCells[1]).toBe("10");
         expect(footerCells[2]).toBe("5");
         expect(footerCells[3]).toBe("2");
@@ -349,7 +350,8 @@ describe("PurchaseOrderDetail", () => {
         const rows = within(screen.getByRole("table")).getAllByRole("row");
         const footer = rows[rows.length - 1];
         const footerCells = within(footer).getAllByRole("cell").map((cell) => cell.textContent);
-        expect(within(footer).getByText("Total PO")).toBeDefined();
+        expect(within(footer).getByText("Total kas keluar")).toBeDefined();
+        expect(within(screen.getByRole("table")).getByText("Tagihan supplier")).toBeDefined();
         expect(footerCells[1]).toBe("10");
         expect(footerCells[2]).toBe("5");
         expect(footerCells[3]).toBe("2");

@@ -31,6 +31,14 @@ describe("canonical purchase RM candidate contract", () => {
     }).success).toBe(true);
   });
 
+  test("candidate add-to-draft accepts a 4-decimal master price and rejects a fifth decimal", () => {
+    const action = (unit_price: number) => RequestPurchaseRmCandidateDraftActionSchema.safeParse({
+      supplier_slug: "sup-a", qty: 1, unit_price, currency: "IDR", work_order_id: 1, expected_work_order_version: 1, month: 9, year: 2026,
+    }).success;
+    expect(action(0.0035)).toBe(true);
+    expect(action(0.00001)).toBe(false);
+  });
+
   test("candidate add-to-draft remains discriminated by currency", () => {
     expect(RequestPurchaseRmCandidateDraftActionSchema.safeParse({
       supplier_slug: "sup-a", qty: 1, unit_price: 10, currency: "USD",

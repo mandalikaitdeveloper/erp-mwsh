@@ -15,7 +15,7 @@ export const fullDraftPoFixture = {
     expected_delivery_date: null,
     notes: null,
     total_amount: 50000,
-    total_amount_idr: 50000,
+    total_amount_idr: 50000, supplier_payable_amount: 50000, supplier_payable_amount_idr: 50000,
     subtotal_amount: 50000,
     subtotal_amount_idr: 50000,
     payment_status: "UNPAID",
@@ -63,7 +63,9 @@ export const buildPurchaseOrder = (overrides: {
     currency?: ResponsePurchaseOrderDTO["currency"];
     items?: ItemSeed[];
     payment_terms?: Array<{ percent_of_total: number; due_date: string }>;
-    charges?: Array<{ label: string; charge_type: "PERCENT" | "FIXED"; percent_value: number | null; amount: number }>;
+    charges?: Array<{ label: string; charge_type: "PERCENT" | "FIXED"; percent_value: number | null; amount: number;
+        category?: { slug: string; name: string }; treatment?: "LANDED_COST" | "INPUT_VAT" | "PREPAID_TAX" | "PERIOD_EXPENSE"; billed_by?: "SUPPLIER" | "THIRD_PARTY" }>;
+    supplier_payable_amount?: number;
     approvals?: ApprovalSeed[];
 } = {}): ResponsePurchaseOrderDTO => ResponsePurchaseOrderSchema.parse({
     ...fullDraftPoFixture,
@@ -73,6 +75,10 @@ export const buildPurchaseOrder = (overrides: {
     payment_terms: (overrides.payment_terms ?? []).map((term, index) => ({
         slug: `pot-${index}`, percent_of_total: term.percent_of_total, due_date: term.due_date, amount: 0, amount_idr: 0, status: "UNPAID", paid_at: null,
     })),
-    charges: (overrides.charges ?? []).map((charge, index) => ({ slug: `poc-${index}`, amount_idr: charge.amount, ...charge })),
+    charges: (overrides.charges ?? []).map((charge, index) => ({
+        slug: `poc-${index}`, amount_idr: charge.amount,
+        category: { slug: "legacy-other", name: "Biaya lain (legacy)" }, treatment: "LANDED_COST", billed_by: "SUPPLIER", ...charge,
+    })),
+    ...(overrides.supplier_payable_amount === undefined ? {} : { supplier_payable_amount: overrides.supplier_payable_amount, supplier_payable_amount_idr: overrides.supplier_payable_amount }),
     approvals: (overrides.approvals ?? []).map(buildApproval),
 });

@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import { printPurchaseOrder } from "@/features/purchase/po/components/po-print";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { buildPurchaseOrder } from "../fixtures";
 
 const mockPo: ResponsePurchaseOrderDTO = {
     slug: "po-a",
@@ -17,7 +18,7 @@ const mockPo: ResponsePurchaseOrderDTO = {
     expected_delivery_date: new Date("2026-09-10T00:00:00.000Z"),
     notes: "Kirim pagi hari",
     total_amount: 500,
-    total_amount_idr: 8_000_000,
+    total_amount_idr: 8_000_000, supplier_payable_amount: 500, supplier_payable_amount_idr: 8_000_000,
     subtotal_amount: 500,
     subtotal_amount_idr: 8_000_000,
     payment_status: "UNPAID",
@@ -58,6 +59,9 @@ const mockPo: ResponsePurchaseOrderDTO = {
         label: "PPN",
         charge_type: "PERCENT",
         percent_value: 11,
+        category: { slug: "legacy-other", name: "Biaya lain (legacy)" },
+        treatment: "LANDED_COST",
+        billed_by: "SUPPLIER",
         amount: 55,
         amount_idr: 880_000,
     }],
@@ -133,5 +137,22 @@ describe("po-print (Purchase Order document print)", () => {
         expect(getHtml()).not.toContain("Subtotal IDR");
 
         restore();
+    });
+    test("prints supplier payable as TOTAL and third-party charges in their own section", () => {
+        const { getHtml, restore } = mockPopup();
+        const po = buildPurchaseOrder({ status: "ORDERED", items: [{ rmSlug: "a", qty: 1, price: 1000 }],
+            payment_terms: [{ percent_of_total: 100, due_date: "2026-12-01" }],
+            charges: [{ label: "Bea Masuk", charge_type: "FIXED", percent_value: null, amount: 200, billed_by: "THIRD_PARTY", treatment: "LANDED_COST", category: { slug: "bea-masuk", name: "Bea Masuk" } }],
+            supplier_payable_amount: 1000 });
+        printPurchaseOrder({ ...po, total_amount: 1200, total_amount_idr: 1200 });
+        const html = getHtml();
+        restore();
+        expect(html).toContain("TOTAL TAGIHAN SUPPLIER");
+        expect(html).toContain("Biaya Impor / Pihak Ketiga");
+        expect(html).toContain("TOTAL PIHAK KETIGA");
+        expect(html).toContain("dari tagihan supplier");
+        expect(html).not.toContain("Biaya Tambahan");
+        expect(html.indexOf("Termin Pembayaran")).toBeGreaterThan(-1);
+        expect(html.indexOf("Termin Pembayaran")).toBeLessThan(html.indexOf("Biaya Impor / Pihak Ketiga"));
     });
 });

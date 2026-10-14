@@ -5,7 +5,7 @@ import {
 import type { SupplierCurrencyDTO } from "@erp/shared";
 import type { AmendCalcCharge } from "./po-amend-calc";
 
-export type AmendCharge = AmendCalcCharge & { label: string };
+export type AmendCharge = AmendCalcCharge & { label: string; category_slug: string };
 export type AmendSnapshot = {
     expectedDeliveryDate: string;              // YYYY-MM-DD, "" = kosong
     currency: SupplierCurrencyDTO;
@@ -16,7 +16,7 @@ export type AmendSnapshot = {
 };
 
 const chargeKey = (charges: readonly AmendCharge[]): string =>
-    JSON.stringify(charges.map((c) => [c.label.trim(), c.charge_type, c.percent_value ?? null, c.fixed_amount ?? null]));
+    JSON.stringify(charges.map((c) => [c.label.trim(), c.charge_type, c.percent_value ?? null, c.fixed_amount ?? null, c.category_slug]));
 const termKey = (terms: AmendSnapshot["terms"]): string =>
     JSON.stringify(terms.map((t) => [t.slug ?? null, t.amount, t.due_date]));
 
@@ -45,7 +45,7 @@ export function buildPurchaseOrderAmendPayload(input: {
     }
     if (currencyChanged || chargeKey(initial.charges) !== chargeKey(current.charges)) {
         payload.charges = current.charges.map((charge) => ({
-            label: charge.label.trim(), charge_type: charge.charge_type,
+            label: charge.label.trim(), charge_type: charge.charge_type, category_slug: charge.category_slug,
             ...(charge.charge_type === "PERCENT" ? { percent_value: charge.percent_value } : { fixed_amount: charge.fixed_amount }),
         }));
     }

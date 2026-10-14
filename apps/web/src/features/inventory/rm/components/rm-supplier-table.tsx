@@ -143,7 +143,7 @@ function SupplierRow({ index, supplierList, onRemove, onSetPreferred }: Supplier
                     <Input
                         aria-label={`Harga supplier ${index + 1}`}
                         type="number"
-                        step="0.01"
+                        step="0.0001"
                         min={0}
                         className="h-8 text-xs pr-14 font-mono"
                         {...form.register(`suppliers.${index}.unit_price`, { valueAsNumber: true })}

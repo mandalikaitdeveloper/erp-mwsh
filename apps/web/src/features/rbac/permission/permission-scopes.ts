@@ -37,6 +37,7 @@ const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
     { id: "purchase-po-import", module: "purchase", family: "import", label: "Purchase Order — Import", breadcrumb: ["Purchase", "Purchase Order", "Import"], prefixes: ["purchase:po:import:"] },
     { id: "purchase-po-local", module: "purchase", family: "local", label: "Purchase Order — Local", breadcrumb: ["Purchase", "Purchase Order", "Local"], prefixes: ["purchase:po:local:"] },
     { id: "master-unit", module: "master", family: "unit", label: "Master — Unit", breadcrumb: ["Master", "Unit"], prefixes: ["master:unit:"] },
+    { id: "master-charge-category", module: "master", family: "charge_category", label: "Master — Jenis Biaya PO", breadcrumb: ["Master", "Jenis Biaya PO"], prefixes: ["master:charge_category:"] },
     { id: "master-exchange-rate", module: "master", family: "exchange_rate", label: "Master — Exchange Rate", breadcrumb: ["Master", "Exchange Rate"], prefixes: ["master:exchange_rate:", "master:exchange-rate:"] },
     { id: "master-user", module: "master", family: "user", label: "Master — User", breadcrumb: ["Master", "User"], prefixes: ["master:user:"] },
     { id: "forecast-configuration", module: "forecast", family: "configuration", label: "Forecast — Configuration", breadcrumb: ["Forecast", "Configuration"], exact: ["forecast:settings", "forecast:acuan-manage", "forecast:edar-manage", "forecast:history-clear"] },

@@ -190,6 +190,8 @@ export const seedOpenForecast = async (
                 po_date: input.poDate,
                 total_amount: new Prisma.Decimal(input.ordered * 1000),
                 total_amount_idr: new Prisma.Decimal(input.ordered * 1000),
+                supplier_payable_amount: new Prisma.Decimal(input.ordered * 1000),
+                supplier_payable_amount_idr: new Prisma.Decimal(input.ordered * 1000),
                 created_by: ACTOR,
                 updated_by: ACTOR,
                 items: {

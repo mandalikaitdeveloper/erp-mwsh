@@ -130,16 +130,17 @@ selain itu                             → MIXED
 
 | Aturan | Detail |
 |---|---|
-| Presisi | Semua nominal Decimal, dibulatkan **2 desimal, ROUND_HALF_UP** di setiap langkah agregasi |
+| Presisi | Semua nominal Decimal, dibulatkan **2 desimal, ROUND_HALF_UP** di setiap langkah agregasi. Pengecualian (2026-10-15): **harga satuan** RM ↔ Supplier, harga satuan PO, dan harga satuan IDR menyimpan **maks 4 desimal** (`Decimal(20,4)` — 16 digit bilangan bulat lama tetap, `UnitPriceSchema`); total baris, subtotal, biaya, termin, dan total tetap 2 desimal |
 | Dual amount | Setiap nominal disimpan ganda: mata uang supplier + IDR |
 | Exchange rate | **Otoritatif di server.** Supplier IDR: rate dipaksa `1`, tanggal `null`, nilai dari klien diabaikan. Non-IDR: rate draft dari klien hanya **estimasi**; saat approve server mengunci snapshot `ExchangeRateHistory` terbaru yang punya kurs > 0 untuk mata uang PO (per mata uang) dan menghitung ulang semua nominal (lihat §15) |
 | Snapshot baris | Setiap item menyimpan `unit_price_idr = round2(unit_price × rate)`, `line_total = round2(qty × unit_price)`, `line_total_idr = round2(line_total × rate)`; diisi saat simpan draft (estimasi) dan dibekukan saat approve |
 | Batas rate | `0 < rate ≤ 1.000.000`, maks 6 desimal |
 | Subtotal | `Σ (ordered_qty × unit_price)` |
 | Charge PERCENT | `subtotal × percent / 100` — **selalu terhadap subtotal**, tidak pernah berantai atas charge lain |
-| Total | `subtotal + Σ charge` |
+| Total | `subtotal + Σ charge` — **total kas keluar** |
+| Tagihan supplier | `subtotal + Σ charge yang ditagih supplier` (jenis biaya `billed_by = SUPPLIER`); basis termin (2026-10-14, §16) |
 | Batas total | `total_amount` maupun `total_amount_idr` ≤ **90.000.000.000.000,00**; melebihi → ditolak |
-| Termin | Σ persen **wajib tepat 100%** (divalidasi di kontrak); nominal = `total × percent / 100`, di-clamp agar tidak melebihi sisa yang belum dialokasikan; **termin terakhir mendapat seluruh sisa**, bukan hasil perkalian persen |
+| Termin | Σ persen **wajib tepat 100%** (divalidasi di kontrak); nominal = `tagihan supplier × percent / 100`, di-clamp agar tidak melebihi sisa yang belum dialokasikan; **termin terakhir mendapat seluruh sisa**, bukan hasil perkalian persen |
 | Qty | ≥ 0,01, ≤ 1.000.000.000, maks 2 desimal |
 | Persentase | 0,01–100, maks 2 desimal |
 
@@ -247,10 +248,12 @@ Kode error yang harus tetap bermakna di desain baru:
 | `WORK_ORDER_ALLOCATION_OVERFLOW` | Alokasi lintas PO melebihi qty Work Order yang disetujui |
 | `PAID_PAYMENT_TERM_LOCKED` | Amend menghilangkan termin lunas atau mengubah due date-nya |
 | `PAID_PAYMENT_TERM_AMOUNT_LOCKED` | Amend mengubah nominal termin yang sudah lunas |
-| `AMEND_TOTAL_BELOW_PAID` | Total baru hasil amend lebih kecil dari nominal yang sudah dibayar |
-| `AMEND_PAYMENT_TERMS_REQUIRED` | Amend mengubah total PO yang punya termin tanpa mengirim susunan termin |
-| `PAYMENT_TERMS_EXCEED_TOTAL` | Termin UNPAID selain yang terakhir menghabiskan total sehingga sisa ≤ 0 |
-| `PAYMENT_TERMS_TOTAL_MISMATCH` | Tidak ada termin UNPAID dan Σ termin lunas ≠ total |
+| `AMEND_TOTAL_BELOW_PAID` | Tagihan supplier baru hasil amend lebih kecil dari nominal yang sudah dibayar |
+| `AMEND_PAYMENT_TERMS_REQUIRED` | Amend mengubah tagihan supplier PO yang punya termin tanpa mengirim susunan termin |
+| `PAYMENT_TERMS_EXCEED_TOTAL` | Termin UNPAID selain yang terakhir menghabiskan tagihan supplier sehingga sisa ≤ 0 |
+| `PAYMENT_TERMS_TOTAL_MISMATCH` | Tidak ada termin UNPAID dan Σ termin lunas ≠ tagihan supplier |
+| `CHARGE_CATEGORY_IN_USE` / `CHARGE_CATEGORY_SYSTEM` / `CHARGE_CATEGORY_LIMIT` (409) | Master jenis biaya: hapus jenis yang dipakai PO / ubah atau hapus jenis sistem / melebihi 200 jenis aktif |
+| `charges.<i>.category_slug` (422) | Jenis biaya tidak ditemukan atau sudah nonaktif (dan belum dipakai PO itu) |
 | `AMEND_CURRENCY_PAID_TERM_EXISTS` | Ganti mata uang saat masih ada termin lunas |
 | `AMEND_CURRENCY_REQUIRES_ALL_PRICES` / `AMEND_CURRENCY_REQUIRES_CHARGES` | Ganti mata uang tanpa harga baru semua item / tanpa biaya |
 | `PAYMENT_TERM_ALREADY_PAID` | Termin dibayar dua kali |
@@ -404,4 +407,32 @@ memengaruhi PO tersebut.
 **Rollout.** Migrasi `20261012170000_po_correction_rate_lock` aditif (kolom
 snapshot baris nullable + backfill) sehingga aman dijalankan selagi API lama
 hidup; API dan web baru dirilis bersamaan setelahnya.
+
+## 16. Jenis biaya dan scope perhitungan (2026-10-14)
+
+Sumber: [spec](../../superpowers/specs/2026-10-14-po-charge-category-design.md);
+alur rinci di [business-flow §4.3a](./business-flow.md).
+
+**Kemampuan baru.**
+
+- Master **Jenis Biaya PO** (`/master/charge-category`) diatur Purchase Admin dan
+  Accounting: nama, perlakuan akuntansi (landed cost, PPN masukan, pajak dibayar di
+  muka, beban periode), penagih (supplier / pihak ketiga), default tipe dan persen,
+  status aktif. Maksimal 200 jenis aktif; jenis yang sudah dipakai PO hanya bisa
+  dinonaktifkan; jenis sistem "Biaya lain (legacy)" menampung charge lama.
+- Setiap charge PO memilih jenis biaya; perlakuan dan penagihnya disalin ke charge
+  (snapshot).
+- PO menampilkan scope angka: nilai barang, **tagihan supplier** (basis termin),
+  biaya pihak ketiga, **total kas keluar**, dan rincian akuntansi (landed cost, PPN
+  masukan, pajak dibayar di muka, beban periode). Print memisahkan tagihan supplier
+  dari biaya pihak ketiga.
+- Termin dan `percent_of_total` dihitung terhadap tagihan supplier.
+
+**Non-goals (fitur lanjutan).**
+
+- Mata uang per charge (mis. bea masuk IDR pada PO CNY) beserta konversi ke IDR
+  per charge — fitur berikutnya dengan spec terpisah.
+- Alokasi landed cost per RM / per item.
+- Pencatatan dan pembayaran tagihan pihak ketiga (forwarder, bea cukai).
+- Penyelesaian finansial selisih termin setelah batalkan sisa (refund / nota kredit).
 

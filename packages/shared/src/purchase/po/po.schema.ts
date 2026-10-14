@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { UnitPriceSchema } from "../../lib/unit-price.js";
 import { ResponsePurchaseApprovalSchema } from "../approval/approval.schema.js";
 import {
   PurchaseOrderCategory,
@@ -8,6 +9,8 @@ import {
   PurchaseReceiptType,
   SupplierCurrency,
   PurchaseOrderChargeTypeEnumSchema,
+  PurchaseChargeBilledByEnumSchema,
+  PurchaseChargeTreatmentEnumSchema,
   PurchaseOrderPaymentStatusEnumSchema,
   PurchaseOrderPaymentTermStatusEnumSchema,
 } from "../../enums.js";
@@ -28,10 +31,10 @@ const PurchaseOrderPaymentTermAuditSchema = z.object({
   paid_by: z.string().nullable(), sort_order: z.number().int().nonnegative(),
 });
 
-// Money/quantity fields that may legitimately be zero: a free-sample line has
-// unit_price 0, and a fully-allocated line has manual_qty 0. Same 2-decimal
-// precision rule as PurchaseQuantitySchema (columns are Decimal(18,2)), but
-// without its min(0.01) floor.
+// Money/quantity fields that may legitimately be zero (a fully-allocated line has
+// manual_qty 0, a charge may be 0). Same 2-decimal precision rule as
+// PurchaseQuantitySchema (columns are Decimal(18,2)), but without its min(0.01)
+// floor. Unit prices use UnitPriceSchema (4 decimals) instead.
 export const PurchaseNonnegativeDecimalSchema = z
   .number()
   .finite()
@@ -50,6 +53,7 @@ export const PurchaseOrderChargeInputSchema = z.object({
   charge_type: PurchaseOrderChargeTypeEnumSchema,
   percent_value: PurchasePercentSchema.optional(),
   fixed_amount: PurchaseNonnegativeDecimalSchema.optional(),
+  category_slug: z.string().trim().min(1, "Jenis biaya wajib dipilih").max(100),
 }).superRefine((value, ctx) => {
   const isPresent = (field: unknown): boolean => field !== undefined && field !== "";
   if (value.charge_type === "PERCENT") {
@@ -82,7 +86,7 @@ const PurchaseOrderItemInputSchema = z.object({
   ordered_qty: PurchaseQuantitySchema,
   manual_qty: PurchaseNonnegativeDecimalSchema,
   manual_reason: z.string().trim().min(1).max(500).nullable().optional(),
-  unit_price: PurchaseNonnegativeDecimalSchema,
+  unit_price: UnitPriceSchema,
   expected_delivery_date: zDate.nullable().optional(),
   notes: z.string().trim().max(1_000).nullable().optional(),
   override_reason: z.string().trim().min(1).max(500).nullable().optional(),
@@ -295,8 +299,22 @@ const PurchaseOrderItemResponseSchema = z.object({
 export const PurchaseOrderChargeResponseSchema = z.object({
   slug: z.string(), label: z.string(), charge_type: PurchaseOrderChargeTypeEnumSchema,
   percent_value: z.number().nullable(), amount: z.number(), amount_idr: z.number(),
+  category: z.object({ slug: z.string(), name: z.string() }).strict(),
+  // Snapshot taken when the charge was written; the master may change later.
+  treatment: PurchaseChargeTreatmentEnumSchema,
+  billed_by: PurchaseChargeBilledByEnumSchema,
 }).strict();
 export type PurchaseOrderChargeResponseDTO = z.infer<typeof PurchaseOrderChargeResponseSchema>;
+
+const MoneyPairSchema = z.object({ amount: z.number().nonnegative(), amount_idr: z.number().nonnegative() }).strict();
+export const PurchaseOrderChargeBreakdownSchema = z.object({
+  third_party: MoneyPairSchema,
+  landed_cost: MoneyPairSchema,
+  input_vat: MoneyPairSchema,
+  prepaid_tax: MoneyPairSchema,
+  period_expense: MoneyPairSchema,
+}).strict();
+export type PurchaseOrderChargeBreakdownDTO = z.infer<typeof PurchaseOrderChargeBreakdownSchema>;
 
 export const PurchaseOrderPaymentTermResponseSchema = z.object({
   slug: z.string(), percent_of_total: z.number(), due_date: zDate, amount: z.number(), amount_idr: z.number(),
@@ -315,10 +333,16 @@ export const PurchaseOrderAmendAuditSchema = z.object({
   charges: z.array(z.object({
     label: z.string(), charge_type: PurchaseOrderChargeTypeEnumSchema,
     percent_value: z.number().nullable(), amount: z.number().nonnegative(),
+    // Absent on audits written before charge categories existed.
+    category_name: z.string().optional(),
+    treatment: PurchaseChargeTreatmentEnumSchema.optional(),
+    billed_by: PurchaseChargeBilledByEnumSchema.optional(),
   }).strict()).optional(),
   subtotal_amount: z.number().nonnegative().optional(),
   total_amount: z.number().nonnegative().optional(),
   total_amount_idr: z.number().nonnegative().optional(),
+  supplier_payable_amount: z.number().nonnegative().optional(),
+  supplier_payable_amount_idr: z.number().nonnegative().optional(),
 }).strict();
 export type PurchaseOrderAmendAuditDTO = z.infer<typeof PurchaseOrderAmendAuditSchema>;
 
@@ -434,6 +458,9 @@ export const ResponsePurchaseOrderSchema = z.object({
   total_amount_idr: z.number().nonnegative(),
   subtotal_amount: z.number().nonnegative(),
   subtotal_amount_idr: z.number().nonnegative(),
+  // Goods + charges billed by the supplier (payment-term basis). Always present: the migration backfills every PO.
+  supplier_payable_amount: z.number().nonnegative(),
+  supplier_payable_amount_idr: z.number().nonnegative(),
   payment_status: PurchaseOrderPaymentStatusEnumSchema,
   ordered_by: z.string().nullable(),
   ordered_at: zDate.nullable(),
@@ -461,6 +488,8 @@ export const ResponsePurchaseOrderSchema = z.object({
   timeline: z.array(PurchaseOrderTimelineEntrySchema).optional(),
   timeline_legacy_skipped: z.boolean().optional(),
   charges: z.array(PurchaseOrderChargeResponseSchema).optional(),
+  // Detail-only: derived from charge rows (treatment/billed_by snapshots).
+  charge_breakdown: PurchaseOrderChargeBreakdownSchema.optional(),
   payment_terms: z.array(PurchaseOrderPaymentTermResponseSchema).optional(),
   approvals: z.array(ResponsePurchaseApprovalSchema).optional(),
   pending_submission: z.object({

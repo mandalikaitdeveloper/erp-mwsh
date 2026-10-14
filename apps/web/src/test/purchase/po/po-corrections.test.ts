@@ -121,10 +121,16 @@ describe("buildCorrectionRequest", () => {
     });
 
     it("flags suggestions equal to the current value and invalid precision on their field", () => {
-        const result = buildCorrectionRequest(po, { [key.qty]: { value: "100", reason: "" }, [key.price]: { value: "2.345", reason: "" } }, "x", 3);
+        const result = buildCorrectionRequest(po, { [key.qty]: { value: "100", reason: "" }, [key.price]: { value: "2.34567", reason: "" } }, "x", 3);
         expect(result.body).toBeUndefined();
         expect(result.errors[key.qty]).toBe("Usulan sama dengan nilai saat ini");
         expect(result.errors[key.price]).toMatch(/desimal/);
+    });
+
+    it("accepts a 4-decimal price suggestion", () => {
+        const result = buildCorrectionRequest(po, { [key.price]: { value: "2.3456", reason: "" } }, "x", 3);
+        expect(result.errors[key.price]).toBeUndefined();
+        expect(result.body?.corrections?.[0]).toMatchObject({ field: "unit_price", suggested_value: 2.3456 });
     });
 
     it("requires the general reason", () => {

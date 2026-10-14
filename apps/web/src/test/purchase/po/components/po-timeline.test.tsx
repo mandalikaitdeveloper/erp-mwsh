@@ -68,4 +68,24 @@ describe("PurchaseOrderTimeline AMENDED details", () => {
         expect(screen.queryByText(/Mata uang:/)).toBeNull();
         expect(screen.getByText("Ethanol: $10,00 → $12,00")).toBeDefined();
     });
+
+describe("PurchaseOrderTimeline charge categories", () => {
+    test("prefixes charges with their category and shows a changed supplier payable", () => {
+        render(<PurchaseOrderTimeline currency="IDR" timeline={[{
+            type: "AMENDED", reason: "Bea masuk", actor: "a@x.id", created_at: new Date("2026-10-14"),
+            before: { version: 2, expected_delivery_date: null, charges: [], total_amount: 20000, supplier_payable_amount: 20000 },
+            after: { version: 3, expected_delivery_date: null, charges: [{ label: "Bea Masuk", charge_type: "FIXED", percent_value: null, amount: 750, category_name: "Bea Masuk", treatment: "LANDED_COST", billed_by: "THIRD_PARTY" }], total_amount: 20750, supplier_payable_amount: 20000 },
+        }]} />);
+        expect(screen.getByText("Biaya: — → Bea Masuk: Bea Masuk Rp750")).toBeDefined();
+        expect(screen.queryByText(/Tagihan supplier:/)).toBeNull();
+    });
+    test("shows the supplier payable line only when it changed", () => {
+        render(<PurchaseOrderTimeline currency="IDR" timeline={[{
+            type: "AMENDED", reason: "PPN", actor: "a@x.id", created_at: new Date("2026-10-14"),
+            before: { version: 2, expected_delivery_date: null, total_amount: 20000, supplier_payable_amount: 20000 },
+            after: { version: 3, expected_delivery_date: null, total_amount: 22200, supplier_payable_amount: 22200 },
+        }]} />);
+        expect(screen.getByText("Tagihan supplier: Rp20.000 → Rp22.200")).toBeDefined();
+    });
+});
 });

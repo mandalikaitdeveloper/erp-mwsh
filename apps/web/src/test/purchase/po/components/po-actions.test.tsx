@@ -34,6 +34,11 @@ vi.mock("@/features/purchase/po/po.service", () => ({
     cancelPurchaseOrder: (...args: unknown[]) => cancelMock(...args),
     detail: (...args: unknown[]) => detailMock(...args),
 }));
+vi.mock("@/features/master/charge-category/charge-category.service", () => ({
+    list: () => Promise.resolve({ items: [
+        { id: 1, slug: "legacy-other", name: "Biaya lain (legacy)", treatment: "LANDED_COST", billed_by: "SUPPLIER", default_charge_type: null, default_percent_value: null, is_active: true, is_system: true, created_at: new Date(), updated_at: new Date() },
+    ], total: 1, page: 1, take: 500, query: {} }),
+}));
 const setAtomMock = vi.fn();
 vi.mock("jotai", async () => {
     const actual = await vi.importActual<typeof import("jotai")>("jotai");
@@ -82,7 +87,7 @@ const po: ResponsePurchaseOrderDTO = {
     expected_delivery_date: null,
     notes: null,
     total_amount: 1000,
-    total_amount_idr: 1000,
+    total_amount_idr: 1000, supplier_payable_amount: 1000, supplier_payable_amount_idr: 1000,
     subtotal_amount: 1000,
     subtotal_amount_idr: 1000,
     payment_status: "UNPAID",
@@ -263,6 +268,10 @@ describe("PO lifecycle dialogs", () => {
         render(<AmendDrawer open={open} onOpenChange={setOpen} po={po} />, { wrapper });
         fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Tambah biaya" } });
         fireEvent.click(screen.getByRole("button", { name: "Tambah biaya" }));
+        // The picker trigger stays disabled until the category list has loaded.
+        await waitFor(() => expect(screen.getByRole("combobox", { name: "Jenis biaya 1" }).hasAttribute("disabled")).toBe(false));
+        fireEvent.click(screen.getByRole("combobox", { name: "Jenis biaya 1" }));
+        fireEvent.click(await screen.findByRole("option", { name: /Biaya lain \(legacy\)/ }));
         fireEvent.change(screen.getByLabelText("Label biaya 1"), { target: { value: "Ongkir" } });
         fireEvent.change(screen.getByLabelText("Nilai biaya 1"), { target: { value: "50" } });
         fireEvent.click(screen.getByRole("combobox", { name: "Tipe biaya 1" }));
@@ -278,7 +287,7 @@ describe("PO lifecycle dialogs", () => {
         fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
         await waitFor(() => expect(amendMock).toHaveBeenCalled());
         const [, body] = amendMock.mock.calls[0] as [string, AmendPurchaseOrderPayload];
-        expect(body.charges).toEqual([{ label: "Ongkir", charge_type: "PERCENT", percent_value: 10 }]);
+        expect(body.charges).toEqual([{ label: "Ongkir", charge_type: "PERCENT", percent_value: 10, category_slug: "legacy-other" }]);
         expect(body.payment_terms?.[0]?.amount).toBe(1100);
         expect(body.reason).toBe("Tambah biaya");
     });
@@ -359,6 +368,23 @@ describe("PO lifecycle dialogs", () => {
 
         expect(await screen.findByText("Alasan tidak valid")).toBeDefined();
         await waitFor(() => expect(setAtomMock).toHaveBeenCalledWith({ message: "PO tidak dapat diamend saat ini" }));
+    });
+
+    test("amend 422 on a charge category shows the message under that charge", async () => {
+        amendMock.mockRejectedValueOnce(new ApiClientError(422, "Jenis biaya tidak valid", {
+            details: [{ path: ["charges", 0, "category_slug"], message: "Jenis biaya sudah nonaktif" }],
+        }));
+        render(<AmendDrawer open={open} onOpenChange={setOpen} po={po} />, { wrapper });
+        fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Tambah biaya" } });
+        fireEvent.click(screen.getByRole("button", { name: "Tambah biaya" }));
+        await waitFor(() => expect(screen.getByRole("combobox", { name: "Jenis biaya 1" }).hasAttribute("disabled")).toBe(false));
+        fireEvent.click(screen.getByRole("combobox", { name: "Jenis biaya 1" }));
+        fireEvent.click(await screen.findByRole("option", { name: /Biaya lain \(legacy\)/ }));
+        fireEvent.change(screen.getByLabelText("Nilai biaya 1"), { target: { value: "10" } });
+        fireEvent.click(screen.getByRole("button", { name: "Tambah termin" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
+
+        expect(await screen.findByText("Jenis biaya sudah nonaktif")).toBeDefined();
     });
 
     test("amend 400 on a field the drawer does not render surfaces as a global message", async () => {

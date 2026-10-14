@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { zDate } from "../../../lib/boundary.js";
+import { UnitPriceSchema } from "../../../lib/unit-price.js";
 import { SupplierCurrency } from "../../../enums.js";
 import {
-  PurchaseNonnegativeDecimalSchema,
   PurchaseOrderChargeInputSchema,
   PurchasePositiveMoneySchema,
 } from "../po.schema.js";
@@ -20,7 +20,7 @@ const uniqueBy = <T>(key: (row: T) => string | undefined, field: string, message
 
 const AmendItemSchema = z.object({
   item_slug: z.string().trim().min(1).max(255),
-  unit_price: PurchaseNonnegativeDecimalSchema,
+  unit_price: UnitPriceSchema,
   sync_master_price: z.boolean().optional(),
 }).strict();
 

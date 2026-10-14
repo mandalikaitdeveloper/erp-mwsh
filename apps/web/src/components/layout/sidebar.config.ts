@@ -246,6 +246,12 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             icon: Database,
             perm: PERMISSIONS.master.unitRead,
           },
+          {
+            title: "Jenis Biaya PO",
+            url: "/master/charge-category",
+            icon: Database,
+            perm: PERMISSIONS.master.chargeCategoryRead,
+          },
           // { label: "Monitoring" },
           // {
           //   title: "Stok FG",

@@ -97,7 +97,7 @@ describe("Work Order Purchase coverage and reset guard", () => {
             data: {
                 slug: `${WO_PREFIX}BLOCK-A`, supplier_id: supplier.id, source: "FORECAST_WORK_ORDER",
                 currency: "IDR", exchange_rate: 1, po_date: new Date("2026-08-11T00:00:00.000Z"),
-                total_amount: 20000, total_amount_idr: 20000, created_by: WO_ACTOR, updated_by: WO_ACTOR,
+                total_amount: 20000, total_amount_idr: 20000, supplier_payable_amount: 20000, supplier_payable_amount_idr: 20000, created_by: WO_ACTOR, updated_by: WO_ACTOR,
             },
         });
         const draftItem = await prisma.purchaseOrderItem.create({
@@ -114,7 +114,7 @@ describe("Work Order Purchase coverage and reset guard", () => {
             data: {
                 slug: `${WO_PREFIX}ORDER-A`, po_number: "PO-202608-0001", supplier_id: supplier.id, source: "FORECAST_WORK_ORDER",
                 status: "ORDERED", currency: "IDR", exchange_rate: 1, po_date: new Date("2026-08-11T00:00:00.000Z"),
-                total_amount: 50000, total_amount_idr: 50000, created_by: WO_ACTOR, updated_by: WO_ACTOR,
+                total_amount: 50000, total_amount_idr: 50000, supplier_payable_amount: 50000, supplier_payable_amount_idr: 50000, created_by: WO_ACTOR, updated_by: WO_ACTOR,
                 ordered_by: WO_ACTOR, ordered_at: new Date(),
             },
         });

@@ -128,6 +128,8 @@ async function main() {
         PERMISSIONS.purchase.fragranceCandidateCorrection, PERMISSIONS.purchase.importCandidateCorrection, PERMISSIONS.purchase.localCandidateCorrection,
         // Draft editor lookups hit the master endpoints, which require these keys.
         PERMISSIONS.supplier.read, PERMISSIONS.supplier.fragranceRead, PERMISSIONS.warehouse.read, PERMISSIONS.inventory.rmRead,
+        // Charge category picker in the draft editor and amend drawer.
+        PERMISSIONS.master.chargeCategoryRead,
     ];
     await prisma.position.upsert({
         where: { slug: "staff-purchasing" },
@@ -144,6 +146,22 @@ async function main() {
         where: { slug: "kepala-purchasing" },
         update: { permissions: kepalaPurchasingPermissions, is_system: false },
         create: { division_id: systemDiv.id, name: "Kepala Purchasing", slug: "kepala-purchasing", permissions: kepalaPurchasingPermissions, is_system: false },
+    });
+
+    console.log("Seeding purchase charge categories...");
+    const chargeCategorySeeds = [
+        { slug: "freight", name: "Freight", treatment: "LANDED_COST", billed_by: "THIRD_PARTY", default_charge_type: "FIXED", default_percent_value: null },
+        { slug: "bea-masuk", name: "Bea Masuk", treatment: "LANDED_COST", billed_by: "THIRD_PARTY", default_charge_type: "FIXED", default_percent_value: null },
+        { slug: "ppn-impor", name: "PPN Impor", treatment: "INPUT_VAT", billed_by: "THIRD_PARTY", default_charge_type: "FIXED", default_percent_value: null },
+        { slug: "pph-22-impor", name: "PPh 22 Impor", treatment: "PREPAID_TAX", billed_by: "THIRD_PARTY", default_charge_type: "FIXED", default_percent_value: null },
+        { slug: "ppn-lokal-11", name: "PPN Lokal 11%", treatment: "INPUT_VAT", billed_by: "SUPPLIER", default_charge_type: "PERCENT", default_percent_value: 11 },
+    ] as const;
+    for (const seed of chargeCategorySeeds) {
+        await prisma.purchaseChargeCategory.upsert({ where: { slug: seed.slug }, update: {}, create: { ...seed } });
+    }
+    await prisma.purchaseChargeCategory.upsert({
+        where: { slug: "legacy-other" }, update: {},
+        create: { slug: "legacy-other", name: "Biaya lain (legacy)", treatment: "LANDED_COST", billed_by: "SUPPLIER", is_system: true },
     });
 
     console.log("Seeding Developer account...");

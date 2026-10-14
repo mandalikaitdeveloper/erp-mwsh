@@ -12,7 +12,7 @@ describe("RequestPurchaseOrderAmendSchema", () => {
     const parsed = RequestPurchaseOrderAmendSchema.safeParse({
       ...base,
       items: [{ item_slug: "poi-1", unit_price: 12.5, sync_master_price: true }],
-      charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 11 }],
+      charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 11, category_slug: "legacy-other" }],
       payment_terms: [{ slug: "pot-1", amount: 500, due_date: "2026-10-20" }, { amount: 1060, due_date: "2026-12-15" }],
     });
     expect(parsed.success).toBe(true);
@@ -42,6 +42,11 @@ describe("RequestPurchaseOrderAmendSchema", () => {
     expect(terms.error?.issues[0]).toMatchObject({ path: ["payment_terms", 1, "slug"], message: "Identitas termin pembayaran tidak boleh duplikat" });
   });
 
+  test("item unit_price allows 4 decimals while the term amount stays at 2", () => {
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, items: [{ item_slug: "a", unit_price: 0.0035 }] }).success).toBe(true);
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, items: [{ item_slug: "a", unit_price: 0.00001 }] }).success).toBe(false);
+  });
+
   test("term amount must be positive with at most 2 decimals", () => {
     for (const amount of [0, -1, 1.234]) {
       expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, payment_terms: [{ amount, due_date: "2026-10-01" }] }).success).toBe(false);
@@ -56,4 +61,10 @@ describe("RequestPurchaseOrderAmendSchema", () => {
   test("does not coerce numeric strings", () => {
     expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, items: [{ item_slug: "a", unit_price: "12" }] }).success).toBe(false);
   });
+});
+
+test("rejects amend charges without category_slug", () => {
+  const result = RequestPurchaseOrderAmendSchema.safeParse({ expected_version: 1, reason: "x", charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 11 }] });
+  expect(result.success).toBe(false);
+  expect(result.error?.issues[0]?.path).toEqual(["charges", 0, "category_slug"]);
 });

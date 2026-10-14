@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:te
 import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
-import { TEST_STAFF_ID } from "../../../setup.js";
+import { TEST_STAFF_ID, LEGACY_CHARGE_CATEGORY_SLUG } from "../../../setup.js";
 import { z } from "zod";
 import { ResponsePurchaseRmCandidateBucketSchema } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { ResponsePurchaseRmSupplierCompareSchema } from "@erp/shared/purchase/po/candidates/candidates.schema";
@@ -150,8 +150,8 @@ describe("fragrance candidate scoped workflow", () => {
       body: JSON.stringify({
         expected_version: first.version,
         charges: [
-          { label: "Handling", charge_type: "FIXED", fixed_amount: 7.5 },
-          { label: "Insurance", charge_type: "PERCENT", percent_value: 10 },
+          { label: "Handling", charge_type: "FIXED", fixed_amount: 7.5, category_slug: LEGACY_CHARGE_CATEGORY_SLUG },
+          { label: "Insurance", charge_type: "PERCENT", percent_value: 10, category_slug: LEGACY_CHARGE_CATEGORY_SLUG },
         ],
         payment_terms: [
           { percent_of_total: 50, due_date: dueDate },
@@ -242,7 +242,7 @@ describe("fragrance candidate scoped workflow", () => {
       data: {
         slug: `${prefix}cross-bucket-paid`, supplier_id: supplier.id, source: "MANUAL", status: "DRAFT",
         currency: "IDR", exchange_rate: 1, version: 1, po_date: new Date("2026-08-01"),
-        total_amount: 1, total_amount_idr: 1, created_by: actor, updated_by: actor,
+        total_amount: 1, total_amount_idr: 1, supplier_payable_amount: 1, supplier_payable_amount_idr: 1, created_by: actor, updated_by: actor,
         items: { create: { slug: `${prefix}cross-bucket-paid-item`, rm_id: rm.id, rm_name_snapshot: rm.name, ordered_qty: 1, manual_qty: 1, unit_price: 1 } },
         payment_terms: { create: { slug: `${prefix}cross-bucket-paid-term`, percent_of_total: 100, due_date: new Date("2026-08-31"), amount: 1, amount_idr: 1, status: "PAID", paid_at: new Date(), paid_by: actor, sort_order: 0 } },
       },
@@ -295,7 +295,7 @@ describe("fragrance candidate scoped workflow", () => {
       data: {
         id: `${prefix}mixed-po`, slug: `${prefix}mixed-po`, supplier_id: fragranceSupplierRow.id,
         status: "DRAFT", source: "MANUAL", currency: "IDR", exchange_rate: 1, version: 1,
-        po_date: new Date(), total_amount: 1, total_amount_idr: 1, created_by: actor, updated_by: actor,
+        po_date: new Date(), total_amount: 1, total_amount_idr: 1, supplier_payable_amount: 1, supplier_payable_amount_idr: 1, created_by: actor, updated_by: actor,
         items: { create: { id: `${prefix}mixed-item`, slug: `${prefix}mixed-item`, rm_id: generalRmRow.id, rm_name_snapshot: generalRmRow.name, ordered_qty: 1, manual_qty: 1, unit_price: 1 } },
       },
     });
@@ -338,7 +338,7 @@ describe("candidate bucket permissions", () => {
       data: {
         id: `${prefix}candidate-visibility-po`, slug: `${prefix}candidate-visibility-po`,
         supplier_id: supplier.id, status: "DRAFT", source: "MANUAL", currency: "IDR",
-        exchange_rate: 1, po_date: new Date("2026-08-01"), total_amount: 1, total_amount_idr: 1,
+        exchange_rate: 1, po_date: new Date("2026-08-01"), total_amount: 1, total_amount_idr: 1, supplier_payable_amount: 1, supplier_payable_amount_idr: 1,
         created_by: actor, updated_by: actor,
         items: { create: { id: `${prefix}candidate-visibility-item`, slug: `${prefix}candidate-visibility-item`, rm_id: rm.id, rm_name_snapshot: rm.name, ordered_qty: 1, manual_qty: 1, unit_price: 1 } },
       },

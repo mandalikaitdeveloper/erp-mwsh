@@ -13,6 +13,8 @@ export function AmendSummary({ before, after, beforeCurrency, afterCurrency }: {
         <CardContent className="grid gap-4 p-4 sm:grid-cols-2">
             {row("Subtotal", before.subtotal, after.subtotal)}
             {row("Biaya", before.chargeTotal, after.chargeTotal)}
+            {row("Tagihan supplier", before.supplierPayable, after.supplierPayable)}
+            {row("Pihak ketiga", before.thirdParty, after.thirdParty)}
             {row("Total", before.total, after.total)}
             {row("Total IDR", before.totalIdr, after.totalIdr, "IDR", "IDR")}
         </CardContent>

@@ -79,7 +79,7 @@ describe("purchase PO direct edit route", () => {
         } as never)).rejects.toMatchObject({
             name: "ApiClientError",
             status: 403,
-            message: `Permission required: ${PERMISSIONS.purchase.localWrite}, ${PERMISSIONS.warehouse.read}, ${PERMISSIONS.inventory.rmRead}`,
+            message: `Permission required: ${PERMISSIONS.purchase.localWrite}, ${PERMISSIONS.warehouse.read}, ${PERMISSIONS.inventory.rmRead}, ${PERMISSIONS.master.chargeCategoryRead}`,
         });
         expect(purchaseOrderService.detail).toHaveBeenCalledTimes(1);
     });

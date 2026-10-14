@@ -290,6 +290,8 @@ describe("GET /api/app/forecast/rm", () => {
                 po_date: new Date("2026-01-02T00:00:00.000Z"),
                 total_amount: openPoQuantity * 1000,
                 total_amount_idr: openPoQuantity * 1000,
+                supplier_payable_amount: openPoQuantity * 1000,
+                supplier_payable_amount_idr: openPoQuantity * 1000,
                 created_by: ROUTE_ACTOR_EMAIL,
                 updated_by: ROUTE_ACTOR_EMAIL,
                 items: {
@@ -351,6 +353,8 @@ describe("GET /api/app/forecast/rm/:rm_slug/open-po", () => {
                 po_date: new Date("2026-01-02T00:00:00.000Z"),
                 total_amount: 40_000,
                 total_amount_idr: 40_000,
+                supplier_payable_amount: 40_000,
+                supplier_payable_amount_idr: 40_000,
                 created_by: ROUTE_ACTOR_EMAIL,
                 updated_by: ROUTE_ACTOR_EMAIL,
                 items: {
@@ -921,7 +925,7 @@ describe("GET /api/app/forecast/rm/workorders", () => {
             data: {
                 slug: `${WOL_PO_PREFIX}BLOCK-A`, supplier_id: supplier.id, source: "FORECAST_WORK_ORDER",
                 currency: "IDR", exchange_rate: 1, po_date: new Date("2026-08-11T00:00:00.000Z"),
-                total_amount: 20000, total_amount_idr: 20000, created_by: ROUTE_ACTOR_EMAIL, updated_by: ROUTE_ACTOR_EMAIL,
+                total_amount: 20000, total_amount_idr: 20000, supplier_payable_amount: 20000, supplier_payable_amount_idr: 20000, created_by: ROUTE_ACTOR_EMAIL, updated_by: ROUTE_ACTOR_EMAIL,
             },
         });
         const item = await prisma.purchaseOrderItem.create({

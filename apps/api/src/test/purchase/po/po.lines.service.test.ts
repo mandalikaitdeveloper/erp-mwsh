@@ -32,7 +32,7 @@ async function seedPo(slug: string, poNumber: string | null, status: "DRAFT" | "
     const po = await prisma.purchaseOrder.create({ data: {
         slug: `${PREFIX}${slug}`, po_number: poNumber, supplier_id: supplierId, source: "MANUAL", status,
         currency: "IDR", exchange_rate: 1, po_date: new Date(`${poDate}T00:00:00.000Z`),
-        total_amount: 0, total_amount_idr: 0, created_by: ACTOR, updated_by: ACTOR,
+        total_amount: 0, total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0, created_by: ACTOR, updated_by: ACTOR,
     } });
     const items = [];
     for (const [index, line] of lines.entries()) {

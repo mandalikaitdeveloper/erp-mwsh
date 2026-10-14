@@ -15,6 +15,8 @@ type PurchaseOrderLinesTableProps = {
         total_amount_idr: number;
         subtotal_amount: number;
         subtotal_amount_idr: number;
+        supplier_payable_amount: number;
+        supplier_payable_amount_idr: number;
     };
     charges?: PurchaseOrderChargeResponseDTO[];
     /** Rows carrying an active approver correction. */
@@ -26,6 +28,13 @@ export function PurchaseOrderLinesTable({
     currency,
     totals, charges = [], corrected,
 }: PurchaseOrderLinesTableProps) {
+    const indexed = charges.map((charge, index) => ({ charge, index }));
+    const supplierCharges = indexed.filter(({ charge }) => charge.billed_by !== "THIRD_PARTY");
+    const thirdPartyCharges = indexed.filter(({ charge }) => charge.billed_by === "THIRD_PARTY");
+    const chargeRow = (charge: PurchaseOrderChargeResponseDTO, chargeIndex: number) => {
+        const thirdParty = charge.billed_by === "THIRD_PARTY";
+        return <tr key={charge.slug} className="border-t border-border/60 bg-muted/10"><td colSpan={8} className={`px-3 py-2 text-right text-[10px] font-bold ${thirdParty ? "text-warning" : "text-muted-foreground"}`}><span className="mr-1 font-normal">{charge.category.name} ·</span>{charge.label}{charge.percent_value !== null ? ` (${charge.percent_value}%)` : ""}{thirdParty && <span className="ml-2 rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">Pihak ketiga</span>}{corrected?.chargeIndexes.includes(chargeIndex) && <span className="ml-2 rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">Dikoreksi</span>}</td><td className="px-3 py-2 text-right font-mono text-xs font-bold tabular-nums">{formatCurrencyAmount(charge.amount, currency)}</td>{currency !== "IDR" && <td className="px-3 py-2 text-right font-mono text-xs font-bold tabular-nums">{formatIdr(charge.amount_idr)}</td>}<td /></tr>;
+    };
     return (
         <div className="overflow-x-auto rounded-md border border-border">
             <table className="min-w-[980px] w-full table-fixed text-left text-sm">
@@ -95,8 +104,10 @@ export function PurchaseOrderLinesTable({
                         )}
                         <td className="px-3 py-2.5" />
                     </tr>
-                    {charges.map((charge, chargeIndex) => <tr key={charge.slug} className="border-t border-border/60 bg-muted/10"><td colSpan={8} className="px-3 py-2 text-right text-[10px] font-bold text-muted-foreground">{charge.label}{charge.percent_value !== null ? ` (${charge.percent_value}%)` : ""}{corrected?.chargeIndexes.includes(chargeIndex) && <span className="ml-2 rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">Dikoreksi</span>}</td><td className="px-3 py-2 text-right font-mono text-xs font-bold tabular-nums">{formatCurrencyAmount(charge.amount, currency)}</td>{currency !== "IDR" && <td className="px-3 py-2 text-right font-mono text-xs font-bold tabular-nums">{formatIdr(charge.amount_idr)}</td>}<td /></tr>)}
-                    <tr className="border-t-2 border-border bg-muted/40"><td colSpan={2} className="px-3 py-2.5 text-[10px] font-black uppercase tracking-widest text-muted-foreground">Total PO</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{totals.ordered_qty}</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{totals.net_received_qty}</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{totals.missing_qty}</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{totals.cancelled_qty}</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{totals.open_qty}</td><td /><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatCurrencyAmount(totals.total_amount, currency)}</td>{currency !== "IDR" && <td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatIdr(totals.total_amount_idr)}</td>}<td /></tr>
+                    {supplierCharges.map(({ charge, index }) => chargeRow(charge, index))}
+                    <tr className="border-t border-border bg-muted/30"><td colSpan={8} className="px-3 py-2.5 text-right text-[10px] font-black uppercase tracking-widest text-muted-foreground">Tagihan supplier</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatCurrencyAmount(totals.supplier_payable_amount, currency)}</td>{currency !== "IDR" && <td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatIdr(totals.supplier_payable_amount_idr)}</td>}<td /></tr>
+                    {thirdPartyCharges.map(({ charge, index }) => chargeRow(charge, index))}
+                    <tr className="border-t-2 border-border bg-muted/40"><td colSpan={2} className="px-3 py-2.5 text-[10px] font-black uppercase tracking-widest text-muted-foreground">Total kas keluar</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{totals.ordered_qty}</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{totals.net_received_qty}</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{totals.missing_qty}</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{totals.cancelled_qty}</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{totals.open_qty}</td><td /><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatCurrencyAmount(totals.total_amount, currency)}</td>{currency !== "IDR" && <td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatIdr(totals.total_amount_idr)}</td>}<td /></tr>
                 </tfoot>
             </table>
         </div>

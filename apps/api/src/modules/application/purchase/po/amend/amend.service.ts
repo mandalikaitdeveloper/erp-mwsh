@@ -1,4 +1,5 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, type PurchaseChargeBilledBy, type PurchaseChargeTreatment } from "@prisma/client";
+import { UNIT_PRICE_DECIMALS } from "@erp/shared/lib/unit-price";
 import { prisma } from "../../../../../config/prisma.js";
 import { BadRequestError, ConflictError, ValidationError } from "../../../../../lib/errors.js";
 import type { RequestUser } from "../../../../../types/index.js";
@@ -7,7 +8,7 @@ import type { RequestPurchaseOrderAmendDTO } from "./amend.schema.js";
 import {
     assertPurchaseOrderPermission, assertPurchaseTotalsWithinBounds, calculatePurchaseOrderTotals,
     chargeInputsFromRows, jakartaDay, lineSnapshot, lockPurchaseOrder, lockPurchaseOrderItems, makeSlug,
-    recalculatePaymentStatus, resolveApprovalRate, resolveDetail, stalePurchaseOrder, supplierFromLockedPo,
+    recalculatePaymentStatus, resolveApprovalRate, resolveChargeCategories, resolveDetail, stalePurchaseOrder, supplierFromLockedPo,
     type ChargeInput,
 } from "../po.service.js";
 import { resolveAmendPaymentTerms, type ResolvedAmendTerm } from "./amend.utils.js";
@@ -101,30 +102,38 @@ export const amendPurchaseOrder = async (
 
         const chargeRows = await tx.purchaseOrderCharge.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } });
         const financialsTouched = currencyChanged || body.items !== undefined || body.charges !== undefined;
-        const chargeInputs: ChargeInput[] = body.charges ?? chargeInputsFromRows(chargeRows);
+        const chargeInputs: ChargeInput[] = body.charges === undefined
+            ? chargeInputsFromRows(chargeRows)
+            : await resolveChargeCategories(tx, body.charges, po.id);
         const computed = financialsTouched
             ? calculatePurchaseOrderTotals(nextLines.map((line) => ({ orderedQty: line.item.ordered_qty.minus(line.item.cancelled_qty), unitPrice: line.unitPrice })), rate, chargeInputs)
             : null;
         if (computed) assertPurchaseTotalsWithinBounds(computed);
-        const amounts = computed ?? { subtotalAmount: po.subtotal_amount, subtotalAmountIdr: po.subtotal_amount_idr, totalAmount: po.total_amount, totalAmountIdr: po.total_amount_idr, resolvedCharges: [] };
+        const amounts = computed ?? {
+            subtotalAmount: po.subtotal_amount, subtotalAmountIdr: po.subtotal_amount_idr, totalAmount: po.total_amount, totalAmountIdr: po.total_amount_idr,
+            supplierPayableAmount: po.supplier_payable_amount, supplierPayableAmountIdr: po.supplier_payable_amount_idr, resolvedCharges: [],
+        };
         const totalChanged = !amounts.totalAmount.equals(po.total_amount) || !amounts.totalAmountIdr.equals(po.total_amount_idr);
+        // Payment terms are owed to the supplier, so only a supplier-payable change forces a new term schedule.
+        const supplierPayableChanged = !amounts.supplierPayableAmount.equals(po.supplier_payable_amount) || !amounts.supplierPayableAmountIdr.equals(po.supplier_payable_amount_idr);
         const chargesChanged = computed !== null && (
             chargeRows.length !== computed.resolvedCharges.length
             || computed.resolvedCharges.some((charge, index) => {
                 const old = chargeRows[index];
                 return old === undefined || old.label !== charge.label || old.charge_type !== charge.chargeType
                     || (old.percent_value?.toFixed(2) ?? null) !== (charge.percentValue?.toFixed(2) ?? null)
-                    || !old.amount.equals(charge.amount) || !old.amount_idr.equals(charge.amountIdr);
+                    || !old.amount.equals(charge.amount) || !old.amount_idr.equals(charge.amountIdr)
+                    || old.category_id !== charge.categoryId || old.treatment !== charge.treatment || old.billed_by !== charge.billedBy;
             })
         );
 
-        if (totalChanged && body.payment_terms === undefined && existingTerms.length > 0) {
-            throw new BadRequestError("Total PO berubah; susunan termin pembayaran wajib dikirim", "AMEND_PAYMENT_TERMS_REQUIRED");
+        if (supplierPayableChanged && body.payment_terms === undefined && existingTerms.length > 0) {
+            throw new BadRequestError("Tagihan supplier berubah; susunan termin pembayaran wajib dikirim", "AMEND_PAYMENT_TERMS_REQUIRED");
         }
         let resolvedTerms: ResolvedAmendTerm[] | null = null;
         if (body.payment_terms !== undefined) {
             resolvedTerms = resolveAmendPaymentTerms({
-                totalAmount: amounts.totalAmount, totalAmountIdr: amounts.totalAmountIdr, exchangeRate: rate,
+                totalAmount: amounts.supplierPayableAmount, totalAmountIdr: amounts.supplierPayableAmountIdr, exchangeRate: rate,
                 existing: existingTerms, newSlug: () => makeSlug("pot"),
                 incoming: body.payment_terms.map((term) => ({ ...(term.slug === undefined ? {} : { slug: term.slug }), amount: term.amount, due_date: new Date(term.due_date) })),
             });
@@ -150,7 +159,7 @@ export const amendPurchaseOrder = async (
         if (changedLines.length > 0) {
             const rows = changedLines.map((line) => {
                 const snap = lineSnapshot(line.item.ordered_qty, line.unitPrice, rate);
-                return Prisma.sql`(${line.item.id}, ${line.unitPrice.toFixed(2)}::numeric, ${snap.unit_price_idr.toFixed(2)}::numeric, ${snap.line_total.toFixed(2)}::numeric, ${snap.line_total_idr.toFixed(2)}::numeric)`;
+                return Prisma.sql`(${line.item.id}, ${line.unitPrice.toFixed(UNIT_PRICE_DECIMALS)}::numeric, ${snap.unit_price_idr.toFixed(UNIT_PRICE_DECIMALS)}::numeric, ${snap.line_total.toFixed(2)}::numeric, ${snap.line_total_idr.toFixed(2)}::numeric)`;
             });
             await tx.$executeRaw(Prisma.sql`
                 UPDATE purchase_order_items AS i
@@ -163,7 +172,7 @@ export const amendPurchaseOrder = async (
             await tx.$executeRaw(Prisma.sql`
                 UPDATE supplier_materials AS sm
                 SET unit_price = v.unit_price, updated_at = NOW()
-                FROM (VALUES ${Prisma.join(syncWrites.map((w) => Prisma.sql`(${w.supplierMaterialId}::integer, ${w.unitPrice.toFixed(2)}::numeric)`))}) AS v(id, unit_price)
+                FROM (VALUES ${Prisma.join(syncWrites.map((w) => Prisma.sql`(${w.supplierMaterialId}::integer, ${w.unitPrice.toFixed(UNIT_PRICE_DECIMALS)}::numeric)`))}) AS v(id, unit_price)
                 WHERE sm.id = v.id
             `);
         }
@@ -173,6 +182,7 @@ export const amendPurchaseOrder = async (
                 await tx.purchaseOrderCharge.createMany({ data: computed.resolvedCharges.map((charge) => ({
                     slug: makeSlug("poc"), po_id: po.id, label: charge.label, charge_type: charge.chargeType,
                     percent_value: charge.percentValue, amount: charge.amount, amount_idr: charge.amountIdr, sort_order: charge.sortOrder,
+                    category_id: charge.categoryId, treatment: charge.treatment, billed_by: charge.billedBy,
                 })) });
             }
         }
@@ -198,36 +208,45 @@ export const amendPurchaseOrder = async (
                 exchange_rate_date: rateDate, exchange_rate_history_id: historyId,
                 subtotal_amount: amounts.subtotalAmount, subtotal_amount_idr: amounts.subtotalAmountIdr,
                 total_amount: amounts.totalAmount, total_amount_idr: amounts.totalAmountIdr,
+                supplier_payable_amount: amounts.supplierPayableAmount, supplier_payable_amount_idr: amounts.supplierPayableAmountIdr,
                 payment_status: nextPaymentStatus, version: po.version + 1, updated_by: actorEmail,
             },
         });
         if (updated.count !== 1) stalePurchaseOrder();
 
         const auditChanged = etaChanged || currencyChanged || changedLines.length > 0 || chargesChanged;
-        const hasMoney = changedLines.length > 0 || chargesChanged || totalChanged;
+        const hasMoney = changedLines.length > 0 || chargesChanged || totalChanged || supplierPayableChanged;
         if (auditChanged) {
+            const categoryIds = [...new Set([...chargeRows.map((row) => row.category_id), ...amounts.resolvedCharges.map((charge) => charge.categoryId)])];
+            const categoryNames = new Map((await tx.purchaseChargeCategory.findMany({ where: { id: { in: categoryIds } }, select: { id: true, name: true } }))
+                .map((row) => [row.id, row.name]));
             const names = new Map((await tx.purchaseOrderItem.findMany({ where: { id: { in: changedLines.map((line) => line.item.id) } }, select: { id: true, rm_name_snapshot: true } }))
                 .map((row) => [row.id, row.rm_name_snapshot]));
             const side = (version: number, eta: Date | null, currency: string, exchangeRate: Prisma.Decimal, snapshot: string | null,
                 price: (line: (typeof nextLines)[number]) => Prisma.Decimal,
-                charges: Array<{ label: string; charge_type: "PERCENT" | "FIXED"; percent_value: number | null; amount: number }>,
-                totals: { subtotal: Prisma.Decimal; total: Prisma.Decimal; totalIdr: Prisma.Decimal }) => ({
+                charges: Array<{ label: string; charge_type: "PERCENT" | "FIXED"; percent_value: number | null; amount: number; category_name: string; treatment: PurchaseChargeTreatment; billed_by: PurchaseChargeBilledBy }>,
+                totals: { subtotal: Prisma.Decimal; total: Prisma.Decimal; totalIdr: Prisma.Decimal; supplierPayable: Prisma.Decimal; supplierPayableIdr: Prisma.Decimal }) => ({
                 version, expected_delivery_date: iso(eta),
                 // Money values are only meaningful with their currency, which may change in a later amend.
                 ...(currencyChanged ? { currency, exchange_rate: exchangeRate.toNumber(), exchange_rate_history_id: snapshot }
                     : hasMoney ? { currency } : {}),
                 ...(changedLines.length > 0 ? { items: changedLines.map((line) => ({ item_slug: line.item.slug, rm_name: names.get(line.item.id) ?? "", unit_price: price(line).toNumber() })) } : {}),
                 ...(chargesChanged ? { charges } : {}),
-                ...(totalChanged ? { subtotal_amount: totals.subtotal.toNumber(), total_amount: totals.total.toNumber(), total_amount_idr: totals.totalIdr.toNumber() } : {}),
+                ...(totalChanged || supplierPayableChanged ? {
+                    subtotal_amount: totals.subtotal.toNumber(), total_amount: totals.total.toNumber(), total_amount_idr: totals.totalIdr.toNumber(),
+                    supplier_payable_amount: totals.supplierPayable.toNumber(), supplier_payable_amount_idr: totals.supplierPayableIdr.toNumber(),
+                } : {}),
             });
             await tx.purchaseOrderChange.create({ data: {
                 po_id: po.id, type: "AMENDED", reason: body.reason, created_by: actorEmail,
                 before: side(po.version, po.expected_delivery_date, po.currency, po.exchange_rate, po.exchange_rate_history_id, (line) => line.item.unit_price,
-                    chargeRows.map((row) => ({ label: row.label, charge_type: row.charge_type, percent_value: row.percent_value?.toNumber() ?? null, amount: row.amount.toNumber() })),
-                    { subtotal: po.subtotal_amount, total: po.total_amount, totalIdr: po.total_amount_idr }),
+                    chargeRows.map((row) => ({ label: row.label, charge_type: row.charge_type, percent_value: row.percent_value?.toNumber() ?? null, amount: row.amount.toNumber(),
+                        category_name: categoryNames.get(row.category_id) ?? "", treatment: row.treatment, billed_by: row.billed_by })),
+                    { subtotal: po.subtotal_amount, total: po.total_amount, totalIdr: po.total_amount_idr, supplierPayable: po.supplier_payable_amount, supplierPayableIdr: po.supplier_payable_amount_idr }),
                 after: side(po.version + 1, nextEta, nextCurrency, rate, historyId, (line) => line.unitPrice,
-                    amounts.resolvedCharges.map((charge) => ({ label: charge.label, charge_type: charge.chargeType, percent_value: charge.percentValue?.toNumber() ?? null, amount: charge.amount.toNumber() })),
-                    { subtotal: amounts.subtotalAmount, total: amounts.totalAmount, totalIdr: amounts.totalAmountIdr }),
+                    amounts.resolvedCharges.map((charge) => ({ label: charge.label, charge_type: charge.chargeType, percent_value: charge.percentValue?.toNumber() ?? null, amount: charge.amount.toNumber(),
+                        category_name: categoryNames.get(charge.categoryId) ?? "", treatment: charge.treatment, billed_by: charge.billedBy })),
+                    { subtotal: amounts.subtotalAmount, total: amounts.totalAmount, totalIdr: amounts.totalAmountIdr, supplierPayable: amounts.supplierPayableAmount, supplierPayableIdr: amounts.supplierPayableAmountIdr }),
             } });
         }
         if (termsChanged && resolvedTerms) {

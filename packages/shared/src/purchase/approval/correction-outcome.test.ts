@@ -34,8 +34,10 @@ describe("resolveCorrectionOutcome", () => {
 });
 
 describe("helpers", () => {
-  test("correctionValuesEqual numeric at 2 dp, dates by day", () => {
-    expect(correctionValuesEqual("unit_price", 2.304, 2.3)).toBe(true);
+  test("correctionValuesEqual: unit_price at 4 dp, other numbers at 2 dp, dates by day", () => {
+    expect(correctionValuesEqual("unit_price", 2.30004, 2.3)).toBe(true);
+    expect(correctionValuesEqual("unit_price", 2.3045, 2.3)).toBe(false);
+    expect(correctionValuesEqual("ordered_qty", 2.304, 2.3)).toBe(true);
     expect(correctionValuesEqual("unit_price", 2.31, 2.3)).toBe(false);
     expect(correctionValuesEqual("due_date", "2026-12-10", "2026-12-10")).toBe(true);
   });
@@ -46,4 +48,10 @@ describe("helpers", () => {
   test("readCurrentCorrectionValue reports not_applicable for the other charge type", () => {
     expect(readCurrentCorrectionValue({ scope: "CHARGE", sort_order: 0, field: "percent_value" }, rows)).toEqual({ kind: "not_applicable" });
   });
+});
+
+test("a 4-decimal current unit price is kept in the outcome value", () => {
+  const rows = { items: [{ rm_slug: "rm-a", ordered_qty: 10, unit_price: 0.0035 }], payment_terms: [], charges: [] };
+  expect(resolveCorrectionOutcome({ target: { scope: "PO_ITEM", rm_slug: "rm-a", field: "unit_price" }, previous_value: 0.0040, suggested_value: 0.0035 }, rows))
+    .toEqual({ outcome: "APPLIED", outcome_value: 0.0035 });
 });

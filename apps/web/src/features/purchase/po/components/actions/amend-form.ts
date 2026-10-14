@@ -1,5 +1,5 @@
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import type { SupplierCurrencyDTO } from "@erp/shared";
+import type { PurchaseChargeBilledByDTO, SupplierCurrencyDTO } from "@erp/shared";
 import type { AmendCharge, AmendSnapshot } from "../../po-amend-payload";
 import type { AmendTermRow } from "../../po-amend-calc";
 import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
@@ -9,7 +9,8 @@ export type AmendState = {
     expectedDeliveryDate: string;
     currency: SupplierCurrencyDTO;
     lines: AmendLine[];
-    charges: Array<{ label: string; charge_type: "PERCENT" | "FIXED"; value: string }>;
+    // billed_by drives the supplier-payable preview; category names for the picker come from the PO's charge rows.
+    charges: Array<{ label: string; charge_type: "PERCENT" | "FIXED"; value: string; category_slug: string; billed_by?: PurchaseChargeBilledByDTO }>;
     terms: AmendTermRow[];
 };
 export type AmendFormValues = AmendState & Pick<RequestPurchaseOrderAmendDTO, "reason">;
@@ -25,7 +26,7 @@ export function amendStateFromDetail(po: ResponsePurchaseOrderDTO): AmendState {
             effectiveQty: item.ordered_qty - item.cancelled_qty, initialPrice: item.unit_price, price: String(item.unit_price), syncMasterPrice: false,
         })),
         charges: (po.charges ?? []).map((charge) => ({
-            label: charge.label, charge_type: charge.charge_type,
+            label: charge.label, charge_type: charge.charge_type, category_slug: charge.category.slug, billed_by: charge.billed_by,
             value: String(charge.charge_type === "PERCENT" ? charge.percent_value ?? 0 : charge.amount),
         })),
         terms: (po.payment_terms ?? []).map((term) => ({ slug: term.slug, amount: term.amount, due_date: day(term.due_date), locked: term.status === "PAID" })),
@@ -33,7 +34,7 @@ export function amendStateFromDetail(po: ResponsePurchaseOrderDTO): AmendState {
 }
 
 export const chargesFromState = (charges: AmendState["charges"]): AmendCharge[] => charges.map((charge) => ({
-    label: charge.label, charge_type: charge.charge_type,
+    label: charge.label, charge_type: charge.charge_type, category_slug: charge.category_slug, billed_by: charge.billed_by,
     ...(charge.charge_type === "PERCENT" ? { percent_value: Number(charge.value) } : { fixed_amount: Number(charge.value) }),
 }));
 
@@ -54,7 +55,7 @@ export function amendSnapshotId(input: { currencyChanged: boolean; targetCurrenc
     return input.targetCurrency === "IDR" ? null : input.ratesId;
 }
 
-const RENDERED_FIELD = /^(reason|items\.\d+\.(item_slug|unit_price|sync_master_price))$/;
+const RENDERED_FIELD = /^(reason|items\.\d+\.(item_slug|unit_price|sync_master_price)|charges\.\d+\.(label|category_slug|percent_value|fixed_amount))$/;
 
 // Only paths the drawer renders become field errors; everything else must surface as a global message.
 // The server reports `items.<payload index>`; the payload only carries changed rows, so map back by slug.

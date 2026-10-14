@@ -14,8 +14,8 @@ const TIMELINE_LABELS: Record<string, string> = {
 
 type Currency = ResponsePurchaseOrderDTO["currency"];
 const money = (amount: number, currency: Currency): string => formatCurrencyAmount(amount, currency);
-const charges = (rows: ReadonlyArray<{ label: string; amount: number }> | undefined, currency: Currency): string =>
-    rows && rows.length > 0 ? rows.map((row) => `${row.label} ${money(row.amount, currency)}`).join(", ") : "—";
+const charges = (rows: ReadonlyArray<{ label: string; amount: number; category_name?: string }> | undefined, currency: Currency): string =>
+    rows && rows.length > 0 ? rows.map((row) => `${row.category_name ? `${row.category_name}: ` : ""}${row.label} ${money(row.amount, currency)}`).join(", ") : "—";
 
 const formatEta = (value: Date | string | null): string =>
     value === null ? "Belum ditentukan" : new Date(value).toLocaleDateString("id-ID", { dateStyle: "medium" });
@@ -50,6 +50,7 @@ export function PurchaseOrderTimeline({ timeline, legacySkipped = false, currenc
                                 return <p key={item.item_slug}>{`${item.rm_name}: ${old ? money(old.unit_price, entry.before.currency ?? currency) : "—"} → ${money(item.unit_price, entry.after.currency ?? currency)}`}</p>;
                             })}
                             {entry.after.charges && <p>{`Biaya: ${charges(entry.before.charges, entry.before.currency ?? currency)} → ${charges(entry.after.charges, entry.after.currency ?? currency)}`}</p>}
+                            {entry.after.supplier_payable_amount !== undefined && entry.before.supplier_payable_amount !== entry.after.supplier_payable_amount && <p>{`Tagihan supplier: ${entry.before.supplier_payable_amount === undefined ? "—" : money(entry.before.supplier_payable_amount, entry.before.currency ?? currency)} → ${money(entry.after.supplier_payable_amount, entry.after.currency ?? currency)}`}</p>}
                             {entry.after.total_amount !== undefined && <p>{`Total: ${entry.before.total_amount === undefined ? "—" : money(entry.before.total_amount, entry.before.currency ?? currency)} → ${money(entry.after.total_amount, entry.after.currency ?? currency)}`}</p>}
                         </div>
                     )}

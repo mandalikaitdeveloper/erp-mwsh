@@ -26,4 +26,8 @@ describe("draft currency rules", () => {
         expect(toPurchaseOrderRequest(parsed)).not.toHaveProperty("supplier_currency");
         expect(toPurchaseOrderRequest(parsed)).toMatchObject({ currency: "USD" });
     });
+    it("sends category_slug on every charge", () => {
+        const parsed = PurchaseOrderFormSchema.parse({ ...base, items: [{ ...base.items[0], override_reason: "Harga USD" }], charges: [{ label: "Freight", charge_type: "FIXED", percent_value: "", fixed_amount: "10", category_slug: "freight" }] });
+        expect(toPurchaseOrderRequest(parsed).charges).toEqual([{ label: "Freight", charge_type: "FIXED", fixed_amount: 10, category_slug: "freight" }]);
+    });
 });

@@ -290,7 +290,7 @@ describe("purchase PO route guards", () => {
     it("keeps the legacy draft route redirect-only to the PO list", () => {
         expectDashboardRedirect(() => PurchaseOrderDraftRoute.options.beforeLoad?.(routeContext(makeUser({ permissions: [PERMISSIONS.purchase.importRead] })) as never));
         try {
-            PurchaseOrderDraftRoute.options.beforeLoad?.(routeContext(makeUser({ permissions: [PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importWrite, PERMISSIONS.supplier.read, PERMISSIONS.warehouse.read, PERMISSIONS.inventory.rmRead] })) as never);
+            PurchaseOrderDraftRoute.options.beforeLoad?.(routeContext(makeUser({ permissions: [PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importWrite, PERMISSIONS.supplier.read, PERMISSIONS.warehouse.read, PERMISSIONS.inventory.rmRead, PERMISSIONS.master.chargeCategoryRead] })) as never);
         } catch (error) {
             expect(error).toMatchObject({ options: { to: "/purchase/draft/import" } });
         }

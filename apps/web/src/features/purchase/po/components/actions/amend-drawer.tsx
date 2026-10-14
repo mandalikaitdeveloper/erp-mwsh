@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSetAtom } from "jotai";
 import { SquarePen, Save, Loader2, Info, TriangleAlert } from "lucide-react";
 import { useForm } from "react-hook-form";
@@ -28,6 +28,7 @@ import { AmendPriceLines } from "./amend-price-lines";
 import { AmendPaymentTerms } from "./amend-payment-terms";
 import { AmendSummary } from "./amend-summary";
 import { AmendCharges } from "./amend-charges";
+import { useChargeCategorySelector } from "@/features/master/charge-category/use.charge-category-picker";
 
 const CURRENCIES: readonly SupplierCurrencyDTO[] = SupplierCurrency;
 const CURRENCY_OPTIONS = CURRENCIES.map((value) => ({ value, label: value }));
@@ -39,8 +40,10 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
     const { rates, isLoading: ratesLoading } = useExchangeRates();
     const {
         source, initial, state, patch, changeCurrency, updateTerms, reset, currencyChanged, rate, rateUnavailable,
-        before, after, totalChanged, termSummary, pricesMissing, hasPaid, newTermDueDate, syncDisabledReason,
+        before, after, supplierPayableChanged, termSummary, pricesMissing, categoriesMissing, hasPaid, newTermDueDate, syncDisabledReason,
     } = useAmendDrawerState({ open, po, rates });
+    const knownCategories = useMemo(() => (source.charges ?? []).map((charge) => ({ slug: charge.category.slug, name: charge.category.name, treatment: charge.treatment, billed_by: charge.billed_by })), [source.charges]);
+    const picker = useChargeCategorySelector({ extraOptions: knownCategories });
     const form = useForm<AmendFormValues>({ defaultValues: { ...initial, reason: "" } });
     const [formError, setFormError] = useState<string | null>(null);
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -75,6 +78,7 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
         form.clearErrors();
         if (!reason.trim()) return form.setError("reason", { type: "required", message: "Alasan amend wajib diisi" });
         if (pricesMissing) return setFormError("Semua harga wajib diisi");
+        if (categoriesMissing) return setFormError("Semua biaya wajib memilih jenis");
         if (rateUnavailable) return setFormError(`Kurs master ${state.currency} tidak tersedia`);
         if (termSummary.error) return setFormError(termSummary.error);
         let body;
@@ -85,7 +89,8 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
                 current: snapshotFromState(state, amendSnapshotId({
                     currencyChanged, targetCurrency: state.currency, ratesId: rates?.id ?? null, poSnapshotId: source.exchange_rate_history_id,
                 })),
-                totalChanged,
+                // Terms are owed to the supplier: resend them only when the supplier payable moves.
+                totalChanged: supplierPayableChanged,
             });
         } catch (error) {
             return setFormError(error instanceof Error ? error.message : "Periksa data amend");
@@ -150,7 +155,7 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
                     </Alert>}
                     <AmendPriceLines lines={state.lines} currency={state.currency} syncDisabledReason={syncDisabledReason} fieldErrors={fieldErrors}
                         onChange={(index, next) => patch({ lines: state.lines.map((line, i) => (i === index ? { ...line, ...next } : line)) })} />
-                    <AmendCharges charges={state.charges} currencyChanged={currencyChanged} onChange={(charges) => patch({ charges })} />
+                    <AmendCharges charges={state.charges} currencyChanged={currencyChanged} picker={picker} fieldErrors={fieldErrors} onChange={(charges) => patch({ charges })} />
                     <AmendSummary before={before} after={after} beforeCurrency={initial.currency} afterCurrency={state.currency} />
                     <AmendPaymentTerms terms={state.terms} percentages={termSummary.percentages} currency={state.currency} error={termSummary.error}
                         onChange={(index, next) => updateTerms((terms) => terms.map((term, i) => (i === index ? { ...term, ...next } : term)))}

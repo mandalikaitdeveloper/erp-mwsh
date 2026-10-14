@@ -4,7 +4,7 @@ import { buildPurchaseOrderAmendPayload, type AmendSnapshot } from "@/features/p
 const initial: AmendSnapshot = {
     expectedDeliveryDate: "2026-11-01", currency: "IDR", exchangeRateHistoryId: null,
     items: [{ slug: "poi-1", unitPrice: 1000, syncMasterPrice: false }, { slug: "poi-2", unitPrice: 2000, syncMasterPrice: false }],
-    charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 10 }],
+    charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 10, category_slug: "legacy-other" }],
     terms: [{ slug: "pot-1", amount: 22000, due_date: "2026-12-01" }],
 };
 const build = (current: Partial<AmendSnapshot>) =>
@@ -35,6 +35,10 @@ describe("buildPurchaseOrderAmendPayload", () => {
             currency: "USD", expected_exchange_rate_history_id: "8b3c1d2e-0f6a-4b7c-9d8e-1a2b3c4d5e6f",
             items: [{ item_slug: "poi-1", unit_price: 0.07 }, { item_slug: "poi-2", unit_price: 0.13 }], charges: [],
         });
+    });
+    it("sends charges when only the charge category changed", () => {
+        expect(build({ charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 10, category_slug: "ppn-lokal-11" }] }))
+            .toMatchObject({ charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 10, category_slug: "ppn-lokal-11" }] });
     });
     it("sends terms whenever the total changed even if term rows look equal", () => {
         expect(buildPurchaseOrderAmendPayload({ expectedVersion: 4, reason: "x", initial, current: { ...initial, items: [{ slug: "poi-1", unitPrice: 1100, syncMasterPrice: false }, initial.items[1]!] }, totalChanged: true }))

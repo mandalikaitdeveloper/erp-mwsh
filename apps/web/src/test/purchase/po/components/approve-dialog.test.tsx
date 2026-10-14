@@ -30,7 +30,7 @@ function wrapper({ children }: { children: ReactNode }) {
 const pending = { ...buildPurchaseOrder({ status: "PENDING_APPROVAL", currency: "USD", items: [{ rmSlug: "rm-a", qty: 10, price: 3 }] }), version: 2 };
 const preview = {
     version: 2, currency: "USD", exchange_rate: 16245, exchange_rate_history_id: "snap-1", fetched_at: new Date("2026-10-12T01:00:00.000Z"), stale: false,
-    subtotal_amount: 30, subtotal_amount_idr: 487350, total_amount: 30, total_amount_idr: 487350, draft_total_amount_idr: 480000,
+    subtotal_amount: 30, subtotal_amount_idr: 487350, total_amount: 30, total_amount_idr: 487350, supplier_payable_amount: 30, supplier_payable_amount_idr: 487350, draft_total_amount_idr: 480000, third_party_amount: 0, third_party_amount_idr: 0,
 };
 
 describe("ApproveDialog", () => {
@@ -49,6 +49,15 @@ describe("ApproveDialog", () => {
         await waitFor(() => expect(submit.hasAttribute("disabled")).toBe(false));
         fireEvent.click(submit);
         await waitFor(() => expect(approveMock).toHaveBeenCalledWith("po-new", { expected_version: 2, expected_exchange_rate_history_id: "snap-1" }));
+    });
+
+    test("shows the supplier payable and the third-party amount from the preview", async () => {
+        previewMock.mockResolvedValue({ ...preview, total_amount: 35, total_amount_idr: 568575, third_party_amount: 5, third_party_amount_idr: 81225 });
+        render(<ApproveDialog open onOpenChange={() => {}} po={pending} />, { wrapper });
+        await screen.findByText("Pihak ketiga:");
+        expect(screen.getByText("Tagihan supplier:").nextElementSibling?.textContent).toMatch(/30/);
+        expect(screen.getByText("Pihak ketiga:").nextElementSibling?.textContent).toMatch(/5/);
+        expect(screen.getByText(`Total (${pending.currency}):`).nextElementSibling?.textContent).toMatch(/35/);
     });
 
     test("keeps approve disabled when the preview fails", async () => {

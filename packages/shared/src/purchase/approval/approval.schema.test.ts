@@ -104,6 +104,9 @@ describe("RequestPurchaseOrderCorrectionSchema", () => {
     expect(one({ scope: "PO_ITEM", rm_slug: "x", field: "ordered_qty", suggested_value: 0 })).toBe(false);
     expect(one({ scope: "PO_ITEM", rm_slug: "x", field: "ordered_qty", suggested_value: 1.234 })).toBe(false);
     expect(one({ scope: "PO_ITEM", rm_slug: "x", field: "unit_price", suggested_value: 0 })).toBe(true);
+    expect(one({ scope: "PO_ITEM", rm_slug: "x", field: "unit_price", suggested_value: 0.0035 })).toBe(true);
+    expect(one({ scope: "PO_ITEM", rm_slug: "x", field: "unit_price", suggested_value: 0.00001 })).toBe(false);
+    expect(one({ scope: "CHARGE", sort_order: 0, field: "fixed_amount", suggested_value: 1.234 })).toBe(false);
     expect(one({ scope: "PAYMENT_TERM", sort_order: 0, field: "percent_of_total", suggested_value: 100.5 })).toBe(false);
     expect(one({ scope: "PAYMENT_TERM", sort_order: -1, field: "percent_of_total", suggested_value: 10 })).toBe(false);
     expect(one({ scope: "PAYMENT_TERM", sort_order: 0, field: "due_date", suggested_value: "01/12/2026" })).toBe(false);
@@ -138,6 +141,7 @@ describe("approve + preview + correction response", () => {
     const preview = {
       version: 4, currency: "USD", exchange_rate: 16245, exchange_rate_history_id: "snap", fetched_at: "2026-10-12T01:00:00.000Z",
       stale: false, subtotal_amount: 100, subtotal_amount_idr: 1624500, total_amount: 110, total_amount_idr: 1786950, draft_total_amount_idr: 1780000,
+      supplier_payable_amount: 110, supplier_payable_amount_idr: 1786950, third_party_amount: 0, third_party_amount_idr: 0,
     };
     expect(ResponsePurchaseOrderApprovalPreviewSchema.parse(preview).version).toBe(4);
     const { version: _version, ...withoutVersion } = preview;
@@ -148,7 +152,7 @@ describe("approve + preview + correction response", () => {
     const parsed = ResponsePurchaseOrderApprovalPreviewSchema.safeParse({
       version: 2, currency: "USD", exchange_rate: 16245, exchange_rate_history_id: "snap", fetched_at: "2026-10-12T01:00:00.000Z",
       stale: false, subtotal_amount: 100, subtotal_amount_idr: 1624500, total_amount: 110, total_amount_idr: 1786950,
-      draft_total_amount_idr: 1780000,
+      draft_total_amount_idr: 1780000, supplier_payable_amount: 110, supplier_payable_amount_idr: 1786950, third_party_amount: 0, third_party_amount_idr: 0,
     });
     expect(parsed.success).toBe(true);
   });
@@ -170,4 +174,11 @@ describe("approve + preview + correction response", () => {
     });
     expect(parsed.success).toBe(true);
   });
+});
+
+test("approval preview carries supplier payable and third-party totals", () => {
+  const base = { version: 2, currency: "IDR", exchange_rate: 1, exchange_rate_history_id: null, fetched_at: null, stale: false,
+    subtotal_amount: 100, subtotal_amount_idr: 100, total_amount: 150, total_amount_idr: 150, draft_total_amount_idr: 150 };
+  expect(ResponsePurchaseOrderApprovalPreviewSchema.safeParse(base).success).toBe(false);
+  expect(ResponsePurchaseOrderApprovalPreviewSchema.parse({ ...base, supplier_payable_amount: 100, supplier_payable_amount_idr: 100, third_party_amount: 50, third_party_amount_idr: 50 }).third_party_amount).toBe(50);
 });

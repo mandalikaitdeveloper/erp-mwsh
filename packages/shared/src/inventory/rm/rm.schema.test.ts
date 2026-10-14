@@ -1,6 +1,6 @@
 import { describe, test, expect } from "bun:test";
 import { RequestRMSchema, ResponseRMSchema } from "./rm.schema.ts";
-import { RMImportJobPayloadSchema } from "./import/import.schema.ts";
+import { RM_IMPORT_HEADERS, RMImportJobPayloadSchema, RMImportRowSchema } from "./import/import.schema.ts";
 
 describe("RM forecast param field", () => {
   test("import fragrance capability cannot be supplied as a string", () => {
@@ -14,6 +14,16 @@ describe("RM forecast param field", () => {
     expect(schema.parse({ can_edit: false }).can_edit).toBe(false);
     expect(schema.safeParse({ can_edit: "false" }).success).toBe(false);
     expect(schema.safeParse({}).success).toBe(true);
+  });
+  test("supplier unit_price accepts up to 4 decimals and rejects a fifth (no silent rounding)", () => {
+    const rm = (unit_price: number) => RequestRMSchema.safeParse({ name: "Ambroxan", unit: "Gram", suppliers: [{ supplier_slug: "supplier-a", unit_price, is_preferred: true }] }).success;
+    expect(rm(0.0035)).toBe(true);
+    expect(rm(0.00001)).toBe(false);
+  });
+  test("RM import PRICE accepts up to 4 decimals and rejects a fifth", () => {
+    const price = RMImportRowSchema.shape[RM_IMPORT_HEADERS.price];
+    expect(price.safeParse("0.0035").success).toBe(true);
+    expect(price.safeParse("0.00001").success).toBe(false);
   });
   test("RequestRMSchema rejects more than one preferred supplier", () => {
     const supplier = (slug: string) => ({

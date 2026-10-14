@@ -1148,6 +1148,198 @@
               }
             }
           ]
+        },
+        {
+          "name": "Charge Category",
+          "description": "Master Jenis Biaya PO (perlakuan akuntansi + penagih). Base: /api/app/master/charge-category. Docs: docs/application/master/charge-category/README.md. Permission master:charge_category:read|create|update|delete. Dipakai picker biaya PO (category_slug).",
+          "item": [
+            {
+              "name": "List Charge Categories",
+              "description": "Paginated list. Picker PO: is_active=true&sortBy=name&take=500 (maks 200 aktif).",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/master/charge-category?search=&is_active=true&sortBy=name&sortOrder=asc&page=1&take=20",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "master",
+                    "charge-category"
+                  ],
+                  "query": [
+                    {
+                      "key": "search",
+                      "value": ""
+                    },
+                    {
+                      "key": "is_active",
+                      "value": "true"
+                    },
+                    {
+                      "key": "sortBy",
+                      "value": "name"
+                    },
+                    {
+                      "key": "sortOrder",
+                      "value": "asc"
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "20"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Detail Charge Category",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/master/charge-category/{{charge_category_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "master",
+                    "charge-category",
+                    "{{charge_category_id}}"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Create Charge Category",
+              "description": "201. 400 nama sudah digunakan (tanpa beda huruf); 409 CHARGE_CATEGORY_LIMIT; 422 persen default tanpa tipe PERCENT.",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Freight\",\n  \"treatment\": \"LANDED_COST\",\n  \"billed_by\": \"THIRD_PARTY\",\n  \"default_charge_type\": \"FIXED\",\n  \"default_percent_value\": null,\n  \"is_active\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/master/charge-category",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "master",
+                    "charge-category"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Update Charge Category",
+              "description": "Partial. Field yang tidak dikirim (termasuk is_active) tidak diubah. 409 CHARGE_CATEGORY_SYSTEM untuk name/treatment/billed_by baris sistem.",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"is_active\": false\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/master/charge-category/{{charge_category_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "master",
+                    "charge-category",
+                    "{{charge_category_id}}"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Delete Charge Category",
+              "description": "200 { deleted: 1 }. 409 CHARGE_CATEGORY_IN_USE bila dipakai PO, CHARGE_CATEGORY_SYSTEM untuk baris sistem.",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/master/charge-category/{{charge_category_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "master",
+                    "charge-category",
+                    "{{charge_category_id}}"
+                  ]
+                }
+              }
+            }
+          ]
         }
       ]
     },

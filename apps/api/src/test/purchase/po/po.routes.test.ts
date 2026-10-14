@@ -4,7 +4,7 @@ import { Prisma } from "@prisma/client";
 import app from "../../../app.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import prisma from "../../../config/prisma.js";
-import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
+import { TEST_STAFF_ID, TEST_SUPERADMIN_ID, LEGACY_CHARGE_CATEGORY_SLUG } from "../../setup.js";
 import {
     QueryPurchaseOrderLineSchema,
     QueryPurchaseOrderSchema,
@@ -715,6 +715,46 @@ describe("purchase PO HTTP lifecycle", () => {
         expect((await res.json()).data).toEqual({ deleted_slug: draft.slug, matched_version: draft.version });
     });
 
+    test("third-party charge raises total but not supplier payable; terms follow supplier payable", async () => {
+        const freight = await prisma.purchaseChargeCategory.create({ data: { slug: "route-freight-3p", name: "Route Freight 3P", treatment: "LANDED_COST", billed_by: "THIRD_PARTY" } });
+        try {
+            const draft = await createDraft();
+            const res = await app.request(`/api/app/purchase/po/${draft.slug}/financials`, {
+                method: "PATCH", headers: json(createToken),
+                body: JSON.stringify({
+                    expected_version: draft.version,
+                    charges: [
+                        { label: "PPN", charge_type: "PERCENT", percent_value: 10, category_slug: LEGACY_CHARGE_CATEGORY_SLUG },
+                        { label: "Freight", charge_type: "FIXED", fixed_amount: 500, category_slug: "route-freight-3p" },
+                    ],
+                    payment_terms: [{ percent_of_total: 100, due_date: "2026-10-11" }],
+                }),
+            });
+            expect(res.status).toBe(200);
+            const data = PurchaseOrderEnvelopeSchema.parse(await res.json()).data;
+            expect(data.supplier_payable_amount).toBe(data.subtotal_amount * 1.1);
+            expect(data.total_amount).toBe(data.supplier_payable_amount + 500);
+            expect(data.payment_terms?.[0]?.amount).toBe(data.supplier_payable_amount);
+            // legacy-other is LANDED_COST/SUPPLIER, so landed cost = goods + PPN(legacy) + freight.
+            expect(data.charge_breakdown).toMatchObject({ third_party: { amount: 500 }, landed_cost: { amount: data.supplier_payable_amount + 500 }, input_vat: { amount: 0 } });
+            expect(data.charges?.[1]).toMatchObject({ category: { slug: "route-freight-3p", name: "Route Freight 3P" }, treatment: "LANDED_COST", billed_by: "THIRD_PARTY" });
+        } finally {
+            await prisma.purchaseOrderCharge.deleteMany({ where: { category_id: freight.id } });
+            await prisma.purchaseChargeCategory.delete({ where: { id: freight.id } });
+        }
+    });
+
+    test("charge without category_slug → 400 at validation; unknown slug → 422 on charges.<i>.category_slug", async () => {
+        const draft = await createDraft();
+        const missing = await app.request(`/api/app/purchase/po/${draft.slug}/financials`, { method: "PATCH", headers: json(createToken),
+            body: JSON.stringify({ expected_version: draft.version, charges: [{ label: "X", charge_type: "FIXED", fixed_amount: 1 }] }) });
+        expect(missing.status).toBe(400);
+        const unknown = await app.request(`/api/app/purchase/po/${draft.slug}/financials`, { method: "PATCH", headers: json(createToken),
+            body: JSON.stringify({ expected_version: draft.version, charges: [{ label: "X", charge_type: "FIXED", fixed_amount: 1, category_slug: "nope" }] }) });
+        expect(unknown.status).toBe(422);
+        expect(await unknown.json()).toMatchObject({ details: [{ path: ["charges", 0, "category_slug"] }] });
+    });
+
     test("draft replace rejects a stale version with 409", async () => {
         const draft = await createDraft();
         const financials = await app.request(`/api/app/purchase/po/${draft.slug}/financials`, {
@@ -722,7 +762,7 @@ describe("purchase PO HTTP lifecycle", () => {
             headers: json(createToken),
             body: JSON.stringify({
                 expected_version: draft.version,
-                charges: [{ label: "Freight", charge_type: "FIXED", fixed_amount: 125 }],
+                charges: [{ label: "Freight", charge_type: "FIXED", fixed_amount: 125, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }],
                 payment_terms: [{ percent_of_total: 100, due_date: "2026-10-11" }],
             }),
         });

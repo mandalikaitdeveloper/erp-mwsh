@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { LEGACY_CHARGE_CATEGORY_SLUG } from "../../../setup.js";
 import prisma from "../../../../config/prisma.js";
 import {
     approvePurchaseOrder, cancelPurchaseOrder, createDraft, payPurchaseOrderPaymentTerm, submitPurchaseOrder,
@@ -49,7 +50,7 @@ beforeEach(async () => {
 });
 afterEach(cleanup);
 
-async function ordered(opts: { terms?: Array<{ percent_of_total: number; due_date: Date }>; charges?: Array<{ label: string; charge_type: "PERCENT" | "FIXED"; percent_value?: number; fixed_amount?: number }> } = {}) {
+async function ordered(opts: { terms?: Array<{ percent_of_total: number; due_date: Date }>; charges?: Array<{ label: string; charge_type: "PERCENT" | "FIXED"; percent_value?: number; fixed_amount?: number; category_slug: string }> } = {}) {
     const draft = await createDraft({
         supplier_slug: "po-amend-supplier", po_date: poDate,
         items: [
@@ -97,7 +98,7 @@ describe("amendPurchaseOrder — ETA", () => {
 
 describe("amendPurchaseOrder — price & charges", () => {
     test("reprices one item, recomputes snapshots/totals with the locked rate and keeps qty/status", async () => {
-        const po = await ordered({ charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 10 }], terms: [{ percent_of_total: 100, due_date: due("2026-12-01") }] });
+        const po = await ordered({ charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 10, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }], terms: [{ percent_of_total: 100, due_date: due("2026-12-01") }] });
         const { data } = await amend(po.slug, {
             expected_version: po.version, reason: "Harga baru supplier",
             items: [{ item_slug: po.items[0]!.slug, unit_price: 1200 }],
@@ -148,7 +149,7 @@ describe("amendPurchaseOrder — price & charges", () => {
 
     test("replaces charges", async () => {
         const po = await ordered();
-        const { data, activity } = await amend(po.slug, { expected_version: po.version, reason: "Ongkir", charges: [{ label: "Ongkir", charge_type: "FIXED", fixed_amount: 500 }] });
+        const { data, activity } = await amend(po.slug, { expected_version: po.version, reason: "Ongkir", charges: [{ label: "Ongkir", charge_type: "FIXED", fixed_amount: 500, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }] });
         expect(data.total_amount).toBe(20500);
         expect(activity).toBe(`Purchase Order di-amend ${po.slug}: biaya`);
     });
@@ -157,6 +158,15 @@ describe("amendPurchaseOrder — price & charges", () => {
         const po = await ordered();
         await expect(amend(po.slug, { expected_version: po.version, reason: "x", items: [{ item_slug: "poi-unknown", unit_price: 1 }] }))
             .rejects.toMatchObject({ statusCode: 422, details: [{ path: ["items", 0, "item_slug"] }] });
+    });
+
+    test("a 4-decimal price is stored on the line and synced to the master without truncation", async () => {
+        const po = await ordered();
+        await amend(po.slug, { expected_version: po.version, reason: "Harga per gram", items: [{ item_slug: po.items[0]!.slug, unit_price: 0.1234, sync_master_price: true }] });
+        const item = await prisma.purchaseOrderItem.findUniqueOrThrow({ where: { id: po.items[0]!.id } });
+        expect([item.unit_price.toFixed(4), item.unit_price_idr?.toFixed(4), item.line_total?.toFixed(2)]).toEqual(["0.1234", "0.1234", "1.23"]);
+        const master = await prisma.supplierMaterial.findFirstOrThrow({ where: { supplier_id: supplierId, raw_material_id: item.rm_id } });
+        expect(master.unit_price.toFixed(4)).toBe("0.1234");
     });
 
     test("sync_master_price updates supplier master price in the same transaction", async () => {
@@ -189,7 +199,7 @@ describe("amendPurchaseOrder — totals edge cases", () => {
     });
 
     test("percent charges follow the new subtotal when charges are omitted", async () => {
-        const po = await ordered({ charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 10 }] });
+        const po = await ordered({ charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 10, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }] });
         const { data, activity } = await amend(po.slug, { expected_version: po.version, reason: "Harga", items: [{ item_slug: po.items[0]!.slug, unit_price: 1100 }] });
         expect(data).toMatchObject({ subtotal_amount: 21000, total_amount: 23100 });
         expect((await prisma.purchaseOrderCharge.findFirstOrThrow({ where: { po: { slug: po.slug } } })).amount.toFixed(2)).toBe("2100.00");
@@ -221,7 +231,7 @@ describe("amendPurchaseOrder — PAID terms", () => {
             expected_version: paidPo.version, reason: "Diskon",
             items: [{ item_slug: po.items[0]!.slug, unit_price: 500 }],
             payment_terms: [{ slug: po.terms[0]!.slug, amount: 20000, due_date: "2026-11-01" }],
-        })).rejects.toMatchObject({ code: "AMEND_TOTAL_BELOW_PAID" });
+        })).rejects.toMatchObject({ code: "AMEND_TOTAL_BELOW_PAID", message: "Tagihan supplier baru lebih kecil dari nominal yang sudah dibayar" });
     });
 });
 
@@ -328,5 +338,82 @@ describe("amendPurchaseOrder — concurrency", () => {
         expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
         const rejected = results.find((r) => r.status === "rejected");
         expect(rejected?.status === "rejected" && rejected.reason).toMatchObject({ statusCode: 409 });
+    });
+});
+
+describe("amendPurchaseOrder — charge categories & supplier payable", () => {
+    let thirdPartyId = 0;
+    beforeEach(async () => {
+        thirdPartyId = (await prisma.purchaseChargeCategory.upsert({ where: { slug: "amend-bea-masuk" }, update: {}, create: { slug: "amend-bea-masuk", name: "Amend Bea Masuk", treatment: "LANDED_COST", billed_by: "THIRD_PARTY" } })).id;
+    });
+    afterEach(async () => { await prisma.purchaseOrderCharge.deleteMany({ where: { category_id: thirdPartyId } }); await prisma.purchaseChargeCategory.deleteMany({ where: { slug: "amend-bea-masuk" } }); });
+
+    test("adding a third-party charge changes total but not supplier payable, so terms may stay", async () => {
+        const po = await ordered({ terms: [{ percent_of_total: 100, due_date: due("2026-12-01") }] });
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Bea masuk",
+            charges: [{ label: "Bea Masuk", charge_type: "FIXED", fixed_amount: 750, category_slug: "amend-bea-masuk" }] });
+        expect(data.supplier_payable_amount).toBe(20000);
+        expect(data.total_amount).toBe(20750);
+        expect(data.payment_terms?.map((term) => term.amount)).toEqual([20000]);
+        expect(data.charges?.[0]).toMatchObject({ category: { slug: "amend-bea-masuk" }, billed_by: "THIRD_PARTY" });
+        const audit = await prisma.purchaseOrderChange.findFirstOrThrow({ where: { po: { slug: po.slug }, type: "AMENDED" } });
+        expect(audit.after).toMatchObject({ total_amount: 20750, supplier_payable_amount: 20000,
+            charges: [{ label: "Bea Masuk", category_name: "Amend Bea Masuk", treatment: "LANDED_COST", billed_by: "THIRD_PARTY" }] });
+    });
+
+    test("a supplier-billed charge change without payment_terms is rejected when terms exist", async () => {
+        const po = await ordered({ terms: [{ percent_of_total: 100, due_date: due("2026-12-01") }] });
+        await expect(amend(po.slug, { expected_version: po.version, reason: "PPN",
+            charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 11, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }] }))
+            .rejects.toMatchObject({ statusCode: 400, code: "AMEND_PAYMENT_TERMS_REQUIRED" });
+    });
+
+    test("nominal terms are balanced against supplier payable, not total", async () => {
+        const po = await ordered({ terms: [{ percent_of_total: 100, due_date: due("2026-12-01") }] });
+        // The last UNPAID term absorbs the remainder, so a typed 20750 becomes the supplier payable 20000.
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Bea masuk + termin",
+            charges: [{ label: "Bea Masuk", charge_type: "FIXED", fixed_amount: 750, category_slug: "amend-bea-masuk" }],
+            payment_terms: [{ slug: po.terms[0]!.slug, amount: 20750, due_date: "2026-12-01" }] });
+        expect(data).toMatchObject({ total_amount: 20750, supplier_payable_amount: 20000 });
+        expect(data.payment_terms?.map((term) => term.amount)).toEqual([20000]);
+    });
+
+    test("an earlier term above the supplier payable is rejected", async () => {
+        const po = await ordered({ terms: [{ percent_of_total: 100, due_date: due("2026-12-01") }] });
+        await expect(amend(po.slug, { expected_version: po.version, reason: "Termin berlebih",
+            charges: [{ label: "Bea Masuk", charge_type: "FIXED", fixed_amount: 750, category_slug: "amend-bea-masuk" }],
+            payment_terms: [{ amount: 20500, due_date: "2026-11-01" }, { slug: po.terms[0]!.slug, amount: 250, due_date: "2026-12-01" }] }))
+            .rejects.toMatchObject({ code: "PAYMENT_TERMS_EXCEED_TOTAL", message: "Nominal termin melebihi tagihan supplier" });
+    });
+
+    test("re-classifying a category in the master does not move the supplier payable of an ORDERED PO that resends its charges", async () => {
+        const po = await ordered({
+            charges: [{ label: "Bea Masuk", charge_type: "FIXED", fixed_amount: 100, category_slug: "amend-bea-masuk" }, { label: "Ongkir", charge_type: "FIXED", fixed_amount: 50, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }],
+            terms: [{ percent_of_total: 100, due_date: due("2026-12-01") }],
+        });
+        const before = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug } });
+        await prisma.purchaseChargeCategory.update({ where: { id: thirdPartyId }, data: { billed_by: "SUPPLIER" } });
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Label",
+            charges: [{ label: "Bea Masuk", charge_type: "FIXED", fixed_amount: 100, category_slug: "amend-bea-masuk" }, { label: "Ongkir lokal", charge_type: "FIXED", fixed_amount: 50, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }] });
+        expect(data.charges?.[0]).toMatchObject({ billed_by: "THIRD_PARTY" });
+        expect(data.supplier_payable_amount).toBe(before.supplier_payable_amount.toNumber());
+    });
+
+    test("adding another charge after a master re-classification keeps the existing charge's snapshot (PO without terms)", async () => {
+        const po = await ordered({ charges: [{ label: "Bea Masuk", charge_type: "FIXED", fixed_amount: 100, category_slug: "amend-bea-masuk" }] });
+        const before = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug } });
+        await prisma.purchaseChargeCategory.update({ where: { id: thirdPartyId }, data: { billed_by: "SUPPLIER" } });
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Tambah ongkir",
+            charges: [{ label: "Bea Masuk", charge_type: "FIXED", fixed_amount: 100, category_slug: "amend-bea-masuk" }, { label: "Ongkir", charge_type: "FIXED", fixed_amount: 50, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }] });
+        expect(data.charges?.map((charge) => charge.billed_by)).toEqual(["THIRD_PARTY", "SUPPLIER"]);
+        expect(data.supplier_payable_amount).toBe(before.supplier_payable_amount.toNumber() + 50);
+    });
+
+    test("an inactive category already on this PO is accepted on a price-only amend that resends charges", async () => {
+        const po = await ordered({ charges: [{ label: "Bea Masuk", charge_type: "FIXED", fixed_amount: 100, category_slug: "amend-bea-masuk" }] });
+        await prisma.purchaseChargeCategory.update({ where: { id: thirdPartyId }, data: { is_active: false } });
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Harga", items: [{ item_slug: po.items[0]!.slug, unit_price: 1100 }],
+            charges: [{ label: "Bea Masuk", charge_type: "FIXED", fixed_amount: 100, category_slug: "amend-bea-masuk" }] });
+        expect(data.version).toBe(po.version + 1);
     });
 });

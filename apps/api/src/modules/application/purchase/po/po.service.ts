@@ -1,5 +1,5 @@
 import { prisma } from "../../../../config/prisma.js";
-import { Prisma, type POWorkOrderAllocation } from "@prisma/client";
+import { Prisma, type POWorkOrderAllocation, type PurchaseChargeBilledBy, type PurchaseChargeTreatment } from "@prisma/client";
 import {
     PurchaseOrderChangeType,
     PurchaseOrderSource,
@@ -13,6 +13,7 @@ import {
 } from "@erp/shared/purchase/po/po.schema";
 import { z } from "zod";
 import { zDate } from "@erp/shared/lib/boundary";
+import { UNIT_PRICE_DECIMALS } from "@erp/shared/lib/unit-price";
 import type {
     QueryPurchaseOrderDTO,
     QueryPurchaseOrderLineDTO,
@@ -22,6 +23,8 @@ import type {
     ResponsePurchaseOrderDTO,
     ResponsePurchaseOrderLineDTO,
     RequestPurchaseOrderDeleteDTO,
+    PurchaseOrderChargeBreakdownDTO,
+    PurchaseOrderChargeInputSchema,
 } from "@erp/shared/purchase/po/po.schema";
 import type {
     RequestPurchaseOrderApproveDTO,
@@ -310,42 +313,116 @@ export function calculatePurchaseOrderTotals(
         subtotalAmountIdr,
         totalAmount: round2(subtotalAmount.add(resolvedCharges.chargeTotal)),
         totalAmountIdr: round2(subtotalAmountIdr.add(resolvedCharges.chargeTotalIdr)),
+        supplierPayableAmount: round2(subtotalAmount.add(resolvedCharges.supplierChargeTotal)),
+        supplierPayableAmountIdr: round2(subtotalAmountIdr.add(resolvedCharges.supplierChargeTotalIdr)),
+        thirdPartyAmount: resolvedCharges.thirdPartyTotal,
+        thirdPartyAmountIdr: resolvedCharges.thirdPartyTotalIdr,
         resolvedCharges: resolvedCharges.charges,
     };
 }
 
 export const round2 = (value: Prisma.Decimal): Prisma.Decimal =>
     value.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+// Unit prices (PO currency and IDR) carry 4 decimals; every amount derived from them stays at 2.
+export const roundUnitPrice = (value: Prisma.Decimal): Prisma.Decimal =>
+    value.toDecimalPlaces(UNIT_PRICE_DECIMALS, Prisma.Decimal.ROUND_HALF_UP);
+
+// Detail-only accounting view, derived from the treatment/billed_by snapshots on each charge row.
+export const chargeBreakdownFromRows = (
+    rows: ReadonlyArray<{ treatment: PurchaseChargeTreatment; billed_by: PurchaseChargeBilledBy; amount: Prisma.Decimal; amount_idr: Prisma.Decimal }>,
+    subtotal: Prisma.Decimal,
+    subtotalIdr: Prisma.Decimal,
+): PurchaseOrderChargeBreakdownDTO => {
+    const pair = (predicate: (row: (typeof rows)[number]) => boolean, base = new Prisma.Decimal(0), baseIdr = new Prisma.Decimal(0)) => {
+        const matched = rows.filter(predicate);
+        return {
+            amount: toMoneyNumber(round2(matched.reduce((sum, row) => sum.add(row.amount), base))),
+            amount_idr: toMoneyNumber(round2(matched.reduce((sum, row) => sum.add(row.amount_idr), baseIdr))),
+        };
+    };
+    return {
+        third_party: pair((row) => row.billed_by === "THIRD_PARTY"),
+        landed_cost: pair((row) => row.treatment === "LANDED_COST", subtotal, subtotalIdr),
+        input_vat: pair((row) => row.treatment === "INPUT_VAT"),
+        prepaid_tax: pair((row) => row.treatment === "PREPAID_TAX"),
+        period_expense: pair((row) => row.treatment === "PERIOD_EXPENSE"),
+    };
+};
 
 // Line snapshot persisted on every item write and frozen at approval.
 export const lineSnapshot = (orderedQty: Prisma.Decimal, unitPrice: Prisma.Decimal, rate: Prisma.Decimal): {
     unit_price_idr: Prisma.Decimal; line_total: Prisma.Decimal; line_total_idr: Prisma.Decimal;
 } => {
     const lineTotal = round2(orderedQty.mul(unitPrice));
-    return { unit_price_idr: round2(unitPrice.mul(rate)), line_total: lineTotal, line_total_idr: round2(lineTotal.mul(rate)) };
+    return { unit_price_idr: roundUnitPrice(unitPrice.mul(rate)), line_total: lineTotal, line_total_idr: round2(lineTotal.mul(rate)) };
 };
 
 // Amounts are estimates until approval locks the rate.
 const isRateLocked = (status: PurchaseOrderStatus): boolean => status !== "DRAFT" && status !== "PENDING_APPROVAL";
 
+export type ChargeCategorySnapshot = { id: number; treatment: PurchaseChargeTreatment; billed_by: PurchaseChargeBilledBy };
 export type ChargeInput = {
     label: string;
     charge_type: "PERCENT" | "FIXED";
     percent_value?: number;
     fixed_amount?: number;
+    category: ChargeCategorySnapshot;
 };
-
 export const chargeInputsFromRows = (rows: ReadonlyArray<{
     label: string;
     charge_type: "PERCENT" | "FIXED";
     percent_value: Prisma.Decimal | null;
     amount: Prisma.Decimal;
+    category_id: number;
+    treatment: PurchaseChargeTreatment;
+    billed_by: PurchaseChargeBilledBy;
 }>): ChargeInput[] => rows.map((row) => ({
     label: row.label,
     charge_type: row.charge_type,
     percent_value: row.percent_value === null ? undefined : row.percent_value.toNumber(),
     fixed_amount: row.percent_value === null ? row.amount.toNumber() : undefined,
+    category: { id: row.category_id, treatment: row.treatment, billed_by: row.billed_by },
 }));
+
+type ChargeWireInput = z.output<typeof PurchaseOrderChargeInputSchema>;
+
+// Resolves category_slug → snapshot inside the caller's transaction. A category this PO already
+// carries keeps the PO's own snapshot (and may be inactive), so neither a retirement nor a
+// re-classification by Accounting changes a PO that merely resends its charges; other categories
+// take the current master values and must be active.
+export async function resolveChargeCategories(
+    tx: Prisma.TransactionClient,
+    inputs: readonly ChargeWireInput[],
+    poId?: string,
+): Promise<ChargeInput[]> {
+    if (inputs.length === 0) return [];
+    const slugs = [...new Set(inputs.map((input) => input.category_slug))];
+    // Key-share lock: a concurrent master delete waits for this write instead of removing the
+    // category between this read and the charge insert (which would surface as an FK error).
+    await tx.$queryRaw<Array<{ id: number }>>`SELECT id FROM purchase_charge_categories WHERE slug IN (${Prisma.join(slugs)}) FOR KEY SHARE`;
+    const [categories, usedRows] = await Promise.all([
+        tx.purchaseChargeCategory.findMany({ where: { slug: { in: slugs } }, select: { id: true, slug: true, treatment: true, billed_by: true, is_active: true } }),
+        poId === undefined ? Promise.resolve([]) : tx.purchaseOrderCharge.findMany({ where: { po_id: poId }, orderBy: { sort_order: "asc" }, select: { category_id: true, treatment: true, billed_by: true } }),
+    ]);
+    const bySlug = new Map(categories.map((category) => [category.slug, category]));
+    const poSnapshots = new Map<number, Omit<ChargeCategorySnapshot, "id">>();
+    for (const row of usedRows) if (!poSnapshots.has(row.category_id)) poSnapshots.set(row.category_id, { treatment: row.treatment, billed_by: row.billed_by });
+    const issues: Array<{ path: Array<string | number>; message: string }> = [];
+    const resolved = inputs.map((input, index): ChargeInput | null => {
+        const category = bySlug.get(input.category_slug);
+        if (!category) { issues.push({ path: ["charges", index, "category_slug"], message: "Jenis biaya tidak ditemukan" }); return null; }
+        const snapshot = poSnapshots.get(category.id);
+        if (!category.is_active && !snapshot) { issues.push({ path: ["charges", index, "category_slug"], message: "Jenis biaya sudah nonaktif" }); return null; }
+        return {
+            label: input.label, charge_type: input.charge_type,
+            ...(input.percent_value === undefined ? {} : { percent_value: input.percent_value }),
+            ...(input.fixed_amount === undefined ? {} : { fixed_amount: input.fixed_amount }),
+            category: { id: category.id, ...(snapshot ?? { treatment: category.treatment, billed_by: category.billed_by }) },
+        };
+    });
+    if (issues.length > 0) throw new ValidationError("Jenis biaya tidak valid", issues);
+    return resolved.filter((charge): charge is ChargeInput => charge !== null);
+}
 
 export type ResolvedCharge = {
     label: string;
@@ -354,6 +431,9 @@ export type ResolvedCharge = {
     amount: Prisma.Decimal;
     amountIdr: Prisma.Decimal;
     sortOrder: number;
+    categoryId: number;
+    treatment: PurchaseChargeTreatment;
+    billedBy: PurchaseChargeBilledBy;
 };
 
 type PurchaseOrderTotals = {
@@ -361,6 +441,11 @@ type PurchaseOrderTotals = {
     subtotalAmountIdr: Prisma.Decimal;
     totalAmount: Prisma.Decimal;
     totalAmountIdr: Prisma.Decimal;
+    // Goods + charges billed by the supplier: payment-term basis.
+    supplierPayableAmount: Prisma.Decimal;
+    supplierPayableAmountIdr: Prisma.Decimal;
+    thirdPartyAmount: Prisma.Decimal;
+    thirdPartyAmountIdr: Prisma.Decimal;
     resolvedCharges: ResolvedCharge[];
 };
 
@@ -368,7 +453,11 @@ export const calculatePurchaseOrderCharges = (
     subtotal: Prisma.Decimal,
     exchangeRate: Prisma.Decimal,
     charges: ChargeInput[],
-): { charges: ResolvedCharge[]; chargeTotal: Prisma.Decimal; chargeTotalIdr: Prisma.Decimal } => {
+): {
+    charges: ResolvedCharge[]; chargeTotal: Prisma.Decimal; chargeTotalIdr: Prisma.Decimal;
+    supplierChargeTotal: Prisma.Decimal; supplierChargeTotalIdr: Prisma.Decimal;
+    thirdPartyTotal: Prisma.Decimal; thirdPartyTotalIdr: Prisma.Decimal;
+} => {
     const resolved = charges.map((charge, sortOrder): ResolvedCharge => {
         const percentValue = charge.charge_type === "PERCENT" && charge.percent_value !== undefined
             ? new Prisma.Decimal(charge.percent_value) : null;
@@ -378,12 +467,19 @@ export const calculatePurchaseOrderCharges = (
         return {
             label: charge.label.trim(), chargeType: charge.charge_type, percentValue,
             amount, amountIdr: round2(amount.mul(exchangeRate)), sortOrder,
+            categoryId: charge.category.id, treatment: charge.category.treatment, billedBy: charge.category.billed_by,
         };
     });
+    const sumWhere = (predicate: (charge: ResolvedCharge) => boolean, pick: (charge: ResolvedCharge) => Prisma.Decimal) =>
+        round2(resolved.filter(predicate).reduce((sum, charge) => sum.add(pick(charge)), new Prisma.Decimal(0)));
     return {
         charges: resolved,
-        chargeTotal: round2(resolved.reduce((sum, charge) => sum.add(charge.amount), new Prisma.Decimal(0))),
-        chargeTotalIdr: round2(resolved.reduce((sum, charge) => sum.add(charge.amountIdr), new Prisma.Decimal(0))),
+        chargeTotal: sumWhere(() => true, (c) => c.amount),
+        chargeTotalIdr: sumWhere(() => true, (c) => c.amountIdr),
+        supplierChargeTotal: sumWhere((c) => c.billedBy === "SUPPLIER", (c) => c.amount),
+        supplierChargeTotalIdr: sumWhere((c) => c.billedBy === "SUPPLIER", (c) => c.amountIdr),
+        thirdPartyTotal: sumWhere((c) => c.billedBy === "THIRD_PARTY", (c) => c.amount),
+        thirdPartyTotalIdr: sumWhere((c) => c.billedBy === "THIRD_PARTY", (c) => c.amountIdr),
     };
 };
 
@@ -393,12 +489,15 @@ export type ResolvedPaymentTerm = {
     amountIdr: Prisma.Decimal; sortOrder: number;
 };
 
+// The IDR basis is passed in (sum of per-part IDR roundings), never recomputed as round(total × rate):
+// with a fractional rate the two differ by 0.01 and amend equality checks would fail.
+export type PaymentTermBasis = { amount: Prisma.Decimal; amountIdr: Prisma.Decimal };
 export const calculatePurchaseOrderPaymentTerms = (
-    totalAmount: Prisma.Decimal,
-    exchangeRate: Prisma.Decimal,
+    basis: PaymentTermBasis,
     terms: PaymentTermInput[],
 ): ResolvedPaymentTerm[] => {
-    const totalAmountIdr = round2(totalAmount.mul(exchangeRate));
+    const totalAmount = basis.amount;
+    const totalAmountIdr = basis.amountIdr;
     let allocated = new Prisma.Decimal(0);
     let allocatedIdr = new Prisma.Decimal(0);
     return terms.map((term, sortOrder) => {
@@ -451,6 +550,8 @@ export type LockedPurchaseOrderRow = {
     total_amount_idr: Prisma.Decimal;
     subtotal_amount: Prisma.Decimal;
     subtotal_amount_idr: Prisma.Decimal;
+    supplier_payable_amount: Prisma.Decimal;
+    supplier_payable_amount_idr: Prisma.Decimal;
     payment_status: "UNPAID" | "PARTIALLY_PAID" | "PAID";
     ordered_by: string | null;
     ordered_at: Date | null;
@@ -488,6 +589,7 @@ const PURCHASE_ORDER_COLUMNS = `
     exchange_rate, exchange_rate_date, po.exchange_rate_history_id, version, po_date, expected_delivery_date,
     notes, total_amount, total_amount_idr, ordered_by, ordered_at,
     po.cancelled_by, po.cancelled_at, po.subtotal_amount, po.subtotal_amount_idr,
+    po.supplier_payable_amount, po.supplier_payable_amount_idr,
     po.payment_status, po.destination_warehouse_id, po.created_by, supplier.source AS supplier_source,
     supplier.is_fragrance AS supplier_is_fragrance
 `;
@@ -695,6 +797,8 @@ export type PurchaseOrderDetailPayload = {
     charges: Array<{
         slug: string; label: string; charge_type: "PERCENT" | "FIXED";
         percent_value: Prisma.Decimal | null; amount: Prisma.Decimal; amount_idr: Prisma.Decimal;
+        treatment: PurchaseChargeTreatment; billed_by: PurchaseChargeBilledBy;
+        category: { slug: string; name: string };
     }>;
     payment_terms: Array<{
         slug: string; percent_of_total: Prisma.Decimal; due_date: Date; amount: Prisma.Decimal;
@@ -715,6 +819,7 @@ type PurchaseOrderTimelineEntry = NonNullable<ResponsePurchaseOrderDTO["timeline
 
 const toNumber = (value: Prisma.Decimal): number => Number(value.toFixed());
 const toMoneyNumber = (value: Prisma.Decimal): number => Number(value.toFixed(2));
+const toUnitPriceNumber = (value: Prisma.Decimal): number => Number(value.toFixed(UNIT_PRICE_DECIMALS));
 const toDate = (value: Date | null): Date | null =>
     value ? new Date(value.toISOString()) : null;
 
@@ -795,6 +900,8 @@ export function mapPurchaseOrderDetail(
         total_amount_idr: toMoneyNumber(payload.po.total_amount_idr),
         subtotal_amount: toMoneyNumber(payload.po.subtotal_amount),
         subtotal_amount_idr: toMoneyNumber(payload.po.subtotal_amount_idr),
+        supplier_payable_amount: toMoneyNumber(payload.po.supplier_payable_amount),
+        supplier_payable_amount_idr: toMoneyNumber(payload.po.supplier_payable_amount_idr),
         payment_status: payload.po.payment_status,
         ordered_by: payload.po.ordered_by,
         ordered_at: payload.po.ordered_at,
@@ -819,7 +926,7 @@ export function mapPurchaseOrderDetail(
             open_qty: toNumber(item.open_qty),
             manual_qty: toNumber(item.manual_qty),
             unit_price: toNumber(item.unit_price),
-            unit_price_idr: toMoneyNumber(item.unit_price_idr),
+            unit_price_idr: toUnitPriceNumber(item.unit_price_idr),
             line_total: toMoneyNumber(item.line_total),
             line_total_idr: toMoneyNumber(item.line_total_idr),
             expected_delivery_date: toDate(item.expected_delivery_date),
@@ -870,7 +977,9 @@ export function mapPurchaseOrderDetail(
             slug: charge.slug, label: charge.label, charge_type: charge.charge_type,
             percent_value: charge.percent_value === null ? null : toMoneyNumber(charge.percent_value),
             amount: toMoneyNumber(charge.amount), amount_idr: toMoneyNumber(charge.amount_idr),
+            category: charge.category, treatment: charge.treatment, billed_by: charge.billed_by,
         })),
+        charge_breakdown: chargeBreakdownFromRows(payload.charges, payload.po.subtotal_amount, payload.po.subtotal_amount_idr),
         payment_terms: payload.payment_terms.map((term) => ({
             slug: term.slug, percent_of_total: toMoneyNumber(term.percent_of_total), due_date: term.due_date,
             amount: toMoneyNumber(term.amount), amount_idr: toMoneyNumber(term.amount_idr), status: term.status,
@@ -928,6 +1037,8 @@ export type PurchaseOrderListRowPayload = {
     total_amount_idr: Prisma.Decimal;
     subtotal_amount: Prisma.Decimal;
     subtotal_amount_idr: Prisma.Decimal;
+    supplier_payable_amount: Prisma.Decimal;
+    supplier_payable_amount_idr: Prisma.Decimal;
     payment_status: "UNPAID" | "PARTIALLY_PAID" | "PAID";
     ordered_by: string | null;
     ordered_at: Date | null;
@@ -969,6 +1080,8 @@ export function mapPurchaseOrderListRow(
         total_amount_idr: toMoneyNumber(row.total_amount_idr),
         subtotal_amount: toMoneyNumber(row.subtotal_amount),
         subtotal_amount_idr: toMoneyNumber(row.subtotal_amount_idr),
+        supplier_payable_amount: toMoneyNumber(row.supplier_payable_amount),
+        supplier_payable_amount_idr: toMoneyNumber(row.supplier_payable_amount_idr),
         payment_status: row.payment_status,
         ordered_by: row.ordered_by,
         ordered_at: row.ordered_at,
@@ -1104,12 +1217,14 @@ export const updateDraftFinancials = async (
     if (po.version !== body.expected_version) stalePurchaseOrder();
 
     const items = await tx.purchaseOrderItem.findMany({ where: { po_id: po.id }, select: { ordered_qty: true, unit_price: true } });
-    const charges = body.charges ?? chargeInputsFromRows(await tx.purchaseOrderCharge.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } }));
+    const charges = body.charges === undefined
+        ? chargeInputsFromRows(await tx.purchaseOrderCharge.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } }))
+        : await resolveChargeCategories(tx, body.charges, po.id);
     const totals = calculatePurchaseOrderTotals(items.map((item) => ({ orderedQty: item.ordered_qty, unitPrice: item.unit_price })), po.exchange_rate, charges);
     assertPurchaseTotalsWithinBounds(totals);
     const terms = body.payment_terms === undefined
-        ? calculatePurchaseOrderPaymentTerms(totals.totalAmount, po.exchange_rate, await tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } }).then((rows) => rows.map((term) => ({ percent_of_total: term.percent_of_total.toNumber(), due_date: term.due_date }))))
-        : calculatePurchaseOrderPaymentTerms(totals.totalAmount, po.exchange_rate, body.payment_terms);
+        ? calculatePurchaseOrderPaymentTerms({ amount: totals.supplierPayableAmount, amountIdr: totals.supplierPayableAmountIdr }, await tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } }).then((rows) => rows.map((term) => ({ percent_of_total: term.percent_of_total.toNumber(), due_date: term.due_date }))))
+        : calculatePurchaseOrderPaymentTerms({ amount: totals.supplierPayableAmount, amountIdr: totals.supplierPayableAmountIdr }, body.payment_terms);
 
     // Financial totals are coupled: charges change the base used for payment
     // term amounts. Replace both child collections atomically while leaving PO
@@ -1119,7 +1234,7 @@ export const updateDraftFinancials = async (
     await createChargesAndPaymentTerms(tx, po.id, totals.resolvedCharges, terms);
     // The PO row is held by lockPurchaseOrder for this transaction, so this
     // single-record update cannot reach P2025 without an invariant violation.
-    await tx.purchaseOrder.update({ where: { id: po.id }, data: { total_amount: totals.totalAmount, total_amount_idr: totals.totalAmountIdr, subtotal_amount: totals.subtotalAmount, subtotal_amount_idr: totals.subtotalAmountIdr, version: { increment: 1 }, updated_by: actorEmail } });
+    await tx.purchaseOrder.update({ where: { id: po.id }, data: { total_amount: totals.totalAmount, total_amount_idr: totals.totalAmountIdr, supplier_payable_amount: totals.supplierPayableAmount, supplier_payable_amount_idr: totals.supplierPayableAmountIdr, subtotal_amount: totals.subtotalAmount, subtotal_amount_idr: totals.subtotalAmountIdr, version: { increment: 1 }, updated_by: actorEmail } });
     return po.slug;
 }).then((resultSlug) => resolveDetail(resultSlug, actor, false));
 
@@ -1138,6 +1253,7 @@ const createChargesAndPaymentTerms = async (
                 slug: makeSlug("poc"), po_id: poId, label: charge.label,
                 charge_type: charge.chargeType, percent_value: charge.percentValue,
                 amount: charge.amount, amount_idr: charge.amountIdr, sort_order: charge.sortOrder,
+                category_id: charge.categoryId, treatment: charge.treatment, billed_by: charge.billedBy,
             })),
         });
     }
@@ -1252,7 +1368,7 @@ export async function resolveDetail(
                 orderBy: { submission_no: "asc" as const },
                 include: { corrections: { orderBy: { created_at: "asc" as const }, include: { anchor_rm: { select: { slug: true, barcode: true, name: true } } } } },
             },
-            charges: { orderBy: { sort_order: "asc" as const } },
+            charges: { orderBy: { sort_order: "asc" as const }, include: { category: { select: { slug: true, name: true } } } },
             payment_terms: { orderBy: { sort_order: "asc" as const } },
         },
     });
@@ -1609,6 +1725,8 @@ export const list = async (
             total_amount_idr: row.total_amount_idr,
             subtotal_amount: row.subtotal_amount,
             subtotal_amount_idr: row.subtotal_amount_idr,
+            supplier_payable_amount: row.supplier_payable_amount,
+            supplier_payable_amount_idr: row.supplier_payable_amount_idr,
             payment_status: row.payment_status,
             ordered_by: row.ordered_by,
             ordered_at: row.ordered_at,
@@ -1769,7 +1887,7 @@ export const listLines = async (
                 cancelled_qty: toNumber(row.cancelled_qty),
                 open_qty: toNumber(openQty),
                 unit_price: toNumber(row.unit_price),
-                unit_price_idr: toMoneyNumber(row.unit_price_idr ?? fallback.unit_price_idr),
+                unit_price_idr: toUnitPriceNumber(row.unit_price_idr ?? fallback.unit_price_idr),
                 line_total: toMoneyNumber(row.line_total ?? fallback.line_total),
                 line_total_idr: toMoneyNumber(row.line_total_idr ?? fallback.line_total_idr),
                 expected_delivery_date: toDate(row.expected_delivery_date),
@@ -1928,6 +2046,8 @@ export const listApprovals = async (
             total_amount_idr: row.total_amount_idr,
             subtotal_amount: row.subtotal_amount,
             subtotal_amount_idr: row.subtotal_amount_idr,
+            supplier_payable_amount: row.supplier_payable_amount,
+            supplier_payable_amount_idr: row.supplier_payable_amount_idr,
             payment_status: row.payment_status,
             ordered_by: row.ordered_by,
             ordered_at: row.ordered_at,
@@ -2440,7 +2560,7 @@ async function syncMasterPrices(
         if (!item.supplierMaterialId) {
             throw new ValidationError("Supplier belum terdaftar untuk RM ini");
         }
-        return Prisma.sql`(${item.supplierMaterialId}::integer, ${item.unitPrice.toFixed(2)}::numeric)`;
+        return Prisma.sql`(${item.supplierMaterialId}::integer, ${item.unitPrice.toFixed(UNIT_PRICE_DECIMALS)}::numeric)`;
     });
     if (writes.length === 0) return;
 
@@ -2547,10 +2667,10 @@ export const createDraft = async (
                 unitPrice: item.unitPrice,
             })),
             exchangeRate,
-            body.charges,
+            await resolveChargeCategories(tx, body.charges ?? []),
         );
         assertPurchaseTotalsWithinBounds(totals);
-        const terms = calculatePurchaseOrderPaymentTerms(totals.totalAmount, exchangeRate, body.payment_terms ?? []);
+        const terms = calculatePurchaseOrderPaymentTerms({ amount: totals.supplierPayableAmount, amountIdr: totals.supplierPayableAmountIdr }, body.payment_terms ?? []);
         await syncMasterPrices(tx, validated);
         const po = await tx.purchaseOrder.create({
             data: {
@@ -2569,6 +2689,8 @@ export const createDraft = async (
                 notes: body.notes ?? null,
                 total_amount: totals.totalAmount,
                 total_amount_idr: totals.totalAmountIdr,
+                supplier_payable_amount: totals.supplierPayableAmount,
+                supplier_payable_amount_idr: totals.supplierPayableAmountIdr,
                 subtotal_amount: totals.subtotalAmount,
                 subtotal_amount_idr: totals.subtotalAmountIdr,
                 created_by: actorEmail,
@@ -2650,6 +2772,8 @@ const transitionDraftPurchaseOrder = async (
                 source,
                 total_amount: totals.totalAmount,
                 total_amount_idr: totals.totalAmountIdr,
+                supplier_payable_amount: totals.supplierPayableAmount,
+                supplier_payable_amount_idr: totals.supplierPayableAmountIdr,
                 subtotal_amount: totals.subtotalAmount,
                 subtotal_amount_idr: totals.subtotalAmountIdr,
                 updated_by: actorEmail,
@@ -2749,7 +2873,7 @@ async function computeLockedAmounts(tx: Prisma.TransactionClient, poId: string, 
     ]);
     const totals = calculatePurchaseOrderTotals(items.map((item) => ({ orderedQty: item.ordered_qty, unitPrice: item.unit_price })), rate, chargeInputsFromRows(chargeRows));
     assertPurchaseTotalsWithinBounds(totals);
-    const terms = calculatePurchaseOrderPaymentTerms(totals.totalAmount, rate, termRows.map((term) => ({ percent_of_total: term.percent_of_total.toNumber(), due_date: term.due_date })));
+    const terms = calculatePurchaseOrderPaymentTerms({ amount: totals.supplierPayableAmount, amountIdr: totals.supplierPayableAmountIdr }, termRows.map((term) => ({ percent_of_total: term.percent_of_total.toNumber(), due_date: term.due_date })));
     return { items, totals, terms };
 }
 
@@ -2773,6 +2897,10 @@ export const previewPurchaseOrderApproval = async (slug: string, actor: RequestU
             total_amount: toMoneyNumber(totals.totalAmount),
             total_amount_idr: toMoneyNumber(totals.totalAmountIdr),
             draft_total_amount_idr: toMoneyNumber(po.total_amount_idr),
+            supplier_payable_amount: toMoneyNumber(totals.supplierPayableAmount),
+            supplier_payable_amount_idr: toMoneyNumber(totals.supplierPayableAmountIdr),
+            third_party_amount: toMoneyNumber(totals.thirdPartyAmount),
+            third_party_amount_idr: toMoneyNumber(totals.thirdPartyAmountIdr),
         });
     });
 
@@ -2829,6 +2957,7 @@ export const approvePurchaseOrder = async (
             exchange_rate: resolved.rate, exchange_rate_date: resolved.fetchedAt ? jakartaDay(resolved.fetchedAt) : null, exchange_rate_history_id: resolved.snapshotId,
             subtotal_amount: locked.totals.subtotalAmount, subtotal_amount_idr: locked.totals.subtotalAmountIdr,
             total_amount: locked.totals.totalAmount, total_amount_idr: locked.totals.totalAmountIdr,
+            supplier_payable_amount: locked.totals.supplierPayableAmount, supplier_payable_amount_idr: locked.totals.supplierPayableAmountIdr,
         } });
         await tx.purchaseOrderChange.create({ data: { po_id: po.id, type: "APPROVED", reason: null, before: { status: "PENDING_APPROVAL", version: po.version }, after: { status: "ORDERED", version: po.version + 1, po_number: poNumber, exchange_rate: resolved.rate.toNumber(), exchange_rate_history_id: resolved.snapshotId }, created_by: actorEmail } });
         if (allocations.length > 0) {
@@ -2899,7 +3028,7 @@ async function freezeCorrectionOutcomes(tx: Prisma.TransactionClient, poId: stri
         tx.purchaseOrderCharge.findMany({ where: { po_id: poId }, orderBy: { sort_order: "asc" }, select: { charge_type: true, percent_value: true, amount: true } }),
     ]);
     const rows: CorrectionRowsSnapshot = {
-        items: items.map((item) => ({ rm_slug: item.rm.slug, ordered_qty: toMoneyNumber(item.ordered_qty), unit_price: toMoneyNumber(item.unit_price) })),
+        items: items.map((item) => ({ rm_slug: item.rm.slug, ordered_qty: toMoneyNumber(item.ordered_qty), unit_price: toUnitPriceNumber(item.unit_price) })),
         payment_terms: terms.map((term) => ({ percent_of_total: toMoneyNumber(term.percent_of_total), due_date: toCorrectionDay(term.due_date) })),
         charges: charges.map((charge) => ({
             charge_type: charge.charge_type,
@@ -2970,7 +3099,7 @@ async function buildCorrectionRows(
         let anchor: { anchor_rm_id: string | null; anchor_sort_order: number | null };
         if (correction.scope === "PO_ITEM") {
             const item = items.find((row) => row.rm.slug === correction.rm_slug) ?? anchorMissing();
-            previous = toMoneyNumber(correction.field === "ordered_qty" ? item.ordered_qty : item.unit_price);
+            previous = correction.field === "ordered_qty" ? toMoneyNumber(item.ordered_qty) : toUnitPriceNumber(item.unit_price);
             anchor = { anchor_rm_id: item.rm_id, anchor_sort_order: null };
         } else if (correction.scope === "PAYMENT_TERM") {
             const term = terms.find((row) => row.sort_order === correction.sort_order) ?? anchorMissing();
@@ -3289,6 +3418,7 @@ export const cancelPurchaseOrder = async (
                 missing: item.missing.toFixed(),
             })),
         );
+        const chargeRows = await tx.purchaseOrderCharge.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } });
         const totals = calculatePurchaseOrderTotals(
             items.map((item) => ({
                 orderedQty: item.ordered_qty.minus(
@@ -3297,7 +3427,12 @@ export const cancelPurchaseOrder = async (
                 unitPrice: item.unit_price,
             })),
             po.exchange_rate,
+            chargeInputsFromRows(chargeRows),
         );
+        // Keep stored charge rows consistent with the recomputed totals: PERCENT follows the new subtotal, FIXED is unchanged.
+        // Payment terms and payment status are deliberately left as they are (spec §4.4).
+        await tx.purchaseOrderCharge.deleteMany({ where: { po_id: po.id } });
+        await createChargesAndPaymentTerms(tx, po.id, totals.resolvedCharges, []);
 
         const cancelled = finalStatus === "CANCELLED";
         const updated = await tx.purchaseOrder.updateMany({
@@ -3309,6 +3444,10 @@ export const cancelPurchaseOrder = async (
                 cancelled_at: cancelled ? new Date() : null,
                 total_amount: totals.totalAmount,
                 total_amount_idr: totals.totalAmountIdr,
+                subtotal_amount: totals.subtotalAmount,
+                subtotal_amount_idr: totals.subtotalAmountIdr,
+                supplier_payable_amount: totals.supplierPayableAmount,
+                supplier_payable_amount_idr: totals.supplierPayableAmountIdr,
                 updated_by: actorEmail,
             },
         });
@@ -3435,10 +3574,10 @@ export const replaceDraft = async (
                     unitPrice: item.unitPrice,
                 })),
                 exchangeRate,
-                body.charges,
+                await resolveChargeCategories(tx, body.charges ?? [], po.id),
             );
             assertPurchaseTotalsWithinBounds(totals);
-            const terms = calculatePurchaseOrderPaymentTerms(totals.totalAmount, exchangeRate, body.payment_terms ?? []);
+            const terms = calculatePurchaseOrderPaymentTerms({ amount: totals.supplierPayableAmount, amountIdr: totals.supplierPayableAmountIdr }, body.payment_terms ?? []);
             await syncMasterPrices(tx, validated);
 
             // Delete child allocations before items: po_work_order_allocations
@@ -3475,6 +3614,8 @@ export const replaceDraft = async (
                     notes: body.notes ?? null,
                     total_amount: totals.totalAmount,
                     total_amount_idr: totals.totalAmountIdr,
+                    supplier_payable_amount: totals.supplierPayableAmount,
+                    supplier_payable_amount_idr: totals.supplierPayableAmountIdr,
                     subtotal_amount: totals.subtotalAmount,
                     subtotal_amount_idr: totals.subtotalAmountIdr,
                     version: po.version + 1,
