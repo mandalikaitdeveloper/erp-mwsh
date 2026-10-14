@@ -2006,6 +2006,9 @@ psql "$ADMIN" -c "DROP DATABASE \"$DB\""
 | 14 | inline | `po-timeline.test.tsx` RED (label dokumen tidak ada) → GREEN | — | 0 | RED: text tidak ditemukan; GREEN: 8 pass; tsc 0; ui purchase 258 pass. Ditemukan dan dibersihkan duplikasi label/render akibat edit ganda | — |
 | 15 | inline | temuan menengah: `pay-term-dialog.test.tsx` RED (tanpa gate, 1 fail) → GREEN (2 pass); tsc 0; ui purchase 260 pass; check 0 error, 1 warn F003 advisory (`po-detail.tsx` 414 baris) | — | 0 | gate Can ditambahkan; bukti keamanan FE diperbarui | — |
 | 15 | inline | code review #1: `term-document-list.test.tsx` RED (1 fail) → GREEN (2 pass); #2: `po-term-dialogs.tsx` (po-detail 414 → 389 baris); ui purchase 262 pass; logic 234 pass; check 0 error 0 warn | — | 0 | F003 tidak lagi muncul | — |
+| 16 | inline | PRD, business-flow, API README, halaman panduan diperbarui; `check:workflow`; `git diff --check` | — | 0 | workflow 0 error; diff check bersih | — |
+| 17 | inline | gate fresh (DB test saja): api `check`; api purchase 472 pass / 0 fail; web `check` 0 error 0 warn; web logic 1268 pass; web ui 266 pass; parity 0 error; shared (sesudah assert count 30→33 karena 3 key `document` baru) 687 pass; security PASS 46 file 2 scope | test DB | 0 | Gate pertama gagal dua kali: shared (assert jumlah key) dan security (format bukti tanpa `Findings:`/`Re-review:`). Keduanya diperbaiki dan diulang | review seluruh branch (menunggu persetujuan user) |
+| — | — | Verifikasi produksi (read-only) | `mandalika` | — | tidak ada migrasi `po_term_documents` dan tabel belum ada di produksi; tidak ada perubahan database produksi | rollout menunggu persetujuan |
 | — | — | Browser verification (Task 14 Step 6) | — | — | skipped — not requested (keputusan user 2026-10-14) | — |
 
 ## Self-Review (plan vs spec)

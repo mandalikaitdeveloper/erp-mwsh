@@ -351,6 +351,24 @@ paid term's non-null `paid_at` and `paid_by`, while `reason` is nonblank.
 | Method + Path | Permission | Status |
 |---|---|---|
 | `PATCH /purchase/po/:slug/payment-terms/:term_slug/unpay` | existing category-scoped `pay` permission | 200 |
+| `POST /purchase/po/:slug/payment-terms/:term_slug/documents` | category-scoped `document` permission | 201 |
+| `DELETE /purchase/po/:slug/payment-terms/:term_slug/documents/:document_slug` | category-scoped `document` permission | 200 |
+| `GET /purchase/po/:slug/payment-terms/:term_slug/documents/:document_slug/download` | category-scoped `read` permission | 200 |
+
+Upload is `multipart/form-data` with one `file` per request (≤ 50 MB; PDF, JPEG,
+PNG, or WebP, verified by content), plus `document_type`
+(`SUPPLIER_INVOICE` | `PAYMENT_PROOF` | `OTHER`) and `title` (1–120 characters):
+
+```bash
+curl -X POST "$API/purchase/po/$PO/payment-terms/$TERM/documents" \
+  -H "Authorization: Bearer $TOKEN" \
+  -F file=@inv.pdf -F document_type=SUPPLIER_INVOICE -F title=INV-001
+```
+
+Delete takes a JSON body `{ "reason": "..." }` (1–500 characters). Download returns
+`{ url, expires_at }`; the URL is a short-lived presigned S3 link. Upload above
+25 MB needs the ERP nginx vhost `client_max_body_size` raised to `60m` at deploy
+time.
 
 Errors are 400 for invalid input or a term that is not PAID; 422 for a DRAFT
 PO domain rule; 403 for missing permission; 404 for a missing PO/term; and 409

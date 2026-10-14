@@ -21,8 +21,12 @@ Temuan:
 - **Rendah — URL presign dipercaya dari respons API.** Respons sudah divalidasi `z.string().url()`. Tidak ada input pengguna yang sampai ke URL ini.
 - **Menengah (UX, bukan keamanan) — dialog bayar menampilkan dropzone tanpa memeriksa permission `document`.** User yang hanya punya `pay` bisa membayar termin, lalu unggahan gagal dengan 403 setelah pembayaran berhasil. Server tetap menolak dengan benar, tetapi pengalamannya membingungkan. Usul: bungkus bagian dokumen di `PayTermDialog` dengan `<Can perm={documentPermission}>` dan tampilkan dropzone hanya bila permission ada.
 
+Findings: tidak ada temuan blokir; catatan rendah dan satu temuan menengah (UX/permission) dicatat di bagian Review.
+
 Remediation: temuan menengah diperbaiki (`PayTermDialog` membungkus bagian dokumen dengan `<Can perm={documentPermission}>`; test `pay-term-dialog.test.tsx` membuktikan gate: tanpa gate test gagal, dengan gate lulus).
 
 Keputusan user (2026-10-14): perbaiki temuan menengah. Diperbaiki.
+
+Re-review: diperiksa ulang setelah perbaikan code review (`2fe5c578`: unduhan tidak memanggil API saat popup diblokir; dialog termin dipindah ke `po-term-dialogs.tsx`). Tidak menambah sink render atau storage.
 
 Status: PASS

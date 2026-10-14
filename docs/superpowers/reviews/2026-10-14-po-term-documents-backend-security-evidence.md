@@ -24,4 +24,6 @@ Remediation: tidak ada temuan blokir. Catatan rendah menunggu keputusan user.
 
 Keputusan user (2026-10-14): gate disetujui; catatan rendah `original_name` dicatat sebagai follow-up, bukan blokir.
 
+Re-review: diperiksa ulang setelah perbaikan review (`221dfa72`: uji kegagalan pembersihan S3); tidak ada perubahan permukaan keamanan.
+
 Status: PASS

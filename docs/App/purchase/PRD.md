@@ -217,6 +217,9 @@ Dua mekanisme berbeda, keduanya wajib dipertahankan:
 | Batalkan sisa PO | `order` | Batalkan qty outstanding per item + distribusinya ke alokasi WO |
 | Tandai termin lunas | `pay` | Satu termin per aksi pada PO non-DRAFT, memperbarui payment status PO |
 | **Batalkan pelunasan termin** *(v2, §12.1)* | `pay` | Satu termin per aksi, alasan wajib, membuka kembali termin dari penguncian amend |
+| Unggah dokumen termin | `document` | Satu file per unggahan (PDF/JPEG/PNG/WebP, maks. 50 MB, dicek isi file), jenis + judul; banyak dokumen per termin, maks. 30 aktif; status PO ORDERED/PARTIALLY_RECEIVED/RECEIVED |
+| Hapus dokumen termin | `document` | Soft delete dengan alasan wajib; file di S3 tetap; tercatat di timeline |
+| Unduh dokumen termin | `read` | URL presign berumur pendek; dokumen terhapus tidak bisa diunduh |
 | Posting penerimaan | `receive` | Multi-item dalam **satu gudang per receipt**, dengan missing qty & over-receipt; gudang berbeda memerlukan receipt terpisah |
 | Reversal penerimaan | `reverse` | Membalik satu receipt item di periode berjalan |
 | Pandangan PO per kategori/status | `read` (difilter) | Daftar PO generik dengan filter kategori dan status; dipakai untuk pandangan PO yang masih terbuka |
@@ -258,6 +261,9 @@ Kode error yang harus tetap bermakna di desain baru:
 | `AMEND_CURRENCY_REQUIRES_ALL_PRICES` / `AMEND_CURRENCY_REQUIRES_CHARGES` | Ganti mata uang tanpa harga baru semua item / tanpa biaya |
 | `PAYMENT_TERM_ALREADY_PAID` | Termin dibayar dua kali |
 | `PAYMENT_TERM_NOT_PAID` *(v2, §12.1)* | Pembatalan pelunasan atas termin yang belum lunas |
+| `PAYMENT_TERM_DOCUMENT_LIMIT` | Termin sudah memiliki 30 dokumen aktif |
+| `PAYMENT_TERM_HAS_DOCUMENTS` | Amend menghilangkan termin yang masih memiliki dokumen aktif |
+| `FILE_TOO_LARGE` (413) | Berkas melebihi 50 MB |
 | `PURCHASE_PO_NOT_FOUND` / `PURCHASE_PO_ITEM_NOT_FOUND` | Target tidak ada atau di luar cakupan user |
 | `PURCHASE_RECEIPT_IDEMPOTENCY_CONFLICT` | Idempotency key dipakai ulang dengan payload berbeda |
 | `PURCHASE_RECEIPT_DATE_OUTSIDE_CORRECTION_WINDOW` | Tanggal receipt di luar jendela 0–6 bulan |

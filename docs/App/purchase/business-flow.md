@@ -328,6 +328,23 @@ Alur paling sederhana, sengaja satu termin per aksi.
 
 **Tidak ada pembatalan pembayaran (v1).** Termin yang salah ditandai lunas hanya bisa diperbaiki lewat amend, dan amend justru mengunci termin yang sudah lunas. **Ini jalan buntu operasional** — satu-satunya jalan keluar di v1 adalah tulis langsung ke DB.
 
+### 8.0 Dokumen termin (invoice supplier & bukti bayar)
+
+Dialog "Bayar" menandai termin lunas dan dapat melampirkan **satu** dokumen opsional; dokumen berikutnya ditambah lewat "Tambah dokumen". Bayar tidak memeriksa dokumen, dan unpay tidak mengubahnya.
+
+**Unggah** (`POST …/payment-terms/:term_slug/documents`, multipart `file`, `document_type`, `title`)
+1. Pra-cek tanpa lock: PO ada → permission `document` (per kategori) → status ORDERED/PARTIALLY_RECEIVED/RECEIVED → termin ada → dokumen aktif < 30.
+2. Validasi file: tidak kosong, ≤ 50 MB, dan isi file (magic bytes) cocok dengan tipe yang dideklarasikan (PDF, JPEG, PNG, WebP).
+3. S3 ditulis lebih dulu di luar lock PO; kunci objek berupa UUID dan ekstensi hasil deteksi.
+4. Transaksi: kunci PO → ulangi cek permission, status, termin, dan batas → insert dokumen + timeline `PAYMENT_TERM_DOCUMENT_ADDED`. Versi PO **tidak** naik.
+5. Jika transaksi gagal, objek S3 dihapus (best effort); kegagalan penghapusan dicatat sebagai objek yatim.
+
+**Hapus** (`DELETE …/documents/:document_slug`, `reason` wajib): soft delete (`deleted_at`, `deleted_by`, `delete_reason`) di bawah lock PO; file S3 tetap; timeline `PAYMENT_TERM_DOCUMENT_REMOVED`. Dokumen yang sudah dihapus tidak bisa diunduh (404).
+
+**Unduh** (`GET …/documents/:document_slug/download`, permission `read`): mengembalikan URL presign berumur `S3_PRESIGNED_TTL_SEC`. Respons detail PO hanya memuat metadata, tanpa URL.
+
+**Interaksi dengan amend:** amend yang menghilangkan termin berdokumen ditolak (`PAYMENT_TERM_HAS_DOCUMENTS`); termin yang dipertahankan (slug sama) tetap memegang dokumennya.
+
 ### 8.1 Batalkan pelunasan termin — kontrak v2
 
 Sudah diputuskan; kontrak lengkapnya di [`PRD.md` §12.1](./PRD.md). Bentuk flow-nya cermin dari pembayaran:

@@ -49,7 +49,7 @@ test("registry has only category-scoped PO lifecycle permissions", () => {
   expect(PERMISSIONS.purchase.localApprove).toBe("purchase:po:local:approve");
   expect(PERMISSIONS.purchase.fragranceCandidateApprove).toBe("purchase:po:fragrance:candidate-approve");
   expect(PERMISSIONS.purchase.localCandidateCorrection).toBe("purchase:po:local:candidate-correction");
-  expect(getAllPermissionKeys().filter((key) => key.startsWith("purchase:po:"))).toHaveLength(30);
+  expect(getAllPermissionKeys().filter((key) => key.startsWith("purchase:po:"))).toHaveLength(33);
 
   for (const legacy of [
     "purchase:po:read",
