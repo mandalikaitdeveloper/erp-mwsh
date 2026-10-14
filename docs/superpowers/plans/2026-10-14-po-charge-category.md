@@ -35,6 +35,8 @@ Gate rules dari SOP (spec §15–§16) yang berlaku di setiap task:
 - Test DB: jalankan test API hanya dengan target `.env.test` yang terverifikasi (`NODE_ENV=test`, `DATABASE_URL` test). **Jangan** menjalankan test atau migrasi terhadap DB produksi (`apps/api/.env` = prod di host ini). Prisma CLI anak proses wajib diberi `DATABASE_URL` eksplisit. Satu runner per pasangan DB/Redis test; catat slot di Verification Ledger.
 - Commit di host 2-CPU: `TURBO_CONCURRENCY=1 git commit ...`. Pesan commit Conventional Commits, subject ≤ 72 karakter, diakhiri `Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>`.
 - Lock order PO tidak berubah: PO+supplier → item PO → supplier_materials.
+- **Alur SOP (`docs/ai-development-flow.md` §3, §5–§7, §9–§10):** prasyarat database → shared-contract → fork konsumen; entry track BE = `feature-context-load` → `backend-dev-flow` (Task 5), entry track FE = `feature-context-load` → `frontend-dev-flow` (Task 10), masing-masing mencatat context record (neighbor, kontrak, gotchas, ownership) di Verification Ledger. Setiap layer: load skill → implement → verify → checkpoint. Dalam FULL EXECUTION orchestrator mengumumkan `Invoking <skill> for <Layer>.` dan lanjut tanpa menunggu, **kecuali** di dua gate tetap (security review, code review) yang berhenti menunggu go-ahead; dalam STEP-BY-STEP setiap baris menunggu persetujuan dan gate berhenti dua kali. Urutan review per task: specification-compliance → fixes → code-quality → fixes. Bukti security review di `docs/superpowers/reviews/2026-10-14-po-charge-category-security-evidence.md` (marker `Status: PASS`, gate `check:security`); bukti UI di `docs/superpowers/verification/`.
+- **Gate typecheck `apps/api`:** merah sejak Task 2 (kolom wajib baru) sampai semua pemanggil dan fixture diperbarui; hijau pertama kali diwajibkan di **Task 9 Step 2** (setelah Task 7 wiring + fixture, Task 8 amend, Task 9 candidates). Task 5–8 memverifikasi lewat `bun test` terfokus (Bun mentranspilasi tanpa typecheck) dan `check:conventions`; `tsconfig` API tanpa `include` sehingga file test ikut di-typecheck.
 
 ## Deviasi dari Spec (diputuskan saat planning)
 
@@ -45,10 +47,10 @@ Gate rules dari SOP (spec §15–§16) yang berlaku di setiap task:
 | §4.5 "cancel tidak berubah" | `cancelPurchaseOrder` ikut menghitung ulang dengan charge dan menulis `supplier_payable_amount(_idr)` | Temuan: hari ini cancel memanggil `calculatePurchaseOrderTotals(lines, rate)` **tanpa charge**, sehingga `total_amount` kehilangan biaya setelah cancel sisa. `supplier_payable` harus ditulis di jalur ini, jadi defeknya diperbaiki sekaligus (dicatat di §13 spec saat Task 17) |
 | §7.1 `resolveChargeCategories(tx, poId \| null, inputs)` | Signature `resolveChargeCategories(tx, inputs, poId?: string)` mengembalikan `ChargeInput[]` yang sudah membawa `category` | Satu tipe `ChargeInput` dipakai kalkulasi dan penulisan; tidak ada map terpisah |
 | §5.2 `RequestChargeCategorySchema.partial()` | Shared mengekspor `RequestChargeCategoryBaseSchema` (tanpa refine) + `RequestChargeCategorySchema = Base.superRefine(...)`; route update memakai `Base.partial()`; service memvalidasi kombinasi hasil gabungan (400) | Zod 4.4.3 lokal melempar `.partial() cannot be used on object schemas containing refinements` (diverifikasi) — Codex F1 |
-| §4.4 cancel | Cancel menulis ulang baris charge dengan nilai hasil hitung ulang (PERCENT ikut subtotal baru) dalam transaksi yang sama; termin tidak disentuh | Tanpa itu `charge_breakdown`, print, dan tabel charge membaca nilai lama sementara total baru — Codex F2 |
+| §4.4 cancel | Cancel menulis ulang baris charge dengan nilai hasil hitung ulang (PERCENT ikut subtotal baru) dalam transaksi yang sama; termin dan `payment_status` tidak disentuh; selisih termin adalah keadaan tersimpan yang ditampilkan di detail, pemulihan lewat amend hanya bila status dan termin PAID mengizinkan | Tanpa itu `charge_breakdown`, print, dan tabel charge membaca nilai lama sementara total baru — Codex F2; klaim "diselesaikan lewat amend" dibatasi karena amend hanya ORDERED/PARTIALLY_RECEIVED dan `AMEND_TOTAL_BELOW_PAID` — Codex F8 |
 | §4.4 basis termin | `calculatePurchaseOrderPaymentTerms({ amount, amountIdr }, terms)` menerima basis IDR hasil penjumlahan per bagian, tidak lagi `round(amount × kurs)` | Kurs pecahan membuat `Σ bagian IDR ≠ round(total × kurs)`; amend seluruh-PAID gagal cek kesamaan IDR — Codex F3 |
-| Gate typecheck | Typecheck `apps/api` dinyatakan merah dari Task 2 sampai Task 7 Step 5; seed `prisma/seed.ts` dikerjakan di Task 7 Step 0; pre-commit `check` (= conventions + arch, tanpa typecheck) tetap lolos | Kolom wajib baru belum diisi `purchaseOrder.create`/`createMany` sampai wiring — Codex F5 |
-| §8.4 picker | `useChargeCategorySelector({ extraOptions })`: fetch hanya `is_active: true` (sort nama, take 500) dan menggabungkan kategori yang sudah dipakai PO dari `po.charges[].category` + snapshot, tanpa fetch kedua | Filter `includeSlugs` setelah fetch satu halaman bisa kehilangan kategori nonaktif yang terpakai — Codex F7 |
+| Gate typecheck | Typecheck `apps/api` dinyatakan merah dari Task 2 sampai Task 9 Step 2 (setelah wiring Task 7, fixture, amend Task 8, candidates Task 9); seed `prisma/seed.ts` dikerjakan di Task 7 Step 0; pre-commit `check` (= conventions + arch, tanpa typecheck) tetap lolos | Kolom wajib baru dan `ChargeInput.category` menyentuh `po.service.ts`, `amend.service.ts`, `candidates.service.ts`, dan semua fixture test (tsconfig tanpa `include`) — Codex F5 ronde 1–2 |
+| §8.4 picker | `useChargeCategorySelector({ extraOptions })`: fetch hanya `is_active: true` (sort nama, take 500) dan menggabungkan kategori yang sudah dipakai PO dari `po.charges[].category` + snapshot, tanpa fetch kedua; kelengkapan kategori aktif dijamin oleh batas server 200 aktif (`CHARGE_CATEGORY_LIMIT`, spec §4.1) alih-alih paginasi picker | Filter setelah fetch satu halaman bisa kehilangan kategori; paginasi picker untuk master yang realistis < 50 baris adalah YAGNI, batas eksplisit lebih murah dan deterministik — Codex F7 ronde 1–2 |
 | §8.3 dialog master | Form memakai `charge-category.form.schema.ts` (string input) + `toChargeCategoryRequest()` | Resolver schema wire menolak string dari `InputForm` sebelum submit — Codex F6 |
 | §9 "regresi fixture lama memakai slug legacy" | Konstanta `LEGACY_CHARGE_CATEGORY_SLUG = "legacy-other"` di `src/test/setup.ts` + `ensureLegacyChargeCategory()` dipanggil dari `resetDatabase()` | `resetDatabase()` tidak menyentuh tabel master, tetapi helper menjamin baris legacy ada walau DB test dibuat dari `migrate reset` yang gagal seed |
 
@@ -87,7 +89,7 @@ Gate rules dari SOP (spec §15–§16) yang berlaku di setiap task:
 - Modify `purchase/po/fixtures.ts`, `po.service.test.ts`, `po-amend-calc.test.ts`, `po-amend-payload.test.ts`, `amend-form.test.ts`, `use-amend-drawer-state.test.ts`, `po-form-currency.test.ts`, `components/amend-summary.test.tsx`, `components/po-timeline.test.tsx`, `components/po-print.test.ts`, `components/po-charges-editor.test.tsx`, `components/po-detail.test.tsx`, `components/po-actions.test.tsx`.
 
 **Docs**
-- `docs/App/purchase/PRD.md`, `docs/App/purchase/business-flow.md`, `apps/api/docs/application/purchase/po/README.md`, `frontend-integration.md`, `apps/api/docs/application/master/README.md`, create `apps/api/docs/application/master/charge-category/README.md`, `docs/superpowers/verification/2026-10-14-po-charge-category-ui-verification.md`.
+- `docs/App/purchase/PRD.md`, `docs/App/purchase/business-flow.md`, `apps/api/docs/application/purchase/po/README.md`, `frontend-integration.md`, `apps/api/docs/application/master/README.md`, create `apps/api/docs/application/master/charge-category/README.md`, `docs/superpowers/verification/2026-10-14-po-charge-category-ui-verification.md`, `docs/superpowers/reviews/2026-10-14-po-charge-category-security-evidence.md` (Task 9 + 16), `docs/superpowers/reviews/2026-10-14-po-charge-category-codex-review.md` (arsip review lintas-agen, dev flow §10).
 
 ## Dependency Order
 
@@ -696,9 +698,9 @@ Catat hash sebagai **Contract commit** di Execution Context.
 - Create: `apps/api/src/test/master/charge-category/charge-category.service.test.ts`
 - Create: `apps/api/src/test/master/charge-category/charge-category.routes.test.ts`
 
-**REQUIRED SKILL:** `backend-dev-flow`, `backend-service`, `backend-controller-routes`, `backend-testing`, `backend-type-safety`, `rbac-permissions`
+**REQUIRED SKILL:** `feature-context-load` (entry track BE: catat neighbor `master/unit`, kontrak Task 3, ownership di Verification Ledger), `backend-dev-flow`, `backend-service`, `backend-controller-routes`, `backend-testing`, `backend-type-safety`, `rbac-permissions`
 
-**Verification:** `cd apps/api && NODE_ENV=test bun test src/test/master/charge-category` → PASS; `bun run typecheck && bun run check:conventions` → exit 0.
+**Verification:** `cd apps/api && NODE_ENV=test bun test src/test/master/charge-category` → PASS; `bun run check:conventions` → exit 0. Typecheck masih merah (Global Constraints) — bukan gate task ini.
 
 - [ ] **Step 1: Service test (RED)**
 
@@ -719,7 +721,7 @@ async function cleanup(): Promise<void> {
         await prisma.supplier.delete({ where: { id: supplierId } });
         supplierId = 0;
     }
-    await prisma.purchaseChargeCategory.deleteMany({ where: { name: { startsWith: PREFIX } } });
+    await prisma.purchaseChargeCategory.deleteMany({ where: { OR: [{ name: { startsWith: PREFIX } }, { slug: { startsWith: "cc-svc-fill-" } }] } });
 }
 beforeEach(cleanup);
 afterEach(cleanup);
@@ -766,6 +768,16 @@ describe("charge category service", () => {
         await service.update(legacy.id, { is_active: true }, ACTOR);
     });
 
+    test("refuses the 201st active category and a reactivation past the limit (409 CHARGE_CATEGORY_LIMIT)", async () => {
+        const existingActive = await prisma.purchaseChargeCategory.count({ where: { is_active: true } });
+        const fill = 200 - existingActive;
+        await prisma.purchaseChargeCategory.createMany({ data: Array.from({ length: fill }, (_, i) => ({ slug: `cc-svc-fill-${i}`, name: `${PREFIX}Fill ${i}`, treatment: "PERIOD_EXPENSE" as const, billed_by: "THIRD_PARTY" as const })) });
+        await expect(service.create(body("Overflow"), ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "CHARGE_CATEGORY_LIMIT" });
+        const inactive = await service.create({ ...body("Sleeping"), is_active: false }, ACTOR);
+        await expect(service.update(inactive.id, { is_active: true }, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "CHARGE_CATEGORY_LIMIT" });
+        await expect(service.update(inactive.id, { name: `${PREFIX}Sleeping 2` }, ACTOR)).resolves.toMatchObject({ is_active: false });
+    });
+
     test("delete is refused while a PO charge references the category", async () => {
         const category = await service.create(body("Used"), ACTOR);
         const supplier = await prisma.supplier.create({ data: { code: "CC-SVC-SUP", slug: "cc-svc-supplier", name: "CC Supplier", source: "LOCAL", currency: "IDR", updated_by: ACTOR } });
@@ -808,6 +820,15 @@ import type { QueryChargeCategoryDTO, RequestChargeCategoryDTO, ResponseChargeCa
 
 const NOT_FOUND = "Jenis biaya tidak ditemukan";
 const SYSTEM_LOCKED = "Jenis biaya sistem tidak dapat diubah atau dihapus";
+// Keeps the PO picker (single page, take 500) complete without pagination; raise together with the picker's take.
+export const ACTIVE_CHARGE_CATEGORY_LIMIT = 200;
+
+const assertActiveCapacity = async (client: Prisma.TransactionClient): Promise<void> => {
+    const active = await client.purchaseChargeCategory.count({ where: { is_active: true } });
+    if (active >= ACTIVE_CHARGE_CATEGORY_LIMIT) {
+        throw new ConflictError(`Batas ${ACTIVE_CHARGE_CATEGORY_LIMIT} jenis biaya aktif tercapai; nonaktifkan yang tidak dipakai`, "CHARGE_CATEGORY_LIMIT");
+    }
+};
 
 const mapResponse = (row: PurchaseChargeCategory): ResponseChargeCategoryDTO => ({
     id: row.id, slug: row.slug, name: row.name, treatment: row.treatment, billed_by: row.billed_by,
@@ -854,6 +875,7 @@ const percentValue = (value: number | null | undefined): Prisma.Decimal | null =
 export const create = async (data: RequestChargeCategoryDTO, _actorEmail: string): Promise<ResponseChargeCategoryDTO> => {
     try {
         const row = await prisma.$transaction(async (tx) => {
+            if (data.is_active ?? true) await assertActiveCapacity(tx);
             const name = data.name.trim();
             const slug = await generateUniqueSlug(tx, name);
             return tx.purchaseChargeCategory.create({ data: {
@@ -865,6 +887,7 @@ export const create = async (data: RequestChargeCategoryDTO, _actorEmail: string
         });
         return mapResponse(row);
     } catch (error) {
+        if (error instanceof ConflictError) throw error;
         if (isPrismaUniqueError(error)) throw new BadRequestError("Nama jenis biaya sudah digunakan");
         throw error;
     }
@@ -879,6 +902,7 @@ export const update = async (id: number, data: Partial<RequestChargeCategoryDTO>
                 || (data.treatment !== undefined && data.treatment !== existing.treatment)
                 || (data.billed_by !== undefined && data.billed_by !== existing.billed_by);
             if (existing.is_system && identityTouched) throw new ConflictError(SYSTEM_LOCKED, "CHARGE_CATEGORY_SYSTEM");
+            if (data.is_active === true && !existing.is_active) await assertActiveCapacity(tx);
             const name = data.name?.trim() ?? existing.name;
             const slug = data.name === undefined || name === existing.name ? existing.slug : await generateUniqueSlug(tx, name, id);
             const defaultType = data.default_charge_type === undefined ? existing.default_charge_type : data.default_charge_type;
@@ -927,7 +951,7 @@ export const remove = async (id: number, _actorEmail: string): Promise<{ deleted
 Pastikan `ConflictError` menerima argumen kedua `code` (lihat `apps/api/src/lib/errors.ts`); kalau konstruktor hanya menerima pesan, pakai pola yang dipakai `BadRequestError` di `po.service.ts`.
 
 Run: `cd apps/api && NODE_ENV=test bun test src/test/master/charge-category/charge-category.service.test.ts`
-Expected: PASS (6 test, termasuk 400 kombinasi percent/type pada update).
+Expected: PASS (7 test, termasuk 400 kombinasi percent/type pada update dan 409 batas aktif).
 
 - [ ] **Step 4: Route test (RED)**
 
@@ -1058,9 +1082,9 @@ Zod 4.4.3 (lokal) **melempar** `.partial() cannot be used on object schemas cont
 
 Run: `cd apps/api && NODE_ENV=test bun test src/test/master/charge-category` → PASS.
 
-- [ ] **Step 6: Typecheck + konvensi + commit**
+- [ ] **Step 6: Konvensi + commit (typecheck tetap merah sampai Task 9 Step 2)**
 
-Run: `cd apps/api && bun run typecheck && bun run check:conventions` → exit 0.
+Run: `cd apps/api && bun run check:conventions` → exit 0. Jalankan `bun run typecheck` hanya untuk memastikan **tidak ada error di `master/charge-category/**`** (error yang tersisa harus berada di `po.service.ts`/pemanggilnya).
 ```bash
 TURBO_CONCURRENCY=1 git add apps/api/src/modules/application/master apps/api/src/test/master/charge-category
 TURBO_CONCURRENCY=1 git commit -m "feat(api): add purchase charge category master module
@@ -1402,7 +1426,7 @@ Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>"
 
 **REQUIRED SKILL:** `backend-service`, `backend-testing`, `backend-type-safety`
 
-**Verification:** `cd apps/api && bun run typecheck` → exit 0; `NODE_ENV=test bun test src/test/purchase/po/po.service.test.ts src/test/purchase/po/po.routes.test.ts src/test/purchase/po/po.correction.test.ts src/test/purchase/po/candidates src/test/purchase/receipt` → PASS.
+**Verification:** `NODE_ENV=test bun test src/test/purchase/po/po.service.test.ts src/test/purchase/po/po.routes.test.ts src/test/purchase/po/po.supplier-payable.test.ts src/test/purchase/po/po.correction.test.ts src/test/purchase/receipt` → PASS (test `candidates/` menunggu Task 9). Typecheck penuh = gate Task 9 Step 2.
 
 - [ ] **Step 0: Seed kategori awal + permission (dipindah dari Task 2/3)**
 
@@ -1450,7 +1474,8 @@ Tambahkan di describe route PO yang sudah punya fixture `createDraft()` / `creat
             expect(data.supplier_payable_amount).toBe(data.subtotal_amount * 1.1);
             expect(data.total_amount).toBe(data.supplier_payable_amount + 500);
             expect(data.payment_terms?.[0]?.amount).toBe(data.supplier_payable_amount);
-            expect(data.charge_breakdown).toMatchObject({ third_party: { amount: 500 }, landed_cost: { amount: data.subtotal_amount + 500 } });
+            // legacy-other is LANDED_COST/SUPPLIER, so landed cost = goods + PPN(legacy) + freight.
+            expect(data.charge_breakdown).toMatchObject({ third_party: { amount: 500 }, landed_cost: { amount: data.supplier_payable_amount + 500 }, input_vat: { amount: 0 } });
             expect(data.charges?.[1]).toMatchObject({ category: { slug: "route-freight-3p", name: "Route Freight 3P" }, treatment: "LANDED_COST", billed_by: "THIRD_PARTY" });
         } finally {
             await prisma.purchaseOrderCharge.deleteMany({ where: { category_id: freight.id } });
@@ -1476,7 +1501,7 @@ File baru `apps/api/src/test/purchase/po/po.supplier-payable.test.ts` (fixture m
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import {
-    approvePurchaseOrder, cancelPurchaseOrder, createDraft, previewPurchaseOrderApproval, submitPurchaseOrder,
+    approvePurchaseOrder, cancelPurchaseOrder, createDraft, payPurchaseOrderPaymentTerm, previewPurchaseOrderApproval, submitPurchaseOrder,
 } from "../../../modules/application/purchase/po/po.service.js";
 import type { RequestUser } from "../../../types/index.js";
 import { LEGACY_CHARGE_CATEGORY_SLUG } from "../../setup.js";
@@ -1487,6 +1512,7 @@ const system: RequestUser = { id: "po-payable-system", role: "superadmin", perms
 let supplierId = 0;
 let warehouseId = "";
 let thirdPartyId = 0;
+let vatId = 0;
 const today = new Date();
 const poDate = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 11));
 
@@ -1503,7 +1529,7 @@ async function cleanup() {
     }
     await prisma.rawMaterial.deleteMany({ where: { id: RM_ID } });
     if (warehouseId) { await prisma.warehouse.deleteMany({ where: { id: warehouseId } }); warehouseId = ""; }
-    await prisma.purchaseChargeCategory.deleteMany({ where: { slug: "payable-bea-masuk" } });
+    await prisma.purchaseChargeCategory.deleteMany({ where: { slug: { in: ["payable-bea-masuk", "payable-ppn"] } } });
 }
 
 beforeEach(async () => {
@@ -1515,6 +1541,8 @@ beforeEach(async () => {
     const warehouse = await prisma.warehouse.create({ data: { slug: `po-payable-wh-${Date.now()}`, name: "PO Payable WH", type: ["RAW_MATERIAL"], updated_by: ACTOR } });
     warehouseId = warehouse.id;
     thirdPartyId = (await prisma.purchaseChargeCategory.create({ data: { slug: "payable-bea-masuk", name: "Payable Bea Masuk", treatment: "LANDED_COST", billed_by: "THIRD_PARTY" } })).id;
+    // legacy-other is LANDED_COST; PPN needs a real INPUT_VAT/SUPPLIER category for the breakdown assertions.
+    vatId = (await prisma.purchaseChargeCategory.create({ data: { slug: "payable-ppn", name: "Payable PPN", treatment: "INPUT_VAT", billed_by: "SUPPLIER", default_charge_type: "PERCENT", default_percent_value: 10 } })).id;
 });
 afterEach(cleanup);
 
@@ -1524,7 +1552,7 @@ async function submitted() {
         supplier_slug: "po-payable-supplier", po_date: poDate,
         items: [{ rm_slug: RM_ID, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
         charges: [
-            { label: "PPN", charge_type: "PERCENT", percent_value: 10, category_slug: LEGACY_CHARGE_CATEGORY_SLUG },
+            { label: "PPN", charge_type: "PERCENT", percent_value: 10, category_slug: "payable-ppn" },
             { label: "Bea Masuk", charge_type: "FIXED", fixed_amount: 500, category_slug: "payable-bea-masuk" },
         ],
         payment_terms: [{ percent_of_total: 100, due_date: new Date("2026-12-01T00:00:00.000Z") }],
@@ -1546,16 +1574,23 @@ describe("supplier payable across the PO lifecycle", () => {
         const row = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug } });
         expect(row.supplier_payable_amount.toFixed(2)).toBe("11000.00");
         expect(thirdPartyId).toBeGreaterThan(0);
+        expect(vatId).toBeGreaterThan(0);
     });
 
-    test("cancel remainder recomputes with charges: PPN follows the new subtotal, fixed charge stays", async () => {
+    async function orderedPo() {
         const po = await submitted();
         const preview = await previewPurchaseOrderApproval(po.slug, system);
         const approved = await approvePurchaseOrder(po.slug, { expected_version: preview.version, expected_exchange_rate_history_id: preview.exchange_rate_history_id }, system, `${ACTOR}.approver`);
         const item = await prisma.purchaseOrderItem.findFirstOrThrow({ where: { po: { slug: po.slug } } });
+        const term = await prisma.purchaseOrderPaymentTerm.findFirstOrThrow({ where: { po: { slug: po.slug } } });
+        return { slug: po.slug, version: approved.version, item, term };
+    }
+
+    test("cancel remainder recomputes with charges: PPN follows the new subtotal, fixed charge stays", async () => {
+        const po = await orderedPo();
         const cancelled = await cancelPurchaseOrder(po.slug, {
-            expected_version: approved.version, reason: "Kurangi",
-            cancellations: [{ item_slug: item.slug, cancel_qty: 5, allocation_cancellations: [], manual_cancel_qty: 5 }],
+            expected_version: po.version, reason: "Kurangi",
+            cancellations: [{ item_slug: po.item.slug, cancel_qty: 5, allocation_cancellations: [], manual_cancel_qty: 5 }],
         }, system, ACTOR);
         // subtotal 5000; PPN 10% = 500; Bea Masuk 500 → supplier payable 5500, total 6000
         expect(cancelled).toMatchObject({ subtotal_amount: 5000, supplier_payable_amount: 5500, total_amount: 6000 });
@@ -1564,6 +1599,30 @@ describe("supplier payable across the PO lifecycle", () => {
         expect(cancelled.charge_breakdown).toMatchObject({ third_party: { amount: 500 }, input_vat: { amount: 500 }, landed_cost: { amount: 5500 } });
         expect(cancelled.payment_terms?.map((term) => term.amount)).toEqual([11000]);
         expect(cancelled.payment_status).toBe("UNPAID");
+    });
+
+    test("cancelling the whole remainder (CANCELLED) keeps terms and leaves the mismatch stored", async () => {
+        const po = await orderedPo();
+        const cancelled = await cancelPurchaseOrder(po.slug, {
+            expected_version: po.version, reason: "Batal semua",
+            cancellations: [{ item_slug: po.item.slug, cancel_qty: 10, allocation_cancellations: [], manual_cancel_qty: 10 }],
+        }, system, ACTOR);
+        // subtotal 0; PPN 0; Bea Masuk 500 stays (fixed, third party)
+        expect(cancelled).toMatchObject({ status: "CANCELLED", subtotal_amount: 0, supplier_payable_amount: 0, total_amount: 500 });
+        expect(cancelled.charges?.map((charge) => charge.amount)).toEqual([0, 500]);
+        expect(cancelled.payment_terms?.map((term) => term.amount)).toEqual([11000]);
+    });
+
+    test("cancel after a PAID term keeps the paid term and payment status untouched", async () => {
+        const po = await orderedPo();
+        // Follow the payPurchaseOrderPaymentTerm call shape used in amend/amend.service.test.ts.
+        const paid = await payPurchaseOrderPaymentTerm(po.slug, po.term.slug, { expected_version: po.version }, system, ACTOR);
+        const cancelled = await cancelPurchaseOrder(po.slug, {
+            expected_version: paid.version, reason: "Kurangi setelah bayar",
+            cancellations: [{ item_slug: po.item.slug, cancel_qty: 5, allocation_cancellations: [], manual_cancel_qty: 5 }],
+        }, system, ACTOR);
+        expect(cancelled).toMatchObject({ supplier_payable_amount: 5500, payment_status: "PAID" });
+        expect(cancelled.payment_terms?.[0]).toMatchObject({ amount: 11000, status: "PAID" });
     });
 
     test("fractional rate: Σ term IDR equals supplier payable IDR (per-part rounding)", async () => {
@@ -1671,11 +1730,7 @@ lalu, sebelum `updateMany`, tulis ulang baris charge agar konsisten dengan total
 ```
 (`createChargesAndPaymentTerms` dengan `terms = []` hanya menulis charge; termin **tidak disentuh**, UNPAID maupun PAID — selisih diselesaikan lewat amend, sama seperti hari ini; cancel tidak pernah ditolak karena termin lunas.) `updateMany.data` bertambah `subtotal_amount: totals.subtotalAmount, subtotal_amount_idr: totals.subtotalAmountIdr, supplier_payable_amount: totals.supplierPayableAmount, supplier_payable_amount_idr: totals.supplierPayableAmountIdr,`. Slug charge berubah saat ditulis ulang; tidak ada FK ke `purchase_order_charges` selain koreksi approval yang menunjuk `anchor_sort_order` (tetap stabil karena urutan dipertahankan).
 
-- [ ] **Step 5: Typecheck (gate pertama yang hijau sejak Task 2)**
-
-Run: `cd apps/api && bun run typecheck` → exit 0. Perbaiki setiap pemanggil `ChargeInput` yang belum membawa `category` (hanya boleh berasal dari `resolveChargeCategories` atau `chargeInputsFromRows`) dan setiap pemanggil `calculatePurchaseOrderPaymentTerms` yang masih memakai signature lama.
-
-- [ ] **Step 6: Perbarui fixture test (category_slug legacy)**
+- [ ] **Step 5: Perbarui fixture test (category_slug legacy)**
 
 Run: `grep -rn "charge_type: \"" apps/api/src/test --include=*.ts | grep -v "category_slug\|category_id\|treatment" `
 Untuk setiap objek charge **input** (punya `fixed_amount`/`percent_value`, dikirim ke service/route): tambahkan `category_slug: LEGACY_CHARGE_CATEGORY_SLUG` (import dari `setup.js`). Lokasi yang diketahui: `po.routes.test.ts:725`, `po.service.test.ts:487,2001,2027`, `po.correction.test.ts:183,222,240,249,296` (+ tipe `PurchaseOrderChargeInputDTO` di helper 121), `candidates/buckets.routes.test.ts:152`, `amend/amend.service.test.ts` (helper `ordered()` + semua `charges:` inline). Objek charge yang dibuat langsung via `prisma.purchaseOrderCharge.create` perlu `category_id`, `treatment`, `billed_by` (ambil id legacy via `findUniqueOrThrow({ where: { slug: LEGACY_CHARGE_CATEGORY_SLUG } })`).
@@ -1684,6 +1739,10 @@ Test yang membandingkan `audit.snapshot` keys (`po.routes.test.ts:681`) tidak be
 
 Run: `cd apps/api && NODE_ENV=test bun test src/test/purchase/po/po.service.test.ts src/test/purchase/po/po.routes.test.ts src/test/purchase/po/po.correction.test.ts src/test/purchase/po/candidates src/test/purchase/receipt`
 Tambahkan `src/test/purchase/po/po.supplier-payable.test.ts` ke perintah itu. Expected: PASS, termasuk test baru Step 1. Test amend (`amend/`) akan diselesaikan di Task 8.
+
+- [ ] **Step 6: Typecheck lokal pada file yang disentuh (gate penuh di Task 9 Step 2)**
+
+Run: `cd apps/api && bun run typecheck 2>&1 | grep -v "amend/amend.service.ts\\|candidates/candidates.service.ts\\|test/purchase/po/amend/"` → tidak ada error tersisa di `po.service.ts`, test PO non-amend, dan fixture yang baru diperbarui. Error di `amend.service.ts`, `candidates.service.ts`, dan test amend **diharapkan** sampai Task 8–9. Perbaiki setiap pemanggil `ChargeInput` yang belum membawa `category` (hanya boleh berasal dari `resolveChargeCategories` atau `chargeInputsFromRows`) dan setiap pemanggil `calculatePurchaseOrderPaymentTerms` yang masih memakai signature lama.
 
 - [ ] **Step 7: Commit**
 
@@ -1802,9 +1861,9 @@ Untuk `before`, nama kategori lama diambil sekali: `const categoryNames = new Ma
 
 Run: `cd apps/api && NODE_ENV=test bun test src/test/purchase/po/amend` → PASS.
 
-- [ ] **Step 4: Typecheck + commit**
+- [ ] **Step 4: Commit (typecheck penuh di Task 9 Step 2)**
 
-Run: `cd apps/api && bun run typecheck` → exit 0.
+Run: `cd apps/api && bun run typecheck 2>&1 | grep -c "amend"` → 0 (tidak ada error tersisa di jalur amend).
 ```bash
 TURBO_CONCURRENCY=1 git add apps/api/src/modules/application/purchase/po/amend apps/api/src/test/purchase/po/amend
 TURBO_CONCURRENCY=1 git commit -m "feat(api): amend PO terms against supplier payable with charge categories
@@ -1820,30 +1879,31 @@ Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>"
 
 **REQUIRED SKILL:** `backend-service`, `backend-security-review`, `backend-code-review`, `verification-before-completion`
 
-**Verification:** `cd apps/api && bun run check && NODE_ENV=test bun test src/test/purchase src/test/master` → PASS; `bun run gate` bila tersedia.
+**Verification:** `cd apps/api && bun run typecheck && bun run check && NODE_ENV=test bun test src/test/purchase src/test/master` → PASS (typecheck hijau pertama sejak Task 2); `bun run gate` bila tersedia.
 
 - [ ] **Step 1: Mapping replace di candidates**
 
 `candidates.service.ts` ±382: setiap objek charge yang dibangun dari `detail.charges` menambah `category_slug: charge.category.slug` (kedua cabang PERCENT/FIXED). Run test: `NODE_ENV=test bun test src/test/purchase/po/candidates` → PASS (fixture buckets sudah memakai legacy di Task 7).
 
-- [ ] **Step 2: Suite backend lengkap untuk scope ini**
+- [ ] **Step 2: Gate typecheck hijau + suite backend untuk scope ini**
 
+Run: `cd apps/api && bun run typecheck` → exit 0 (semua pemanggil `ChargeInput`, `calculatePurchaseOrderPaymentTerms`, dan fixture sudah diperbarui oleh Task 7–9).
 Run: `cd apps/api && NODE_ENV=test bun test src/test/purchase src/test/master`
 Expected: PASS. Catat jumlah test di Verification Ledger (slot DB test: owner = executor Task 9).
 
 - [ ] **Step 3: Security review**
 
-Invoke skill `backend-security-review` atas `master/charge-category/**`, `po.service.ts` (resolveChargeCategories), `amend.service.ts`. Fokus: permission per route, validasi slug (tidak ada interpolasi raw), 409 FK, tidak ada data kategori nonaktif bocor ke PO baru. Tulis bukti ke `docs/superpowers/verification/2026-10-14-po-charge-category-backend-security-evidence.md`.
+Gate tetap: berhenti setelah temuan dipresentasikan, menunggu go-ahead (FULL maupun STEP-BY-STEP). Invoke skill `backend-security-review` atas `master/charge-category/**`, `po.service.ts` (resolveChargeCategories), `amend.service.ts`. Fokus: permission per route, validasi slug (tidak ada interpolasi raw), 409 FK, tidak ada data kategori nonaktif bocor ke PO baru. Tulis bukti ke `docs/superpowers/reviews/2026-10-14-po-charge-category-security-evidence.md` (format README folder itu: `Skills`, `Scope`, `Findings`, `Remediation`, `Re-review`, `Status: PASS`); bagian frontend ditambahkan di Task 16 pada file yang sama.
 
-- [ ] **Step 4: Code review backend**
+- [ ] **Step 4: Review backend (spec-compliance dulu, lalu code-quality)**
 
-Invoke `backend-code-review` untuk diff BE branch ini. Perbaiki temuan; rerun test terdampak.
+Gate tetap kedua. Pertama, periksa kepatuhan terhadap spec §4, §6, §7 (AC §12 nomor 1–5b yang menyangkut BE) dan perbaiki gap. Lalu invoke `backend-code-review` untuk diff BE branch ini. Perbaiki temuan; rerun test terdampak.
 
 - [ ] **Step 5: Gate + commit**
 
 Run: `cd apps/api && bun run check` → exit 0.
 ```bash
-TURBO_CONCURRENCY=1 git add -A apps/api docs/superpowers/verification
+TURBO_CONCURRENCY=1 git add -A apps/api docs/superpowers/reviews
 TURBO_CONCURRENCY=1 git commit -m "fix(api): carry charge category slug through candidate replace
 
 Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>"
@@ -1863,7 +1923,7 @@ Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>"
 - Create: `apps/web/src/features/master/charge-category/use.charge-category-picker.ts`
 - Create: `apps/web/src/test/master/charge-category/charge-category.service.test.ts`, `charge-category.queries.test.ts`, `use.charge-category-picker.test.tsx`
 
-**REQUIRED SKILL:** `frontend-dev-flow`, `frontend-schema-dto`, `frontend-service`, `frontend-query-hooks`, `frontend-testing`, `frontend-type-safety`
+**REQUIRED SKILL:** `feature-context-load` (entry track FE: catat neighbor `features/master/unit`, kontrak Task 3–4, ownership di Verification Ledger), `frontend-dev-flow`, `frontend-schema-dto`, `frontend-service`, `frontend-query-hooks`, `frontend-testing`, `frontend-type-safety`
 
 **Verification:** `cd apps/web && bun run test:logic -- src/test/master/charge-category` → PASS; `bun run typecheck` → exit 0.
 
@@ -2012,9 +2072,9 @@ export type ChargeCategoryOption = { value: string; label: string; description: 
 export type ChargeCategoryExtra = { slug: string; name: string; treatment: PurchaseChargeTreatmentDTO; billed_by: PurchaseChargeBilledByDTO };
 type PickerCategory = Pick<ResponseChargeCategoryDTO, "slug" | "name" | "treatment" | "billed_by"> & Partial<Pick<ResponseChargeCategoryDTO, "default_charge_type" | "default_percent_value">>;
 
-// Picker for the PO editors: active categories (sorted by name) plus the categories the PO already
-// carries, taken from its own charge rows, so a retired category never blocks an amend and no second
-// fetch or page scan is needed.
+// Picker for the PO editors: active categories (sorted by name; the server caps active categories at
+// 200 — ACTIVE_CHARGE_CATEGORY_LIMIT — so one page of 500 is complete) plus the categories the PO
+// already carries, taken from its own charge rows, so a retired category never blocks an amend.
 export function useChargeCategorySelector({ extraOptions = [] }: { extraOptions?: readonly ChargeCategoryExtra[] } = {}) {
     const query = useQuery({ ...chargeCategoryQueries.list({ is_active: true, sortBy: "name", sortOrder: "asc", take: 500 }), staleTime: 5 * 60_000 });
     const items = useMemo<PickerCategory[]>(() => {
@@ -2056,7 +2116,7 @@ Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>"
 
 **REQUIRED SKILL:** `frontend-ui-design`, `frontend-dev-flow`, `frontend-schema-dto`, `frontend-testing`, `rbac-permissions`, `frontend-type-safety`
 
-**Verification:** `cd apps/web && bun run test:logic -- src/test/master/charge-category && bun run typecheck` → PASS / exit 0; bukti browser: list, tambah dengan persen default, pilih "Tanpa default", edit, nonaktifkan, baris legacy terkunci, 403 tanpa permission (via role tanpa key).
+**Verification:** `cd apps/web && bun run test:logic -- src/test/master/charge-category && bun run typecheck` → PASS / exit 0; bukti browser: list, tambah dengan persen default, edit kategori PERCENT lalu ganti ke FIXED dan ke "Tanpa default" (submit berhasil, persen tersimpan null), nonaktifkan, baris legacy terkunci, 403 tanpa permission (via role tanpa key).
 
 - [ ] **Step 1: Route**
 
@@ -2079,13 +2139,12 @@ export const ChargeCategoryFormSchema = RequestChargeCategoryBaseSchema.extend({
     default_charge_type: z.enum(["", "PERCENT", "FIXED"]),
     default_percent_value: z.string().trim(),
 }).superRefine((value, ctx) => {
+    // Only PERCENT validates the percent text; a stale hidden value under FIXED/"" is ignored by the converter.
     if (value.default_charge_type === "PERCENT") {
         const percent = Number(value.default_percent_value.replace(",", "."));
         if (value.default_percent_value === "" || !Number.isFinite(percent) || percent < 0.01 || percent > 100) {
             ctx.addIssue({ code: "custom", path: ["default_percent_value"], message: "Persentase 0,01–100" });
         }
-    } else if (value.default_percent_value !== "") {
-        ctx.addIssue({ code: "custom", path: ["default_percent_value"], message: "Persentase default hanya untuk tipe Persentase" });
     }
 });
 export type ChargeCategoryFormValues = z.input<typeof ChargeCategoryFormSchema>;
@@ -2114,9 +2173,13 @@ describe("charge category form", () => {
         const parsed = ChargeCategoryFormSchema.parse({ ...base, default_charge_type: "", default_percent_value: "" });
         expect(toChargeCategoryRequest(parsed)).toMatchObject({ default_charge_type: null, default_percent_value: null });
     });
-    it("rejects a percent without PERCENT type and an empty percent with PERCENT type", () => {
-        expect(ChargeCategoryFormSchema.safeParse({ ...base, default_charge_type: "FIXED", default_percent_value: "5" }).success).toBe(false);
+    it("PERCENT → FIXED with a stale hidden percent still submits with percent null", () => {
+        const parsed = ChargeCategoryFormSchema.parse({ ...base, default_charge_type: "FIXED", default_percent_value: "11" });
+        expect(toChargeCategoryRequest(parsed)).toMatchObject({ default_charge_type: "FIXED", default_percent_value: null });
+    });
+    it("rejects an empty or out-of-range percent only when the type is PERCENT", () => {
         expect(ChargeCategoryFormSchema.safeParse({ ...base, default_charge_type: "PERCENT", default_percent_value: "" }).success).toBe(false);
+        expect(ChargeCategoryFormSchema.safeParse({ ...base, default_charge_type: "PERCENT", default_percent_value: "150" }).success).toBe(false);
     });
 });
 ```
@@ -2126,7 +2189,7 @@ Run: `cd apps/web && bun run test:logic -- src/test/master/charge-category/charg
 - `InputForm` nama (read-only bila `is_system`).
 - `SelectForm` perlakuan: options dari `CHARGE_TREATMENT_LABELS` (`{ value, label, description }`), disabled bila `is_system`.
 - `SelectForm` ditagih oleh: dari `CHARGE_BILLED_BY_LABELS`, disabled bila `is_system`.
-- `SelectForm` default tipe: `[{ value: "", label: "Tanpa default" }, { value: "PERCENT", label: "Persentase" }, { value: "FIXED", label: "Nominal" }]`.
+- `SelectForm` default tipe: `[{ value: "", label: "Tanpa default" }, { value: "PERCENT", label: "Persentase" }, { value: "FIXED", label: "Nominal" }]`, dengan `onValueChange={(type) => { if (type !== "PERCENT") form.setValue("default_percent_value", ""); }}` agar nilai tersembunyi tidak tertinggal (konverter juga mengabaikannya — dua lapis).
 - `InputForm` default persen (`inputMode="decimal"`, `numberAsString`, hanya tampil bila default tipe PERCENT).
 - `CheckboxForm` "Aktif".
 Submit: `const body = toChargeCategoryRequest(values)` lalu `create.mutateAsync(body)` / `update.mutateAsync({ id, body })`, error via `handleApiFormError(e, form.setError)`.
@@ -2454,9 +2517,11 @@ export function PoChargeBreakdownCard({ po }: { po: ResponsePurchaseOrderDTO }) 
             <InfoField label="Pajak dibayar di muka">{money(breakdown.prepaid_tax.amount, breakdown.prepaid_tax.amount_idr)}</InfoField>
             {breakdown.period_expense.amount > 0 && <InfoField label="Beban periode">{money(breakdown.period_expense.amount, breakdown.period_expense.amount_idr)}</InfoField>}
         </CardContent>
+        {termsMismatch && <CardContent className="pt-0"><Alert className="rounded-md border-warning/25 bg-warning/10 text-warning"><TriangleAlert aria-hidden="true" /><AlertDescription className="text-xs text-warning">Jumlah termin ({formatCurrencyAmount(termsTotal, po.currency)}) berbeda dari tagihan supplier. Sesuaikan lewat Amend bila PO masih ORDERED/PARTIALLY_RECEIVED dan termin lunas belum melebihi tagihan.</AlertDescription></Alert></CardContent>}
     </Card>;
 }
 ```
+dengan `const termsTotal = round2((po.payment_terms ?? []).reduce((sum, term) => sum + term.amount, 0)); const termsMismatch = (po.payment_terms ?? []).length > 0 && termsTotal !== po.supplier_payable_amount;` (impor `Alert`, `AlertDescription`, `TriangleAlert`, `round2` dari `../po-charge-scope`). Catatan ini menampilkan keadaan tersimpan setelah cancel sisa (spec §4.4) tanpa aksi.
 Render di `po-detail.tsx` tepat setelah kartu "Baris PO". Jika `po-detail.tsx` melewati 400 baris, ini sudah komponen terpisah; tidak perlu refactor tambahan.
 
 - [ ] **Step 4: Timeline**
@@ -2470,7 +2535,7 @@ Test `po-timeline.test.tsx`: tambah kasus dengan `category_name: "Bea Masuk"` da
 
 - [ ] **Step 6: Bukti browser + commit**
 
-Catat: detail PO dengan charge pihak ketiga menampilkan footer dua total dan kartu rincian; print membuka jendela dengan dua seksi; timeline menampilkan jenis.
+Catat: detail PO dengan charge pihak ketiga menampilkan footer dua total dan kartu rincian; PO yang sudah cancel sisa menampilkan catatan selisih termin; print membuka jendela dengan dua seksi; timeline menampilkan jenis.
 ```bash
 TURBO_CONCURRENCY=1 git add apps/web/src/features/purchase/po apps/web/src/test/purchase/po docs/superpowers/verification
 TURBO_CONCURRENCY=1 git commit -m "feat(web): show supplier payable, third-party charges and accounting breakdown on PO
@@ -2484,9 +2549,9 @@ Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>"
 
 **Verification:** `cd apps/web && bun run gate && bun run test:ui` → PASS.
 
-- [ ] **Step 1: Security review** — invoke `frontend-security-review` atas fitur `master/charge-category` dan perubahan PO (tidak ada token/redirect baru; konten user hanya `name`/`label` yang dirender sebagai teks; print memakai `escapeHtml`). Tulis bukti ke `docs/superpowers/verification/2026-10-14-po-charge-category-frontend-security-evidence.md`.
+- [ ] **Step 1: Security review (gate tetap, berhenti menunggu go-ahead)** — invoke `frontend-security-review` atas fitur `master/charge-category` dan perubahan PO (tidak ada token/redirect baru; konten user hanya `name`/`label` yang dirender sebagai teks; print memakai `escapeHtml`). Tambahkan bagian frontend ke `docs/superpowers/reviews/2026-10-14-po-charge-category-security-evidence.md` (satu file, `Skills: backend-security-review, frontend-security-review`, `Status: PASS` hanya setelah kedua bagian selesai).
 - [ ] **Step 2: Gate** — `cd apps/web && bun run gate` (konvensi F001–F007, arsitektur, typecheck, logic tests) → exit 0; `bun run test:ui` → PASS.
-- [ ] **Step 3: Code review** — invoke `frontend-code-review` untuk diff FE; perbaiki temuan; rerun test terdampak.
+- [ ] **Step 3: Review (spec-compliance → code-quality; gate tetap kedua)** — periksa kepatuhan terhadap spec §8 dan AC §12 nomor 1, 3, 5a–5b, 7 (bagian FE), perbaiki gap; lalu invoke `frontend-code-review` untuk diff FE; perbaiki temuan; rerun test terdampak.
 - [ ] **Step 4: Commit** perbaikan review: `fix(web): address frontend review findings for charge categories`.
 
 ---
@@ -2526,6 +2591,8 @@ Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>"
 
 ## Verification Ledger
 
+Kolom tetap per `docs/ai-development-flow.md` §7: owner, mode, base `798e3cdc`, contract commit (diisi Task 4), file yang disentuh dicatat di commit; baris di bawah memuat perintah, hasil, dan slot DB.
+
 | Task | Perintah | Hasil | Slot DB/Redis test (owner, mulai–selesai) |
 |---|---|---|---|
 | 1 | `bun test src/purchase src/rbac` (shared) | PENDING | — |
@@ -2535,9 +2602,11 @@ Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>"
 | 3–4 | `bun test src/master/charge-category src/rbac src/purchase` + `check:conventions` (shared) | PENDING | — |
 | 5 | `NODE_ENV=test bun test src/test/master/charge-category` | PENDING | PENDING |
 | 6 | `NODE_ENV=test bun test src/test/purchase/po/po.charges.test.ts src/test/purchase/po/po.charge-categories.test.ts` | PENDING | PENDING |
-| 7 | `bun run typecheck` + suite po/routes/correction/candidates/receipt | PENDING | PENDING |
+| 5 | context record BE (`feature-context-load`): neighbor, kontrak, ownership | PENDING | — |
+| 7 | suite po/routes/supplier-payable/correction/receipt (typecheck parsial) | PENDING | PENDING |
 | 8 | `NODE_ENV=test bun test src/test/purchase/po/amend` | PENDING | PENDING |
-| 9 | `bun run check` + `NODE_ENV=test bun test src/test/purchase src/test/master` + security evidence | PENDING | PENDING |
+| 9 | `bun run typecheck` (gate hijau pertama) + `bun run check` + `NODE_ENV=test bun test src/test/purchase src/test/master` + security evidence (reviews/) | PENDING | PENDING |
+| 10 | context record FE (`feature-context-load`) | PENDING | — |
 | 10 | `bun run test:logic -- src/test/master/charge-category` | PENDING | — |
 | 11 | typecheck + bukti browser master | PENDING | — |
 | 12 | logic + ui test charges editor + bukti browser | PENDING | — |
@@ -2577,3 +2646,15 @@ Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>"
 | F5 typecheck hijau di Task 2–3 | Sebagian: `check` pre-commit = conventions + arch (tanpa typecheck), jadi commit tidak terblokir; klaim typecheck memang salah | Diterima: typecheck dinyatakan merah sampai Task 7 Step 5; seed dipindah ke Task 7 Step 0 |
 | F6 resolver wire menolak string form | Benar (`InputForm` string, opsi `""`) | Diterima: `charge-category.form.schema.ts` + `toChargeCategoryRequest()` + test (Task 11) |
 | F7 picker satu halaman + filter setelah fetch | Benar secara prinsip (kategori < 500 di praktik, tetapi aturan harus tahan) | Diterima dengan pendekatan berbeda dari saran: fetch `is_active: true` saja dan gabungkan kategori terpakai dari baris charge PO (sudah ada di response), tanpa fetch kedua (Task 10, 12, 14) |
+
+## Review Codex ronde 2 (e00093b8) — disposisi
+
+| ID | Verifikasi | Disposisi |
+|---|---|---|
+| F5 (lanjutan) typecheck Task 5 dan urutan Task 7 | Benar: `tsconfig` API tanpa `include` → file test ikut; amend/candidates juga memakai `ChargeInput` | Gate typecheck hijau dipindah ke Task 9 Step 2 dengan dependency eksplisit; Task 5/7/8 memakai cek parsial (`grep`) dan `bun test`; Global Constraints menyatakannya |
+| F7 (lanjutan) 501 kategori aktif | Benar secara teori | Ditolak paginasi picker (YAGNI untuk master < 50 baris); diganti **batas server 200 kategori aktif** (`CHARGE_CATEGORY_LIMIT`, create/aktifkan 409, test), picker `take 500` dijamin lengkap; spec §4.1 |
+| F8 klaim pemulihan lewat amend | Benar: `amend.service.ts:29` hanya ORDERED/PARTIALLY_RECEIVED; `AMEND_TOTAL_BELOW_PAID` | Klaim dibatasi (spec §4.4), selisih = keadaan tersimpan + catatan di detail (Task 15), penyelesaian finansial di non-goals (§3), AC 5a–5b, test cancel seluruh sisa dan cancel setelah PAID (Task 7) |
+| F9 persen tersembunyi memblokir submit | Benar | Dua lapis: `onValueChange` mengosongkan persen saat tipe ≠ PERCENT, refine form hanya memvalidasi saat PERCENT, konverter meng-null-kan; test transisi PERCENT→FIXED (Task 11) |
+| F10 fixture PPN memakai legacy (LANDED_COST) | Benar, kesalahan saya | Fixture `payable-ppn` INPUT_VAT/SUPPLIER di `po.supplier-payable.test.ts`; asersi route test Task 7 Step 1 diperbaiki (`landed_cost = supplier_payable + 500`, `input_vat = 0` untuk legacy) |
+
+Penyelarasan tambahan dengan `docs/ai-development-flow.md`: entry track `feature-context-load` (Task 5, 10) dengan context record di ledger; semantik mode (announce line, dua gate tetap) di Global Constraints; urutan review spec-compliance → code-quality (Task 9, 16); bukti security dipindah ke `docs/superpowers/reviews/` dengan marker `Status: PASS`; arsip review Codex di `docs/superpowers/reviews/2026-10-14-po-charge-category-codex-review.md`.

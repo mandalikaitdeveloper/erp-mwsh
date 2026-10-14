@@ -2,7 +2,7 @@
 
 - Tanggal: 2026-10-14
 - Branch: `feature/po-charge-category`
-- Status: direvisi setelah review Codex ronde 1 (F1–F7), menunggu persetujuan user
+- Status: direvisi setelah review Codex ronde 1 (F1–F7) dan ronde 2 (F5, F7, F8–F10), menunggu persetujuan user
 - Fitur lanjutan yang sudah disepakati: **Fitur 2 — currency per charge** (spec terpisah, dikerjakan setelah fitur ini merge).
 
 ## 1. Ringkasan
@@ -42,6 +42,8 @@ menonaktifkan jenis; perilaku hitung tiap jenis dipilih dari atribut tetap yang 
 - Basis DPP PPN yang memuat charge supplier; Admin memakai tipe nominal bila perlu.
 - Charge negatif (diskon).
 - Ekspor accounting (CSV/sheet). Angka tersedia di response detail; ekspor menyusul.
+- Penyelesaian selisih termin setelah cancel sisa (kelebihan bayar, refund, nota kredit). Selisih
+  tercatat sebagai keadaan tersimpan dan ditampilkan; mekanisme penyelesaiannya di luar scope.
 - Perubahan alur candidates, receipt, cancel, dan approval selain angka yang ditampilkan.
 
 ## 4. Aturan Bisnis
@@ -54,6 +56,10 @@ menonaktifkan jenis; perilaku hitung tiap jenis dipilih dari atribut tetap yang 
 - `treatment` ∈ `LANDED_COST` | `INPUT_VAT` | `PREPAID_TAX` | `PERIOD_EXPENSE`.
 - `billed_by` ∈ `SUPPLIER` | `THIRD_PARTY`.
 - Hapus ditolak (409) bila `is_system = true` atau sudah dirujuk charge PO mana pun.
+- Batas **200 jenis biaya aktif**. Create dengan `is_active = true` atau update yang mengaktifkan
+  ditolak 409 `CHARGE_CATEGORY_LIMIT` bila jumlah aktif sudah 200. Batas ini menjamin picker PO
+  (yang membaca kategori aktif dalam satu halaman `take = 500`) tidak pernah kehilangan kategori
+  aktif; menaikkan batas berarti menaikkan `take` picker atau menambah paginasi picker.
 - Baris legacy boleh dinonaktifkan agar PO baru berhenti memakainya, tetapi tidak bisa dihapus
   dan `name`/`treatment`/`billed_by`-nya tidak bisa diubah (409 `CHARGE_CATEGORY_SYSTEM`).
 - Seed awal (bisa diubah Accounting): Freight (LANDED_COST, THIRD_PARTY, FIXED), Bea Masuk
@@ -119,9 +125,14 @@ pembulatan bagian yang sama).
 - Cancel sisa (`REMAINDER_CANCELLED`): subtotal, charge PERCENT, dan semua scope dihitung ulang
   dari qty efektif; **baris charge ditulis ulang** dengan nilai baru (FIXED tetap, PERCENT ikut
   subtotal baru) dalam transaksi yang sama, sehingga detail, breakdown, dan print konsisten
-  dengan total. Termin **tidak disentuh** (UNPAID maupun PAID), sama seperti hari ini; selisih
-  tagihan supplier vs jumlah termin diselesaikan lewat amend. Cancel tidak pernah ditolak karena
-  termin sudah lunas.
+  dengan total. Termin **tidak disentuh** (UNPAID maupun PAID) dan `payment_status` tidak
+  dihitung ulang, sama seperti hari ini. Cancel tidak pernah ditolak karena termin sudah lunas.
+- Selisih termin setelah cancel adalah **keadaan tersimpan**, bukan error. Pemulihan lewat amend
+  hanya mungkin bila PO masih `ORDERED`/`PARTIALLY_RECEIVED` dan jumlah termin PAID ≤ tagihan
+  supplier baru; pada `CANCELLED`/`RECEIVED`, atau bila termin PAID sudah melebihi tagihan
+  supplier (`AMEND_TOTAL_BELOW_PAID`), selisih tetap tersimpan. Detail PO menampilkan catatan
+  "Jumlah termin berbeda dari tagihan supplier" bila Σ termin ≠ tagihan supplier (§8.5).
+  Penyelesaian finansialnya (refund/nota kredit) di luar scope (§3).
 
 ### 4.5 Yang tidak berubah
 
@@ -299,6 +310,7 @@ tidak berubah selain field response.
 | validation `charges.<i>.category_slug` "Jenis biaya tidak ditemukan" | 422 (`ValidationError` proyek) | slug tidak ada |
 | validation `charges.<i>.category_slug` "Jenis biaya sudah nonaktif" | 422 | nonaktif dan belum dipakai PO ini |
 | `BadRequestError` "Persentase default hanya untuk tipe Persentase" | 400 | update master menghasilkan percent terisi dengan tipe bukan PERCENT |
+| `CHARGE_CATEGORY_LIMIT` | 409 | create aktif / mengaktifkan saat sudah 200 kategori aktif |
 
 Kode termin lama tetap, pesannya diganti menyebut "tagihan supplier".
 
@@ -331,7 +343,9 @@ Route `apps/web/src/app/(application)/master/charge-category/index.tsx`, kompone
 `features/master/charge-category/components/` (tabel + `charge-category-form-dialog.tsx`),
 meniru `master/unit`. Kolom: Nama, Perlakuan, Ditagih oleh, Default, Status. Form:
 `InputForm` nama, `SelectForm` perlakuan dan ditagih-oleh dengan deskripsi singkat per opsi,
-`SelectForm` default tipe, `InputForm` default persen (hanya aktif bila PERCENT). Form memakai
+`SelectForm` default tipe (mengganti tipe dari PERCENT mengosongkan persen; konverter juga
+mengabaikan persen bila tipe akhir bukan PERCENT, sehingga nilai tersembunyi tidak memblokir submit),
+`InputForm` default persen (hanya tampil bila PERCENT). Form memakai
 `charge-category.form.schema.ts` (`.extend()` dari base shared: persen sebagai string, default tipe
 `"" | PERCENT | FIXED`) dan konverter murni `toChargeCategoryRequest()` sebelum `apiFetch`, karena
 resolver schema wire menolak string input (F007: konversi di batas form).
@@ -344,7 +358,9 @@ nama/perlakuan/ditagih-oleh read-only. Sidebar: entri "Jenis Biaya PO" di grup M
 ### 8.4 UI — editor draft dan drawer amend
 
 Kolom "Jenis" (`SelectForm`) paling kiri di tiap baris charge pada `po-charges-editor.tsx` dan
-`amend-charges.tsx`. Memilih jenis: set tipe dan persen default bila ada, isi label dengan nama
+`amend-charges.tsx`, diisi hook `useChargeCategorySelector`: kategori aktif dari server (`is_active =
+true`, urut nama, `take = 500`, dijamin lengkap oleh batas 200 di §4.1) digabung dengan kategori
+yang sudah dipakai PO ini dari baris charge-nya sendiri, tanpa fetch kedua. Memilih jenis: set tipe dan persen default bila ada, isi label dengan nama
 jenis bila label kosong. Ringkasan di bawah daftar charge (komponen baru
 `po-charge-scope-summary.tsx`, dipakai editor dan drawer): Tagihan supplier, Pihak ketiga,
 Total kas keluar, mata uang PO dan IDR. Pratinjau termin di drawer memakai tagihan supplier;
@@ -356,7 +372,8 @@ Detail: footer `po-lines-table.tsx` menampilkan Subtotal, Tagihan supplier, dan 
 Kartu baru `po-charge-breakdown-card.tsx` di bawah tabel baris: blok "Tagihan ke supplier"
 (barang + charge supplier) dan "Biaya pihak ketiga" (per charge dengan badge treatment, hanya
 bila ada), lalu satu baris rincian akuntansi: landed cost, PPN masukan, pajak dibayar di muka,
-beban. Tabel charge mendapat kolom Jenis dan badge treatment.
+beban. Bila Σ termin ≠ tagihan supplier (mis. setelah cancel sisa), kartu menampilkan catatan
+peringatan tanpa aksi (§4.4). Tabel charge mendapat kolom Jenis dan badge treatment.
 
 Print (`po-print.ts`): baris TOTAL tabel utama = tagihan supplier; seksi "Biaya Tambahan"
 hanya memuat charge supplier; seksi baru "Biaya Impor / Pihak Ketiga" dengan totalnya di bawah
@@ -382,10 +399,12 @@ Backend (`apps/api`, TDD, DB + Redis nyata):
   supplier + pihak ketiga = total; `chargeBreakdownFromRows`.
 - Unit `amend.utils`: termin terhadap tagihan supplier, PAID lock, IDR equality tanpa UNPAID.
 - Unit `resolveChargeCategories`: tidak ada, nonaktif, nonaktif-tapi-dipakai-PO-ini.
-- Integrasi master: CRUD, 403 tanpa permission, 400 nama duplikat, 409 hapus terpakai, 409 legacy.
+- Integrasi master: CRUD, 403 tanpa permission, 400 nama duplikat, 409 hapus terpakai, 409 legacy, 409 batas 200 aktif.
 - Integrasi PO: create/replace/financials/amend dengan charge pihak ketiga → `supplier_payable`
   ≠ `total_amount`, termin mengikuti tagihan supplier; approval preview dan approve; fixture
-  lama memakai `legacy-other`; PO IDR dan non-IDR.
+  lama memakai `legacy-other`; PO IDR dan non-IDR; cancel sisa sebagian, cancel seluruh sisa
+  (`CANCELLED`), dan cancel setelah termin PAID: baris charge ditulis ulang, termin dan
+  `payment_status` tidak berubah.
 - Regresi: suite PO, amend, candidates, approval yang ada.
 
 Frontend (`apps/web`):
@@ -393,6 +412,9 @@ Frontend (`apps/web`):
   `charge-category.service`, `charge-category.queries`, `use.charge-category*`.
 - Presentasi (master page, kolom Jenis, ringkasan scope, kartu breakdown, print, timeline):
   bukti browser/visual dicatat di `docs/superpowers/verification/`.
+- Bukti security review (`backend-security-review` + `frontend-security-review`) ditulis di
+  `docs/superpowers/reviews/2026-10-14-po-charge-category-security-evidence.md` dengan marker
+  `Status: PASS` (gate `check:security`).
 
 ## 10. Dokumentasi
 
@@ -441,6 +463,11 @@ Frontend (`apps/web`):
 4. Hapus jenis yang terpakai → 409; hapus legacy → 409; nonaktifkan legacy → 200.
 5. Setelah migrasi, untuk setiap PO lama: termin, `total_amount`, `supplier_payable_amount`,
    dan status bayar identik dengan sebelum migrasi (`supplier_payable = total`).
+5a. Cancel sisa sebagian pada PO ORDERED dengan PPN (persen, supplier) dan Bea Masuk (nominal,
+   pihak ketiga): baris PPN ditulis ulang mengikuti subtotal baru, Bea Masuk tetap, termin dan
+   `payment_status` tidak berubah, breakdown konsisten dengan total.
+5b. Cancel seluruh sisa (status `CANCELLED`) dan cancel setelah satu termin PAID: angka sama
+   seperti 5a, termin PAID tetap PAID, dan detail menampilkan catatan selisih termin.
 6. Approval preview menampilkan tagihan supplier dan pihak ketiga; approve menyimpan
    `supplier_payable_amount` terkunci dengan kurs approval.
 7. Role purchase tanpa `master:charge_category:read` tidak bisa membuka editor draft
