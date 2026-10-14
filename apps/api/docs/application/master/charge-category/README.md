@@ -143,10 +143,17 @@ Migrasi `20261014090000_purchase_charge_categories` membuat tabel, baris sistem
 semua charge lama ke baris itu. Rollback manual: `down.sql` di folder migrasi.
 `PurchaseOrderCharge.category_id` → FK `ON DELETE RESTRICT`, ber-index.
 
-Seed awal (`prisma/seed.ts`, bisa diubah Accounting): Freight, Bea Masuk
-(LANDED_COST, THIRD_PARTY, FIXED), PPN Impor (INPUT_VAT, THIRD_PARTY, FIXED),
-PPh 22 Impor (PREPAID_TAX, THIRD_PARTY, FIXED), PPN Lokal 11% (INPUT_VAT,
-SUPPLIER, PERCENT 11).
+Seed awal ada di `prisma/seed-data/purchase-charge-categories.ts` (12 jenis + baris sistem
+`legacy-other`, bisa diubah Accounting). Impor (pihak ketiga): Freight, Asuransi Pengiriman, Bea Masuk,
+Jasa Forwarder / EMKL, Biaya Pelabuhan (THC / Handling) — LANDED_COST; PPN Impor — INPUT_VAT; PPh 22
+Impor — PREPAID_TAX; Demurrage / Denda Penumpukan, Biaya Admin Bank / Transfer — PERIOD_EXPENSE. Lokal
+(supplier): PPN Lokal 11% (INPUT_VAT, PERCENT 11), Ongkos Kirim Lokal, Biaya Kemasan / Packing —
+LANDED_COST.
+
+Dipakai `prisma/seed.ts` dan seeder mandiri `bun run db:seed:charge-categories` (apps/api). Seeder
+mandiri aman untuk DB yang sudah berisi data: hanya membuat jenis yang belum ada (tidak menimpa editan
+Accounting) dan menambahkan `master:charge_category:read` ke posisi `staff-purchasing` bila belum ada.
+Jalankan setelah `prisma migrate deploy`.
 
 ## 6. Aturan dan error
 

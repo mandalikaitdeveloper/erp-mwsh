@@ -10,6 +10,7 @@ import { normalizeSlug } from "../src/lib/utils/normalize-slug.js";
 import { hashPassword } from "../src/lib/password.js";
 import type { WarehouseType } from "@prisma/client";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import { seedPurchaseChargeCategories } from "./seed-data/purchase-charge-categories.js";
 import fgFixture from "./seed-data/fg.json" with { type: "json" };
 import rmFixture from "./seed-data/rm.json" with { type: "json" };
 import supplierFixture from "./seed-data/suppliers.json" with { type: "json" };
@@ -149,20 +150,7 @@ async function main() {
     });
 
     console.log("Seeding purchase charge categories...");
-    const chargeCategorySeeds = [
-        { slug: "freight", name: "Freight", treatment: "LANDED_COST", billed_by: "THIRD_PARTY", default_charge_type: "FIXED", default_percent_value: null },
-        { slug: "bea-masuk", name: "Bea Masuk", treatment: "LANDED_COST", billed_by: "THIRD_PARTY", default_charge_type: "FIXED", default_percent_value: null },
-        { slug: "ppn-impor", name: "PPN Impor", treatment: "INPUT_VAT", billed_by: "THIRD_PARTY", default_charge_type: "FIXED", default_percent_value: null },
-        { slug: "pph-22-impor", name: "PPh 22 Impor", treatment: "PREPAID_TAX", billed_by: "THIRD_PARTY", default_charge_type: "FIXED", default_percent_value: null },
-        { slug: "ppn-lokal-11", name: "PPN Lokal 11%", treatment: "INPUT_VAT", billed_by: "SUPPLIER", default_charge_type: "PERCENT", default_percent_value: 11 },
-    ] as const;
-    for (const seed of chargeCategorySeeds) {
-        await prisma.purchaseChargeCategory.upsert({ where: { slug: seed.slug }, update: {}, create: { ...seed } });
-    }
-    await prisma.purchaseChargeCategory.upsert({
-        where: { slug: "legacy-other" }, update: {},
-        create: { slug: "legacy-other", name: "Biaya lain (legacy)", treatment: "LANDED_COST", billed_by: "SUPPLIER", is_system: true },
-    });
+    await seedPurchaseChargeCategories(prisma);
 
     console.log("Seeding Developer account...");
     const devPosition = await prisma.position.findUniqueOrThrow({
