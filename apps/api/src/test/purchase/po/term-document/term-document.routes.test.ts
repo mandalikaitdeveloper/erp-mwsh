@@ -68,4 +68,12 @@ describe("term document routes", () => {
         const term = po.terms[0]!.slug;
         expect((await app.request(`${base(po.slug, term)}/potd-none/download`, { headers: auth(readToken) })).status).toBe(404);
     });
+
+    test("404 when the document belongs to another term of the same PO", async () => {
+        const po = await orderedWithTerms();
+        const upload = await app.request(base(po.slug, po.terms[0]!.slug), { method: "POST", headers: auth(documentToken), body: form(pdf()) });
+        const doc = (await upload.json()).data;
+        const wrongTerm = await app.request(`${base(po.slug, po.terms[1]!.slug)}/${doc.slug}/download`, { headers: auth(readToken) });
+        expect(wrongTerm.status).toBe(404);
+    });
 });

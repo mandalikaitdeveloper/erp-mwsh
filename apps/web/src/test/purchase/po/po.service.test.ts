@@ -1,8 +1,8 @@
 import { describe, test, expect, vi, beforeEach, type Mock } from "vitest";
 
-vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
+vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/api")>()), apiFetch: vi.fn() }));
 
-import { apiFetch } from "@/lib/api";
+import { ApiClientError, apiFetch } from "@/lib/api";
 import * as poService from "@/features/purchase/po/po.service";
 import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
 
@@ -374,6 +374,15 @@ describe("term document service", () => {
         expect(body.get("file")).toBe(file);
         expect(body.get("document_type")).toBe("SUPPLIER_INVOICE");
         expect(body.get("title")).toBe("INV");
+    });
+
+    test("uploadTermDocument turns a 413 from the proxy into a readable size message", async () => {
+        apiFetchMock.mockRejectedValue(new ApiClientError(413, "Request gagal (413)"));
+        const file = new File(["%PDF-"], "inv.pdf", { type: "application/pdf" });
+        await expect(poService.uploadTermDocument("po/a", "pot-1", { file, document_type: "OTHER", title: "x" })).rejects.toMatchObject({
+            status: 413,
+            message: "File terlalu besar untuk diunggah ke server. Coba file yang lebih kecil.",
+        });
     });
 
     test("deleteTermDocument sends the reason as JSON", async () => {

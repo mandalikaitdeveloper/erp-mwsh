@@ -119,12 +119,18 @@ export const getTermDocumentDownload = async (
     documentSlug: string,
     actor: RequestUser,
 ): Promise<ResponsePurchaseOrderTermDocumentDownloadDTO> => {
+    // Category check runs before the lookup so a caller without read access cannot probe which document slugs exist.
+    const po = await prisma.purchaseOrder.findUnique({
+        where: { slug },
+        select: { supplier: { select: { source: true, is_fragrance: true } } },
+    });
+    if (!po) throw new NotFoundError("PO tidak ditemukan");
+    assertPurchaseOrderPermission(actor, po.supplier, "read");
     const document = await prisma.purchaseOrderPaymentTermDocument.findFirst({
         where: { slug: documentSlug, term_slug: termSlug, deleted_at: null, po: { slug } },
-        select: { file_key: true, po: { select: { supplier: { select: { source: true, is_fragrance: true } } } } },
+        select: { file_key: true },
     });
     if (!document) throw new NotFoundError("Dokumen tidak ditemukan");
-    assertPurchaseOrderPermission(actor, document.po.supplier, "read");
     const ttl = env.S3_PRESIGNED_TTL_SEC;
     return { url: presignUrl(document.file_key, ttl), expires_at: new Date(Date.now() + ttl * 1000) };
 };

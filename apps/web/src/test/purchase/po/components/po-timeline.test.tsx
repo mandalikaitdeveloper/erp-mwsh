@@ -100,3 +100,22 @@ test("renders term document added/removed entries", () => {
     expect(screen.getAllByText(/Bukti Pembayaran — Transfer BCA/)).toHaveLength(2);
     expect(screen.getByText(/Salah unggah/)).toBeDefined();
 });
+
+describe("PurchaseOrderTimeline term document events", () => {
+    test("shows the document label but no version arrow, since the PO version does not change", () => {
+        const timeline = [{
+            type: "PAYMENT_TERM_DOCUMENT_ADDED",
+            reason: null,
+            actor: "buyer@test.local",
+            created_at: new Date("2026-10-14T03:00:00.000Z"),
+            before: { version: 5 },
+            after: { version: 5, term_slug: "pot-1", document_slug: "potd-1", document_type: "SUPPLIER_INVOICE", title: "INV-1" },
+        }] as unknown as ResponsePurchaseOrderDTO["timeline"];
+
+        render(<PurchaseOrderTimeline timeline={timeline} />);
+
+        expect(screen.getByText("Dokumen Termin Ditambahkan")).toBeDefined();
+        expect(screen.getByText("Invoice Supplier — INV-1")).toBeDefined();
+        expect(screen.queryByText(/v5 → v5/)).toBeNull();
+    });
+});

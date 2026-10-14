@@ -1,4 +1,4 @@
-import { apiFetch } from "@/lib/api";
+import { ApiClientError, apiFetch } from "@/lib/api";
 import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
 import {
     ResponsePurchaseOrderTermDocumentDownloadSchema,
@@ -202,7 +202,14 @@ export const uploadTermDocument = (
     formData.append("document_type", input.document_type);
     formData.append("title", input.title);
     return apiFetch<ResponsePurchaseOrderTermDocumentDTO>(termDocumentsPath(slug, termSlug), { method: "POST", formData })
-        .then((response) => ResponsePurchaseOrderTermDocumentSchema.parse(response));
+        .then((response) => ResponsePurchaseOrderTermDocumentSchema.parse(response))
+        .catch((error: unknown) => {
+            // nginx rejects oversize bodies with an HTML 413 that apiFetch cannot parse; say what happened instead of a generic error.
+            if (error instanceof ApiClientError && error.status === 413) {
+                throw new ApiClientError(413, "File terlalu besar untuk diunggah ke server. Coba file yang lebih kecil.", error.body);
+            }
+            throw error;
+        });
 };
 
 export const deleteTermDocument = (

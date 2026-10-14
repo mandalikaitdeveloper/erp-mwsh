@@ -15,6 +15,9 @@ const TIMELINE_LABELS: Record<string, string> = {
     PAYMENT_TERM_DOCUMENT_REMOVED: "Dokumen Termin Dihapus",
 };
 
+// Document events do not bump the PO version (spec D9), so before and after versions are equal and not shown.
+const DOCUMENT_EVENT_TYPES = new Set<string>(["PAYMENT_TERM_DOCUMENT_ADDED", "PAYMENT_TERM_DOCUMENT_REMOVED"]);
+
 type Currency = ResponsePurchaseOrderDTO["currency"];
 const money = (amount: number, currency: Currency): string => formatCurrencyAmount(amount, currency);
 const charges = (rows: ReadonlyArray<{ label: string; amount: number; category_name?: string }> | undefined, currency: Currency): string =>
@@ -41,9 +44,11 @@ export function PurchaseOrderTimeline({ timeline, legacySkipped = false, currenc
                         Oleh {entry.actor}
                         {entry.reason ? ` · ${entry.reason}` : ""}
                     </p>
-                    <p className="mt-1 font-mono text-[11px] text-muted-foreground">
-                        v{entry.before.version} → v{entry.after.version}
-                    </p>
+                    {!DOCUMENT_EVENT_TYPES.has(entry.type) && (
+                        <p className="mt-1 font-mono text-[11px] text-muted-foreground">
+                            v{entry.before.version} → v{entry.after.version}
+                        </p>
+                    )}
                     {(entry.type === "PAYMENT_TERM_DOCUMENT_ADDED" || entry.type === "PAYMENT_TERM_DOCUMENT_REMOVED") && (
                         <p className="mt-1 text-xs text-muted-foreground">{`${TERM_DOCUMENT_TYPE_LABELS[entry.after.document_type]} — ${entry.after.title}`}</p>
                     )}

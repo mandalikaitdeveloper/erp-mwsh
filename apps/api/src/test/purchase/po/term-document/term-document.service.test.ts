@@ -141,6 +141,28 @@ describe("removeTermDocument and download", () => {
         expect((await getTermDocumentDownload(po.slug, po.terms[0]!.slug, doc.slug, staff(["purchase:po:local:read"]))).url).toContain(".pdf");
     });
 
+    test("download and delete reject a document slug used under another term or another PO", async () => {
+        const po = await orderedWithTerms();
+        const other = await orderedWithTerms();
+        const doc = await uploadTermDocument(po.slug, po.terms[0]!.slug, { document_type: "OTHER", title: "x" }, pdf(), system, ACTOR);
+        await expect(getTermDocumentDownload(po.slug, po.terms[1]!.slug, doc.slug, system)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(getTermDocumentDownload(other.slug, other.terms[0]!.slug, doc.slug, system)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(removeTermDocument(po.slug, po.terms[1]!.slug, doc.slug, { reason: "Salah" }, system, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(removeTermDocument(other.slug, other.terms[0]!.slug, doc.slug, { reason: "Salah" }, system, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+        expect((await prisma.purchaseOrderPaymentTermDocument.findUniqueOrThrow({ where: { slug: doc.slug } })).deleted_at).toBeNull();
+    });
+
+    test("PO cancelled between the S3 write and the locked insert → 422, S3 object removed, no row", async () => {
+        const po = await orderedWithTerms();
+        putSpy.mockImplementationOnce(async () => {
+            await prisma.purchaseOrder.update({ where: { id: po.id }, data: { status: "CANCELLED" } });
+        });
+        await expect(uploadTermDocument(po.slug, po.terms[0]!.slug, { document_type: "OTHER", title: "x" }, pdf(), system, ACTOR)).rejects.toMatchObject({ statusCode: 422 });
+        expect(putSpy).toHaveBeenCalledTimes(1);
+        expect(deleteSpy).toHaveBeenCalledTimes(1);
+        expect(await prisma.purchaseOrderPaymentTermDocument.count({ where: { po_id: po.id } })).toBe(0);
+    });
+
     test("pay and unpay leave documents untouched", async () => {
         const po = await orderedWithTerms();
         const term = po.terms[0]!.slug;
