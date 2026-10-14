@@ -94,6 +94,15 @@ describe("uploadTermDocument", () => {
         expect(deleteSpy).toHaveBeenCalledWith(putSpy.mock.calls[0]![0]);
     });
 
+    test("keeps the original error when cleaning up the S3 object also fails", async () => {
+        const po = await orderedWithTerms();
+        const term = po.terms[0]!.slug;
+        putSpy.mockImplementationOnce(async () => { await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { slug: term } }); });
+        deleteSpy.mockImplementationOnce(async () => { throw new Error("s3 unavailable"); });
+        await expect(uploadTermDocument(po.slug, term, { document_type: "OTHER", title: "x" }, pdf(), system, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+        expect(deleteSpy).toHaveBeenCalledTimes(1);
+    });
+
     test("two concurrent uploads at document 30 → one succeeds, one hits the limit", async () => {
         const po = await orderedWithTerms();
         await prisma.purchaseOrderPaymentTermDocument.createMany({ data: Array.from({ length: 29 }, (_, i) => ({

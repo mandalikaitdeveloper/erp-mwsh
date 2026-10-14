@@ -41,7 +41,7 @@ export const uploadTermDocument = async (
     actor: RequestUser,
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderTermDocumentDTO> => {
-    // Cheap rejections before any S3 write.
+    // Pre-checks run outside the PO lock so obvious rejections never reach S3; the same checks repeat under the lock below.
     const po = await prisma.purchaseOrder.findUnique({ where: { slug }, select: { id: true, status: true, supplier: { select: { source: true, is_fragrance: true } } } });
     if (!po) throw new NotFoundError("Purchase Order tidak ditemukan");
     assertPurchaseOrderPermission(actor, po.supplier, "document");
