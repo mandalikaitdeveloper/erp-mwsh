@@ -2,7 +2,7 @@
 
 - Tanggal: 2026-10-14
 - Branch: `feature/po-charge-category`
-- Status: direvisi setelah review Codex ronde 1 (F1–F7), ronde 2 (F5, F7, F8–F10), ronde 3 (F5, F11, F12), menunggu persetujuan user
+- Status: direvisi setelah review Codex ronde 1–4 (F1–F12), menunggu persetujuan user
 - Fitur lanjutan yang sudah disepakati: **Fitur 2 — currency per charge** (spec terpisah, dikerjakan setelah fitur ini merge).
 
 ## 1. Ringkasan
@@ -274,7 +274,11 @@ dependennya** dan `check` bergantung pada `^build`, sehingga `@erp/api` di-build
 `tsc`) setiap kali `apps/api` atau `packages/shared` berubah. Karena itu migrasi (§6) dilengkapi
 tahap kompatibilitas penulisan di commit yang sama (kolom baru diisi nilai legacy: `supplier_payable =
 total`, kategori = `legacy-other`), kontrak shared dilengkapi mapping response BE dan fixture test di
-commit yang sama, dan perubahan tipe `ChargeInput` dilakukan bersama semua pemanggilnya.
+commit yang sama, dan perubahan tipe `ChargeInput` dilakukan bersama semua pemanggilnya. Konkretnya:
+commit DB membawa semua fixture test yang membuat PO lewat Prisma/SQL langsung (20 titik di
+`src/test/**` + INSERT di `test/migration/purchase-index-plans.test.ts`); contract commit membawa
+mapping candidates BE dan passthrough `category_slug` di semua pembangun charge FE
+(`po-form-payload`, `po-subform-drawer`, `po-editor-defaults`, `po-amend-payload`, `amend-form`).
 
 Master baru `apps/api/src/modules/application/master/charge-category/charge-category.{schema,service,controller,route}.ts`,
 didaftarkan di `master.route.ts` sebagai `/charge-category`. Schema BE hanya re-export dari
