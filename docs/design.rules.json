@@ -1,0 +1,260 @@
+{
+  "version": 1,
+  "source": "docs/DESIGN.md",
+  "tokenSource": "apps/web/src/styles.css",
+  "themes": {
+    "implemented": ["light"],
+    "target": ["dark"]
+  },
+  "rules": [
+    {
+      "id": "DS-C01",
+      "title": "No named Tailwind palettes",
+      "severity": "error",
+      "scope": ["apps/web/src/**"],
+      "exclude": ["apps/web/src/test/**", "apps/web/src/components/ui/print-report.tsx", "apps/web/src/lib/utils/print-report.ts"],
+      "enforcement": "gated",
+      "gate": "apps/web/src/test/arch/palette.arch.test.ts",
+      "message": "Use semantic tokens (bg-card, text-muted-foreground, ...) instead of slate-*/zinc-*/gray-*/blue-*/emerald-*/amber-*/red-* palettes."
+    },
+    {
+      "id": "DS-C02",
+      "title": "No literal colors in components",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "exclude": ["apps/web/src/components/ui/print-report.tsx"],
+      "enforcement": "review",
+      "message": "No hex/rgb()/rgba()/hsl() literals, style={{}} colors, or arbitrary color values; add a token to styles.css first."
+    },
+    {
+      "id": "DS-C03",
+      "title": "No legacy Gold/Zinc identity",
+      "severity": "error",
+      "scope": ["apps/web/src/**"],
+      "exclude": ["apps/web/src/test/**"],
+      "enforcement": "gated",
+      "gate": "apps/web/src/test/arch/palette.arch.test.ts",
+      "message": "Do not reintroduce gold, gold-soft, or Flamboyan Gold names."
+    },
+    {
+      "id": "DS-C04",
+      "title": "Solid semantic surfaces use their own foreground",
+      "severity": "error",
+      "scope": ["apps/web/src/**"],
+      "exclude": ["apps/web/src/test/**"],
+      "enforcement": "gated",
+      "gate": "apps/web/src/test/arch/palette.arch.test.ts",
+      "message": "Pair bg-success with text-success-foreground (and likewise for warning, info, destructive)."
+    },
+    {
+      "id": "DS-C05",
+      "title": "Status meaning over brand color",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "Success stays green, warning amber, danger red via semantic tokens."
+    },
+    {
+      "id": "DS-C06",
+      "title": "Avoid white/black utilities",
+      "severity": "warning",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "exclude": ["apps/web/src/components/ui/print-report.tsx"],
+      "enforcement": "review",
+      "message": "Use bg-card, text-primary-foreground, etc. instead of bg-white/text-white/bg-black so a future dark theme works."
+    },
+    {
+      "id": "DS-C07",
+      "title": "Transparency via token opacity modifiers",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "Use bg-primary/10, border-info/25, ... instead of new colors."
+    },
+    {
+      "id": "DS-T01",
+      "title": "Poppins is the only font",
+      "severity": "error",
+      "scope": ["apps/web/src/**"],
+      "enforcement": "gated",
+      "gate": "apps/web/src/test/arch/palette.arch.test.ts",
+      "message": "font-sans and font-mono both resolve to Poppins; do not add other font families."
+    },
+    {
+      "id": "DS-T02",
+      "title": "Tabular numbers in comparable columns",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**"],
+      "enforcement": "review",
+      "message": "Quantities, prices, and totals use tabular-nums and are right-aligned in tables."
+    },
+    {
+      "id": "DS-T03",
+      "title": "Indonesian UI copy and id date locale",
+      "severity": "warning",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "UI text is Indonesian; dates are formatted with date-fns locale id."
+    },
+    {
+      "id": "DS-L01",
+      "title": "No centered max-width page content",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Main page content must not use max-w-* mx-auto; only dialogs, sheets, popovers, and their forms may constrain width."
+    },
+    {
+      "id": "DS-L02",
+      "title": "Mobile-first responsive styles",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "Write base styles for small screens, then add sm/md/lg/xl overrides; desktop sidebar starts at lg."
+    },
+    {
+      "id": "DS-L03",
+      "title": "Mobile sidebar uses Sheet",
+      "severity": "error",
+      "scope": ["apps/web/src/components/layout/**"],
+      "enforcement": "review",
+      "message": "Render the mobile sidebar in shadcn Sheet with an sr-only SheetTitle."
+    },
+    {
+      "id": "DS-L04",
+      "title": "Hide nonessential topbar elements on small screens",
+      "severity": "warning",
+      "scope": ["apps/web/src/components/layout/**"],
+      "enforcement": "review",
+      "message": "Keep the topbar usable on small screens by hiding nonessential elements."
+    },
+    {
+      "id": "DS-L05",
+      "title": "No page-level horizontal scroll",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Wide tables scroll inside their own container, never the page."
+    },
+    {
+      "id": "DS-E01",
+      "title": "Flat by default",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "Build hierarchy with border-border and surface tokens, not decorative elevation."
+    },
+    {
+      "id": "DS-E02",
+      "title": "Token shadows only",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "Use shadow-card or shadow-elevated; no shadow-[...] with literal colors (sidebar inset var(--sidebar-accent) is the only exception)."
+    },
+    {
+      "id": "DS-E03",
+      "title": "No manual z-index escalation",
+      "severity": "warning",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Rely on shadcn/Radix overlay layering instead of raising z-index manually."
+    },
+    {
+      "id": "DS-S01",
+      "title": "Radius from --radius scale",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "Use rounded-sm/md/lg/full; no arbitrary rounded-[...] values."
+    },
+    {
+      "id": "DS-N01",
+      "title": "No native browser UI outside components/ui",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Raw interactive HTML elements may only appear inside apps/web/src/components/ui primitives."
+    },
+    {
+      "id": "DS-N02",
+      "title": "Use the shadcn replacement for each native control",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "select/date/checkbox/radio/range/button/input/textarea/dialog/details/progress/title-tooltip/table/browser validation must use the shadcn replacements listed in DESIGN.md."
+    },
+    {
+      "id": "DS-N03",
+      "title": "File input must be hidden and triggered by shadcn",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "<input type=\"file\"> is allowed only when hidden and triggered by a shadcn Button/Label or shadcn-composed dropzone."
+    },
+    {
+      "id": "DS-N04",
+      "title": "Missing component: still shadcn",
+      "severity": "error",
+      "scope": ["apps/web/src/**"],
+      "enforcement": "review",
+      "message": "Reuse components/ui, else add the official shadcn registry component, else compose from shadcn primitives in components/ui; never a third-party UI kit or a native fallback."
+    },
+    {
+      "id": "DS-N05",
+      "title": "New primitives follow the token and a11y contract",
+      "severity": "error",
+      "scope": ["apps/web/src/components/ui/**"],
+      "enforcement": "review",
+      "message": "New primitives use semantic tokens only, support keyboard and focus-visible rings, forward className via cn(), and hold no business logic."
+    },
+    {
+      "id": "DS-A01",
+      "title": "Contrast",
+      "severity": "error",
+      "scope": ["apps/web/src/styles.css", "apps/web/src/components/**", "apps/web/src/features/**"],
+      "enforcement": "review",
+      "message": "Text contrast >= 4.5:1 (large text >= 3:1); input boundaries should reach >= 3:1."
+    },
+    {
+      "id": "DS-A02",
+      "title": "Keyboard operable with visible focus",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "Every control is keyboard operable and shows a focus-visible ring from ring/primary tokens."
+    },
+    {
+      "id": "DS-A03",
+      "title": "Icon buttons are labelled",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "Icon-only buttons need aria-label; decorative icons use aria-hidden."
+    },
+    {
+      "id": "DS-A04",
+      "title": "Dialogs and sheets have titles",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "Provide DialogTitle/SheetTitle (sr-only allowed)."
+    },
+    {
+      "id": "DS-A05",
+      "title": "Status is not color-only",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "Always pair status color with a text label."
+    },
+    {
+      "id": "DS-P01",
+      "title": "Print stays neutral grayscale",
+      "severity": "error",
+      "scope": ["apps/web/src/components/ui/print-report.tsx", "apps/web/src/lib/utils/print-report.ts"],
+      "enforcement": "review",
+      "message": "Print/PDF output uses grayscale only (literal black/white/slate allowed here) and never the screen palette."
+    }
+  ]
+}

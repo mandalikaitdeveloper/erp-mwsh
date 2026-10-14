@@ -172,9 +172,11 @@ components:
 >
 > **Status enforcement:** hanya aturan bertanda **[GATED]** yang dicek mesin
 > saat ini (`src/test/arch/palette.arch.test.ts`). Aturan lain ditegakkan lewat
-> code review (`frontend-code-review`). `docs/design.rules.json` dan
-> `.design-config.ts` **belum ada** — jangan klaim aturan di dokumen ini
-> divalidasi otomatis kecuali yang bertanda [GATED].
+> code review (`frontend-code-review`). Versi machine-readable setiap aturan
+> ada di `docs/design.rules.json` (ID, severity, scope, enforcement), dibaca
+> secara typed lewat `.design-config.ts` untuk tooling ke depan. Keberadaan
+> file itu **bukan** berarti aturan sudah divalidasi otomatis — cek field
+> `enforcement` (`gated` vs `review`).
 
 Setiap aturan punya ID stabil (`DS-xxx`) supaya bisa dirujuk di review, spec,
 dan nanti di `design.rules.json`. Kata **WAJIB / DILARANG** bersifat blocking
@@ -583,7 +585,7 @@ ke gelap. Karena itu DS-C04 dan DS-C06 penting: kode yang memakai
 
 ## Print & PDF Exception
 
-- **DS-P01 [GATED]** Output print tetap grayscale netral dan boleh memakai
+- **DS-P01** Output print tetap grayscale netral dan boleh memakai
   hitam/putih/slate literal. Pengecualian hanya berlaku untuk
   `src/components/ui/print-report.tsx`, `src/lib/utils/print-report.ts`, dan
   rule `@media print`.
@@ -630,8 +632,9 @@ jangan menambah yang baru.
 1. Perubahan nilai token: ubah `styles.css` **dan** front matter DESIGN.md di
    PR yang sama; perbarui `palette.arch.test.ts` bila nilai yang dikunci
    berubah.
-2. Aturan baru: beri ID `DS-xxx` baru (jangan pakai ulang ID lama), tulis
-   status [GATED] hanya jika sudah ada test/lint yang menegakkannya.
+2. Aturan baru: beri ID `DS-xxx` baru (jangan pakai ulang ID lama), tambahkan
+   entri yang sama di `docs/design.rules.json`, dan tulis status [GATED] /
+   `"enforcement": "gated"` hanya jika sudah ada test/lint yang menegakkannya.
 3. Pengecualian per kasus dicatat di spec/plan fitur beserta alasannya, lalu
    ditambahkan ke tabel Known Deviations.
 4. Selaraskan skill `frontend-ui-design` bila aturan di sini berubah.

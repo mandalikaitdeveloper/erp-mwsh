@@ -219,13 +219,26 @@ from both SOP sections.
 ## Frontend Design System (`apps/web/` UI/UX)
 
 Before UI/UX component work, read `docs/DESIGN.md`, the canonical ERP frontend
-design guide. The guide and its machine-readable companion artifacts
-(`docs/design.rules.json` and `.design-config.ts`) are intentionally pending a
-separate approved task. Until that task lands, do not claim their rules are
-implemented, validated, or available for automated enforcement. Use
-`apps/web/src/styles.css`, `frontend-ui-design`, and
-`docs/conventions/frontend-sop-design-rules.md` as the provisional operational
-baseline, and record browser/visual evidence for UI work.
+design guide (tokens, layout, components, `DS-xxx` rules). Its machine-readable
+companions are `docs/design.rules.json` (rule ID, severity, scope, enforcement)
+and `.design-config.ts` (typed loader for tooling). Apply it together with
+`apps/web/src/styles.css` (sole source of color values), `frontend-ui-design`,
+and `docs/conventions/frontend-sop-design-rules.md`.
+
+- Strict: no native browser UI (`<select>`, native date/checkbox/radio/range
+  inputs, raw `<button>`/`<input>`/`<textarea>`, `window.alert/confirm/prompt`,
+  `<dialog>`, `<details>`, `<progress>`, `title` tooltips, browser validation
+  bubbles) in `src/features/**` or `src/app/**` — use the shadcn layer in
+  `apps/web/src/components/ui/` (DS-N01–N03). If no fitting component exists,
+  add it from the shadcn registry or compose it from shadcn primitives in
+  `components/ui/` — never a native fallback or another UI kit (DS-N04).
+- Only rules with `"enforcement": "gated"` are machine-checked
+  (`palette.arch.test.ts`); all others are enforced in code review. Do not claim
+  more automated enforcement than that.
+- Dark mode is a documented **target**, not implemented; the UI stays
+  light-only until a separate approved task updates `styles.css` and
+  `frontend-ui-design`.
+- Record browser/visual evidence for UI work.
 
 ## Testing scope
 

@@ -90,12 +90,12 @@ The spec and plan MUST include a complete **SOP Compliance** section.
 
 ## Frontend Design System (`apps/web/` UI/UX)
 
-Before UI/UX component work, read `docs/DESIGN.md`. Its design rules and
-machine-readable companion artifacts are pending a separate approved task; do
-not claim they are already implemented or automatically enforced. Until then,
-use `apps/web/src/styles.css`, `frontend-ui-design`, and
-`docs/conventions/frontend-sop-design-rules.md` as the provisional operational
-baseline and record browser/visual evidence.
+Before UI/UX component work, read `docs/DESIGN.md` (machine-readable
+companions: `docs/design.rules.json`, `.design-config.ts`). The authoritative
+directive — including the strict no-native-browser-UI / shadcn-only rule and
+the dark-mode-is-target-only status — lives in root `CLAUDE.md` section
+"Frontend Design System". Only `gated` rules are machine-checked; record
+browser/visual evidence for UI work.
 
 ## Testing scope
 
