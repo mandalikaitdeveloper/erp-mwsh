@@ -13,13 +13,16 @@ import type { PurchaseOrderPaymentTermResponseDTO } from "@erp/shared/purchase/p
 import { useActionPurchaseOrderPayTerm, useActionPurchaseOrderTermDocument } from "../../use.po";
 import { defaultTermDocumentTitle } from "../../term-document-files";
 import { TermDocumentDropzone } from "./term-document-dropzone";
+import { Can } from "@/components/auth/can";
+import type { PermissionKey } from "@/shared/permissions";
 import { TERM_DOCUMENT_TYPE_OPTIONS } from "./term-document-upload-dialog";
 
 type Stage = "confirm" | "upload-failed";
 
-export function PayTermDialog({ open, onOpenChange, poSlug, version, term, index, currency }: {
+export function PayTermDialog({ open, onOpenChange, poSlug, version, term, index, currency, documentPermission }: {
     open: boolean; onOpenChange: (open: boolean) => void; poSlug: string; version: number;
     term: PurchaseOrderPaymentTermResponseDTO; index: number; currency: SupplierCurrencyDTO;
+    documentPermission: PermissionKey;
 }) {
     const { payTerm } = useActionPurchaseOrderPayTerm();
     const { upload } = useActionPurchaseOrderTermDocument();
@@ -55,6 +58,8 @@ export function PayTermDialog({ open, onOpenChange, poSlug, version, term, index
                 </div>
             </DialogHeader>
             <div className="flex flex-col gap-3">
+                <Can perm={documentPermission}>
+                <>
                 <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Dokumen (opsional)</p>
                 <div className="flex flex-col gap-1.5">
                     <Label className="text-[10px] font-extrabold uppercase text-muted-foreground" htmlFor="pay-doc-type">Jenis dokumen</Label>
@@ -68,6 +73,8 @@ export function PayTermDialog({ open, onOpenChange, poSlug, version, term, index
                     <Input id="pay-doc-title" value={title} maxLength={120} onChange={(event) => setTitle(event.target.value)} className="h-9 text-xs" />
                 </div>
                 <TermDocumentDropzone file={file} onFileChange={(next) => { setFile(next); if (next && !title) setTitle(defaultTermDocumentTitle(next.name)); }} />
+                </>
+                </Can>
                 {message && <p role="alert" className="text-xs text-destructive">{message}</p>}
                 <div className="flex justify-end gap-2">
                     <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>{stage === "upload-failed" ? "Tutup" : "Batal"}</Button>

@@ -359,6 +359,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
           term={payTarget}
           index={(po.payment_terms ?? []).findIndex((row) => row.slug === payTarget.slug)}
           currency={po.currency}
+          documentPermission={poPermission(po.category, "document")}
         />
       )}
       {documentTarget && (
