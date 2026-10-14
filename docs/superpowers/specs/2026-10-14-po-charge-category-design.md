@@ -2,7 +2,7 @@
 
 - Tanggal: 2026-10-14
 - Branch: `feature/po-charge-category`
-- Status: menunggu review user
+- Status: direvisi setelah review Codex ronde 1 (F1–F7), menunggu persetujuan user
 - Fitur lanjutan yang sudah disepakati: **Fitur 2 — currency per charge** (spec terpisah, dikerjakan setelah fitur ini merge).
 
 ## 1. Ringkasan
@@ -63,7 +63,7 @@ menonaktifkan jenis; perilaku hitung tiap jenis dipilih dari atribut tetap yang 
 ### 4.2 Charge PO memilih jenis
 
 - `category_slug` wajib di setiap charge pada create draft, replace draft, ubah biaya-termin
-  (`PUT /:slug/financials`), dan amend.
+  (`PATCH /:slug/financials`), dan amend.
 - Server me-resolve slug → id di dalam transaksi yang sama dengan penulisan charge, lalu
   menyalin `treatment` dan `billed_by` master ke baris charge (snapshot).
 - Kategori harus ada dan aktif. Pengecualian: kategori nonaktif diterima bila sudah dipakai
@@ -111,11 +111,23 @@ pembulatan bagian yang sama).
   (`recalculatePaymentStatus`); tidak berubah.
 - Aturan yang hari ini berlaku pada total saat termin kosong atau total nol dipindah apa adanya
   ke tagihan supplier.
+- Basis IDR termin: `calculatePurchaseOrderPaymentTerms` menerima pasangan basis yang sudah
+  dihitung `{ amount, amountIdr }` (tagihan supplier PO dan IDR hasil penjumlahan per bagian),
+  bukan menghitung ulang `amount × kurs`. Dengan kurs pecahan, penjumlahan per bagian dan
+  `round(total × kurs)` bisa berbeda 0,01 dan membuat pemeriksaan kesamaan IDR pada amend
+  seluruh-termin-PAID gagal.
+- Cancel sisa (`REMAINDER_CANCELLED`): subtotal, charge PERCENT, dan semua scope dihitung ulang
+  dari qty efektif; **baris charge ditulis ulang** dengan nilai baru (FIXED tetap, PERCENT ikut
+  subtotal baru) dalam transaksi yang sama, sehingga detail, breakdown, dan print konsisten
+  dengan total. Termin **tidak disentuh** (UNPAID maupun PAID), sama seperti hari ini; selisih
+  tagihan supplier vs jumlah termin diselesaikan lewat amend. Cancel tidak pernah ditolak karena
+  termin sudah lunas.
 
 ### 4.5 Yang tidak berubah
 
 Guard status, versi, permission per kategori PO, kurs dan snapshot kurs, alur approval dan
-candidates, receipt, cancel, nomor PO, activity log PO.
+candidates, receipt, nomor PO, activity log PO. Cancel berubah terbatas pada §4.4 (hitung ulang
+dengan charge); alur qty dan status cancel tidak berubah.
 
 ## 5. Kontrak (`@erp/shared`)
 
@@ -136,9 +148,12 @@ Empat pasang sesuai Iron Law:
 - `ParamChargeCategorySchema`: `id` via `zQueryNumber`.
 - `RequestChargeCategorySchema` (`z.input`): `name`, `treatment`, `billed_by`,
   `default_charge_type?` (enum `PurchaseOrderChargeType`, nullable), `default_percent_value?`
-  (number 0–100, nullable), `is_active` (boolean, default true). `superRefine`:
-  `default_percent_value` hanya boleh terisi bila `default_charge_type = PERCENT`.
-  Update memakai `.partial()` di consumer.
+  (number 0–100, nullable), `is_active` (boolean, default true). Diekspor dua bentuk:
+  `RequestChargeCategoryBaseSchema` (objek polos) dan `RequestChargeCategorySchema =
+  Base.superRefine(...)` dengan aturan `default_percent_value` hanya boleh terisi bila
+  `default_charge_type = PERCENT`. Zod 4 menolak `.partial()` pada objek ber-refine, jadi
+  update memakai `RequestChargeCategoryBaseSchema.partial()` di route dan service memvalidasi
+  kombinasi hasil gabungan (existing + patch) dengan aturan yang sama (400).
 - `ResponseChargeCategorySchema` (`z.infer`): `id`, `slug`, `name`, `treatment`, `billed_by`,
   `default_charge_type` (nullable), `default_percent_value` (nullable), `is_active`,
   `is_system`, `created_at`, `updated_at` (`zDate`).
@@ -150,7 +165,8 @@ Empat pasang sesuai Iron Law:
 - `PurchaseOrderChargeResponseSchema` + `category: { slug, name }`, `treatment`, `billed_by`.
 - `ResponsePurchaseOrderSchema` + `supplier_payable_amount`, `supplier_payable_amount_idr`
   (nonnegative), `charge_breakdown: { third_party, landed_cost, input_vat, prepaid_tax, period_expense }`
-  tiap-tiap `{ amount, amount_idr }`. Wajib (bukan optional) karena backfill mengisi semua PO.
+  tiap-tiap `{ amount, amount_idr }`. `supplier_payable_*` wajib (list dan detail; backfill mengisi
+  semua PO); `charge_breakdown` optional dan hanya di detail, karena list tidak membaca baris charge.
 - `PurchaseOrderAmendAuditSchema`: entri `charges[]` + `category_name?`, `treatment?`, `billed_by?`
   (optional: entri lama tidak punya); `supplier_payable_amount?` dan
   `supplier_payable_amount_idr?` di before/after.
@@ -280,8 +296,9 @@ tidak berubah selain field response.
 |------|------|-------|
 | `CHARGE_CATEGORY_IN_USE` | 409 | hapus kategori yang dirujuk charge |
 | `CHARGE_CATEGORY_SYSTEM` | 409 | hapus / ubah name-treatment-billed_by baris legacy |
-| validation `charges.<i>.category_slug` "Jenis biaya tidak ditemukan" | 400 | slug tidak ada |
-| validation `charges.<i>.category_slug` "Jenis biaya sudah nonaktif" | 400 | nonaktif dan belum dipakai PO ini |
+| validation `charges.<i>.category_slug` "Jenis biaya tidak ditemukan" | 422 (`ValidationError` proyek) | slug tidak ada |
+| validation `charges.<i>.category_slug` "Jenis biaya sudah nonaktif" | 422 | nonaktif dan belum dipakai PO ini |
+| `BadRequestError` "Persentase default hanya untuk tipe Persentase" | 400 | update master menghasilkan percent terisi dengan tipe bukan PERCENT |
 
 Kode termin lama tetap, pesannya diganti menyebut "tagihan supplier".
 
@@ -314,7 +331,10 @@ Route `apps/web/src/app/(application)/master/charge-category/index.tsx`, kompone
 `features/master/charge-category/components/` (tabel + `charge-category-form-dialog.tsx`),
 meniru `master/unit`. Kolom: Nama, Perlakuan, Ditagih oleh, Default, Status. Form:
 `InputForm` nama, `SelectForm` perlakuan dan ditagih-oleh dengan deskripsi singkat per opsi,
-`SelectForm` default tipe, `InputForm` default persen (hanya aktif bila PERCENT),
+`SelectForm` default tipe, `InputForm` default persen (hanya aktif bila PERCENT). Form memakai
+`charge-category.form.schema.ts` (`.extend()` dari base shared: persen sebagai string, default tipe
+`"" | PERCENT | FIXED`) dan konverter murni `toChargeCategoryRequest()` sebelum `apiFetch`, karena
+resolver schema wire menolak string input (F007: konversi di batas form).
 `CheckboxForm` aktif (`components/ui/form/checkbox.tsx`). Primitif shadcn `components/ui/switch.tsx` sudah ada
 tetapi belum punya wrapper form; bila Switch dipilih saat implementasi, buat `form/switch.tsx` dari primitif itu,
 bukan kontrol native (DS-N04). Baris `is_system`: badge "Sistem", tombol hapus dinonaktifkan, field
@@ -387,8 +407,28 @@ Frontend (`apps/web`):
 2. Seed dijalankan untuk kategori awal dan permission posisi.
 3. API dan web dirilis bersamaan: API baru menolak charge tanpa `category_slug`; web lama tidak
    mengirimnya. Tidak ada kompatibilitas dua arah yang dijaga.
-4. Rollback: web/API ke versi sebelumnya tetap berjalan karena kolom baru tidak disentuh API
-   lama; migrasi tidak perlu dibatalkan.
+4. Rollback **tidak** kompatibel tanpa membalik migrasi: kolom baru `NOT NULL` tanpa default
+   (`purchase_order_charges.category_id/treatment/billed_by`, `purchase_orders.supplier_payable_*`),
+   sehingga API lama gagal menulis charge dan PO, dan API lama tidak memelihara
+   `supplier_payable_amount`. Prosedur rollback:
+   1. Hentikan trafik API baru.
+   2. Jalankan skrip down `apps/api/prisma/migrations/20261014090000_purchase_charge_categories/down.sql`
+      (disimpan di folder migrasi, tidak dijalankan Prisma):
+      ```sql
+      ALTER TABLE "purchase_orders" DROP COLUMN "supplier_payable_amount", DROP COLUMN "supplier_payable_amount_idr";
+      ALTER TABLE "purchase_order_charges" DROP CONSTRAINT "purchase_order_charges_category_id_fkey";
+      DROP INDEX "purchase_order_charges_category_id_idx";
+      ALTER TABLE "purchase_order_charges" DROP COLUMN "category_id", DROP COLUMN "treatment", DROP COLUMN "billed_by";
+      DROP TABLE "purchase_charge_categories";
+      DROP TYPE "PurchaseChargeBilledBy";
+      DROP TYPE "PurchaseChargeTreatment";
+      DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261014090000_purchase_charge_categories';
+      ```
+   3. Rilis API dan web versi sebelumnya.
+   Konsekuensi: klasifikasi kategori pada charge yang dibuat setelah migrasi hilang (nilai
+   `amount`/`amount_idr` tetap); termin yang dihitung dari tagihan supplier tetap tersimpan
+   sebagaimana adanya dan tidak dihitung ulang oleh API lama. Rollback hanya dianjurkan sebelum
+   ada PO dengan charge pihak ketiga; setelah itu, perbaiki ke depan.
 
 ## 12. Acceptance Criteria
 
@@ -413,6 +453,9 @@ Frontend (`apps/web`):
 - `useConvertToIdr` dan `candidates.totals.ts` menghitung IDR dari kurs terbaru, bukan kurs
   terkunci PO; tidak disentuh.
 - Print memakai `window.open` + `document.write`; tidak disentuh.
+- `cancelPurchaseOrder` hari ini memanggil `calculatePurchaseOrderTotals(lines, rate)` tanpa charge,
+  sehingga `total_amount` kehilangan biaya setelah cancel sisa. Diperbaiki di fitur ini (§4.4)
+  karena jalur yang sama harus menulis `supplier_payable_amount`.
 
 ## 14. Risiko
 
