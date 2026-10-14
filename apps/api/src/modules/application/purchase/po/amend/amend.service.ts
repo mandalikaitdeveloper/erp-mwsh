@@ -6,8 +6,8 @@ import type { ResponsePurchaseOrderDTO } from "../po.schema.js";
 import type { RequestPurchaseOrderAmendDTO } from "./amend.schema.js";
 import {
     assertPurchaseOrderPermission, assertPurchaseTotalsWithinBounds, calculatePurchaseOrderTotals,
-    chargeInputsFromRows, jakartaDay, legacyChargeCategoryId, lineSnapshot, lockPurchaseOrder, lockPurchaseOrderItems, makeSlug,
-    recalculatePaymentStatus, resolveApprovalRate, resolveDetail, stalePurchaseOrder, supplierFromLockedPo,
+    chargeInputsFromRows, jakartaDay, lineSnapshot, lockPurchaseOrder, lockPurchaseOrderItems, makeSlug,
+    recalculatePaymentStatus, resolveApprovalRate, resolveChargeCategories, resolveDetail, stalePurchaseOrder, supplierFromLockedPo,
     type ChargeInput,
 } from "../po.service.js";
 import { resolveAmendPaymentTerms, type ResolvedAmendTerm } from "./amend.utils.js";
@@ -101,7 +101,9 @@ export const amendPurchaseOrder = async (
 
         const chargeRows = await tx.purchaseOrderCharge.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } });
         const financialsTouched = currencyChanged || body.items !== undefined || body.charges !== undefined;
-        const chargeInputs: ChargeInput[] = body.charges ?? chargeInputsFromRows(chargeRows);
+        const chargeInputs: ChargeInput[] = body.charges === undefined
+            ? chargeInputsFromRows(chargeRows)
+            : await resolveChargeCategories(tx, body.charges, po.id);
         const computed = financialsTouched
             ? calculatePurchaseOrderTotals(nextLines.map((line) => ({ orderedQty: line.item.ordered_qty.minus(line.item.cancelled_qty), unitPrice: line.unitPrice })), rate, chargeInputs)
             : null;
@@ -170,11 +172,10 @@ export const amendPurchaseOrder = async (
         if (chargesChanged && computed) {
             await tx.purchaseOrderCharge.deleteMany({ where: { po_id: po.id } });
             if (computed.resolvedCharges.length > 0) {
-                const categoryId = await legacyChargeCategoryId(tx);
                 await tx.purchaseOrderCharge.createMany({ data: computed.resolvedCharges.map((charge) => ({
                     slug: makeSlug("poc"), po_id: po.id, label: charge.label, charge_type: charge.chargeType,
                     percent_value: charge.percentValue, amount: charge.amount, amount_idr: charge.amountIdr, sort_order: charge.sortOrder,
-                    category_id: categoryId, treatment: "LANDED_COST", billed_by: "SUPPLIER",
+                    category_id: charge.categoryId, treatment: charge.treatment, billed_by: charge.billedBy,
                 })) });
             }
         }

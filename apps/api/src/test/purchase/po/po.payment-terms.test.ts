@@ -16,7 +16,8 @@ describe("purchase order payment-term calculations", () => {
         ];
 
         for (const { total, rate, amounts, amountsIdr } of cases) {
-            const terms = calculatePurchaseOrderPaymentTerms(d(total), d(rate),
+            const basis = { amount: d(total), amountIdr: d(total).mul(d(rate)).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP) };
+            const terms = calculatePurchaseOrderPaymentTerms(basis,
                 Array.from({ length: 4 }, () => ({ percent_of_total: 25, due_date: dueDate })),
             );
 
@@ -31,7 +32,7 @@ describe("purchase order payment-term calculations", () => {
     });
 
     test("last term absorbs the rounding residual in both currencies", () => {
-        const terms = calculatePurchaseOrderPaymentTerms(d("1000.01"), d("16000"), [
+        const terms = calculatePurchaseOrderPaymentTerms({ amount: d("1000.01"), amountIdr: d("1000.01").mul(d("16000")).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP) }, [
             { percent_of_total: 33.33, due_date: dueDate },
             { percent_of_total: 33.33, due_date: dueDate },
             { percent_of_total: 33.34, due_date: dueDate },
