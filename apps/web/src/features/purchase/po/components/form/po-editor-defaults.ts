@@ -12,9 +12,9 @@ export const defaultLine = (): PurchaseOrderFormValues["items"][number] => ({
     sync_master_price: false,
     allocations: [],
 });
-// TEMPORARY until the category picker lands: new charges use the legacy category (pre-feature behaviour).
+// TEMPORARY until the amend drawer picker lands (Task 14): new amend charges use the legacy category.
 export const LEGACY_CHARGE_CATEGORY_SLUG = "legacy-other";
-export const defaultCharge = () => ({ label: "", charge_type: "PERCENT" as const, percent_value: "", fixed_amount: "", category_slug: LEGACY_CHARGE_CATEGORY_SLUG });
+export const defaultCharge = () => ({ label: "", charge_type: "PERCENT" as const, percent_value: "", fixed_amount: "", category_slug: "" });
 export const defaultPaymentTerm = () => ({ percent_of_total: "", due_date: "" });
 
 export const buildDefaultValues = (initial?: ResponsePurchaseOrderDTO): PurchaseOrderFormValues => {
