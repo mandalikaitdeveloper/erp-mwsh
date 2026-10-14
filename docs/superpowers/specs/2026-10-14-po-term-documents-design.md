@@ -12,7 +12,7 @@
 
 ## 1. Ringkasan
 
-Setiap termin pembayaran PO yang sudah ORDERED dapat memiliki **banyak dokumen** (invoice supplier, bukti pembayaran, atau lainnya), masing-masing dengan **jenis** dan **judul**. Dokumen opsional, dapat diunggah kapan saja selama status PO mengizinkan pembayaran, dihapus secara *soft* dengan alasan, dan dibuka lewat URL presign berumur pendek. Dialog "Bayar" kini menjadi konfirmasi yang juga dapat melampirkan dokumen.
+Setiap termin pembayaran PO yang sudah ORDERED dapat memiliki **banyak dokumen** (invoice supplier, bukti pembayaran, atau lainnya), masing-masing dengan **jenis** dan **judul**. Dokumen diunggah **satu per satu** (satu file per aksi unggah). Dokumen opsional, dapat diunggah kapan saja selama status PO mengizinkan pembayaran, dihapus secara *soft* dengan alasan, dan dibuka lewat URL presign berumur pendek. Dialog "Bayar" kini menjadi konfirmasi yang juga dapat melampirkan dokumen.
 
 ## 2. Keputusan yang Dikunci Saat Brainstorming
 
@@ -20,14 +20,14 @@ Setiap termin pembayaran PO yang sudah ORDERED dapat memiliki **banyak dokumen**
 |---|---|---|
 | D1 | Dokumen yang diunggah: invoice supplier **dan** bukti pembayaran | Kebutuhan user |
 | D2 | Semua dokumen **opsional**; bayar/unpay tidak memeriksanya | Invoice sering datang terlambat; DP bisa dibayar sebelum invoice |
-| D3 | Multi-upload; setiap dokumen punya **jenis** (`SUPPLIER_INVOICE`, `PAYMENT_PROOF`, `OTHER`) + **judul bebas** | Usul user (judul) + jenis agar bisa dibedakan, difilter, dan dilaporkan |
+| D3 | Satu termin bisa punya banyak dokumen; **setiap aksi unggah = satu file** (bukan multi-select). Setiap dokumen punya **jenis** (`SUPPLIER_INVOICE`, `PAYMENT_PROOF`, `OTHER`) + **judul bebas** | Klarifikasi user (2026-10-14): unggah satu-satu; judul + jenis agar bisa dibedakan, difilter, dan dilaporkan |
 | D4 | Upload kapan saja (termin UNPAID/PAID); hapus = soft delete dengan alasan, tercatat di timeline, file S3 tidak dibuang | Jejak audit tanpa kehilangan file |
 | D5 | Permission **baru** per kategori: `purchase:po:{fragrance,import,local}:document` untuk upload/hapus; lihat/unduh = `:read` | Keputusan user: pemisahan dari `pay` |
 | D6 | Pendekatan A: dokumen sebagai sumber daya tersendiri (`po/term-document/`), bukan bagian dari request bayar | Upload S3 di luar lock PO; bayar tetap atomik seperti sekarang |
-| D7 | Batas **50 MB per file, 1 file per request** via API; UI mengirim berurutan; nginx vhost ERP dinaikkan ke 60m saat deploy | Keputusan user; nginx saat ini 25m |
+| D7 | Batas **50 MB per file, 1 file per request** via API; nginx vhost ERP dinaikkan ke 60m saat deploy | Keputusan user; nginx saat ini 25m |
 | D8 | Dokumen dikaitkan lewat `po_id` + `term_slug` (bukan FK ke `id` termin) | Amend menulis ulang baris termin (hapus + buat, slug dipertahankan, `id` berganti) |
 | D9 | Upload/hapus **tidak** menaikkan versi PO | Dokumen tidak mengubah komitmen; tidak boleh memicu 409 pada amend/bayar yang sedang terbuka |
-| D10 | Bayar menjadi dialog konfirmasi (dua klik) dengan upload opsional | Keputusan user (§8.3) |
+| D10 | Bayar menjadi dialog konfirmasi (dua klik) dengan **satu** dokumen opsional; dokumen berikutnya lewat "Tambah dokumen" | Keputusan user (§8.3) |
 
 ## 3. Non-Goals
 
@@ -216,7 +216,6 @@ apps/api/src/modules/application/purchase/po/term-document/
 
 - `validateTermDocumentFile(file)` (tipe/ukuran memakai konstanta shared).
 - `defaultTermDocumentTitle(fileName)`, `defaultTermDocumentType(termStatus)`.
-- Reducer antrean upload berurutan: status per file (`pending → uploading → done | failed`), retry, jumlah berhasil/gagal.
 
 ### 8.3 UI
 
@@ -226,9 +225,9 @@ Komponen di `apps/web/src/features/purchase/po/components/term-documents/`:
 |---|---|
 | `po-payment-terms-card.tsx` (dirapikan) | Baris termin dipecah ke `po-payment-term-row.tsx`; area **Dokumen (n)** (`Collapsible`) |
 | `term-document-list.tsx` | `Badge` jenis, judul, nama file, ukuran, pengunggah, tanggal; "Lihat" (semua yang `:read`; tab dibuka sinkron lalu diarahkan ke URL presign, `opener = null`); "Hapus" (`<Can …:document>`) |
-| `term-document-dropzone.tsx` | Dropzone dari primitive shadcn: `Card` + `Button` "Pilih file" + `<input type="file" hidden multiple accept=…>` (DS-N03), drag & drop |
-| `term-document-upload-dialog.tsx` | Daftar file terpilih: `Select` jenis, `Input` judul, ukuran, hapus dari daftar; galat klien per file; "Unggah" berurutan dengan status per file dan retry |
-| `pay-term-dialog.tsx` | "Bayar" membuka konfirmasi (nominal, jatuh tempo) + dropzone opsional; urutan bayar → unggah; bayar gagal → tidak ada unggahan; unggahan gagal → termin tetap lunas, file gagal bisa dicoba ulang |
+| `term-document-dropzone.tsx` | Dropzone **satu file** dari primitive shadcn: `Card` + `Button` "Pilih file" + `<input type="file" hidden accept=…>` (tanpa `multiple`, DS-N03), drag & drop satu file; menampilkan nama + ukuran file terpilih dan tombol ganti |
+| `term-document-upload-dialog.tsx` | Satu file: `Select` jenis, `Input` judul (default nama file), dropzone; galat klien (tipe/ukuran) sebelum kirim; "Unggah" → satu request; galat server dipetakan ke field atau pesan global; sukses → dialog tutup, detail dimuat ulang |
+| `pay-term-dialog.tsx` | "Bayar" membuka konfirmasi (nominal, jatuh tempo) + **satu** dokumen opsional (jenis default Bukti Pembayaran, judul, dropzone); urutan bayar → unggah; bayar gagal → tidak ada unggahan; unggahan gagal → termin tetap lunas, pesan galat + tombol "Coba unggah lagi" |
 | `term-document-delete-dialog.tsx` | `Textarea` alasan (wajib) + tombol destructive |
 
 - "Tambah dokumen" hanya tampil untuk `<Can …:document>` dan status PO yang mengizinkan.
@@ -247,8 +246,8 @@ Mengikuti `docs/conventions/testing-policy.md`.
 | BE amend | `apps/api/src/test/purchase/po/amend/amend.service.test.ts` | termin berdokumen dihapus → `PAYMENT_TERM_HAS_DOCUMENTS`; termin dipertahankan tetap memegang dokumen |
 | BE routes | `.../term-document/term-document.routes.test.ts` | `app.request` + `FormData`; 201/200; 401; 403 (token `is_system: false`); 404; 413; 422; satu baris activity per upload/hapus |
 | S3 | — | `spyOn` pada `lib/s3` (`putObject`, `deleteObject`, `presignUrl`); bukan `mock.module` |
-| FE logic | `apps/web/src/test/purchase/po/term-document-files.test.ts`, `po.service.test.ts`, `use.po.test.tsx` | validasi klien, default, reducer antrean (berurutan, gagal sebagian, retry); request `formData`; invalidasi cache |
-| UI | browser + screenshot | kartu termin + dokumen, dialog unggah (multi, gagal sebagian), dialog bayar, hapus, timeline, 390 px, keyboard/focus. Lingkungan (DB test terisolasi vs pengecualian) diputuskan di plan |
+| FE logic | `apps/web/src/test/purchase/po/term-document-files.test.ts`, `po.service.test.ts`, `use.po.test.tsx` | validasi klien (tipe, ukuran, kosong), judul/jenis default; request `formData` (satu file + jenis + judul); invalidasi cache |
+| UI | browser + screenshot | kartu termin + beberapa dokumen, dialog unggah satu file (sukses, tipe salah, > 50 MB), dialog bayar (dengan/tanpa dokumen, unggah gagal setelah bayar), hapus, timeline, 390 px, keyboard/focus. Lingkungan (DB test terisolasi vs pengecualian) diputuskan di plan |
 
 Gate: `check` per paket, `check-parity --strict`, test purchase API, `test:logic` + `test:ui` purchase web, `check:security` (bukti BE + FE), `check:workflow`. DB test dibuat untuk gate lalu dihapus setelah selesai (preferensi user).
 
@@ -269,11 +268,11 @@ Gate: `check` per paket, `check-parity --strict`, test purchase API, `test:logic
 
 ## 12. Acceptance Criteria
 
-1. User dengan `…:document` dapat mengunggah beberapa dokumen (≤ 50 MB/file; PDF/JPEG/PNG/WebP) dengan jenis dan judul per file pada termin UNPAID maupun PAID di PO ORDERED/PARTIALLY_RECEIVED/RECEIVED.
+1. User dengan `…:document` dapat mengunggah dokumen **satu per satu** (≤ 50 MB; PDF/JPEG/PNG/WebP) dengan jenis dan judul, berulang kali hingga 30 dokumen aktif per termin, pada termin UNPAID maupun PAID di PO ORDERED/PARTIALLY_RECEIVED/RECEIVED.
 2. File dengan isi tidak cocok ekstensi, > 50 MB, dokumen ke-31, atau status PO lain ditolak dengan pesan jelas; tidak ada objek S3 tertinggal kecuali tercatat sebagai yatim di log.
 3. User dengan `:read` dapat melihat daftar dan membuka dokumen lewat URL berumur pendek; dokumen terhapus tidak bisa dibuka.
 4. Hapus wajib alasan, file tetap tersimpan, tercatat di timeline.
-5. Bayar/unpay tetap berjalan tanpa dokumen; dialog bayar dapat melampirkan dokumen.
+5. Bayar/unpay tetap berjalan tanpa dokumen; dialog bayar dapat melampirkan satu dokumen; dokumen berikutnya lewat "Tambah dokumen".
 6. Amend yang menghilangkan termin berdokumen ditolak; amend lain tidak terpengaruh.
 7. Upload/hapus tidak menaikkan versi PO dan tidak memicu 409 pada aksi lain.
 8. Seluruh test, gate, dan bukti security BE + FE lulus; verifikasi browser dilakukan atau dikecualikan secara eksplisit oleh user.
@@ -300,9 +299,9 @@ Gate: `check` per paket, `check-parity --strict`, test purchase API, `test:logic
 | Risiko | Mitigasi |
 |---|---|
 | nginx saat ini 25m → upload > 25 MB gagal 413 di nginx sampai rollout §11.2 | Langkah rollout eksplisit dengan konfirmasi user; pesan 413 di FE |
-| Memori API: hingga ~2× ukuran file per upload berjalan (buffer + Buffer) pada host 2 CPU / 7,7 GB yang dipakai produksi | 1 file/request; FE berurutan; `bodyLimit` sebelum parse |
+| Memori API: hingga ~2× ukuran file per upload berjalan (buffer + Buffer) pada host 2 CPU / 7,7 GB yang dipakai produksi | 1 file/request; `bodyLimit` sebelum parse |
 | Objek S3 yatim bila transaksi gagal dan `deleteObject` juga gagal | Log `warn` dengan key; dapat dibersihkan manual |
-| Bayar sukses, unggahan gagal (dialog bayar) | Termin tetap lunas (D2); file gagal ditampilkan dengan retry |
+| Bayar sukses, unggahan gagal (dialog bayar) | Termin tetap lunas (D2); pesan galat + "Coba unggah lagi" di dialog |
 | Verifikasi browser di host ini menyentuh DB produksi | Diputuskan di plan (lingkungan terisolasi atau pengecualian eksplisit) |
 | `PaymentTermsCard` saat ini satu baris JSX panjang | Dipecah sebagai bagian dari §8.3 (component-refactoring) |
 
