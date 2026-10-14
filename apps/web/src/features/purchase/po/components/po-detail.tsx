@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { useSetAtom } from "jotai";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Calculator, CalendarClock, Printer, Send, AlertCircle } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -24,6 +23,8 @@ import { RequestCorrectionDialog } from "./actions/request-correction-dialog";
 import { AmendDrawer } from "./actions/amend-drawer";
 import { CancelDialog } from "./actions/cancel-dialog";
 import { UnpayTermDialog } from "./actions/unpay-term-dialog";
+import { PayTermDialog } from "./term-documents/pay-term-dialog";
+import { TermDocumentUploadDialog } from "./term-documents/term-document-upload-dialog";
 import { PurchaseOrderDrawerButton } from "./form/po-editor-drawer";
 import { PurchaseOrderSubformDrawer } from "./form/po-subform-drawer";
 import { ReceiptDialog } from "../receipt/components/receipt-dialog";
@@ -31,7 +32,6 @@ import { ReversalDialog } from "../receipt/components/reversal-dialog";
 import { printPurchaseOrder } from "./po-print";
 import { formatPoNumberLabel } from "../po-number-label";
 import { useActionPurchaseOrderPayTerm, useFormPurchaseOrder } from "../use.po";
-import { errorAtom } from "@/shared/store";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { useAuthQuery } from "@/features/auth/use.auth";
 import { poPermission, purchaseOrderDraftRoute, purchaseOrderLifecycleRoute } from "../po-permissions";
@@ -76,6 +76,8 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const [amendOpen, setAmendOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [unpayTarget, setUnpayTarget] = useState<PurchaseOrderPaymentTermResponseDTO | null>(null);
+  const [payTarget, setPayTarget] = useState<PurchaseOrderPaymentTermResponseDTO | null>(null);
+  const [documentTarget, setDocumentTarget] = useState<PurchaseOrderPaymentTermResponseDTO | null>(null);
   const [editOpen, setEditOpen] = useState(false);
   const [subformMode, setSubformMode] = useState<"charges" | "payment_terms" | null>(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
@@ -88,7 +90,6 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const { user } = useAuthQuery();
   const { remove } = useFormPurchaseOrder();
   const { payTerm, unpayTerm } = useActionPurchaseOrderPayTerm();
-  const setError = useSetAtom(errorAtom);
 
   // The server-derived category is a UX hint only; the backend rechecks the
   // Supplier's current classification when each mutation arrives.
@@ -298,14 +299,18 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
       <PoChargeBreakdownCard po={po} />
 
        <POPaymentTermsCard
+         poSlug={po.slug}
          terms={po.payment_terms ?? []}
          currency={po.currency}
          paymentActionsEnabled={paymentActionsEnabled}
+         documentActionsEnabled={paymentActionsEnabled}
          paymentPermission={poPermission(po.category, "pay")}
+         documentPermission={poPermission(po.category, "document")}
          isPaying={payTerm.isPending}
          isUnpaying={unpayTerm.isPending}
-         onPay={(termSlug) => payTerm.mutate({ slug: po.slug, termSlug, body: { expected_version: po.version } }, { onError: (error) => setError({ message: error.message }) })}
+         onPay={setPayTarget}
          onUnpay={setUnpayTarget}
+         onAddDocument={setDocumentTarget}
          correctedIndexes={corrected.termIndexes}
        />
 
@@ -345,6 +350,26 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
       />
       <AmendDrawer open={amendOpen} onOpenChange={setAmendOpen} po={po} />
       <CancelDialog open={cancelOpen} onOpenChange={setCancelOpen} po={po} />
+      {payTarget && (
+        <PayTermDialog
+          open
+          onOpenChange={(open) => { if (!open) setPayTarget(null); }}
+          poSlug={po.slug}
+          version={po.version}
+          term={payTarget}
+          index={(po.payment_terms ?? []).findIndex((row) => row.slug === payTarget.slug)}
+          currency={po.currency}
+        />
+      )}
+      {documentTarget && (
+        <TermDocumentUploadDialog
+          open
+          onOpenChange={(open) => { if (!open) setDocumentTarget(null); }}
+          poSlug={po.slug}
+          term={documentTarget}
+          index={(po.payment_terms ?? []).findIndex((row) => row.slug === documentTarget.slug)}
+        />
+      )}
       {unpayTarget && (
         <UnpayTermDialog
           open

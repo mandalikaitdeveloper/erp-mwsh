@@ -2000,6 +2000,9 @@ psql "$ADMIN" -c "DROP DATABASE \"$DB\""
 | 6 | inline | service `term-document.service.test.ts` (RED → GREEN) | test DB, S3 `spyOn` | 0 | RED: modul tidak ada; GREEN: 18 pass di term-document/ (termasuk unggah, batas 30 + race, hapus, unduh, pay/unpay) | — |
 | 7 | inline | `amend.service.test.ts` penjaga termin berdokumen (RED → GREEN) | test DB | 0 | RED: 1 fail; GREEN: 35 pass / 0 fail | — |
 | 8 | inline | route test + `check` (api) + regresi `src/test/purchase/po` | test DB | 0 | route 4 pass; check 0 error; purchase/po 414 pass / 0 fail | — |
+| 11 | inline | `term-document-files.test.ts` RED (modul disembunyikan) → GREEN | — | 0 | RED: Cannot find module; GREEN: 5 pass | — |
+| 10 | inline | FE service/hook RED → GREEN; `tsc` | — | 0 | service 25 pass; hook 47 pass (perbaikan test: mock tidak di-reset antar test, dibaca panggilan terakhir) | — |
+| 12–13 | inline | `tsc`, `test:ui -- src/test/purchase/po`, `check` (web) | — | 0 | tsc 0; ui 257 pass; check 0 error, 1 warn F003 advisory (`po-detail.tsx` 413 baris, batas 400; dicatat, tidak diblokir) | advisory F003 |
 | — | — | Browser verification (Task 14 Step 6) | — | — | skipped — not requested (keputusan user 2026-10-14) | — |
 
 ## Self-Review (plan vs spec)

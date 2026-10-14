@@ -25,8 +25,12 @@ describe("POPaymentTermsCard", () => {
         currency="IDR"
         paymentActionsEnabled={false}
         paymentPermission="purchase:po:local:pay"
+        documentActionsEnabled={false}
+        documentPermission="purchase:po:local:document"
+        poSlug="po-a"
         onPay={vi.fn()}
         onUnpay={vi.fn()}
+        onAddDocument={vi.fn()}
         isPaying={false}
         isUnpaying={false}
       />,
@@ -41,8 +45,12 @@ describe("POPaymentTermsCard", () => {
         currency="IDR"
         paymentActionsEnabled
         paymentPermission="purchase:po:local:pay"
+        documentActionsEnabled={false}
+        documentPermission="purchase:po:local:document"
+        poSlug="po-a"
         onPay={vi.fn()}
         onUnpay={vi.fn()}
+        onAddDocument={vi.fn()}
         isPaying={false}
         isUnpaying={false}
       />,

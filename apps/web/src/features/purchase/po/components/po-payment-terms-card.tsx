@@ -1,11 +1,32 @@
-import type { PurchaseOrderPaymentTermResponseDTO } from "@erp/shared/purchase/po/po.schema";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatCurrencyAmount } from "@/lib/utils";
-import type { SupplierCurrencyDTO } from "@erp/shared";
-import { Can } from "@/components/auth/can";
 import type { PermissionKey } from "@/shared/permissions";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import type { SupplierCurrencyDTO } from "@erp/shared";
+import type { PurchaseOrderPaymentTermResponseDTO } from "@erp/shared/purchase/po/po.schema";
+import { POPaymentTermRow } from "./term-documents/po-payment-term-row";
 
-export function POPaymentTermsCard({ terms, currency, paymentActionsEnabled, paymentPermission, onPay, onUnpay, isPaying, isUnpaying, correctedIndexes = [] }: { correctedIndexes?: number[]; terms: PurchaseOrderPaymentTermResponseDTO[]; currency: SupplierCurrencyDTO; paymentActionsEnabled: boolean; paymentPermission: PermissionKey; onPay: (slug: string) => void; onUnpay: (term: PurchaseOrderPaymentTermResponseDTO) => void; isPaying: boolean; isUnpaying: boolean }) {
-    return <Card className="rounded-md border-border shadow-none"><CardHeader><CardTitle className="text-sm font-black uppercase tracking-widest">Termin Pembayaran</CardTitle></CardHeader><CardContent className="flex flex-col gap-2">{terms.length === 0 ? <p className="text-xs text-muted-foreground">Belum ada termin pembayaran.</p> : terms.map((term, index) => <div key={term.slug} className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border px-3 py-2"><div><p className="text-[11px] font-black uppercase tracking-widest text-muted-foreground">Termin {index + 1} — {term.percent_of_total}%{correctedIndexes.includes(index) && <span className="ml-2 rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">Dikoreksi</span>}</p><p className="text-xs font-bold">Jatuh tempo {new Date(term.due_date).toLocaleDateString("id-ID")}</p></div><div className="flex flex-wrap items-center gap-3"><span className="text-sm font-black tabular-nums">{formatCurrencyAmount(term.amount, currency)}</span>{term.status === "PAID" ? <><span className="text-[10px] font-black text-success">Lunas</span>{paymentActionsEnabled && <Can perm={paymentPermission}><Button size="sm" variant="outline" disabled={isUnpaying} onClick={() => onUnpay(term)}>Batalkan Pembayaran</Button></Can>}</> : paymentActionsEnabled ? <Can perm={paymentPermission}><Button size="sm" disabled={isPaying} onClick={() => onPay(term.slug)}>Bayar</Button></Can> : null}</div></div>)}</CardContent></Card>;
+export type POPaymentTermsCardProps = {
+    poSlug: string;
+    terms: PurchaseOrderPaymentTermResponseDTO[];
+    currency: SupplierCurrencyDTO;
+    paymentActionsEnabled: boolean;
+    documentActionsEnabled: boolean;
+    paymentPermission: PermissionKey;
+    documentPermission: PermissionKey;
+    onPay: (term: PurchaseOrderPaymentTermResponseDTO) => void;
+    onUnpay: (term: PurchaseOrderPaymentTermResponseDTO) => void;
+    onAddDocument: (term: PurchaseOrderPaymentTermResponseDTO) => void;
+    isPaying: boolean;
+    isUnpaying: boolean;
+    correctedIndexes?: number[];
+};
+
+export function POPaymentTermsCard({ terms, correctedIndexes = [], ...rowProps }: POPaymentTermsCardProps) {
+    return <Card className="rounded-md border-border shadow-none">
+        <CardHeader><CardTitle className="text-sm font-black uppercase tracking-widest">Termin Pembayaran</CardTitle></CardHeader>
+        <CardContent className="flex flex-col gap-2">
+            {terms.length === 0
+                ? <p className="text-xs text-muted-foreground">Belum ada termin pembayaran.</p>
+                : terms.map((term, index) => <POPaymentTermRow key={term.slug} term={term} index={index} corrected={correctedIndexes.includes(index)} {...rowProps} />)}
+        </CardContent>
+    </Card>;
 }
