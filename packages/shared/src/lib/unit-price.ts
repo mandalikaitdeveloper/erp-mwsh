@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// Unit prices (RM ↔ supplier master and PO lines) carry up to 4 decimals (columns Decimal(18,4));
+// Unit prices (RM ↔ supplier master and PO lines) carry up to 4 decimals (columns Decimal(20,4));
 // line totals, charges, terms and totals stay at 2.
 export const UNIT_PRICE_DECIMALS = 4;
 const UNIT_PRICE_SCALE = 10 ** UNIT_PRICE_DECIMALS;

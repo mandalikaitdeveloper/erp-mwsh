@@ -363,7 +363,7 @@ model SupplierMaterial {
   id              Int         @id @default(autoincrement())
   supplier_id     Int
   raw_material_id String
-  unit_price      Decimal     @db.Decimal(18, 4)
+  unit_price      Decimal     @db.Decimal(20, 4)
   min_buy         Decimal?    @db.Decimal(18, 2)
   lead_time       Int?
   is_preferred    Boolean     @default(false)

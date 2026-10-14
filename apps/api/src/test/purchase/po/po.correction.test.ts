@@ -175,6 +175,14 @@ describe("PO item snapshots and correction mapping", () => {
     });
 });
 
+describe("unit price capacity", () => {
+    test("price 100.000.000 at rate 1.000.000 stores a unit price IDR of 10^14", async () => {
+        const slug = await seedDraftPo("IMPORT", { currency: "USD", exchangeRate: 1_000_000, qty: 0.01, unitPrice: 100_000_000 });
+        const item = await prisma.purchaseOrderItem.findFirstOrThrow({ where: { po: { slug } } });
+        expect([item.unit_price_idr?.toFixed(4), item.line_total_idr?.toFixed(2)]).toEqual(["100000000000000.0000", "1000000000000.00"]);
+    });
+});
+
 describe("requestPurchaseOrderCorrection — anchored", () => {
     const approver = actor(["purchase:po:local:approve"], approverEmail);
 

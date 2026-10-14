@@ -296,7 +296,7 @@ erDiagram
 ```
 
 - `PurchaseOrder`: monthly `po_number PO-YYYYMM-NNNN` unique (assigned on ORDERED), `version` optimistic lock, `source`/`status`, currency + `exchange_rate Decimal(18,6)`, totals `Decimal(18,2)`. Indexes: `(status, po_date)`, `(supplier_id, po_date)`, `(created_at)`.
-- `PurchaseOrderItem`: RM snapshots, `ordered_qty`/`cancelled_qty`/`manual_qty` `Decimal(18,2)`, `unit_price`/`unit_price_idr` `Decimal(18,4)` (2026-10-15; `line_total(_idr)` stay `Decimal(18,2)`), `override_reason`. Indexes: `(po_id)`, `(rm_id, po_id)`, `(rm_id)`.
+- `PurchaseOrderItem`: RM snapshots, `ordered_qty`/`cancelled_qty`/`manual_qty` `Decimal(18,2)`, `unit_price`/`unit_price_idr` `Decimal(20,4)` (2026-10-15, 16 integer digits kept; `line_total(_idr)` stay `Decimal(18,2)`), `override_reason`. Indexes: `(po_id)`, `(rm_id, po_id)`, `(rm_id)`.
 - `POWorkOrderAllocation`: split allocation, `unique(work_order_id, po_item_id)`, indexes on both FKs. Both FKs `onDelete: Restrict`.
 - `PurchaseOrderChange`: typed audit (`before`/`after` JSON), indexes `(po_id, created_at)`, `(po_item_id, created_at)`.
 - `PurchaseReceipt`: `receipt_number RCV-YYYYMM-NNNN`, `idempotency_key`, `request_hash`, persisted `po_version`, named unique `purchase_receipt_po_idempotency_unique`. Indexes `(po_id, receipt_date)`, `(warehouse_id, receipt_date)`.

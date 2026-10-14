@@ -26,3 +26,36 @@ Limitations: Tidak menjalankan test/gate atau mengubah file. Perubahan uncommitt
 | C1 | Correct for `bb343366`. The same gap was raised by the internal whole-branch review; the user chose "PO keeps its snapshot". | Already fixed in `d4d3c07c` (after the reviewed commit): `resolveChargeCategories` reuses the PO's own `treatment`/`billed_by` for a category the PO already carries; new categories take the master values; the picker shows the same snapshot. Regressions: resolver unit test (same PO keeps snapshot, new PO takes master), amend with terms + label change (supplier payable unchanged, no `AMEND_PAYMENT_TERMS_REQUIRED`), and — added for this review — amend without terms that adds another charge (existing charge keeps `THIRD_PARTY`, supplier payable moves only by the new supplier charge). |
 | Limitation: ledger PENDING | Evidence lives in `.superpowers/sdd/2026-10-14-po-charge-category/progress.md` (ruling). | Final gates re-run on the final head and recorded there and in the PR. |
 | Limitation: security evidence range ends at `f66728cc` | Correct. | Security evidence refreshed for the final head before the PR (`bun run check:security`). |
+
+# Round 2 (5e890da8)
+
+Reply pasted by the user, archived verbatim.
+
+```text
+Verdict: REVISE
+  Ringkasan: [Certain] Review CODE ronde 2 terikat ke 5e890da8d76bc62f227046c1b4e1475a134ce490. C1 sudah diperbaiki
+  pada server dan picker, dengan regresi yang relevan. Tambahan scope harga empat desimal memiliki masalah kapasitas
+  kolom.
+
+  Findings:
+
+  • id: C2
+    severity: medium
+    path: apps/api/prisma/migrations/20261015090000_unit_price_four_decimals/migration.sql:5
+    evidence: Mengubah DECIMAL(18,2) menjadi DECIMAL(18,4) mengurangi kapasitas digit integer dari 16 menjadi 14;
+    perubahan ini bukan selalu lossless. Input yang masih valid—harga 100.000.000, kurs 1.000.000, qty 0,01—
+    menghasilkan total IDR 1.000.000.000.000, masih di bawah MAX_DOCUMENT_TOTAL, tetapi unit_price_idr =
+    100.000.000.000.000 tidak muat di kolom baru. Penulisan snapshot gagal meskipun validasi request dan total lolos.
+    Migrasi juga gagal jika nilai lama melampaui kapasitas baru.
+    fix: Naikkan precision bersama scale, misalnya DECIMAL(20,4) agar rentang integer lama tetap tersedia. Selaraskan
+    Prisma dan migrasi, lalu tambahkan regresi batas harga × kurs serta migrasi nilai besar.
+
+  Coverage: Keenam checklist skill; perbaikan C1, snapshot per PO, picker, konkurensi delete, test tambahan RBAC/UI,
+  serta perubahan database, shared contract, amend/sync/correction untuk harga empat desimal.
+```
+
+## Disposition (round 2)
+
+| ID | Verification | Disposition |
+|---|---|---|
+| C2 | Correct: (18,4) leaves 14 integer digits; reproduced as `numeric field overflow` for price 1e8 × rate 1e6 × qty 0.01 and for migrating a 16-digit stored value. My "lossless" migration comment was wrong. | Columns are `DECIMAL(20,4)` in Prisma and in the (unreleased) migration, which was edited in place; the test DB was rolled back with `down.sql` and re-migrated. Regressions: `src/test/migration/unit-price-four-decimals.test.ts` (columns are numeric(20,4); migrating 9999999999999999.99 keeps it) and `po.correction.test.ts` "unit price capacity" (unit_price_idr 10^14 stored). All three were RED with `numeric field overflow` before the fix. Docs updated to (20,4). |

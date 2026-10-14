@@ -130,7 +130,7 @@ selain itu                             → MIXED
 
 | Aturan | Detail |
 |---|---|
-| Presisi | Semua nominal Decimal, dibulatkan **2 desimal, ROUND_HALF_UP** di setiap langkah agregasi. Pengecualian (2026-10-15): **harga satuan** RM ↔ Supplier, harga satuan PO, dan harga satuan IDR menyimpan **maks 4 desimal** (`Decimal(18,4)`, `UnitPriceSchema`); total baris, subtotal, biaya, termin, dan total tetap 2 desimal |
+| Presisi | Semua nominal Decimal, dibulatkan **2 desimal, ROUND_HALF_UP** di setiap langkah agregasi. Pengecualian (2026-10-15): **harga satuan** RM ↔ Supplier, harga satuan PO, dan harga satuan IDR menyimpan **maks 4 desimal** (`Decimal(20,4)` — 16 digit bilangan bulat lama tetap, `UnitPriceSchema`); total baris, subtotal, biaya, termin, dan total tetap 2 desimal |
 | Dual amount | Setiap nominal disimpan ganda: mata uang supplier + IDR |
 | Exchange rate | **Otoritatif di server.** Supplier IDR: rate dipaksa `1`, tanggal `null`, nilai dari klien diabaikan. Non-IDR: rate draft dari klien hanya **estimasi**; saat approve server mengunci snapshot `ExchangeRateHistory` terbaru yang punya kurs > 0 untuk mata uang PO (per mata uang) dan menghitung ulang semua nominal (lihat §15) |
 | Snapshot baris | Setiap item menyimpan `unit_price_idr = round2(unit_price × rate)`, `line_total = round2(qty × unit_price)`, `line_total_idr = round2(line_total × rate)`; diisi saat simpan draft (estimasi) dan dibekukan saat approve |
