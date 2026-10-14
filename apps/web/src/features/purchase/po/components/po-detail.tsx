@@ -10,6 +10,7 @@ import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import { PurchaseOrderPaymentStatusBadge } from "./po-payment-status-badge";
 import { POPaymentTermsCard } from "./po-payment-terms-card";
 import { PurchaseOrderLinesTable } from "./po-lines-table";
+import { PoChargeBreakdownCard } from "./po-charge-breakdown-card";
 import { PurchaseOrderReceiptHistory, type PurchaseOrderReceiptDTO, type PurchaseOrderReceiptItemDTO } from "./po-receipt-history";
 import { PurchaseOrderDetailSummary } from "./po-detail-summary";
 import { PurchaseOrderTimeline } from "./po-timeline";
@@ -285,12 +286,16 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
               total_amount_idr: po.total_amount_idr,
               subtotal_amount: po.subtotal_amount,
               subtotal_amount_idr: po.subtotal_amount_idr,
+              supplier_payable_amount: po.supplier_payable_amount,
+              supplier_payable_amount_idr: po.supplier_payable_amount_idr,
             }}
             charges={po.charges ?? []}
             corrected={corrected}
           />
         </CardContent>
       </Card>
+
+      <PoChargeBreakdownCard po={po} />
 
        <POPaymentTermsCard
          terms={po.payment_terms ?? []}

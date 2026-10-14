@@ -322,7 +322,8 @@ describe("PurchaseOrderDetail", () => {
         const rows = within(screen.getByRole("table")).getAllByRole("row");
         const footer = rows[rows.length - 1];
         const footerCells = within(footer).getAllByRole("cell").map((cell) => cell.textContent);
-        expect(within(footer).getByText("Total PO")).toBeDefined();
+        expect(within(footer).getByText("Total kas keluar")).toBeDefined();
+        expect(within(screen.getByRole("table")).getByText("Tagihan supplier")).toBeDefined();
         expect(footerCells[1]).toBe("10");
         expect(footerCells[2]).toBe("5");
         expect(footerCells[3]).toBe("2");
@@ -349,7 +350,8 @@ describe("PurchaseOrderDetail", () => {
         const rows = within(screen.getByRole("table")).getAllByRole("row");
         const footer = rows[rows.length - 1];
         const footerCells = within(footer).getAllByRole("cell").map((cell) => cell.textContent);
-        expect(within(footer).getByText("Total PO")).toBeDefined();
+        expect(within(footer).getByText("Total kas keluar")).toBeDefined();
+        expect(within(screen.getByRole("table")).getByText("Tagihan supplier")).toBeDefined();
         expect(footerCells[1]).toBe("10");
         expect(footerCells[2]).toBe("5");
         expect(footerCells[3]).toBe("2");

@@ -90,6 +90,9 @@ export function ApproveDialog({
                         <span className="font-medium">{po.supplier.name}</span>
                         <span className="text-muted-foreground">Total ({po.currency}):</span>
                         <span className="font-medium tabular-nums">{formatCurrencyAmount(preview.data?.total_amount ?? po.total_amount, po.currency)}</span>
+                        <span className="text-muted-foreground">Tagihan supplier:</span>
+                        <span className="font-medium tabular-nums">{formatCurrencyAmount(preview.data?.supplier_payable_amount ?? po.supplier_payable_amount, po.currency)}</span>
+                        {(preview.data?.third_party_amount ?? 0) > 0 && <><span className="text-muted-foreground">Pihak ketiga:</span><span className="font-medium tabular-nums">{formatCurrencyAmount(preview.data?.third_party_amount ?? 0, po.currency)}</span></>}
                         <span className="text-muted-foreground">Item:</span>
                         <span className="font-medium">{po.item_count} baris</span>
                     </div>
