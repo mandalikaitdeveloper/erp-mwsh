@@ -18,7 +18,7 @@
 - Executor: `Inline — superpowers:executing-plans (Claude Code, Opus 5.5)`
 - Branch: `feature/po-charge-category` (base `main` @ `798e3cdc`)
 - Spec commit: `22aa144f`
-- Contract commit: `PENDING` (diisi setelah Task 4)
+- Contract commit: `3ae4c989` (Task 4)
 
 ## Global Constraints
 

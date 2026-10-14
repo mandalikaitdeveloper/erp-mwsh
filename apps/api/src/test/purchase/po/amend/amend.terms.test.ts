@@ -58,19 +58,19 @@ describe("resolveAmendPaymentTerms", () => {
   test("rejects when earlier UNPAID terms leave nothing for the last one", () => {
     expect(() => run("1000", "1", [], [
       { amount: 1000, due_date: "2026-10-20" }, { amount: 5, due_date: "2026-11-20" },
-    ])).toThrow(expect.objectContaining({ code: "PAYMENT_TERMS_EXCEED_TOTAL" }));
+    ])).toThrow(expect.objectContaining({ code: "PAYMENT_TERMS_EXCEED_TOTAL", message: "Nominal termin melebihi tagihan supplier" }));
   });
 
   test("rejects all-PAID terms whose sum differs from the total", () => {
     expect(() => run("1200", "1", [paid("p1", "1000", "1000", "2026-10-20", 0)], [
       { slug: "p1", amount: 1000, due_date: "2026-10-20" },
-    ])).toThrow(expect.objectContaining({ code: "PAYMENT_TERMS_TOTAL_MISMATCH" }));
+    ])).toThrow(expect.objectContaining({ code: "PAYMENT_TERMS_TOTAL_MISMATCH", message: "Total termin tidak sama dengan tagihan supplier" }));
   });
 
   test("rejects all-PAID terms whose IDR sum differs from the IDR total (Codex F3)", () => {
     expect(() => run("1000", "1", [paid("p1", "1000", "999.99", "2026-10-20", 0)], [
       { slug: "p1", amount: 1000, due_date: "2026-10-20" },
-    ])).toThrow(expect.objectContaining({ code: "PAYMENT_TERMS_TOTAL_MISMATCH" }));
+    ])).toThrow(expect.objectContaining({ code: "PAYMENT_TERMS_TOTAL_MISMATCH", message: "Total termin tidak sama dengan tagihan supplier" }));
   });
 
   test("accepts all-PAID terms equal to the total", () => {

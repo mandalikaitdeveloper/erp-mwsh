@@ -331,3 +331,57 @@ describe("amendPurchaseOrder — concurrency", () => {
         expect(rejected?.status === "rejected" && rejected.reason).toMatchObject({ statusCode: 409 });
     });
 });
+
+describe("amendPurchaseOrder — charge categories & supplier payable", () => {
+    let thirdPartyId = 0;
+    beforeEach(async () => {
+        thirdPartyId = (await prisma.purchaseChargeCategory.upsert({ where: { slug: "amend-bea-masuk" }, update: {}, create: { slug: "amend-bea-masuk", name: "Amend Bea Masuk", treatment: "LANDED_COST", billed_by: "THIRD_PARTY" } })).id;
+    });
+    afterEach(async () => { await prisma.purchaseOrderCharge.deleteMany({ where: { category_id: thirdPartyId } }); await prisma.purchaseChargeCategory.deleteMany({ where: { slug: "amend-bea-masuk" } }); });
+
+    test("adding a third-party charge changes total but not supplier payable, so terms may stay", async () => {
+        const po = await ordered({ terms: [{ percent_of_total: 100, due_date: due("2026-12-01") }] });
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Bea masuk",
+            charges: [{ label: "Bea Masuk", charge_type: "FIXED", fixed_amount: 750, category_slug: "amend-bea-masuk" }] });
+        expect(data.supplier_payable_amount).toBe(20000);
+        expect(data.total_amount).toBe(20750);
+        expect(data.payment_terms?.map((term) => term.amount)).toEqual([20000]);
+        expect(data.charges?.[0]).toMatchObject({ category: { slug: "amend-bea-masuk" }, billed_by: "THIRD_PARTY" });
+        const audit = await prisma.purchaseOrderChange.findFirstOrThrow({ where: { po: { slug: po.slug }, type: "AMENDED" } });
+        expect(audit.after).toMatchObject({ total_amount: 20750, supplier_payable_amount: 20000,
+            charges: [{ label: "Bea Masuk", category_name: "Amend Bea Masuk", treatment: "LANDED_COST", billed_by: "THIRD_PARTY" }] });
+    });
+
+    test("a supplier-billed charge change without payment_terms is rejected when terms exist", async () => {
+        const po = await ordered({ terms: [{ percent_of_total: 100, due_date: due("2026-12-01") }] });
+        await expect(amend(po.slug, { expected_version: po.version, reason: "PPN",
+            charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 11, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }] }))
+            .rejects.toMatchObject({ statusCode: 400, code: "AMEND_PAYMENT_TERMS_REQUIRED" });
+    });
+
+    test("nominal terms are balanced against supplier payable, not total", async () => {
+        const po = await ordered({ terms: [{ percent_of_total: 100, due_date: due("2026-12-01") }] });
+        // The last UNPAID term absorbs the remainder, so a typed 20750 becomes the supplier payable 20000.
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Bea masuk + termin",
+            charges: [{ label: "Bea Masuk", charge_type: "FIXED", fixed_amount: 750, category_slug: "amend-bea-masuk" }],
+            payment_terms: [{ slug: po.terms[0]!.slug, amount: 20750, due_date: "2026-12-01" }] });
+        expect(data).toMatchObject({ total_amount: 20750, supplier_payable_amount: 20000 });
+        expect(data.payment_terms?.map((term) => term.amount)).toEqual([20000]);
+    });
+
+    test("an earlier term above the supplier payable is rejected", async () => {
+        const po = await ordered({ terms: [{ percent_of_total: 100, due_date: due("2026-12-01") }] });
+        await expect(amend(po.slug, { expected_version: po.version, reason: "Termin berlebih",
+            charges: [{ label: "Bea Masuk", charge_type: "FIXED", fixed_amount: 750, category_slug: "amend-bea-masuk" }],
+            payment_terms: [{ amount: 20500, due_date: "2026-11-01" }, { slug: po.terms[0]!.slug, amount: 250, due_date: "2026-12-01" }] }))
+            .rejects.toMatchObject({ code: "PAYMENT_TERMS_EXCEED_TOTAL", message: "Nominal termin melebihi tagihan supplier" });
+    });
+
+    test("an inactive category already on this PO is accepted on a price-only amend that resends charges", async () => {
+        const po = await ordered({ charges: [{ label: "Bea Masuk", charge_type: "FIXED", fixed_amount: 100, category_slug: "amend-bea-masuk" }] });
+        await prisma.purchaseChargeCategory.update({ where: { id: thirdPartyId }, data: { is_active: false } });
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Harga", items: [{ item_slug: po.items[0]!.slug, unit_price: 1100 }],
+            charges: [{ label: "Bea Masuk", charge_type: "FIXED", fixed_amount: 100, category_slug: "amend-bea-masuk" }] });
+        expect(data.version).toBe(po.version + 1);
+    });
+});

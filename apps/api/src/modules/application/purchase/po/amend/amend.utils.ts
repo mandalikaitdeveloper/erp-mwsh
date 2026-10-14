@@ -30,6 +30,7 @@ export type ResolvedAmendTerm = {
     paidBy: string | null;
 };
 
+// totalAmount here is the supplier payable (goods + supplier-billed charges), not the cash-out total.
 // BR-15 (revised): PAID terms lock their nominal, IDR nominal and due date; percent is derived.
 // The last UNPAID term in payload order absorbs the remainder in both currencies.
 export function resolveAmendPaymentTerms(input: {
@@ -63,7 +64,7 @@ export function resolveAmendPaymentTerms(input: {
     // Without an UNPAID term nothing can absorb a difference, in either currency.
     const paidTotalIdr = paid.reduce((sum, term) => sum.add(term.amount_idr), ZERO);
     if (lastUnpaidIndex < 0 && (!paidTotal.equals(input.totalAmount) || !paidTotalIdr.equals(input.totalAmountIdr))) {
-        throw new BadRequestError("Total termin tidak sama dengan total Purchase Order", "PAYMENT_TERMS_TOTAL_MISMATCH");
+        throw new BadRequestError("Total termin tidak sama dengan tagihan supplier", "PAYMENT_TERMS_TOTAL_MISMATCH");
     }
 
     const rows = input.incoming.map((term, index) => {
@@ -78,7 +79,7 @@ export function resolveAmendPaymentTerms(input: {
         const remainder = input.totalAmount.sub(others.reduce((sum, row) => sum.add(row.amount), ZERO));
         const remainderIdr = input.totalAmountIdr.sub(others.reduce((sum, row) => sum.add(row.amountIdr), ZERO));
         if (remainder.lessThanOrEqualTo(0) || remainderIdr.lessThan(0)) {
-            throw new BadRequestError("Nominal termin melebihi total Purchase Order", "PAYMENT_TERMS_EXCEED_TOTAL");
+            throw new BadRequestError("Nominal termin melebihi tagihan supplier", "PAYMENT_TERMS_EXCEED_TOTAL");
         }
         const last = rows[lastUnpaidIndex]!;
         rows[lastUnpaidIndex] = { ...last, amount: remainder, amountIdr: remainderIdr };
