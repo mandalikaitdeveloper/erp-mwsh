@@ -370,6 +370,23 @@ describe("PO lifecycle dialogs", () => {
         await waitFor(() => expect(setAtomMock).toHaveBeenCalledWith({ message: "PO tidak dapat diamend saat ini" }));
     });
 
+    test("amend 422 on a charge category shows the message under that charge", async () => {
+        amendMock.mockRejectedValueOnce(new ApiClientError(422, "Jenis biaya tidak valid", {
+            details: [{ path: ["charges", 0, "category_slug"], message: "Jenis biaya sudah nonaktif" }],
+        }));
+        render(<AmendDrawer open={open} onOpenChange={setOpen} po={po} />, { wrapper });
+        fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Tambah biaya" } });
+        fireEvent.click(screen.getByRole("button", { name: "Tambah biaya" }));
+        await waitFor(() => expect(screen.getByRole("combobox", { name: "Jenis biaya 1" }).hasAttribute("disabled")).toBe(false));
+        fireEvent.click(screen.getByRole("combobox", { name: "Jenis biaya 1" }));
+        fireEvent.click(await screen.findByRole("option", { name: /Biaya lain \(legacy\)/ }));
+        fireEvent.change(screen.getByLabelText("Nilai biaya 1"), { target: { value: "10" } });
+        fireEvent.click(screen.getByRole("button", { name: "Tambah termin" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
+
+        expect(await screen.findByText("Jenis biaya sudah nonaktif")).toBeDefined();
+    });
+
     test("amend 400 on a field the drawer does not render surfaces as a global message", async () => {
         amendMock.mockRejectedValueOnce(new ApiClientError(400, "Validasi gagal", {
             details: [{ path: ["payment_terms", 1, "slug"], message: "Identitas termin pembayaran tidak boleh duplikat" }],

@@ -155,7 +155,7 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
                     </Alert>}
                     <AmendPriceLines lines={state.lines} currency={state.currency} syncDisabledReason={syncDisabledReason} fieldErrors={fieldErrors}
                         onChange={(index, next) => patch({ lines: state.lines.map((line, i) => (i === index ? { ...line, ...next } : line)) })} />
-                    <AmendCharges charges={state.charges} currencyChanged={currencyChanged} picker={picker} onChange={(charges) => patch({ charges })} />
+                    <AmendCharges charges={state.charges} currencyChanged={currencyChanged} picker={picker} fieldErrors={fieldErrors} onChange={(charges) => patch({ charges })} />
                     <AmendSummary before={before} after={after} beforeCurrency={initial.currency} afterCurrency={state.currency} />
                     <AmendPaymentTerms terms={state.terms} percentages={termSummary.percentages} currency={state.currency} error={termSummary.error}
                         onChange={(index, next) => updateTerms((terms) => terms.map((term, i) => (i === index ? { ...term, ...next } : term)))}
