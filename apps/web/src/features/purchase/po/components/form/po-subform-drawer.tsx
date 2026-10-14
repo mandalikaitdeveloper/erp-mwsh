@@ -29,6 +29,7 @@ import { PoCorrectionChip } from "./po-correction-chip";
 import { PoChargeCategorySelect } from "./po-charge-category-select";
 import { PoChargeScopeSummary } from "../po-charge-scope-summary";
 import { summarizeChargeScopes } from "../../po-charge-scope";
+import { applyChargeCategoryDefaults } from "../../po-charge-defaults";
 import { useChargeCategorySelector, type ChargeCategoryExtra } from "@/features/master/charge-category/use.charge-category-picker";
 
 type SubformMode = "charges" | "payment_terms";
@@ -57,13 +58,16 @@ function ChargesFields({ currency, subtotal, rate, knownCategories, errors }: { 
     const picker = useChargeCategorySelector({ extraOptions: knownCategories });
     const applyCategory = (index: number, slug: string) => {
         const category = picker.bySlug.get(slug);
-        if (!category) return;
-        if (!charges[index]?.label) setValue(`charges.${index}.label`, category.name);
-        if (category.default_charge_type) {
-            setValue(`charges.${index}.charge_type`, category.default_charge_type);
-            setValue(`charges.${index}.percent_value`, category.default_charge_type === "PERCENT" && category.default_percent_value != null ? String(category.default_percent_value) : "");
-            setValue(`charges.${index}.fixed_amount`, "");
-        }
+        const row = charges[index];
+        if (!category || !row) return;
+        const next = applyChargeCategoryDefaults({
+            label: row.label ?? "", charge_type: row.charge_type,
+            value: String((row.charge_type === "PERCENT" ? row.percent_value : row.fixed_amount) ?? ""),
+        }, category);
+        setValue(`charges.${index}.label`, next.label);
+        setValue(`charges.${index}.charge_type`, next.charge_type);
+        setValue(`charges.${index}.percent_value`, next.charge_type === "PERCENT" ? next.value : "");
+        setValue(`charges.${index}.fixed_amount`, next.charge_type === "FIXED" ? next.value : "");
     };
     const scopes = summarizeChargeScopes(subtotal, charges.map((charge) => ({
         charge_type: charge.charge_type, percent_value: numeric(charge.percent_value), fixed_amount: numeric(charge.fixed_amount),
@@ -74,15 +78,19 @@ function ChargesFields({ currency, subtotal, rate, knownCategories, errors }: { 
             const row = charges[index];
             const valueName = row?.charge_type === "FIXED" ? "fixed_amount" : "percent_value";
             const amount = row?.charge_type === "FIXED" ? numeric(row.fixed_amount) : subtotal * numeric(row?.percent_value) / 100;
-            return <Card key={field.id} className="rounded-md border-border shadow-none"><CardContent className="grid gap-3 p-4 sm:grid-cols-[180px_minmax(0,1fr)_140px_120px_auto] sm:items-end">
-                <PoChargeCategorySelect name={`charges.${index}.category_slug`} control={control} options={picker.options} isLoading={picker.isLoading} error={errors.charges?.[index]?.category_slug} onValueChange={(slug) => applyCategory(index, slug)} />
-                <InputForm name={`charges.${index}.label`} control={control} label="Label biaya" error={errors.charges?.[index]?.label} />
-                <SelectForm name={`charges.${index}.charge_type`} control={control} label="Tipe biaya" error={errors.charges?.[index]?.charge_type} options={[{ value: "PERCENT", label: "Persentase" }, { value: "FIXED", label: "Nominal" }]} onValueChange={(type) => { setValue(`charges.${index}.percent_value`, type === "PERCENT" ? row?.percent_value ?? "" : ""); setValue(`charges.${index}.fixed_amount`, type === "FIXED" ? row?.fixed_amount ?? "" : ""); }} />
-                <div className="flex flex-col gap-1.5">
-                    <InputForm name={`charges.${index}.${valueName}`} control={control} label={row?.charge_type === "FIXED" ? "Nominal" : "Persentase"} error={errors.charges?.[index]?.[valueName]} inputMode="decimal" numberAsString />
-                    <PoCorrectionChip match={(c) => c.scope === "CHARGE" && c.anchor_sort_order === index} />
+            return <Card key={field.id} className="rounded-md border-border shadow-none"><CardContent className="flex flex-col gap-3 p-4">
+                <div className="grid gap-3 sm:grid-cols-2 sm:items-start">
+                    <PoChargeCategorySelect name={`charges.${index}.category_slug`} control={control} options={picker.options} isLoading={picker.isLoading} loadFailed={picker.error !== null} error={errors.charges?.[index]?.category_slug} onValueChange={(slug) => applyCategory(index, slug)} />
+                    <InputForm name={`charges.${index}.label`} control={control} label="Label biaya" error={errors.charges?.[index]?.label} />
                 </div>
-                <div className="flex items-center justify-between gap-2 sm:justify-end"><span className="text-xs font-black tabular-nums">{formatCurrencyAmount(amount, currency)}</span><Button type="button" variant="ghost" size="icon" aria-label={`Hapus biaya ${index + 1}`} onClick={() => remove(index)}><Trash2 className="size-4" /></Button></div>
+                <div className="grid gap-3 sm:grid-cols-[160px_minmax(0,1fr)_auto] sm:items-end">
+                    <SelectForm name={`charges.${index}.charge_type`} control={control} label="Tipe biaya" error={errors.charges?.[index]?.charge_type} options={[{ value: "PERCENT", label: "Persentase" }, { value: "FIXED", label: "Nominal" }]} onValueChange={(type) => { setValue(`charges.${index}.percent_value`, type === "PERCENT" ? row?.percent_value ?? "" : ""); setValue(`charges.${index}.fixed_amount`, type === "FIXED" ? row?.fixed_amount ?? "" : ""); }} />
+                    <div className="flex flex-col gap-1.5">
+                        <InputForm name={`charges.${index}.${valueName}`} control={control} label={row?.charge_type === "FIXED" ? "Nominal" : "Persentase"} error={errors.charges?.[index]?.[valueName]} inputMode="decimal" numberAsString />
+                        <PoCorrectionChip match={(c) => c.scope === "CHARGE" && c.anchor_sort_order === index} />
+                    </div>
+                    <div className="flex items-center justify-between gap-2 sm:justify-end"><span className="text-xs font-black tabular-nums">{formatCurrencyAmount(amount, currency)}</span><Button type="button" variant="ghost" size="icon" aria-label={`Hapus biaya ${index + 1}`} onClick={() => remove(index)}><Trash2 className="size-4" /></Button></div>
+                </div>
             </CardContent></Card>;
         })}
         <Button type="button" variant="outline" className="w-fit" onClick={() => append(defaultCharge())}><Plus className="mr-1.5 size-4" />Tambah Biaya</Button>

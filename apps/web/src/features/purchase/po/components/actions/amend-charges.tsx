@@ -6,6 +6,7 @@ import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
 import type { AmendState, AmendFormValues } from "./amend-form";
 import { PoChargeCategorySelect } from "../form/po-charge-category-select";
+import { applyChargeCategoryDefaults } from "../../po-charge-defaults";
 import type { useChargeCategorySelector } from "@/features/master/charge-category/use.charge-category-picker";
 
 const CHARGE_OPTIONS = [{ value: "PERCENT", label: "Persentase" }, { value: "FIXED", label: "Nominal" }];
@@ -23,14 +24,7 @@ export function AmendCharges({ charges, currencyChanged, picker, onChange }: {
         const category = picker.bySlug.get(slug);
         const charge = charges[index];
         if (!category || !charge) return;
-        update(index, {
-            category_slug: slug, billed_by: category.billed_by,
-            ...(charge.label === "" ? { label: category.name } : {}),
-            ...(category.default_charge_type ? {
-                charge_type: category.default_charge_type,
-                value: category.default_charge_type === "PERCENT" && category.default_percent_value != null ? String(category.default_percent_value) : "",
-            } : {}),
-        });
+        update(index, { category_slug: slug, billed_by: category.billed_by, ...applyChargeCategoryDefaults(charge, category) });
     };
     return <section className="flex flex-col gap-3" aria-label="Biaya">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -40,9 +34,9 @@ export function AmendCharges({ charges, currencyChanged, picker, onChange }: {
             </Button>
         </div>
         {charges.length === 0 && <Card className="py-0 rounded-md border-dashed border-border bg-muted/30 shadow-none"><CardContent className="p-4 text-xs text-muted-foreground">Belum ada biaya tambahan.</CardContent></Card>}
-        {charges.map((charge, index) => <Card key={index} className="py-0 rounded-md border-border shadow-none"><CardContent className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-[170px_minmax(0,1fr)_130px_120px_32px] sm:items-end">
+        {charges.map((charge, index) => <Card key={index} className="py-0 rounded-md border-border shadow-none"><CardContent className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-[170px_minmax(0,1fr)_160px_120px_32px] sm:items-end">
             <div className="col-span-2 flex min-w-0 flex-col gap-1.5 sm:col-span-1">
-                <PoChargeCategorySelect name={`charges.${index}.category_slug`} control={control} label={`Jenis biaya ${index + 1}`} options={picker.options} isLoading={picker.isLoading} onValueChange={(slug) => applyCategory(index, slug)} />
+                <PoChargeCategorySelect name={`charges.${index}.category_slug`} control={control} label={`Jenis biaya ${index + 1}`} options={picker.options} isLoading={picker.isLoading} loadFailed={picker.error !== null} onValueChange={(slug) => applyCategory(index, slug)} />
                 {charge.billed_by === "THIRD_PARTY" && <span className="w-fit rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">Pihak ketiga</span>}
             </div>
             <div className="col-span-2 flex min-w-0 flex-col gap-1.5 sm:col-span-1">

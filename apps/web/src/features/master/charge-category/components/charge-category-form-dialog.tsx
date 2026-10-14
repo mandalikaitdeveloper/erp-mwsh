@@ -40,15 +40,13 @@ export function ChargeCategoryFormDialog({ id, open, onOpenChange }: Props) {
 
     useEffect(() => {
         if (!open) return;
-        if (isEdit && chargeCategory) {
-            form.reset({
-                name: chargeCategory.name, treatment: chargeCategory.treatment, billed_by: chargeCategory.billed_by,
-                default_charge_type: chargeCategory.default_charge_type ?? "",
-                default_percent_value: chargeCategory.default_percent_value === null ? "" : String(chargeCategory.default_percent_value),
-                is_active: chargeCategory.is_active,
-            });
-        }
-        if (!isEdit) form.reset(EMPTY);
+        // While the edited row loads, show an empty form rather than the previously opened row.
+        form.reset(isEdit && chargeCategory ? {
+            name: chargeCategory.name, treatment: chargeCategory.treatment, billed_by: chargeCategory.billed_by,
+            default_charge_type: chargeCategory.default_charge_type ?? "",
+            default_percent_value: chargeCategory.default_percent_value === null ? "" : String(chargeCategory.default_percent_value),
+            is_active: chargeCategory.is_active,
+        } : EMPTY);
     }, [open, isEdit, chargeCategory, form]);
 
     const onSubmit = async (values: ChargeCategoryFormValues) => {
@@ -62,6 +60,7 @@ export function ChargeCategoryFormDialog({ id, open, onOpenChange }: Props) {
         }
     };
     const pending = create.isPending || update.isPending;
+    const detailLoading = isEdit && chargeCategory === undefined;
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -89,7 +88,7 @@ export function ChargeCategoryFormDialog({ id, open, onOpenChange }: Props) {
                     {locked && <p className="text-[11px] text-muted-foreground">Jenis biaya sistem: nama, perlakuan, dan penagih terkunci.</p>}
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Batal</Button>
-                        <Button type="submit" variant="success" disabled={pending}>{pending ? "Menyimpan..." : isEdit ? "Simpan" : "Tambah"}</Button>
+                        <Button type="submit" variant="success" disabled={pending || detailLoading}>{detailLoading ? "Memuat..." : pending ? "Menyimpan..." : isEdit ? "Simpan" : "Tambah"}</Button>
                     </DialogFooter>
                 </Form>
             </DialogContent>
