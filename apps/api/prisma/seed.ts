@@ -8,6 +8,7 @@ import {
 } from "../src/lib/get-or-create.js";
 import { normalizeSlug } from "../src/lib/utils/normalize-slug.js";
 import { hashPassword } from "../src/lib/password.js";
+import { assertSeedTarget } from "../src/lib/seed-guard.js";
 import type { WarehouseType } from "@prisma/client";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { seedPurchaseChargeCategories } from "./seed-data/purchase-charge-categories.js";
@@ -39,6 +40,9 @@ import {
 // fixtures imported above, so the seed is reproducible without production
 // access. Forecast, FGSafetyStock and RMIssuance are intentionally not seeded:
 // the application's forecast run derives them from the issuance/stock history.
+// Refuse to run unless SEED_TARGET_DB names the database DATABASE_URL points at.
+const SEED_TARGET = assertSeedTarget(process.env.DATABASE_URL, process.env.SEED_TARGET_DB);
+
 const ALL_PERM_KEYS = getAllPermissions().map((p) => p.key);
 
 const SYSTEM_ACTOR = "system@flamboyan.local";
@@ -69,6 +73,7 @@ const seedMonthDate = (year: number, month: number): Date =>
     new Date(Date.UTC(year, month - 1, 1));
 
 async function main() {
+    console.log("Seeding database %s...", SEED_TARGET);
     // Legacy Growth uses fractions (0.25 = 25%); the ERP engine uses points.
     // Upsert only the fixture periods; other years remain user-owned.
     console.log("Seeding Forecast Growth (%d)...", FORECAST_GROWTH.length);
