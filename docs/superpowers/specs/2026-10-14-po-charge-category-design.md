@@ -375,8 +375,9 @@ resolver schema wire menolak string input (F007: konversi di batas form).
 `CheckboxForm` aktif (`components/ui/form/checkbox.tsx`). Primitif shadcn `components/ui/switch.tsx` sudah ada
 tetapi belum punya wrapper form; bila Switch dipilih saat implementasi, buat `form/switch.tsx` dari primitif itu,
 bukan kontrol native (DS-N04). Baris `is_system`: badge "Sistem", tombol hapus dinonaktifkan, field
-nama/perlakuan/ditagih-oleh read-only. Sidebar: entri "Jenis Biaya PO" di grup Master dengan
-`perm: master.chargeCategoryRead`. Route guard memakai permission yang sama.
+nama/perlakuan/ditagih-oleh read-only. Sidebar: entri "Jenis Biaya PO" dengan
+`perm: master.chargeCategoryRead`; dipindah (keputusan user setelah rilis) dari Inventory → MASTER ke
+Purchasing → Purchase, dan izin baca ini ikut membuka menu induk Purchase untuk Accounting. Route guard memakai permission yang sama.
 
 ### 8.4 UI — editor draft dan drawer amend
 

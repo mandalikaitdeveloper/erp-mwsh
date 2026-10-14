@@ -521,3 +521,14 @@ describe("sidebar permission filtering", () => {
         expect(titles.has("Purchase Order")).toBe(false);
     });
 });
+
+describe("Jenis Biaya PO menu placement", () => {
+    it("lives under Purchasing → Purchase and is reachable with only the charge-category read key", () => {
+        const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.master.chargeCategoryRead]));
+        const purchasing = groups.find((group) => group.label === "Purchasing");
+        const purchase = purchasing?.items.find((item) => item.title === "Purchase");
+        expect(purchase?.items?.map((item) => item.title)).toEqual(["Jenis Biaya PO"]);
+        expect(purchase?.items?.[0]?.url).toBe("/master/charge-category");
+        expect(groups.find((group) => group.label === "Inventory")).toBeUndefined();
+    });
+});
