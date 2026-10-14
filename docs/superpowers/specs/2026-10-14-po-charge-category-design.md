@@ -2,7 +2,7 @@
 
 - Tanggal: 2026-10-14
 - Branch: `feature/po-charge-category`
-- Status: direvisi setelah review Codex ronde 1–4 (F1–F12), menunggu persetujuan user
+- Status: Approved — implemented in plan `2026-10-14-po-charge-category` (branch `feature/po-charge-category`); koreksi pasca-implementasi ditandai "(implementasi)"
 - Fitur lanjutan yang sudah disepakati: **Fitur 2 — currency per charge** (spec terpisah, dikerjakan setelah fitur ini merge).
 
 ## 1. Ringkasan
@@ -50,7 +50,7 @@ menonaktifkan jenis; perilaku hitung tiap jenis dipilih dari atribut tetap yang 
 
 ### 4.1 Master Jenis Biaya
 
-- Atribut: `name` (unik, 1–100), `treatment`, `billed_by`, `default_charge_type` (opsional),
+- Atribut: `name` (unik tanpa membedakan huruf besar/kecil — implementasi, 1–100), `treatment`, `billed_by`, `default_charge_type` (opsional),
   `default_percent_value` (opsional, 0–100, hanya valid bila `default_charge_type = PERCENT`),
   `is_active` (default true), `is_system` (hanya baris legacy).
 - `treatment` ∈ `LANDED_COST` | `INPUT_VAT` | `PREPAID_TAX` | `PERIOD_EXPENSE`.
@@ -161,12 +161,15 @@ Empat pasang sesuai Iron Law:
 - `ParamChargeCategorySchema`: `id` via `zQueryNumber`.
 - `RequestChargeCategorySchema` (`z.input`): `name`, `treatment`, `billed_by`,
   `default_charge_type?` (enum `PurchaseOrderChargeType`, nullable), `default_percent_value?`
-  (number 0–100, nullable), `is_active` (boolean, default true). Diekspor dua bentuk:
+  (number 0–100, nullable), `is_active` (boolean opsional; create tanpa nilai → true di service.
+  Implementasi: tanpa `.default(true)` karena Zod 4 menerapkan default di dalam `.partial()`, sehingga
+  PUT tanpa `is_active` akan mengaktifkan ulang kategori). Diekspor dua bentuk:
   `RequestChargeCategoryBaseSchema` (objek polos) dan `RequestChargeCategorySchema =
   Base.superRefine(...)` dengan aturan `default_percent_value` hanya boleh terisi bila
   `default_charge_type = PERCENT`. Zod 4 menolak `.partial()` pada objek ber-refine, jadi
   update memakai `RequestChargeCategoryBaseSchema.partial()` di route dan service memvalidasi
-  kombinasi hasil gabungan (existing + patch) dengan aturan yang sama (400).
+  kombinasi hasil gabungan (existing + patch) dengan aturan yang sama (422 `ValidationError`,
+  path `default_percent_value` — implementasi; validator master proyek juga 422).
 - `ResponseChargeCategorySchema` (`z.infer`): `id`, `slug`, `name`, `treatment`, `billed_by`,
   `default_charge_type` (nullable), `default_percent_value` (nullable), `is_active`,
   `is_system`, `created_at`, `updated_at` (`zDate`).
@@ -300,14 +303,16 @@ Master: permission → validasi body → unik nama (P2002 → 400) → `is_syste
 cek rujukan sebelum hapus (409 `CHARGE_CATEGORY_IN_USE`).
 
 PO (semua jalur yang menulis charge): guard yang ada sekarang (status, versi, permission, item)
-→ resolve kategori (validation 400 dengan path per baris) → kalkulasi → guard termin → simpan.
+→ resolve kategori (validation 422 dengan path per baris — implementasi; lihat §7.5) → kalkulasi → guard termin → simpan.
 Resolve kategori ditempatkan sebelum kalkulasi agar error kategori muncul sebelum error termin.
 
 ### 7.3 Konkurensi
 
 Resolve kategori dan penulisan charge berada dalam `$transaction` yang sudah ada per jalur.
-Hapus kategori: `deleteMany` dengan guard count dalam satu transaksi; FK Restrict menjadi
-jaring terakhir (P2003 → 409).
+Hapus kategori (implementasi): dalam satu transaksi ambil `pg_advisory_xact_lock`, baca baris
+beserta jumlah charge yang merujuknya, tolak bila sistem/terpakai, lalu `delete`; FK Restrict menjadi
+jaring terakhir (P2003 → 409). Create, update, dan delete memakai lock yang sama sebelum membaca, sehingga
+hitungan aktif dan cek nama terserialisasi.
 
 ### 7.4 Controller dan activity log
 
@@ -322,7 +327,8 @@ tidak berubah selain field response.
 | `CHARGE_CATEGORY_SYSTEM` | 409 | hapus / ubah name-treatment-billed_by baris legacy |
 | validation `charges.<i>.category_slug` "Jenis biaya tidak ditemukan" | 422 (`ValidationError` proyek) | slug tidak ada |
 | validation `charges.<i>.category_slug` "Jenis biaya sudah nonaktif" | 422 | nonaktif dan belum dipakai PO ini |
-| `BadRequestError` "Persentase default hanya untuk tipe Persentase" | 400 | update master menghasilkan percent terisi dengan tipe bukan PERCENT |
+| `ValidationError` "Persentase default hanya untuk tipe Persentase" (path `default_percent_value`) | 422 (implementasi; semula 400) | create/update master menghasilkan percent terisi dengan tipe bukan PERCENT |
+| `BadRequestError` "Nama jenis biaya sudah digunakan" | 400 | nama sama tanpa membedakan huruf besar/kecil (implementasi) |
 | `CHARGE_CATEGORY_LIMIT` | 409 | create aktif / mengaktifkan saat sudah 200 kategori aktif |
 
 Kode termin lama tetap, pesannya diganti menyebut "tagihan supplier".

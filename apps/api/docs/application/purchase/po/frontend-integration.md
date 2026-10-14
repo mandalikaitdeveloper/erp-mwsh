@@ -97,8 +97,25 @@ require `expected_version`; cancel requires `expected_version` + `reason` +
 rows whose price changed), `charges[]` (full replace), and `payment_terms[]`
 (`slug?`, `amount`, `due_date` — **nominal**, not percent). The server lets the
 last UNPAID term absorb the remainder, keeps PAID terms locked, and requires
-terms whenever a PO with terms changes total. Build the body with
+terms whenever a PO with terms changes its **supplier payable** (2026-10-14: a
+change limited to third-party charges does not). Build the body with
 `buildPurchaseOrderAmendPayload` (`features/purchase/po/po-amend-payload.ts`).
+
+**Charge categories (2026-10-14).** Every charge input — draft create/replace,
+`PATCH /:slug/financials`, amend — is
+`{ label, charge_type, percent_value? | fixed_amount?, category_slug }`;
+`category_slug` is required. The picker is `useChargeCategorySelector`
+(`features/master/charge-category/use.charge-category-picker.ts`): active
+categories plus the categories this PO already carries (taken from
+`charges[].category` with the `treatment`/`billed_by` snapshot), so a retired
+category never blocks an amend. Picking a category applies its defaults through
+`applyChargeCategoryDefaults` (`features/purchase/po/po-charge-defaults.ts`).
+Server rejects an unknown or newly retired category with 422 on
+`charges.<i>.category_slug`; the draft drawer and the amend drawer render it on
+that charge's picker. Previews use `summarizeChargeScopes`
+(`features/purchase/po/po-charge-scope.ts`) and `calculateAmendTotals`
+(`po-amend-calc.ts`), which mirror the server rounding; terms balance against
+the supplier payable. Contract details: [master charge-category](../../master/charge-category/frontend-integration.md).
 
 Line item input:
 ```
@@ -692,6 +709,16 @@ export function useActionAddRmCandidateToPo() {
   `reversed_by_item_slug`, `is_reversible`. `stock_movement_id` is
   persistence-internal and never crosses the wire.
 - `timeline[]` is a typed discriminated union (ORDERED/AMENDED/REMAINDER_CANCELLED).
+- `subtotal_amount(_idr)` = goods, `supplier_payable_amount(_idr)` = goods +
+  supplier-billed charges (payment-term basis; "Tagihan supplier"),
+  `total_amount(_idr)` = cash-out total ("Total kas keluar").
+- `charges[]` carry `category { slug, name }`, `treatment`, `billed_by`.
+  Detail adds `charge_breakdown` (`third_party`, `landed_cost`, `input_vat`,
+  `prepaid_tax`, `period_expense`, each `{ amount, amount_idr }`), rendered by
+  `PoChargeBreakdownCard`; it also flags Σ terms ≠ supplier payable (possible
+  after a remainder cancel).
+- Approval preview adds `supplier_payable_amount(_idr)` and
+  `third_party_amount(_idr)`.
 
 ## Open-by-RM Contract (Plan 3)
 
@@ -805,6 +832,8 @@ After order/amend/cancel and receipt/reversal, invalidate:
 - `inventory-rm-stock`
 
 Purchase lifecycle and receipt mutations must invalidate both `purchase-po` and `forecast-rm`; Forecast RM available/recommendation values depend on Purchase Open PO.
+
+Charge category master mutations invalidate `["master.charge-category"]` (`type: "all"`), which also refreshes the PO picker cache.
 
 Scoped fragrance add also invalidates `purchase-po-candidates` (all buckets) and `purchase-po`, because adding the RM to an active draft removes it from candidate eligibility and creates/changes a draft.
 

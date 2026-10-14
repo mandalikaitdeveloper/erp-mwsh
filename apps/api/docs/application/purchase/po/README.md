@@ -245,7 +245,11 @@ Top-level scoped-add response fields are exact `ResponsePurchaseOrderSchema` fie
 | `po_date` | date |
 | `expected_delivery_date` | date `\| null` |
 | `notes` | `string \| null` |
-| `total_amount`, `total_amount_idr` | nonnegative `number` |
+| `total_amount`, `total_amount_idr` | nonnegative `number` — cash-out total (goods + every charge) |
+| `subtotal_amount`, `subtotal_amount_idr` | nonnegative `number` — goods only |
+| `supplier_payable_amount`, `supplier_payable_amount_idr` | nonnegative `number` — goods + charges billed by the supplier; payment-term basis (2026-10-14) |
+| `charges[]` | `{ slug, label, charge_type, percent_value, amount, amount_idr, category: { slug, name }, treatment, billed_by }` (detail) |
+| `charge_breakdown` | optional, detail only: `{ third_party, landed_cost, input_vat, prepaid_tax, period_expense }`, each `{ amount, amount_idr }` |
 | `ordered_by`, `cancelled_by` | `string \| null` |
 | `ordered_at`, `cancelled_at` | date `\| null` |
 | `created_by`, `updated_by` | `string` |
@@ -253,6 +257,37 @@ Top-level scoped-add response fields are exact `ResponsePurchaseOrderSchema` fie
 | `item_count` | nonnegative integer |
 | `ordered_qty`, `net_received_qty`, `missing_qty`, `cancelled_qty`, `open_qty` | nonnegative `number` |
 | `items`, `receipts`, `timeline` | detail collections; optional in the shared list/detail schema, present on scoped-add detail response |
+
+### Charge categories and supplier payable (2026-10-14)
+
+Every charge input (`POST` draft, `PUT` draft, `PATCH /:slug/financials`, amend) requires
+`category_slug` from [master charge-category](../../master/charge-category/README.md). Inside the
+write transaction the server resolves the slug and copies the category's `treatment` and
+`billed_by` onto the charge row (snapshot). The category must be active, unless this PO already
+uses it. When an amend omits `charges`, the stored rows and their snapshots are reused.
+
+| Scope | Formula (PO currency; IDR = sum of per-part IDR roundings) | Stored |
+|---|---|---|
+| Goods | Σ qty × price | `subtotal_amount` |
+| Supplier payable | goods + Σ charges `billed_by = SUPPLIER` | `supplier_payable_amount` |
+| Third party | Σ charges `billed_by = THIRD_PARTY` | `charge_breakdown.third_party` |
+| Cash-out total | goods + Σ all charges | `total_amount` |
+| Landed cost | goods + Σ charges `LANDED_COST` | `charge_breakdown.landed_cost` |
+| Input VAT / prepaid tax / period expense | Σ charges with that treatment | `charge_breakdown.*` |
+
+Invariant: supplier payable + third party = cash-out total. `MAX_DOCUMENT_TOTAL` still applies
+to the cash-out total.
+
+Payment terms are owed to the supplier: draft/approval term amounts are `percent_of_total` ×
+supplier payable, amend balances terms against the supplier payable (PO and IDR), and an amend
+that moves the supplier payable on a PO with terms must resend `payment_terms`
+(`AMEND_PAYMENT_TERMS_REQUIRED`). A change limited to third-party charges does not.
+A remainder cancel recomputes subtotal, PERCENT charges, and every scope, rewrites the charge rows,
+and leaves terms and `payment_status` untouched; the detail UI flags Σ terms ≠ supplier payable.
+
+Approval preview (`ResponsePurchaseOrderApprovalPreviewDTO`) adds `supplier_payable_amount(_idr)`
+and `third_party_amount(_idr)`. Amend audit (`PurchaseOrderChange.before/after`) records each
+charge's `category_name`, `treatment`, `billed_by` and the supplier payable fields.
 
 Open-by-RM response uses `ResponsePurchaseOrderOpenByRmSchema` / `ResponsePurchaseOrderOpenByRmDTO`:
 
@@ -370,6 +405,9 @@ See [`docs/DATABASE.md`](../../DATABASE.md) Purchase Order section for models, i
 | 404 | PO / item / supplier / Work Order not found |
 | 409 | Stale `expected_version`, allocation overflow, sequence exhaustion |
 | 422 | Domain transition, inactive source, invalid cancellation distribution, total overflow |
+| 422 | `charges.<i>.category_slug` "Jenis biaya tidak ditemukan" / "Jenis biaya sudah nonaktif" (message "Jenis biaya tidak valid") |
+| 400 | `AMEND_PAYMENT_TERMS_REQUIRED` "Tagihan supplier berubah; susunan termin pembayaran wajib dikirim" |
+| 400 | `PAYMENT_TERMS_TOTAL_MISMATCH` / `PAYMENT_TERMS_EXCEED_TOTAL` / `AMEND_TOTAL_BELOW_PAID` — messages refer to "tagihan supplier" |
 
 Open-by-RM specific: 400 invalid `rm_slug`, 403 missing `purchase:po:read`, 404 RM not found/inactive, 200 with zero totals when RM exists but has no open PO.
 

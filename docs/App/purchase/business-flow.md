@@ -167,13 +167,38 @@ Semantiknya **replace**, bukan patch: seluruh item dan alokasi lama dihapus, lal
 
 ### 4.3 Mengubah biaya & termin draft
 
-Operasi terpisah dari replace, khusus untuk sisi finansial. Charge dan termin **selalu diganti berpasangan** karena charge mengubah total, dan total adalah basis nominal termin. Item dan alokasi tidak disentuh.
+Operasi terpisah dari replace, khusus untuk sisi finansial. Charge dan termin **selalu diganti berpasangan** karena charge yang ditagih supplier mengubah tagihan supplier, yang menjadi basis nominal termin. Item dan alokasi tidak disentuh.
 
 **Ditolak jika:** status bukan DRAFT; versi tidak cocok; permission `write` tidak dimiliki.
 
-**Yang berubah:** charge dan termin diganti seluruhnya; subtotal & total dihitung ulang; versi naik.
+**Yang berubah:** charge dan termin diganti seluruhnya; subtotal, tagihan supplier, & total dihitung ulang; versi naik.
 
-**Perilaku bila salah satu bagian tidak dikirim:** bagian yang tidak dikirim dihitung ulang dari nilai yang tersimpan (persen termin lama dipakai ulang terhadap total yang baru). Jadi mengubah charge saja **tetap menggeser nominal semua termin**.
+**Perilaku bila salah satu bagian tidak dikirim:** bagian yang tidak dikirim dihitung ulang dari nilai yang tersimpan (persen termin lama dipakai ulang terhadap tagihan supplier yang baru). Jadi mengubah charge yang ditagih supplier **tetap menggeser nominal semua termin**; charge pihak ketiga tidak.
+
+### 4.3a Jenis biaya dan scope perhitungan (2026-10-14)
+
+> [Spec](../../superpowers/specs/2026-10-14-po-charge-category-design.md). Berlaku untuk create/replace draft, ubah biaya-termin, dan amend.
+
+- Setiap charge wajib memilih **jenis biaya** (`category_slug`) dari master "Jenis Biaya PO" yang diatur Purchase Admin dan Accounting. Server menyalin `treatment` (perlakuan akuntansi) dan `billed_by` (penagih) jenis itu ke baris charge sebagai snapshot; perubahan master tidak mengubah PO lama.
+- Jenis harus **aktif**, kecuali sudah dipakai oleh PO yang sama (amend tidak gagal karena Accounting menonaktifkan sebuah jenis). Jenis tidak dikenal atau nonaktif → 422 pada `charges.<i>.category_slug`.
+- Charge lama sebelum fitur ini dipindah ke jenis sistem "Biaya lain (legacy)" (landed cost, ditagih supplier), sehingga angka PO lama tidak bergeser.
+
+| Scope | Rumus (mata uang PO; IDR = jumlah bagian IDR) | Disimpan |
+|-------|-----------------------------------------------|----------|
+| Nilai barang | Σ qty × harga | ya (`subtotal_amount`) |
+| Tagihan supplier | barang + Σ charge `billed_by = SUPPLIER` | ya (`supplier_payable_amount`) |
+| Pihak ketiga | Σ charge `billed_by = THIRD_PARTY` | hitung saat baca |
+| Total kas keluar | barang + Σ semua charge | ya (`total_amount`) |
+| Landed cost | barang + Σ charge `treatment = LANDED_COST` | hitung saat baca |
+| PPN masukan | Σ charge `INPUT_VAT` | hitung saat baca |
+| Pajak dibayar di muka | Σ charge `PREPAID_TAX` | hitung saat baca |
+| Beban periode | Σ charge `PERIOD_EXPENSE` | hitung saat baca |
+
+Invarian: tagihan supplier + pihak ketiga = total kas keluar. Batas nominal dokumen tetap diuji pada total kas keluar.
+
+**Termin dibayar ke supplier**, jadi basis nominal termin dan `percent_of_total` adalah **tagihan supplier**, bukan total kas keluar (draft, approval, amend). Status bayar tetap dihitung dari termin.
+
+**Batalkan sisa** menghitung ulang subtotal, charge PERCENT, dan semua scope atas qty efektif, lalu menulis ulang baris charge (FIXED tetap). Termin dan status bayar tidak disentuh; selisih Σ termin vs tagihan supplier adalah keadaan tersimpan yang ditandai di detail PO. Sebelum perubahan ini, cancel menghitung total tanpa charge; sekarang charge ikut dihitung.
 
 ### 4.4 Menghapus draft
 
@@ -247,7 +272,7 @@ Validasi bulan tertutup hanya dijalankan saat submit, bukan approval, sehingga P
 2. Kunci item PO. Bila mata uang berubah: tolak bila ada termin PAID (`AMEND_CURRENCY_PAID_TERM_EXISTS`), wajib harga baru untuk semua item (`AMEND_CURRENCY_REQUIRES_ALL_PRICES`) dan biaya dikirim (`AMEND_CURRENCY_REQUIRES_CHARGES`), lalu ambil snapshot kurs master terbaru dan cocokkan dengan snapshot yang dipratinjau (409 `PURCHASE_EXCHANGE_RATE_CHANGED`).
 3. Item yang dikirim harus milik PO. `sync_master_price` hanya bila mata uang PO = mata uang supplier dan supplier-material terdaftar (422 per baris).
 4. Hitung ulang snapshot baris (`ordered_qty × harga`), subtotal dan total atas **qty efektif** (`ordered − cancelled`) **plus biaya**, dengan kurs terkunci (atau kurs baru bila mata uang berubah). Total hanya dihitung ulang bila mata uang, harga, atau biaya dikirim.
-5. Termin: total berubah pada PO bertermin tanpa termin dikirim → `AMEND_PAYMENT_TERMS_REQUIRED`. Termin PAID wajib hadir dengan nominal dan due date identik (`PAID_PAYMENT_TERM_LOCKED` / `PAID_PAYMENT_TERM_AMOUNT_LOCKED`). Total < Σ PAID → `AMEND_TOTAL_BELOW_PAID`. Termin UNPAID terakhir menyerap sisa (IDR juga); sisa ≤ 0 → `PAYMENT_TERMS_EXCEED_TOTAL`; tanpa termin UNPAID dan Σ PAID ≠ total (atau Σ nominal IDR PAID ≠ total IDR) → `PAYMENT_TERMS_TOTAL_MISMATCH`.
+5. Termin (basis **tagihan supplier**, §4.3a): tagihan supplier berubah pada PO bertermin tanpa termin dikirim → `AMEND_PAYMENT_TERMS_REQUIRED` (perubahan charge pihak ketiga saja tidak mewajibkan termin). Termin PAID wajib hadir dengan nominal dan due date identik (`PAID_PAYMENT_TERM_LOCKED` / `PAID_PAYMENT_TERM_AMOUNT_LOCKED`). Tagihan supplier < Σ PAID → `AMEND_TOTAL_BELOW_PAID`. Termin UNPAID terakhir menyerap sisa (IDR juga); sisa ≤ 0 → `PAYMENT_TERMS_EXCEED_TOTAL`; tanpa termin UNPAID dan Σ PAID ≠ tagihan supplier (atau Σ nominal IDR PAID ≠ tagihan supplier IDR) → `PAYMENT_TERMS_TOTAL_MISMATCH`.
 6. Tidak ada perubahan → 422 sebelum penulisan apa pun. `sync_master_price` pada harga yang tidak berubah tidak dihitung sebagai perubahan.
 
 **Yang berubah:** harga dan snapshot item yang berubah; harga master bila `sync_master_price`; biaya; termin (slug lama dipertahankan, persen menjadi turunan nominal); mata uang, kurs, dan snapshot kurs bila berubah; subtotal/total; payment status; versi naik satu. Timeline `AMENDED` (ETA, mata uang/kurs, harga per item, biaya, total sebelum/sesudah) dan — bila termin berubah — `PAYMENT_TERMS_AMENDED`. Satu baris activity log berisi ringkasan bagian yang berubah.
@@ -285,7 +310,7 @@ flowchart TD
 
 Definisi outstanding: `max(ordered − cancelled − netReceived − netMissing, 0)`.
 
-**Yang berubah:** `cancelled_qty` item dan alokasi bertambah; total dihitung ulang **atas qty efektif** (`ordered − cancelled`) sehingga nilai PO turun; status dihitung ulang; bila hasilnya CANCELLED, pembatal & waktunya dicatat; versi naik; timeline `REMAINDER_CANCELLED` (alasan wajib) bertambah.
+**Yang berubah:** `cancelled_qty` item dan alokasi bertambah; subtotal, charge PERCENT, tagihan supplier, dan total dihitung ulang **atas qty efektif** (`ordered − cancelled`) sehingga nilai PO turun (baris charge ditulis ulang; termin tidak disentuh, lihat §4.3a); status dihitung ulang; bila hasilnya CANCELLED, pembatal & waktunya dicatat; versi naik; timeline `REMAINDER_CANCELLED` (alasan wajib) bertambah.
 
 **Efek lintas modul:** pembatalan alokasi mengembalikan kuota Work Order, sehingga RM tsb bisa dialokasikan lagi di PO lain.
 

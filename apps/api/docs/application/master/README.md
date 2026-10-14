@@ -18,6 +18,7 @@ Modul untuk manajemen master data. Menyediakan daftar referensi ringan (thin sel
 | FG Category | `/api/app/master/fg-category` | `src/modules/application/master/fg-category` | ✅ Done | [fg-category/README.md](./fg-category/README.md) |
 | Unit | `/api/app/master/unit` | `src/modules/application/master/unit` | ✅ Done | [unit/README.md](./unit/README.md) |
 | Size | `/api/app/master/size` | `src/modules/application/master/size` | ✅ Done | [size/README.md](./size/README.md) |
+| Charge Category (Jenis Biaya PO) | `/api/app/master/charge-category` | `src/modules/application/master/charge-category` | ✅ Done | [charge-category/README.md](./charge-category/README.md) |
 
 ---
 

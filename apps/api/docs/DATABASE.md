@@ -291,6 +291,8 @@ erDiagram
     PurchaseReceiptItem o|--o| PurchaseReceiptItem : reversed_by
     PurchaseReceiptItem ||--|| StockMovement : posts
     RawMaterial ||--o{ RMStock : balances
+    PurchaseOrder ||--o{ PurchaseOrderCharge : charges
+    PurchaseChargeCategory ||--o{ PurchaseOrderCharge : classifies
 ```
 
 - `PurchaseOrder`: monthly `po_number PO-YYYYMM-NNNN` unique (assigned on ORDERED), `version` optimistic lock, `source`/`status`, currency + `exchange_rate Decimal(18,6)`, totals `Decimal(18,2)`. Indexes: `(status, po_date)`, `(supplier_id, po_date)`, `(created_at)`.
@@ -300,6 +302,8 @@ erDiagram
 - `PurchaseReceipt`: `receipt_number RCV-YYYYMM-NNNN`, `idempotency_key`, `request_hash`, persisted `po_version`, named unique `purchase_receipt_po_idempotency_unique`. Indexes `(po_id, receipt_date)`, `(warehouse_id, receipt_date)`.
 - `PurchaseReceiptItem`: `type`, `qty`, `reversal_of_item_id @unique`, internal `stock_movement_id @unique` (1:1 with `StockMovement`). Public DTOs never expose `stock_movement_id`.
 - `PurchaseDocumentSequence`: composite PK `(document_type, period_key)` for atomic monthly numbering.
+- `PurchaseChargeCategory` (`purchase_charge_categories`, 2026-10-14): master "Jenis Biaya PO" — `slug`/`name` unique, `treatment` (`PurchaseChargeTreatment`), `billed_by` (`PurchaseChargeBilledBy`), optional defaults, `is_active`, `is_system` (row `legacy-other`). Index `(is_active, name)`.
+- `PurchaseOrderCharge`: `category_id` FK `onDelete: Restrict` (index `(category_id)`) plus snapshot `treatment`/`billed_by` copied at write time; `unique(po_id, sort_order)`. `PurchaseOrder.supplier_payable_amount(_idr)` `Decimal(18,2)` = goods + charges billed by the supplier (payment-term basis); `total_amount(_idr)` stays the cash-out total. Migration `20261014090000_purchase_charge_categories` (manual rollback `down.sql`).
 
 Plan 3 Open-by-RM read model uses these relations without adding a table: `RawMaterial -> PurchaseOrderItem -> PurchaseOrder`, `PurchaseOrderItem -> PurchaseReceiptItem`, and `PurchaseOrderItem -> POWorkOrderAllocation -> RMWorkOrder`. The aggregate filters `PurchaseOrder.status IN (ORDERED, PARTIALLY_RECEIVED)` and computes `open_qty = max(ordered_qty - cancelled_qty - net_received_qty - net_missing_qty, 0)` across all PO months for one RM.
 
@@ -321,6 +325,8 @@ erDiagram
     PurchaseReceiptItem ||--|| StockMovement : posts
     StockMovement o|--o{ StockMovement : corrected_by
     RawMaterial ||--o{ RMStock : balances
+    PurchaseOrder ||--o{ PurchaseOrderCharge : charges
+    PurchaseChargeCategory ||--o{ PurchaseOrderCharge : classifies
 ```
 
 Normal receipt posts `StockMovement(type=IN)` and upserts `RMStock` for the receipt month atomically; a backdated receipt propagates the same delta through every later existing snapshot. A reversal posts only in the current active month as a linked `CORRECTION` movement and always stores the original receipt date/period as audit metadata.
