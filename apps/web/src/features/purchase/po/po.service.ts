@@ -1,5 +1,13 @@
 import { apiFetch } from "@/lib/api";
 import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
+import {
+    ResponsePurchaseOrderTermDocumentDownloadSchema,
+    ResponsePurchaseOrderTermDocumentSchema,
+    type RequestPurchaseOrderTermDocumentDTO,
+    type RequestPurchaseOrderTermDocumentDeleteDTO,
+    type ResponsePurchaseOrderTermDocumentDTO,
+    type ResponsePurchaseOrderTermDocumentDownloadDTO,
+} from "@erp/shared/purchase/po/term-document/term-document.schema";
 import type { PaginatedResponse } from "@erp/shared";
 import {
     QueryPurchaseOrderLineSchema,
@@ -180,3 +188,32 @@ export const unpayPurchaseOrderPaymentTerm = (
         `${BASE}/${encodeURIComponent(slug)}/payment-terms/${encodeURIComponent(termSlug)}/unpay`,
         { method: "PATCH", json: body },
     ).then((response) => ResponsePurchaseOrderSchema.parse(response));
+
+const termDocumentsPath = (slug: string, termSlug: string): string =>
+    `${BASE}/${encodeURIComponent(slug)}/payment-terms/${encodeURIComponent(termSlug)}/documents`;
+
+export const uploadTermDocument = (
+    slug: string,
+    termSlug: string,
+    input: RequestPurchaseOrderTermDocumentDTO & { file: File },
+): Promise<ResponsePurchaseOrderTermDocumentDTO> => {
+    const formData = new FormData();
+    formData.append("file", input.file);
+    formData.append("document_type", input.document_type);
+    formData.append("title", input.title);
+    return apiFetch<ResponsePurchaseOrderTermDocumentDTO>(termDocumentsPath(slug, termSlug), { method: "POST", formData })
+        .then((response) => ResponsePurchaseOrderTermDocumentSchema.parse(response));
+};
+
+export const deleteTermDocument = (
+    slug: string,
+    termSlug: string,
+    documentSlug: string,
+    body: RequestPurchaseOrderTermDocumentDeleteDTO,
+): Promise<ResponsePurchaseOrderTermDocumentDTO> =>
+    apiFetch<ResponsePurchaseOrderTermDocumentDTO>(`${termDocumentsPath(slug, termSlug)}/${encodeURIComponent(documentSlug)}`, { method: "DELETE", json: body })
+        .then((response) => ResponsePurchaseOrderTermDocumentSchema.parse(response));
+
+export const getTermDocumentDownload = (slug: string, termSlug: string, documentSlug: string): Promise<ResponsePurchaseOrderTermDocumentDownloadDTO> =>
+    apiFetch<ResponsePurchaseOrderTermDocumentDownloadDTO>(`${termDocumentsPath(slug, termSlug)}/${encodeURIComponent(documentSlug)}/download`, { method: "GET" })
+        .then((response) => ResponsePurchaseOrderTermDocumentDownloadSchema.parse(response));

@@ -1,3 +1,9 @@
+import type {
+    RequestPurchaseOrderTermDocumentDTO,
+    RequestPurchaseOrderTermDocumentDeleteDTO,
+    ResponsePurchaseOrderTermDocumentDTO,
+    ResponsePurchaseOrderTermDocumentDownloadDTO,
+} from "@erp/shared/purchase/po/term-document/term-document.schema";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -417,3 +423,20 @@ export type PurchaseOrderReadData =
     | PaginatedResponse<ResponsePurchaseOrderDTO, QueryPurchaseOrderDTO>
     | ResponsePurchaseOrderDTO
     | null;
+
+export function useActionPurchaseOrderTermDocument() {
+    const queryClient = useQueryClient();
+    const refresh = (slug: string) => void queryClient.invalidateQueries({ queryKey: purchasePoKeys.detail(slug) });
+    const upload = useMutation<ResponsePurchaseOrderTermDocumentDTO, ApiClientError, { slug: string; termSlug: string; file: File } & RequestPurchaseOrderTermDocumentDTO>({
+        mutationFn: ({ slug, termSlug, ...input }) => poService.uploadTermDocument(slug, termSlug, input),
+        onSuccess: (_data, { slug }) => refresh(slug),
+    });
+    const remove = useMutation<ResponsePurchaseOrderTermDocumentDTO, ApiClientError, { slug: string; termSlug: string; documentSlug: string; body: RequestPurchaseOrderTermDocumentDeleteDTO }>({
+        mutationFn: ({ slug, termSlug, documentSlug, body }) => poService.deleteTermDocument(slug, termSlug, documentSlug, body),
+        onSuccess: (_data, { slug }) => refresh(slug),
+    });
+    const download = useMutation<ResponsePurchaseOrderTermDocumentDownloadDTO, ApiClientError, { slug: string; termSlug: string; documentSlug: string }>({
+        mutationFn: ({ slug, termSlug, documentSlug }) => poService.getTermDocumentDownload(slug, termSlug, documentSlug),
+    });
+    return { upload, remove, download };
+}

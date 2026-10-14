@@ -2,7 +2,7 @@ import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 export { firstReadablePurchaseOrderCategory } from "./po-capability-guard";
 
-export type PurchaseOrderPermissionAction = "read" | "write" | "delete" | "order" | "approve" | "receive" | "reverse" | "pay" | "candidate-approve" | "candidate-correction";
+export type PurchaseOrderPermissionAction = "read" | "write" | "delete" | "order" | "approve" | "receive" | "reverse" | "pay" | "document" | "candidate-approve" | "candidate-correction";
 export type PurchaseOrderCategory = PurchaseOrderCategoryDTO;
 
 const permissions: Record<PurchaseOrderCategory, Record<PurchaseOrderPermissionAction, PermissionKey>> = {
@@ -15,6 +15,7 @@ const permissions: Record<PurchaseOrderCategory, Record<PurchaseOrderPermissionA
         receive: PERMISSIONS.purchase.fragranceReceive,
         reverse: PERMISSIONS.purchase.fragranceReverse,
         pay: PERMISSIONS.purchase.fragrancePay,
+        document: PERMISSIONS.purchase.fragranceDocument,
         "candidate-approve": PERMISSIONS.purchase.fragranceCandidateApprove,
         "candidate-correction": PERMISSIONS.purchase.fragranceCandidateCorrection,
     },
@@ -27,6 +28,7 @@ const permissions: Record<PurchaseOrderCategory, Record<PurchaseOrderPermissionA
         receive: PERMISSIONS.purchase.importReceive,
         reverse: PERMISSIONS.purchase.importReverse,
         pay: PERMISSIONS.purchase.importPay,
+        document: PERMISSIONS.purchase.importDocument,
         "candidate-approve": PERMISSIONS.purchase.importCandidateApprove,
         "candidate-correction": PERMISSIONS.purchase.importCandidateCorrection,
     },
@@ -39,6 +41,7 @@ const permissions: Record<PurchaseOrderCategory, Record<PurchaseOrderPermissionA
         receive: PERMISSIONS.purchase.localReceive,
         reverse: PERMISSIONS.purchase.localReverse,
         pay: PERMISSIONS.purchase.localPay,
+        document: PERMISSIONS.purchase.localDocument,
         "candidate-approve": PERMISSIONS.purchase.localCandidateApprove,
         "candidate-correction": PERMISSIONS.purchase.localCandidateCorrection,
     },

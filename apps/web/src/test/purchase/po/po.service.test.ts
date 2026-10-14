@@ -358,3 +358,33 @@ describe("approval preview", () => {
         await expect(poService.listLines({ status: "ORDERED", page: 1, take: 25 })).rejects.toThrow();
     });
 });
+
+describe("term document service", () => {
+    const doc = { slug: "potd-1", term_slug: "pot-1", document_type: "SUPPLIER_INVOICE", title: "INV", original_name: "inv.pdf", mime_type: "application/pdf", size_bytes: 10, uploaded_by: "u", created_at: "2026-10-14T03:00:00.000Z" };
+
+    test("uploadTermDocument posts multipart with file, type and title", async () => {
+        apiFetchMock.mockResolvedValue(doc as never);
+        const file = new File(["%PDF-"], "inv.pdf", { type: "application/pdf" });
+        await poService.uploadTermDocument("po/a", "pot-1", { file, document_type: "SUPPLIER_INVOICE", title: "INV" });
+        // The shared mock is not reset between tests; inspect this test's own (latest) call.
+        const [url, options] = apiFetchMock.mock.calls.at(-1)!;
+        expect(url).toBe("/purchase/po/po%2Fa/payment-terms/pot-1/documents");
+        expect(options).toMatchObject({ method: "POST" });
+        const body = (options as { formData: FormData }).formData;
+        expect(body.get("file")).toBe(file);
+        expect(body.get("document_type")).toBe("SUPPLIER_INVOICE");
+        expect(body.get("title")).toBe("INV");
+    });
+
+    test("deleteTermDocument sends the reason as JSON", async () => {
+        apiFetchMock.mockResolvedValue(doc as never);
+        await poService.deleteTermDocument("po-a", "pot-1", "potd-1", { reason: "Salah" });
+        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/po-a/payment-terms/pot-1/documents/potd-1", { method: "DELETE", json: { reason: "Salah" } });
+    });
+
+    test("getTermDocumentDownload parses url and expiry", async () => {
+        apiFetchMock.mockResolvedValue({ url: "https://s3.test/x", expires_at: "2026-10-14T04:00:00.000Z" } as never);
+        const result = await poService.getTermDocumentDownload("po-a", "pot-1", "potd-1");
+        expect(result.expires_at).toBeInstanceOf(Date);
+    });
+});

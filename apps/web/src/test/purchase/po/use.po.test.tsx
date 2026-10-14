@@ -10,6 +10,9 @@ const replaceDraftMock = vi.fn();
 const deleteDraftMock = vi.fn();
 const submitPurchaseOrderMock = vi.fn();
 const amendPurchaseOrderMock = vi.fn();
+const uploadTermDocumentMock = vi.fn();
+const deleteTermDocumentMock = vi.fn();
+const getTermDocumentDownloadMock = vi.fn();
 const cancelPurchaseOrderMock = vi.fn();
 const unpayPurchaseOrderPaymentTermMock = vi.fn();
 const listMock = vi.fn();
@@ -25,6 +28,9 @@ vi.mock("@/features/purchase/po/po.service", () => ({
     deleteDraft: (...args: unknown[]) => deleteDraftMock(...args),
     submitPurchaseOrder: (...args: unknown[]) => submitPurchaseOrderMock(...args),
     amendPurchaseOrder: (...args: unknown[]) => amendPurchaseOrderMock(...args),
+    uploadTermDocument: (...args: unknown[]) => uploadTermDocumentMock(...args),
+    deleteTermDocument: (...args: unknown[]) => deleteTermDocumentMock(...args),
+    getTermDocumentDownload: (...args: unknown[]) => getTermDocumentDownloadMock(...args),
     cancelPurchaseOrder: (...args: unknown[]) => cancelPurchaseOrderMock(...args),
     unpayPurchaseOrderPaymentTerm: (...args: unknown[]) => unpayPurchaseOrderPaymentTermMock(...args),
     approvePurchaseOrder: (...args: unknown[]) => approvePurchaseOrderMock(...args),
@@ -38,6 +44,7 @@ vi.mock("jotai", async (importOriginal) => {
 import { poQueries, purchasePoKeys } from "@/features/purchase/po/po.queries";
 import {
     useActionPurchaseOrder,
+    useActionPurchaseOrderTermDocument,
     useActionPurchaseOrderPayTerm,
     useFormPurchaseOrder,
     usePurchaseOrder,
@@ -385,5 +392,19 @@ describe("approval preview hook", () => {
             });
             expect(keys).toContain(JSON.stringify(purchasePoKeys.approvalPreview("po-a")));
         });
+    });
+
+    test("term document upload invalidates the PO detail", async () => {
+        uploadTermDocumentMock.mockResolvedValueOnce({ slug: "potd-1" });
+        detailMock.mockResolvedValue({ slug: "po-a", version: 3 });
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const qcWrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+        const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
+        const { result } = renderHook(() => useActionPurchaseOrderTermDocument(), { wrapper: qcWrapper });
+        await act(async () => {
+            await result.current.upload.mutateAsync({ slug: "po-a", termSlug: "pot-1", file: new File(["%PDF-"], "a.pdf", { type: "application/pdf" }), document_type: "OTHER", title: "A" });
+        });
+        expect(uploadTermDocumentMock).toHaveBeenCalledWith("po-a", "pot-1", expect.objectContaining({ title: "A" }));
+        expect(invalidateSpy).toHaveBeenCalledWith(expect.objectContaining({ queryKey: purchasePoKeys.detail("po-a") }));
     });
 });
