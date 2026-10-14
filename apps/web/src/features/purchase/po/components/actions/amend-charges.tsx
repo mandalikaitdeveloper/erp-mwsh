@@ -5,27 +5,46 @@ import { Card, CardContent } from "@/components/ui/card";
 import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
 import type { AmendState, AmendFormValues } from "./amend-form";
-import { LEGACY_CHARGE_CATEGORY_SLUG } from "../form/po-editor-defaults";
+import { PoChargeCategorySelect } from "../form/po-charge-category-select";
+import type { useChargeCategorySelector } from "@/features/master/charge-category/use.charge-category-picker";
 
 const CHARGE_OPTIONS = [{ value: "PERCENT", label: "Persentase" }, { value: "FIXED", label: "Nominal" }];
 
-export function AmendCharges({ charges, currencyChanged, onChange }: {
+export function AmendCharges({ charges, currencyChanged, picker, onChange }: {
     charges: AmendState["charges"];
     currencyChanged: boolean;
+    picker: ReturnType<typeof useChargeCategorySelector>;
     onChange: (charges: AmendState["charges"]) => void;
 }) {
     const { control } = useFormContext<AmendFormValues>();
     const update = (index: number, patch: Partial<AmendState["charges"][number]>) =>
         onChange(charges.map((charge, i) => i === index ? { ...charge, ...patch } : charge));
+    const applyCategory = (index: number, slug: string) => {
+        const category = picker.bySlug.get(slug);
+        const charge = charges[index];
+        if (!category || !charge) return;
+        update(index, {
+            category_slug: slug, billed_by: category.billed_by,
+            ...(charge.label === "" ? { label: category.name } : {}),
+            ...(category.default_charge_type ? {
+                charge_type: category.default_charge_type,
+                value: category.default_charge_type === "PERCENT" && category.default_percent_value != null ? String(category.default_percent_value) : "",
+            } : {}),
+        });
+    };
     return <section className="flex flex-col gap-3" aria-label="Biaya">
         <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-[10px] font-extrabold uppercase text-muted-foreground">Biaya</h3>
-            <Button type="button" variant="outline" size="sm" className="rounded-md border-info/25 text-info shadow-none hover:bg-info/10" onClick={() => onChange([...charges, { label: "", charge_type: "FIXED", value: "", category_slug: LEGACY_CHARGE_CATEGORY_SLUG }])}>
+            <Button type="button" variant="outline" size="sm" className="rounded-md border-info/25 text-info shadow-none hover:bg-info/10" onClick={() => onChange([...charges, { label: "", charge_type: "FIXED", value: "", category_slug: "" }])}>
                 <Plus className="size-4" />Tambah biaya
             </Button>
         </div>
         {charges.length === 0 && <Card className="py-0 rounded-md border-dashed border-border bg-muted/30 shadow-none"><CardContent className="p-4 text-xs text-muted-foreground">Belum ada biaya tambahan.</CardContent></Card>}
-        {charges.map((charge, index) => <Card key={index} className="py-0 rounded-md border-border shadow-none"><CardContent className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_130px_120px_32px] sm:items-end">
+        {charges.map((charge, index) => <Card key={index} className="py-0 rounded-md border-border shadow-none"><CardContent className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-[170px_minmax(0,1fr)_130px_120px_32px] sm:items-end">
+            <div className="col-span-2 flex min-w-0 flex-col gap-1.5 sm:col-span-1">
+                <PoChargeCategorySelect name={`charges.${index}.category_slug`} control={control} label={`Jenis biaya ${index + 1}`} options={picker.options} isLoading={picker.isLoading} onValueChange={(slug) => applyCategory(index, slug)} />
+                {charge.billed_by === "THIRD_PARTY" && <span className="w-fit rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">Pihak ketiga</span>}
+            </div>
             <div className="col-span-2 flex min-w-0 flex-col gap-1.5 sm:col-span-1">
                 <InputForm name={`charges.${index}.label`} control={control} label="Label biaya" aria-label={`Label biaya ${index + 1}`} onChange={(event) => update(index, { label: event.target.value })} className="bg-card text-xs" />
             </div>

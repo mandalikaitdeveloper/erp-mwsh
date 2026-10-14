@@ -72,4 +72,10 @@ describe("useAmendDrawerState", () => {
         expect(result.current.supplierPayableChanged).toBe(false);
         expect(result.current.totalChanged).toBe(true);
     });
+    it("flags a charge without a category so the drawer can block submit", () => {
+        const { result } = setup();
+        expect(result.current.categoriesMissing).toBe(false);
+        act(() => result.current.patch({ charges: [{ label: "Ongkir", charge_type: "FIXED", value: "5", category_slug: "" }] }));
+        expect(result.current.categoriesMissing).toBe(true);
+    });
 });

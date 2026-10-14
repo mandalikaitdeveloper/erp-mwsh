@@ -34,6 +34,11 @@ vi.mock("@/features/purchase/po/po.service", () => ({
     cancelPurchaseOrder: (...args: unknown[]) => cancelMock(...args),
     detail: (...args: unknown[]) => detailMock(...args),
 }));
+vi.mock("@/features/master/charge-category/charge-category.service", () => ({
+    list: () => Promise.resolve({ items: [
+        { id: 1, slug: "legacy-other", name: "Biaya lain (legacy)", treatment: "LANDED_COST", billed_by: "SUPPLIER", default_charge_type: null, default_percent_value: null, is_active: true, is_system: true, created_at: new Date(), updated_at: new Date() },
+    ], total: 1, page: 1, take: 500, query: {} }),
+}));
 const setAtomMock = vi.fn();
 vi.mock("jotai", async () => {
     const actual = await vi.importActual<typeof import("jotai")>("jotai");
@@ -263,6 +268,10 @@ describe("PO lifecycle dialogs", () => {
         render(<AmendDrawer open={open} onOpenChange={setOpen} po={po} />, { wrapper });
         fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Tambah biaya" } });
         fireEvent.click(screen.getByRole("button", { name: "Tambah biaya" }));
+        // The picker trigger stays disabled until the category list has loaded.
+        await waitFor(() => expect(screen.getByRole("combobox", { name: "Jenis biaya 1" }).hasAttribute("disabled")).toBe(false));
+        fireEvent.click(screen.getByRole("combobox", { name: "Jenis biaya 1" }));
+        fireEvent.click(await screen.findByRole("option", { name: /Biaya lain \(legacy\)/ }));
         fireEvent.change(screen.getByLabelText("Label biaya 1"), { target: { value: "Ongkir" } });
         fireEvent.change(screen.getByLabelText("Nilai biaya 1"), { target: { value: "50" } });
         fireEvent.click(screen.getByRole("combobox", { name: "Tipe biaya 1" }));
