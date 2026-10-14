@@ -1,0 +1,637 @@
+---
+version: alpha
+name: ERP Operational UI
+description: >-
+  Bahasa visual frontend ERP (apps/web) — identitas biru operasional, layout
+  padat informasi, flat dengan border jelas, dibangun di atas layer shadcn/ui.
+  Token di bawah adalah mirror dari apps/web/src/styles.css (light theme).
+colors:
+  background: "#F5F8FA"
+  foreground: "#19293B"
+  card: "#FFFFFF"
+  card-foreground: "#19293B"
+  popover: "#FFFFFF"
+  popover-foreground: "#19293B"
+  primary: "#416E8B"
+  primary-foreground: "#FFFFFF"
+  secondary: "#CBDAE6"
+  secondary-foreground: "#19293B"
+  muted: "#E8F0F5"
+  muted-foreground: "#526B7C"
+  accent: "#CBDAE6"
+  accent-foreground: "#253E51"
+  destructive: "#C0392B"
+  destructive-foreground: "#FFFFFF"
+  border: "#CBDAE6"
+  input: "#B8CCD9"
+  ring: "#6F9FBC"
+  sidebar: "#19293B"
+  sidebar-foreground: "#EDF4F8"
+  sidebar-accent: "#6F9FBC"
+  success: "#167249"
+  success-foreground: "#FFFFFF"
+  warning: "#8A5900"
+  warning-foreground: "#FFFFFF"
+  info: "#416E8B"
+  info-foreground: "#FFFFFF"
+typography:
+  page-heading:
+    fontFamily: Poppins
+    fontSize: 1.5rem
+    fontWeight: 700
+    letterSpacing: -0.025em
+  dialog-heading:
+    fontFamily: Poppins
+    fontSize: 1rem
+    fontWeight: 700
+  body:
+    fontFamily: Poppins
+    fontSize: 0.875rem
+    fontWeight: 400
+  table-cell:
+    fontFamily: Poppins
+    fontSize: 0.875rem
+    fontWeight: 700
+  form-label:
+    fontFamily: Poppins
+    fontSize: 10px
+    fontWeight: 800
+  kpi-label:
+    fontFamily: Poppins
+    fontSize: 10px
+    fontWeight: 900
+    letterSpacing: 0.1em
+  kpi-value:
+    fontFamily: Poppins
+    fontSize: 1.5rem
+    fontWeight: 700
+    fontFeature: '"tnum" 1'
+  status-badge:
+    fontFamily: Poppins
+    fontSize: 9px
+    fontWeight: 900
+    letterSpacing: 0.1em
+  table-header:
+    fontFamily: Poppins
+    fontSize: 9px
+    fontWeight: 700
+  numeric:
+    fontFamily: Poppins
+    fontSize: 0.875rem
+    fontFeature: '"tnum" 1, "ss01" 1'
+rounded:
+  sm: 4px
+  md: 6px
+  lg: 8px
+  full: 9999px
+spacing:
+  xs: 4px
+  sm: 8px
+  md: 16px
+  lg: 20px
+  xl: 24px
+  control-filter: 36px
+  control-default: 40px
+components:
+  page:
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.foreground}"
+    typography: "{typography.body}"
+  card:
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.card-foreground}"
+    rounded: "{rounded.md}"
+    padding: 16px
+  popover:
+    backgroundColor: "{colors.popover}"
+    textColor: "{colors.popover-foreground}"
+    rounded: "{rounded.md}"
+  button-primary:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.primary-foreground}"
+    rounded: "{rounded.md}"
+    height: 40px
+  button-secondary:
+    backgroundColor: "{colors.secondary}"
+    textColor: "{colors.secondary-foreground}"
+    rounded: "{rounded.md}"
+    height: 40px
+  button-ghost-hover:
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.accent-foreground}"
+  button-destructive:
+    backgroundColor: "{colors.destructive}"
+    textColor: "{colors.destructive-foreground}"
+    rounded: "{rounded.md}"
+  button-success:
+    backgroundColor: "{colors.success}"
+    textColor: "{colors.success-foreground}"
+    rounded: "{rounded.md}"
+  button-warning:
+    backgroundColor: "{colors.warning}"
+    textColor: "{colors.warning-foreground}"
+    rounded: "{rounded.md}"
+  button-info:
+    backgroundColor: "{colors.info}"
+    textColor: "{colors.info-foreground}"
+    rounded: "{rounded.md}"
+  input-filter:
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.foreground}"
+    rounded: "{rounded.md}"
+    height: 36px
+  table-header:
+    backgroundColor: "{colors.muted}"
+    textColor: "{colors.muted-foreground}"
+    typography: "{typography.table-header}"
+  status-badge-neutral:
+    backgroundColor: "{colors.muted}"
+    textColor: "{colors.muted-foreground}"
+    typography: "{typography.status-badge}"
+    rounded: "{rounded.full}"
+  sidebar:
+    backgroundColor: "{colors.sidebar}"
+    textColor: "{colors.sidebar-foreground}"
+    width: 256px
+  sidebar-item-active:
+    backgroundColor: "{colors.sidebar}"
+    textColor: "{colors.sidebar-accent}"
+---
+
+# ERP Frontend Design System
+
+> **Status dokumen:** versi pertama, dibuat 2026-10-14 dari inventaris kode
+> `apps/web` pada `main` @ `1b4bbcff`. Format mengikuti spesifikasi
+> [DESIGN.md](https://github.com/google-labs-code/design.md) (Google Labs,
+> status *alpha*): YAML front matter = token yang bisa dibaca mesin, body
+> markdown = aturan dan alasan untuk manusia dan agent AI.
+>
+> **Otoritas nilai:** `apps/web/src/styles.css` tetap satu-satunya sumber nilai
+> warna layar. YAML di atas adalah *mirror*. Bila keduanya berbeda,
+> `styles.css` yang benar, dan DESIGN.md wajib disinkronkan di PR yang sama.
+>
+> **Status enforcement:** hanya aturan bertanda **[GATED]** yang dicek mesin
+> saat ini (`src/test/arch/palette.arch.test.ts`). Aturan lain ditegakkan lewat
+> code review (`frontend-code-review`). `docs/design.rules.json` dan
+> `.design-config.ts` **belum ada** — jangan klaim aturan di dokumen ini
+> divalidasi otomatis kecuali yang bertanda [GATED].
+
+Setiap aturan punya ID stabil (`DS-xxx`) supaya bisa dirujuk di review, spec,
+dan nanti di `design.rules.json`. Kata **WAJIB / DILARANG** bersifat blocking
+di code review; **SEBAIKNYA** bersifat advisory.
+
+## Overview
+
+ERP adalah platform operasional bisnis (lihat `docs/product-context.md`).
+UI-nya alat kerja harian untuk data inventory, purchase, forecast, dan master
+data — bukan landing page. Karakter visualnya:
+
+- **Biru operasional** — palet lima warna biru (`#19293B` `#253E51` `#416E8B`
+  `#6F9FBC` `#CBDAE6`), status tetap memakai hijau/amber/merah semantik.
+- **Padat informasi** — tabel dan form compact; tipografi kecil-tebal untuk
+  label, angka tabular untuk nilai.
+- **Flat dengan border jelas** — hierarki dibentuk border dan surface, bukan
+  bayangan dekoratif.
+- **Mobile-first, full-width** — konten utama mengisi lebar tersedia.
+- **shadcn/ui sebagai satu-satunya layer komponen** — semua kontrol interaktif
+  berasal dari `apps/web/src/components/ui/` (Radix UI + Tailwind v4 + cva).
+
+DILARANG menulis nama deployment/organisasi (Mandalika, Flamboyan,
+Performance) sebagai identitas produk di UI, token, atau nama komponen.
+
+## Colors
+
+### Token semantik (light theme — diimplementasikan)
+
+Komponen hanya boleh memakai utility semantik di bawah, yang dipetakan lewat
+`@theme inline` di `styles.css`.
+
+| Peran | Utility | Nilai light |
+| --- | --- | --- |
+| Canvas | `bg-background`, `text-foreground` | `#F5F8FA` / `#19293B` |
+| Card / panel | `bg-card`, `text-card-foreground` | `#FFFFFF` / `#19293B` |
+| Popover / menu | `bg-popover`, `text-popover-foreground` | `#FFFFFF` / `#19293B` |
+| Aksi utama | `bg-primary`, `text-primary`, `text-primary-foreground` | `#416E8B` / `#FFFFFF` |
+| Surface halus | `bg-muted`, `bg-secondary`, `bg-accent` | `#E8F0F5`, `#CBDAE6`, `#CBDAE6` |
+| Teks sekunder | `text-muted-foreground` | `#526B7C` |
+| Border / input / focus | `border-border`, `border-input`, `ring-ring` | `#CBDAE6`, `#B8CCD9`, `#6F9FBC` |
+| Sidebar | `bg-sidebar`, `text-sidebar-foreground`, `text-sidebar-accent` | `#19293B`, `#EDF4F8`, `#6F9FBC` |
+| Sukses | `bg-success`, `text-success`, `border-success/25` | `#167249` |
+| Peringatan | `bg-warning`, `text-warning`, `border-warning/25` | `#8A5900` |
+| Informasi | `bg-info`, `text-info`, `border-info/25` | `#416E8B` |
+| Bahaya | `bg-destructive`, `text-destructive`, `border-destructive/25` | `#C0392B` |
+
+Kontras (WCAG 2.x, dihitung 2026-10-14): semua pasangan teks/surface di atas
+≥ 4.5:1 (terendah `muted-foreground` di atas `muted` = 4.85:1).
+
+### Aturan warna
+
+- **DS-C01 [GATED]** DILARANG palet bernama Tailwind (`slate-*`, `zinc-*`,
+  `gray-*`, `blue-*`, `emerald-*`, `amber-*`, `red-*`, dst.) di UI layar.
+- **DS-C02** DILARANG literal hex/`rgb()`/`rgba()`/`hsl()` di komponen,
+  termasuk di `style={{}}` dan arbitrary value (`bg-[#…]`). Warna baru →
+  tambah token di `styles.css` dulu.
+- **DS-C03 [GATED]** DILARANG identitas lama `gold`, `gold-soft`,
+  `Flamboyan Gold`, Zinc.
+- **DS-C04 [GATED]** Surface solid semantik dipasangkan dengan foreground
+  miliknya sendiri: `bg-success` ↔ `text-success-foreground`, bukan
+  `text-primary-foreground`.
+- **DS-C05** Makna status menang atas warna brand: sukses tetap hijau,
+  peringatan amber, bahaya merah — lewat token semantik.
+- **DS-C06** SEBAIKNYA hindari `bg-white`/`text-white`/`bg-black`; pakai
+  `bg-card`, `text-primary-foreground`, dsb. Ini juga syarat dark mode
+  (lihat [Theming](#theming-light--dark-mode)).
+- **DS-C07** Varian transparan memakai modifier opacity token
+  (`bg-primary/10`, `border-info/25`), bukan warna baru.
+
+## Typography
+
+**Poppins adalah satu-satunya font.** `font-sans` dan `font-mono` sama-sama
+Poppins; `font-mono` berarti *angka tabular* (`tnum`), bukan monospace.
+
+| Pemakaian | Class |
+| --- | --- |
+| Judul halaman | `text-2xl font-bold tracking-tight` |
+| Judul dialog | `text-base font-bold text-foreground` |
+| Body / teks sekunder | `text-sm` / `text-sm text-muted-foreground` |
+| Sel utama tabel | `text-sm font-bold text-foreground` |
+| Metadata tabel | `text-[9px] text-muted-foreground` |
+| Label form | `text-[10px] font-extrabold uppercase text-muted-foreground` |
+| Label KPI | `text-[10px] font-black uppercase tracking-widest` |
+| Nilai KPI | `text-2xl font-bold tabular-nums text-foreground` |
+| Badge status | `text-[9px] font-black uppercase tracking-widest` |
+| Header tabel | `text-[9px] uppercase` |
+| Angka / kode / uang | `font-mono tabular-nums` |
+
+- **DS-T01 [GATED]** DILARANG font lain (Geist Mono, Inter, monospace
+  sistem). Kontrak dicek di `palette.arch.test.ts`.
+- **DS-T02** Angka yang dibandingkan per kolom (qty, harga, total) WAJIB
+  `tabular-nums` dan rata kanan di tabel.
+- **DS-T03** Teks UI berbahasa Indonesia; tanggal diformat dengan
+  `date-fns` locale `id`.
+
+## Layout
+
+Skala spacing mengikuti Tailwind (kelipatan 4px).
+
+- **App shell:** `flex h-screen w-full overflow-hidden bg-background`.
+  Sidebar desktop `hidden w-64 shrink-0 lg:block`; main
+  `flex-1 overflow-auto p-4 md:p-6`.
+- **Root halaman:** `flex w-full flex-col gap-5` (atau `gap-6`).
+- **Filter row:** `flex flex-col gap-4 rounded-md border border-border
+  bg-muted/50 p-4 md:flex-row md:items-center md:justify-between`; kiri =
+  search + filter, kanan = bulk action + tombol create. Tombol reset hanya
+  muncul saat filter aktif. Kontrol filter `h-9 text-xs bg-card`.
+
+Aturan:
+
+- **DS-L01** DILARANG `max-w-* mx-auto` pada konten halaman utama. Lebar
+  terbatas hanya untuk dialog, sheet, popover, dan form di dalamnya.
+- **DS-L02** Mobile-first: tulis style dasar untuk layar kecil, lalu tambahkan
+  override `sm` → `md` → `lg` → `xl`. Breakpoint sidebar desktop = `lg`.
+- **DS-L03** Sidebar mobile WAJIB memakai shadcn `Sheet` dengan `SheetTitle`
+  `sr-only` — bukan drawer buatan sendiri.
+- **DS-L04** Elemen topbar yang tidak esensial disembunyikan di layar kecil.
+- **DS-L05** Tidak boleh ada horizontal scroll pada level halaman; tabel lebar
+  di-scroll di dalam containernya sendiri.
+
+## Elevation & Depth
+
+- **DS-E01** Default flat: hierarki = `border border-border` + perbedaan
+  surface (`bg-background` → `bg-card` → `bg-muted`).
+- **DS-E02** Bayangan hanya `shadow-card` (card yang perlu terangkat) atau
+  `shadow-elevated` (overlay). DILARANG `shadow-[…]` dengan warna literal.
+  Pengecualian tunggal: indikator item aktif sidebar
+  `shadow-[inset_2px_0_0_var(--sidebar-accent)]` (memakai variabel token).
+- **DS-E03** Layer z-index mengikuti primitive shadcn (overlay Radix, toaster
+  `z-[100]`). Jangan menaikkan z-index manual untuk "memenangkan" dialog.
+
+## Shapes
+
+| Elemen | Radius |
+| --- | --- |
+| Card, panel, input, button, popover | `rounded-md` (6px, `--radius`) |
+| Icon button | `size-8 rounded-md` |
+| Status pill / badge | `rounded-full px-2 py-0.5` |
+
+- **DS-S01** Radius berasal dari `--radius` (`rounded-sm|md|lg`); DILARANG
+  `rounded-[…]` arbitrary.
+
+## Components
+
+### Inventaris layer shadcn (`apps/web/src/components/ui/`)
+
+| Kebutuhan | Pakai |
+| --- | --- |
+| Tombol / link aksi | `Button` (`variant`: default, destructive, outline, secondary, ghost, link, success, info, warning; `size`: xs, sm, default, lg, icon) |
+| Input teks / angka | `Input`, `InputGroup`; dalam form: `InputForm` (`form/input.tsx`) |
+| Textarea | `Textarea`; dalam form: `TextareaForm` (`form/text.area.tsx`) |
+| Select tunggal | `Select`; dalam form: `SelectForm`; filter: `SelectFilter` (`form/select.tsx`) |
+| Multi select | `MultiSelectForm` (`form/multi.select.tsx`) |
+| Combobox / search + create | `Command` + `Popover`; `EnhancedCreatableCombobox` (`form/createable.combobox.tsx`) |
+| Tanggal / rentang tanggal | `DatePickerForm`, `DateRangePickerFilter` (`form/date-picker.tsx`) — `Calendar` + `Popover` |
+| Bulan / rentang bulan | `MonthPicker`, `MonthRangePicker` |
+| Checkbox | `Checkbox`; dalam form: `CheckboxForm` |
+| Toggle on/off | `Switch` |
+| Slider / range | `Slider`; dalam form: `SliderForm`, `RangeSliderForm` |
+| Dialog / modal | `Dialog`; konfirmasi: `ConfirmDialog` (`dialog/dialog.confirm.tsx`); alert: `DialogAlert` |
+| Panel samping / drawer | `Sheet` |
+| Menu aksi | `DropdownMenu` |
+| Tooltip | `Tooltip` |
+| Tabs | `Tabs` |
+| Expand/collapse | `Collapsible` |
+| Progress | `Progress` |
+| Area scroll terbatas | `ScrollArea` |
+| Notifikasi | `toast()` dari `sonner` (wrapper `Toaster` di `sonner.tsx`) |
+| Tabel data | `DataTable` (`table/data.tsx`) + `SortableHeader`; tabel statis kecil: `Table*` (`table.tsx`) |
+| Status | `StatusPill`, `Badge` |
+| Info / KPI | `Card`, `InfoCard`, `InfoTile`, `InfoField` |
+| Loading | `Skeleton`, `TableSkeleton` (`usage/table.skeleton.tsx`) |
+| Lainnya | `Alert`, `Avatar`, `Kbd`, `Label`, `Separator`, `Progress`, `ComingSoon` |
+| Form wrapper | `Form` (`form/main.tsx`) dengan `methods={form}` (react-hook-form) |
+
+### Larangan UI native browser (STRICT)
+
+Native UI browser tampil berbeda di tiap browser/OS, tidak mengikuti token,
+tidak bisa di-theme (dark mode), dan sulit dikontrol aksesibilitasnya. Karena
+itu:
+
+- **DS-N01** DILARANG merender kontrol native browser di `src/features/**`
+  dan `src/app/**`. Elemen HTML interaktif mentah hanya boleh muncul **di
+  dalam** primitive `src/components/ui/**`.
+- **DS-N02** Peta pengganti wajib:
+
+| DILARANG (native) | WAJIB (shadcn) |
+| --- | --- |
+| `<select>`, `<option>`, `<datalist>` | `Select` / `SelectForm` / `SelectFilter`; pencarian → `Command` + `Popover` |
+| `<input type="date\|month\|week\|datetime-local\|time">` | `DatePickerForm`, `DateRangePickerFilter`, `MonthPicker`, `MonthRangePicker` (time: lihat DS-N04) |
+| `<input type="checkbox">` | `Checkbox` / `CheckboxForm`; toggle → `Switch` |
+| `<input type="radio">` | `RadioGroup` shadcn (belum terpasang → DS-N04) |
+| `<input type="range">` | `Slider` / `SliderForm` / `RangeSliderForm` |
+| `<input type="color">` | Tidak ada use case; ajukan dulu (DS-N04) |
+| `<button>` mentah | `Button` dengan `variant`/`size`; kartu yang bisa diklik → `Button variant="ghost"` atau `asChild` |
+| `<input>`, `<textarea>` mentah | `Input` / `InputForm`, `Textarea` / `TextareaForm` |
+| `<dialog>`, `window.alert()`, `window.confirm()`, `window.prompt()` | `Dialog`, `ConfirmDialog`, `DialogAlert`, `Sheet`; pesan singkat → `toast()` |
+| `<details>` / `<summary>` | `Collapsible` |
+| `<progress>`, `<meter>` | `Progress` |
+| Atribut `title="…"` sebagai tooltip | `Tooltip`; nama aksesibel → `aria-label` |
+| `<table>` mentah | `DataTable` atau `Table*` |
+| Bubble validasi browser (`required`, `pattern`, `min`, `max` tanpa pesan form) | Validasi Zod + react-hook-form, pesan via `text-destructive`; `<form noValidate>` |
+| Context menu browser yang dibajak manual | `DropdownMenu` (atau shadcn `ContextMenu`, lewat DS-N04) |
+
+- **DS-N03 — Pengecualian file input.** Browser tidak punya alternatif untuk
+  dialog pemilih file OS, jadi `<input type="file">` boleh ada **hanya** jika
+  disembunyikan (`className="hidden"` atau `sr-only`) dan dipicu lewat
+  `Button`/`Label` shadcn atau dropzone yang dibangun dari primitive shadcn.
+  Tombol "Choose file" bawaan browser DILARANG tampil.
+- **DS-N04 — Komponen belum ada? Tetap shadcn.** Urutan wajib:
+  1. Cek inventaris di atas — mungkin sudah ada wrapper.
+  2. Cek registry resmi shadcn/ui (mis. `radio-group`, `alert-dialog`,
+     `toggle-group`, `accordion`, `context-menu`, `hover-card`, `breadcrumb`,
+     `pagination`, `drawer`, `input-otp`). Tambahkan ke
+     `apps/web/src/components/ui/<nama>.tsx` dengan dependensi Radix-nya,
+     lalu sesuaikan ke token proyek (tanpa hex, `rounded-md`, Poppins).
+     Repo belum punya `components.json`; bila CLI `bunx shadcn@latest add`
+     belum bisa dipakai, salin source resmi secara manual.
+  3. Bila registry tidak punya, **komposisikan** dari primitive shadcn yang
+     ada (`Popover`, `Command`, `Dialog`, `Button`, `Input`, …) sebagai
+     komponen baru di `components/ui/` — bukan di dalam feature.
+  4. DILARANG UI kit pihak ketiga lain (MUI, Ant Design, Chakra, Mantine,
+     `react-select`, `react-datepicker`, dll.) dan DILARANG fallback ke
+     native.
+- **DS-N05** Primitive baru di `components/ui/` WAJIB: memakai token
+  semantik saja, mendukung keyboard + focus ring (`focus-visible:ring-*`),
+  meneruskan `className` via `cn()`, dan tidak memuat logika bisnis.
+
+### Pola kanonis
+
+**Sidebar** — container `bg-sidebar text-sidebar-foreground`; item idle
+`text-sidebar-foreground/65 hover:bg-sidebar-foreground/[0.04]`; item aktif
+`bg-sidebar-accent/15 text-sidebar-accent
+shadow-[inset_2px_0_0_var(--sidebar-accent)]`.
+
+**Card & KPI** — `Card` dengan `rounded-md border border-border`, `p-4`–`p-6`.
+Ikon KPI di surface `bg-primary/10 text-primary ring-primary/20` (atau
+padanan status). Hint KPI `text-[10px] text-muted-foreground`.
+
+**Data table** — `DataTable`; setiap sel header dan body WAJIB punya border
+baris dan kolom. Header sticky `bg-muted`, `text-[9px] uppercase
+text-muted-foreground`. Kolom sortable memakai `SortableHeader`.
+
+**Status badge**
+
+```tsx
+<span className={cn(
+    "rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest",
+    status === "PAID" && "border-success/25 bg-success/10 text-success",
+    status === "OVERDUE" && "border-destructive/25 bg-destructive/10 text-destructive",
+    status === "PENDING" && "border-warning/25 bg-warning/10 text-warning",
+    status === "DRAFT" && "border-border bg-muted text-muted-foreground",
+)}>
+    {status}
+</span>
+```
+
+**Header dialog**
+
+```tsx
+<DialogHeader className="flex flex-row items-center gap-3">
+    <div className="rounded-md bg-primary/10 p-2.5">
+        <Icon className="size-5 text-primary" />
+    </div>
+    <div>
+        <DialogTitle className="text-base font-bold text-foreground">Tambah Data</DialogTitle>
+        <p className="text-[11px] text-muted-foreground">Lengkapi informasi berikut</p>
+    </div>
+</DialogHeader>
+```
+
+**Form** — selalu `<Form methods={form}>`; field memakai wrapper `*Form`
+(`InputForm`, `SelectForm`, `DatePickerForm`, …). Error: `text-destructive` +
+`border-destructive`. Aksi:
+
+| Aksi | Varian `Button` |
+| --- | --- |
+| CTA utama | `default` (`bg-primary`) |
+| Simpan | `success` |
+| Edit / info | `outline` + `border-info/25 text-info hover:bg-info/10` |
+| Hapus | `destructive` (selalu lewat `ConfirmDialog`) |
+
+Varian `teal` dan `rose` di `button.tsx` adalah alias legacy (= `success` /
+`destructive`); DILARANG dipakai di kode baru.
+
+**State wajib** — setiap view data menangani: loading (`Skeleton` /
+`TableSkeleton`), kosong (pesan + aksi bila relevan), error (`Alert` atau
+`toast` destructive), dan disabled saat mutation pending.
+
+## Do's and Don'ts
+
+| Do | Don't |
+| --- | --- |
+| `bg-card text-card-foreground border-border` | `bg-white text-slate-900 border-gray-200` |
+| `<Button variant="ghost" size="icon">` | `<button className="p-1 hover:bg-…">` |
+| `<SelectFilter …>` | `<select><option>…</option></select>` |
+| `<DatePickerForm …>` | `<input type="date">` |
+| `<ConfirmDialog …>` sebelum hapus | `if (window.confirm("Hapus?"))` |
+| `<Tooltip>` + `aria-label` | `<span title="Detail">` |
+| `<Progress value={n}>` | `<progress value={n}>` |
+| `<Collapsible>` | `<details><summary>` |
+| Input file tersembunyi + `<Button>` pemicu | Tombol "Choose file" bawaan browser |
+| Tambah token di `styles.css` lalu pakai utility-nya | `style={{ color: "#416e8b" }}` |
+| Konten `w-full` mobile-first | `max-w-5xl mx-auto` di root halaman |
+| `font-mono tabular-nums` untuk angka | Font monospace sistem |
+| Komponen baru dari registry shadcn ke `components/ui/` | `react-select`, MUI, Ant Design |
+
+## Theming: Light & Dark Mode
+
+> **Status: TARGET — belum diimplementasikan.** UI saat ini light-only, dan
+> skill `frontend-ui-design` masih melarang `.dark`, toggle tema, dan
+> `next-themes`. Bagian ini adalah rencana yang sudah dicek kelayakannya,
+> bukan izin untuk menulis kode dark mode. Implementasi butuh task terpisah
+> yang disetujui, dan skill harus diperbarui di task itu juga.
+
+### Kelayakan (dicek 2026-10-14)
+
+Dark mode **layak** dengan biaya rendah, karena:
+
+- Semua warna komponen sudah lewat CSS variable (`@theme inline` →
+  `var(--…)`), dan tidak ada literal hex di `.tsx` di luar print.
+- Hanya 4 pemakaian `bg/text/border-white|black` di luar print
+  (`login-form.tsx`, `sidebar.tsx`, `sidebar-nav.tsx`, `signature-card.tsx`).
+- Hal yang perlu diubah: `Toaster` di `sonner.tsx` di-hardcode
+  `theme="light"`; `--canvas-glow` dan `--shadow-*-value` di `styles.css`
+  memakai `rgba()` literal (boleh, tapi perlu nilai versi dark); scrollbar dan
+  `::selection` sudah memakai token.
+
+### Mekanisme yang direncanakan
+
+1. `styles.css`: tambahkan
+   `@custom-variant dark (&:where(.dark, .dark *));` (Tailwind v4) dan blok
+   `.dark { … }` yang mendefinisikan ulang **variabel yang sama**. Nama token
+   tidak berubah, jadi komponen tidak perlu disentuh.
+2. Kelas `.dark` di `<html>`, diset oleh script inline kecil di `<head>`
+   (`__root.tsx`) sebelum paint, dari preferensi tersimpan atau
+   `prefers-color-scheme` → mencegah flash. Pilihan: `light` | `dark` |
+   `system`. `next-themes` tidak diperlukan (aplikasi bukan Next.js).
+3. Set `color-scheme: light` / `color-scheme: dark` pada `:root` / `.dark`
+   supaya scrollbar dan autofill browser ikut.
+4. `Toaster` membaca tema aktif, bukan `theme="light"`.
+5. Toggle di topbar/user menu memakai `DropdownMenu` shadcn (bukan native).
+6. Print/PDF tetap grayscale terang di kedua tema (DS-P01).
+
+### Usulan token dark (draft)
+
+Diturunkan dari palet biru yang sama. Kontras teks dihitung 2026-10-14; semua
+pasangan teks ≥ 4.5:1. Nilai final wajib diverifikasi visual di browser saat
+implementasi.
+
+| Token | Light (sekarang) | Dark (usulan) | Catatan kontras |
+| --- | --- | --- | --- |
+| `--background` | `#F5F8FA` | `#0F1A26` | fg 14.97:1 |
+| `--foreground` | `#19293B` | `#E6EEF4` | |
+| `--card` / `--popover` | `#FFFFFF` | `#152230` | fg 13.73:1 |
+| `--card-foreground` / `--popover-foreground` | `#19293B` | `#E6EEF4` | |
+| `--primary` | `#416E8B` | `#6F9FBC` | teks di card 5.65:1 |
+| `--primary-foreground` | `#FFFFFF` | `#0F1A26` | 6.15:1 |
+| `--secondary` | `#CBDAE6` | `#253E51` | |
+| `--secondary-foreground` | `#19293B` | `#E6EEF4` | 9.49:1 |
+| `--muted` | `#E8F0F5` | `#1C2D3D` | |
+| `--muted-foreground` | `#526B7C` | `#9FB4C4` | di card 7.52:1, di muted 6.57:1 |
+| `--accent` | `#CBDAE6` | `#253E51` | |
+| `--accent-foreground` | `#253E51` | `#CBDAE6` | 7.80:1 |
+| `--destructive` | `#C0392B` | `#F07167` | teks di card 5.57:1 |
+| `--destructive-foreground` | `#FFFFFF` | `#0F1A26` | 6.07:1 |
+| `--border` | `#CBDAE6` | `#2A4255` | dekoratif |
+| `--input` | `#B8CCD9` | `#56788F` | di card 3.44:1 (≥ 3:1 WCAG 1.4.11) |
+| `--ring` | `#6F9FBC` | `#6F9FBC` | |
+| `--sidebar` | `#19293B` | `#0B141E` | |
+| `--sidebar-foreground` | `#EDF4F8` | `#EDF4F8` | 16.68:1 |
+| `--sidebar-accent` | `#6F9FBC` | `#6F9FBC` | 6.50:1 |
+| `--success` | `#167249` | `#4CC38A` | teks di card 7.27:1 |
+| `--success-foreground` | `#FFFFFF` | `#0F1A26` | 7.93:1 |
+| `--warning` | `#8A5900` | `#E0A83A` | teks di card 7.54:1 |
+| `--warning-foreground` | `#FFFFFF` | `#0F1A26` | 8.22:1 |
+| `--info` | `#416E8B` | `#8DB8D3` | teks di card 7.62:1 |
+| `--info-foreground` | `#FFFFFF` | `#0F1A26` | 8.30:1 |
+
+Di dark mode, foreground surface solid (`*-foreground`) berubah dari putih
+ke gelap. Karena itu DS-C04 dan DS-C06 penting: kode yang memakai
+`text-white` di atas `bg-primary` akan rusak, sedangkan
+`text-primary-foreground` otomatis benar.
+
+### Syarat sebelum dark mode dianggap selesai
+
+- [ ] Skill `frontend-ui-design` dan bagian "Light-only UI" diperbarui.
+- [ ] `palette.arch.test.ts` mengecek kedua blok token.
+- [ ] 4 pemakaian `white/black` dimigrasikan ke token.
+- [ ] Bukti visual browser (screenshot light + dark) untuk shell, tabel,
+  form, dialog, toast, dan sidebar.
+- [ ] Tidak ada flash tema saat SSR/hydration.
+
+## Accessibility
+
+- **DS-A01** Kontras teks ≥ 4.5:1 (teks besar ≥ 3:1); boundary kontrol input
+  SEBAIKNYA ≥ 3:1.
+- **DS-A02** Semua kontrol bisa dioperasikan keyboard dan punya focus ring
+  yang terlihat (`focus-visible:ring-*` dari token `ring`/`primary`).
+- **DS-A03** Tombol ikon WAJIB punya `aria-label`. Ikon dekoratif
+  `aria-hidden`.
+- **DS-A04** Dialog/Sheet WAJIB punya `DialogTitle`/`SheetTitle` (boleh
+  `sr-only`).
+- **DS-A05** Status tidak boleh hanya dibedakan lewat warna — selalu ada teks
+  label.
+
+## Print & PDF Exception
+
+- **DS-P01 [GATED]** Output print tetap grayscale netral dan boleh memakai
+  hitam/putih/slate literal. Pengecualian hanya berlaku untuk
+  `src/components/ui/print-report.tsx`, `src/lib/utils/print-report.ts`, dan
+  rule `@media print`.
+- Tabel print: border tegas, header berulang, A4 landscape, zebra row, blok
+  tanda tangan tiga kolom. Palet layar DILARANG dipakai di print.
+
+## Verification Checklist
+
+Untuk setiap perubahan UI di `apps/web`:
+
+- [ ] Hanya token semantik; tidak ada palet bernama, hex, atau Gold/Zinc.
+- [ ] Tidak ada kontrol native browser di feature/app (DS-N01–N03).
+- [ ] Komponen yang belum ada ditambahkan lewat DS-N04, bukan dibuat ad-hoc.
+- [ ] Poppins; angka `tabular-nums`.
+- [ ] Tabel ber-border penuh; layout full-width dan mobile-first.
+- [ ] Loading, empty, error, dan disabled state ditangani.
+- [ ] Komponen ≤ 400 baris (F003, advisory; pakai `component-refactoring`).
+- [ ] Print tetap grayscale.
+- [ ] Dari `apps/web`: `bun run test src/test/arch/palette.arch.test.ts` dan
+  `bun run check`.
+- [ ] Bukti browser/visual (screenshot mobile + desktop) dicatat di PR/report.
+
+## Known Deviations
+
+Inventaris kode `main` @ `1b4bbcff` (2026-10-14) yang melanggar aturan di atas.
+Ini utang lama: jangan ditiru, perbaiki saat file tersebut disentuh, dan
+jangan menambah yang baru.
+
+| Aturan | Lokasi |
+| --- | --- |
+| DS-N02 native `type="date"` | `features/outlet/view/components/view-filters.tsx` |
+| DS-N02 native `type="radio"` (butuh `RadioGroup`) | `features/purchase/po/components/po-status-radio.tsx`, `features/inventory/fg/builder/components/supplier-form-section.tsx`, `features/inventory/rm/components/rm-supplier-table.tsx` |
+| DS-N02 `<progress>` | `features/forecast/recipe/import/components/sections/execute-section.tsx` |
+| DS-N02 `<details>` | `features/rbac/position/components/permission-change-summary.tsx` |
+| DS-N02 `<button>` mentah | antara lain `features/suppliers/components/supplier-form-dialog.tsx`, `supplier-print-button.tsx`, `features/forecast/**` (beberapa kolom/sel), `features/forecast/settings/components/settings-sidebar.tsx`, `features/forecast/recipe/import/components/sections/preview-section.tsx`, `features/auth/components/login-form.tsx` |
+| DS-N03 file input terlihat (bukan hidden + `Button`) | perlu dicek per file: `features/outlet/upload/components/upload-panel.tsx`, `features/forecast/recipe/import/components/sections/upload-section.tsx`, dan upload panel import lainnya |
+| DS-N02 validasi browser | `Form` (`form/main.tsx`) belum men-set `noValidate`, sementara `InputForm` meneruskan prop `required` ke `<input>` |
+| DS-C06 `white/black` | `login-form.tsx`, `sidebar.tsx`, `sidebar-nav.tsx`, `signature-card.tsx` |
+| DS-A01 kontras input | `--input` light `#B8CCD9` di card = 1.66:1 (< 3:1) |
+| DS-N04 `RadioGroup` belum ada | `components/ui/` |
+
+## Change Process
+
+1. Perubahan nilai token: ubah `styles.css` **dan** front matter DESIGN.md di
+   PR yang sama; perbarui `palette.arch.test.ts` bila nilai yang dikunci
+   berubah.
+2. Aturan baru: beri ID `DS-xxx` baru (jangan pakai ulang ID lama), tulis
+   status [GATED] hanya jika sudah ada test/lint yang menegakkannya.
+3. Pengecualian per kasus dicatat di spec/plan fitur beserta alasannya, lalu
+   ditambahkan ke tabel Known Deviations.
+4. Selaraskan skill `frontend-ui-design` bila aturan di sini berubah.
