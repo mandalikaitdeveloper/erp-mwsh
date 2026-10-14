@@ -1997,6 +1997,9 @@ psql "$ADMIN" -c "DROP DATABASE \"$DB\""
 | 3 | inline | Migrasi `20261015100000_po_term_documents`: dua `DROP INDEX` yang terbawa dari drift (`supplier_materials_one_preferred_per_rm`, `units_name_trgm_idx`) dihapus; `DROP` = 0 | — | — | Indeks itu dibuat migrasi lama dan tidak ada di schema.prisma: drift pra-existing, diangkat sebagai temuan terpisah | ya |
 | 4 | inline | `bun test --serial …/term-document.utils.test.ts` (RED → GREEN) | test DB | 0 | RED: module tidak ada; GREEN: 7 pass / 0 fail | — |
 | 5 | inline | `…/term-document.service.test.ts` detail (RED → GREEN) + `tsc --noEmit` + regresi `src/test/purchase/po` | test DB | 0 | RED: 3 fail; GREEN: term-document 10 pass; purchase/po 400 pass / 0 fail; tsc 0 | — |
+| 6 | inline | service `term-document.service.test.ts` (RED → GREEN) | test DB, S3 `spyOn` | 0 | RED: modul tidak ada; GREEN: 18 pass di term-document/ (termasuk unggah, batas 30 + race, hapus, unduh, pay/unpay) | — |
+| 7 | inline | `amend.service.test.ts` penjaga termin berdokumen (RED → GREEN) | test DB | 0 | RED: 1 fail; GREEN: 35 pass / 0 fail | — |
+| 8 | inline | route test + `check` (api) + regresi `src/test/purchase/po` | test DB | 0 | route 4 pass; check 0 error; purchase/po 414 pass / 0 fail | — |
 | — | — | Browser verification (Task 14 Step 6) | — | — | skipped — not requested (keputusan user 2026-10-14) | — |
 
 ## Self-Review (plan vs spec)

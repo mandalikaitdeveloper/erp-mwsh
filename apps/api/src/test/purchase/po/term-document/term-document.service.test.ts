@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import prisma from "../../../../config/prisma.js";
 import { assertPurchaseOrderPermission, detail } from "../../../../modules/application/purchase/po/po.service.js";
+import { getTermDocumentDownload, removeTermDocument, uploadTermDocument } from "../../../../modules/application/purchase/po/term-document/term-document.service.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { ACTOR, orderedWithTerms, system, useTermDocumentFixture } from "./term-document.fixture.js";
 
@@ -35,5 +36,108 @@ describe("PO detail with term documents", () => {
         const staff = (perms: string[]): RequestUser => ({ id: "s", role: "staff", perms, is_system: false, email: "s@x.id" });
         expect(() => assertPurchaseOrderPermission(staff(["purchase:po:local:document"]), { source: "LOCAL", is_fragrance: false }, "document")).not.toThrow();
         expect(() => assertPurchaseOrderPermission(staff(["purchase:po:local:pay"]), { source: "LOCAL", is_fragrance: false }, "document")).toThrow();
+    });
+});
+
+import { payPurchaseOrderPaymentTerm, unpayPurchaseOrderPaymentTerm } from "../../../../modules/application/purchase/po/po.service.js";
+
+const pdf = (name = "inv.pdf", size?: number) => {
+    const body = Buffer.concat([Buffer.from("%PDF-1.7\n"), Buffer.alloc(Math.max((size ?? 32) - 9, 0))]);
+    return new File([body], name, { type: "application/pdf" });
+};
+const staff = (perms: string[]): RequestUser => ({ id: "staff-td", role: "staff", perms, is_system: false, email: "staff@x.id" });
+
+describe("uploadTermDocument", () => {
+    test("stores S3 first, then the row and an ADDED timeline entry without bumping the PO version", async () => {
+        const po = await orderedWithTerms();
+        const doc = await uploadTermDocument(po.slug, po.terms[0]!.slug, { document_type: "SUPPLIER_INVOICE", title: " INV-1 " }, pdf(), system, ACTOR);
+        expect(doc).toMatchObject({ term_slug: po.terms[0]!.slug, document_type: "SUPPLIER_INVOICE", title: "INV-1", original_name: "inv.pdf", mime_type: "application/pdf" });
+        expect(putSpy).toHaveBeenCalledTimes(1);
+        const [key] = putSpy.mock.calls[0]!;
+        expect(key).toMatch(new RegExp(`^purchase-term-documents/${po.id}/[0-9a-f-]{36}\\.pdf$`));
+        const row = await prisma.purchaseOrderPaymentTermDocument.findUniqueOrThrow({ where: { slug: doc.slug } });
+        expect(row.file_key).toBe(key);
+        expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug } })).version).toBe(po.version);
+        const change = await prisma.purchaseOrderChange.findFirstOrThrow({ where: { po_id: po.id, type: "PAYMENT_TERM_DOCUMENT_ADDED" } });
+        expect(change.after).toMatchObject({ version: po.version, term_slug: po.terms[0]!.slug, document_slug: doc.slug, title: "INV-1" });
+    });
+
+    test("rejects without S3 writes: missing term, wrong status, missing permission, limit", async () => {
+        const po = await orderedWithTerms();
+        await expect(uploadTermDocument(po.slug, "pot-missing", { document_type: "OTHER", title: "x" }, pdf(), system, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(uploadTermDocument(po.slug, po.terms[0]!.slug, { document_type: "OTHER", title: "x" }, pdf(), staff(["purchase:po:local:pay"]), ACTOR)).rejects.toMatchObject({ statusCode: 403 });
+        await prisma.purchaseOrderPaymentTermDocument.createMany({ data: Array.from({ length: 30 }, (_, i) => ({
+            slug: `potd-fill-${i}`, po_id: po.id, term_slug: po.terms[0]!.slug, document_type: "OTHER" as const, title: `F${i}`,
+            file_key: `k/${i}.pdf`, original_name: `${i}.pdf`, mime_type: "application/pdf", size_bytes: 10, uploaded_by: ACTOR,
+        })) });
+        await expect(uploadTermDocument(po.slug, po.terms[0]!.slug, { document_type: "OTHER", title: "x" }, pdf(), system, ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "PAYMENT_TERM_DOCUMENT_LIMIT" });
+        await prisma.purchaseOrder.update({ where: { id: po.id }, data: { status: "CANCELLED" } });
+        await expect(uploadTermDocument(po.slug, po.terms[1]!.slug, { document_type: "OTHER", title: "x" }, pdf(), system, ACTOR)).rejects.toMatchObject({ statusCode: 422 });
+        expect(putSpy).not.toHaveBeenCalled();
+    });
+
+    test("rejects empty, oversize and disguised files before S3", async () => {
+        const po = await orderedWithTerms();
+        const term = po.terms[0]!.slug;
+        await expect(uploadTermDocument(po.slug, term, { document_type: "OTHER", title: "x" }, new File([], "e.pdf", { type: "application/pdf" }), system, ACTOR)).rejects.toMatchObject({ statusCode: 422 });
+        await expect(uploadTermDocument(po.slug, term, { document_type: "OTHER", title: "x" }, pdf("big.pdf", 50 * 1024 * 1024 + 1), system, ACTOR)).rejects.toMatchObject({ statusCode: 413, code: "FILE_TOO_LARGE" });
+        const disguised = new File([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0])], "fake.pdf", { type: "application/pdf" });
+        await expect(uploadTermDocument(po.slug, term, { document_type: "OTHER", title: "x" }, disguised, system, ACTOR)).rejects.toMatchObject({ statusCode: 422 });
+        expect(putSpy).not.toHaveBeenCalled();
+    });
+
+    test("deletes the S3 object when the transaction fails after the upload", async () => {
+        const po = await orderedWithTerms();
+        const term = po.terms[0]!.slug;
+        putSpy.mockImplementationOnce(async () => { await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { slug: term } }); });
+        await expect(uploadTermDocument(po.slug, term, { document_type: "OTHER", title: "x" }, pdf(), system, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+        expect(deleteSpy).toHaveBeenCalledWith(putSpy.mock.calls[0]![0]);
+    });
+
+    test("two concurrent uploads at document 30 → one succeeds, one hits the limit", async () => {
+        const po = await orderedWithTerms();
+        await prisma.purchaseOrderPaymentTermDocument.createMany({ data: Array.from({ length: 29 }, (_, i) => ({
+            slug: `potd-r-${i}`, po_id: po.id, term_slug: po.terms[0]!.slug, document_type: "OTHER" as const, title: `R${i}`,
+            file_key: `k/r${i}.pdf`, original_name: `${i}.pdf`, mime_type: "application/pdf", size_bytes: 10, uploaded_by: ACTOR,
+        })) });
+        const results = await Promise.allSettled([1, 2].map((n) => uploadTermDocument(po.slug, po.terms[0]!.slug, { document_type: "OTHER", title: `N${n}` }, pdf(), system, ACTOR)));
+        expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+        const rejected = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+        expect(rejected).toHaveLength(1);
+        expect(rejected[0]!.reason).toMatchObject({ code: "PAYMENT_TERM_DOCUMENT_LIMIT" });
+    });
+});
+
+describe("removeTermDocument and download", () => {
+    test("soft-deletes with a reason, records the timeline, keeps the S3 object and blocks download", async () => {
+        const po = await orderedWithTerms();
+        const term = po.terms[1]!.slug;
+        const doc = await uploadTermDocument(po.slug, term, { document_type: "PAYMENT_PROOF", title: "Bukti" }, pdf(), system, ACTOR);
+        const url = await getTermDocumentDownload(po.slug, term, doc.slug, system);
+        expect(url.url).toContain("purchase-term-documents/");
+        expect(url.expires_at.getTime()).toBeGreaterThan(Date.now());
+        await removeTermDocument(po.slug, term, doc.slug, { reason: "Salah unggah" }, system, ACTOR);
+        const row = await prisma.purchaseOrderPaymentTermDocument.findUniqueOrThrow({ where: { slug: doc.slug } });
+        expect(row).toMatchObject({ deleted_by: ACTOR, delete_reason: "Salah unggah" });
+        expect(deleteSpy).not.toHaveBeenCalled();
+        expect(await prisma.purchaseOrderChange.count({ where: { po_id: po.id, type: "PAYMENT_TERM_DOCUMENT_REMOVED", reason: "Salah unggah" } })).toBe(1);
+        await expect(getTermDocumentDownload(po.slug, term, doc.slug, system)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(removeTermDocument(po.slug, term, doc.slug, { reason: "Lagi" }, system, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+    });
+
+    test("download requires the category read permission", async () => {
+        const po = await orderedWithTerms();
+        const doc = await uploadTermDocument(po.slug, po.terms[0]!.slug, { document_type: "OTHER", title: "x" }, pdf(), system, ACTOR);
+        await expect(getTermDocumentDownload(po.slug, po.terms[0]!.slug, doc.slug, staff(["purchase:po:import:read"]))).rejects.toMatchObject({ statusCode: 403 });
+        expect((await getTermDocumentDownload(po.slug, po.terms[0]!.slug, doc.slug, staff(["purchase:po:local:read"]))).url).toContain(".pdf");
+    });
+
+    test("pay and unpay leave documents untouched", async () => {
+        const po = await orderedWithTerms();
+        const term = po.terms[0]!.slug;
+        await uploadTermDocument(po.slug, term, { document_type: "PAYMENT_PROOF", title: "Bukti" }, pdf(), system, ACTOR);
+        const paid = await payPurchaseOrderPaymentTerm(po.slug, term, { expected_version: po.version }, system, ACTOR);
+        await unpayPurchaseOrderPaymentTerm(po.slug, term, { expected_version: paid.version, reason: "Salah" }, system, ACTOR);
+        expect(await prisma.purchaseOrderPaymentTermDocument.count({ where: { po_id: po.id, deleted_at: null } })).toBe(1);
     });
 });

@@ -19,6 +19,7 @@ const poDate = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 11
 
 async function cleanup() {
     if (supplierId) {
+        await prisma.purchaseOrderPaymentTermDocument.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseOrderChange.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: { supplier_id: supplierId } } } });
         await prisma.purchaseApproval.deleteMany({ where: { purchase_order: { supplier_id: supplierId } } });
@@ -415,5 +416,36 @@ describe("amendPurchaseOrder — charge categories & supplier payable", () => {
         const { data } = await amend(po.slug, { expected_version: po.version, reason: "Harga", items: [{ item_slug: po.items[0]!.slug, unit_price: 1100 }],
             charges: [{ label: "Bea Masuk", charge_type: "FIXED", fixed_amount: 100, category_slug: "amend-bea-masuk" }] });
         expect(data.version).toBe(po.version + 1);
+    });
+});
+
+describe("amendPurchaseOrder — term documents", () => {
+    const due = (v: string) => new Date(`${v}T00:00:00.000Z`);
+    async function withDocument() {
+        const po = await ordered({ terms: [{ percent_of_total: 50, due_date: due("2026-11-01") }, { percent_of_total: 50, due_date: due("2026-12-01") }] });
+        const poId = (await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug } })).id;
+        await prisma.purchaseOrderPaymentTermDocument.create({ data: {
+            slug: `potd-amend-${Date.now()}`, po_id: poId, term_slug: po.terms[1]!.slug, document_type: "SUPPLIER_INVOICE", title: "INV",
+            file_key: "k/inv.pdf", original_name: "inv.pdf", mime_type: "application/pdf", size_bytes: 10, uploaded_by: ACTOR,
+        } });
+        return po;
+    }
+
+    test("rejects removing a term that still has documents", async () => {
+        const po = await withDocument();
+        await expect(amend(po.slug, {
+            expected_version: po.version, reason: "Gabung termin",
+            payment_terms: [{ slug: po.terms[0]!.slug, amount: 1, due_date: "2026-11-01" }],
+        })).rejects.toMatchObject({ statusCode: 400, code: "PAYMENT_TERM_HAS_DOCUMENTS" });
+    });
+
+    test("keeps documents on a term whose slug survives the amend", async () => {
+        const po = await withDocument();
+        await amend(po.slug, {
+            expected_version: po.version, reason: "Geser tanggal",
+            payment_terms: [{ slug: po.terms[0]!.slug, amount: 10000, due_date: "2026-11-01" }, { slug: po.terms[1]!.slug, amount: 1, due_date: "2026-12-15" }],
+        });
+        expect(await prisma.purchaseOrderPaymentTermDocument.count({ where: { term_slug: po.terms[1]!.slug, deleted_at: null } })).toBe(1);
+        expect(await prisma.purchaseOrderPaymentTerm.count({ where: { slug: po.terms[1]!.slug } })).toBe(1);
     });
 });

@@ -189,6 +189,21 @@ export const amendPurchaseOrder = async (
         let nextPaymentStatus = po.payment_status;
         if (termsChanged && resolvedTerms) {
             const keep = resolvedTerms.filter(isUnchangedTerm).map((term) => term.slug);
+            // A term that disappears must not take its documents with it: refuse until they are removed.
+            const survivingSlugs = new Set(resolvedTerms.map((term) => term.slug));
+            const removedSlugs = existingTerms.map((term) => term.slug).filter((termSlug) => !survivingSlugs.has(termSlug));
+            if (removedSlugs.length > 0) {
+                const withDocuments = await tx.purchaseOrderPaymentTermDocument.findMany({
+                    where: { po_id: po.id, term_slug: { in: removedSlugs }, deleted_at: null },
+                    select: { term_slug: true }, distinct: ["term_slug"],
+                });
+                if (withDocuments.length > 0) {
+                    const positions = withDocuments
+                        .map((row) => existingTerms.findIndex((term) => term.slug === row.term_slug) + 1)
+                        .sort((left, right) => left - right);
+                    throw new BadRequestError(`Termin ${positions.join(", ")} masih memiliki dokumen; hapus dokumennya terlebih dahulu`, "PAYMENT_TERM_HAS_DOCUMENTS");
+                }
+            }
             await tx.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: po.id, slug: { notIn: keep } } });
             const create = resolvedTerms.filter((term) => !keep.includes(term.slug));
             if (create.length > 0) {

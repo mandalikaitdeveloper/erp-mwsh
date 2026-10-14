@@ -30,6 +30,7 @@ import {
 } from "./po.controller.js";
 import receiptRoute from "./receipt/receipt.route.js";
 import amendRoute from "./amend/amend.route.js";
+import termDocumentRoute from "./term-document/term-document.route.js";
 import candidatesRoute from "./candidates/candidates.route.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { requireAnyPerm } from "../../../../middleware/permission.js";
@@ -99,6 +100,7 @@ poRoute.get("/deleted-drafts/:id", requireAnyPerm(...readPermissions), validate(
 poRoute.get("/supplier-options", requireAnyPerm(...readPermissions, ...writePermissions), (c) => c.notFound());
 poRoute.route("/", receiptRoute);
 poRoute.route("/", amendRoute);
+poRoute.route("/", termDocumentRoute);
 poRoute.route("/candidates", candidatesRoute);
 // Deprecated collection endpoints must not fall through to the dynamic PO route.
 poRoute.get("/candidates", requireAnyPerm(...readPermissions), (c) => c.notFound());
