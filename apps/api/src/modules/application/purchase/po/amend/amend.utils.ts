@@ -56,7 +56,7 @@ export function resolveAmendPaymentTerms(input: {
 
     const paidTotal = paid.reduce((sum, term) => sum.add(term.amount), ZERO);
     if (input.totalAmount.lessThan(paidTotal)) {
-        throw new BadRequestError("Total baru lebih kecil dari nominal yang sudah dibayar", "AMEND_TOTAL_BELOW_PAID");
+        throw new BadRequestError("Tagihan supplier baru lebih kecil dari nominal yang sudah dibayar", "AMEND_TOTAL_BELOW_PAID");
     }
 
     const isPaid = (term: AmendTermInput): boolean => term.slug !== undefined && bySlug.get(term.slug)?.status === "PAID";

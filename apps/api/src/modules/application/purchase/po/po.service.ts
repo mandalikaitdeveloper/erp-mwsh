@@ -332,8 +332,8 @@ export const chargeBreakdownFromRows = (
     const pair = (predicate: (row: (typeof rows)[number]) => boolean, base = new Prisma.Decimal(0), baseIdr = new Prisma.Decimal(0)) => {
         const matched = rows.filter(predicate);
         return {
-            amount: Number(round2(matched.reduce((sum, row) => sum.add(row.amount), base)).toFixed(2)),
-            amount_idr: Number(round2(matched.reduce((sum, row) => sum.add(row.amount_idr), baseIdr)).toFixed(2)),
+            amount: toMoneyNumber(round2(matched.reduce((sum, row) => sum.add(row.amount), base))),
+            amount_idr: toMoneyNumber(round2(matched.reduce((sum, row) => sum.add(row.amount_idr), baseIdr))),
         };
     };
     return {

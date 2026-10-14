@@ -45,10 +45,10 @@ describe("summarizeAmendTerms", () => {
             .toEqual({ paidTotal: 500, percentages: [32.05, 38.46, 29.49], error: null });
     });
     it("flags total below paid", () => {
-        expect(summarizeAmendTerms([{ amount: 500, locked: true }], 400).error).toBe("Total baru lebih kecil dari nominal yang sudah dibayar");
+        expect(summarizeAmendTerms([{ amount: 500, locked: true }], 400).error).toBe("Tagihan supplier baru lebih kecil dari nominal yang sudah dibayar");
     });
     it("flags a non-positive remainder", () => {
-        expect(summarizeAmendTerms([{ amount: 1000, locked: false }, { amount: 0, locked: false }], 1000).error).toBe("Nominal termin melebihi total PO");
+        expect(summarizeAmendTerms([{ amount: 1000, locked: false }, { amount: 0, locked: false }], 1000).error).toBe("Nominal termin melebihi tagihan supplier");
     });
 });
 

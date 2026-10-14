@@ -222,7 +222,7 @@ describe("amendPurchaseOrder — PAID terms", () => {
             expected_version: paidPo.version, reason: "Diskon",
             items: [{ item_slug: po.items[0]!.slug, unit_price: 500 }],
             payment_terms: [{ slug: po.terms[0]!.slug, amount: 20000, due_date: "2026-11-01" }],
-        })).rejects.toMatchObject({ code: "AMEND_TOTAL_BELOW_PAID" });
+        })).rejects.toMatchObject({ code: "AMEND_TOTAL_BELOW_PAID", message: "Tagihan supplier baru lebih kecil dari nominal yang sudah dibayar" });
     });
 });
 
