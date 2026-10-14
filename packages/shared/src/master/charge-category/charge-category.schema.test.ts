@@ -6,7 +6,7 @@ import {
 describe("RequestChargeCategorySchema", () => {
   test("accepts a percent category with a default percent", () => {
     const parsed = RequestChargeCategorySchema.parse({ name: " PPN Lokal 11% ", treatment: "INPUT_VAT", billed_by: "SUPPLIER", default_charge_type: "PERCENT", default_percent_value: 11 });
-    expect(parsed).toEqual({ name: "PPN Lokal 11%", treatment: "INPUT_VAT", billed_by: "SUPPLIER", default_charge_type: "PERCENT", default_percent_value: 11, is_active: true });
+    expect(parsed).toEqual({ name: "PPN Lokal 11%", treatment: "INPUT_VAT", billed_by: "SUPPLIER", default_charge_type: "PERCENT", default_percent_value: 11 });
   });
   test("rejects a default percent when the default type is not PERCENT", () => {
     const result = RequestChargeCategorySchema.safeParse({ name: "Freight", treatment: "LANDED_COST", billed_by: "THIRD_PARTY", default_charge_type: "FIXED", default_percent_value: 5 });
@@ -32,5 +32,11 @@ describe("ResponseChargeCategorySchema", () => {
   test("accepts an ISO date and nullable defaults", () => {
     const parsed = ResponseChargeCategorySchema.parse({ id: 1, slug: "freight", name: "Freight", treatment: "LANDED_COST", billed_by: "THIRD_PARTY", default_charge_type: null, default_percent_value: null, is_active: true, is_system: false, created_at: "2026-10-14T00:00:00.000Z", updated_at: "2026-10-14T00:00:00.000Z" });
     expect(parsed.created_at).toBeInstanceOf(Date);
+  });
+});
+
+describe("RequestChargeCategoryBaseSchema.partial (PUT body)", () => {
+  test("does not inject is_active when it is omitted", () => {
+    expect(RequestChargeCategoryBaseSchema.partial().parse({ name: "X" })).toStrictEqual({ name: "X" });
   });
 });

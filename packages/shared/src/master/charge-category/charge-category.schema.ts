@@ -28,7 +28,8 @@ export const RequestChargeCategoryBaseSchema = z.object({
   billed_by: PurchaseChargeBilledByEnumSchema,
   default_charge_type: PurchaseOrderChargeTypeEnumSchema.nullable().optional(),
   default_percent_value: z.number().finite().min(0.01).max(100).nullable().optional(),
-  is_active: z.boolean().default(true),
+  // No .default(): Zod 4 applies defaults inside .partial(), so a PUT without is_active would re-activate. Create defaults to true server-side.
+  is_active: z.boolean().optional(),
 });
 export type RequestChargeCategoryBaseDTO = z.input<typeof RequestChargeCategoryBaseSchema>;
 export const RequestChargeCategorySchema = RequestChargeCategoryBaseSchema.superRefine((value, ctx) => {

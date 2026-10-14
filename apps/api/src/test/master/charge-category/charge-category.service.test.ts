@@ -24,13 +24,21 @@ describe("charge category service", () => {
     test("creates with a normalized unique slug and defaults", async () => {
         const created = await service.create(body("Freight"), ACTOR);
         expect(created).toMatchObject({ slug: "cc-svc-freight", is_active: true, is_system: false, default_charge_type: null, default_percent_value: null });
-        const again = await service.create({ ...body("Freight"), name: `${PREFIX}freight` }, ACTOR);
+        const again = await service.create({ ...body("Freight"), name: `${PREFIX}Freight!` }, ACTOR);
         expect(again.slug).toBe("cc-svc-freight-2");
     });
 
     test("rejects a duplicate name with a 400", async () => {
         await service.create(body("Dup"), ACTOR);
         await expect(service.create(body("Dup"), ACTOR)).rejects.toMatchObject({ statusCode: 400, message: "Nama jenis biaya sudah digunakan" });
+    });
+
+    test("name uniqueness ignores letter case on create and rename", async () => {
+        await service.create(body("Case"), ACTOR);
+        await expect(service.create(body("CASE"), ACTOR)).rejects.toMatchObject({ statusCode: 400, message: "Nama jenis biaya sudah digunakan" });
+        const other = await service.create(body("Other"), ACTOR);
+        await expect(service.update(other.id, { name: `${PREFIX}case` }, ACTOR)).rejects.toMatchObject({ statusCode: 400, message: "Nama jenis biaya sudah digunakan" });
+        await expect(service.update(other.id, { name: `${PREFIX}OTHER` }, ACTOR)).resolves.toMatchObject({ name: `${PREFIX}OTHER` });
     });
 
     test("lists active only when requested and sorts by name", async () => {

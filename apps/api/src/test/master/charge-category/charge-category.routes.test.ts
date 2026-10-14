@@ -49,4 +49,12 @@ describe("master charge-category routes", () => {
         expect(res.status).toBe(409);
         expect(await res.json()).toMatchObject({ code: "CHARGE_CATEGORY_SYSTEM" });
     });
+
+    test("PUT with only a name keeps an inactive category inactive (no is_active default injected)", async () => {
+        const created = await app.request("/api/app/master/charge-category", { method: "POST", headers: auth(superToken), body: JSON.stringify({ name: `${PREFIX}Dormant`, treatment: "LANDED_COST", billed_by: "SUPPLIER", is_active: false }) });
+        const { data } = (await created.json()) as { data: { id: number } };
+        const renamed = await app.request(`/api/app/master/charge-category/${data.id}`, { method: "PUT", headers: auth(superToken), body: JSON.stringify({ name: `${PREFIX}Dormant 2` }) });
+        expect(renamed.status).toBe(200);
+        expect(((await renamed.json()) as { data: { is_active: boolean } }).data.is_active).toBe(false);
+    });
 });

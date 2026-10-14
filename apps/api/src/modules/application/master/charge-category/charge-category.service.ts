@@ -26,6 +26,17 @@ const assertActiveCapacity = async (client: Prisma.TransactionClient): Promise<v
     }
 };
 
+const DUPLICATE_NAME = "Nama jenis biaya sudah digunakan";
+// The unique index is case-sensitive; "Freight" and "freight" would read as one category to Accounting.
+// Callers hold the capacity lock, so this check and the write are serialized.
+const assertNameAvailable = async (client: Prisma.TransactionClient, name: string, excludedId?: number): Promise<void> => {
+    const clash = await client.purchaseChargeCategory.findFirst({
+        where: { name: { equals: name, mode: "insensitive" }, ...(excludedId !== undefined && { NOT: { id: excludedId } }) },
+        select: { id: true },
+    });
+    if (clash) throw new BadRequestError(DUPLICATE_NAME);
+};
+
 const mapResponse = (row: PurchaseChargeCategory): ResponseChargeCategoryDTO => ({
     id: row.id, slug: row.slug, name: row.name, treatment: row.treatment, billed_by: row.billed_by,
     default_charge_type: row.default_charge_type, default_percent_value: row.default_percent_value?.toNumber() ?? null,
@@ -71,8 +82,10 @@ const percentValue = (value: number | null | undefined): Prisma.Decimal | null =
 export const create = async (data: RequestChargeCategoryDTO, _actorEmail: string): Promise<ResponseChargeCategoryDTO> => {
     try {
         const row = await prisma.$transaction(async (tx) => {
+            await acquireCapacityLock(tx);
             if (data.is_active ?? true) await assertActiveCapacity(tx);
             const name = data.name.trim();
+            await assertNameAvailable(tx, name);
             const slug = await generateUniqueSlug(tx, name);
             return tx.purchaseChargeCategory.create({ data: {
                 name, slug, treatment: data.treatment, billed_by: data.billed_by,
@@ -83,8 +96,8 @@ export const create = async (data: RequestChargeCategoryDTO, _actorEmail: string
         });
         return mapResponse(row);
     } catch (error) {
-        if (error instanceof ConflictError) throw error;
-        if (isPrismaUniqueError(error)) throw new BadRequestError("Nama jenis biaya sudah digunakan");
+        if (error instanceof ConflictError || error instanceof BadRequestError) throw error;
+        if (isPrismaUniqueError(error)) throw new BadRequestError(DUPLICATE_NAME);
         throw error;
     }
 };
@@ -102,6 +115,7 @@ export const update = async (id: number, data: Partial<RequestChargeCategoryDTO>
             if (existing.is_system && identityTouched) throw new ConflictError(SYSTEM_LOCKED, "CHARGE_CATEGORY_SYSTEM");
             if (data.is_active === true && !existing.is_active) await assertActiveCapacity(tx);
             const name = data.name?.trim() ?? existing.name;
+            if (name !== existing.name) await assertNameAvailable(tx, name, id);
             const slug = data.name === undefined || name === existing.name ? existing.slug : await generateUniqueSlug(tx, name, id);
             const defaultType = data.default_charge_type === undefined ? existing.default_charge_type : data.default_charge_type;
             const defaultPercent = data.default_percent_value === undefined ? existing.default_percent_value : percentValue(data.default_percent_value);
@@ -121,9 +135,9 @@ export const update = async (id: number, data: Partial<RequestChargeCategoryDTO>
         });
         return mapResponse(row);
     } catch (error) {
-        if (error instanceof NotFoundError || error instanceof ConflictError || error instanceof ValidationError) throw error;
+        if (error instanceof NotFoundError || error instanceof ConflictError || error instanceof ValidationError || error instanceof BadRequestError) throw error;
         if (isPrismaNotFoundError(error)) throw new NotFoundError(NOT_FOUND);
-        if (isPrismaUniqueError(error)) throw new BadRequestError("Nama jenis biaya sudah digunakan");
+        if (isPrismaUniqueError(error)) throw new BadRequestError(DUPLICATE_NAME);
         throw error;
     }
 };
