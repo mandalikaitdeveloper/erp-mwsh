@@ -1,4 +1,4 @@
-import { formatCurrencyAmount, formatIdr } from "@/lib/utils";
+import { formatCurrencyAmount, formatIdr, formatUnitPrice } from "@/lib/utils";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderChargeResponseDTO } from "@erp/shared/purchase/po/po.schema";
 
@@ -79,7 +79,7 @@ export function PurchaseOrderLinesTable({
                             <td className={`px-3 py-3 text-right align-top font-mono text-xs tabular-nums${missingQty > 0 ? " font-semibold text-warning" : " text-muted-foreground"}`}>{missingQty}</td>
                             <td className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{item.cancelled_qty}</td>
                             <td className="px-3 py-3 text-right align-top font-mono text-xs font-semibold tabular-nums">{item.open_qty}</td>
-                            <td className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{formatCurrencyAmount(item.unit_price, currency)}</td>
+                            <td className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{formatUnitPrice(item.unit_price, currency)}</td>
                             <td className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{formatCurrencyAmount(item.line_total, currency)}</td>
                             {currency !== "IDR" && (
                                 <td className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{formatIdr(item.line_total_idr)}</td>

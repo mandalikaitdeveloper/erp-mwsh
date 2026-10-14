@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { SupplierPicker, mergeSupplierOptions, type SupplierOption } from "./supplier-picker";
 import { useSupplierQuery } from "@/features/suppliers/use.supplier";
 import { useConvertToIdr } from "@/features/master/exchange-rate/use.exchange-rate";
-import { CURRENCY_SYMBOL, formatIdr } from "@/lib/utils";
+import { CURRENCY_SYMBOL, formatUnitPrice } from "@/lib/utils";
 import type { RequestRMDTO, RequestSupplierMaterialDTO } from "@erp/shared/inventory/rm/rm.schema";
 
 const EMPTY_SUPPLIER_ROW: RequestSupplierMaterialDTO = {
@@ -156,7 +156,7 @@ function SupplierRow({ index, supplierList, onRemove, onSetPreferred }: Supplier
                 </div>
                 {showLive && (
                     <p className="mt-0.5 text-[9px] font-mono text-muted-foreground">
-                        ≈ {formatIdr(idr!)}
+                        ≈ {formatUnitPrice(idr!, "IDR")}
                         {rate != null && (
                             <span className="ml-1 text-muted-foreground/60">
                                 @ {rate.toLocaleString("id-ID", { maximumFractionDigits: 2 })}

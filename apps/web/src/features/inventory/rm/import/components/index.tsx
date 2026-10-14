@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { UNIT_PRICE_DECIMALS } from "@erp/shared/lib/unit-price";
 import { errorAtom } from "@/shared/store";
 import { useRMImportActions, useRMImportPreview, useRMImportStatus } from "../use.import";
 import { RM_IMPORT_HEADERS, type ImportMode } from "@erp/shared/inventory/rm/import/import.schema";
@@ -234,7 +235,7 @@ export function RMImportWizard() {
                                                             <span className="text-muted-foreground/40">-</span>
                                                         )}
                                                     </td>
-                                                    <td className="p-2 text-right font-mono text-muted-foreground whitespace-nowrap">{row.price?.toLocaleString("id-ID") ?? "-"}</td>
+                                                    <td className="p-2 text-right font-mono text-muted-foreground whitespace-nowrap">{row.price?.toLocaleString("id-ID", { maximumFractionDigits: UNIT_PRICE_DECIMALS }) ?? "-"}</td>
                                                     <td className="p-2 text-right font-mono text-muted-foreground whitespace-nowrap">{row.min_buy?.toLocaleString("id-ID") ?? "-"}</td>
                                                     <td className="p-2 text-right font-mono text-muted-foreground whitespace-nowrap">{row.lead_time != null ? `${row.lead_time}d` : "-"}</td>
                                                     <td className="p-2 text-right font-mono text-muted-foreground whitespace-nowrap">{row.min_stock?.toLocaleString("id-ID") ?? "-"}</td>

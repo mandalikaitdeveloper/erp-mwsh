@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Can } from "@/components/auth/can";
 import { ApiClientError } from "@/lib/api";
-import { cn, formatIdr } from "@/lib/utils";
+import { cn, formatIdr, formatUnitPrice } from "@/lib/utils";
 import { errorAtom, setNotificationAtom } from "@/shared/store";
 import type { PurchaseOrderCategoryDTO, SupplierCurrencyDTO } from "@erp/shared";
 import type { ResponsePurchaseRmCandidateCorrectionDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
@@ -142,7 +142,7 @@ export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder,
                             <p className="text-[10px] text-muted-foreground">
                                 {estimate.supplier_name} · {formatCandidateUnitPrice(estimate.unit_price, estimate.currency)}/{uom ?? "unit"}
                                 {estimate.currency !== "IDR" && estimate.rate !== null
-                                    ? ` (≈ ${formatIdr(estimate.unit_price * estimate.rate.rate)}) · ${formatRateSourceLabel(estimate.rate)} ${estimate.currency} 1 = ${formatIdr(estimate.rate.rate)}`
+                                    ? ` (≈ ${formatUnitPrice(estimate.unit_price * estimate.rate.rate, "IDR")}) · ${formatRateSourceLabel(estimate.rate)} ${estimate.currency} 1 = ${formatIdr(estimate.rate.rate)}`
                                     : estimate.currency !== "IDR" && estimate.lockStatus !== null
                                         ? ` · ${estimate.lockStatus}`
                                     : ""}

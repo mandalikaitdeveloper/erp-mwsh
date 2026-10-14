@@ -20,7 +20,7 @@ import {
     type CorrectionTarget,
     type CorrectionValue,
 } from "@erp/shared/purchase/approval/correction-outcome";
-import { formatCurrencyAmount } from "@/lib/utils";
+import { formatCurrencyAmount, formatUnitPrice } from "@/lib/utils";
 
 // The parts of a PO form this module reads. Main editor forms hold all three; the subform
 // drawers hold only `charges` or `payment_terms`, so every helper works on a slice merged
@@ -188,7 +188,8 @@ export function formatCorrectionValue(field: string | null, value: unknown, curr
     if (v === null) return "—";
     if (field === "due_date") return new Date(`${toCorrectionDay(String(v))}T00:00:00.000Z`).toLocaleDateString("id-ID", { timeZone: "UTC" });
     const number = Number(v);
-    if (field === "unit_price" || field === "fixed_amount") return formatCurrencyAmount(number, currency);
+    if (field === "unit_price") return formatUnitPrice(number, currency);
+    if (field === "fixed_amount") return formatCurrencyAmount(number, currency);
     const text = number.toLocaleString("id-ID", { maximumFractionDigits: 2 });
     return field === "percent_of_total" || field === "percent_value" ? `${text}%` : text;
 }

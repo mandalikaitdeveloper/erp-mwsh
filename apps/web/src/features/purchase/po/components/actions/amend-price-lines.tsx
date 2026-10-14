@@ -5,7 +5,7 @@ import { InputForm } from "@/components/ui/form/input";
 import { FormControl, FormField, FormItem, FormLabel } from "@/components/ui/form";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { CURRENCY_SYMBOL } from "@/lib/utils/currency";
-import { formatCurrencyAmount } from "@/lib/utils";
+import { formatCurrencyAmount, formatUnitPrice } from "@/lib/utils";
 import type { SupplierCurrencyDTO } from "@erp/shared";
 import type { AmendLine, AmendFormValues } from "./amend-form";
 
@@ -27,7 +27,7 @@ export function AmendPriceLines({ lines, currency, syncDisabledReason, fieldErro
                     <div className="min-w-0">
                         <p className="break-words text-sm font-bold text-foreground">{line.label}</p>
                         <p className="text-[11px] text-muted-foreground">Qty efektif {line.effectiveQty.toLocaleString("id-ID")} {line.uom ?? ""}
-                            {changed && <span className="ml-2 line-through">{formatCurrencyAmount(line.initialPrice, currency)}</span>}</p>
+                            {changed && <span className="ml-2 line-through">{formatUnitPrice(line.initialPrice, currency)}</span>}</p>
                     </div>
                     <div className="flex min-w-0 flex-col gap-1.5">
                         <InputForm name={`lines.${index}.price`} control={control} label="Harga baru" inputMode="decimal" aria-label={`Harga baru ${line.label}`}
