@@ -25,7 +25,7 @@
 Gate rules dari SOP (spec §15–§16) yang berlaku di setiap task:
 
 - Wire schema hanya di `@erp/shared`; BE `*.schema.ts` hanya `export *` (R005/CS1); FE import langsung, tanpa mirror (F005).
-- Tidak ada `RequestCreate*`/`RequestUpdate*`; setiap `XSchema` punya `XDTO` (R005). Update memakai `RequestChargeCategorySchema.partial()` di route.
+- Tidak ada `RequestCreate*`/`RequestUpdate*`; setiap `XSchema` punya `XDTO` (R005). Update memakai `RequestChargeCategoryBaseSchema.partial()` di route (Zod 4 menolak `.partial()` pada objek ber-refine); kombinasi hasil gabungan divalidasi service.
 - Tidak ada `z.coerce.*` (R009/F007). Query/param memakai `zQueryNumber`/`zQueryBool`; FE mengonversi string → number di payload builder.
 - Setiap handler mutasi memanggil `logActivity` tepat satu kali (R002); respons via `sendSuccess` (R004); route `export default` (R006).
 - ≥2 mutasi dalam satu `prisma.$transaction` (R003). Single mutation dipetakan via `isPrismaNotFoundError`/`isPrismaUniqueError`/`isPrismaForeignKeyError` (R007). Raw SQL hanya tagged template + `Prisma.join`, row type eksplisit.
@@ -143,6 +143,7 @@ Expected: semua PASS.
 **Files:**
 - Modify: `apps/api/prisma/schema.prisma`
 - Create: `apps/api/prisma/migrations/20261014090000_purchase_charge_categories/migration.sql`
+- Create: `apps/api/prisma/migrations/20261014090000_purchase_charge_categories/down.sql` (skrip rollback manual, isi persis spec §11; Prisma mengabaikan file selain `migration.sql`)
 - Modify: `apps/api/src/test/setup.ts`
 
 **REQUIRED SKILL:** `backend-database`, `backend-type-safety`
