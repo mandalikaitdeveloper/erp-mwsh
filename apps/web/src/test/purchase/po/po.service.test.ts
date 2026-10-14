@@ -25,7 +25,7 @@ const listRow = {
     expected_delivery_date: null,
     notes: null,
     total_amount: 1000,
-    total_amount_idr: 1000,
+    total_amount_idr: 1000, supplier_payable_amount: 1000, supplier_payable_amount_idr: 1000,
     subtotal_amount: 1000,
     subtotal_amount_idr: 1000,
     payment_status: "UNPAID",
@@ -62,7 +62,7 @@ const po = (overrides: Partial<typeof listRow> = {}) => ({
     expected_delivery_date: null,
     notes: null,
     total_amount: 1000,
-    total_amount_idr: 1000,
+    total_amount_idr: 1000, supplier_payable_amount: 1000, supplier_payable_amount_idr: 1000,
     subtotal_amount: 1000,
     subtotal_amount_idr: 1000,
     payment_status: "UNPAID",
@@ -189,7 +189,7 @@ describe("purchasePoService", () => {
             source: "MANUAL", status: "DRAFT", currency: "IDR", exchange_rate: 1,
             exchange_rate_date: null, exchange_rate_history_id: null, rate_locked: false, version: 1, po_date: "2026-08-11T00:00:00.000Z",
             expected_delivery_date: null, notes: null, total_amount: 1000,
-            total_amount_idr: 1000, ordered_by: null, ordered_at: null,
+            total_amount_idr: 1000, supplier_payable_amount: 1000, supplier_payable_amount_idr: 1000, ordered_by: null, ordered_at: null,
             cancelled_by: null, cancelled_at: null, created_by: "a@test.local",
             updated_by: "a@test.local", created_at: "2026-08-11T00:00:00.000Z",
             updated_at: "2026-08-11T00:00:00.000Z",
@@ -316,7 +316,7 @@ describe("approval preview", () => {
     test("GETs the approval preview and parses dates", async () => {
         apiFetchMock.mockResolvedValue({
             version: 2, currency: "USD", exchange_rate: 16000, exchange_rate_history_id: "s1", fetched_at: "2026-10-12T00:00:00.000Z", stale: false,
-            subtotal_amount: 1, subtotal_amount_idr: 16000, total_amount: 1, total_amount_idr: 16000, draft_total_amount_idr: 15000,
+            subtotal_amount: 1, subtotal_amount_idr: 16000, total_amount: 1, total_amount_idr: 16000, supplier_payable_amount: 1, supplier_payable_amount_idr: 16000, draft_total_amount_idr: 15000, third_party_amount: 0, third_party_amount_idr: 0,
         } as never);
         const result = await poService.getPurchaseOrderApprovalPreview("po 1");
         expect(String(apiFetchMock.mock.lastCall?.[0])).toContain("/po%201/approval-preview");

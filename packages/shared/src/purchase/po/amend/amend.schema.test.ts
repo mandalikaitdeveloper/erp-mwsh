@@ -12,7 +12,7 @@ describe("RequestPurchaseOrderAmendSchema", () => {
     const parsed = RequestPurchaseOrderAmendSchema.safeParse({
       ...base,
       items: [{ item_slug: "poi-1", unit_price: 12.5, sync_master_price: true }],
-      charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 11 }],
+      charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 11, category_slug: "legacy-other" }],
       payment_terms: [{ slug: "pot-1", amount: 500, due_date: "2026-10-20" }, { amount: 1060, due_date: "2026-12-15" }],
     });
     expect(parsed.success).toBe(true);
@@ -56,4 +56,10 @@ describe("RequestPurchaseOrderAmendSchema", () => {
   test("does not coerce numeric strings", () => {
     expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, items: [{ item_slug: "a", unit_price: "12" }] }).success).toBe(false);
   });
+});
+
+test("rejects amend charges without category_slug", () => {
+  const result = RequestPurchaseOrderAmendSchema.safeParse({ expected_version: 1, reason: "x", charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 11 }] });
+  expect(result.success).toBe(false);
+  expect(result.error?.issues[0]?.path).toEqual(["charges", 0, "category_slug"]);
 });

@@ -4,7 +4,7 @@ import { Prisma } from "@prisma/client";
 import app from "../../../app.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import prisma from "../../../config/prisma.js";
-import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
+import { TEST_STAFF_ID, TEST_SUPERADMIN_ID, LEGACY_CHARGE_CATEGORY_SLUG } from "../../setup.js";
 import {
     QueryPurchaseOrderLineSchema,
     QueryPurchaseOrderSchema,
@@ -722,7 +722,7 @@ describe("purchase PO HTTP lifecycle", () => {
             headers: json(createToken),
             body: JSON.stringify({
                 expected_version: draft.version,
-                charges: [{ label: "Freight", charge_type: "FIXED", fixed_amount: 125 }],
+                charges: [{ label: "Freight", charge_type: "FIXED", fixed_amount: 125, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }],
                 payment_terms: [{ percent_of_total: 100, due_date: "2026-10-11" }],
             }),
         });

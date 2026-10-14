@@ -26,7 +26,7 @@ import { PurchaseOrderListPage } from "@/features/purchase/po/components";
 
 const row = (slug: string, status: string) => ({
     slug, po_number: `PO-${slug}`, supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" }, category: "LOCAL", source: "MANUAL", status,
-    currency: "IDR", version: 1, po_date: "2026-08-11T00:00:00.000Z", expected_delivery_date: null, total_amount: 1000, total_amount_idr: 1000,
+    currency: "IDR", version: 1, po_date: "2026-08-11T00:00:00.000Z", expected_delivery_date: null, total_amount: 1000, total_amount_idr: 1000, supplier_payable_amount: 1000, supplier_payable_amount_idr: 1000,
     subtotal_amount: 1000, subtotal_amount_idr: 1000, payment_status: "UNPAID", created_at: "2026-08-11T00:00:00.000Z", updated_at: "2026-08-11T00:00:00.000Z",
     item_count: 1, ordered_qty: 10, net_received_qty: 0, cancelled_qty: 0, open_qty: 10,
 });

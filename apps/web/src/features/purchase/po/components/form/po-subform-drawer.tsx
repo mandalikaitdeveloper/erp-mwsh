@@ -35,6 +35,7 @@ const numeric = (value: unknown): number => Number.isFinite(Number(value ?? ""))
 const toChargesPayload = (values: { charges: Array<z.input<typeof PurchaseOrderFormChargeSchema>> }) => values.charges.map((charge) => ({
     label: charge.label,
     charge_type: charge.charge_type,
+    category_slug: charge.category_slug,
     ...(charge.charge_type === "PERCENT"
         ? { percent_value: Number(charge.percent_value ?? 0) }
         : { fixed_amount: Number(charge.fixed_amount ?? 0) }),

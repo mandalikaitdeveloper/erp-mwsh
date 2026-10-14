@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:te
 import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
-import { TEST_STAFF_ID } from "../../../setup.js";
+import { TEST_STAFF_ID, LEGACY_CHARGE_CATEGORY_SLUG } from "../../../setup.js";
 import { z } from "zod";
 import { ResponsePurchaseRmCandidateBucketSchema } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { ResponsePurchaseRmSupplierCompareSchema } from "@erp/shared/purchase/po/candidates/candidates.schema";
@@ -150,8 +150,8 @@ describe("fragrance candidate scoped workflow", () => {
       body: JSON.stringify({
         expected_version: first.version,
         charges: [
-          { label: "Handling", charge_type: "FIXED", fixed_amount: 7.5 },
-          { label: "Insurance", charge_type: "PERCENT", percent_value: 10 },
+          { label: "Handling", charge_type: "FIXED", fixed_amount: 7.5, category_slug: LEGACY_CHARGE_CATEGORY_SLUG },
+          { label: "Insurance", charge_type: "PERCENT", percent_value: 10, category_slug: LEGACY_CHARGE_CATEGORY_SLUG },
         ],
         payment_terms: [
           { percent_of_total: 50, due_date: dueDate },

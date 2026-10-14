@@ -82,7 +82,7 @@ const po: ResponsePurchaseOrderDTO = {
     expected_delivery_date: null,
     notes: null,
     total_amount: 1000,
-    total_amount_idr: 1000,
+    total_amount_idr: 1000, supplier_payable_amount: 1000, supplier_payable_amount_idr: 1000,
     subtotal_amount: 1000,
     subtotal_amount_idr: 1000,
     payment_status: "UNPAID",
@@ -278,7 +278,7 @@ describe("PO lifecycle dialogs", () => {
         fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
         await waitFor(() => expect(amendMock).toHaveBeenCalled());
         const [, body] = amendMock.mock.calls[0] as [string, AmendPurchaseOrderPayload];
-        expect(body.charges).toEqual([{ label: "Ongkir", charge_type: "PERCENT", percent_value: 10 }]);
+        expect(body.charges).toEqual([{ label: "Ongkir", charge_type: "PERCENT", percent_value: 10, category_slug: "legacy-other" }]);
         expect(body.payment_terms?.[0]?.amount).toBe(1100);
         expect(body.reason).toBe("Tambah biaya");
     });

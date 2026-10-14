@@ -1,5 +1,5 @@
 import { prisma } from "../../../../config/prisma.js";
-import { Prisma, type POWorkOrderAllocation } from "@prisma/client";
+import { Prisma, type POWorkOrderAllocation, type PurchaseChargeBilledBy, type PurchaseChargeTreatment } from "@prisma/client";
 import {
     PurchaseOrderChangeType,
     PurchaseOrderSource,
@@ -451,6 +451,8 @@ export type LockedPurchaseOrderRow = {
     total_amount_idr: Prisma.Decimal;
     subtotal_amount: Prisma.Decimal;
     subtotal_amount_idr: Prisma.Decimal;
+    supplier_payable_amount: Prisma.Decimal;
+    supplier_payable_amount_idr: Prisma.Decimal;
     payment_status: "UNPAID" | "PARTIALLY_PAID" | "PAID";
     ordered_by: string | null;
     ordered_at: Date | null;
@@ -488,6 +490,7 @@ const PURCHASE_ORDER_COLUMNS = `
     exchange_rate, exchange_rate_date, po.exchange_rate_history_id, version, po_date, expected_delivery_date,
     notes, total_amount, total_amount_idr, ordered_by, ordered_at,
     po.cancelled_by, po.cancelled_at, po.subtotal_amount, po.subtotal_amount_idr,
+    po.supplier_payable_amount, po.supplier_payable_amount_idr,
     po.payment_status, po.destination_warehouse_id, po.created_by, supplier.source AS supplier_source,
     supplier.is_fragrance AS supplier_is_fragrance
 `;
@@ -695,6 +698,8 @@ export type PurchaseOrderDetailPayload = {
     charges: Array<{
         slug: string; label: string; charge_type: "PERCENT" | "FIXED";
         percent_value: Prisma.Decimal | null; amount: Prisma.Decimal; amount_idr: Prisma.Decimal;
+        treatment: PurchaseChargeTreatment; billed_by: PurchaseChargeBilledBy;
+        category: { slug: string; name: string };
     }>;
     payment_terms: Array<{
         slug: string; percent_of_total: Prisma.Decimal; due_date: Date; amount: Prisma.Decimal;
@@ -795,6 +800,8 @@ export function mapPurchaseOrderDetail(
         total_amount_idr: toMoneyNumber(payload.po.total_amount_idr),
         subtotal_amount: toMoneyNumber(payload.po.subtotal_amount),
         subtotal_amount_idr: toMoneyNumber(payload.po.subtotal_amount_idr),
+        supplier_payable_amount: toMoneyNumber(payload.po.supplier_payable_amount),
+        supplier_payable_amount_idr: toMoneyNumber(payload.po.supplier_payable_amount_idr),
         payment_status: payload.po.payment_status,
         ordered_by: payload.po.ordered_by,
         ordered_at: payload.po.ordered_at,
@@ -870,6 +877,7 @@ export function mapPurchaseOrderDetail(
             slug: charge.slug, label: charge.label, charge_type: charge.charge_type,
             percent_value: charge.percent_value === null ? null : toMoneyNumber(charge.percent_value),
             amount: toMoneyNumber(charge.amount), amount_idr: toMoneyNumber(charge.amount_idr),
+            category: charge.category, treatment: charge.treatment, billed_by: charge.billed_by,
         })),
         payment_terms: payload.payment_terms.map((term) => ({
             slug: term.slug, percent_of_total: toMoneyNumber(term.percent_of_total), due_date: term.due_date,
@@ -928,6 +936,8 @@ export type PurchaseOrderListRowPayload = {
     total_amount_idr: Prisma.Decimal;
     subtotal_amount: Prisma.Decimal;
     subtotal_amount_idr: Prisma.Decimal;
+    supplier_payable_amount: Prisma.Decimal;
+    supplier_payable_amount_idr: Prisma.Decimal;
     payment_status: "UNPAID" | "PARTIALLY_PAID" | "PAID";
     ordered_by: string | null;
     ordered_at: Date | null;
@@ -969,6 +979,8 @@ export function mapPurchaseOrderListRow(
         total_amount_idr: toMoneyNumber(row.total_amount_idr),
         subtotal_amount: toMoneyNumber(row.subtotal_amount),
         subtotal_amount_idr: toMoneyNumber(row.subtotal_amount_idr),
+        supplier_payable_amount: toMoneyNumber(row.supplier_payable_amount),
+        supplier_payable_amount_idr: toMoneyNumber(row.supplier_payable_amount_idr),
         payment_status: row.payment_status,
         ordered_by: row.ordered_by,
         ordered_at: row.ordered_at,
@@ -1258,7 +1270,7 @@ export async function resolveDetail(
                 orderBy: { submission_no: "asc" as const },
                 include: { corrections: { orderBy: { created_at: "asc" as const }, include: { anchor_rm: { select: { slug: true, barcode: true, name: true } } } } },
             },
-            charges: { orderBy: { sort_order: "asc" as const } },
+            charges: { orderBy: { sort_order: "asc" as const }, include: { category: { select: { slug: true, name: true } } } },
             payment_terms: { orderBy: { sort_order: "asc" as const } },
         },
     });
@@ -1615,6 +1627,8 @@ export const list = async (
             total_amount_idr: row.total_amount_idr,
             subtotal_amount: row.subtotal_amount,
             subtotal_amount_idr: row.subtotal_amount_idr,
+            supplier_payable_amount: row.supplier_payable_amount,
+            supplier_payable_amount_idr: row.supplier_payable_amount_idr,
             payment_status: row.payment_status,
             ordered_by: row.ordered_by,
             ordered_at: row.ordered_at,
@@ -1934,6 +1948,8 @@ export const listApprovals = async (
             total_amount_idr: row.total_amount_idr,
             subtotal_amount: row.subtotal_amount,
             subtotal_amount_idr: row.subtotal_amount_idr,
+            supplier_payable_amount: row.supplier_payable_amount,
+            supplier_payable_amount_idr: row.supplier_payable_amount_idr,
             payment_status: row.payment_status,
             ordered_by: row.ordered_by,
             ordered_at: row.ordered_at,
@@ -2783,6 +2799,11 @@ export const previewPurchaseOrderApproval = async (slug: string, actor: RequestU
             total_amount: toMoneyNumber(totals.totalAmount),
             total_amount_idr: toMoneyNumber(totals.totalAmountIdr),
             draft_total_amount_idr: toMoneyNumber(po.total_amount_idr),
+            // Compatibility until charge scopes land: every charge is billed by the supplier.
+            supplier_payable_amount: toMoneyNumber(totals.totalAmount),
+            supplier_payable_amount_idr: toMoneyNumber(totals.totalAmountIdr),
+            third_party_amount: 0,
+            third_party_amount_idr: 0,
         });
     });
 

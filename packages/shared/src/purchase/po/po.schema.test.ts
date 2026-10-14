@@ -42,7 +42,7 @@ const manualDraft = {
 describe("Purchase Order shared contract", () => {
   test.each([0.01, 33.33, 100])("public PO percentage consumers accept %p", (value) => {
     expect(PurchaseOrderChargeInputSchema.safeParse({
-      label: "Diskon", charge_type: "PERCENT", percent_value: value,
+      label: "Diskon", charge_type: "PERCENT", percent_value: value, category_slug: "legacy-other",
     }).success).toBe(true);
     expect(PurchaseOrderPaymentTermInputSchema.safeParse({
       percent_of_total: value, due_date: "2026-09-30T00:00:00.000Z",
@@ -51,7 +51,7 @@ describe("Purchase Order shared contract", () => {
 
   test.each([0.001, 33.333, 99.999])("public PO percentage consumers reject %p", (value) => {
     expect(PurchaseOrderChargeInputSchema.safeParse({
-      label: "Diskon", charge_type: "PERCENT", percent_value: value,
+      label: "Diskon", charge_type: "PERCENT", percent_value: value, category_slug: "legacy-other",
     }).success).toBe(false);
     expect(PurchaseOrderPaymentTermInputSchema.safeParse({
       percent_of_total: value, due_date: "2026-09-30T00:00:00.000Z",
@@ -392,6 +392,8 @@ describe("Purchase Order shared contract", () => {
        subtotal_amount_idr: 4_500_000,
        total_amount: 4_500_000,
        total_amount_idr: 4_500_000,
+       supplier_payable_amount: 4_500_000,
+       supplier_payable_amount_idr: 4_500_000,
        payment_status: "UNPAID" as const,
       ordered_by: "buyer@test.local",
       ordered_at: new Date("2026-08-12T09:00:00.000Z"),
@@ -437,7 +439,7 @@ describe("Purchase Order shared contract", () => {
       currency: "IDR" as const, exchange_rate: 1, exchange_rate_date: null, exchange_rate_history_id: null, rate_locked: false,
        version: 2, po_date: new Date("2026-08-11T00:00:00.000Z"),
        expected_delivery_date: null, notes: null, subtotal_amount: 8_000, subtotal_amount_idr: 8_000,
-       total_amount: 8_000, total_amount_idr: 8_000, payment_status: "UNPAID" as const,
+       total_amount: 8_000, total_amount_idr: 8_000, supplier_payable_amount: 8_000, supplier_payable_amount_idr: 8_000, payment_status: "UNPAID" as const,
       ordered_by: "buyer@test.local", ordered_at: new Date("2026-08-12T09:00:00.000Z"),
       cancelled_by: null, cancelled_at: null, created_by: "buyer@test.local",
       updated_by: "buyer@test.local", created_at: new Date("2026-08-11T08:00:00.000Z"),
@@ -466,7 +468,7 @@ describe("Purchase Order shared contract", () => {
       source: "MANUAL", status: "DRAFT", currency: "IDR", exchange_rate: 1,
       exchange_rate_date: null, exchange_rate_history_id: null, rate_locked: false, version: 1, po_date: new Date("2026-08-11T00:00:00.000Z"),
        expected_delivery_date: null, notes: null, subtotal_amount: 0, subtotal_amount_idr: 0,
-       total_amount: 0, total_amount_idr: 0, payment_status: "UNPAID" as const,
+       total_amount: 0, total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0, payment_status: "UNPAID" as const,
       ordered_by: null, ordered_at: null, cancelled_by: null, cancelled_at: null,
       created_by: "buyer@test.local", updated_by: "buyer@test.local",
       created_at: new Date("2026-08-11T08:00:00.000Z"),
@@ -532,8 +534,8 @@ describe("purchase order charge & payment enums", () => {
 });
 
 describe("PurchaseOrderChargeInputSchema", () => {
-  const percentCharge = { label: "PPN", charge_type: "PERCENT", percent_value: 11 };
-  const fixedCharge = { label: "Ongkir", charge_type: "FIXED", fixed_amount: 250000 };
+  const percentCharge = { label: "PPN", charge_type: "PERCENT", percent_value: 11, category_slug: "ppn-lokal-11" };
+  const fixedCharge = { label: "Ongkir", charge_type: "FIXED", fixed_amount: 250000, category_slug: "freight" };
 
   test("accepts percent and fixed charges", () => {
     expect(PurchaseOrderChargeInputSchema.safeParse(percentCharge).success).toBe(true);
@@ -542,7 +544,7 @@ describe("PurchaseOrderChargeInputSchema", () => {
 
   test("rejects invalid charge shape", () => {
     expect(PurchaseOrderChargeInputSchema.safeParse({ ...percentCharge, label: "   " }).success).toBe(false);
-    expect(PurchaseOrderChargeInputSchema.safeParse({ label: "PPN", charge_type: "PERCENT" }).success).toBe(false);
+    expect(PurchaseOrderChargeInputSchema.safeParse({ label: "PPN", charge_type: "PERCENT", category_slug: "ppn-lokal-11" }).success).toBe(false);
     expect(PurchaseOrderChargeInputSchema.safeParse({ ...percentCharge, fixed_amount: 1000 }).success).toBe(false);
     expect(PurchaseOrderChargeInputSchema.safeParse({ ...fixedCharge, fixed_amount: 0 }).success).toBe(false);
   });
@@ -588,6 +590,7 @@ describe("pay endpoint and response contracts", () => {
     expect(PurchaseOrderChargeResponseSchema.parse({
       slug: "poc-1", label: "PPN", charge_type: "PERCENT", percent_value: 11,
       amount: 110000, amount_idr: 110000,
+      category: { slug: "ppn-lokal-11", name: "PPN Lokal 11%" }, treatment: "INPUT_VAT", billed_by: "SUPPLIER",
     }).amount).toBe(110000);
     expect(PurchaseOrderPaymentTermResponseSchema.parse({
       slug: "pot-1", percent_of_total: 30, due_date: "2026-10-01", amount: 330000,
@@ -682,6 +685,8 @@ describe("Purchase Order approval Phase 1 contract", () => {
     subtotal_amount_idr: 1000,
     total_amount: 1000,
     total_amount_idr: 1000,
+    supplier_payable_amount: 1000,
+    supplier_payable_amount_idr: 1000,
     payment_status: "UNPAID" as const,
     ordered_by: null,
     ordered_at: null,
@@ -938,5 +943,39 @@ describe("AMENDED timeline audit", () => {
   test("detail supplier currency is optional", () => {
     expect(ResponsePurchaseOrderSchema.shape.supplier.safeParse({ slug: "s", code: "S", name: "Sup" }).success).toBe(true);
     expect(ResponsePurchaseOrderSchema.shape.supplier.safeParse({ slug: "s", code: "S", name: "Sup", currency: "USD" }).success).toBe(true);
+  });
+});
+
+describe("charge category contract", () => {
+  test("charge input requires category_slug", () => {
+    const result = PurchaseOrderChargeInputSchema.safeParse({ label: "Freight", charge_type: "FIXED", fixed_amount: 10 });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((issue) => issue.path.join("."))).toContain("category_slug");
+    expect(PurchaseOrderChargeInputSchema.safeParse({ label: "Freight", charge_type: "FIXED", fixed_amount: 10, category_slug: "freight" }).success).toBe(true);
+  });
+  test("charge response carries category snapshot", () => {
+    expect(PurchaseOrderChargeResponseSchema.safeParse({ slug: "poc-1", label: "Freight", charge_type: "FIXED", percent_value: null, amount: 10, amount_idr: 10 }).success).toBe(false);
+    expect(PurchaseOrderChargeResponseSchema.parse({ slug: "poc-1", label: "Freight", charge_type: "FIXED", percent_value: null, amount: 10, amount_idr: 10, category: { slug: "freight", name: "Freight" }, treatment: "LANDED_COST", billed_by: "THIRD_PARTY" }).billed_by).toBe("THIRD_PARTY");
+  });
+  test("PO response requires supplier payable and accepts an optional breakdown", () => {
+    const valid = {
+      slug: "po-1", po_number: null, supplier: { slug: "s", code: "S", name: "S" }, category: "LOCAL", source: "MANUAL", status: "DRAFT",
+      currency: "IDR", exchange_rate: 1, exchange_rate_date: null, exchange_rate_history_id: null, rate_locked: false, version: 1,
+      po_date: "2026-10-14T00:00:00.000Z", expected_delivery_date: null, notes: null, subtotal_amount: 100, subtotal_amount_idr: 100,
+      total_amount: 100, total_amount_idr: 100, supplier_payable_amount: 100, supplier_payable_amount_idr: 100, payment_status: "UNPAID",
+      ordered_by: null, ordered_at: null, cancelled_by: null, cancelled_at: null, created_by: "a", updated_by: "a",
+      created_at: "2026-10-14T00:00:00.000Z", updated_at: "2026-10-14T00:00:00.000Z", item_count: 0, ordered_qty: 0,
+      net_received_qty: 0, missing_qty: 0, cancelled_qty: 0, open_qty: 0,
+    };
+    const { supplier_payable_amount: _a, supplier_payable_amount_idr: _b, ...withoutPayable } = valid;
+    expect(ResponsePurchaseOrderSchema.safeParse(withoutPayable).success).toBe(false);
+    const parsed = ResponsePurchaseOrderSchema.parse({ ...valid,
+      charge_breakdown: { third_party: { amount: 0, amount_idr: 0 }, landed_cost: { amount: 100, amount_idr: 100 }, input_vat: { amount: 0, amount_idr: 0 }, prepaid_tax: { amount: 0, amount_idr: 0 }, period_expense: { amount: 0, amount_idr: 0 } } });
+    expect(parsed.charge_breakdown?.landed_cost.amount).toBe(100);
+  });
+  test("AMENDED audit keeps accepting legacy charge entries and the new category fields", () => {
+    expect(PurchaseOrderAmendAuditSchema.safeParse({ version: 2, expected_delivery_date: null, charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 10, amount: 2000 }] }).success).toBe(true);
+    expect(PurchaseOrderAmendAuditSchema.safeParse({ version: 2, expected_delivery_date: null, supplier_payable_amount: 1, supplier_payable_amount_idr: 1,
+      charges: [{ label: "Bea Masuk", charge_type: "FIXED", percent_value: null, amount: 500, category_name: "Bea Masuk", treatment: "LANDED_COST", billed_by: "THIRD_PARTY" }] }).success).toBe(true);
   });
 });

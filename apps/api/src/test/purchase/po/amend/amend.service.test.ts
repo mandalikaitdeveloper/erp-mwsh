@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { LEGACY_CHARGE_CATEGORY_SLUG } from "../../../setup.js";
 import prisma from "../../../../config/prisma.js";
 import {
     approvePurchaseOrder, cancelPurchaseOrder, createDraft, payPurchaseOrderPaymentTerm, submitPurchaseOrder,
@@ -49,7 +50,7 @@ beforeEach(async () => {
 });
 afterEach(cleanup);
 
-async function ordered(opts: { terms?: Array<{ percent_of_total: number; due_date: Date }>; charges?: Array<{ label: string; charge_type: "PERCENT" | "FIXED"; percent_value?: number; fixed_amount?: number }> } = {}) {
+async function ordered(opts: { terms?: Array<{ percent_of_total: number; due_date: Date }>; charges?: Array<{ label: string; charge_type: "PERCENT" | "FIXED"; percent_value?: number; fixed_amount?: number; category_slug: string }> } = {}) {
     const draft = await createDraft({
         supplier_slug: "po-amend-supplier", po_date: poDate,
         items: [
@@ -97,7 +98,7 @@ describe("amendPurchaseOrder — ETA", () => {
 
 describe("amendPurchaseOrder — price & charges", () => {
     test("reprices one item, recomputes snapshots/totals with the locked rate and keeps qty/status", async () => {
-        const po = await ordered({ charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 10 }], terms: [{ percent_of_total: 100, due_date: due("2026-12-01") }] });
+        const po = await ordered({ charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 10, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }], terms: [{ percent_of_total: 100, due_date: due("2026-12-01") }] });
         const { data } = await amend(po.slug, {
             expected_version: po.version, reason: "Harga baru supplier",
             items: [{ item_slug: po.items[0]!.slug, unit_price: 1200 }],
@@ -148,7 +149,7 @@ describe("amendPurchaseOrder — price & charges", () => {
 
     test("replaces charges", async () => {
         const po = await ordered();
-        const { data, activity } = await amend(po.slug, { expected_version: po.version, reason: "Ongkir", charges: [{ label: "Ongkir", charge_type: "FIXED", fixed_amount: 500 }] });
+        const { data, activity } = await amend(po.slug, { expected_version: po.version, reason: "Ongkir", charges: [{ label: "Ongkir", charge_type: "FIXED", fixed_amount: 500, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }] });
         expect(data.total_amount).toBe(20500);
         expect(activity).toBe(`Purchase Order di-amend ${po.slug}: biaya`);
     });
@@ -189,7 +190,7 @@ describe("amendPurchaseOrder — totals edge cases", () => {
     });
 
     test("percent charges follow the new subtotal when charges are omitted", async () => {
-        const po = await ordered({ charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 10 }] });
+        const po = await ordered({ charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 10, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }] });
         const { data, activity } = await amend(po.slug, { expected_version: po.version, reason: "Harga", items: [{ item_slug: po.items[0]!.slug, unit_price: 1100 }] });
         expect(data).toMatchObject({ subtotal_amount: 21000, total_amount: 23100 });
         expect((await prisma.purchaseOrderCharge.findFirstOrThrow({ where: { po: { slug: po.slug } } })).amount.toFixed(2)).toBe("2100.00");

@@ -4,7 +4,7 @@ import { buildPurchaseOrderAmendPayload, type AmendSnapshot } from "@/features/p
 const initial: AmendSnapshot = {
     expectedDeliveryDate: "2026-11-01", currency: "IDR", exchangeRateHistoryId: null,
     items: [{ slug: "poi-1", unitPrice: 1000, syncMasterPrice: false }, { slug: "poi-2", unitPrice: 2000, syncMasterPrice: false }],
-    charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 10 }],
+    charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 10, category_slug: "legacy-other" }],
     terms: [{ slug: "pot-1", amount: 22000, due_date: "2026-12-01" }],
 };
 const build = (current: Partial<AmendSnapshot>) =>

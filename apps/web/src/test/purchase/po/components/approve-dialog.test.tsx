@@ -30,7 +30,7 @@ function wrapper({ children }: { children: ReactNode }) {
 const pending = { ...buildPurchaseOrder({ status: "PENDING_APPROVAL", currency: "USD", items: [{ rmSlug: "rm-a", qty: 10, price: 3 }] }), version: 2 };
 const preview = {
     version: 2, currency: "USD", exchange_rate: 16245, exchange_rate_history_id: "snap-1", fetched_at: new Date("2026-10-12T01:00:00.000Z"), stale: false,
-    subtotal_amount: 30, subtotal_amount_idr: 487350, total_amount: 30, total_amount_idr: 487350, draft_total_amount_idr: 480000,
+    subtotal_amount: 30, subtotal_amount_idr: 487350, total_amount: 30, total_amount_idr: 487350, supplier_payable_amount: 30, supplier_payable_amount_idr: 487350, draft_total_amount_idr: 480000, third_party_amount: 0, third_party_amount_idr: 0,
 };
 
 describe("ApproveDialog", () => {

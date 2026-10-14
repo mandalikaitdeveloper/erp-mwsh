@@ -62,8 +62,8 @@ export function toPurchaseOrderRequest(
             };
         }),
         charges: values.charges?.map((charge) => charge.charge_type === "PERCENT"
-            ? { label: charge.label, charge_type: "PERCENT" as const, percent_value: numberValue(charge.percent_value ?? "") }
-            : { label: charge.label, charge_type: "FIXED" as const, fixed_amount: numberValue(charge.fixed_amount ?? "") }),
+            ? { label: charge.label, charge_type: "PERCENT" as const, percent_value: numberValue(charge.percent_value ?? ""), category_slug: charge.category_slug }
+            : { label: charge.label, charge_type: "FIXED" as const, fixed_amount: numberValue(charge.fixed_amount ?? ""), category_slug: charge.category_slug }),
         payment_terms: values.payment_terms?.map(({ slug: _slug, ...term }) => ({
             percent_of_total: numberValue(term.percent_of_total),
             due_date: new Date(term.due_date),

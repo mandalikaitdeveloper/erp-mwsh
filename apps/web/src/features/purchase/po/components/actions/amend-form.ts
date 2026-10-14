@@ -9,7 +9,7 @@ export type AmendState = {
     expectedDeliveryDate: string;
     currency: SupplierCurrencyDTO;
     lines: AmendLine[];
-    charges: Array<{ label: string; charge_type: "PERCENT" | "FIXED"; value: string }>;
+    charges: Array<{ label: string; charge_type: "PERCENT" | "FIXED"; value: string; category_slug: string }>;
     terms: AmendTermRow[];
 };
 export type AmendFormValues = AmendState & Pick<RequestPurchaseOrderAmendDTO, "reason">;
@@ -25,7 +25,7 @@ export function amendStateFromDetail(po: ResponsePurchaseOrderDTO): AmendState {
             effectiveQty: item.ordered_qty - item.cancelled_qty, initialPrice: item.unit_price, price: String(item.unit_price), syncMasterPrice: false,
         })),
         charges: (po.charges ?? []).map((charge) => ({
-            label: charge.label, charge_type: charge.charge_type,
+            label: charge.label, charge_type: charge.charge_type, category_slug: charge.category.slug,
             value: String(charge.charge_type === "PERCENT" ? charge.percent_value ?? 0 : charge.amount),
         })),
         terms: (po.payment_terms ?? []).map((term) => ({ slug: term.slug, amount: term.amount, due_date: day(term.due_date), locked: term.status === "PAID" })),
@@ -33,7 +33,7 @@ export function amendStateFromDetail(po: ResponsePurchaseOrderDTO): AmendState {
 }
 
 export const chargesFromState = (charges: AmendState["charges"]): AmendCharge[] => charges.map((charge) => ({
-    label: charge.label, charge_type: charge.charge_type,
+    label: charge.label, charge_type: charge.charge_type, category_slug: charge.category_slug,
     ...(charge.charge_type === "PERCENT" ? { percent_value: Number(charge.value) } : { fixed_amount: Number(charge.value) }),
 }));
 

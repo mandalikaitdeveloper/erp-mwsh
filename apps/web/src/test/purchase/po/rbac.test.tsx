@@ -81,7 +81,7 @@ const basePo: ResponsePurchaseOrderDTO = {
     expected_delivery_date: null,
     notes: null,
     total_amount: 1000,
-    total_amount_idr: 1000,
+    total_amount_idr: 1000, supplier_payable_amount: 1000, supplier_payable_amount_idr: 1000,
     subtotal_amount: 1000,
     subtotal_amount_idr: 1000,
     payment_status: "UNPAID",

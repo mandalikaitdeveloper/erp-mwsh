@@ -12,7 +12,7 @@ function Harness({ charges = [] }: { charges?: PurchaseOrderFormValues["charges"
 
 describe("POChargesEditor", () => {
     test("adds and previews a percentage charge", async () => {
-        render(<Harness charges={[{ label: "PPN", charge_type: "PERCENT", percent_value: "11", fixed_amount: "" }]} />);
+        render(<Harness charges={[{ label: "PPN", charge_type: "PERCENT", percent_value: "11", fixed_amount: "", category_slug: "legacy-other" }]} />);
         expect(screen.getByText(/1\.100/)).toBeDefined();
         fireEvent.click(screen.getByRole("button", { name: /tambah biaya/i }));
         expect(screen.getAllByPlaceholderText(/label biaya/i)).toHaveLength(2);

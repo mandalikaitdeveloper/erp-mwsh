@@ -14,7 +14,7 @@ import {
 } from "../../../modules/application/purchase/po/po.service.js";
 import app from "../../../app.js";
 import { encryptAccess } from "../../../lib/paseto.js";
-import { TEST_STAFF_ID } from "../../setup.js";
+import { TEST_STAFF_ID, LEGACY_CHARGE_CATEGORY_SLUG } from "../../setup.js";
 import type { PurchaseOrderChargeInputDTO } from "@erp/shared/purchase/po/po.schema";
 import type { RequestUser } from "../../../types/index.js";
 
@@ -180,7 +180,7 @@ describe("requestPurchaseOrderCorrection — anchored", () => {
     const twoTerms = [{ percent_of_total: 30, due_date: new Date("2026-11-10") }, { percent_of_total: 70, due_date: new Date("2026-12-10") }];
 
     test("snapshots previous values from the DB and returns PO to DRAFT", async () => {
-        const slug = await seedPendingPo("LOCAL", { qty: 100, unitPrice: 1000, terms: twoTerms, charges: [{ label: "Ongkir", charge_type: "FIXED", fixed_amount: 120 }] });
+        const slug = await seedPendingPo("LOCAL", { qty: 100, unitPrice: 1000, terms: twoTerms, charges: [{ label: "Ongkir", charge_type: "FIXED", fixed_amount: 120, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }] });
         const rmSlug = await rmSlugOf(slug);
         const po = await requestPurchaseOrderCorrection(slug, {
             expected_version: 2, reason: "Nego ulang",
@@ -219,7 +219,7 @@ describe("requestPurchaseOrderCorrection — anchored", () => {
     });
 
     test("rejects a field that does not fit the charge type", async () => {
-        const slug = await seedPendingPo("LOCAL", { charges: [{ label: "Ongkir", charge_type: "FIXED", fixed_amount: 120 }] });
+        const slug = await seedPendingPo("LOCAL", { charges: [{ label: "Ongkir", charge_type: "FIXED", fixed_amount: 120, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }] });
         await expect(requestPurchaseOrderCorrection(slug, { expected_version: 2, reason: "x", corrections: [{ scope: "CHARGE", sort_order: 0, field: "percent_value", suggested_value: 2 }] }, approver, approverEmail))
             .rejects.toMatchObject({ statusCode: 400, code: "PURCHASE_CORRECTION_FIELD_MISMATCH" });
     });
@@ -237,7 +237,7 @@ describe("resubmit freezes outcomes", () => {
     test("APPLIED / UNCHANGED / REMOVED / CHANGED (charge type flipped)", async () => {
         const slug = await seedPendingPo("LOCAL", { qty: 100, unitPrice: 1000,
             terms: [{ percent_of_total: 30, due_date: new Date("2026-11-10") }, { percent_of_total: 70, due_date: new Date("2026-12-10") }],
-            charges: [{ label: "Ongkir", charge_type: "FIXED", fixed_amount: 120 }, { label: "Asuransi", charge_type: "FIXED", fixed_amount: 50 }] });
+            charges: [{ label: "Ongkir", charge_type: "FIXED", fixed_amount: 120, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }, { label: "Asuransi", charge_type: "FIXED", fixed_amount: 50, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }] });
         const rmSlug = await rmSlugOf(slug);
         await requestPurchaseOrderCorrection(slug, { expected_version: 2, reason: "x", corrections: [
             { scope: "PO_ITEM", rm_slug: rmSlug, field: "ordered_qty", suggested_value: 80 },
@@ -246,7 +246,7 @@ describe("resubmit freezes outcomes", () => {
             { scope: "CHARGE", sort_order: 0, field: "fixed_amount", suggested_value: 90 },
         ] }, approver, approverEmail);
         // creator: qty applied, terms untouched, charge #2 removed, charge #1 becomes PERCENT
-        await replaceDraftFixture(slug, { qty: 80, charges: [{ label: "Ongkir", charge_type: "PERCENT", percent_value: 2 }] });
+        await replaceDraftFixture(slug, { qty: 80, charges: [{ label: "Ongkir", charge_type: "PERCENT", percent_value: 2, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }] });
         const version = (await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug } })).version;
         await submitPurchaseOrder(slug, { expected_version: version }, submitterActor, submitterEmail);
         const rows = await prisma.purchaseApprovalCorrection.findMany({ where: { approval: { purchase_order: { slug } } }, orderBy: [{ field: "asc" }, { anchor_sort_order: "asc" }] });
@@ -293,7 +293,7 @@ describe("approval rate lock", () => {
 
     test("preview and approve lock the latest snapshot and recompute every IDR amount", async () => {
         const slug = await seedPendingPo("IMPORT", { currency: "USD", exchangeRate: 15000, qty: 100, unitPrice: 2.5,
-            charges: [{ label: "Freight", charge_type: "PERCENT", percent_value: 10 }],
+            charges: [{ label: "Freight", charge_type: "PERCENT", percent_value: 10, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }],
             terms: [{ percent_of_total: 50, due_date: new Date("2026-11-01") }, { percent_of_total: 50, due_date: new Date("2026-12-01") }] });
         const snap = await snapshot(60_000, 16000);
         const preview = await previewPurchaseOrderApproval(slug, approver);

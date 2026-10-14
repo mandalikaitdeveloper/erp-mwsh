@@ -5,6 +5,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
 import type { AmendState, AmendFormValues } from "./amend-form";
+import { LEGACY_CHARGE_CATEGORY_SLUG } from "../form/po-editor-defaults";
 
 const CHARGE_OPTIONS = [{ value: "PERCENT", label: "Persentase" }, { value: "FIXED", label: "Nominal" }];
 
@@ -19,7 +20,7 @@ export function AmendCharges({ charges, currencyChanged, onChange }: {
     return <section className="flex flex-col gap-3" aria-label="Biaya">
         <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-[10px] font-extrabold uppercase text-muted-foreground">Biaya</h3>
-            <Button type="button" variant="outline" size="sm" className="rounded-md border-info/25 text-info shadow-none hover:bg-info/10" onClick={() => onChange([...charges, { label: "", charge_type: "FIXED", value: "" }])}>
+            <Button type="button" variant="outline" size="sm" className="rounded-md border-info/25 text-info shadow-none hover:bg-info/10" onClick={() => onChange([...charges, { label: "", charge_type: "FIXED", value: "", category_slug: LEGACY_CHARGE_CATEGORY_SLUG }])}>
                 <Plus className="size-4" />Tambah biaya
             </Button>
         </div>
