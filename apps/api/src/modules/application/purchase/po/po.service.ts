@@ -13,6 +13,7 @@ import {
 } from "@erp/shared/purchase/po/po.schema";
 import { z } from "zod";
 import { zDate } from "@erp/shared/lib/boundary";
+import { UNIT_PRICE_DECIMALS } from "@erp/shared/lib/unit-price";
 import type {
     QueryPurchaseOrderDTO,
     QueryPurchaseOrderLineDTO,
@@ -322,6 +323,9 @@ export function calculatePurchaseOrderTotals(
 
 export const round2 = (value: Prisma.Decimal): Prisma.Decimal =>
     value.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+// Unit prices (PO currency and IDR) carry 4 decimals; every amount derived from them stays at 2.
+export const roundUnitPrice = (value: Prisma.Decimal): Prisma.Decimal =>
+    value.toDecimalPlaces(UNIT_PRICE_DECIMALS, Prisma.Decimal.ROUND_HALF_UP);
 
 // Detail-only accounting view, derived from the treatment/billed_by snapshots on each charge row.
 export const chargeBreakdownFromRows = (
@@ -350,7 +354,7 @@ export const lineSnapshot = (orderedQty: Prisma.Decimal, unitPrice: Prisma.Decim
     unit_price_idr: Prisma.Decimal; line_total: Prisma.Decimal; line_total_idr: Prisma.Decimal;
 } => {
     const lineTotal = round2(orderedQty.mul(unitPrice));
-    return { unit_price_idr: round2(unitPrice.mul(rate)), line_total: lineTotal, line_total_idr: round2(lineTotal.mul(rate)) };
+    return { unit_price_idr: roundUnitPrice(unitPrice.mul(rate)), line_total: lineTotal, line_total_idr: round2(lineTotal.mul(rate)) };
 };
 
 // Amounts are estimates until approval locks the rate.
@@ -815,6 +819,7 @@ type PurchaseOrderTimelineEntry = NonNullable<ResponsePurchaseOrderDTO["timeline
 
 const toNumber = (value: Prisma.Decimal): number => Number(value.toFixed());
 const toMoneyNumber = (value: Prisma.Decimal): number => Number(value.toFixed(2));
+const toUnitPriceNumber = (value: Prisma.Decimal): number => Number(value.toFixed(UNIT_PRICE_DECIMALS));
 const toDate = (value: Date | null): Date | null =>
     value ? new Date(value.toISOString()) : null;
 
@@ -921,7 +926,7 @@ export function mapPurchaseOrderDetail(
             open_qty: toNumber(item.open_qty),
             manual_qty: toNumber(item.manual_qty),
             unit_price: toNumber(item.unit_price),
-            unit_price_idr: toMoneyNumber(item.unit_price_idr),
+            unit_price_idr: toUnitPriceNumber(item.unit_price_idr),
             line_total: toMoneyNumber(item.line_total),
             line_total_idr: toMoneyNumber(item.line_total_idr),
             expected_delivery_date: toDate(item.expected_delivery_date),
@@ -1882,7 +1887,7 @@ export const listLines = async (
                 cancelled_qty: toNumber(row.cancelled_qty),
                 open_qty: toNumber(openQty),
                 unit_price: toNumber(row.unit_price),
-                unit_price_idr: toMoneyNumber(row.unit_price_idr ?? fallback.unit_price_idr),
+                unit_price_idr: toUnitPriceNumber(row.unit_price_idr ?? fallback.unit_price_idr),
                 line_total: toMoneyNumber(row.line_total ?? fallback.line_total),
                 line_total_idr: toMoneyNumber(row.line_total_idr ?? fallback.line_total_idr),
                 expected_delivery_date: toDate(row.expected_delivery_date),
@@ -2555,7 +2560,7 @@ async function syncMasterPrices(
         if (!item.supplierMaterialId) {
             throw new ValidationError("Supplier belum terdaftar untuk RM ini");
         }
-        return Prisma.sql`(${item.supplierMaterialId}::integer, ${item.unitPrice.toFixed(2)}::numeric)`;
+        return Prisma.sql`(${item.supplierMaterialId}::integer, ${item.unitPrice.toFixed(UNIT_PRICE_DECIMALS)}::numeric)`;
     });
     if (writes.length === 0) return;
 
@@ -3023,7 +3028,7 @@ async function freezeCorrectionOutcomes(tx: Prisma.TransactionClient, poId: stri
         tx.purchaseOrderCharge.findMany({ where: { po_id: poId }, orderBy: { sort_order: "asc" }, select: { charge_type: true, percent_value: true, amount: true } }),
     ]);
     const rows: CorrectionRowsSnapshot = {
-        items: items.map((item) => ({ rm_slug: item.rm.slug, ordered_qty: toMoneyNumber(item.ordered_qty), unit_price: toMoneyNumber(item.unit_price) })),
+        items: items.map((item) => ({ rm_slug: item.rm.slug, ordered_qty: toMoneyNumber(item.ordered_qty), unit_price: toUnitPriceNumber(item.unit_price) })),
         payment_terms: terms.map((term) => ({ percent_of_total: toMoneyNumber(term.percent_of_total), due_date: toCorrectionDay(term.due_date) })),
         charges: charges.map((charge) => ({
             charge_type: charge.charge_type,
@@ -3094,7 +3099,7 @@ async function buildCorrectionRows(
         let anchor: { anchor_rm_id: string | null; anchor_sort_order: number | null };
         if (correction.scope === "PO_ITEM") {
             const item = items.find((row) => row.rm.slug === correction.rm_slug) ?? anchorMissing();
-            previous = toMoneyNumber(correction.field === "ordered_qty" ? item.ordered_qty : item.unit_price);
+            previous = correction.field === "ordered_qty" ? toMoneyNumber(item.ordered_qty) : toUnitPriceNumber(item.unit_price);
             anchor = { anchor_rm_id: item.rm_id, anchor_sort_order: null };
         } else if (correction.scope === "PAYMENT_TERM") {
             const term = terms.find((row) => row.sort_order === correction.sort_order) ?? anchorMissing();

@@ -949,7 +949,8 @@ model SupplierMaterial {
   id              Int      @id @default(autoincrement())
   supplier_id     Int
   raw_material_id String
-  unit_price      Decimal  @db.Decimal(18, 2)
+  // Unit price carries 4 decimals (e.g. 0.0035 USD/gram); min_buy is a quantity and stays at 2.
+  unit_price      Decimal  @db.Decimal(18, 4)
   min_buy         Decimal? @db.Decimal(18, 2)
   lead_time       Int?
   is_preferred    Boolean  @default(false)
@@ -1056,10 +1057,11 @@ model PurchaseOrderItem {
   cancelled_qty          Decimal   @default(0) @db.Decimal(18, 2)
   manual_qty             Decimal   @default(0) @db.Decimal(18, 2)
   manual_reason          String?   @db.VarChar(500)
-  unit_price             Decimal   @db.Decimal(18, 2)
+  unit_price             Decimal   @db.Decimal(18, 4)
   // Snapshots in PO currency / IDR. Nullable so the API version still running during
   // `migrate deploy` keeps writing drafts; readers fall back to the line formula.
-  unit_price_idr         Decimal?  @db.Decimal(18, 2)
+  // Unit prices keep 4 decimals; line totals stay at 2.
+  unit_price_idr         Decimal?  @db.Decimal(18, 4)
   line_total             Decimal?  @db.Decimal(18, 2)
   line_total_idr         Decimal?  @db.Decimal(18, 2)
   expected_delivery_date DateTime? @db.Date

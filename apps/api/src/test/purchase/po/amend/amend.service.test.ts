@@ -160,6 +160,15 @@ describe("amendPurchaseOrder — price & charges", () => {
             .rejects.toMatchObject({ statusCode: 422, details: [{ path: ["items", 0, "item_slug"] }] });
     });
 
+    test("a 4-decimal price is stored on the line and synced to the master without truncation", async () => {
+        const po = await ordered();
+        await amend(po.slug, { expected_version: po.version, reason: "Harga per gram", items: [{ item_slug: po.items[0]!.slug, unit_price: 0.1234, sync_master_price: true }] });
+        const item = await prisma.purchaseOrderItem.findUniqueOrThrow({ where: { id: po.items[0]!.id } });
+        expect([item.unit_price.toFixed(4), item.unit_price_idr?.toFixed(4), item.line_total?.toFixed(2)]).toEqual(["0.1234", "0.1234", "1.23"]);
+        const master = await prisma.supplierMaterial.findFirstOrThrow({ where: { supplier_id: supplierId, raw_material_id: item.rm_id } });
+        expect(master.unit_price.toFixed(4)).toBe("0.1234");
+    });
+
     test("sync_master_price updates supplier master price in the same transaction", async () => {
         const po = await ordered();
         await amend(po.slug, { expected_version: po.version, reason: "Harga baru", items: [{ item_slug: po.items[0]!.slug, unit_price: 1300, sync_master_price: true }] });
@@ -388,6 +397,16 @@ describe("amendPurchaseOrder — charge categories & supplier payable", () => {
             charges: [{ label: "Bea Masuk", charge_type: "FIXED", fixed_amount: 100, category_slug: "amend-bea-masuk" }, { label: "Ongkir lokal", charge_type: "FIXED", fixed_amount: 50, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }] });
         expect(data.charges?.[0]).toMatchObject({ billed_by: "THIRD_PARTY" });
         expect(data.supplier_payable_amount).toBe(before.supplier_payable_amount.toNumber());
+    });
+
+    test("adding another charge after a master re-classification keeps the existing charge's snapshot (PO without terms)", async () => {
+        const po = await ordered({ charges: [{ label: "Bea Masuk", charge_type: "FIXED", fixed_amount: 100, category_slug: "amend-bea-masuk" }] });
+        const before = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug } });
+        await prisma.purchaseChargeCategory.update({ where: { id: thirdPartyId }, data: { billed_by: "SUPPLIER" } });
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Tambah ongkir",
+            charges: [{ label: "Bea Masuk", charge_type: "FIXED", fixed_amount: 100, category_slug: "amend-bea-masuk" }, { label: "Ongkir", charge_type: "FIXED", fixed_amount: 50, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }] });
+        expect(data.charges?.map((charge) => charge.billed_by)).toEqual(["THIRD_PARTY", "SUPPLIER"]);
+        expect(data.supplier_payable_amount).toBe(before.supplier_payable_amount.toNumber() + 50);
     });
 
     test("an inactive category already on this PO is accepted on a price-only amend that resends charges", async () => {

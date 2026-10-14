@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zDate } from "../../lib/boundary.js";
+import { UnitPriceSchema } from "../../lib/unit-price.js";
 import {
   PurchaseApprovalCorrectionFieldEnumSchema,
   PurchaseApprovalCorrectionOutcomeEnumSchema,
@@ -38,7 +39,7 @@ const ItemCorrection = z.object({
   suggested_value: z.number(),
   reason: CorrectionNote,
 }).strict().superRefine((value, ctx) => {
-  const result = (value.field === "ordered_qty" ? CorrectionQuantity : CorrectionMoney).safeParse(value.suggested_value);
+  const result = (value.field === "ordered_qty" ? CorrectionQuantity : UnitPriceSchema).safeParse(value.suggested_value);
   if (!result.success) ctx.addIssue({ code: "custom", path: ["suggested_value"], message: result.error.issues[0]?.message ?? "Nilai tidak valid" });
 });
 const TermPercentCorrection = z.object({

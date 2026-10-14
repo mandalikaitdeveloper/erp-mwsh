@@ -167,10 +167,14 @@ describe("Purchase Order shared contract", () => {
     }).success).toBe(true);
   });
 
-  test("rejects unit_price precision above two decimals", () => {
+  test("accepts unit_price up to four decimals and rejects a fifth", () => {
     expect(RequestPurchaseOrderSchema.safeParse({
       ...manualDraft,
-      items: [{ ...manualDraft.items[0], unit_price: 45_000.001 }],
+      items: [{ ...manualDraft.items[0], unit_price: 0.0035 }],
+    }).success).toBe(true);
+    expect(RequestPurchaseOrderSchema.safeParse({
+      ...manualDraft,
+      items: [{ ...manualDraft.items[0], unit_price: 45_000.00001 }],
     }).success).toBe(false);
   });
 

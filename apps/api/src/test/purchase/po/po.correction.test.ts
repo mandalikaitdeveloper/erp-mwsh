@@ -177,6 +177,14 @@ describe("PO item snapshots and correction mapping", () => {
 
 describe("requestPurchaseOrderCorrection — anchored", () => {
     const approver = actor(["purchase:po:local:approve"], approverEmail);
+
+    test("a 4-decimal unit price is kept as the previous value", async () => {
+        const slug = await seedPendingPo("LOCAL", { qty: 100, unitPrice: 0.1234 });
+        const rmSlug = await rmSlugOf(slug);
+        await requestPurchaseOrderCorrection(slug, { expected_version: 2, reason: "Nego", corrections: [{ scope: "PO_ITEM", rm_slug: rmSlug, field: "unit_price", suggested_value: 0.1201 }] }, approver, approverEmail);
+        const row = await prisma.purchaseApprovalCorrection.findFirstOrThrow({ where: { approval: { purchase_order: { slug } } } });
+        expect([row.previous_value, row.suggested_value]).toEqual([0.1234, 0.1201]);
+    });
     const twoTerms = [{ percent_of_total: 30, due_date: new Date("2026-11-10") }, { percent_of_total: 70, due_date: new Date("2026-12-10") }];
 
     test("snapshots previous values from the DB and returns PO to DRAFT", async () => {

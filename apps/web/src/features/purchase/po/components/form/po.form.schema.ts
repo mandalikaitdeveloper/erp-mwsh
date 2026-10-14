@@ -4,8 +4,10 @@ import {
     PurchaseOrderPaymentTermInputSchema,
     RequestPurchaseOrderSchema,
 } from "@erp/shared/purchase/po/po.schema";
+import { UNIT_PRICE_DECIMALS } from "@erp/shared/lib/unit-price";
 
-const numericText = (requiredMessage: string) => z.string().trim().min(1, requiredMessage).refine((value) => !value.includes(".") || value.split(".")[1]!.length <= 2, "Maksimal 2 angka desimal");
+const numericText = (requiredMessage: string, decimals = 2) => z.string().trim().min(1, requiredMessage)
+    .refine((value) => !value.includes(".") || value.split(".")[1]!.length <= decimals, `Maksimal ${decimals} angka desimal`);
 const optionalNumericText = z.string().trim().optional();
 const completeNumericText = /^(?:\d+(?:\.\d+)?|\.\d+)$/;
 const sharedItem = RequestPurchaseOrderSchema.shape.items.unwrap().element;
@@ -15,10 +17,10 @@ export const PurchaseOrderFormItemSchema = sharedItem.extend({
     ordered_qty: numericText("Qty Order wajib diisi"),
     manual_qty: numericText("Manual Qty wajib diisi"),
     manual_reason: z.string().trim().min(1).max(500).nullable().optional(),
-    unit_price: numericText("Harga Satuan wajib diisi"),
+    unit_price: numericText("Harga Satuan wajib diisi", UNIT_PRICE_DECIMALS),
     // FE-only comparison baseline. It is populated from the selected
     // SupplierMaterial and intentionally omitted by toPurchaseOrderRequest.
-    master_unit_price: numericText("Harga master tidak valid").nullable().optional(),
+    master_unit_price: numericText("Harga master tidak valid", UNIT_PRICE_DECIMALS).nullable().optional(),
     override_reason: z.string().trim().max(500).nullable().optional(),
     expected_delivery_date: z.string().nullable().optional(),
     allocations: z.array(sharedAllocation.extend({ allocated_qty: numericText("Alokasi wajib diisi") })).max(100),

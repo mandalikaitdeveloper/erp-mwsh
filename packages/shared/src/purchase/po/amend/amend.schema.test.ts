@@ -42,6 +42,11 @@ describe("RequestPurchaseOrderAmendSchema", () => {
     expect(terms.error?.issues[0]).toMatchObject({ path: ["payment_terms", 1, "slug"], message: "Identitas termin pembayaran tidak boleh duplikat" });
   });
 
+  test("item unit_price allows 4 decimals while the term amount stays at 2", () => {
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, items: [{ item_slug: "a", unit_price: 0.0035 }] }).success).toBe(true);
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, items: [{ item_slug: "a", unit_price: 0.00001 }] }).success).toBe(false);
+  });
+
   test("term amount must be positive with at most 2 decimals", () => {
     for (const amount of [0, -1, 1.234]) {
       expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, payment_terms: [{ amount, due_date: "2026-10-01" }] }).success).toBe(false);

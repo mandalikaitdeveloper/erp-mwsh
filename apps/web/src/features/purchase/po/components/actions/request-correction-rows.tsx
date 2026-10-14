@@ -8,7 +8,8 @@ import { Label } from "@/components/ui/label";
 import { formatCurrencyAmount } from "@/lib/utils";
 import { formatCorrectionValue, type SuggestionDraft, type SuggestionDrafts } from "../../po-corrections";
 
-type FieldSpec = { key: string; label: string; type: "number" | "date" };
+// step defaults to 0.01; unit prices allow 0.0001.
+type FieldSpec = { key: string; label: string; type: "number" | "date"; step?: string };
 
 const SuggestionField = ({ spec, draft, error, onChange }: { spec: FieldSpec; draft: SuggestionDraft | undefined; error?: string; onChange: (next: SuggestionDraft) => void }) => {
     const id = `suggest-${spec.key.replace(/[^a-zA-Z0-9]/g, "-")}`;
@@ -19,7 +20,7 @@ const SuggestionField = ({ spec, draft, error, onChange }: { spec: FieldSpec; dr
             <Input
                 id={id}
                 type={spec.type}
-                step={spec.type === "number" ? "0.01" : undefined}
+                step={spec.type === "number" ? spec.step ?? "0.01" : undefined}
                 inputMode={spec.type === "number" ? "decimal" : undefined}
                 value={draft?.value ?? ""}
                 onChange={(event) => onChange({ value: event.target.value, reason: draft?.reason ?? "" })}
@@ -103,7 +104,7 @@ export function RequestCorrectionRows({ po, value, errors, onChange }: {
                         <SuggestRow key={item.slug} rowKey={item.slug} noteKey={priceKey} value={value} errors={errors} onChange={onChange}
                             summary={<><p className="font-bold text-foreground">{item.rm.code ?? item.rm.slug} · {item.rm.name}</p>
                                 <p className="tabular-nums text-muted-foreground">{formatCorrectionValue("ordered_qty", item.ordered_qty, po.currency)} {item.rm.uom ?? ""} · {formatCurrencyAmount(item.unit_price, po.currency)}</p></>}
-                            fields={[{ key: qtyKey, label: "Qty usulan", type: "number" }, { key: priceKey, label: `Harga usulan (${po.currency})`, type: "number" }]} />
+                            fields={[{ key: qtyKey, label: "Qty usulan", type: "number" }, { key: priceKey, label: `Harga usulan (${po.currency})`, type: "number", step: "0.0001" }]} />
                     );
                 })}
             </Section>

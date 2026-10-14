@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../../lib/boundary.js";
+import { UnitPriceSchema } from "../../../lib/unit-price.js";
 import { PurchaseExchangeRateSchema, PurchaseQuantitySchema } from "../po.schema.js";
 import { SupplierCurrency, SupplierSource } from "../../../enums.js";
 import { Decimal18x2Schema } from "../../../forecast/rm/rm-forecast.numeric.js";
@@ -79,8 +80,7 @@ const CandidateDraftBase = {
   supplier_slug: z.string().trim().min(1).max(255), qty: PurchaseQuantitySchema,
   work_order_id: z.number().int().positive(), expected_work_order_version: z.number().int().positive(),
   month: z.number().int().min(1).max(12), year: z.number().int().min(2000).max(2100),
-  unit_price: z.number().finite().min(0).max(1_000_000_000)
-    .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8, "Maksimal 2 angka desimal"),
+  unit_price: UnitPriceSchema,
 };
 export const RequestPurchaseRmCandidateDraftActionSchema = z.discriminatedUnion("currency", [
   z.object({ ...CandidateDraftBase, currency: z.literal("IDR") }).strict(),

@@ -239,15 +239,7 @@ import { PurchaseExchangeRateSchema, PurchaseQuantitySchema } from "../po.schema
 const CandidateDraftBase = {
   supplier_slug: z.string().trim().min(1).max(255),
   qty: PurchaseQuantitySchema,
-  unit_price: z
-    .number()
-    .finite()
-    .min(0)
-    .max(1_000_000_000)
-    .refine(
-      (value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8,
-      "Maksimal 2 angka desimal",
-    ),
+  unit_price: UnitPriceSchema, // @erp/shared/lib/unit-price — ≤ 4 decimals (2026-10-15)
 };
 
 export const RequestPurchaseRmCandidateDraftActionSchema = z.discriminatedUnion(

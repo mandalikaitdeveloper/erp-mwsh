@@ -1,4 +1,5 @@
 import type { PurchaseApprovalCorrectionFieldDTO, PurchaseApprovalCorrectionOutcomeDTO } from "../../enums.js";
+import { UNIT_PRICE_DECIMALS } from "../../lib/unit-price.js";
 
 // Pure outcome rules shared by the API (frozen on resubmit) and the web editor (live state),
 // so the creator sees exactly what resubmit will record.
@@ -18,9 +19,13 @@ export type CurrentCorrectionValue = { kind: "value"; value: CorrectionValue } |
 export const toCorrectionDay = (value: Date | string): string =>
   (typeof value === "string" ? value : value.toISOString()).slice(0, 10);
 
+// Unit prices compare at 4 decimals, every other number at 2.
+const correctionScale = (field: PurchaseApprovalCorrectionFieldDTO): number => (field === "unit_price" ? 10 ** UNIT_PRICE_DECIMALS : 100);
+
 export function correctionValuesEqual(field: PurchaseApprovalCorrectionFieldDTO, a: CorrectionValue, b: CorrectionValue): boolean {
   if (field === "due_date") return toCorrectionDay(String(a)) === toCorrectionDay(String(b));
-  return typeof a === "number" && typeof b === "number" && Math.round(a * 100) === Math.round(b * 100);
+  const scale = correctionScale(field);
+  return typeof a === "number" && typeof b === "number" && Math.round(a * scale) === Math.round(b * scale);
 }
 
 export function readCurrentCorrectionValue(target: CorrectionTarget, rows: CorrectionRowsSnapshot): CurrentCorrectionValue {
@@ -54,7 +59,8 @@ export function resolveCorrectionOutcome(
   if (current.kind === "removed") return { outcome: "REMOVED", outcome_value: null };
   if (current.kind === "not_applicable") return { outcome: "CHANGED", outcome_value: null };
   const field = input.target.field;
-  const value = typeof current.value === "number" ? Math.round(current.value * 100) / 100 : current.value;
+  const scale = correctionScale(field);
+  const value = typeof current.value === "number" ? Math.round(current.value * scale) / scale : current.value;
   if (correctionValuesEqual(field, value, input.suggested_value)) return { outcome: "APPLIED", outcome_value: value };
   if (correctionValuesEqual(field, value, input.previous_value)) return { outcome: "UNCHANGED", outcome_value: value };
   return { outcome: "CHANGED", outcome_value: value };

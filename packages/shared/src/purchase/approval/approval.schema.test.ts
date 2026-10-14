@@ -104,6 +104,9 @@ describe("RequestPurchaseOrderCorrectionSchema", () => {
     expect(one({ scope: "PO_ITEM", rm_slug: "x", field: "ordered_qty", suggested_value: 0 })).toBe(false);
     expect(one({ scope: "PO_ITEM", rm_slug: "x", field: "ordered_qty", suggested_value: 1.234 })).toBe(false);
     expect(one({ scope: "PO_ITEM", rm_slug: "x", field: "unit_price", suggested_value: 0 })).toBe(true);
+    expect(one({ scope: "PO_ITEM", rm_slug: "x", field: "unit_price", suggested_value: 0.0035 })).toBe(true);
+    expect(one({ scope: "PO_ITEM", rm_slug: "x", field: "unit_price", suggested_value: 0.00001 })).toBe(false);
+    expect(one({ scope: "CHARGE", sort_order: 0, field: "fixed_amount", suggested_value: 1.234 })).toBe(false);
     expect(one({ scope: "PAYMENT_TERM", sort_order: 0, field: "percent_of_total", suggested_value: 100.5 })).toBe(false);
     expect(one({ scope: "PAYMENT_TERM", sort_order: -1, field: "percent_of_total", suggested_value: 10 })).toBe(false);
     expect(one({ scope: "PAYMENT_TERM", sort_order: 0, field: "due_date", suggested_value: "01/12/2026" })).toBe(false);

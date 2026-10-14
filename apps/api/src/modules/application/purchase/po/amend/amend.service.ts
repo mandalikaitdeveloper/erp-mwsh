@@ -1,4 +1,5 @@
 import { Prisma, type PurchaseChargeBilledBy, type PurchaseChargeTreatment } from "@prisma/client";
+import { UNIT_PRICE_DECIMALS } from "@erp/shared/lib/unit-price";
 import { prisma } from "../../../../../config/prisma.js";
 import { BadRequestError, ConflictError, ValidationError } from "../../../../../lib/errors.js";
 import type { RequestUser } from "../../../../../types/index.js";
@@ -158,7 +159,7 @@ export const amendPurchaseOrder = async (
         if (changedLines.length > 0) {
             const rows = changedLines.map((line) => {
                 const snap = lineSnapshot(line.item.ordered_qty, line.unitPrice, rate);
-                return Prisma.sql`(${line.item.id}, ${line.unitPrice.toFixed(2)}::numeric, ${snap.unit_price_idr.toFixed(2)}::numeric, ${snap.line_total.toFixed(2)}::numeric, ${snap.line_total_idr.toFixed(2)}::numeric)`;
+                return Prisma.sql`(${line.item.id}, ${line.unitPrice.toFixed(UNIT_PRICE_DECIMALS)}::numeric, ${snap.unit_price_idr.toFixed(UNIT_PRICE_DECIMALS)}::numeric, ${snap.line_total.toFixed(2)}::numeric, ${snap.line_total_idr.toFixed(2)}::numeric)`;
             });
             await tx.$executeRaw(Prisma.sql`
                 UPDATE purchase_order_items AS i
@@ -171,7 +172,7 @@ export const amendPurchaseOrder = async (
             await tx.$executeRaw(Prisma.sql`
                 UPDATE supplier_materials AS sm
                 SET unit_price = v.unit_price, updated_at = NOW()
-                FROM (VALUES ${Prisma.join(syncWrites.map((w) => Prisma.sql`(${w.supplierMaterialId}::integer, ${w.unitPrice.toFixed(2)}::numeric)`))}) AS v(id, unit_price)
+                FROM (VALUES ${Prisma.join(syncWrites.map((w) => Prisma.sql`(${w.supplierMaterialId}::integer, ${w.unitPrice.toFixed(UNIT_PRICE_DECIMALS)}::numeric)`))}) AS v(id, unit_price)
                 WHERE sm.id = v.id
             `);
         }

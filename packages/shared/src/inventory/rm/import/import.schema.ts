@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { sanitizeNumber } from "../../../lib/sanitize-number.js";
+import { UnitPriceSchema } from "../../../lib/unit-price.js";
 
 export const RM_IMPORT_HEADERS = {
   slug: "SLUG",
@@ -50,7 +51,7 @@ export const RMImportRowSchema = z.object({
     z.number().int().min(0).default(0),
   ),
   [RM_IMPORT_HEADERS.supplier]: z.string().max(15).optional(),
-  [RM_IMPORT_HEADERS.price]: z.preprocess(sanitizeNumber, z.number().min(0).default(0)),
+  [RM_IMPORT_HEADERS.price]: z.preprocess(sanitizeNumber, UnitPriceSchema.default(0)),
   [RM_IMPORT_HEADERS.others]: importOthers,
   [RM_IMPORT_HEADERS.zValue]: z.preprocess(
     sanitizeNumber,

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { UnitPriceSchema } from "../../lib/unit-price.js";
 import { ResponsePurchaseApprovalSchema } from "../approval/approval.schema.js";
 import {
   PurchaseOrderCategory,
@@ -30,10 +31,10 @@ const PurchaseOrderPaymentTermAuditSchema = z.object({
   paid_by: z.string().nullable(), sort_order: z.number().int().nonnegative(),
 });
 
-// Money/quantity fields that may legitimately be zero: a free-sample line has
-// unit_price 0, and a fully-allocated line has manual_qty 0. Same 2-decimal
-// precision rule as PurchaseQuantitySchema (columns are Decimal(18,2)), but
-// without its min(0.01) floor.
+// Money/quantity fields that may legitimately be zero (a fully-allocated line has
+// manual_qty 0, a charge may be 0). Same 2-decimal precision rule as
+// PurchaseQuantitySchema (columns are Decimal(18,2)), but without its min(0.01)
+// floor. Unit prices use UnitPriceSchema (4 decimals) instead.
 export const PurchaseNonnegativeDecimalSchema = z
   .number()
   .finite()
@@ -85,7 +86,7 @@ const PurchaseOrderItemInputSchema = z.object({
   ordered_qty: PurchaseQuantitySchema,
   manual_qty: PurchaseNonnegativeDecimalSchema,
   manual_reason: z.string().trim().min(1).max(500).nullable().optional(),
-  unit_price: PurchaseNonnegativeDecimalSchema,
+  unit_price: UnitPriceSchema,
   expected_delivery_date: zDate.nullable().optional(),
   notes: z.string().trim().max(1_000).nullable().optional(),
   override_reason: z.string().trim().min(1).max(500).nullable().optional(),

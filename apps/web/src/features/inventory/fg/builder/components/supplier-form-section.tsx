@@ -89,7 +89,7 @@ function SupplierRow({ path }: { path: SupplierRowPath }) {
         <Can perm={PERMISSIONS.supplier.read}><ExistingSupplier path={path} /></Can>
       )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <InputForm required type="number" step="0.01" control={form.control} name={`${path}.unit_price`} label="HARGA" />
+        <InputForm required type="number" step="0.0001" control={form.control} name={`${path}.unit_price`} label="HARGA" />
         <InputForm type="number" blankNumberValue={null} control={form.control} name={`${path}.min_buy`} label="MIN BELI" />
         <InputForm type="number" blankNumberValue={null} control={form.control} name={`${path}.lead_time`} label="LEAD TIME (HARI)" />
       </div>
