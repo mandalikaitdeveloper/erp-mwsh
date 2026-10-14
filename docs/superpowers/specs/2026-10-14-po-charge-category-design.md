@@ -478,7 +478,7 @@ Frontend (`apps/web`):
    memuatnya; detail dan print menampilkan dua total terpisah; timeline amend menunjukkan jenis.
 2. PPN Lokal 11% (`SUPPLIER`, PERCENT): masuk tagihan supplier dan termin, masuk `input_vat`,
    tidak masuk `landed_cost`.
-3. Accounting menonaktifkan jenis: PO baru tidak bisa memilihnya (400); amend PO lama yang
+3. Accounting menonaktifkan jenis: PO baru tidak bisa memilihnya (422, path `charges.<i>.category_slug`); amend PO lama yang
    memakainya tanpa mengubah charge tetap berhasil.
 4. Hapus jenis yang terpakai → 409; hapus legacy → 409; nonaktifkan legacy → 200.
 5. Setelah migrasi, untuk setiap PO lama: termin, `total_amount`, `supplier_payable_amount`,
@@ -529,7 +529,7 @@ Frontend (`apps/web`):
 | Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | yes | File `charge-category.{schema,service,controller,route}.ts`; PO tidak mengimpor service master (resolve kategori dilakukan via `tx.purchaseChargeCategory` di `po.service.ts`) |
 | Index design (backend-database) | yes | `@@index([is_active, name])`, `@@index([category_id])`, `@unique(slug)`, `@unique(name)`; kolom PO baru tidak di-query |
 | Raw SQL safety (backend-service §B) | yes | Resolve kategori memakai Prisma client (`findMany` IN); raw SQL PO yang ada tidak berubah selain kolom `PURCHASE_ORDER_COLUMNS` yang ditambah dalam `Prisma.raw` konstanta, tanpa interpolasi input |
-| HTTP status codes (backend-controller-routes) | yes | 201 create, 200 lainnya, 400 validasi/duplikat, 404 tidak ada, 409 in-use/system/FK |
+| HTTP status codes (backend-controller-routes) | yes | 201 create, 200 lainnya, 400 duplikat nama, 422 validasi (body master dan kategori charge PO), 404 tidak ada, 409 in-use/system/FK/limit |
 | Type safety — no any, Record<string, any>, bare Function (R001) | yes | Tipe `ResolvedCharge`, `ChargeInput`, row type eksplisit; enum dari Prisma/shared |
 | No z.coerce.* — strict contract + shared validated boundary helpers (R009/F007) | yes | Query `zQueryBool`/`zQueryNumber`; body `z.number()`/`z.boolean()`; `zDate` di response |
 | Testing — unit + integration (backend-testing) | yes | §9: unit service/utils + integrasi `app.request` master dan PO, DB + Redis nyata, `TEST_SUPERADMIN_ID`/`TEST_STAFF_ID` |
