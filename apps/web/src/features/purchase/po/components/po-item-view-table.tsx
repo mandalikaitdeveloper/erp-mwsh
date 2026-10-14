@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/table/data";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { cn, formatCurrencyAmount, formatIdr } from "@/lib/utils";
+import { cn, formatCurrencyAmount, formatIdr, formatUnitPrice } from "@/lib/utils";
 import { formatPoNumberLabel } from "../po-number-label";
 import { getPurchaseOrderLineGroups } from "../po-line-groups";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
@@ -99,7 +99,7 @@ export function PurchaseOrderItemViewTable({
                 id: "unit_price",
                 header: "Harga Satuan",
                 cell: ({ row }) => (
-                    <span className="font-mono text-sm text-foreground">{formatCurrencyAmount(row.original.line.unit_price, row.original.po.currency)}</span>
+                    <span className="font-mono text-sm text-foreground">{formatUnitPrice(row.original.line.unit_price, row.original.po.currency)}</span>
                 ),
             },
             {

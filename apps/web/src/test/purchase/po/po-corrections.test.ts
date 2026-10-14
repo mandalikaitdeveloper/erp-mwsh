@@ -4,6 +4,7 @@ import {
     applyCorrectionPatch,
     buildCorrectionRequest,
     correctedAnchors,
+    formatCorrectionValue,
     getActiveCorrections,
     getPreviousOutcomes,
     liveCorrectionState,
@@ -167,3 +168,11 @@ describe("buildCorrectionRequest limits", () => {
         expect(result.formError).toBe("Maksimal 100 usulan per pengajuan (saat ini 102)");
     });
 });
+
+describe("formatCorrectionValue", () => {
+    it("shows unit prices with up to 4 decimals and charge amounts as money", () => {
+        expect(formatCorrectionValue("unit_price", 0.0035, "USD")).toBe("$0,0035");
+        expect(formatCorrectionValue("fixed_amount", 12.5, "USD")).toBe("$12,50");
+    });
+});
+

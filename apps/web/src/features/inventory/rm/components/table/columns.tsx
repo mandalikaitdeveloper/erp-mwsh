@@ -5,6 +5,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { ParseDate, cn } from "@/lib/utils";
+import { UNIT_PRICE_DECIMALS } from "@erp/shared/lib/unit-price";
 import type { ResponseRMDTO } from "@erp/shared/inventory/rm/rm.schema";
 
 interface Props {
@@ -138,7 +139,7 @@ export const RMColumns = ({
                                             {s.supplier_name}
                                         </span>
                                         <span className="font-mono text-[10px] font-bold tabular-nums text-muted-foreground">
-                                            {s.unit_price.toLocaleString()} {s.supplier_currency}
+                                            {s.unit_price.toLocaleString("id-ID", { maximumFractionDigits: UNIT_PRICE_DECIMALS })} {s.supplier_currency}
                                         </span>
                                     </li>
                                 ))}

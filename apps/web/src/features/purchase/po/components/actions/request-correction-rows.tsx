@@ -5,7 +5,7 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { formatCurrencyAmount } from "@/lib/utils";
+import { formatCurrencyAmount, formatUnitPrice } from "@/lib/utils";
 import { formatCorrectionValue, type SuggestionDraft, type SuggestionDrafts } from "../../po-corrections";
 
 // step defaults to 0.01; unit prices allow 0.0001.
@@ -103,7 +103,7 @@ export function RequestCorrectionRows({ po, value, errors, onChange }: {
                     return (
                         <SuggestRow key={item.slug} rowKey={item.slug} noteKey={priceKey} value={value} errors={errors} onChange={onChange}
                             summary={<><p className="font-bold text-foreground">{item.rm.code ?? item.rm.slug} · {item.rm.name}</p>
-                                <p className="tabular-nums text-muted-foreground">{formatCorrectionValue("ordered_qty", item.ordered_qty, po.currency)} {item.rm.uom ?? ""} · {formatCurrencyAmount(item.unit_price, po.currency)}</p></>}
+                                <p className="tabular-nums text-muted-foreground">{formatCorrectionValue("ordered_qty", item.ordered_qty, po.currency)} {item.rm.uom ?? ""} · {formatUnitPrice(item.unit_price, po.currency)}</p></>}
                             fields={[{ key: qtyKey, label: "Qty usulan", type: "number" }, { key: priceKey, label: `Harga usulan (${po.currency})`, type: "number", step: "0.0001" }]} />
                     );
                 })}

@@ -29,7 +29,7 @@ import { formatPoNumberLabel } from "../../po-number-label";
 import { errorAtom, setNotificationAtom } from "@/shared/store";
 import type { PermissionKey } from "@/shared/permissions";
 import type { PurchaseOrderCategoryDTO, SupplierCurrencyDTO } from "@erp/shared";
-import { formatCurrencyAmount, formatIdr } from "@/lib/utils";
+import { formatCurrencyAmount, formatIdr, formatUnitPrice } from "@/lib/utils";
 import {
     useActionAddRmCandidateToPo,
     useRmCandidateSuppliers,
@@ -306,7 +306,7 @@ export function RmSupplierCompareDialog({
                                                         <p className="text-sm font-bold text-foreground">{unitLabel}</p>
                                                         {supplier.currency !== "IDR" && (
                                                             <p className="text-[10px] text-muted-foreground">
-                                                                {rate != null ? `≈ ${formatIdr(supplier.unit_price * rate)}` : "–"}
+                                                                {rate != null ? `≈ ${formatUnitPrice(supplier.unit_price * rate, "IDR")}` : "–"}
                                                             </p>
                                                         )}
                                                     </TableCell>

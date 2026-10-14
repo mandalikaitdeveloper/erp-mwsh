@@ -1,4 +1,4 @@
-import { formatCurrencyAmount } from "@/lib/utils/currency";
+import { formatCurrencyAmount, formatUnitPrice } from "@/lib/utils/currency";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 
 const TIMELINE_LABELS: Record<string, string> = {
@@ -47,7 +47,7 @@ export function PurchaseOrderTimeline({ timeline, legacySkipped = false, currenc
                             {entry.after.currency !== undefined && entry.before.currency !== entry.after.currency && <p>Mata uang: {entry.before.currency} → {entry.after.currency} (kurs {entry.before.exchange_rate?.toLocaleString("id-ID")} → {entry.after.exchange_rate?.toLocaleString("id-ID")})</p>}
                             {(entry.after.items ?? []).map((item) => {
                                 const old = entry.before.items?.find((row) => row.item_slug === item.item_slug);
-                                return <p key={item.item_slug}>{`${item.rm_name}: ${old ? money(old.unit_price, entry.before.currency ?? currency) : "—"} → ${money(item.unit_price, entry.after.currency ?? currency)}`}</p>;
+                                return <p key={item.item_slug}>{`${item.rm_name}: ${old ? formatUnitPrice(old.unit_price, entry.before.currency ?? currency) : "—"} → ${formatUnitPrice(item.unit_price, entry.after.currency ?? currency)}`}</p>;
                             })}
                             {entry.after.charges && <p>{`Biaya: ${charges(entry.before.charges, entry.before.currency ?? currency)} → ${charges(entry.after.charges, entry.after.currency ?? currency)}`}</p>}
                             {entry.after.supplier_payable_amount !== undefined && entry.before.supplier_payable_amount !== entry.after.supplier_payable_amount && <p>{`Tagihan supplier: ${entry.before.supplier_payable_amount === undefined ? "—" : money(entry.before.supplier_payable_amount, entry.before.currency ?? currency)} → ${money(entry.after.supplier_payable_amount, entry.after.currency ?? currency)}`}</p>}

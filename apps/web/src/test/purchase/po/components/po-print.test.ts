@@ -129,6 +129,14 @@ describe("po-print (Purchase Order document print)", () => {
         restore();
     });
 
+    test("prints a 4-decimal unit price in full", () => {
+        const { getHtml, restore } = mockPopup();
+        printPurchaseOrder({ ...mockPo, items: mockPo.items?.map((item) => ({ ...item, unit_price: 0.0035 })) });
+        const html = getHtml();
+        restore();
+        expect(html).toContain("$0,0035");
+    });
+
     test("omits the IDR column for an IDR-denominated PO", () => {
         const idrPo = { ...mockPo, currency: "IDR" as const };
         const { getHtml, restore } = mockPopup();

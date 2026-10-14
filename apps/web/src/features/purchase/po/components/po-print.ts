@@ -1,4 +1,4 @@
-import { formatCurrencyAmount, formatIdr } from "@/lib/utils";
+import { formatCurrencyAmount, formatIdr, formatUnitPrice } from "@/lib/utils";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { formatPoNumberLabel } from "../po-number-label";
 
@@ -69,7 +69,7 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
                 <td>${escapeHtml(item.rm.uom ?? "-")}</td>
                 <td class="num">${escapeHtml(item.ordered_qty)}</td>
                 <td>${escapeHtml(formatPrintDate(item.estimated_arrival_date))}</td>
-                <td class="num">${escapeHtml(formatCurrencyAmount(item.unit_price, po.currency))}</td>
+                <td class="num">${escapeHtml(formatUnitPrice(item.unit_price, po.currency))}</td>
                 <td class="num">${escapeHtml(formatCurrencyAmount(item.line_total, po.currency))}</td>
                 ${idrCell}
             </tr>`;

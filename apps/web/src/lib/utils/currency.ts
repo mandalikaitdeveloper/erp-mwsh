@@ -1,4 +1,5 @@
 import type { SupplierCurrencyDTO } from "@erp/shared";
+import { UNIT_PRICE_DECIMALS } from "@erp/shared/lib/unit-price";
 
 export const CURRENCY_SYMBOL: Record<SupplierCurrencyDTO, string> = {
     IDR: "Rp",
@@ -22,3 +23,11 @@ export const formatCurrencyAmount = (
 
 export const formatIdr = (amount: number): string =>
     `Rp${amount.toLocaleString("id-ID", { maximumFractionDigits: 0 })}`;
+
+// Unit prices carry up to 4 decimals (Decimal(20,4)); amounts stay at 2. Shown with 2–4 decimals and no
+// trailing zeros ($12,50 · $0,0035); a whole IDR price keeps the amount style (Rp1.000, but Rp0,1234).
+export const formatUnitPrice = (amount: number, currency: SupplierCurrencyDTO): string =>
+    `${CURRENCY_SYMBOL[currency]}${amount.toLocaleString("id-ID", {
+        minimumFractionDigits: currency === "IDR" && Number.isInteger(amount) ? 0 : 2,
+        maximumFractionDigits: UNIT_PRICE_DECIMALS,
+    })}`;

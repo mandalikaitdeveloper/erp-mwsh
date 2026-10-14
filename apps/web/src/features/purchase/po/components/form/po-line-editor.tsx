@@ -8,7 +8,7 @@ import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { useInventoryRMQuery } from "@/features/inventory/rm/use.rm";
 import { useDebounce } from "@/shared/hooks";
-import { CURRENCY_SYMBOL } from "@/lib/utils/currency";
+import { CURRENCY_SYMBOL, formatUnitPrice } from "@/lib/utils/currency";
 import type { SupplierCurrencyDTO } from "@erp/shared";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
 import { cn } from "@/lib/utils";
@@ -295,9 +295,7 @@ export function PoLineEditor({
                             <div className="min-w-0">
                                 <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Harga Satuan</p>
                                 <p className="truncate text-sm font-bold tabular-nums text-foreground">
-                                    {CURRENCY_SYMBOL[currency]} {Number.isFinite(numericUnitPrice)
-                                        ? new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(numericUnitPrice)
-                                        : "—"}
+                                    {Number.isFinite(numericUnitPrice) ? formatUnitPrice(numericUnitPrice, currency) : "—"}
                                 </p>
                             </div>
                             <Button
