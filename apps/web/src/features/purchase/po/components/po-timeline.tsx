@@ -1,5 +1,6 @@
 import { formatCurrencyAmount, formatUnitPrice } from "@/lib/utils/currency";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { TERM_DOCUMENT_TYPE_LABELS } from "../term-document-files";
 
 const TIMELINE_LABELS: Record<string, string> = {
     SUBMITTED: "Draft Diajukan",
@@ -10,6 +11,8 @@ const TIMELINE_LABELS: Record<string, string> = {
     PAYMENT_TERMS_AMENDED: "Termin Pembayaran Diubah",
     PAYMENT_TERM_PAID: "Termin Dibayar",
     PAYMENT_TERM_UNPAID: "Pembayaran Termin Dibatalkan",
+    PAYMENT_TERM_DOCUMENT_ADDED: "Dokumen Termin Ditambahkan",
+    PAYMENT_TERM_DOCUMENT_REMOVED: "Dokumen Termin Dihapus",
 };
 
 type Currency = ResponsePurchaseOrderDTO["currency"];
@@ -41,6 +44,9 @@ export function PurchaseOrderTimeline({ timeline, legacySkipped = false, currenc
                     <p className="mt-1 font-mono text-[11px] text-muted-foreground">
                         v{entry.before.version} → v{entry.after.version}
                     </p>
+                    {(entry.type === "PAYMENT_TERM_DOCUMENT_ADDED" || entry.type === "PAYMENT_TERM_DOCUMENT_REMOVED") && (
+                        <p className="mt-1 text-xs text-muted-foreground">{`${TERM_DOCUMENT_TYPE_LABELS[entry.after.document_type]} — ${entry.after.title}`}</p>
+                    )}
                     {entry.type === "AMENDED" && (
                         <div className="mt-1 flex flex-col gap-0.5 text-xs text-muted-foreground">
                             {formatEta(entry.before.expected_delivery_date) !== formatEta(entry.after.expected_delivery_date) && <p>ETA: {formatEta(entry.before.expected_delivery_date)} → {formatEta(entry.after.expected_delivery_date)}</p>}

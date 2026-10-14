@@ -89,3 +89,14 @@ describe("PurchaseOrderTimeline charge categories", () => {
     });
 });
 });
+
+test("renders term document added/removed entries", () => {
+    const after = { version: 4, term_slug: "pot-1", document_slug: "potd-1", document_type: "PAYMENT_PROOF" as const, title: "Transfer BCA" };
+    render(<PurchaseOrderTimeline timeline={[
+        { type: "PAYMENT_TERM_DOCUMENT_ADDED", reason: null, actor: "a@x.id", created_at: new Date("2026-10-14"), before: { version: 4 }, after },
+        { type: "PAYMENT_TERM_DOCUMENT_REMOVED", reason: "Salah unggah", actor: "a@x.id", created_at: new Date("2026-10-14"), before: { version: 4 }, after },
+    ]} />);
+    expect(screen.getByText(/Dokumen Termin Ditambahkan/i)).toBeDefined();
+    expect(screen.getAllByText(/Bukti Pembayaran — Transfer BCA/)).toHaveLength(2);
+    expect(screen.getByText(/Salah unggah/)).toBeDefined();
+});

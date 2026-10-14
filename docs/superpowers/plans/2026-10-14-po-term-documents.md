@@ -2003,6 +2003,7 @@ psql "$ADMIN" -c "DROP DATABASE \"$DB\""
 | 11 | inline | `term-document-files.test.ts` RED (modul disembunyikan) → GREEN | — | 0 | RED: Cannot find module; GREEN: 5 pass | — |
 | 10 | inline | FE service/hook RED → GREEN; `tsc` | — | 0 | service 25 pass; hook 47 pass (perbaikan test: mock tidak di-reset antar test, dibaca panggilan terakhir) | — |
 | 12–13 | inline | `tsc`, `test:ui -- src/test/purchase/po`, `check` (web) | — | 0 | tsc 0; ui 257 pass; check 0 error, 1 warn F003 advisory (`po-detail.tsx` 413 baris, batas 400; dicatat, tidak diblokir) | advisory F003 |
+| 14 | inline | `po-timeline.test.tsx` RED (label dokumen tidak ada) → GREEN | — | 0 | RED: text tidak ditemukan; GREEN: 8 pass; tsc 0; ui purchase 258 pass. Ditemukan dan dibersihkan duplikasi label/render akibat edit ganda | — |
 | — | — | Browser verification (Task 14 Step 6) | — | — | skipped — not requested (keputusan user 2026-10-14) | — |
 
 ## Self-Review (plan vs spec)
