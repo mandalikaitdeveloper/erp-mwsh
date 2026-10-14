@@ -22,10 +22,14 @@ export function TermDocumentList({ poSlug, termSlug, documents, canDelete, docum
     const open = (document: ResponsePurchaseOrderTermDocumentDTO) => {
         // Open synchronously inside the click so popup blockers allow it, then point it at the presigned URL.
         const tab = window.open("", "_blank");
-        if (tab) tab.opener = null;
+        if (!tab) {
+            setError({ message: "Browser memblokir jendela baru. Izinkan pop-up untuk membuka dokumen." });
+            return;
+        }
+        tab.opener = null;
         download.mutate({ slug: poSlug, termSlug, documentSlug: document.slug }, {
-            onSuccess: ({ url }) => { if (tab) tab.location.href = url; },
-            onError: (error) => { tab?.close(); setError({ message: error.message }); },
+            onSuccess: ({ url }) => { tab.location.href = url; },
+            onError: (error) => { tab.close(); setError({ message: error.message }); },
         });
     };
 

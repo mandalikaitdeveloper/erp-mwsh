@@ -22,9 +22,7 @@ import { ApproveDialog } from "./actions/approve-dialog";
 import { RequestCorrectionDialog } from "./actions/request-correction-dialog";
 import { AmendDrawer } from "./actions/amend-drawer";
 import { CancelDialog } from "./actions/cancel-dialog";
-import { UnpayTermDialog } from "./actions/unpay-term-dialog";
-import { PayTermDialog } from "./term-documents/pay-term-dialog";
-import { TermDocumentUploadDialog } from "./term-documents/term-document-upload-dialog";
+import { PoTermDialogs } from "./po-term-dialogs";
 import { PurchaseOrderDrawerButton } from "./form/po-editor-drawer";
 import { PurchaseOrderSubformDrawer } from "./form/po-subform-drawer";
 import { ReceiptDialog } from "../receipt/components/receipt-dialog";
@@ -350,37 +348,15 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
       />
       <AmendDrawer open={amendOpen} onOpenChange={setAmendOpen} po={po} />
       <CancelDialog open={cancelOpen} onOpenChange={setCancelOpen} po={po} />
-      {payTarget && (
-        <PayTermDialog
-          open
-          onOpenChange={(open) => { if (!open) setPayTarget(null); }}
-          poSlug={po.slug}
-          version={po.version}
-          term={payTarget}
-          index={(po.payment_terms ?? []).findIndex((row) => row.slug === payTarget.slug)}
-          currency={po.currency}
-          documentPermission={poPermission(po.category, "document")}
-        />
-      )}
-      {documentTarget && (
-        <TermDocumentUploadDialog
-          open
-          onOpenChange={(open) => { if (!open) setDocumentTarget(null); }}
-          poSlug={po.slug}
-          term={documentTarget}
-          index={(po.payment_terms ?? []).findIndex((row) => row.slug === documentTarget.slug)}
-        />
-      )}
-      {unpayTarget && (
-        <UnpayTermDialog
-          open
-          onOpenChange={(open) => { if (!open) setUnpayTarget(null); }}
-          slug={po.slug}
-          version={po.version}
-          term={unpayTarget}
-          currency={po.currency}
-        />
-      )}
+      <PoTermDialogs
+        po={po}
+        payTarget={payTarget}
+        onPayTargetChange={setPayTarget}
+        documentTarget={documentTarget}
+        onDocumentTargetChange={setDocumentTarget}
+        unpayTarget={unpayTarget}
+        onUnpayTargetChange={setUnpayTarget}
+      />
       <ReceiptDialog open={receiptOpen} onOpenChange={setReceiptOpen} po={po} />
       {reversalTarget && (
         <ReversalDialog

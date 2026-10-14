@@ -2005,6 +2005,7 @@ psql "$ADMIN" -c "DROP DATABASE \"$DB\""
 | 12–13 | inline | `tsc`, `test:ui -- src/test/purchase/po`, `check` (web) | — | 0 | tsc 0; ui 257 pass; check 0 error, 1 warn F003 advisory (`po-detail.tsx` 413 baris, batas 400; dicatat, tidak diblokir) | advisory F003 |
 | 14 | inline | `po-timeline.test.tsx` RED (label dokumen tidak ada) → GREEN | — | 0 | RED: text tidak ditemukan; GREEN: 8 pass; tsc 0; ui purchase 258 pass. Ditemukan dan dibersihkan duplikasi label/render akibat edit ganda | — |
 | 15 | inline | temuan menengah: `pay-term-dialog.test.tsx` RED (tanpa gate, 1 fail) → GREEN (2 pass); tsc 0; ui purchase 260 pass; check 0 error, 1 warn F003 advisory (`po-detail.tsx` 414 baris) | — | 0 | gate Can ditambahkan; bukti keamanan FE diperbarui | — |
+| 15 | inline | code review #1: `term-document-list.test.tsx` RED (1 fail) → GREEN (2 pass); #2: `po-term-dialogs.tsx` (po-detail 414 → 389 baris); ui purchase 262 pass; logic 234 pass; check 0 error 0 warn | — | 0 | F003 tidak lagi muncul | — |
 | — | — | Browser verification (Task 14 Step 6) | — | — | skipped — not requested (keputusan user 2026-10-14) | — |
 
 ## Self-Review (plan vs spec)
