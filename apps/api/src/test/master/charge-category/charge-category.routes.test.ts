@@ -20,6 +20,21 @@ beforeAll(async () => {
 afterAll(cleanup);
 
 describe("master charge-category routes", () => {
+    test("list and detail need the read key (403 without it)", async () => {
+        const noPermToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: [], is_system: false, email: "cc-route-none@test.local" });
+        expect((await app.request("/api/app/master/charge-category", { headers: auth(noPermToken) })).status).toBe(403);
+        const legacy = await prisma.purchaseChargeCategory.findUniqueOrThrow({ where: { slug: "legacy-other" } });
+        expect((await app.request(`/api/app/master/charge-category/${legacy.id}`, { headers: auth(noPermToken) })).status).toBe(403);
+    });
+
+    test("deactivating the legacy row over HTTP is allowed (200) and can be undone", async () => {
+        const legacy = await prisma.purchaseChargeCategory.findUniqueOrThrow({ where: { slug: "legacy-other" } });
+        const off = await app.request(`/api/app/master/charge-category/${legacy.id}`, { method: "PUT", headers: auth(superToken), body: JSON.stringify({ is_active: false }) });
+        expect(off.status).toBe(200);
+        expect(((await off.json()) as { data: { is_active: boolean } }).data.is_active).toBe(false);
+        expect((await app.request(`/api/app/master/charge-category/${legacy.id}`, { method: "PUT", headers: auth(superToken), body: JSON.stringify({ is_active: true }) })).status).toBe(200);
+    });
+
     test("read permission lists, but create needs the create key", async () => {
         expect((await app.request("/api/app/master/charge-category", { headers: auth(readOnlyToken) })).status).toBe(200);
         const forbidden = await app.request("/api/app/master/charge-category", { method: "POST", headers: auth(readOnlyToken), body: JSON.stringify({ name: `${PREFIX}X`, treatment: "LANDED_COST", billed_by: "SUPPLIER" }) });

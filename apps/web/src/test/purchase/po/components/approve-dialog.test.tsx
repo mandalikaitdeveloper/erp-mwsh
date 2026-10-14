@@ -51,6 +51,15 @@ describe("ApproveDialog", () => {
         await waitFor(() => expect(approveMock).toHaveBeenCalledWith("po-new", { expected_version: 2, expected_exchange_rate_history_id: "snap-1" }));
     });
 
+    test("shows the supplier payable and the third-party amount from the preview", async () => {
+        previewMock.mockResolvedValue({ ...preview, total_amount: 35, total_amount_idr: 568575, third_party_amount: 5, third_party_amount_idr: 81225 });
+        render(<ApproveDialog open onOpenChange={() => {}} po={pending} />, { wrapper });
+        await screen.findByText("Pihak ketiga:");
+        expect(screen.getByText("Tagihan supplier:").nextElementSibling?.textContent).toMatch(/30/);
+        expect(screen.getByText("Pihak ketiga:").nextElementSibling?.textContent).toMatch(/5/);
+        expect(screen.getByText(`Total (${pending.currency}):`).nextElementSibling?.textContent).toMatch(/35/);
+    });
+
     test("keeps approve disabled when the preview fails", async () => {
         previewMock.mockRejectedValue(Object.assign(new Error("Kurs master USD tidak tersedia"), { status: 400 }));
         render(<ApproveDialog open onOpenChange={() => {}} po={pending} />, { wrapper });
