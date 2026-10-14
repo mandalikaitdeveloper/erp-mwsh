@@ -29,6 +29,7 @@ import { Route as applicationForecastRecipeImportRouteImport } from './app/(appl
 import { Route as applicationInventoryFgIndexRouteImport } from './app/(application)/inventory/fg/index'
 import { Route as applicationInventoryIssuanceIndexRouteImport } from './app/(application)/inventory/issuance/index'
 import { Route as applicationInventoryRmIndexRouteImport } from './app/(application)/inventory/rm/index'
+import { Route as applicationMasterChargeCategoryIndexRouteImport } from './app/(application)/master/charge-category/index'
 import { Route as applicationMasterExchangeRateIndexRouteImport } from './app/(application)/master/exchange-rate/index'
 import { Route as applicationMasterUnitIndexRouteImport } from './app/(application)/master/unit/index'
 import { Route as applicationMeAddressIndexRouteImport } from './app/(application)/me/address/index'
@@ -188,6 +189,12 @@ const applicationInventoryRmIndexRoute =
   applicationInventoryRmIndexRouteImport.update({
     id: '/inventory/rm/',
     path: '/inventory/rm/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationMasterChargeCategoryIndexRoute =
+  applicationMasterChargeCategoryIndexRouteImport.update({
+    id: '/master/charge-category/',
+    path: '/master/charge-category/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationMasterExchangeRateIndexRoute =
@@ -503,6 +510,7 @@ export interface FileRoutesByFullPath {
   '/inventory/fg/': typeof applicationInventoryFgIndexRoute
   '/inventory/issuance/': typeof applicationInventoryIssuanceIndexRoute
   '/inventory/rm/': typeof applicationInventoryRmIndexRoute
+  '/master/charge-category/': typeof applicationMasterChargeCategoryIndexRoute
   '/master/exchange-rate/': typeof applicationMasterExchangeRateIndexRoute
   '/master/unit/': typeof applicationMasterUnitIndexRoute
   '/me/address/': typeof applicationMeAddressIndexRoute
@@ -571,6 +579,7 @@ export interface FileRoutesByTo {
   '/inventory/fg': typeof applicationInventoryFgIndexRoute
   '/inventory/issuance': typeof applicationInventoryIssuanceIndexRoute
   '/inventory/rm': typeof applicationInventoryRmIndexRoute
+  '/master/charge-category': typeof applicationMasterChargeCategoryIndexRoute
   '/master/exchange-rate': typeof applicationMasterExchangeRateIndexRoute
   '/master/unit': typeof applicationMasterUnitIndexRoute
   '/me/address': typeof applicationMeAddressIndexRoute
@@ -642,6 +651,7 @@ export interface FileRoutesById {
   '/(application)/inventory/fg/': typeof applicationInventoryFgIndexRoute
   '/(application)/inventory/issuance/': typeof applicationInventoryIssuanceIndexRoute
   '/(application)/inventory/rm/': typeof applicationInventoryRmIndexRoute
+  '/(application)/master/charge-category/': typeof applicationMasterChargeCategoryIndexRoute
   '/(application)/master/exchange-rate/': typeof applicationMasterExchangeRateIndexRoute
   '/(application)/master/unit/': typeof applicationMasterUnitIndexRoute
   '/(application)/me/address/': typeof applicationMeAddressIndexRoute
@@ -713,6 +723,7 @@ export interface FileRouteTypes {
     | '/inventory/fg/'
     | '/inventory/issuance/'
     | '/inventory/rm/'
+    | '/master/charge-category/'
     | '/master/exchange-rate/'
     | '/master/unit/'
     | '/me/address/'
@@ -781,6 +792,7 @@ export interface FileRouteTypes {
     | '/inventory/fg'
     | '/inventory/issuance'
     | '/inventory/rm'
+    | '/master/charge-category'
     | '/master/exchange-rate'
     | '/master/unit'
     | '/me/address'
@@ -851,6 +863,7 @@ export interface FileRouteTypes {
     | '/(application)/inventory/fg/'
     | '/(application)/inventory/issuance/'
     | '/(application)/inventory/rm/'
+    | '/(application)/master/charge-category/'
     | '/(application)/master/exchange-rate/'
     | '/(application)/master/unit/'
     | '/(application)/me/address/'
@@ -1042,6 +1055,13 @@ declare module '@tanstack/react-router' {
       path: '/inventory/rm'
       fullPath: '/inventory/rm/'
       preLoaderRoute: typeof applicationInventoryRmIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/master/charge-category/': {
+      id: '/(application)/master/charge-category/'
+      path: '/master/charge-category'
+      fullPath: '/master/charge-category/'
+      preLoaderRoute: typeof applicationMasterChargeCategoryIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/master/exchange-rate/': {
@@ -1423,6 +1443,7 @@ interface applicationRouteRouteChildren {
   applicationInventoryFgIndexRoute: typeof applicationInventoryFgIndexRoute
   applicationInventoryIssuanceIndexRoute: typeof applicationInventoryIssuanceIndexRoute
   applicationInventoryRmIndexRoute: typeof applicationInventoryRmIndexRoute
+  applicationMasterChargeCategoryIndexRoute: typeof applicationMasterChargeCategoryIndexRoute
   applicationMasterExchangeRateIndexRoute: typeof applicationMasterExchangeRateIndexRoute
   applicationMasterUnitIndexRoute: typeof applicationMasterUnitIndexRoute
   applicationMeAddressIndexRoute: typeof applicationMeAddressIndexRoute
@@ -1491,6 +1512,8 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationInventoryIssuanceIndexRoute:
     applicationInventoryIssuanceIndexRoute,
   applicationInventoryRmIndexRoute: applicationInventoryRmIndexRoute,
+  applicationMasterChargeCategoryIndexRoute:
+    applicationMasterChargeCategoryIndexRoute,
   applicationMasterExchangeRateIndexRoute:
     applicationMasterExchangeRateIndexRoute,
   applicationMasterUnitIndexRoute: applicationMasterUnitIndexRoute,
