@@ -23,7 +23,7 @@ describe("purchase order capability resolution", () => {
             isSuperAdmin: false,
         })).toEqual({
             status: "denied",
-            missing: [PERMISSIONS.purchase.importWrite, PERMISSIONS.inventory.rmRead],
+            missing: [PERMISSIONS.purchase.importWrite, PERMISSIONS.inventory.rmRead, PERMISSIONS.master.chargeCategoryRead],
         });
     });
 

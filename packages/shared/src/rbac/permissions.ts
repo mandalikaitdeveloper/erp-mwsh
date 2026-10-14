@@ -9,6 +9,10 @@ const CATALOG = {
     unitCreate: { key: "master:unit:create", description: "Tambah satuan unit" },
     unitUpdate: { key: "master:unit:update", description: "Edit satuan unit" },
     unitDelete: { key: "master:unit:delete", description: "Hapus satuan unit" },
+    chargeCategoryRead: { key: "master:charge_category:read", description: "Lihat jenis biaya PO" },
+    chargeCategoryCreate: { key: "master:charge_category:create", description: "Tambah jenis biaya PO" },
+    chargeCategoryUpdate: { key: "master:charge_category:update", description: "Edit jenis biaya PO" },
+    chargeCategoryDelete: { key: "master:charge_category:delete", description: "Hapus jenis biaya PO" },
     exchangeRateRefresh: {
       key: "master:exchange_rate:refresh",
       description: "Force refresh kurs dari Bank Indonesia",

@@ -34,6 +34,10 @@ test("PERMISSIONS exposes flat string leaves matching the catalog keys", () => {
   expect(PERMISSIONS.master.unitCreate).toBe("master:unit:create");
   expect(PERMISSIONS.master.unitUpdate).toBe("master:unit:update");
   expect(PERMISSIONS.master.unitDelete).toBe("master:unit:delete");
+  expect(PERMISSIONS.master.chargeCategoryRead).toBe("master:charge_category:read");
+  expect(PERMISSIONS.master.chargeCategoryCreate).toBe("master:charge_category:create");
+  expect(PERMISSIONS.master.chargeCategoryUpdate).toBe("master:charge_category:update");
+  expect(PERMISSIONS.master.chargeCategoryDelete).toBe("master:charge_category:delete");
 });
 
 test("registry has only category-scoped PO lifecycle permissions", () => {
@@ -193,7 +197,7 @@ test("Import draft reports missing shared master lookups in stable order", () =>
     PERMISSIONS.purchase.importRead,
     PERMISSIONS.purchase.importWrite,
     PERMISSIONS.supplier.read,
-  ])).toEqual([PERMISSIONS.warehouse.read, PERMISSIONS.inventory.rmRead]);
+  ])).toEqual([PERMISSIONS.warehouse.read, PERMISSIONS.inventory.rmRead, PERMISSIONS.master.chargeCategoryRead]);
 });
 
 test("Fragrance draft uses Fragrance Supplier permission regardless of source", () => {
@@ -203,6 +207,7 @@ test("Fragrance draft uses Fragrance Supplier permission regardless of source", 
     PERMISSIONS.supplier.read,
     PERMISSIONS.warehouse.read,
     PERMISSIONS.inventory.rmRead,
+    PERMISSIONS.master.chargeCategoryRead,
   ])).toEqual([PERMISSIONS.supplier.fragranceRead]);
 });
 
@@ -212,6 +217,7 @@ test("draft requires read, write, Supplier, Warehouse and RM permissions", () =>
     PERMISSIONS.supplier.read,
     PERMISSIONS.warehouse.read,
     PERMISSIONS.inventory.rmRead,
+    PERMISSIONS.master.chargeCategoryRead,
   ])).toEqual([PERMISSIONS.purchase.localWrite]);
 });
 
@@ -223,6 +229,7 @@ test("system bypass clears all dependencies but ordinary users need every key", 
     PERMISSIONS.supplier.read,
     PERMISSIONS.warehouse.read,
     PERMISSIONS.inventory.rmRead,
+    PERMISSIONS.master.chargeCategoryRead,
   ]);
 });
 
@@ -238,4 +245,12 @@ test("all capability keys are registered and category grants do not cross-satisf
     PERMISSIONS.purchase.importRead,
     PERMISSIONS.supplier.read,
   ])).toContain(PERMISSIONS.purchase.localRead);
+});
+
+test("draft capability requires the charge category read key", () => {
+  expect(missingPurchaseCapabilityPermissions("LOCAL", "draft", [
+    PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localWrite, PERMISSIONS.supplier.read,
+    PERMISSIONS.warehouse.read, PERMISSIONS.inventory.rmRead,
+  ])).toStrictEqual(["master:charge_category:read"]);
+  expect(missingPurchaseCapabilityPermissions("LOCAL", "read", [PERMISSIONS.purchase.localRead])).toEqual([]);
 });

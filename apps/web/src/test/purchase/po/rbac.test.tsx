@@ -185,6 +185,7 @@ describe("Purchase PO detail — action visibility by permission", () => {
             PERMISSIONS.supplier.read,
             PERMISSIONS.warehouse.read,
             PERMISSIONS.inventory.rmRead,
+            PERMISSIONS.master.chargeCategoryRead,
         ]) heldPermissions.add(permission);
         render(<PurchaseOrderDetail po={basePo} />, { wrapper });
         expect(screen.getByRole("button", { name: "Edit Draft" })).toBeDefined();

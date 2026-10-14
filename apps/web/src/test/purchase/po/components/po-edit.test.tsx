@@ -79,6 +79,7 @@ describe("PurchaseOrderEditPage", () => {
                 PERMISSIONS.supplier.read,
                 PERMISSIONS.warehouse.read,
                 PERMISSIONS.inventory.rmRead,
+                PERMISSIONS.master.chargeCategoryRead,
             ],
             profile: { first_name: "Editor", last_name: null, photo: null },
         });
