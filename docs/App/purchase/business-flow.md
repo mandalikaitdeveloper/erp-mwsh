@@ -179,7 +179,7 @@ Operasi terpisah dari replace, khusus untuk sisi finansial. Charge dan termin **
 
 > [Spec](../../superpowers/specs/2026-10-14-po-charge-category-design.md). Berlaku untuk create/replace draft, ubah biaya-termin, dan amend.
 
-- Setiap charge wajib memilih **jenis biaya** (`category_slug`) dari master "Jenis Biaya PO" yang diatur Purchase Admin dan Accounting. Server menyalin `treatment` (perlakuan akuntansi) dan `billed_by` (penagih) jenis itu ke baris charge sebagai snapshot; perubahan master tidak mengubah PO lama.
+- Setiap charge wajib memilih **jenis biaya** (`category_slug`) dari master "Jenis Biaya PO" yang diatur Purchase Admin dan Accounting. Server menyalin `treatment` (perlakuan akuntansi) dan `billed_by` (penagih) jenis itu ke baris charge sebagai snapshot. Jenis yang sudah dipakai PO tetap memakai snapshot PO itu walau biayanya dikirim ulang; klasifikasi baru di master hanya berlaku untuk PO yang baru memakai jenis itu.
 - Jenis harus **aktif**, kecuali sudah dipakai oleh PO yang sama (amend tidak gagal karena Accounting menonaktifkan sebuah jenis). Jenis tidak dikenal atau nonaktif → 422 pada `charges.<i>.category_slug`.
 - Charge lama sebelum fitur ini dipindah ke jenis sistem "Biaya lain (legacy)" (landed cost, ditagih supplier), sehingga angka PO lama tidak bergeser.
 

@@ -73,7 +73,11 @@ menonaktifkan jenis; perilaku hitung tiap jenis dipilih dari atribut tetap yang 
 - `category_slug` wajib di setiap charge pada create draft, replace draft, ubah biaya-termin
   (`PATCH /:slug/financials`), dan amend.
 - Server me-resolve slug → id di dalam transaksi yang sama dengan penulisan charge, lalu
-  menyalin `treatment` dan `billed_by` master ke baris charge (snapshot).
+  menyalin `treatment` dan `billed_by` master ke baris charge (snapshot). Implementasi (review
+  whole-branch, keputusan user 2026-10-14): jenis yang sudah dipakai PO yang sama memakai snapshot
+  baris PO itu, bukan nilai master terbaru, sehingga re-klasifikasi oleh Accounting tidak menggeser
+  tagihan supplier PO yang hanya mengirim ulang charge-nya (menjaga K3). Baris kategori dikunci
+  `FOR KEY SHARE` selama resolve agar hapus master yang bersamaan menunggu dan berakhir 409.
 - Kategori harus ada dan aktif. Pengecualian: kategori nonaktif diterima bila sudah dipakai
   oleh charge PO yang sama (dibaca dari baris charge PO sebelum diganti). Tujuannya amend yang
   hanya mengubah harga tidak ditolak karena Accounting baru menonaktifkan sebuah jenis.

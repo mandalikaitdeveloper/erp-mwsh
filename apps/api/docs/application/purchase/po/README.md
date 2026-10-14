@@ -262,9 +262,11 @@ Top-level scoped-add response fields are exact `ResponsePurchaseOrderSchema` fie
 
 Every charge input (`POST` draft, `PUT` draft, `PATCH /:slug/financials`, amend) requires
 `category_slug` from [master charge-category](../../master/charge-category/README.md). Inside the
-write transaction the server resolves the slug and copies the category's `treatment` and
-`billed_by` onto the charge row (snapshot). The category must be active, unless this PO already
-uses it. When an amend omits `charges`, the stored rows and their snapshots are reused.
+write transaction the server resolves the slug (taking a `FOR KEY SHARE` lock so a concurrent
+master delete waits) and copies the category's `treatment` and `billed_by` onto the charge row
+(snapshot). A category this PO already carries keeps the PO's own snapshot, even when Accounting
+re-classified or retired it since; any other category takes the current master values and must be
+active. When an amend omits `charges`, the stored rows and their snapshots are reused.
 
 | Scope | Formula (PO currency; IDR = sum of per-part IDR roundings) | Stored |
 |---|---|---|

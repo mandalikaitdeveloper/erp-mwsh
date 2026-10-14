@@ -108,7 +108,8 @@ change limited to third-party charges does not). Build the body with
 (`features/master/charge-category/use.charge-category-picker.ts`): active
 categories plus the categories this PO already carries (taken from
 `charges[].category` with the `treatment`/`billed_by` snapshot), so a retired
-category never blocks an amend. Picking a category applies its defaults through
+category never blocks an amend. For a category the PO carries the picker shows
+the PO's snapshot classification, which is what the server keeps on resend. Picking a category applies its defaults through
 `applyChargeCategoryDefaults` (`features/purchase/po/po-charge-defaults.ts`).
 Server rejects an unknown or newly retired category with 422 on
 `charges.<i>.category_slug`; the draft drawer and the amend drawer render it on

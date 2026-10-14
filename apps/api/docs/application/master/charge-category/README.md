@@ -8,7 +8,8 @@
 Master "Jenis Biaya PO" yang diatur Purchase Admin dan Accounting. Setiap jenis
 menentukan perlakuan akuntansi (`treatment`) dan pihak penagih (`billed_by`)
 untuk biaya tambahan Purchase Order. Charge PO menyalin keduanya sebagai snapshot
-saat ditulis, sehingga perubahan master tidak mengubah PO yang sudah ada.
+saat jenis itu pertama kali dipakai PO; PO yang sudah memakai sebuah jenis tetap memakai snapshot-nya walau
+biayanya dikirim ulang, sehingga perubahan klasifikasi di master hanya berlaku untuk PO yang baru memakai jenis itu.
 
 ## 1. Scope
 
@@ -159,7 +160,7 @@ SUPPLIER, PERCENT 11).
 | 422 | "Persentase default hanya untuk tipe Persentase" (path `default_percent_value`) | Persen terisi dengan tipe bukan PERCENT (validator POST atau service PUT) |
 
 Batas 200 aktif menjamin picker PO (satu halaman `take = 500`) selalu lengkap.
-Create, update, dan delete mengambil `pg_advisory_xact_lock(72400001)` sebelum
+Create, update, dan delete mengambil `pg_advisory_xact_lock(hashtext('master:charge-category:capacity'))` sebelum
 membaca, sehingga hitungan aktif dan cek nama terserialisasi.
 
 ## 7. Testing
