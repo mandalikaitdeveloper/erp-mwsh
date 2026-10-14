@@ -315,7 +315,8 @@ Route `apps/web/src/app/(application)/master/charge-category/index.tsx`, kompone
 meniru `master/unit`. Kolom: Nama, Perlakuan, Ditagih oleh, Default, Status. Form:
 `InputForm` nama, `SelectForm` perlakuan dan ditagih-oleh dengan deskripsi singkat per opsi,
 `SelectForm` default tipe, `InputForm` default persen (hanya aktif bila PERCENT),
-`SwitchForm` aktif. Baris `is_system`: badge "Sistem", tombol hapus dinonaktifkan, field
+`CheckboxForm` aktif (`components/ui/form/checkbox.tsx`; bila shadcn `Switch` ingin dipakai, tambahkan dari
+registry ke `components/ui/` dulu sesuai DS-N04, bukan kontrol native). Baris `is_system`: badge "Sistem", tombol hapus dinonaktifkan, field
 nama/perlakuan/ditagih-oleh read-only. Sidebar: entri "Jenis Biaya PO" di grup Master dengan
 `perm: master.chargeCategoryRead`. Route guard memakai permission yang sama.
 
