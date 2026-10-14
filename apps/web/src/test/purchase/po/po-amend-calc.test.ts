@@ -5,15 +5,22 @@ describe("calculateAmendTotals", () => {
     it("mirrors server rounding: subtotal once, each charge, IDR per part", () => {
         const totals = calculateAmendTotals(
             [{ effectiveQty: 10, unitPrice: 1200 }, { effectiveQty: 5, unitPrice: 2000 }],
-            [{ charge_type: "PERCENT", percent_value: 10 }, { charge_type: "FIXED", fixed_amount: 500 }],
+            [{ charge_type: "PERCENT", percent_value: 10, billed_by: "SUPPLIER" }, { charge_type: "FIXED", fixed_amount: 500, billed_by: "SUPPLIER" }],
             1,
         );
-        expect(totals).toEqual({ subtotal: 22000, chargeTotal: 2700, total: 24700, totalIdr: 24700 });
+        expect(totals).toMatchObject({ subtotal: 22000, chargeTotal: 2700, total: 24700, totalIdr: 24700 });
+    });
+
+    it("splits supplier payable and third party", () => {
+        const totals = calculateAmendTotals([{ effectiveQty: 10, unitPrice: 1000 }], [
+            { charge_type: "PERCENT", percent_value: 10, billed_by: "SUPPLIER" }, { charge_type: "FIXED", fixed_amount: 500, billed_by: "THIRD_PARTY" },
+        ], 1);
+        expect(totals).toMatchObject({ subtotal: 10000, chargeTotal: 1500, supplierPayable: 11000, thirdParty: 500, total: 11500, supplierPayableIdr: 11000 });
     });
 
     it("converts with the rate", () => {
         expect(calculateAmendTotals([{ effectiveQty: 10, unitPrice: 0.07 }, { effectiveQty: 5, unitPrice: 0.13 }], [], 16000))
-            .toEqual({ subtotal: 1.35, chargeTotal: 0, total: 1.35, totalIdr: 21600 });
+            .toMatchObject({ subtotal: 1.35, chargeTotal: 0, total: 1.35, totalIdr: 21600 });
     });
 });
 

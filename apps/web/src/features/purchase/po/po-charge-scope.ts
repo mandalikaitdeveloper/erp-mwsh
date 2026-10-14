@@ -1,5 +1,9 @@
 import type { PurchaseChargeBilledByDTO } from "@erp/shared";
-import { round2 } from "./po-amend-calc";
+// Preview only: mirrors po.service.ts rounding (half-up to 2 dp).
+export const round2 = (value: number): number => {
+    const sign = value < 0 ? -1 : 1;
+    return (sign * Math.round(Math.abs(value) * 100 + 1e-9)) / 100;
+};
 
 export type ScopeCharge = { charge_type: "PERCENT" | "FIXED"; percent_value?: number; fixed_amount?: number; billed_by?: PurchaseChargeBilledByDTO };
 export type ChargeScopes = { subtotal: number; supplierPayable: number; thirdParty: number; total: number; subtotalIdr: number; supplierPayableIdr: number; thirdPartyIdr: number; totalIdr: number };

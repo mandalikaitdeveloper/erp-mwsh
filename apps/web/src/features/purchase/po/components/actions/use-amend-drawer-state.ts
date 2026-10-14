@@ -38,8 +38,9 @@ export function useAmendDrawerState({ open, po, rates }: { open: boolean; po: Re
 
     // Totals move → rebalance through the last unlocked term; right after a currency switch the original shares are rescaled.
     const initialTerms = initial.terms;
-    const beforeTotal = before.total;
-    const afterTotal = after.total;
+    // Payment terms are owed to the supplier: they balance against the supplier payable, not the cash-out total.
+    const beforeTotal = before.supplierPayable;
+    const afterTotal = after.supplierPayable;
     useEffect(() => {
         setState((current) => ({
             ...current,
@@ -82,7 +83,9 @@ export function useAmendDrawerState({ open, po, rates }: { open: boolean; po: Re
         // A currency switch always changes the IDR total, even when the numeric total happens to match.
         // The server compares both totals; IDR rounds per part, so it can move while the PO-currency total does not.
         totalChanged: currencyChanged || after.total !== before.total || after.totalIdr !== before.totalIdr,
-        termSummary: summarizeAmendTerms(state.terms, after.total),
+        supplierPayableChanged: currencyChanged || after.supplierPayable !== before.supplierPayable || after.supplierPayableIdr !== before.supplierPayableIdr,
+        termSummary: summarizeAmendTerms(state.terms, after.supplierPayable),
+        categoriesMissing: state.charges.some((charge) => charge.category_slug === ""),
         pricesMissing: state.lines.some((line) => line.price.trim() === "" || !Number.isFinite(Number(line.price))),
         hasPaid: initial.terms.some((term) => term.locked),
         newTermDueDate: () => state.expectedDeliveryDate || today(),

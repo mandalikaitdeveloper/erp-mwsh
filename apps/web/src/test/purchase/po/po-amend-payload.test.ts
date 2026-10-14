@@ -36,6 +36,10 @@ describe("buildPurchaseOrderAmendPayload", () => {
             items: [{ item_slug: "poi-1", unit_price: 0.07 }, { item_slug: "poi-2", unit_price: 0.13 }], charges: [],
         });
     });
+    it("sends charges when only the charge category changed", () => {
+        expect(build({ charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 10, category_slug: "ppn-lokal-11" }] }))
+            .toMatchObject({ charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 10, category_slug: "ppn-lokal-11" }] });
+    });
     it("sends terms whenever the total changed even if term rows look equal", () => {
         expect(buildPurchaseOrderAmendPayload({ expectedVersion: 4, reason: "x", initial, current: { ...initial, items: [{ slug: "poi-1", unitPrice: 1100, syncMasterPrice: false }, initial.items[1]!] }, totalChanged: true }))
             .toHaveProperty("payment_terms");

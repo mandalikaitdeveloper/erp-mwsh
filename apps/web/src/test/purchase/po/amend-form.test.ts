@@ -27,7 +27,9 @@ describe("amendFieldPath", () => {
         expect(amendFieldPath(["items", 2, "unit_price"])).toBe("items.2.unit_price");
         expect(amendFieldPath("items.0.sync_master_price")).toBe("items.0.sync_master_price");
         expect(amendFieldPath(["payment_terms", 1, "slug"])).toBeNull();
-        expect(amendFieldPath(["charges", 0, "label"])).toBeNull();
+        expect(amendFieldPath(["charges", 0, "label"])).toBe("charges.0.label");
+        expect(amendFieldPath(["charges", 1, "category_slug"])).toBe("charges.1.category_slug");
+        expect(amendFieldPath(["charges", 1, "charge_type"])).toBeNull();
         expect(amendFieldPath([])).toBeNull();
     });
 });

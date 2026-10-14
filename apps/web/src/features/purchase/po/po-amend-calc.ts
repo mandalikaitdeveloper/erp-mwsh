@@ -1,21 +1,24 @@
 // Preview only: the server recomputes every amount. Rounding mirrors po.service.ts
 // (subtotal rounded once, each charge rounded, IDR rounded per part, half-up to 2 dp).
-export const round2 = (value: number): number => {
-    const sign = value < 0 ? -1 : 1;
-    return (sign * Math.round(Math.abs(value) * 100 + 1e-9)) / 100;
-};
+import type { PurchaseChargeBilledByDTO } from "@erp/shared";
+import { round2, summarizeChargeScopes } from "./po-charge-scope";
+
+export { round2 };
 
 export type AmendCalcLine = { effectiveQty: number; unitPrice: number };
-export type AmendCalcCharge = { charge_type: "PERCENT" | "FIXED"; percent_value?: number; fixed_amount?: number };
-export type AmendTotals = { subtotal: number; chargeTotal: number; total: number; totalIdr: number };
+export type AmendCalcCharge = { charge_type: "PERCENT" | "FIXED"; percent_value?: number; fixed_amount?: number; billed_by?: PurchaseChargeBilledByDTO };
+export type AmendTotals = {
+    subtotal: number; chargeTotal: number; total: number; totalIdr: number;
+    // Goods + supplier-billed charges: the payment-term basis.
+    supplierPayable: number; supplierPayableIdr: number; thirdParty: number; thirdPartyIdr: number;
+};
 
 export function calculateAmendTotals(lines: readonly AmendCalcLine[], charges: readonly AmendCalcCharge[], rate: number): AmendTotals {
-    const subtotal = round2(lines.reduce((sum, line) => sum + line.effectiveQty * line.unitPrice, 0));
-    const subtotalIdr = round2(subtotal * rate);
-    const amounts = charges.map((charge) => round2(charge.charge_type === "PERCENT" ? subtotal * (charge.percent_value ?? 0) / 100 : charge.fixed_amount ?? 0));
-    const chargeTotal = round2(amounts.reduce((sum, amount) => sum + amount, 0));
-    const chargeTotalIdr = round2(amounts.reduce((sum, amount) => sum + round2(amount * rate), 0));
-    return { subtotal, chargeTotal, total: round2(subtotal + chargeTotal), totalIdr: round2(subtotalIdr + chargeTotalIdr) };
+    const scopes = summarizeChargeScopes(lines.reduce((sum, line) => sum + line.effectiveQty * line.unitPrice, 0), charges, rate);
+    return {
+        subtotal: scopes.subtotal, chargeTotal: round2(scopes.total - scopes.subtotal), total: scopes.total, totalIdr: scopes.totalIdr,
+        supplierPayable: scopes.supplierPayable, supplierPayableIdr: scopes.supplierPayableIdr, thirdParty: scopes.thirdParty, thirdPartyIdr: scopes.thirdPartyIdr,
+    };
 }
 
 // `input` keeps the raw text the user is typing (e.g. "1500,") so decimals survive re-renders.

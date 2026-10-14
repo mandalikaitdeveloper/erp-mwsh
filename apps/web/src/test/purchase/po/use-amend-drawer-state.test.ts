@@ -62,4 +62,14 @@ describe("useAmendDrawerState", () => {
         expect(result.current.after.totalIdr).not.toBe(result.current.before.totalIdr);
         expect(result.current.totalChanged).toBe(true);
     });
+    it("rebalances terms against supplier payable, not total, when a third-party charge is added", () => {
+        const base = buildPurchaseOrder({ status: "ORDERED", items: [{ rmSlug: "a", qty: 10, price: 1 }], payment_terms: [{ percent_of_total: 100, due_date: "2026-12-01" }] });
+        const { result } = renderHook(() => useAmendDrawerState({ open: true, po: base, rates }));
+        act(() => result.current.patch({ charges: [{ label: "Bea Masuk", charge_type: "FIXED", value: "5", category_slug: "bea-masuk", billed_by: "THIRD_PARTY" }] }));
+        expect(result.current.after.total).toBe(15);
+        expect(result.current.after.supplierPayable).toBe(10);
+        expect(result.current.state.terms.map((term) => term.amount)).toEqual([10]);
+        expect(result.current.supplierPayableChanged).toBe(false);
+        expect(result.current.totalChanged).toBe(true);
+    });
 });
