@@ -52,6 +52,10 @@ Verdict: REVISE
 
   Coverage: Keenam checklist skill; perbaikan C1, snapshot per PO, picker, konkurensi delete, test tambahan RBAC/UI,
   serta perubahan database, shared contract, amend/sync/correction untuk harga empat desimal.
+
+  Limitations: Review read-only; tidak menjalankan test/gate. Bukti author mencatat gate utama lulus, tetapi suite
+  migrasi masih memiliki dua kegagalan yang dinyatakan pre-existing. Format tampilan dua desimal dicatat sebagai
+  keputusan scope yang ditunda dan tidak dijadikan temuan.
 ```
 
 ## Disposition (round 2)
@@ -59,3 +63,5 @@ Verdict: REVISE
 | ID | Verification | Disposition |
 |---|---|---|
 | C2 | Correct: (18,4) leaves 14 integer digits; reproduced as `numeric field overflow` for price 1e8 × rate 1e6 × qty 0.01 and for migrating a 16-digit stored value. My "lossless" migration comment was wrong. | Columns are `DECIMAL(20,4)` in Prisma and in the (unreleased) migration, which was edited in place; the test DB was rolled back with `down.sql` and re-migrated. Regressions: `src/test/migration/unit-price-four-decimals.test.ts` (columns are numeric(20,4); migrating 9999999999999999.99 keeps it) and `po.correction.test.ts` "unit price capacity" (unit_price_idr 10^14 stored). All three were RED with `numeric field overflow` before the fix. Docs updated to (20,4). |
+| Limitation: 2 migration-suite failures "declared pre-existing" | Verified, not only declared. `purchase-index-plans.test.ts` copies the statements of `list` from `po.service.ts` and runs them in a sandbox that provides only `Prisma`, `prisma`, `GetPagination` and `PERMISSIONS`. Commit `e8d6bd31` (2026-10-13, "share the PO list where builder", an ancestor of base `798e3cdc`) moved the filter into `buildPurchaseOrderListWhere`, which the sandbox lacks → `ReferenceError: buildPurchaseOrderListWhere is not defined`. This branch changes only 9 fixture lines (INSERT columns for supplier payable and charge category) in that file. | Out of scope; reported in the PR as a pre-existing failure. |
+| Limitation: display stays at 2 decimals | Deferred by user decision ("database dan zod cukup"). | Listed in the PR as a known gap. |
