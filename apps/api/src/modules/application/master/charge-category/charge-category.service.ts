@@ -12,10 +12,10 @@ const SYSTEM_LOCKED = "Jenis biaya sistem tidak dapat diubah atau dihapus";
 // Keeps the PO picker (single page, take 500) complete without pagination; raise together with the picker's take.
 export const ACTIVE_CHARGE_CATEGORY_LIMIT = 200;
 // Transaction-scoped advisory lock: under READ COMMITTED two writers could both count 199 and both insert.
-const ACTIVE_CAPACITY_LOCK_KEY = 72_400_001n;
+const CAPACITY_LOCK_NAMESPACE = "master:charge-category:capacity";
 
 const acquireCapacityLock = async (client: Prisma.TransactionClient): Promise<void> => {
-    await client.$executeRaw`SELECT pg_advisory_xact_lock(${ACTIVE_CAPACITY_LOCK_KEY})`;
+    await client.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${CAPACITY_LOCK_NAMESPACE}))`;
 };
 // Caller must already hold acquireCapacityLock in the same transaction (idempotent: xact locks are reentrant).
 const assertActiveCapacity = async (client: Prisma.TransactionClient): Promise<void> => {

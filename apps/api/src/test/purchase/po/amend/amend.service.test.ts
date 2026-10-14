@@ -377,6 +377,19 @@ describe("amendPurchaseOrder — charge categories & supplier payable", () => {
             .rejects.toMatchObject({ code: "PAYMENT_TERMS_EXCEED_TOTAL", message: "Nominal termin melebihi tagihan supplier" });
     });
 
+    test("re-classifying a category in the master does not move the supplier payable of an ORDERED PO that resends its charges", async () => {
+        const po = await ordered({
+            charges: [{ label: "Bea Masuk", charge_type: "FIXED", fixed_amount: 100, category_slug: "amend-bea-masuk" }, { label: "Ongkir", charge_type: "FIXED", fixed_amount: 50, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }],
+            terms: [{ percent_of_total: 100, due_date: due("2026-12-01") }],
+        });
+        const before = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug } });
+        await prisma.purchaseChargeCategory.update({ where: { id: thirdPartyId }, data: { billed_by: "SUPPLIER" } });
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Label",
+            charges: [{ label: "Bea Masuk", charge_type: "FIXED", fixed_amount: 100, category_slug: "amend-bea-masuk" }, { label: "Ongkir lokal", charge_type: "FIXED", fixed_amount: 50, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }] });
+        expect(data.charges?.[0]).toMatchObject({ billed_by: "THIRD_PARTY" });
+        expect(data.supplier_payable_amount).toBe(before.supplier_payable_amount.toNumber());
+    });
+
     test("an inactive category already on this PO is accepted on a price-only amend that resends charges", async () => {
         const po = await ordered({ charges: [{ label: "Bea Masuk", charge_type: "FIXED", fixed_amount: 100, category_slug: "amend-bea-masuk" }] });
         await prisma.purchaseChargeCategory.update({ where: { id: thirdPartyId }, data: { is_active: false } });

@@ -382,9 +382,10 @@ export const chargeInputsFromRows = (rows: ReadonlyArray<{
 
 type ChargeWireInput = z.output<typeof PurchaseOrderChargeInputSchema>;
 
-// Resolves category_slug → master snapshot inside the caller's transaction. An inactive category is
-// only accepted when this PO already carries it, so an amend that leaves charges untouched never
-// fails because accounting retired a category meanwhile.
+// Resolves category_slug → snapshot inside the caller's transaction. A category this PO already
+// carries keeps the PO's own snapshot (and may be inactive), so neither a retirement nor a
+// re-classification by Accounting changes a PO that merely resends its charges; other categories
+// take the current master values and must be active.
 export async function resolveChargeCategories(
     tx: Prisma.TransactionClient,
     inputs: readonly ChargeWireInput[],
@@ -392,22 +393,27 @@ export async function resolveChargeCategories(
 ): Promise<ChargeInput[]> {
     if (inputs.length === 0) return [];
     const slugs = [...new Set(inputs.map((input) => input.category_slug))];
+    // Key-share lock: a concurrent master delete waits for this write instead of removing the
+    // category between this read and the charge insert (which would surface as an FK error).
+    await tx.$queryRaw<Array<{ id: number }>>`SELECT id FROM purchase_charge_categories WHERE slug IN (${Prisma.join(slugs)}) FOR KEY SHARE`;
     const [categories, usedRows] = await Promise.all([
         tx.purchaseChargeCategory.findMany({ where: { slug: { in: slugs } }, select: { id: true, slug: true, treatment: true, billed_by: true, is_active: true } }),
-        poId === undefined ? Promise.resolve([]) : tx.purchaseOrderCharge.findMany({ where: { po_id: poId }, select: { category_id: true } }),
+        poId === undefined ? Promise.resolve([]) : tx.purchaseOrderCharge.findMany({ where: { po_id: poId }, orderBy: { sort_order: "asc" }, select: { category_id: true, treatment: true, billed_by: true } }),
     ]);
     const bySlug = new Map(categories.map((category) => [category.slug, category]));
-    const usedIds = new Set(usedRows.map((row) => row.category_id));
+    const poSnapshots = new Map<number, Omit<ChargeCategorySnapshot, "id">>();
+    for (const row of usedRows) if (!poSnapshots.has(row.category_id)) poSnapshots.set(row.category_id, { treatment: row.treatment, billed_by: row.billed_by });
     const issues: Array<{ path: Array<string | number>; message: string }> = [];
     const resolved = inputs.map((input, index): ChargeInput | null => {
         const category = bySlug.get(input.category_slug);
         if (!category) { issues.push({ path: ["charges", index, "category_slug"], message: "Jenis biaya tidak ditemukan" }); return null; }
-        if (!category.is_active && !usedIds.has(category.id)) { issues.push({ path: ["charges", index, "category_slug"], message: "Jenis biaya sudah nonaktif" }); return null; }
+        const snapshot = poSnapshots.get(category.id);
+        if (!category.is_active && !snapshot) { issues.push({ path: ["charges", index, "category_slug"], message: "Jenis biaya sudah nonaktif" }); return null; }
         return {
             label: input.label, charge_type: input.charge_type,
             ...(input.percent_value === undefined ? {} : { percent_value: input.percent_value }),
             ...(input.fixed_amount === undefined ? {} : { fixed_amount: input.fixed_amount }),
-            category: { id: category.id, treatment: category.treatment, billed_by: category.billed_by },
+            category: { id: category.id, ...(snapshot ?? { treatment: category.treatment, billed_by: category.billed_by }) },
         };
     });
     if (issues.length > 0) throw new ValidationError("Jenis biaya tidak valid", issues);

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { resolveChargeCategories } from "../../../modules/application/purchase/po/po.service.js";
+import * as chargeCategoryService from "../../../modules/application/master/charge-category/charge-category.service.js";
 import { LEGACY_CHARGE_CATEGORY_SLUG } from "../../setup.js";
 
 const PREFIX = "cc-resolve-";
@@ -53,5 +54,34 @@ describe("resolveChargeCategories", () => {
             .rejects.toMatchObject({ statusCode: 422, details: [{ path: ["charges", 0, "category_slug"], message: "Jenis biaya sudah nonaktif" }] });
         const resolved = await prisma.$transaction((tx) => resolveChargeCategories(tx, [input(`${PREFIX}inactive`)], poId));
         expect(resolved[0]?.category.id).toBe(inactiveId);
+    });
+    test("a PO keeps its own snapshot when Accounting re-classifies a category it already uses", async () => {
+        await prisma.purchaseChargeCategory.update({ where: { id: inactiveId }, data: { is_active: true, treatment: "PREPAID_TAX", billed_by: "THIRD_PARTY" } });
+        const samePo = await prisma.$transaction((tx) => resolveChargeCategories(tx, [input(`${PREFIX}inactive`)], poId));
+        expect(samePo[0]?.category).toEqual({ id: inactiveId, treatment: "INPUT_VAT", billed_by: "SUPPLIER" });
+        const newPo = await prisma.$transaction((tx) => resolveChargeCategories(tx, [input(`${PREFIX}inactive`)]));
+        expect(newPo[0]?.category).toEqual({ id: inactiveId, treatment: "PREPAID_TAX", billed_by: "THIRD_PARTY" });
+    });
+    test("a concurrent master delete waits for a PO write that resolved the category, then reports it in use", async () => {
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => { release = resolve; });
+        let markResolved!: () => void;
+        const resolvedSignal = new Promise<void>((resolve) => { markResolved = resolve; });
+        const write = prisma.$transaction(async (tx) => {
+            const [charge] = await resolveChargeCategories(tx, [input(`${PREFIX}active`)]);
+            markResolved();
+            await gate;
+            await tx.purchaseOrderCharge.create({ data: {
+                slug: `${PREFIX}race`, po_id: poId, label: "Race", charge_type: "FIXED", amount: 1, amount_idr: 1, sort_order: 1,
+                category_id: charge!.category.id, treatment: charge!.category.treatment, billed_by: charge!.category.billed_by,
+            } });
+        }, { timeout: 20_000 });
+        await resolvedSignal;
+        const removal = chargeCategoryService.remove(activeId, ACTOR);
+        const removalOutcome = removal.then(() => "deleted", (error: { statusCode?: number; code?: string }) => `${error.statusCode}:${error.code}`);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        release();
+        await write;
+        expect(await removalOutcome).toBe("409:CHARGE_CATEGORY_IN_USE");
     });
 });
