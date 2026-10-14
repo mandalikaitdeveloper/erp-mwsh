@@ -25,6 +25,7 @@ import {
   CheckCircle2,
   type LucideIcon,
   Logs,
+  Receipt,
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { anyPurchaseApprovePermission } from "@/features/purchase/po/po-permissions";
@@ -246,12 +247,6 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             icon: Database,
             perm: PERMISSIONS.master.unitRead,
           },
-          {
-            title: "Jenis Biaya PO",
-            url: "/master/charge-category",
-            icon: Database,
-            perm: PERMISSIONS.master.chargeCategoryRead,
-          },
           // { label: "Monitoring" },
           // {
           //   title: "Stok FG",
@@ -444,6 +439,8 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
           PERMISSIONS.purchase.importRead,
           PERMISSIONS.purchase.localRead,
           ...anyPurchaseApprovePermission(),
+          // Accounting may manage charge categories without any PO permission.
+          PERMISSIONS.master.chargeCategoryRead,
         ],
         items: [
           {
@@ -530,6 +527,12 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
               PERMISSIONS.purchase.importRead,
               PERMISSIONS.purchase.localRead,
             ],
+          },
+          {
+            title: "Jenis Biaya PO",
+            url: "/master/charge-category",
+            icon: Receipt,
+            perm: PERMISSIONS.master.chargeCategoryRead,
           },
           {
             title: "Panduan Purchase",

@@ -25,7 +25,8 @@ Form master memakai skema FE-only `charge-category-form.schema.ts`
 
 Route `/master/charge-category` dijaga `master:charge_category:read`; tombol tambah,
 edit, dan hapus dibungkus `<Can>` dengan permission create/update/delete. Sidebar
-"Jenis Biaya PO" memakai `perm: master:charge_category:read`. Middleware backend tetap
+"Jenis Biaya PO" ada di **Purchasing → Purchase** dengan `perm: master:charge_category:read`; izin ini juga
+membuka menu induk Purchase, sehingga Accounting tanpa izin PO tetap melihatnya. Middleware backend tetap
 batas keamanannya.
 
 ## Service
