@@ -2,7 +2,7 @@
 
 - Tanggal: 2026-10-14
 - Branch: `feature/po-charge-category`
-- Status: direvisi setelah review Codex ronde 1 (F1–F7) dan ronde 2 (F5, F7, F8–F10), menunggu persetujuan user
+- Status: direvisi setelah review Codex ronde 1 (F1–F7), ronde 2 (F5, F7, F8–F10), ronde 3 (F5, F11, F12), menunggu persetujuan user
 - Fitur lanjutan yang sudah disepakati: **Fitur 2 — currency per charge** (spec terpisah, dikerjakan setelah fitur ini merge).
 
 ## 1. Ringkasan
@@ -57,7 +57,9 @@ menonaktifkan jenis; perilaku hitung tiap jenis dipilih dari atribut tetap yang 
 - `billed_by` ∈ `SUPPLIER` | `THIRD_PARTY`.
 - Hapus ditolak (409) bila `is_system = true` atau sudah dirujuk charge PO mana pun.
 - Batas **200 jenis biaya aktif**. Create dengan `is_active = true` atau update yang mengaktifkan
-  ditolak 409 `CHARGE_CATEGORY_LIMIT` bila jumlah aktif sudah 200. Batas ini menjamin picker PO
+  ditolak 409 `CHARGE_CATEGORY_LIMIT` bila jumlah aktif sudah 200; pemeriksaan jumlah dan penulisan
+  diserialisasi dengan `pg_advisory_xact_lock` di transaksi yang sama (READ COMMITTED saja membiarkan
+  dua penulis sama-sama membaca 199). Batas ini menjamin picker PO
   (yang membaca kategori aktif dalam satu halaman `take = 500`) tidak pernah kehilangan kategori
   aktif; menaikkan batas berarti menaikkan `take` picker atau menambah paginasi picker.
 - Baris legacy boleh dinonaktifkan agar PO baru berhenti memakainya, tetapi tidak bisa dihapus
@@ -267,6 +269,13 @@ Verifikasi migrasi: jumlah charge dengan `category_id IS NULL` = 0; untuk semua 
 
 ### 7.1 Struktur
 
+Urutan commit mengikuti hook monorepo: pre-commit menjalankan `check` paket terdampak **beserta
+dependennya** dan `check` bergantung pada `^build`, sehingga `@erp/api` di-build (`prisma generate` +
+`tsc`) setiap kali `apps/api` atau `packages/shared` berubah. Karena itu migrasi (§6) dilengkapi
+tahap kompatibilitas penulisan di commit yang sama (kolom baru diisi nilai legacy: `supplier_payable =
+total`, kategori = `legacy-other`), kontrak shared dilengkapi mapping response BE dan fixture test di
+commit yang sama, dan perubahan tipe `ChargeInput` dilakukan bersama semua pemanggilnya.
+
 Master baru `apps/api/src/modules/application/master/charge-category/charge-category.{schema,service,controller,route}.ts`,
 didaftarkan di `master.route.ts` sebagai `/charge-category`. Schema BE hanya re-export dari
 `@erp/shared/master/charge-category/charge-category.schema`.
@@ -399,7 +408,8 @@ Backend (`apps/api`, TDD, DB + Redis nyata):
   supplier + pihak ketiga = total; `chargeBreakdownFromRows`.
 - Unit `amend.utils`: termin terhadap tagihan supplier, PAID lock, IDR equality tanpa UNPAID.
 - Unit `resolveChargeCategories`: tidak ada, nonaktif, nonaktif-tapi-dipakai-PO-ini.
-- Integrasi master: CRUD, 403 tanpa permission, 400 nama duplikat, 409 hapus terpakai, 409 legacy, 409 batas 200 aktif.
+- Integrasi master: CRUD, 403 tanpa permission, 400 nama duplikat, 409 hapus terpakai, 409 legacy, 409 batas 200 aktif,
+  dua create bersamaan pada 199 aktif → tepat satu 409 dan jumlah aktif tetap 200.
 - Integrasi PO: create/replace/financials/amend dengan charge pihak ketiga → `supplier_payable`
   ≠ `total_amount`, termin mengikuti tagihan supplier; approval preview dan approve; fixture
   lama memakai `legacy-other`; PO IDR dan non-IDR; cancel sisa sebagian, cancel seluruh sisa
