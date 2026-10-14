@@ -93,6 +93,8 @@ enum PurchaseOrderChangeType {
   PAYMENT_TERMS_AMENDED
   PAYMENT_TERM_PAID
   PAYMENT_TERM_UNPAID
+  PAYMENT_TERM_DOCUMENT_ADDED
+  PAYMENT_TERM_DOCUMENT_REMOVED
 }
 
 enum PurchaseOrderChargeType {
@@ -1009,6 +1011,7 @@ model PurchaseOrder {
   receipts              PurchaseReceipt[]
   charges               PurchaseOrderCharge[]
   payment_terms         PurchaseOrderPaymentTerm[]
+  term_documents        PurchaseOrderPaymentTermDocument[]
   exchange_rate_history ExchangeRateHistory?       @relation(fields: [exchange_rate_history_id], references: [id], onDelete: Restrict)
 
   @@index([status, po_date])
@@ -1146,6 +1149,34 @@ model PurchaseOrderPaymentTerm {
   @@unique([po_id, sort_order])
   @@index([po_id, status])
   @@map("purchase_order_payment_terms")
+}
+
+enum PurchaseOrderTermDocumentType {
+  SUPPLIER_INVOICE
+  PAYMENT_PROOF
+  OTHER
+}
+
+model PurchaseOrderPaymentTermDocument {
+  id            String                        @id @default(uuid())
+  slug          String                        @unique @db.VarChar(255)
+  po_id         String
+  term_slug     String                        @db.VarChar(255)
+  document_type PurchaseOrderTermDocumentType
+  title         String                        @db.VarChar(120)
+  file_key      String                        @db.VarChar(255)
+  original_name String                        @db.VarChar(255)
+  mime_type     String                        @db.VarChar(100)
+  size_bytes    Int
+  uploaded_by   String                        @db.VarChar(100)
+  created_at    DateTime                      @default(now())
+  deleted_at    DateTime?
+  deleted_by    String?                       @db.VarChar(100)
+  delete_reason String?                       @db.VarChar(500)
+  po            PurchaseOrder                 @relation(fields: [po_id], references: [id], onDelete: Restrict)
+
+  @@index([po_id, term_slug, deleted_at])
+  @@map("purchase_order_payment_term_documents")
 }
 
 model POWorkOrderAllocation {

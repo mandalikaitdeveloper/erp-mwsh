@@ -32,7 +32,7 @@ import type {
     ResponsePurchaseApprovalCorrectionDTO,
 } from "@erp/shared/purchase/approval/approval.schema";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
-import { PurchaseApprovalCorrectionFieldEnumSchema } from "@erp/shared/enums";
+import { PurchaseApprovalCorrectionFieldEnumSchema, PurchaseOrderTermDocumentTypeEnumSchema } from "@erp/shared/enums";
 import {
     ResponsePurchaseOrderApprovalPreviewSchema,
     type PurchaseOrderCorrectionInputDTO,
@@ -56,6 +56,7 @@ import {
     ValidationError,
 } from "../../../../lib/errors.js";
 import { logger } from "../../../../lib/logger.js";
+import { toTermDocumentDTO, type TermDocumentRow } from "./term-document/term-document.utils.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { PurchaseOrderCategory } from "@erp/shared/enums";
 import {
@@ -68,7 +69,7 @@ export type PurchaseOrderStatus = (typeof PurchaseOrderStatus)[number];
 export type PurchaseOrderChangeType =
     (typeof PurchaseOrderChangeType)[number];
 export type PurchaseOrderCurrency = (typeof SupplierCurrency)[number];
-export type PurchaseOrderAction = "read" | "write" | "delete" | "order" | "approve" | "receive" | "reverse" | "pay" | "candidate-approve" | "candidate-correction";
+export type PurchaseOrderAction = "read" | "write" | "delete" | "order" | "approve" | "receive" | "reverse" | "pay" | "document" | "candidate-approve" | "candidate-correction";
 
 export const MUTABLE_ORDERED_PO_STATUSES: readonly PurchaseOrderStatus[] = [
     "ORDERED",
@@ -104,6 +105,7 @@ export const PURCHASE_ORDER_PERMISSIONS: Record<PurchaseOrderCategoryDTO, Record
         receive: PERMISSIONS.purchase.fragranceReceive, reverse: PERMISSIONS.purchase.fragranceReverse,
         pay: PERMISSIONS.purchase.fragrancePay,
         "candidate-approve": PERMISSIONS.purchase.fragranceCandidateApprove,
+        document: PERMISSIONS.purchase.fragranceDocument,
         "candidate-correction": PERMISSIONS.purchase.fragranceCandidateCorrection,
     },
     IMPORT: {
@@ -113,6 +115,7 @@ export const PURCHASE_ORDER_PERMISSIONS: Record<PurchaseOrderCategoryDTO, Record
         receive: PERMISSIONS.purchase.importReceive, reverse: PERMISSIONS.purchase.importReverse,
         pay: PERMISSIONS.purchase.importPay,
         "candidate-approve": PERMISSIONS.purchase.importCandidateApprove,
+        document: PERMISSIONS.purchase.importDocument,
         "candidate-correction": PERMISSIONS.purchase.importCandidateCorrection,
     },
     LOCAL: {
@@ -122,6 +125,7 @@ export const PURCHASE_ORDER_PERMISSIONS: Record<PurchaseOrderCategoryDTO, Record
         receive: PERMISSIONS.purchase.localReceive, reverse: PERMISSIONS.purchase.localReverse,
         pay: PERMISSIONS.purchase.localPay,
         "candidate-approve": PERMISSIONS.purchase.localCandidateApprove,
+        document: PERMISSIONS.purchase.localDocument,
         "candidate-correction": PERMISSIONS.purchase.localCandidateCorrection,
     },
 };
@@ -803,6 +807,7 @@ export type PurchaseOrderDetailPayload = {
     payment_terms: Array<{
         slug: string; percent_of_total: Prisma.Decimal; due_date: Date; amount: Prisma.Decimal;
         amount_idr: Prisma.Decimal; status: "UNPAID" | "PAID"; paid_at: Date | null;
+        documents?: TermDocumentRow[];
     }>;
     approvals: Prisma.PurchaseApprovalGetPayload<{ include: { corrections: { include: { anchor_rm: { select: { slug: true; barcode: true; name: true } } } } } }>[];
 };
@@ -984,6 +989,7 @@ export function mapPurchaseOrderDetail(
             slug: term.slug, percent_of_total: toMoneyNumber(term.percent_of_total), due_date: term.due_date,
             amount: toMoneyNumber(term.amount), amount_idr: toMoneyNumber(term.amount_idr), status: term.status,
             paid_at: toDate(term.paid_at),
+            ...(term.documents ? { documents: term.documents.map(toTermDocumentDTO) } : {}),
         })),
         approvals: payload.approvals.map((approval) => ({
             id: approval.id,
@@ -1117,6 +1123,8 @@ const SUPPORTED_TIMELINE_TYPES = new Set([
     "PAYMENT_TERMS_AMENDED",
     "PAYMENT_TERM_PAID",
     "PAYMENT_TERM_UNPAID",
+    "PAYMENT_TERM_DOCUMENT_ADDED",
+    "PAYMENT_TERM_DOCUMENT_REMOVED",
 ]);
 
 export const hasSkippedPurchaseOrderTimeline = (rows: TimelinePayload): boolean =>
@@ -1169,6 +1177,19 @@ export function mapPurchaseOrderTimeline(
                 const before = z.object({ version: z.number().int().positive(), term_slug: z.string(), amount: z.number().nonnegative(), paid_at: zDate, paid_by: z.string() }).parse(row.before);
                 const after = z.object({ version: z.number().int().positive() }).parse(row.after);
                 return { type: "PAYMENT_TERM_UNPAID" as const, reason: row.reason, actor: row.created_by, created_at: row.created_at, before, after };
+            }
+            case "PAYMENT_TERM_DOCUMENT_ADDED":
+            case "PAYMENT_TERM_DOCUMENT_REMOVED": {
+                const before = z.object({ version: z.number().int().positive() }).parse(row.before);
+                const after = z.object({
+                    version: z.number().int().positive(), term_slug: z.string(), document_slug: z.string(),
+                    document_type: PurchaseOrderTermDocumentTypeEnumSchema, title: z.string(),
+                }).parse(row.after);
+                if (row.type === "PAYMENT_TERM_DOCUMENT_ADDED") {
+                    return { type: "PAYMENT_TERM_DOCUMENT_ADDED" as const, reason: null, actor: row.created_by, created_at: row.created_at, before, after };
+                }
+                if (!row.reason?.trim()) throw new ValidationError("Timeline PAYMENT_TERM_DOCUMENT_REMOVED wajib memiliki alasan");
+                return { type: "PAYMENT_TERM_DOCUMENT_REMOVED" as const, reason: row.reason, actor: row.created_by, created_at: row.created_at, before, after };
             }
             case "REMAINDER_CANCELLED": {
                 const before = CancelledBodySchema.parse(row.before);
@@ -1486,6 +1507,10 @@ export async function resolveDetail(
         },
     );
 
+    const documents = await prisma.purchaseOrderPaymentTermDocument.findMany({
+        where: { po_id: po.id, deleted_at: null },
+        orderBy: [{ created_at: "asc" }, { id: "asc" }],
+    });
     const payload: PurchaseOrderDetailPayload = {
         po: po,
         supplier: po.supplier,
@@ -1494,7 +1519,10 @@ export async function resolveDetail(
         timeline: mapPurchaseOrderTimeline(po.changes),
         timeline_legacy_skipped: hasSkippedPurchaseOrderTimeline(po.changes),
         charges: po.charges,
-        payment_terms: po.payment_terms,
+        payment_terms: po.payment_terms.map((term) => ({
+            ...term,
+            documents: documents.filter((document) => document.term_slug === term.slug),
+        })),
         approvals: po.approvals,
     };
     return mapPurchaseOrderDetail(payload);

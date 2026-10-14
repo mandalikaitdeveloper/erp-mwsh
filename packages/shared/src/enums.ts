@@ -78,7 +78,8 @@ export const PurchaseOrderSource = ["FORECAST_WORK_ORDER", "MANUAL", "MIXED"] as
 // Wire-only authorization category derived from the current Supplier. This is
 // intentionally not a Prisma enum or PurchaseOrder column.
 export const PurchaseOrderCategory = ["FRAGRANCE", "IMPORT", "LOCAL"] as const;
-export const PurchaseOrderChangeType = ["SUBMITTED", "APPROVED", "CORRECTION_REQUESTED", "ORDERED", "AMENDED", "REMAINDER_CANCELLED", "PAYMENT_TERMS_AMENDED", "PAYMENT_TERM_PAID", "PAYMENT_TERM_UNPAID"] as const;
+export const PurchaseOrderChangeType = ["SUBMITTED", "APPROVED", "CORRECTION_REQUESTED", "ORDERED", "AMENDED", "REMAINDER_CANCELLED", "PAYMENT_TERMS_AMENDED", "PAYMENT_TERM_PAID", "PAYMENT_TERM_UNPAID", "PAYMENT_TERM_DOCUMENT_ADDED", "PAYMENT_TERM_DOCUMENT_REMOVED"] as const;
+export const PurchaseOrderTermDocumentType = ["SUPPLIER_INVOICE", "PAYMENT_PROOF", "OTHER"] as const;
 export const PurchaseOrderChargeType = ["PERCENT", "FIXED"] as const;
 export const PurchaseChargeTreatment = ["LANDED_COST", "INPUT_VAT", "PREPAID_TAX", "PERIOD_EXPENSE"] as const;
 export const PurchaseChargeBilledBy = ["SUPPLIER", "THIRD_PARTY"] as const;
@@ -129,6 +130,8 @@ export const PurchaseChargeTreatmentEnumSchema = z.enum(PurchaseChargeTreatment)
 export const PurchaseChargeBilledByEnumSchema = z.enum(PurchaseChargeBilledBy);
 export const PurchaseOrderPaymentStatusEnumSchema = z.enum(PurchaseOrderPaymentStatus);
 export const PurchaseOrderPaymentTermStatusEnumSchema = z.enum(PurchaseOrderPaymentTermStatus);
+export const PurchaseOrderTermDocumentTypeEnumSchema = z.enum(PurchaseOrderTermDocumentType);
+export type PurchaseOrderTermDocumentTypeDTO = z.infer<typeof PurchaseOrderTermDocumentTypeEnumSchema>;
 export const PurchaseReceiptTypeEnumSchema = z.enum(PurchaseReceiptType);
 
 export type StatusEnumDTO = z.infer<typeof StatusEnumSchema>;

@@ -983,3 +983,20 @@ describe("charge category contract", () => {
       charges: [{ label: "Bea Masuk", charge_type: "FIXED", percent_value: null, amount: 500, category_name: "Bea Masuk", treatment: "LANDED_COST", billed_by: "THIRD_PARTY" }] }).success).toBe(true);
   });
 });
+
+describe("payment term documents on the PO contract", () => {
+  const term = { slug: "pot-1", percent_of_total: 100, due_date: "2026-11-01", amount: 1000, amount_idr: 1000, status: "UNPAID", paid_at: null };
+  test("documents are optional on a term", () => {
+    expect(PurchaseOrderPaymentTermResponseSchema.safeParse(term).success).toBe(true);
+    expect(PurchaseOrderPaymentTermResponseSchema.safeParse({ ...term, documents: [{
+      slug: "potd-1", term_slug: "pot-1", document_type: "SUPPLIER_INVOICE", title: "INV", original_name: "inv.pdf",
+      mime_type: "application/pdf", size_bytes: 10, uploaded_by: "u", created_at: "2026-10-14T03:00:00.000Z",
+    }] }).success).toBe(true);
+  });
+  test("document timeline entries parse", () => {
+    const after = { version: 4, term_slug: "pot-1", document_slug: "potd-1", document_type: "PAYMENT_PROOF", title: "Bukti" };
+    expect(PurchaseOrderTimelineEntrySchema.safeParse({ type: "PAYMENT_TERM_DOCUMENT_ADDED", reason: null, actor: "u", created_at: "2026-10-14T03:00:00.000Z", before: { version: 4 }, after }).success).toBe(true);
+    expect(PurchaseOrderTimelineEntrySchema.safeParse({ type: "PAYMENT_TERM_DOCUMENT_REMOVED", reason: "Salah", actor: "u", created_at: "2026-10-14T03:00:00.000Z", before: { version: 4 }, after }).success).toBe(true);
+    expect(PurchaseOrderTimelineEntrySchema.safeParse({ type: "PAYMENT_TERM_DOCUMENT_REMOVED", reason: null, actor: "u", created_at: "2026-10-14T03:00:00.000Z", before: { version: 4 }, after }).success).toBe(false);
+  });
+});

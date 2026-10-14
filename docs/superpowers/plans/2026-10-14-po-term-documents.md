@@ -1992,6 +1992,11 @@ psql "$ADMIN" -c "DROP DATABASE \"$DB\""
 | 1 | inline | `NODE_ENV=test bun test --serial src/test/purchase/po` | test DB | 0 | 390 pass / 0 fail | — |
 | 1 | inline | `bun test src/purchase/po` (shared) | — | 0 | 98 pass / 0 fail | — |
 | 1 | inline | `bun run test:logic -- src/test/purchase/po` (web) | — | 0 | 225 pass | — |
+| 2 | inline | `bun test src/purchase/po` (RED → GREEN) + `bun run check` (shared) | — | 0 | RED: module tidak ada; GREEN: 106 pass / 0 fail; check 0 error | — |
+| 3 | inline | `prisma validate`, `migrate deploy`, `migrate status`, `generate`, `check-parity --strict` | test DB | 0 | valid; up to date; enum-parity 0 error | — |
+| 3 | inline | Migrasi `20261015100000_po_term_documents`: dua `DROP INDEX` yang terbawa dari drift (`supplier_materials_one_preferred_per_rm`, `units_name_trgm_idx`) dihapus; `DROP` = 0 | — | — | Indeks itu dibuat migrasi lama dan tidak ada di schema.prisma: drift pra-existing, diangkat sebagai temuan terpisah | ya |
+| 4 | inline | `bun test --serial …/term-document.utils.test.ts` (RED → GREEN) | test DB | 0 | RED: module tidak ada; GREEN: 7 pass / 0 fail | — |
+| 5 | inline | `…/term-document.service.test.ts` detail (RED → GREEN) + `tsc --noEmit` + regresi `src/test/purchase/po` | test DB | 0 | RED: 3 fail; GREEN: term-document 10 pass; purchase/po 400 pass / 0 fail; tsc 0 | — |
 | — | — | Browser verification (Task 14 Step 6) | — | — | skipped — not requested (keputusan user 2026-10-14) | — |
 
 ## Self-Review (plan vs spec)

@@ -1,0 +1,62 @@
+import { afterEach, beforeEach, spyOn } from "bun:test";
+import prisma from "../../../../config/prisma.js";
+import * as s3Lib from "../../../../lib/s3.js";
+import { approvePurchaseOrder, createDraft, submitPurchaseOrder } from "../../../../modules/application/purchase/po/po.service.js";
+import type { RequestUser } from "../../../../types/index.js";
+
+export const ACTOR = "po-termdoc@test.local";
+export const RM_ID = "rm-po-termdoc-001";
+export const system: RequestUser = { id: "po-termdoc-system", role: "superadmin", perms: [], is_system: true, email: ACTOR };
+const state = { supplierId: 0, warehouseId: "" };
+const today = new Date();
+const poDate = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 11));
+
+async function cleanup() {
+    if (state.supplierId) {
+        const where = { po: { supplier_id: state.supplierId } };
+        await prisma.purchaseOrderPaymentTermDocument.deleteMany({ where });
+        await prisma.purchaseOrderChange.deleteMany({ where });
+        await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: { supplier_id: state.supplierId } } } });
+        await prisma.purchaseApproval.deleteMany({ where: { purchase_order: { supplier_id: state.supplierId } } });
+        await prisma.purchaseOrderItem.deleteMany({ where });
+        await prisma.purchaseOrder.deleteMany({ where: { supplier_id: state.supplierId } });
+        await prisma.supplierMaterial.deleteMany({ where: { supplier_id: state.supplierId } });
+        await prisma.supplier.delete({ where: { id: state.supplierId } });
+        state.supplierId = 0;
+    }
+    await prisma.rawMaterial.deleteMany({ where: { id: RM_ID } });
+    if (state.warehouseId) { await prisma.warehouse.deleteMany({ where: { id: state.warehouseId } }); state.warehouseId = ""; }
+}
+
+/** Registers S3 spies (spyOn, file-scoped — not mock.module) and per-test fixtures for the calling test file. */
+export function useTermDocumentFixture() {
+    const putSpy = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
+    const deleteSpy = spyOn(s3Lib, "deleteObject").mockImplementation(async () => {});
+    const presignSpy = spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://s3.test/${key}`);
+    beforeEach(async () => {
+        await cleanup();
+        putSpy.mockClear(); deleteSpy.mockClear(); presignSpy.mockClear();
+        putSpy.mockImplementation(async () => {});
+        const supplier = await prisma.supplier.create({ data: { code: "PO-TDOC-SUP", slug: "po-termdoc-supplier", name: "PO TermDoc Supplier", source: "LOCAL", currency: "IDR", updated_by: ACTOR } });
+        state.supplierId = supplier.id;
+        await prisma.rawMaterial.create({ data: { id: RM_ID, slug: RM_ID, barcode: "RM-PO-TDOC", name: "RM TermDoc", is_others: false, updated_by: ACTOR } });
+        await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, raw_material_id: RM_ID, unit_price: 1000, is_preferred: true } });
+        state.warehouseId = (await prisma.warehouse.create({ data: { slug: `po-termdoc-wh-${Date.now()}`, name: "PO TermDoc WH", type: ["RAW_MATERIAL"], updated_by: ACTOR } })).id;
+    });
+    afterEach(cleanup);
+    return { putSpy, deleteSpy, presignSpy };
+}
+
+export async function orderedWithTerms() {
+    const draft = await createDraft({
+        supplier_slug: "po-termdoc-supplier", po_date: poDate,
+        items: [{ rm_slug: RM_ID, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+        payment_terms: [{ percent_of_total: 50, due_date: new Date("2026-12-01T00:00:00.000Z") }, { percent_of_total: 50, due_date: new Date("2027-01-01T00:00:00.000Z") }],
+    }, system, undefined, ACTOR);
+    await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: state.warehouseId } });
+    const submitted = await submitPurchaseOrder(draft.slug, { expected_version: draft.version }, system, ACTOR);
+    const approved = await approvePurchaseOrder(draft.slug, { expected_version: submitted.version, expected_exchange_rate_history_id: null }, system, `${ACTOR}.approver`);
+    const terms = await prisma.purchaseOrderPaymentTerm.findMany({ where: { po: { slug: draft.slug } }, orderBy: { sort_order: "asc" } });
+    const id = (await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug } })).id;
+    return { slug: draft.slug, id, version: approved.version, terms };
+}

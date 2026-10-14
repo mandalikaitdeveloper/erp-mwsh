@@ -13,7 +13,9 @@ import {
   PurchaseChargeTreatmentEnumSchema,
   PurchaseOrderPaymentStatusEnumSchema,
   PurchaseOrderPaymentTermStatusEnumSchema,
+  PurchaseOrderTermDocumentTypeEnumSchema,
 } from "../../enums.js";
+import { ResponsePurchaseOrderTermDocumentSchema } from "./term-document/term-document.schema.js";
 const hasPrecision = (scale: number) => (value: number): boolean =>
   Math.abs(value * scale - Math.round(value * scale)) < 1e-8;
 export const PurchaseQuantitySchema = z.number().finite().min(0.01).max(1_000_000_000)
@@ -319,6 +321,7 @@ export type PurchaseOrderChargeBreakdownDTO = z.infer<typeof PurchaseOrderCharge
 export const PurchaseOrderPaymentTermResponseSchema = z.object({
   slug: z.string(), percent_of_total: z.number(), due_date: zDate, amount: z.number(), amount_idr: z.number(),
   status: PurchaseOrderPaymentTermStatusEnumSchema, paid_at: zDate.nullable(),
+  documents: z.array(ResponsePurchaseOrderTermDocumentSchema).optional(),
 }).strict();
 export type PurchaseOrderPaymentTermResponseDTO = z.infer<typeof PurchaseOrderPaymentTermResponseSchema>;
 
@@ -401,6 +404,16 @@ export const PurchaseOrderTimelineEntrySchema = z.discriminatedUnion("type", [
       paid_at: zDate, paid_by: z.string(),
     }),
     after: z.object({ version: z.number().int().positive() }),
+  }),
+  z.object({
+    type: z.literal("PAYMENT_TERM_DOCUMENT_ADDED"), reason: z.null(), actor: z.string(), created_at: zDate,
+    before: z.object({ version: z.number().int().positive() }),
+    after: z.object({ version: z.number().int().positive(), term_slug: z.string(), document_slug: z.string(), document_type: PurchaseOrderTermDocumentTypeEnumSchema, title: z.string() }),
+  }),
+  z.object({
+    type: z.literal("PAYMENT_TERM_DOCUMENT_REMOVED"), reason: z.string().min(1), actor: z.string(), created_at: zDate,
+    before: z.object({ version: z.number().int().positive() }),
+    after: z.object({ version: z.number().int().positive(), term_slug: z.string(), document_slug: z.string(), document_type: PurchaseOrderTermDocumentTypeEnumSchema, title: z.string() }),
   }),
 ]);
 export type PurchaseOrderTimelineEntryDTO = z.infer<typeof PurchaseOrderTimelineEntrySchema>;
