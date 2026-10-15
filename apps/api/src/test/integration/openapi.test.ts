@@ -47,3 +47,11 @@ test("429 documentation matches the real limiter: blocked code listed, stale 'ke
     expect(text).not.toContain("kegagalan auth");
     expect(text).toContain("1900");
 });
+
+test("codes length limits document both rejections: 1901–2000 is 422, >2000 is 400 INVALID_INPUT (review F1)", () => {
+    const op = buildIntegrationOpenApi().paths["/catalog/finished-goods"].get;
+    const codes = op.parameters.find((param) => param.name === "codes");
+    expect(codes?.description).toContain("1901–2000 karakter → 422");
+    expect(codes?.description).toContain("lebih dari 2000 karakter → 400 INVALID_INPUT");
+    expect(op.responses["400"].description).toContain("INVALID_INPUT");
+});

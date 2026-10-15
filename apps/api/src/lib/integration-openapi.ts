@@ -41,7 +41,7 @@ const PARAMETERS = [
     { name: "updated_since", in: "query", required: false, description: "ISO-8601 date-time. Mengaktifkan incremental sync (record dengan updated_at > nilai ini, termasuk yang dihapus).", schema: { type: "string", format: "date-time" } },
     { name: "cursor", in: "query", required: false, description: "Nilai next_cursor dari halaman sebelumnya pada mode yang sama (full atau incremental).", schema: { type: "string" } },
     { name: "take", in: "query", required: false, schema: { type: "integer", minimum: 1, maximum: 500, default: 100 } },
-    { name: "codes", in: "query", required: false, description: "Daftar code dipisah koma: 1–100 kode, unik, total maksimal 1900 karakter (lebih dari itu → 422; pecah menjadi beberapa request).", schema: { type: "string", maxLength: 1900 } },
+    { name: "codes", in: "query", required: false, description: "Daftar code dipisah koma: 1–100 kode, unik, total maksimal 1900 karakter (1901–2000 karakter → 422 VALIDATION_ERROR; lebih dari 2000 karakter → 400 INVALID_INPUT dari sanitizer global; pecah menjadi beberapa request).", schema: { type: "string", maxLength: 1900 } },
     { name: "search", in: "query", required: false, description: "Cari di code atau name (case-insensitive).", schema: { type: "string", minLength: 1, maxLength: 100 } },
 ];
 
@@ -64,6 +64,7 @@ const operation = (operationId: string, summary: string, item: string) => ({
                 },
             },
         },
+        "400": errorResponse("INVALID_INPUT — query param melebihi 2000 karakter atau mengandung null byte (ditolak sanitizer global sebelum validasi schema; tanpa details)."),
         "401": errorResponse("INTEGRATION_UNAUTHORIZED — key tidak ada, salah format, tidak dikenal, revoked, atau expired."),
         "403": errorResponse("INTEGRATION_CLIENT_SUSPENDED atau INTEGRATION_FORBIDDEN_SCOPE."),
         "422": errorResponse("VALIDATION_ERROR — query tidak valid (lihat details)."),
@@ -96,7 +97,7 @@ export const buildIntegrationOpenApi = () => ({
                     success: { const: false },
                     error: { type: "string" },
                     message: { type: "string" },
-                    code: { type: "string", description: "Kode stabil: INTEGRATION_UNAUTHORIZED, INTEGRATION_CLIENT_SUSPENDED, INTEGRATION_FORBIDDEN_SCOPE, VALIDATION_ERROR, RATE_LIMIT_EXCEEDED, RATE_LIMIT_BLOCKED." },
+                    code: { type: "string", description: "Kode stabil: INVALID_INPUT, INTEGRATION_UNAUTHORIZED, INTEGRATION_CLIENT_SUSPENDED, INTEGRATION_FORBIDDEN_SCOPE, VALIDATION_ERROR, RATE_LIMIT_EXCEEDED, RATE_LIMIT_BLOCKED." },
                     requestId: { type: "string", description: "Sertakan saat melaporkan masalah." },
                     details: { description: "Hanya untuk VALIDATION_ERROR: daftar issue per field." },
                 },

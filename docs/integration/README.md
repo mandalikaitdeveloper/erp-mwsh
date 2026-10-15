@@ -24,6 +24,7 @@ Format: `{ "success": false, "error", "message", "code", "requestId" }`. Sertaka
 | 401 | `INTEGRATION_UNAUTHORIZED` | Key tidak ada / salah format / tidak dikenal / revoked / expired |
 | 403 | `INTEGRATION_CLIENT_SUSPENDED` | Client dinonaktifkan admin |
 | 403 | `INTEGRATION_FORBIDDEN_SCOPE` | Client tidak punya scope endpoint ini |
+| 400 | `INVALID_INPUT` | Query param > 2000 karakter atau mengandung null byte; ditolak sanitizer global sebelum validasi schema (tanpa `details`) |
 | 422 | `VALIDATION_ERROR` | Query tidak valid (lihat `details`) |
 | 429 | `RATE_LIMIT_EXCEEDED` | Melebihi batas per client (default 600/menit), atau IP Anda terkena batas global karena request tanpa key valid; tunggu `Retry-After` detik |
 | 429 | `RATE_LIMIT_BLOCKED` | IP Anda diblokir sementara karena terus melampaui batas global; `Retry-After` = sisa blokir (detik) |
@@ -33,7 +34,7 @@ Format: `{ "success": false, "error", "message", "code", "requestId" }`. Sertaka
 Endpoint: `GET /catalog/finished-goods` (padanan `GET products` pada dokumen kebutuhan Ecommerce), `GET /catalog/outlets` (scope `integration:catalog:read`).
 
 - Identitas record: `slug` (stabil, tidak berubah saat nama berubah) dan `code` (SKU, immutable di ERP). ERP tidak menyimpan harga jual FG; harga dimiliki aplikasi Anda.
-- Filter opsional di kedua mode: `codes=FG-001,FG-002` (1–100 kode, **total maksimal 1900 karakter**; lebih dari itu → 422, pecah menjadi beberapa request) dan `search=<teks>` (code/nama; `%` dan `_` bertindak sebagai wildcard).
+- Filter opsional di kedua mode: `codes=FG-001,FG-002` (1–100 kode, **total maksimal 1900 karakter**; 1901–2000 karakter → 422 `VALIDATION_ERROR`, lebih dari 2000 karakter → 400 `INVALID_INPUT`; pecah menjadi beberapa request) dan `search=<teks>` (code/nama; `%` dan `_` bertindak sebagai wildcard).
 - Kedua mode mengembalikan `{ items, next_cursor, server_time }`. Ulangi dengan `&cursor=<next_cursor>` (dari mode yang sama) sampai `next_cursor` = `null`.
 - **Full sync** (tanpa `updated_since`): `?take=500` → hanya record aktif (belum dihapus), urut `slug`. Penghapusan/perubahan di tengah run tidak menggeser halaman.
 - **Incremental sync**: `?updated_since=<ISO>&take=500` → perubahan sejak waktu itu, urut `(updated_at, slug)`. Nilai `updated_since` harus di-**URL-encode**: `+07:00` yang tidak di-encode menjadi spasi dan ditolak 422 (pakai `Z` atau `%2B07:00`).

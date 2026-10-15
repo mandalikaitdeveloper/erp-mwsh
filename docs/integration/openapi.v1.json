@@ -58,7 +58,7 @@
             "name": "codes",
             "in": "query",
             "required": false,
-            "description": "Daftar code dipisah koma: 1–100 kode, unik, total maksimal 1900 karakter (lebih dari itu → 422; pecah menjadi beberapa request).",
+            "description": "Daftar code dipisah koma: 1–100 kode, unik, total maksimal 1900 karakter (1901–2000 karakter → 422 VALIDATION_ERROR; lebih dari 2000 karakter → 400 INVALID_INPUT dari sanitizer global; pecah menjadi beberapa request).",
             "schema": {
               "type": "string",
               "maxLength": 1900
@@ -122,6 +122,16 @@
                       }
                     }
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_INPUT — query param melebihi 2000 karakter atau mengandung null byte (ditolak sanitizer global sebelum validasi schema; tanpa details).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -218,7 +228,7 @@
             "name": "codes",
             "in": "query",
             "required": false,
-            "description": "Daftar code dipisah koma: 1–100 kode, unik, total maksimal 1900 karakter (lebih dari itu → 422; pecah menjadi beberapa request).",
+            "description": "Daftar code dipisah koma: 1–100 kode, unik, total maksimal 1900 karakter (1901–2000 karakter → 422 VALIDATION_ERROR; lebih dari 2000 karakter → 400 INVALID_INPUT dari sanitizer global; pecah menjadi beberapa request).",
             "schema": {
               "type": "string",
               "maxLength": 1900
@@ -282,6 +292,16 @@
                       }
                     }
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_INPUT — query param melebihi 2000 karakter atau mengandung null byte (ditolak sanitizer global sebelum validasi schema; tanpa details).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -555,7 +575,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Kode stabil: INTEGRATION_UNAUTHORIZED, INTEGRATION_CLIENT_SUSPENDED, INTEGRATION_FORBIDDEN_SCOPE, VALIDATION_ERROR, RATE_LIMIT_EXCEEDED, RATE_LIMIT_BLOCKED."
+            "description": "Kode stabil: INVALID_INPUT, INTEGRATION_UNAUTHORIZED, INTEGRATION_CLIENT_SUSPENDED, INTEGRATION_FORBIDDEN_SCOPE, VALIDATION_ERROR, RATE_LIMIT_EXCEEDED, RATE_LIMIT_BLOCKED."
           },
           "requestId": {
             "type": "string",
