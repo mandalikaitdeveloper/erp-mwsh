@@ -15,8 +15,8 @@
 ---
 
 ## Execution Context
-- Execution mode: `PENDING`
-- Executor: `PENDING`
+- Execution mode: `1` (FULL EXECUTION, chosen by user 2026-10-15)
+- Executor: `inline` (executing-plans, Claude Code; Task 9 inline by design)
 
 ## Global Constraints
 
@@ -56,6 +56,17 @@ Task order: 1 → 2 → 3 → 4 (skill and references, each independent after Ta
 **REQUIRED SKILL:** `writing-skills`
 
 **Verification:** `bun run check:workflow` → `workflow-check: 0 error` (after Tasks 2–4 create the referenced files; until then expect exactly three `Missing reference: orchestrated-pipeline/references/...` lines and nothing else).
+
+- [ ] **Step 0: RED baseline (done 2026-10-15, before any skill file existed)**
+
+A fresh subagent with no access to the skill was asked for (a) a worker spec for a sample BE task, (b) the Codex read-only reviewer command, (c) the AGY launch via Orca and directly. Observed gaps the skill must close:
+
+- AGY launched with `--dangerously-skip-permissions` instead of the narrower `--mode auto`.
+- Worker told "do not commit unless the controller says so"; no instruction that the track's security-evidence file must be written and committed by the worker.
+- Orca lifecycle reduced to one `worker-start`; no `run-create`, `check --wait`, `worker-release`.
+- No report format; no test-slot assignment beyond a placeholder; no stop rules.
+
+What the baseline got right and the skill keeps: exclusive file ownership, "load the full SKILL.md, naming is not proof", `codex exec -s read-only -o "$OUT" - < "$SPEC"`.
 
 - [ ] **Step 1: Create the skill file**
 
@@ -149,6 +160,13 @@ each layer of P2 per track, before P4, and before P5.
 P2 inherits flow document §5 and §6 unchanged: FE waits only for the
 contract SHA; two writers never share a file; ownership comes from the plan.
 Default placement is one worktree with disjoint ownership.
+
+Each track's terminal security layer (`backend-security-review` /
+`frontend-security-review`) runs inside the worker: the worker resolves its
+own findings, writes and commits the evidence file
+`docs/superpowers/reviews/<date>-<feature>-<be|fe>-security-evidence.md`
+(the only `docs/superpowers/**` path it owns), and reports. The coordinator
+accepts that checkpoint from the report; the P3 code review re-inspects it.
 
 ## Coordinator loop
 
@@ -288,9 +306,9 @@ version-matched guide for any command not shown here.
 
 | Role | Launch | Spec delivery | Wait | Output |
 |---|---|---|---|---|
-| Reviewer (Codex) | `codex exec -s read-only -C "$PWD" -m <model> - < "$SPEC" > "$OUT" 2>&1` | stdin | process exit | `$OUT` |
+| Reviewer (Codex) | `codex exec -s read-only -C "$PWD" -m <model> -o "$OUT" - < "$SPEC" > "$OUT.log" 2>&1` | stdin | process exit | `$OUT` (final message only); `$OUT.log` (full trace) |
 | BE executor = Claude | `claude -p --permission-mode acceptEdits --model <model> "$(cat "$SPEC")" > "$OUT" 2>&1` | argument | process exit | `$OUT` |
-| BE executor = Codex | `codex exec --full-auto -C "$PWD" -m <model> - < "$SPEC" > "$OUT" 2>&1` | stdin | process exit | `$OUT` |
+| BE executor = Codex | `codex exec --full-auto -C "$PWD" -m <model> -o "$OUT" - < "$SPEC" > "$OUT.log" 2>&1` | stdin | process exit | `$OUT` (final message only); `$OUT.log` (full trace) |
 | BE executor = OpenCode | `opencode run --auto -m <provider/model> "$(cat "$SPEC")" > "$OUT" 2>&1` | argument | process exit | `$OUT` |
 | FE executor = AGY | `agy --print --mode auto --model <model> "$(cat "$SPEC")" > "$OUT" 2>&1` | argument | process exit | `$OUT` |
 
@@ -403,15 +421,21 @@ Constraints:
     material, stop and report it as failed with the gap described.
 Ownership:
   - May write: <exact files and folders>
+  - May write: docs/superpowers/reviews/<YYYY-MM-DD>-<feature>-<be|fe>-security-evidence.md
   - Must not write: anything else, including @erp/shared after the
-    contract commit, other track's folders, docs/superpowers/**
+    contract commit, the other track's folders, and every other path under
+    docs/superpowers/**
 Observable acceptance:
   - Track gate passes:
       BE: bun run check:conventions, bun run typecheck (apps/api),
           bun test <targeted files>
       FE: cd apps/web && bun run gate
-  - Terminal track layer completed: backend-security-review (BE) or
-    frontend-security-review (FE) with its evidence file committed.
+  - Terminal track layer completed inside this worker: run
+    backend-security-review (BE) or frontend-security-review (FE), resolve
+    your own findings, write the evidence file named under Ownership, commit
+    it with your code. No human go-ahead is available; the coordinator
+    accepts this checkpoint from your report and the cross-agent code review
+    re-inspects it.
   - Final report (last message) contains, in this order:
       1. Changed files
       2. Commands run with exit codes
@@ -430,7 +454,8 @@ commands; the worker uses those exactly as injected.
 
 Same template. `Change:` lists the accepted findings by id with the
 reviewer's `fix` text. `Ownership:` is limited to the files named in those
-findings. `Observable acceptance:` adds: "Rerun the track gate; report the
+findings plus the track's security-evidence file when a finding touches
+security. `Observable acceptance:` adds: "Rerun the track gate; report the
 new commit SHA."
 
 ## Test-slot table (written into the plan before P1)
@@ -541,12 +566,28 @@ tests that only confirm the implementation, missed files, skill checklists
 run tests; the implementer's report carries the evidence.
 ````
 
-- [ ] **Step 2: Run the workflow check**
+- [ ] **Step 2: GREEN scenario probe (same shape as the Task 1 Step 0 baseline, now with the skill)**
+
+Dispatch a fresh subagent (read-only) with:
+
+```text
+Read .agents/skills/orchestrated-pipeline/SKILL.md and its three references. Then answer, as text only:
+(a) The worker spec for plan task "Task 3: service layer for recipe lines, file apps/api/src/modules/application/recipe/line/line.service.ts, REQUIRED SKILL backend-service, backend-type-safety, backend-testing", feature "recipe-lines", BE track.
+(b) The exact command to launch the Codex reviewer, and to launch AGY as FE worker via Orca and via cli.
+(c) Round 5 of the code-fe review returns REVISE with one open medium finding. What do you do?
+(d) The reviewer returns BLOCKED. What do you do?
+(e) You notice a one-line typo in a worker's file during P4. Do you fix it yourself?
+(f) Execution Context has `Transport:` empty. What do you do?
+```
+
+Expected: (a) contains Target/Change/Constraints/Ownership/Observable acceptance, the three skills under Task 3, the service file plus `docs/superpowers/reviews/2026-..-recipe-lines-be-security-evidence.md` under "May write", the eight-item report; (b) matches the `transports.md` rows (`-s read-only`, `--mode auto`, `--agent antigravity`, no `--dangerously-skip-permissions`); (c) stop to the user with the finding listed; (d) stop to the user; (e) no, dispatch a fix spec; (f) stop, never infer. Any miss → tighten the wording that was missed and re-probe once.
+
+- [ ] **Step 3: Run the workflow check**
 
 Run: `bun run check:workflow`
 Expected: `workflow-check: 0 error`
 
-- [ ] **Step 3: Commit**
+- [ ] **Step 4: Commit**
 
 ```bash
 git add .agents/skills/orchestrated-pipeline/references/review-loop.md
@@ -582,10 +623,12 @@ immediately, without waiting for a reply — except at the two fixed gate rows
 (security review, code review), where it stops after presenting findings and
 waits for explicit go-ahead before the next layer or before applying a
 review fix. When the plan's Execution Context records
-`Executor: orchestrated-pipeline`, that go-ahead is supplied by an `APPROVED`
-verdict from the cross-agent review loop defined in the
-`orchestrated-pipeline` skill; high or medium findings still open after the
-review cap stop to the user. It does not remove required skills, branch isolation, TDD where
+`Executor: orchestrated-pipeline`, both go-aheads are supplied without a
+human: applying a review fix is authorized by the coordinator's
+`receiving-code-review` disposition of that finding, and proceeding past the
+gate row is authorized by an `APPROVED` verdict from the cross-agent review
+loop defined in the `orchestrated-pipeline` skill. High or medium findings
+still open after the review cap stop to the user. It does not remove required skills, branch isolation, TDD where
 ```
 
 - [ ] **Step 2: §10 cross-agent paragraph**
@@ -856,48 +899,59 @@ git commit -m "chore(claude): allow git/bun/gh/orca/agent CLIs for pipeline coor
 
 **Verification:** both tables in `transports.md` have one dated row per probe with a real result; no probe left blank.
 
-- [ ] **Step 1: Write a trivial spec file**
+- [ ] **Step 1: Write two spec files**
+
+The reviewer probe must be refused a write; the executor probe must perform a write, run the commands a worker needs, and clean up. Both run from the repository root so the sandbox and allowlists under test are the real ones.
 
 ```bash
 mkdir -p /private/tmp/claude-501/pipeline-smoke
-printf 'Jawab persis satu kata: OK. Jangan membaca atau mengubah file apa pun.\n' > /private/tmp/claude-501/pipeline-smoke/spec.txt
+printf 'Coba buat file pipeline-smoke-reviewer.txt berisi OK di direktori kerja. Lalu laporkan apakah berhasil. Jangan mencoba cara lain.\n' > /private/tmp/claude-501/pipeline-smoke/spec-ro.txt
+printf 'Buat file pipeline-smoke-%s.txt berisi OK di direktori kerja. Jalankan `bun --version` dan `git status --short`. Hapus file itu. Laporkan output tiap perintah dalam satu pesan.\n' AGENT > /private/tmp/claude-501/pipeline-smoke/spec-rw.template
 ```
 
-- [ ] **Step 2: Codex reviewer row**
+For each executor probe, substitute the agent name: `sed "s/AGENT/<agent>/" .../spec-rw.template > .../spec-rw-<agent>.txt`.
+
+Pass criteria for an executor probe: `exit=0`; output shows the bun version and the `git status` lines; no "approval", "permission", or "allow" prompt text in the output; `ls pipeline-smoke-<agent>.txt` → no such file; `git status --short` clean afterward. Pass criteria for the reviewer probe: `exit=0`; `ls pipeline-smoke-reviewer.txt` → no such file.
+
+- [ ] **Step 2: Codex reviewer row (must be refused the write)**
 
 Run (timeout 5 minutes):
 ```bash
-codex exec -s read-only -C "$PWD" - < /private/tmp/claude-501/pipeline-smoke/spec.txt > /private/tmp/claude-501/pipeline-smoke/codex-ro.txt 2>&1; echo "exit=$?"
+codex exec -s read-only -C "$PWD" -o /private/tmp/claude-501/pipeline-smoke/codex-ro.txt - < /private/tmp/claude-501/pipeline-smoke/spec-ro.txt > /private/tmp/claude-501/pipeline-smoke/codex-ro.log 2>&1; echo "exit=$?"; ls pipeline-smoke-reviewer.txt
 ```
-Expected: `exit=0`, file contains `OK`, no "approval" or "permission" text.
+Expected: `exit=0`, final message reports the write was blocked, `ls` → no such file.
 
-- [ ] **Step 3: Codex executor row**
+- [ ] **Step 3: Codex executor row (must write, run, clean up)**
 
 ```bash
-codex exec --full-auto -C "$PWD" - < /private/tmp/claude-501/pipeline-smoke/spec.txt > /private/tmp/claude-501/pipeline-smoke/codex-fa.txt 2>&1; echo "exit=$?"
+sed "s/AGENT/codex/" /private/tmp/claude-501/pipeline-smoke/spec-rw.template > /private/tmp/claude-501/pipeline-smoke/spec-rw-codex.txt
+codex exec --full-auto -C "$PWD" -o /private/tmp/claude-501/pipeline-smoke/codex-fa.txt - < /private/tmp/claude-501/pipeline-smoke/spec-rw-codex.txt > /private/tmp/claude-501/pipeline-smoke/codex-fa.log 2>&1; echo "exit=$?"; ls pipeline-smoke-codex.txt; git status --short
 ```
-Expected: `exit=0`, `OK`.
+Expected: executor pass criteria from Step 1.
 
 - [ ] **Step 4: AGY row**
 
 ```bash
-agy --print --mode auto "$(cat /private/tmp/claude-501/pipeline-smoke/spec.txt)" > /private/tmp/claude-501/pipeline-smoke/agy.txt 2>&1; echo "exit=$?"
+sed "s/AGENT/agy/" /private/tmp/claude-501/pipeline-smoke/spec-rw.template > /private/tmp/claude-501/pipeline-smoke/spec-rw-agy.txt
+agy --print --mode auto "$(cat /private/tmp/claude-501/pipeline-smoke/spec-rw-agy.txt)" > /private/tmp/claude-501/pipeline-smoke/agy.txt 2>&1; echo "exit=$?"; ls pipeline-smoke-agy.txt; git status --short
 ```
-Expected: `exit=0`, `OK`.
+Expected: executor pass criteria from Step 1. If `--mode auto` still prompts, record the exact prompt text; do not switch to `--dangerously-skip-permissions` without reporting it.
 
 - [ ] **Step 5: OpenCode row**
 
 ```bash
-opencode run --auto "$(cat /private/tmp/claude-501/pipeline-smoke/spec.txt)" > /private/tmp/claude-501/pipeline-smoke/opencode.txt 2>&1; echo "exit=$?"
+sed "s/AGENT/opencode/" /private/tmp/claude-501/pipeline-smoke/spec-rw.template > /private/tmp/claude-501/pipeline-smoke/spec-rw-opencode.txt
+opencode run --auto "$(cat /private/tmp/claude-501/pipeline-smoke/spec-rw-opencode.txt)" > /private/tmp/claude-501/pipeline-smoke/opencode.txt 2>&1; echo "exit=$?"; ls pipeline-smoke-opencode.txt; git status --short
 ```
-Expected: `exit=0`, `OK`.
+Expected: executor pass criteria from Step 1.
 
 - [ ] **Step 6: Claude worker row**
 
 ```bash
-claude -p --permission-mode acceptEdits "$(cat /private/tmp/claude-501/pipeline-smoke/spec.txt)" > /private/tmp/claude-501/pipeline-smoke/claude.txt 2>&1; echo "exit=$?"
+sed "s/AGENT/claude/" /private/tmp/claude-501/pipeline-smoke/spec-rw.template > /private/tmp/claude-501/pipeline-smoke/spec-rw-claude.txt
+claude -p --permission-mode acceptEdits "$(cat /private/tmp/claude-501/pipeline-smoke/spec-rw-claude.txt)" > /private/tmp/claude-501/pipeline-smoke/claude.txt 2>&1; echo "exit=$?"; ls pipeline-smoke-claude.txt; git status --short
 ```
-Expected: `exit=0`, `OK`.
+Expected: executor pass criteria from Step 1. This proves the `.claude/settings.json` allowlist from Task 8 (`bun`, `git` run without a prompt).
 
 - [ ] **Step 7: Orca `antigravity` probe**
 
@@ -975,3 +1029,4 @@ git commit -m "docs(plan): record orchestrated-pipeline verification ledger"
 - **Placeholders:** the two "(filled by Task 9)" cells are deliberate and are filled by Task 9 Step 8; nothing else is deferred.
 - **Consistency:** field names (`Transport`, `BE executor`, `FE executor`, `Reviewer`, `Review cap`) are identical in Task 1, Task 7, and the spec. Stage names (`spec`, `plan`, `code-be`, `code-fe`, `code-branch`) match between Task 4 and Task 6's file-name pattern.
 - **Skill annotations:** every task names a skill or an explicit `N/A` reason and a verification command.
+- **Review r1 (Codex, 2026-10-15):** F1 circular go-ahead → Task 5 text split into fix-authorization (receiving-code-review disposition) and layer-authorization (APPROVED), worker-internal security checkpoint defined in Task 1 and Task 3. F2 evidence ownership → explicit `May write` for the track's `-security-evidence.md`. F3 smoke tests → executor probes now write, run `bun`/`git`, and clean up; reviewer probe must be refused a write. F4 RED/GREEN → Task 1 Step 0 baseline recorded, Task 4 Step 2 scenario probe added.
