@@ -79,11 +79,13 @@ immediately, without waiting for a reply — except at the two fixed gate rows
 (security review, code review), where it stops after presenting findings and
 waits for explicit go-ahead before the next layer or before applying a
 review fix. When the plan's Execution Context records
-`Executor: orchestrated-pipeline`, both go-aheads are supplied without a
-human: applying a review fix is authorized by the coordinator's
-`receiving-code-review` disposition of that finding, and proceeding past the
-gate row is authorized by an `APPROVED` verdict from the cross-agent review
-loop defined in the `orchestrated-pipeline` skill. High or medium findings
+`Executor: orchestrated-pipeline`, the go-aheads are supplied without a
+human, as defined in the `orchestrated-pipeline` skill: applying a review fix
+is authorized by the coordinator's `receiving-code-review` disposition of
+that finding; closing a track's security-review row is authorized by that
+same disposition of the worker's security findings; proceeding past the
+code-review row, and past the track as a whole, is authorized by an
+`APPROVED` verdict from the cross-agent review loop. High or medium findings
 still open after the review cap stop to the user. It does not remove required skills, branch isolation, TDD where
 `docs/conventions/testing-policy.md` requires it, the database/shared-contract
 gate, or fresh verification. It still stops for material ambiguity, missing

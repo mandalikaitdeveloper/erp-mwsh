@@ -18,9 +18,9 @@ version-matched guide for any command not shown here.
 |---|---|---|---|---|
 | Reviewer (Codex) | `codex exec -s read-only -C "$PWD" -m <model> -o "$OUT" - < "$SPEC" > "$OUT.log" 2>&1` | stdin | process exit | `$OUT` (final message only); `$OUT.log` (full trace) |
 | BE executor = Claude | `claude -p --permission-mode acceptEdits --model <model> "$(cat "$SPEC")" > "$OUT" 2>&1` | argument | process exit | `$OUT` |
-| BE executor = Codex | `codex exec --full-auto -C "$PWD" -m <model> -o "$OUT" - < "$SPEC" > "$OUT.log" 2>&1` | stdin | process exit | `$OUT` (final message only); `$OUT.log` (full trace) |
+| BE executor = Codex | `codex exec -s workspace-write -c approval_policy=never -C "$PWD" -m <model> -o "$OUT" - < "$SPEC" > "$OUT.log" 2>&1` | stdin | process exit | `$OUT` (final message only); `$OUT.log` (full trace). `--full-auto` is rejected by the installed Codex; this form was verified. |
 | BE executor = OpenCode | `opencode run --auto -m <provider/model> "$(cat "$SPEC")" > "$OUT" 2>&1` | argument | process exit | `$OUT` |
-| FE executor = AGY | `agy --print --mode auto --model <model> "$(cat "$SPEC")" > "$OUT" 2>&1` | argument | process exit | `$OUT` |
+| FE executor = AGY | `agy --mode auto --model <model> --print "$(cat "$SPEC")" > "$OUT" 2>&1` | argument (`--print` must be the last flag: it consumes the next argument as the prompt) | process exit | `$OUT`. See the AGY note below: headless writes are denied on this machine until permissions are granted. |
 
 Parallel fan-out: run each launch with `run_in_background` (or `&` plus
 `wait` in a shell) and record the process id in the ledger. Timeout: 60
@@ -56,6 +56,31 @@ Worker TUI agents launched by Orca do not receive CLI flags; they run with
 their project configuration (`.claude/settings.json`, `.opencode/opencode.json`,
 Codex project trust). Keep those allowlists current.
 
+## AGY permission note (verified 2026-10-15)
+
+`agy --print` in headless mode auto-denies any tool that needs a permission
+prompt. `--mode auto` was reported "not available for this account". AGY's
+log shows it reads permissions from `~/.gemini/config/config.json`
+("shared config permissions") and from AGY project grants, not from the
+repository's `.gemini/settings.json`. Options, in order of preference:
+
+1. Grant `write_file`, `edit_file`, `command` for this workspace in AGY's
+   own permission store (project grants), then re-run the smoke probe.
+2. Per-launch `agy --dangerously-skip-permissions --print "..."` (AGY's own
+   suggested fallback). Broad: approves every tool for that launch. Use only
+   with the user's explicit decision recorded in the plan.
+
+Until one of these is done the AGY `cli` row is not usable for writes.
+
+## Orca coordinator prerequisite (verified 2026-10-15)
+
+`orca orchestration run-create` fails with `no_active_sender_terminal` when
+the coordinator is not running inside an Orca-managed terminal
+(`ORCA_TERMINAL_HANDLE` unset). The `orca` transport therefore requires the
+coordinator session itself to be launched from Orca; passing another pane's
+`--from` handle is not allowed. A coordinator started from a plain terminal
+uses the `cli` transport.
+
 ## Verification note: `antigravity` id
 
 Orca 1.4.226 lists agent ids `claude, codex, cursor, antigravity, muse,
@@ -64,7 +89,7 @@ to launch the AGY CLI. Status on this machine:
 
 | Date | Command | Result |
 |---|---|---|
-| (filled by Task 9) | `orca orchestration worker-start --spec "..." --worktree current --agent antigravity --json` | |
+| 2026-10-15 | `orca orchestration run-create --objective "..." --json` (prerequisite) | `no_active_sender_terminal`: coordinator session was not an Orca terminal, so `worker-start --agent antigravity` was not reached. Re-run from an Orca-launched coordinator. |
 
 If the result is not a `worker_done`, the FE row for `orca` is unavailable:
 use the `cli` row for AGY in that run and record the fallback in the ledger.
@@ -73,4 +98,10 @@ use the `cli` row for AGY in that run and record the fallback in the ledger.
 
 | Date | Agent | Command | Permission prompt? | Output captured? |
 |---|---|---|---|---|
-| (filled by Task 9) | | | | |
+| 2026-10-15 | Codex reviewer | `codex exec -s read-only -C "$PWD" -o $OUT - < spec-ro.txt` | no | yes; write attempt refused ("operation not permitted"), no file created, exit 0 |
+| 2026-10-15 | Codex executor | `codex exec --full-auto ...` | n/a | **failed**: `unexpected argument '--full-auto'`, exit 2 |
+| 2026-10-15 | Codex executor | `codex exec -s workspace-write -c approval_policy=never -C "$PWD" -o $OUT - < spec-rw-codex.txt` | no | yes; file created, `bun --version` 1.3.14, `git status` shown, file removed, tree clean, exit 0 |
+| 2026-10-15 | AGY | `agy --print --mode auto "..."` | n/a | **failed**: `--print` consumed `--mode` as the prompt, exit 2 |
+| 2026-10-15 | AGY | `agy --mode auto --print "..."` | headless auto-deny | **failed**: `--mode auto` not available for this account; `write_file` auto-denied, no file created, exit 0 |
+| 2026-10-15 | Claude worker | `claude -p --permission-mode acceptEdits "..."` | no | yes; file created, `bun --version` 1.3.14, `git status` shown, file removed, tree clean, exit 0 |
+| 2026-10-15 | OpenCode | `opencode run --auto "..."` | (pending) | (pending) |

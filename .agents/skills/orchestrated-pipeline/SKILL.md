@@ -98,7 +98,7 @@ row that needs a coordinator decision; nothing after it was touched".
 | Mode | Units per track | Between launches |
 |---|---|---|
 | `1` | (1) layers up to and including the security-review row → `checkpoint`; (2) continuation: accepted fixes, if any, plus the remaining layers (final testing gate, layer code review) → `succeeded` | coordinator disposition only |
-| `2` | one layer per launch; the security layer ends with `checkpoint`, every other layer with `succeeded` | coordinator stops to the user, then dispatches the next layer |
+| `2` | one layer per launch, no merging: the security layer ends with `checkpoint`; its fixes, if any, are one launch; the final testing gate is one launch; the layer code review is one launch; every non-security launch ends with `succeeded` | coordinator stops to the user before every launch |
 
 Security checkpoint (both modes): at `backend-security-review` /
 `frontend-security-review` the worker runs the skill, writes the evidence
@@ -106,11 +106,15 @@ file `docs/superpowers/reviews/<date>-<feature>-<be|fe>-security-evidence.md`
 (the only `docs/superpowers/**` path it owns) with every finding and a
 proposed fix, commits, and ends the launch with `Outcome: checkpoint`. It
 does not fix findings in that launch. The coordinator dispositions each
-finding through `receiving-code-review` (that disposition is the go-ahead
-flow document §3 requires) and always dispatches a continuation spec: the
-accepted fixes (none when there were zero findings) plus the remaining
-layers of the track. That launch ends with `Outcome: succeeded`, which
-settles the track. P3 then re-inspects the evidence file.
+finding through `receiving-code-review`; that disposition closes the
+security row (flow document §3, orchestrated clause). Mode `1` then
+dispatches one continuation spec: the accepted fixes (none when there were
+zero findings) plus the remaining layers of the track, ending
+`Outcome: succeeded`. Mode `2` dispatches the fixes, the final testing gate,
+and the layer code review as separate launches, each after the user's
+approval. The track is settled when its last launch reports `succeeded`. P3
+then re-inspects the evidence file; its `APPROVED` verdict is what
+authorizes leaving the track.
 
 Continuity across launches is optional: `transports.md` lists each agent's
 resume flag. A fresh session with the previous report attached is always
