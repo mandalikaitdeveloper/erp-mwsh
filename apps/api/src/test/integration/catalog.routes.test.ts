@@ -100,6 +100,24 @@ describe("GET /catalog/finished-goods", () => {
         await prisma.finishGood.deleteMany({ where: { slug: { in: tieSlugs } } });
     });
 
+    test("codes length: ≤1900 ok, 1901–2000 is 422 from the schema, >2000 is 400 INVALID_INPUT from the global sanitizer (review F1)", async () => {
+        // Daftar valid per item (unik, 99 karakter) supaya yang diuji murni batas panjang total.
+        const list = (count: number) => Array.from({ length: count }, (_, i) => String(i).padStart(2, "0").padEnd(99, "X")).join(",");
+        const call = (codes: string) => app.request(`/api/integration/v1/catalog/finished-goods?codes=${codes}`, { headers: auth });
+        expect(list(19).length).toBe(1899);
+        expect((await call(list(19))).status).toBe(200);
+
+        expect(list(20).length).toBe(1999); // 1901–2000: ditolak schema
+        const schemaRejected = await call(list(20));
+        expect(schemaRejected.status).toBe(422);
+        expect(JSON.stringify(await schemaRejected.json())).toContain("1900");
+
+        expect(list(21).length).toBe(2099); // > 2000: sanitizer global menolak lebih dulu
+        const sanitizerRejected = await call(list(21));
+        expect(sanitizerRejected.status).toBe(400);
+        expect(await sanitizerRejected.json()).toMatchObject({ code: "INVALID_INPUT" });
+    });
+
     test("codes and search filter both sync modes", async () => {
         const byCodes = await get<{ code: string }>("finished-goods?codes=ITFG-1,ITFG-3");
         expect(byCodes.body.data.items.map((i) => i.code)).toEqual(["ITFG-1", "ITFG-3"]);
