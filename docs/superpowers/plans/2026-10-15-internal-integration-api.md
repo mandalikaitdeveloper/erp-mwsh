@@ -2695,7 +2695,7 @@ import { zDate } from "@erp/shared/lib/boundary";
 import { ResponseIntegrationFGSchema } from "@erp/shared/integration/catalog/fg/fg.schema";
 import { ResponseIntegrationOutletSchema } from "@erp/shared/integration/catalog/outlet/outlet.schema";
 
-type JsonSchema = ReturnType<typeof z.toJSONSchema>;
+type JsonSchema = Record<string, unknown>;
 
 // zDate (union Date | ISO string) → string date-time di wire; tanpa override hasilnya {} (unrepresentable).
 const toSchema = (schema: z.ZodType): JsonSchema => {
