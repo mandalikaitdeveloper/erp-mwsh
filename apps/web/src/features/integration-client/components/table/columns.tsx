@@ -2,6 +2,8 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Link } from "@tanstack/react-router";
 import { formatDistanceToNow } from "date-fns";
 import { id as localeId } from "date-fns/locale";
+import { Eye } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { ResponseIntegrationClientDTO } from "@erp/shared/integration/client/client.schema";
 import { INTEGRATION_CLIENT_STATUS_LABELS, INTEGRATION_SCOPE_LABELS } from "../../integration-client.labels";
@@ -16,10 +18,10 @@ export const IntegrationClientColumns = (): ColumnDef<ResponseIntegrationClientD
         id: "client",
         header: () => <span className="text-[9px] uppercase">CLIENT</span>,
         cell: ({ row }) => (
-            <Link to="/integration-client/$code" params={{ code: row.original.code }} className="flex flex-col">
+            <div className="flex flex-col">
                 <span className="text-sm font-bold text-foreground">{row.original.name}</span>
                 <span className="font-mono text-[11px] text-muted-foreground">{row.original.code}</span>
-            </Link>
+            </div>
         ),
     },
     {
@@ -56,5 +58,18 @@ export const IntegrationClientColumns = (): ColumnDef<ResponseIntegrationClientD
         id: "last_used",
         header: () => <span className="text-[9px] uppercase">TERAKHIR DIPAKAI</span>,
         cell: ({ row }) => <span className="text-sm text-muted-foreground">{lastUsedLabel(row.original.last_used_at)}</span>,
+    },
+    {
+        id: "actions",
+        header: () => <span className="text-[9px] font-black uppercase">AKSI</span>,
+        cell: ({ row }) => (
+            <div className="flex justify-end">
+                <Button asChild variant="outline" size="sm" className="h-7 border-border px-2 py-0 text-[10px] font-black uppercase text-foreground hover:bg-muted">
+                    <Link to="/integration-client/$code" params={{ code: row.original.code }} aria-label={`Detail ${row.original.name}`}>
+                        <Eye className="mr-1 size-3.5" /> Detail
+                    </Link>
+                </Button>
+            </div>
+        ),
     },
 ];

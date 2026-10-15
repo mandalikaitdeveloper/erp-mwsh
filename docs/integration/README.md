@@ -1,57 +1,135 @@
 # ERP Integration API v1
 
-API server-to-server untuk aplikasi internal (POS, Ecommerce). Kontrak mesin: [`openapi.v1.json`](openapi.v1.json) (OpenAPI 3.1, di-generate dari `@erp/shared/integration/*`; jangan edit manual — jalankan `cd apps/api && bun run integration:openapi`).
+API ini adalah API server-to-server untuk aplikasi internal (POS, Ecommerce).
+Kontrak mesin ada di [`openapi.v1.json`](openapi.v1.json) (OpenAPI 3.1).
+
+> Jangan edit `openapi.v1.json` secara manual. ERP membuat file ini dari
+> `@erp/shared/integration/*`. Untuk membuat file baru, jalankan
+> `cd apps/api && bun run integration:openapi`.
+
+## Alur komunikasi
+
+Hanya server backend Anda yang memanggil ERP.
+
+```text
+Frontend POS / Ecommerce  →  Backend Anda (menyimpan API key)  →  ERP Integration API
+```
+
+- Frontend memanggil API milik backend Anda sendiri.
+- Backend Anda menyimpan katalog di database sendiri.
+- Jangan simpan API key di aplikasi kasir, aplikasi mobile, atau browser.
 
 ## Autentikasi
 
-- Admin ERP membuat client di **Administrasi → Integrasi API** dan menerbitkan API key. Key ditampilkan **sekali**; simpan di secret manager server Anda.
-- Setiap request: `Authorization: Bearer erp_<prefix>_<secret>`.
-- Hanya dari **server** Anda. Jangan pernah menaruh key di aplikasi kasir/browser.
-- Base URL: `https://<host-erp>/api/integration/v1`.
+1. Buka **Administrasi → Integrasi API** di ERP.
+2. Buat client, lalu buat API key.
+3. Salin API key segera. ERP menampilkan key hanya satu kali.
+4. Simpan key di secret manager server backend Anda.
+5. Kirim header ini pada setiap request: `Authorization: Bearer erp_<prefix>_<secret>`.
 
-## Rotasi key tanpa downtime
+Base URL: `https://<host-erp>/api/integration/v1`.
 
-1. Terbitkan key baru (maks. 2 key aktif per client).
+## Ganti key tanpa downtime
+
+Satu client dapat memiliki maksimal 2 key aktif.
+
+1. Buat key baru.
 2. Deploy key baru ke server Anda.
-3. Revoke key lama di ERP. Revoke berlaku segera (pada request berikutnya); bila infrastruktur cache ERP sedang bermasalah, batas atasnya 60 detik.
+3. Revoke key lama di ERP.
+
+Revoke berlaku pada request berikutnya. Bila cache ERP bermasalah, revoke berlaku paling lambat 60 detik kemudian.
 
 ## Error
 
-Format: `{ "success": false, "error", "message", "code", "requestId" }`. Sertakan `requestId` saat melapor masalah.
+Response error memakai format ini: `{ "success": false, "error", "message", "code", "requestId" }`.
+Sertakan `requestId` saat Anda melapor masalah.
 
-| HTTP | code | Arti |
+| HTTP | code | Artinya |
 |---|---|---|
-| 401 | `INTEGRATION_UNAUTHORIZED` | Key tidak ada / salah format / tidak dikenal / revoked / expired |
-| 403 | `INTEGRATION_CLIENT_SUSPENDED` | Client dinonaktifkan admin |
-| 403 | `INTEGRATION_FORBIDDEN_SCOPE` | Client tidak punya scope endpoint ini |
-| 400 | `INVALID_INPUT` | Query param > 2000 karakter atau mengandung null byte; ditolak sanitizer global sebelum validasi schema (tanpa `details`) |
-| 422 | `VALIDATION_ERROR` | Query tidak valid (lihat `details`) |
-| 429 | `RATE_LIMIT_EXCEEDED` | Melebihi batas per client (default 600/menit), atau IP Anda terkena batas global karena request tanpa key valid; tunggu `Retry-After` detik |
-| 429 | `RATE_LIMIT_BLOCKED` | IP Anda diblokir sementara karena terus melampaui batas global; `Retry-After` = sisa blokir (detik) |
+| 401 | `INTEGRATION_UNAUTHORIZED` | Key tidak ada, salah format, tidak dikenal, sudah di-revoke, atau sudah kedaluwarsa. |
+| 403 | `INTEGRATION_CLIENT_SUSPENDED` | Admin menangguhkan client. |
+| 403 | `INTEGRATION_FORBIDDEN_SCOPE` | Client tidak punya scope untuk endpoint ini. |
+| 400 | `INVALID_INPUT` | Satu query param lebih dari 2000 karakter atau berisi null byte. Sanitizer global menolak request sebelum validasi schema. Response tidak berisi `details`. |
+| 422 | `VALIDATION_ERROR` | Query tidak valid. Lihat `details`. |
+| 429 | `RATE_LIMIT_EXCEEDED` | Client melewati batas request (default 600 per menit). IP tanpa key yang valid juga dapat melewati batas global. Tunggu `Retry-After` detik. |
+| 429 | `RATE_LIMIT_BLOCKED` | ERP memblokir IP sementara karena IP terus melewati batas global. `Retry-After` berisi sisa waktu blokir (detik). |
 
-## Katalog: full vs incremental sync
+## Katalog
 
-Endpoint: `GET /catalog/finished-goods` (padanan `GET products` pada dokumen kebutuhan Ecommerce), `GET /catalog/outlets` (scope `integration:catalog:read`).
+Endpoint (scope `integration:catalog:read`):
 
-- Identitas record: `slug` (stabil, tidak berubah saat nama berubah) dan `code` (SKU, immutable di ERP). ERP tidak menyimpan harga jual FG; harga dimiliki aplikasi Anda.
-- Filter opsional di kedua mode: `codes=FG-001,FG-002` (1–100 kode, **total maksimal 1900 karakter**; 1901–2000 karakter → 422 `VALIDATION_ERROR`, lebih dari 2000 karakter → 400 `INVALID_INPUT`; pecah menjadi beberapa request) dan `search=<teks>` (code/nama; `%` dan `_` bertindak sebagai wildcard).
-- Kedua mode mengembalikan `{ items, next_cursor, server_time }`. Ulangi dengan `&cursor=<next_cursor>` (dari mode yang sama) sampai `next_cursor` = `null`.
-- **Full sync** (tanpa `updated_since`): `?take=500` → hanya record aktif (belum dihapus), urut `slug`. Penghapusan/perubahan di tengah run tidak menggeser halaman.
-- **Incremental sync**: `?updated_since=<ISO>&take=500` → perubahan sejak waktu itu, urut `(updated_at, slug)`. Nilai `updated_since` harus di-**URL-encode**: `+07:00` yang tidak di-encode menjadi spasi dan ditolak 422 (pakai `Z` atau `%2B07:00`).
-- **Protokol watermark (wajib):**
-  1. Saat memulai run (full atau incremental), simpan `server_time` dari **halaman pertama** sebagai calon watermark `W`.
-  2. Ambil semua halaman sampai `next_cursor` = `null`; upsert idempoten per `slug`.
-  3. Hanya bila run selesai, simpan `W` sebagai watermark. Run kosong tetap memajukan watermark ke `W`. Run gagal di tengah: pertahankan watermark lama dan ulangi run dari awal.
-  4. Run incremental berikutnya memakai `updated_since = watermark − 5 menit` (replay window untuk transaksi yang commit terlambat).
-  5. **Jangan** menurunkan watermark dari `max(updated_at)` hasil sync — record yang dibuat selama full sync panjang bisa terlewat.
-- Urutan setelah full sync: semua halaman → rekonsiliasi → watermark = `W(full)` → incremental berikutnya dari `W(full) − 5 menit`.
-- Record dengan `deleted_at` terisi adalah **tombstone**: sembunyikan/hapus di sisi Anda. Barang yang dinonaktifkan memakai `status` (mis. `DISCONTINUE`) dan tetap dikirim.
-- **Full sync + rekonsiliasi minimal setiap 24 jam (wajib):** ERP dapat menghapus permanen record yang sudah di-trash; penghapusan itu **tidak** muncul di incremental. Record lokal yang tidak ada di hasil full sync harus dinonaktifkan/dihapus — **hanya setelah seluruh halaman satu run berhasil** (`next_cursor` = `null`, tanpa error di tengah) dan **tidak pernah** dari hasil yang memakai `codes`/`search`. Bila run gagal di tengah, ulangi dari awal; jangan rekonsiliasi dengan hasil parsial. Full sync yang sama juga memperbarui data turunan: mengganti nama kategori atau unit, dan mengubah nilai ukuran (`size`), **tidak** mengubah `updated_at` FG sehingga tidak muncul di incremental.
-- Abaikan field yang tidak dikenal; field baru dapat ditambahkan di `v1`. Perubahan breaking hanya di `v2`.
+- `GET /catalog/finished-goods`: daftar finished goods. Endpoint ini sama dengan `GET products` di dokumen kebutuhan Ecommerce.
+- `GET /catalog/outlets`: daftar outlet.
 
-## Di luar v1 saat ini
+### Identitas record
 
-Stok, reservasi (reserve/commit/release), riwayat mutasi stok, koreksi stok, ringkasan stok, allowlist barang/gudang per client, dan harga jual belum tersedia. ERP saat ini menyimpan stok sebagai snapshot bulanan; kebutuhan tersebut dirancang di spec terpisah.
+- `slug` adalah ID yang stabil. Nilai `slug` tidak berubah bila nama berubah.
+- `code` adalah kode SKU. ERP tidak mengubah `code`.
+- ERP tidak menyimpan harga jual finished goods. Aplikasi Anda memiliki harga jual.
+
+### Filter
+
+Kedua mode sync dapat memakai filter ini:
+
+- `codes=FG-001,FG-002`: 1–100 code. Panjang total maksimal 1900 karakter.
+  - Panjang 1901–2000 karakter mendapat 422 `VALIDATION_ERROR`.
+  - Panjang lebih dari 2000 karakter mendapat 400 `INVALID_INPUT`.
+  - Bila daftar terlalu panjang, bagi daftar menjadi beberapa request.
+- `search=<teks>`: cari di code atau nama. Karakter `%` dan `_` berfungsi sebagai wildcard.
+
+### Halaman dan cursor
+
+Kedua mode mengirim `{ items, next_cursor, server_time }`.
+Ulangi request dengan `&cursor=<next_cursor>` dari mode yang sama.
+Berhenti bila `next_cursor` bernilai `null`.
+
+### Full sync
+
+- Request: `?take=500`, tanpa `updated_since`.
+- ERP mengirim record aktif saja (belum dihapus), urut `slug`.
+- Bila record berubah atau dihapus selama run, halaman berikutnya tidak bergeser.
+
+### Incremental sync
+
+- Request: `?updated_since=<ISO>&take=500`.
+- ERP mengirim perubahan sejak waktu itu, urut `updated_at` lalu `slug`.
+- URL-encode nilai `updated_since`. Tanda `+` yang tidak di-encode menjadi spasi, dan ERP menolak nilai itu dengan 422. Pakai `Z` atau `%2B07:00`.
+
+### Protokol watermark (wajib)
+
+1. Saat run dimulai (full atau incremental), simpan `server_time` dari **halaman pertama** sebagai calon watermark `W`.
+2. Ambil semua halaman sampai `next_cursor` bernilai `null`. Upsert setiap record per `slug`.
+3. Simpan `W` sebagai watermark hanya bila run selesai. Run kosong juga memajukan watermark ke `W`.
+4. Bila run gagal di tengah, pertahankan watermark lama. Ulangi run dari awal.
+5. Untuk run incremental berikutnya, pakai `updated_since = watermark − 5 menit`. Waktu 5 menit ini menangkap transaksi yang commit terlambat.
+6. **Jangan** ambil watermark dari `max(updated_at)` hasil sync. Record yang ERP buat selama full sync yang panjang dapat terlewat.
+
+Urutan setelah full sync: ambil semua halaman, lakukan rekonsiliasi, simpan watermark `W(full)`. Incremental berikutnya mulai dari `W(full) − 5 menit`.
+
+### Record yang dihapus dan nonaktif
+
+- Bila `deleted_at` terisi, record adalah tombstone. Hapus atau sembunyikan record itu di sisi Anda.
+- Barang nonaktif memakai `status` (misalnya `DISCONTINUE`). ERP tetap mengirim barang itu.
+
+### Full sync dan rekonsiliasi harian (wajib)
+
+Lakukan full sync dan rekonsiliasi minimal satu kali setiap 24 jam.
+
+- ERP dapat menghapus permanen record yang sudah ada di trash. Incremental sync **tidak** mengirim penghapusan permanen.
+- Nonaktifkan atau hapus record lokal yang tidak ada di hasil full sync.
+- Lakukan rekonsiliasi hanya bila semua halaman dalam satu run berhasil (`next_cursor` bernilai `null`, tanpa error).
+- **Jangan** lakukan rekonsiliasi dari hasil yang memakai `codes` atau `search`.
+- Bila run gagal di tengah, ulangi run dari awal. Jangan lakukan rekonsiliasi dengan hasil parsial.
+- Full sync juga memperbarui data turunan. Perubahan nama kategori, nama unit, dan nilai `size` **tidak** mengubah `updated_at` finished goods. Incremental sync tidak mengirim perubahan ini.
+
+### Kompatibilitas
+
+Abaikan field yang tidak dikenal. ERP dapat menambah field baru di `v1`. Perubahan breaking hanya terjadi di `v2`.
+
+## Belum tersedia di v1
+
+Fitur ini belum tersedia: stok, reservasi (reserve, commit, release), riwayat mutasi stok, koreksi stok, ringkasan stok, allowlist barang atau gudang per client, dan harga jual.
+ERP saat ini menyimpan stok sebagai snapshot bulanan. Spec terpisah akan merancang kebutuhan ini.
 
 ## Contoh
 
@@ -60,8 +138,20 @@ curl -s -H "Authorization: Bearer $ERP_API_KEY" \
   "https://<host-erp>/api/integration/v1/catalog/finished-goods?updated_since=2026-10-01T00:00:00Z&take=500"
 ```
 
-Generate client Go: `oapi-codegen -generate types,client -package erp docs/integration/openapi.v1.json > erp.gen.go` (diverifikasi dengan `oapi-codegen v2.8.0` + Go 1.26: `go build` dan `go vet` bersih; koordinat dan `size` menjadi `*float64`).
+Untuk membuat client Go, jalankan:
+
+```bash
+oapi-codegen -generate types,client -package erp docs/integration/openapi.v1.json > erp.gen.go
+```
+
+Perintah ini sudah diuji dengan `oapi-codegen v2.8.0` dan Go 1.26. Hasil `go build` dan `go vet` bersih. Koordinat dan `size` menjadi `*float64`.
+
+## Uji lokal (developer ERP)
+
+1. Jalankan Postgres, Redis, dan API server (`cd apps/api && bun src/server.ts`).
+2. Buat client dan key: `SEED_TARGET_DB=<nama-db> bun run integration:seed-client [code] [name]`.
+3. Uji semua endpoint dari file OpenAPI: `ERP_API_KEY=<key> bun run integration:smoke`.
 
 ## Catatan operasional
 
-- `last_used_ip` di admin berisi IP yang dilihat server ERP; di belakang reverse proxy nilainya bisa IP proxy.
+`last_used_ip` di halaman admin berisi IP yang server ERP lihat. Di belakang reverse proxy, nilai ini dapat berupa IP proxy.

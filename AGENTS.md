@@ -15,6 +15,22 @@ affected code context and its tests — skip the reading list above,
 `start-feature`, brainstorming, spec, plan, and mode selection. Details in
 `docs/ai-development-flow.md` §3.1.
 
+## Writing Standard (ASD-STE100)
+
+All text follows the ASD-STE100 writing rules. This includes replies, docs,
+specs, plans, OpenAPI descriptions, UI text, code comments, commits, and pull
+requests. Read `docs/conventions/writing-standard.md` before you write
+documentation or user-facing text.
+
+- Write a procedural sentence with a maximum of 20 words. Write a descriptive
+  sentence with a maximum of 25 words.
+- Write one instruction in one sentence. Use the command form and the active voice.
+- Use one term for one meaning. Use the technical names from
+  `docs/product-context.md` and the code.
+- Use the STE approved words in English text. Apply the same rules to
+  Indonesian text.
+- Do not change code, identifiers, generated files, or approved historical records.
+
 ## Monorepo orientation
 
 - Bun is the package manager/runtime: `bun install`, `bun run <script>`, `bunx <cmd>`; never substitute npm/yarn/pnpm/node.

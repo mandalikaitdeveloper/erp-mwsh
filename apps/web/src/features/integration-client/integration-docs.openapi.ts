@@ -1,0 +1,144 @@
+import { z } from "zod";
+// Sumber tunggal dokumentasi: file yang di-generate backend (`bun run integration:openapi`), bukan salinan teks.
+import rawOpenApi from "../../../../../docs/integration/openapi.v1.json?raw";
+
+type JsonSchemaNode = {
+    type?: string | string[];
+    format?: string;
+    enum?: string[];
+    const?: unknown;
+    anyOf?: JsonSchemaNode[];
+    $ref?: string;
+    description?: string;
+    minimum?: number;
+    maximum?: number;
+    minLength?: number;
+    maxLength?: number;
+    default?: unknown;
+    properties?: Record<string, JsonSchemaNode>;
+    required?: string[];
+    items?: JsonSchemaNode;
+};
+
+const NodeSchema: z.ZodType<JsonSchemaNode> = z.lazy(() => z.looseObject({
+    type: z.union([z.string(), z.array(z.string())]).optional(),
+    format: z.string().optional(),
+    enum: z.array(z.string()).optional(),
+    const: z.unknown().optional(),
+    anyOf: z.array(NodeSchema).optional(),
+    $ref: z.string().optional(),
+    description: z.string().optional(),
+    minimum: z.number().optional(),
+    maximum: z.number().optional(),
+    minLength: z.number().optional(),
+    maxLength: z.number().optional(),
+    default: z.unknown().optional(),
+    properties: z.record(z.string(), NodeSchema).optional(),
+    required: z.array(z.string()).optional(),
+    items: NodeSchema.optional(),
+}));
+
+const OperationSchema = z.object({
+    operationId: z.string(),
+    summary: z.string(),
+    tags: z.array(z.string()).min(1),
+    parameters: z.array(z.object({ name: z.string(), required: z.boolean(), description: z.string().optional(), schema: NodeSchema })),
+    responses: z.record(z.string(), z.object({
+        description: z.string(),
+        content: z.object({ "application/json": z.object({ schema: NodeSchema }) }).optional(),
+    })),
+});
+
+const DocumentSchema = z.object({
+    openapi: z.string(),
+    info: z.object({ title: z.string(), version: z.string(), description: z.string() }),
+    servers: z.array(z.object({ url: z.string() })).min(1),
+    paths: z.record(z.string(), z.object({ get: OperationSchema })),
+    components: z.object({
+        schemas: z.record(z.string(), NodeSchema),
+        securitySchemes: z.object({ apiKey: z.object({ bearerFormat: z.string() }) }),
+    }),
+});
+
+export type DocField = { name: string; type: string; required: boolean; description?: string; enumValues?: string[] };
+export type DocParam = { name: string; type: string; required: boolean; description?: string; constraints: string };
+export type DocResponse = { status: string; description: string };
+export type DocEndpoint = {
+    method: "GET"; path: string; operationId: string; summary: string; tag: string;
+    params: DocParam[]; itemSchema: string; responses: DocResponse[];
+};
+export type IntegrationApiDoc = {
+    title: string; version: string; description: string; serverPath: string; bearerFormat: string;
+    endpoints: DocEndpoint[]; schemas: Record<string, DocField[]>;
+};
+
+const refName = (ref: string): string => ref.split("/").pop() ?? ref;
+
+const typeLabel = (node: JsonSchemaNode): string => {
+    if (node.$ref) return refName(node.$ref);
+    if (node.anyOf) return node.anyOf.map(typeLabel).join(" | ");
+    if (node.const !== undefined) return JSON.stringify(node.const);
+    const types = Array.isArray(node.type) ? node.type : node.type ? [node.type] : ["any"];
+    return types.map((t) => (t !== "null" && node.format ? `${t} (${node.format})` : t)).join(" | ");
+};
+
+const constraintsOf = (node: JsonSchemaNode): string => [
+    node.minimum !== undefined && `min ${node.minimum}`,
+    node.maximum !== undefined && `maks ${node.maximum}`,
+    node.minLength !== undefined && `min ${node.minLength} karakter`,
+    node.maxLength !== undefined && `maks ${node.maxLength} karakter`,
+    node.default !== undefined && `default ${String(node.default)}`,
+].filter((part): part is string => typeof part === "string").join(" · ");
+
+const fieldsOf = (node: JsonSchemaNode): DocField[] =>
+    Object.entries(node.properties ?? {}).map(([name, prop]) => ({
+        name,
+        type: typeLabel(prop),
+        required: node.required?.includes(name) ?? false,
+        description: prop.description,
+        enumValues: prop.enum,
+    }));
+
+// Halaman 200 = { status, data: { items: [$ref], next_cursor, server_time } }.
+const itemSchemaOf = (operation: z.infer<typeof OperationSchema>): string => {
+    const ref = operation.responses["200"]?.content?.["application/json"].schema.properties?.data?.properties?.items?.items?.$ref;
+    if (!ref) throw new Error(`OpenAPI: ${operation.operationId} tidak punya schema item pada response 200`);
+    return refName(ref);
+};
+
+export const parseIntegrationOpenApi = (raw: string): IntegrationApiDoc => {
+    const doc = DocumentSchema.parse(JSON.parse(raw));
+    return {
+        title: doc.info.title,
+        version: doc.info.version,
+        description: doc.info.description,
+        serverPath: doc.servers[0]!.url,
+        bearerFormat: doc.components.securitySchemes.apiKey.bearerFormat,
+        endpoints: Object.entries(doc.paths).map(([path, { get }]) => ({
+            method: "GET",
+            path,
+            operationId: get.operationId,
+            summary: get.summary,
+            tag: get.tags[0]!,
+            params: get.parameters.map((param) => ({
+                name: param.name, type: typeLabel(param.schema), required: param.required,
+                description: param.description, constraints: constraintsOf(param.schema),
+            })),
+            itemSchema: itemSchemaOf(get),
+            responses: Object.entries(get.responses).map(([status, response]) => ({ status, description: response.description })),
+        })),
+        schemas: Object.fromEntries(Object.entries(doc.components.schemas).map(([name, node]) => [name, fieldsOf(node)])),
+    };
+};
+
+export const INTEGRATION_OPENAPI_RAW: string = rawOpenApi;
+export const INTEGRATION_OPENAPI_FILENAME = "erp-integration-openapi.v1.json";
+export const integrationApiDoc: IntegrationApiDoc = parseIntegrationOpenApi(rawOpenApi);
+
+// Bila semua endpoint memakai parameter yang sama (urutan & nama), tampilkan sekali saja.
+export const sharedParamsOf = (endpoints: DocEndpoint[]): DocParam[] | null => {
+    const [first, ...rest] = endpoints;
+    if (!first) return null;
+    const key = (params: DocParam[]) => params.map((p) => `${p.name}:${p.type}:${p.constraints}`).join("|");
+    return rest.every((endpoint) => key(endpoint.params) === key(first.params)) ? first.params : null;
+};
