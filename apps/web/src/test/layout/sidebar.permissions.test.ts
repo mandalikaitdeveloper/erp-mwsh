@@ -560,4 +560,3 @@ describe("outlet stock menu", () => {
         expect(item?.url).toBe("/outlet/stock");
     });
 });
-
