@@ -2675,6 +2675,16 @@ test("every $ref resolves and item schemas are strict with date-time fields", ()
     expect(fg.properties).not.toHaveProperty("id");
     expect(JSON.stringify(doc.components.schemas)).not.toContain("$schema");
 });
+
+test("non-integer numbers are declared double so Go/TS clients do not fall back to float32", () => {
+    type Node = { type?: unknown; format?: string; anyOf?: Node[] };
+    const doubleOf = (node: Node | undefined): string | undefined =>
+        node?.format ?? node?.anyOf?.find((branch) => branch.type === "number")?.format;
+    const schemas = buildIntegrationOpenApi().components.schemas as Record<string, { properties?: Record<string, Node> }>;
+    expect(doubleOf(schemas.IntegrationOutlet?.properties?.latitude)).toBe("double");
+    expect(doubleOf(schemas.IntegrationOutlet?.properties?.longitude)).toBe("double");
+    expect(doubleOf(schemas.IntegrationFG?.properties?.size)).toBe("double");
+});
 ```
 
 - [ ] **Step 2: Jalankan, pastikan gagal**
@@ -2700,9 +2710,15 @@ const toSchema = (schema: z.ZodType): JsonSchema => {
         io: "output",
         unrepresentable: "any",
         override: (ctx) => {
-            if (ctx.zodSchema !== zDate) return;
-            for (const key of Object.keys(ctx.jsonSchema)) delete ctx.jsonSchema[key];
-            Object.assign(ctx.jsonSchema, { type: "string", format: "date-time" });
+            if (ctx.zodSchema === zDate) {
+                for (const key of Object.keys(ctx.jsonSchema)) delete ctx.jsonSchema[key];
+                Object.assign(ctx.jsonSchema, { type: "string", format: "date-time" });
+                return;
+            }
+            // Tanpa format, generator Go memilih float32 (koordinat 106.816667 terpotong); double = float64.
+            const type = ctx.jsonSchema.type;
+            const isNumber = type === "number" || (Array.isArray(type) && type.includes("number"));
+            if (isNumber && ctx.jsonSchema.format === undefined) ctx.jsonSchema.format = "double";
         },
     });
     return rest;
@@ -2877,7 +2893,7 @@ curl -s -H "Authorization: Bearer $ERP_API_KEY" \
   "https://<host-erp>/api/integration/v1/catalog/finished-goods?updated_since=2026-10-01T00:00:00Z&take=500"
 ```
 
-Generate client Go: `oapi-codegen -generate types,client -package erp docs/integration/openapi.v1.json > erp.gen.go`.
+Generate client Go: `oapi-codegen -generate types,client -package erp docs/integration/openapi.v1.json > erp.gen.go` (diverifikasi dengan `oapi-codegen v2.8.0` + Go 1.26: `go build` dan `go vet` bersih; koordinat dan `size` menjadi `*float64`).
 
 ## Catatan operasional
 

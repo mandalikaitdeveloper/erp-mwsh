@@ -30,3 +30,13 @@ test("every $ref resolves and item schemas are strict with date-time fields", ()
     expect(fg.properties).not.toHaveProperty("id");
     expect(JSON.stringify(doc.components.schemas)).not.toContain("$schema");
 });
+
+test("non-integer numbers are declared double so Go/TS clients do not fall back to float32", () => {
+    type Node = { type?: unknown; format?: string; anyOf?: Node[] };
+    const doubleOf = (node: Node | undefined): string | undefined =>
+        node?.format ?? node?.anyOf?.find((branch) => branch.type === "number")?.format;
+    const schemas = buildIntegrationOpenApi().components.schemas as Record<string, { properties?: Record<string, Node> }>;
+    expect(doubleOf(schemas.IntegrationOutlet?.properties?.latitude)).toBe("double");
+    expect(doubleOf(schemas.IntegrationOutlet?.properties?.longitude)).toBe("double");
+    expect(doubleOf(schemas.IntegrationFG?.properties?.size)).toBe("double");
+});

@@ -11,9 +11,15 @@ const toSchema = (schema: z.ZodType): JsonSchema => {
         io: "output",
         unrepresentable: "any",
         override: (ctx) => {
-            if (ctx.zodSchema !== zDate) return;
-            for (const key of Object.keys(ctx.jsonSchema)) delete ctx.jsonSchema[key];
-            Object.assign(ctx.jsonSchema, { type: "string", format: "date-time" });
+            if (ctx.zodSchema === zDate) {
+                for (const key of Object.keys(ctx.jsonSchema)) delete ctx.jsonSchema[key];
+                Object.assign(ctx.jsonSchema, { type: "string", format: "date-time" });
+                return;
+            }
+            // Tanpa format, generator Go memilih float32 (koordinat 106.816667 terpotong); double = float64.
+            const type = ctx.jsonSchema.type;
+            const isNumber = type === "number" || (Array.isArray(type) && type.includes("number"));
+            if (isNumber && ctx.jsonSchema.format === undefined) ctx.jsonSchema.format = "double";
         },
     });
     return rest;

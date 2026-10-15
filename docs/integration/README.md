@@ -58,7 +58,7 @@ curl -s -H "Authorization: Bearer $ERP_API_KEY" \
   "https://<host-erp>/api/integration/v1/catalog/finished-goods?updated_since=2026-10-01T00:00:00Z&take=500"
 ```
 
-Generate client Go: `oapi-codegen -generate types,client -package erp docs/integration/openapi.v1.json > erp.gen.go`.
+Generate client Go: `oapi-codegen -generate types,client -package erp docs/integration/openapi.v1.json > erp.gen.go` (diverifikasi dengan `oapi-codegen v2.8.0` + Go 1.26: `go build` dan `go vet` bersih; koordinat dan `size` menjadi `*float64`).
 
 ## Catatan operasional
 
