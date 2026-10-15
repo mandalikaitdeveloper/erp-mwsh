@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { Hono } from "hono";
 import prisma from "../../config/prisma.js";
 import { env } from "../../config/env.js";
@@ -9,6 +9,7 @@ import { requireScope } from "../../middleware/integration-scope.js";
 import { rateLimiter, rateLimitBlockKey } from "../../middleware/rate.limit.js";
 import { generateIntegrationKey } from "../../lib/integration-key.js";
 import { bumpIntegrationAuthGeneration, integrationRegistryKey, writeIntegrationRegistry } from "../../lib/integration-auth-registry.js";
+import { touchIntegrationKeyUsage } from "../../modules/integration/auth/integration-auth.service.js";
 import { encryptAccess } from "../../lib/paseto.js";
 import type { IntegrationClientContext } from "../../types/index.js";
 import { flushRedis, TEST_SUPERADMIN_ID } from "../setup.js";
@@ -100,6 +101,18 @@ describe("authenticateIntegration", () => {
         await Bun.sleep(100);
         const second = await prisma.integrationApiKey.findUniqueOrThrow({ where: { id: keyId } });
         expect(second.last_used_at?.getTime()).toBe(first.last_used_at?.getTime());
+    });
+
+    test("usage throttle failing on Redis is swallowed and skips the update (review S2)", async () => {
+        const { keyId } = await createIntegrationClientWithKey({ code: "usagedown" });
+        const setSpy = spyOn(redisClient, "set").mockRejectedValue(new Error("redis down"));
+        try {
+            await expect(touchIntegrationKeyUsage(keyId, "10.0.0.1")).resolves.toBeUndefined();
+        } finally {
+            setSpy.mockRestore();
+        }
+        const row = await prisma.integrationApiKey.findUniqueOrThrow({ where: { id: keyId } });
+        expect(row.last_used_at).toBeNull();
     });
 });
 

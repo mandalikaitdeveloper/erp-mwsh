@@ -36,7 +36,13 @@ export const resolveIntegrationKey = async (hash: string): Promise<IntegrationKe
 
 // Throttle via Redis SET NX: paling banyak satu UPDATE per key per menit.
 export const touchIntegrationKeyUsage = async (keyId: string, ip: string | null): Promise<void> => {
-    const first = await redisClient.set(`integration:key-used:${keyId}`, "1", "EX", USAGE_THROTTLE_SEC, "NX");
+    let first: string | null;
+    try {
+        first = await redisClient.set(`integration:key-used:${keyId}`, "1", "EX", USAGE_THROTTLE_SEC, "NX");
+    } catch {
+        // Redis down: lewati catatan penggunaan (best-effort). Kegagalan Redis sudah dilog oleh registry lookup.
+        return;
+    }
     if (first !== "OK") return;
     try {
         await prisma.integrationApiKey.update({ where: { id: keyId }, data: { last_used_at: new Date(), last_used_ip: ip } });
