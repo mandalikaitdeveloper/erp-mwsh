@@ -15,7 +15,7 @@
 ERP saat ini hanya melayani user manusia (PASETO access token + `requireActive` + `requirePerm` di `/api/app/*`). Spec ini menambah **jalur kedua yang terisolasi** untuk aplikasi internal lain:
 
 - Namespace baru `/api/integration/v1/*`, hanya menerima **API key per client**, tidak pernah token user.
-- Client dan key dikelola admin lewat halaman **Administrasi → Integrasi API** (`/settings/integrations`).
+- Client dan key dikelola admin lewat halaman **Administrasi → Integrasi API** (`/integration-client`).
 - Scope client berasal dari registry tersendiri di `@erp/shared`, terpisah dari permission user.
 - Kontrak wire tetap di `@erp/shared` (Zod), dan **OpenAPI 3.1** di-generate dari Zod untuk consumer non-TS (POS = Go).
 - Pilot: `GET /catalog/finished-goods` dan `GET /catalog/outlets` (read-only, full + incremental sync).
@@ -73,14 +73,14 @@ ERP saat ini hanya melayani user manusia (PASETO access token + `requireActive` 
 | Kontrak shared | `packages/shared/src/integration/` — `scope.ts` (registry scope), `client/client.schema.ts` (admin), `catalog/fg/fg.schema.ts`, `catalog/outlet/outlet.schema.ts`, `catalog/catalog.query.ts` (query + cursor) |
 | Permission user | `packages/shared/src/rbac/permissions.ts` → `CATALOG.system.integrationRead/integrationManage` |
 | Utilitas kriptografi key (business-agnostic) | `apps/api/src/lib/integration-key.ts` — generate, parse format, hash |
-| Middleware | `apps/api/src/middleware/integration-auth.ts` (`authenticateIntegration`), `apps/api/src/middleware/integration-scope.ts` (`requireScope`). Mengikuti preseden `middleware/active.ts` yang membaca DB |
+| Middleware | `apps/api/src/middleware/integration-auth.ts` (`authenticateIntegration`), `apps/api/src/middleware/integration-scope.ts` (`requireScope`). Lookup DB lewat `apps/api/src/modules/integration/auth/integration-auth.service.ts` (preseden: `middleware/rate.limit.ts` memanggil `modules/auth/auth.service.ts`) sehingga hanya service yang menyentuh Prisma |
 | Rate limiter | `apps/api/src/middleware/rate.limit.ts` — tambah `skipPathPrefixes` + varian identitas per client |
 | Modul integrasi (consumer-facing) | `apps/api/src/modules/integration/` — `integration.routes.ts` (mount v1), `catalog/fg/fg.{schema,service,controller,route}.ts`, `catalog/outlet/outlet.{schema,service,controller,route}.ts` |
 | Modul admin | `apps/api/src/modules/application/integration-client/integration-client.{schema,service,controller,route}.ts` |
 | Mount | `apps/api/src/app.ts` → `.route("/api/integration/v1", integrationRoutes)`; `app.routes.ts` → `/integration-clients` |
 | OpenAPI | `apps/api/scripts/integration-openapi.ts` → `docs/integration/openapi.v1.json`; script `integration:openapi` |
 | Dokumentasi consumer | `docs/integration/README.md` |
-| Frontend | `apps/web/src/features/integration/` + `apps/web/src/app/(application)/settings/integrations/{index,$code}.tsx` |
+| Frontend | `apps/web/src/features/integration-client/` + `apps/web/src/app/(application)/integration-client/{index,$code}.tsx` (leaf sama dengan modul BE `application/integration-client` agar lolos `module-parity`) |
 
 Struktur modul integrasi di luar `modules/application/` karena tidak berada di bawah `authenticate` + `requireActive` user (sejajar `modules/auth/`). Catalog service melakukan query Prisma sendiri (S1: tidak mengimpor `fg.service`/`outlet.service`).
 
@@ -193,7 +193,7 @@ Setiap mutasi admin yang memengaruhi otorisasi — revoke key, suspend/activate 
 
 ### 6.5 Format respons & error
 - Sukses via `sendSuccess`: `{ "status": "success", "data": ... }`.
-- Error via `errorHandler` yang ada: `{ success: false, error, message, code, requestId }`. Kode stabil baru: `INTEGRATION_UNAUTHORIZED`, `INTEGRATION_CLIENT_SUSPENDED`, `INTEGRATION_FORBIDDEN_SCOPE`, `INVALID_CURSOR`; reuse `RATE_LIMIT_EXCEEDED`, `VALIDATION_ERROR` (sudah ada).
+- Error via `errorHandler` yang ada: `{ success: false, error, message, code, requestId }`. Kode stabil baru: `INTEGRATION_UNAUTHORIZED`, `INTEGRATION_CLIENT_SUSPENDED`, `INTEGRATION_FORBIDDEN_SCOPE`; reuse `RATE_LIMIT_EXCEEDED`, `VALIDATION_ERROR` (sudah ada; validasi query/body = `422`, default `validate()` ERP).
 - Versi di path (`v1`). Perubahan aditif (field/endpoint baru) tetap `v1`; breaking → `v2` dengan `v1` dipertahankan selama masa transisi. Consumer wajib mengabaikan field tak dikenal (ditulis di README).
 
 ## 7. Endpoint Katalog (pilot)
@@ -203,17 +203,17 @@ Setiap mutasi admin yang memengaruhi otorisasi — revoke key, suspend/activate 
 | Param | Tipe | Aturan |
 |---|---|---|
 | `updated_since` | ISO-8601 date-time | opsional; mengaktifkan mode incremental |
-| `cursor` | string base64url | hanya valid bersama `updated_since`; tanpa `updated_since` → `400` |
-| `page` | `zQueryNumber` int ≥ 1, default 1 | hanya mode full; bersama `updated_since` → `400` |
+| `cursor` | string base64url | hanya valid bersama `updated_since`; tanpa `updated_since` → `422` |
+| `page` | `zQueryNumber` int ≥ 1, default 1 | hanya mode full; bersama `updated_since` → `422` |
 | `take` | `zQueryNumber` int 1–500, default 100 | kedua mode |
 
-Tidak ada `z.coerce` (R009). Cursor = base64url dari JSON `{ "u": "<updated_at ISO>", "s": "<slug>" }`, divalidasi Zod saat decode; rusak → `400 INVALID_CURSOR`.
+Tidak ada `z.coerce` (R009). Cursor = base64url dari JSON `{ "u": "<updated_at ISO>", "s": "<slug>" }`, divalidasi Zod saat decode; rusak → `422 VALIDATION_ERROR` (decode cursor dilakukan di schema query).
 
 ### 7.2 Mode
 
 | Mode | Filter | Urutan | Response `data` |
 |---|---|---|---|
-| Full (tanpa `updated_since`) | `deleted_at IS NULL` | `updated_at asc, slug asc` | `{ items, total, page, take }` (bentuk `PaginatedResponse` tanpa `query`) |
+| Full (tanpa `updated_since`) | `deleted_at IS NULL` | `slug asc` (lihat §17.5) | `{ items, total, page, take }` (bentuk `PaginatedResponse` tanpa `query`) |
 | Incremental (`updated_since`) | `updated_at > updated_since` **termasuk soft-deleted** (tombstone) | `updated_at asc, slug asc`, keyset `(updated_at, slug) > cursor` | `{ items, next_cursor }`; `next_cursor = null` = halaman terakhir |
 
 Incremental mengambil `take + 1` baris untuk menentukan `next_cursor` tanpa `count`.
@@ -241,7 +241,7 @@ Incremental mengambil `take + 1` baris untuk menentukan `next_cursor` tanpa `cou
 | `GET /` | `system:integration:read` | list `page/take/total`, filter `status`, `search` (code/name) |
 | `GET /:code` | read | detail + daftar key (`key_prefix`, `label`, `expires_at`, `revoked_at`, `last_used_*`, `created_*`, status turunan `ACTIVE/EXPIRED/REVOKED`). **Hash tidak pernah dikirim** |
 | `POST /` | `system:integration:manage` | `code`, `name`, `domain?`, `description?`, `scopes[]` (≥1, dari registry). Duplikat `code` → `400` (P2002, standar proyek). `201` |
-| `PATCH /:code` | manage | `name/domain/description/scopes` (`.partial()`); `code` immutable. Invalidate cache bila `scopes` berubah |
+| `PUT /:code` | manage | `name/domain/description/scopes` (`.partial()`); `code` immutable. Invalidate cache bila `scopes` berubah |
 | `POST /:code/suspend`, `POST /:code/activate` | manage | idempotent; invalidate cache |
 | `POST /:code/keys` | manage | `label`, `expires_at?` (harus di masa depan). Cek ≤2 key aktif di dalam `$transaction` dengan lock baris client (`SELECT ... FOR UPDATE`) untuk mencegah TOCTOU; melebihi → `409`. Response `201` berisi `api_key` plaintext **sekali** |
 | `POST /:code/keys/:prefix/revoke` | manage | set `revoked_at/by`; sudah revoked → `409`; invalidate cache. Tidak dapat dibatalkan |
@@ -252,9 +252,9 @@ Incremental mengambil `take + 1` baris untuk menentukan `next_cursor` tanpa `cou
 ## 9. Frontend
 
 - **RBAC:** `CATALOG.system.integrationRead` (`system:integration:read`) dan `integrationManage` (`system:integration:manage`); `is_system` tetap bypass.
-- **Sidebar:** grup **Administrasi** → item "Integrasi API" (`/settings/integrations`, ikon `PlugZap`/setara lucide), gate `integrationRead`.
-- **Route:** `settings/integrations/index.tsx` (list) dan `settings/integrations/$code.tsx` (detail), `beforeLoad: requirePermission(...)`, loader `ensureQueryData`.
-- **Feature** `apps/web/src/features/integration/`: `integration.service.ts`, `integration.queries.ts`, `use.integration.ts` (READ `useIntegrationClients`/`useIntegrationClient`; ACTION `useActionIntegrationClient...` untuk create/update/suspend/activate/create key/revoke dengan generic `<ResponseDTO, ApiClientError, RequestDTO>`), `components/`.
+- **Sidebar:** grup **Administrasi** → item "Integrasi API" (`/integration-client`, ikon `PlugZap` lucide), gate `integrationRead`.
+- **Route:** `integration-client/index.tsx` (list) dan `integration-client/$code.tsx` (detail), `beforeLoad: requirePermission(...)`, loader `ensureQueryData`.
+- **Feature** `apps/web/src/features/integration-client/`: `integration-client.service.ts`, `integration-client.queries.ts`, `use.integration-client.ts` (READ `useIntegrationClients`/`useIntegrationClient`; ACTION `useActionIntegrationClient...` untuk create/update/suspend/activate/create key/revoke dengan generic `<ResponseDTO, ApiClientError, RequestDTO>`), `components/`.
 - **List:** tabel (code, name, domain, badge scopes, status, jumlah key aktif, last used) + tombol "Tambah Client" dalam `<Can>` manage.
 - **Detail:** info client, edit (dialog form), suspend/activate (AlertDialog), tabel key, "Buat API Key" (dialog form label + expiry date picker shadcn), "Revoke" (AlertDialog).
 - **Dialog "API Key dibuat":** menampilkan `api_key` + tombol copy + peringatan "Key ini tidak akan ditampilkan lagi"; tidak dapat ditutup dengan klik di luar/Escape, hanya tombol "Saya sudah menyimpan". Nilai hanya di state lokal dialog; mutation `onSuccess` **tidak** menulis response ke query cache (hanya `invalidateQueries`).
@@ -275,7 +275,7 @@ Mengikuti `docs/conventions/testing-policy.md` (BE TDD wajib; FE TDD untuk schem
 
 | Layer | Cakupan |
 |---|---|
-| `@erp/shared` | schema catalog `.strict()` menolak field ekstra; query: kombinasi `updated_since`/`cursor`/`page` (valid & `400`), batas `take`; registry scope; schema admin (code regex, scopes ≥1 dari registry, `expires_at` masa depan) |
+| `@erp/shared` | schema catalog `.strict()` menolak field ekstra; query: kombinasi `updated_since`/`cursor`/`page` (valid & `422`), batas `take`; registry scope; schema admin (code regex, scopes ≥1 dari registry, `expires_at` masa depan) |
 | BE unit (`lib/integration-key`) | generate → parse → hash round-trip; format salah ditolak; prefix unik per generate |
 | BE unit (cursor, rate limiter) | encode/decode cursor, cursor dimanipulasi → error; identitas limiter per client; `skipPathPrefixes` |
 | BE integration catalog | full sync paging + total; incremental: perubahan + tombstone, keyset stabil saat record di-update di tengah paging (tidak ada yang terlewat), `next_cursor=null` di akhir; field terlarang tidak ada |
@@ -326,16 +326,16 @@ Gate setelah layer selesai: `backend-security-review`, `frontend-security-review
 |-----------|----------|-----------------------------|
 | Schema in `@erp/shared` only — BE re-exports (R005 / CS1) | yes | Semua schema di `packages/shared/src/integration/**`; file `*.schema.ts` BE hanya `export * from "@erp/shared/integration/..."` |
 | Schema 4-pair + Iron Law (R005) | yes | Admin client: 4 pasangan Request/Response/Query/Param; key: Request/Response/Param + `ResponseIntegrationApiKeyCreatedSchema` (response, bukan derived Request); update memakai `.partial()` di consumer. Catalog: Response + Query per feature; tanpa `RequestCreate*/RequestUpdate*` |
-| Mutation handler logActivity (R002) | yes | Semua POST/PATCH admin memanggil `logActivity`; catalog hanya GET |
+| Mutation handler logActivity (R002) | yes | Semua POST/PUT admin memanggil `logActivity`; catalog hanya GET |
 | ≥2 mutations → $transaction (R003) | yes | Create key (cek kuota + insert) dan revoke/suspend (update + baca hash untuk invalidasi) di `$transaction` |
 | Single mutation try/catch (R007) | yes | Create/update client memetakan P2002/P2025 via `lib/prisma-errors.ts` |
 | ApiResponse not c.json (R004) | yes | `sendSuccess` di semua controller (admin & catalog) |
 | Route default export (R006) | yes | Semua `*.route.ts` dan `integration.routes.ts` `export default` instance Hono |
-| DB-isolation — only service touches prisma (D1) | yes | Query di `*.service.ts`; middleware `integration-auth.ts` membaca DB mengikuti preseden `middleware/active.ts` (di luar `src/modules/**`) |
+| DB-isolation — only service touches prisma (D1) | yes | Query di `*.service.ts`; middleware `integration-auth.ts` tidak mengimpor Prisma; lookup lewat `integration-auth.service.ts` |
 | Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | yes | route→controller→service→schema; `lib/integration-key.ts` tanpa import modul (B1); catalog tidak mengimpor `fg.service`/`outlet.service` (S1); nama file memakai suffix yang disetujui |
 | Index design (backend-database) | yes | `integration_api_keys.key_hash`/`key_prefix` unique, `(client_id, revoked_at)`; `integration_clients.code` unique, `(status, name)`; tambah `(updated_at, slug)` di `finish_goods` & `outlets` untuk keyset |
 | Raw SQL safety (backend-service §B) | yes | Hanya `SELECT ... FOR UPDATE` pada client di create key: tagged template ber-parameter; keyset memakai Prisma `where` (`OR` + `AND`) bukan raw SQL |
-| HTTP status codes (backend-controller-routes) | yes | 200 read, 201 create client/key; 400 validasi/duplikat/cursor; 401/403 auth/scope; 409 kuota key/revoke ulang; 429 rate limit |
+| HTTP status codes (backend-controller-routes) | yes | 200 read, 201 create client/key; 422 validasi query/body/cursor; 400 duplikat `code` (P2002); 401/403 auth/scope; 409 kuota key/revoke ulang; 429 rate limit |
 | Type safety — no any, Record<string, any>, bare Function (R001) | yes | Snapshot cache divalidasi Zod saat dibaca dari Redis; `Hono<{ Variables: { integrationClient: IntegrationClientContext } }>` bertipe; tanpa `any` |
 | No z.coerce.* — strict contract + shared validated boundary helpers (R009/F007) | yes | Query memakai `zQueryNumber`; tanggal response `zDate`; `updated_since` divalidasi `z.iso.datetime()` lalu dikonversi eksplisit |
 | Testing — unit + integration (backend-testing) | yes | §11–§12; Postgres + Redis nyata via `app.request()` |
@@ -351,8 +351,19 @@ Gate setelah layer selesai: `backend-security-review`, `frontend-security-review
 | Mutation-hook naming (F002) | yes | Hook mutation bernama `useActionIntegration*`/`useFormIntegrationClient` |
 | Component ≤400 lines (F003, advisory) | yes (advisory) | List, detail, dialog form, dialog secret, tabel key dipecah per file |
 | useMutation explicit generic (F004) | yes | `<ResponseDTO, ApiClientError, RequestDTO>` di setiap `useMutation` |
-| No schema mirror — import from @erp/shared (F005, BLOCKING) | yes | Import langsung `@erp/shared/integration/client/client.schema`; form-only field (jika ada) via `.extend()` di `integration.form.schema.ts` |
+| No schema mirror — import from @erp/shared (F005, BLOCKING) | yes | Import langsung `@erp/shared/integration/client/client.schema`; form-only field (jika ada) via `.extend()` di `integration-client-form.schema.ts` |
 | No z.coerce.* — strict contract, FE converts at form boundary (F007, BLOCKING) | yes | `expires_at` dikonversi dari date picker ke ISO sebelum `apiFetch` |
 | No cross-feature .service.ts import (FS1) | yes | Feature `integration` hanya mengimpor service-nya sendiri |
 | Layer direction (FL1-FL3) | yes | schema → service → queries → hooks → components |
-| Leaf-prefix naming (FN1) | yes | `integration.service.ts`, `integration.queries.ts`, `use.integration.ts`; tanpa nama gabungan bertitik |
+| Leaf-prefix naming (FN1) | yes | `integration-client.service.ts`, `integration-client.queries.ts`, `use.integration-client.ts`; tanpa nama gabungan bertitik |
+
+## 17. Amandemen (2026-10-15, saat penulisan plan)
+
+Penyesuaian terhadap konvensi yang ditemukan saat membaca code untuk plan; tidak mengubah keputusan D1–D14:
+
+1. Validasi query/body = `422 VALIDATION_ERROR` (default `validate()` di `lib/validator.ts`), bukan `400`; kode `INVALID_CURSOR` dihapus — cursor di-decode di schema query.
+2. Update client memakai `PUT /:code` dengan body `.partial()` (pola `charge-category.route.ts`), bukan `PATCH`.
+3. Route FE `/integration-client` dan feature `features/integration-client/` agar leaf sama dengan modul BE `application/integration-client` (`scripts/parity/module-parity.ts`); route di bawah `/settings/*` akan gagal parity.
+4. `authenticateIntegration` tidak mengimpor Prisma; lookup key lewat `modules/integration/auth/integration-auth.service.ts` (preseden `rate.limit.ts` → `auth.service.ts`).
+5. Full sync diurutkan `slug asc` (bukan `updated_at, slug`): record yang di-update di tengah full sync tidak berpindah posisi, sehingga offset paging tidak melewatkan record lain.
+6. Global IP limiter memakai predikat `skip` (bukan `skipPathPrefixes`): hanya request `/api/integration/` yang membawa key **berformat valid** yang dilewati; request tanpa key/format salah tetap dihitung per IP agar tidak ada jalur tanpa rate limit sebelum autentikasi.
