@@ -52,12 +52,20 @@ Prompt templates:
   implementation.
 - `.agents/prompt-review.md` — cross-agent review: a read-only agent from another
   model family reviews the plan before execution and the code before finish.
+- `.agents/prompt-pipeline.md` — multi-agent pipeline: one Claude coordinator
+  runs the whole flow with two human sessions, dispatching BE/FE workers and a
+  cross-agent reviewer through the `orchestrated-pipeline` skill. When the
+  coordinator runs inside an Orca terminal, workers may be launched as Orca
+  supervised workers (`orca orchestration worker-start`); otherwise as direct
+  CLI launches. The user confirms the transport in the plan's Execution
+  Context; agents never infer it.
 
 When starting brainstorming, design, specification, or planning, read and
 follow `prompt-brainstorming.md`. When executing an approved spec/plan, read
 and follow `prompt-execution.md` before implementation. When reviewing another
 agent's plan or code, read and follow `prompt-review.md`; never review code you
-built.
+built. When the user asks to run a feature end to end with multiple agents,
+read and follow `prompt-pipeline.md`.
 
 ## Technical and testing policy
 
