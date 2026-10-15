@@ -1,0 +1,57 @@
+[
+ {
+  "case": "D1 summary: only active VIS-A, sku 1, total 25",
+  "ok": true,
+  "note": "rows=1"
+ },
+ {
+  "case": "D2 detail default hides qty <= 0",
+  "ok": true,
+  "note": "rows=1"
+ },
+ {
+  "case": "D3 toggle shows 0 and -3 rows",
+  "ok": true,
+  "note": "rows=3 url=http://localhost:3001/outlet/vis-a?include_zero=true&page=1&take=25&sortBy=code&sortOrder=asc"
+ },
+ {
+  "case": "T3 trash + both perms: badge and 'Stok tidak tersedia\u2026'",
+  "ok": true,
+  "note": ""
+ },
+ {
+  "case": "D4 detail with stock at 375 px: no page h-scroll",
+  "ok": true,
+  "note": ""
+ },
+ {
+  "case": "D/T3 no unexpected HTTP errors",
+  "ok": true,
+  "note": ""
+ },
+ {
+  "case": "T1 trash + info only: badge, no stock card",
+  "ok": true,
+  "note": ""
+ },
+ {
+  "case": "T1 no unexpected HTTP errors",
+  "ok": true,
+  "note": ""
+ },
+ {
+  "case": "T2 trash + stock only: full-page not found, no info",
+  "ok": true,
+  "note": ""
+ },
+ {
+  "case": "D5 stock only + active outlet: header from stock response, table visible",
+  "ok": true,
+  "note": ""
+ },
+ {
+  "case": "T2/D5 no unexpected HTTP errors",
+  "ok": true,
+  "note": ""
+ }
+]

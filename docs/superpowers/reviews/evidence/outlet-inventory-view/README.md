@@ -32,7 +32,27 @@
 
 Console errors: the only error in both runs is `401 POST /api/auth/refresh` on `/login` before submit (the app tries to refresh a session that does not exist yet). After login there were 0 HTTP 401 responses and 0 page errors.
 
-## Not covered visually (blocked)
+## Fixture run on `flamboyan_test` (closes the blocked cases)
 
-- Outlet in trash (spec §6.3 matrix): the dev database has no trashed outlet; a soft delete is a data write that was not approved. Covered by `apps/web/src/test/outlet/stock/stock-access.test.ts` and `detail-header.test.ts`.
-- Table with stock rows: the dev database has no outlet stock. Covered by the API service and route tests (`apps/api/src/test/outlet/stock/`).
+Whole-branch review r1 (Codex) returned BLOCKED because the trash matrix and a detail table with stock were not shown in a browser. The user chose option A: a temporary fixture on the disposable test database, so the dev database stays unchanged.
+
+- Fixture script: coordinator scratch `fixture.ts` (`setup` / `cleanup`). It refuses any database other than `flamboyan_test`.
+- Fixture: three accounts `vis-both@vis.test` (`outlet:read`, `outlet:stock:read`), `vis-info@vis.test` (`outlet:read`), `vis-stock@vis.test` (`outlet:stock:read`), all with `is_system: false`; outlet `vis-a` (active) with FG qty 25, 0 and -3 for 2026-10; outlet `vis-t` (in trash) with one stock row.
+- Servers: API `NODE_ENV=test bun src/server.ts` on :3000 (test database, Redis db 2), web `vite dev` on :3001. Both stopped after the run.
+- Cleanup: `fixture.ts cleanup` ran after each run. Remaining rows: 0 outlets `VIS-*`, 0 accounts `@vis.test`, 0 FG `VIS-*`.
+- `results-fixture.json` holds the run results. The layout scrolls inside the app shell, so full-page screenshots show the top of the page; the `*-table.png` files are element screenshots of the table.
+
+| Case | Actor | Result | File |
+|---|---|---|---|
+| D1 Summary shows only the active outlet, SKU 1, total 25; the trashed outlet is absent | both | PASS | `d1-summary-with-stock.png`, `d1-summary-with-stock-table.png` |
+| D2 Detail default hides qty ≤ 0 (1 row) | both | PASS | `d2-detail-with-stock-default.png`, `d2-detail-with-stock-default-table.png` |
+| D3 Switch "Tampilkan qty 0" shows 25, 0 and -3 (3 rows) | both | PASS | `d3-detail-include-zero-toggle.png`, `d3-detail-include-zero-table.png` |
+| D4 Detail with stock at 375 px, no page-level horizontal scroll | both | PASS | `d4-detail-with-stock-mobile.png` |
+| D5 Detail of an active outlet: header from the stock response, info card hidden, table visible | stock only | PASS | `d5-stock-only-detail-with-stock.png`, `d5-stock-only-detail-table.png` |
+| T1 Trashed outlet: "Di trash" badge, no stock card | info only | PASS | `t1-trash-info-only.png` |
+| T2 Trashed outlet: full-page "Outlet tidak ditemukan", no info card | stock only | PASS | `t2-trash-stock-only.png` |
+| T3 Trashed outlet: "Di trash" badge and "Stok tidak tersedia untuk outlet di trash." | both | PASS | `t3-trash-both-permissions.png` |
+
+HTTP errors: none in D1–D5 and T1–T3, except the expected 404 from the stock endpoint in T2 and `/auth/refresh` on `/login` before submit.
+
+All spec §6.3 permission × trash combinations and spec §7 visual cases now have browser evidence.
