@@ -31,7 +31,9 @@
         "check": "bun run check:conventions && bun run check:arch",
         "gate": "bun run check:conventions && bun run check:arch && bun run typecheck",
         "gen:feature": "bun scripts/gen-feature.ts",
-        "integration:openapi": "bun scripts/integration-openapi.ts"
+        "integration:openapi": "bun scripts/integration-openapi.ts",
+        "integration:seed-client": "bun scripts/seed-integration-client.ts",
+        "integration:smoke": "bun scripts/integration-smoke.ts"
     },
     "dependencies": {
         "@erp/shared": "workspace:*",
