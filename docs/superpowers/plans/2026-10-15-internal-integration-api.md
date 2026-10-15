@@ -4184,6 +4184,6 @@ Kode di repo adalah sumber kebenaran; blok kode di atas mencerminkan rencana awa
 | 5–9 | controller | api `bun run gate`; test per task | `flamboyan_test` + Redis | 0 | OpenAPI drift test, Go build/vet | — |
 | 10 | controller | api `bun run test` (suite penuh); `bun run check:security` | `flamboyan_test` | 1 (2 test seed) | 3333 lulus / 2 gagal pre-existing di `main` `f855e6f1` (`forecast-growth.seed.test.ts`); security PASS | 2 test seed (di luar scope) |
 | 11–14 | controller | web `bun run gate`; Playwright 29 skenario | API `NODE_ENV=test` + dev server | 0 | 13 screenshot di `docs/superpowers/reviews/assets/` | follow-up tabel mobile |
-| 15 | controller | shared gate 707; api gate + suite 3333; web gate 1284 (189 file); `check:security` PASS | `flamboyan_test` | 0 (kecuali 2 test seed pre-existing) | `go build`/`go vet` OK (`oapi-codegen v2.8.0`); reviewer independen + Codex diproses | skenario browser belum diulang setelah perbaikan FE terakhir |
+| 15 | controller | shared gate 707; api gate + suite 3333; web gate 1284 (189 file); `check:security` PASS | `flamboyan_test` | 0 (kecuali 2 test seed pre-existing) | `go build`/`go vet` OK (`oapi-codegen v2.8.0`); reviewer independen + Codex diproses | skenario browser diulang pada kode FE final (29/29) + 17 pengukuran dialog; tabel key di mobile = follow-up |
 
 Slot test DB/Redis: dimiliki satu controller sepanjang eksekusi; dilepas setelah suite terakhir selesai dan tidak ada proses runner tersisa.

@@ -17,7 +17,7 @@ Skill: frontend-security-review (checklist §1–§7), branch `feature/internal-
 | §7 Env / build-time secrets | Tidak ada variabel `VITE_*` baru. | Pass |
 
 Findings:
-- **Rendah (ditangani):** plaintext `api_key` tetap berada di mutation cache TanStack Query setelah `createKey.reset()` (default `gcTime` 5 menit); dibuktikan test scratch. Diperbaiki dengan `gcTime: 0` pada mutation `createKey`, dengan test RED→GREEN yang memeriksa mutation cache setelah `reset()`, dan komentar dialog dikoreksi. Skenario browser belum diulang setelah perubahan ini (alur secret tidak berubah; test hook memastikan `mutateAsync` tetap mengembalikan key).
+- **Rendah (ditangani):** plaintext `api_key` tetap berada di mutation cache TanStack Query setelah `createKey.reset()` (default `gcTime` 5 menit); dibuktikan test scratch. Diperbaiki dengan `gcTime: 0` pada mutation `createKey`, dengan test RED→GREEN yang memeriksa mutation cache setelah `reset()`, dan komentar dialog dikoreksi. Skenario browser kemudian diulang pada kode FE final: 29/29 lulus (termasuk Escape/klik-luar tidak menutup dialog dan key tidak ada di DOM setelah ditutup).
 - **Catatan UX (bukan keamanan):** kolom Aksi (Revoke) tabel key tersembunyi di layar 375 px sampai tabel digeser; dicatat di `2026-10-15-internal-integration-api-followups.md` atas keputusan user.
 - **Informasional:** screenshot evidence dialog secret dimasking sebelum disimpan; screenshot lain hanya memuat prefix key (bagian publik).
 

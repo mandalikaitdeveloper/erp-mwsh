@@ -58,10 +58,10 @@ export function IntegrationClientFormDialog({ client, open, onOpenChange }: Prop
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent>
+            <DialogContent className="sm:max-w-lg">
                 <DialogHeader className="flex flex-row items-center gap-3">
                     <div className="rounded-md bg-primary/10 p-2.5"><PlugZap className="size-5 text-primary" /></div>
-                    <div>
+                    <div className="text-left">
                         <DialogTitle className="text-base font-bold text-foreground">{isEdit ? "Ubah Client" : "Tambah Client"}</DialogTitle>
                         <DialogDescription className="text-[11px] text-muted-foreground">Domain hanya label identitas, bukan kontrol akses.</DialogDescription>
                     </div>
@@ -76,16 +76,17 @@ export function IntegrationClientFormDialog({ client, open, onOpenChange }: Prop
                         name="scopes"
                         render={({ field, fieldState }) => (
                             <fieldset className="flex flex-col gap-2">
-                                <legend className="mb-1 text-sm font-medium">Scope</legend>
+                                <legend className="mb-1 text-[10px] font-extrabold uppercase text-muted-foreground">Scope</legend>
                                 {INTEGRATION_SCOPES.map((scope) => (
                                     <div key={scope} className="flex items-start gap-2">
                                         <Checkbox
+                                            className="mt-0.5"
                                             id={`scope-${scope}`}
                                             checked={field.value.includes(scope)}
                                             onCheckedChange={(checked) =>
                                                 field.onChange(checked === true ? [...field.value, scope] : field.value.filter((s) => s !== scope))}
                                         />
-                                        <Label htmlFor={`scope-${scope}`} className="flex flex-col items-start gap-0.5">
+                                        <Label htmlFor={`scope-${scope}`} className="flex flex-col items-start gap-0.5 text-sm font-bold text-foreground">
                                             <span>{INTEGRATION_SCOPE_LABELS[scope].label}</span>
                                             <span className="text-[11px] font-normal text-muted-foreground">{INTEGRATION_SCOPE_LABELS[scope].description}</span>
                                         </Label>
