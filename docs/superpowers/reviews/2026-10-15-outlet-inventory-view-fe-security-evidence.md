@@ -29,12 +29,8 @@ Findings:
 2. **Informational — missing explicit error boundary for unexpected React render errors in stock card.** `apps/web/src/features/outlet/stock/components/stock-card.tsx:28`. The route defines an `errorComponent`, but the inner card relies on local error state.
    Proposed fix: Wrap `OutletStockCard` in a component error boundary to isolate render issues without crashing the whole detail layout.
 
-## Remediation
+Remediation: findings 1–2 recorded with proposed fixes for coordinator review at checkpoint. No findings fixed in this launch.
 
-The launch instructions require recording all findings with proposed fixes and stopping at the checkpoint. The coordinator will review findings before remediation in a subsequent session.
-
-## Re-review
-
-Frontend security review checklist §1–§7 was executed across all changed files in `apps/web`. Automated scanner `scripts/check-security-quality.ts` reports 0 static rule violations. All route guards and permission checks are in place and verified by tests.
+Re-review: frontend-security-review checklist §1–§7 executed across all changed files in apps/web. Automated scanner reports 0 static rule violations. All route guards and permission checks are in place and verified by tests.
 
 Status: PASS
