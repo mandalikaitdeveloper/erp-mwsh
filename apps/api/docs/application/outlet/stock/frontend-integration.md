@@ -56,7 +56,7 @@ A super admin has both permissions.
 - Change of a filter or of `period_month` resets `page` to 1. The query key changes with `period_month`, so each month has its own cache entry.
 - `search` is literal text. `%` and `_` do not act as wildcards.
 - `include_zero` goes on the URL as `true` or `false`. Other values return 422.
-- Summary and detail share 30 requests per minute per connection IP. If the API returns 429 `RATE_LIMIT_EXCEEDED`, wait for the window before you try again. Do not retry in a loop.
+- Summary and detail share 30 requests per minute per account (the subject of the Bearer token). If the API returns 429 `RATE_LIMIT_EXCEEDED`, wait for the window before you try again. Do not retry in a loop.
 - Both routes send `Cache-Control: no-store`.
 - `last_updated_at = null` means that the outlet has no stock row as of the month.
 - The stock is as accurate as the last monthly import or adjust. Show "Update terakhir" from `last_updated_at`.

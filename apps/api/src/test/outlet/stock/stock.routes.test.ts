@@ -75,7 +75,7 @@ test("GET /outlet/:slug still resolves after the /stock mount", async () => {
 
 test("summary and detail share one read budget after permission checks", async () => {
     const previous = env.NODE_ENV;
-    const key = rateLimitRequestKey("outlet-stock", "127.0.0.1");
+    const key = rateLimitRequestKey("outlet-stock", `account:${TEST_STAFF_ID}`);
     await redisClient.del(key);
     env.NODE_ENV = "production";
     try {
@@ -89,6 +89,8 @@ test("summary and detail share one read budget after permission checks", async (
             expect(response.status).toBe(429);
             expect((await response.json()).code).toBe("RATE_LIMIT_EXCEEDED");
         }
+        // A valid Bearer token counts per account, not per connection IP.
+        expect(await redisClient.exists(key)).toBe(1);
     } finally {
         env.NODE_ENV = previous;
         await redisClient.del(key);

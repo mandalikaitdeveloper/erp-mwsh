@@ -31,7 +31,7 @@ Reviewer: BE executor (claude-opus-5-5), task `task_3a8ac8223c65`. This is a sel
 
 Findings:
 
-1. **Low — no route rate limit on a heavy aggregate read.** `stock.route.ts:10-21`. The summary CTE reads every `fg_stocks` row with `period_month <= P` for all outlets. A user with the key can send many requests; only the global limiter (100 requests per 15 s per IP in production, `app.ts:80`) applies. The neighbor heavy reads `view.route.ts:13` and `safety-stock.route.ts:12` add a 30/minute limiter.
+1. **Low — no route rate limit on a heavy aggregate read.** `stock.route.ts:10-21`. The summary CTE reads every `fg_stocks` row with `period_month <= P` for all outlets. A user with the key can send many requests; only the global limiter (100 requests per 15 s per account in production, or per IP without a valid token, `app.ts:80`) applies. The neighbor heavy reads `view.route.ts:13` and `safety-stock.route.ts:12` add a 30/minute limiter.
    Proposed fix: add `rateLimiter({ namespace: "outlet-stock", maxRequests: 30, interval: 60, temporaryBlockDuration: 0, enableBlocking: false })` after `requirePerm` on both routes. Add a route test for 429 that follows `safety-stock.routes.test.ts`.
 2. **Low — no `Cache-Control: no-store` on business data.** `stock.controller.ts:7-16`. The neighbors `view.controller.ts:11` and `safety-stock.controller.ts:10` set it. A shared proxy or the browser can keep stock data after a permission change.
    Proposed fix: call `c.header("Cache-Control", "no-store")` in both handlers. Assert the header in `stock.routes.test.ts`.
@@ -46,7 +46,7 @@ The coordinator decided each finding with receiving-code-review and verified it 
 
 | Finding | Decision | Fix |
 |---|---|---|
-| 1 Low — no route rate limit | Accepted | `stock.route.ts`: one `rateLimiter({ namespace: "outlet-stock", maxRequests: 30, interval: 60, temporaryBlockDuration: 0, enableBlocking: false })` after `requirePerm` on both routes. Summary and detail share the budget. |
+| 1 Low — no route rate limit | Accepted | `stock.route.ts`: one `rateLimiter({ namespace: "outlet-stock", maxRequests: 30, interval: 60, temporaryBlockDuration: 0, enableBlocking: false })` after `requirePerm` on both routes. Summary and detail share the budget per account (`account:<token sub>`, `rate.limit.ts:63-69`). The limiter falls back to the connection IP only without a valid token; on these routes `authenticate` returns 401 first. |
 | 2 Low — no `Cache-Control` | Accepted | `stock.controller.ts`: `c.header("Cache-Control", "no-store")` in `listHandler` and `detailHandler`. |
 | 3 Low — years 0000–0099 | Accepted, with an extension | `stock.utils.ts`: `resolvePeriodMonth` uses `setUTCFullYear(year, month - 1, 1)` on a `Date(0)` base. `formatPeriodMonth` pads the year to 4 digits, so `0050-03` does not format as `50-03`. |
 | 4 Info — slug has no maximum length | Accepted risk, no code change | The slug is a bound parameter and gives 404 only, with no data exposure. `@erp/shared` is locked after the contract commit. |
@@ -57,12 +57,12 @@ Tests (RED before each fix, then GREEN):
 
 - `stock.utils.test.ts`: `resolvePeriodMonth("0050-03")` is `0050-03-01T00:00:00.000Z`, and `formatPeriodMonth` of that date is `"0050-03"`. RED received `1950-03-01T00:00:00.000Z`.
 - `stock.routes.test.ts`: summary and detail send `Cache-Control: no-store`. RED received `null`.
-- `stock.routes.test.ts`: with `env.NODE_ENV = "production"`, 30 permitted requests across summary and detail return 200, 30 requests with `outlet:read` only return 403 and do not use the budget, then both routes return 429 `RATE_LIMIT_EXCEEDED`. The test deletes `rateLimitRequestKey("outlet-stock", "127.0.0.1")` before and after. RED received 200.
+- `stock.routes.test.ts`: with `env.NODE_ENV = "production"`, 30 permitted requests across summary and detail return 200, 30 requests with `outlet:read` only return 403 and do not use the budget, then both routes return 429 `RATE_LIMIT_EXCEEDED`. The test deletes `rateLimitRequestKey("outlet-stock", `account:${TEST_STAFF_ID}`)` before and after, and asserts that this account key exists after the 429. RED received 200. Correction after cross-agent review round 1: the first version deleted the `127.0.0.1` key, which the limiter does not use for a valid Bearer token; the key-exists assertion failed with that key (received 0) and passes with the account key.
 - `stock.routes.test.ts` (added after the fix as an end-to-end check): `GET /stock/ostkr-a?period_month=0050-03` returns 200 with `period_month: "0050-03"` and passes `ResponseOutletStockDetailSchema`.
 
 Remediation: findings 1–3 fixed in `72507578`. Finding 4 accepted as risk.
 
-Re-review: backend-security-review §1–§4 repeated on `git diff 978c6b38..HEAD -- apps/api` at `72507578`. The limiter runs after `requirePerm` and before `validate`, so a request without the key cannot use the budget of a permitted user. The limiter key is `ratelimit:req:outlet-stock:<connection IP>`, with no user input in the key. `Cache-Control: no-store` is on both 200 responses. No new raw SQL, no new response field. `NODE_ENV=test bun test --serial src/test/outlet`: 138 pass, 0 fail. `bun run gate`: exit 0. `bun run check:security -- --base 978c6b38 --head HEAD`: see the result below.
+Re-review: backend-security-review §1–§4 repeated on `git diff 978c6b38..HEAD -- apps/api` at `72507578`. The limiter runs after `requirePerm` and before `validate`, so a request without the key cannot use the budget of a permitted user. The limiter key is `ratelimit:req:outlet-stock:account:<token sub>` for a valid Bearer token and `ratelimit:req:outlet-stock:<connection IP>` without one. The `sub` comes from a decrypted PASETO token, so the caller cannot choose another account's key. `Cache-Control: no-store` is on both 200 responses. No new raw SQL, no new response field. `NODE_ENV=test bun test --serial src/test/outlet`: 138 pass, 0 fail. `bun run gate`: exit 0. `bun run check:security -- --base 978c6b38 --head HEAD`: see the result below.
 
 Resolution: CLOSED — findings 1–3 fixed in 72507578, finding 4 accepted risk (bound parameter, 404 only; @erp/shared locked).
 

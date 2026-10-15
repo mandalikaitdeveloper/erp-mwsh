@@ -21,7 +21,7 @@ This sub-module shows the FG stock of each outlet as of a month. It reads the ex
 
 - Both routes are read-only. There is no body, no mutation, no `logActivity`, and no `$transaction`.
 - Both routes send `Cache-Control: no-store`.
-- Summary and detail share one Redis sliding window of 30 requests per minute per connection IP (namespace `outlet-stock`). The limiter runs after the permission check and before validation. When the budget is used, the routes return 429 `RATE_LIMIT_EXCEEDED`. There is no temporary block. Users behind one proxy or NAT share one budget.
+- Summary and detail share one Redis sliding window of 30 requests per minute per account (namespace `outlet-stock`). The account is the subject of a valid Bearer token. The limiter falls back to the connection IP only for a request without a valid token, but `authenticate` rejects such a request with 401 before it gets to these routes. The limiter runs after the permission check and before validation. When the budget is used, the routes return 429 `RATE_LIMIT_EXCEEDED`. There is no temporary block.
 - `outlet.route.ts` mounts `/stock` before `/:slug`. Thus an outlet with the slug `stock` cannot open at `GET /outlet/:slug`. The same risk exists for `sales` and `bardat`.
 - `outlet:stock:read` is a new permission key ("Lihat stok FG per outlet"). A user with this key sees the stock of all outlets.
 - `outlet:read` does not give access to these routes.
@@ -88,7 +88,7 @@ The responses do not include internal IDs (`Outlet.id`, `FinishGood.id`, `locati
 | 403 | The user does not have `outlet:stock:read`, or the account is not `ACTIVE` |
 | 404 | Detail only: the outlet does not exist or is in the trash. Message: "Outlet tidak ditemukan" |
 | 422 | Query or param is not valid (`validate`, `apps/api/src/lib/validator.ts`) |
-| 429 | More than 30 requests per minute from one connection IP to summary and detail together (`RATE_LIMIT_EXCEEDED`) |
+| 429 | More than 30 requests per minute from one account to summary and detail together (`RATE_LIMIT_EXCEEDED`) |
 | 500 | A `total_qty` sum is larger than `Number.MAX_SAFE_INTEGER`. The service stops instead of returning a wrong number. |
 
 ## 5. Data rules
