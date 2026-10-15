@@ -1,0 +1,27 @@
+import { useCallback } from "react";
+import { createFileRoute } from "@tanstack/react-router";
+import { QueryOutletStockSchema, type QueryOutletStockDTO } from "@erp/shared/outlet/stock/stock.schema";
+import { requirePermission } from "@/features/auth/require-permission";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { PERMISSIONS } from "@/shared/permissions";
+import { outletStockQueries } from "@/features/outlet/stock/stock.queries";
+import { OutletStockSummary } from "@/features/outlet/stock/components/summary-table";
+
+export const Route = createFileRoute("/(application)/outlet/stock/")({
+    validateSearch: (search) => QueryOutletStockSchema.parse(search),
+    beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.outlet.stockRead),
+    loaderDeps: ({ search }) => ({ search }),
+    loader: ({ context, deps }) => {
+        const user = context.store.get(currentUserAtom);
+        if (!user) return;
+        return context.queryClient.ensureQueryData(outletStockQueries.list(user.id, deps.search));
+    },
+    component: OutletStockPage,
+});
+
+function OutletStockPage() {
+    const query = Route.useSearch();
+    const go = Route.useNavigate();
+    const navigate = useCallback((search: QueryOutletStockDTO, replace = false) => { void go({ search, replace }); }, [go]);
+    return <OutletStockSummary query={query} navigate={navigate} />;
+}
