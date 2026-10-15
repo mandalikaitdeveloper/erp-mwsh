@@ -13,7 +13,7 @@ Plan:
 - [absolute or repository-relative path]
 
 Execution CLI:
-- [Codex CLI / AGY CLI / other]
+- [Codex CLI / AGY CLI / orchestrated-pipeline / other]
 
 Ikuti workflow execution repository. Wajib:
 
@@ -21,7 +21,10 @@ Ikuti workflow execution repository. Wajib:
    `docs/ai-development-flow.md`. Untuk product-domain, baca
    `docs/product-context.md`.
 2. Baca spec dan plan penuh sebelum menyentuh implementation file.
-3. Verifikasi plan punya `Execution Context`.
+3. Verifikasi plan punya `Execution Context`. Jika `Executor` bernilai
+   `orchestrated-pipeline`, load skill `orchestrated-pipeline` dan pastikan
+   `Transport`, `BE executor`, `FE executor`, `Reviewer`, dan `Review cap`
+   terisi; field kosong menghentikan eksekusi sama seperti mode kosong.
 4. Jika `Execution mode` kosong atau `PENDING`, STOP dan tanyakan:
 
    Pilih mode execution:
