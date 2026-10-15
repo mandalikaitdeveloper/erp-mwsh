@@ -70,7 +70,7 @@ export function PayTermDialog({ open, onOpenChange, poSlug, version, term, index
                 </div>
                 <div className="flex flex-col gap-1.5">
                     <Label className="text-[10px] font-extrabold uppercase text-muted-foreground" htmlFor="pay-doc-title">Judul</Label>
-                    <Input id="pay-doc-title" value={title} maxLength={120} onChange={(event) => setTitle(event.target.value)} className="h-9 text-xs" />
+                    <Input id="pay-doc-title" value={title} maxLength={120} disabled={busy} onChange={(event) => setTitle(event.target.value)} className="h-9 text-xs" />
                 </div>
                 <TermDocumentDropzone file={file} onFileChange={(next) => { setFile(next); if (next && !title) setTitle(defaultTermDocumentTitle(next.name)); }} />
                 </>

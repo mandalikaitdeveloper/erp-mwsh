@@ -31,8 +31,12 @@ export async function deleteObject(key: string): Promise<void> {
     }
 }
 
-export function presignUrl(key: string, expiresIn: number = env.S3_PRESIGNED_TTL_SEC): string {
-    return client.file(key).presign({ method: "GET", expiresIn });
+export function presignUrl(
+    key: string,
+    expiresIn: number = env.S3_PRESIGNED_TTL_SEC,
+    options: { contentDisposition?: string } = {},
+): string {
+    return client.file(key).presign({ method: "GET", expiresIn, ...options });
 }
 
 export function presignPutUrl(

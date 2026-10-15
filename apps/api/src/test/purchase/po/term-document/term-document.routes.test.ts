@@ -59,6 +59,9 @@ describe("term document routes", () => {
         expect((await app.request(base(po.slug, term), { method: "POST", headers: auth(superToken), body: form(pdf(), "RECEIPT") })).status).toBe(422);
         const noFile = new FormData(); noFile.append("document_type", "OTHER"); noFile.append("title", "x");
         expect((await app.request(base(po.slug, term), { method: "POST", headers: auth(superToken), body: noFile })).status).toBe(422);
+        const twoFiles = new FormData();
+        twoFiles.append("file", pdf()); twoFiles.append("file", pdf()); twoFiles.append("document_type", "OTHER"); twoFiles.append("title", "x");
+        expect((await app.request(base(po.slug, term), { method: "POST", headers: auth(superToken), body: twoFiles })).status).toBe(422);
         const big = await app.request(base(po.slug, term), { method: "POST", headers: auth(superToken), body: form(pdf(52 * 1024 * 1024)) });
         expect(big.status).toBe(413);
     });

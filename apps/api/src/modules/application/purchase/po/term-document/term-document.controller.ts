@@ -16,8 +16,9 @@ type PurchaseContext = Context<{ Variables: { user: RequestUser } }>;
 // validate() supports json/query/param only; multipart text fields are parsed here with the shared schema (precedent: me/signature).
 export const uploadTermDocumentHandler = async (c: PurchaseContext) => {
     const { slug, term_slug } = getValidated<ParamPurchaseOrderTermDocumentDTO>(c, "param");
-    const body = await c.req.parseBody();
+    const body = await c.req.parseBody({ all: true });
     const file = body["file"];
+    if (Array.isArray(file)) throw new ValidationError("Kirim satu file per unggahan", [{ path: ["file"], message: "Kirim satu file per unggahan" }]);
     if (!(file instanceof File)) throw new ValidationError("File dokumen wajib diisi", [{ path: ["file"], message: "File dokumen wajib diisi" }]);
     const parsed = RequestPurchaseOrderTermDocumentSchema.safeParse({ document_type: body["document_type"], title: body["title"] });
     if (!parsed.success) {

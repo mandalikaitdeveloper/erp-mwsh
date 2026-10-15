@@ -5,7 +5,7 @@ import { getTermDocumentDownload, removeTermDocument, uploadTermDocument } from 
 import type { RequestUser } from "../../../../types/index.js";
 import { ACTOR, orderedWithTerms, system, useTermDocumentFixture } from "./term-document.fixture.js";
 
-const { putSpy, deleteSpy } = useTermDocumentFixture();
+const { putSpy, deleteSpy, presignSpy } = useTermDocumentFixture();
 
 describe("PO detail with term documents", () => {
     test("detail groups active documents under their term and hides deleted ones", async () => {
@@ -139,6 +139,7 @@ describe("removeTermDocument and download", () => {
         const doc = await uploadTermDocument(po.slug, po.terms[0]!.slug, { document_type: "OTHER", title: "x" }, pdf(), system, ACTOR);
         await expect(getTermDocumentDownload(po.slug, po.terms[0]!.slug, doc.slug, staff(["purchase:po:import:read"]))).rejects.toMatchObject({ statusCode: 403 });
         expect((await getTermDocumentDownload(po.slug, po.terms[0]!.slug, doc.slug, staff(["purchase:po:local:read"]))).url).toContain(".pdf");
+        expect(presignSpy.mock.calls.at(-1)?.[2]).toEqual({ contentDisposition: "inline; filename*=UTF-8''inv.pdf" });
     });
 
     test("download and delete reject a document slug used under another term or another PO", async () => {

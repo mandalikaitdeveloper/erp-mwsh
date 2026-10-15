@@ -128,9 +128,11 @@ export const getTermDocumentDownload = async (
     assertPurchaseOrderPermission(actor, po.supplier, "read");
     const document = await prisma.purchaseOrderPaymentTermDocument.findFirst({
         where: { slug: documentSlug, term_slug: termSlug, deleted_at: null, po: { slug } },
-        select: { file_key: true },
+        select: { file_key: true, original_name: true },
     });
     if (!document) throw new NotFoundError("Dokumen tidak ditemukan");
     const ttl = env.S3_PRESIGNED_TTL_SEC;
-    return { url: presignUrl(document.file_key, ttl), expires_at: new Date(Date.now() + ttl * 1000) };
+    // RFC 5987 encoding keeps quotes, CR/LF and other control characters in original_name out of the header.
+    const contentDisposition = `inline; filename*=UTF-8''${encodeURIComponent(document.original_name || "dokumen")}`;
+    return { url: presignUrl(document.file_key, ttl, { contentDisposition }), expires_at: new Date(Date.now() + ttl * 1000) };
 };
