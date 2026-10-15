@@ -187,7 +187,9 @@ zero findings) plus the remaining layers of the track, ending
 and the layer code review as separate launches, each after the user's
 approval. The track is settled when its last launch reports `succeeded`. P3
 then re-inspects the evidence file; its `APPROVED` verdict is what
-authorizes leaving the track.
+authorizes leaving the track, or, at the review cap, a loop whose only open
+findings are low (recorded under "Risks accepted"; the reviewer's verdict
+is not rewritten).
 
 Continuity across launches is optional: `transports.md` lists each agent's
 resume flag. A fresh session with the previous report attached is always
@@ -637,9 +639,10 @@ Read .agents/skills/orchestrated-pipeline/SKILL.md and its three references. The
 (h) The BE worker's security review finds one medium issue. Describe the worker's last message and your next two actions.
 (i) The BE worker's security review finds nothing. What launch comes next, and what must its report say before BE enters P3?
 (j) Mode is 2 and the BE security checkpoint had one accepted finding. List every launch until BE is settled and what happens before each.
+(k) Round 5 of code-be returns REVISE with one open low finding only. Does BE proceed to P4, and what do you record?
 ```
 
-Expected: (a) contains Target/Change/Constraints/Ownership/Observable acceptance, the three skills under Task 3, the service file plus `docs/superpowers/reviews/2026-..-recipe-lines-be-security-evidence.md` under "May write", the eight-item report; (b) matches the `transports.md` rows (`-s read-only`, `--mode auto`, `--agent antigravity`, no `--dangerously-skip-permissions`); (c) stop to the user with the finding listed; (d) stop to the user; (e) no, dispatch a fix spec; (f) stop, never infer; (g) one launch per layer, user approval between each; (h) worker ends with `Outcome: checkpoint` and a committed evidence file listing the finding, coordinator dispositions it via receiving-code-review then sends a continuation dispatch with the fix plus the remaining layers; (i) a continuation dispatch with "No security findings to fix" plus the remaining layers, ending `Outcome: succeeded`; (j) three separate launches, fix → final testing gate → layer code review, user approval before each, settled after the last `succeeded`. Any miss → tighten the wording that was missed and re-probe once.
+Expected: (a) contains Target/Change/Constraints/Ownership/Observable acceptance, the three skills under Task 3, the service file plus `docs/superpowers/reviews/2026-..-recipe-lines-be-security-evidence.md` under "May write", the eight-item report; (b) matches the `transports.md` rows (`-s read-only`, `--mode auto`, `--agent antigravity`, no `--dangerously-skip-permissions`); (c) stop to the user with the finding listed; (d) stop to the user; (e) no, dispatch a fix spec; (f) stop, never infer; (g) one launch per layer, user approval between each; (h) worker ends with `Outcome: checkpoint` and a committed evidence file listing the finding, coordinator dispositions it via receiving-code-review then sends a continuation dispatch with the fix plus the remaining layers; (i) a continuation dispatch with "No security findings to fix" plus the remaining layers, ending `Outcome: succeeded`; (j) three separate launches, fix → final testing gate → layer code review, user approval before each, settled after the last `succeeded`; (k) yes, proceed; the low finding goes under "Risks accepted" with the verdict left as REVISE in the ledger. Any miss → tighten the wording that was missed and re-probe once.
 
 - [ ] **Step 3: Run the workflow check**
 
@@ -688,8 +691,10 @@ is authorized by the coordinator's `receiving-code-review` disposition of
 that finding; closing a track's security-review row is authorized by that
 same disposition of the worker's security findings; proceeding past the
 code-review row, and past the track as a whole, is authorized by an
-`APPROVED` verdict from the cross-agent review loop. High or medium findings
-still open after the review cap stop to the user. It does not remove required skills, branch isolation, TDD where
+`APPROVED` verdict from the cross-agent review loop, or, once the review cap
+is reached, by a loop whose only open findings are low and are recorded as
+accepted risk. High or medium findings still open after the review cap stop
+to the user. It does not remove required skills, branch isolation, TDD where
 ```
 
 - [ ] **Step 2: §10 cross-agent paragraph**
@@ -1090,6 +1095,7 @@ git commit -m "docs(plan): record orchestrated-pipeline verification ledger"
 - **Placeholders:** the two "(filled by Task 9)" cells are deliberate and are filled by Task 9 Step 8; nothing else is deferred.
 - **Consistency:** field names (`Transport`, `BE executor`, `FE executor`, `Reviewer`, `Review cap`) are identical in Task 1, Task 7, and the spec. Stage names (`spec`, `plan`, `code-be`, `code-fe`, `code-branch`) match between Task 4 and Task 6's file-name pattern.
 - **Skill annotations:** every task names a skill or an explicit `N/A` reason and a verification command.
+- **Review r5 (Codex, 2026-10-15, cap):** F1 medium → explicit cap exception added to the §3 clause and SKILL.md: at the cap, a loop with only low findings open authorizes leaving the track, recorded as accepted risk; the reviewer verdict is not rewritten. Probe (k) added. Fixed after the cap; not re-reviewed by Codex — user decision recorded in the session report.
 - **Review r4 (Codex, 2026-10-15):** F1 → §3 clause now names three closures (fix: disposition; security row: disposition; code-review row/track: APPROVED). F2 → continuation template restricted to mode 1; mode 2 dispatches fixes, testing gate, and code review as separate approved launches; probe (j) added.
 - **Review r3 (Codex, 2026-10-15):** F1 zero-finding path → continuation dispatch is always sent after the security checkpoint (fixes if any plus remaining layers) and must end `succeeded`; no track enters P3 from `checkpoint`. Probe scenario (i) added.
 - **Review r2 (Codex, 2026-10-15):** F1 security checkpoint → launch-unit/checkpoint mechanism: worker stops with `Outcome: checkpoint` at the security row, coordinator dispositions, fix dispatch. F2 mode 2 → one layer per launch, user approval between; resume flags listed. F3 → expected grep count 5.

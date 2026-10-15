@@ -114,7 +114,9 @@ zero findings) plus the remaining layers of the track, ending
 and the layer code review as separate launches, each after the user's
 approval. The track is settled when its last launch reports `succeeded`. P3
 then re-inspects the evidence file; its `APPROVED` verdict is what
-authorizes leaving the track.
+authorizes leaving the track, or, at the review cap, a loop whose only open
+findings are low (recorded under "Risks accepted"; the reviewer's verdict
+is not rewritten).
 
 Continuity across launches is optional: `transports.md` lists each agent's
 resume flag. A fresh session with the previous report attached is always

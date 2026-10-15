@@ -85,8 +85,10 @@ is authorized by the coordinator's `receiving-code-review` disposition of
 that finding; closing a track's security-review row is authorized by that
 same disposition of the worker's security findings; proceeding past the
 code-review row, and past the track as a whole, is authorized by an
-`APPROVED` verdict from the cross-agent review loop. High or medium findings
-still open after the review cap stop to the user. It does not remove required skills, branch isolation, TDD where
+`APPROVED` verdict from the cross-agent review loop, or, once the review cap
+is reached, by a loop whose only open findings are low and are recorded as
+accepted risk. High or medium findings still open after the review cap stop
+to the user. It does not remove required skills, branch isolation, TDD where
 `docs/conventions/testing-policy.md` requires it, the database/shared-contract
 gate, or fresh verification. It still stops for material ambiguity, missing
 authority, a failed baseline, a destructive action, or an unresolved external
