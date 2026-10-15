@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, type SearchSchemaInput } from "@tanstack/react-router";
 import { QueryOutletStockSchema, type QueryOutletStockDTO } from "@erp/shared/outlet/stock/stock.schema";
 import { requirePermission } from "@/features/auth/require-permission";
 import { currentUserAtom } from "@/features/auth/auth.store";
@@ -8,7 +8,7 @@ import { outletStockQueries } from "@/features/outlet/stock/stock.queries";
 import { OutletStockSummary } from "@/features/outlet/stock/components/summary-table";
 
 export const Route = createFileRoute("/(application)/outlet/stock/")({
-    validateSearch: (search) => QueryOutletStockSchema.parse(search),
+    validateSearch: (search: Record<string, unknown> & SearchSchemaInput) => QueryOutletStockSchema.parse(search),
     beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.outlet.stockRead),
     loaderDeps: ({ search }) => ({ search }),
     loader: ({ context, deps }) => {

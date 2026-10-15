@@ -1,4 +1,5 @@
 import type { ColumnDef } from "@tanstack/react-table";
+import { Link } from "@tanstack/react-router";
 import { Pencil, Trash2, History } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SortableHeader } from "@/components/ui/table/sortable";
@@ -48,9 +49,13 @@ export const OutletColumns = ({
             />
         ),
         cell: ({ row }) => (
-            <span className="font-mono text-[10px] font-bold text-primary bg-primary/5 px-1.5 py-0.5 rounded-sm border border-primary/20">
+            <Link
+                to="/outlet/$slug"
+                params={{ slug: row.original.slug }}
+                className="font-mono text-[10px] font-bold text-primary bg-primary/5 px-1.5 py-0.5 rounded-sm border border-primary/20 hover:underline inline-block"
+            >
                 {row.original.code}
-            </span>
+            </Link>
         ),
     },
     {
@@ -68,9 +73,13 @@ export const OutletColumns = ({
         ),
         cell: ({ row }) => (
             <div className="flex flex-col">
-                <span className="text-sm font-bold text-foreground leading-tight">
+                <Link
+                    to="/outlet/$slug"
+                    params={{ slug: row.original.slug }}
+                    className="text-sm font-bold text-foreground leading-tight hover:underline"
+                >
                     {row.original.name}
-                </span>
+                </Link>
                 <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-tight">
                     {row.original.slug}
                 </span>

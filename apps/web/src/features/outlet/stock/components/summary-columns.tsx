@@ -26,11 +26,10 @@ export const getOutletStockSummaryColumns = (props: {
             />
         ),
         cell: ({ row }) => (
-            // reason: technical limitation — /outlet/$slug route is generated in Task 12
             <Link
-                to={"/outlet/$slug" as never}
-                params={{ slug: row.original.slug } as never}
-                search={{ period_month: props.periodMonth } as never}
+                to="/outlet/$slug"
+                params={{ slug: row.original.slug }}
+                search={{ period_month: props.periodMonth }}
                 className="font-mono text-[10px] font-bold text-primary bg-primary/5 px-1.5 py-0.5 rounded-sm border border-primary/20 hover:underline"
             >
                 {row.original.code}
@@ -133,11 +132,10 @@ export const getOutletStockSummaryColumns = (props: {
         header: () => <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">AKSI</span>,
         cell: ({ row }) => (
             <Button asChild variant="ghost" size="xs">
-                {/* reason: technical limitation — /outlet/$slug route is generated in Task 12 */}
                 <Link
-                    to={"/outlet/$slug" as never}
-                    params={{ slug: row.original.slug } as never}
-                    search={{ period_month: props.periodMonth } as never}
+                    to="/outlet/$slug"
+                    params={{ slug: row.original.slug }}
+                    search={{ period_month: props.periodMonth }}
                     className="font-medium text-primary hover:underline"
                 >
                     Detail →

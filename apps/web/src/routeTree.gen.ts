@@ -35,6 +35,7 @@ import { Route as applicationMasterChargeCategoryIndexRouteImport } from './app/
 import { Route as applicationMasterExchangeRateIndexRouteImport } from './app/(application)/master/exchange-rate/index'
 import { Route as applicationMasterUnitIndexRouteImport } from './app/(application)/master/unit/index'
 import { Route as applicationMeAddressIndexRouteImport } from './app/(application)/me/address/index'
+import { Route as applicationOutletSlugIndexRouteImport } from './app/(application)/outlet/$slug/index'
 import { Route as applicationOutletBardatIndexRouteImport } from './app/(application)/outlet/bardat/index'
 import { Route as applicationOutletBardatUploadRouteImport } from './app/(application)/outlet/bardat/upload'
 import { Route as applicationOutletSalesIndexRouteImport } from './app/(application)/outlet/sales/index'
@@ -228,6 +229,12 @@ const applicationMeAddressIndexRoute =
   applicationMeAddressIndexRouteImport.update({
     id: '/me/address/',
     path: '/me/address/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationOutletSlugIndexRoute =
+  applicationOutletSlugIndexRouteImport.update({
+    id: '/outlet/$slug/',
+    path: '/outlet/$slug/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationOutletBardatIndexRoute =
@@ -537,6 +544,7 @@ export interface FileRoutesByFullPath {
   '/master/exchange-rate/': typeof applicationMasterExchangeRateIndexRoute
   '/master/unit/': typeof applicationMasterUnitIndexRoute
   '/me/address/': typeof applicationMeAddressIndexRoute
+  '/outlet/$slug/': typeof applicationOutletSlugIndexRoute
   '/outlet/bardat/': typeof applicationOutletBardatIndexRoute
   '/outlet/sales/': typeof applicationOutletSalesIndexRoute
   '/outlet/stock/': typeof applicationOutletStockIndexRoute
@@ -609,6 +617,7 @@ export interface FileRoutesByTo {
   '/master/exchange-rate': typeof applicationMasterExchangeRateIndexRoute
   '/master/unit': typeof applicationMasterUnitIndexRoute
   '/me/address': typeof applicationMeAddressIndexRoute
+  '/outlet/$slug': typeof applicationOutletSlugIndexRoute
   '/outlet/bardat': typeof applicationOutletBardatIndexRoute
   '/outlet/sales': typeof applicationOutletSalesIndexRoute
   '/outlet/stock': typeof applicationOutletStockIndexRoute
@@ -684,6 +693,7 @@ export interface FileRoutesById {
   '/(application)/master/exchange-rate/': typeof applicationMasterExchangeRateIndexRoute
   '/(application)/master/unit/': typeof applicationMasterUnitIndexRoute
   '/(application)/me/address/': typeof applicationMeAddressIndexRoute
+  '/(application)/outlet/$slug/': typeof applicationOutletSlugIndexRoute
   '/(application)/outlet/bardat/': typeof applicationOutletBardatIndexRoute
   '/(application)/outlet/sales/': typeof applicationOutletSalesIndexRoute
   '/(application)/outlet/stock/': typeof applicationOutletStockIndexRoute
@@ -759,6 +769,7 @@ export interface FileRouteTypes {
     | '/master/exchange-rate/'
     | '/master/unit/'
     | '/me/address/'
+    | '/outlet/$slug/'
     | '/outlet/bardat/'
     | '/outlet/sales/'
     | '/outlet/stock/'
@@ -831,6 +842,7 @@ export interface FileRouteTypes {
     | '/master/exchange-rate'
     | '/master/unit'
     | '/me/address'
+    | '/outlet/$slug'
     | '/outlet/bardat'
     | '/outlet/sales'
     | '/outlet/stock'
@@ -905,6 +917,7 @@ export interface FileRouteTypes {
     | '/(application)/master/exchange-rate/'
     | '/(application)/master/unit/'
     | '/(application)/me/address/'
+    | '/(application)/outlet/$slug/'
     | '/(application)/outlet/bardat/'
     | '/(application)/outlet/sales/'
     | '/(application)/outlet/stock/'
@@ -1136,6 +1149,13 @@ declare module '@tanstack/react-router' {
       path: '/me/address'
       fullPath: '/me/address/'
       preLoaderRoute: typeof applicationMeAddressIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/outlet/$slug/': {
+      id: '/(application)/outlet/$slug/'
+      path: '/outlet/$slug'
+      fullPath: '/outlet/$slug/'
+      preLoaderRoute: typeof applicationOutletSlugIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/outlet/bardat/': {
@@ -1509,6 +1529,7 @@ interface applicationRouteRouteChildren {
   applicationMasterExchangeRateIndexRoute: typeof applicationMasterExchangeRateIndexRoute
   applicationMasterUnitIndexRoute: typeof applicationMasterUnitIndexRoute
   applicationMeAddressIndexRoute: typeof applicationMeAddressIndexRoute
+  applicationOutletSlugIndexRoute: typeof applicationOutletSlugIndexRoute
   applicationOutletBardatIndexRoute: typeof applicationOutletBardatIndexRoute
   applicationOutletSalesIndexRoute: typeof applicationOutletSalesIndexRoute
   applicationOutletStockIndexRoute: typeof applicationOutletStockIndexRoute
@@ -1584,6 +1605,7 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
     applicationMasterExchangeRateIndexRoute,
   applicationMasterUnitIndexRoute: applicationMasterUnitIndexRoute,
   applicationMeAddressIndexRoute: applicationMeAddressIndexRoute,
+  applicationOutletSlugIndexRoute: applicationOutletSlugIndexRoute,
   applicationOutletBardatIndexRoute: applicationOutletBardatIndexRoute,
   applicationOutletSalesIndexRoute: applicationOutletSalesIndexRoute,
   applicationOutletStockIndexRoute: applicationOutletStockIndexRoute,
