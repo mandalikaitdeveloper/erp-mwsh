@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowLeft, AlertTriangle, Phone, MapPin, Warehouse, Globe } from "lucide-react";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Can } from "@/components/auth/can";
 import { usePageTitle } from "@/components/providers/page-title";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -14,6 +15,7 @@ import { useOutlet } from "../use.outlet";
 import { OutletStockCard } from "../stock/components/stock-card";
 import { shouldFetchOutletStock } from "../stock/stock-access";
 import { useOutletStockDetail } from "../stock/use.stock";
+import { resolveOutletHeaderSource } from "./detail-header";
 import type { QueryOutletStockDetailDTO } from "@erp/shared/outlet/stock/stock.schema";
 
 export function OutletDetail({
@@ -43,11 +45,14 @@ export function OutletDetail({
 
     const stockQuery = useOutletStockDetail(slug, query, enabled);
 
-    const displayName = outlet?.name ?? stockQuery.data?.outlet.name ?? slug;
-    const displayCode = outlet?.code ?? stockQuery.data?.outlet.code;
-    const displayType = outlet?.type ?? stockQuery.data?.outlet.type;
+    const headerSource = resolveOutletHeaderSource({
+        canInfo,
+        outlet,
+        isStockLoading: stockQuery.isLoading,
+        stockOutlet: stockQuery.data?.outlet,
+    });
 
-    usePageTitle(displayName ? `Detail Outlet — ${displayName}` : "Detail Outlet");
+    usePageTitle(headerSource.state !== "skeleton" ? `Detail Outlet — ${headerSource.name}` : "Detail Outlet");
 
     const sortedSupplies = useMemo(() => {
         if (!outlet?.supplies) return [];
@@ -80,40 +85,52 @@ export function OutletDetail({
             <Card className="rounded-md border-border shadow-none">
                 <CardHeader className="p-4 md:p-6">
                     <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                        <div className="flex flex-col gap-1.5">
-                            <h1 className="text-2xl font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent uppercase">
-                                {displayName}
-                            </h1>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                                {displayCode && (
-                                    <span className="font-mono text-[10px] font-bold text-primary bg-primary/5 px-1.5 py-0.5 rounded-sm border border-primary/20">
-                                        {displayCode}
-                                    </span>
-                                )}
-                                <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-tight">
-                                    {slug}
-                                </span>
-                                {isTrashed ? (
-                                    <span className="rounded-full px-2 py-0.5 text-[9px] font-black border uppercase tracking-widest bg-destructive/10 text-destructive border-destructive/25">
-                                        Di trash
-                                    </span>
-                                ) : (
-                                    <span className="rounded-full px-2 py-0.5 text-[9px] font-black border uppercase tracking-widest bg-success/10 text-success border-success/25">
-                                        Aktif
-                                    </span>
-                                )}
-                                {displayType && (
-                                    <span
-                                        className={cn(
-                                            "inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black uppercase border",
-                                            OUTLET_TYPE_STYLES[displayType] ?? "bg-muted text-foreground border-border",
-                                        )}
-                                    >
-                                        {OUTLET_TYPE_LABELS[displayType] ?? displayType}
-                                    </span>
-                                )}
+                        {headerSource.state === "skeleton" ? (
+                            <div className="flex flex-col gap-2">
+                                <Skeleton className="h-8 w-64" />
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    <Skeleton className="h-5 w-16" />
+                                    <Skeleton className="h-5 w-24" />
+                                    <Skeleton className="h-5 w-14 rounded-full" />
+                                    <Skeleton className="h-5 w-20 rounded-full" />
+                                </div>
                             </div>
-                        </div>
+                        ) : (
+                            <div className="flex flex-col gap-1.5">
+                                <h1 className="text-2xl font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent uppercase">
+                                    {headerSource.name}
+                                </h1>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    {headerSource.code && (
+                                        <span className="font-mono text-[10px] font-bold text-primary bg-primary/5 px-1.5 py-0.5 rounded-sm border border-primary/20">
+                                            {headerSource.code}
+                                        </span>
+                                    )}
+                                    <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-tight">
+                                        {slug}
+                                    </span>
+                                    {headerSource.isTrashed ? (
+                                        <span className="rounded-full px-2 py-0.5 text-[9px] font-black border uppercase tracking-widest bg-destructive/10 text-destructive border-destructive/25">
+                                            Di trash
+                                        </span>
+                                    ) : (
+                                        <span className="rounded-full px-2 py-0.5 text-[9px] font-black border uppercase tracking-widest bg-success/10 text-success border-success/25">
+                                            Aktif
+                                        </span>
+                                    )}
+                                    {headerSource.type && (
+                                        <span
+                                            className={cn(
+                                                "inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black uppercase border",
+                                                OUTLET_TYPE_STYLES[headerSource.type] ?? "bg-muted text-foreground border-border",
+                                            )}
+                                        >
+                                            {OUTLET_TYPE_LABELS[headerSource.type] ?? headerSource.type}
+                                        </span>
+                                    )}
+                                </div>
+                            </div>
+                        )}
                     </div>
                 </CardHeader>
 
