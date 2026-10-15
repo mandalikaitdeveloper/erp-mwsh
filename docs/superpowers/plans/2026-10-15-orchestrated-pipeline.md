@@ -1122,6 +1122,13 @@ git commit -m "docs(plan): record orchestrated-pipeline verification ledger"
 | 4 | 8a6a3ed4 | REVISE (2) | 0 after fixes | …-r4.md |
 | 5 (cap) | e387fc01 | REVISE (1 medium) | fixed in 5a6963f8, not re-reviewed → user decision | …-r5.md |
 
+### Whole-branch code review loop (Codex gpt-6.1-sol, read-only)
+
+| Round | Commit | Verdict | Open high/medium after disposition | File |
+|---|---|---|---|---|
+| 1 | fcb58c07 | REVISE (2 medium) | 0 after fixes in f7f76d0d | reviews/…-code-review-r1.md |
+| 2 | f7f76d0d | APPROVED | 0 | …-code-review-r2.md |
+
 ### Skill RED/GREEN probes
 
 | Probe | Result |
