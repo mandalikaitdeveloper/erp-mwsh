@@ -74,7 +74,7 @@ ERP saat ini hanya melayani user manusia (PASETO access token + `requireActive` 
 | Permission user | `packages/shared/src/rbac/permissions.ts` → `CATALOG.system.integrationRead/integrationManage` |
 | Utilitas kriptografi key (business-agnostic) | `apps/api/src/lib/integration-key.ts` — generate, parse format, hash |
 | Middleware | `apps/api/src/middleware/integration-auth.ts` (`authenticateIntegration`), `apps/api/src/middleware/integration-scope.ts` (`requireScope`). Lookup DB lewat `apps/api/src/modules/integration/auth/integration-auth.service.ts` (preseden: `middleware/rate.limit.ts` memanggil `modules/auth/auth.service.ts`) sehingga hanya service yang menyentuh Prisma |
-| Rate limiter | `apps/api/src/middleware/rate.limit.ts` — tambah `skipPathPrefixes` + varian identitas per client |
+| Rate limiter | `apps/api/src/middleware/rate.limit.ts` — tambah opsi `skip` + `identify` (identitas per client) |
 | Modul integrasi (consumer-facing) | `apps/api/src/modules/integration/` — `integration.routes.ts` (mount v1), `catalog/fg/fg.{schema,service,controller,route}.ts`, `catalog/outlet/outlet.{schema,service,controller,route}.ts` |
 | Modul admin | `apps/api/src/modules/application/integration-client/integration-client.{schema,service,controller,route}.ts` |
 | Mount | `apps/api/src/app.ts` → `.route("/api/integration/v1", integrationRoutes)`; `app.routes.ts` → `/integration-clients` |
@@ -174,19 +174,23 @@ validate("query", ...) → controller → service
 
 ### 6.1 `authenticateIntegration`
 1. Header `Authorization: Bearer erp_<prefix>_<secret>`; format tidak valid → `401 INTEGRATION_UNAUTHORIZED`.
-2. `hash = sha256(secret)`; baca Redis `integration:key:<hash>` (TTL 60 s). Miss → query `IntegrationApiKey` + `client` (select kolom yang dibutuhkan), lalu simpan snapshot `{ keyId, prefix, expires_at, revoked_at, client: { id, code, status, scopes } }`.
-3. Tolak:
-   - key tidak ada / `revoked_at` terisi / `expires_at <= now` / prefix tidak cocok → `401 INTEGRATION_UNAUTHORIZED`, pesan generik `"Invalid API key"`; alasan rinci hanya di log server.
+2. **Bucket kegagalan auth (F1):** sebelum lookup, cek `integration:authfail:<ip>`; bila ≥ `INTEGRATION_AUTH_FAIL_LIMIT` (default 30) dalam jendela 300 s → `429 RATE_LIMIT_EXCEEDED` + `Retry-After: 300`. Setiap penolakan `401` (format salah, key tak dikenal, revoked, expired, prefix tak cocok) menambah counter (`INCR` + `EXPIRE 300` pada pembuatan). Request sukses tidak pernah dihitung, sehingga traffic sah tidak terdampak. IP = `getConnInfo` (fallback `"unknown"`).
+3. `hash = sha256(secret)`; baca snapshot + generasi dalam satu `MGET [integration:key:<hash>, integration:auth-gen]`. Snapshot dipakai hanya jika `snapshot.gen === currentGen` (§6.2). Selain itu: baca `currentGen` **sebelum** query DB, query `IntegrationApiKey` + `client`, simpan snapshot `{ gen, keyId, prefix, expiresAt, revokedAt, client: { id, code, status, scopes } }` dengan TTL 60 s.
+4. Tolak:
+   - key tidak ada / `revoked_at` terisi / `expires_at <= now` (dibandingkan waktu request) / prefix tidak cocok → `401 INTEGRATION_UNAUTHORIZED`, pesan generik `"Invalid API key"`; alasan rinci hanya di log server.
    - `client.status = SUSPENDED` → `403 INTEGRATION_CLIENT_SUSPENDED`.
-4. `c.set("integrationClient", { id, code, scopes, keyId })`.
-5. `last_used_at`/`last_used_ip`: Redis `SET integration:key-used:<keyId> 1 NX EX 60`; bila set berhasil, update DB fire-and-forget dengan `.catch` yang me-log error (bukan floating promise tanpa handler). `last_used_ip` = `getConnInfo` (di belakang proxy berisi IP proxy — dicatat di README sebagai keterbatasan).
+5. `c.set("integrationClient", { id, code, scopes, keyId })`.
+6. `last_used_at`/`last_used_ip`: Redis `SET integration:key-used:<keyId> 1 NX EX 60`; bila berhasil, update DB fire-and-forget dengan `.catch` yang me-log error. `last_used_ip` = `getConnInfo` (di belakang proxy berisi IP proxy — dicatat di README).
 
-### 6.2 Konsistensi cache
-Setiap mutasi admin yang memengaruhi otorisasi — revoke key, suspend/activate client, ubah `scopes` — **menghapus** cache semua key client tersebut (`DEL integration:key:<hash>` per key; hash dibaca dari DB di transaksi yang sama). Revoke/suspend/scope efektif pada request berikutnya; TTL 60 s hanya jaring pengaman jika DEL gagal (gagal DEL di-log sebagai error).
+### 6.2 Konsistensi cache — generation counter (F2)
+- Satu counter global `integration:auth-gen` (tanpa TTL). Setiap mutasi admin yang memengaruhi otorisasi — revoke key, suspend/activate, ubah client (termasuk `scopes`) — menjalankan `INCR integration:auth-gen` **setelah transaksi DB commit**.
+- Snapshot menyimpan `gen` yang dibaca **sebelum** query DB. Race "request A membaca DB → admin revoke + INCR → A menulis snapshot lama" menghasilkan snapshot dengan `gen` lama yang diabaikan pada request berikutnya → revoke berlaku seketika.
+- Counter global (bukan per client) karena sebelum lookup DB server belum tahu client pemilik key; mutasi admin jarang sehingga invalidasi menyeluruh tidak berdampak berarti.
+- Bila `INCR` gagal (Redis bermasalah), error di-log; batas atas status basi = TTL snapshot 60 s. Bila Redis tidak dapat dibaca, auth jatuh ke DB (fail-closed terhadap status basi).
 
 ### 6.3 Rate limit
-- `rate.limit.ts` mendapat opsi `skipPathPrefixes: string[]`; global limiter memakai `["/api/integration/"]` sehingga request integrasi tidak menambah counter IP. Block check global tetap jalan (IP yang sudah diblok tetap diblok).
-- `integrationRateLimit`: namespace `integration`, identitas `client:<code>`, default `INTEGRATION_RATE_LIMIT_PER_MIN=600` (env, divalidasi di `config/env.ts`). Melebihi → `429 RATE_LIMIT_EXCEEDED` + header `Retry-After`. Mengikuti perilaku limiter yang ada: di-skip pada `NODE_ENV=test`, sehingga logika diuji di level fungsi.
+- `rate.limit.ts` mendapat opsi `skip(c)` dan `identify(c)`. Global IP limiter memakai `skip: isIntegrationKeyRequest` — hanya request `/api/integration/` dengan key **berformat valid** yang dilewati; key palsu berformat valid dibatasi oleh bucket kegagalan auth (§6.1 langkah 2), sehingga tidak ada jalur tanpa batas.
+- `integrationRateLimit`: namespace `integration`, identitas `client:<code>`, default `INTEGRATION_RATE_LIMIT_PER_MIN=600` (env). Melebihi → `429 RATE_LIMIT_EXCEEDED` + header `Retry-After`. Mengikuti limiter yang ada (di-skip pada `NODE_ENV=test`), sehingga diuji di level fungsi; bucket kegagalan auth **tidak** di-skip pada test.
 
 ### 6.4 `requireScope(scope: IntegrationScope)`
 `integrationClient.scopes` tidak mengandung scope → `403 INTEGRATION_FORBIDDEN_SCOPE`.
@@ -206,6 +210,8 @@ Setiap mutasi admin yang memengaruhi otorisasi — revoke key, suspend/activate 
 | `cursor` | string base64url | hanya valid bersama `updated_since`; tanpa `updated_since` → `422` |
 | `page` | `zQueryNumber` int ≥ 1, default 1 | hanya mode full; bersama `updated_since` → `422` |
 | `take` | `zQueryNumber` int 1–500, default 100 | kedua mode |
+| `codes` | daftar `code` dipisah koma, 1–100 item, unik | kedua mode; filter `code IN (...)` (kebutuhan Ecommerce: beberapa SKU sekaligus) |
+| `search` | string 1–100 | kedua mode; `code` atau `name` mengandung (case-insensitive) |
 
 Tidak ada `z.coerce` (R009). Cursor = base64url dari JSON `{ "u": "<updated_at ISO>", "s": "<slug>" }`, divalidasi Zod saat decode; rusak → `422 VALIDATION_ERROR` (decode cursor dilakukan di schema query).
 
@@ -230,9 +236,12 @@ Incremental mengambil `take + 1` baris untuk menentukan `next_cursor` tanpa `cou
 
 **Tidak diekspos:** `id`, `updated_by`, `supplies`.
 
-### 7.5 Keterbatasan & verifikasi
-- **Rename kategori/unit tidak menaikkan `updated_at` FG** → incremental tidak membawa nama baru. Mitigasi: README menganjurkan full sync berkala (mis. harian).
-- Soft delete FG via `prisma.update` (`fg.service.ts`) menaikkan `updated_at` → tombstone terdeteksi. Plan wajib memverifikasi (grep + test) bahwa tidak ada jalur raw SQL / import massal yang mengubah `finish_goods`/`outlets` tanpa memperbarui `updated_at`; jalur yang ditemukan dicatat sebagai temuan dan diputuskan bersama user sebelum lanjut.
+### 7.5 Kontrak sinkronisasi, keterbatasan & verifikasi
+- **Replay window (F3):** `updated_at` diisi saat statement dijalankan, sedangkan transaksi bisa commit belakangan (terpanjang saat ini `fg.service.ts` timeout 120 s). Consumer **wajib** memakai `updated_since = max(updated_at diterima) − 5 menit` dan melakukan upsert idempoten per `slug`. Invarian: setiap transaksi yang menulis `finish_goods`/`outlets` harus ber-timeout < 5 menit; menaikkan timeout di atas itu wajib menaikkan replay window di README.
+- **Penghapusan permanen (F4):** penonaktifan barang memakai `status` (mis. `DISCONTINUE`) dan tetap terlihat. Soft delete muncul sebagai tombstone di incremental. Purge trash (`fg.service.ts` `DELETE FROM finish_goods`, `outlet.service.ts` `deleteMany`) menghapus row permanen sehingga **tidak** terlihat di incremental. Consumer **wajib** full sync minimal setiap 24 jam dan merekonsiliasi: record lokal yang tidak ada di full sync dinonaktifkan/dihapus. Batas konsistensi penghapusan permanen = interval full sync.
+- **Rename kategori/unit** tidak menaikkan `updated_at` FG → diperbaiki oleh full sync berkala yang sama.
+- **Harga jual tidak tersedia:** ERP tidak memiliki harga jual FG; harga tetap dimiliki Ecommerce.
+- Plan wajib memverifikasi (grep + test) bahwa tidak ada jalur raw SQL `UPDATE` yang mengubah `finish_goods`/`outlets` tanpa memperbarui `updated_at`; temuan diputuskan bersama user sebelum lanjut.
 
 ## 8. Admin API (`/api/app/integration-clients`)
 
@@ -257,6 +266,7 @@ Incremental mengambil `take + 1` baris untuk menentukan `next_cursor` tanpa `cou
 - **Feature** `apps/web/src/features/integration-client/`: `integration-client.service.ts`, `integration-client.queries.ts`, `use.integration-client.ts` (READ `useIntegrationClients`/`useIntegrationClient`; ACTION `useActionIntegrationClient...` untuk create/update/suspend/activate/create key/revoke dengan generic `<ResponseDTO, ApiClientError, RequestDTO>`), `components/`.
 - **List:** tabel (code, name, domain, badge scopes, status, jumlah key aktif, last used) + tombol "Tambah Client" dalam `<Can>` manage.
 - **Detail:** info client, edit (dialog form), suspend/activate (AlertDialog), tabel key, "Buat API Key" (dialog form label + expiry date picker shadcn), "Revoke" (AlertDialog).
+- **Error form (F5):** bila `handleApiFormError` mengembalikan `false` (409 kuota key, 400 duplikat tanpa details, 5xx), tampilkan `form.setError("root", { message })` di atas tombol aksi; path `expires_at` dari server dipetakan ke field `expires_on`.
 - **Dialog "API Key dibuat":** menampilkan `api_key` + tombol copy + peringatan "Key ini tidak akan ditampilkan lagi"; tidak dapat ditutup dengan klik di luar/Escape, hanya tombol "Saya sudah menyimpan". Nilai hanya di state lokal dialog; mutation `onSuccess` **tidak** menulis response ke query cache (hanya `invalidateQueries`).
 - Pilihan scope dari `INTEGRATION_SCOPES` (checkbox shadcn), bukan teks bebas.
 - shadcn `components/ui/` saja (DS-N01–N04), light-only, mengikuti `docs/DESIGN.md`.
@@ -277,7 +287,7 @@ Mengikuti `docs/conventions/testing-policy.md` (BE TDD wajib; FE TDD untuk schem
 |---|---|
 | `@erp/shared` | schema catalog `.strict()` menolak field ekstra; query: kombinasi `updated_since`/`cursor`/`page` (valid & `422`), batas `take`; registry scope; schema admin (code regex, scopes ≥1 dari registry, `expires_at` masa depan) |
 | BE unit (`lib/integration-key`) | generate → parse → hash round-trip; format salah ditolak; prefix unik per generate |
-| BE unit (cursor, rate limiter) | encode/decode cursor, cursor dimanipulasi → error; identitas limiter per client; `skipPathPrefixes` |
+| BE unit (cursor, rate limiter) | encode/decode cursor, cursor dimanipulasi → error; identitas limiter per client; `skip`; bucket kegagalan auth; generation counter |
 | BE integration catalog | full sync paging + total; incremental: perubahan + tombstone, keyset stabil saat record di-update di tengah paging (tidak ada yang terlewat), `next_cursor=null` di akhir; field terlarang tidak ada |
 | BE integration security | matriks §12 |
 | BE admin routes | 401/403 per permission; create/update/suspend/activate/create key/revoke; maks 2 key aktif (termasuk dua request paralel → satu `409`); plaintext hanya di response create; hash tidak pernah muncul; `logActivity` tercatat tanpa secret |
@@ -297,6 +307,10 @@ Test DB/Redis memakai slot test yang ditetapkan controller sesuai `.claude/CLAUD
 7. Response catalog lolos parse schema `.strict()` (tanpa `id`, `updated_by`, `forecast_*`, `supplies`).
 8. Secret dan hash tidak muncul di response admin selain create, tidak di activity log, tidak di application log.
 9. Rate limit per client → `429` + `Retry-After` (level fungsi); request integrasi tidak menambah counter global IP.
+10. Key palsu berformat valid berulang dari satu IP → `429` setelah batas kegagalan auth (F1).
+11. Snapshot ber-generasi lama yang ditulis setelah revoke diabaikan → `401` (F2).
+12. Row ber-`updated_at` lebih awal yang "commit terlambat" terbaca dengan replay window 5 menit (F3).
+13. Soft delete → purge → full sync tidak memuat record dan incremental tidak memuat tombstone (F4, perilaku terdokumentasi).
 
 Gate setelah layer selesai: `backend-security-review`, `frontend-security-review`, evidence di `docs/superpowers/reviews/` untuk `bun run check:security`.
 
@@ -305,17 +319,20 @@ Gate setelah layer selesai: `backend-security-review`, `frontend-security-review
 1. Admin dengan `system:integration:manage` membuat client `pos` dengan scope `integration:catalog:read`, menerbitkan key, dan melihat key lengkap **sekali**.
 2. `curl -H "Authorization: Bearer erp_..." /api/integration/v1/catalog/finished-goods` dan `/catalog/outlets` mengembalikan item sesuai §7.3/§7.4.
 3. Incremental sync dengan `updated_since` mengembalikan perubahan + tombstone dan berakhir pada `next_cursor = null`.
-4. Revoke key, suspend client, atau penghapusan scope memutus akses pada request berikutnya.
+4. Revoke key, suspend client, atau perubahan scope memutus akses pada request berikutnya, termasuk bila request konkuren menulis snapshot lama ke cache (generation counter).
 5. Client dengan 2 key aktif tidak dapat membuat key ketiga (`409`).
 6. `docs/integration/openapi.v1.json` lolos test struktural OpenAPI 3.1 (§10), drift test lulus, dan sekali berhasil di-generate dengan `oapi-codegen` (evidence).
 7. Semua test di §11–§12 lulus; tidak ada regresi pada suite `api`/`web`/`shared` yang terdampak; gate `check`/`gate` lulus.
+8. `?codes=A,B` mengembalikan tepat FG ber-`code` tersebut; `?search=` mencari di `code`/`name`; key palsu berulang dari satu IP berakhir `429`.
+9. README memuat kontrak replay window 5 menit, rekonsiliasi full sync ≤ 24 jam, dan padanan endpoint dengan dokumen kebutuhan Ecommerce.
 
 ## 14. Risiko
 
 | Risiko | Mitigasi |
 |---|---|
 | Key bocor dapat dipakai dari mana pun (tanpa IP allowlist) | HTTPS, expiry opsional, `last_used_*` terlihat di admin, revoke seketika, prefix `erp_` memudahkan secret scanning |
-| Cache Redis menyimpan status lama | DEL eksplisit pada setiap mutasi otorisasi; TTL 60 s sebagai batas atas |
+| Cache Redis menyimpan status lama | Generation counter global (§6.2); TTL 60 s hanya batas atas bila `INCR` gagal |
+| Kebutuhan Ecommerce lain (stok, reservasi, movement, adjustment, allowlist barang/gudang, harga) | Di luar spec ini; butuh spec domain stok real-time + reservasi (ERP saat ini menyimpan stok sebagai snapshot bulanan) |
 | Redis down | Lookup jatuh ke DB (cache miss path); limiter mengikuti perilaku limiter yang ada |
 | `updated_at` tidak naik pada jalur tertentu | Verifikasi di plan (§7.5) + anjuran full sync berkala |
 | `last_used_ip` berisi IP proxy | Didokumentasikan; tidak dipakai untuk keputusan akses |
@@ -366,4 +383,18 @@ Penyesuaian terhadap konvensi yang ditemukan saat membaca code untuk plan; tidak
 3. Route FE `/integration-client` dan feature `features/integration-client/` agar leaf sama dengan modul BE `application/integration-client` (`scripts/parity/module-parity.ts`); route di bawah `/settings/*` akan gagal parity.
 4. `authenticateIntegration` tidak mengimpor Prisma; lookup key lewat `modules/integration/auth/integration-auth.service.ts` (preseden `rate.limit.ts` → `auth.service.ts`).
 5. Full sync diurutkan `slug asc` (bukan `updated_at, slug`): record yang di-update di tengah full sync tidak berpindah posisi, sehingga offset paging tidak melewatkan record lain.
-6. Global IP limiter memakai predikat `skip` (bukan `skipPathPrefixes`): hanya request `/api/integration/` yang membawa key **berformat valid** yang dilewati; request tanpa key/format salah tetap dihitung per IP agar tidak ada jalur tanpa rate limit sebelum autentikasi.
+6. Global IP limiter memakai predikat `skip` (bukan `skipPathPrefixes`): hanya request `/api/integration/` yang membawa key **berformat valid** yang dilewati; request tanpa key/format salah tetap dihitung per IP. Key palsu berformat valid dibatasi bucket kegagalan auth (§18 F1).
+
+## 18. Revisi setelah review Codex (2026-10-15)
+
+Review lintas agen (Codex, verdict REVISE pada `c2ba7984`) — kelima temuan diverifikasi benar terhadap code:
+
+| # | Temuan | Keputusan |
+|---|---|---|
+| F1 | Key palsu berformat valid melewati kedua limiter | Bucket kegagalan auth per IP (§6.1 langkah 2) |
+| F2 | Race: snapshot aktif ditulis ulang setelah revoke | Generation counter global (§6.2) — pilihan user |
+| F3 | Commit terlambat hilang dari incremental | Replay window 5 menit + upsert idempoten (§7.5) — pilihan user |
+| F4 | Purge trash menghapus tombstone | Rekonsiliasi via full sync ≤ 24 jam (§7.5); hard delete terverifikasi ada di `fg.service.ts:512`, `outlet.service.ts:249` |
+| F5 | Error form non-validasi tidak tampil; `expires_at` tidak dipetakan | Error root/notifikasi bila helper tidak menangani; map `expires_at` → `expires_on` (§9) |
+
+Penyelarasan dengan dokumen kebutuhan Ecommerce (keputusan user): spec tetap fondasi + katalog; endpoint `finished-goods` = padanan `GET products` dengan tambahan filter `codes` dan `search` (§7.1). Identitas stabil = `slug`/`code` (immutable di `fg.service.ts`). Allowlist barang/gudang per client, stok, reservasi, movement, dan adjustment **tidak** termasuk spec ini.

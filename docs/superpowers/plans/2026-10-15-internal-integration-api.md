@@ -8,7 +8,9 @@
 
 **Tech Stack:** Bun, Hono, Prisma 7 + PostgreSQL, ioredis, Zod 4, TanStack Start/Query, React 19, shadcn, bun test (api/shared), Vitest (web).
 
-**Spec:** `docs/superpowers/specs/2026-10-15-internal-integration-api-design.md` (termasuk §17 Amandemen).
+**Spec:** `docs/superpowers/specs/2026-10-15-internal-integration-api-design.md` (termasuk §17 Amandemen dan §18 Revisi review Codex).
+
+**Revisi:** plan direvisi setelah review Codex (`docs/superpowers/reviews/2026-10-15-internal-integration-api-plan-codex-review.md`): F1 bucket kegagalan auth, F2 generation counter, F3 replay window, F4 rekonsiliasi full sync, F5 error form; filter `codes`/`search` dari kebutuhan Ecommerce.
 
 ## Execution Context
 - Execution mode: `PENDING`
@@ -28,8 +30,10 @@
 - ≥2 mutasi DB dalam satu fungsi → `prisma.$transaction` (R003); mutasi tunggal → try/catch P2002/P2025 via `lib/prisma-errors.ts` (R007).
 - Status: 200 read, 201 create, 422 validasi (default `validate()`), 400 duplikat `code`, 401 `INTEGRATION_UNAUTHORIZED` (pesan `"Invalid API key"`), 403 `INTEGRATION_CLIENT_SUSPENDED` / `INTEGRATION_FORBIDDEN_SCOPE` / `FORBIDDEN`, 404, 409 `INTEGRATION_KEY_LIMIT` / `INTEGRATION_KEY_REVOKED`, 429 `RATE_LIMIT_EXCEEDED` + `Retry-After`.
 - Format key: `erp_<prefix 8 [a-z0-9]>_<secret 43 base64url>`; DB menyimpan `key_prefix` + `sha256(secret)` hex. Plaintext hanya di response create key; hash tidak pernah keluar di response/log/activity log.
-- Maks 2 key aktif per client (`MAX_ACTIVE_INTEGRATION_KEYS = 2`). Cache Redis `integration:key:<hash>` TTL 60 s; revoke/suspend/activate/update client menghapus cache semua key client tersebut.
-- Rate limit integrasi: namespace `integration`, identitas `client:<code>`, `INTEGRATION_RATE_LIMIT_PER_MIN` default 600, tanpa temporary block. Global IP limiter melewati request `/api/integration/` yang membawa key berformat valid.
+- Maks 2 key aktif per client (`MAX_ACTIVE_INTEGRATION_KEYS = 2`). Cache Redis `integration:key:<hash>` TTL 60 s, berisi `gen`; snapshot dipakai hanya bila `gen` = nilai `integration:auth-gen`. Revoke/suspend/activate/update client menjalankan `INCR integration:auth-gen` **setelah** commit DB (spec §6.2, F2).
+- Rate limit integrasi: namespace `integration`, identitas `client:<code>`, `INTEGRATION_RATE_LIMIT_PER_MIN` default 600, tanpa temporary block. Global IP limiter melewati request `/api/integration/` yang membawa key berformat valid; setiap 401 integrasi menambah `integration:authfail:<ip>` (jendela 300 s) dan ≥ `INTEGRATION_AUTH_FAIL_LIMIT` (default 30) → 429 + `Retry-After: 300` sebelum lookup (spec §6.1, F1).
+- Kontrak sinkronisasi (spec §7.5): replay window 5 menit; transaksi yang menulis `finish_goods`/`outlets` ber-timeout < 5 menit; full sync + rekonsiliasi ≤ 24 jam untuk purge.
+- Error form FE: bila `handleApiFormError` mengembalikan `false`, set error `root` dengan pesan server (F5); `expires_at` → `expires_on`.
 - Scope registry: `INTEGRATION_SCOPES = ["integration:catalog:read"]`. Permission user: `system:integration:read`, `system:integration:manage`.
 - Katalog: response = `.pick()` dari `ResponseFGSchema`/`ResponseOutletSchema` + `.strict()`; tanpa `id`, `updated_by`, `forecast_*`, `supplies`. Full sync: `{ items, total, page, take }`, `ORDER BY slug`. Incremental (`updated_since`): `{ items, next_cursor }`, `ORDER BY updated_at, slug`, keyset, termasuk tombstone.
 - FE: route `/integration-client`, feature `apps/web/src/features/integration-client/` (parity dengan BE `application/integration-client`). Hanya shadcn `components/ui/` (DS-N01–N04), tanpa native control; light-only.
@@ -40,9 +44,10 @@
 
 1. Dua admin menekan "Buat API Key" bersamaan saat client sudah punya 1 key aktif → tepat satu berhasil, satu `409` (Task 8, test paralel).
 2. FG/outlet di-update di tengah paging incremental → tidak ada record yang terlewat (record muncul ulang di halaman akhir) (Task 7).
-3. Key sudah ter-cache lalu di-revoke / scope dicabut / client di-suspend lewat admin → request berikutnya langsung ditolak (Task 8, lintas admin → katalog).
+3. Request auth yang sedang berjalan menulis snapshot lama ke cache setelah admin revoke → request berikutnya tetap ditolak (Task 6 test generation; Task 8 lintas admin → katalog).
 4. Key dengan `expires_at` lewat saat snapshot masih di cache → ditolak berdasarkan waktu request, bukan waktu cache (Task 6).
 5. Client di DB menyimpan scope yang sudah tidak ada di registry → admin list/detail tetap 200 (scope tak dikenal disaring), bukan 500 (Task 8).
+6. Admin membuat client dengan kode duplikat / key ketiga / server error → form menampilkan pesan, bukan diam (Task 12 helper test + Task 13 browser).
 
 ---
 
@@ -507,7 +512,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 **Interfaces:**
 - Consumes: `ResponseFGSchema` (`inventory/fg/fg.schema.ts`), `ResponseOutletSchema` (`outlet/outlet.schema.ts`).
-- Produces: `QueryIntegrationCatalogSchema`/`DTO` (output: `{ updated_since?: Date; cursor?: { updated_at: Date; slug: string }; page?: number; take: number }`), `IntegrationCatalogCursorSchema`/`DTO`, `encodeIntegrationCatalogCursor(c: { updated_at: Date; slug: string }): string`, types `IntegrationCatalogFullPage<T>`, `IntegrationCatalogIncrementalPage<T>`, `IntegrationCatalogPage<T>`, `integrationCatalogPageSchema(item)`, `ResponseIntegrationFGSchema`/`DTO`, `ResponseIntegrationOutletSchema`/`DTO`.
+- Produces: `QueryIntegrationCatalogSchema`/`DTO` (output: `{ updated_since?: Date; cursor?: { updated_at: Date; slug: string }; page?: number; take: number; codes?: string[]; search?: string }`), `IntegrationCatalogCursorSchema`/`DTO`, `encodeIntegrationCatalogCursor(c: { updated_at: Date; slug: string }): string`, types `IntegrationCatalogFullPage<T>`, `IntegrationCatalogIncrementalPage<T>`, `IntegrationCatalogPage<T>`, `integrationCatalogPageSchema(item)`, `ResponseIntegrationFGSchema`/`DTO`, `ResponseIntegrationOutletSchema`/`DTO`.
 
 - [ ] **Step 1: Tulis test yang gagal**
 
@@ -531,6 +536,13 @@ test("incremental mode parses updated_since and a round-tripped cursor", () => {
   expect(parsed.updated_since?.toISOString()).toBe("2026-09-30T17:00:00.000Z");
   expect(parsed.cursor).toEqual({ updated_at: new Date("2026-10-15T01:02:03.456Z"), slug: "edp-rose-30ml" });
   expect(cursor).toMatch(/^[A-Za-z0-9_-]+$/);
+});
+
+test("codes is a unique comma list (1–100) and search is trimmed", () => {
+  expect(QueryIntegrationCatalogSchema.parse({ codes: "FG-001, FG-002", search: " rose " })).toEqual({ codes: ["FG-001", "FG-002"], search: "rose", take: 100 });
+  expect(QueryIntegrationCatalogSchema.safeParse({ codes: "FG-001,FG-001" }).success).toBe(false);
+  expect(QueryIntegrationCatalogSchema.safeParse({ codes: " , " }).success).toBe(false);
+  expect(QueryIntegrationCatalogSchema.safeParse({ codes: Array.from({ length: 101 }, (_, i) => `C${i}`).join(",") }).success).toBe(false);
 });
 
 test("mode mixing, tampered cursors, and unknown params are rejected", () => {
@@ -617,6 +629,12 @@ export const QueryIntegrationCatalogSchema = z.object({
   cursor: IntegrationCatalogCursorSchema.optional(),
   page: zQueryNumber.pipe(z.number().int().min(1)).optional(),
   take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(100),
+  // Kebutuhan Ecommerce: ambil beberapa SKU sekaligus.
+  codes: z.string().transform((raw) => raw.split(",").map((code) => code.trim()).filter(Boolean))
+    .pipe(z.array(z.string().max(100)).min(1, "codes minimal 1").max(100, "codes maksimal 100")
+      .refine((codes) => new Set(codes).size === codes.length, "codes tidak boleh duplikat"))
+    .optional(),
+  search: z.string().trim().min(1).max(100).optional(),
 }).strict().superRefine((query, ctx) => {
   if (query.cursor && !query.updated_since) {
     ctx.addIssue({ code: "custom", path: ["cursor"], message: "cursor hanya berlaku bersama updated_since" });
@@ -702,7 +720,7 @@ Catat SHA commit ini sebagai **Contract commit** di Execution Context. Setelah i
 **Interfaces:**
 - Produces:
   - `generateIntegrationKey(): GeneratedIntegrationKey` (`{ prefix, secret, apiKey, hash }`), `parseIntegrationKey(raw: string): ParsedIntegrationKey | null` (`{ prefix, secret }`), `hashIntegrationSecret(secret: string): string`.
-  - `IntegrationKeySnapshotSchema`, type `IntegrationKeySnapshot = { keyId: string; prefix: string; expiresAt: string | null; revokedAt: string | null; client: { id: string; code: string; status: "ACTIVE" | "SUSPENDED"; scopes: string[] } }`, `INTEGRATION_KEY_CACHE_TTL_SEC = 60`, `integrationKeyCacheKey(hash)`, `readIntegrationKeyCache(hash): Promise<IntegrationKeySnapshot | null>`, `writeIntegrationKeyCache(hash, snapshot): Promise<void>`, `deleteIntegrationKeyCache(hashes: readonly string[]): Promise<void>`.
+  - `IntegrationKeySnapshotSchema`, type `IntegrationKeySnapshot = { gen: number; keyId: string; prefix: string; expiresAt: string | null; revokedAt: string | null; client: { id: string; code: string; status: "ACTIVE" | "SUSPENDED"; scopes: string[] } }`, `INTEGRATION_KEY_CACHE_TTL_SEC = 60`, `INTEGRATION_AUTH_GEN_KEY = "integration:auth-gen"`, `integrationKeyCacheKey(hash)`, `readIntegrationKeyCache(hash): Promise<IntegrationKeyCacheRead>` (`{ snapshot: IntegrationKeySnapshot | null; gen: number | null }` — `snapshot` hanya bila generasinya terkini; `gen` null bila Redis gagal), `writeIntegrationKeyCache(hash, snapshot): Promise<void>`, `bumpIntegrationAuthGeneration(): Promise<void>`.
 
 - [ ] **Step 1: Tulis test yang gagal**
 
@@ -713,8 +731,8 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { redisClient } from "../../config/redis.js";
 import { generateIntegrationKey, hashIntegrationSecret, parseIntegrationKey } from "../../lib/integration-key.js";
 import {
-    INTEGRATION_KEY_CACHE_TTL_SEC, deleteIntegrationKeyCache, integrationKeyCacheKey, readIntegrationKeyCache, writeIntegrationKeyCache,
-    type IntegrationKeySnapshot,
+    INTEGRATION_AUTH_GEN_KEY, INTEGRATION_KEY_CACHE_TTL_SEC, bumpIntegrationAuthGeneration, integrationKeyCacheKey,
+    readIntegrationKeyCache, writeIntegrationKeyCache, type IntegrationKeySnapshot,
 } from "../../lib/integration-key-cache.js";
 import { flushRedis } from "../setup.js";
 
@@ -743,32 +761,33 @@ describe("integration key format", () => {
 describe("integration key cache", () => {
     beforeEach(flushRedis);
     const snapshot: IntegrationKeySnapshot = {
-        keyId: "k1", prefix: "abcdefgh", expiresAt: null, revokedAt: null,
+        gen: 0, keyId: "k1", prefix: "abcdefgh", expiresAt: null, revokedAt: null,
         client: { id: "c1", code: "pos", status: "ACTIVE", scopes: ["integration:catalog:read"] },
     };
 
-    test("write → read with TTL, delete removes", async () => {
+    test("write → read at the current generation, with TTL", async () => {
+        expect(await readIntegrationKeyCache("h1")).toEqual({ snapshot: null, gen: 0 });
         await writeIntegrationKeyCache("h1", snapshot);
-        expect(await readIntegrationKeyCache("h1")).toEqual(snapshot);
+        expect(await readIntegrationKeyCache("h1")).toEqual({ snapshot, gen: 0 });
         const ttl = await redisClient.ttl(integrationKeyCacheKey("h1"));
         expect(ttl).toBeGreaterThan(0);
         expect(ttl).toBeLessThanOrEqual(INTEGRATION_KEY_CACHE_TTL_SEC);
-        await deleteIntegrationKeyCache(["h1"]);
-        expect(await readIntegrationKeyCache("h1")).toBeNull();
+    });
+
+    test("bumping the generation makes every existing snapshot a miss", async () => {
+        await writeIntegrationKeyCache("h1", snapshot);
+        await bumpIntegrationAuthGeneration();
+        expect(await readIntegrationKeyCache("h1")).toEqual({ snapshot: null, gen: 1 });
+        expect(await redisClient.ttl(INTEGRATION_AUTH_GEN_KEY)).toBe(-1);
     });
 
     test("corrupt cache entries read as a miss", async () => {
         await redisClient.set(integrationKeyCacheKey("h2"), "{not json");
-        expect(await readIntegrationKeyCache("h2")).toBeNull();
+        expect((await readIntegrationKeyCache("h2")).snapshot).toBeNull();
         await redisClient.set(integrationKeyCacheKey("h3"), JSON.stringify({ keyId: 1 }));
-        expect(await readIntegrationKeyCache("h3")).toBeNull();
-    });
-
-    test("deleting an empty list is a no-op", async () => {
-        await deleteIntegrationKeyCache([]);
+        expect((await readIntegrationKeyCache("h3")).snapshot).toBeNull();
     });
 });
-```
 
 - [ ] **Step 2: Jalankan, pastikan gagal**
 
@@ -817,8 +836,11 @@ import { redisClient } from "../config/redis.js";
 import { logger } from "./logger.js";
 
 export const INTEGRATION_KEY_CACHE_TTL_SEC = 60;
+// Generation counter global (spec §6.2): naik setelah setiap mutasi otorisasi; tanpa TTL.
+export const INTEGRATION_AUTH_GEN_KEY = "integration:auth-gen";
 
 export const IntegrationKeySnapshotSchema = z.object({
+    gen: z.number().int().nonnegative(),
     keyId: z.string(),
     prefix: z.string(),
     expiresAt: z.string().nullable(),
@@ -831,20 +853,33 @@ export const IntegrationKeySnapshotSchema = z.object({
     }),
 });
 export type IntegrationKeySnapshot = z.infer<typeof IntegrationKeySnapshotSchema>;
+export type IntegrationKeyCacheRead = { snapshot: IntegrationKeySnapshot | null; gen: number | null };
 
 export const integrationKeyCacheKey = (hash: string): string => `integration:key:${hash}`;
 
-// Redis bermasalah = cache miss; DB tetap sumber kebenaran.
-export async function readIntegrationKeyCache(hash: string): Promise<IntegrationKeySnapshot | null> {
+const parseSnapshot = (raw: string | null): IntegrationKeySnapshot | null => {
+    if (!raw) return null;
     try {
-        const raw = await redisClient.get(integrationKeyCacheKey(hash));
-        if (!raw) return null;
         const value: unknown = JSON.parse(raw);
         const parsed = IntegrationKeySnapshotSchema.safeParse(value);
         return parsed.success ? parsed.data : null;
+    } catch {
+        return null;
+    }
+};
+
+// Satu round-trip: snapshot + generasi terkini. Snapshot dari generasi lama = miss (mencegah race revoke, F2).
+// Redis gagal → { snapshot: null, gen: null }: caller membaca DB dan tidak menulis cache.
+export async function readIntegrationKeyCache(hash: string): Promise<IntegrationKeyCacheRead> {
+    try {
+        const [rawSnapshot, rawGen] = await redisClient.mget(integrationKeyCacheKey(hash), INTEGRATION_AUTH_GEN_KEY);
+        const gen = rawGen === null ? 0 : Number(rawGen);
+        if (!Number.isSafeInteger(gen)) return { snapshot: null, gen: null };
+        const snapshot = parseSnapshot(rawSnapshot ?? null);
+        return { snapshot: snapshot && snapshot.gen === gen ? snapshot : null, gen };
     } catch (error) {
         logger.error("Integration key cache read failed", { error });
-        return null;
+        return { snapshot: null, gen: null };
     }
 }
 
@@ -856,13 +891,12 @@ export async function writeIntegrationKeyCache(hash: string, snapshot: Integrati
     }
 }
 
-export async function deleteIntegrationKeyCache(hashes: readonly string[]): Promise<void> {
-    if (hashes.length === 0) return;
+// Dipanggil SETELAH commit DB. Bila gagal, status basi dibatasi TTL snapshot 60 s.
+export async function bumpIntegrationAuthGeneration(): Promise<void> {
     try {
-        await redisClient.del(...hashes.map(integrationKeyCacheKey));
+        await redisClient.incr(INTEGRATION_AUTH_GEN_KEY);
     } catch (error) {
-        // TTL 60 s menjadi batas atas status basi bila DEL gagal (spec §6.2).
-        logger.error("Integration key cache invalidation failed", { error, count: hashes.length });
+        logger.error("Integration auth generation bump failed", { error });
     }
 }
 ```
@@ -900,7 +934,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 **Interfaces:**
 - Consumes: Task 5 helpers.
 - Produces:
-  - `findIntegrationKeySnapshot(hash: string): Promise<IntegrationKeySnapshot | null>`, `touchIntegrationKeyUsage(keyId: string, ip: string | null): Promise<void>`.
+  - `findIntegrationKeySnapshot(hash: string): Promise<IntegrationKeySnapshot | null>`, `touchIntegrationKeyUsage(keyId: string, ip: string | null): Promise<void>`, `INTEGRATION_AUTH_FAIL_WINDOW_SEC = 300`, `isIntegrationAuthBlocked(ip: string): Promise<boolean>`, `recordIntegrationAuthFailure(ip: string): Promise<void>`.
   - `type IntegrationClientContext = { id: string; code: string; scopes: string[]; keyId: string }` (di `types/index.ts`).
   - `authenticateIntegration` (Hono middleware, set `integrationClient`), `bearerIntegrationKey(header?: string): ParsedIntegrationKey | null`, `isIntegrationKeyRequest(c: Context): boolean`.
   - `requireScope(scope: IntegrationScopeDTO)`.
@@ -965,8 +999,9 @@ import { redisClient } from "../../config/redis.js";
 import { errorHandler } from "../../middleware/error.handler.js";
 import { authenticateIntegration, isIntegrationKeyRequest } from "../../middleware/integration-auth.js";
 import { requireScope } from "../../middleware/integration-scope.js";
-import { integrationKeyCacheKey } from "../../lib/integration-key-cache.js";
+import { bumpIntegrationAuthGeneration, integrationKeyCacheKey, writeIntegrationKeyCache } from "../../lib/integration-key-cache.js";
 import { encryptAccess } from "../../lib/paseto.js";
+import { env } from "../../config/env.js";
 import type { IntegrationClientContext } from "../../types/index.js";
 import { flushRedis, TEST_SUPERADMIN_ID } from "../setup.js";
 import { cleanupIntegrationClients, createIntegrationClientWithKey } from "./integration.fixture.js";
@@ -1040,6 +1075,43 @@ describe("authenticateIntegration", () => {
         await Bun.sleep(100);
         const second = await prisma.integrationApiKey.findUniqueOrThrow({ where: { id: keyId } });
         expect(second.last_used_at?.getTime()).toBe(first.last_used_at?.getTime());
+    });
+});
+
+describe("generation counter (F2)", () => {
+    test("a stale snapshot written after revocation is ignored", async () => {
+        const { key, keyId, clientId, authHeader } = await createIntegrationClientWithKey({ code: "race" });
+        // Request A membaca generasi 0 dan DB (key aktif) ...
+        const staleSnapshot = {
+            gen: 0, keyId, prefix: key.prefix, expiresAt: null, revokedAt: null,
+            client: { id: clientId, code: "it_race", status: "ACTIVE" as const, scopes: ["integration:catalog:read"] },
+        };
+        // ... admin revoke commit lalu INCR generasi ...
+        await prisma.integrationApiKey.update({ where: { id: keyId }, data: { revoked_at: new Date() } });
+        await bumpIntegrationAuthGeneration();
+        // ... lalu A selesai dan menulis snapshot lamanya.
+        await writeIntegrationKeyCache(key.hash, staleSnapshot);
+        expect((await guardedApp().request("/open", { headers: authHeader })).status).toBe(401);
+    });
+});
+
+describe("auth failure bucket (F1)", () => {
+    test("repeated well-formed but unknown keys end in 429 with Retry-After", async () => {
+        const fake = { Authorization: `Bearer erp_abcdefgh_${"b".repeat(43)}` };
+        for (let i = 0; i < env.INTEGRATION_AUTH_FAIL_LIMIT; i++) {
+            expect((await guardedApp().request("/open", { headers: fake })).status).toBe(401);
+        }
+        const blocked = await guardedApp().request("/open", { headers: fake });
+        expect(blocked.status).toBe(429);
+        expect(blocked.headers.get("Retry-After")).toBe("300");
+        expect(await blocked.json()).toMatchObject({ code: "RATE_LIMIT_EXCEEDED" });
+    });
+
+    test("successful requests are never counted", async () => {
+        const { authHeader } = await createIntegrationClientWithKey({ code: "ok" });
+        for (let i = 0; i < env.INTEGRATION_AUTH_FAIL_LIMIT + 5; i++) {
+            expect((await guardedApp().request("/open", { headers: authHeader })).status).toBe(200);
+        }
     });
 });
 
@@ -1129,13 +1201,18 @@ export type IntegrationClientContext = {
 import prisma from "../../../config/prisma.js";
 import { redisClient } from "../../../config/redis.js";
 import { isPrismaNotFoundError } from "../../../lib/prisma-errors.js";
+import { env } from "../../../config/env.js";
+import { logger } from "../../../lib/logger.js";
 import { readIntegrationKeyCache, writeIntegrationKeyCache, type IntegrationKeySnapshot } from "../../../lib/integration-key-cache.js";
 
 const USAGE_THROTTLE_SEC = 60;
+export const INTEGRATION_AUTH_FAIL_WINDOW_SEC = 300;
+const authFailKey = (ip: string): string => `integration:authfail:${ip}`;
 
+// Generasi dibaca (via MGET) SEBELUM query DB; snapshot hanya ditulis dengan generasi itu (spec §6.2).
 export const findIntegrationKeySnapshot = async (hash: string): Promise<IntegrationKeySnapshot | null> => {
     const cached = await readIntegrationKeyCache(hash);
-    if (cached) return cached;
+    if (cached.snapshot) return cached.snapshot;
     const row = await prisma.integrationApiKey.findUnique({
         where: { key_hash: hash },
         select: {
@@ -1145,14 +1222,35 @@ export const findIntegrationKeySnapshot = async (hash: string): Promise<Integrat
     });
     if (!row) return null;
     const snapshot: IntegrationKeySnapshot = {
+        gen: cached.gen ?? 0,
         keyId: row.id,
         prefix: row.key_prefix,
         expiresAt: row.expires_at?.toISOString() ?? null,
         revokedAt: row.revoked_at?.toISOString() ?? null,
         client: row.client,
     };
-    await writeIntegrationKeyCache(hash, snapshot);
+    if (cached.gen !== null) await writeIntegrationKeyCache(hash, snapshot);
     return snapshot;
+};
+
+// Bucket kegagalan auth per IP (F1). Redis gagal → tidak memblokir (auth tetap memeriksa key di DB).
+export const isIntegrationAuthBlocked = async (ip: string): Promise<boolean> => {
+    try {
+        const count = Number((await redisClient.get(authFailKey(ip))) ?? 0);
+        return count >= env.INTEGRATION_AUTH_FAIL_LIMIT;
+    } catch (error) {
+        logger.error("Integration auth-failure read failed", { error });
+        return false;
+    }
+};
+
+export const recordIntegrationAuthFailure = async (ip: string): Promise<void> => {
+    try {
+        const count = await redisClient.incr(authFailKey(ip));
+        if (count === 1) await redisClient.expire(authFailKey(ip), INTEGRATION_AUTH_FAIL_WINDOW_SEC);
+    } catch (error) {
+        logger.error("Integration auth-failure record failed", { error });
+    }
 };
 
 // Throttle via Redis SET NX: paling banyak satu UPDATE per key per menit.
@@ -1173,22 +1271,31 @@ export const touchIntegrationKeyUsage = async (keyId: string, ip: string | null)
 ```ts
 import type { Context, MiddlewareHandler } from "hono";
 import { getConnInfo } from "hono/bun";
-import { ForbiddenError, UnauthorizedError } from "../lib/errors.js";
+import { AppError, ForbiddenError, UnauthorizedError } from "../lib/errors.js";
 import { hashIntegrationSecret, parseIntegrationKey, type ParsedIntegrationKey } from "../lib/integration-key.js";
 import { logger } from "../lib/logger.js";
-import { findIntegrationKeySnapshot, touchIntegrationKeyUsage } from "../modules/integration/auth/integration-auth.service.js";
+import {
+    INTEGRATION_AUTH_FAIL_WINDOW_SEC, findIntegrationKeySnapshot, isIntegrationAuthBlocked,
+    recordIntegrationAuthFailure, touchIntegrationKeyUsage,
+} from "../modules/integration/auth/integration-auth.service.js";
 import type { IntegrationClientContext } from "../types/index.js";
 
 const INTEGRATION_PREFIX = "/api/integration/";
-// Satu pesan untuk semua penolakan 401 — alasan rinci hanya di log server.
-const unauthorized = (): UnauthorizedError => new UnauthorizedError("Invalid API key", "INTEGRATION_UNAUTHORIZED");
 
 export const bearerIntegrationKey = (header: string | undefined): ParsedIntegrationKey | null =>
     header?.startsWith("Bearer ") ? parseIntegrationKey(header.slice(7).trim()) : null;
 
-// Global IP limiter melewati request integrasi yang membawa key berformat valid; sampah tetap dihitung per IP.
+// Global IP limiter melewati request integrasi ber-key valid formatnya; key palsu dibatasi bucket kegagalan auth.
 export const isIntegrationKeyRequest = (c: Context): boolean =>
     c.req.path.startsWith(INTEGRATION_PREFIX) && bearerIntegrationKey(c.req.header("Authorization")) !== null;
+
+const clientIp = (c: Context): string => {
+    try {
+        return getConnInfo(c).remote.address ?? "unknown";
+    } catch {
+        return "unknown";
+    }
+};
 
 const rejectionReason = (
     snapshot: Awaited<ReturnType<typeof findIntegrationKeySnapshot>>,
@@ -1202,15 +1309,24 @@ const rejectionReason = (
 };
 
 export const authenticateIntegration: MiddlewareHandler<{ Variables: { integrationClient: IntegrationClientContext } }> = async (c, next) => {
+    const ip = clientIp(c);
+    if (await isIntegrationAuthBlocked(ip)) {
+        c.header("Retry-After", String(INTEGRATION_AUTH_FAIL_WINDOW_SEC));
+        throw new AppError("Too many failed authentication attempts", 429, "RATE_LIMIT_EXCEEDED");
+    }
+    // Satu pesan untuk semua penolakan 401 — alasan rinci hanya di log server; setiap penolakan dihitung.
+    const reject = async (reason: string, prefix?: string): Promise<UnauthorizedError> => {
+        logger.warn("Integration auth rejected", { reason, prefix });
+        await recordIntegrationAuthFailure(ip);
+        return new UnauthorizedError("Invalid API key", "INTEGRATION_UNAUTHORIZED");
+    };
+
     const parsed = bearerIntegrationKey(c.req.header("Authorization"));
-    if (!parsed) throw unauthorized();
+    if (!parsed) throw await reject("malformed");
 
     const snapshot = await findIntegrationKeySnapshot(hashIntegrationSecret(parsed.secret));
     const reason = rejectionReason(snapshot, parsed.prefix);
-    if (!snapshot || reason) {
-        logger.warn("Integration auth rejected", { reason, prefix: parsed.prefix });
-        throw unauthorized();
-    }
+    if (!snapshot || reason) throw await reject(reason ?? "unknown_key", parsed.prefix);
     if (snapshot.client.status !== "ACTIVE") {
         throw new ForbiddenError("Integration client suspended", "INTEGRATION_CLIENT_SUSPENDED");
     }
@@ -1218,14 +1334,7 @@ export const authenticateIntegration: MiddlewareHandler<{ Variables: { integrati
     c.set("integrationClient", {
         id: snapshot.client.id, code: snapshot.client.code, scopes: snapshot.client.scopes, keyId: snapshot.keyId,
     });
-
-    let ip: string | null = null;
-    try {
-        ip = getConnInfo(c).remote.address ?? null;
-    } catch {
-        ip = null;
-    }
-    void touchIntegrationKeyUsage(snapshot.keyId, ip).catch((error: unknown) => {
+    void touchIntegrationKeyUsage(snapshot.keyId, ip === "unknown" ? null : ip).catch((error: unknown) => {
         logger.error("Integration key usage update failed", { error, keyId: snapshot.keyId });
     });
 
@@ -1290,13 +1399,14 @@ Di cabang `if (allowed === 0) {`, sebelum `throw new AppError("Too many requests
 
 ```ts
     INTEGRATION_RATE_LIMIT_PER_MIN: num({ default: 600 }),
+    INTEGRATION_AUTH_FAIL_LIMIT: num({ default: 30 }),
 ```
 
 dan setelah validasi TTL:
 
 ```ts
-if (_env.INTEGRATION_RATE_LIMIT_PER_MIN <= 0) {
-    throw new Error("INTEGRATION_RATE_LIMIT_PER_MIN must be positive");
+if (_env.INTEGRATION_RATE_LIMIT_PER_MIN <= 0 || _env.INTEGRATION_AUTH_FAIL_LIMIT <= 0) {
+    throw new Error("INTEGRATION_RATE_LIMIT_PER_MIN and INTEGRATION_AUTH_FAIL_LIMIT must be positive");
 }
 ```
 
@@ -1340,7 +1450,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 **Interfaces:**
 - Consumes: Task 4 schemas, Task 6 middleware.
-- Produces: `GET /api/integration/v1/catalog/finished-goods`, `GET /api/integration/v1/catalog/outlets`; `incrementalWhere(since: Date, cursor?: IntegrationCatalogCursorDTO): IncrementalWhere`, `incrementalPage<R extends { updated_at: Date; slug: string }, T>(rows: R[], take: number, toDTO: (row: R) => T): IntegrationCatalogIncrementalPage<T>`.
+- Produces: `GET /api/integration/v1/catalog/finished-goods`, `GET /api/integration/v1/catalog/outlets`; `catalogFilterWhere(query: { codes?: string[]; search?: string }): CatalogFilterWhere`, `incrementalWhere(since: Date, cursor?: IntegrationCatalogCursorDTO): IncrementalWhere`, `incrementalPage<R extends { updated_at: Date; slug: string }, T>(rows: R[], take: number, toDTO: (row: R) => T): IntegrationCatalogIncrementalPage<T>`.
 
 - [ ] **Step 1: Tulis test unit helper yang gagal**
 
@@ -1349,7 +1459,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```ts
 import { expect, test } from "bun:test";
 import { QueryIntegrationCatalogSchema } from "@erp/shared/integration/catalog/catalog.schema";
-import { incrementalPage, incrementalWhere } from "../../lib/integration-catalog.js";
+import { catalogFilterWhere, incrementalPage, incrementalWhere } from "../../lib/integration-catalog.js";
 
 const since = new Date("2099-01-01T00:00:00.000Z");
 
@@ -1362,6 +1472,14 @@ test("where with cursor adds the (updated_at, slug) keyset", () => {
     expect(incrementalWhere(since, cursor)).toEqual({
         updated_at: { gt: since },
         OR: [{ updated_at: { gt: cursor.updated_at } }, { updated_at: cursor.updated_at, slug: { gt: "b" } }],
+    });
+});
+
+test("filter where maps codes and search, and is empty without them", () => {
+    expect(catalogFilterWhere({})).toEqual({});
+    expect(catalogFilterWhere({ codes: ["A", "B"], search: "rose" })).toEqual({
+        code: { in: ["A", "B"] },
+        OR: [{ code: { contains: "rose", mode: "insensitive" } }, { name: { contains: "rose", mode: "insensitive" } }],
     });
 });
 
@@ -1463,6 +1581,37 @@ describe("GET /catalog/finished-goods", () => {
         await prisma.finishGood.update({ where: { slug: `${FG_PREFIX}0` }, data: { name: "IT FG 0", updated_at: at(0) } });
     });
 
+    test("codes and search filter both sync modes", async () => {
+        const byCodes = await get<{ code: string }>("finished-goods?codes=ITFG-1,ITFG-3");
+        expect(byCodes.body.data.items.map((i) => i.code)).toEqual(["ITFG-1", "ITFG-3"]);
+        const bySearch = await get<{ slug: string }>(`finished-goods?updated_since=${SINCE}&search=it fg 2`);
+        expect(bySearch.body.data.items.map((i) => i.slug)).toEqual([`${FG_PREFIX}2`]);
+    });
+
+    test("replay window recovers a row committed late with an earlier updated_at (F3)", async () => {
+        // Consumer sudah melihat sampai at(10); transaksi lain commit belakangan dengan stempel at(9).
+        await prisma.finishGood.create({ data: { code: "ITFG-LATE", slug: `${FG_PREFIX}late`, name: "IT FG late", updated_at: at(9) } });
+        const watermark = at(10);
+        const naive = await get<{ slug: string }>(`finished-goods?updated_since=${watermark.toISOString()}&take=500`);
+        expect(naive.body.data.items.map((i) => i.slug)).not.toContain(`${FG_PREFIX}late`);
+        const replayFrom = new Date(watermark.getTime() - 5 * 60_000).toISOString();
+        const replay = await get<{ slug: string }>(`finished-goods?updated_since=${replayFrom}&take=500`);
+        expect(replay.body.data.items.map((i) => i.slug)).toContain(`${FG_PREFIX}late`);
+        await prisma.finishGood.delete({ where: { slug: `${FG_PREFIX}late` } });
+    });
+
+    test("purged rows vanish from both modes; full sync is the reconciliation source (F4)", async () => {
+        const slug = `${FG_PREFIX}purge`;
+        await prisma.finishGood.create({ data: { code: "ITFG-PURGE", slug, name: "IT FG purge", deleted_at: at(31), updated_at: at(31) } });
+        const beforePurge = await get<{ slug: string }>(`finished-goods?updated_since=${SINCE}&take=500`);
+        expect(beforePurge.body.data.items.map((i) => i.slug)).toContain(slug);
+        await prisma.finishGood.delete({ where: { slug } }); // sama dengan purge trash di fg.service.ts
+        const full = await get<{ slug: string }>("finished-goods?take=500");
+        const incremental = await get<{ slug: string }>(`finished-goods?updated_since=${SINCE}&take=500`);
+        expect(full.body.data.items.map((i) => i.slug)).not.toContain(slug);
+        expect(incremental.body.data.items.map((i) => i.slug)).not.toContain(slug);
+    });
+
     test("invalid query combinations are 422", async () => {
         expect((await get("finished-goods?cursor=abc")).status).toBe(422);
         expect((await get(`finished-goods?updated_since=${SINCE}&page=2`)).status).toBe(422);
@@ -1514,6 +1663,20 @@ import {
 
 type KeysetRow = { updated_at: Date; slug: string };
 
+type InsensitiveContains = { contains: string; mode: "insensitive" };
+export type CatalogFilterWhere = {
+    code?: { in: string[] };
+    OR?: Array<{ code: InsensitiveContains } | { name: InsensitiveContains }>;
+};
+
+// Filter Ecommerce (beberapa SKU sekaligus + pencarian); digabung dengan AND agar tidak bentrok dengan OR keyset.
+export const catalogFilterWhere = (query: { codes?: string[]; search?: string }): CatalogFilterWhere => ({
+    ...(query.codes ? { code: { in: query.codes } } : {}),
+    ...(query.search
+        ? { OR: [{ code: { contains: query.search, mode: "insensitive" } }, { name: { contains: query.search, mode: "insensitive" } }] }
+        : {}),
+});
+
 export type IncrementalWhere = {
     updated_at: { gt: Date };
     OR?: Array<{ updated_at: { gt: Date } } | { updated_at: Date; slug: { gt: string } }>;
@@ -1553,7 +1716,7 @@ export * from "@erp/shared/integration/catalog/catalog.schema";
 ```ts
 import type { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
-import { incrementalPage, incrementalWhere } from "../../../../lib/integration-catalog.js";
+import { catalogFilterWhere, incrementalPage, incrementalWhere } from "../../../../lib/integration-catalog.js";
 import type { IntegrationCatalogPage, QueryIntegrationCatalogDTO, ResponseIntegrationFGDTO } from "./fg.schema.js";
 
 const FG_SELECT = {
@@ -1576,7 +1739,7 @@ const toDTO = (row: FGRow): ResponseIntegrationFGDTO => ({
 export const list = async (query: QueryIntegrationCatalogDTO): Promise<IntegrationCatalogPage<ResponseIntegrationFGDTO>> => {
     if (query.updated_since === undefined) {
         const page = query.page ?? 1;
-        const where: Prisma.FinishGoodWhereInput = { deleted_at: null };
+        const where: Prisma.FinishGoodWhereInput = { AND: [{ deleted_at: null }, catalogFilterWhere(query)] };
         const [rows, total] = await Promise.all([
             prisma.finishGood.findMany({ where, select: FG_SELECT, orderBy: { slug: "asc" }, skip: (page - 1) * query.take, take: query.take }),
             prisma.finishGood.count({ where }),
@@ -1584,7 +1747,7 @@ export const list = async (query: QueryIntegrationCatalogDTO): Promise<Integrati
         return { items: rows.map(toDTO), total, page, take: query.take };
     }
     const rows = await prisma.finishGood.findMany({
-        where: incrementalWhere(query.updated_since, query.cursor),
+        where: { AND: [incrementalWhere(query.updated_since, query.cursor), catalogFilterWhere(query)] },
         select: FG_SELECT,
         orderBy: [{ updated_at: "asc" }, { slug: "asc" }],
         take: query.take + 1,
@@ -1639,7 +1802,7 @@ export * from "@erp/shared/integration/catalog/catalog.schema";
 ```ts
 import type { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
-import { incrementalPage, incrementalWhere } from "../../../../lib/integration-catalog.js";
+import { catalogFilterWhere, incrementalPage, incrementalWhere } from "../../../../lib/integration-catalog.js";
 import type { IntegrationCatalogPage, QueryIntegrationCatalogDTO, ResponseIntegrationOutletDTO } from "./outlet.schema.js";
 
 const OUTLET_SELECT = {
@@ -1659,7 +1822,7 @@ const toDTO = (row: OutletRow): ResponseIntegrationOutletDTO => ({
 export const list = async (query: QueryIntegrationCatalogDTO): Promise<IntegrationCatalogPage<ResponseIntegrationOutletDTO>> => {
     if (query.updated_since === undefined) {
         const page = query.page ?? 1;
-        const where: Prisma.OutletWhereInput = { deleted_at: null };
+        const where: Prisma.OutletWhereInput = { AND: [{ deleted_at: null }, catalogFilterWhere(query)] };
         const [rows, total] = await Promise.all([
             prisma.outlet.findMany({ where, select: OUTLET_SELECT, orderBy: { slug: "asc" }, skip: (page - 1) * query.take, take: query.take }),
             prisma.outlet.count({ where }),
@@ -1667,7 +1830,7 @@ export const list = async (query: QueryIntegrationCatalogDTO): Promise<Integrati
         return { items: rows.map(toDTO), total, page, take: query.take };
     }
     const rows = await prisma.outlet.findMany({
-        where: incrementalWhere(query.updated_since, query.cursor),
+        where: { AND: [incrementalWhere(query.updated_since, query.cursor), catalogFilterWhere(query)] },
         select: OUTLET_SELECT,
         orderBy: [{ updated_at: "asc" }, { slug: "asc" }],
         take: query.take + 1,
@@ -1772,6 +1935,7 @@ Run:
 ```bash
 cd apps/api && grep -rnE "UPDATE\s+\"?(finish_goods|outlets)\"?|\\\$executeRaw[^;]*(finish_goods|outlets)|finishGood\.updateMany|outlet\.updateMany|finishGood\.createMany|outlet\.createMany" src prisma/seed.ts
 ```
+Lalu: `grep -rnE "timeout: *[0-9_]+" src/modules/application/inventory/fg src/modules/application/outlet` — semua timeout transaksi yang menulis `finish_goods`/`outlets` harus < 300000 (replay window 5 menit, spec §7.5).
 Expected: catat setiap hit di ledger. Untuk tiap hit raw SQL `UPDATE` yang tidak men-set `updated_at`, buka file dan konfirmasi; `updateMany`/`createMany` Prisma tetap mengisi `@updatedAt`. Jika ditemukan jalur raw SQL yang tidak memperbarui `updated_at`, STOP dan laporkan ke user (keputusan di luar scope plan).
 
 - [ ] **Step 10: Commit**
@@ -1805,13 +1969,14 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../config/prisma.js";
 import { redisClient } from "../../config/redis.js";
-import { integrationKeyCacheKey } from "../../lib/integration-key-cache.js";
+import { INTEGRATION_AUTH_GEN_KEY } from "../../lib/integration-key-cache.js";
 import { ResponseIntegrationClientSchema } from "@erp/shared/integration/client/client.schema";
 import * as service from "../../modules/application/integration-client/integration-client.service.js";
 import { flushRedis } from "../setup.js";
 import { cleanupIntegrationClients, createIntegrationClientWithKey } from "../integration/integration.fixture.js";
 
 const ACTOR = "admin@test.local";
+const authGen = async (): Promise<number> => Number((await redisClient.get(INTEGRATION_AUTH_GEN_KEY)) ?? 0);
 const base = { name: "POS", scopes: ["integration:catalog:read" as const] };
 
 beforeEach(async () => { await cleanupIntegrationClients(); await flushRedis(); });
@@ -1857,25 +2022,25 @@ describe("integration-client.service", () => {
         expect(detail.active_key_count).toBe(2);
     });
 
-    test("revoke marks the key, clears its cache, and a second revoke is 409", async () => {
+    test("revoke marks the key, bumps the auth generation, and a second revoke is 409", async () => {
         const { key } = await createIntegrationClientWithKey({ code: "rev" });
-        await redisClient.set(integrationKeyCacheKey(key.hash), "{}");
+        const before = await authGen();
         const result = await service.revokeKey("it_rev", key.prefix, ACTOR);
         expect(result.api_keys[0]).toMatchObject({ status: "REVOKED", revoked_by: ACTOR });
-        expect(await redisClient.exists(integrationKeyCacheKey(key.hash))).toBe(0);
+        expect(await authGen()).toBe(before + 1);
         await expect(service.revokeKey("it_rev", key.prefix, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "INTEGRATION_KEY_REVOKED" });
         await expect(service.revokeKey("it_other", key.prefix, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
     });
 
-    test("update and status changes clear every key cache of the client", async () => {
-        const { key } = await createIntegrationClientWithKey({ code: "upd" });
-        await redisClient.set(integrationKeyCacheKey(key.hash), "{}");
+    test("update and status changes bump the auth generation; failures do not", async () => {
+        await createIntegrationClientWithKey({ code: "upd" });
+        const start = await authGen();
         await service.update("it_upd", { scopes: ["integration:catalog:read"] }, ACTOR);
-        expect(await redisClient.exists(integrationKeyCacheKey(key.hash))).toBe(0);
-        await redisClient.set(integrationKeyCacheKey(key.hash), "{}");
+        expect(await authGen()).toBe(start + 1);
         expect((await service.setStatus("it_upd", "SUSPENDED", ACTOR)).status).toBe("SUSPENDED");
-        expect(await redisClient.exists(integrationKeyCacheKey(key.hash))).toBe(0);
+        expect(await authGen()).toBe(start + 2);
         await expect(service.update("it_missing", { name: "X1" }, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+        expect(await authGen()).toBe(start + 2);
     });
 
     test("stale scopes stored in the DB are filtered from responses instead of failing", async () => {
@@ -2011,7 +2176,7 @@ import { Prisma, type IntegrationClientStatus } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../../../lib/errors.js";
 import { generateIntegrationKey } from "../../../lib/integration-key.js";
-import { deleteIntegrationKeyCache } from "../../../lib/integration-key-cache.js";
+import { bumpIntegrationAuthGeneration } from "../../../lib/integration-key-cache.js";
 import { isPrismaNotFoundError, isPrismaUniqueError } from "../../../lib/prisma-errors.js";
 import { GetPagination } from "../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../types/index.js";
@@ -2033,9 +2198,9 @@ export type UpdateIntegrationClientInput = Partial<Omit<RequestIntegrationClient
 const CLIENT_INCLUDE = {
     api_keys: {
         orderBy: { created_at: "desc" },
-        // key_hash dipilih hanya untuk invalidasi cache; mapper tidak pernah menyalinnya.
+        // key_hash sengaja tidak dipilih: response admin tidak pernah membutuhkannya.
         select: {
-            key_prefix: true, key_hash: true, label: true, expires_at: true, revoked_at: true, revoked_by: true,
+            key_prefix: true, label: true, expires_at: true, revoked_at: true, revoked_by: true,
             last_used_at: true, last_used_ip: true, created_by: true, created_at: true,
         },
     },
@@ -2046,7 +2211,7 @@ type KeyRow = ClientRow["api_keys"][number];
 const keyStatus = (key: Pick<KeyRow, "revoked_at" | "expires_at">, now: Date): IntegrationApiKeyStatusDTO =>
     key.revoked_at ? "REVOKED" : key.expires_at && key.expires_at <= now ? "EXPIRED" : "ACTIVE";
 
-const toKeyDTO = (key: Omit<KeyRow, "key_hash">, now: Date): ResponseIntegrationApiKeyDTO => ({
+const toKeyDTO = (key: KeyRow, now: Date): ResponseIntegrationApiKeyDTO => ({
     key_prefix: key.key_prefix, label: key.label, status: keyStatus(key, now),
     expires_at: key.expires_at, revoked_at: key.revoked_at, revoked_by: key.revoked_by,
     last_used_at: key.last_used_at, last_used_ip: key.last_used_ip, created_by: key.created_by, created_at: key.created_at,
@@ -2071,8 +2236,6 @@ const toClientDTO = (row: ClientRow): ResponseIntegrationClientDTO => {
 
 const blankToNull = (value: string | null | undefined): string | null | undefined =>
     value === undefined ? undefined : value === null || value.trim() === "" ? null : value.trim();
-
-const invalidateClientKeys = (row: ClientRow): Promise<void> => deleteIntegrationKeyCache(row.api_keys.map((key) => key.key_hash));
 
 export const list = async (query: QueryIntegrationClientDTO): Promise<PaginatedResponse<ResponseIntegrationClientDTO, QueryIntegrationClientDTO>> => {
     const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 25));
@@ -2127,7 +2290,8 @@ export const update = async (code: string, data: UpdateIntegrationClientInput, a
             },
             include: CLIENT_INCLUDE,
         });
-        await invalidateClientKeys(row);
+        // Setelah commit: snapshot auth lama menjadi miss (spec §6.2).
+        await bumpIntegrationAuthGeneration();
         return toClientDTO(row);
     } catch (error) {
         if (isPrismaNotFoundError(error)) throw new NotFoundError(NOT_FOUND);
@@ -2138,7 +2302,7 @@ export const update = async (code: string, data: UpdateIntegrationClientInput, a
 export const setStatus = async (code: string, status: IntegrationClientStatus, actorEmail: string): Promise<ResponseIntegrationClientDTO> => {
     try {
         const row = await prisma.integrationClient.update({ where: { code }, data: { status, updated_by: actorEmail }, include: CLIENT_INCLUDE });
-        await invalidateClientKeys(row);
+        await bumpIntegrationAuthGeneration();
         return toClientDTO(row);
     } catch (error) {
         if (isPrismaNotFoundError(error)) throw new NotFoundError(NOT_FOUND);
@@ -2183,10 +2347,10 @@ export const createKey = async (code: string, data: RequestIntegrationApiKeyDTO,
 };
 
 export const revokeKey = async (code: string, prefix: string, actorEmail: string): Promise<ResponseIntegrationClientDTO> => {
-    const hash = await prisma.$transaction(async (tx) => {
+    await prisma.$transaction(async (tx) => {
         const key = await tx.integrationApiKey.findFirst({
             where: { key_prefix: prefix, client: { code } },
-            select: { id: true, key_hash: true, revoked_at: true },
+            select: { id: true, revoked_at: true },
         });
         if (!key) throw new NotFoundError(KEY_NOT_FOUND);
         if (key.revoked_at) throw new ConflictError(KEY_REVOKED, "INTEGRATION_KEY_REVOKED");
@@ -2195,9 +2359,8 @@ export const revokeKey = async (code: string, prefix: string, actorEmail: string
             data: { revoked_at: new Date(), revoked_by: actorEmail },
         });
         if (result.count === 0) throw new ConflictError(KEY_REVOKED, "INTEGRATION_KEY_REVOKED");
-        return key.key_hash;
     });
-    await deleteIntegrationKeyCache([hash]);
+    await bumpIntegrationAuthGeneration();
     return detail(code);
 };
 ```
@@ -2367,6 +2530,8 @@ test("committed OpenAPI document matches the generator (run `bun run integration
 
 test("document is OpenAPI 3.1 with both catalog operations behind bearer auth", () => {
     const doc = buildIntegrationOpenApi();
+    const params = doc.paths["/catalog/finished-goods"].get.parameters.map((param) => param.name);
+    expect(params).toEqual(["updated_since", "cursor", "page", "take", "codes", "search"]);
     expect(doc.openapi).toBe("3.1.0");
     expect(Object.keys(doc.paths).sort()).toEqual(["/catalog/finished-goods", "/catalog/outlets"]);
     expect(doc.components.securitySchemes.apiKey).toMatchObject({ type: "http", scheme: "bearer" });
@@ -2444,6 +2609,8 @@ const PARAMETERS = [
     { name: "cursor", in: "query", required: false, description: "Nilai next_cursor dari halaman sebelumnya. Hanya bersama updated_since.", schema: { type: "string" } },
     { name: "page", in: "query", required: false, description: "Halaman full sync. Tidak boleh bersama updated_since.", schema: { type: "integer", minimum: 1, default: 1 } },
     { name: "take", in: "query", required: false, schema: { type: "integer", minimum: 1, maximum: 500, default: 100 } },
+    { name: "codes", in: "query", required: false, description: "Daftar code dipisah koma (1–100, unik).", schema: { type: "string" } },
+    { name: "search", in: "query", required: false, description: "Cari di code atau name (case-insensitive).", schema: { type: "string", minLength: 1, maxLength: 100 } },
 ];
 
 const errorResponse = (description: string) => ({ description, content: { "application/json": { schema: ref("Error") } } });
@@ -2468,7 +2635,7 @@ const operation = (operationId: string, summary: string, item: string) => ({
         "401": errorResponse("INTEGRATION_UNAUTHORIZED — key tidak ada, salah format, tidak dikenal, revoked, atau expired."),
         "403": errorResponse("INTEGRATION_CLIENT_SUSPENDED atau INTEGRATION_FORBIDDEN_SCOPE."),
         "422": errorResponse("VALIDATION_ERROR — query tidak valid (lihat details)."),
-        "429": { ...errorResponse("RATE_LIMIT_EXCEEDED — tunggu sesuai Retry-After."), headers: { "Retry-After": { schema: { type: "integer" } } } },
+        "429": { ...errorResponse("RATE_LIMIT_EXCEEDED — batas per client atau terlalu banyak kegagalan auth dari IP yang sama; tunggu sesuai Retry-After."), headers: { "Retry-After": { schema: { type: "integer" } } } },
     },
 });
 
@@ -2562,18 +2729,24 @@ Format: `{ "success": false, "error", "message", "code", "requestId" }`. Sertaka
 | 403 | `INTEGRATION_CLIENT_SUSPENDED` | Client dinonaktifkan admin |
 | 403 | `INTEGRATION_FORBIDDEN_SCOPE` | Client tidak punya scope endpoint ini |
 | 422 | `VALIDATION_ERROR` | Query tidak valid (lihat `details`) |
-| 429 | `RATE_LIMIT_EXCEEDED` | Melebihi batas per client (default 600/menit); tunggu `Retry-After` detik |
+| 429 | `RATE_LIMIT_EXCEEDED` | Melebihi batas per client (default 600/menit) **atau** terlalu banyak kegagalan auth dari IP yang sama (default 30 per 5 menit); tunggu `Retry-After` detik |
 
 ## Katalog: full vs incremental sync
 
-Endpoint: `GET /catalog/finished-goods`, `GET /catalog/outlets` (scope `integration:catalog:read`).
+Endpoint: `GET /catalog/finished-goods` (padanan `GET products` pada dokumen kebutuhan Ecommerce), `GET /catalog/outlets` (scope `integration:catalog:read`).
 
-- **Full sync** (tanpa `updated_since`): `?page=1&take=500` → `{ items, total, page, take }`, hanya record aktif, urut `slug`.
-- **Incremental sync**: `?updated_since=<ISO>&take=500` → `{ items, next_cursor }`. Ulangi dengan `&cursor=<next_cursor>` sampai `next_cursor` = `null`. Simpan `updated_at` terbesar yang diterima sebagai `updated_since` berikutnya.
-- Record dengan `deleted_at` terisi adalah **tombstone**: sembunyikan/hapus di sisi Anda.
-- Identitas record: `slug` dan `code` (bukan UUID).
-- **Keterbatasan:** perubahan nama kategori/unit tidak mengubah `updated_at` FG. Jalankan **full sync berkala** (mis. harian).
+- Identitas record: `slug` (stabil, tidak berubah saat nama berubah) dan `code` (SKU, immutable di ERP). ERP tidak menyimpan harga jual FG; harga dimiliki aplikasi Anda.
+- Filter opsional di kedua mode: `codes=FG-001,FG-002` (1–100 kode) dan `search=<teks>` (code/nama).
+- **Full sync** (tanpa `updated_since`): `?page=1&take=500` → `{ items, total, page, take }`, hanya record aktif (belum dihapus), urut `slug`.
+- **Incremental sync**: `?updated_since=<ISO>&take=500` → `{ items, next_cursor }`. Ulangi dengan `&cursor=<next_cursor>` sampai `next_cursor` = `null`.
+- **Replay window wajib:** run berikutnya memakai `updated_since = max(updated_at diterima) − 5 menit`, lalu upsert idempoten per `slug`. Alasan: perubahan yang di-commit terlambat dapat membawa `updated_at` lebih awal dari data yang sudah Anda terima.
+- Record dengan `deleted_at` terisi adalah **tombstone**: sembunyikan/hapus di sisi Anda. Barang yang dinonaktifkan memakai `status` (mis. `DISCONTINUE`) dan tetap dikirim.
+- **Full sync + rekonsiliasi minimal setiap 24 jam (wajib):** ERP dapat menghapus permanen record yang sudah di-trash; penghapusan itu **tidak** muncul di incremental. Record lokal yang tidak ada di hasil full sync harus dinonaktifkan/dihapus. Full sync yang sama juga memperbarui nama kategori/unit (rename kategori/unit tidak mengubah `updated_at` FG).
 - Abaikan field yang tidak dikenal; field baru dapat ditambahkan di `v1`. Perubahan breaking hanya di `v2`.
+
+## Di luar v1 saat ini
+
+Stok, reservasi (reserve/commit/release), riwayat mutasi stok, koreksi stok, ringkasan stok, allowlist barang/gudang per client, dan harga jual belum tersedia. ERP saat ini menyimpan stok sebagai snapshot bulanan; kebutuhan tersebut dirancang di spec terpisah.
 
 ## Contoh
 
@@ -2615,7 +2788,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 Run: `cd apps/api && bun run test`
 Expected: PASS. Catat jumlah test, durasi, exit code di ledger. Kegagalan → `systematic-debugging`, jangan longgarkan assertion.
 
-- [ ] **Step 2: Jalankan `backend-security-review`** atas `apps/api/src/{lib/integration-*,middleware/integration-*,middleware/rate.limit.ts,modules/integration,modules/application/integration-client}` dan tulis evidence dengan format file contoh `2026-10-14-po-term-documents-backend-security-evidence.md` (tabel §1–§6, findings, remediation, `Status: PASS`). Wajib mencakup: isolasi kredensial, pesan 401 generik, hash/secret tidak di response/log, `$queryRaw` ber-parameter (`FOR UPDATE`), invalidasi cache, rate limit tanpa block, global limiter `skip`.
+- [ ] **Step 2: Jalankan `backend-security-review`** atas `apps/api/src/{lib/integration-*,middleware/integration-*,middleware/rate.limit.ts,modules/integration,modules/application/integration-client}` dan tulis evidence dengan format file contoh `2026-10-14-po-term-documents-backend-security-evidence.md` (tabel §1–§6, findings, remediation, `Status: PASS`). Wajib mencakup: isolasi kredensial, pesan 401 generik, hash/secret tidak di response/log, `$queryRaw` ber-parameter (`FOR UPDATE`), generation counter (race revoke, F2), bucket kegagalan auth (F1), rate limit tanpa block, global limiter `skip`, dan bukti bahwa tidak ada jalur request integrasi tanpa batas.
 - [ ] **Step 3: STOP — presentasikan findings ke user** (gate tetap berhenti di mode FULL maupun STEP-BY-STEP). Terapkan perbaikan hanya setelah go-ahead.
 - [ ] **Step 4: Jalankan `backend-code-review`** atas diff BE; proses temuan via `receiving-code-review`. STOP untuk go-ahead sebelum menerapkan perbaikan.
 - [ ] **Step 5: Commit evidence**
@@ -2789,7 +2962,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 **Interfaces:**
 - Consumes: Task 11.
-- Produces: `useIntegrationClients(params)`, `useIntegrationClient(code)`, `useFormIntegrationClient()` → `{ create, update }`, `useActionIntegrationClient()` → `{ suspend, activate, createKey, revokeKey }`, `useIntegrationClientTableState()`; `IntegrationClientFormSchema`, `IntegrationClientFormValues`, `toIntegrationClientRequest`, `ApiKeyFormSchema`, `ApiKeyFormValues`, `toApiKeyRequest`; `INTEGRATION_SCOPE_LABELS`, `INTEGRATION_CLIENT_STATUS_LABELS`, `INTEGRATION_API_KEY_STATUS_LABELS`.
+- Produces: `useIntegrationClients(params)`, `useIntegrationClient(code)`, `useFormIntegrationClient()` → `{ create, update }`, `useActionIntegrationClient()` → `{ suspend, activate, createKey, revokeKey }`, `useIntegrationClientTableState()`; `IntegrationClientFormSchema`, `IntegrationClientFormValues`, `toIntegrationClientRequest`, `ApiKeyFormSchema`, `ApiKeyFormValues`, `toApiKeyRequest`, `mapApiKeyErrorPath(path): "expires_on" | null`, `formErrorMessage(error: unknown): string`; `INTEGRATION_SCOPE_LABELS`, `INTEGRATION_CLIENT_STATUS_LABELS`, `INTEGRATION_API_KEY_STATUS_LABELS`.
 
 - [ ] **Step 1: Tulis test yang gagal**
 
@@ -2797,8 +2970,9 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 ```ts
 import { describe, expect, test } from "vitest";
+import { ApiClientError } from "@/lib/api";
 import {
-    ApiKeyFormSchema, IntegrationClientFormSchema, toApiKeyRequest, toIntegrationClientRequest,
+    ApiKeyFormSchema, IntegrationClientFormSchema, formErrorMessage, mapApiKeyErrorPath, toApiKeyRequest, toIntegrationClientRequest,
 } from "@/features/integration-client/integration-client-form.schema";
 
 describe("integration client form", () => {
@@ -2814,6 +2988,19 @@ describe("integration client form", () => {
         expect(at.getFullYear()).toBe(2099);
         expect(at.getHours()).toBe(23);
         expect(at.getMinutes()).toBe(59);
+    });
+
+    test("server expires_at issues land on the expires_on field; other paths use the default mapping", () => {
+        expect(mapApiKeyErrorPath(["expires_at"])).toBe("expires_on");
+        expect(mapApiKeyErrorPath("expires_at")).toBe("expires_on");
+        expect(mapApiKeyErrorPath(["label"])).toBeNull();
+    });
+
+    test("non-validation failures still produce a visible message (F5)", () => {
+        expect(formErrorMessage(new ApiClientError(409, "Maksimal 2 API key aktif per client"))).toBe("Maksimal 2 API key aktif per client");
+        expect(formErrorMessage(new ApiClientError(400, "Kode client sudah digunakan"))).toBe("Kode client sudah digunakan");
+        expect(formErrorMessage(new ApiClientError(500, ""))).toBe("Terjadi kesalahan. Coba lagi.");
+        expect(formErrorMessage(new Error("network"))).toBe("Terjadi kesalahan. Coba lagi.");
     });
 });
 ```
@@ -2913,6 +3100,7 @@ export const INTEGRATION_API_KEY_STATUS_LABELS: Record<IntegrationApiKeyStatusDT
 ```ts
 import { z } from "zod";
 import { endOfDay, parseISO } from "date-fns";
+import { ApiClientError } from "@/lib/api";
 import {
     RequestIntegrationApiKeySchema, RequestIntegrationClientSchema,
     type RequestIntegrationApiKeyDTO, type RequestIntegrationClientDTO,
@@ -2945,6 +3133,14 @@ export function toApiKeyRequest(values: z.output<typeof ApiKeyFormSchema>): Requ
         expires_at: values.expires_on === "" ? null : endOfDay(parseISO(values.expires_on)).toISOString(),
     };
 }
+
+// Issue server di `expires_at` ditampilkan pada field form `expires_on`; path lain memakai mapping default helper.
+export const mapApiKeyErrorPath = (path: string | Array<string | number>): "expires_on" | null =>
+    (Array.isArray(path) ? path.join(".") : path) === "expires_at" ? "expires_on" : null;
+
+// handleApiFormError hanya menangani 400/422 ber-details; 409, 400 tanpa details, dan 5xx butuh pesan root (F5).
+export const formErrorMessage = (error: unknown): string =>
+    error instanceof ApiClientError && error.message ? error.message : "Terjadi kesalahan. Coba lagi.";
 ```
 
 `apps/web/src/features/integration-client/use.integration-client.ts`:
@@ -3336,7 +3532,7 @@ import { TextareaForm } from "@/components/ui/form/text.area";
 import { handleApiFormError } from "@/lib/utils/error";
 import { INTEGRATION_SCOPES } from "@erp/shared/integration/scope";
 import type { ResponseIntegrationClientDTO } from "@erp/shared/integration/client/client.schema";
-import { IntegrationClientFormSchema, toIntegrationClientRequest, type IntegrationClientFormValues } from "../integration-client-form.schema";
+import { IntegrationClientFormSchema, formErrorMessage, toIntegrationClientRequest, type IntegrationClientFormValues } from "../integration-client-form.schema";
 import { INTEGRATION_SCOPE_LABELS } from "../integration-client.labels";
 import { useFormIntegrationClient } from "../use.integration-client";
 
@@ -3371,7 +3567,7 @@ export function IntegrationClientFormDialog({ client, open, onOpenChange }: Prop
             }
             onOpenChange(false);
         } catch (error) {
-            handleApiFormError(error, form.setError);
+            if (!handleApiFormError(error, form.setError)) form.setError("root", { type: "server", message: formErrorMessage(error) });
         }
     };
     const pending = create.isPending || update.isPending;
@@ -3415,6 +3611,7 @@ export function IntegrationClientFormDialog({ client, open, onOpenChange }: Prop
                             </fieldset>
                         )}
                     />
+                    {form.formState.errors.root?.message && <p role="alert" className="text-[11px] text-destructive">{form.formState.errors.root.message}</p>}
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Batal</Button>
                         <Button type="submit" variant="success" disabled={pending}>{pending ? "Menyimpan..." : isEdit ? "Simpan" : "Tambah"}</Button>
@@ -3439,7 +3636,7 @@ import { Form } from "@/components/ui/form/main";
 import { InputForm } from "@/components/ui/form/input";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { handleApiFormError } from "@/lib/utils/error";
-import { ApiKeyFormSchema, toApiKeyRequest, type ApiKeyFormValues } from "../integration-client-form.schema";
+import { ApiKeyFormSchema, formErrorMessage, mapApiKeyErrorPath, toApiKeyRequest, type ApiKeyFormValues } from "../integration-client-form.schema";
 import { useActionIntegrationClient } from "../use.integration-client";
 
 interface Props {
@@ -3471,7 +3668,8 @@ export function ApiKeyCreateDialog({ code, open, onClose }: Props) {
             setSecret(created.api_key);
             createKey.reset();
         } catch (error) {
-            handleApiFormError(error, form.setError);
+            const handled = handleApiFormError(error, form.setError, { mapPath: mapApiKeyErrorPath });
+            if (!handled) form.setError("root", { type: "server", message: formErrorMessage(error) });
         }
     };
 
@@ -3516,6 +3714,7 @@ export function ApiKeyCreateDialog({ code, open, onClose }: Props) {
                         <InputForm name="label" control={form.control} label="Label" placeholder="production" error={form.formState.errors.label} />
                         <DatePickerForm name="expires_on" control={form.control} label="Kedaluwarsa (opsional)" placeholder="Tanpa kedaluwarsa" clearable
                             error={form.formState.errors.expires_on} />
+                        {form.formState.errors.root?.message && <p role="alert" className="text-[11px] text-destructive">{form.formState.errors.root.message}</p>}
                         <DialogFooter>
                             <Button type="button" variant="outline" onClick={close}>Batal</Button>
                             <Button type="submit" variant="success" disabled={createKey.isPending}>{createKey.isPending ? "Membuat..." : "Buat Key"}</Button>
@@ -3528,7 +3727,6 @@ export function ApiKeyCreateDialog({ code, open, onClose }: Props) {
 }
 ```
 
-Catatan: field `expires_at` error dari server dipetakan oleh `handleApiFormError` ke path `expires_at`; jika itu terjadi, tampilkan juga di bawah date picker dengan menambahkan `error={form.formState.errors.expires_on ?? form.formState.errors.root}` hanya bila verifikasi browser menunjukkan pesan tidak muncul.
 
 `apps/web/src/features/integration-client/components/api-key-table.tsx`:
 
@@ -3729,6 +3927,7 @@ REQUIRED SKILL: `webapp-testing`. Dengan API (`cd apps/api && bun run dev`) dan 
 6. Tangguhkan client → `curl` key aktif → 403; Aktifkan → 200.
 7. Login sebagai user dengan hanya `system:integration:read` → tombol tambah/ubah/revoke tidak tampil.
 8. Lebar 375 px: tidak ada horizontal page scroll pada list dan detail.
+9. Error form (F5): kode client duplikat → pesan tampil; buat key ketika 2 key aktif (via `curl`/DevTools, tombol nonaktif) → pesan 409 tampil di dialog; matikan API sementara lalu submit → pesan "Terjadi kesalahan. Coba lagi." tampil.
 
 Catat hasil per poin di ledger.
 
