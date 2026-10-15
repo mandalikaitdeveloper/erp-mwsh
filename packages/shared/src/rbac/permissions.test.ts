@@ -254,3 +254,9 @@ test("draft capability requires the charge category read key", () => {
   ])).toStrictEqual(["master:charge_category:read"]);
   expect(missingPurchaseCapabilityPermissions("LOCAL", "read", [PERMISSIONS.purchase.localRead])).toEqual([]);
 });
+
+test("system exposes integration client permissions", () => {
+  expect(PERMISSIONS.system.integrationRead).toBe("system:integration:read");
+  expect(PERMISSIONS.system.integrationManage).toBe("system:integration:manage");
+  expect(isValidPermissionKey("system:integration:manage")).toBe(true);
+});

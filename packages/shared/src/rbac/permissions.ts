@@ -3,6 +3,8 @@ const CATALOG = {
     divisionManage: { key: "system:division:manage", description: "Kelola divisi" },
     positionManage: { key: "system:position:manage", description: "Kelola posisi & permissions" },
     accountAssign: { key: "system:account:assign", description: "Assign posisi ke akun" },
+    integrationRead: { key: "system:integration:read", description: "Lihat client & API key integrasi" },
+    integrationManage: { key: "system:integration:manage", description: "Kelola client & API key integrasi" },
   },
   master: {
     unitRead: { key: "master:unit:read", description: "Lihat satuan unit" },
