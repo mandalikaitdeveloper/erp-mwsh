@@ -2939,7 +2939,7 @@ Lepas test slot setelah Step 1 dan perbaikan lanjutan selesai (catat di ledger).
 - Create: `apps/web/src/test/integration-client/integration-client.queries.test.ts`
 
 **Interfaces:**
-- Produces: service `list`, `detail`, `create`, `update`, `suspend`, `activate`, `createKey`, `revokeKey`; type `UpdateIntegrationClientBody`; `INTEGRATION_CLIENT_KEY = "integration-client"`, `integrationClientQueries.list(params)`, `.detail(code)`.
+- Produces: service `list`, `detail`, `create`, `update`, `suspend`, `activate`, `createKey`, `revokeKey`; `INTEGRATION_CLIENT_KEY = "integration-client"`, `integrationClientQueries.list(params)`, `.detail(code)`.
 
 - [ ] **Step 1: Tulis test yang gagal**
 
@@ -3019,15 +3019,13 @@ import type {
 
 const BASE = "/integration-clients";
 
-export type UpdateIntegrationClientBody = Partial<Omit<RequestIntegrationClientDTO, "code">>;
-
 export const list = (params: QueryIntegrationClientDTO = {}): Promise<PaginatedResponse<ResponseIntegrationClientDTO, QueryIntegrationClientDTO>> =>
     apiFetch<PaginatedResponse<ResponseIntegrationClientDTO, QueryIntegrationClientDTO>>(BASE, { searchParams: params });
 export const detail = (code: string): Promise<ResponseIntegrationClientDTO> =>
     apiFetch<ResponseIntegrationClientDTO>(`${BASE}/${code}`);
 export const create = (body: RequestIntegrationClientDTO): Promise<ResponseIntegrationClientDTO> =>
     apiFetch<ResponseIntegrationClientDTO>(BASE, { method: "POST", json: body });
-export const update = (code: string, body: UpdateIntegrationClientBody): Promise<ResponseIntegrationClientDTO> =>
+export const update = (code: string, body: Partial<Omit<RequestIntegrationClientDTO, "code">>): Promise<ResponseIntegrationClientDTO> =>
     apiFetch<ResponseIntegrationClientDTO>(`${BASE}/${code}`, { method: "PUT", json: body });
 export const suspend = (code: string): Promise<ResponseIntegrationClientDTO> =>
     apiFetch<ResponseIntegrationClientDTO>(`${BASE}/${code}/suspend`, { method: "POST" });
@@ -3281,7 +3279,6 @@ import {
     type ResponseIntegrationApiKeyCreatedDTO, type ResponseIntegrationClientDTO,
 } from "@erp/shared/integration/client/client.schema";
 import * as integrationClientService from "./integration-client.service";
-import type { UpdateIntegrationClientBody } from "./integration-client.service";
 import { INTEGRATION_CLIENT_KEY, integrationClientQueries } from "./integration-client.queries";
 
 const TITLE = "Integrasi API";
@@ -3309,7 +3306,7 @@ export function useFormIntegrationClient() {
         mutationFn: (body) => integrationClientService.create(body),
         onSuccess: () => { setNotif({ title: TITLE, message: "Client berhasil ditambahkan" }); void invalidate(); },
     });
-    const update = useMutation<ResponseIntegrationClientDTO, ApiClientError, { code: string; body: UpdateIntegrationClientBody }>({
+    const update = useMutation<ResponseIntegrationClientDTO, ApiClientError, { code: string; body: Partial<Omit<RequestIntegrationClientDTO, "code">> }>({
         mutationFn: ({ code, body }) => integrationClientService.update(code, body),
         onSuccess: () => { setNotif({ title: TITLE, message: "Client berhasil diperbarui" }); void invalidate(); },
     });
