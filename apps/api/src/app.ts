@@ -19,6 +19,7 @@ import prisma from "./config/prisma.js";
 import { redisClient } from "./config/redis.js";
 import authRoute from "./modules/auth/auth.route.js";
 import appRoutes from "./modules/application/app.routes.js";
+import integrationRoutes from "./modules/integration/integration.routes.js";
 
 type Variables = {
     requestId: string;
@@ -125,7 +126,11 @@ app.get("/health", async (c) => {
 
 // Auth & infra: /api/auth (di luar /api/app, infra). Semua modul application digrup
 // di app.routes.ts dan di-mount sekali di /api/app (tambah modul baru di sana, bukan di sini).
-const routes = app.route("/api/auth", authRoute).route("/api/app", appRoutes);
+// /api/integration/v1: client server-to-server ber-API key — terpisah dari token user.
+const routes = app
+    .route("/api/auth", authRoute)
+    .route("/api/app", appRoutes)
+    .route("/api/integration/v1", integrationRoutes);
 
 export type AppType = typeof routes;
 

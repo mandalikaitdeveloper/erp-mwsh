@@ -1612,10 +1612,11 @@ const walk = async (resource: string, query: string): Promise<string[]> => {
     const seen: string[] = [];
     let cursor: string | null = null;
     do {
-        const { status, body } = await get<{ slug: string }>(`${resource}?${query}${cursor ? `&cursor=${cursor}` : ""}`);
-        expect(status).toBe(200);
-        seen.push(...body.data.items.map((i) => i.slug));
-        cursor = body.data.next_cursor;
+        const res: { status: number; body: { data: Page<{ slug: string }> } } =
+            await get<{ slug: string }>(`${resource}?${query}${cursor ? `&cursor=${cursor}` : ""}`);
+        expect(res.status).toBe(200);
+        seen.push(...res.body.data.items.map((i) => i.slug));
+        cursor = res.body.data.next_cursor;
     } while (cursor);
     return seen;
 };
