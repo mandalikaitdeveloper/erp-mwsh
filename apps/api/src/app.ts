@@ -12,6 +12,7 @@ import { requestId } from "./middleware/request.js";
 import { sanitizer } from "./middleware/sanitizer.js";
 import { requestLogger } from "./middleware/request.logger.js";
 import { rateLimiter } from "./middleware/rate.limit.js";
+import { isVerifiedIntegrationRequest } from "./middleware/integration-auth.js";
 import { logger } from "./lib/logger.js";
 import { corsConfig, env } from "./config/env.js";
 import prisma from "./config/prisma.js";
@@ -81,6 +82,7 @@ app.use(
         interval: env.isDevelopment || env.isTest ? 300 : 15,
         temporaryBlockDuration: env.isDevelopment || env.isTest ? 60 : 300,
         skipPaths: ["/health"],
+        skip: isVerifiedIntegrationRequest,
         enableBlocking: env.isProduction,
         enableLogging: env.isProduction,
     }),

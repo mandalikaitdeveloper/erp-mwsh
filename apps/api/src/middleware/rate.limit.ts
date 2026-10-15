@@ -19,6 +19,10 @@ interface RateLimiterOptions {
     interval: number; // seconds
     temporaryBlockDuration: number; // seconds
     skipPaths?: string[];
+    /** Kredensial terverifikasi: lewati limiter seluruhnya, termasuk block IP (dievaluasi sebelum block check). */
+    skip?: (c: Context) => boolean | Promise<boolean>;
+    /** Ganti identitas bucket (default: akun/IP via rateLimitIdentity). */
+    identify?: (c: Context) => string;
     enableBlocking?: boolean;
     enableLogging?: boolean;
 }
@@ -94,6 +98,8 @@ export function rateLimiter(opts: RateLimiterOptions): MiddlewareHandler {
         interval,
         temporaryBlockDuration,
         skipPaths = [],
+        skip,
+        identify,
         enableBlocking = true,
         enableLogging = false,
     } = opts;
@@ -104,6 +110,9 @@ export function rateLimiter(opts: RateLimiterOptions): MiddlewareHandler {
         // Skip rate limiting in test environment to avoid test pollution
         if (env.NODE_ENV === "test") return next();
 
+        // Hanya kredensial yang sudah diverifikasi pemanggil; skipPaths tetap setelah block check.
+        if (skip && (await skip(c))) return next();
+
         // Use getConnInfo for trusted IP — x-forwarded-for can be spoofed
         let ip = "127.0.0.1";
         try {
@@ -111,7 +120,7 @@ export function rateLimiter(opts: RateLimiterOptions): MiddlewareHandler {
             if (connInfo?.remote?.address) ip = connInfo.remote.address;
         } catch {}
 
-        const identity = await rateLimitIdentity(c, ip);
+        const identity = identify ? identify(c) : await rateLimitIdentity(c, ip);
 
         // Block check runs before skipPaths so banned IPs can't bypass via /health
         if (enableBlocking) {
@@ -147,6 +156,7 @@ export function rateLimiter(opts: RateLimiterOptions): MiddlewareHandler {
             if (enableLogging) {
                 logger.warn("Rate limit exceeded", { ip, identity, namespace, maxRequests });
             }
+            c.header("Retry-After", String(interval));
             throw new AppError("Too many requests", 429, "RATE_LIMIT_EXCEEDED");
         }
         await next();
