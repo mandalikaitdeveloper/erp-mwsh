@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Check, Copy, KeyRound } from "lucide-react";
@@ -25,8 +25,16 @@ export function ApiKeyCreateDialog({ code, open, onClose }: Props) {
     // Plaintext key hanya di state lokal; reset() + gcTime 0 pada mutation membuang hasilnya dari mutation cache.
     const [secret, setSecret] = useState<string | null>(null);
     const [copied, setCopied] = useState(false);
+    const [copyFailed, setCopyFailed] = useState(false);
+    const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    useEffect(() => () => clearTimeout(copiedTimer.current), []);
+    // Selama request berjalan dialog tidak boleh ditutup: respons yang tiba kemudian akan menyimpan secret
+    // di dialog yang sudah tertutup dan key yatim memakan kuota tanpa pernah terlihat admin (review C1).
+    const pending = createKey.isPending;
 
     const close = () => {
+        clearTimeout(copiedTimer.current);
+        setCopyFailed(false);
         createKey.reset();
         setSecret(null);
         setCopied(false);
@@ -47,18 +55,25 @@ export function ApiKeyCreateDialog({ code, open, onClose }: Props) {
 
     const copy = async () => {
         if (!secret) return;
-        await navigator.clipboard.writeText(secret);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1500);
+        try {
+            await navigator.clipboard.writeText(secret);
+            setCopyFailed(false);
+            setCopied(true);
+            clearTimeout(copiedTimer.current);
+            copiedTimer.current = setTimeout(() => setCopied(false), 1500);
+        } catch {
+            // Clipboard API butuh konteks aman (HTTPS) dan izin; admin masih bisa menyalin teks secara manual.
+            setCopyFailed(true);
+        }
     };
 
     return (
-        <Dialog open={open} onOpenChange={(next) => { if (!next && !secret) close(); }}>
+        <Dialog open={open} onOpenChange={(next) => { if (!next && !secret && !pending) close(); }}>
             <DialogContent
                 className="max-w-lg"
-                showCloseButton={!secret}
-                onInteractOutside={(event) => { if (secret) event.preventDefault(); }}
-                onEscapeKeyDown={(event) => { if (secret) event.preventDefault(); }}
+                showCloseButton={!secret && !pending}
+                onInteractOutside={(event) => { if (secret || pending) event.preventDefault(); }}
+                onEscapeKeyDown={(event) => { if (secret || pending) event.preventDefault(); }}
             >
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2"><KeyRound className="size-5 text-warning" /> {secret ? "API Key Dibuat" : "Buat API Key"}</DialogTitle>
@@ -77,6 +92,9 @@ export function ApiKeyCreateDialog({ code, open, onClose }: Props) {
                                 {copied ? <Check className="size-4 text-success" /> : <Copy className="size-4" />}
                             </Button>
                         </div>
+                        <p role="status" aria-live="polite" className={copyFailed ? "text-[11px] text-destructive" : "sr-only"}>
+                            {copyFailed ? "Gagal menyalin otomatis; pilih teks key lalu salin manual." : copied ? "API key tersalin." : ""}
+                        </p>
                         <DialogFooter>
                             <Button type="button" onClick={close}>Saya sudah menyimpan key ini</Button>
                         </DialogFooter>
@@ -88,8 +106,8 @@ export function ApiKeyCreateDialog({ code, open, onClose }: Props) {
                             error={form.formState.errors.expires_on} />
                         {form.formState.errors.root?.message && <p role="alert" className="text-[11px] text-destructive">{form.formState.errors.root.message}</p>}
                         <DialogFooter>
-                            <Button type="button" variant="outline" onClick={close}>Batal</Button>
-                            <Button type="submit" variant="success" disabled={createKey.isPending}>{createKey.isPending ? "Membuat..." : "Buat Key"}</Button>
+                            <Button type="button" variant="outline" disabled={pending} onClick={close}>Batal</Button>
+                            <Button type="submit" variant="success" disabled={pending}>{pending ? "Membuat..." : "Buat Key"}</Button>
                         </DialogFooter>
                     </Form>
                 )}

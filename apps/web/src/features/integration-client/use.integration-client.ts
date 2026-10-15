@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
-import { useDebounce } from "@/shared/hooks";
+import { useDebouncedUrlInput } from "@/shared/hooks";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import {
@@ -87,11 +87,11 @@ export function useIntegrationClientTableState() {
             navigate({ from: ROUTE_PATH, search: (prev: QueryIntegrationClientDTO) => ({ ...prev, ...next }) }),
         [navigate],
     );
-    const [searchInput, setSearchInput] = useState(search.search ?? "");
-    const debounced = useDebounce(searchInput, 500);
-    useEffect(() => {
-        patch({ search: debounced || undefined, page: 1 });
-    }, [debounced, patch]);
+    // Pola resmi repo (forecast): tidak commit saat mount (deep link page 2 tetap) dan input mengikuti URL saat Back.
+    const commitSearch = useCallback((value: string) => {
+        void patch({ search: value.trim() || undefined, page: 1 });
+    }, [patch]);
+    const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(search.search ?? "", commitSearch);
 
     const queryParams = useMemo<QueryIntegrationClientDTO>(
         () => ({ page: search.page ?? 1, take: search.take ?? 25, search: search.search || undefined, status: search.status }),

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { PlugZap } from "lucide-react";
@@ -29,11 +29,15 @@ export function IntegrationClientFormDialog({ client, open, onOpenChange }: Prop
     const { create, update } = useFormIntegrationClient();
     const form = useForm<IntegrationClientFormValues>({ resolver: zodResolver(IntegrationClientFormSchema), defaultValues: EMPTY });
 
+    // Reset hanya saat dialog baru dibuka: refetch di latar (last_used_at berubah tiap menit) tidak boleh menimpa ketikan admin.
+    const wasOpen = useRef(false);
     useEffect(() => {
-        if (!open) return;
-        form.reset(client ? {
-            code: client.code, name: client.name, domain: client.domain ?? "", description: client.description ?? "", scopes: client.scopes,
-        } : EMPTY);
+        if (open && !wasOpen.current) {
+            form.reset(client ? {
+                code: client.code, name: client.name, domain: client.domain ?? "", description: client.description ?? "", scopes: client.scopes,
+            } : EMPTY);
+        }
+        wasOpen.current = open;
     }, [open, client, form]);
 
     const onSubmit = async (values: IntegrationClientFormValues) => {
