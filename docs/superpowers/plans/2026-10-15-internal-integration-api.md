@@ -10,7 +10,9 @@
 
 **Spec:** `docs/superpowers/specs/2026-10-15-internal-integration-api-design.md` (termasuk §17 Amandemen dan §18 Revisi review Codex).
 
-**Revisi:** plan direvisi setelah review Codex (`docs/superpowers/reviews/2026-10-15-internal-integration-api-plan-codex-review.md`): F1 bucket kegagalan auth, F2 generation counter, F3 replay window, F4 rekonsiliasi full sync, F5 error form; filter `codes`/`search` dari kebutuhan Ecommerce.
+**Revisi R2:** review Codex ronde 2 (`docs/superpowers/reviews/2026-10-15-internal-integration-api-plan-codex-review.md`): registry key Redis + limiter global hanya dilewati key terverifikasi aktif (R2-F1/F3/F4); full sync keyset by slug (R2-F2).
+
+**Revisi:** plan direvisi setelah review Codex (`docs/superpowers/reviews/2026-10-15-internal-integration-api-plan-codex-review.md`): F1 (digantikan R2: registry key), F2 generation counter, F3 replay window, F4 rekonsiliasi full sync, F5 error form; filter `codes`/`search` dari kebutuhan Ecommerce.
 
 ## Execution Context
 - Execution mode: `PENDING`
@@ -30,12 +32,12 @@
 - ≥2 mutasi DB dalam satu fungsi → `prisma.$transaction` (R003); mutasi tunggal → try/catch P2002/P2025 via `lib/prisma-errors.ts` (R007).
 - Status: 200 read, 201 create, 422 validasi (default `validate()`), 400 duplikat `code`, 401 `INTEGRATION_UNAUTHORIZED` (pesan `"Invalid API key"`), 403 `INTEGRATION_CLIENT_SUSPENDED` / `INTEGRATION_FORBIDDEN_SCOPE` / `FORBIDDEN`, 404, 409 `INTEGRATION_KEY_LIMIT` / `INTEGRATION_KEY_REVOKED`, 429 `RATE_LIMIT_EXCEEDED` + `Retry-After`.
 - Format key: `erp_<prefix 8 [a-z0-9]>_<secret 43 base64url>`; DB menyimpan `key_prefix` + `sha256(secret)` hex. Plaintext hanya di response create key; hash tidak pernah keluar di response/log/activity log.
-- Maks 2 key aktif per client (`MAX_ACTIVE_INTEGRATION_KEYS = 2`). Cache Redis `integration:key:<hash>` TTL 60 s, berisi `gen`; snapshot dipakai hanya bila `gen` = nilai `integration:auth-gen`. Revoke/suspend/activate/update client menjalankan `INCR integration:auth-gen` **setelah** commit DB (spec §6.2, F2).
-- Rate limit integrasi: namespace `integration`, identitas `client:<code>`, `INTEGRATION_RATE_LIMIT_PER_MIN` default 600, tanpa temporary block. Global IP limiter melewati request `/api/integration/` yang membawa key berformat valid; setiap 401 integrasi menambah `integration:authfail:<ip>` (jendela 300 s) dan ≥ `INTEGRATION_AUTH_FAIL_LIMIT` (default 30) → 429 + `Retry-After: 300` sebelum lookup (spec §6.1, F1).
-- Kontrak sinkronisasi (spec §7.5): replay window 5 menit; transaksi yang menulis `finish_goods`/`outlets` ber-timeout < 5 menit; full sync + rekonsiliasi ≤ 24 jam untuk purge.
+- Maks 2 key aktif per client (`MAX_ACTIVE_INTEGRATION_KEYS = 2`). Registry Redis `integration:auth-registry:<gen>` (semua key belum di-revoke, penanda `__built`, `MULTI` atomik, TTL 60 s) dibangun dari DB per generasi; key yang tidak ada di registry ditolak tanpa query DB. **Buat key**, revoke, suspend/activate, dan update client menjalankan `INCR integration:auth-gen` **setelah** commit DB (spec §6.1–§6.2).
+- Rate limit: global IP limiter dilewati (opsi `skip`, dievaluasi **sebelum** block check) hanya untuk key terverifikasi milik client `ACTIVE` yang belum expired; key palsu, key client suspended, dan request tanpa key tetap dihitung per IP. Setelah auth: namespace `integration`, identitas `client:<code>`, `INTEGRATION_RATE_LIMIT_PER_MIN` default 600, tanpa temporary block. Tidak ada bucket kegagalan auth (spec §6.3, §19).
+- Kontrak sinkronisasi (spec §7.5): replay window 5 menit; transaksi yang menulis `finish_goods`/`outlets` ber-timeout < 5 menit; full sync + rekonsiliasi ≤ 24 jam untuk purge, hanya setelah run lengkap tanpa filter `codes`/`search`.
 - Error form FE: bila `handleApiFormError` mengembalikan `false`, set error `root` dengan pesan server (F5); `expires_at` → `expires_on`.
 - Scope registry: `INTEGRATION_SCOPES = ["integration:catalog:read"]`. Permission user: `system:integration:read`, `system:integration:manage`.
-- Katalog: response = `.pick()` dari `ResponseFGSchema`/`ResponseOutletSchema` + `.strict()`; tanpa `id`, `updated_by`, `forecast_*`, `supplies`. Full sync: `{ items, total, page, take }`, `ORDER BY slug`. Incremental (`updated_since`): `{ items, next_cursor }`, `ORDER BY updated_at, slug`, keyset, termasuk tombstone.
+- Katalog: response = `.pick()` dari `ResponseFGSchema`/`ResponseOutletSchema` + `.strict()`; tanpa `id`, `updated_by`, `forecast_*`, `supplies`. Kedua mode `{ items, next_cursor }` dengan keyset: full (tanpa `updated_since`) `ORDER BY slug`, record aktif; incremental `ORDER BY updated_at, slug`, termasuk tombstone. Tidak ada `page`/`total`.
 - FE: route `/integration-client`, feature `apps/web/src/features/integration-client/` (parity dengan BE `application/integration-client`). Hanya shadcn `components/ui/` (DS-N01–N04), tanpa native control; light-only.
 - Testing policy `docs/conventions/testing-policy.md`: BE + shared + FE service/hooks TDD (RED → GREEN); UI via verifikasi browser + screenshot.
 - Commit: Conventional Commits, akhiri dengan `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Jangan `--no-verify`.
@@ -44,8 +46,8 @@
 
 1. Dua admin menekan "Buat API Key" bersamaan saat client sudah punya 1 key aktif → tepat satu berhasil, satu `409` (Task 8, test paralel).
 2. FG/outlet di-update di tengah paging incremental → tidak ada record yang terlewat (record muncul ulang di halaman akhir) (Task 7).
-3. Request auth yang sedang berjalan menulis snapshot lama ke cache setelah admin revoke → request berikutnya tetap ditolak (Task 6 test generation; Task 8 lintas admin → katalog).
-4. Key dengan `expires_at` lewat saat snapshot masih di cache → ditolak berdasarkan waktu request, bukan waktu cache (Task 6).
+3. Request auth yang sedang berjalan menulis registry generasi lama setelah admin revoke → request berikutnya tetap ditolak (Task 6 test generation; Task 8 lintas admin → katalog).
+4. Key dengan `expires_at` lewat saat registry masih hangat → ditolak berdasarkan waktu request, bukan waktu cache (Task 6).
 5. Client di DB menyimpan scope yang sudah tidak ada di registry → admin list/detail tetap 200 (scope tak dikenal disaring), bukan 500 (Task 8).
 6. Admin membuat client dengan kode duplikat / key ketiga / server error → form menampilkan pesan, bukan diam (Task 12 helper test + Task 13 browser).
 
@@ -512,7 +514,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 **Interfaces:**
 - Consumes: `ResponseFGSchema` (`inventory/fg/fg.schema.ts`), `ResponseOutletSchema` (`outlet/outlet.schema.ts`).
-- Produces: `QueryIntegrationCatalogSchema`/`DTO` (output: `{ updated_since?: Date; cursor?: { updated_at: Date; slug: string }; page?: number; take: number; codes?: string[]; search?: string }`), `IntegrationCatalogCursorSchema`/`DTO`, `encodeIntegrationCatalogCursor(c: { updated_at: Date; slug: string }): string`, types `IntegrationCatalogFullPage<T>`, `IntegrationCatalogIncrementalPage<T>`, `IntegrationCatalogPage<T>`, `integrationCatalogPageSchema(item)`, `ResponseIntegrationFGSchema`/`DTO`, `ResponseIntegrationOutletSchema`/`DTO`.
+- Produces: `QueryIntegrationCatalogSchema`/`DTO` (output: `{ updated_since?: Date; cursor?: IntegrationCatalogCursorDTO; take: number; codes?: string[]; search?: string }`), `IntegrationCatalogCursorSchema`/`DTO` (= `IntegrationCatalogFullCursor | IntegrationCatalogIncrementalCursor`, yaitu `{ mode: "full"; slug }` atau `{ mode: "incremental"; updated_at: Date; slug }`), `encodeIntegrationCatalogCursor(cursor)`, type `IntegrationCatalogPage<T> = { items: T[]; next_cursor: string | null }`, `integrationCatalogPageSchema(item)`, `ResponseIntegrationFGSchema`/`DTO`, `ResponseIntegrationOutletSchema`/`DTO`.
 
 - [ ] **Step 1: Tulis test yang gagal**
 
@@ -524,18 +526,23 @@ import { QueryIntegrationCatalogSchema, encodeIntegrationCatalogCursor, integrat
 import { ResponseIntegrationFGSchema } from "./fg/fg.schema.js";
 import { ResponseIntegrationOutletSchema } from "./outlet/outlet.schema.js";
 
-test("full sync defaults take to 100 and accepts page", () => {
+test("take defaults to 100 and is capped at 500", () => {
   expect(QueryIntegrationCatalogSchema.parse({})).toEqual({ take: 100 });
-  expect(QueryIntegrationCatalogSchema.parse({ page: "3", take: "500" })).toEqual({ page: 3, take: 500 });
+  expect(QueryIntegrationCatalogSchema.parse({ take: "500" })).toEqual({ take: 500 });
   expect(QueryIntegrationCatalogSchema.safeParse({ take: "501" }).success).toBe(false);
 });
 
-test("incremental mode parses updated_since and a round-tripped cursor", () => {
-  const cursor = encodeIntegrationCatalogCursor({ updated_at: new Date("2026-10-15T01:02:03.456Z"), slug: "edp-rose-30ml" });
+test("full cursor round-trips without updated_since", () => {
+  const cursor = encodeIntegrationCatalogCursor({ mode: "full", slug: "edp-rose-30ml" });
+  expect(cursor).toMatch(/^[A-Za-z0-9_-]+$/);
+  expect(QueryIntegrationCatalogSchema.parse({ cursor }).cursor).toEqual({ mode: "full", slug: "edp-rose-30ml" });
+});
+
+test("incremental cursor round-trips with updated_since", () => {
+  const cursor = encodeIntegrationCatalogCursor({ mode: "incremental", updated_at: new Date("2026-10-15T01:02:03.456Z"), slug: "edp-rose-30ml" });
   const parsed = QueryIntegrationCatalogSchema.parse({ updated_since: "2026-10-01T00:00:00+07:00", cursor });
   expect(parsed.updated_since?.toISOString()).toBe("2026-09-30T17:00:00.000Z");
-  expect(parsed.cursor).toEqual({ updated_at: new Date("2026-10-15T01:02:03.456Z"), slug: "edp-rose-30ml" });
-  expect(cursor).toMatch(/^[A-Za-z0-9_-]+$/);
+  expect(parsed.cursor).toEqual({ mode: "incremental", updated_at: new Date("2026-10-15T01:02:03.456Z"), slug: "edp-rose-30ml" });
 });
 
 test("codes is a unique comma list (1–100) and search is trimmed", () => {
@@ -545,11 +552,13 @@ test("codes is a unique comma list (1–100) and search is trimmed", () => {
   expect(QueryIntegrationCatalogSchema.safeParse({ codes: Array.from({ length: 101 }, (_, i) => `C${i}`).join(",") }).success).toBe(false);
 });
 
-test("mode mixing, tampered cursors, and unknown params are rejected", () => {
-  const cursor = encodeIntegrationCatalogCursor({ updated_at: new Date(), slug: "a" });
-  expect(QueryIntegrationCatalogSchema.safeParse({ cursor }).success).toBe(false);
-  expect(QueryIntegrationCatalogSchema.safeParse({ updated_since: "2026-10-01T00:00:00Z", page: "2" }).success).toBe(false);
-  expect(QueryIntegrationCatalogSchema.safeParse({ updated_since: "2026-10-01T00:00:00Z", cursor: "not-a-cursor" }).success).toBe(false);
+test("cursor mode must match the sync mode; tampered cursors, page and unknown params are rejected", () => {
+  const full = encodeIntegrationCatalogCursor({ mode: "full", slug: "a" });
+  const inc = encodeIntegrationCatalogCursor({ mode: "incremental", updated_at: new Date(), slug: "a" });
+  expect(QueryIntegrationCatalogSchema.safeParse({ updated_since: "2026-10-01T00:00:00Z", cursor: full }).success).toBe(false);
+  expect(QueryIntegrationCatalogSchema.safeParse({ cursor: inc }).success).toBe(false);
+  expect(QueryIntegrationCatalogSchema.safeParse({ cursor: "not-a-cursor" }).success).toBe(false);
+  expect(QueryIntegrationCatalogSchema.safeParse({ page: "2" }).success).toBe(false);
   expect(QueryIntegrationCatalogSchema.safeParse({ updated_since: "kemarin" }).success).toBe(false);
   expect(QueryIntegrationCatalogSchema.safeParse({ updated_sinse: "2026-10-01T00:00:00Z" }).success).toBe(false);
 });
@@ -576,11 +585,11 @@ test("outlet item is strict and excludes supplies", () => {
   expect(ResponseIntegrationOutletSchema.safeParse({ ...outlet, supplies: [] }).success).toBe(false);
 });
 
-test("page envelope accepts exactly the full or incremental shape", () => {
+test("page envelope is exactly { items, next_cursor }", () => {
   const page = integrationCatalogPageSchema(ResponseIntegrationFGSchema);
-  expect(page.safeParse({ items: [fg], total: 1, page: 1, take: 100 }).success).toBe(true);
   expect(page.safeParse({ items: [fg], next_cursor: null }).success).toBe(true);
-  expect(page.safeParse({ items: [fg], total: 1, page: 1, take: 100, query: {} }).success).toBe(false);
+  expect(page.safeParse({ items: [fg], next_cursor: "abc" }).success).toBe(true);
+  expect(page.safeParse({ items: [fg], next_cursor: null, total: 1 }).success).toBe(false);
 });
 ```
 
@@ -597,9 +606,16 @@ Expected: FAIL (module not found).
 import { z } from "zod";
 import { zQueryNumber } from "../../lib/boundary.js";
 
-// Cursor opaque = base64url(encodeURIComponent(JSON {u, s})). encodeURIComponent keeps btoa Latin-1 safe.
-const CursorPayloadSchema = z.object({ u: z.iso.datetime({ offset: true }), s: z.string().min(1).max(150) }).strict();
+// Keyset untuk kedua mode (spec D10/§19): full by slug, incremental by (updated_at, slug).
+export type IntegrationCatalogFullCursor = { mode: "full"; slug: string };
+export type IntegrationCatalogIncrementalCursor = { mode: "incremental"; updated_at: Date; slug: string };
 
+const CursorPayloadSchema = z.discriminatedUnion("m", [
+  z.object({ m: z.literal("full"), s: z.string().min(1).max(150) }).strict(),
+  z.object({ m: z.literal("inc"), u: z.iso.datetime({ offset: true }), s: z.string().min(1).max(150) }).strict(),
+]);
+
+// Cursor opaque = base64url(encodeURIComponent(JSON)). encodeURIComponent menjaga btoa tetap Latin-1.
 const toBase64Url = (value: string): string =>
   btoa(value).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const fromBase64Url = (value: string): string => {
@@ -607,27 +623,35 @@ const fromBase64Url = (value: string): string => {
   return atob(base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "="));
 };
 
-export const encodeIntegrationCatalogCursor = (cursor: { updated_at: Date; slug: string }): string =>
-  toBase64Url(encodeURIComponent(JSON.stringify({ u: cursor.updated_at.toISOString(), s: cursor.slug })));
+export const encodeIntegrationCatalogCursor = (cursor: IntegrationCatalogFullCursor | IntegrationCatalogIncrementalCursor): string =>
+  toBase64Url(encodeURIComponent(JSON.stringify(
+    cursor.mode === "full"
+      ? { m: "full", s: cursor.slug }
+      : { m: "inc", u: cursor.updated_at.toISOString(), s: cursor.slug },
+  )));
 
-export const IntegrationCatalogCursorSchema = z.string().trim().min(1).max(512).transform((raw, ctx) => {
-  try {
-    const decoded: unknown = JSON.parse(decodeURIComponent(fromBase64Url(raw)));
-    const parsed = CursorPayloadSchema.safeParse(decoded);
-    if (parsed.success) return { updated_at: new Date(parsed.data.u), slug: parsed.data.s };
-  } catch {
-    // jatuh ke issue di bawah
-  }
-  ctx.addIssue({ code: "custom", message: "Cursor tidak valid" });
-  return z.NEVER;
-});
+export const IntegrationCatalogCursorSchema = z.string().trim().min(1).max(512)
+  .transform((raw, ctx): IntegrationCatalogFullCursor | IntegrationCatalogIncrementalCursor => {
+    try {
+      const decoded: unknown = JSON.parse(decodeURIComponent(fromBase64Url(raw)));
+      const parsed = CursorPayloadSchema.safeParse(decoded);
+      if (parsed.success) {
+        return parsed.data.m === "full"
+          ? { mode: "full", slug: parsed.data.s }
+          : { mode: "incremental", updated_at: new Date(parsed.data.u), slug: parsed.data.s };
+      }
+    } catch {
+      // jatuh ke issue di bawah
+    }
+    ctx.addIssue({ code: "custom", message: "Cursor tidak valid" });
+    return z.NEVER;
+  });
 export type IntegrationCatalogCursorDTO = z.infer<typeof IntegrationCatalogCursorSchema>;
 
 export const QueryIntegrationCatalogSchema = z.object({
   updated_since: z.iso.datetime({ offset: true, message: "updated_since harus ISO-8601 date-time" })
     .transform((value) => new Date(value)).optional(),
   cursor: IntegrationCatalogCursorSchema.optional(),
-  page: zQueryNumber.pipe(z.number().int().min(1)).optional(),
   take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(100),
   // Kebutuhan Ecommerce: ambil beberapa SKU sekaligus.
   codes: z.string().transform((raw) => raw.split(",").map((code) => code.trim()).filter(Boolean))
@@ -636,28 +660,18 @@ export const QueryIntegrationCatalogSchema = z.object({
     .optional(),
   search: z.string().trim().min(1).max(100).optional(),
 }).strict().superRefine((query, ctx) => {
-  if (query.cursor && !query.updated_since) {
-    ctx.addIssue({ code: "custom", path: ["cursor"], message: "cursor hanya berlaku bersama updated_since" });
-  }
-  if (query.page !== undefined && query.updated_since) {
-    ctx.addIssue({ code: "custom", path: ["page"], message: "page hanya berlaku untuk full sync (tanpa updated_since)" });
+  if (!query.cursor) return;
+  const expected = query.updated_since ? "incremental" : "full";
+  if (query.cursor.mode !== expected) {
+    ctx.addIssue({ code: "custom", path: ["cursor"], message: "cursor tidak sesuai mode sync (full tanpa updated_since, incremental dengan updated_since)" });
   }
 });
 export type QueryIntegrationCatalogDTO = z.infer<typeof QueryIntegrationCatalogSchema>;
 
-export type IntegrationCatalogFullPage<T> = { items: T[]; total: number; page: number; take: number };
-export type IntegrationCatalogIncrementalPage<T> = { items: T[]; next_cursor: string | null };
-export type IntegrationCatalogPage<T> = IntegrationCatalogFullPage<T> | IntegrationCatalogIncrementalPage<T>;
+export type IntegrationCatalogPage<T> = { items: T[]; next_cursor: string | null };
 
-export const integrationCatalogPageSchema = <T extends z.ZodType>(item: T) => z.union([
-  z.object({
-    items: z.array(item),
-    total: z.number().int().nonnegative(),
-    page: z.number().int().min(1),
-    take: z.number().int().min(1),
-  }).strict(),
-  z.object({ items: z.array(item), next_cursor: z.string().nullable() }).strict(),
-]);
+export const integrationCatalogPageSchema = <T extends z.ZodType>(item: T) =>
+  z.object({ items: z.array(item), next_cursor: z.string().nullable() }).strict();
 ```
 
 `packages/shared/src/integration/catalog/fg/fg.schema.ts`:
@@ -702,25 +716,25 @@ git commit -m "feat(shared): add integration catalog contracts
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
-Catat SHA commit ini sebagai **Contract commit** di Execution Context. Setelah ini, track BE (Task 5–11) dan FE (Task 12–15) boleh berjalan paralel (file disjoint).
+Catat SHA commit ini sebagai **Contract commit** di Execution Context. Setelah ini, track BE (Task 5–10) dan FE (Task 11–14) boleh berjalan paralel (file disjoint).
 
 ---
 
 ## Phase 3A — Backend track (serial; satu owner test slot)
 
-### Task 5: Utilitas key & cache Redis
+### Task 5: Utilitas key & registry Redis
 
 **REQUIRED SKILL:** `backend-service`, `backend-type-safety`, `backend-testing`
 
 **Files:**
 - Create: `apps/api/src/lib/integration-key.ts`
-- Create: `apps/api/src/lib/integration-key-cache.ts`
+- Create: `apps/api/src/lib/integration-auth-registry.ts`
 - Create: `apps/api/src/test/lib/integration-key.test.ts`
 
 **Interfaces:**
 - Produces:
   - `generateIntegrationKey(): GeneratedIntegrationKey` (`{ prefix, secret, apiKey, hash }`), `parseIntegrationKey(raw: string): ParsedIntegrationKey | null` (`{ prefix, secret }`), `hashIntegrationSecret(secret: string): string`.
-  - `IntegrationKeySnapshotSchema`, type `IntegrationKeySnapshot = { gen: number; keyId: string; prefix: string; expiresAt: string | null; revokedAt: string | null; client: { id: string; code: string; status: "ACTIVE" | "SUSPENDED"; scopes: string[] } }`, `INTEGRATION_KEY_CACHE_TTL_SEC = 60`, `INTEGRATION_AUTH_GEN_KEY = "integration:auth-gen"`, `integrationKeyCacheKey(hash)`, `readIntegrationKeyCache(hash): Promise<IntegrationKeyCacheRead>` (`{ snapshot: IntegrationKeySnapshot | null; gen: number | null }` — `snapshot` hanya bila generasinya terkini; `gen` null bila Redis gagal), `writeIntegrationKeyCache(hash, snapshot): Promise<void>`, `bumpIntegrationAuthGeneration(): Promise<void>`.
+  - `IntegrationKeyEntrySchema`, type `IntegrationKeyEntry = { keyId: string; prefix: string; expiresAt: string | null; client: { id: string; code: string; status: "ACTIVE" | "SUSPENDED"; scopes: string[] } }`, type `IntegrationRegistryLookup = { status: "hit"; entry } | { status: "absent" } | { status: "unbuilt"; gen: number } | { status: "unavailable" }`, `INTEGRATION_AUTH_GEN_KEY = "integration:auth-gen"`, `INTEGRATION_REGISTRY_TTL_SEC = 60`, `integrationRegistryKey(gen: number): string`, `lookupIntegrationRegistry(hash): Promise<IntegrationRegistryLookup>`, `writeIntegrationRegistry(gen, entries: ReadonlyArray<readonly [string, IntegrationKeyEntry]>): Promise<void>`, `bumpIntegrationAuthGeneration(): Promise<void>`.
 
 - [ ] **Step 1: Tulis test yang gagal**
 
@@ -731,9 +745,9 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { redisClient } from "../../config/redis.js";
 import { generateIntegrationKey, hashIntegrationSecret, parseIntegrationKey } from "../../lib/integration-key.js";
 import {
-    INTEGRATION_AUTH_GEN_KEY, INTEGRATION_KEY_CACHE_TTL_SEC, bumpIntegrationAuthGeneration, integrationKeyCacheKey,
-    readIntegrationKeyCache, writeIntegrationKeyCache, type IntegrationKeySnapshot,
-} from "../../lib/integration-key-cache.js";
+    INTEGRATION_AUTH_GEN_KEY, INTEGRATION_REGISTRY_TTL_SEC, bumpIntegrationAuthGeneration, integrationRegistryKey,
+    lookupIntegrationRegistry, writeIntegrationRegistry, type IntegrationKeyEntry,
+} from "../../lib/integration-auth-registry.js";
 import { flushRedis } from "../setup.js";
 
 describe("integration key format", () => {
@@ -758,36 +772,49 @@ describe("integration key format", () => {
     });
 });
 
-describe("integration key cache", () => {
+describe("integration auth registry", () => {
     beforeEach(flushRedis);
-    const snapshot: IntegrationKeySnapshot = {
-        gen: 0, keyId: "k1", prefix: "abcdefgh", expiresAt: null, revokedAt: null,
+    const entry: IntegrationKeyEntry = {
+        keyId: "k1", prefix: "abcdefgh", expiresAt: null,
         client: { id: "c1", code: "pos", status: "ACTIVE", scopes: ["integration:catalog:read"] },
     };
 
-    test("write → read at the current generation, with TTL", async () => {
-        expect(await readIntegrationKeyCache("h1")).toEqual({ snapshot: null, gen: 0 });
-        await writeIntegrationKeyCache("h1", snapshot);
-        expect(await readIntegrationKeyCache("h1")).toEqual({ snapshot, gen: 0 });
-        const ttl = await redisClient.ttl(integrationKeyCacheKey("h1"));
+    test("unbuilt → write → hit / absent, with TTL", async () => {
+        expect(await lookupIntegrationRegistry("h1")).toEqual({ status: "unbuilt", gen: 0 });
+        await writeIntegrationRegistry(0, [["h1", entry]]);
+        expect(await lookupIntegrationRegistry("h1")).toEqual({ status: "hit", entry });
+        expect(await lookupIntegrationRegistry("unknown")).toEqual({ status: "absent" });
+        const ttl = await redisClient.ttl(integrationRegistryKey(0));
         expect(ttl).toBeGreaterThan(0);
-        expect(ttl).toBeLessThanOrEqual(INTEGRATION_KEY_CACHE_TTL_SEC);
+        expect(ttl).toBeLessThanOrEqual(INTEGRATION_REGISTRY_TTL_SEC);
     });
 
-    test("bumping the generation makes every existing snapshot a miss", async () => {
-        await writeIntegrationKeyCache("h1", snapshot);
+    test("an empty registry is still 'built' so unknown keys never trigger a rebuild", async () => {
+        await writeIntegrationRegistry(0, []);
+        expect(await lookupIntegrationRegistry("h1")).toEqual({ status: "absent" });
+    });
+
+    test("bumping the generation makes the previous registry invisible", async () => {
+        await writeIntegrationRegistry(0, [["h1", entry]]);
         await bumpIntegrationAuthGeneration();
-        expect(await readIntegrationKeyCache("h1")).toEqual({ snapshot: null, gen: 1 });
+        expect(await lookupIntegrationRegistry("h1")).toEqual({ status: "unbuilt", gen: 1 });
         expect(await redisClient.ttl(INTEGRATION_AUTH_GEN_KEY)).toBe(-1);
     });
 
-    test("corrupt cache entries read as a miss", async () => {
-        await redisClient.set(integrationKeyCacheKey("h2"), "{not json");
-        expect((await readIntegrationKeyCache("h2")).snapshot).toBeNull();
-        await redisClient.set(integrationKeyCacheKey("h3"), JSON.stringify({ keyId: 1 }));
-        expect((await readIntegrationKeyCache("h3")).snapshot).toBeNull();
+    test("rewriting a generation replaces old fields atomically", async () => {
+        await writeIntegrationRegistry(0, [["h1", entry]]);
+        await writeIntegrationRegistry(0, [["h2", entry]]);
+        expect(await lookupIntegrationRegistry("h1")).toEqual({ status: "absent" });
+        expect((await lookupIntegrationRegistry("h2")).status).toBe("hit");
+    });
+
+    test("a corrupt entry reads as absent (deny)", async () => {
+        await writeIntegrationRegistry(0, []);
+        await redisClient.hset(integrationRegistryKey(0), "h3", "{not json");
+        expect(await lookupIntegrationRegistry("h3")).toEqual({ status: "absent" });
     });
 });
+```
 
 - [ ] **Step 2: Jalankan, pastikan gagal**
 
@@ -827,7 +854,7 @@ export const parseIntegrationKey = (raw: string): ParsedIntegrationKey | null =>
 };
 ```
 
-`apps/api/src/lib/integration-key-cache.ts`:
+`apps/api/src/lib/integration-auth-registry.ts`:
 
 ```ts
 import { z } from "zod";
@@ -835,16 +862,16 @@ import { IntegrationClientStatusEnumSchema } from "@erp/shared/enums";
 import { redisClient } from "../config/redis.js";
 import { logger } from "./logger.js";
 
-export const INTEGRATION_KEY_CACHE_TTL_SEC = 60;
 // Generation counter global (spec §6.2): naik setelah setiap mutasi otorisasi; tanpa TTL.
 export const INTEGRATION_AUTH_GEN_KEY = "integration:auth-gen";
+export const INTEGRATION_REGISTRY_TTL_SEC = 60;
+// Penanda "sudah dibangun" agar registry kosong tetap dianggap ada (key palsu tidak memicu rebuild/DB).
+const BUILT_FIELD = "__built";
 
-export const IntegrationKeySnapshotSchema = z.object({
-    gen: z.number().int().nonnegative(),
+export const IntegrationKeyEntrySchema = z.object({
     keyId: z.string(),
     prefix: z.string(),
     expiresAt: z.string().nullable(),
-    revokedAt: z.string().nullable(),
     client: z.object({
         id: z.string(),
         code: z.string(),
@@ -852,46 +879,59 @@ export const IntegrationKeySnapshotSchema = z.object({
         scopes: z.array(z.string()),
     }),
 });
-export type IntegrationKeySnapshot = z.infer<typeof IntegrationKeySnapshotSchema>;
-export type IntegrationKeyCacheRead = { snapshot: IntegrationKeySnapshot | null; gen: number | null };
+export type IntegrationKeyEntry = z.infer<typeof IntegrationKeyEntrySchema>;
 
-export const integrationKeyCacheKey = (hash: string): string => `integration:key:${hash}`;
+export type IntegrationRegistryLookup =
+    | { status: "hit"; entry: IntegrationKeyEntry }
+    | { status: "absent" }
+    | { status: "unbuilt"; gen: number }
+    | { status: "unavailable" };
 
-const parseSnapshot = (raw: string | null): IntegrationKeySnapshot | null => {
-    if (!raw) return null;
+export const integrationRegistryKey = (gen: number): string => `integration:auth-registry:${gen}`;
+
+const parseEntry = (raw: string): IntegrationKeyEntry | null => {
     try {
         const value: unknown = JSON.parse(raw);
-        const parsed = IntegrationKeySnapshotSchema.safeParse(value);
+        const parsed = IntegrationKeyEntrySchema.safeParse(value);
         return parsed.success ? parsed.data : null;
     } catch {
         return null;
     }
 };
 
-// Satu round-trip: snapshot + generasi terkini. Snapshot dari generasi lama = miss (mencegah race revoke, F2).
-// Redis gagal → { snapshot: null, gen: null }: caller membaca DB dan tidak menulis cache.
-export async function readIntegrationKeyCache(hash: string): Promise<IntegrationKeyCacheRead> {
+export async function lookupIntegrationRegistry(hash: string): Promise<IntegrationRegistryLookup> {
     try {
-        const [rawSnapshot, rawGen] = await redisClient.mget(integrationKeyCacheKey(hash), INTEGRATION_AUTH_GEN_KEY);
+        const rawGen = await redisClient.get(INTEGRATION_AUTH_GEN_KEY);
         const gen = rawGen === null ? 0 : Number(rawGen);
-        if (!Number.isSafeInteger(gen)) return { snapshot: null, gen: null };
-        const snapshot = parseSnapshot(rawSnapshot ?? null);
-        return { snapshot: snapshot && snapshot.gen === gen ? snapshot : null, gen };
+        if (!Number.isSafeInteger(gen) || gen < 0) return { status: "unavailable" };
+        const [built, raw] = await redisClient.hmget(integrationRegistryKey(gen), BUILT_FIELD, hash);
+        if (built === null || built === undefined) return { status: "unbuilt", gen };
+        if (raw === null || raw === undefined) return { status: "absent" };
+        const entry = parseEntry(raw);
+        return entry ? { status: "hit", entry } : { status: "absent" };
     } catch (error) {
-        logger.error("Integration key cache read failed", { error });
-        return { snapshot: null, gen: null };
+        logger.error("Integration auth registry read failed", { error });
+        return { status: "unavailable" };
     }
 }
 
-export async function writeIntegrationKeyCache(hash: string, snapshot: IntegrationKeySnapshot): Promise<void> {
+// Ditulis di bawah generasi yang dibaca SEBELUM query DB. Penulis terlambat menulis ke generasi lama
+// yang tidak dibaca lagi setelah admin INCR (race revoke, F2).
+export async function writeIntegrationRegistry(
+    gen: number,
+    entries: ReadonlyArray<readonly [string, IntegrationKeyEntry]>,
+): Promise<void> {
+    const key = integrationRegistryKey(gen);
+    const fields: Record<string, string> = { [BUILT_FIELD]: "1" };
+    for (const [hash, entry] of entries) fields[hash] = JSON.stringify(entry);
     try {
-        await redisClient.set(integrationKeyCacheKey(hash), JSON.stringify(snapshot), "EX", INTEGRATION_KEY_CACHE_TTL_SEC);
+        await redisClient.multi().del(key).hset(key, fields).expire(key, INTEGRATION_REGISTRY_TTL_SEC).exec();
     } catch (error) {
-        logger.error("Integration key cache write failed", { error });
+        logger.error("Integration auth registry write failed", { error });
     }
 }
 
-// Dipanggil SETELAH commit DB. Bila gagal, status basi dibatasi TTL snapshot 60 s.
+// Dipanggil SETELAH commit DB. Bila gagal, status basi dibatasi TTL registry 60 s.
 export async function bumpIntegrationAuthGeneration(): Promise<void> {
     try {
         await redisClient.incr(INTEGRATION_AUTH_GEN_KEY);
@@ -909,8 +949,8 @@ Expected: PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add apps/api/src/lib/integration-key.ts apps/api/src/lib/integration-key-cache.ts apps/api/src/test/lib/integration-key.test.ts
-git commit -m "feat(api): add integration api key format and cache helpers
+git add apps/api/src/lib/integration-key.ts apps/api/src/lib/integration-auth-registry.ts apps/api/src/test/lib/integration-key.test.ts
+git commit -m "feat(api): add integration api key format and auth registry
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
@@ -924,7 +964,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 - Create: `apps/api/src/middleware/integration-auth.ts`
 - Create: `apps/api/src/middleware/integration-scope.ts`
 - Modify: `apps/api/src/types/index.ts`
-- Modify: `apps/api/src/middleware/rate.limit.ts` (opsi `skip`, `identify`, header `Retry-After`)
+- Modify: `apps/api/src/middleware/rate.limit.ts` (opsi `skip` async sebelum block check, `identify`, header `Retry-After`)
 - Modify: `apps/api/src/config/env.ts` (`INTEGRATION_RATE_LIMIT_PER_MIN`)
 - Modify: `apps/api/src/app.ts` (global limiter `skip`)
 - Create: `apps/api/src/test/integration/integration.fixture.ts`
@@ -932,13 +972,13 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 - Modify: `apps/api/src/test/middleware/rate.limit.test.ts`
 
 **Interfaces:**
-- Consumes: Task 5 helpers.
+- Consumes: Task 5.
 - Produces:
-  - `findIntegrationKeySnapshot(hash: string): Promise<IntegrationKeySnapshot | null>`, `touchIntegrationKeyUsage(keyId: string, ip: string | null): Promise<void>`, `INTEGRATION_AUTH_FAIL_WINDOW_SEC = 300`, `isIntegrationAuthBlocked(ip: string): Promise<boolean>`, `recordIntegrationAuthFailure(ip: string): Promise<void>`.
+  - `resolveIntegrationKey(hash: string): Promise<IntegrationKeyEntry | null>`, `touchIntegrationKeyUsage(keyId: string, ip: string | null): Promise<void>`.
   - `type IntegrationClientContext = { id: string; code: string; scopes: string[]; keyId: string }` (di `types/index.ts`).
-  - `authenticateIntegration` (Hono middleware, set `integrationClient`), `bearerIntegrationKey(header?: string): ParsedIntegrationKey | null`, `isIntegrationKeyRequest(c: Context): boolean`.
+  - `authenticateIntegration` (Hono middleware), `bearerIntegrationKey(header?: string): ParsedIntegrationKey | null`, `isVerifiedIntegrationRequest(c: Context): Promise<boolean>`.
   - `requireScope(scope: IntegrationScopeDTO)`.
-  - `rateLimiter` opsi baru `skip?: (c: Context) => boolean`, `identify?: (c: Context) => string`.
+  - `rateLimiter` opsi baru `skip?: (c: Context) => boolean | Promise<boolean>` (dievaluasi sebelum block check), `identify?: (c: Context) => string`.
   - Fixture `createIntegrationClientWithKey(opts)`, `cleanupIntegrationClients()`, `INTEGRATION_TEST_CODE_PREFIX = "it_"`.
 
 - [ ] **Step 1: Fixture test**
@@ -959,6 +999,7 @@ type FixtureOptions = {
     revoked?: boolean;
 };
 
+// Menulis langsung ke DB tanpa INCR generasi — test yang sudah membangun registry harus flushRedis/bump sendiri.
 export async function createIntegrationClientWithKey(opts: FixtureOptions): Promise<{
     clientId: string; keyId: string; key: GeneratedIntegrationKey; authHeader: { Authorization: string };
 }> {
@@ -992,16 +1033,18 @@ export async function cleanupIntegrationClients(): Promise<void> {
 `apps/api/src/test/integration/integration-auth.test.ts`:
 
 ```ts
-import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Hono } from "hono";
 import prisma from "../../config/prisma.js";
+import { env } from "../../config/env.js";
 import { redisClient } from "../../config/redis.js";
 import { errorHandler } from "../../middleware/error.handler.js";
-import { authenticateIntegration, isIntegrationKeyRequest } from "../../middleware/integration-auth.js";
+import { authenticateIntegration, isVerifiedIntegrationRequest } from "../../middleware/integration-auth.js";
 import { requireScope } from "../../middleware/integration-scope.js";
-import { bumpIntegrationAuthGeneration, integrationKeyCacheKey, writeIntegrationKeyCache } from "../../lib/integration-key-cache.js";
+import { rateLimiter, rateLimitBlockKey } from "../../middleware/rate.limit.js";
+import { generateIntegrationKey } from "../../lib/integration-key.js";
+import { bumpIntegrationAuthGeneration, integrationRegistryKey, writeIntegrationRegistry } from "../../lib/integration-auth-registry.js";
 import { encryptAccess } from "../../lib/paseto.js";
-import { env } from "../../config/env.js";
 import type { IntegrationClientContext } from "../../types/index.js";
 import { flushRedis, TEST_SUPERADMIN_ID } from "../setup.js";
 import { cleanupIntegrationClients, createIntegrationClientWithKey } from "./integration.fixture.js";
@@ -1022,12 +1065,12 @@ beforeEach(async () => {
 afterAll(cleanupIntegrationClients);
 
 describe("authenticateIntegration", () => {
-    test("valid key sets the client context and caches the snapshot", async () => {
+    test("valid key sets the client context and builds the registry for the current generation", async () => {
         const { key, authHeader } = await createIntegrationClientWithKey({ code: "valid" });
         const res = await guardedApp().request("/open", { headers: authHeader });
         expect(res.status).toBe(200);
         expect(await res.json()).toEqual({ code: "it_valid" });
-        expect(await redisClient.exists(integrationKeyCacheKey(key.hash))).toBe(1);
+        expect(await redisClient.hexists(integrationRegistryKey(0), key.hash)).toBe(1);
     });
 
     test("missing, malformed, unknown, revoked and expired keys share one 401 body", async () => {
@@ -1045,6 +1088,15 @@ describe("authenticateIntegration", () => {
         }
     });
 
+    test("unknown keys are answered from the built registry without a DB lookup", async () => {
+        const { authHeader } = await createIntegrationClientWithKey({ code: "warm" });
+        await guardedApp().request("/open", { headers: authHeader }); // membangun registry
+        await cleanupIntegrationClients(); // DB kosong; registry generasi ini tetap dipakai sampai TTL/INCR
+        const fake = { Authorization: `Bearer ${generateIntegrationKey().apiKey}` };
+        expect((await guardedApp().request("/open", { headers: fake })).status).toBe(401);
+        expect(await redisClient.hlen(integrationRegistryKey(0))).toBe(2); // __built + key lama, tidak dibangun ulang
+    });
+
     test("a key whose prefix does not match its hash is rejected", async () => {
         const { key } = await createIntegrationClientWithKey({ code: "prefix" });
         const res = await guardedApp().request("/open", { headers: { Authorization: `Bearer erp_zzzzzzzz_${key.secret}` } });
@@ -1058,7 +1110,7 @@ describe("authenticateIntegration", () => {
         expect(await res.json()).toMatchObject({ code: "INTEGRATION_CLIENT_SUSPENDED" });
     });
 
-    test("expiry is checked at request time even while the snapshot is cached", async () => {
+    test("expiry is checked at request time even while the registry is warm", async () => {
         const { authHeader } = await createIntegrationClientWithKey({ code: "soon", expiresAt: new Date(Date.now() + 1500) });
         expect((await guardedApp().request("/open", { headers: authHeader })).status).toBe(200);
         await Bun.sleep(1700);
@@ -1079,39 +1131,92 @@ describe("authenticateIntegration", () => {
 });
 
 describe("generation counter (F2)", () => {
-    test("a stale snapshot written after revocation is ignored", async () => {
+    test("a registry written late under the old generation is ignored after revoke", async () => {
         const { key, keyId, clientId, authHeader } = await createIntegrationClientWithKey({ code: "race" });
         // Request A membaca generasi 0 dan DB (key aktif) ...
-        const staleSnapshot = {
-            gen: 0, keyId, prefix: key.prefix, expiresAt: null, revokedAt: null,
+        const staleEntry = {
+            keyId, prefix: key.prefix, expiresAt: null,
             client: { id: clientId, code: "it_race", status: "ACTIVE" as const, scopes: ["integration:catalog:read"] },
         };
-        // ... admin revoke commit lalu INCR generasi ...
+        // ... admin revoke commit lalu INCR ...
         await prisma.integrationApiKey.update({ where: { id: keyId }, data: { revoked_at: new Date() } });
         await bumpIntegrationAuthGeneration();
-        // ... lalu A selesai dan menulis snapshot lamanya.
-        await writeIntegrationKeyCache(key.hash, staleSnapshot);
+        // ... lalu A menulis registry lamanya.
+        await writeIntegrationRegistry(0, [[key.hash, staleEntry]]);
         expect((await guardedApp().request("/open", { headers: authHeader })).status).toBe(401);
+    });
+
+    test("a key created after the registry was built works as soon as the generation is bumped", async () => {
+        const first = await createIntegrationClientWithKey({ code: "first" });
+        expect((await guardedApp().request("/open", { headers: first.authHeader })).status).toBe(200);
+        const second = await createIntegrationClientWithKey({ code: "second" });
+        expect((await guardedApp().request("/open", { headers: second.authHeader })).status).toBe(401); // registry lama
+        await bumpIntegrationAuthGeneration(); // admin createKey melakukan ini setelah commit (Task 8)
+        expect((await guardedApp().request("/open", { headers: second.authHeader })).status).toBe(200);
     });
 });
 
-describe("auth failure bucket (F1)", () => {
-    test("repeated well-formed but unknown keys end in 429 with Retry-After", async () => {
-        const fake = { Authorization: `Bearer erp_abcdefgh_${"b".repeat(43)}` };
-        for (let i = 0; i < env.INTEGRATION_AUTH_FAIL_LIMIT; i++) {
-            expect((await guardedApp().request("/open", { headers: fake })).status).toBe(401);
+describe("global limiter skip (R2-F1/F3/F4)", () => {
+    const namespaces: string[] = [];
+    afterEach(async () => {
+        for (const ns of namespaces.splice(0)) {
+            const keys = await redisClient.keys(`ratelimit:*:${ns}:*`);
+            if (keys.length) await redisClient.del(...keys);
         }
-        const blocked = await guardedApp().request("/open", { headers: fake });
-        expect(blocked.status).toBe(429);
-        expect(blocked.headers.get("Retry-After")).toBe("300");
-        expect(await blocked.json()).toMatchObject({ code: "RATE_LIMIT_EXCEEDED" });
     });
 
-    test("successful requests are never counted", async () => {
-        const { authHeader } = await createIntegrationClientWithKey({ code: "ok" });
-        for (let i = 0; i < env.INTEGRATION_AUTH_FAIL_LIMIT + 5; i++) {
-            expect((await guardedApp().request("/open", { headers: authHeader })).status).toBe(200);
-        }
+    async function asProduction(action: () => Promise<void>): Promise<void> {
+        const previous = env.NODE_ENV;
+        env.NODE_ENV = "production";
+        try { await action(); } finally { env.NODE_ENV = previous; }
+    }
+
+    function limitedIntegrationApp() {
+        const namespace = `test-int-${crypto.randomUUID()}`;
+        namespaces.push(namespace);
+        const app = new Hono<{ Variables: { integrationClient: IntegrationClientContext } }>();
+        app.onError(errorHandler);
+        app.use("*", rateLimiter({ namespace, maxRequests: 2, interval: 60, temporaryBlockDuration: 60, enableBlocking: true, skip: isVerifiedIntegrationRequest }));
+        app.use("/api/integration/*", authenticateIntegration);
+        app.get("/api/integration/v1/ping", (c) => c.json({ code: c.get("integrationClient").code }));
+        return { app, namespace };
+    }
+
+    test("fake keys exhaust the IP bucket, yet a valid key from the same IP is still served", async () => {
+        const valid = await createIntegrationClientWithKey({ code: "shared" });
+        const suspended = await createIntegrationClientWithKey({ code: "frozen", status: "SUSPENDED" });
+        await asProduction(async () => {
+            const { app, namespace } = limitedIntegrationApp();
+            const fake = { Authorization: `Bearer ${generateIntegrationKey().apiKey}` };
+            expect((await app.request("/api/integration/v1/ping", { headers: fake })).status).toBe(401);
+            expect((await app.request("/api/integration/v1/ping", { headers: fake })).status).toBe(401);
+            expect((await app.request("/api/integration/v1/ping", { headers: fake })).status).toBe(429);
+            // IP terblokir; block key memiliki TTL (tidak permanen).
+            const blockTtl = await redisClient.ttl(rateLimitBlockKey(namespace, "127.0.0.1"));
+            expect(blockTtl).toBeGreaterThan(0);
+            for (let i = 0; i < 5; i++) {
+                expect((await app.request("/api/integration/v1/ping", { headers: valid.authHeader })).status).toBe(200);
+            }
+            // Key client suspended tidak dilewati → ikut terblokir di IP yang sama.
+            expect((await app.request("/api/integration/v1/ping", { headers: suspended.authHeader })).status).toBe(429);
+        });
+    });
+
+    test("only verified keys of ACTIVE clients on the integration prefix are skipped", async () => {
+        const valid = await createIntegrationClientWithKey({ code: "skip" });
+        const suspended = await createIntegrationClientWithKey({ code: "noskip", status: "SUSPENDED" });
+        const check = async (path: string, auth?: string): Promise<boolean> => {
+            const app = new Hono();
+            let result = false;
+            app.all("*", async (c) => { result = await isVerifiedIntegrationRequest(c); return c.text("ok"); });
+            await app.request(path, { headers: auth ? { Authorization: auth } : {} });
+            return result;
+        };
+        expect(await check("/api/integration/v1/catalog/outlets", valid.authHeader.Authorization)).toBe(true);
+        expect(await check("/api/integration/v1/catalog/outlets", suspended.authHeader.Authorization)).toBe(false);
+        expect(await check("/api/integration/v1/catalog/outlets", `Bearer ${generateIntegrationKey().apiKey}`)).toBe(false);
+        expect(await check("/api/integration/v1/catalog/outlets")).toBe(false);
+        expect(await check("/api/app/me", valid.authHeader.Authorization)).toBe(false);
     });
 });
 
@@ -1123,43 +1228,25 @@ describe("requireScope", () => {
         expect(await res.json()).toMatchObject({ code: "INTEGRATION_FORBIDDEN_SCOPE" });
     });
 });
-
-describe("isIntegrationKeyRequest", () => {
-    test("only well-formed keys on the integration prefix skip the global limiter", () => {
-        const key = `Bearer erp_abcdefgh_${"a".repeat(43)}`;
-        const check = (path: string, auth?: string) => {
-            const app = new Hono();
-            let result = false;
-            app.all("*", (c) => { result = isIntegrationKeyRequest(c); return c.text("ok"); });
-            return app.request(path, { headers: auth ? { Authorization: auth } : {} }).then(() => result);
-        };
-        return Promise.all([
-            check("/api/integration/v1/catalog/outlets", key).then((r) => expect(r).toBe(true)),
-            check("/api/integration/v1/catalog/outlets", "Bearer garbage").then((r) => expect(r).toBe(false)),
-            check("/api/integration/v1/catalog/outlets").then((r) => expect(r).toBe(false)),
-            check("/api/app/me", key).then((r) => expect(r).toBe(false)),
-        ]);
-    });
-});
 ```
 
 Tambahkan di akhir `apps/api/src/test/middleware/rate.limit.test.ts`:
 
 ```ts
 describe("rate limiter identify/skip options", () => {
-    function optionApp(opts: { identify?: (c: import("hono").Context) => string; skip?: (c: import("hono").Context) => boolean }) {
+    function optionApp(opts: { identify?: (c: Context) => string; skip?: (c: Context) => boolean | Promise<boolean> }) {
         const namespace = `test-limit-${crypto.randomUUID()}`;
         namespaces.push(namespace);
         const app = new Hono();
         app.onError((error, c) => c.json({ code: error instanceof AppError ? error.code : "ERROR" }, error instanceof AppError && error.statusCode === 429 ? 429 : 500));
-        app.use("*", rateLimiter({ namespace, maxRequests: 1, interval: 60, temporaryBlockDuration: 60, enableBlocking: false, ...opts }));
+        app.use("*", rateLimiter({ namespace, maxRequests: 1, interval: 60, temporaryBlockDuration: 60, enableBlocking: true, ...opts }));
         app.all("*", (c) => c.json({ ok: true }));
-        return app;
+        return { app, namespace };
     }
 
     test("identify buckets by the returned identity and 429 carries Retry-After", async () => {
         await runLimiter(async () => {
-            const app = optionApp({ identify: (c) => `client:${c.req.header("X-Client") ?? "none"}` });
+            const { app } = optionApp({ identify: (c) => `client:${c.req.header("X-Client") ?? "none"}` });
             expect((await app.request("/", { headers: { "X-Client": "pos" } })).status).toBe(200);
             const limited = await app.request("/", { headers: { "X-Client": "pos" } });
             expect(limited.status).toBe(429);
@@ -1168,14 +1255,18 @@ describe("rate limiter identify/skip options", () => {
         });
     });
 
-    test("skip bypasses counting", async () => {
+    test("async skip bypasses counting and an existing IP block", async () => {
         await runLimiter(async () => {
-            const app = optionApp({ skip: () => true });
-            for (let i = 0; i < 3; i++) expect((await app.request("/")).status).toBe(200);
+            const { app, namespace } = optionApp({ skip: async (c) => c.req.header("X-Verified") === "yes" });
+            await redisClient.set(rateLimitBlockKey(namespace, "127.0.0.1"), "1", "EX", 60);
+            expect((await app.request("/")).status).toBe(429);
+            for (let i = 0; i < 3; i++) expect((await app.request("/", { headers: { "X-Verified": "yes" } })).status).toBe(200);
         });
     });
 });
 ```
+
+Tambahkan `import type { Context } from "hono";` di bagian import file tersebut bila belum ada.
 
 - [ ] **Step 3: Jalankan, pastikan gagal**
 
@@ -1198,59 +1289,40 @@ export type IntegrationClientContext = {
 `apps/api/src/modules/integration/auth/integration-auth.service.ts`:
 
 ```ts
+import type { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { redisClient } from "../../../config/redis.js";
 import { isPrismaNotFoundError } from "../../../lib/prisma-errors.js";
-import { env } from "../../../config/env.js";
-import { logger } from "../../../lib/logger.js";
-import { readIntegrationKeyCache, writeIntegrationKeyCache, type IntegrationKeySnapshot } from "../../../lib/integration-key-cache.js";
+import {
+    lookupIntegrationRegistry, writeIntegrationRegistry, type IntegrationKeyEntry,
+} from "../../../lib/integration-auth-registry.js";
 
 const USAGE_THROTTLE_SEC = 60;
-export const INTEGRATION_AUTH_FAIL_WINDOW_SEC = 300;
-const authFailKey = (ip: string): string => `integration:authfail:${ip}`;
 
-// Generasi dibaca (via MGET) SEBELUM query DB; snapshot hanya ditulis dengan generasi itu (spec §6.2).
-export const findIntegrationKeySnapshot = async (hash: string): Promise<IntegrationKeySnapshot | null> => {
-    const cached = await readIntegrationKeyCache(hash);
-    if (cached.snapshot) return cached.snapshot;
-    const row = await prisma.integrationApiKey.findUnique({
-        where: { key_hash: hash },
-        select: {
-            id: true, key_prefix: true, expires_at: true, revoked_at: true,
-            client: { select: { id: true, code: true, status: true, scopes: true } },
-        },
-    });
-    if (!row) return null;
-    const snapshot: IntegrationKeySnapshot = {
-        gen: cached.gen ?? 0,
-        keyId: row.id,
-        prefix: row.key_prefix,
-        expiresAt: row.expires_at?.toISOString() ?? null,
-        revokedAt: row.revoked_at?.toISOString() ?? null,
-        client: row.client,
-    };
-    if (cached.gen !== null) await writeIntegrationKeyCache(hash, snapshot);
-    return snapshot;
-};
+const ENTRY_SELECT = {
+    id: true, key_hash: true, key_prefix: true, expires_at: true,
+    client: { select: { id: true, code: true, status: true, scopes: true } },
+} satisfies Prisma.IntegrationApiKeySelect;
+type EntryRow = Prisma.IntegrationApiKeyGetPayload<{ select: typeof ENTRY_SELECT }>;
 
-// Bucket kegagalan auth per IP (F1). Redis gagal → tidak memblokir (auth tetap memeriksa key di DB).
-export const isIntegrationAuthBlocked = async (ip: string): Promise<boolean> => {
-    try {
-        const count = Number((await redisClient.get(authFailKey(ip))) ?? 0);
-        return count >= env.INTEGRATION_AUTH_FAIL_LIMIT;
-    } catch (error) {
-        logger.error("Integration auth-failure read failed", { error });
-        return false;
+const toEntry = (row: EntryRow): IntegrationKeyEntry => ({
+    keyId: row.id, prefix: row.key_prefix, expiresAt: row.expires_at?.toISOString() ?? null, client: row.client,
+});
+
+// Registry = semua key belum di-revoke (jumlah kecil). Key palsu dijawab dari registry tanpa query DB (spec §6.1).
+export const resolveIntegrationKey = async (hash: string): Promise<IntegrationKeyEntry | null> => {
+    const lookup = await lookupIntegrationRegistry(hash);
+    if (lookup.status === "hit") return lookup.entry;
+    if (lookup.status === "absent") return null;
+    if (lookup.status === "unbuilt") {
+        const rows = await prisma.integrationApiKey.findMany({ where: { revoked_at: null }, select: ENTRY_SELECT });
+        await writeIntegrationRegistry(lookup.gen, rows.map((row) => [row.key_hash, toEntry(row)] as const));
+        const match = rows.find((row) => row.key_hash === hash);
+        return match ? toEntry(match) : null;
     }
-};
-
-export const recordIntegrationAuthFailure = async (ip: string): Promise<void> => {
-    try {
-        const count = await redisClient.incr(authFailKey(ip));
-        if (count === 1) await redisClient.expire(authFailKey(ip), INTEGRATION_AUTH_FAIL_WINDOW_SEC);
-    } catch (error) {
-        logger.error("Integration auth-failure record failed", { error });
-    }
+    // Redis tidak tersedia: lookup langsung per hash.
+    const row = await prisma.integrationApiKey.findFirst({ where: { key_hash: hash, revoked_at: null }, select: ENTRY_SELECT });
+    return row ? toEntry(row) : null;
 };
 
 // Throttle via Redis SET NX: paling banyak satu UPDATE per key per menit.
@@ -1271,71 +1343,62 @@ export const touchIntegrationKeyUsage = async (keyId: string, ip: string | null)
 ```ts
 import type { Context, MiddlewareHandler } from "hono";
 import { getConnInfo } from "hono/bun";
-import { AppError, ForbiddenError, UnauthorizedError } from "../lib/errors.js";
+import { ForbiddenError, UnauthorizedError } from "../lib/errors.js";
 import { hashIntegrationSecret, parseIntegrationKey, type ParsedIntegrationKey } from "../lib/integration-key.js";
+import type { IntegrationKeyEntry } from "../lib/integration-auth-registry.js";
 import { logger } from "../lib/logger.js";
-import {
-    INTEGRATION_AUTH_FAIL_WINDOW_SEC, findIntegrationKeySnapshot, isIntegrationAuthBlocked,
-    recordIntegrationAuthFailure, touchIntegrationKeyUsage,
-} from "../modules/integration/auth/integration-auth.service.js";
+import { resolveIntegrationKey, touchIntegrationKeyUsage } from "../modules/integration/auth/integration-auth.service.js";
 import type { IntegrationClientContext } from "../types/index.js";
 
 const INTEGRATION_PREFIX = "/api/integration/";
 
+type KeyCheck =
+    | { ok: true; entry: IntegrationKeyEntry }
+    | { ok: false; reason: "malformed" | "unknown_key" | "prefix_mismatch" | "expired" };
+
 export const bearerIntegrationKey = (header: string | undefined): ParsedIntegrationKey | null =>
     header?.startsWith("Bearer ") ? parseIntegrationKey(header.slice(7).trim()) : null;
 
-// Global IP limiter melewati request integrasi ber-key valid formatnya; key palsu dibatasi bucket kegagalan auth.
-export const isIntegrationKeyRequest = (c: Context): boolean =>
-    c.req.path.startsWith(INTEGRATION_PREFIX) && bearerIntegrationKey(c.req.header("Authorization")) !== null;
-
-const clientIp = (c: Context): string => {
-    try {
-        return getConnInfo(c).remote.address ?? "unknown";
-    } catch {
-        return "unknown";
-    }
+const checkKey = async (header: string | undefined): Promise<KeyCheck> => {
+    const parsed = bearerIntegrationKey(header);
+    if (!parsed) return { ok: false, reason: "malformed" };
+    const entry = await resolveIntegrationKey(hashIntegrationSecret(parsed.secret));
+    if (!entry) return { ok: false, reason: "unknown_key" };
+    if (entry.prefix !== parsed.prefix) return { ok: false, reason: "prefix_mismatch" };
+    if (entry.expiresAt && Date.parse(entry.expiresAt) <= Date.now()) return { ok: false, reason: "expired" };
+    return { ok: true, entry };
 };
 
-const rejectionReason = (
-    snapshot: Awaited<ReturnType<typeof findIntegrationKeySnapshot>>,
-    prefix: string,
-): string | null => {
-    if (!snapshot) return "unknown_key";
-    if (snapshot.prefix !== prefix) return "prefix_mismatch";
-    if (snapshot.revokedAt) return "revoked";
-    if (snapshot.expiresAt && Date.parse(snapshot.expiresAt) <= Date.now()) return "expired";
-    return null;
+// Limiter global (sebelum block check) dilewati HANYA untuk key terverifikasi milik client ACTIVE.
+// Key palsu, key client suspended, dan request tanpa key tetap dihitung per IP (spec §6.3, R2-F1/F3).
+export const isVerifiedIntegrationRequest = async (c: Context): Promise<boolean> => {
+    if (!c.req.path.startsWith(INTEGRATION_PREFIX)) return false;
+    const check = await checkKey(c.req.header("Authorization"));
+    return check.ok && check.entry.client.status === "ACTIVE";
 };
 
 export const authenticateIntegration: MiddlewareHandler<{ Variables: { integrationClient: IntegrationClientContext } }> = async (c, next) => {
-    const ip = clientIp(c);
-    if (await isIntegrationAuthBlocked(ip)) {
-        c.header("Retry-After", String(INTEGRATION_AUTH_FAIL_WINDOW_SEC));
-        throw new AppError("Too many failed authentication attempts", 429, "RATE_LIMIT_EXCEEDED");
+    const check = await checkKey(c.req.header("Authorization"));
+    if (!check.ok) {
+        // Satu pesan untuk semua penolakan 401 — alasan rinci hanya di log server.
+        logger.warn("Integration auth rejected", { reason: check.reason });
+        throw new UnauthorizedError("Invalid API key", "INTEGRATION_UNAUTHORIZED");
     }
-    // Satu pesan untuk semua penolakan 401 — alasan rinci hanya di log server; setiap penolakan dihitung.
-    const reject = async (reason: string, prefix?: string): Promise<UnauthorizedError> => {
-        logger.warn("Integration auth rejected", { reason, prefix });
-        await recordIntegrationAuthFailure(ip);
-        return new UnauthorizedError("Invalid API key", "INTEGRATION_UNAUTHORIZED");
-    };
-
-    const parsed = bearerIntegrationKey(c.req.header("Authorization"));
-    if (!parsed) throw await reject("malformed");
-
-    const snapshot = await findIntegrationKeySnapshot(hashIntegrationSecret(parsed.secret));
-    const reason = rejectionReason(snapshot, parsed.prefix);
-    if (!snapshot || reason) throw await reject(reason ?? "unknown_key", parsed.prefix);
-    if (snapshot.client.status !== "ACTIVE") {
+    const { entry } = check;
+    if (entry.client.status !== "ACTIVE") {
         throw new ForbiddenError("Integration client suspended", "INTEGRATION_CLIENT_SUSPENDED");
     }
 
-    c.set("integrationClient", {
-        id: snapshot.client.id, code: snapshot.client.code, scopes: snapshot.client.scopes, keyId: snapshot.keyId,
-    });
-    void touchIntegrationKeyUsage(snapshot.keyId, ip === "unknown" ? null : ip).catch((error: unknown) => {
-        logger.error("Integration key usage update failed", { error, keyId: snapshot.keyId });
+    c.set("integrationClient", { id: entry.client.id, code: entry.client.code, scopes: entry.client.scopes, keyId: entry.keyId });
+
+    let ip: string | null = null;
+    try {
+        ip = getConnInfo(c).remote.address ?? null;
+    } catch {
+        ip = null;
+    }
+    void touchIntegrationKeyUsage(entry.keyId, ip).catch((error: unknown) => {
+        logger.error("Integration key usage update failed", { error, keyId: entry.keyId });
     });
 
     await next();
@@ -1368,8 +1431,8 @@ interface RateLimiterOptions {
     interval: number; // seconds
     temporaryBlockDuration: number; // seconds
     skipPaths?: string[];
-    /** Lewati penghitungan (block check tetap jalan) bila mengembalikan true. */
-    skip?: (c: Context) => boolean;
+    /** Kredensial terverifikasi: lewati limiter seluruhnya, termasuk block IP (dievaluasi sebelum block check). */
+    skip?: (c: Context) => boolean | Promise<boolean>;
     /** Ganti identitas bucket (default: akun/IP via rateLimitIdentity). */
     identify?: (c: Context) => string;
     enableBlocking?: boolean;
@@ -1377,16 +1440,17 @@ interface RateLimiterOptions {
 }
 ```
 
-Di destructuring `opts` tambahkan `skip, identify,`. Ganti baris identitas:
+Di destructuring `opts` tambahkan `skip, identify,`. Tepat setelah baris `if (env.NODE_ENV === "test") return next();` tambahkan:
+
+```ts
+        // Hanya kredensial yang sudah diverifikasi pemanggil; skipPaths tetap setelah block check.
+        if (skip && (await skip(c))) return next();
+```
+
+Ganti baris identitas:
 
 ```ts
         const identity = identify ? identify(c) : await rateLimitIdentity(c, ip);
-```
-
-Ganti baris skipPaths:
-
-```ts
-        if (skipPaths.includes(c.req.path) || skip?.(c)) return next();
 ```
 
 Di cabang `if (allowed === 0) {`, sebelum `throw new AppError("Too many requests", 429, "RATE_LIMIT_EXCEEDED");`, tambahkan:
@@ -1399,27 +1463,28 @@ Di cabang `if (allowed === 0) {`, sebelum `throw new AppError("Too many requests
 
 ```ts
     INTEGRATION_RATE_LIMIT_PER_MIN: num({ default: 600 }),
-    INTEGRATION_AUTH_FAIL_LIMIT: num({ default: 30 }),
 ```
 
 dan setelah validasi TTL:
 
 ```ts
-if (_env.INTEGRATION_RATE_LIMIT_PER_MIN <= 0 || _env.INTEGRATION_AUTH_FAIL_LIMIT <= 0) {
-    throw new Error("INTEGRATION_RATE_LIMIT_PER_MIN and INTEGRATION_AUTH_FAIL_LIMIT must be positive");
+if (_env.INTEGRATION_RATE_LIMIT_PER_MIN <= 0) {
+    throw new Error("INTEGRATION_RATE_LIMIT_PER_MIN must be positive");
 }
 ```
 
 `apps/api/src/app.ts` — import dan opsi global limiter:
 
 ```ts
-import { isIntegrationKeyRequest } from "./middleware/integration-auth.js";
+import { isVerifiedIntegrationRequest } from "./middleware/integration-auth.js";
 ```
 
 ```ts
         skipPaths: ["/health"],
-        skip: isIntegrationKeyRequest,
+        skip: isVerifiedIntegrationRequest,
 ```
+
+Catatan: request integrasi terverifikasi melakukan lookup registry dua kali (limiter global + auth). Biaya = 2 × (`GET` + `HMGET`) Redis; diterima demi menjaga limiter tetap generik.
 
 - [ ] **Step 5: Jalankan, pastikan lulus**
 
@@ -1450,7 +1515,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 **Interfaces:**
 - Consumes: Task 4 schemas, Task 6 middleware.
-- Produces: `GET /api/integration/v1/catalog/finished-goods`, `GET /api/integration/v1/catalog/outlets`; `catalogFilterWhere(query: { codes?: string[]; search?: string }): CatalogFilterWhere`, `incrementalWhere(since: Date, cursor?: IntegrationCatalogCursorDTO): IncrementalWhere`, `incrementalPage<R extends { updated_at: Date; slug: string }, T>(rows: R[], take: number, toDTO: (row: R) => T): IntegrationCatalogIncrementalPage<T>`.
+- Produces: `GET /api/integration/v1/catalog/finished-goods`, `GET /api/integration/v1/catalog/outlets`; `catalogFilterWhere(query): CatalogFilterWhere`, `fullWhere(cursor?: IntegrationCatalogFullCursor): FullWhere`, `incrementalWhere(since: Date, cursor?: IntegrationCatalogIncrementalCursor): IncrementalWhere`, `nextPage<R extends { updated_at: Date; slug: string }, T>(rows: R[], take: number, toDTO: (row: R) => T, mode: "full" | "incremental"): IntegrationCatalogPage<T>`, `catalogListArgs(query)`.
 
 - [ ] **Step 1: Tulis test unit helper yang gagal**
 
@@ -1459,21 +1524,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```ts
 import { expect, test } from "bun:test";
 import { QueryIntegrationCatalogSchema } from "@erp/shared/integration/catalog/catalog.schema";
-import { catalogFilterWhere, incrementalPage, incrementalWhere } from "../../lib/integration-catalog.js";
+import { catalogFilterWhere, catalogListArgs, fullWhere, incrementalWhere, nextPage } from "../../lib/integration-catalog.js";
 
 const since = new Date("2099-01-01T00:00:00.000Z");
-
-test("where without cursor filters by updated_since only", () => {
-    expect(incrementalWhere(since)).toEqual({ updated_at: { gt: since } });
-});
-
-test("where with cursor adds the (updated_at, slug) keyset", () => {
-    const cursor = { updated_at: new Date("2099-01-01T00:00:05.000Z"), slug: "b" };
-    expect(incrementalWhere(since, cursor)).toEqual({
-        updated_at: { gt: since },
-        OR: [{ updated_at: { gt: cursor.updated_at } }, { updated_at: cursor.updated_at, slug: { gt: "b" } }],
-    });
-});
+const rows = [1, 2, 3].map((i) => ({ updated_at: new Date(`2099-01-01T00:00:0${i}.000Z`), slug: `s${i}` }));
 
 test("filter where maps codes and search, and is empty without them", () => {
     expect(catalogFilterWhere({})).toEqual({});
@@ -1483,14 +1537,35 @@ test("filter where maps codes and search, and is empty without them", () => {
     });
 });
 
-test("page emits a cursor only when an extra row exists, and the cursor round-trips", () => {
-    const rows = [1, 2, 3].map((i) => ({ updated_at: new Date(`2099-01-01T00:00:0${i}.000Z`), slug: `s${i}` }));
-    const page = incrementalPage(rows, 2, (r) => r.slug);
-    expect(page.items).toEqual(["s1", "s2"]);
-    const parsed = QueryIntegrationCatalogSchema.parse({ updated_since: since.toISOString(), cursor: page.next_cursor });
-    expect(parsed.cursor).toEqual({ updated_at: rows[1]!.updated_at, slug: "s2" });
-    expect(incrementalPage(rows.slice(0, 2), 2, (r) => r.slug).next_cursor).toBeNull();
-    expect(incrementalPage([], 2, (r: { updated_at: Date; slug: string }) => r.slug)).toEqual({ items: [], next_cursor: null });
+test("full where hides deleted rows and seeks past the cursor slug", () => {
+    expect(fullWhere()).toEqual({ deleted_at: null });
+    expect(fullWhere({ mode: "full", slug: "b" })).toEqual({ deleted_at: null, slug: { gt: "b" } });
+});
+
+test("incremental where adds the (updated_at, slug) keyset", () => {
+    expect(incrementalWhere(since)).toEqual({ updated_at: { gt: since } });
+    const cursor = { mode: "incremental" as const, updated_at: new Date("2099-01-01T00:00:05.000Z"), slug: "b" };
+    expect(incrementalWhere(since, cursor)).toEqual({
+        updated_at: { gt: since },
+        OR: [{ updated_at: { gt: cursor.updated_at } }, { updated_at: cursor.updated_at, slug: { gt: "b" } }],
+    });
+});
+
+test("pages emit a mode-specific cursor only when an extra row exists", () => {
+    const full = nextPage(rows, 2, (r) => r.slug, "full");
+    expect(full.items).toEqual(["s1", "s2"]);
+    expect(QueryIntegrationCatalogSchema.parse({ cursor: full.next_cursor }).cursor).toEqual({ mode: "full", slug: "s2" });
+    const inc = nextPage(rows, 2, (r) => r.slug, "incremental");
+    expect(QueryIntegrationCatalogSchema.parse({ updated_since: since.toISOString(), cursor: inc.next_cursor }).cursor)
+        .toEqual({ mode: "incremental", updated_at: rows[1]!.updated_at, slug: "s2" });
+    expect(nextPage(rows.slice(0, 2), 2, (r) => r.slug, "full").next_cursor).toBeNull();
+});
+
+test("list args choose where/order/take per mode and combine filters with AND", () => {
+    const full = catalogListArgs(QueryIntegrationCatalogSchema.parse({ take: "2", codes: "A" }));
+    expect(full).toEqual({ mode: "full", where: { AND: [{ deleted_at: null }, { code: { in: ["A"] } }] }, orderBy: [{ slug: "asc" }], take: 3 });
+    const inc = catalogListArgs(QueryIntegrationCatalogSchema.parse({ updated_since: since.toISOString() }));
+    expect(inc).toEqual({ mode: "incremental", where: { AND: [{ updated_at: { gt: since } }, {}] }, orderBy: [{ updated_at: "asc" }, { slug: "asc" }], take: 101 });
 });
 ```
 
@@ -1520,11 +1595,24 @@ const cleanup = async () => {
     await cleanupIntegrationClients();
 };
 
-type Page<T> = { items: T[]; next_cursor?: string | null; total?: number; page?: number; take?: number };
+type Page<T> = { items: T[]; next_cursor: string | null };
 const get = async <T>(path: string): Promise<{ status: number; body: { data: Page<T> } }> => {
     const res = await app.request(`/api/integration/v1/catalog/${path}`, { headers: auth });
     return { status: res.status, body: (await res.json()) as { data: Page<T> } };
 };
+// Mengikuti next_cursor sampai null; `query` tanpa cursor.
+const walk = async (resource: string, query: string): Promise<string[]> => {
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    do {
+        const { status, body } = await get<{ slug: string }>(`${resource}?${query}${cursor ? `&cursor=${cursor}` : ""}`);
+        expect(status).toBe(200);
+        seen.push(...body.data.items.map((i) => i.slug));
+        cursor = body.data.next_cursor;
+    } while (cursor);
+    return seen;
+};
+const ours = (slugs: string[], prefix: string) => slugs.filter((s) => s.startsWith(prefix));
 
 beforeAll(async () => {
     await cleanup();
@@ -1541,32 +1629,28 @@ beforeEach(flushRedis);
 afterAll(cleanup);
 
 describe("GET /catalog/finished-goods", () => {
-    test("full sync pages by slug, hides soft-deleted rows, and matches the strict contract", async () => {
-        const { status, body } = await get<{ slug: string }>("finished-goods?take=500");
-        expect(status).toBe(200);
-        expect(integrationCatalogPageSchema(ResponseIntegrationFGSchema).safeParse(body.data).success).toBe(true);
-        const ours = body.data.items.map((i) => i.slug).filter((s) => s.startsWith(FG_PREFIX));
-        expect(ours).toEqual([0, 1, 2, 3, 4].map((i) => `${FG_PREFIX}${i}`));
-        expect(body.data).toMatchObject({ page: 1, take: 500 });
-        expect(body.data.total).toBeGreaterThanOrEqual(5);
+    test("full sync walks by slug, hides soft-deleted rows, and matches the strict contract", async () => {
+        const first = await get<{ slug: string }>("finished-goods?take=500");
+        expect(first.status).toBe(200);
+        expect(integrationCatalogPageSchema(ResponseIntegrationFGSchema).safeParse(first.body.data).success).toBe(true);
+        expect(ours(await walk("finished-goods", "take=2"), FG_PREFIX)).toEqual([0, 1, 2, 3, 4].map((i) => `${FG_PREFIX}${i}`));
+    });
+
+    test("a row deleted between full-sync pages does not hide later rows (R2-F2)", async () => {
+        const first = await get<{ slug: string }>("finished-goods?take=2&codes=ITFG-0,ITFG-1,ITFG-2,ITFG-3");
+        expect(first.body.data.items.map((i) => i.slug)).toEqual([`${FG_PREFIX}0`, `${FG_PREFIX}1`]);
+        await prisma.finishGood.update({ where: { slug: `${FG_PREFIX}0` }, data: { deleted_at: at(40), updated_at: at(40) } });
+        const second = await get<{ slug: string }>(`finished-goods?take=2&codes=ITFG-0,ITFG-1,ITFG-2,ITFG-3&cursor=${first.body.data.next_cursor}`);
+        expect(second.body.data.items.map((i) => i.slug)).toEqual([`${FG_PREFIX}2`, `${FG_PREFIX}3`]);
+        await prisma.finishGood.update({ where: { slug: `${FG_PREFIX}0` }, data: { deleted_at: null, updated_at: at(0) } });
     });
 
     test("incremental sync walks the keyset, includes tombstones, and ends with next_cursor null", async () => {
-        const seen: string[] = [];
-        let cursor: string | null | undefined;
-        do {
-            const { status, body } = await get<{ slug: string; deleted_at: string | null }>(
-                `finished-goods?updated_since=${SINCE}&take=2${cursor ? `&cursor=${cursor}` : ""}`,
-            );
-            expect(status).toBe(200);
-            expect(body.data.items.length).toBeLessThanOrEqual(2);
-            seen.push(...body.data.items.map((i) => i.slug));
-            cursor = body.data.next_cursor;
-        } while (cursor);
-        expect(seen).toEqual([0, 1, 2, 3, 4].map((i) => `${FG_PREFIX}${i}`).concat(`${FG_PREFIX}del`));
+        expect(await walk("finished-goods", `updated_since=${SINCE}&take=2`))
+            .toEqual([0, 1, 2, 3, 4].map((i) => `${FG_PREFIX}${i}`).concat(`${FG_PREFIX}del`));
     });
 
-    test("a row updated between pages is not skipped (keyset, not offset)", async () => {
+    test("a row updated between incremental pages is not skipped", async () => {
         const first = await get<{ slug: string }>(`finished-goods?updated_since=${SINCE}&take=2`);
         expect(first.body.data.items.map((i) => i.slug)).toEqual([`${FG_PREFIX}0`, `${FG_PREFIX}1`]);
         await prisma.finishGood.update({ where: { slug: `${FG_PREFIX}0` }, data: { name: "IT FG 0 renamed", updated_at: at(20) } });
@@ -1603,19 +1687,17 @@ describe("GET /catalog/finished-goods", () => {
     test("purged rows vanish from both modes; full sync is the reconciliation source (F4)", async () => {
         const slug = `${FG_PREFIX}purge`;
         await prisma.finishGood.create({ data: { code: "ITFG-PURGE", slug, name: "IT FG purge", deleted_at: at(31), updated_at: at(31) } });
-        const beforePurge = await get<{ slug: string }>(`finished-goods?updated_since=${SINCE}&take=500`);
-        expect(beforePurge.body.data.items.map((i) => i.slug)).toContain(slug);
+        expect(await walk("finished-goods", `updated_since=${SINCE}&take=500`)).toContain(slug);
         await prisma.finishGood.delete({ where: { slug } }); // sama dengan purge trash di fg.service.ts
-        const full = await get<{ slug: string }>("finished-goods?take=500");
-        const incremental = await get<{ slug: string }>(`finished-goods?updated_since=${SINCE}&take=500`);
-        expect(full.body.data.items.map((i) => i.slug)).not.toContain(slug);
-        expect(incremental.body.data.items.map((i) => i.slug)).not.toContain(slug);
+        expect(await walk("finished-goods", "take=500")).not.toContain(slug);
+        expect(await walk("finished-goods", `updated_since=${SINCE}&take=500`)).not.toContain(slug);
     });
 
     test("invalid query combinations are 422", async () => {
-        expect((await get("finished-goods?cursor=abc")).status).toBe(422);
-        expect((await get(`finished-goods?updated_since=${SINCE}&page=2`)).status).toBe(422);
-        expect((await get(`finished-goods?updated_since=${SINCE}&cursor=bad!!`)).status).toBe(422);
+        const fullCursor = (await get<{ slug: string }>("finished-goods?take=1")).body.data.next_cursor;
+        expect((await get(`finished-goods?updated_since=${SINCE}&cursor=${fullCursor}`)).status).toBe(422);
+        expect((await get("finished-goods?cursor=bad!!")).status).toBe(422);
+        expect((await get("finished-goods?page=2")).status).toBe(422);
         expect((await get("finished-goods?take=1000")).status).toBe(422);
         expect((await get("finished-goods?unknown=1")).status).toBe(422);
     });
@@ -1626,9 +1708,9 @@ describe("GET /catalog/outlets", () => {
         const { status, body } = await get<{ slug: string; latitude: number | null }>("outlets?take=500");
         expect(status).toBe(200);
         expect(integrationCatalogPageSchema(ResponseIntegrationOutletSchema).safeParse(body.data).success).toBe(true);
-        const ours = body.data.items.filter((i) => i.slug.startsWith(OUTLET_PREFIX));
-        expect(ours.map((i) => i.slug)).toEqual([`${OUTLET_PREFIX}1`]);
-        expect(ours[0]?.latitude).toBe(-6.2);
+        const mine = body.data.items.filter((i) => i.slug.startsWith(OUTLET_PREFIX));
+        expect(mine.map((i) => i.slug)).toEqual([`${OUTLET_PREFIX}1`]);
+        expect(mine[0]?.latitude).toBe(-6.2);
     });
 
     test("incremental sync returns the outlet tombstone", async () => {
@@ -1658,18 +1740,31 @@ Expected: FAIL (module not found; 404 route).
 
 ```ts
 import {
-    encodeIntegrationCatalogCursor, type IntegrationCatalogCursorDTO, type IntegrationCatalogIncrementalPage,
+    encodeIntegrationCatalogCursor,
+    type IntegrationCatalogFullCursor, type IntegrationCatalogIncrementalCursor, type IntegrationCatalogPage,
+    type QueryIntegrationCatalogDTO,
 } from "@erp/shared/integration/catalog/catalog.schema";
 
 type KeysetRow = { updated_at: Date; slug: string };
-
 type InsensitiveContains = { contains: string; mode: "insensitive" };
+
 export type CatalogFilterWhere = {
     code?: { in: string[] };
     OR?: Array<{ code: InsensitiveContains } | { name: InsensitiveContains }>;
 };
+export type FullWhere = { deleted_at: null; slug?: { gt: string } };
+export type IncrementalWhere = {
+    updated_at: { gt: Date };
+    OR?: Array<{ updated_at: { gt: Date } } | { updated_at: Date; slug: { gt: string } }>;
+};
+export type CatalogListArgs = {
+    mode: "full" | "incremental";
+    where: { AND: [FullWhere | IncrementalWhere, CatalogFilterWhere] };
+    orderBy: Array<{ slug: "asc" } | { updated_at: "asc" }>;
+    take: number;
+};
 
-// Filter Ecommerce (beberapa SKU sekaligus + pencarian); digabung dengan AND agar tidak bentrok dengan OR keyset.
+// Filter Ecommerce (beberapa SKU sekaligus + pencarian); digabung AND agar tidak bentrok dengan OR keyset.
 export const catalogFilterWhere = (query: { codes?: string[]; search?: string }): CatalogFilterWhere => ({
     ...(query.codes ? { code: { in: query.codes } } : {}),
     ...(query.search
@@ -1677,13 +1772,12 @@ export const catalogFilterWhere = (query: { codes?: string[]; search?: string })
         : {}),
 });
 
-export type IncrementalWhere = {
-    updated_at: { gt: Date };
-    OR?: Array<{ updated_at: { gt: Date } } | { updated_at: Date; slug: { gt: string } }>;
-};
+// Full sync keyset by slug: delete/update di tengah run tidak menggeser record lain (R2-F2).
+export const fullWhere = (cursor?: IntegrationCatalogFullCursor): FullWhere =>
+    cursor ? { deleted_at: null, slug: { gt: cursor.slug } } : { deleted_at: null };
 
-// Keyset (updated_at, slug): update di tengah paging memindahkan row ke akhir, tidak menggeser row lain (spec D10).
-export const incrementalWhere = (since: Date, cursor?: IntegrationCatalogCursorDTO): IncrementalWhere =>
+// Incremental keyset (updated_at, slug): row yang di-update pindah ke akhir tanpa menggeser row lain.
+export const incrementalWhere = (since: Date, cursor?: IntegrationCatalogIncrementalCursor): IncrementalWhere =>
     cursor
         ? {
             updated_at: { gt: since },
@@ -1691,14 +1785,33 @@ export const incrementalWhere = (since: Date, cursor?: IntegrationCatalogCursorD
         }
         : { updated_at: { gt: since } };
 
+export const catalogListArgs = (query: QueryIntegrationCatalogDTO): CatalogListArgs => {
+    const filter = catalogFilterWhere(query);
+    if (query.updated_since) {
+        const cursor = query.cursor?.mode === "incremental" ? query.cursor : undefined;
+        return {
+            mode: "incremental",
+            where: { AND: [incrementalWhere(query.updated_since, cursor), filter] },
+            orderBy: [{ updated_at: "asc" }, { slug: "asc" }],
+            take: query.take + 1,
+        };
+    }
+    const cursor = query.cursor?.mode === "full" ? query.cursor : undefined;
+    return { mode: "full", where: { AND: [fullWhere(cursor), filter] }, orderBy: [{ slug: "asc" }], take: query.take + 1 };
+};
+
 // rows diambil take + 1 agar next_cursor diketahui tanpa count.
-export const incrementalPage = <R extends KeysetRow, T>(rows: R[], take: number, toDTO: (row: R) => T): IntegrationCatalogIncrementalPage<T> => {
+export const nextPage = <R extends KeysetRow, T>(
+    rows: R[], take: number, toDTO: (row: R) => T, mode: "full" | "incremental",
+): IntegrationCatalogPage<T> => {
     const page = rows.slice(0, take);
     const last = page.at(-1);
-    return {
-        items: page.map(toDTO),
-        next_cursor: rows.length > take && last ? encodeIntegrationCatalogCursor({ updated_at: last.updated_at, slug: last.slug }) : null,
-    };
+    const next_cursor = rows.length > take && last
+        ? encodeIntegrationCatalogCursor(
+            mode === "full" ? { mode, slug: last.slug } : { mode, updated_at: last.updated_at, slug: last.slug },
+        )
+        : null;
+    return { items: page.map(toDTO), next_cursor };
 };
 ```
 
@@ -1716,7 +1829,7 @@ export * from "@erp/shared/integration/catalog/catalog.schema";
 ```ts
 import type { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
-import { catalogFilterWhere, incrementalPage, incrementalWhere } from "../../../../lib/integration-catalog.js";
+import { catalogListArgs, nextPage } from "../../../../lib/integration-catalog.js";
 import type { IntegrationCatalogPage, QueryIntegrationCatalogDTO, ResponseIntegrationFGDTO } from "./fg.schema.js";
 
 const FG_SELECT = {
@@ -1737,22 +1850,9 @@ const toDTO = (row: FGRow): ResponseIntegrationFGDTO => ({
 });
 
 export const list = async (query: QueryIntegrationCatalogDTO): Promise<IntegrationCatalogPage<ResponseIntegrationFGDTO>> => {
-    if (query.updated_since === undefined) {
-        const page = query.page ?? 1;
-        const where: Prisma.FinishGoodWhereInput = { AND: [{ deleted_at: null }, catalogFilterWhere(query)] };
-        const [rows, total] = await Promise.all([
-            prisma.finishGood.findMany({ where, select: FG_SELECT, orderBy: { slug: "asc" }, skip: (page - 1) * query.take, take: query.take }),
-            prisma.finishGood.count({ where }),
-        ]);
-        return { items: rows.map(toDTO), total, page, take: query.take };
-    }
-    const rows = await prisma.finishGood.findMany({
-        where: { AND: [incrementalWhere(query.updated_since, query.cursor), catalogFilterWhere(query)] },
-        select: FG_SELECT,
-        orderBy: [{ updated_at: "asc" }, { slug: "asc" }],
-        take: query.take + 1,
-    });
-    return incrementalPage(rows, query.take, toDTO);
+    const { mode, where, orderBy, take } = catalogListArgs(query);
+    const rows = await prisma.finishGood.findMany({ where, orderBy, take, select: FG_SELECT });
+    return nextPage(rows, query.take, toDTO, mode);
 };
 ```
 
@@ -1788,6 +1888,8 @@ catalogFgRoute.get("/", requireScope("integration:catalog:read"), validate("quer
 export default catalogFgRoute;
 ```
 
+Jika `where`/`orderBy` dari `CatalogListArgs` tidak dapat di-assign ke `Prisma.FinishGoodWhereInput`/`FinishGoodOrderByWithRelationInput` saat typecheck, sesuaikan tipe di `lib/integration-catalog.ts` (bukan cast di service) — misalnya `orderBy` sebagai `Array<{ slug: "asc" } | { updated_at: "asc" }>` sudah kompatibel dengan kedua model.
+
 - [ ] **Step 6: Implementasi modul outlet**
 
 `apps/api/src/modules/integration/catalog/outlet/outlet.schema.ts`:
@@ -1802,7 +1904,7 @@ export * from "@erp/shared/integration/catalog/catalog.schema";
 ```ts
 import type { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
-import { catalogFilterWhere, incrementalPage, incrementalWhere } from "../../../../lib/integration-catalog.js";
+import { catalogListArgs, nextPage } from "../../../../lib/integration-catalog.js";
 import type { IntegrationCatalogPage, QueryIntegrationCatalogDTO, ResponseIntegrationOutletDTO } from "./outlet.schema.js";
 
 const OUTLET_SELECT = {
@@ -1820,22 +1922,9 @@ const toDTO = (row: OutletRow): ResponseIntegrationOutletDTO => ({
 });
 
 export const list = async (query: QueryIntegrationCatalogDTO): Promise<IntegrationCatalogPage<ResponseIntegrationOutletDTO>> => {
-    if (query.updated_since === undefined) {
-        const page = query.page ?? 1;
-        const where: Prisma.OutletWhereInput = { AND: [{ deleted_at: null }, catalogFilterWhere(query)] };
-        const [rows, total] = await Promise.all([
-            prisma.outlet.findMany({ where, select: OUTLET_SELECT, orderBy: { slug: "asc" }, skip: (page - 1) * query.take, take: query.take }),
-            prisma.outlet.count({ where }),
-        ]);
-        return { items: rows.map(toDTO), total, page, take: query.take };
-    }
-    const rows = await prisma.outlet.findMany({
-        where: { AND: [incrementalWhere(query.updated_since, query.cursor), catalogFilterWhere(query)] },
-        select: OUTLET_SELECT,
-        orderBy: [{ updated_at: "asc" }, { slug: "asc" }],
-        take: query.take + 1,
-    });
-    return incrementalPage(rows, query.take, toDTO);
+    const { mode, where, orderBy, take } = catalogListArgs(query);
+    const rows = await prisma.outlet.findMany({ where, orderBy, take, select: OUTLET_SELECT });
+    return nextPage(rows, query.take, toDTO, mode);
 };
 ```
 
@@ -1969,7 +2058,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../config/prisma.js";
 import { redisClient } from "../../config/redis.js";
-import { INTEGRATION_AUTH_GEN_KEY } from "../../lib/integration-key-cache.js";
+import { INTEGRATION_AUTH_GEN_KEY } from "../../lib/integration-auth-registry.js";
 import { ResponseIntegrationClientSchema } from "@erp/shared/integration/client/client.schema";
 import * as service from "../../modules/application/integration-client/integration-client.service.js";
 import { flushRedis } from "../setup.js";
@@ -1995,8 +2084,11 @@ describe("integration-client.service", () => {
         expect(first.api_key).toMatch(/^erp_[a-z0-9]{8}_/);
         const row = await prisma.integrationApiKey.findUniqueOrThrow({ where: { key_prefix: first.key_prefix } });
         expect(row.key_hash).not.toContain(first.api_key);
+        const genAfterFirst = await authGen();
         await service.createKey("it_cap", { label: "b" }, ACTOR);
+        expect(await authGen()).toBe(genAfterFirst + 1);
         await expect(service.createKey("it_cap", { label: "c" }, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "INTEGRATION_KEY_LIMIT" });
+        expect(await authGen()).toBe(genAfterFirst + 1);
         const detail = await service.detail("it_cap");
         expect(detail.active_key_count).toBe(2);
         expect(JSON.stringify(detail)).not.toContain(row.key_hash);
@@ -2176,7 +2268,7 @@ import { Prisma, type IntegrationClientStatus } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../../../lib/errors.js";
 import { generateIntegrationKey } from "../../../lib/integration-key.js";
-import { bumpIntegrationAuthGeneration } from "../../../lib/integration-key-cache.js";
+import { bumpIntegrationAuthGeneration } from "../../../lib/integration-auth-registry.js";
 import { isPrismaNotFoundError, isPrismaUniqueError } from "../../../lib/prisma-errors.js";
 import { GetPagination } from "../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../types/index.js";
@@ -2290,7 +2382,7 @@ export const update = async (code: string, data: UpdateIntegrationClientInput, a
             },
             include: CLIENT_INCLUDE,
         });
-        // Setelah commit: snapshot auth lama menjadi miss (spec §6.2).
+        // Setelah commit: registry generasi lama tidak dibaca lagi (spec §6.2).
         await bumpIntegrationAuthGeneration();
         return toClientDTO(row);
     } catch (error) {
@@ -2331,6 +2423,8 @@ const insertKeyWithinCap = async (code: string, data: RequestIntegrationApiKeyDT
             },
         });
     });
+    // Setelah commit: registry dibangun ulang pada request berikutnya sehingga key baru langsung berlaku.
+    await bumpIntegrationAuthGeneration();
     return { ...toKeyDTO(row, new Date()), api_key: generated.apiKey };
 };
 
@@ -2531,7 +2625,7 @@ test("committed OpenAPI document matches the generator (run `bun run integration
 test("document is OpenAPI 3.1 with both catalog operations behind bearer auth", () => {
     const doc = buildIntegrationOpenApi();
     const params = doc.paths["/catalog/finished-goods"].get.parameters.map((param) => param.name);
-    expect(params).toEqual(["updated_since", "cursor", "page", "take", "codes", "search"]);
+    expect(params).toEqual(["updated_since", "cursor", "take", "codes", "search"]);
     expect(doc.openapi).toBe("3.1.0");
     expect(Object.keys(doc.paths).sort()).toEqual(["/catalog/finished-goods", "/catalog/outlets"]);
     expect(doc.components.securitySchemes.apiKey).toMatchObject({ type: "http", scheme: "bearer" });
@@ -2587,27 +2681,14 @@ const toSchema = (schema: z.ZodType): JsonSchema => {
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
 
 const pageSchema = (item: string) => ({
-    oneOf: [
-        {
-            type: "object", additionalProperties: false, required: ["items", "total", "page", "take"],
-            description: "Full sync (tanpa updated_since), urut slug.",
-            properties: {
-                items: { type: "array", items: ref(item) },
-                total: { type: "integer", minimum: 0 }, page: { type: "integer", minimum: 1 }, take: { type: "integer", minimum: 1 },
-            },
-        },
-        {
-            type: "object", additionalProperties: false, required: ["items", "next_cursor"],
-            description: "Incremental sync (dengan updated_since), urut (updated_at, slug), termasuk tombstone deleted_at.",
-            properties: { items: { type: "array", items: ref(item) }, next_cursor: { type: ["string", "null"] } },
-        },
-    ],
+    type: "object", additionalProperties: false, required: ["items", "next_cursor"],
+    description: "Full sync (tanpa updated_since): record aktif urut slug. Incremental (dengan updated_since): urut (updated_at, slug), termasuk tombstone deleted_at. next_cursor null = halaman terakhir.",
+    properties: { items: { type: "array", items: ref(item) }, next_cursor: { type: ["string", "null"] } },
 });
 
 const PARAMETERS = [
     { name: "updated_since", in: "query", required: false, description: "ISO-8601 date-time. Mengaktifkan incremental sync (record dengan updated_at > nilai ini, termasuk yang dihapus).", schema: { type: "string", format: "date-time" } },
-    { name: "cursor", in: "query", required: false, description: "Nilai next_cursor dari halaman sebelumnya. Hanya bersama updated_since.", schema: { type: "string" } },
-    { name: "page", in: "query", required: false, description: "Halaman full sync. Tidak boleh bersama updated_since.", schema: { type: "integer", minimum: 1, default: 1 } },
+    { name: "cursor", in: "query", required: false, description: "Nilai next_cursor dari halaman sebelumnya pada mode yang sama (full atau incremental).", schema: { type: "string" } },
     { name: "take", in: "query", required: false, schema: { type: "integer", minimum: 1, maximum: 500, default: 100 } },
     { name: "codes", in: "query", required: false, description: "Daftar code dipisah koma (1–100, unik).", schema: { type: "string" } },
     { name: "search", in: "query", required: false, description: "Cari di code atau name (case-insensitive).", schema: { type: "string", minLength: 1, maxLength: 100 } },
@@ -2729,7 +2810,7 @@ Format: `{ "success": false, "error", "message", "code", "requestId" }`. Sertaka
 | 403 | `INTEGRATION_CLIENT_SUSPENDED` | Client dinonaktifkan admin |
 | 403 | `INTEGRATION_FORBIDDEN_SCOPE` | Client tidak punya scope endpoint ini |
 | 422 | `VALIDATION_ERROR` | Query tidak valid (lihat `details`) |
-| 429 | `RATE_LIMIT_EXCEEDED` | Melebihi batas per client (default 600/menit) **atau** terlalu banyak kegagalan auth dari IP yang sama (default 30 per 5 menit); tunggu `Retry-After` detik |
+| 429 | `RATE_LIMIT_EXCEEDED` | Melebihi batas per client (default 600/menit), atau IP Anda terkena batas global karena request tanpa key valid; tunggu `Retry-After` detik |
 
 ## Katalog: full vs incremental sync
 
@@ -2737,11 +2818,12 @@ Endpoint: `GET /catalog/finished-goods` (padanan `GET products` pada dokumen keb
 
 - Identitas record: `slug` (stabil, tidak berubah saat nama berubah) dan `code` (SKU, immutable di ERP). ERP tidak menyimpan harga jual FG; harga dimiliki aplikasi Anda.
 - Filter opsional di kedua mode: `codes=FG-001,FG-002` (1–100 kode) dan `search=<teks>` (code/nama).
-- **Full sync** (tanpa `updated_since`): `?page=1&take=500` → `{ items, total, page, take }`, hanya record aktif (belum dihapus), urut `slug`.
-- **Incremental sync**: `?updated_since=<ISO>&take=500` → `{ items, next_cursor }`. Ulangi dengan `&cursor=<next_cursor>` sampai `next_cursor` = `null`.
+- Kedua mode mengembalikan `{ items, next_cursor }`. Ulangi dengan `&cursor=<next_cursor>` (dari mode yang sama) sampai `next_cursor` = `null`.
+- **Full sync** (tanpa `updated_since`): `?take=500` → hanya record aktif (belum dihapus), urut `slug`. Penghapusan/perubahan di tengah run tidak menggeser halaman.
+- **Incremental sync**: `?updated_since=<ISO>&take=500` → perubahan sejak waktu itu, urut `(updated_at, slug)`.
 - **Replay window wajib:** run berikutnya memakai `updated_since = max(updated_at diterima) − 5 menit`, lalu upsert idempoten per `slug`. Alasan: perubahan yang di-commit terlambat dapat membawa `updated_at` lebih awal dari data yang sudah Anda terima.
 - Record dengan `deleted_at` terisi adalah **tombstone**: sembunyikan/hapus di sisi Anda. Barang yang dinonaktifkan memakai `status` (mis. `DISCONTINUE`) dan tetap dikirim.
-- **Full sync + rekonsiliasi minimal setiap 24 jam (wajib):** ERP dapat menghapus permanen record yang sudah di-trash; penghapusan itu **tidak** muncul di incremental. Record lokal yang tidak ada di hasil full sync harus dinonaktifkan/dihapus. Full sync yang sama juga memperbarui nama kategori/unit (rename kategori/unit tidak mengubah `updated_at` FG).
+- **Full sync + rekonsiliasi minimal setiap 24 jam (wajib):** ERP dapat menghapus permanen record yang sudah di-trash; penghapusan itu **tidak** muncul di incremental. Record lokal yang tidak ada di hasil full sync harus dinonaktifkan/dihapus — **hanya setelah seluruh halaman satu run berhasil** (`next_cursor` = `null`, tanpa error di tengah) dan **tidak pernah** dari hasil yang memakai `codes`/`search`. Bila run gagal di tengah, ulangi dari awal; jangan rekonsiliasi dengan hasil parsial. Full sync yang sama juga memperbarui nama kategori/unit (rename kategori/unit tidak mengubah `updated_at` FG).
 - Abaikan field yang tidak dikenal; field baru dapat ditambahkan di `v1`. Perubahan breaking hanya di `v2`.
 
 ## Di luar v1 saat ini
@@ -2788,7 +2870,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 Run: `cd apps/api && bun run test`
 Expected: PASS. Catat jumlah test, durasi, exit code di ledger. Kegagalan → `systematic-debugging`, jangan longgarkan assertion.
 
-- [ ] **Step 2: Jalankan `backend-security-review`** atas `apps/api/src/{lib/integration-*,middleware/integration-*,middleware/rate.limit.ts,modules/integration,modules/application/integration-client}` dan tulis evidence dengan format file contoh `2026-10-14-po-term-documents-backend-security-evidence.md` (tabel §1–§6, findings, remediation, `Status: PASS`). Wajib mencakup: isolasi kredensial, pesan 401 generik, hash/secret tidak di response/log, `$queryRaw` ber-parameter (`FOR UPDATE`), generation counter (race revoke, F2), bucket kegagalan auth (F1), rate limit tanpa block, global limiter `skip`, dan bukti bahwa tidak ada jalur request integrasi tanpa batas.
+- [ ] **Step 2: Jalankan `backend-security-review`** atas `apps/api/src/{lib/integration-*,middleware/integration-*,middleware/rate.limit.ts,modules/integration,modules/application/integration-client}` dan tulis evidence dengan format file contoh `2026-10-14-po-term-documents-backend-security-evidence.md` (tabel §1–§6, findings, remediation, `Status: PASS`). Wajib mencakup: isolasi kredensial, pesan 401 generik, hash/secret tidak di response/log, `$queryRaw` ber-parameter (`FOR UPDATE`), generation counter (race revoke, F2), registry key (key palsu tanpa query DB), limiter global `skip` hanya untuk key terverifikasi aktif dan dievaluasi sebelum block check (R2-F1/F3), rate limit per client tanpa block, dan bukti bahwa tidak ada jalur request integrasi tanpa batas.
 - [ ] **Step 3: STOP — presentasikan findings ke user** (gate tetap berhenti di mode FULL maupun STEP-BY-STEP). Terapkan perbaikan hanya setelah go-ahead.
 - [ ] **Step 4: Jalankan `backend-code-review`** atas diff BE; proses temuan via `receiving-code-review`. STOP untuk go-ahead sebelum menerapkan perbaikan.
 - [ ] **Step 5: Commit evidence**
@@ -4026,7 +4108,7 @@ BE Task 5–10 berbagi satu test slot DB/Redis → serial. FE tidak butuh API be
 
 ## SOP Compliance (dibawa dari spec §15–§16)
 
-Backend: R005/CS1 (Task 3/4 + re-export Task 7/8), R002 (Task 8 controller), R003 (createKey/revokeKey `$transaction`), R007 (create/update/setStatus/touch), R004 (`sendSuccess` semua controller), R006 (semua route), D1 (middleware → `integration-auth.service.ts`), L/N/B1/C/S1 (Task 7/8 struktur; `gate` arch), index (Task 1), raw SQL (`FOR UPDATE` tagged template), status codes (Global Constraints), R001 (snapshot via Zod), R009 (query schema), testing (Task 5–9), import/export N/A.
+Backend: R005/CS1 (Task 3/4 + re-export Task 7/8), R002 (Task 8 controller), R003 (createKey/revokeKey `$transaction`), R007 (create/update/setStatus/touch), R004 (`sendSuccess` semua controller), R006 (semua route), D1 (middleware → `integration-auth.service.ts`), L/N/B1/C/S1 (Task 7/8 struktur; `gate` arch), index (Task 1), raw SQL (`FOR UPDATE` tagged template), status codes (Global Constraints), R001 (entry registry via Zod), R009 (query schema), testing (Task 5–9), import/export N/A.
 
 Frontend: F001/F006 (DTO shared, `Control<T>`), F002 (`useForm*`/`useAction*`), F003 advisory (komponen dipecah), F004 (generic eksplisit), F005 (import shared; `.extend()` form-only), F007 (konversi di `toApiKeyRequest`/`toIntegrationClientRequest`), FS1 (service sendiri), FL1–FL3 (schema → service → queries → hooks → components), FN1 (`integration-client.*`).
 
