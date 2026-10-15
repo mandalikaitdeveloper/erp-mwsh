@@ -21,7 +21,7 @@
 - Executor: Claude (sesi ini, inline via `executing-plans`)
 - Base: `main` @ `f855e6f1`; branch `feature/internal-integration-api` (spec commit `07ac5c56`).
 - Working directory: repo root `/Users/mandalika/Documents/Mandalika/ERP-FLAMBOYAN`.
-- Contract commit (diisi setelah Task 4): `PENDING`.
+- Contract commit: `066a7ebc` (database gate `cb8130ba`, scope/permission `7b82e4c2`, client schema `09e60768`).
 - Test slot (PostgreSQL `flamboyan_test` + Redis DB dari `apps/api/.env.test`): owner = controller; dicatat sebelum runner pertama BE (Task 1) dan dilepas setelah Task 9 selesai. Hanya satu runner BE pada satu waktu.
 
 ## Global Constraints
