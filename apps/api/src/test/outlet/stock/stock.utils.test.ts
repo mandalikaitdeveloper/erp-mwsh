@@ -12,3 +12,9 @@ test("likePattern escapes LIKE wildcards and the escape character", () => {
     expect(likePattern("a_b")).toBe("%a\\_b%");
     expect(likePattern("c\\d")).toBe("%c\\\\d%");
 });
+
+test("resolvePeriodMonth and formatPeriodMonth keep years 0000-0099 literal", () => {
+    const date = resolvePeriodMonth("0050-03");
+    expect(date.toISOString()).toBe("0050-03-01T00:00:00.000Z");
+    expect(formatPeriodMonth(date)).toBe("0050-03");
+});

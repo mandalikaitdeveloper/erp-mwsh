@@ -1,6 +1,9 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import app from "../../../app.js";
+import { env } from "../../../config/env.js";
 import prisma from "../../../config/prisma.js";
+import { redisClient } from "../../../config/redis.js";
+import { rateLimitRequestKey } from "../../../middleware/rate.limit.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { ResponseOutletStockSchema, ResponseOutletStockDetailSchema } from "@erp/shared/outlet/stock/stock.schema";
@@ -36,6 +39,7 @@ test("both endpoints: 401 anonymous, 403 without outlet:stock:read", async () =>
 test("summary returns 200 with a contract-valid paginated body", async () => {
     const res = await get(`?search=${P}`, stock);
     expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
     const body = await res.json();
     expect(body.data.total).toBe(1);
     expect(ResponseOutletStockSchema.array().safeParse(body.data.items).success).toBe(true);
@@ -44,7 +48,16 @@ test("summary returns 200 with a contract-valid paginated body", async () => {
 test("detail returns 200 with a contract-valid body", async () => {
     const res = await get("/ostkr-a?include_zero=true", stock);
     expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
     const body = await res.json();
+    expect(ResponseOutletStockDetailSchema.safeParse(body.data).success).toBe(true);
+});
+
+test("detail keeps a year below 0100 literal in period_month", async () => {
+    const res = await get("/ostkr-a?period_month=0050-03", stock);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data.period_month).toBe("0050-03");
     expect(ResponseOutletStockDetailSchema.safeParse(body.data).success).toBe(true);
 });
 
@@ -58,4 +71,26 @@ test("invalid query returns 422 and unknown slug returns 404", async () => {
 test("GET /outlet/:slug still resolves after the /stock mount", async () => {
     const res = await app.request("/api/app/outlet/ostkr-a", { headers: { Authorization: `Bearer ${await token(["outlet:read"])}` } });
     expect(res.status).toBe(200);
+});
+
+test("summary and detail share one read budget after permission checks", async () => {
+    const previous = env.NODE_ENV;
+    const key = rateLimitRequestKey("outlet-stock", "127.0.0.1");
+    await redisClient.del(key);
+    env.NODE_ENV = "production";
+    try {
+        for (let index = 0; index < 30; index++) {
+            const path = index % 2 ? "/ostkr-a" : "";
+            expect((await get(path, outletOnly)).status).toBe(403);
+            expect((await get(path, stock)).status).toBe(200);
+        }
+        for (const path of ["", "/ostkr-a"]) {
+            const response = await get(path, stock);
+            expect(response.status).toBe(429);
+            expect((await response.json()).code).toBe("RATE_LIMIT_EXCEEDED");
+        }
+    } finally {
+        env.NODE_ENV = previous;
+        await redisClient.del(key);
+    }
 });

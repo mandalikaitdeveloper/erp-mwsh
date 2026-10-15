@@ -18,8 +18,8 @@ Field rules, defaults, and data rules are in [README.md](./README.md) §2, §3, 
 
 | FE route | API GET | Read key | Status codes |
 | --- | --- | --- | --- |
-| `/outlet/stock` | `/outlet/stock` | `outlet:stock:read` | 200, 401, 403, 422 |
-| `/outlet/$slug` (stock card) | `/outlet/stock/:slug` | `outlet:stock:read` | 200, 401, 403, 404, 422 |
+| `/outlet/stock` | `/outlet/stock` | `outlet:stock:read` | 200, 401, 403, 422, 429 |
+| `/outlet/$slug` (stock card) | `/outlet/stock/:slug` | `outlet:stock:read` | 200, 401, 403, 404, 422, 429 |
 | `/outlet/$slug` (info card) | `/outlet/:slug` (existing) | `outlet:read` | 200, 401, 403, 404 |
 
 The summary body is `PaginatedResponse<ResponseOutletStockDTO, QueryOutletStockDTO>`.
@@ -56,6 +56,8 @@ A super admin has both permissions.
 - Change of a filter or of `period_month` resets `page` to 1. The query key changes with `period_month`, so each month has its own cache entry.
 - `search` is literal text. `%` and `_` do not act as wildcards.
 - `include_zero` goes on the URL as `true` or `false`. Other values return 422.
+- Summary and detail share 30 requests per minute per connection IP. If the API returns 429 `RATE_LIMIT_EXCEEDED`, wait for the window before you try again. Do not retry in a loop.
+- Both routes send `Cache-Control: no-store`.
 - `last_updated_at = null` means that the outlet has no stock row as of the month.
 - The stock is as accurate as the last monthly import or adjust. Show "Update terakhir" from `last_updated_at`.
 

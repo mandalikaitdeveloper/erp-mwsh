@@ -20,6 +20,8 @@ This sub-module shows the FG stock of each outlet as of a month. It reads the ex
 | GET | `/stock/:slug` | `outlet:stock:read` | 200 detail of one active outlet: summary and FG rows |
 
 - Both routes are read-only. There is no body, no mutation, no `logActivity`, and no `$transaction`.
+- Both routes send `Cache-Control: no-store`.
+- Summary and detail share one Redis sliding window of 30 requests per minute per connection IP (namespace `outlet-stock`). The limiter runs after the permission check and before validation. When the budget is used, the routes return 429 `RATE_LIMIT_EXCEEDED`. There is no temporary block. Users behind one proxy or NAT share one budget.
 - `outlet.route.ts` mounts `/stock` before `/:slug`. Thus an outlet with the slug `stock` cannot open at `GET /outlet/:slug`. The same risk exists for `sales` and `bardat`.
 - `outlet:stock:read` is a new permission key ("Lihat stok FG per outlet"). A user with this key sees the stock of all outlets.
 - `outlet:read` does not give access to these routes.
@@ -86,6 +88,7 @@ The responses do not include internal IDs (`Outlet.id`, `FinishGood.id`, `locati
 | 403 | The user does not have `outlet:stock:read`, or the account is not `ACTIVE` |
 | 404 | Detail only: the outlet does not exist or is in the trash. Message: "Outlet tidak ditemukan" |
 | 422 | Query or param is not valid (`validate`, `apps/api/src/lib/validator.ts`) |
+| 429 | More than 30 requests per minute from one connection IP to summary and detail together (`RATE_LIMIT_EXCEEDED`) |
 | 500 | A `total_qty` sum is larger than `Number.MAX_SAFE_INTEGER`. The service stops instead of returning a wrong number. |
 
 ## 5. Data rules
@@ -109,7 +112,7 @@ The responses do not include internal IDs (`Outlet.id`, `FinishGood.id`, `locati
 | --- | --- |
 | `src/test/outlet/stock/stock.utils.test.ts` | `resolvePeriodMonth`, `formatPeriodMonth`, `likePattern` |
 | `src/test/outlet/stock/stock.service.test.ts` | `list` and `detail` on the test DB: as-of, rows after P, warehouse rows, deleted FG, trashed outlet, zero and negative qty, sort with pagination, int4 overflow |
-| `src/test/outlet/stock/stock.routes.test.ts` | 401, 403, 200 with a `safeParse` of the shared schema, 422, 404, and the `/:slug` mount order |
+| `src/test/outlet/stock/stock.routes.test.ts` | 401, 403, 200 with a `safeParse` of the shared schema, `Cache-Control: no-store`, 422, 404, 429, a year below 0100, and the `/:slug` mount order |
 
 Run from `apps/api`: `NODE_ENV=test bun test --serial src/test/outlet/stock`.
 
