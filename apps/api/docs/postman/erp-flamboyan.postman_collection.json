@@ -3238,6 +3238,122 @@
           ]
         },
         {
+          "name": "Stock",
+          "description": "Stok FG per outlet, read-only. Base: /api/app/outlet/stock. Permission: outlet:stock:read. Docs: docs/application/outlet/stock/README.md",
+          "item": [
+            {
+              "name": "Outlet Stock Summary",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/outlet/stock?period_month=2026-10&page=1&take=25",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "outlet",
+                    "stock"
+                  ],
+                  "query": [
+                    {
+                      "key": "period_month",
+                      "value": "2026-10"
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "25"
+                    }
+                  ]
+                },
+                "description": "Summary stok FG as-of period_month untuk semua outlet aktif. Requires outlet:stock:read. Filter opsional: search, type, sortBy (code, name, sku_count, total_qty, last_updated_at), sortOrder. 200 paginated; 401/403 auth; 422 query."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Summary responds 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"Paginated body\", () => { const d=pm.response.json().data; pm.expect(d.items).to.be.an(\"array\"); pm.expect(d.page).to.eql(1); pm.expect(d.take).to.eql(25); });"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Outlet Stock Detail",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/outlet/stock/:slug?period_month=2026-10&include_zero=false",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "outlet",
+                    "stock",
+                    ":slug"
+                  ],
+                  "query": [
+                    {
+                      "key": "period_month",
+                      "value": "2026-10"
+                    },
+                    {
+                      "key": "include_zero",
+                      "value": "false"
+                    }
+                  ],
+                  "variable": [
+                    {
+                      "key": "slug",
+                      "value": "",
+                      "description": "Outlet.slug"
+                    }
+                  ]
+                },
+                "description": "Stok FG as-of period_month untuk satu outlet aktif. Requires outlet:stock:read. Filter opsional: search, include_zero, page, take, sortBy (code, name, qty, updated_at), sortOrder. 200 detail; 401/403 auth; 404 outlet tidak ada atau di trash; 422 query/param."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Detail responds 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"Detail body\", () => { const d=pm.response.json().data; pm.expect(d.outlet).to.be.an(\"object\"); pm.expect(d.summary).to.be.an(\"object\"); pm.expect(d.items).to.be.an(\"array\"); });"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            }
+          ]
+        },
+        {
           "name": "List Outlets",
           "request": {
             "method": "GET",

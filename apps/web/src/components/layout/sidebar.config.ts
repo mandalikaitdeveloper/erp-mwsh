@@ -90,6 +90,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
           PERMISSIONS.outlet.bardatRead,
           PERMISSIONS.outlet.salesUpload,
           PERMISSIONS.outlet.bardatUpload,
+          PERMISSIONS.outlet.stockRead,
         ],
         items: [
           {
@@ -97,6 +98,12 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             url: "/outlet",
             icon: Store,
             perm: PERMISSIONS.outlet.read,
+          },
+          {
+            title: "Stok Outlet",
+            url: "/outlet/stock",
+            icon: Boxes,
+            perm: PERMISSIONS.outlet.stockRead,
           },
           {
             title: "Sales",
