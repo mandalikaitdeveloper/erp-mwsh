@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
-import { QueryOutletStockSchema } from "@erp/shared/outlet/stock/stock.schema";
+import { NotFoundError } from "../../../lib/errors.js";
+import { QueryOutletStockSchema, QueryOutletStockDetailSchema } from "@erp/shared/outlet/stock/stock.schema";
 import * as stockService from "../../../modules/application/outlet/stock/stock.service.js";
 
 const P = "OSTK-";
@@ -95,5 +96,56 @@ describe("stockService.list", () => {
         expect(online.items.map((row) => row.code)).toEqual([`${P}B`]);
         const wildcard = await stockService.list(QueryOutletStockSchema.parse({ search: "OSTK%", period_month: "2026-10" }));
         expect(wildcard.total).toBe(0);
+    });
+});
+
+const detailOf = (slug: string, input: Record<string, unknown> = {}) =>
+    stockService.detail(slug, QueryOutletStockDetailSchema.parse({ period_month: "2026-10", ...input }));
+
+describe("stockService.detail", () => {
+    test("default hides qty <= 0 and returns FG metadata", async () => {
+        const result = await detailOf("ostk-a");
+        expect(result.outlet).toEqual({ slug: "ostk-a", code: `${P}A`, name: "OSTK A", type: "RETAIL" });
+        expect(result.period_month).toBe("2026-10");
+        expect(result.items).toHaveLength(1);
+        expect(result.items[0]).toMatchObject({ fg_code: `${P}FG1`, qty: 7, category_name: "OSTK Cat", size: 9050, unit_name: "ml" });
+        expect(result.summary).toMatchObject({ sku_count: 1, total_qty: 7 });
+        expect(result.total).toBe(1);
+    });
+
+    test("include_zero shows zero and negative rows but not deleted FG", async () => {
+        const result = await detailOf("ostk-a", { include_zero: "true", sortBy: "qty", sortOrder: "asc" });
+        expect(result.items.map((row) => [row.fg_code, row.qty])).toEqual([[`${P}FG4`, -3], [`${P}FG2`, 0], [`${P}FG1`, 7]]);
+        expect(result.total).toBe(3);
+    });
+
+    test("summary ignores search while items and total follow it", async () => {
+        const result = await detailOf("ostk-d", { search: "FG2" });
+        expect(result.items.map((row) => row.fg_code)).toEqual([`${P}FG2`]);
+        expect(result.total).toBe(1);
+        expect(result.summary).toMatchObject({ sku_count: 2, total_qty: 50 });
+    });
+
+    test("rows after P are not read and warehouse stock does not leak", async () => {
+        const result = await detailOf("ostk-a", { period_month: "2026-11" });
+        expect(result.items.find((row) => row.fg_code === `${P}FG1`)?.qty).toBe(7);
+        const d = await detailOf("ostk-d", { search: "FG1" });
+        expect(d.items[0]?.qty).toBe(20);
+    });
+
+    test("detail summary total above int4 does not overflow", async () => {
+        const result = await detailOf("ostk-big");
+        expect(result.summary).toMatchObject({ sku_count: 2, total_qty: 3_000_000_000 });
+    });
+
+    test("outlet without stock returns empty items and zero summary", async () => {
+        const result = await detailOf("ostk-b");
+        expect(result.items).toEqual([]);
+        expect(result.summary).toEqual({ sku_count: 0, total_qty: 0, last_updated_at: null });
+    });
+
+    test("trashed or unknown outlet throws NotFoundError", async () => {
+        await expect(detailOf("ostk-t")).rejects.toBeInstanceOf(NotFoundError);
+        await expect(detailOf("ostk-none")).rejects.toBeInstanceOf(NotFoundError);
     });
 });
