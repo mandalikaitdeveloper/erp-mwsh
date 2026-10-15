@@ -404,7 +404,7 @@ import * as stockService from "../../../modules/application/outlet/stock/stock.s
 
 const P = "OSTK-";
 const month = (m: string) => new Date(`${m}-01T00:00:00.000Z`);
-const ids = { a: "", b: "", d: "", trashed: "", wh: "", fg1: "", fg2: "", fg3: "", fg4: "" };
+const ids = { a: "", b: "", d: "", big: "", trashed: "", wh: "", fg1: "", fg2: "", fg3: "", fg4: "" };
 
 beforeAll(async () => {
     await cleanup();
@@ -415,6 +415,7 @@ beforeAll(async () => {
     ids.a = (await outlet("A")).id;
     ids.b = (await outlet("B", { type: "ONLINE" })).id;
     ids.d = (await outlet("D")).id;
+    ids.big = (await outlet("BIG", { type: "POPUP" })).id;
     ids.trashed = (await outlet("T", { deleted_at: new Date() })).id;
     ids.wh = (await prisma.warehouse.create({ data: { slug: "ostk-wh", name: "OSTK WH", type: ["FINISH_GOODS"] } })).id;
     const fg = (code: string, extra: object = {}) => prisma.finishGood.create({ data: { code: `${P}${code}`, slug: `ostk-${code.toLowerCase()}`, name: `OSTK ${code}`, category_id: cat.id, size_id: size.id, unit_id: unit.id, ...extra } });
@@ -433,6 +434,8 @@ beforeAll(async () => {
         { fg_id: ids.fg1, location_id: ids.d, period_month: month("2026-10"), qty: 20 },
         { fg_id: ids.fg2, location_id: ids.d, period_month: month("2026-10"), qty: 30 },
         { fg_id: ids.fg2, location_id: ids.trashed, period_month: month("2026-10"), qty: 5 },
+        { fg_id: ids.fg1, location_id: ids.big, period_month: month("2026-10"), qty: 1_500_000_000 },
+        { fg_id: ids.fg2, location_id: ids.big, period_month: month("2026-10"), qty: 1_500_000_000 },
     ] });
 });
 
@@ -452,7 +455,7 @@ const summary = (input: Record<string, unknown>) => stockService.list(QueryOutle
 describe("stockService.list", () => {
     test("as-of P aggregates per outlet and keeps outlets without stock at zero", async () => {
         const result = await summary({ period_month: "2026-10" });
-        expect(result.total).toBe(3);
+        expect(result.total).toBe(4);
         const byCode = new Map(result.items.map((row) => [row.code, row]));
         expect(byCode.get(`${P}A`)).toMatchObject({ sku_count: 1, total_qty: 7, type: "RETAIL" });
         expect(byCode.get(`${P}A`)?.last_updated_at).toBeInstanceOf(Date);
@@ -476,9 +479,14 @@ describe("stockService.list", () => {
     test("sort by total_qty desc paginates in SQL", async () => {
         const page1 = await summary({ period_month: "2026-10", sortBy: "total_qty", sortOrder: "desc", take: "1", page: "1" });
         const page2 = await summary({ period_month: "2026-10", sortBy: "total_qty", sortOrder: "desc", take: "1", page: "2" });
-        expect(page1.items.map((row) => row.code)).toEqual([`${P}D`]);
-        expect(page2.items.map((row) => row.code)).toEqual([`${P}A`]);
-        expect(page2.total).toBe(3);
+        expect(page1.items.map((row) => row.code)).toEqual([`${P}BIG`]);
+        expect(page2.items.map((row) => row.code)).toEqual([`${P}D`]);
+        expect(page2.total).toBe(4);
+    });
+
+    test("total_qty above int4 does not overflow", async () => {
+        const result = await summary({ period_month: "2026-10", type: "POPUP" });
+        expect(result.items[0]).toMatchObject({ code: `${P}BIG`, sku_count: 2, total_qty: 3_000_000_000 });
     });
 
     test("type filter and literal wildcard search", async () => {
@@ -537,8 +545,17 @@ import type { PaginatedResponse } from "../../../../types/index.js";
 import type { QueryOutletStockDTO, ResponseOutletStockDTO } from "./stock.schema.js";
 import { likePattern, resolvePeriodMonth } from "./stock.utils.js";
 
-type SummaryRow = ResponseOutletStockDTO;
+// SUM over Int qty can exceed int4, so Postgres returns bigint (Prisma: BigInt).
+type SummaryRow = Omit<ResponseOutletStockDTO, "total_qty"> & { total_qty: bigint };
 type CountRow = { total: number };
+
+// Numbers above 2^53 cannot round-trip through JSON numbers; fail loudly instead of corrupting.
+function toSafeNumber(value: bigint): number {
+    if (value > BigInt(Number.MAX_SAFE_INTEGER) || value < BigInt(Number.MIN_SAFE_INTEGER)) {
+        throw new Error("Total qty melebihi batas angka aman");
+    }
+    return Number(value);
+}
 
 const SUMMARY_SORT: Record<QueryOutletStockDTO["sortBy"], Prisma.Sql> = {
     code: Prisma.sql`o.code`,
@@ -580,14 +597,14 @@ export const list = async (
             ), agg AS (
                 SELECT location_id,
                        COUNT(*) FILTER (WHERE qty > 0)::int AS sku_count,
-                       COALESCE(SUM(qty) FILTER (WHERE qty > 0), 0)::int AS total_qty,
+                       COALESCE(SUM(qty) FILTER (WHERE qty > 0), 0)::bigint AS total_qty,
                        MAX(updated_at) AS last_updated_at
                 FROM latest
                 GROUP BY location_id
             )
             SELECT o.slug, o.code, o.name, o.type::text AS type,
                    COALESCE(a.sku_count, 0)::int AS sku_count,
-                   COALESCE(a.total_qty, 0)::int AS total_qty,
+                   COALESCE(a.total_qty, 0)::bigint AS total_qty,
                    a.last_updated_at
             FROM outlets o
             LEFT JOIN agg a ON a.location_id = o.id
@@ -598,7 +615,13 @@ export const list = async (
         prisma.$queryRaw<CountRow[]>`SELECT COUNT(*)::int AS total FROM outlets o WHERE ${where}`,
     ]);
 
-    return { items, total: counts[0]?.total ?? 0, page: query.page, take, query };
+    return {
+        items: items.map((row) => ({ ...row, total_qty: toSafeNumber(row.total_qty) })),
+        total: counts[0]?.total ?? 0,
+        page: query.page,
+        take,
+        query,
+    };
 };
 ```
 
@@ -670,6 +693,11 @@ describe("stockService.detail", () => {
         expect(d.items[0]?.qty).toBe(20);
     });
 
+    test("detail summary total above int4 does not overflow", async () => {
+        const result = await detailOf("ostk-big");
+        expect(result.summary).toMatchObject({ sku_count: 2, total_qty: 3_000_000_000 });
+    });
+
     test("outlet without stock returns empty items and zero summary", async () => {
         const result = await detailOf("ostk-b");
         expect(result.items).toEqual([]);
@@ -694,7 +722,7 @@ Add to `stock.service.ts` (extend the existing imports with `NotFoundError` from
 
 ```ts
 type DetailItemRow = ResponseOutletStockDetailDTO["items"][number];
-type DetailSummaryRow = ResponseOutletStockDetailDTO["summary"];
+type DetailSummaryRow = Omit<ResponseOutletStockDetailDTO["summary"], "total_qty"> & { total_qty: bigint };
 
 const DETAIL_SORT: Record<QueryOutletStockDetailDTO["sortBy"], Prisma.Sql> = {
     code: Prisma.sql`f.code`,
@@ -735,7 +763,7 @@ export const detail = async (
         prisma.$queryRaw<DetailSummaryRow[]>`
             WITH ${latest}
             SELECT COUNT(*) FILTER (WHERE qty > 0)::int AS sku_count,
-                   COALESCE(SUM(qty) FILTER (WHERE qty > 0), 0)::int AS total_qty,
+                   COALESCE(SUM(qty) FILTER (WHERE qty > 0), 0)::bigint AS total_qty,
                    MAX(updated_at) AS last_updated_at
             FROM latest
         `,
@@ -765,7 +793,9 @@ export const detail = async (
     return {
         outlet: { slug: outlet.slug, code: outlet.code, name: outlet.name, type: outlet.type },
         period_month: formatPeriodMonth(period),
-        summary: summaryRows[0] ?? { sku_count: 0, total_qty: 0, last_updated_at: null },
+        summary: summaryRows[0]
+            ? { ...summaryRows[0], total_qty: toSafeNumber(summaryRows[0].total_qty) }
+            : { sku_count: 0, total_qty: 0, last_updated_at: null },
         items,
         total: counts[0]?.total ?? 0,
         page: query.page,
@@ -1673,8 +1703,8 @@ Create `apps/web/src/features/outlet/stock/components/detail-columns.tsx` with `
 - [ ] **Step 3: Write the stock card**
 
 Create `apps/web/src/features/outlet/stock/components/stock-card.tsx` exporting `OutletStockCard({ slug, query, navigate, enabled, trashed })`:
-- If `trashed`: render the card title and the text "Stok tidak tersedia untuk outlet di trash." Do not call the hook with `enabled = true`.
-- Else call `useOutletStockDetail(slug, query, enabled)`.
+- Call every hook unconditionally at the top of the component, before any branch: `useOutletStockDetail(slug, query, enabled && !trashed)` and `useOutletStockDetailTableState(query, navigate)`. React requires the same hook order on every render; an outlet can move from active to trash while the page is open.
+- After the hooks: if `trashed`, render the card title and the text "Stok tidak tersedia untuk outlet di trash." The query stays disabled.
 - KPI row of three tiles (use `components/ui/info-tile.tsx` if its API fits): "SKU berstok", "Total qty", "Update terakhir" from `data.summary`.
 - Toolbar: shadcn `Input` (search FG, via `useOutletStockDetailTableState`), `MonthPicker` (`period_month`, default display = `data.period_month`), shadcn `Switch` with `Label` "Tampilkan qty 0" bound to `include_zero` (via `patch`).
 - `DataTable` with the detail columns, page 25 default.
