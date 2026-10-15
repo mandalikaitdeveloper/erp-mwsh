@@ -63,4 +63,9 @@ A super admin has both permissions.
 
 ## UIT
 
-The FE track owns the browser checklist and the visual evidence (spec §7). TBD <!-- verify after FE implementation -->
+Browser evidence: [outlet inventory view — visual evidence](../../../../../../docs/superpowers/reviews/evidence/outlet-inventory-view/README.md).
+
+- The evidence covers spec §6.3, with all permission × trash combinations.
+- It also covers spec §7: summary, detail with stock rows 25, 0 and -3, the qty 0 switch, the 375 px layout, and the stock-only header.
+- The runs used the dev database read-only, with one temporary permission change that was restored.
+- They also used a fixture on `flamboyan_test`, which was removed after each run.
