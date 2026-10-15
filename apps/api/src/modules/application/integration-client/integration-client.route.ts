@@ -11,18 +11,15 @@ import {
     activateHandler, createHandler, createKeyHandler, detailHandler, listHandler, revokeKeyHandler, suspendHandler, updateHandler,
 } from "./integration-client.controller.js";
 
-const read = requirePerm(PERMISSIONS.system.integrationRead);
-const manage = requirePerm(PERMISSIONS.system.integrationManage);
-
 const integrationClientRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
-integrationClientRoute.get("/", read, validate("query", QueryIntegrationClientSchema), listHandler);
-integrationClientRoute.post("/", manage, validate("json", RequestIntegrationClientSchema), createHandler);
-integrationClientRoute.get("/:code", read, validate("param", ParamIntegrationClientSchema), detailHandler);
-integrationClientRoute.put("/:code", manage, validate("param", ParamIntegrationClientSchema), validate("json", RequestIntegrationClientSchema.omit({ code: true }).partial()), updateHandler);
-integrationClientRoute.post("/:code/suspend", manage, validate("param", ParamIntegrationClientSchema), suspendHandler);
-integrationClientRoute.post("/:code/activate", manage, validate("param", ParamIntegrationClientSchema), activateHandler);
-integrationClientRoute.post("/:code/keys", manage, validate("param", ParamIntegrationClientSchema), validate("json", RequestIntegrationApiKeySchema), createKeyHandler);
-integrationClientRoute.post("/:code/keys/:prefix/revoke", manage, validate("param", ParamIntegrationApiKeySchema), revokeKeyHandler);
+integrationClientRoute.get("/", requirePerm(PERMISSIONS.system.integrationRead), validate("query", QueryIntegrationClientSchema), listHandler);
+integrationClientRoute.post("/", requirePerm(PERMISSIONS.system.integrationManage), validate("json", RequestIntegrationClientSchema), createHandler);
+integrationClientRoute.get("/:code", requirePerm(PERMISSIONS.system.integrationRead), validate("param", ParamIntegrationClientSchema), detailHandler);
+integrationClientRoute.put("/:code", requirePerm(PERMISSIONS.system.integrationManage), validate("param", ParamIntegrationClientSchema), validate("json", RequestIntegrationClientSchema.omit({ code: true }).partial()), updateHandler);
+integrationClientRoute.post("/:code/suspend", requirePerm(PERMISSIONS.system.integrationManage), validate("param", ParamIntegrationClientSchema), suspendHandler);
+integrationClientRoute.post("/:code/activate", requirePerm(PERMISSIONS.system.integrationManage), validate("param", ParamIntegrationClientSchema), activateHandler);
+integrationClientRoute.post("/:code/keys", requirePerm(PERMISSIONS.system.integrationManage), validate("param", ParamIntegrationClientSchema), validate("json", RequestIntegrationApiKeySchema), createKeyHandler);
+integrationClientRoute.post("/:code/keys/:prefix/revoke", requirePerm(PERMISSIONS.system.integrationManage), validate("param", ParamIntegrationApiKeySchema), revokeKeyHandler);
 
 export default integrationClientRoute;
