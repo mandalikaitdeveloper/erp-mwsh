@@ -78,7 +78,13 @@ orchestrator announces `Invoking <skill> for <Layer>.` and proceeds
 immediately, without waiting for a reply — except at the two fixed gate rows
 (security review, code review), where it stops after presenting findings and
 waits for explicit go-ahead before the next layer or before applying a
-review fix. It does not remove required skills, branch isolation, TDD where
+review fix. When the plan's Execution Context records
+`Executor: orchestrated-pipeline`, both go-aheads are supplied without a
+human: applying a review fix is authorized by the coordinator's
+`receiving-code-review` disposition of that finding, and proceeding past the
+gate row is authorized by an `APPROVED` verdict from the cross-agent review
+loop defined in the `orchestrated-pipeline` skill. High or medium findings
+still open after the review cap stop to the user. It does not remove required skills, branch isolation, TDD where
 `docs/conventions/testing-policy.md` requires it, the database/shared-contract
 gate, or fresh verification. It still stops for material ambiguity, missing
 authority, a failed baseline, a destructive action, or an unresolved external
@@ -385,7 +391,9 @@ Run it read-only on the approved plan before execution and on the
 merge-base-to-HEAD diff before finish, in a new session that did not build the
 code. Save replies under `docs/superpowers/reviews/` and arbitrate them through
 `receiving-code-review`. It adds an independent reviewer; it does not replace the
-reviews and gates above.
+reviews and gates above. Under `Executor: orchestrated-pipeline` it is
+mandatory at four stages — spec, plan, per-track code, whole branch — with a
+cap of 5 rounds per stage, as defined in the `orchestrated-pipeline` skill.
 
 ## 11. Verification Gate
 
@@ -477,9 +485,9 @@ behavior or deployment readiness.
 `using-superpowers`, `start-feature`, `brainstorming`, `systematic-debugging`,
 `test-driven-development`, `module-documentation`, `writing-plans`,
 `using-git-worktrees`, `dispatching-parallel-agents`,
-`subagent-driven-development`, `executing-plans`, `requesting-code-review`,
-`receiving-code-review`, `verification-before-completion`, and
-`finishing-a-development-branch`.
+`subagent-driven-development`, `executing-plans`, `orchestrated-pipeline`,
+`requesting-code-review`, `receiving-code-review`,
+`verification-before-completion`, and `finishing-a-development-branch`.
 
 ### Backend
 
