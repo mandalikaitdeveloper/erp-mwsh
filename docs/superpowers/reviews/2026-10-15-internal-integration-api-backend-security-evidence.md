@@ -34,3 +34,16 @@ Re-review: scan otomatis `bun run check:security` semula 8 temuan BSEC001 (`requ
 Keputusan user (2026-10-15): gate disetujui; perbaiki redaksi `api_key`; catatan lain diterima.
 
 Status: PASS
+
+## Addendum re-review (2026-10-15, HEAD `01dbff7c`)
+
+Delta `0d7714d5..HEAD` pada `apps/api/src`: `fd1b09f4`, `3905f8d6` (sudah tercakup di atas), `30b0ac1f` (OpenAPI `format: double`, dokumentasi saja), `c1081269`, `01dbff7c` (test).
+
+| Perubahan | Penilaian keamanan |
+|---|---|
+| `integration-auth.ts`: skema `Bearer` tidak sensitif huruf besar-kecil (`/^bearer\s+(\S+)$/i`) | Regex linear tanpa backtracking berbahaya; token tetap lewat `parseIntegrationKey` (format + hash lookup). Pesan 401 tetap seragam. Tidak melonggarkan auth. |
+| `rate.limit.ts`: `Retry-After` dari `ttl` blok | Hanya di jalur yang sudah diblokir; satu `TTL` Redis tambahan, tanpa input pengguna di key (identity dari IP/client terverifikasi). Urutan skip → block check tidak berubah. |
+| `integration-client.controller.ts`: `Cache-Control: no-store` pada `POST /:code/keys` | Memperkuat §4 (plaintext key tidak di-cache browser/proxy). |
+| `integration-openapi.ts` / test | Dokumentasi dan test; tidak ada perubahan perilaku runtime. |
+
+Verifikasi: `bun run check:security` PASS (0 temuan); 33 test (integration-auth, rate.limit, logger) lulus, 0 gagal. Tidak ada temuan baru; status tetap **PASS**.
