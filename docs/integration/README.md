@@ -13,7 +13,7 @@ API server-to-server untuk aplikasi internal (POS, Ecommerce). Kontrak mesin: [`
 
 1. Terbitkan key baru (maks. 2 key aktif per client).
 2. Deploy key baru ke server Anda.
-3. Revoke key lama di ERP. Revoke berlaku pada request berikutnya.
+3. Revoke key lama di ERP. Revoke berlaku segera (pada request berikutnya); bila infrastruktur cache ERP sedang bermasalah, batas atasnya 60 detik.
 
 ## Error
 
@@ -26,16 +26,17 @@ Format: `{ "success": false, "error", "message", "code", "requestId" }`. Sertaka
 | 403 | `INTEGRATION_FORBIDDEN_SCOPE` | Client tidak punya scope endpoint ini |
 | 422 | `VALIDATION_ERROR` | Query tidak valid (lihat `details`) |
 | 429 | `RATE_LIMIT_EXCEEDED` | Melebihi batas per client (default 600/menit), atau IP Anda terkena batas global karena request tanpa key valid; tunggu `Retry-After` detik |
+| 429 | `RATE_LIMIT_BLOCKED` | IP Anda diblokir sementara karena terus melampaui batas global; `Retry-After` = sisa blokir (detik) |
 
 ## Katalog: full vs incremental sync
 
 Endpoint: `GET /catalog/finished-goods` (padanan `GET products` pada dokumen kebutuhan Ecommerce), `GET /catalog/outlets` (scope `integration:catalog:read`).
 
 - Identitas record: `slug` (stabil, tidak berubah saat nama berubah) dan `code` (SKU, immutable di ERP). ERP tidak menyimpan harga jual FG; harga dimiliki aplikasi Anda.
-- Filter opsional di kedua mode: `codes=FG-001,FG-002` (1–100 kode) dan `search=<teks>` (code/nama).
+- Filter opsional di kedua mode: `codes=FG-001,FG-002` (1–100 kode, **total maksimal 1900 karakter**; lebih dari itu → 422, pecah menjadi beberapa request) dan `search=<teks>` (code/nama; `%` dan `_` bertindak sebagai wildcard).
 - Kedua mode mengembalikan `{ items, next_cursor, server_time }`. Ulangi dengan `&cursor=<next_cursor>` (dari mode yang sama) sampai `next_cursor` = `null`.
 - **Full sync** (tanpa `updated_since`): `?take=500` → hanya record aktif (belum dihapus), urut `slug`. Penghapusan/perubahan di tengah run tidak menggeser halaman.
-- **Incremental sync**: `?updated_since=<ISO>&take=500` → perubahan sejak waktu itu, urut `(updated_at, slug)`.
+- **Incremental sync**: `?updated_since=<ISO>&take=500` → perubahan sejak waktu itu, urut `(updated_at, slug)`. Nilai `updated_since` harus di-**URL-encode**: `+07:00` yang tidak di-encode menjadi spasi dan ditolak 422 (pakai `Z` atau `%2B07:00`).
 - **Protokol watermark (wajib):**
   1. Saat memulai run (full atau incremental), simpan `server_time` dari **halaman pertama** sebagai calon watermark `W`.
   2. Ambil semua halaman sampai `next_cursor` = `null`; upsert idempoten per `slug`.
@@ -44,7 +45,7 @@ Endpoint: `GET /catalog/finished-goods` (padanan `GET products` pada dokumen keb
   5. **Jangan** menurunkan watermark dari `max(updated_at)` hasil sync — record yang dibuat selama full sync panjang bisa terlewat.
 - Urutan setelah full sync: semua halaman → rekonsiliasi → watermark = `W(full)` → incremental berikutnya dari `W(full) − 5 menit`.
 - Record dengan `deleted_at` terisi adalah **tombstone**: sembunyikan/hapus di sisi Anda. Barang yang dinonaktifkan memakai `status` (mis. `DISCONTINUE`) dan tetap dikirim.
-- **Full sync + rekonsiliasi minimal setiap 24 jam (wajib):** ERP dapat menghapus permanen record yang sudah di-trash; penghapusan itu **tidak** muncul di incremental. Record lokal yang tidak ada di hasil full sync harus dinonaktifkan/dihapus — **hanya setelah seluruh halaman satu run berhasil** (`next_cursor` = `null`, tanpa error di tengah) dan **tidak pernah** dari hasil yang memakai `codes`/`search`. Bila run gagal di tengah, ulangi dari awal; jangan rekonsiliasi dengan hasil parsial. Full sync yang sama juga memperbarui nama kategori/unit (rename kategori/unit tidak mengubah `updated_at` FG).
+- **Full sync + rekonsiliasi minimal setiap 24 jam (wajib):** ERP dapat menghapus permanen record yang sudah di-trash; penghapusan itu **tidak** muncul di incremental. Record lokal yang tidak ada di hasil full sync harus dinonaktifkan/dihapus — **hanya setelah seluruh halaman satu run berhasil** (`next_cursor` = `null`, tanpa error di tengah) dan **tidak pernah** dari hasil yang memakai `codes`/`search`. Bila run gagal di tengah, ulangi dari awal; jangan rekonsiliasi dengan hasil parsial. Full sync yang sama juga memperbarui data turunan: mengganti nama kategori atau unit, dan mengubah nilai ukuran (`size`), **tidak** mengubah `updated_at` FG sehingga tidak muncul di incremental.
 - Abaikan field yang tidak dikenal; field baru dapat ditambahkan di `v1`. Perubahan breaking hanya di `v2`.
 
 ## Di luar v1 saat ini

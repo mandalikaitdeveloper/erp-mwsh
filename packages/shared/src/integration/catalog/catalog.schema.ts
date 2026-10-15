@@ -6,8 +6,8 @@ export type IntegrationCatalogFullCursor = { mode: "full"; slug: string };
 export type IntegrationCatalogIncrementalCursor = { mode: "incremental"; updated_at: Date; slug: string };
 
 const CursorPayloadSchema = z.discriminatedUnion("m", [
-  z.object({ m: z.literal("full"), s: z.string().min(1).max(150) }).strict(),
-  z.object({ m: z.literal("inc"), u: z.iso.datetime({ offset: true }), s: z.string().min(1).max(150) }).strict(),
+  z.object({ m: z.literal("full"), s: z.string().min(1).max(255) }).strict(),
+  z.object({ m: z.literal("inc"), u: z.iso.datetime({ offset: true }), s: z.string().min(1).max(255) }).strict(),
 ]);
 
 // Cursor opaque = base64url(encodeURIComponent(JSON)). encodeURIComponent menjaga btoa tetap Latin-1.
@@ -49,7 +49,8 @@ export const QueryIntegrationCatalogSchema = z.object({
   cursor: IntegrationCatalogCursorSchema.optional(),
   take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(100),
   // Kebutuhan Ecommerce: ambil beberapa SKU sekaligus.
-  codes: z.string().transform((raw) => raw.split(",").map((code) => code.trim()).filter(Boolean))
+  // Total ≤ 1900 karakter: sanitizer global menolak query param > 2000 karakter dengan 400 tak terdokumentasi (review I1).
+  codes: z.string().max(1900, "codes maksimal 1900 karakter total").transform((raw) => raw.split(",").map((code) => code.trim()).filter(Boolean))
     .pipe(z.array(z.string().max(100)).min(1, "codes minimal 1").max(100, "codes maksimal 100")
       .refine((codes) => new Set(codes).size === codes.length, "codes tidak boleh duplikat"))
     .optional(),

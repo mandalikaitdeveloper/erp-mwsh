@@ -4167,8 +4167,23 @@ Backend: R005/CS1 (Task 3/4 + re-export Task 7/8), R002 (Task 8 controller), R00
 
 Frontend: F001/F006 (DTO shared, `Control<T>`), F002 (`useForm*`/`useAction*`), F003 advisory (komponen dipecah), F004 (generic eksplisit), F005 (import shared; `.extend()` form-only), F007 (konversi di `toApiKeyRequest`/`toIntegrationClientRequest`), FS1 (service sendiri), FL1–FL3 (schema → service → queries → hooks → components), FN1 (`integration-client.*`).
 
+## Addendum — perubahan setelah eksekusi (review whole-branch + Codex code review)
+
+Kode di repo adalah sumber kebenaran; blok kode di atas mencerminkan rencana awal plus koreksi yang ditemukan saat eksekusi (`integrationCatalogPageOf`, tipe update FE inline, `requirePerm` inline per route, `gcTime: 0`, `format: "double"`). Perubahan berikut dibuat setelah review dan **tidak** disalin ke blok kode di atas; lihat spec §21 dan `docs/superpowers/reviews/2026-10-15-internal-integration-api-plan-codex-review.md`:
+
+- `codes` dibatasi 1900 karakter total (422), cursor slug maks 255, skema `Bearer` tidak sensitif huruf, `Retry-After` pada `RATE_LIMIT_BLOCKED`, `Cache-Control: no-store` pada respons create-key, OpenAPI/README dikoreksi, test `updated_at` identik (dibuktikan dengan mutasi keyset).
+- FE: pencarian daftar memakai `useDebouncedUrlInput` (deep link halaman 2 dan tombol Back tetap), dialog create-key tidak bisa ditutup saat request pending, dialog edit tidak menimpa ketikan saat refetch, penanganan error `clipboard`.
+- Deviasi proses: Task 12 dan 13 di-commit bersama (typecheck hook bergantung pada route Task 13); migration `20261015110000_integration_clients` diganti nama agar berurutan setelah `po_term_documents` dan dua `DROP INDEX` drift bawaan repo dibuang.
+
 ## Verification ledger
 
 | Task | Owner | Command | Env | Exit | Evidence | Pending |
 |---|---|---|---|---|---|---|
-| 0 | | | | | | |
+| 0 | controller (sesi ini) | shared `bun test`; web `bun run gate`; api `bun run gate` + suite terfokus | `flamboyan_test` + Redis DB 2 | 0 | shared 687, web 1269, api 495 lulus | — |
+| 1–4 | controller | `prisma migrate deploy` ke `flamboyan_test`; shared `bun run gate` | `flamboyan_test` | 0 | shared 705 lulus; migration murni aditif | — |
+| 5–9 | controller | api `bun run gate`; test per task | `flamboyan_test` + Redis | 0 | OpenAPI drift test, Go build/vet | — |
+| 10 | controller | api `bun run test` (suite penuh); `bun run check:security` | `flamboyan_test` | 1 (2 test seed) | 3333 lulus / 2 gagal pre-existing di `main` `f855e6f1` (`forecast-growth.seed.test.ts`); security PASS | 2 test seed (di luar scope) |
+| 11–14 | controller | web `bun run gate`; Playwright 29 skenario | API `NODE_ENV=test` + dev server | 0 | 13 screenshot di `docs/superpowers/reviews/assets/` | follow-up tabel mobile |
+| 15 | controller | shared gate 707; api gate + suite 3333; web gate 1284 (189 file); `check:security` PASS | `flamboyan_test` | 0 (kecuali 2 test seed pre-existing) | `go build`/`go vet` OK (`oapi-codegen v2.8.0`); reviewer independen + Codex diproses | skenario browser belum diulang setelah perbaikan FE terakhir |
+
+Slot test DB/Redis: dimiliki satu controller sepanjang eksekusi; dilepas setelah suite terakhir selesai dan tidak ada proses runner tersisa.

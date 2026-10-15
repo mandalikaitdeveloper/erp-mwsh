@@ -56,6 +56,8 @@ export const createKeyHandler = async (c: Context) => {
     const data = await integrationClientService.createKey(code, body, actorOf(c));
     // Hanya prefix yang dicatat — secret/hash tidak pernah masuk log.
     await logActivity(c, "CREATE", `API key integrasi ${code}: ${data.key_prefix}`);
+    // Satu-satunya respons yang membawa plaintext key: jangan pernah disimpan cache browser/proxy.
+    c.header("Cache-Control", "no-store");
     return sendSuccess(c, data, 201);
 };
 

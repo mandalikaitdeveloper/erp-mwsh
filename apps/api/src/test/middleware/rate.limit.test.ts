@@ -261,7 +261,13 @@ describe("rate limiter identify/skip options", () => {
         await runLimiter(async () => {
             const { app, namespace } = optionApp({ skip: async (c) => c.req.header("X-Verified") === "yes" });
             await redisClient.set(rateLimitBlockKey(namespace, "127.0.0.1"), "1", "EX", 60);
-            expect((await app.request("/")).status).toBe(429);
+            const blocked = await app.request("/");
+            expect(blocked.status).toBe(429);
+            expect(await blocked.json()).toMatchObject({ code: "RATE_LIMIT_BLOCKED" });
+            // Sisa TTL blok, bukan jendela limiter (review I3): consumer tahu kapan boleh mencoba lagi.
+            const retryAfter = Number(blocked.headers.get("Retry-After"));
+            expect(retryAfter).toBeGreaterThan(0);
+            expect(retryAfter).toBeLessThanOrEqual(60);
             for (let i = 0; i < 3; i++) expect((await app.request("/", { headers: { "X-Verified": "yes" } })).status).toBe(200);
         });
     });

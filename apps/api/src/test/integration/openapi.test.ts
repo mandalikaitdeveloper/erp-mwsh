@@ -40,3 +40,10 @@ test("non-integer numbers are declared double so Go/TS clients do not fall back 
     expect(doubleOf(schemas.IntegrationOutlet?.properties?.longitude)).toBe("double");
     expect(doubleOf(schemas.IntegrationFG?.properties?.size)).toBe("double");
 });
+
+test("429 documentation matches the real limiter: blocked code listed, stale 'kegagalan auth' gone, codes limit stated (review I1/I3)", () => {
+    const text = JSON.stringify(buildIntegrationOpenApi());
+    expect(text).toContain("RATE_LIMIT_BLOCKED");
+    expect(text).not.toContain("kegagalan auth");
+    expect(text).toContain("1900");
+});

@@ -39,6 +39,7 @@ describe("integration-client routes", () => {
 
         const keyRes = await post("/it_pos/keys", superToken, { label: "prod" });
         expect(keyRes.status).toBe(201);
+        expect(keyRes.headers.get("Cache-Control")).toBe("no-store"); // review M7: satu-satunya respons berisi plaintext key
         const { data: key } = (await keyRes.json()) as { data: { api_key: string; key_prefix: string } };
         const stored = await prisma.integrationApiKey.findUniqueOrThrow({ where: { key_prefix: key.key_prefix } });
 

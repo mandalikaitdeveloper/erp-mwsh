@@ -126,6 +126,9 @@ export function rateLimiter(opts: RateLimiterOptions): MiddlewareHandler {
         if (enableBlocking) {
             const blocked = await redisClient.get(rateLimitBlockKey(namespace, identity));
             if (blocked) {
+                // Sisa TTL blok (bukan jendela limiter) supaya consumer tahu kapan boleh mencoba lagi.
+                const remaining = await redisClient.ttl(rateLimitBlockKey(namespace, identity));
+                c.header("Retry-After", String(remaining > 0 ? remaining : temporaryBlockDuration));
                 throw new AppError(
                     "Too many requests — temporarily blocked",
                     429,

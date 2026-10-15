@@ -13,8 +13,13 @@ type KeyCheck =
     | { ok: true; entry: IntegrationKeyEntry }
     | { ok: false; reason: "malformed" | "unknown_key" | "prefix_mismatch" | "expired" };
 
-export const bearerIntegrationKey = (header: string | undefined): ParsedIntegrationKey | null =>
-    header?.startsWith("Bearer ") ? parseIntegrationKey(header.slice(7).trim()) : null;
+// Skema auth tidak sensitif huruf besar-kecil (RFC 7235).
+const BEARER = /^bearer\s+(\S+)$/i;
+
+export const bearerIntegrationKey = (header: string | undefined): ParsedIntegrationKey | null => {
+    const token = header ? BEARER.exec(header.trim())?.[1] : undefined;
+    return token ? parseIntegrationKey(token) : null;
+};
 
 const checkKey = async (header: string | undefined): Promise<KeyCheck> => {
     const parsed = bearerIntegrationKey(header);

@@ -62,6 +62,14 @@ describe("authenticateIntegration", () => {
         expect(await redisClient.hlen(integrationRegistryKey(0))).toBe(2); // __built + key lama, tidak dibangun ulang
     });
 
+    test("the Bearer scheme is case-insensitive (RFC 7235) (review M5)", async () => {
+        const { authHeader } = await createIntegrationClientWithKey({ code: "scheme" });
+        const token = authHeader.Authorization.slice("Bearer ".length);
+        for (const scheme of ["bearer", "BEARER", "Bearer"]) {
+            expect((await guardedApp().request("/open", { headers: { Authorization: `${scheme} ${token}` } })).status).toBe(200);
+        }
+    });
+
     test("a key whose prefix does not match its hash is rejected", async () => {
         const { key } = await createIntegrationClientWithKey({ code: "prefix" });
         const res = await guardedApp().request("/open", { headers: { Authorization: `Bearer erp_zzzzzzzz_${key.secret}` } });

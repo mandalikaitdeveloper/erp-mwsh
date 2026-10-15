@@ -15,3 +15,8 @@ Hal yang sengaja tidak dikerjakan di branch ini. Masing-masing perlu keputusan/s
 ## Cakupan produk (spec terpisah)
 - Stok real-time, reservasi (reserve/commit/release), riwayat mutasi stok, koreksi stok, ringkasan stok, allowlist barang/gudang per client, dan harga jual — kebutuhan Ecommerce. Butuh keputusan model stok (ERP menyimpan stok sebagai snapshot bulanan) dan pemilik reservasi.
 - Domain Sales (penerimaan transaksi POS/Ecommerce) dan integrasi HRIS.
+
+## Ditemukan saat review, di luar scope branch ini
+- `useChargeCategoryTableState` (`features/master/charge-category/use.charge-category.ts`) memakai pola yang sama dengan versi awal hook integrasi: effect mereset `page: 1` pada setiap mount, sehingga deep link halaman 2 dan tombol Back kehilangan posisi. Perbaikannya sama (`useDebouncedUrlInput` dari `@/shared/hooks`, seperti modul forecast). Tidak diubah di branch ini.
+- Perilaku Redis mati belum diuji; spec §21 menyatakan fail-closed karena Redis dependensi keras aplikasi (limiter global).
+- Skenario browser (29 poin) belum diulang setelah perbaikan FE terakhir (dialog pending, pencarian URL, reset dialog edit); logikanya dicakup test hook/komponen.

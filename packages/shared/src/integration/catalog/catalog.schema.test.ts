@@ -70,3 +70,20 @@ test("page envelope is exactly { items, next_cursor, server_time }", () => {
   expect(page.safeParse({ items: [fg], next_cursor: null }).success).toBe(false);
   expect(page.safeParse({ items: [fg], next_cursor: null, server_time, total: 1 }).success).toBe(false);
 });
+
+test("codes is capped by total length so it never hits the global 2000-char query limit (review I1)", () => {
+  const ok = Array.from({ length: 100 }, (_, i) => `C${String(i).padStart(2, "0")}`.padEnd(18, "x")).join(","); // 100×18 + 99 = 1899
+  expect(ok.length).toBeLessThanOrEqual(1900);
+  expect(QueryIntegrationCatalogSchema.safeParse({ codes: ok }).success).toBe(true);
+  const tooLong = Array.from({ length: 100 }, (_, i) => `C${String(i).padStart(2, "0")}`.padEnd(21, "x")).join(",");
+  expect(tooLong.length).toBeGreaterThan(1900);
+  const result = QueryIntegrationCatalogSchema.safeParse({ codes: tooLong });
+  expect(result.success).toBe(false);
+});
+
+test("cursor accepts slugs up to the outlet column width (255) and rejects longer (review M3)", () => {
+  const slug255 = "s".repeat(255);
+  const cursor = encodeIntegrationCatalogCursor({ mode: "full", slug: slug255 });
+  expect(QueryIntegrationCatalogSchema.parse({ cursor }).cursor).toEqual({ mode: "full", slug: slug255 });
+  expect(QueryIntegrationCatalogSchema.safeParse({ cursor: encodeIntegrationCatalogCursor({ mode: "full", slug: "s".repeat(256) }) }).success).toBe(false);
+});

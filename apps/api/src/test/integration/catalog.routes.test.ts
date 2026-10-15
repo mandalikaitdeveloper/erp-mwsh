@@ -90,6 +90,16 @@ describe("GET /catalog/finished-goods", () => {
         await prisma.finishGood.update({ where: { slug: `${FG_PREFIX}0` }, data: { name: "IT FG 0", updated_at: at(0) } });
     });
 
+    test("incremental sync is complete and duplicate-free when many rows share one updated_at (review I4)", async () => {
+        const tieSlugs = Array.from({ length: 7 }, (_, i) => `${FG_PREFIX}tie-${i}`);
+        const tieAt = at(50); // import bulk memberi stempel identik
+        await prisma.finishGood.createMany({ data: tieSlugs.map((slug, i) => ({ code: `ITFG-TIE-${i}`, slug, name: `IT FG tie ${i}`, updated_at: tieAt })) });
+        const since = new Date(tieAt.getTime() - 1000).toISOString();
+        const seen = await walk("finished-goods", `updated_since=${since}&take=2`);
+        expect(seen).toEqual(tieSlugs); // urut slug di dalam stempel yang sama, tanpa duplikat/lompatan
+        await prisma.finishGood.deleteMany({ where: { slug: { in: tieSlugs } } });
+    });
+
     test("codes and search filter both sync modes", async () => {
         const byCodes = await get<{ code: string }>("finished-goods?codes=ITFG-1,ITFG-3");
         expect(byCodes.body.data.items.map((i) => i.code)).toEqual(["ITFG-1", "ITFG-3"]);

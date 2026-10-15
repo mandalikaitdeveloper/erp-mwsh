@@ -58,9 +58,10 @@
             "name": "codes",
             "in": "query",
             "required": false,
-            "description": "Daftar code dipisah koma (1–100, unik).",
+            "description": "Daftar code dipisah koma: 1–100 kode, unik, total maksimal 1900 karakter (lebih dari itu → 422; pecah menjadi beberapa request).",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 1900
             }
           },
           {
@@ -156,7 +157,7 @@
             }
           },
           "429": {
-            "description": "RATE_LIMIT_EXCEEDED — batas per client atau terlalu banyak kegagalan auth dari IP yang sama; tunggu sesuai Retry-After.",
+            "description": "RATE_LIMIT_EXCEEDED — batas per client terlampaui atau IP terkena batas global; RATE_LIMIT_BLOCKED — IP diblokir sementara karena terus melampaui batas global. Keduanya menyertakan Retry-After (detik).",
             "content": {
               "application/json": {
                 "schema": {
@@ -217,9 +218,10 @@
             "name": "codes",
             "in": "query",
             "required": false,
-            "description": "Daftar code dipisah koma (1–100, unik).",
+            "description": "Daftar code dipisah koma: 1–100 kode, unik, total maksimal 1900 karakter (lebih dari itu → 422; pecah menjadi beberapa request).",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 1900
             }
           },
           {
@@ -315,7 +317,7 @@
             }
           },
           "429": {
-            "description": "RATE_LIMIT_EXCEEDED — batas per client atau terlalu banyak kegagalan auth dari IP yang sama; tunggu sesuai Retry-After.",
+            "description": "RATE_LIMIT_EXCEEDED — batas per client terlampaui atau IP terkena batas global; RATE_LIMIT_BLOCKED — IP diblokir sementara karena terus melampaui batas global. Keduanya menyertakan Retry-After (detik).",
             "content": {
               "application/json": {
                 "schema": {
@@ -553,7 +555,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Kode stabil: INTEGRATION_UNAUTHORIZED, INTEGRATION_CLIENT_SUSPENDED, INTEGRATION_FORBIDDEN_SCOPE, VALIDATION_ERROR, RATE_LIMIT_EXCEEDED."
+            "description": "Kode stabil: INTEGRATION_UNAUTHORIZED, INTEGRATION_CLIENT_SUSPENDED, INTEGRATION_FORBIDDEN_SCOPE, VALIDATION_ERROR, RATE_LIMIT_EXCEEDED, RATE_LIMIT_BLOCKED."
           },
           "requestId": {
             "type": "string",

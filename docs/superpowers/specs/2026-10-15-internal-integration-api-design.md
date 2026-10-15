@@ -174,7 +174,7 @@ validate("query", ...) → controller → service
 
 ### 6.1 Registry key & `authenticateIntegration`
 - **Registry:** Redis hash `integration:auth-registry:<gen>` berisi semua key **belum di-revoke** (semua status client): field = `sha256(secret)`, value = `{ keyId, prefix, expiresAt, client: { id, code, status, scopes } }`, plus field penanda `__built`. Ditulis atomik (`MULTI`: `DEL` + `HSET` + `EXPIRE 60`). Bila registry generasi terkini belum ada, dibangun ulang dari DB (`integration_api_keys` `revoked_at IS NULL` join client; jumlah baris kecil).
-- **Lookup:** baca `gen` lalu `HMGET registry(gen) __built <hash>`. Belum dibangun → bangun dari DB untuk `gen` itu. Field tidak ada → key tidak dikenal (**tanpa query DB**). Redis tidak tersedia → lookup langsung ke DB untuk hash itu.
+- **Lookup:** baca `gen` lalu `HMGET registry(gen) __built <hash>`. Belum dibangun → bangun dari DB untuk `gen` itu. Field tidak ada → key tidak dikenal (**tanpa query DB**). Redis tidak tersedia → cabang `unavailable` membaca DB per hash, **tetapi lihat §21**: dalam praktik Redis adalah dependensi keras aplikasi (limiter global memakainya di setiap request), sehingga cabang ini jarang tercapai.
 - `authenticateIntegration`:
   1. Header `Authorization: Bearer erp_<prefix>_<secret>`; format tidak valid → `401 INTEGRATION_UNAUTHORIZED`.
   2. Lookup registry. Tidak ada / prefix tidak cocok / `expiresAt <= now` (waktu request) → `401 INTEGRATION_UNAUTHORIZED`, pesan generik `"Invalid API key"`; alasan rinci hanya di log server. Revoked = tidak ada di registry.
@@ -341,7 +341,7 @@ Gate setelah layer selesai: `backend-security-review`, `frontend-security-review
 |---|---|
 | Key bocor dapat dipakai dari mana pun (tanpa IP allowlist) | HTTPS, expiry opsional, `last_used_*` terlihat di admin, revoke seketika, prefix `erp_` memudahkan secret scanning |
 | Registry Redis menyimpan status lama | Generation counter global (§6.2); TTL 60 s hanya batas atas bila `INCR` gagal |
-| Redis tidak tersedia | Auth jatuh ke lookup DB per hash; limiter mengikuti perilaku limiter yang ada |
+| Redis tidak tersedia | **Fail-closed, konsisten dengan seluruh aplikasi** (§21): limiter global memakai Redis di setiap request, jadi request gagal/menggantung sebelum auth tercapai. Fallback DB di auth tidak mengubah ini |
 | Kebutuhan Ecommerce lain (stok, reservasi, movement, adjustment, allowlist barang/gudang, harga) | Di luar spec ini; butuh spec domain stok real-time + reservasi (ERP saat ini menyimpan stok sebagai snapshot bulanan) |
 | Redis down | Lookup jatuh ke DB (cache miss path); limiter mengikuti perilaku limiter yang ada |
 | `updated_at` tidak naik pada jalur tertentu | Verifikasi di plan (§7.5) + anjuran full sync berkala |
@@ -429,3 +429,22 @@ Review @ `1c9de288`: empat temuan R2 dinyatakan selesai. Satu temuan baru, diver
 | # | Temuan | Keputusan (disetujui user) |
 |---|---|---|
 | R3-F1 | Watermark `max(updated_at) − 5 menit` setelah full sync panjang melewatkan record yang dibuat sebelum cursor | `server_time` di setiap halaman; watermark = `server_time` halaman pertama run − 5 menit (§7.6) |
+
+## 21. Revisi review whole-branch (2026-10-15)
+
+Reviewer independen (tanpa konteks sesi) memeriksa `f855e6f1..30b0ac1f`; tidak ada temuan Critical. Hasil verifikasi dan keputusan (disetujui user: "terapkan semua usulan"):
+
+| # | Temuan | Keputusan |
+|---|---|---|
+| I1 | `codes` valid per schema ditolak sanitizer global (query param > 2000 karakter → 400 tak terdokumentasi) | `codes` dibatasi 1900 karakter total di schema → 422; didokumentasikan di OpenAPI dan README |
+| I2 | Klaim "Redis down → fallback DB" tidak berlaku end-to-end | **Koreksi spec, bukan kode:** Redis dependensi keras (limiter global); perilaku fail-closed seperti seluruh aplikasi. Belum diuji dengan Redis dimatikan |
+| I3 | 429 `RATE_LIMIT_BLOCKED` tanpa `Retry-After` dan tak terdokumentasi; teks 429 OpenAPI masih menyebut bucket kegagalan auth yang sudah dihapus | `Retry-After` = sisa TTL blok; kode didokumentasikan; teks basi diperbaiki |
+| I4 | Tidak ada test DB untuk `updated_at` identik | Test ditambahkan; dibuktikan dapat gagal lewat mutasi keyset (`>` → `>=`) |
+| M3 | Cursor membatasi slug 150, kolom outlet 255 | Batas cursor 255 |
+| M5 | Skema `Bearer` sensitif huruf | Tidak sensitif (RFC 7235) |
+| M6 | README: `+07:00` tanpa encoding, klaim revoke, `size` | README dikoreksi |
+| M7 | Respons create-key tanpa `Cache-Control` | `no-store` |
+| M8, M9 | FE: dialog edit me-reset form tiap `client` berubah; `clipboard` tanpa catch | Diperbaiki (lihat plan addendum) |
+| C1, C2 | (Codex, kode FE) dialog key bisa ditutup saat request pending; list kembali ke halaman 1 pada mount | Diverifikasi benar dan diperbaiki |
+
+Tidak diterapkan: M1/M2 (catatan kualitas test), M4 (hazard deploy hipotetis), M10–M12 (sudah diketahui/kosmetik).
