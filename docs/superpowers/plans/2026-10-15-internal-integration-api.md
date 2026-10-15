@@ -10,6 +10,8 @@
 
 **Spec:** `docs/superpowers/specs/2026-10-15-internal-integration-api-design.md` (termasuk §17 Amandemen dan §18 Revisi review Codex).
 
+**Revisi R3:** `server_time` di envelope katalog dan protokol watermark (R3-F1).
+
 **Revisi R2:** review Codex ronde 2 (`docs/superpowers/reviews/2026-10-15-internal-integration-api-plan-codex-review.md`): registry key Redis + limiter global hanya dilewati key terverifikasi aktif (R2-F1/F3/F4); full sync keyset by slug (R2-F2).
 
 **Revisi:** plan direvisi setelah review Codex (`docs/superpowers/reviews/2026-10-15-internal-integration-api-plan-codex-review.md`): F1 (digantikan R2: registry key), F2 generation counter, F3 replay window, F4 rekonsiliasi full sync, F5 error form; filter `codes`/`search` dari kebutuhan Ecommerce.
@@ -34,10 +36,10 @@
 - Format key: `erp_<prefix 8 [a-z0-9]>_<secret 43 base64url>`; DB menyimpan `key_prefix` + `sha256(secret)` hex. Plaintext hanya di response create key; hash tidak pernah keluar di response/log/activity log.
 - Maks 2 key aktif per client (`MAX_ACTIVE_INTEGRATION_KEYS = 2`). Registry Redis `integration:auth-registry:<gen>` (semua key belum di-revoke, penanda `__built`, `MULTI` atomik, TTL 60 s) dibangun dari DB per generasi; key yang tidak ada di registry ditolak tanpa query DB. **Buat key**, revoke, suspend/activate, dan update client menjalankan `INCR integration:auth-gen` **setelah** commit DB (spec §6.1–§6.2).
 - Rate limit: global IP limiter dilewati (opsi `skip`, dievaluasi **sebelum** block check) hanya untuk key terverifikasi milik client `ACTIVE` yang belum expired; key palsu, key client suspended, dan request tanpa key tetap dihitung per IP. Setelah auth: namespace `integration`, identitas `client:<code>`, `INTEGRATION_RATE_LIMIT_PER_MIN` default 600, tanpa temporary block. Tidak ada bucket kegagalan auth (spec §6.3, §19).
-- Kontrak sinkronisasi (spec §7.5): replay window 5 menit; transaksi yang menulis `finish_goods`/`outlets` ber-timeout < 5 menit; full sync + rekonsiliasi ≤ 24 jam untuk purge, hanya setelah run lengkap tanpa filter `codes`/`search`.
+- Kontrak sinkronisasi (spec §7.5–§7.6): watermark = `server_time` halaman pertama run − 5 menit (bukan `max(updated_at)`); transaksi yang menulis `finish_goods`/`outlets` ber-timeout < 5 menit; full sync + rekonsiliasi ≤ 24 jam untuk purge, hanya setelah run lengkap tanpa filter `codes`/`search`.
 - Error form FE: bila `handleApiFormError` mengembalikan `false`, set error `root` dengan pesan server (F5); `expires_at` → `expires_on`.
 - Scope registry: `INTEGRATION_SCOPES = ["integration:catalog:read"]`. Permission user: `system:integration:read`, `system:integration:manage`.
-- Katalog: response = `.pick()` dari `ResponseFGSchema`/`ResponseOutletSchema` + `.strict()`; tanpa `id`, `updated_by`, `forecast_*`, `supplies`. Kedua mode `{ items, next_cursor }` dengan keyset: full (tanpa `updated_since`) `ORDER BY slug`, record aktif; incremental `ORDER BY updated_at, slug`, termasuk tombstone. Tidak ada `page`/`total`.
+- Katalog: response = `.pick()` dari `ResponseFGSchema`/`ResponseOutletSchema` + `.strict()`; tanpa `id`, `updated_by`, `forecast_*`, `supplies`. Kedua mode `{ items, next_cursor, server_time }` dengan keyset: full (tanpa `updated_since`) `ORDER BY slug`, record aktif; incremental `ORDER BY updated_at, slug`, termasuk tombstone. Tidak ada `page`/`total`.
 - FE: route `/integration-client`, feature `apps/web/src/features/integration-client/` (parity dengan BE `application/integration-client`). Hanya shadcn `components/ui/` (DS-N01–N04), tanpa native control; light-only.
 - Testing policy `docs/conventions/testing-policy.md`: BE + shared + FE service/hooks TDD (RED → GREEN); UI via verifikasi browser + screenshot.
 - Commit: Conventional Commits, akhiri dengan `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Jangan `--no-verify`.
@@ -514,7 +516,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 **Interfaces:**
 - Consumes: `ResponseFGSchema` (`inventory/fg/fg.schema.ts`), `ResponseOutletSchema` (`outlet/outlet.schema.ts`).
-- Produces: `QueryIntegrationCatalogSchema`/`DTO` (output: `{ updated_since?: Date; cursor?: IntegrationCatalogCursorDTO; take: number; codes?: string[]; search?: string }`), `IntegrationCatalogCursorSchema`/`DTO` (= `IntegrationCatalogFullCursor | IntegrationCatalogIncrementalCursor`, yaitu `{ mode: "full"; slug }` atau `{ mode: "incremental"; updated_at: Date; slug }`), `encodeIntegrationCatalogCursor(cursor)`, type `IntegrationCatalogPage<T> = { items: T[]; next_cursor: string | null }`, `integrationCatalogPageSchema(item)`, `ResponseIntegrationFGSchema`/`DTO`, `ResponseIntegrationOutletSchema`/`DTO`.
+- Produces: `QueryIntegrationCatalogSchema`/`DTO` (output: `{ updated_since?: Date; cursor?: IntegrationCatalogCursorDTO; take: number; codes?: string[]; search?: string }`), `IntegrationCatalogCursorSchema`/`DTO` (= `IntegrationCatalogFullCursor | IntegrationCatalogIncrementalCursor`, yaitu `{ mode: "full"; slug }` atau `{ mode: "incremental"; updated_at: Date; slug }`), `encodeIntegrationCatalogCursor(cursor)`, type `IntegrationCatalogPage<T> = { items: T[]; next_cursor: string | null; server_time: Date }`, `integrationCatalogPageSchema(item)`, `ResponseIntegrationFGSchema`/`DTO`, `ResponseIntegrationOutletSchema`/`DTO`.
 
 - [ ] **Step 1: Tulis test yang gagal**
 
@@ -585,11 +587,13 @@ test("outlet item is strict and excludes supplies", () => {
   expect(ResponseIntegrationOutletSchema.safeParse({ ...outlet, supplies: [] }).success).toBe(false);
 });
 
-test("page envelope is exactly { items, next_cursor }", () => {
+test("page envelope is exactly { items, next_cursor, server_time }", () => {
   const page = integrationCatalogPageSchema(ResponseIntegrationFGSchema);
-  expect(page.safeParse({ items: [fg], next_cursor: null }).success).toBe(true);
-  expect(page.safeParse({ items: [fg], next_cursor: "abc" }).success).toBe(true);
-  expect(page.safeParse({ items: [fg], next_cursor: null, total: 1 }).success).toBe(false);
+  const server_time = "2026-10-15T00:00:00.000Z";
+  expect(page.safeParse({ items: [fg], next_cursor: null, server_time }).success).toBe(true);
+  expect(page.safeParse({ items: [fg], next_cursor: "abc", server_time }).success).toBe(true);
+  expect(page.safeParse({ items: [fg], next_cursor: null }).success).toBe(false);
+  expect(page.safeParse({ items: [fg], next_cursor: null, server_time, total: 1 }).success).toBe(false);
 });
 ```
 
@@ -604,7 +608,7 @@ Expected: FAIL (module not found).
 
 ```ts
 import { z } from "zod";
-import { zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryNumber } from "../../lib/boundary.js";
 
 // Keyset untuk kedua mode (spec D10/§19): full by slug, incremental by (updated_at, slug).
 export type IntegrationCatalogFullCursor = { mode: "full"; slug: string };
@@ -668,10 +672,11 @@ export const QueryIntegrationCatalogSchema = z.object({
 });
 export type QueryIntegrationCatalogDTO = z.infer<typeof QueryIntegrationCatalogSchema>;
 
-export type IntegrationCatalogPage<T> = { items: T[]; next_cursor: string | null };
+// server_time = jam server saat request diproses; consumer memakai server_time halaman pertama sebagai watermark (spec §7.6).
+export type IntegrationCatalogPage<T> = { items: T[]; next_cursor: string | null; server_time: Date };
 
 export const integrationCatalogPageSchema = <T extends z.ZodType>(item: T) =>
-  z.object({ items: z.array(item), next_cursor: z.string().nullable() }).strict();
+  z.object({ items: z.array(item), next_cursor: z.string().nullable(), server_time: zDate }).strict();
 ```
 
 `packages/shared/src/integration/catalog/fg/fg.schema.ts`:
@@ -1515,7 +1520,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 **Interfaces:**
 - Consumes: Task 4 schemas, Task 6 middleware.
-- Produces: `GET /api/integration/v1/catalog/finished-goods`, `GET /api/integration/v1/catalog/outlets`; `catalogFilterWhere(query): CatalogFilterWhere`, `fullWhere(cursor?: IntegrationCatalogFullCursor): FullWhere`, `incrementalWhere(since: Date, cursor?: IntegrationCatalogIncrementalCursor): IncrementalWhere`, `nextPage<R extends { updated_at: Date; slug: string }, T>(rows: R[], take: number, toDTO: (row: R) => T, mode: "full" | "incremental"): IntegrationCatalogPage<T>`, `catalogListArgs(query)`.
+- Produces: `GET /api/integration/v1/catalog/finished-goods`, `GET /api/integration/v1/catalog/outlets`; `catalogFilterWhere(query): CatalogFilterWhere`, `fullWhere(cursor?: IntegrationCatalogFullCursor): FullWhere`, `incrementalWhere(since: Date, cursor?: IntegrationCatalogIncrementalCursor): IncrementalWhere`, `nextPage<R extends { updated_at: Date; slug: string }, T>(rows: R[], take: number, toDTO: (row: R) => T, mode: "full" | "incremental", serverTime: Date): IntegrationCatalogPage<T>`, `catalogListArgs(query)`.
 
 - [ ] **Step 1: Tulis test unit helper yang gagal**
 
@@ -1552,13 +1557,15 @@ test("incremental where adds the (updated_at, slug) keyset", () => {
 });
 
 test("pages emit a mode-specific cursor only when an extra row exists", () => {
-    const full = nextPage(rows, 2, (r) => r.slug, "full");
+    const now = new Date("2026-10-15T00:00:00.000Z");
+    const full = nextPage(rows, 2, (r) => r.slug, "full", now);
     expect(full.items).toEqual(["s1", "s2"]);
+    expect(full.server_time).toBe(now);
     expect(QueryIntegrationCatalogSchema.parse({ cursor: full.next_cursor }).cursor).toEqual({ mode: "full", slug: "s2" });
-    const inc = nextPage(rows, 2, (r) => r.slug, "incremental");
+    const inc = nextPage(rows, 2, (r) => r.slug, "incremental", now);
     expect(QueryIntegrationCatalogSchema.parse({ updated_since: since.toISOString(), cursor: inc.next_cursor }).cursor)
         .toEqual({ mode: "incremental", updated_at: rows[1]!.updated_at, slug: "s2" });
-    expect(nextPage(rows.slice(0, 2), 2, (r) => r.slug, "full").next_cursor).toBeNull();
+    expect(nextPage(rows.slice(0, 2), 2, (r) => r.slug, "full", now).next_cursor).toBeNull();
 });
 
 test("list args choose where/order/take per mode and combine filters with AND", () => {
@@ -1595,7 +1602,7 @@ const cleanup = async () => {
     await cleanupIntegrationClients();
 };
 
-type Page<T> = { items: T[]; next_cursor: string | null };
+type Page<T> = { items: T[]; next_cursor: string | null; server_time: string };
 const get = async <T>(path: string): Promise<{ status: number; body: { data: Page<T> } }> => {
     const res = await app.request(`/api/integration/v1/catalog/${path}`, { headers: auth });
     return { status: res.status, body: (await res.json()) as { data: Page<T> } };
@@ -1682,6 +1689,27 @@ describe("GET /catalog/finished-goods", () => {
         const replay = await get<{ slug: string }>(`finished-goods?updated_since=${replayFrom}&take=500`);
         expect(replay.body.data.items.map((i) => i.slug)).toContain(`${FG_PREFIX}late`);
         await prisma.finishGood.delete({ where: { slug: `${FG_PREFIX}late` } });
+    });
+
+    test("watermark from the first page's server_time catches rows created during a long full sync (R3-F1)", async () => {
+        // Run full sync dimulai: W = server_time halaman pertama.
+        const first = await get<{ slug: string }>("finished-goods?take=2&codes=ITFG-2,ITFG-3,ITFG-4,ITFG-A");
+        const W = new Date(first.body.data.server_time);
+        // Selama run (> 5 menit): record "a" dibuat dengan slug sebelum cursor, "z" di halaman akhir di-update W + 9 menit.
+        await prisma.finishGood.create({ data: { code: "ITFG-A", slug: `${FG_PREFIX}0a`, name: "IT FG a", updated_at: new Date(W.getTime() + 60_000) } });
+        await prisma.finishGood.update({ where: { slug: `${FG_PREFIX}4` }, data: { updated_at: new Date(W.getTime() + 9 * 60_000) } });
+        const rest = await get<{ slug: string; updated_at: string }>(`finished-goods?take=2&codes=ITFG-2,ITFG-3,ITFG-4,ITFG-A&cursor=${first.body.data.next_cursor}`);
+        // "a" cocok dengan filter, tetapi slug-nya di belakang cursor → tidak terambil run ini (keyset).
+        const fullSeen = [...first.body.data.items, ...rest.body.data.items].map((i) => i.slug);
+        expect(fullSeen).toEqual([`${FG_PREFIX}2`, `${FG_PREFIX}3`, `${FG_PREFIX}4`]);
+        // Watermark naif (max updated_at − 5 menit) melewatkan "a".
+        const naiveSince = new Date(W.getTime() + 9 * 60_000 - 5 * 60_000).toISOString();
+        expect(await walk("finished-goods", `updated_since=${naiveSince}&take=500`)).not.toContain(`${FG_PREFIX}0a`);
+        // Protokol spec §7.6: W − 5 menit menangkap "a".
+        const since = new Date(W.getTime() - 5 * 60_000).toISOString();
+        expect(await walk("finished-goods", `updated_since=${since}&take=500`)).toContain(`${FG_PREFIX}0a`);
+        await prisma.finishGood.delete({ where: { slug: `${FG_PREFIX}0a` } });
+        await prisma.finishGood.update({ where: { slug: `${FG_PREFIX}4` }, data: { updated_at: at(4) } });
     });
 
     test("purged rows vanish from both modes; full sync is the reconciliation source (F4)", async () => {
@@ -1802,7 +1830,7 @@ export const catalogListArgs = (query: QueryIntegrationCatalogDTO): CatalogListA
 
 // rows diambil take + 1 agar next_cursor diketahui tanpa count.
 export const nextPage = <R extends KeysetRow, T>(
-    rows: R[], take: number, toDTO: (row: R) => T, mode: "full" | "incremental",
+    rows: R[], take: number, toDTO: (row: R) => T, mode: "full" | "incremental", serverTime: Date,
 ): IntegrationCatalogPage<T> => {
     const page = rows.slice(0, take);
     const last = page.at(-1);
@@ -1811,7 +1839,7 @@ export const nextPage = <R extends KeysetRow, T>(
             mode === "full" ? { mode, slug: last.slug } : { mode, updated_at: last.updated_at, slug: last.slug },
         )
         : null;
-    return { items: page.map(toDTO), next_cursor };
+    return { items: page.map(toDTO), next_cursor, server_time: serverTime };
 };
 ```
 
@@ -1850,9 +1878,11 @@ const toDTO = (row: FGRow): ResponseIntegrationFGDTO => ({
 });
 
 export const list = async (query: QueryIntegrationCatalogDTO): Promise<IntegrationCatalogPage<ResponseIntegrationFGDTO>> => {
+    // Diambil sebelum query: watermark consumer tidak boleh melewati data yang belum terbaca (spec §7.6).
+    const serverTime = new Date();
     const { mode, where, orderBy, take } = catalogListArgs(query);
     const rows = await prisma.finishGood.findMany({ where, orderBy, take, select: FG_SELECT });
-    return nextPage(rows, query.take, toDTO, mode);
+    return nextPage(rows, query.take, toDTO, mode, serverTime);
 };
 ```
 
@@ -1922,9 +1952,11 @@ const toDTO = (row: OutletRow): ResponseIntegrationOutletDTO => ({
 });
 
 export const list = async (query: QueryIntegrationCatalogDTO): Promise<IntegrationCatalogPage<ResponseIntegrationOutletDTO>> => {
+    // Diambil sebelum query: watermark consumer tidak boleh melewati data yang belum terbaca (spec §7.6).
+    const serverTime = new Date();
     const { mode, where, orderBy, take } = catalogListArgs(query);
     const rows = await prisma.outlet.findMany({ where, orderBy, take, select: OUTLET_SELECT });
-    return nextPage(rows, query.take, toDTO, mode);
+    return nextPage(rows, query.take, toDTO, mode, serverTime);
 };
 ```
 
@@ -2681,9 +2713,13 @@ const toSchema = (schema: z.ZodType): JsonSchema => {
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
 
 const pageSchema = (item: string) => ({
-    type: "object", additionalProperties: false, required: ["items", "next_cursor"],
+    type: "object", additionalProperties: false, required: ["items", "next_cursor", "server_time"],
     description: "Full sync (tanpa updated_since): record aktif urut slug. Incremental (dengan updated_since): urut (updated_at, slug), termasuk tombstone deleted_at. next_cursor null = halaman terakhir.",
-    properties: { items: { type: "array", items: ref(item) }, next_cursor: { type: ["string", "null"] } },
+    properties: {
+        items: { type: "array", items: ref(item) },
+        next_cursor: { type: ["string", "null"] },
+        server_time: { type: "string", format: "date-time", description: "Jam server saat request diproses. Simpan nilai halaman pertama sebuah run sebagai watermark." },
+    },
 });
 
 const PARAMETERS = [
@@ -2818,10 +2854,16 @@ Endpoint: `GET /catalog/finished-goods` (padanan `GET products` pada dokumen keb
 
 - Identitas record: `slug` (stabil, tidak berubah saat nama berubah) dan `code` (SKU, immutable di ERP). ERP tidak menyimpan harga jual FG; harga dimiliki aplikasi Anda.
 - Filter opsional di kedua mode: `codes=FG-001,FG-002` (1–100 kode) dan `search=<teks>` (code/nama).
-- Kedua mode mengembalikan `{ items, next_cursor }`. Ulangi dengan `&cursor=<next_cursor>` (dari mode yang sama) sampai `next_cursor` = `null`.
+- Kedua mode mengembalikan `{ items, next_cursor, server_time }`. Ulangi dengan `&cursor=<next_cursor>` (dari mode yang sama) sampai `next_cursor` = `null`.
 - **Full sync** (tanpa `updated_since`): `?take=500` → hanya record aktif (belum dihapus), urut `slug`. Penghapusan/perubahan di tengah run tidak menggeser halaman.
 - **Incremental sync**: `?updated_since=<ISO>&take=500` → perubahan sejak waktu itu, urut `(updated_at, slug)`.
-- **Replay window wajib:** run berikutnya memakai `updated_since = max(updated_at diterima) − 5 menit`, lalu upsert idempoten per `slug`. Alasan: perubahan yang di-commit terlambat dapat membawa `updated_at` lebih awal dari data yang sudah Anda terima.
+- **Protokol watermark (wajib):**
+  1. Saat memulai run (full atau incremental), simpan `server_time` dari **halaman pertama** sebagai calon watermark `W`.
+  2. Ambil semua halaman sampai `next_cursor` = `null`; upsert idempoten per `slug`.
+  3. Hanya bila run selesai, simpan `W` sebagai watermark. Run kosong tetap memajukan watermark ke `W`. Run gagal di tengah: pertahankan watermark lama dan ulangi run dari awal.
+  4. Run incremental berikutnya memakai `updated_since = watermark − 5 menit` (replay window untuk transaksi yang commit terlambat).
+  5. **Jangan** menurunkan watermark dari `max(updated_at)` hasil sync — record yang dibuat selama full sync panjang bisa terlewat.
+- Urutan setelah full sync: semua halaman → rekonsiliasi → watermark = `W(full)` → incremental berikutnya dari `W(full) − 5 menit`.
 - Record dengan `deleted_at` terisi adalah **tombstone**: sembunyikan/hapus di sisi Anda. Barang yang dinonaktifkan memakai `status` (mis. `DISCONTINUE`) dan tetap dikirim.
 - **Full sync + rekonsiliasi minimal setiap 24 jam (wajib):** ERP dapat menghapus permanen record yang sudah di-trash; penghapusan itu **tidak** muncul di incremental. Record lokal yang tidak ada di hasil full sync harus dinonaktifkan/dihapus — **hanya setelah seluruh halaman satu run berhasil** (`next_cursor` = `null`, tanpa error di tengah) dan **tidak pernah** dari hasil yang memakai `codes`/`search`. Bila run gagal di tengah, ulangi dari awal; jangan rekonsiliasi dengan hasil parsial. Full sync yang sama juga memperbarui nama kategori/unit (rename kategori/unit tidak mengubah `updated_at` FG).
 - Abaikan field yang tidak dikenal; field baru dapat ditambahkan di `v1`. Perubahan breaking hanya di `v2`.

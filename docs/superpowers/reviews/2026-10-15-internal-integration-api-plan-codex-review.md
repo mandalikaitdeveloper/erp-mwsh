@@ -30,3 +30,13 @@ Codex menyatakan F2, F5 selesai dan F3 tertangani dalam batas terdokumentasi. Em
 Tambahan dari revisi: `createKey` kini juga menaikkan generasi (tanpa itu key baru baru berlaku setelah TTL registry).
 
 Status: ditangani di spec §6.1–§6.3, §7.1–§7.5, §19 dan plan Task 4–9; menunggu persetujuan user.
+
+## Ronde 3 (target `1c9de288`) — verdict REVISE (batas tiga ronde tercapai)
+
+Empat temuan R2 dinyatakan selesai. Satu temuan baru, diverifikasi benar:
+
+| # | Severity | Finding | Keputusan (disetujui user) |
+|---|---|---|---|
+| R3-F1 | high | Watermark `max(updated_at) − 5 menit` setelah full sync panjang melewatkan record yang dibuat sebelum cursor; klaim spec §7.5 salah | `server_time` di setiap halaman; watermark = `server_time` halaman pertama run − 5 menit; aturan run kosong/gagal (spec §7.6). Test: full sync > 5 menit dengan insert sebelum cursor + update halaman akhir |
+
+Status: ditangani; tidak ada ronde review lanjutan (batas `.agents/prompt-review.md`). Temuan baru selanjutnya ditangani di review implementasi.

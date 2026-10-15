@@ -219,8 +219,8 @@ Tidak ada `z.coerce` (R009). Cursor = base64url dari JSON `{ "m": "full", "s": "
 
 | Mode | Filter | Urutan | Response `data` |
 |---|---|---|---|
-| Full (tanpa `updated_since`) | `deleted_at IS NULL` | `slug asc`, keyset `slug > cursor` | `{ items, next_cursor }` |
-| Incremental (`updated_since`) | `updated_at > updated_since` **termasuk soft-deleted** (tombstone) | `updated_at asc, slug asc`, keyset `(updated_at, slug) > cursor` | `{ items, next_cursor }`; `next_cursor = null` = halaman terakhir |
+| Full (tanpa `updated_since`) | `deleted_at IS NULL` | `slug asc`, keyset `slug > cursor` | `{ items, next_cursor, server_time }` |
+| Incremental (`updated_since`) | `updated_at > updated_since` **termasuk soft-deleted** (tombstone) | `updated_at asc, slug asc`, keyset `(updated_at, slug) > cursor` | `{ items, next_cursor, server_time }`; `next_cursor = null` = halaman terakhir |
 
 Kedua mode mengambil `take + 1` baris untuk menentukan `next_cursor` tanpa `count`. Record yang dihapus/di-update di tengah full sync tidak menggeser record lain.
 
@@ -237,11 +237,18 @@ Kedua mode mengambil `take + 1` baris untuk menentukan `next_cursor` tanpa `coun
 **Tidak diekspos:** `id`, `updated_by`, `supplies`.
 
 ### 7.5 Kontrak sinkronisasi, keterbatasan & verifikasi
-- **Replay window (F3):** `updated_at` diisi saat statement dijalankan, sedangkan transaksi bisa commit belakangan (terpanjang saat ini `fg.service.ts` timeout 120 s). Consumer **wajib** memakai `updated_since = max(updated_at diterima) − 5 menit` dan melakukan upsert idempoten per `slug`. Invarian: setiap transaksi yang menulis `finish_goods`/`outlets` harus ber-timeout < 5 menit; menaikkan timeout di atas itu wajib menaikkan replay window di README.
-- **Penghapusan permanen (F4):** penonaktifan barang memakai `status` (mis. `DISCONTINUE`) dan tetap terlihat. Soft delete muncul sebagai tombstone di incremental. Purge trash (`fg.service.ts` `DELETE FROM finish_goods`, `outlet.service.ts` `deleteMany`) menghapus row permanen sehingga **tidak** terlihat di incremental. Consumer **wajib** full sync minimal setiap 24 jam dan merekonsiliasi: record lokal yang tidak ada di full sync dinonaktifkan/dihapus — **hanya** setelah seluruh halaman satu run berhasil (`next_cursor = null`), dan **tidak pernah** dari hasil yang difilter `codes`/`search`. Record yang dibuat di tengah run dengan slug sebelum cursor terambil oleh incremental berikutnya (bukan dihapus, karena belum ada di lokal). Batas konsistensi penghapusan permanen = interval full sync.
+- **Replay window (F3):** `updated_at` diisi saat statement dijalankan, sedangkan transaksi bisa commit belakangan (terpanjang saat ini `fg.service.ts` timeout 120 s). Consumer **wajib** memakai watermark berbasis waktu server (§7.6) dan melakukan upsert idempoten per `slug`. Invarian: setiap transaksi yang menulis `finish_goods`/`outlets` harus ber-timeout < 5 menit; menaikkan timeout di atas itu wajib menaikkan replay window di README.
+- **Penghapusan permanen (F4):** penonaktifan barang memakai `status` (mis. `DISCONTINUE`) dan tetap terlihat. Soft delete muncul sebagai tombstone di incremental. Purge trash (`fg.service.ts` `DELETE FROM finish_goods`, `outlet.service.ts` `deleteMany`) menghapus row permanen sehingga **tidak** terlihat di incremental. Consumer **wajib** full sync minimal setiap 24 jam dan merekonsiliasi: record lokal yang tidak ada di full sync dinonaktifkan/dihapus — **hanya** setelah seluruh halaman satu run berhasil (`next_cursor = null`), dan **tidak pernah** dari hasil yang difilter `codes`/`search`. Record yang dibuat di tengah run dengan slug sebelum cursor terambil oleh incremental berikutnya karena watermark full sync = `server_time` halaman pertamanya (§7.6), bukan dihapus (belum ada di lokal). Batas konsistensi penghapusan permanen = interval full sync.
 - **Rename kategori/unit** tidak menaikkan `updated_at` FG → diperbaiki oleh full sync berkala yang sama.
 - **Harga jual tidak tersedia:** ERP tidak memiliki harga jual FG; harga tetap dimiliki Ecommerce.
 - Plan wajib memverifikasi (grep + test) bahwa tidak ada jalur raw SQL `UPDATE` yang mengubah `finish_goods`/`outlets` tanpa memperbarui `updated_at`; temuan diputuskan bersama user sebelum lanjut.
+
+### 7.6 Protokol watermark (R3-F1)
+- Setiap halaman katalog menyertakan `server_time` (ISO-8601, jam server ERP saat request diproses).
+- Consumer menyimpan `server_time` **halaman pertama** sebuah run sebagai calon watermark `W`. Run berikutnya (incremental) memakai `updated_since = W − 5 menit`. Watermark **tidak pernah** diturunkan dari `max(updated_at)` hasil sync.
+- Watermark baru disimpan hanya setelah run selesai (`next_cursor = null`). Run kosong tetap memajukan watermark ke `W`. Run gagal di tengah: watermark lama dipertahankan dan run diulang dari awal.
+- Urutan full sync: semua halaman → rekonsiliasi (§7.5) → watermark = `W(full)` → incremental berikutnya dari `W(full) − 5 menit`. Record yang dibuat/diubah selama full sync memiliki `updated_at ≥ W(full) − durasi transaksi` sehingga tertangkap.
+- Memakai jam server menghindari clock skew consumer; `updated_at` juga dicap oleh server aplikasi ERP.
 
 ## 8. Admin API (`/api/app/integration-clients`)
 
@@ -311,6 +318,7 @@ Test DB/Redis memakai slot test yang ditetapkan controller sesuai `.claude/CLAUD
 11. Registry generasi lama yang ditulis setelah revoke tidak dibaca → `401` (F2); key baru dapat dipakai segera setelah dibuat.
 14. Full sync dengan record dihapus di antara halaman tetap mengumpulkan semua record aktif (R2-F2).
 12. Row ber-`updated_at` lebih awal yang "commit terlambat" terbaca dengan replay window 5 menit (F3).
+15. Full sync > 5 menit: record dibuat sebelum cursor + update di halaman akhir → incremental dari `server_time` halaman pertama − 5 menit memuat record tersebut (R3-F1).
 13. Soft delete → purge → full sync tidak memuat record dan incremental tidak memuat tombstone (F4, perilaku terdokumentasi).
 
 Gate setelah layer selesai: `backend-security-review`, `frontend-security-review`, evidence di `docs/superpowers/reviews/` untuk `bun run check:security`.
@@ -325,7 +333,7 @@ Gate setelah layer selesai: `backend-security-review`, `frontend-security-review
 6. `docs/integration/openapi.v1.json` lolos test struktural OpenAPI 3.1 (§10), drift test lulus, dan sekali berhasil di-generate dengan `oapi-codegen` (evidence).
 7. Semua test di §11–§12 lulus; tidak ada regresi pada suite `api`/`web`/`shared` yang terdampak; gate `check`/`gate` lulus.
 8. `?codes=A,B` mengembalikan tepat FG ber-`code` tersebut; `?search=` mencari di `code`/`name`; key palsu berulang dari satu IP berakhir `429` tanpa memblokir key sah dari IP yang sama.
-9. README memuat kontrak replay window 5 menit, rekonsiliasi full sync ≤ 24 jam, dan padanan endpoint dengan dokumen kebutuhan Ecommerce.
+9. README memuat protokol watermark `server_time` − 5 menit (termasuk run kosong dan run gagal), rekonsiliasi full sync ≤ 24 jam, dan padanan endpoint dengan dokumen kebutuhan Ecommerce.
 
 ## 14. Risiko
 
@@ -413,3 +421,11 @@ Review @ `6bbb5a74`, verdict REVISE; F2/F3/F5 dinyatakan selesai. Empat temuan b
 | R2-F4 | `INCR` + `EXPIRE` tidak atomik → blokir permanen | Bucket dihapus; limiter global memakai Lua atomik + `SET EX` yang sudah ada |
 
 Keputusan D10 dan §17.5 (full sync `page/take/total`, urut slug offset) digantikan oleh revisi ini.
+
+## 20. Revisi review Codex ronde 3 (2026-10-15)
+
+Review @ `1c9de288`: empat temuan R2 dinyatakan selesai. Satu temuan baru, diverifikasi benar; batas tiga ronde tercapai sehingga keputusan diambil user.
+
+| # | Temuan | Keputusan (disetujui user) |
+|---|---|---|
+| R3-F1 | Watermark `max(updated_at) − 5 menit` setelah full sync panjang melewatkan record yang dibuat sebelum cursor | `server_time` di setiap halaman; watermark = `server_time` halaman pertama run − 5 menit (§7.6) |
