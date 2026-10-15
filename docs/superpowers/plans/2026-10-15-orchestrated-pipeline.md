@@ -1100,3 +1100,42 @@ git commit -m "docs(plan): record orchestrated-pipeline verification ledger"
 - **Review r3 (Codex, 2026-10-15):** F1 zero-finding path → continuation dispatch is always sent after the security checkpoint (fixes if any plus remaining layers) and must end `succeeded`; no track enters P3 from `checkpoint`. Probe scenario (i) added.
 - **Review r2 (Codex, 2026-10-15):** F1 security checkpoint → launch-unit/checkpoint mechanism: worker stops with `Outcome: checkpoint` at the security row, coordinator dispositions, fix dispatch. F2 mode 2 → one layer per launch, user approval between; resume flags listed. F3 → expected grep count 5.
 - **Review r1 (Codex, 2026-10-15):** F1 circular go-ahead → Task 5 text split into fix-authorization (receiving-code-review disposition) and layer-authorization (APPROVED), worker-internal security checkpoint defined in Task 1 and Task 3. F2 evidence ownership → explicit `May write` for the track's `-security-evidence.md`. F3 smoke tests → executor probes now write, run `bun`/`git`, and clean up; reviewer probe must be refused a write. F4 RED/GREEN → Task 1 Step 0 baseline recorded, Task 4 Step 2 scenario probe added.
+
+## Verification ledger (2026-10-15)
+
+| Check | Command | Result |
+|---|---|---|
+| Workflow/skill consistency | `bun run check:workflow` | `workflow-check: 0 error` (fresh, after final commit) |
+| Whitespace | `git diff --check main...HEAD` | clean |
+| Reference scan | Task 10 Step 3 loop | scan-done, no MISSING |
+| Scripts tests | `bun run test:scripts` | 82 pass, 0 fail (scripts unchanged since) |
+| JSON validity | Task 8 Step 3 | json ok |
+
+### Plan review loop (Codex gpt-6.1-sol, read-only)
+
+| Round | Commit | Verdict | Open high/medium after disposition | File |
+|---|---|---|---|---|
+| 1 | 5da8456e | REVISE (4) | 0 after fixes | reviews/…-plan-review-r1.md |
+| 2 | 053780ba | REVISE (3) | 0 after fixes | …-r2.md |
+| 3 | 309bf0cf | REVISE (1) | 0 after fixes | …-r3.md |
+| 4 | 8a6a3ed4 | REVISE (2) | 0 after fixes | …-r4.md |
+| 5 (cap) | e387fc01 | REVISE (1 medium) | fixed in 5a6963f8, not re-reviewed → user decision | …-r5.md |
+
+### Skill RED/GREEN probes
+
+| Probe | Result |
+|---|---|
+| RED baseline (no skill) | gaps recorded in Task 1 Step 0 |
+| GREEN (a)–(f) | all matched expected answers |
+| GREEN (g)–(k) | all matched expected answers |
+
+### Transport smoke tests
+
+| Row | Result |
+|---|---|
+| Codex reviewer read-only | pass (write refused) |
+| Codex executor | pass with `-s workspace-write -c approval_policy=never`; `--full-auto` rejected by installed CLI |
+| Claude worker | pass (allowlist effective) |
+| AGY | **fail**: `--mode auto` unavailable for account; headless write auto-denied; permissions come from AGY store or `--dangerously-skip-permissions` (not probed; user decision) |
+| OpenCode | **not verified**: no output in 8.5 min via default router model; probe stopped |
+| Orca `antigravity` | **not reached**: coordinator was not an Orca terminal (`no_active_sender_terminal`) |
