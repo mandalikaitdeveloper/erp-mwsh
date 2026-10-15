@@ -19,7 +19,7 @@ version-matched guide for any command not shown here.
 | Reviewer (Codex) | `codex exec -s read-only -C "$PWD" -m <model> -o "$OUT" - < "$SPEC" > "$OUT.log" 2>&1` | stdin | process exit | `$OUT` (final message only); `$OUT.log` (full trace) |
 | BE executor = Claude | `claude -p --permission-mode acceptEdits --model <model> "$(cat "$SPEC")" > "$OUT" 2>&1` | argument | process exit | `$OUT` |
 | BE executor = Codex | `codex exec -s workspace-write -c approval_policy=never -C "$PWD" -m <model> -o "$OUT" - < "$SPEC" > "$OUT.log" 2>&1` | stdin | process exit | `$OUT` (final message only); `$OUT.log` (full trace). `--full-auto` is rejected by the installed Codex; this form was verified. |
-| BE executor = OpenCode | `opencode run --auto -m <provider/model> "$(cat "$SPEC")" > "$OUT" 2>&1` | argument | process exit | `$OUT` |
+| BE executor = OpenCode | `opencode run --auto -m <provider/model> "$(cat "$SPEC")" > "$OUT" 2>&1` | argument | process exit | `$OUT`. Not yet verified on this machine (see smoke-test table). |
 | FE executor = AGY | `agy --mode auto --model <model> --print "$(cat "$SPEC")" > "$OUT" 2>&1` | argument (`--print` must be the last flag: it consumes the next argument as the prompt) | process exit | `$OUT`. See the AGY note below: headless writes are denied on this machine until permissions are granted. |
 
 Parallel fan-out: run each launch with `run_in_background` (or `&` plus
@@ -104,4 +104,4 @@ use the `cli` row for AGY in that run and record the fallback in the ledger.
 | 2026-10-15 | AGY | `agy --print --mode auto "..."` | n/a | **failed**: `--print` consumed `--mode` as the prompt, exit 2 |
 | 2026-10-15 | AGY | `agy --mode auto --print "..."` | headless auto-deny | **failed**: `--mode auto` not available for this account; `write_file` auto-denied, no file created, exit 0 |
 | 2026-10-15 | Claude worker | `claude -p --permission-mode acceptEdits "..."` | no | yes; file created, `bun --version` 1.3.14, `git status` shown, file removed, tree clean, exit 0 |
-| 2026-10-15 | OpenCode | `opencode run --auto "..."` | (pending) | (pending) |
+| 2026-10-15 | OpenCode | `opencode run --auto "..."` (default model `sumopod/deepseek-v4-pro` via local 9router) | unknown | **not verified**: no output for 8.5 min except the session header printed four times; probe stopped by the coordinator; working tree stayed clean. Re-probe with a model known to answer, e.g. `opencode run --auto -m <provider/model> ...`. |
