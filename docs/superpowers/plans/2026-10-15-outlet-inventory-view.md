@@ -20,7 +20,8 @@
 - Reviewer: `codex:gpt-6.1-sol`
 - Review cap: 5
 - AGY permission decision (user, 2026-10-15): `--dangerously-skip-permissions` is approved per launch for this feature. Reason: the `agy --print` smoke test auto-denied `write_file` in headless mode. This flag applies to the `cli` row only; Orca TUI workers do not receive CLI flags.
-- Readiness (2026-10-15): the coordinator session lost `ORCA_TERMINAL_HANDLE` after a fork/resume into the Claude background daemon. The user restarts the coordinator from an Orca terminal. The new session must pass the `orca` smoke probes for `claude` and `antigravity` before P1. If the `antigravity` probe fails, record the fallback to the `cli` AGY row with the approved flag.
+- Readiness result (2026-10-15 09:49Z): PASS. The coordinator runs in Orca pane `term_281e2048-90c4-453d-b513-7855e86451f0`, attached to a daemon-hosted Claude process, so the coordinator sets `ORCA_TERMINAL_HANDLE` to its own pane handle for each `orca` command. Run `run_a8138b54917f`. Smoke `worker-start --agent claude --model claude-opus-5-5`: `worker_done` succeeded (dispatch `ctx_6d285205f45e`). Smoke `worker-start --agent antigravity --model gemini-3.8-flash-high`: `worker_done` succeeded with write access (dispatch `ctx_7e57d9e4a2ac`). The AGY `cli` fallback and its flag are not used.
+- Readiness history (2026-10-15): the coordinator session lost `ORCA_TERMINAL_HANDLE` after a fork/resume into the Claude background daemon. The user restarts the coordinator from an Orca terminal. The new session must pass the `orca` smoke probes for `claude` and `antigravity` before P1. If the `antigravity` probe fails, record the fallback to the `cli` AGY row with the approved flag.
 
 ## Global Constraints
 
@@ -1841,3 +1842,12 @@ gh pr create --base main --title "feat(outlet): read-only outlet stock view" --b
 ```
 
 The PR body lists: summary, endpoints, permission, screenshots path, verification ledger, and the attribution line. Poll CI once. Per the known billing block (Oct 2026), report the CI state as observed; do not claim "ready to merge" from CI.
+
+## Pipeline ledger
+
+| Stage | Agent | Transport | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| Spec review r1–r2 | codex (CLI default / gpt-6.1-sol) | cli | 125a4b67 → f023eb10; f023eb10 APPROVED | `codex exec -s read-only` | 0 | `docs/superpowers/reviews/2026-10-15-outlet-inventory-view-spec-review-r{1,2}.md` |
+| Plan review r1–r2 | codex:gpt-6.1-sol | cli | 8d9734db → f14d54b4; f14d54b4 APPROVED | `codex exec -s read-only -m gpt-6.1-sol` | 0 | `docs/superpowers/reviews/2026-10-15-outlet-inventory-view-plan-review-r{1,2}.md` |
+| Readiness smoke | claude:claude-opus-5-5 | orca | — | `worker-start --agent claude` (ctx_6d285205f45e) | worker_done succeeded | run `run_a8138b54917f` |
+| Readiness smoke | agy:gemini-3.8-flash-high | orca | — | `worker-start --agent antigravity` (ctx_7e57d9e4a2ac) | worker_done succeeded | run `run_a8138b54917f` |
