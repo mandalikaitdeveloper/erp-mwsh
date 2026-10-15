@@ -30,7 +30,8 @@
         "check:arch": "NODE_ENV=test ARCH_ONLY=1 bun test --timeout 60000 src/test/arch/",
         "check": "bun run check:conventions && bun run check:arch",
         "gate": "bun run check:conventions && bun run check:arch && bun run typecheck",
-        "gen:feature": "bun scripts/gen-feature.ts"
+        "gen:feature": "bun scripts/gen-feature.ts",
+        "integration:openapi": "bun scripts/integration-openapi.ts"
     },
     "dependencies": {
         "@erp/shared": "workspace:*",

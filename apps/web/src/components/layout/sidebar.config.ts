@@ -20,6 +20,7 @@ import {
   Upload,
   RadioTower,
   ShieldCheck,
+  PlugZap,
   ShoppingCart,
   BookOpen,
   CheckCircle2,
@@ -583,6 +584,12 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         url: "/settings",
         icon: ShieldCheck,
         perm: SYSTEM_ADMIN_PERMS,
+      },
+      {
+        title: "Integrasi API",
+        url: "/integration-client",
+        icon: PlugZap,
+        perm: PERMISSIONS.system.integrationRead,
       },
       {
         title: "Log Aktivitas",

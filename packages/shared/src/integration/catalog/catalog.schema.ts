@@ -1,0 +1,71 @@
+import { z } from "zod";
+import { zDate, zQueryNumber } from "../../lib/boundary.js";
+
+// Keyset untuk kedua mode (spec D10/§19): full by slug, incremental by (updated_at, slug).
+export type IntegrationCatalogFullCursor = { mode: "full"; slug: string };
+export type IntegrationCatalogIncrementalCursor = { mode: "incremental"; updated_at: Date; slug: string };
+
+const CursorPayloadSchema = z.discriminatedUnion("m", [
+  z.object({ m: z.literal("full"), s: z.string().min(1).max(255) }).strict(),
+  z.object({ m: z.literal("inc"), u: z.iso.datetime({ offset: true }), s: z.string().min(1).max(255) }).strict(),
+]);
+
+// Cursor opaque = base64url(encodeURIComponent(JSON)). encodeURIComponent menjaga btoa tetap Latin-1.
+const toBase64Url = (value: string): string =>
+  btoa(value).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const fromBase64Url = (value: string): string => {
+  const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
+  return atob(base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "="));
+};
+
+export const encodeIntegrationCatalogCursor = (cursor: IntegrationCatalogFullCursor | IntegrationCatalogIncrementalCursor): string =>
+  toBase64Url(encodeURIComponent(JSON.stringify(
+    cursor.mode === "full"
+      ? { m: "full", s: cursor.slug }
+      : { m: "inc", u: cursor.updated_at.toISOString(), s: cursor.slug },
+  )));
+
+export const IntegrationCatalogCursorSchema = z.string().trim().min(1).max(512)
+  .transform((raw, ctx): IntegrationCatalogFullCursor | IntegrationCatalogIncrementalCursor => {
+    try {
+      const decoded: unknown = JSON.parse(decodeURIComponent(fromBase64Url(raw)));
+      const parsed = CursorPayloadSchema.safeParse(decoded);
+      if (parsed.success) {
+        return parsed.data.m === "full"
+          ? { mode: "full", slug: parsed.data.s }
+          : { mode: "incremental", updated_at: new Date(parsed.data.u), slug: parsed.data.s };
+      }
+    } catch {
+      // jatuh ke issue di bawah
+    }
+    ctx.addIssue({ code: "custom", message: "Cursor tidak valid" });
+    return z.NEVER;
+  });
+export type IntegrationCatalogCursorDTO = z.infer<typeof IntegrationCatalogCursorSchema>;
+
+export const QueryIntegrationCatalogSchema = z.object({
+  updated_since: z.iso.datetime({ offset: true, message: "updated_since harus ISO-8601 date-time" })
+    .transform((value) => new Date(value)).optional(),
+  cursor: IntegrationCatalogCursorSchema.optional(),
+  take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(100),
+  // Kebutuhan Ecommerce: ambil beberapa SKU sekaligus.
+  // Total ≤ 1900 karakter: sanitizer global menolak query param > 2000 karakter dengan 400 tak terdokumentasi (review I1).
+  codes: z.string().max(1900, "codes maksimal 1900 karakter total").transform((raw) => raw.split(",").map((code) => code.trim()).filter(Boolean))
+    .pipe(z.array(z.string().max(100)).min(1, "codes minimal 1").max(100, "codes maksimal 100")
+      .refine((codes) => new Set(codes).size === codes.length, "codes tidak boleh duplikat"))
+    .optional(),
+  search: z.string().trim().min(1).max(100).optional(),
+}).strict().superRefine((query, ctx) => {
+  if (!query.cursor) return;
+  const expected = query.updated_since ? "incremental" : "full";
+  if (query.cursor.mode !== expected) {
+    ctx.addIssue({ code: "custom", path: ["cursor"], message: "cursor tidak sesuai mode sync (full tanpa updated_since, incremental dengan updated_since)" });
+  }
+});
+export type QueryIntegrationCatalogDTO = z.infer<typeof QueryIntegrationCatalogSchema>;
+
+// server_time = jam server saat request diproses; consumer memakai server_time halaman pertama sebagai watermark (spec §7.6).
+export type IntegrationCatalogPage<T> = { items: T[]; next_cursor: string | null; server_time: Date };
+
+export const integrationCatalogPageOf = <T extends z.ZodType>(item: T) =>
+  z.object({ items: z.array(item), next_cursor: z.string().nullable(), server_time: zDate }).strict();

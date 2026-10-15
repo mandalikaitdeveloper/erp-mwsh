@@ -76,10 +76,17 @@ const _env = cleanEnv(process.env, {
     // volume outside the deployment tree. Empty disables the feature (dev default);
     // production operations reject with a clear storage configuration error.
     OUTLET_JSON_STORAGE_DIR: str({ default: "" }),
+
+    // Integration API (server-to-server): batas request per client per menit.
+    INTEGRATION_RATE_LIMIT_PER_MIN: num({ default: 600 }),
 });
 
 if (_env.ACCESS_TOKEN_TTL_SEC <= 0 || _env.REFRESH_TOKEN_TTL_SEC <= 0) {
     throw new Error("ACCESS_TOKEN_TTL_SEC and REFRESH_TOKEN_TTL_SEC must be positive");
+}
+
+if (_env.INTEGRATION_RATE_LIMIT_PER_MIN <= 0) {
+    throw new Error("INTEGRATION_RATE_LIMIT_PER_MIN must be positive");
 }
 
 if (!/^[0-9a-fA-F]{64}$/.test(_env.PASETO_LOCAL_KEY)) {

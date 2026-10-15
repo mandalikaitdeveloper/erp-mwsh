@@ -76,6 +76,12 @@ lengkap; baca feature spec dan kontrak aktual sebelum mengandalkannya.
 - Shared Zod contracts untuk domain-domain yang berada di `packages/shared`.
 - Outlet Sales/BARDAT menggunakan upload JSON bulanan dan view grid read-only;
   capability ini tidak mencakup modul Sales umum, inventory sync, atau BARDAT Cycle.
+- Integration API v1 (server-to-server, API key per client dengan scope) di
+  `/api/integration/v1`: katalog finished goods dan outlet read-only (full dan
+  incremental sync), serta admin client/key di `/api/app/integration-clients`.
+  Kontrak consumer: `docs/integration/`. Capability ini tidak mencakup
+  penerimaan transaksi penjualan, stok/reservasi, HRIS, IP allowlist, atau
+  webhook.
 
 ### Target or unverified domains
 

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { Hono } from "hono";
+import type { Context } from "hono";
 import { createSecretKey } from "node:crypto";
 import { V3 } from "paseto";
 import { authenticate } from "../../middleware/auth.js";
@@ -230,6 +231,44 @@ describe("account rate-limit isolation", () => {
             const options = { method: "POST", headers: { Cookie: `${env.REFRESH_COOKIE_NAME}=${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ refreshToken: "forged" }) };
             expect((await app.request("/api/auth/refresh", options)).status).toBe(200);
             expect((await app.request("/api/auth/login")).status).toBe(429);
+        });
+    });
+});
+
+describe("rate limiter identify/skip options", () => {
+    function optionApp(opts: { identify?: (c: Context) => string; skip?: (c: Context) => boolean | Promise<boolean> }) {
+        const namespace = `test-limit-${crypto.randomUUID()}`;
+        namespaces.push(namespace);
+        const app = new Hono();
+        app.onError((error, c) => c.json({ code: error instanceof AppError ? error.code : "ERROR" }, error instanceof AppError && error.statusCode === 429 ? 429 : 500));
+        app.use("*", rateLimiter({ namespace, maxRequests: 1, interval: 60, temporaryBlockDuration: 60, enableBlocking: true, ...opts }));
+        app.all("*", (c) => c.json({ ok: true }));
+        return { app, namespace };
+    }
+
+    test("identify buckets by the returned identity and 429 carries Retry-After", async () => {
+        await runLimiter(async () => {
+            const { app } = optionApp({ identify: (c) => `client:${c.req.header("X-Client") ?? "none"}` });
+            expect((await app.request("/", { headers: { "X-Client": "pos" } })).status).toBe(200);
+            const limited = await app.request("/", { headers: { "X-Client": "pos" } });
+            expect(limited.status).toBe(429);
+            expect(limited.headers.get("Retry-After")).toBe("60");
+            expect((await app.request("/", { headers: { "X-Client": "ecommerce" } })).status).toBe(200);
+        });
+    });
+
+    test("async skip bypasses counting and an existing IP block", async () => {
+        await runLimiter(async () => {
+            const { app, namespace } = optionApp({ skip: async (c) => c.req.header("X-Verified") === "yes" });
+            await redisClient.set(rateLimitBlockKey(namespace, "127.0.0.1"), "1", "EX", 60);
+            const blocked = await app.request("/");
+            expect(blocked.status).toBe(429);
+            expect(await blocked.json()).toMatchObject({ code: "RATE_LIMIT_BLOCKED" });
+            // Sisa TTL blok, bukan jendela limiter (review I3): consumer tahu kapan boleh mencoba lagi.
+            const retryAfter = Number(blocked.headers.get("Retry-After"));
+            expect(retryAfter).toBeGreaterThan(0);
+            expect(retryAfter).toBeLessThanOrEqual(60);
+            for (let i = 0; i < 3; i++) expect((await app.request("/", { headers: { "X-Verified": "yes" } })).status).toBe(200);
         });
     });
 });

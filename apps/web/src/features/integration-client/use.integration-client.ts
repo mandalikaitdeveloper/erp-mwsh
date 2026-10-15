@@ -1,0 +1,107 @@
+import { useCallback, useMemo } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useSetAtom } from "jotai";
+import { useDebouncedUrlInput } from "@/shared/hooks";
+import { errorAtom, notificationAtom } from "@/shared/store";
+import type { ApiClientError } from "@/lib/api";
+import {
+    QueryIntegrationClientSchema,
+    type QueryIntegrationClientDTO, type RequestIntegrationApiKeyDTO, type RequestIntegrationClientDTO,
+    type ResponseIntegrationApiKeyCreatedDTO, type ResponseIntegrationClientDTO,
+} from "@erp/shared/integration/client/client.schema";
+import * as integrationClientService from "./integration-client.service";
+import { INTEGRATION_CLIENT_KEY, integrationClientQueries } from "./integration-client.queries";
+
+const TITLE = "Integrasi API";
+
+export function useIntegrationClients(params: QueryIntegrationClientDTO) {
+    const query = useQuery(integrationClientQueries.list(params));
+    return { clients: query.data, isLoading: query.isLoading, isFetching: query.isFetching, isError: query.isError };
+}
+
+export function useIntegrationClient(code: string) {
+    const query = useQuery(integrationClientQueries.detail(code));
+    return { client: query.data, isLoading: query.isLoading, isError: query.isError, error: query.error };
+}
+
+function useInvalidateIntegrationClients() {
+    const qc = useQueryClient();
+    return useCallback(() => qc.invalidateQueries({ queryKey: [INTEGRATION_CLIENT_KEY], type: "all" }), [qc]);
+}
+
+export function useFormIntegrationClient() {
+    const setNotif = useSetAtom(notificationAtom);
+    const invalidate = useInvalidateIntegrationClients();
+
+    const create = useMutation<ResponseIntegrationClientDTO, ApiClientError, RequestIntegrationClientDTO>({
+        mutationFn: (body) => integrationClientService.create(body),
+        onSuccess: () => { setNotif({ title: TITLE, message: "Client berhasil ditambahkan" }); void invalidate(); },
+    });
+    const update = useMutation<ResponseIntegrationClientDTO, ApiClientError, { code: string; body: Partial<Omit<RequestIntegrationClientDTO, "code">> }>({
+        mutationFn: ({ code, body }) => integrationClientService.update(code, body),
+        onSuccess: () => { setNotif({ title: TITLE, message: "Client berhasil diperbarui" }); void invalidate(); },
+    });
+    return { create, update };
+}
+
+export function useActionIntegrationClient() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const invalidate = useInvalidateIntegrationClients();
+    const onError = (fallback: string) => (err: ApiClientError) => setError({ message: err.message || fallback });
+
+    const suspend = useMutation<ResponseIntegrationClientDTO, ApiClientError, string>({
+        mutationFn: (code) => integrationClientService.suspend(code),
+        onSuccess: () => { setNotif({ title: TITLE, message: "Client ditangguhkan" }); void invalidate(); },
+        onError: onError("Gagal menangguhkan client"),
+    });
+    const activate = useMutation<ResponseIntegrationClientDTO, ApiClientError, string>({
+        mutationFn: (code) => integrationClientService.activate(code),
+        onSuccess: () => { setNotif({ title: TITLE, message: "Client diaktifkan" }); void invalidate(); },
+        onError: onError("Gagal mengaktifkan client"),
+    });
+    // Secret hanya dikembalikan ke pemanggil (state lokal dialog); tidak ditulis ke query cache.
+    // gcTime 0: tanpa ini hasil mutation (berisi plaintext key) tetap di mutation cache ±5 menit setelah reset().
+    const createKey = useMutation<ResponseIntegrationApiKeyCreatedDTO, ApiClientError, { code: string; body: RequestIntegrationApiKeyDTO }>({
+        gcTime: 0,
+        mutationFn: ({ code, body }) => integrationClientService.createKey(code, body),
+        onSuccess: () => { void invalidate(); },
+    });
+    const revokeKey = useMutation<ResponseIntegrationClientDTO, ApiClientError, { code: string; prefix: string }>({
+        mutationFn: ({ code, prefix }) => integrationClientService.revokeKey(code, prefix),
+        onSuccess: () => { setNotif({ title: TITLE, message: "API key dicabut" }); void invalidate(); },
+        onError: onError("Gagal mencabut API key"),
+    });
+    return { suspend, activate, createKey, revokeKey };
+}
+
+const ROUTE_ID = "/(application)/integration-client/";
+const ROUTE_PATH = "/integration-client/";
+
+export function useIntegrationClientTableState() {
+    const navigate = useNavigate({ from: ROUTE_PATH });
+    const search = QueryIntegrationClientSchema.parse(useSearch({ from: ROUTE_ID }));
+    const patch = useCallback(
+        (next: Partial<QueryIntegrationClientDTO>) =>
+            navigate({ from: ROUTE_PATH, search: (prev: QueryIntegrationClientDTO) => ({ ...prev, ...next }) }),
+        [navigate],
+    );
+    // Pola resmi repo (forecast): tidak commit saat mount (deep link page 2 tetap) dan input mengikuti URL saat Back.
+    const commitSearch = useCallback((value: string) => {
+        void patch({ search: value.trim() || undefined, page: 1 });
+    }, [patch]);
+    const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(search.search ?? "", commitSearch);
+
+    const queryParams = useMemo<QueryIntegrationClientDTO>(
+        () => ({ page: search.page ?? 1, take: search.take ?? 25, search: search.search || undefined, status: search.status }),
+        [search],
+    );
+    return {
+        search: searchInput,
+        setSearch: setSearchInput,
+        queryParams,
+        setPage: (page: number) => patch({ page }),
+        setPageSize: (take: number) => patch({ take, page: 1 }),
+    };
+}

@@ -17,6 +17,7 @@ export const MOVEMENT_LOCATION_TYPE = ["WAREHOUSE", "OUTLET"] as const;
 export const MOVEMENT_REF_TYPE = ["PURCHASE_ORDER", "STOCK_TRANSFER", "STOCK_ADJUSTMENT", "ISSUANCE_TRANSACTION", "MANUAL"] as const;
 export const WAREHOUSE_TYPE = ["FINISH_GOODS", "RAW_MATERIAL"] as const;
 export const OUTLET_TYPE = ["RETAIL", "ONLINE", "POPUP"] as const;
+export const INTEGRATION_CLIENT_STATUS = ["ACTIVE", "SUSPENDED"] as const;
 // Wire-only upload kinds for the Outlet Sales/BARDAT JSON storage feature. Not a
 // Prisma enum or a database column — files live on disk keyed by kind + period.
 export const OUTLET_UPLOAD_KIND = ["SALES", "BARDAT"] as const;
@@ -103,6 +104,7 @@ export const MovementLocationTypeEnumSchema = z.enum(MOVEMENT_LOCATION_TYPE);
 export const MovementRefTypeEnumSchema = z.enum(MOVEMENT_REF_TYPE);
 export const WarehouseTypeEnumSchema = z.enum(WAREHOUSE_TYPE);
 export const OutletTypeEnumSchema = z.enum(OUTLET_TYPE);
+export const IntegrationClientStatusEnumSchema = z.enum(INTEGRATION_CLIENT_STATUS);
 export const LogActivitiesEnumSchema = z.enum(LogActivities);
 export const ForecastTrendEnumSchema = z.enum(FORECAST_TREND);
 export const ForecastStatusEnumSchema = z.enum(FORECAST_STATUS);
@@ -142,6 +144,7 @@ export type SupplierSourceDTO = z.infer<typeof SupplierSourceEnumSchema>;
 export type SupplierCurrencyDTO = z.infer<typeof SupplierCurrencyEnumSchema>;
 export type WarehouseTypeDTO = z.infer<typeof WarehouseTypeEnumSchema>;
 export type OutletTypeDTO = z.infer<typeof OutletTypeEnumSchema>;
+export type IntegrationClientStatusDTO = z.infer<typeof IntegrationClientStatusEnumSchema>;
 export type LogActivitiesDTO = z.infer<typeof LogActivitiesEnumSchema>;
 export type ForecastTrendDTO = z.infer<typeof ForecastTrendEnumSchema>;
 export type ForecastStatusDTO = z.infer<typeof ForecastStatusEnumSchema>;

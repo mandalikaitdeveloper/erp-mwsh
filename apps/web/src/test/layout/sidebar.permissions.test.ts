@@ -532,3 +532,12 @@ describe("Jenis Biaya PO menu placement", () => {
         expect(groups.find((group) => group.label === "Inventory")).toBeUndefined();
     });
 });
+
+describe("Integrasi API sidebar item", () => {
+    it("appears for system:integration:read and is hidden without it", () => {
+        const withRead = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.system.integrationRead]), true));
+        expect(withRead.has("Integrasi API")).toBe(true);
+        const without = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.user.read]), true));
+        expect(without.has("Integrasi API")).toBe(false);
+    });
+});

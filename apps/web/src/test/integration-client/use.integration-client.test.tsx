@@ -1,0 +1,65 @@
+/** @vitest-environment jsdom */
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+
+const createKeyMock = vi.fn();
+const revokeKeyMock = vi.fn();
+vi.mock("@/features/integration-client/integration-client.service", () => ({
+    list: vi.fn(), detail: vi.fn(), create: vi.fn(), update: vi.fn(), suspend: vi.fn(), activate: vi.fn(),
+    createKey: (...args: unknown[]) => createKeyMock(...args),
+    revokeKey: (...args: unknown[]) => revokeKeyMock(...args),
+}));
+vi.mock("jotai", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("jotai")>();
+    return { ...actual, useSetAtom: () => vi.fn() };
+});
+
+import { useActionIntegrationClient } from "@/features/integration-client/use.integration-client";
+
+const SECRET = "erp_k7f3a9c2_secretsecretsecretsecretsecretsecretsec";
+
+function setup() {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    qc.setQueryData(["integration-client", "detail", "pos"], { code: "pos" });
+    const invalidate = vi.spyOn(qc, "invalidateQueries");
+    const setData = vi.spyOn(qc, "setQueryData");
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+    return { qc, invalidate, setData, wrapper };
+}
+
+beforeEach(() => { createKeyMock.mockReset(); revokeKeyMock.mockReset(); });
+
+describe("useActionIntegrationClient", () => {
+    test("createKey invalidates the client but never writes the secret into the query cache", async () => {
+        createKeyMock.mockResolvedValue({ key_prefix: "k7f3a9c2", api_key: SECRET });
+        const { qc, invalidate, setData, wrapper } = setup();
+        setData.mockClear();
+        const { result } = renderHook(() => useActionIntegrationClient(), { wrapper });
+        let created: { api_key: string } | undefined;
+        await act(async () => { created = await result.current.createKey.mutateAsync({ code: "pos", body: { label: "prod" } }); });
+        expect(created?.api_key).toBe(SECRET);
+        expect(setData).not.toHaveBeenCalled();
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: ["integration-client"], type: "all" });
+        expect(JSON.stringify(qc.getQueryCache().getAll().map((q) => q.state.data))).not.toContain(SECRET);
+    });
+
+    test("the secret does not linger in the mutation cache once the dialog resets the mutation", async () => {
+        createKeyMock.mockResolvedValue({ key_prefix: "k7f3a9c2", api_key: SECRET });
+        const { qc, wrapper } = setup();
+        const { result } = renderHook(() => useActionIntegrationClient(), { wrapper });
+        await act(async () => { await result.current.createKey.mutateAsync({ code: "pos", body: { label: "prod" } }); });
+        act(() => result.current.createKey.reset());
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+        expect(JSON.stringify(qc.getMutationCache().getAll().map((mutation) => mutation.state.data))).not.toContain(SECRET);
+    });
+
+    test("revokeKey calls the service with code and prefix", async () => {
+        revokeKeyMock.mockResolvedValue({ code: "pos" });
+        const { wrapper } = setup();
+        const { result } = renderHook(() => useActionIntegrationClient(), { wrapper });
+        await act(async () => { await result.current.revokeKey.mutateAsync({ code: "pos", prefix: "k7f3a9c2" }); });
+        expect(revokeKeyMock).toHaveBeenCalledWith("pos", "k7f3a9c2");
+    });
+});

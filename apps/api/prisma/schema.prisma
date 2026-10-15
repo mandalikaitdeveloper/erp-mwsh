@@ -381,6 +381,7 @@ model FinishGood {
   @@index([unit_id])
   @@index([status])
   @@index([updated_at])
+  @@index([updated_at, slug])
   @@index([gender, status])
   @@index([is_others, deleted_at])
   @@index([deleted_at])
@@ -721,6 +722,7 @@ model Outlet {
   @@index([deleted_at, name])
   @@index([deleted_at, created_at])
   @@index([updated_at])
+  @@index([updated_at, slug])
   @@index([created_at])
   @@index([name])
   @@index([type])
@@ -1556,4 +1558,49 @@ enum RmPlanningGroup {
   FFO
   FP_IMPORT
   FP_LOCAL
+}
+
+enum IntegrationClientStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+model IntegrationClient {
+  id          String                  @id @default(uuid())
+  code        String                  @unique @db.VarChar(40)
+  name        String                  @db.VarChar(100)
+  domain      String?                 @db.VarChar(255)
+  description String?
+  scopes      String[]
+  status      IntegrationClientStatus @default(ACTIVE)
+  created_by  String                  @db.VarChar(100)
+  updated_by  String?                 @db.VarChar(100)
+  created_at  DateTime                @default(now())
+  updated_at  DateTime                @updatedAt
+
+  api_keys IntegrationApiKey[]
+
+  @@index([status, name])
+  @@index([updated_at])
+  @@map("integration_clients")
+}
+
+model IntegrationApiKey {
+  id           String    @id @default(uuid())
+  client_id    String
+  key_prefix   String    @unique @db.VarChar(16)
+  key_hash     String    @unique @db.Char(64)
+  label        String    @db.VarChar(100)
+  expires_at   DateTime?
+  revoked_at   DateTime?
+  revoked_by   String?   @db.VarChar(100)
+  last_used_at DateTime?
+  last_used_ip String?   @db.VarChar(64)
+  created_by   String    @db.VarChar(100)
+  created_at   DateTime  @default(now())
+
+  client IntegrationClient @relation(fields: [client_id], references: [id], onDelete: Restrict)
+
+  @@index([client_id, revoked_at])
+  @@map("integration_api_keys")
 }
