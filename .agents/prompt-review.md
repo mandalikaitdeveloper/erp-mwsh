@@ -9,6 +9,7 @@ and never replaces, the repository's own review skills and gates.
 
 | Stage                 | Author        | Reviewer                     | Target                                                     |
 | --------------------- | ------------- | ---------------------------- | ---------------------------------------------------------- |
+| Spec review           | Agent A       | Agent B, new session         | Draft spec, before the user approves it                    |
 | Plan review           | Agent A       | Agent B, new session         | Approved spec + plan, before execution mode is chosen      |
 | Code review (inspect) | Builder agent | The other agent, new session | `git diff <base>..HEAD` after gates pass, before finishing |
 
@@ -24,7 +25,7 @@ Rules:
    session across rounds.
 4. Bind each review to a commit. A review covers only the commit it names; any
    later change to the plan or code invalidates it.
-5. Cap at 3 rounds per stage. If findings remain, report them to the user instead
+5. Cap at 5 rounds per stage. If findings remain, report them to the user instead
    of forcing convergence.
 6. Never run two agents writing in the same working tree. Run them in turns, or
    use separate `git worktree` checkouts.
@@ -37,7 +38,7 @@ Replace bracketed values. Send to the reviewing agent.
 Anda adalah reviewer independen. Jangan mengubah, membuat, atau menghapus file
 apa pun, dan jangan menjalankan perintah yang menulis ke repository.
 
-Tahap review: [PLAN | CODE]
+Tahap review: [SPEC | PLAN | CODE]
 Commit yang direview: [commit SHA]
 Author/builder: [Claude Code | Codex CLI | AGY CLI]
 
@@ -45,7 +46,7 @@ Target:
 - Spec: [path]
 - Plan: [path]
 - Diff (khusus CODE): git diff [base SHA]..[commit SHA]
-- Ronde: [1 | 2 | 3]; temuan ronde sebelumnya dan disposisinya: [path atau "-"]
+- Ronde: [1–5]; temuan ronde sebelumnya dan disposisinya: [path atau "-"]
 
 Wajib:
 1. Baca `AGENTS.md`, `CLAUDE.md`, `docs/ai-development-flow.md`, dan
@@ -60,7 +61,9 @@ Wajib:
    `backend-security-review`, `frontend-security-review`,
    `backend-type-safety`, `frontend-type-safety`, dan `rbac-permissions` sesuai
    layer yang tersentuh.
-4. PLAN: cari gap terhadap spec, kontrak BE/FE yang ambigu, langkah yang tidak
+4. SPEC: cari tujuan yang ambigu, requirement yang bisa dibaca dua arti,
+   batas scope yang tidak jelas, dan keputusan yang bertentangan antar bagian.
+   PLAN: cari gap terhadap spec, kontrak BE/FE yang ambigu, langkah yang tidak
    bisa diverifikasi, urutan dependency yang salah, edge case dan risiko keamanan
    yang tidak tertangani, serta pelanggaran SOP.
    CODE: cari bug, regresi, pelanggaran spec/plan/SOP, celah keamanan dan
@@ -91,7 +94,7 @@ BLOCKED jika bukti yang dibutuhkan tidak tersedia.
 ## Author response contract
 
 - Save the reviewer's full reply to
-  `docs/superpowers/reviews/YYYY-MM-DD-<feature>-<plan|code>-review-r<round>.md`,
+  `docs/superpowers/reviews/YYYY-MM-DD-<feature>-<spec|plan|code>-review-r<round>.md`,
   with the reviewed commit, reviewer CLI and model at the top.
 - Arbitrate each finding through `receiving-code-review`: accept (fix it) or
   reject (state the evidence-based reason). Record each disposition under the
