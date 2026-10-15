@@ -11,13 +11,15 @@
 **Spec:** `docs/superpowers/specs/2026-10-15-outlet-inventory-view-design.md` (approved; spec review r2 APPROVED at `6a16c4cd`; validation status corrected to 422 at `4c70f350`).
 
 ## Execution Context
-- Execution mode: `PENDING`
-- Executor: `PENDING`
-- Transport: `PENDING`
-- BE executor: `PENDING`
-- FE executor: `PENDING`
-- Reviewer: `PENDING`
+- Execution mode: `1`
+- Executor: `orchestrated-pipeline`
+- Transport: `orca`
+- BE executor: `claude:claude-opus-5-5`
+- FE executor: `agy:gemini-3.8-flash-high`
+- Reviewer: `codex:gpt-6.1-sol`
 - Review cap: 5
+- AGY permission decision (user, 2026-10-15): `--dangerously-skip-permissions` is approved per launch for this feature. Reason: the `agy --print` smoke test auto-denied `write_file` in headless mode. This flag applies to the `cli` row only; Orca TUI workers do not receive CLI flags.
+- Readiness (2026-10-15): the coordinator session lost `ORCA_TERMINAL_HANDLE` after a fork/resume into the Claude background daemon. The user restarts the coordinator from an Orca terminal. The new session must pass the `orca` smoke probes for `claude` and `antigravity` before P1. If the `antigravity` probe fails, record the fallback to the `cli` AGY row with the approved flag.
 
 ## Global Constraints
 
