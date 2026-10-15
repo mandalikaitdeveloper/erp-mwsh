@@ -1,0 +1,48 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/api", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/lib/api")>();
+    return { ...actual, apiFetch: vi.fn() };
+});
+
+import { apiFetch, ApiClientError } from "@/lib/api";
+import * as stockService from "@/features/outlet/stock/stock.service";
+
+const apiFetchMock = vi.mocked(apiFetch);
+afterEach(() => apiFetchMock.mockReset());
+
+describe("outlet stock service", () => {
+    it("GETs /outlet/stock with every query field", async () => {
+        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 2, take: 25 } as never);
+        await stockService.list({ search: "kuta", type: "RETAIL", period_month: "2026-10", page: 2, take: 25, sortBy: "total_qty", sortOrder: "desc" });
+        expect(apiFetchMock).toHaveBeenCalledWith("/outlet/stock", {
+            searchParams: { search: "kuta", type: "RETAIL", period_month: "2026-10", page: 2, take: 25, sortBy: "total_qty", sortOrder: "desc" },
+        });
+    });
+
+    it("GETs /outlet/stock/:slug with an encoded slug and include_zero", async () => {
+        apiFetchMock.mockResolvedValueOnce({
+            outlet: { slug: "toko a", code: "A", name: "A", type: "RETAIL" }, period_month: "2026-10",
+            summary: { sku_count: 0, total_qty: 0, last_updated_at: null }, items: [], total: 0, page: 1, take: 25,
+        } as never);
+        await stockService.detail("toko a", { include_zero: true, page: 1, take: 25, sortBy: "code", sortOrder: "asc" });
+        expect(apiFetchMock).toHaveBeenCalledWith("/outlet/stock/toko%20a", {
+            searchParams: { search: undefined, period_month: undefined, include_zero: true, page: 1, take: 25, sortBy: "code", sortOrder: "asc" },
+        });
+    });
+
+    it("parses dates and rejects an invalid body with 502", async () => {
+        apiFetchMock.mockResolvedValueOnce({ items: [{ slug: "a", code: "A", name: "A", type: "RETAIL", sku_count: 1, total_qty: 2, last_updated_at: "2026-10-12T03:00:00.000Z" }], total: 1, page: 1, take: 25 } as never);
+        const ok = await stockService.list({ page: 1, take: 25, sortBy: "code", sortOrder: "asc" });
+        expect(ok.items[0]?.last_updated_at).toBeInstanceOf(Date);
+        apiFetchMock.mockResolvedValueOnce({ items: [{ slug: "a" }], total: 1, page: 1, take: 25 } as never);
+        await expect(stockService.list({ page: 1, take: 25, sortBy: "code", sortOrder: "asc" })).rejects.toMatchObject({ status: 502 });
+        apiFetchMock.mockResolvedValueOnce({ outlet: null } as never);
+        await expect(stockService.detail("x", { include_zero: false, page: 1, take: 25, sortBy: "code", sortOrder: "asc" })).rejects.toMatchObject({ status: 502 });
+    });
+
+    it("propagates ApiClientError", async () => {
+        apiFetchMock.mockRejectedValueOnce(new ApiClientError(404, "Outlet tidak ditemukan"));
+        await expect(stockService.detail("x", { include_zero: false, page: 1, take: 25, sortBy: "code", sortOrder: "asc" })).rejects.toBeInstanceOf(ApiClientError);
+    });
+});

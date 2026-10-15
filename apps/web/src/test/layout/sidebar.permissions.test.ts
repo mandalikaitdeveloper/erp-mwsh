@@ -541,3 +541,22 @@ describe("Integrasi API sidebar item", () => {
         expect(without.has("Integrasi API")).toBe(false);
     });
 });
+
+describe("outlet stock menu", () => {
+    it("shows the Toko / Outlet group and Stok Outlet for a stock-only user", () => {
+        const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.outlet.stockRead])));
+        expect(titles.has("Toko / Outlet")).toBe(true);
+        expect(titles.has("Stok Outlet")).toBe(true);
+        expect(titles.has("Daftar Outlet")).toBe(false);
+    });
+
+    it("hides Stok Outlet without outlet:stock:read", () => {
+        const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.outlet.read])));
+        expect(titles.has("Stok Outlet")).toBe(false);
+    });
+
+    it("links Stok Outlet to /outlet/stock", () => {
+        const [item] = itemsOf(SIDEBAR_GROUPS, "Stok Outlet");
+        expect(item?.url).toBe("/outlet/stock");
+    });
+});

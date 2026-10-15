@@ -35,11 +35,13 @@ import { Route as applicationMasterChargeCategoryIndexRouteImport } from './app/
 import { Route as applicationMasterExchangeRateIndexRouteImport } from './app/(application)/master/exchange-rate/index'
 import { Route as applicationMasterUnitIndexRouteImport } from './app/(application)/master/unit/index'
 import { Route as applicationMeAddressIndexRouteImport } from './app/(application)/me/address/index'
+import { Route as applicationOutletSlugIndexRouteImport } from './app/(application)/outlet/$slug/index'
 import { Route as applicationOutletBardatIndexRouteImport } from './app/(application)/outlet/bardat/index'
 import { Route as applicationOutletBardatUploadRouteImport } from './app/(application)/outlet/bardat/upload'
 import { Route as applicationOutletSalesIndexRouteImport } from './app/(application)/outlet/sales/index'
 import { Route as applicationOutletSalesSafetyStockRouteImport } from './app/(application)/outlet/sales/safety-stock'
 import { Route as applicationOutletSalesUploadRouteImport } from './app/(application)/outlet/sales/upload'
+import { Route as applicationOutletStockIndexRouteImport } from './app/(application)/outlet/stock/index'
 import { Route as applicationPurchaseDiscrepancyIndexRouteImport } from './app/(application)/purchase/discrepancy/index'
 import { Route as applicationPurchaseDocsIndexRouteImport } from './app/(application)/purchase/docs/index'
 import { Route as applicationPurchaseDraftIndexRouteImport } from './app/(application)/purchase/draft/index'
@@ -229,6 +231,12 @@ const applicationMeAddressIndexRoute =
     path: '/me/address/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationOutletSlugIndexRoute =
+  applicationOutletSlugIndexRouteImport.update({
+    id: '/outlet/$slug/',
+    path: '/outlet/$slug/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationOutletBardatIndexRoute =
   applicationOutletBardatIndexRouteImport.update({
     id: '/outlet/bardat/',
@@ -257,6 +265,12 @@ const applicationOutletSalesUploadRoute =
   applicationOutletSalesUploadRouteImport.update({
     id: '/outlet/sales/upload',
     path: '/outlet/sales/upload',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationOutletStockIndexRoute =
+  applicationOutletStockIndexRouteImport.update({
+    id: '/outlet/stock/',
+    path: '/outlet/stock/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationPurchaseDiscrepancyIndexRoute =
@@ -530,8 +544,10 @@ export interface FileRoutesByFullPath {
   '/master/exchange-rate/': typeof applicationMasterExchangeRateIndexRoute
   '/master/unit/': typeof applicationMasterUnitIndexRoute
   '/me/address/': typeof applicationMeAddressIndexRoute
+  '/outlet/$slug/': typeof applicationOutletSlugIndexRoute
   '/outlet/bardat/': typeof applicationOutletBardatIndexRoute
   '/outlet/sales/': typeof applicationOutletSalesIndexRoute
+  '/outlet/stock/': typeof applicationOutletStockIndexRoute
   '/purchase/discrepancy/': typeof applicationPurchaseDiscrepancyIndexRoute
   '/purchase/docs/': typeof applicationPurchaseDocsIndexRoute
   '/purchase/draft/': typeof applicationPurchaseDraftIndexRoute
@@ -601,8 +617,10 @@ export interface FileRoutesByTo {
   '/master/exchange-rate': typeof applicationMasterExchangeRateIndexRoute
   '/master/unit': typeof applicationMasterUnitIndexRoute
   '/me/address': typeof applicationMeAddressIndexRoute
+  '/outlet/$slug': typeof applicationOutletSlugIndexRoute
   '/outlet/bardat': typeof applicationOutletBardatIndexRoute
   '/outlet/sales': typeof applicationOutletSalesIndexRoute
+  '/outlet/stock': typeof applicationOutletStockIndexRoute
   '/purchase/discrepancy': typeof applicationPurchaseDiscrepancyIndexRoute
   '/purchase/docs': typeof applicationPurchaseDocsIndexRoute
   '/purchase/draft': typeof applicationPurchaseDraftIndexRoute
@@ -675,8 +693,10 @@ export interface FileRoutesById {
   '/(application)/master/exchange-rate/': typeof applicationMasterExchangeRateIndexRoute
   '/(application)/master/unit/': typeof applicationMasterUnitIndexRoute
   '/(application)/me/address/': typeof applicationMeAddressIndexRoute
+  '/(application)/outlet/$slug/': typeof applicationOutletSlugIndexRoute
   '/(application)/outlet/bardat/': typeof applicationOutletBardatIndexRoute
   '/(application)/outlet/sales/': typeof applicationOutletSalesIndexRoute
+  '/(application)/outlet/stock/': typeof applicationOutletStockIndexRoute
   '/(application)/purchase/discrepancy/': typeof applicationPurchaseDiscrepancyIndexRoute
   '/(application)/purchase/docs/': typeof applicationPurchaseDocsIndexRoute
   '/(application)/purchase/draft/': typeof applicationPurchaseDraftIndexRoute
@@ -749,8 +769,10 @@ export interface FileRouteTypes {
     | '/master/exchange-rate/'
     | '/master/unit/'
     | '/me/address/'
+    | '/outlet/$slug/'
     | '/outlet/bardat/'
     | '/outlet/sales/'
+    | '/outlet/stock/'
     | '/purchase/discrepancy/'
     | '/purchase/docs/'
     | '/purchase/draft/'
@@ -820,8 +842,10 @@ export interface FileRouteTypes {
     | '/master/exchange-rate'
     | '/master/unit'
     | '/me/address'
+    | '/outlet/$slug'
     | '/outlet/bardat'
     | '/outlet/sales'
+    | '/outlet/stock'
     | '/purchase/discrepancy'
     | '/purchase/docs'
     | '/purchase/draft'
@@ -893,8 +917,10 @@ export interface FileRouteTypes {
     | '/(application)/master/exchange-rate/'
     | '/(application)/master/unit/'
     | '/(application)/me/address/'
+    | '/(application)/outlet/$slug/'
     | '/(application)/outlet/bardat/'
     | '/(application)/outlet/sales/'
+    | '/(application)/outlet/stock/'
     | '/(application)/purchase/discrepancy/'
     | '/(application)/purchase/docs/'
     | '/(application)/purchase/draft/'
@@ -1125,6 +1151,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationMeAddressIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/outlet/$slug/': {
+      id: '/(application)/outlet/$slug/'
+      path: '/outlet/$slug'
+      fullPath: '/outlet/$slug/'
+      preLoaderRoute: typeof applicationOutletSlugIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/outlet/bardat/': {
       id: '/(application)/outlet/bardat/'
       path: '/outlet/bardat'
@@ -1158,6 +1191,13 @@ declare module '@tanstack/react-router' {
       path: '/outlet/sales/upload'
       fullPath: '/outlet/sales/upload'
       preLoaderRoute: typeof applicationOutletSalesUploadRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/outlet/stock/': {
+      id: '/(application)/outlet/stock/'
+      path: '/outlet/stock'
+      fullPath: '/outlet/stock/'
+      preLoaderRoute: typeof applicationOutletStockIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/purchase/discrepancy/': {
@@ -1489,8 +1529,10 @@ interface applicationRouteRouteChildren {
   applicationMasterExchangeRateIndexRoute: typeof applicationMasterExchangeRateIndexRoute
   applicationMasterUnitIndexRoute: typeof applicationMasterUnitIndexRoute
   applicationMeAddressIndexRoute: typeof applicationMeAddressIndexRoute
+  applicationOutletSlugIndexRoute: typeof applicationOutletSlugIndexRoute
   applicationOutletBardatIndexRoute: typeof applicationOutletBardatIndexRoute
   applicationOutletSalesIndexRoute: typeof applicationOutletSalesIndexRoute
+  applicationOutletStockIndexRoute: typeof applicationOutletStockIndexRoute
   applicationPurchaseDiscrepancyIndexRoute: typeof applicationPurchaseDiscrepancyIndexRoute
   applicationPurchaseDocsIndexRoute: typeof applicationPurchaseDocsIndexRoute
   applicationPurchaseDraftIndexRoute: typeof applicationPurchaseDraftIndexRoute
@@ -1563,8 +1605,10 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
     applicationMasterExchangeRateIndexRoute,
   applicationMasterUnitIndexRoute: applicationMasterUnitIndexRoute,
   applicationMeAddressIndexRoute: applicationMeAddressIndexRoute,
+  applicationOutletSlugIndexRoute: applicationOutletSlugIndexRoute,
   applicationOutletBardatIndexRoute: applicationOutletBardatIndexRoute,
   applicationOutletSalesIndexRoute: applicationOutletSalesIndexRoute,
+  applicationOutletStockIndexRoute: applicationOutletStockIndexRoute,
   applicationPurchaseDiscrepancyIndexRoute:
     applicationPurchaseDiscrepancyIndexRoute,
   applicationPurchaseDocsIndexRoute: applicationPurchaseDocsIndexRoute,

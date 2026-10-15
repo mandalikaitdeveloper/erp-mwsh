@@ -111,6 +111,7 @@ const CATALOG = {
     bardatRead: { key: "outlet:bardat:read", description: "Lihat data barang datang outlet (BARDAT)" },
     salesUpload: { key: "outlet:sales:upload", description: "Upload data penjualan outlet (Sales)" },
     bardatUpload: { key: "outlet:bardat:upload", description: "Upload data BARDAT outlet" },
+    stockRead: { key: "outlet:stock:read", description: "Lihat stok FG per outlet" },
   },
   purchase: {
     fragranceRead: { key: "purchase:po:fragrance:read", description: "Lihat Purchase Order fragrance", group: "Purchase Order — Fragrance" },
