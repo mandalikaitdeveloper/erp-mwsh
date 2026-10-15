@@ -201,7 +201,7 @@ jadi tidak perlu `$transaction`.
 | --- | --- |
 | Tanpa token atau token tidak valid | 401 (middleware yang ada) |
 | Tidak punya `outlet:stock:read` | 403 |
-| Query atau param tidak valid | 400 (`validate`) |
+| Query atau param tidak valid | 422 (`validate`, default `statusCode = 422` di `apps/api/src/lib/validator.ts:10`) |
 | Outlet tidak ada atau sudah dihapus (detail) | 404 |
 | Sukses | 200 dengan `sendSuccess` |
 
@@ -314,7 +314,7 @@ queries, dan hooks memakai TDD. Komponen presentasi diverifikasi secara visual
 
 **BE routes** (`apps/api/src/test/outlet/stock/stock.routes.test.ts`, `app.request`):
 
-- Kedua endpoint: 401 tanpa token, 403 untuk staff tanpa izin, 200 dengan izin, 400 untuk query tidak valid.
+- Kedua endpoint: 401 tanpa token, 403 untuk staff tanpa izin, 200 dengan izin, 422 untuk query tidak valid.
 - Detail: 404 untuk slug yang tidak ada.
 - Response cocok dengan schema shared (`safeParse` sukses).
 
@@ -362,7 +362,7 @@ queries, dan hooks memakai TDD. Komponen presentasi diverifikasi secara visual
 | Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | yes | route → controller → service → schema. Suffix standar. Tidak meng-import service Inventory. Helper period ditulis lokal di service, atau dipindah ke `src/lib` jika dipakai bersama. |
 | Index design (backend-database) | yes | Tidak ada kolom baru. Query memakai `@@index([period_month, location_id, fg_id])` dan index `outlets` yang sudah ada. |
 | Raw SQL safety (backend-service §B) | yes | Tagged template `$queryRaw`. `sortBy` di-map dari `z.enum` ke `Prisma.sql` konstan. Row type eksplisit. Tanpa `$queryRawUnsafe`. |
-| HTTP status codes (backend-controller-routes) | yes | 200 read, 400 validasi, 401/403 middleware, 404 `NotFoundError`. Tidak ada 500 manual. |
+| HTTP status codes (backend-controller-routes) | yes | 200 read, 422 validasi, 401/403 middleware, 404 `NotFoundError`. Tidak ada 500 manual. |
 | Type safety — no any, Record<string, any>, bare Function (R001) | yes | Row type eksplisit untuk hasil raw. `COUNT`/`SUM` (bigint/numeric) dikonversi ke `number` di service, dengan tipe eksplisit. Return memakai DTO. |
 | No z.coerce.* — strict contract + shared validated boundary helpers (R009/F007) | yes | `zQueryNumber`, `zQueryBool`, `zDate`. |
 | Testing — unit + integration (backend-testing) | yes | §7: service test dengan DB nyata, routes test dengan `app.request`, `TEST_STAFF_ID` untuk 403. |
