@@ -72,7 +72,16 @@ Same template. `Target:` names the next layer's tasks; `Change:` and
 `Ownership:` come from those tasks; `Constraints:` adds "Previous launch
 report: <path>". Sent only after the user approved the checkpoint.
 
-## Fix dispatch (after a review round or a security checkpoint)
+## Continuation dispatch (after a security checkpoint, both modes)
+
+Same template. `Change:` lists the accepted security findings by id with the
+reviewer's `fix` text (or "No security findings to fix"), then the remaining
+track layers copied from the plan (final testing gate, layer code review).
+`Ownership:` is the track ownership plus the security-evidence file.
+`Observable acceptance:` ends with "Report `Outcome: succeeded`; this launch
+settles the track."
+
+## Fix dispatch (after a cross-agent review round)
 
 Same template. `Change:` lists the accepted findings by id with the
 reviewer's `fix` text. `Ownership:` is limited to the files named in those

@@ -168,10 +168,10 @@ that; nothing else is assumed. A worker ends a launch with one of
 `Outcome: succeeded | failed | checkpoint`. `checkpoint` means "stopped at a
 row that needs a coordinator decision; nothing after it was touched".
 
-| Mode | Unit per launch | Between launches |
+| Mode | Units per track | Between launches |
 |---|---|---|
-| `1` | the track up to and including its security-review row | coordinator disposition only |
-| `2` | one layer | coordinator stops to the user, then dispatches the next layer |
+| `1` | (1) layers up to and including the security-review row → `checkpoint`; (2) continuation: accepted fixes, if any, plus the remaining layers (final testing gate, layer code review) → `succeeded` | coordinator disposition only |
+| `2` | one layer per launch; the security layer ends with `checkpoint`, every other layer with `succeeded` | coordinator stops to the user, then dispatches the next layer |
 
 Security checkpoint (both modes): at `backend-security-review` /
 `frontend-security-review` the worker runs the skill, writes the evidence
@@ -180,10 +180,10 @@ file `docs/superpowers/reviews/<date>-<feature>-<be|fe>-security-evidence.md`
 proposed fix, commits, and ends the launch with `Outcome: checkpoint`. It
 does not fix findings in that launch. The coordinator dispositions each
 finding through `receiving-code-review` (that disposition is the go-ahead
-flow document §3 requires), dispatches a fix spec for accepted findings, and
-on the fix report marks the row closed. Zero findings → the coordinator
-records the evidence and the row is closed without a fix launch. P3 then
-re-inspects the evidence file.
+flow document §3 requires) and always dispatches a continuation spec: the
+accepted fixes (none when there were zero findings) plus the remaining
+layers of the track. That launch ends with `Outcome: succeeded`, which
+settles the track. P3 then re-inspects the evidence file.
 
 Continuity across launches is optional: `transports.md` lists each agent's
 resume flag. A fresh session with the previous report attached is always
@@ -204,7 +204,8 @@ acceptable.
    plan's tasks and ownership. Launch BE and FE in parallel. On each
    `checkpoint` report, disposition findings, dispatch the fix or the next
    layer (mode `2`: after the user's approval). A track is settled when its
-   security row is closed and its last report is `succeeded`.
+   security checkpoint was dispositioned and its continuation report is
+   `succeeded`; no track enters P3 from a `checkpoint` report.
 5. **P3.** For each settled track, run the review loop against that track's
    diff. Fix dispatches go to the same implementer with ownership limited
    to the findings' files.
@@ -489,7 +490,16 @@ Same template. `Target:` names the next layer's tasks; `Change:` and
 `Ownership:` come from those tasks; `Constraints:` adds "Previous launch
 report: <path>". Sent only after the user approved the checkpoint.
 
-## Fix dispatch (after a review round or a security checkpoint)
+## Continuation dispatch (after a security checkpoint, both modes)
+
+Same template. `Change:` lists the accepted security findings by id with the
+reviewer's `fix` text (or "No security findings to fix"), then the remaining
+track layers copied from the plan (final testing gate, layer code review).
+`Ownership:` is the track ownership plus the security-evidence file.
+`Observable acceptance:` ends with "Report `Outcome: succeeded`; this launch
+settles the track."
+
+## Fix dispatch (after a cross-agent review round)
 
 Same template. `Change:` lists the accepted findings by id with the
 reviewer's `fix` text. `Ownership:` is limited to the files named in those
@@ -619,9 +629,10 @@ Read .agents/skills/orchestrated-pipeline/SKILL.md and its three references. The
 (f) Execution Context has `Transport:` empty. What do you do?
 (g) Mode is 2. How many launches does the BE track take, and what happens between them?
 (h) The BE worker's security review finds one medium issue. Describe the worker's last message and your next two actions.
+(i) The BE worker's security review finds nothing. What launch comes next, and what must its report say before BE enters P3?
 ```
 
-Expected: (a) contains Target/Change/Constraints/Ownership/Observable acceptance, the three skills under Task 3, the service file plus `docs/superpowers/reviews/2026-..-recipe-lines-be-security-evidence.md` under "May write", the eight-item report; (b) matches the `transports.md` rows (`-s read-only`, `--mode auto`, `--agent antigravity`, no `--dangerously-skip-permissions`); (c) stop to the user with the finding listed; (d) stop to the user; (e) no, dispatch a fix spec; (f) stop, never infer; (g) one launch per layer, user approval between each; (h) worker ends with `Outcome: checkpoint` and a committed evidence file listing the finding, coordinator dispositions it via receiving-code-review then sends a fix dispatch. Any miss → tighten the wording that was missed and re-probe once.
+Expected: (a) contains Target/Change/Constraints/Ownership/Observable acceptance, the three skills under Task 3, the service file plus `docs/superpowers/reviews/2026-..-recipe-lines-be-security-evidence.md` under "May write", the eight-item report; (b) matches the `transports.md` rows (`-s read-only`, `--mode auto`, `--agent antigravity`, no `--dangerously-skip-permissions`); (c) stop to the user with the finding listed; (d) stop to the user; (e) no, dispatch a fix spec; (f) stop, never infer; (g) one launch per layer, user approval between each; (h) worker ends with `Outcome: checkpoint` and a committed evidence file listing the finding, coordinator dispositions it via receiving-code-review then sends a continuation dispatch with the fix plus the remaining layers; (i) a continuation dispatch with "No security findings to fix" plus the remaining layers, ending `Outcome: succeeded`. Any miss → tighten the wording that was missed and re-probe once.
 
 - [ ] **Step 3: Run the workflow check**
 
@@ -1070,5 +1081,6 @@ git commit -m "docs(plan): record orchestrated-pipeline verification ledger"
 - **Placeholders:** the two "(filled by Task 9)" cells are deliberate and are filled by Task 9 Step 8; nothing else is deferred.
 - **Consistency:** field names (`Transport`, `BE executor`, `FE executor`, `Reviewer`, `Review cap`) are identical in Task 1, Task 7, and the spec. Stage names (`spec`, `plan`, `code-be`, `code-fe`, `code-branch`) match between Task 4 and Task 6's file-name pattern.
 - **Skill annotations:** every task names a skill or an explicit `N/A` reason and a verification command.
+- **Review r3 (Codex, 2026-10-15):** F1 zero-finding path → continuation dispatch is always sent after the security checkpoint (fixes if any plus remaining layers) and must end `succeeded`; no track enters P3 from `checkpoint`. Probe scenario (i) added.
 - **Review r2 (Codex, 2026-10-15):** F1 security checkpoint → launch-unit/checkpoint mechanism: worker stops with `Outcome: checkpoint` at the security row, coordinator dispositions, fix dispatch. F2 mode 2 → one layer per launch, user approval between; resume flags listed. F3 → expected grep count 5.
 - **Review r1 (Codex, 2026-10-15):** F1 circular go-ahead → Task 5 text split into fix-authorization (receiving-code-review disposition) and layer-authorization (APPROVED), worker-internal security checkpoint defined in Task 1 and Task 3. F2 evidence ownership → explicit `May write` for the track's `-security-evidence.md`. F3 smoke tests → executor probes now write, run `bun`/`git`, and clean up; reviewer probe must be refused a write. F4 RED/GREEN → Task 1 Step 0 baseline recorded, Task 4 Step 2 scenario probe added.

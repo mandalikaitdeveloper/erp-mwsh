@@ -95,10 +95,10 @@ that; nothing else is assumed. A worker ends a launch with one of
 `Outcome: succeeded | failed | checkpoint`. `checkpoint` means "stopped at a
 row that needs a coordinator decision; nothing after it was touched".
 
-| Mode | Unit per launch | Between launches |
+| Mode | Units per track | Between launches |
 |---|---|---|
-| `1` | the track up to and including its security-review row | coordinator disposition only |
-| `2` | one layer | coordinator stops to the user, then dispatches the next layer |
+| `1` | (1) layers up to and including the security-review row → `checkpoint`; (2) continuation: accepted fixes, if any, plus the remaining layers (final testing gate, layer code review) → `succeeded` | coordinator disposition only |
+| `2` | one layer per launch; the security layer ends with `checkpoint`, every other layer with `succeeded` | coordinator stops to the user, then dispatches the next layer |
 
 Security checkpoint (both modes): at `backend-security-review` /
 `frontend-security-review` the worker runs the skill, writes the evidence
@@ -107,10 +107,10 @@ file `docs/superpowers/reviews/<date>-<feature>-<be|fe>-security-evidence.md`
 proposed fix, commits, and ends the launch with `Outcome: checkpoint`. It
 does not fix findings in that launch. The coordinator dispositions each
 finding through `receiving-code-review` (that disposition is the go-ahead
-flow document §3 requires), dispatches a fix spec for accepted findings, and
-on the fix report marks the row closed. Zero findings → the coordinator
-records the evidence and the row is closed without a fix launch. P3 then
-re-inspects the evidence file.
+flow document §3 requires) and always dispatches a continuation spec: the
+accepted fixes (none when there were zero findings) plus the remaining
+layers of the track. That launch ends with `Outcome: succeeded`, which
+settles the track. P3 then re-inspects the evidence file.
 
 Continuity across launches is optional: `transports.md` lists each agent's
 resume flag. A fresh session with the previous report attached is always
@@ -131,7 +131,8 @@ acceptable.
    plan's tasks and ownership. Launch BE and FE in parallel. On each
    `checkpoint` report, disposition findings, dispatch the fix or the next
    layer (mode `2`: after the user's approval). A track is settled when its
-   security row is closed and its last report is `succeeded`.
+   security checkpoint was dispositioned and its continuation report is
+   `succeeded`; no track enters P3 from a `checkpoint` report.
 5. **P3.** For each settled track, run the review loop against that track's
    diff. Fix dispatches go to the same implementer with ownership limited
    to the findings' files.
