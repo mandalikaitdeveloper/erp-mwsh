@@ -516,7 +516,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 **Interfaces:**
 - Consumes: `ResponseFGSchema` (`inventory/fg/fg.schema.ts`), `ResponseOutletSchema` (`outlet/outlet.schema.ts`).
-- Produces: `QueryIntegrationCatalogSchema`/`DTO` (output: `{ updated_since?: Date; cursor?: IntegrationCatalogCursorDTO; take: number; codes?: string[]; search?: string }`), `IntegrationCatalogCursorSchema`/`DTO` (= `IntegrationCatalogFullCursor | IntegrationCatalogIncrementalCursor`, yaitu `{ mode: "full"; slug }` atau `{ mode: "incremental"; updated_at: Date; slug }`), `encodeIntegrationCatalogCursor(cursor)`, type `IntegrationCatalogPage<T> = { items: T[]; next_cursor: string | null; server_time: Date }`, `integrationCatalogPageSchema(item)`, `ResponseIntegrationFGSchema`/`DTO`, `ResponseIntegrationOutletSchema`/`DTO`.
+- Produces: `QueryIntegrationCatalogSchema`/`DTO` (output: `{ updated_since?: Date; cursor?: IntegrationCatalogCursorDTO; take: number; codes?: string[]; search?: string }`), `IntegrationCatalogCursorSchema`/`DTO` (= `IntegrationCatalogFullCursor | IntegrationCatalogIncrementalCursor`, yaitu `{ mode: "full"; slug }` atau `{ mode: "incremental"; updated_at: Date; slug }`), `encodeIntegrationCatalogCursor(cursor)`, type `IntegrationCatalogPage<T> = { items: T[]; next_cursor: string | null; server_time: Date }`, `integrationCatalogPageOf(item)`, `ResponseIntegrationFGSchema`/`DTO`, `ResponseIntegrationOutletSchema`/`DTO`.
 
 - [ ] **Step 1: Tulis test yang gagal**
 
@@ -524,7 +524,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 ```ts
 import { expect, test } from "bun:test";
-import { QueryIntegrationCatalogSchema, encodeIntegrationCatalogCursor, integrationCatalogPageSchema } from "./catalog.schema.js";
+import { QueryIntegrationCatalogSchema, encodeIntegrationCatalogCursor, integrationCatalogPageOf } from "./catalog.schema.js";
 import { ResponseIntegrationFGSchema } from "./fg/fg.schema.js";
 import { ResponseIntegrationOutletSchema } from "./outlet/outlet.schema.js";
 
@@ -588,7 +588,7 @@ test("outlet item is strict and excludes supplies", () => {
 });
 
 test("page envelope is exactly { items, next_cursor, server_time }", () => {
-  const page = integrationCatalogPageSchema(ResponseIntegrationFGSchema);
+  const page = integrationCatalogPageOf(ResponseIntegrationFGSchema);
   const server_time = "2026-10-15T00:00:00.000Z";
   expect(page.safeParse({ items: [fg], next_cursor: null, server_time }).success).toBe(true);
   expect(page.safeParse({ items: [fg], next_cursor: "abc", server_time }).success).toBe(true);
@@ -675,7 +675,7 @@ export type QueryIntegrationCatalogDTO = z.infer<typeof QueryIntegrationCatalogS
 // server_time = jam server saat request diproses; consumer memakai server_time halaman pertama sebagai watermark (spec §7.6).
 export type IntegrationCatalogPage<T> = { items: T[]; next_cursor: string | null; server_time: Date };
 
-export const integrationCatalogPageSchema = <T extends z.ZodType>(item: T) =>
+export const integrationCatalogPageOf = <T extends z.ZodType>(item: T) =>
   z.object({ items: z.array(item), next_cursor: z.string().nullable(), server_time: zDate }).strict();
 ```
 
@@ -1584,7 +1584,7 @@ test("list args choose where/order/take per mode and combine filters with AND", 
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import app from "../../app.js";
 import prisma from "../../config/prisma.js";
-import { integrationCatalogPageSchema } from "@erp/shared/integration/catalog/catalog.schema";
+import { integrationCatalogPageOf } from "@erp/shared/integration/catalog/catalog.schema";
 import { ResponseIntegrationFGSchema } from "@erp/shared/integration/catalog/fg/fg.schema";
 import { ResponseIntegrationOutletSchema } from "@erp/shared/integration/catalog/outlet/outlet.schema";
 import { flushRedis } from "../setup.js";
@@ -1639,7 +1639,7 @@ describe("GET /catalog/finished-goods", () => {
     test("full sync walks by slug, hides soft-deleted rows, and matches the strict contract", async () => {
         const first = await get<{ slug: string }>("finished-goods?take=500");
         expect(first.status).toBe(200);
-        expect(integrationCatalogPageSchema(ResponseIntegrationFGSchema).safeParse(first.body.data).success).toBe(true);
+        expect(integrationCatalogPageOf(ResponseIntegrationFGSchema).safeParse(first.body.data).success).toBe(true);
         expect(ours(await walk("finished-goods", "take=2"), FG_PREFIX)).toEqual([0, 1, 2, 3, 4].map((i) => `${FG_PREFIX}${i}`));
     });
 
@@ -1735,7 +1735,7 @@ describe("GET /catalog/outlets", () => {
     test("full sync excludes soft-deleted outlets and returns numeric coordinates", async () => {
         const { status, body } = await get<{ slug: string; latitude: number | null }>("outlets?take=500");
         expect(status).toBe(200);
-        expect(integrationCatalogPageSchema(ResponseIntegrationOutletSchema).safeParse(body.data).success).toBe(true);
+        expect(integrationCatalogPageOf(ResponseIntegrationOutletSchema).safeParse(body.data).success).toBe(true);
         const mine = body.data.items.filter((i) => i.slug.startsWith(OUTLET_PREFIX));
         expect(mine.map((i) => i.slug)).toEqual([`${OUTLET_PREFIX}1`]);
         expect(mine[0]?.latitude).toBe(-6.2);
