@@ -17,8 +17,8 @@
 **Revisi:** plan direvisi setelah review Codex (`docs/superpowers/reviews/2026-10-15-internal-integration-api-plan-codex-review.md`): F1 (digantikan R2: registry key), F2 generation counter, F3 replay window, F4 rekonsiliasi full sync, F5 error form; filter `codes`/`search` dari kebutuhan Ecommerce.
 
 ## Execution Context
-- Execution mode: `PENDING`
-- Executor: `PENDING`
+- Execution mode: `FULL EXECUTION` (dipilih user: `1`, 2026-10-15)
+- Executor: Claude (sesi ini, inline via `executing-plans`)
 - Base: `main` @ `f855e6f1`; branch `feature/internal-integration-api` (spec commit `07ac5c56`).
 - Working directory: repo root `/Users/mandalika/Documents/Mandalika/ERP-FLAMBOYAN`.
 - Contract commit (diisi setelah Task 4): `PENDING`.
