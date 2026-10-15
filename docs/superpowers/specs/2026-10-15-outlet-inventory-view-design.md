@@ -231,6 +231,9 @@ Semua schema di-import dari `@erp/shared/outlet/stock/stock.schema`. Tidak ada m
 - `validateSearch` memakai `QueryOutletStockSchema`. Loader memanggil `ensureQueryData`.
 - Sidebar: item "Stok Outlet", `url: "/outlet/stock"`, `perm: PERMISSIONS.outlet.stockRead`.
   Letakkan item tepat di bawah "Daftar Outlet".
+- Sidebar: tambah `PERMISSIONS.outlet.stockRead` ke array `perm` grup induk "Toko / Outlet"
+  (`sidebar.config.ts`). `filterSidebarItems` memeriksa izin induk sebelum anak. Tanpa
+  perubahan ini, user dengan `outlet:stock:read` saja tidak melihat menu.
 - Toolbar: input search (debounce lewat URL search), shadcn `Select` untuk tipe, dan
   `MonthPicker` (`components/ui/form/month-picker.tsx`).
 - Tabel `DataTableView`. Kolom: Kode, Nama Outlet, Tipe, SKU berstok, Total Qty,
@@ -243,8 +246,10 @@ Semua schema di-import dari `@erp/shared/outlet/stock/stock.schema`. Tidak ada m
 - Guard: `requirePermission(context.store, [PERMISSIONS.outlet.read, PERMISSIONS.outlet.stockRead])` (any-of).
 - Search params: `QueryOutletStockDetailSchema` (bulan, search FG, `include_zero`, paginasi, sort).
 - Loader: prefetch `outletQueries.detail(slug)` hanya jika user punya `outlet:read`.
-  Prefetch `outletStockQueries.detail(...)` hanya jika user punya `outlet:stock:read`.
-  Super admin dianggap punya keduanya.
+  Prefetch `outletStockQueries.detail(...)` hanya jika user punya `outlet:stock:read`
+  dan outlet tidak ada di trash (lihat tabel trash di bawah).
+  Super admin dianggap punya keduanya. Loader memakai `prefetchQuery` untuk query stok,
+  sehingga 404 dari stok tidak menggagalkan loader. Komponen membaca status query.
 - Header halaman: code, nama, dan tipe outlet. Sumber data:
   `GET /outlet/:slug` jika user punya `outlet:read`, jika tidak dari `outlet` di response stok.
 - Kartu info (telepon, alamat, warehouse pemasok, koordinat) ada di dalam `<Can perm={outlet.read}>`.
@@ -253,8 +258,22 @@ Semua schema di-import dari `@erp/shared/outlet/stock/stock.schema`. Tidak ada m
   - Toolbar: search FG, `MonthPicker`, shadcn `Switch` "Tampilkan qty 0".
   - Tabel: Kode FG, Nama FG, Kategori, Ukuran (`size` + `unit_name`, contoh "50 ml"), Qty, Update terakhir. Paginasi 25.
   - Empty state: "Belum ada data stok untuk outlet ini."
-- Halaman ini tidak punya tombol adjust, import, edit, atau hapus.
+- Halaman ini tidak punya tombol adjust, import, edit, hapus, atau restore.
 - Outlet tidak ditemukan (404): tampilkan state not-found dengan pola yang sama seperti detail warehouse.
+
+Perilaku outlet di trash (`deleted_at` tidak null). `GET /outlet/:slug` tetap mengembalikan
+outlet di trash (`outlet.service.ts:128`). Spec ini tidak mengubah endpoint itu.
+`GET /outlet/stock/:slug` mengembalikan 404 untuk outlet di trash (§5.3).
+
+| Izin user | Info outlet | Kartu stok |
+| --- | --- | --- |
+| `outlet:read` saja | Tampil, dengan badge "Di trash" | Tidak dirender (`<Can>`) |
+| `outlet:stock:read` saja | Tidak dirender | Query stok 404 → state not-found satu halaman |
+| Keduanya | Tampil, dengan badge "Di trash" | Query stok tidak dijalankan (`enabled: false` jika `deleted_at != null`). Kartu menampilkan "Stok tidak tersedia untuk outlet di trash." |
+
+Jika user punya kedua izin, info outlet aktif, tetapi query stok mengembalikan 404
+(outlet dihapus di antara dua request), kartu stok menampilkan "Outlet tidak ditemukan."
+Kartu info tetap tampil.
 
 ### 6.4 Aturan UI
 
@@ -304,7 +323,10 @@ queries, dan hooks memakai TDD. Komponen presentasi diverifikasi secara visual
 - Service: URL `/outlet/stock` dan `/outlet/stock/:slug`, mapping query param, dan
   propagasi `ApiClientError`.
 - Queries: query key berisi slug dan seluruh query. Key berbeda saat bulan berbeda.
-- `sidebar.permissions.test.ts`: item "Stok Outlet" tampil hanya dengan `outlet:stock:read`.
+- `sidebar.permissions.test.ts`: grup "Toko / Outlet" dan item "Stok Outlet" tampil untuk
+  user yang hanya punya `outlet:stock:read`. Item "Stok Outlet" tidak tampil tanpa izin itu.
+- Logic kondisi query di halaman detail (helper murni atau hook): query stok aktif atau
+  tidak untuk setiap kombinasi izin × status trash pada tabel §6.3.
 
 **Visual** (screenshot browser, disimpan sebagai evidence):
 
@@ -312,6 +334,7 @@ queries, dan hooks memakai TDD. Komponen presentasi diverifikasi secara visual
 - `/outlet/$slug` untuk user dengan kedua izin.
 - `/outlet/$slug` untuk user dengan `outlet:stock:read` saja (kartu info tersembunyi).
 - `/outlet/$slug` dengan toggle qty 0 aktif, dan outlet tanpa stok.
+- `/outlet/$slug` untuk outlet di trash, dengan setiap kombinasi izin pada tabel §6.3.
 - Lebar mobile tanpa scroll horizontal di level halaman.
 
 ## 8. Risiko dan hal terbuka
