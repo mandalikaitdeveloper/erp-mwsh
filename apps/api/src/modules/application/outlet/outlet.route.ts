@@ -9,6 +9,7 @@ import {
 import createUploadRoute from "./upload/upload.route.js";
 import createViewRoute from "./view/view.route.js";
 import createSafetyStockRoute from "./safety-stock/safety-stock.route.js";
+import createStockRoute from "./stock/stock.route.js";
 import type { RequestUser } from "../../../types/index.js";
 
 const outletRoute = new Hono<{ Variables: { user: RequestUser } }>();
@@ -31,6 +32,7 @@ outletRoute.route("/bardat/upload", createUploadRoute("BARDAT"));
 outletRoute.route("/sales/safety-stock", createSafetyStockRoute());
 outletRoute.route("/sales", createViewRoute("SALES"));
 outletRoute.route("/bardat", createViewRoute("BARDAT"));
+outletRoute.route("/stock", createStockRoute());
 
 // Collection routes
 outletRoute.get("/",
