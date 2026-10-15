@@ -139,7 +139,12 @@ For brainstorming, design, specification, or planning, read and follow
 `.agents/prompt-brainstorming.md`. For execution of an approved spec/plan,
 read and follow `.agents/prompt-execution.md` before implementation. For a
 cross-agent review of another agent's plan or code, follow
-`.agents/prompt-review.md`.
+`.agents/prompt-review.md`. To run a feature end to end with multiple agents
+(coordinator + BE/FE workers + cross-agent reviewer), follow
+`.agents/prompt-pipeline.md` and the `orchestrated-pipeline` skill; when this
+session runs inside an Orca terminal, workers may be dispatched as Orca
+supervised workers, otherwise as direct CLI launches, and the user confirms the
+transport in the plan's Execution Context.
 
 Apply that guide's bounded workflow contract and detailed layer maps; do not
 use older skill examples to bypass its prerequisite gates. Hosting-platform
