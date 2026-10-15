@@ -128,8 +128,15 @@ acceptable.
    usual. After each of spec and plan is drafted and committed, run the
    review loop in `references/review-loop.md`. Present the clean artifact
    for approval. Collect Execution Context.
-2. **Slots.** Before P1, write the test-slot table from
-   `references/worker-spec.md` into the plan.
+2. **Readiness.** Still in session 1, after Execution Context is filled:
+   for every agent row the context selects, confirm `references/transports.md`
+   records a passing smoke test for that exact command on this machine (and,
+   for `orca`, that this session is an Orca terminal). A row without a
+   passing probe, or whose probe failed, stops here: report it in the
+   session-2 format and let the user choose a verified alternative or
+   explicitly approve a broader permission flag, recorded in the plan.
+   Then write the test-slot table from `references/worker-spec.md` into the
+   plan.
 3. **P1.** Build the worker spec for the contract-lock tasks, launch the BE
    executor per `references/transports.md`, wait, validate the report,
    record the contract SHA in the plan.
@@ -158,6 +165,7 @@ path.
 Stop to the user, in the session-2 report format, when:
 
 - any Execution Context field is empty or `PENDING`;
+- a selected transport row has no passing smoke test on this machine;
 - flow document §3 FULL stops apply: material ambiguity, failed baseline,
   destructive action, unresolved external blocker;
 - a review returns `BLOCKED`;

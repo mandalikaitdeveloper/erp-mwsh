@@ -44,15 +44,16 @@ Author/builder: [Claude Code | Codex CLI | AGY CLI]
 
 Target:
 - Spec: [path]
-- Plan: [path]
+- Plan: [path, atau "-" pada tahap SPEC karena plan belum ada]
 - Diff (khusus CODE): git diff [base SHA]..[commit SHA]
 - Ronde: [1–5]; temuan ronde sebelumnya dan disposisinya: [path atau "-"]
 
 Wajib:
 1. Baca `AGENTS.md`, `CLAUDE.md`, `docs/ai-development-flow.md`, dan
    `docs/product-context.md`.
-2. Baca spec dan plan penuh, lalu kode yang relevan. Untuk CODE, buka setiap file
-   yang berubah atau baru, termasuk test.
+2. Baca spec penuh; pada tahap PLAN dan CODE baca juga plan penuh (tahap SPEC
+   tidak punya plan, jangan BLOCKED karena itu). Lalu kode yang relevan. Untuk
+   CODE, buka setiap file yang berubah atau baru, termasuk test.
 3. Terapkan aturan yang relevan: `docs/conventions/sop-design-rules.md`,
    `docs/conventions/frontend-sop-design-rules.md`,
    `docs/conventions/testing-policy.md`, serta `docs/DESIGN.md` bila file itu

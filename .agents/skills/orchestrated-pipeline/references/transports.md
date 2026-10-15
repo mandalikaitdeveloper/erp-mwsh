@@ -20,7 +20,7 @@ version-matched guide for any command not shown here.
 | BE executor = Claude | `claude -p --permission-mode acceptEdits --model <model> "$(cat "$SPEC")" > "$OUT" 2>&1` | argument | process exit | `$OUT` |
 | BE executor = Codex | `codex exec -s workspace-write -c approval_policy=never -C "$PWD" -m <model> -o "$OUT" - < "$SPEC" > "$OUT.log" 2>&1` | stdin | process exit | `$OUT` (final message only); `$OUT.log` (full trace). `--full-auto` is rejected by the installed Codex; this form was verified. |
 | BE executor = OpenCode | `opencode run --auto -m <provider/model> "$(cat "$SPEC")" > "$OUT" 2>&1` | argument | process exit | `$OUT`. Not yet verified on this machine (see smoke-test table). |
-| FE executor = AGY | `agy --mode auto --model <model> --print "$(cat "$SPEC")" > "$OUT" 2>&1` | argument (`--print` must be the last flag: it consumes the next argument as the prompt) | process exit | `$OUT`. See the AGY note below: headless writes are denied on this machine until permissions are granted. |
+| FE executor = AGY | **no verified command yet** — candidate `agy --model <model> --print "$(cat "$SPEC")" > "$OUT" 2>&1` after AGY project grants are configured, or `agy --dangerously-skip-permissions --model <model> --print "..."` with the user's explicit approval recorded in the plan (`--print` must be the last flag: it consumes the next argument as the prompt) | argument | process exit | `$OUT`. The readiness check in `SKILL.md` stops session 1 until one candidate has a passing smoke-test row below. |
 
 Parallel fan-out: run each launch with `run_in_background` (or `&` plus
 `wait` in a shell) and record the process id in the ledger. Timeout: 60
