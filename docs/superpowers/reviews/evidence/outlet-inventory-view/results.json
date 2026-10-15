@@ -1,0 +1,82 @@
+[
+ {
+  "case": "A1 staff without perm: no 'Stok Outlet' menu",
+  "ok": true,
+  "note": ""
+ },
+ {
+  "case": "A2 staff without perm: /outlet/stock redirects",
+  "ok": true,
+  "note": "http://localhost:3001/"
+ },
+ {
+  "case": "B1 summary default renders 29 outlets",
+  "ok": true,
+  "note": ""
+ },
+ {
+  "case": "B2 type=ONLINE shows 4 rows",
+  "ok": true,
+  "note": "rows=4"
+ },
+ {
+  "case": "B3 empty search state",
+  "ok": true,
+  "note": ""
+ },
+ {
+  "case": "B5 outlet list links to detail",
+  "ok": true,
+  "note": ""
+ },
+ {
+  "case": "B6 detail both perms: info + stock card",
+  "ok": true,
+  "note": ""
+ },
+ {
+  "case": "B7 include_zero renders",
+  "ok": true,
+  "note": ""
+ },
+ {
+  "case": "B4 summary mobile no page h-scroll",
+  "ok": true,
+  "note": ""
+ },
+ {
+  "case": "B8 detail mobile no page h-scroll",
+  "ok": true,
+  "note": ""
+ },
+ {
+  "case": "B* no page/console errors",
+  "ok": false,
+  "note": "console.error: Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+ },
+ {
+  "case": "C1 stock-only: 'Stok Outlet' visible, 'Daftar Outlet' hidden",
+  "ok": false,
+  "note": ""
+ },
+ {
+  "case": "C2 stock-only: summary renders",
+  "ok": true,
+  "note": ""
+ },
+ {
+  "case": "C3 stock-only: info card hidden, header present",
+  "ok": true,
+  "note": "MP KARAWACI"
+ },
+ {
+  "case": "C* no page/console errors",
+  "ok": false,
+  "note": "console.error: Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+ },
+ {
+  "case": "Cleanup: staff-purchasing permissions restored",
+  "ok": true,
+  "note": "10 perms"
+ }
+]

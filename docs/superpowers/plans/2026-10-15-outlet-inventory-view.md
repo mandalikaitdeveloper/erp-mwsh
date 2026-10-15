@@ -1862,3 +1862,10 @@ The PR body lists: summary, endpoints, permission, screenshots path, verificatio
 | P3 BE code review r2 | codex:gpt-6.1-sol | cli | ea330d96 | `codex exec -s read-only` | APPROVED, no findings | `docs/superpowers/reviews/2026-10-15-outlet-inventory-view-code-be-review-r2.md` |
 | P2 FE Task 14 continuation | agy:gemini-3.8-flash-high | orca | ea330d96 → ac6baa0f | `worker-start --terminal` (ctx_66640156fbc8) | worker_done succeeded; gate 0 (1310 tests); test:ui 0 (1038 tests); check:security 0 | Commits 0070c1b3, ac6baa0f. Visual evidence pending (captured at P4). |
 | P3 FE code review r1 | codex:gpt-6.1-sol | cli | ac6baa0f | `codex exec -s read-only` | APPROVED, 1 low (row click) rejected with evidence | `docs/superpowers/reviews/2026-10-15-outlet-inventory-view-code-fe-review-r1.md` |
+| P4 product context | coordinator | — | 48124f93 → c2de135e | edit `docs/product-context.md` | — | Implementation Status line for the outlet stock view |
+| P4 check:workflow | coordinator | — | c2de135e | `bun run check:workflow` | 0 | 0 error |
+| P4 root gate | coordinator | — | c2de135e | `bun run gate` | 0 | turbo 4/4 successful |
+| P4 check:security | coordinator | — | c2de135e | `bun run check:security -- --base main --head HEAD` | 0 | PASS, 51 changed files, 2 scopes |
+| P4 check:parity | coordinator | — | c2de135e | `bun run check:parity` | 0 | 0 error, 0 warn |
+| P4 API full suite | coordinator (slot flamboyan_test / Redis 2) | — | c2de135e | `NODE_ENV=test bun run test` (apps/api) | 1 | 3360 pass, 2 fail: `forecast-growth.seed.test.ts` refuses to seed without `SEED_TARGET_DB` (guard 5181c7a9 is on main; branch does not touch prisma/, src/lib, or forecast tests). Rerun with `SEED_TARGET_DB=flamboyan_test`: 2 pass. Pre-existing environment issue, not a regression. Slot released. |
+| P4 visual verification | coordinator | — | c2de135e | Playwright + Chrome (dev DB; temporary `outlet:stock:read` on `staff-purchasing`, restored) | 13/13 PASS after C1 rerun | `docs/superpowers/reviews/evidence/outlet-inventory-view/README.md`. Blocked: trashed outlet, table with stock rows (no dev fixture). |
