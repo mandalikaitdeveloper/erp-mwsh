@@ -17,4 +17,14 @@ describe("logger metadata serialization", () => {
             },
         });
     });
+
+    test("redacts integration api keys even when nested under a non-sensitive name", () => {
+        expect(serializeLogValue({
+            api_key: "erp_abcdefgh_secret",
+            data: { api_key: "erp_abcdefgh_secret", label: "prod" },
+        })).toEqual({
+            api_key: "[REDACTED]",
+            data: { api_key: "[REDACTED]", label: "prod" },
+        });
+    });
 });

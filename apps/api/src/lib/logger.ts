@@ -1,7 +1,7 @@
 import winston from "winston";
 import { env } from "../config/env.js";
 
-const SENSITIVE_KEY = /^(password|token|secret|key|authorization|cookie|auth|credential|hash)/i;
+const SENSITIVE_KEY = /^(password|token|secret|key|api_key|authorization|cookie|auth|credential|hash)/i;
 
 export function serializeLogValue(obj: unknown, depth = 0): unknown {
     if (depth > 5 || typeof obj !== "object" || obj === null) return obj;
