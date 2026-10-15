@@ -3329,8 +3329,10 @@ export function useActionIntegrationClient() {
         onSuccess: () => { setNotif({ title: TITLE, message: "Client diaktifkan" }); void invalidate(); },
         onError: onError("Gagal mengaktifkan client"),
     });
-    // Secret hanya dikembalikan ke pemanggil (state lokal dialog); tidak pernah ditulis ke query cache.
+    // Secret hanya dikembalikan ke pemanggil (state lokal dialog); tidak ditulis ke query cache.
+    // gcTime 0: tanpa ini hasil mutation (berisi plaintext key) tetap di mutation cache ±5 menit setelah reset().
     const createKey = useMutation<ResponseIntegrationApiKeyCreatedDTO, ApiClientError, { code: string; body: RequestIntegrationApiKeyDTO }>({
+        gcTime: 0,
         mutationFn: ({ code, body }) => integrationClientService.createKey(code, body),
         onSuccess: () => { void invalidate(); },
     });
@@ -3769,7 +3771,7 @@ const EMPTY: ApiKeyFormValues = { label: "", expires_on: "" };
 export function ApiKeyCreateDialog({ code, open, onClose }: Props) {
     const { createKey } = useActionIntegrationClient();
     const form = useForm<ApiKeyFormValues>({ resolver: zodResolver(ApiKeyFormSchema), defaultValues: EMPTY });
-    // Plaintext key hanya di state lokal; dihapus (beserta hasil mutation) saat dialog ditutup.
+    // Plaintext key hanya di state lokal; reset() + gcTime 0 pada mutation membuang hasilnya dari mutation cache.
     const [secret, setSecret] = useState<string | null>(null);
     const [copied, setCopied] = useState(false);
 

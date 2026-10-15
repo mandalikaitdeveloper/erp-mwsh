@@ -45,6 +45,16 @@ describe("useActionIntegrationClient", () => {
         expect(JSON.stringify(qc.getQueryCache().getAll().map((q) => q.state.data))).not.toContain(SECRET);
     });
 
+    test("the secret does not linger in the mutation cache once the dialog resets the mutation", async () => {
+        createKeyMock.mockResolvedValue({ key_prefix: "k7f3a9c2", api_key: SECRET });
+        const { qc, wrapper } = setup();
+        const { result } = renderHook(() => useActionIntegrationClient(), { wrapper });
+        await act(async () => { await result.current.createKey.mutateAsync({ code: "pos", body: { label: "prod" } }); });
+        act(() => result.current.createKey.reset());
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+        expect(JSON.stringify(qc.getMutationCache().getAll().map((mutation) => mutation.state.data))).not.toContain(SECRET);
+    });
+
     test("revokeKey calls the service with code and prefix", async () => {
         revokeKeyMock.mockResolvedValue({ code: "pos" });
         const { wrapper } = setup();

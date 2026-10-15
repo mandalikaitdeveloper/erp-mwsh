@@ -22,7 +22,7 @@ const EMPTY: ApiKeyFormValues = { label: "", expires_on: "" };
 export function ApiKeyCreateDialog({ code, open, onClose }: Props) {
     const { createKey } = useActionIntegrationClient();
     const form = useForm<ApiKeyFormValues>({ resolver: zodResolver(ApiKeyFormSchema), defaultValues: EMPTY });
-    // Plaintext key hanya di state lokal; dihapus (beserta hasil mutation) saat dialog ditutup.
+    // Plaintext key hanya di state lokal; reset() + gcTime 0 pada mutation membuang hasilnya dari mutation cache.
     const [secret, setSecret] = useState<string | null>(null);
     const [copied, setCopied] = useState(false);
 
