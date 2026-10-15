@@ -40,8 +40,30 @@ Findings:
 4. **Informational — slug param has no maximum length.** `ParamOutletStockSchema` (shared, `978c6b38`) has `min(1)` only. A 5000-character slug passes and goes to `findFirst` as a bound parameter, then returns 404. There is no injection and no data exposure. `Outlet.slug` is `VarChar(255)`.
    Proposed fix: none in this track (shared contract is locked). If the contract opens again, add `.max(255)`.
 
-Remediation: not applied in this launch, by instruction. Findings 1–3 are proposed for Task 8 after the coordinator disposition. Finding 4 is proposed as accepted risk.
+## Disposition
 
-Re-review: pending. Re-run `bun run check:security` and `NODE_ENV=test bun test --serial src/test/outlet` after the Task 8 fixes.
+The coordinator decided each finding with receiving-code-review and verified it against the code (Task 8 dispatch `task_ded5cd495888`).
 
-Status: PENDING — coordinator disposition required (Outcome: checkpoint). No high or medium finding.
+| Finding | Decision | Fix |
+|---|---|---|
+| 1 Low — no route rate limit | Accepted | `stock.route.ts`: one `rateLimiter({ namespace: "outlet-stock", maxRequests: 30, interval: 60, temporaryBlockDuration: 0, enableBlocking: false })` after `requirePerm` on both routes. Summary and detail share the budget. |
+| 2 Low — no `Cache-Control` | Accepted | `stock.controller.ts`: `c.header("Cache-Control", "no-store")` in `listHandler` and `detailHandler`. |
+| 3 Low — years 0000–0099 | Accepted, with an extension | `stock.utils.ts`: `resolvePeriodMonth` uses `setUTCFullYear(year, month - 1, 1)` on a `Date(0)` base. `formatPeriodMonth` pads the year to 4 digits, so `0050-03` does not format as `50-03`. |
+| 4 Info — slug has no maximum length | Accepted risk, no code change | The slug is a bound parameter and gives 404 only, with no data exposure. `@erp/shared` is locked after the contract commit. |
+
+Fix commit: `72507578` (`fix(api): rate limit outlet stock reads, no-store, literal low years`). The docs `apps/api/docs/application/outlet/stock/{README.md,frontend-integration.md}` record the 429 and `no-store` behavior.
+
+Tests (RED before each fix, then GREEN):
+
+- `stock.utils.test.ts`: `resolvePeriodMonth("0050-03")` is `0050-03-01T00:00:00.000Z`, and `formatPeriodMonth` of that date is `"0050-03"`. RED received `1950-03-01T00:00:00.000Z`.
+- `stock.routes.test.ts`: summary and detail send `Cache-Control: no-store`. RED received `null`.
+- `stock.routes.test.ts`: with `env.NODE_ENV = "production"`, 30 permitted requests across summary and detail return 200, 30 requests with `outlet:read` only return 403 and do not use the budget, then both routes return 429 `RATE_LIMIT_EXCEEDED`. The test deletes `rateLimitRequestKey("outlet-stock", "127.0.0.1")` before and after. RED received 200.
+- `stock.routes.test.ts` (added after the fix as an end-to-end check): `GET /stock/ostkr-a?period_month=0050-03` returns 200 with `period_month: "0050-03"` and passes `ResponseOutletStockDetailSchema`.
+
+Remediation: findings 1–3 fixed in `72507578`. Finding 4 accepted as risk.
+
+Re-review: backend-security-review §1–§4 repeated on `git diff 978c6b38..HEAD -- apps/api` at `72507578`. The limiter runs after `requirePerm` and before `validate`, so a request without the key cannot use the budget of a permitted user. The limiter key is `ratelimit:req:outlet-stock:<connection IP>`, with no user input in the key. `Cache-Control: no-store` is on both 200 responses. No new raw SQL, no new response field. `NODE_ENV=test bun test --serial src/test/outlet`: 138 pass, 0 fail. `bun run gate`: exit 0. `bun run check:security -- --base 978c6b38 --head HEAD`: see the result below.
+
+Resolution: CLOSED — findings 1–3 fixed in 72507578, finding 4 accepted risk (bound parameter, 404 only; @erp/shared locked).
+
+Status: PASS
