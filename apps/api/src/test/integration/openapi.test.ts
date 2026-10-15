@@ -55,3 +55,20 @@ test("codes length limits document both rejections: 1901–2000 is 422, >2000 is
     expect(codes?.description).toContain("lebih dari 2000 karakter → 400 INVALID_INPUT");
     expect(op.responses["400"].description).toContain("INVALID_INPUT");
 });
+
+test("every catalog field has a description and every description sentence has at most 25 words (ASD-STE100)", () => {
+    const doc = buildIntegrationOpenApi();
+    const schemas = doc.components.schemas as Record<string, { properties?: Record<string, { description?: string }> }>;
+    for (const name of ["IntegrationFG", "IntegrationOutlet"]) {
+        for (const [field, prop] of Object.entries(schemas[name]?.properties ?? {})) {
+            expect(prop.description, `${name}.${field}`).toBeTruthy();
+        }
+    }
+    const descriptions = [...JSON.stringify(doc).matchAll(/"description":"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]!);
+    expect(descriptions.length).toBeGreaterThan(20);
+    for (const text of descriptions) {
+        for (const sentence of text.split(/(?<=\.)\s+/)) {
+            expect(sentence.split(/\s+/).filter(Boolean).length, sentence).toBeLessThanOrEqual(25);
+        }
+    }
+});

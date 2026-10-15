@@ -3,7 +3,7 @@
   "info": {
     "title": "ERP Integration API",
     "version": "1.0.0",
-    "description": "API server-to-server untuk aplikasi internal. Autentikasi: Authorization: Bearer erp_<prefix>_<secret>. Abaikan field yang tidak dikenal."
+    "description": "API server-to-server untuk aplikasi internal. Panggil API ini hanya dari server backend Anda. Kirim header Authorization: Bearer erp_<prefix>_<secret>. Abaikan field yang tidak dikenal."
   },
   "servers": [
     {
@@ -28,7 +28,7 @@
             "name": "updated_since",
             "in": "query",
             "required": false,
-            "description": "ISO-8601 date-time. Mengaktifkan incremental sync (record dengan updated_at > nilai ini, termasuk yang dihapus).",
+            "description": "Waktu ISO-8601. Bila diisi, ERP mengirim record dengan updated_at lebih besar dari nilai ini. ERP juga mengirim record yang dihapus.",
             "schema": {
               "type": "string",
               "format": "date-time"
@@ -38,7 +38,7 @@
             "name": "cursor",
             "in": "query",
             "required": false,
-            "description": "Nilai next_cursor dari halaman sebelumnya pada mode yang sama (full atau incremental).",
+            "description": "Isi dengan next_cursor dari halaman sebelumnya. Pakai mode sync yang sama (full atau incremental).",
             "schema": {
               "type": "string"
             }
@@ -47,6 +47,7 @@
             "name": "take",
             "in": "query",
             "required": false,
+            "description": "Jumlah record per halaman.",
             "schema": {
               "type": "integer",
               "minimum": 1,
@@ -58,7 +59,7 @@
             "name": "codes",
             "in": "query",
             "required": false,
-            "description": "Daftar code dipisah koma: 1–100 kode, unik, total maksimal 1900 karakter (1901–2000 karakter → 422 VALIDATION_ERROR; lebih dari 2000 karakter → 400 INVALID_INPUT dari sanitizer global; pecah menjadi beberapa request).",
+            "description": "Daftar code, dipisah koma. Isi 1–100 code yang unik. Panjang total maksimal 1900 karakter. Panjang 1901–2000 karakter → 422 VALIDATION_ERROR. Panjang lebih dari 2000 karakter → 400 INVALID_INPUT dari sanitizer global. Bila daftar terlalu panjang, bagi daftar menjadi beberapa request.",
             "schema": {
               "type": "string",
               "maxLength": 1900
@@ -68,7 +69,7 @@
             "name": "search",
             "in": "query",
             "required": false,
-            "description": "Cari di code atau name (case-insensitive).",
+            "description": "Cari teks di code atau name. Huruf besar dan huruf kecil dianggap sama.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -100,7 +101,7 @@
                         "next_cursor",
                         "server_time"
                       ],
-                      "description": "Full sync (tanpa updated_since): record aktif urut slug. Incremental (dengan updated_since): urut (updated_at, slug), termasuk tombstone deleted_at. next_cursor null = halaman terakhir.",
+                      "description": "Satu halaman data. Full sync (tanpa updated_since) mengirim record aktif, urut slug. Incremental sync (dengan updated_since) mengirim semua perubahan, urut updated_at lalu slug. Incremental sync juga mengirim record yang dihapus (deleted_at terisi).",
                       "properties": {
                         "items": {
                           "type": "array",
@@ -112,12 +113,13 @@
                           "type": [
                             "string",
                             "null"
-                          ]
+                          ],
+                          "description": "Cursor untuk halaman berikutnya. Bila null, halaman ini adalah halaman terakhir."
                         },
                         "server_time": {
                           "type": "string",
                           "format": "date-time",
-                          "description": "Jam server saat request diproses. Simpan nilai halaman pertama sebuah run sebagai watermark."
+                          "description": "Waktu server saat ERP memproses request. Simpan nilai dari halaman pertama sebagai watermark."
                         }
                       }
                     }
@@ -127,7 +129,7 @@
             }
           },
           "400": {
-            "description": "INVALID_INPUT — query param melebihi 2000 karakter atau mengandung null byte (ditolak sanitizer global sebelum validasi schema; tanpa details).",
+            "description": "INVALID_INPUT. Satu query param lebih dari 2000 karakter atau berisi null byte. Sanitizer global menolak request sebelum validasi schema. Response tidak berisi details.",
             "content": {
               "application/json": {
                 "schema": {
@@ -137,7 +139,7 @@
             }
           },
           "401": {
-            "description": "INTEGRATION_UNAUTHORIZED — key tidak ada, salah format, tidak dikenal, revoked, atau expired.",
+            "description": "INTEGRATION_UNAUTHORIZED. Key tidak ada, salah format, tidak dikenal, sudah di-revoke, atau sudah kedaluwarsa.",
             "content": {
               "application/json": {
                 "schema": {
@@ -147,7 +149,7 @@
             }
           },
           "403": {
-            "description": "INTEGRATION_CLIENT_SUSPENDED atau INTEGRATION_FORBIDDEN_SCOPE.",
+            "description": "INTEGRATION_CLIENT_SUSPENDED: admin menangguhkan client. INTEGRATION_FORBIDDEN_SCOPE: client tidak punya scope untuk endpoint ini.",
             "content": {
               "application/json": {
                 "schema": {
@@ -157,7 +159,7 @@
             }
           },
           "422": {
-            "description": "VALIDATION_ERROR — query tidak valid (lihat details).",
+            "description": "VALIDATION_ERROR. Query tidak valid. Lihat details untuk field yang salah.",
             "content": {
               "application/json": {
                 "schema": {
@@ -167,7 +169,7 @@
             }
           },
           "429": {
-            "description": "RATE_LIMIT_EXCEEDED — batas per client terlampaui atau IP terkena batas global; RATE_LIMIT_BLOCKED — IP diblokir sementara karena terus melampaui batas global. Keduanya menyertakan Retry-After (detik).",
+            "description": "RATE_LIMIT_EXCEEDED: client atau IP melewati batas request. RATE_LIMIT_BLOCKED: ERP memblokir IP sementara karena IP terus melewati batas global. Tunggu sesuai header Retry-After (detik), lalu ulangi request.",
             "content": {
               "application/json": {
                 "schema": {
@@ -198,7 +200,7 @@
             "name": "updated_since",
             "in": "query",
             "required": false,
-            "description": "ISO-8601 date-time. Mengaktifkan incremental sync (record dengan updated_at > nilai ini, termasuk yang dihapus).",
+            "description": "Waktu ISO-8601. Bila diisi, ERP mengirim record dengan updated_at lebih besar dari nilai ini. ERP juga mengirim record yang dihapus.",
             "schema": {
               "type": "string",
               "format": "date-time"
@@ -208,7 +210,7 @@
             "name": "cursor",
             "in": "query",
             "required": false,
-            "description": "Nilai next_cursor dari halaman sebelumnya pada mode yang sama (full atau incremental).",
+            "description": "Isi dengan next_cursor dari halaman sebelumnya. Pakai mode sync yang sama (full atau incremental).",
             "schema": {
               "type": "string"
             }
@@ -217,6 +219,7 @@
             "name": "take",
             "in": "query",
             "required": false,
+            "description": "Jumlah record per halaman.",
             "schema": {
               "type": "integer",
               "minimum": 1,
@@ -228,7 +231,7 @@
             "name": "codes",
             "in": "query",
             "required": false,
-            "description": "Daftar code dipisah koma: 1–100 kode, unik, total maksimal 1900 karakter (1901–2000 karakter → 422 VALIDATION_ERROR; lebih dari 2000 karakter → 400 INVALID_INPUT dari sanitizer global; pecah menjadi beberapa request).",
+            "description": "Daftar code, dipisah koma. Isi 1–100 code yang unik. Panjang total maksimal 1900 karakter. Panjang 1901–2000 karakter → 422 VALIDATION_ERROR. Panjang lebih dari 2000 karakter → 400 INVALID_INPUT dari sanitizer global. Bila daftar terlalu panjang, bagi daftar menjadi beberapa request.",
             "schema": {
               "type": "string",
               "maxLength": 1900
@@ -238,7 +241,7 @@
             "name": "search",
             "in": "query",
             "required": false,
-            "description": "Cari di code atau name (case-insensitive).",
+            "description": "Cari teks di code atau name. Huruf besar dan huruf kecil dianggap sama.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -270,7 +273,7 @@
                         "next_cursor",
                         "server_time"
                       ],
-                      "description": "Full sync (tanpa updated_since): record aktif urut slug. Incremental (dengan updated_since): urut (updated_at, slug), termasuk tombstone deleted_at. next_cursor null = halaman terakhir.",
+                      "description": "Satu halaman data. Full sync (tanpa updated_since) mengirim record aktif, urut slug. Incremental sync (dengan updated_since) mengirim semua perubahan, urut updated_at lalu slug. Incremental sync juga mengirim record yang dihapus (deleted_at terisi).",
                       "properties": {
                         "items": {
                           "type": "array",
@@ -282,12 +285,13 @@
                           "type": [
                             "string",
                             "null"
-                          ]
+                          ],
+                          "description": "Cursor untuk halaman berikutnya. Bila null, halaman ini adalah halaman terakhir."
                         },
                         "server_time": {
                           "type": "string",
                           "format": "date-time",
-                          "description": "Jam server saat request diproses. Simpan nilai halaman pertama sebuah run sebagai watermark."
+                          "description": "Waktu server saat ERP memproses request. Simpan nilai dari halaman pertama sebagai watermark."
                         }
                       }
                     }
@@ -297,7 +301,7 @@
             }
           },
           "400": {
-            "description": "INVALID_INPUT — query param melebihi 2000 karakter atau mengandung null byte (ditolak sanitizer global sebelum validasi schema; tanpa details).",
+            "description": "INVALID_INPUT. Satu query param lebih dari 2000 karakter atau berisi null byte. Sanitizer global menolak request sebelum validasi schema. Response tidak berisi details.",
             "content": {
               "application/json": {
                 "schema": {
@@ -307,7 +311,7 @@
             }
           },
           "401": {
-            "description": "INTEGRATION_UNAUTHORIZED — key tidak ada, salah format, tidak dikenal, revoked, atau expired.",
+            "description": "INTEGRATION_UNAUTHORIZED. Key tidak ada, salah format, tidak dikenal, sudah di-revoke, atau sudah kedaluwarsa.",
             "content": {
               "application/json": {
                 "schema": {
@@ -317,7 +321,7 @@
             }
           },
           "403": {
-            "description": "INTEGRATION_CLIENT_SUSPENDED atau INTEGRATION_FORBIDDEN_SCOPE.",
+            "description": "INTEGRATION_CLIENT_SUSPENDED: admin menangguhkan client. INTEGRATION_FORBIDDEN_SCOPE: client tidak punya scope untuk endpoint ini.",
             "content": {
               "application/json": {
                 "schema": {
@@ -327,7 +331,7 @@
             }
           },
           "422": {
-            "description": "VALIDATION_ERROR — query tidak valid (lihat details).",
+            "description": "VALIDATION_ERROR. Query tidak valid. Lihat details untuk field yang salah.",
             "content": {
               "application/json": {
                 "schema": {
@@ -337,7 +341,7 @@
             }
           },
           "429": {
-            "description": "RATE_LIMIT_EXCEEDED — batas per client terlampaui atau IP terkena batas global; RATE_LIMIT_BLOCKED — IP diblokir sementara karena terus melampaui batas global. Keduanya menyertakan Retry-After (detik).",
+            "description": "RATE_LIMIT_EXCEEDED: client atau IP melewati batas request. RATE_LIMIT_BLOCKED: ERP memblokir IP sementara karena IP terus melewati batas global. Tunggu sesuai header Retry-After (detik), lalu ulangi request.",
             "content": {
               "application/json": {
                 "schema": {
@@ -370,13 +374,16 @@
         "type": "object",
         "properties": {
           "slug": {
-            "type": "string"
+            "type": "string",
+            "description": "ID stabil dari record. Pakai sebagai kunci upsert. Nilai tidak berubah bila nama berubah."
           },
           "code": {
-            "type": "string"
+            "type": "string",
+            "description": "Kode SKU finished goods. Nilai tidak berubah."
           },
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "Nama record."
           },
           "gender": {
             "type": "string",
@@ -384,7 +391,8 @@
               "WOMEN",
               "MEN",
               "UNISEX"
-            ]
+            ],
+            "description": "Target gender produk."
           },
           "status": {
             "type": "string",
@@ -394,7 +402,8 @@
               "FAVOURITE",
               "DISCONTINUE",
               "NEW_LAUNCHING"
-            ]
+            ],
+            "description": "Status produk. ERP tetap mengirim produk DISCONTINUE."
           },
           "size": {
             "anyOf": [
@@ -405,36 +414,43 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Ukuran produk dalam angka. Null bila ukuran tidak ada."
           },
           "category": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Nama kategori. Null bila kategori tidak ada."
           },
           "unit": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Nama unit, misalnya PCS. Null bila unit tidak ada."
           },
           "description": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Deskripsi produk. Null bila deskripsi tidak ada."
           },
           "is_others": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Tanda Others di master finished goods ERP."
           },
           "created_at": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "Waktu ERP membuat record."
           },
           "updated_at": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "Waktu perubahan terakhir. Incremental sync memakai nilai ini."
           },
           "deleted_at": {
             "anyOf": [
@@ -445,7 +461,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Waktu ERP menghapus record. Bila terisi, hapus atau sembunyikan record di sisi Anda."
           }
         },
         "required": [
@@ -469,13 +486,16 @@
         "type": "object",
         "properties": {
           "slug": {
-            "type": "string"
+            "type": "string",
+            "description": "ID stabil dari record. Pakai sebagai kunci upsert. Nilai tidak berubah bila nama berubah."
           },
           "code": {
-            "type": "string"
+            "type": "string",
+            "description": "Kode outlet. Nilai tidak berubah."
           },
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "Nama record."
           },
           "type": {
             "type": "string",
@@ -483,19 +503,22 @@
               "RETAIL",
               "ONLINE",
               "POPUP"
-            ]
+            ],
+            "description": "Tipe outlet."
           },
           "phone": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Nomor telepon outlet. Null bila nomor tidak ada."
           },
           "address": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Alamat outlet. Null bila alamat tidak ada."
           },
           "latitude": {
             "anyOf": [
@@ -506,7 +529,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Koordinat lintang. Null bila koordinat tidak ada."
           },
           "longitude": {
             "anyOf": [
@@ -517,15 +541,18 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Koordinat bujur. Null bila koordinat tidak ada."
           },
           "created_at": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "Waktu ERP membuat record."
           },
           "updated_at": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "Waktu perubahan terakhir. Incremental sync memakai nilai ini."
           },
           "deleted_at": {
             "anyOf": [
@@ -536,7 +563,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Waktu ERP menghapus record. Bila terisi, hapus atau sembunyikan record di sisi Anda."
           }
         },
         "required": [
@@ -575,14 +603,14 @@
           },
           "code": {
             "type": "string",
-            "description": "Kode stabil: INVALID_INPUT, INTEGRATION_UNAUTHORIZED, INTEGRATION_CLIENT_SUSPENDED, INTEGRATION_FORBIDDEN_SCOPE, VALIDATION_ERROR, RATE_LIMIT_EXCEEDED, RATE_LIMIT_BLOCKED."
+            "description": "Kode error yang stabil: INVALID_INPUT, INTEGRATION_UNAUTHORIZED, INTEGRATION_CLIENT_SUSPENDED, INTEGRATION_FORBIDDEN_SCOPE, VALIDATION_ERROR, RATE_LIMIT_EXCEEDED, RATE_LIMIT_BLOCKED."
           },
           "requestId": {
             "type": "string",
-            "description": "Sertakan saat melaporkan masalah."
+            "description": "ID request. Sertakan ID ini saat Anda melapor masalah."
           },
           "details": {
-            "description": "Hanya untuk VALIDATION_ERROR: daftar issue per field."
+            "description": "Daftar masalah per field. Hanya ada pada VALIDATION_ERROR."
           }
         }
       }
