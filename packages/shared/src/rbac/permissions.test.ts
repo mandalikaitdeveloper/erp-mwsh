@@ -260,3 +260,9 @@ test("system exposes integration client permissions", () => {
   expect(PERMISSIONS.system.integrationManage).toBe("system:integration:manage");
   expect(isValidPermissionKey("system:integration:manage")).toBe(true);
 });
+
+test("outlet stock read permission key is registered", () => {
+  expect(PERMISSIONS.outlet.stockRead).toBe("outlet:stock:read");
+  expect(isValidPermissionKey("outlet:stock:read")).toBe(true);
+  expect(getAllPermissionKeys()).toEqual(expect.arrayContaining(["outlet:stock:read"]));
+});
