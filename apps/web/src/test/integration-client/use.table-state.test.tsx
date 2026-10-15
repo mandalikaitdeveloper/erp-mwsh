@@ -32,11 +32,24 @@ describe("useIntegrationClientTableState", () => {
         expect(arg.search({ page: 3, take: 25 })).toEqual({ page: 1, take: 25, search: "pos" });
     });
 
-    test("the URL search is mirrored into the input and not re-committed (Back navigation)", async () => {
+    test("the initial URL search fills the input without being re-committed", async () => {
         searchState = { search: "abc", page: 2 };
         const { result } = renderHook(() => useIntegrationClientTableState());
         expect(result.current.search).toBe("abc");
         await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+        expect(navigateMock).not.toHaveBeenCalled();
+    });
+
+    test("an external URL change after mount (Back/Forward) is mirrored into the input and not re-committed (review R2-L1)", async () => {
+        searchState = { search: "abc", page: 2 };
+        const { result, rerender } = renderHook(() => useIntegrationClientTableState());
+        expect(result.current.search).toBe("abc");
+
+        searchState = { search: "xyz", page: 1 }; // pengguna menekan Back: URL berubah tanpa mengetik
+        rerender();
+        await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+
+        expect(result.current.search).toBe("xyz");
         expect(navigateMock).not.toHaveBeenCalled();
     });
 });
