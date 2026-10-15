@@ -27,6 +27,11 @@ Parallel fan-out: run each launch with `run_in_background` (or `&` plus
 minutes per launch unless the plan says otherwise; on timeout read `$OUT`
 before deciding anything.
 
+Resume flags for a follow-up launch in the same session (optional; a fresh
+session with the previous report attached is always acceptable):
+Codex `codex exec resume --last -` ; Claude `claude -p --continue` ;
+AGY `agy --print --continue` ; OpenCode `opencode run --session <id>`.
+
 Claude workers may instead be native Claude Code subagents dispatched by
 the coordinator. The spec text and ownership rules are identical; the
 ledger records `claude:subagent` as the agent.

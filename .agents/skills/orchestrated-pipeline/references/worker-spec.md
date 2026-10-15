@@ -31,7 +31,8 @@ Constraints:
   - Do not change spec, plan, or scope to cover a gap. If a gap is
     material, stop and report it as failed with the gap described.
 Ownership:
-  - May write: <exact files and folders>
+  - May write: <exact files and folders, including every test file the
+    task's TDD step creates or edits>
   - May write: docs/superpowers/reviews/<YYYY-MM-DD>-<feature>-<be|fe>-security-evidence.md
   - Must not write: anything else, including @erp/shared after the
     contract commit, the other track's folders, and every other path under
@@ -41,12 +42,15 @@ Observable acceptance:
       BE: bun run check:conventions, bun run typecheck (apps/api),
           bun test <targeted files>
       FE: cd apps/web && bun run gate
-  - Terminal track layer completed inside this worker: run
-    backend-security-review (BE) or frontend-security-review (FE), resolve
-    your own findings, write the evidence file named under Ownership, commit
-    it with your code. No human go-ahead is available; the coordinator
-    accepts this checkpoint from your report and the cross-agent code review
-    re-inspects it.
+  - Launch unit: <mode 1: "this track through its security-review row" |
+    mode 2: "layer <name> only">. Stop when the unit ends; do not start the
+    next layer.
+  - At the security-review row (when it is inside this unit): run
+    backend-security-review (BE) or frontend-security-review (FE), write the
+    evidence file named under Ownership with every finding and a proposed
+    fix, commit it, and end this launch with `Outcome: checkpoint`. Do not
+    fix findings in this launch; the coordinator dispositions them and sends
+    a fix dispatch.
   - Final report (last message) contains, in this order:
       1. Changed files
       2. Commands run with exit codes
@@ -55,13 +59,20 @@ Observable acceptance:
       5. Skills read, per task
       6. SOP rules marked N/A with reasons
       7. Commit SHAs produced
-      8. Outcome: succeeded | failed, with reason if failed
+      8. Outcome: succeeded | failed | checkpoint, with reason if failed
+         and the stopped row if checkpoint
 ```
 
 For the `orca` transport the live preamble adds `worker_done` and `ask`
 commands; the worker uses those exactly as injected.
 
-## Fix dispatch (after a review round)
+## Next-layer dispatch (mode 2)
+
+Same template. `Target:` names the next layer's tasks; `Change:` and
+`Ownership:` come from those tasks; `Constraints:` adds "Previous launch
+report: <path>". Sent only after the user approved the checkpoint.
+
+## Fix dispatch (after a review round or a security checkpoint)
 
 Same template. `Change:` lists the accepted findings by id with the
 reviewer's `fix` text. `Ownership:` is limited to the files named in those

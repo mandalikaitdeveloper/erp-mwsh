@@ -88,12 +88,33 @@ P2 inherits flow document §5 and §6 unchanged: FE waits only for the
 contract SHA; two writers never share a file; ownership comes from the plan.
 Default placement is one worktree with disjoint ownership.
 
-Each track's terminal security layer (`backend-security-review` /
-`frontend-security-review`) runs inside the worker: the worker resolves its
-own findings, writes and commits the evidence file
-`docs/superpowers/reviews/<date>-<feature>-<be|fe>-security-evidence.md`
-(the only `docs/superpowers/**` path it owns), and reports. The coordinator
-accepts that checkpoint from the report; the P3 code review re-inspects it.
+## Launch units and checkpoints
+
+A launch is one worker turn: spec in, report out. Every transport supports
+that; nothing else is assumed. A worker ends a launch with one of
+`Outcome: succeeded | failed | checkpoint`. `checkpoint` means "stopped at a
+row that needs a coordinator decision; nothing after it was touched".
+
+| Mode | Unit per launch | Between launches |
+|---|---|---|
+| `1` | the track up to and including its security-review row | coordinator disposition only |
+| `2` | one layer | coordinator stops to the user, then dispatches the next layer |
+
+Security checkpoint (both modes): at `backend-security-review` /
+`frontend-security-review` the worker runs the skill, writes the evidence
+file `docs/superpowers/reviews/<date>-<feature>-<be|fe>-security-evidence.md`
+(the only `docs/superpowers/**` path it owns) with every finding and a
+proposed fix, commits, and ends the launch with `Outcome: checkpoint`. It
+does not fix findings in that launch. The coordinator dispositions each
+finding through `receiving-code-review` (that disposition is the go-ahead
+flow document §3 requires), dispatches a fix spec for accepted findings, and
+on the fix report marks the row closed. Zero findings → the coordinator
+records the evidence and the row is closed without a fix launch. P3 then
+re-inspects the evidence file.
+
+Continuity across launches is optional: `transports.md` lists each agent's
+resume flag. A fresh session with the previous report attached is always
+acceptable.
 
 ## Coordinator loop
 
@@ -106,8 +127,11 @@ accepts that checkpoint from the report; the P3 code review re-inspects it.
 3. **P1.** Build the worker spec for the contract-lock tasks, launch the BE
    executor per `references/transports.md`, wait, validate the report,
    record the contract SHA in the plan.
-4. **P2.** Build one worker spec per track from the plan's tasks and
-   ownership. Launch BE and FE in parallel. Wait for both.
+4. **P2.** Build one worker spec per track and per launch unit from the
+   plan's tasks and ownership. Launch BE and FE in parallel. On each
+   `checkpoint` report, disposition findings, dispatch the fix or the next
+   layer (mode `2`: after the user's approval). A track is settled when its
+   security row is closed and its last report is `succeeded`.
 5. **P3.** For each settled track, run the review loop against that track's
    diff. Fix dispatches go to the same implementer with ownership limited
    to the findings' files.

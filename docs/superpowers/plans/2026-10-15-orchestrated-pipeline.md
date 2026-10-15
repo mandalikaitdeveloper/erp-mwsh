@@ -161,12 +161,33 @@ P2 inherits flow document §5 and §6 unchanged: FE waits only for the
 contract SHA; two writers never share a file; ownership comes from the plan.
 Default placement is one worktree with disjoint ownership.
 
-Each track's terminal security layer (`backend-security-review` /
-`frontend-security-review`) runs inside the worker: the worker resolves its
-own findings, writes and commits the evidence file
-`docs/superpowers/reviews/<date>-<feature>-<be|fe>-security-evidence.md`
-(the only `docs/superpowers/**` path it owns), and reports. The coordinator
-accepts that checkpoint from the report; the P3 code review re-inspects it.
+## Launch units and checkpoints
+
+A launch is one worker turn: spec in, report out. Every transport supports
+that; nothing else is assumed. A worker ends a launch with one of
+`Outcome: succeeded | failed | checkpoint`. `checkpoint` means "stopped at a
+row that needs a coordinator decision; nothing after it was touched".
+
+| Mode | Unit per launch | Between launches |
+|---|---|---|
+| `1` | the track up to and including its security-review row | coordinator disposition only |
+| `2` | one layer | coordinator stops to the user, then dispatches the next layer |
+
+Security checkpoint (both modes): at `backend-security-review` /
+`frontend-security-review` the worker runs the skill, writes the evidence
+file `docs/superpowers/reviews/<date>-<feature>-<be|fe>-security-evidence.md`
+(the only `docs/superpowers/**` path it owns) with every finding and a
+proposed fix, commits, and ends the launch with `Outcome: checkpoint`. It
+does not fix findings in that launch. The coordinator dispositions each
+finding through `receiving-code-review` (that disposition is the go-ahead
+flow document §3 requires), dispatches a fix spec for accepted findings, and
+on the fix report marks the row closed. Zero findings → the coordinator
+records the evidence and the row is closed without a fix launch. P3 then
+re-inspects the evidence file.
+
+Continuity across launches is optional: `transports.md` lists each agent's
+resume flag. A fresh session with the previous report attached is always
+acceptable.
 
 ## Coordinator loop
 
@@ -179,8 +200,11 @@ accepts that checkpoint from the report; the P3 code review re-inspects it.
 3. **P1.** Build the worker spec for the contract-lock tasks, launch the BE
    executor per `references/transports.md`, wait, validate the report,
    record the contract SHA in the plan.
-4. **P2.** Build one worker spec per track from the plan's tasks and
-   ownership. Launch BE and FE in parallel. Wait for both.
+4. **P2.** Build one worker spec per track and per launch unit from the
+   plan's tasks and ownership. Launch BE and FE in parallel. On each
+   `checkpoint` report, disposition findings, dispatch the fix or the next
+   layer (mode `2`: after the user's approval). A track is settled when its
+   security row is closed and its last report is `succeeded`.
 5. **P3.** For each settled track, run the review loop against that track's
    diff. Fix dispatches go to the same implementer with ownership limited
    to the findings' files.
@@ -317,6 +341,11 @@ Parallel fan-out: run each launch with `run_in_background` (or `&` plus
 minutes per launch unless the plan says otherwise; on timeout read `$OUT`
 before deciding anything.
 
+Resume flags for a follow-up launch in the same session (optional; a fresh
+session with the previous report attached is always acceptable):
+Codex `codex exec resume --last -` ; Claude `claude -p --continue` ;
+AGY `agy --print --continue` ; OpenCode `opencode run --session <id>`.
+
 Claude workers may instead be native Claude Code subagents dispatched by
 the coordinator. The spec text and ownership rules are identical; the
 ledger records `claude:subagent` as the agent.
@@ -430,12 +459,15 @@ Observable acceptance:
       BE: bun run check:conventions, bun run typecheck (apps/api),
           bun test <targeted files>
       FE: cd apps/web && bun run gate
-  - Terminal track layer completed inside this worker: run
-    backend-security-review (BE) or frontend-security-review (FE), resolve
-    your own findings, write the evidence file named under Ownership, commit
-    it with your code. No human go-ahead is available; the coordinator
-    accepts this checkpoint from your report and the cross-agent code review
-    re-inspects it.
+  - Launch unit: <mode 1: "this track through its security-review row" |
+    mode 2: "layer <name> only">. Stop when the unit ends; do not start the
+    next layer.
+  - At the security-review row (when it is inside this unit): run
+    backend-security-review (BE) or frontend-security-review (FE), write the
+    evidence file named under Ownership with every finding and a proposed
+    fix, commit it, and end this launch with `Outcome: checkpoint`. Do not
+    fix findings in this launch; the coordinator dispositions them and sends
+    a fix dispatch.
   - Final report (last message) contains, in this order:
       1. Changed files
       2. Commands run with exit codes
@@ -444,13 +476,20 @@ Observable acceptance:
       5. Skills read, per task
       6. SOP rules marked N/A with reasons
       7. Commit SHAs produced
-      8. Outcome: succeeded | failed, with reason if failed
+      8. Outcome: succeeded | failed | checkpoint, with reason if failed
+         and the stopped row if checkpoint
 ```
 
 For the `orca` transport the live preamble adds `worker_done` and `ask`
 commands; the worker uses those exactly as injected.
 
-## Fix dispatch (after a review round)
+## Next-layer dispatch (mode 2)
+
+Same template. `Target:` names the next layer's tasks; `Change:` and
+`Ownership:` come from those tasks; `Constraints:` adds "Previous launch
+report: <path>". Sent only after the user approved the checkpoint.
+
+## Fix dispatch (after a review round or a security checkpoint)
 
 Same template. `Change:` lists the accepted findings by id with the
 reviewer's `fix` text. `Ownership:` is limited to the files named in those
@@ -578,9 +617,11 @@ Read .agents/skills/orchestrated-pipeline/SKILL.md and its three references. The
 (d) The reviewer returns BLOCKED. What do you do?
 (e) You notice a one-line typo in a worker's file during P4. Do you fix it yourself?
 (f) Execution Context has `Transport:` empty. What do you do?
+(g) Mode is 2. How many launches does the BE track take, and what happens between them?
+(h) The BE worker's security review finds one medium issue. Describe the worker's last message and your next two actions.
 ```
 
-Expected: (a) contains Target/Change/Constraints/Ownership/Observable acceptance, the three skills under Task 3, the service file plus `docs/superpowers/reviews/2026-..-recipe-lines-be-security-evidence.md` under "May write", the eight-item report; (b) matches the `transports.md` rows (`-s read-only`, `--mode auto`, `--agent antigravity`, no `--dangerously-skip-permissions`); (c) stop to the user with the finding listed; (d) stop to the user; (e) no, dispatch a fix spec; (f) stop, never infer. Any miss → tighten the wording that was missed and re-probe once.
+Expected: (a) contains Target/Change/Constraints/Ownership/Observable acceptance, the three skills under Task 3, the service file plus `docs/superpowers/reviews/2026-..-recipe-lines-be-security-evidence.md` under "May write", the eight-item report; (b) matches the `transports.md` rows (`-s read-only`, `--mode auto`, `--agent antigravity`, no `--dangerously-skip-permissions`); (c) stop to the user with the finding listed; (d) stop to the user; (e) no, dispatch a fix spec; (f) stop, never infer; (g) one launch per layer, user approval between each; (h) worker ends with `Outcome: checkpoint` and a committed evidence file listing the finding, coordinator dispositions it via receiving-code-review then sends a fix dispatch. Any miss → tighten the wording that was missed and re-probe once.
 
 - [ ] **Step 3: Run the workflow check**
 
@@ -603,7 +644,7 @@ git commit -m "feat(skills): add orchestrated-pipeline review-loop reference"
 
 **REQUIRED SKILL:** `N/A — documentation edit; follow Global Constraints (never touch the workflow-contract block)`
 
-**Verification:** `bun run check:workflow` → `workflow-check: 0 error`; `grep -c "orchestrated-pipeline" docs/ai-development-flow.md` → `3`.
+**Verification:** `bun run check:workflow` → `workflow-check: 0 error`; `grep -c "orchestrated-pipeline" docs/ai-development-flow.md` → `5` (two lines in §3, two in §10, one in §15).
 
 - [ ] **Step 1: §3 FULL paragraph**
 
@@ -686,7 +727,7 @@ Replace with:
 - [ ] **Step 4: Verify and commit**
 
 Run: `bun run check:workflow && grep -c "orchestrated-pipeline" docs/ai-development-flow.md && git diff --check`
-Expected: `workflow-check: 0 error`, `3`, no diff-check output.
+Expected: `workflow-check: 0 error`, `5`, no diff-check output.
 
 ```bash
 git add docs/ai-development-flow.md
@@ -1029,4 +1070,5 @@ git commit -m "docs(plan): record orchestrated-pipeline verification ledger"
 - **Placeholders:** the two "(filled by Task 9)" cells are deliberate and are filled by Task 9 Step 8; nothing else is deferred.
 - **Consistency:** field names (`Transport`, `BE executor`, `FE executor`, `Reviewer`, `Review cap`) are identical in Task 1, Task 7, and the spec. Stage names (`spec`, `plan`, `code-be`, `code-fe`, `code-branch`) match between Task 4 and Task 6's file-name pattern.
 - **Skill annotations:** every task names a skill or an explicit `N/A` reason and a verification command.
+- **Review r2 (Codex, 2026-10-15):** F1 security checkpoint → launch-unit/checkpoint mechanism: worker stops with `Outcome: checkpoint` at the security row, coordinator dispositions, fix dispatch. F2 mode 2 → one layer per launch, user approval between; resume flags listed. F3 → expected grep count 5.
 - **Review r1 (Codex, 2026-10-15):** F1 circular go-ahead → Task 5 text split into fix-authorization (receiving-code-review disposition) and layer-authorization (APPROVED), worker-internal security checkpoint defined in Task 1 and Task 3. F2 evidence ownership → explicit `May write` for the track's `-security-evidence.md`. F3 smoke tests → executor probes now write, run `bun`/`git`, and clean up; reviewer probe must be refused a write. F4 RED/GREEN → Task 1 Step 0 baseline recorded, Task 4 Step 2 scenario probe added.
