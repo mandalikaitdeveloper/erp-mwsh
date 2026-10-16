@@ -16,7 +16,10 @@
 - Branch desain saat ini: feature/qc-incoming-po.
 - Baseline implementasi yang diperiksa: dbf0dae1d56324fa22741b115d6a008833844747.
 - Approval spec: pengguna menyatakan approve, 16 Oktober 2026 pukul 11:23 WIB.
-- Status plan: untuk review; belum mengizinkan implementasi.
+- Approval revisi spec: pengguna menyatakan approve pada snapshot fe743a4e (review spec r3 APPROVED); dicatat pada f115573e.
+- Status plan: direvisi untuk keputusan import CONDITION; untuk review; belum mengizinkan implementasi.
+- Tracking GitHub: milestone #3 Inventory Stock Condition; issue #118 (gate review), #119 (S00–S02), #120 (S03–S06), #121 (S07–S08), #122 (S09–S10).
+- Scope PR: plan ini menjadi PR tersendiri ke main. Plan QC dimulai setelah PR ini merge.
 - Runtime pemeriksaan aplikasi sesi perencanaan: Bun tidak tersedia; tidak ada test aplikasi yang diklaim lulus.
 
 ## Sumber wajib
@@ -174,6 +177,10 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 - Create: packages/shared/src/inventory/fg/stock/stock.schema.test.ts.
 - Modify: packages/shared/src/outlet/stock/stock.schema.ts.
 - Modify: packages/shared/src/outlet/stock/stock.schema.test.ts.
+- Modify: packages/shared/src/inventory/rm/stock/import/import.schema.ts.
+- Create: packages/shared/src/inventory/rm/stock/import/import.schema.test.ts.
+- Modify: packages/shared/src/inventory/fg/stock/import/import.schema.ts.
+- Create: packages/shared/src/inventory/fg/stock/import/import.schema.test.ts.
 
 - [ ] **Langkah 1:** Tulis RED kondisi dan kuantitas invalid. Cakup FG HOLD/pecahan, RM melebihi dua desimal, version/key, lokasi, dan response tanpa field kondisi.
 
@@ -183,10 +190,12 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 
 - [ ] **Langkah 4:** Tambahkan stock_role pada request/response/query Warehouse. Pertahankan DTO ketat dan validasi QC_INCOMING memerlukan tipe RAW_MATERIAL. Register tiga permission stok pada kontrak. Uji key tersedia, tidak duplikat, dan tidak memberi reject melalui read outlet saja.
 
-- [ ] **Langkah 5:** Jalankan shared gate; commit kontrak. Catat SHA dan field response yang dikonsumsi BE/FE sebelum fork.
+- [ ] **Langkah 5:** Tambahkan header CONDITION pada RM_STOCK_IMPORT_HEADERS dan FG_STOCK_IMPORT_HEADERS. Row schema RM menerima GOOD/HOLD/REJECT; row schema FG menerima GOOD/REJECT. CONDITION kosong atau tidak dikenal ditolak dengan pesan per baris. QTY tetap minimal 0; RM maksimal dua desimal, FG integer. Uji RED: CONDITION hilang, FG HOLD, QTY 0 diterima, QTY negatif ditolak.
+
+- [ ] **Langkah 6:** Jalankan shared gate; commit kontrak. Catat SHA dan field response yang dikonsumsi BE/FE sebelum fork.
 
 **Verification:**
-- Cwd packages/shared: bun test src/inventory/stock-condition src/inventory/fg/stock/reject src/inventory/document-attachment src/inventory/rm/stock src/inventory/fg/stock src/outlet/stock src/warehouse/warehouse.stock-role.schema.test.ts → RED lalu GREEN.
+- Cwd packages/shared: bun test src/inventory/stock-condition src/inventory/fg/stock/reject src/inventory/document-attachment src/inventory/rm/stock src/inventory/fg/stock src/outlet/stock src/warehouse/warehouse.stock-role.schema.test.ts → RED lalu GREEN; folder rm/stock dan fg/stock mencakup test import CONDITION.
 - Cwd packages/shared: bun run gate → conventions, typecheck, dan shared tests lulus.
 
 **Checkpoint:** Commit: feat(shared): define stock condition and reject contracts. Ini shared-contract fork gate.
@@ -268,6 +277,10 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 - Modify: apps/api/src/modules/application/inventory/fg/stock/stock.service.ts.
 - Modify: apps/api/src/modules/application/inventory/rm/stock/import/bulk/bulk.upsert.ts.
 - Modify: apps/api/src/modules/application/inventory/fg/stock/import/bulk/bulk.upsert.ts.
+- Modify: apps/api/src/modules/application/inventory/rm/stock/import/import.service.ts.
+- Modify: apps/api/src/modules/application/inventory/fg/stock/import/import.service.ts.
+- Modify: apps/api/src/test/inventory/rm/stock/import/service.test.ts.
+- Modify: apps/api/src/test/inventory/fg/stock/import/service.test.ts.
 - Modify: apps/api/src/modules/application/purchase/po/receipt/receipt.service.ts.
 - Modify: apps/api/src/modules/application/purchase/po/po.service.ts.
 - Modify: apps/api/src/modules/application/warehouse/warehouse.service.ts.
@@ -277,9 +290,9 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 - Modify: apps/api/src/test/inventory/fg/stock/import/bulk.test.ts.
 - Modify: apps/api/src/test/purchase/receipt/receipt.service.test.ts.
 
-- [ ] **Langkah 1:** Tulis RED: import/adjust GOOD tidak menimpa HOLD/REJECT; zero no-op mencari kondisi GOOD yang benar; receipt legacy masuk kondisi GOOD.
+- [ ] **Langkah 1:** Tulis RED: adjust GOOD tidak menimpa HOLD/REJECT; receipt legacy masuk kondisi GOOD. Untuk import (spec §7.1, ST-15): GOOD 90 + REJECT 10 lalu baris GOOD 100 menghasilkan GOOD 100 + REJECT 10; baris REJECT 0 menetapkan REJECT 0 tanpa menyentuh GOOD; file tanpa header CONDITION ditolak pada preview; pasangan CODE/LOCATION/CONDITION duplikat ditolak; lokasi QC_INCOMING ditolak.
 
-- [ ] **Langkah 2:** Tambahkan kondisi eksplisit pada semua unique/upsert/raw SQL writer. Default format import lama tetap mengatur GOOD; jangan menebak bahwa qty import adalah total semua kondisi.
+- [ ] **Langkah 2:** Tambahkan kondisi eksplisit pada semua unique/upsert/raw SQL writer. Preview import membaca CONDITION dari file dan menolak format lama dengan pesan yang menyebut format CODE/LOCATION/CONDITION/QTY. Bulk upsert menetapkan saldo absolut hanya untuk kondisi pada baris; qty_before dan movement memakai saldo kondisi yang sama. Zero-row no-op memakai key kondisi.
 
 - [ ] **Langkah 3:** Adaptasikan receipt/reversal legacy ke ledger kondisi. Histori, jendela enam bulan, serta larangan snapshot negatif tetap dipertahankan.
 
@@ -290,7 +303,8 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 **Verification:**
 - Cwd apps/api: bun test --serial src/test/inventory/rm/stock/import/bulk.test.ts src/test/inventory/fg/stock/import/bulk.test.ts src/test/purchase/receipt/receipt.service.test.ts src/test/warehouse/warehouse.service.test.ts src/test/purchase/po/po.destination-warehouse.test.ts → RED lalu GREEN.
 - Cwd apps/api: bun test --serial src/test/inventory/rm/stock/stock.routes.test.ts src/test/inventory/fg/stock/stock.routes.test.ts → reader/writer route tetap sesuai kontrak.
-- ST-10: saldo kondisi lain tetap utuh; rekam foundation handoff S01–S05 untuk QC Q00.
+- Cwd apps/api: bun test --serial src/test/inventory/rm/stock/import src/test/inventory/fg/stock/import → preview, route, dan bulk import CONDITION lulus.
+- ST-10/ST-15: saldo kondisi lain tetap utuh; rekam foundation handoff S01–S05 untuk QC Q00.
 
 **Checkpoint:** Commit: fix(inventory): preserve condition balances across stock writers.
 
@@ -402,6 +416,10 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 - Create: apps/web/src/features/inventory/fg/stock/reject/components/reject-detail.tsx.
 - Modify: apps/web/src/app/(application)/inventory/fg/stock/index.tsx.
 - Modify: apps/web/src/app/(application)/outlet/$slug/index.tsx.
+- Modify: apps/web/src/features/inventory/rm/stock/import/components/steps/upload.tsx.
+- Modify: apps/web/src/features/inventory/rm/stock/import/components/steps/preview.tsx.
+- Modify: apps/web/src/features/inventory/fg/stock/import/components/steps/upload.tsx.
+- Modify: apps/web/src/features/inventory/fg/stock/import/components/steps/preview.tsx.
 
 - [ ] **Langkah 1:** Tampilkan GOOD/HOLD/REJECT untuk RM dan GOOD/REJECT untuk FG. Tambahkan pilihan peran STANDARD/QC_INCOMING pada form Warehouse dengan permission write yang sudah ada; tampilkan peran pada detail.
 
@@ -411,7 +429,9 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 
 - [ ] **Langkah 4:** Tangani pending, 400, 403, 409, loading, empty, keyboard, dan layout mobile. Mutasi selesai memuat ulang saldo dari server.
 
-- [ ] **Langkah 5:** Verifikasi visual dan kasus risiko pada UIT S09. Pertahankan existing component tests; jangan menambah test warna atau label yang meniru markup.
+- [ ] **Langkah 5:** Ubah petunjuk upload import RM/FG ke format CODE/LOCATION/CONDITION/QTY dengan nilai CONDITION per entitas. Preview menampilkan kolom CONDITION dan pesan penolakan format lama dari server.
+
+- [ ] **Langkah 6:** Verifikasi visual dan kasus risiko pada UIT S09. Pertahankan existing component tests; jangan menambah test warna atau label yang meniru markup.
 
 **Verification:**
 - Cwd apps/web: bun run check → conventions, architecture, typecheck lulus.
@@ -440,7 +460,7 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 
 - [ ] **Langkah 2:** Upsert folder stock-condition/reject pada collection Postman tanpa mengganti root. Tambahkan request yang response nyatanya diparse shared schema.
 
-- [ ] **Langkah 3:** Siapkan UIT lengkap: multi-lokasi, GOOD/REJECT, FG tanpa HOLD, koreksi, 401/403, conflict, attachment, responsive, serta Network proof.
+- [ ] **Langkah 3:** Siapkan UIT lengkap: multi-lokasi, GOOD/REJECT, FG tanpa HOLD, koreksi, 401/403, conflict, attachment, import CONDITION (format lama ditolak, QTY 0), responsive, serta Network proof.
 
 - [ ] **Langkah 4:** Jalankan security review BE/FE dan code review setelah bukti test tersedia. Simpan finding, disposition receiving-code-review, perbaikan, dan hasil verifikasi ulang yang terarah.
 
@@ -449,7 +469,7 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 **Verification:**
 - Cwd apps/api: bun run postman:validate → collection valid.
 - Cwd root: bun run check:security → scan serta evidence gate lulus setelah review marker sah.
-- Semua ST-01–ST-14 memiliki pemilik dan evidence pada report; tidak ada finding blocker terbuka.
+- Semua ST-01–ST-15 memiliki pemilik dan evidence pada report; tidak ada finding blocker terbuka.
 
 **Checkpoint:** Commit: docs(inventory): document stock condition and reject integration.
 
@@ -492,6 +512,7 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 | ST-10 | S05 |
 | ST-12, ST-13 | S06, S08 |
 | ST-14 | S07, S08 |
+| ST-15 | S02, S05, S08 |
 | Bukti seluruh scope | S09, S10 |
 
 ## Status evidence saat plan ditulis
