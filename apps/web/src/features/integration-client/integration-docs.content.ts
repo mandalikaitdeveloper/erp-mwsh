@@ -25,6 +25,7 @@ export const ERROR_GUIDE: ErrorGuideRow[] = [
     { statuses: ["404"], meaning: "Code outlet tidak ada, atau outlet sudah dihapus.", action: "Cari outlet di katalog dengan slug yang Anda simpan. Pakai code terbaru, lalu ulangi." },
     { statuses: ["400", "422"], meaning: "Parameter tidak valid, terlalu panjang, atau code FG tidak dikenal.", action: "Perbaiki parameter. Pada 422, details menunjukkan field yang salah." },
     { statuses: ["429"], meaning: "Terlalu banyak request.", action: "Tunggu sesuai header Retry-After (detik), lalu ulangi." },
+    { statuses: ["503"], meaning: "ERP sedang sibuk karena koneksi database penuh.", action: "Tunggu sesuai header Retry-After (detik), lalu ulangi request." },
 ];
 
 export const SYNC_SCHEDULE = [

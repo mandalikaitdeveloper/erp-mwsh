@@ -31,7 +31,7 @@ describe("integration API docs model (from docs/integration/openapi.v1.json)", (
         expect(stock.params.map((p) => [p.name, p.in, p.required])).toEqual([
             ["code", "path", true], ["fg_codes", "query", false], ["take", "query", false], ["cursor", "query", false],
         ]);
-        expect(stock.responses.map((r) => r.status)).toEqual(["200", "400", "401", "403", "404", "422", "429"]);
+        expect(stock.responses.map((r) => r.status)).toEqual(["200", "400", "401", "403", "404", "422", "429", "503"]);
         expect(stock.envelopeFields.map((f) => [f.name, f.type])).toEqual([
             ["outlet", "IntegrationOutletStockOutlet"],
             ["last_updated_at", "string (date-time) | null"],
