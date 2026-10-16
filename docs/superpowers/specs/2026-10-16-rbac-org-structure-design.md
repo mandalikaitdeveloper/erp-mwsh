@@ -165,6 +165,18 @@ Hasil: setiap Account memegang permission yang sama seperti sebelum deploy. Slug
 Unique `(division_id, position_id)` aman karena langkah 4 membuat satu Position untuk
 setiap baris lama.
 
+### 4.1 Transisi sesi saat deploy
+
+- Access token yang dibuat sebelum deploy tetap membawa `perms` lama sampai kedaluwarsa
+  (`ACCESS_TOKEN_TTL_SEC`, default 900 detik). Klaim `role` dan `is_system` tetap benar
+  karena slug tidak berubah dan `is_system` dipindah 1:1.
+- Selama jeda itu, pemegang `system:position:manage` mendapat 403 pada endpoint
+  Jabatan karena token lama belum membawa `system:role:manage`. Jeda ini diterima.
+- Refresh membaca permission dari DB (`auth.service.ts`). Refresh pertama setelah
+  deploy memberi `perms` baru, termasuk `system:role:manage`. Tidak ada logout paksa.
+- FE yang menyimpan session lama berbentuk `position` membaca ulang `/me` (§9).
+- Catatan deploy di PR menyebut jeda maksimum ini.
+
 ## 5. Seeder RBAC
 
 File baru `apps/api/prisma/seed-rbac.ts`. Script `db:seed:rbac`.
@@ -249,18 +261,33 @@ Semua route di bawah `authenticate`. Setiap route memakai `requirePerm` atau
 | `GET /roles` | `MANAGE_ANY` | Filter `division_id`, `position_id`, `search`. |
 | `GET /roles/:id` | `MANAGE_ANY` | Detail dengan permission. Dipakai juga untuk salin permission. |
 | `POST /roles` | `role:manage` | Divisi harus aktif (404). Posisi system ditolak (403). Pasangan sudah ada (409). |
-| `PUT /roles/:id/permissions` | `role:manage` | Key harus ada di registry (422). Jabatan system ditolak (422, "akses penuh otomatis"). |
+| `PUT /roles/:id/permissions` | `role:manage` | Key harus ada di registry (422). Jabatan system ditolak (422, "akses penuh otomatis"). Aturan delegasi berlaku (di bawah). |
 | `DELETE /roles/:id` | `role:manage` | Ditolak jika masih ada Account (409). Jabatan system ditolak (403). |
 | `GET /permissions` | `MANAGE_ANY` | Katalog registry. |
-| `PATCH /accounts/:id/role` | `account:assign` | Aturan hasil #108. Revoke refresh token target. |
+| `PATCH /accounts/:id/role` | `account:assign` | Aturan hasil #108. Aturan delegasi berlaku (di bawah). Revoke refresh token target. |
+
+Aturan delegasi (aktor non-system; aktor `is_system` dikecualikan):
+
+- `PUT /roles/:id/permissions`: setiap key yang **ditambahkan** (ada di daftar baru,
+  tidak ada di daftar lama) harus dipegang aktor (`perms` di token). Jika tidak, 403
+  dengan daftar key itu. Menghapus key tidak dibatasi.
+- `PATCH /accounts/:id/role`: semua permission Jabatan tujuan harus dipegang aktor.
+  Jika tidak, 403.
+- Hasilnya: pemegang `role:manage` atau `account:assign` tidak bisa memberi diri sendiri
+  atau orang lain akses yang lebih besar dari aksesnya sendiri.
+- `perms` dibaca dari token, jadi bisa tertinggal sampai `ACCESS_TOKEN_TTL_SEC`. Ini
+  hanya bisa mempersempit atau mempertahankan akses aktor lama, bukan memperluasnya.
 
 Konkurensi:
 
 - `POST /positions` dan `PUT /positions/order` mengunci baris Posisi non-system
   (`SELECT ... FOR UPDATE`) di dalam `$transaction`. Rank terbesar dan set id dibaca
   di bawah kunci.
-- Cek siklus pada `PATCH /divisions/:id` membaca pohon di dalam `$transaction`
-  dengan kunci pada baris Divisi yang dipindah dan induk barunya.
+- Setiap mutasi struktur Divisi (`POST /divisions`, `PATCH /divisions/:id`,
+  `PATCH /divisions/:id/visibility`, `DELETE /divisions/:id/hard`) mengambil satu
+  kunci global `pg_advisory_xact_lock(<konstanta DIVISION_TREE>)` di awal
+  `$transaction`. Pohon dibaca dan siklus dicek setelah kunci didapat. Dua pemindahan
+  serentak (A ke bawah D dan C ke bawah B) jadi berurutan; yang kedua ditolak 409.
 - Pasangan Jabatan duplikat ditangkap lewat P2002 → 409.
 
 Auth dan modul lain:
@@ -327,6 +354,12 @@ Backend (TDD wajib, `bun test`, DB test real):
 - Auth: klaim `is_system` dari Posisi; login/me mengembalikan bentuk `role` baru.
 - Setiap route: 401 tanpa token; 403 dengan token `is_system: false` tanpa key.
 - Seeder: dijalankan dua kali tanpa perubahan data kedua kali.
+- Delegasi: aktor non-system menambah key yang tidak ia pegang → 403; menghapus key → 200;
+  assign Account ke Jabatan dengan key yang tidak dipegang aktor → 403; aktor system → 200.
+- Pohon serentak: dua `PATCH /divisions/:id` paralel yang akan membentuk siklus →
+  tepat satu 200 dan satu 409; tidak ada siklus di DB.
+- Transisi sesi: Account dengan Jabatan yang memegang `system:position:manage` sebelum
+  migrasi mendapat `system:role:manage` di `perms` setelah satu refresh.
 - Migrasi: verifikasi pada DB lokal yang di-restore dari dump production. Bandingkan
   per Account: permission efektif dan `is_system` sebelum dan sesudah harus sama.
   Dump diambil oleh user. Dump tidak masuk repo.
@@ -351,7 +384,8 @@ Gate: `bun run gate` di `apps/api` dan `apps/web`, typecheck `packages/shared`.
 | Migrasi gagal di production | Verifikasi pada dump production lokal. Langkah 1 gagal lebih awal dengan pesan jelas. |
 | Session FE lama | Baca ulang `/me`; fallback login ulang. |
 | Reorder rank mengubah wewenang approval setelah #110 | Konfirmasi UI, activity log, key `position:manage` terpisah. |
-| Pemegang `role:manage` bisa menambah key ke Jabatan sendiri | Perilaku RBAC normal. Key diperlakukan setara admin. Dicatat di activity log. |
+| Pemegang `role:manage` / `account:assign` memberi akses lebih besar dari aksesnya sendiri | Aturan delegasi (§8): hanya key yang dipegang aktor yang boleh ditambahkan atau diberikan lewat assign. Aktor system dikecualikan. |
+| Jeda akses setelah deploy | Maksimum `ACCESS_TOKEN_TTL_SEC`; refresh memberi `perms` baru (§4.1). |
 | `@dnd-kit` dependency baru | Library kecil, mendukung aksesibilitas. Persetujuan user 2026-10-16. |
 
 ## 12. SOP Compliance — Backend
@@ -406,5 +440,7 @@ Warna dari token `styles.css`.
 - [ ] "Salin dari Jabatan…" mengisi editor dan menampilkan ringkasan sebelum simpan.
 - [ ] Siklus Divisi ditolak di BE dan tidak bisa dipilih di UI.
 - [ ] Semua route punya test 401 dan 403 (`is_system: false`).
+- [ ] Aturan delegasi diuji untuk update permission dan assign Account.
+- [ ] Dua pemindahan Divisi serentak tidak bisa membentuk siklus.
 - [ ] `seed-rbac.ts` idempotent.
 - [ ] Bukti browser untuk kanvas, sheet, rank DnD, dan tampilan HP.
