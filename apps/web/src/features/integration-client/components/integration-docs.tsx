@@ -170,6 +170,15 @@ export function IntegrationDocs({ scopes }: { scopes: IntegrationScopeDTO[] }) {
                                 );
                             })}
                         </div>
+                        <DocSection title="Aturan stok outlet" hint="Baca aturan ini sebelum memakai endpoint stok outlet.">
+                            <Bullets items={[
+                                <>Stok ini tidak live. ERP mengubah stok hanya saat admin melakukan import stok FG atau adjust stok manual. Penjualan di outlet tidak mengurangi stok ERP.</>,
+                                <>Baca <InlineCode>last_updated_at</InlineCode> untuk menilai umur data stok outlet.</>,
+                                <><InlineCode>qty</InlineCode> 0 atau kurang berarti stok tidak tersedia. <InlineCode>updated_at</InlineCode> null berarti ERP tidak punya data stok produk itu di outlet itu.</>,
+                                <>Koreksi ke bulan lama tidak mengubah stok saat ini bila bulan yang lebih baru sudah punya data.</>,
+                                <>Bila ERP mengirim 404, cari outlet di katalog dengan <InlineCode>slug</InlineCode> yang Anda simpan. Ambil <InlineCode>code</InlineCode> terbaru, lalu ulangi request.</>,
+                            ]} />
+                        </DocSection>
                         {sharedParams && (
                             <DocSection title="Parameter katalog" hint="Semua opsional dan berlaku untuk kedua endpoint katalog di atas.">
                                 <ParamTable params={sharedParams} />
