@@ -1632,3 +1632,11 @@ Frontend: F001 (tipe parser), F006/F002/F004 N/A, F003 advisory (cek ≤ 400 bar
 | FE security disposition | coordinator | 506171d0 | `receiving-code-review` | — | 0 findings; browser verification → open item for user |
 | P2 FE unit 2 | agy:default (orca antigravity) | 506171d0 → af5fa431 | Task 11 Step 3 | succeeded | dispatch `ctx_c6aac9cbdb33`; web gate 0; code review 0 findings |
 | P3 code-fe r1 | codex:gpt-6-luna (`codex exec -s read-only`) | af5fa431 | review `787097ed..af5fa431 -- apps/web` | APPROVED | `docs/superpowers/reviews/2026-10-16-integration-outlet-stock-code-fe-review-r1.md` |
+| P3 code-be r1 | codex:gpt-6-luna (`codex exec -s read-only`) | b864af7d | review `787097ed..b864af7d -- packages/shared apps/api docs/integration` | APPROVED | `docs/superpowers/reviews/2026-10-16-integration-outlet-stock-code-be-review-r1.md` (reviewer family = contract builder family; fresh read-only session) |
+| P4 | coordinator | fc5ebdc6 | `bun run check:workflow` | 0 | 0 error |
+| P4 | coordinator | fc5ebdc6 | `bun run check:security` | 0 | PASS (39 changed files, 2 scopes) |
+| P4 | coordinator | fc5ebdc6 | `bun run check:parity` | 0 | 0 error, 0 warn |
+| P4 | coordinator | fc5ebdc6 | `bun run gate` (root turbo) | 0 | 4/4 tasks; web 1311 pass; shared/api 0 fail |
+| P4 | coordinator | fc5ebdc6 | `cd apps/api && DATABASE_URL=<test> bun run test` (full suite; CI unavailable because of billing) | 1 | 3375 pass, 2 fail: both in `forecast-growth.seed.test.ts` (`Seed refused … SEED_TARGET_DB`) = pre-existing issue #113; branch does not touch seed/forecast |
+| P4 | coordinator | fc5ebdc6 | same file with `SEED_TARGET_DB=flamboyan_test` | 0 | 2 pass (confirms environment cause) |
+| P4 code-branch r1 | codex:gpt-6-luna (`codex exec -s read-only`) | fc5ebdc6 | review `787097ed..fc5ebdc6` | APPROVED | `docs/superpowers/reviews/2026-10-16-integration-outlet-stock-code-branch-review-r1.md` |
