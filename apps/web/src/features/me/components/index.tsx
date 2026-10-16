@@ -57,9 +57,8 @@ export function MeProfilePage() {
                     <span className="font-mono">{me.account.email}</span>
                     <span className="text-border">•</span>
                     <span className="font-semibold text-foreground">
-                        {me.account.position.name}
+                        {me.account.role.name}
                     </span>
-                    <span>({me.account.position.division.name})</span>
                     <span
                         className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ${
                             me.account.status === "ACTIVE"

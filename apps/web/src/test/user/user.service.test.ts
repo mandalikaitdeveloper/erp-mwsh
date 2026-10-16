@@ -13,7 +13,7 @@ const VALID_USER = {
     email: "a@b.com",
     status: "ACTIVE",
     is_restricted: false,
-    position: { id: "00000000-0000-4000-8000-000000000002", name: "Staff", slug: "staff", is_system: false },
+    role: { id: "00000000-0000-4000-8000-000000000002", name: "Produksi · Staff", slug: "produksi-staff", is_system: false },
     profile: { first_name: "A", last_name: null, photo: null, phone: null, whatsapp: null },
     created_at: "2026-01-01T00:00:00.000Z",
     updated_at: "2026-01-01T00:00:00.000Z",
@@ -28,7 +28,7 @@ describe("userService.list", () => {
         expect(apiFetchMock).toHaveBeenCalledWith("/users", {
             searchParams: {
                 search: undefined,
-                position_id: undefined,
+                role_id: undefined,
                 status: "ACTIVE",
                 page: 1,
                 take: 20,
@@ -50,7 +50,7 @@ describe("userService.create", () => {
         const body = {
             email: "a@b.com",
             password: "Passw0rd!",
-            position_id: "p1",
+            role_id: "p1",
             first_name: "A",
         };
         apiFetchMock.mockResolvedValueOnce(VALID_USER as never);
@@ -70,13 +70,13 @@ describe("userService.updateProfile", () => {
     });
 });
 
-describe("userService.changePosition", () => {
-    it("PATCHes /users/:id/position", async () => {
+describe("userService.changeRole", () => {
+    it("PATCHes /users/:id/role", async () => {
         apiFetchMock.mockResolvedValueOnce(VALID_USER as never);
-        await userService.changePosition("u1", { position_id: "p2" });
-        expect(apiFetchMock).toHaveBeenCalledWith("/users/u1/position", {
+        await userService.changeRole("u1", { role_id: "r2" });
+        expect(apiFetchMock).toHaveBeenCalledWith("/users/u1/role", {
             method: "PATCH",
-            json: { position_id: "p2" },
+            json: { role_id: "r2" },
         });
     });
 });

@@ -17,7 +17,7 @@ describe("RequestUserSchema", () => {
         const parsed = RequestUserSchema.parse({
             email: "ADMIN@Example.COM",
             password: "Passw0rd!",
-            position_id: "11111111-1111-4111-8111-111111111111",
+            role_id: "11111111-1111-4111-8111-111111111111",
             first_name: "Budi",
             status: "ACTIVE",
         });
@@ -28,7 +28,7 @@ describe("RequestUserSchema", () => {
         const res = RequestUserSchema.safeParse({
             email: "a@b.com",
             password: "Password1",
-            position_id: "11111111-1111-4111-8111-111111111111",
+            role_id: "11111111-1111-4111-8111-111111111111",
             first_name: "Budi",
             status: "ACTIVE",
         });
@@ -55,7 +55,7 @@ describe("ResponseUserSchema", () => {
             email: "a@b.com",
             status: "ACTIVE",
             is_restricted: true,
-            position: { id: "33333333-3333-4333-8333-333333333333", name: "Dev", slug: "developer", is_system: true },
+            role: { id: "33333333-3333-4333-8333-333333333333", name: "System · Developer", slug: "developer", is_system: true },
             profile: { first_name: "A", last_name: null, photo: null, phone: null, whatsapp: null },
             created_at: "2026-06-20T00:00:00.000Z",
             updated_at: "2026-06-20T00:00:00.000Z",

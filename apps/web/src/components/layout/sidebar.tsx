@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { SidebarNav } from "./sidebar-nav";
 import { SYSTEM_ADMIN_PERMS } from "./sidebar.config";
 import { useActionAuth, useAuthQuery } from "@/features/auth/use.auth";
+import { roleDisplayName } from "@/features/auth/auth-display";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -77,7 +78,7 @@ export function Sidebar({ onNavigate, collapsed = false }: { onNavigate?: () => 
                       {user?.profile.first_name} {user?.profile.last_name}
                     </span>
                     <span className="truncate text-[11px] text-sidebar-foreground/45">
-                      {user?.role}
+                      {roleDisplayName(user)}
                     </span>
                   </span>
                   <ChevronsUpDown className="size-3.5 text-sidebar-foreground/30" />
@@ -102,7 +103,7 @@ export function Sidebar({ onNavigate, collapsed = false }: { onNavigate?: () => 
                 <div className="mt-1 flex items-center gap-1">
                   <Shield className="size-3 text-sidebar-accent" />
                   <span className="text-[10px] font-bold uppercase tracking-wider text-sidebar-accent">
-                    {user?.role}
+                    {roleDisplayName(user)}
                   </span>
                 </div>
               </div>

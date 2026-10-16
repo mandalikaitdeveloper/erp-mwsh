@@ -17,12 +17,14 @@ export interface AuthUser {
   id: string;
   email: string;
   status: "PENDING" | "ACTIVE" | "SUSPENDED";
-  role: string; // Role.slug
-  /** Added by /me and login; optional for sessions cached before this field shipped. */
+  /** Slug of the account's Role (Jabatan = Division × Position). Same value as the token claim `role`. */
+  role: string;
+  /** Position master (level) of the Role. Optional: sessions cached before this field shipped omit it. */
   position?: { name: string; slug: string };
+  /** Division of the Role. Optional for the same reason. */
   division?: { name: string; slug: string };
   permissions: string[]; // Permission.key[]
-  /** Position.is_system — mirrors the BE requirePerm bypass. Optional: sessions cached before the field shipped omit it. */
+  /** `is_system` of the Role's Position — mirrors the BE requirePerm bypass. Optional: older sessions omit it. */
   is_system?: boolean;
   profile: AuthProfile;
 }

@@ -1,31 +1,27 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
-import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
-import { positionQueries } from "./position.queries";
-import * as positionService from "./position.service";
-import type { RequestPositionPermissionDTO } from "@erp/shared/rbac/position/position.schema";
+import { errorAtom, notificationAtom } from "@/shared/store";
 import type {
-    RequestPositionDTO,
     QueryPositionDTO,
+    RequestPositionDTO,
+    RequestPositionOrderDTO,
     ResponsePositionDTO,
 } from "@erp/shared/rbac/position/position.schema";
+import { apiErrorCode, POSITION_ORDER_STALE } from "../rbac-error";
+import { invalidateKeys, RBAC_KEYS, USER_ROLE_OPTIONS_KEY } from "../rbac-keys";
+import { positionQueries } from "./position.queries";
+import * as positionService from "./position.service";
 
-function invalidate(qc: ReturnType<typeof useQueryClient>) {
-    qc.invalidateQueries({ queryKey: ["rbac.position"], type: "all" });
-    // The user module reads the position dropdown from this data.
-    qc.invalidateQueries({ queryKey: ["user.position-options"], type: "all" });
-}
+// Position name, rank and cross-division flag appear in the tree, Role names, account rows and user Role options.
+const POSITION_DEPENDENTS = [RBAC_KEYS.position, RBAC_KEYS.division, RBAC_KEYS.role, RBAC_KEYS.account, USER_ROLE_OPTIONS_KEY] as const;
+const RANK_DEPENDENTS = [RBAC_KEYS.position, RBAC_KEYS.division, RBAC_KEYS.role] as const;
+const NO_POSITIONS: ResponsePositionDTO[] = [];
 
 // ── READ ──────────────────────────────────────────────────────────────────────
-export function usePositions(params: QueryPositionDTO) {
+export function usePositions(params: QueryPositionDTO = {}) {
     const q = useQuery(positionQueries.list(params));
-    return {
-        data: q.data?.items ?? [],
-        total: q.data?.total ?? 0,
-        isLoading: q.isLoading,
-        isFetching: q.isFetching,
-    };
+    return { positions: q.data ?? NO_POSITIONS, isLoading: q.isLoading, isFetching: q.isFetching, isError: q.isError, refetch: q.refetch };
 }
 
 // ── WRITE ─────────────────────────────────────────────────────────────────────
@@ -36,63 +32,63 @@ export function useFormPosition() {
 
     const create = useMutation<ResponsePositionDTO, ApiClientError, RequestPositionDTO>({
         mutationFn: (body) => positionService.create(body),
-        onSuccess: () => {
-            setNotif({ title: "Tambah Posisi", message: "Posisi berhasil ditambahkan" });
-            invalidate(qc);
+        onSuccess: (data) => {
+            setNotif({ title: "Tambah Posisi", message: `Posisi ${data.name} ditambahkan di urutan terakhir` });
+            invalidateKeys(qc, [RBAC_KEYS.position]);
         },
+        onError: (err) => setError({ message: err.message || "Gagal menambah posisi" }),
     });
 
-    const update = useMutation<
-        ResponsePositionDTO,
-        ApiClientError,
-        { id: string; body: Partial<Omit<RequestPositionDTO, "permissions">> }
-    >({
+    const update = useMutation<ResponsePositionDTO, ApiClientError, { id: string; body: Partial<RequestPositionDTO> }>({
         mutationFn: ({ id, body }) => positionService.update(id, body),
         onSuccess: () => {
             setNotif({ title: "Ubah Posisi", message: "Posisi berhasil diperbarui" });
-            invalidate(qc);
+            invalidateKeys(qc, POSITION_DEPENDENTS);
         },
+        onError: (err) => setError({ message: err.message || "Gagal memperbarui posisi" }),
     });
 
-    const updatePermissions = useMutation<
-        ResponsePositionDTO,
-        ApiClientError,
-        { id: string; body: RequestPositionPermissionDTO }
-    >({
-        mutationFn: ({ id, body }) => positionService.updatePermissions(id, body),
-        onSuccess: () => {
-            setNotif({ title: "Ubah Hak Akses", message: "Permission posisi diperbarui" });
-            invalidate(qc);
-        },
-        onError: (err) => setError({ message: err.message || "Gagal memperbarui hak akses" }),
-    });
-
-    return { create, update, updatePermissions };
+    return { create, update };
 }
 
 // ── ACTION ────────────────────────────────────────────────────────────────────
+export function useActionPositionOrder() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const qc = useQueryClient();
+
+    const saveOrder = useMutation<void, ApiClientError, RequestPositionOrderDTO>({
+        mutationFn: (body) => positionService.saveOrder(body),
+        onSuccess: () => {
+            setNotif({ title: "Urutan Rank", message: "Urutan rank posisi disimpan" });
+            invalidateKeys(qc, RANK_DEPENDENTS);
+        },
+        onError: (err) => {
+            if (apiErrorCode(err) === POSITION_ORDER_STALE) {
+                setError({ message: "Daftar posisi sudah berubah. Urutan dimuat ulang, silakan atur lagi." });
+                invalidateKeys(qc, [RBAC_KEYS.position]);
+                return;
+            }
+            setError({ message: err.message || "Gagal menyimpan urutan rank" });
+        },
+    });
+
+    return { saveOrder };
+}
+
 export function useActionPosition() {
     const setNotif = useSetAtom(notificationAtom);
     const setError = useSetAtom(errorAtom);
     const qc = useQueryClient();
 
-    const softDelete = useMutation<{ message: string }, ApiClientError, string>({
-        mutationFn: (id) => positionService.softDelete(id),
+    const remove = useMutation<{ message: string }, ApiClientError, string>({
+        mutationFn: (id) => positionService.remove(id),
         onSuccess: () => {
             setNotif({ title: "Hapus Posisi", message: "Posisi dihapus" });
-            invalidate(qc);
+            invalidateKeys(qc, [RBAC_KEYS.position]);
         },
         onError: (err) => setError({ message: err.message || "Gagal menghapus posisi" }),
     });
 
-    const hardDelete = useMutation<{ message: string }, ApiClientError, string>({
-        mutationFn: (id) => positionService.hardDelete(id),
-        onSuccess: () => {
-            setNotif({ title: "Hapus Posisi", message: "Posisi dihapus permanen" });
-            invalidate(qc);
-        },
-        onError: (err) => setError({ message: err.message || "Gagal menghapus posisi" }),
-    });
-
-    return { softDelete, hardDelete };
+    return { remove };
 }

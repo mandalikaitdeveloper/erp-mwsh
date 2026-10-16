@@ -11,12 +11,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { DataTable } from "@/components/ui/table/data";
 import { usePageTitle } from "@/components/providers/page-title";
 import { useUserQuery, useUserTableState } from "../use.user";
-import { usePositionOptions } from "../user.position";
+import { useRoleOptions } from "../user.role";
 import { STATUS_OPTIONS, USER_STATUS, type ResponseUserDTO } from "../user.schema";
 import { UserColumns, type UserRowAction } from "./table/columns";
 import { CreateUserDialog } from "./dialogs/create";
 import { EditProfileDialog } from "./dialogs/edit-profile";
-import { ChangePositionDialog } from "./dialogs/change-position";
+import { ChangeRoleDialog } from "./dialogs/change-role";
 import { ChangeStatusDialog } from "./dialogs/change-status";
 import { ResetPasswordDialog } from "./dialogs/reset-password";
 import { HardDeleteDialog } from "./dialogs/hard-delete";
@@ -31,7 +31,7 @@ export function UserManagementPage() {
     const table = useUserTableState();
     const { has } = usePermissions();
     const { items, total, isLoading, isFetching } = useUserQuery(table.queryParams);
-    const { options: positionOptions, isLoading: positionsLoading } = usePositionOptions();
+    const { options: roleOptions, isLoading: rolesLoading } = useRoleOptions();
 
     const [createOpen, setCreateOpen] = useState(false);
     const [active, setActive] = useState<ActiveAction>(null);
@@ -43,12 +43,12 @@ export function UserManagementPage() {
     );
 
     const hasActiveFilters =
-        Boolean(table.search) || Boolean(table.status) || Boolean(table.positionId);
+        Boolean(table.search) || Boolean(table.status) || Boolean(table.roleId);
 
     const resetFilters = () => {
         table.setSearch("");
         table.setStatus(undefined);
-        table.setPosition(undefined);
+        table.setRole(undefined);
     };
 
     return (
@@ -59,7 +59,7 @@ export function UserManagementPage() {
                         Manajemen User
                     </h1>
                     <p className="text-sm text-muted-foreground">
-                        Kelola akun, posisi, status, dan password user ERP.
+                        Kelola akun, jabatan, status, dan password user ERP.
                     </p>
                 </div>
                 <Can perm={PERMISSIONS.user.create}>
@@ -91,13 +91,13 @@ export function UserManagementPage() {
                                 className="min-w-[140px]"
                             />
                             <SelectFilter
-                                value={table.positionId ?? null}
-                                onChange={(v) => table.setPosition(String(v))}
-                                onReset={() => table.setPosition(undefined)}
-                                options={positionOptions}
-                                isLoading={positionsLoading}
+                                value={table.roleId ?? null}
+                                onChange={(v) => table.setRole(String(v))}
+                                onReset={() => table.setRole(undefined)}
+                                options={roleOptions}
+                                isLoading={rolesLoading}
                                 canSearching
-                                placeholder="Semua Posisi"
+                                placeholder="Semua Jabatan"
                                 className="min-w-[140px]"
                             />
                             {hasActiveFilters && (
@@ -140,8 +140,8 @@ export function UserManagementPage() {
             {active?.action === "edit" ? (
                 <EditProfileDialog user={active.user} open onClose={closeAction} />
             ) : null}
-            {active?.action === "position" ? (
-                <ChangePositionDialog user={active.user} open onClose={closeAction} />
+            {active?.action === "role" ? (
+                <ChangeRoleDialog user={active.user} open onClose={closeAction} />
             ) : null}
             {active?.action === "status" ? (
                 <ChangeStatusDialog user={active.user} open onClose={closeAction} />

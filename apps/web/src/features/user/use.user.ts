@@ -8,6 +8,7 @@ import { FetchError } from "@/lib/utils/error";
 import { useDebounce } from "@/shared/hooks";
 import { userQueries } from "./user.queries";
 import * as userService from "./user.service";
+import { invalidateKeys, RBAC_KEYS } from "@/features/rbac/rbac-keys";
 import type {
     QueryUserDTO,
     ResponseUserDTO,
@@ -18,6 +19,9 @@ import type { RequestUserDTO } from "./user.schema";
 // `useNavigate` resolves `from` against the fullPath (group stripped).
 const ROUTE_ID = "/(application)/user/";
 const ROUTE_PATH = "/user/";
+
+// A new account or a Role change moves account counts in the RBAC chart, Role sheets and RBAC account lists.
+const RBAC_ACCOUNT_VIEWS = [RBAC_KEYS.division, RBAC_KEYS.role, RBAC_KEYS.account] as const;
 
 // 6.1 READ
 export function useUserList(params: QueryUserDTO = {}) {
@@ -40,6 +44,7 @@ export function useFormUser(id?: string) {
         onSuccess: () => {
             setNotif({ title: "Tambah User", message: "User berhasil dibuat" });
             invalidate();
+            invalidateKeys(qc, RBAC_ACCOUNT_VIEWS);
         },
         onError: (err) => setErr({ message: err.message }),
     });
@@ -64,7 +69,7 @@ export function useFormUser(id?: string) {
     return { create, updateProfile };
 }
 
-// 6.3 ACTION — changePosition, changeStatus, resetPassword, hardDelete
+// 6.3 ACTION — changeRole, changeStatus, resetPassword, hardDelete
 export function useActionUser(id: string) {
     const setErr = useSetAtom(errorAtom);
     const setNotif = useSetAtom(notificationAtom);
@@ -74,15 +79,16 @@ export function useActionUser(id: string) {
         qc.invalidateQueries({ queryKey: ["user.detail", id], type: "all" });
     };
 
-    const changePosition = useMutation<
+    const changeRole = useMutation<
         ResponseUserDTO,
         ApiClientError,
-        Pick<RequestUserDTO, "position_id">
+        Pick<RequestUserDTO, "role_id">
     >({
-        mutationFn: (body) => userService.changePosition(id, body),
+        mutationFn: (body) => userService.changeRole(id, body),
         onSuccess: () => {
-            setNotif({ title: "Ganti Posisi", message: "Posisi berhasil diubah" });
+            setNotif({ title: "Ganti Jabatan", message: "Jabatan berhasil diubah" });
             invalidate();
+            invalidateKeys(qc, RBAC_ACCOUNT_VIEWS);
         },
         onError: (err) => setErr({ message: err.message }),
     });
@@ -115,7 +121,7 @@ export function useActionUser(id: string) {
         onError: (err) => FetchError(err, setErr),
     });
 
-    return { changePosition, changeStatus, resetPassword, hardDelete };
+    return { changeRole, changeStatus, resetPassword, hardDelete };
 }
 
 // 6.4 TableState — URL state via TanStack Router
@@ -142,7 +148,7 @@ export function useUserTableState() {
             take: search.take ?? 20,
             page: search.page ?? 1,
             search: search.search,
-            position_id: search.position_id,
+            role_id: search.role_id,
             status: search.status,
         }),
         [search],
@@ -152,14 +158,14 @@ export function useUserTableState() {
         search: searchInput,
         setSearch: setSearchInput,
         status: search.status,
-        positionId: search.position_id,
+        roleId: search.role_id,
         page: search.page ?? 1,
         take: search.take ?? 20,
         queryParams,
         setPage: (p: number) => patch({ page: p }),
         setPageSize: (t: number) => patch({ take: t, page: 1 }),
         setStatus: (s?: QueryUserDTO["status"]) => patch({ status: s, page: 1 }),
-        setPosition: (pid?: string) => patch({ position_id: pid, page: 1 }),
+        setRole: (rid?: string) => patch({ role_id: rid, page: 1 }),
     };
 }
 

@@ -1,40 +1,33 @@
+import { z } from "zod";
 import { apiFetch } from "@/lib/api";
-import type { RequestPositionPermissionDTO } from "@erp/shared/rbac/position/position.schema";
-import type {
-    RequestPositionDTO,
-    QueryPositionDTO,
-    ResponsePositionDTO,
-    ResponsePositionListDTO,
+import {
+    ResponsePositionSchema,
+    type QueryPositionDTO,
+    type RequestPositionDTO,
+    type RequestPositionOrderDTO,
+    type ResponsePositionDTO,
 } from "@erp/shared/rbac/position/position.schema";
+import { parseRbacResponse } from "../rbac-response";
 
 const BASE = "/rbac/positions";
+// FE-only list wrapper: GET /rbac/positions returns every Position sorted by rank (no pagination).
+const ListSchema = z.array(ResponsePositionSchema);
 
-type SearchParams = Record<string, string | number | boolean | null | undefined>;
+export const list = async (params: QueryPositionDTO = {}): Promise<ResponsePositionDTO[]> =>
+    parseRbacResponse(ListSchema, await apiFetch<unknown>(BASE, {
+        searchParams: { include_system: params.include_system, search: params.search },
+    }));
 
-export const list = (params: QueryPositionDTO = {}): Promise<ResponsePositionListDTO> =>
-    apiFetch(BASE, { searchParams: params as SearchParams });
+export const create = async (body: RequestPositionDTO): Promise<ResponsePositionDTO> =>
+    parseRbacResponse(ResponsePositionSchema, await apiFetch<unknown>(BASE, { method: "POST", json: body }));
 
-export const detail = (id: string): Promise<ResponsePositionDTO> => apiFetch(`${BASE}/${id}`);
+export const update = async (id: string, body: Partial<RequestPositionDTO>): Promise<ResponsePositionDTO> =>
+    parseRbacResponse(ResponsePositionSchema, await apiFetch<unknown>(`${BASE}/${id}`, { method: "PATCH", json: body }));
 
-export const create = (body: RequestPositionDTO): Promise<ResponsePositionDTO> =>
-    apiFetch(BASE, { method: "POST", json: body });
+// PUT /order — `ids` must equal the current non-system Position set, else 409 POSITION_ORDER_STALE.
+export const saveOrder = async (body: RequestPositionOrderDTO): Promise<void> => {
+    await apiFetch<unknown>(`${BASE}/order`, { method: "PUT", json: body });
+};
 
-// PATCH /:id — editable profile fields only (division_id/name).
-export const update = (
-    id: string,
-    body: Partial<Omit<RequestPositionDTO, "permissions">>,
-): Promise<ResponsePositionDTO> =>
-    apiFetch(`${BASE}/${id}`, { method: "PATCH", json: body });
-
-// PUT /:id/permissions — replace the permission-key set.
-export const updatePermissions = (
-    id: string,
-    body: RequestPositionPermissionDTO,
-): Promise<ResponsePositionDTO> =>
-    apiFetch(`${BASE}/${id}/permissions`, { method: "PUT", json: body });
-
-export const softDelete = (id: string): Promise<{ message: string }> =>
+export const remove = (id: string): Promise<{ message: string }> =>
     apiFetch(`${BASE}/${id}`, { method: "DELETE" });
-
-export const hardDelete = (id: string): Promise<{ message: string }> =>
-    apiFetch(`${BASE}/${id}/hard`, { method: "DELETE" });

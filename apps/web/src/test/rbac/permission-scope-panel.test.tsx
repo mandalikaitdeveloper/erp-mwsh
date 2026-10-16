@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { getAllPermissions } from "@erp/shared/rbac/permissions";
 import { getPermissionScopes } from "@/features/rbac/permission/permission-scopes";
-import { PermissionScopePanel } from "@/features/rbac/position/components/permission-scope-panel";
+import { PermissionScopePanel } from "@/features/rbac/role/components/permission-scope-panel";
 
 test("forecast write assignments explain the Master prerequisite and retain original selection keys", () => {
     const key = "inventory:fg-forecast:write";

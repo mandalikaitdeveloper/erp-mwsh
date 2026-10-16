@@ -1,0 +1,119 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSetAtom } from "jotai";
+import { errorAtom } from "@/shared/store";
+import type { ResponseRoleDTO } from "@erp/shared/rbac/role/role.schema";
+import { permissionQueries } from "../permission/permission.queries";
+import { roleQueries } from "./role.queries";
+import { useFormRole } from "./use.role";
+import { permissionDiff, replacePermissionSelection, togglePermissionScope } from "./permission-selection";
+
+export function usePermissionEditor({
+    open,
+    role,
+    onSaved,
+}: {
+    open: boolean;
+    role: ResponseRoleDTO | null;
+    onSaved?: () => void;
+}) {
+    const catalog = useQuery({
+        ...permissionQueries.catalog(),
+        queryFn: open ? permissionQueries.catalog().queryFn : skipToken,
+    });
+    const detail = useQuery({
+        ...roleQueries.detail(role?.id ?? ""),
+        queryFn: open && role ? roleQueries.detail(role.id).queryFn : skipToken,
+    });
+    const { updatePermissions } = useFormRole();
+    const qc = useQueryClient();
+    const setError = useSetAtom(errorAtom);
+    const [copiedFrom, setCopiedFrom] = useState<ResponseRoleDTO | null>(null);
+    const [isCopying, setIsCopying] = useState(false);
+    const [selected, setSelected] = useState<Set<string>>(new Set());
+    const [initial, setInitial] = useState<Set<string>>(new Set());
+    const [activeScope, setActiveScope] = useState("all");
+    const [search, setSearch] = useState("");
+    const initializedKey = useRef<string | null>(null);
+    const sessionKey = open && role ? role.id : null;
+
+    useEffect(() => {
+        if (!open) {
+            initializedKey.current = null;
+            setSelected(new Set());
+            setInitial(new Set());
+            setSearch("");
+            setActiveScope("all");
+            setCopiedFrom(null);
+            return;
+        }
+        if (sessionKey && initializedKey.current !== sessionKey && detail.data && catalog.data) {
+            const next = new Set(detail.data.permissions);
+            setSelected(next);
+            setInitial(new Set(next));
+            initializedKey.current = sessionKey;
+        }
+    }, [catalog.data, detail.data, open, sessionKey]);
+
+    const diff = useMemo(() => permissionDiff(initial, selected), [initial, selected]);
+    const toggleScope = useCallback((keys: readonly string[]) => {
+        setSelected((current) => togglePermissionScope(current, keys));
+    }, []);
+    const save = useCallback(() => {
+        if (!role || !detail.data || initializedKey.current !== role.id || catalog.isError || detail.isError || updatePermissions.isPending || (diff.added.length === 0 && diff.removed.length === 0)) return;
+        updatePermissions.mutate({ id: role.id, body: { permissions: [...selected] } }, {
+            onSuccess: () => {
+                setInitial(new Set(selected));
+                onSaved?.();
+            },
+        });
+    }, [catalog.isError, detail.data, detail.isError, diff.added.length, diff.removed.length, onSaved, role, selected, updatePermissions]);
+    const retry = useCallback(() => {
+        if (catalog.isError) void catalog.refetch();
+        if (detail.isError) void detail.refetch();
+    }, [catalog, detail]);
+
+    // Load the source Role fresh (GET /rbac/roles/:id), then replace the selection. Nothing is saved here.
+    const copyFrom = useCallback(async (sourceId: string) => {
+        if (!role || sourceId === role.id || initializedKey.current !== role.id) return;
+        setIsCopying(true);
+        try {
+            const source = await qc.fetchQuery(roleQueries.detail(sourceId));
+            if (source.position.is_system) {
+                setError({ message: "Jabatan sistem memakai akses penuh otomatis dan tidak bisa disalin." });
+                return;
+            }
+            setSelected(replacePermissionSelection(initial, source.permissions).selected);
+            setCopiedFrom(source);
+        } catch (error) {
+            setError({ message: error instanceof Error && error.message ? error.message : "Gagal memuat hak akses jabatan sumber" });
+        } finally {
+            setIsCopying(false);
+        }
+    }, [initial, qc, role, setError]);
+
+    return {
+        catalog: catalog.data ?? [],
+        detail: detail.data,
+        selected,
+        initial,
+        activeScope,
+        setActiveScope,
+        search,
+        setSearch,
+        toggleScope,
+        diff,
+        isInitialized: initializedKey.current === sessionKey && sessionKey !== null,
+        isLoading: catalog.isLoading || detail.isLoading,
+        isFetching: catalog.isFetching || detail.isFetching,
+        isError: catalog.isError || detail.isError,
+        error: catalog.error ?? detail.error,
+        retry,
+        canSave: initializedKey.current === sessionKey && !catalog.isError && !detail.isError && !updatePermissions.isPending && (diff.added.length > 0 || diff.removed.length > 0),
+        save,
+        updatePermissions,
+        copyFrom,
+        copiedFrom,
+        isCopying,
+    };
+}

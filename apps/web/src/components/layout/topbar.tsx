@@ -1,5 +1,6 @@
 import { ChevronRight, Menu, LogOut, Shield, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useActionAuth, useAuthQuery } from "@/features/auth/use.auth";
+import { roleDisplayName } from "@/features/auth/auth-display";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -84,7 +85,7 @@ export function Topbar({ onMenuClick, onToggleSidebar, sidebarCollapsed = false 
                                 <div className="mt-1 flex items-center gap-1">
                                     <Shield className="size-3 text-primary/80" />
                                     <span className="text-[10px] font-bold uppercase tracking-wider text-primary/80">
-                                        {user?.role}
+                                        {roleDisplayName(user)}
                                     </span>
                                 </div>
                             </div>

@@ -27,7 +27,7 @@ import type { PermissionKey } from "@/shared/permissions";
 /** Row actions surfaced from the kebab menu, dispatched up to the list page. */
 export type UserRowAction =
     | "edit"
-    | "position"
+    | "role"
     | "status"
     | "reset"
     | "hard-delete"
@@ -64,12 +64,12 @@ export const UserColumns = ({ onAction, can }: ColumnsOptions): ColumnDef<Respon
         },
     },
     {
-        id: "position",
-        accessorKey: "position.name",
-        header: "POSISI",
+        id: "role",
+        accessorKey: "role.name",
+        header: "JABATAN",
         cell: ({ row }) => (
-            <Badge variant="outline" className="font-mono text-[10px]">
-                {row.original.position.slug}
+            <Badge variant="outline" className="text-[10px]">
+                {row.original.role.name}
             </Badge>
         ),
     },
@@ -138,8 +138,8 @@ export const UserColumns = ({ onAction, can }: ColumnsOptions): ColumnDef<Respon
                                     {canUpdate && <DropdownMenuItem onClick={() => onAction(user, "edit")}>
                                         <Pencil className="size-4" /> Edit Profil
                                     </DropdownMenuItem>}
-                                    {canUpdate && <DropdownMenuItem onClick={() => onAction(user, "position")}>
-                                        <UserCog className="size-4" /> Ganti Posisi
+                                    {canUpdate && <DropdownMenuItem onClick={() => onAction(user, "role")}>
+                                        <UserCog className="size-4" /> Ganti Jabatan
                                     </DropdownMenuItem>}
                                     {canUpdate && <DropdownMenuItem onClick={() => onAction(user, "status")}>
                                         <ShieldCheck className="size-4" /> Ubah Status
