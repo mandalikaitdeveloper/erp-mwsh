@@ -114,7 +114,7 @@ Query lain → `422` (schema `.strict()`).
 | `items[].fg_slug`, `fg_code`, `fg_name` | Identitas FG, sama dengan `slug`/`code`/`name` di katalog finished goods |
 | `items[].qty` | Stok saat ini (integer). Nilai ≤ 0 berarti stok tidak tersedia |
 | `items[].updated_at` | Waktu ERP terakhir mengubah data stok FG ini di outlet ini. `null` bila ERP tidak punya data stok FG ini di outlet ini |
-| `last_updated_at` | Waktu perubahan data stok terakhir di outlet ini, untuk semua FG aktif (termasuk qty ≤ 0). `null` bila outlet belum punya data stok. ERP menghitung nilai ini pada setiap request. Bila stok berubah di antara dua halaman, nilai di halaman berikutnya dapat berbeda |
+| `last_updated_at` | Waktu perubahan data stok terakhir di outlet ini, untuk semua FG aktif (termasuk qty ≤ 0). `null` bila outlet belum punya data stok. ERP menghitung nilai ini pada setiap request, dari snapshot data yang sama dengan `items` di respons itu (§7.2). Bila stok berubah di antara dua halaman, nilai di halaman berikutnya dapat berbeda |
 | `next_cursor` | Cursor halaman berikutnya. `null` = halaman terakhir |
 | `server_time` | Jam server ERP saat request diproses |
 
@@ -174,7 +174,7 @@ Modul BE tidak mengimpor `application/outlet/stock/stock.service.ts` (S1). Servi
    - Tanpa filter: `latest JOIN finish_goods f (deleted_at IS NULL) WHERE l.qty > 0`.
    - Dengan filter: `finish_goods f WHERE f.id IN (${Prisma.join(ids)}) LEFT JOIN latest l`, `COALESCE(l.qty, 0)`.
    - Keyset `f.slug > ${cursor.slug}` bila ada cursor, `ORDER BY f.slug ASC LIMIT ${take + 1}`.
-5. Query `last_updated_at`: `MAX(updated_at)` dari `latest` yang join FG aktif. Langkah 4 dan 5 jalan paralel (`Promise.all`).
+5. Query `last_updated_at`: `MAX(updated_at)` dari `latest` yang join FG aktif. Langkah 4 dan 5 jalan dalam satu read transaction: `prisma.$transaction([itemsQuery, lastUpdatedQuery], { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead })`. Pada `RepeatableRead`, PostgreSQL memberi satu snapshot untuk semua statement di transaction. Jadi, `items` dan `last_updated_at` dalam satu respons selalu berasal dari data yang sama. Transaction ini tidak menulis data.
 6. Bentuk `next_cursor` dengan `encodeIntegrationCatalogCursor({ mode: "full", slug })`.
 
 Tipe baris raw SQL eksplisit. Tanpa `$queryRawUnsafe`. Tanpa N+1.
@@ -225,7 +225,7 @@ Test DB/Redis memakai slot test yang ditetapkan controller (`.claude/CLAUDE.md` 
 | Schema in `@erp/shared` only — BE re-exports (R005 / CS1) | yes | Schema di `packages/shared/src/integration/outlet-stock/outlet-stock.schema.ts`. `outlet-stock.schema.ts` di BE hanya `export *` |
 | Schema 4-pair + Iron Law (R005) | yes | Param, Query, Response (+ item) dengan DTO. Request N/A karena endpoint GET tanpa body. Tanpa `RequestCreate*`/`RequestUpdate*` |
 | Mutation handler logActivity (R002) | N/A | Endpoint hanya GET; tidak ada mutasi |
-| ≥2 mutations → $transaction (R003) | N/A | Tidak ada mutasi |
+| ≥2 mutations → $transaction (R003) | N/A | Tidak ada mutasi. `$transaction` di §7.2 hanya untuk snapshot baca yang konsisten |
 | Single mutation try/catch (R007) | N/A | Tidak ada mutasi |
 | ApiResponse not c.json (R004) | yes | Controller memakai `sendSuccess(c, data, 200)` |
 | Route default export (R006) | yes | `outlet-stock.route.ts` `export default` instance Hono |
