@@ -251,7 +251,7 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 
 ### TASK S02B: Compile bridge untuk commit kontrak
 
-**REQUIRED SKILL:** `backend-type-safety`, `backend-testing`, `frontend-type-safety`, `frontend-testing`
+**REQUIRED SKILL:** `backend-service`, `backend-import-pipeline`, `backend-type-safety`, `backend-testing`, `frontend-type-safety`, `frontend-testing`
 
 **Dependensi:** S01 dan S02 terimplementasi dan lulus gate masing-masing. Task ini bagian dari P1 dan selesai sebelum fork BE ‖ FE.
 
@@ -273,6 +273,8 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 - Modify: apps/api/src/test/inventory/fg/stock/import/service.test.ts.
 - Modify: apps/api/src/test/outlet/stock/stock.service.test.ts.
 - Modify: apps/api/src/test/purchase/receipt/receipt.service.test.ts.
+- Modify: apps/api/src/test/inventory/rm/stock/stock.routes.test.ts.
+- Modify: apps/api/src/test/inventory/fg/stock/stock.routes.test.ts.
 - Modify: apps/web/src/features/inventory/rm/stock/__tests__/components/stock-summary.test.tsx.
 - Modify: apps/web/src/features/inventory/fg/stock/__tests__/components/stock-summary.test.tsx.
 - Modify: apps/web/src/test/inventory/rm/stock/use.stock.test.tsx.
@@ -293,7 +295,7 @@ Bridge hanya membuat api dan web compile serta mempertahankan perilaku baseline.
 
 - [ ] **Langkah 5:** Warehouse service membaca dan mengembalikan stock_role dari kolom database (default STANDARD). Validasi role milik S05.
 
-- [ ] **Langkah 6:** Perbarui fixture dan pemanggilan test yang ada hanya untuk bentuk kontrak baru: stock_condition pada where, idempotency_key pada adjust, condition pada preview row, field kondisi pada fixture response, stock_role pada fixture warehouse. Jika test baseline mengharapkan perilaku yang dilarang spec (misalnya saldo negatif yang kini ditolak CHECK qty >= 0), ubah test ke perilaku spec dan catat di bridge ledger.
+- [ ] **Langkah 6:** Perbarui fixture dan pemanggilan test yang ada hanya untuk bentuk kontrak baru: stock_condition pada where, idempotency_key UUID pada payload adjust (termasuk payload sukses di kedua stock.routes.test.ts; test replay tetap milik S05), condition pada preview row, field kondisi pada fixture response, stock_role pada fixture warehouse. Jika test baseline mengharapkan perilaku yang dilarang spec (misalnya saldo negatif yang kini ditolak CHECK qty >= 0), ubah test ke perilaku spec dan catat di bridge ledger.
 
 - [ ] **Langkah 7:** Tulis bridge ledger: setiap file:baris bridge, nilai sementara, dan task pengganti (S04, S05, S07, atau S08).
 
