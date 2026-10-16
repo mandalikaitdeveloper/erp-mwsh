@@ -2,10 +2,10 @@
 
 Scope: apps/api stock ledger and document-file helpers, inventory RM/FG/outlet stock readers and writers, RM/FG stock import pipeline, FG reject API, stock-condition documents API, warehouse stock_role, PO destination, legacy receipt (S03–S06)
 Skills: backend-security-review, rbac-permissions, backend-import-pipeline
-Findings: 9 findings (0 high, 0 medium, 9 low). S06R Langkah 1 records them with a proposed fix. No finding is fixed in this launch.
-Remediation: Pending. The coordinator gives a disposition for each finding (S06R Langkah 2). The continuation launch applies the accepted fixes (S06R Langkah 3).
-Re-review: Pending until the continuation launch applies the accepted fixes and runs the scanner and the BE gate again.
-Status: OPEN
+Findings: 9 findings (0 high, 0 medium, 9 low). Seven are fixed (SEC-BE-01, 02, 03, 05, 07, 08, 09). Two are accepted risks with follow-up issues (SEC-BE-04, SEC-BE-06).
+Remediation: The continuation launch (S06R Langkah 3) applied each accepted fix with its own test and commit; see "Remediation and re-review (S06R Step 3)".
+Re-review: `bun run check:security -- --base 248fab61 --head HEAD` reports 0 code findings; the api gate, the S03–S06 verification paths, and the migration tests pass at the fixed HEAD.
+Status: PASS
 
 ## Context
 
@@ -59,8 +59,7 @@ Log: `.superpowers/pipeline/reports/logs/s06r-security-scan.log`.
 
 ## Checkpoint
 
-Outcome: checkpoint. Stopped row: S06R Langkah 1.
-The worker does not fix the findings in this launch (plan S06R Langkah 1).
+Outcome of S06R Langkah 1: checkpoint. The continuation launch closes the row (below).
 
 ## Coordinator disposition (S06R Step 2)
 
@@ -79,3 +78,22 @@ Source: coordinator dispatch ctx_40f96201bce6 (task task_3c9eb048b970), applied 
 | SEC-BE-09 | Accepted | Add `(occurred_on)` and `(entity_type, occurred_on)` indexes on `stock_condition_documents` in the same migration. Index only. |
 
 The Status changes to PASS only after `bun run check:security` passes for apps/api.
+
+## Remediation and re-review (S06R Step 3)
+
+Owner: BE executor claude:claude-opus-5-5, task task_3c9eb048b970, dispatch ctx_40f96201bce6.
+
+| ID | Status | Fix location | Test | Commit |
+| --- | --- | --- | --- | --- |
+| SEC-BE-01 | Fixed | apps/api/src/modules/application/inventory/fg/stock/reject/reject.route.ts:39-63 (inline `requirePerm` per route; variables removed) | reject.routes.test.ts 401/403 cases green; scanner BSEC001 = 0 | 87487ac1 |
+| SEC-BE-02 | Fixed | rm-stock-import.worker.ts:23 and :139-142; fg-stock-import.worker.ts:23 and :142-145 | import and worker tests green; scanner BSEC005 = 0 | a4d8cc79 |
+| SEC-BE-03 | Fixed | apps/api/src/lib/stock-ledger.ts:95-103 (`isUniqueViolation`) and :131-141 (`STOCK_POSTING_CONFLICT`) | stock-ledger.test.ts "first-row conflict": RED raw 23505 error, GREEN 409 | 7dc5c35a |
+| SEC-BE-04 | Accepted risk (low) | No change | — | — |
+| SEC-BE-05 | Fixed | apps/api/src/modules/application/inventory/fg/stock/reject/reject.service.ts:53-73 (`jakartaCalendar`, `resolveOccurredOn`) and :236 (reverse) | reject.service.test.ts fixed clock 2026-11-30T17:30Z: RED "Bulan di luar jangkauan koreksi", GREEN | b5f1d3d1 |
+| SEC-BE-06 | Accepted risk (low) | No change | — | — |
+| SEC-BE-07 | Fixed | rm-stock-import.worker.ts:73-99; fg-stock-import.worker.ts:76-102 | worker.test.ts tampered row (QTY -5): RED CHECK violation 23514, GREEN skipped with a warning | af6b5a58 |
+| SEC-BE-08 | Fixed | apps/api/prisma/migrations/20261016050000_stock_condition_indexes/migration.sql; schema.prisma:932 (fg_stocks), :954 (rm_stocks); stock_movements already had a location_id index | stock-condition.migration.test.ts index test: RED, GREEN after migrate deploy on the test slot | 40515927 |
+| SEC-BE-09 | Fixed | same migration; schema.prisma:1040-1041 | same test | 40515927 |
+
+Re-review command (cwd root): `bun run check:security -- --base 248fab61 --head HEAD`.
+Before the status update: 0 code findings and 1 evidence error (status). After the status update: PASS.
