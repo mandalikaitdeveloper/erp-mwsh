@@ -23,3 +23,7 @@ Limitations: Implementasi endpoint belum tersedia, sehingga perilaku runtime dan
 ## Disposition (coordinator, `receiving-code-review`)
 
 - **F1 — rejected (same claim as r1 F1).** With `fg_codes=A,Z` and `take=1`, page 2 runs `f.id IN (id_A, id_Z) AND f.slug > slug_A ORDER BY f.slug LIMIT 2`. The filter set does not change between pages, so the query returns Z, and `next_cursor` is null only after Z. The claim "Z is not requested" contradicts the input. Review cap (5) reached with this high finding disputed. The pipeline stops for the user decision (stop rule: high/medium open after the cap). Option offered to the user: remove paging when `fg_codes` is present (reject `cursor`/`take` with 422 and return all requested items in one response; `fg_codes` has a maximum of 100 items).
+
+## User decision (2026-10-16)
+
+The user chose "Hapus paging fg_codes". Spec U7: with `fg_codes`, `cursor` and `take` are rejected (422), and one response returns all requested FG with `next_cursor: null`. The user authorized one extra review round (r6) after the cap.
