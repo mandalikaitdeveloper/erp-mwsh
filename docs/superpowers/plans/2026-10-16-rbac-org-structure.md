@@ -297,11 +297,11 @@ The BE and FE tracks were drafted separately. These decisions bind both tracks. 
 | D3 | Dev fixture Role slugs | Keep `staff-purchasing` and `kepala-purchasing` (charge-category seed and migrated production Roles use them). New Roles created through the API use `<division>-<position>`. |
 | D4 | App load gap | Accepted inside the branch: Task 5 Step 1 restores app loading; `/rbac/positions`, `/rbac/roles`, `/rbac/accounts` return 404 until Tasks 8–9. Pushes need the full gate (Task 23). |
 | D5 | Read endpoints | Keep `GET /rbac/divisions/:id` (`READ_ANY`). Remove `GET /rbac/positions/:id`. |
-| D6 | Hidden Divisions | Show under a hidden parent → 409. No endpoint and no UI lists hidden Divisions (same as current behavior). Follow-up #114. `GET /roles` may include Roles of hidden Divisions; `role-options` and every assign path exclude them. |
+| D6 | Hidden Divisions | Hide takes `DIVISION_TREE` then `RBAC_GRANT`, so it serializes with every Role assignment; an assign that waits behind a hide gets 409 `ROLE_DIVISION_HIDDEN` (plan review r2 F2). Show under a hidden parent → 409. No endpoint and no UI lists hidden Divisions (same as current behavior). Follow-up #114. `GET /roles` may include Roles of hidden Divisions; `role-options` and every assign path exclude them. |
 | D7 | Position rank | Delete re-ranks the rest to 1..n. `PATCH /positions/:id` takes `POSITION_ORDER`. The seeder takes no lock. |
 | D8 | Account status | `account_count` and `GET /rbac/accounts` count every status (matches the current hide check). |
 | D9 | Folder | `rbac/account/` is a new BE sub-feature for the list and assign endpoints. |
-| D10 | System Division | Move → 409, delete → 409. Hide has no explicit rule (blocked by system Accounts in practice). |
+| D10 | System Division | Move → 409, delete → 409, hide → 409 (plan review r2 F1). |
 | D11 | Duplicate status | 409 `ConflictError` (spec §8 and existing RBAC code), not the generic P2002 → 400 rule. |
 | D12 | System users | Login returns `permissions: []` for system Roles. The FE relies on `is_system` (`isSuperAdminAtom`). FE Task 22 browser check confirms no screen shows an empty permission list for a system user. |
 | D13 | Migration tests | Task 13 runs only `rbac-org-structure.migration.test.ts` on `flamboyan_rbac_test`. The full migration suite runs on `flamboyan_test` after merge. |
@@ -3568,6 +3568,13 @@ describe("Division routes — behaviour", () => {
         expect((await send("PATCH", `/${div.id}/visibility?action=nope`, divisionToken)).status).toBe(422);
         expect((await send("DELETE", `/${div.id}/hard`, divisionToken)).status).toBe(200);
     });
+
+    test("the System Division cannot be hidden", async () => {
+        const system = await prisma.division.findUniqueOrThrow({ where: { slug: "system" } });
+        const res = await send("PATCH", `/${system.id}/visibility?action=hide`, superToken);
+        expect(res.status).toBe(409);
+        expect((await prisma.division.findUniqueOrThrow({ where: { id: system.id } })).deleted_at).toBeNull();
+    });
 });
 ```
 
@@ -3604,7 +3611,7 @@ import prisma from "../../../../config/prisma.js";
 import { ConflictError, NotFoundError } from "../../../../lib/errors.js";
 import { isPrismaNotFoundError, isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
 import { buildTree, wouldCreateCycle, type TreeNode } from "../../../../lib/rbac/division-tree.js";
-import { DIVISION_TREE, takeLock } from "../../../../lib/rbac/locks.js";
+import { DIVISION_TREE, RBAC_GRANT, takeLock } from "../../../../lib/rbac/locks.js";
 import { roleDisplayName } from "../../../../lib/rbac/role-name.js";
 import { nextAvailableSlug, slugLookupPrefix } from "../../../../lib/rbac/slug.js";
 import { normalizeSlug } from "../../../../lib/utils/normalize-slug.js";
@@ -3801,13 +3808,17 @@ export async function changeVisibilitiesDivision(id: string, action: "hide" | "s
     try {
         return await prisma.$transaction(async (tx) => {
             await takeLock(tx, DIVISION_TREE);
+            // Hide competes with every Role assignment (ROLE_DIVISION_HIDDEN): take the grant lock too.
+            // Order is always DIVISION_TREE → RBAC_GRANT; assignment takes RBAC_GRANT only, so no deadlock.
+            await takeLock(tx, RBAC_GRANT);
             const division = await tx.division.findUnique({
                 where: { id },
-                select: { deleted_at: true, parent: { select: { deleted_at: true } } },
+                select: { slug: true, deleted_at: true, parent: { select: { deleted_at: true } } },
             });
             if (!division) throw new NotFoundError("Divisi tidak ditemukan");
 
             if (action === "hide") {
+                if (division.slug === SYSTEM_DIVISION_SLUG) throw new ConflictError("Divisi System tidak dapat disembunyikan");
                 if (division.deleted_at !== null) throw new ConflictError("Divisi sudah disembunyikan");
                 const children = await tx.division.count({ where: { parent_id: id, deleted_at: null } });
                 if (children > 0) throw new ConflictError(`Divisi memiliki ${children} sub-divisi aktif`);
@@ -4872,7 +4883,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import app from "../../app.js";
 import prisma from "../../config/prisma.js";
 import { encryptAccess } from "../../lib/paseto.js";
-import { RBAC_GRANT, takeLock } from "../../lib/rbac/locks.js";
+import { DIVISION_TREE, RBAC_GRANT, takeLock } from "../../lib/rbac/locks.js";
 import { ResponseRbacAccountListSchema, ResponseRbacAccountSchema } from "../../modules/application/rbac/account/account.schema.js";
 import { cleanupRbacFixtures, createAccountFixture, createRoleFixture, type RoleFixture } from "../fixtures/rbac.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../setup.js";
@@ -5039,6 +5050,24 @@ describe("PATCH /api/app/rbac/accounts/:id/role", () => {
         if (!pending) throw new Error("request not started");
         expect((await pending).status).toBe(403);
         expect(await roleOf(id)).toBe(startRole.roleId);
+    });
+
+    test("hide ‖ assign: an assign that waits behind a Division hide gets 409 ROLE_DIVISION_HIDDEN", async () => {
+        const hideRole = await createRoleFixture(PREFIX, "hide-race");
+        const id = await target(startRole.roleId);
+        let pending: Promise<Response> | undefined;
+        await prisma.$transaction(async (tx) => {
+            await takeLock(tx, DIVISION_TREE);
+            await takeLock(tx, RBAC_GRANT);
+            await tx.division.update({ where: { id: hideRole.divisionId }, data: { deleted_at: new Date() } });
+            pending = Promise.resolve(assign(assignToken, id, { role_id: hideRole.roleId }));
+            await Bun.sleep(300);
+        });
+        if (!pending) throw new Error("request not started");
+        const res = await pending;
+        expect(res.status).toBe(409);
+        expect(((await res.json()) as { code: string }).code).toBe("ROLE_DIVISION_HIDDEN");
+        expect(await prisma.account.count({ where: { role: { division_id: hideRole.divisionId } } })).toBe(0);
     });
 
     test("the old path /accounts/:id/position is gone", async () => {

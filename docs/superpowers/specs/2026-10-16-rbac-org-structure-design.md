@@ -267,7 +267,7 @@ Endpoint baca dengan gate ini tidak memuat data pribadi Account (§7). Pemegang
 | `GET /divisions/tree` | `READ_ANY` | Pohon Divisi aktif dengan Jabatan dan `account_count`. Satu query per tabel, dirakit di memori. |
 | `POST /divisions` | `division:manage` | Induk harus ada dan tidak tersembunyi (404). Nama unik di antara saudara (409). |
 | `PATCH /divisions/:id` | `division:manage` | Induk baru (jika `parent_id` diisi) harus ada dan tidak tersembunyi (404). Pindah induk ditolak jika induk baru = diri sendiri atau keturunannya (409 `DIVISION_CYCLE`). Nama unik di antara saudara di induk baru (409). Divisi `system` tidak bisa pindah induk (409). |
-| `PATCH /divisions/:id/visibility` | `division:manage` | Hide ditolak jika ada sub-divisi aktif atau Account di Jabatan Divisi itu (409). |
+| `PATCH /divisions/:id/visibility` | `division:manage` | Hide ditolak jika ada sub-divisi aktif atau Account di Jabatan Divisi itu (409). Divisi `system` tidak bisa disembunyikan (409). |
 | `DELETE /divisions/:id/hard` | `division:manage` | Ditolak jika ada sub-divisi atau Jabatan (409). Divisi `system` tidak bisa dihapus. |
 | `GET /positions` | `READ_ANY` | Urut menurut rank. Posisi system disembunyikan, kecuali `include_system=true`. |
 | `POST /positions` | `requireAnyPerm(position:manage, role:manage)` | Nama unik (409). Rank = rank terbesar + 1. |
@@ -342,7 +342,7 @@ Konkurensi:
   serentak (A ke bawah D dan C ke bawah B) jadi berurutan; yang kedua ditolak 409.
 - Setiap transaksi yang bisa memberi akses mengambil satu kunci global
   `pg_advisory_xact_lock(<konstanta RBAC_GRANT>)` di awal: `PUT /roles/:id/permissions`,
-  `DELETE /roles/:id`, `PATCH /rbac/accounts/:id/role`, `PATCH /users/:id/role`, dan
+  `DELETE /roles/:id`, hide Divisi (setelah kunci `DIVISION_TREE`), `PATCH /rbac/accounts/:id/role`, `PATCH /users/:id/role`, dan
   `POST /users`. Permission aktor, Jabatan tujuan dan Jabatan target dibaca setelah
   kunci didapat. Perubahan permission dan assign serentak jadi berurutan, jadi assign
   tidak bisa membaca permission Jabatan tujuan yang sedang berubah. Aksi ini jarang,
