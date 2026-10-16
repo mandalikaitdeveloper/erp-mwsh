@@ -2,14 +2,19 @@ import { z } from "zod";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
 import { RbacEntityNameSchema } from "../name.schema.js";
 
+const DivisionIdSchema = z.string({ message: "ID divisi harus berupa teks" }).guid("ID divisi tidak valid");
+
 export const RequestDivisionSchema = z.object({
   name: RbacEntityNameSchema,
+  parent_id: DivisionIdSchema.nullable().optional(),
 });
 export type RequestDivisionDTO = z.input<typeof RequestDivisionSchema>;
 
-export const ResponseDivisionSchema = RequestDivisionSchema.extend({
+export const ResponseDivisionSchema = z.object({
   id: z.string().guid(),
+  name: z.string(),
   slug: z.string(),
+  parent_id: z.string().guid().nullable(),
   created_at: zDate,
   updated_at: zDate,
   deleted_at: zDate.nullable(),
@@ -22,29 +27,59 @@ export const ParamDivisionSchema = z.object({
 export type ParamDivisionDTO = z.infer<typeof ParamDivisionSchema>;
 
 export const QueryDivisionSchema = z.object({
-  page: zQueryNumber
-    .pipe(z.number().int().min(1))
-    .default(1)
-    .optional(),
-  take: zQueryNumber
-    .pipe(z.number().int().min(1).max(500))
-    .default(20)
-    .optional(),
-  search: z.string({ message: "Pencarian harus berupa teks" }).optional(),
+  page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
+  take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(20).optional(),
+  search: z.string({ message: "Pencarian harus berupa teks" }).max(100).optional(),
+  parent_id: DivisionIdSchema.optional(),
 });
 export type QueryDivisionDTO = z.infer<typeof QueryDivisionSchema>;
 
 export const ChangeVisibilityQuerySchema = z.object({
   action: z.enum(["hide", "show"], { message: "Aksi tidak valid" }),
 });
-export type ChangeVisibilityQueryDTO = z.infer<
-  typeof ChangeVisibilityQuerySchema
->;
+export type ChangeVisibilityQueryDTO = z.infer<typeof ChangeVisibilityQuerySchema>;
 
 export const ResponseDivisionListSchema = z.object({
   items: z.array(ResponseDivisionSchema),
   total: z.number().int().nonnegative(),
   page: z.number().int().positive(),
   take: z.number().int().positive(),
+  query: QueryDivisionSchema.partial(),
 });
 export type ResponseDivisionListDTO = z.infer<typeof ResponseDivisionListSchema>;
+
+export const ResponseDivisionTreeRoleSchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  name: z.string(),
+  position: z.object({
+    id: z.string(),
+    name: z.string(),
+    slug: z.string(),
+    rank: z.number().int().nullable(),
+    is_system: z.boolean(),
+    is_cross_division: z.boolean(),
+  }),
+  account_count: z.number().int().nonnegative(),
+});
+export type ResponseDivisionTreeRoleDTO = z.infer<typeof ResponseDivisionTreeRoleSchema>;
+
+export type ResponseDivisionTreeNodeDTO = {
+  id: string;
+  name: string;
+  slug: string;
+  parent_id: string | null;
+  roles: ResponseDivisionTreeRoleDTO[];
+  children: ResponseDivisionTreeNodeDTO[];
+};
+
+export const ResponseDivisionTreeNodeSchema: z.ZodType<ResponseDivisionTreeNodeDTO> = z.lazy(() =>
+  z.object({
+    id: z.string(),
+    name: z.string(),
+    slug: z.string(),
+    parent_id: z.string().nullable(),
+    roles: z.array(ResponseDivisionTreeRoleSchema),
+    children: z.array(ResponseDivisionTreeNodeSchema),
+  }),
+);

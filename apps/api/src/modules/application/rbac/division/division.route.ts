@@ -1,25 +1,30 @@
 import { Hono } from "hono";
-import { requireAnyPerm, requirePerm } from "../../../../middleware/permission.js";
+import { requirePerm } from "../../../../middleware/permission.js";
 import { validate } from "../../../../lib/validator.js";
-import { RequestDivisionSchema, QueryDivisionSchema, ChangeVisibilityQuerySchema, ParamDivisionSchema } from "./division.schema.js";
+import { READ_ANY } from "../rbac.shared.js";
 import {
-    listDivisionsHandler,
+    ChangeVisibilityQuerySchema,
+    ParamDivisionSchema,
+    QueryDivisionSchema,
+    RequestDivisionSchema,
+} from "./division.schema.js";
+import {
+    changeVisibilitiesDivisionHandler,
     createDivisionHandler,
     getDivisionHandler,
-    updateDivisionHandler,
-    changeVisibilitiesDivisionHandler,
+    getDivisionTreeHandler,
     hardDeleteDivisionHandler,
+    listDivisionsHandler,
+    updateDivisionHandler,
 } from "./division.controller.js";
 import type { RequestUser } from "../../../../types/index.js";
 
 const divisionRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
-divisionRoute.get(
-    "/",
-    requireAnyPerm("system:division:manage", "system:position:manage"),
-    validate("query", QueryDivisionSchema),
-    listDivisionsHandler,
-);
+divisionRoute.get("/", READ_ANY, validate("query", QueryDivisionSchema), listDivisionsHandler);
+// Register /tree before /:id — Hono matches top-down.
+divisionRoute.get("/tree", READ_ANY, getDivisionTreeHandler);
+divisionRoute.get("/:id", READ_ANY, validate("param", ParamDivisionSchema), getDivisionHandler);
 
 divisionRoute.post(
     "/",
@@ -27,8 +32,6 @@ divisionRoute.post(
     validate("json", RequestDivisionSchema),
     createDivisionHandler,
 );
-
-divisionRoute.get("/:id", requirePerm("system:division:manage"), validate("param", ParamDivisionSchema), getDivisionHandler);
 divisionRoute.patch(
     "/:id",
     requirePerm("system:division:manage"),
@@ -36,7 +39,6 @@ divisionRoute.patch(
     validate("json", RequestDivisionSchema.partial()),
     updateDivisionHandler,
 );
-
 divisionRoute.patch(
     "/:id/visibility",
     requirePerm("system:division:manage"),
@@ -44,6 +46,11 @@ divisionRoute.patch(
     validate("query", ChangeVisibilityQuerySchema),
     changeVisibilitiesDivisionHandler,
 );
-divisionRoute.delete("/:id/hard", requirePerm("system:division:manage"), validate("param", ParamDivisionSchema), hardDeleteDivisionHandler);
+divisionRoute.delete(
+    "/:id/hard",
+    requirePerm("system:division:manage"),
+    validate("param", ParamDivisionSchema),
+    hardDeleteDivisionHandler,
+);
 
 export default divisionRoute;

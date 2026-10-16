@@ -1,5 +1,4 @@
 import prisma from "../src/config/prisma.js";
-import { getAllPermissions } from "../src/lib/permissions.js";
 import {
     getOrCreateSize,
     getOrCreateCategory,
@@ -12,6 +11,7 @@ import { assertSeedTarget } from "../src/lib/seed-guard.js";
 import type { WarehouseType } from "@prisma/client";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { seedPurchaseChargeCategories } from "./seed-data/purchase-charge-categories.js";
+import { seedRbac } from "./seed-data/rbac.js";
 import fgFixture from "./seed-data/fg.json" with { type: "json" };
 import rmFixture from "./seed-data/rm.json" with { type: "json" };
 import supplierFixture from "./seed-data/suppliers.json" with { type: "json" };
@@ -42,8 +42,6 @@ import {
 // the application's forecast run derives them from the issuance/stock history.
 // Refuse to run unless SEED_TARGET_DB names the database DATABASE_URL points at.
 const SEED_TARGET = assertSeedTarget(process.env.DATABASE_URL, process.env.SEED_TARGET_DB);
-
-const ALL_PERM_KEYS = getAllPermissions().map((p) => p.key);
 
 const SYSTEM_ACTOR = "system@flamboyan.local";
 
@@ -86,47 +84,23 @@ async function main() {
         });
     }
 
-    console.log("Seeding divisions...");
-    const systemDiv = await prisma.division.upsert({
-        where: { slug: "system" },
-        update: {},
-        create: { name: "System", slug: "system" },
-    });
+    console.log("Seeding RBAC base...");
+    await seedRbac(prisma);
 
-    console.log("Seeding positions...");
-    await prisma.position.upsert({
-        where: { slug: "superadmin" },
-        update: { permissions: ALL_PERM_KEYS, is_system: true },
-        create: {
-            division_id: systemDiv.id,
-            name: "Super Admin",
-            slug: "superadmin",
-            permissions: ALL_PERM_KEYS,
-            is_system: true,
-        },
+    console.log("Seeding RBAC dev fixtures...");
+    const purchasingDivision = await prisma.division.upsert({
+        where: { slug: "purchasing" },
+        update: {},
+        create: { name: "Purchasing", slug: "purchasing" },
     });
-    await prisma.position.upsert({
-        where: { slug: "developer" },
-        update: { permissions: ALL_PERM_KEYS, is_system: true },
-        create: {
-            division_id: systemDiv.id,
-            name: "Developer",
-            slug: "developer",
-            permissions: ALL_PERM_KEYS,
-            is_system: true,
-        },
-    });
-    await prisma.position.upsert({
-        where: { slug: "staff" },
-        update: { permissions: [] },
-        create: {
-            division_id: systemDiv.id,
-            name: "Staff",
-            slug: "staff",
-            permissions: [],
-            is_system: false,
-        },
-    });
+    // seedRbac skips a Position when its name exists under another slug, so look up by name.
+    const findPositionByName = (name: string) =>
+        prisma.position.findFirstOrThrow({
+            where: { name: { equals: name, mode: "insensitive" } },
+            select: { id: true },
+        });
+    const staffPosition = await findPositionByName("Staff");
+    const managerPosition = await findPositionByName("Manager");
     const purchaseStaffPermissions = [
         PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.fragranceWrite, PERMISSIONS.purchase.fragranceOrder,
         PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importWrite, PERMISSIONS.purchase.importOrder,
@@ -137,65 +111,61 @@ async function main() {
         // Charge category picker in the draft editor and amend drawer.
         PERMISSIONS.master.chargeCategoryRead,
     ];
-    await prisma.position.upsert({
-        where: { slug: "staff-purchasing" },
-        update: { permissions: purchaseStaffPermissions, is_system: false },
-        create: { division_id: systemDiv.id, name: "Staff Purchasing", slug: "staff-purchasing", permissions: purchaseStaffPermissions, is_system: false },
-    });
     const kepalaPurchasingPermissions = [
         PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.fragranceApprove,
         PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importApprove,
         PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localApprove,
         PERMISSIONS.purchase.fragranceCandidateApprove, PERMISSIONS.purchase.importCandidateApprove, PERMISSIONS.purchase.localCandidateApprove,
     ];
-    await prisma.position.upsert({
-        where: { slug: "kepala-purchasing" },
-        update: { permissions: kepalaPurchasingPermissions, is_system: false },
-        create: { division_id: systemDiv.id, name: "Kepala Purchasing", slug: "kepala-purchasing", permissions: kepalaPurchasingPermissions, is_system: false },
-    });
+    // Purchasing · Staff and Purchasing · Manager keep the legacy slugs: the
+    // charge-category seed and existing dev sessions use them.
+    const devRoles = [
+        { slug: "staff-purchasing", position_id: staffPosition.id, permissions: purchaseStaffPermissions },
+        { slug: "kepala-purchasing", position_id: managerPosition.id, permissions: kepalaPurchasingPermissions },
+    ];
+    for (const devRole of devRoles) {
+        const data = { division_id: purchasingDivision.id, position_id: devRole.position_id, permissions: devRole.permissions };
+        await prisma.role.upsert({
+            where: { slug: devRole.slug },
+            update: data,
+            create: { slug: devRole.slug, ...data },
+        });
+    }
 
     console.log("Seeding purchase charge categories...");
     await seedPurchaseChargeCategories(prisma);
 
     console.log("Seeding Developer account...");
-    const devPosition = await prisma.position.findUniqueOrThrow({
-        where: { slug: "developer" },
-    });
+    const developerRole = await prisma.role.findUniqueOrThrow({ where: { slug: "developer" } });
     const devEmail = "mikaeladityan.99@gmail.com";
     const seededPassword = await hashPassword("@Laborare11");
     await prisma.account.upsert({
         where: { email: devEmail },
-        update: { password: seededPassword, status: "ACTIVE", position_id: devPosition.id },
+        update: { password: seededPassword, status: "ACTIVE", role_id: developerRole.id },
         create: {
             email: devEmail,
             password: seededPassword,
             status: "ACTIVE",
-            position_id: devPosition.id,
+            role_id: developerRole.id,
             user: { create: { first_name: "Developer" } },
         },
     });
 
     const purchasingAccountSeeds = [
-        { email: "staff-purchasing@flamboyan.local", positionSlug: "staff-purchasing", firstName: "Staff Purchasing" },
-        { email: "kepala-purchasing@flamboyan.local", positionSlug: "kepala-purchasing", firstName: "Kepala Purchasing" },
+        { email: "staff-purchasing@flamboyan.local", roleSlug: "staff-purchasing", firstName: "Staff Purchasing" },
+        { email: "kepala-purchasing@flamboyan.local", roleSlug: "kepala-purchasing", firstName: "Kepala Purchasing" },
     ] as const;
     console.log("Seeding purchasing accounts (%d)...", purchasingAccountSeeds.length);
     for (const accountSeed of purchasingAccountSeeds) {
-        const position = await prisma.position.findUniqueOrThrow({
-            where: { slug: accountSeed.positionSlug },
-        });
+        const role = await prisma.role.findUniqueOrThrow({ where: { slug: accountSeed.roleSlug } });
         await prisma.account.upsert({
             where: { email: accountSeed.email },
-            update: {
-                password: seededPassword,
-                status: "ACTIVE",
-                position_id: position.id,
-            },
+            update: { password: seededPassword, status: "ACTIVE", role_id: role.id },
             create: {
                 email: accountSeed.email,
                 password: seededPassword,
                 status: "ACTIVE",
-                position_id: position.id,
+                role_id: role.id,
                 user: { create: { first_name: accountSeed.firstName } },
             },
         });

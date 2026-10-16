@@ -27,14 +27,14 @@ let suspendedToken: string;
 let accountId: string;
 
 beforeAll(async () => {
-    const position = await prisma.position.findUniqueOrThrow({ where: { slug: "staff" } });
+    const staffRole = await prisma.role.findUniqueOrThrow({ where: { slug: "staff" } });
 
     const account = await prisma.account.create({
         data: {
             email:       `${PREFIX}@example.com`,
             password:    await hashPassword("TestPass1!"),
             status:      "ACTIVE",
-            position_id: position.id,
+            role_id: staffRole.id,
         },
     });
     accountId = account.id;
@@ -52,7 +52,7 @@ beforeAll(async () => {
             email:       `${PREFIX}-suspended@example.com`,
             password:    "dummy",
             status:      "SUSPENDED",
-            position_id: position.id,
+            role_id: staffRole.id,
         },
     });
 

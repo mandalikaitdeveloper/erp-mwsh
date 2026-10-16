@@ -3,9 +3,9 @@
 **Base path**: `/api/app/users`
 **Source**: `src/modules/application/user/`
 **Tests**: `src/test/user/`
-**Prisma models**: `Account`, `User`, `Position`
+**Prisma models**: `Account`, `User`, `Role`
 
-Modul administrasi akun ERP: Developer dan position is_system mengelola seluruh siklus akun — buat, ubah profil, ganti posisi, kelola status, reset password, dan hapus. Dirancang terpisah dari self-service `/me` (user kelola data sendiri).
+Modul administrasi akun ERP: pemegang permission `user:*` mengelola siklus akun — buat, ubah profil, ganti Role (Jabatan), kelola status, reset password, dan hapus. Dirancang terpisah dari self-service `/me` (user kelola data sendiri).
 
 > **Auth guard**: Setiap endpoint memiliki permission-specific guard — `user:read`, `user:create`, `user:update`, `user:delete`. Middleware `requirePerm` menangani granular authorization per route (lihat §0).
 
@@ -18,7 +18,7 @@ Modul administrasi akun ERP: Developer dan position is_system mengelola seluruh 
 | Base path     | `/api/app/users`                                                  |
 | Source        | `src/modules/application/user/`                                   |
 | Tests         | `src/test/user/`                                                  |
-| Prisma models | `Account`, `User`, `Position`                                     |
+| Prisma models | `Account`, `User`, `Role` (→ `Division`, `Position`)              |
 | Middleware    | `authenticate` → `requireActive` → `requirePerm(<key>)` per route |
 
 ### 0.1 Permission Guard (sejak 2026-07-15)
@@ -29,17 +29,19 @@ Sejak migrasi `requireSystem` → `requirePerm`, setiap endpoint user punya perm
 | -------------------------- | -------------- |
 | `GET /` (list)             | `user:read`    |
 | `GET /:id` (detail)        | `user:read`    |
-| `GET /position-options`    | `user:read`    |
+| `GET /role-options`        | `user:read`    |
 | `POST /` (create)          | `user:create`  |
 | `PATCH /:id/profile`       | `user:update`  |
-| `PATCH /:id/position`      | `user:update`  |
+| `PATCH /:id/role`          | `user:update`  |
 | `PATCH /:id/status`        | `user:update`  |
 | `POST /:id/reset-password` | `user:update`  |
 | `DELETE /:id/hard`         | `user:delete`  |
 
 Permission keys berasal dari `packages/shared/src/rbac/permissions.ts` (`PERMISSIONS.user`). `requirePerm` menolak token tanpa izin dengan 403.
 
-`GET /position-options` mengembalikan hanya Position aktif (`id`, `name`, `slug`, `is_system`) untuk selector User; endpoint ini tidak mengekspos payload permission RBAC.
+`GET /role-options` mengembalikan Role untuk selector User (`ResponseRoleOptionDTO[]`: `id`, `slug`, `name`, `is_system`). Role dari Division tersembunyi tidak ikut. Endpoint ini tidak mengekspos permission Role.
+
+> **Endpoint lama dihapus**: `GET /api/app/users/position-options` dan `PATCH /api/app/users/:id/position` sudah tidak ada. Pakai `GET /role-options` dan `PATCH /:id/role`.
 
 ---
 
@@ -47,11 +49,11 @@ Permission keys berasal dari `packages/shared/src/rbac/permissions.ts` (`PERMISS
 
 | Fitur                                         | Method | Endpoint                            | Catatan                                                                                                                                                                   |
 | --------------------------------------------- | ------ | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| List & filter user                            | GET    | `/api/app/users`                    | Paginated, search name/email. **Exclude** akun aktor sendiri + semua akun posisi slug `developer`                                                                         |
-| Detail user                                   | GET    | `/api/app/users/:id`                | Account + User + Position                                                                                                                                                 |
-| Buat user baru                                | POST   | `/api/app/users`                    | Account + User dalam satu request                                                                                                                                         |
+| List & filter user                            | GET    | `/api/app/users`                    | Paginated, search name/email, filter `role_id`/`status`. **Exclude** akun aktor sendiri + semua akun dengan Role slug `developer`                                       |
+| Detail user                                   | GET    | `/api/app/users/:id`                | Account + User + Role                                                                                                                                                     |
+| Buat user baru                                | POST   | `/api/app/users`                    | Account + User dalam satu request. Field `role_id`; aturan delegasi dan `ROLE_DIVISION_HIDDEN` berlaku                                                                    |
 | Update profil user                            | PATCH  | `/api/app/users/:id/profile`        | first_name, last_name                                                                                                                                                     |
-| Ganti posisi user                             | PATCH  | `/api/app/users/:id/position`       | Revoke token otomatis                                                                                                                                                     |
+| Ganti Role user                               | PATCH  | `/api/app/users/:id/role`           | Body `{ role_id }`. Aturan delegasi dan `ROLE_DIVISION_HIDDEN` berlaku. Revoke token otomatis                                                                             |
 | Ubah status user (termasuk suspend/unsuspend) | PATCH  | `/api/app/users/:id/status`         | Body `{ status }`. `SUSPENDED` = suspend (+revoke semua token); `ACTIVE` = unsuspend. Tidak ada endpoint suspend/unsuspend terpisah.                                      |
 | Reset password                                | POST   | `/api/app/users/:id/reset-password` | Body `{ password }`; server tidak generate/kembalikan password. FE web men-generate temp password client-side dan menampilkannya sekali (lihat frontend-integration §7.3) |
 | Hard delete                                   | DELETE | `/api/app/users/:id/hard`           | Hanya jika status SUSPENDED (via `PATCH /:id/status`), cascade via Prisma. Guard atomik `deleteMany` (anti-TOCTOU)                                                        |
@@ -61,8 +63,8 @@ Permission keys berasal dari `packages/shared/src/rbac/permissions.ts` (`PERMISS
 - Edit email user — perlu verifikasi unik + email flow, belum diimplementasi.
 - Upload foto profil user lain — operator mengelola foto melalui modul terpisah (iterasi mendatang).
 - Self-service (ganti password sendiri, update profil sendiri) → [`me` module](../me/README.md).
-- RBAC (kelola posisi & divisi) → [`rbac` module](../rbac/README.md).
-- **Bukan untuk form selector.** `GET /api/app/users` adalah list admin **berat** (`user:read`, payload penuh position+profile). Untuk memilih user di form mana pun, gunakan **thin master/user selector** (`GET /api/app/master/users`, perm `master:user:read`). Lihat [master/user](../master/user/README.md).
+- RBAC (kelola Division, Position, Role, assign lewat RBAC) → [`rbac` module](../rbac/README.md).
+- **Bukan untuk form selector.** `GET /api/app/users` adalah list admin **berat** (`user:read`, payload penuh role+profile). Untuk memilih user di form mana pun, gunakan **thin master/user selector** (`GET /api/app/master/users`, perm `master:user:read`). Lihat [master/user](../master/user/README.md).
 
 ---
 
@@ -76,19 +78,29 @@ user.route.ts
   validate("query" | "json", Schema)
   └─ user.controller.ts
         └─ user.service.ts
-              └─ prisma (Account, User, Position, RefreshToken)
+              └─ prisma (Account, User, Role, RefreshToken)
+              └─ src/lib/rbac/role-assignment.ts (assertRoleAssignable)
+              └─ src/lib/rbac/locks.ts (RBAC_GRANT)
               └─ src/lib/password.ts   (hashPassword)
               └─ src/lib/activity-logger.ts (logActivity)
 ```
 
 ### Privilege guard (dalam service)
 
-Setiap mutating operation (selain list/detail) wajib:
+Setiap mutasi pada akun yang ada (`PATCH`, reset password, hard delete):
 
-1. Fetch `target.position` dari DB
-2. Jika target protected (`slug === 'developer' || is_system`) → throw `ForbiddenError`
-3. User Management tidak boleh menetapkan Position protected; assignment sensitif tetap melalui RBAC `system:account:assign`.
-4. Mutasi admin menolak target yang sama dengan actor.
+1. Mutasi menolak target yang sama dengan aktor → 403.
+2. Service membaca `target.role` dari DB. Jika target protected (Role slug `developer` atau Position `is_system`), service menolak dengan 403.
+
+`POST /users` dan `PATCH /:id/role` juga memanggil `assertRoleAssignable(tx, { via: "user" })` (`src/lib/rbac/role-assignment.ts`) di dalam `$transaction`, setelah `takeLock(tx, RBAC_GRANT)`:
+
+1. Role tujuan harus ada (404). Division Role tujuan tidak boleh tersembunyi (409 `ROLE_DIVISION_HIDDEN`).
+2. `PATCH /:id/role` mengunci baris Account target (`SELECT … FOR UPDATE`).
+3. Modul User menolak Role system atau Role `developer` untuk **semua** aktor (403). Assign Role system hanya lewat RBAC.
+4. Aturan delegasi: untuk aktor non-system, semua permission Role tujuan harus ada di permission aktor saat ini di DB. Jika tidak, 403 dengan daftar key.
+5. Permission dan `is_system` aktor dibaca dari DB, bukan dari token.
+
+Aturan lengkap: [RBAC module — Assignment dan delegasi](../rbac/README.md#assignment-dan-delegasi).
 
 ### Mermaid: Create flow
 
@@ -105,12 +117,12 @@ sequenceDiagram
     R->>R: requirePerm(user:create)
     R->>R: validate(json, RequestUserSchema.omit({ status: true }))
     R->>C: createUserHandler(c)
-    C->>S: UserService.create(data)
-    S->>DB: position.findUnique(position_id) — verify exists
-    S->>DB: BEGIN TX
-    S->>DB: account.create(email, hash(password), ACTIVE, position_id)
-    S->>DB: user.create(account_id, first_name, last_name)
-    DB-->>S: { account, user } | P2002
+    C->>S: UserService.create(data, actorId)
+    S->>S: hashPassword(password)
+    S->>DB: BEGIN TX; pg_advisory_xact_lock(RBAC_GRANT)
+    S->>DB: assertRoleAssignable(role_id, via "user") — 404 / 409 / 403
+    S->>DB: account.create(email, hash, ACTIVE, role_id, user: { first_name, last_name })
+    DB-->>S: account + role + user | P2002
     alt sukses
         S-->>C: ResponseUserDTO
         C->>DB: logActivity(CREATE)
@@ -131,8 +143,8 @@ sequenceDiagram
     participant DB as Prisma/PG
 
     FE->>S: POST /api/app/users/:id/reset-password { password } (Bearer)
-    S->>DB: account.findUnique(id) + position
-    S->>DB: if position.is_system || developer → 403
+    S->>DB: account.findFirst(id) + role
+    S->>DB: if role.position.is_system || role.slug === developer → 403
     S->>S: Bun.password.hash(password) — password disuplai admin, bukan digenerate server
     S->>DB: account.update(password = hash)
     S->>DB: refreshToken.updateMany(revoked_at = now)
@@ -167,9 +179,9 @@ export const RequestUserSchema = z.object({
       /[^A-Za-z0-9]/,
       "Password harus memiliki setidaknya satu karakter spesial",
     ),
-  position_id: z
-    .string({ message: "Position ID harus berupa teks" })
-    .guid("ID posisi tidak valid"),
+  role_id: z
+    .string({ message: "Jabatan wajib dipilih" })
+    .guid("ID jabatan tidak valid"),
   first_name: z
     .string({ message: "Nama depan harus berupa teks" })
     .trim()
@@ -193,7 +205,7 @@ export type RequestUserDTO = z.input<typeof RequestUserSchema>;
 | ------------- | ---------------- | -------- | -------------------------------------------------- | ----------------------- |
 | `email`       | `string`         | ✅       | email format, max 100, lowercase                   | create                  |
 | `password`    | `string`         | ✅       | min 8, max 128, huruf besar, kecil, angka, spesial | create, reset-password  |
-| `position_id` | `string`         | ✅       | UUID                                               | create, change position |
+| `role_id`     | `string`         | ✅       | UUID                                               | create, change role     |
 | `first_name`  | `string`         | ✅       | min 1, max 100                                     | create, update profile  |
 | `last_name`   | `string \| null` | ❌       | max 100; `null` = hapus                            | create, update profile  |
 | `status`      | `enum`           | ✅       | ACTIVE/PENDING/SUSPENDED                           | change status           |
@@ -216,8 +228,8 @@ validate(
             { message: "Minimal satu field harus diisi" },
         ),
 );
-// Change position
-validate("json", RequestUserSchema.pick({ position_id: true }));
+// Change role
+validate("json", RequestUserSchema.pick({ role_id: true }));
 // Change status
 validate("json", RequestUserSchema.pick({ status: true }));
 // Reset password — reuses the same password validation rule as create (sejak 2026-07-09)
@@ -234,10 +246,10 @@ export const ResponseUserSchema = z.object({
     message: "Status tidak valid",
   }),
   is_restricted: z.boolean({ message: "is_restricted harus berupa boolean" }),
-  position: z.object({
+  role: z.object({
     id: z.string().guid(),
-    name: z.string(),
     slug: z.string(),
+    name: z.string(),
     is_system: z.boolean(),
   }),
   profile: z.object({
@@ -258,9 +270,9 @@ export type ResponseUserDTO = z.infer<typeof ResponseUserSchema>;
 ```ts
 export const QueryUserSchema = z.object({
   search: z.string({ message: "Pencarian harus berupa teks" }).optional(),
-  position_id: z
-    .string({ message: "Position ID harus berupa teks" })
-    .guid("ID posisi tidak valid")
+  role_id: z
+    .string({ message: "Jabatan wajib dipilih" })
+    .guid("ID jabatan tidak valid")
     .optional(),
   status: z
     .enum(STATUS, { message: "Status tidak valid" })
@@ -280,7 +292,7 @@ export type QueryUserDTO = z.infer<typeof QueryUserSchema>;
 | Param         | Type     | Default | Constraint               | Catatan                                       |
 | ------------- | -------- | ------- | ------------------------ | --------------------------------------------- |
 | `search`      | `string` | —       | —                        | ILIKE pada `first_name`, `last_name`, `email` |
-| `position_id` | `string` | —       | UUID                     | Filter eksak                                  |
+| `role_id`     | `string` | —       | UUID                     | Filter eksak                                  |
 | `status`      | `enum`   | —       | ACTIVE/PENDING/SUSPENDED |                                               |
 | `page`        | `number` | `1`     | min 1                    |                                               |
 | `take`        | `number` | `20`    | 1–500                    |                                               |
@@ -313,10 +325,11 @@ Semua endpoint di-guard: `authenticate` → `requireActive` → `requirePerm(key
 | #   | Method | Path                                | Body/Query                                                 | Body type | Response                      | Error utama   |
 | --- | ------ | ----------------------------------- | ---------------------------------------------------------- | --------- | ----------------------------- | ------------- |
 | 1   | GET    | `/api/app/users`                    | `QueryUserDTO`                                             | —         | paginated list (**200**)      | 422           |
+| 1a  | GET    | `/api/app/users/role-options`       | —                                                          | —         | `ResponseRoleOptionDTO[]` (**200**) | 403     |
 | 2   | GET    | `/api/app/users/:id`                | —                                                          | —         | user detail (**200**)         | 404           |
-| 3   | POST   | `/api/app/users`                    | `Omit<RequestUserDTO, 'status'>`                           | JSON      | user detail (**201**)         | 409, 422      |
+| 3   | POST   | `/api/app/users`                    | `Omit<RequestUserDTO, 'status'>`                           | JSON      | user detail (**201**)         | 403, 404, 409, 422 |
 | 4   | PATCH  | `/api/app/users/:id/profile`        | `Partial<Pick<RequestUserDTO, 'first_name'\|'last_name'>>` | JSON      | updated profile (**200**)     | 403, 404, 422 |
-| 5   | PATCH  | `/api/app/users/:id/position`       | `Pick<RequestUserDTO, 'position_id'>`                      | JSON      | updated position (**200**)    | 403, 404, 422 |
+| 5   | PATCH  | `/api/app/users/:id/role`           | `Pick<RequestUserDTO, 'role_id'>`                          | JSON      | updated user (**200**)        | 403, 404, 409, 422 |
 | 6   | PATCH  | `/api/app/users/:id/status`         | `Pick<RequestUserDTO, 'status'>`                           | JSON      | updated status (**200**)      | 403, 404, 422 |
 | 7   | POST   | `/api/app/users/:id/reset-password` | `RequestResetPasswordDTO` (`{ password }`)                 | JSON      | `{ success: true }` (**200**) | 403, 404, 422 |
 | 8   | DELETE | `/api/app/users/:id/hard`           | —                                                          | —         | permanent delete (**200**)    | 403, 404, 409 |
@@ -337,7 +350,7 @@ Semua endpoint di-guard: `authenticate` → `requireActive` → `requirePerm(key
 
 ## 5. Database / Indexes
 
-Tidak ada migration baru. Modul menggunakan model existing:
+Modul tidak punya migration sendiri. Migrasi RBAC `prisma/migrations/20261016120000_rbac_org_structure/` mengganti nama `accounts.position_id` menjadi `role_id`.
 
 ```prisma
 model Account {
@@ -345,11 +358,11 @@ model Account {
   email       String   @unique @db.VarChar(100)
   password    String   @db.Text
   status      STATUS   @default(PENDING)
-  position_id String
-  position    Position @relation(fields: [position_id], references: [id])
+  role_id     String
+  role        Role     @relation(fields: [role_id], references: [id])
   user        User?
   // ...
-  @@index([position_id])
+  @@index([role_id])
   @@index([email, status])
 }
 
@@ -363,13 +376,14 @@ model User {
   @@index([first_name, last_name])
 }
 
-model Position {
+model Role {
   id          String    @id @default(uuid())
-  slug        String    @unique @db.VarChar(100)
-  name        String    @db.VarChar(100)
+  slug        String    @unique @db.VarChar(200)
+  division_id String
+  position_id String    // Position.is_system menandai Role system
   permissions String[]
-  is_system   Boolean   @default(false)
   // ...
+  @@unique([division_id, position_id])
 }
 ```
 
@@ -382,9 +396,14 @@ model Position {
 | HTTP | Code               | Pesan                                                              | Trigger                                      |
 | ---- | ------------------ | ------------------------------------------------------------------ | -------------------------------------------- |
 | 403  | `FORBIDDEN`        | `"Permission required: user:read"` dll                             | Token tidak punya permission key yang sesuai |
-| 403  | `FORBIDDEN`        | `"Tidak dapat mengelola user dengan posisi Developer atau System"` | Target adalah Developer/is_system            |
+| 403  | `FORBIDDEN`        | `"Tidak dapat mengelola akun sendiri"`                             | Target = aktor                               |
+| 403  | `FORBIDDEN`        | `"Tidak dapat mengelola user dengan jabatan Developer atau System"` | Target memegang Role `developer` atau Role system |
+| 403  | `FORBIDDEN`        | `"Jabatan Developer atau System hanya dapat ditetapkan melalui RBAC"` | `POST /` atau `PATCH /:id/role` dengan Role system / `developer` (semua aktor) |
+| 403  | `FORBIDDEN`        | `"Jabatan tujuan memuat hak akses di luar akses Anda: <keys>"`     | Aturan delegasi (`POST /`, `PATCH /:id/role`) |
+| 403  | `FORBIDDEN`        | `"Akun Anda tidak aktif"`                                          | Account aktor tidak `ACTIVE` di DB (`POST /`, `PATCH /:id/role`) |
 | 404  | `NOT_FOUND`        | `"User tidak ditemukan"`                                           | Account tidak ada                            |
-| 404  | `NOT_FOUND`        | `"Posisi tidak ditemukan"`                                         | position_id tidak valid                      |
+| 404  | `NOT_FOUND`        | `"Jabatan tidak ditemukan"`                                        | `role_id` tidak ada                          |
+| 409  | `ROLE_DIVISION_HIDDEN` | `"Divisi jabatan ini disembunyikan"`                           | `POST /` atau `PATCH /:id/role` — Division Role tujuan tersembunyi |
 | 409  | `CONFLICT`         | `"User harus di-suspend terlebih dahulu"`                          | hardDelete target tidak SUSPENDED            |
 | 409  | `CONFLICT`         | `"Email sudah digunakan"`                                          | Prisma P2002 pada `account.email`            |
 | 422  | `VALIDATION_ERROR` | `"Validation failed"`                                              | Zod parse fail — `details` array             |
@@ -399,11 +418,12 @@ Lokasi: `src/test/user/`
 
 | Suite            | Test cases                                                                                                                                                                     |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `list`           | paginated default, search by name, filter by position, filter by status, **exclude akun aktor**, **exclude posisi slug `developer`**, pagination shape                         |
+| `list`           | paginated default, search by name, filter by `role_id`, filter by status, **exclude akun aktor**, **exclude Role slug `developer`**, pagination shape                          |
+| `listRoleOptions` | Role dari Division tersembunyi tidak ikut                                                                                                                                     |
 | `getById`        | found (semua status), not found                                                                                                                                                |
-| `create`         | sukses (Account+User tx), email duplikat → 409, position tidak ada → 404, is_system position boleh dibuat                                                                      |
+| `create`         | sukses (Account+User tx), email duplikat → 409, Role tidak ada → 404, Role system → 403, delegasi → 403, Division tersembunyi → 409                                           |
 | `update`         | sukses, target Developer → 403, target not found → 404                                                                                                                         |
-| `changePosition` | sukses + token revoke, target Developer → 403, new position not found → 404                                                                                                    |
+| `changeRole`     | sukses + token revoke, target Developer → 403, Role tujuan tidak ada → 404, delegasi → 403, Division tersembunyi → 409                                                        |
 | `changeStatus`   | sukses SUSPENDED + token revoke, ACTIVE tanpa revoke, target Developer → 403                                                                                                   |
 | `resetPassword`  | sukses (admin/FE-supplied password, hashed) + token revoke, target Developer → 403                                                                                             |
 | `hardDelete`     | purge SUSPENDED + cascade, non-SUSPENDED → 409, target protected → 403, unknown → 404. Delete via `deleteMany` guard `status: "SUSPENDED"` (anti-TOCTOU vs unsuspend konkuren) |
@@ -413,6 +433,9 @@ Lokasi: `src/test/user/`
 | Suite                           | Test cases                                                          |
 | ------------------------------- | ------------------------------------------------------------------- |
 | `GET /api/app/users`            | 401 tanpa token, 403 tanpa `user:read`, 200 list                    |
+| `GET /api/app/users/role-options` | 401, 403, 200 tanpa Role dari Division tersembunyi                |
+| `POST /api/app/users`           | 401/403 tanpa `user:create`; 201; 422 untuk field lama `position_id`; 403 delegasi; 403 Role system (juga untuk aktor system); 409 Division tersembunyi |
+| `PATCH /api/app/users/:id/role` | 401/403 tanpa `user:update`; 200; 403 delegasi, Role system, akun sendiri; 409 Division tersembunyi |
 | `PATCH /:id/status (suspend)`   | 200 suspend user ACTIVE, 403 tanpa `user:update`, 401 tanpa token   |
 | `PATCH /:id/status (unsuspend)` | 200 unsuspend user SUSPENDED, 200 idempoten (ACTIVE→ACTIVE)         |
 | `DELETE /:id/hard`              | 200 delete user SUSPENDED, 409 user ACTIVE, 403 tanpa `user:delete` |
@@ -420,7 +443,7 @@ Lokasi: `src/test/user/`
 ### 7.3 Menjalankan test
 
 ```bash
-rtk bun test src/test/user/
+cd apps/api && bun test --serial src/test/user/user.service.test.ts src/test/user/user.route.test.ts src/test/lib/role-assignment.test.ts
 ```
 
 ---
@@ -429,9 +452,9 @@ rtk bun test src/test/user/
 
 | Operasi                                  | LogActivity | Deskripsi                                          |
 | ---------------------------------------- | ----------- | -------------------------------------------------- |
-| Create user                              | `CREATE`    | `User created: <email>`                            |
+| Create user                              | `CREATE`    | `User created: <email> (<role.name>)`              |
 | Update profil                            | `UPDATE`    | `User profile updated: <email>`                    |
-| Ganti posisi                             | `UPDATE`    | `User position changed: <email> → <position.name>` |
+| Ganti Role                               | `UPDATE`    | `User role changed: <id> → <role.name>`            |
 | Ubah status (termasuk suspend/unsuspend) | `UPDATE`    | `User status changed: <id> → <STATUS>`             |
 | Reset password                           | `UPDATE`    | `User password reset: <id>`                        |
 | Hard delete                              | `CLEAN`     | `User hard-deleted: <id>`                          |
@@ -455,5 +478,5 @@ rtk bun test src/test/user/
 - Error format: [`docs/ERROR_HANDLING.md`](../../ERROR_HANDLING.md)
 - Auth (PASETO Bearer + refresh): [`docs/auth/README.md`](../../auth/README.md)
 - Self-service: [`docs/application/me/README.md`](../me/README.md)
-- RBAC (posisi & divisi): [`docs/application/rbac/README.md`](../rbac/README.md)
+- RBAC (Division, Position, Role): [`docs/application/rbac/README.md`](../rbac/README.md)
 - FE contract: [`frontend-integration.md`](frontend-integration.md)

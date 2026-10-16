@@ -1,87 +1,45 @@
 import type { Context } from "hono";
-import type { ParamUserDTO } from "@erp/shared/user/user.schema";
 import { sendSuccess } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
-import * as positionService from "./position.service.js";
-import type { RequestUser } from "../../../../types/index.js";
+import * as PositionService from "./position.service.js";
 import type {
-    RequestPositionDTO,
-    RequestPositionPermissionDTO,
+    ParamPositionDTO,
     QueryPositionDTO,
-    RequestPositionAssignDTO,
+    RequestPositionDTO,
+    RequestPositionOrderDTO,
 } from "./position.schema.js";
 
 export async function listPositionsHandler(c: Context) {
     const query = getValidated<QueryPositionDTO>(c, "query");
-    return sendSuccess(c, await positionService.listPositions(query));
+    return sendSuccess(c, await PositionService.listPositions(query));
 }
 
 export async function createPositionHandler(c: Context) {
     const body = getValidated<RequestPositionDTO>(c, "json");
-    const result = await positionService.createPosition(body);
-    await logActivity(c, "CREATE", `Position "${result.name}" dibuat`);
+    const result = await PositionService.createPosition(body);
+    await logActivity(c, "CREATE", `Posisi "${result.name}" dibuat (rank ${result.rank})`);
     return sendSuccess(c, result, 201);
 }
 
-export async function getPositionHandler(c: Context) {
-    const { id } = c.req.param();
-    return sendSuccess(c, await positionService.getPosition(String(id)));
-}
-
 export async function updatePositionHandler(c: Context) {
-    const { id } = c.req.param();
-    const body = getValidated<Partial<Omit<RequestPositionDTO, "permissions">>>(
-        c,
-        "json",
-    );
-    const result = await positionService.updatePosition(String(id), body);
-    await logActivity(c, "UPDATE", `Position "${result.name}" diperbarui`);
+    const { id } = getValidated<ParamPositionDTO>(c, "param");
+    const body = getValidated<Partial<RequestPositionDTO>>(c, "json");
+    const result = await PositionService.updatePosition(id, body);
+    await logActivity(c, "UPDATE", `Posisi "${result.name}" diperbarui (lintas divisi: ${result.is_cross_division ? "ya" : "tidak"})`);
     return sendSuccess(c, result);
 }
 
-export async function updatePositionPermissionsHandler(c: Context) {
-    const { id } = c.req.param();
-    const body = getValidated<RequestPositionPermissionDTO>(c, "json");
-    const result = await positionService.updatePositionPermissions(
-        String(id),
-        body.permissions,
-    );
-    await logActivity(
-        c,
-        "UPDATE",
-        `Permissions Position "${result.name}" diperbarui`,
-    );
+export async function reorderPositionsHandler(c: Context) {
+    const { ids } = getValidated<RequestPositionOrderDTO>(c, "json");
+    const result = await PositionService.reorderPositions(ids);
+    await logActivity(c, "UPDATE", `Urutan rank posisi diubah: ${result.map((p) => p.name).join(" > ")}`);
     return sendSuccess(c, result);
 }
 
-export async function softDeletePositionHandler(c: Context) {
-    const { id } = c.req.param();
-    const pos = await positionService.getPosition(String(id));
-    await positionService.softDeletePosition(String(id));
-    await logActivity(c, "DELETE", `Position "${pos.name}" dihapus (soft)`);
-    return sendSuccess(c, { message: "Position berhasil dihapus" });
-}
-
-export async function hardDeletePositionHandler(c: Context) {
-    const { id } = c.req.param();
-    const deleted = await positionService.hardDeletePosition(String(id));
-    await logActivity(c, "DELETE", `Position "${deleted.name}" dihapus permanen`);
-    return sendSuccess(c, { message: "Position berhasil dihapus permanen" });
-}
-
-export async function assignPositionHandler(c: Context) {
-    const { id } = getValidated<ParamUserDTO>(c, "param");
-    const body = getValidated<RequestPositionAssignDTO>(c, "json");
-    const result = await positionService.assignPositionToAccount(
-        id,
-        body.position_id,
-        c.get("user") as RequestUser,
-    );
-    await logActivity(
-        c,
-        "UPDATE",
-        `Account ${id} di-assign ke position ${body.position_id}`,
-    );
-    return sendSuccess(c, result);
+export async function deletePositionHandler(c: Context) {
+    const { id } = getValidated<ParamPositionDTO>(c, "param");
+    const deleted = await PositionService.deletePosition(id);
+    await logActivity(c, "DELETE", `Posisi "${deleted.name}" dihapus`);
+    return sendSuccess(c, { message: "Posisi berhasil dihapus" });
 }

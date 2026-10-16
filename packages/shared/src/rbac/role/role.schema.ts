@@ -1,0 +1,60 @@
+import { z } from "zod";
+import { zDate, zQueryNumber } from "../../lib/boundary.js";
+
+const Guid = (message: string) => z.string({ message }).guid(message);
+
+export const RequestRoleSchema = z.object({
+  division_id: Guid("ID divisi tidak valid"),
+  position_id: Guid("ID posisi tidak valid"),
+});
+export type RequestRoleDTO = z.input<typeof RequestRoleSchema>;
+
+export const RequestRolePermissionSchema = z.object({
+  permissions: z.array(z.string({ message: "Permission harus berupa teks" }).max(100), {
+    message: "Permissions wajib diisi",
+  }),
+});
+export type RequestRolePermissionDTO = z.input<typeof RequestRolePermissionSchema>;
+
+export const ResponseRoleSchema = z.object({
+  id: z.string().guid(),
+  slug: z.string(),
+  name: z.string(),
+  division: z.object({ id: z.string().guid(), name: z.string(), slug: z.string() }),
+  position: z.object({
+    id: z.string().guid(),
+    name: z.string(),
+    slug: z.string(),
+    rank: z.number().int().nullable(),
+    is_system: z.boolean(),
+    is_cross_division: z.boolean(),
+  }),
+  permissions: z.array(z.string()),
+  account_count: z.number().int().nonnegative(),
+  created_at: zDate,
+  updated_at: zDate,
+});
+export type ResponseRoleDTO = z.infer<typeof ResponseRoleSchema>;
+
+export const QueryRoleSchema = z.object({
+  division_id: Guid("ID divisi tidak valid").optional(),
+  position_id: Guid("ID posisi tidak valid").optional(),
+  search: z.string({ message: "Pencarian harus berupa teks" }).max(100).optional(),
+  page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
+  take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(20).optional(),
+});
+export type QueryRoleDTO = z.infer<typeof QueryRoleSchema>;
+
+export const ResponseRoleListSchema = z.object({
+  items: z.array(ResponseRoleSchema),
+  total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  take: z.number().int().positive(),
+  query: QueryRoleSchema.partial(),
+});
+export type ResponseRoleListDTO = z.infer<typeof ResponseRoleListSchema>;
+
+export const ParamRoleSchema = z.object({
+  id: z.string({ message: "ID wajib diisi" }).guid("ID jabatan tidak valid"),
+});
+export type ParamRoleDTO = z.infer<typeof ParamRoleSchema>;

@@ -1,30 +1,33 @@
-# RBAC / Position (Posisi Jabatan)
+# RBAC / Position (Posisi)
 
 **Base path**: `/api/app/rbac/positions`
 **Source**: `src/modules/application/rbac/position/`
-**Tests**: `src/test/rbac/position/`
+**Shared schema**: `packages/shared/src/rbac/position/position.schema.ts`
+**Tests**: `src/test/rbac/position.service.test.ts`, `src/test/rbac/position.route.test.ts`
 **Prisma model**: `Position`
 
-Modul ini mengelola data Posisi Jabatan, yang bernaung di bawah sebuah Division. Position berfungsi sebagai pemegang himpunan peran (roles) dan izin akses (_permissions_) berbentuk array string PASETO yang melekat kepada user.
+Modul ini mengelola master Posisi (level jabatan, misalnya Manager atau Staff). Posisi punya urutan `rank` 1..n. Posisi tidak terikat ke Divisi dan tidak memegang permission. Permission ada di Role (Division × Position), lihat [`../role/README.md`](../role/README.md).
 
 ---
 
 ## 1. Scope & Fitur
 
-| Fitur                | Endpoint                                      | Catatan                                                                                                                                                                       |
-| :------------------- | :-------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| List Position        | `GET /api/app/rbac/positions`                 | Mendukung paginasi, pencarian, dan filter by `division_id`.                                                                                                                   |
-| Detail Position      | `GET /api/app/rbac/positions/:id`             | Menampilkan detail berdasarkan UUID.                                                                                                                                          |
-| Create Position      | `POST /api/app/rbac/positions`                | Slug **auto-generated** dari `name` (server-side, immutable). Termasuk inisialisasi daftar `permissions` opsional. Validasi nama duplikat **global** (lihat catatan di §3.1). |
-| Update Position      | `PATCH /api/app/rbac/positions/:id`           | Edit `name` saja — slug tidak pernah berubah. Validasi nama duplikat global.                                                                                                  |
-| Update Permissions   | `PUT /api/app/rbac/positions/:id/permissions` | Replace keseluruhan himpunan _permissions keys_.                                                                                                                              |
-| Soft Delete Position | `DELETE /api/app/rbac/positions/:id`          | Blokir jika masih di-assign ke User aktif.                                                                                                                                    |
-| Hard Delete Position | `DELETE /api/app/rbac/positions/:id/hard`     | Hapus fisik permanen.                                                                                                                                                         |
+| Fitur           | Endpoint                             | Gate                                                         | Catatan                                                                                       |
+| :-------------- | :----------------------------------- | :----------------------------------------------------------- | :-------------------------------------------------------------------------------------------- |
+| List Position   | `GET /api/app/rbac/positions`        | `READ_ANY`                                                   | Bare array, urut `rank` lalu nama. Posisi system disembunyikan, kecuali `include_system=true`. |
+| Create Position | `POST /api/app/rbac/positions`       | `requireAnyPerm(system:position:manage, system:role:manage)` | `rank = rank terbesar + 1`. Nama unik (case-insensitive).                                     |
+| Update Position | `PATCH /api/app/rbac/positions/:id`  | `system:position:manage`                                     | Ubah `name` dan/atau `is_cross_division`. Slug tidak berubah.                                 |
+| Reorder         | `PUT /api/app/rbac/positions/order`  | `system:position:manage`                                     | Tulis ulang `rank` 1..n menurut urutan `ids`.                                                 |
+| Delete Position | `DELETE /api/app/rbac/positions/:id` | `system:position:manage`                                     | Ditolak jika dipakai Role. Sisa Posisi diberi rank ulang 1..n.                                |
 
-### Out of scope (tidak dihandle di sini)
+`READ_ANY` = salah satu dari `system:division:manage`, `system:position:manage`, `system:role:manage`, `system:account:assign`. Pemegang `system:role:manage` boleh create karena form Role bisa membuat Posisi baru.
 
-- Referensi permission apa saja yang valid — lihat modul `rbac/permission`.
-- **Assign position ke account** — handler `assignPositionToAccount` (`position.controller.ts:71`, route belum di-wire). UI memilih account/user lewat **thin master/user selector** (`GET /api/app/master/users`), bukan list user admin. Kontrak: [master/user README](../../master/user/README.md).
+Posisi system (`is_system = true`, `rank = null`) tidak bisa diubah atau dihapus (403).
+
+### Out of scope
+
+- Permission dan pasangan Division × Position → [`../role/README.md`](../role/README.md).
+- Detail satu Posisi. `GET /positions/:id` tidak ada; FE memakai baris dari `GET /positions`.
 
 ---
 
@@ -33,52 +36,41 @@ Modul ini mengelola data Posisi Jabatan, yang bernaung di bawah sebuah Division.
 ### Layer map
 
 ```text
-┌────────────── routes/position.route.ts ──────────────┐
-│ Hono router + validate('json', RequestPositionSchema) │
-└──────────────────────┬───────────────────────────────┘
+┌────────────── position.route.ts ──────────────────────┐
+│ READ_ANY / requireAnyPerm / requirePerm               │
+│ validate("param" | "query" | "json", Schema)          │
+└──────────────────────┬────────────────────────────────┘
                        ▼
-┌──────────── controller/position.controller.ts ───────┐
-│ - parse Query lewat QueryPositionSchema.parse        │
-│ - panggil positionService                            │
-│ - CreateLogger audit (activity log)                  │
-└──────────────────────┬───────────────────────────────┘
+┌──────────── position.controller.ts ───────────────────┐
+│ getValidated → PositionService → logActivity          │
+└──────────────────────┬────────────────────────────────┘
                        ▼
-┌─────────── service/position.service.ts ──────────────┐
-│ - Prisma $transaction (atomic)                       │
-│ - Cek keberadaan Division dan FK constraints         │
-│ - Proteksi terhadap penghapusan Position "is_system" │
-└──────────────────────┬───────────────────────────────┘
+┌─────────── position.service.ts ───────────────────────┐
+│ $transaction + takeLock(POSITION_ORDER) per mutasi    │
+│ writeRanks: satu UPDATE … FROM unnest(ids, ranks)     │
+└──────────────────────┬────────────────────────────────┘
                        ▼
               Prisma → PostgreSQL
 ```
 
-### Mermaid: Create flow
+### Mermaid: Reorder (PUT /order)
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor FE as Frontend
-    participant R as position.routes
-    participant C as PositionController
     participant S as PositionService
     participant DB as Prisma/PG
 
-    FE->>R: POST /api/app/rbac/positions
-    R->>R: validate('json', RequestPositionSchema)
-    R->>C: create(c)
-    C->>S: PositionService.create(body)
-    S->>DB: findFirst({ name, insensitive }) — cek duplikat nama (global)
-    alt nama sudah dipakai
-        DB-->>S: existing row
-        S-->>C: throw ConflictError(409)
-        C-->>FE: 409 "Nama Position sudah digunakan"
-    else nama tersedia
-        S->>S: slug = normalizeSlug(name)
-        S->>DB: create({ data: { ...body, slug } })
-        DB-->>S: row | P2002 (race backstop) | P2003 (division_id invalid)
-        S-->>C: dto
-        C->>DB: CreateLogger (audit)
-        C-->>FE: 201 Created
+    FE->>S: PUT /api/app/rbac/positions/order { ids }
+    S->>DB: BEGIN; pg_advisory_xact_lock(POSITION_ORDER)
+    S->>DB: findMany Position non-system (id)
+    alt set ids ≠ set Posisi non-system
+        S-->>FE: 409 code POSITION_ORDER_STALE
+    else set sama
+        S->>DB: UPDATE positions SET rank = 1..n
+        S->>DB: COMMIT
+        S-->>FE: 200 ResponsePositionDTO[] (urut rank)
     end
 ```
 
@@ -86,271 +78,208 @@ sequenceDiagram
 
 ## 3. DTO / Schemas (end-to-end SSOT)
 
-**Source**: `src/modules/application/rbac/position/position.schema.ts`. Semua DTO ditarik dari Zod schema yang sama (Single Source of Truth). **FE wajib mirror schema ini 1:1** — lihat `../frontend-integration.md` untuk peta mirror.
-
-> **Aturan dokumentasi**: setiap schema **wajib** ditulis dalam tiga bentuk: (a) block Zod verbatim, (b) tabel field, (c) tipe TS yang di-export. Diff antara ketiganya = bug yang harus difix di kode atau dokumen.
+**Source**: `packages/shared/src/rbac/position/position.schema.ts`. File BE `position.schema.ts` hanya re-export.
 
 ### 3.1 `RequestPositionSchema` — POST / & PATCH /:id (partial)
 
-**Zod chain (verbatim dari `position.schema.ts`)**:
-
 ```ts
 export const RequestPositionSchema = z.object({
-    division_id: z
-        .string({ message: "Division ID wajib diisi" })
-        .guid("Division ID tidak valid"),
-    name: z
-        .string({ message: "Nama wajib diisi" })
-        .min(1, "Nama wajib diisi")
-        .max(100, "Nama maksimal 100 karakter"),
-    is_system: z.boolean().default(false),
-    permissions: z
-        .array(z.string({ message: "Permission harus berupa teks" }), {
-            message: "Permissions harus berupa array",
-        })
-        .default([]),
+  name: RbacEntityNameSchema,
+  is_cross_division: z.boolean({ message: "Lintas divisi harus berupa boolean" }).optional(),
 });
-```
-
-**Field detail**:
-
-| Field         | Type      | Required | Default | Constraint           | Error msg          | Catatan                                                 |
-| :------------ | :-------- | :------- | :------ | :------------------- | :----------------- | :------------------------------------------------------ |
-| `division_id` | `string`  | ✅       | —       | `uuid()`             | `"Division ID..."` | Reference ke tabel divisions.                           |
-| `name`        | `string`  | ✅       | —       | `min(1)`, `max(100)` | `"Nama wajib..."`  | Slug **tidak** ada di body — auto-generated, immutable. |
-| `is_system`   | `boolean` | ❌       | `false` | —                    | —                  | Position bawaan sistem — tidak bisa dihapus.            |
-| `permissions` | `array`   | ❌       | `[]`    | —                    | —                  | Disimpan sebagai JSON/String[].                         |
-
-> **`slug` write-once**: sama seperti Division — di-generate dari `name` via `normalizeSlug()` saat `create`, tidak pernah ditulis ulang saat `update`. `slug` **globally unique** (bukan per-`division_id`) karena juga dipakai sebagai system identifier di flow lain (mis. `auth.service.ts` mencari default registration Position via `findUniqueOrThrow({ where: { slug: "staff" } })`). Konsekuensinya: **duplicate-name check juga global** — dua Position tidak boleh punya nama sama walau beda `division_id`.
-
-**TS DTO**:
-
-```ts
 export type RequestPositionDTO = z.input<typeof RequestPositionSchema>;
 ```
 
-### 3.2 `RequestPositionPermissionSchema`
+| Field               | Type      | Required | Default | Constraint                                    | Catatan                                     |
+| :------------------ | :-------- | :------- | :------ | :-------------------------------------------- | :------------------------------------------ |
+| `name`              | `string`  | ✅       | —       | trim, `1..100`, minimal satu huruf atau angka | `RbacEntityNameSchema`. Unik case-insensitive. |
+| `is_cross_division` | `boolean` | ❌       | `false` | —                                             | Posisi lintas divisi (misalnya C-Level).    |
 
-Untuk endpoint PUT permissions, kita hanya membutuhkan array permissions.
+> `slug` bukan input. Service membuat slug dari `name`. Jika slug sudah dipakai, service menambah `-2`, `-3`. `rank` dan `is_system` juga bukan input.
+
+### 3.2 `RequestPositionOrderSchema` — PUT /order
 
 ```ts
-export const RequestPositionPermissionSchema = z.object({
-    permissions: z.array(z.string()),
+export const RequestPositionOrderSchema = z.object({
+  ids: z
+    .array(z.string().guid("ID posisi tidak valid"), { message: "Urutan posisi wajib diisi" })
+    .min(1, "Urutan posisi wajib diisi")
+    .refine((ids) => new Set(ids).size === ids.length, { message: "ID posisi tidak boleh ganda" }),
 });
-export type RequestPositionPermissionDTO = z.input<
-    typeof RequestPositionPermissionSchema
->;
+export type RequestPositionOrderDTO = z.input<typeof RequestPositionOrderSchema>;
 ```
 
-### 3.3 `ResponsePositionSchema` / `ResponsePositionDTO`
+`ids` harus sama persis dengan set Posisi non-system saat ini. Urutan array menjadi `rank` 1..n.
 
-**Zod chain (verbatim)**:
+### 3.3 `ResponsePositionSchema`
 
 ```ts
-export const ResponsePositionSchema = RequestPositionSchema.extend({
-    id: z.string().guid(),
-    slug: z.string(),
-    is_system: z.boolean(),
-    created_at: z.date(),
-    updated_at: z.date(),
-    deleted_at: z.date().nullable(),
+export const ResponsePositionSchema = z.object({
+  id: z.string().guid(),
+  name: z.string(),
+  slug: z.string(),
+  rank: z.number().int().nullable(),
+  is_cross_division: z.boolean(),
+  is_system: z.boolean(),
+  role_count: z.number().int().nonnegative(),
+  created_at: zDate,
+  updated_at: zDate,
 });
-
 export type ResponsePositionDTO = z.infer<typeof ResponsePositionSchema>;
 ```
 
-**Catatan transformasi service**:
-`slug` ditambahkan eksplisit di sini (bukan lagi warisan dari `RequestPositionSchema`, karena request tidak membawa `slug`).
+`role_count` = jumlah Role yang memakai Posisi ini.
 
-### 3.4 `<DetailResponse>` — GET /:id
-
-Untuk `Position`, detail dikembalikan dengan schema `ResponsePositionDTO`. Saat dipanggil bersama relasi division (jika include digunakan di service), ia ditambahkan field `division` (opsional di response mapping UI).
-
-### 3.5 `QueryPositionSchema` — GET /
-
-**Zod chain (verbatim)**:
+### 3.4 `QueryPositionSchema` — GET /
 
 ```ts
 export const QueryPositionSchema = z.object({
-    page: z.number().int().min(1).default(1).optional(),
-    take: z.number().int().min(1).max(100).default(20).optional(),
-    search: z.string().optional(),
-    division_id: z.string().guid().optional(),
+  include_system: zQueryBool.optional(),
+  search: z.string({ message: "Pencarian harus berupa teks" }).max(100).optional(),
 });
-
 export type QueryPositionDTO = z.infer<typeof QueryPositionSchema>;
 ```
 
-**Field detail**:
+| Param            | Type      | Default | Catatan                                                       |
+| :--------------- | :-------- | :------ | :------------------------------------------------------------ |
+| `include_system` | `boolean` | `false` | Boolean ketat (`zQueryBool`). `true` menampilkan Posisi system. |
+| `search`         | `string`  | —       | max 100. `contains` insensitive pada `name`.                  |
 
-| Param         | Type     | Default | Constraint | Catatan                        |
-| :------------ | :------- | :------ | :--------- | :----------------------------- |
-| `page`        | `number` | `1`     | `> 0`      | —                              |
-| `take`        | `number` | `20`    | `1..100`   | —                              |
-| `search`      | `string` | —       | —          | ILIKE pada `name` atau `slug`. |
-| `division_id` | `string` | —       | `uuid()`   | Filter posisition by divisi.   |
+Tidak ada paginasi.
 
-### 3.6 Enum referensi (Prisma)
+### 3.5 `ParamPositionSchema` — `:id`
 
-Tidak ada enum spesifik untuk Position.
+```ts
+export const ParamPositionSchema = z.object({
+  id: z.string({ message: "ID wajib diisi" }).guid("ID posisi tidak valid"),
+});
+export type ParamPositionDTO = z.infer<typeof ParamPositionSchema>;
+```
 
-### 3.7 Catatan integrasi FE
+### 3.6 Enum referensi
 
-Schema di atas adalah kontrak. FE mirror di:
-
-- Schema: `app/src/features/rbac/position/position.schema.ts`
-- DTO export: `RequestPositionDTO`, `ResponsePositionDTO`, `QueryPositionDTO`, dll.
-
-Detail mirror ada di [./frontend-integration.md](./frontend-integration.md).
+Tidak ada enum untuk Position.
 
 ---
 
 ## 4. Routing untuk integrasi Frontend
 
-Semua endpoint terproteksi `authMiddleware` (**PASETO Bearer, stateless**).
+Semua endpoint di bawah `authenticate` (PASETO Bearer).
 
-### 4.1 Daftar endpoint
+| #   | Method | Path     | Gate                                                         | Body / Query                   | Response (status)                    | Error utama           |
+| :-- | :----- | :------- | :----------------------------------------------------------- | :----------------------------- | :----------------------------------- | :-------------------- |
+| 1   | GET    | `/`      | `READ_ANY`                                                   | `QueryPositionDTO`             | `ResponsePositionDTO[]` (**200**)    | 401 / 403 / 422       |
+| 2   | POST   | `/`      | `requireAnyPerm(system:position:manage, system:role:manage)` | `RequestPositionDTO`           | `ResponsePositionDTO` (**201**)      | 403 / 409 / 422       |
+| 3   | PUT    | `/order` | `system:position:manage`                                     | `RequestPositionOrderDTO`      | `ResponsePositionDTO[]` (**200**)    | 403 / 409 / 422       |
+| 4   | PATCH  | `/:id`   | `system:position:manage`                                     | `Partial<RequestPositionDTO>`  | `ResponsePositionDTO` (**200**)      | 403 / 404 / 409 / 422 |
+| 5   | DELETE | `/:id`   | `system:position:manage`                                     | —                              | `{ message }` (**200**)              | 403 / 404 / 409 / 422 |
 
-| #   | Method | Path               | Body / Query                   | Body type | Response (status)               | Error utama                       |
-| :-- | :----- | :----------------- | :----------------------------- | :-------- | :------------------------------ | :-------------------------------- |
-| 1   | GET    | `/`                | `QueryPositionDTO`             | —         | `{ data, len }` (**200**)       | 422                               |
-| 2   | POST   | `/`                | `RequestPositionDTO`           | JSON      | `ResponsePositionDTO` (**201**) | 422 / 409 (nama duplikat, global) |
-| 3   | GET    | `/:id`             | —                              | —         | `ResponsePositionDTO` (**200**) | 404                               |
-| 4   | PATCH  | `/:id`             | `Partial<RequestPositionDTO>`  | JSON      | `ResponsePositionDTO` (**200**) | 422 / 404 / 409 (nama duplikat)   |
-| 5   | PUT    | `/:id/permissions` | `RequestPositionPermissionDTO` | JSON      | `ResponsePositionDTO` (**200**) | 422 / 404                         |
-| 6   | DELETE | `/:id`             | —                              | —         | `{ message }` (**200**)         | 404 / 409 (System)                |
-| 7   | DELETE | `/:id/hard`        | —                              | —         | `{ message }` (**200**)         | 404 / 409                         |
+Router mendaftarkan `PUT /order` sebelum `/:id`. `PUT /order` mengembalikan daftar Posisi non-system setelah reorder; FE tidak membaca body ini.
 
-### 4.2 Konvensi response
+### 4.1 Konvensi response
 
 ```jsonc
-{ "query": null | <echo>, "status": "success", "data": <payload> }
+// sukses
+{ "status": "success", "data": <payload> }
+// error
+{ "success": false, "error": "<ErrorClass>", "message": "<pesan>", "code": "<CODE>", "requestId": "<id>" }
 ```
 
-Error:
+### 4.2 Locks
 
-```jsonc
-{ "status": "error", "message": "<pesan>" }
-```
-
-### 4.3 Header & auth
-
-- `Authorization: Bearer <accessToken>`
-- `Content-Type: application/json` untuk mutasi.
+`POST /`, `PATCH /:id`, `PUT /order` dan `DELETE /:id` mengambil `POSITION_ORDER` (`7301002`) di awal transaksi. Service membaca rank terbesar dan set id setelah kunci didapat. Dua create serentak tidak bisa mendapat rank yang sama. Tabel tidak punya constraint nama, jadi kunci ini juga menjaga nama tetap unik.
 
 ---
 
 ## 5. Database / Indexes
 
-Model `Position` di `prisma/schema.prisma`:
-
 ```prisma
 model Position {
-  id          String     @id @default(uuid()) @db.Uuid
-  division_id String     @db.Uuid
-  name        String     @db.VarChar(100)
-  slug        String     @unique @db.VarChar(100)
-  is_system   Boolean    @default(false)
-  permissions String[]   @default([])
+  id                String   @id @default(uuid())
+  name              String   @db.VarChar(100)
+  slug              String   @unique @db.VarChar(100)
+  rank              Int?
+  is_cross_division Boolean  @default(false)
+  is_system         Boolean  @default(false)
+  roles             Role[]
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
 
-  created_at  DateTime   @default(now()) @db.Timestamptz(3)
-  updated_at  DateTime   @updatedAt @db.Timestamptz(3)
-  deleted_at  DateTime?  @db.Timestamptz(3)
-
-  division    Division   @relation(fields: [division_id], references: [id])
-  accounts    Account[]
-
-  @@index([division_id])
-  @@index([deleted_at])
+  @@index([rank])
   @@map("positions")
 }
 ```
 
-> **GIN trigram index** (raw SQL, di luar Prisma migration): pencarian `search` pakai `contains insensitive` → butuh GIN trgm:
->
-> ```sql
-> CREATE INDEX "positions_name_trgm" ON "positions" USING GIN (name gin_trgm_ops);
-> ```
+- `rank` tidak unik di DB. Reorder dan delete menulis ulang 1..n dalam satu transaksi.
+- Posisi tidak punya `deleted_at`.
+- Migrasi `prisma/migrations/20261016120000_rbac_org_structure/` membuat tabel `positions` baru dari baris lama. Rank non-system diisi 1..n menurut nama.
 
 ---
 
 ## 6. Error catalog
 
-| HTTP | Pesan                                              | Trigger                                                                                                                                                                                                                                                                                                                                   |
-| :--- | :------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 422  | `Validation failed`                                | Body/query gagal Zod (`ValidationError`).                                                                                                                                                                                                                                                                                                 |
-| 409  | `Nama Position sudah digunakan`                    | `create`/`update` — nama duplikat (case-insensitive), **global** (bukan per-`division_id` — lihat catatan §3.1). Dicek sebelum slug digenerate.                                                                                                                                                                                           |
-| 409  | `Slug sudah digunakan`                             | Prisma `P2002` — race backstop kalau dua request paralel lolos cek nama lalu tabrakan slug.                                                                                                                                                                                                                                               |
-| 404  | `Position tidak ditemukan`                         | ID tidak cocok di `findUnique`.                                                                                                                                                                                                                                                                                                           |
-| 409  | `Tidak dapat menghapus posisi system`              | Menghapus record dengan `is_system=true`.                                                                                                                                                                                                                                                                                                 |
-| 409  | `Tidak dapat menghapus posisi yang digunakan user` | Ada relasi User di soft delete.                                                                                                                                                                                                                                                                                                           |
-| 500  | `Internal Server Error`                            | Kesalahan backend tidak terduga. ⚠️ **Gap pre-existing**: `division_id` invalid (Prisma `P2003`) juga jatuh ke sini — tidak ditangkap eksplisit di `createPosition` meski `isPrismaForeignKeyError` sudah tersedia di `lib/prisma-errors.ts`. Di luar scope perubahan slug-immutable; dicatat sebagai technical debt, bukan regresi baru. |
+| HTTP | Code                   | Pesan                                                | Trigger                                                     |
+| :--- | :--------------------- | :--------------------------------------------------- | :---------------------------------------------------------- |
+| 422  | `VALIDATION_ERROR`     | `Validasi gagal`                                     | Body, query, atau param gagal Zod (termasuk `ids` ganda).   |
+| 409  | `CONFLICT`             | `Nama posisi sudah digunakan`                        | POST/PATCH — nama sudah dipakai (case-insensitive).         |
+| 409  | `CONFLICT`             | `Slug posisi sudah digunakan`                        | POST — Prisma `P2002` (race backstop).                      |
+| 409  | `POSITION_ORDER_STALE` | `Daftar posisi sudah berubah. Muat ulang lalu coba lagi.` | PUT `/order` — `ids` tidak sama dengan set Posisi non-system. |
+| 409  | `CONFLICT`             | `Posisi dipakai oleh {n} jabatan`                    | DELETE — Posisi dipakai Role.                               |
+| 409  | `CONFLICT`             | `Posisi dipakai oleh jabatan`                        | DELETE — Prisma FK error (race backstop).                   |
+| 404  | `NOT_FOUND`            | `Posisi tidak ditemukan`                             | PATCH/DELETE — ID tidak ada.                                |
+| 403  | `FORBIDDEN`            | `Posisi system tidak dapat diubah`                   | PATCH Posisi `is_system`.                                   |
+| 403  | `FORBIDDEN`            | `Posisi system tidak dapat dihapus`                  | DELETE Posisi `is_system`.                                  |
+| 403  | `FORBIDDEN`            | `Permission required: system:position:manage`       | PATCH, PUT `/order`, DELETE tanpa key.                      |
+| 403  | `FORBIDDEN`            | `One permission required: system:position:manage, system:role:manage` | POST tanpa kedua key.                     |
+| 401  | `UNAUTHORIZED`         | —                                                    | Token tidak ada atau tidak valid.                           |
 
 ---
 
 ## 7. Testing
 
-Lokasi: `src/test/rbac/`.
-
-### 7.1 Setup global
-
-Mocking ENV, Prisma, Logger, dan Redis.
-
-### 7.2 Service test (`position.service.test.ts`)
-
-| Suite                       | Test cases                                                                                                                                                                                      |
-| :-------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `createPosition`            | Insert OK + slug auto-generated dari `name`; duplicate name (case-insensitive) → ConflictError; duplicate name di **division berbeda** juga → ConflictError (global scope, bukan per-division). |
-| `listPositions`             | Paginated, exclude soft-deleted; filter by `division_id`.                                                                                                                                       |
-| `getPosition`               | Found by ID, NotFoundError.                                                                                                                                                                     |
-| `updatePosition`            | Update name → slug **tidak berubah** (immutability assertion); rename ke nama yang sudah dipakai (di mana pun) → ConflictError.                                                                 |
-| `updatePositionPermissions` | Overwrite permissions OK; invalid permission key → ValidationError.                                                                                                                             |
-| `softDeletePosition`        | Sets `deleted_at`; block jika `is_system=true` → ForbiddenError.                                                                                                                                |
-| `hardDeletePosition`        | Delete tanpa active accounts OK.                                                                                                                                                                |
-
-### 7.3 Routes test (`position.route.test.ts`)
-
-Simulasi HTTP `app.request()`: JWT PASETO valid, Zod validation gagal (422), 201 create dengan slug server-generated, slug yang dikirim klien di body **diabaikan**, 409 duplicate name, sukses operasi CRUD.
-
-### 7.4 Menjalankan test
+| File                                     | Suite                                                                                     |
+| :--------------------------------------- | :---------------------------------------------------------------------------------------- |
+| `src/test/rbac/position.service.test.ts` | `createPosition` (termasuk dua create paralel mendapat rank 1 dan 2), `listPositions`, `updatePosition`, `reorderPositions`, `deletePosition` |
+| `src/test/rbac/position.route.test.ts`   | `Position routes — auth`, `Position routes — behaviour`                                   |
 
 ```bash
-bun test src/test/rbac/
+cd apps/api && bun test --serial src/test/rbac/position.service.test.ts src/test/rbac/position.route.test.ts
 ```
 
 ---
 
 ## 8. Postman testing
 
-Folder `RBAC -> Position` dalam `api/docs/postman/erp-flamboyan.postman_collection.json`.
+Folder `RBAC → Position` di `apps/api/docs/postman/erp-flamboyan.postman_collection.json`.
 
 ---
 
 ## 9. Activity log
 
-Setiap mutasi sukses men-trigger `CreateLogger`:
-
-```ts
-{
-  activity:    "CREATE" | "UPDATE" | "DELETE",
-  description: "Position {slug}: {name}",
-  email:       <account.email>
-}
-```
+| Operasi | Activity | Deskripsi                                                     |
+| :------ | :------- | :------------------------------------------------------------ |
+| Create  | `CREATE` | `Posisi "<name>" dibuat (rank <rank>)`                        |
+| Update  | `UPDATE` | `Posisi "<name>" diperbarui (lintas divisi: ya \| tidak)`     |
+| Reorder | `UPDATE` | `Urutan rank posisi diubah: <nama 1> > <nama 2> > …`          |
+| Delete  | `DELETE` | `Posisi "<name>" dihapus`                                     |
 
 ---
 
 ## 10. Checklist saat menambah fitur ke Position
 
-- [ ] Tambah field di `RequestPositionSchema`.
-- [ ] Update frontend schema.
-- [ ] Sesuaikan service.
-- [ ] `bun test` hijau.
-- [ ] **Jangan** tambahkan `slug` kembali ke `RequestPositionSchema` — slug immutable, write-once, di-generate service layer dari `name`, **global unique** (bukan per-division). Lihat design spec [`docs/superpowers/specs/2026-07-08-rbac-slug-immutable-design.md`](../../../superpowers/specs/2026-07-08-rbac-slug-immutable-design.md).
+- [ ] Ubah schema di `packages/shared/src/rbac/position/position.schema.ts`.
+- [ ] Tulis test sebelum implementasi (TDD).
+- [ ] Ambil kunci `POSITION_ORDER` di setiap mutasi yang membaca atau menulis `rank` atau `name`.
+- [ ] Jangan tambah `division_id` atau `permissions` ke Position. Data itu ada di Role.
+- [ ] Update dokumen ini dan folder Postman.
+- [ ] Jalankan `cd apps/api && bun run typecheck` dan test di §7.
 
 ---
 
 ## 11. Referensi silang
 
-- Arsitektur global: [ARCHITECTURE.md](../../../ARCHITECTURE.md)
-- Konvensi SOP: [CONVENTIONS.md](../../../CONVENTIONS.md)
+- Module index: [../README.md](../README.md)
+- Role: [../role/README.md](../role/README.md)
+- Konvensi: [CONVENTIONS.md](../../../CONVENTIONS.md)
+- Error format: [ERROR_HANDLING.md](../../../ERROR_HANDLING.md)
+- FE contract: [./frontend-integration.md](./frontend-integration.md)

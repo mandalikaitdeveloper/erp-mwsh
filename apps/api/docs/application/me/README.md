@@ -231,10 +231,11 @@ export const ResponseMeProfileSchema = z.object({
         id: z.string().guid(),
         email: z.string().email(),
         status: z.enum(["PENDING", "ACTIVE", "SUSPENDED"]),
-        position: z.object({
-            name: z.string(),
+        role: z.object({
             slug: z.string(),
-            division: z.object({ name: z.string() }),
+            name: z.string(), // "<Divisi> · <Posisi>"
+            division: z.object({ name: z.string(), slug: z.string() }),
+            position: z.object({ name: z.string(), slug: z.string() }),
         }),
         created_at: z.string(),
     }),
@@ -429,7 +430,7 @@ cd api && bun test src/test/me
 
 | Area              | Case                                                                                               |
 | ----------------- | -------------------------------------------------------------------------------------------------- |
-| `getProfile`      | Shape lengkap (account + profile + position + division); presigned URL muncul saat `photo` key ada |
+| `getProfile`      | Shape lengkap (account + profile + role + division + position); presigned URL muncul saat `photo` key ada |
 | `updateProfile`   | Absent field skip; `null` clear field; `first_name: null` → 422                                    |
 | Photo upload      | `toWebp` dipanggil; key format `accounts/{id}/{uuid}.webp`; foto lama dihapus                      |
 | Photo delete      | `deleteObject` dipanggil; `user.photo` → `null`                                                    |
@@ -465,7 +466,7 @@ cd api && bun test src/test/me
 - [`docs/ERROR_HANDLING.md`](../../ERROR_HANDLING.md) — error shape & katalog global
 - [`docs/auth/README.md`](../../auth/README.md) — PASETO flow, 401/refresh cycle, `requireActive` rationale
 - [`docs/lib/storage/README.md`](../../lib/storage/README.md) — S3 lib API (`putObject`, `deleteObject`, `presignUrl`, `generateKey`)
-- [`docs/application/rbac/README.md`](../rbac/README.md) — RBAC (Position/Division) — sumber jabatan & divisi di response profil
+- [`docs/application/rbac/README.md`](../rbac/README.md) — RBAC (Division, Position, Role) — sumber `account.role` di response profil
 - **Spec:** [`docs/superpowers/specs/2026-06-17-me-self-service-design.md`](../../superpowers/specs/2026-06-17-me-self-service-design.md)
 - **Plan:** [`docs/superpowers/plans/2026-06-17-me-self-service.md`](../../superpowers/plans/2026-06-17-me-self-service.md)
 - **Spec (signature):** `docs/superpowers/specs/2026-10-13-user-signatures-design.md` (root repo)

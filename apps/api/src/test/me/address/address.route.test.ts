@@ -10,13 +10,13 @@ let userId: string;
 let accountId: string;
 
 beforeAll(async () => {
-    const position = await prisma.position.findUniqueOrThrow({ where: { slug: "staff" } });
+    const staffRole = await prisma.role.findUniqueOrThrow({ where: { slug: "staff" } });
     const account = await prisma.account.create({
         data: {
             email:       `${PREFIX}@example.com`,
             password:    "dummy",
             status:      "ACTIVE",
-            position_id: position.id,
+            role_id: staffRole.id,
         },
     });
     accountId = account.id;

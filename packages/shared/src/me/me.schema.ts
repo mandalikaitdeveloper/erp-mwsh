@@ -18,10 +18,11 @@ const accountShape = z.object({
   id: z.string({ message: 'ID harus berupa teks' }),
   email: z.string({ message: 'Email harus berupa teks' }).email('Format email tidak valid'),
   status: z.enum(["PENDING", "ACTIVE", "SUSPENDED"], { message: 'Status tidak valid' }),
-  position: z.object({
-    name: z.string({ message: 'Nama jabatan harus berupa teks' }),
+  role: z.object({
     slug: z.string({ message: 'Slug jabatan harus berupa teks' }),
-    division: z.object({ name: z.string({ message: 'Nama divisi harus berupa teks' }) }, { message: 'Divisi harus berupa objek' }),
+    name: z.string({ message: 'Nama jabatan harus berupa teks' }),
+    division: z.object({ name: z.string(), slug: z.string() }, { message: 'Divisi harus berupa objek' }),
+    position: z.object({ name: z.string(), slug: z.string() }, { message: 'Posisi harus berupa objek' }),
   }, { message: 'Jabatan harus berupa objek' }),
   created_at: z.string({ message: 'Created at harus berupa teks' }),
 });

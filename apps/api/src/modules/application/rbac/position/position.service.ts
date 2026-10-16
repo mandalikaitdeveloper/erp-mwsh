@@ -1,233 +1,153 @@
 import prisma from "../../../../config/prisma.js";
-import {
-    ConflictError,
-    ForbiddenError,
-    NotFoundError,
-    ValidationError,
-} from "../../../../lib/errors.js";
+import { ConflictError, ForbiddenError, NotFoundError } from "../../../../lib/errors.js";
 import {
     isPrismaForeignKeyError,
     isPrismaNotFoundError,
     isPrismaUniqueError,
 } from "../../../../lib/prisma-errors.js";
-import { isValidPermissionKey } from "../../../../lib/permissions.js";
+import { POSITION_ORDER, takeLock } from "../../../../lib/rbac/locks.js";
+import { nextAvailableSlug, slugLookupPrefix } from "../../../../lib/rbac/slug.js";
 import { normalizeSlug } from "../../../../lib/utils/normalize-slug.js";
-import { GetPagination } from "../../../../lib/utils/pagination.js";
-import type { RequestPositionDTO, QueryPositionDTO } from "./position.schema.js";
-import type { RequestUser } from "../../../../types/index.js";
+import type { Prisma } from "@prisma/client";
+import type { QueryPositionDTO, RequestPositionDTO, ResponsePositionDTO } from "./position.schema.js";
 
-function assertValidPermissionKeys(permissions: string[]) {
-    const invalidKeys = permissions.filter((k) => !isValidPermissionKey(k));
-    if (invalidKeys.length > 0)
-        throw new ValidationError(`Permission key tidak valid: ${invalidKeys.join(", ")}`);
+const POSITION_SLUG_MAX = 100;
+
+const POSITION_SELECT = {
+    id: true,
+    name: true,
+    slug: true,
+    rank: true,
+    is_cross_division: true,
+    is_system: true,
+    created_at: true,
+    updated_at: true,
+    _count: { select: { roles: true } },
+} satisfies Prisma.PositionSelect;
+
+// Postgres sorts NULL last on ASC, so system Positions (rank null) come last.
+const POSITION_ORDER_BY = [{ rank: "asc" }, { name: "asc" }] satisfies Prisma.PositionOrderByWithRelationInput[];
+
+type PositionRow = Prisma.PositionGetPayload<{ select: typeof POSITION_SELECT }>;
+
+function toPositionDTO(row: PositionRow): ResponsePositionDTO {
+    const { _count, ...position } = row;
+    return { ...position, role_count: _count.roles };
 }
 
-async function assertPositionNameAvailable(name: string, excludeId?: string) {
-    const existing = await prisma.position.findFirst({
-        where: {
-            name: { equals: name, mode: "insensitive" },
-            ...(excludeId && { NOT: { id: excludeId } }),
-        },
-    });
-    if (existing) throw new ConflictError("Nama Position sudah digunakan");
-}
-
-export async function createPosition(data: RequestPositionDTO) {
-    assertValidPermissionKeys(data.permissions ?? []);
-    await assertPositionNameAvailable(data.name);
-
-    const division = await prisma.division.findFirst({
-        where: { id: data.division_id, deleted_at: null },
+async function assertNameFree(tx: Prisma.TransactionClient, name: string, excludeId?: string): Promise<void> {
+    const existing = await tx.position.findFirst({
+        where: { name: { equals: name, mode: "insensitive" }, ...(excludeId && { NOT: { id: excludeId } }) },
         select: { id: true },
     });
-    if (!division) throw new NotFoundError("Division tidak ditemukan");
-
-    const slug = normalizeSlug(data.name);
-
-    try {
-        return await prisma.position.create({
-            data: { ...data, slug },
-            include: { division: true },
-        });
-    } catch (err: unknown) {
-        if (isPrismaUniqueError(err)) throw new ConflictError("Slug sudah digunakan");
-        if (isPrismaForeignKeyError(err)) throw new NotFoundError("Division tidak ditemukan");
-        throw err;
-    }
+    if (existing) throw new ConflictError("Nama posisi sudah digunakan");
 }
 
-export async function listPositions(query: QueryPositionDTO) {
-    const { search, division_id } = query;
-    const page = Number(query.page ?? 1);
-    const { skip, take } = GetPagination(page, Number(query.take ?? 20));
-    const where = {
-        deleted_at: null,
-        ...(division_id && { division_id }),
-        ...(search && { name: { contains: search, mode: "insensitive" as const } }),
-    };
-    const [items, total] = await Promise.all([
-        prisma.position.findMany({
-            where,
-            include: { division: true },
-            orderBy: { name: "asc" },
-            skip,
-            take,
-        }),
-        prisma.position.count({ where }),
-    ]);
-    return { items, total, page, take, query };
-}
-
-export async function getPosition(id: string) {
-    const pos = await prisma.position.findFirst({
-        where: { id, deleted_at: null },
-        select: {
-            id:          true,
-            division_id: true,
-            name:        true,
-            slug:        true,
-            permissions: true,
-            is_system:   true,
-            created_at:  true,
-            updated_at:  true,
-            deleted_at:  true,
-            division:    { select: { id: true, name: true, slug: true } },
-        },
+async function nextPositionSlug(tx: Prisma.TransactionClient, name: string): Promise<string> {
+    const base = normalizeSlug(name);
+    const taken = await tx.position.findMany({
+        where: { slug: { startsWith: slugLookupPrefix(base, POSITION_SLUG_MAX) } },
+        select: { slug: true },
     });
-    if (!pos) throw new NotFoundError("Position tidak ditemukan");
-    return pos;
+    return nextAvailableSlug(base, taken.map((row) => row.slug), POSITION_SLUG_MAX);
 }
 
-export async function updatePosition(
-    id: string,
-    data: Partial<Omit<RequestPositionDTO, "permissions">>,
-) {
+// One statement rewrites every rank (spec §3 rule 7).
+async function writeRanks(tx: Prisma.TransactionClient, ids: readonly string[]): Promise<void> {
+    const ranks = ids.map((_, index) => index + 1);
+    await tx.$executeRaw`
+        UPDATE "positions" AS p
+        SET "rank" = v."rank", "updated_at" = NOW()
+        FROM unnest(${[...ids]}::text[], ${ranks}::int[]) AS v("id", "rank")
+        WHERE p."id" = v."id"`;
+}
+
+export async function listPositions(query: QueryPositionDTO): Promise<ResponsePositionDTO[]> {
+    const where: Prisma.PositionWhereInput = {
+        ...(query.include_system ? {} : { is_system: false }),
+        ...(query.search && { name: { contains: query.search, mode: "insensitive" } }),
+    };
+    const rows = await prisma.position.findMany({ where, select: POSITION_SELECT, orderBy: POSITION_ORDER_BY });
+    return rows.map(toPositionDTO);
+}
+
+export async function createPosition(data: RequestPositionDTO): Promise<ResponsePositionDTO> {
     try {
         return await prisma.$transaction(async (tx) => {
-            const pos = await tx.position.findFirst({ where: { id, deleted_at: null } });
-            if (!pos) throw new NotFoundError("Position tidak ditemukan");
-
-            if (data.name) {
-                const existing = await tx.position.findFirst({
-                    where: { name: { equals: data.name, mode: "insensitive" }, NOT: { id } },
-                });
-                if (existing) throw new ConflictError("Nama Position sudah digunakan");
-            }
-
-            if (data.division_id !== undefined) {
-                const division = await tx.division.findFirst({
-                    where: { id: data.division_id, deleted_at: null },
-                    select: { id: true },
-                });
-                if (!division) throw new NotFoundError("Division tidak ditemukan");
-            }
-
-            return tx.position.update({ where: { id }, data, include: { division: true } });
-        });
-    } catch (err) {
-        if (err instanceof ConflictError || err instanceof NotFoundError) throw err;
-        if (isPrismaUniqueError(err)) throw new ConflictError("Slug sudah digunakan");
-        if (isPrismaForeignKeyError(err)) throw new NotFoundError("Division tidak ditemukan");
-        throw err;
-    }
-}
-
-export async function updatePositionPermissions(id: string, permissions: string[]) {
-    await getPosition(id);
-    assertValidPermissionKeys(permissions);
-
-    try {
-        return await prisma.position.update({
-            where: { id },
-            data: { permissions },
-            include: { division: true },
-        });
-    } catch (err) {
-        if (isPrismaNotFoundError(err)) throw new NotFoundError("Position tidak ditemukan");
-        throw err;
-    }
-}
-
-export async function softDeletePosition(id: string) {
-    try {
-        return await prisma.$transaction(async (tx) => {
-            const pos = await tx.position.findFirst({ where: { id, deleted_at: null }, include: { division: true } });
-            if (!pos) throw new NotFoundError("Position tidak ditemukan");
-            if (pos.is_system) throw new ForbiddenError("System position tidak bisa dihapus");
-
-            const activeAccounts = await tx.account.count({ where: { position_id: id } });
-            if (activeAccounts > 0)
-                throw new ConflictError(`Position digunakan oleh ${activeAccounts} akun aktif`);
-
-            return tx.position.update({ where: { id }, data: { deleted_at: new Date() } });
-        });
-    } catch (err) {
-        if (err instanceof ConflictError || err instanceof NotFoundError || err instanceof ForbiddenError) throw err;
-        if (isPrismaNotFoundError(err)) throw new NotFoundError("Position tidak ditemukan");
-        throw err;
-    }
-}
-
-export async function hardDeletePosition(id: string) {
-    try {
-        return await prisma.$transaction(async (tx) => {
-            const pos = await tx.position.findFirst({ where: { id }, include: { division: true } });
-            if (!pos) throw new NotFoundError("Position tidak ditemukan");
-            if (pos.is_system) throw new ForbiddenError("System position tidak bisa dihapus");
-
-            const activeAccounts = await tx.account.count({ where: { position_id: id } });
-            if (activeAccounts > 0)
-                throw new ConflictError(`Position digunakan oleh ${activeAccounts} akun aktif`);
-
-            return tx.position.delete({ where: { id } });
-        });
-    } catch (err) {
-        if (err instanceof ConflictError || err instanceof NotFoundError || err instanceof ForbiddenError) throw err;
-        if (isPrismaNotFoundError(err)) throw new NotFoundError("Position tidak ditemukan");
-        throw err;
-    }
-}
-
-// Same rule as user.service `isProtected`; duplicated because cross-feature service imports are banned (S1).
-function isProtectedPosition(position: { slug: string; is_system: boolean }): boolean {
-    return position.slug === "developer" || position.is_system;
-}
-
-export async function assignPositionToAccount(
-    accountId: string,
-    positionId: string,
-    actor: Pick<RequestUser, "id" | "is_system">,
-) {
-    if (accountId === actor.id) throw new ForbiddenError("Tidak dapat mengubah posisi akun sendiri");
-
-    const position = await getPosition(positionId);
-
-    try {
-        return await prisma.$transaction(async (tx) => {
-            // Lock the row so the protection check and the update see the same Position.
-            await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM accounts WHERE id = ${accountId} FOR UPDATE`;
-            const account = await tx.account.findFirst({
-                where: { id: accountId },
-                select: { position: { select: { slug: true, is_system: true } } },
+            await takeLock(tx, POSITION_ORDER);
+            await assertNameFree(tx, data.name);
+            const max = await tx.position.aggregate({ _max: { rank: true }, where: { is_system: false } });
+            const slug = await nextPositionSlug(tx, data.name);
+            const row = await tx.position.create({
+                data: {
+                    name: data.name,
+                    slug,
+                    rank: (max._max.rank ?? 0) + 1,
+                    is_cross_division: data.is_cross_division ?? false,
+                },
+                select: POSITION_SELECT,
             });
-            if (!account) throw new NotFoundError("Account tidak ditemukan");
-
-            if (!actor.is_system && (isProtectedPosition(position) || isProtectedPosition(account.position)))
-                throw new ForbiddenError("Posisi Developer atau System hanya dapat dikelola oleh akun System");
-
-            const updated = await tx.account.update({
-                where: { id: accountId },
-                data: { position_id: positionId },
-                select: { id: true, email: true, position_id: true },
-            });
-            await tx.refreshToken.updateMany({
-                where: { account_id: accountId, revoked_at: null },
-                data: { revoked_at: new Date() },
-            });
-            return updated;
+            return toPositionDTO(row);
         });
     } catch (err) {
-        if (isPrismaNotFoundError(err)) throw new NotFoundError("Account tidak ditemukan");
+        if (isPrismaUniqueError(err)) throw new ConflictError("Slug posisi sudah digunakan");
+        throw err;
+    }
+}
+
+export async function updatePosition(id: string, data: Partial<RequestPositionDTO>): Promise<ResponsePositionDTO> {
+    try {
+        return await prisma.$transaction(async (tx) => {
+            // The lock also keeps the name unique: the table has no DB constraint on name.
+            await takeLock(tx, POSITION_ORDER);
+            const current = await tx.position.findUnique({ where: { id }, select: { is_system: true } });
+            if (!current) throw new NotFoundError("Posisi tidak ditemukan");
+            if (current.is_system) throw new ForbiddenError("Posisi system tidak dapat diubah");
+            if (data.name !== undefined) await assertNameFree(tx, data.name, id);
+            const row = await tx.position.update({
+                where: { id },
+                data: { name: data.name, is_cross_division: data.is_cross_division },
+                select: POSITION_SELECT,
+            });
+            return toPositionDTO(row);
+        });
+    } catch (err) {
+        if (isPrismaNotFoundError(err)) throw new NotFoundError("Posisi tidak ditemukan");
+        throw err;
+    }
+}
+
+export async function reorderPositions(ids: string[]): Promise<ResponsePositionDTO[]> {
+    return prisma.$transaction(async (tx) => {
+        await takeLock(tx, POSITION_ORDER);
+        const current = await tx.position.findMany({ where: { is_system: false }, select: { id: true } });
+        const currentIds = new Set(current.map((row) => row.id));
+        if (ids.length !== currentIds.size || ids.some((id) => !currentIds.has(id))) {
+            throw new ConflictError("Daftar posisi sudah berubah. Muat ulang lalu coba lagi.", "POSITION_ORDER_STALE");
+        }
+        await writeRanks(tx, ids);
+        const rows = await tx.position.findMany({ where: { is_system: false }, select: POSITION_SELECT, orderBy: POSITION_ORDER_BY });
+        return rows.map(toPositionDTO);
+    });
+}
+
+export async function deletePosition(id: string): Promise<ResponsePositionDTO> {
+    try {
+        return await prisma.$transaction(async (tx) => {
+            await takeLock(tx, POSITION_ORDER);
+            const row = await tx.position.findUnique({ where: { id }, select: POSITION_SELECT });
+            if (!row) throw new NotFoundError("Posisi tidak ditemukan");
+            if (row.is_system) throw new ForbiddenError("Posisi system tidak dapat dihapus");
+            if (row._count.roles > 0) throw new ConflictError(`Posisi dipakai oleh ${row._count.roles} jabatan`);
+            await tx.position.delete({ where: { id } });
+            // Keep ranks 1..n after the gap.
+            const remaining = await tx.position.findMany({ where: { is_system: false }, select: { id: true }, orderBy: POSITION_ORDER_BY });
+            if (remaining.length > 0) await writeRanks(tx, remaining.map((r) => r.id));
+            return toPositionDTO(row);
+        });
+    } catch (err) {
+        if (isPrismaNotFoundError(err)) throw new NotFoundError("Posisi tidak ditemukan");
+        if (isPrismaForeignKeyError(err)) throw new ConflictError("Posisi dipakai oleh jabatan");
         throw err;
     }
 }

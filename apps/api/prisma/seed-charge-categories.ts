@@ -6,6 +6,6 @@ import prisma from "../src/config/prisma.js";
 import { seedPurchaseChargeCategories } from "./seed-data/purchase-charge-categories.js";
 
 const result = await seedPurchaseChargeCategories(prisma);
-console.log(`Charge categories created: ${result.created}; Staff Purchasing picker permission ${result.permissionGranted ? "granted" : "already present or position missing"}.`);
+console.log(`Charge categories created: ${result.created}; Staff Purchasing picker permission ${result.permissionGranted ? "granted" : "already present or role missing"}.`);
 await prisma.$disconnect();
 process.exit(0);

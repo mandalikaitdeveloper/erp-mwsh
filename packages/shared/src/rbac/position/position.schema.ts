@@ -1,82 +1,41 @@
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryBool } from "../../lib/boundary.js";
 import { RbacEntityNameSchema } from "../name.schema.js";
 
 export const RequestPositionSchema = z.object({
-  division_id: z
-    .string({ message: "Division ID wajib diisi" })
-    .guid("Division ID tidak valid"),
   name: RbacEntityNameSchema,
-  permissions: z
-    .array(z.string({ message: "Permission harus berupa teks" }), {
-      message: "Permissions harus berupa array",
-    })
-    .default([]),
+  is_cross_division: z.boolean({ message: "Lintas divisi harus berupa boolean" }).optional(),
 });
 export type RequestPositionDTO = z.input<typeof RequestPositionSchema>;
 
-export const RequestPositionPermissionSchema = z.object({
-  permissions: z.array(z.string({ message: "Permission harus berupa teks" }), {
-    message: "Permissions wajib diisi",
-  }),
+export const RequestPositionOrderSchema = z.object({
+  ids: z
+    .array(z.string().guid("ID posisi tidak valid"), { message: "Urutan posisi wajib diisi" })
+    .min(1, "Urutan posisi wajib diisi")
+    .refine((ids) => new Set(ids).size === ids.length, { message: "ID posisi tidak boleh ganda" }),
 });
-export type RequestPositionPermissionDTO = z.input<
-  typeof RequestPositionPermissionSchema
->;
+export type RequestPositionOrderDTO = z.input<typeof RequestPositionOrderSchema>;
 
-export const QueryPositionSchema = z.object({
-  page: zQueryNumber
-    .pipe(z.number().int().min(1))
-    .default(1)
-    .optional(),
-  take: zQueryNumber
-    .pipe(z.number().int().min(1).max(500))
-    .default(20)
-    .optional(),
-  search: z.string({ message: "Pencarian harus berupa teks" }).optional(),
-  division_id: z
-    .string({ message: "Division ID harus berupa teks" })
-    .guid("Division ID tidak valid")
-    .optional(),
-});
-export type QueryPositionDTO = z.infer<typeof QueryPositionSchema>;
-
-export const RequestPositionAssignSchema = z.object({
-  position_id: z
-    .string({ message: "Position ID wajib diisi" })
-    .guid("Position ID tidak valid"),
-});
-export type RequestPositionAssignDTO = z.input<
-  typeof RequestPositionAssignSchema
->;
-
-const InlineDivisionSchema = z.object({
-  id: z.string(),
+export const ResponsePositionSchema = z.object({
+  id: z.string().guid(),
   name: z.string(),
   slug: z.string(),
-});
-
-export const ResponsePositionSchema = RequestPositionSchema.extend({
-  id: z.string().guid(),
-  slug: z.string(),
+  rank: z.number().int().nullable(),
+  is_cross_division: z.boolean(),
   is_system: z.boolean(),
-  permissions: z.array(z.string()),
-  division: InlineDivisionSchema.nullable().optional(),
+  role_count: z.number().int().nonnegative(),
   created_at: zDate,
   updated_at: zDate,
-  deleted_at: zDate.nullable(),
 });
 export type ResponsePositionDTO = z.infer<typeof ResponsePositionSchema>;
+
+export const QueryPositionSchema = z.object({
+  include_system: zQueryBool.optional(),
+  search: z.string({ message: "Pencarian harus berupa teks" }).max(100).optional(),
+});
+export type QueryPositionDTO = z.infer<typeof QueryPositionSchema>;
 
 export const ParamPositionSchema = z.object({
   id: z.string({ message: "ID wajib diisi" }).guid("ID posisi tidak valid"),
 });
 export type ParamPositionDTO = z.infer<typeof ParamPositionSchema>;
-
-export const ResponsePositionListSchema = z.object({
-  items: z.array(ResponsePositionSchema),
-  total: z.number().int().nonnegative(),
-  page: z.number().int().positive(),
-  take: z.number().int().positive(),
-});
-export type ResponsePositionListDTO = z.infer<typeof ResponsePositionListSchema>;

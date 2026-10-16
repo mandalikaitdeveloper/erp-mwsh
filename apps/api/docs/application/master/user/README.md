@@ -9,7 +9,7 @@ Modul read-only untuk memilih user di form aplikasi. **Status: Contract only, BE
 | Base path     | `/api/app/master/users`                                              |
 | Source        | `src/modules/application/master/user/` (planned)                     |
 | Tests         | `src/test/master/user/` (planned)                                    |
-| Prisma models | `Account`, `User`, `Position`                                        |
+| Prisma models | `Account`, `User`, `Role` (→ `Position`)                             |
 | Middleware    | `authenticate` → `requireActive` → `requirePerm('master:user:read')` |
 
 ## 1. Scope & Fitur
@@ -31,7 +31,7 @@ sequenceDiagram
     participant FE as Frontend
     participant C as Controller
     participant S as Service
-    participant DB as Prisma (Account ⋈ User ⋈ Position)
+    participant DB as Prisma (Account ⋈ User ⋈ Role ⋈ Position)
 
     FE->>C: GET /api/app/master/users
     C->>S: list(query)
@@ -98,9 +98,11 @@ _Response wrapper:_ `{ status: "success", data: ... }`
 
 **Tidak ada migration.** Endpoint ini menggunakan kolom dan index yang sudah ada.
 
-Kolom yang digunakan dalam where/orderBy/join: `account.deleted_at`, `account.status`, `account.position_id`, `position.is_system`, `position.slug`, `user.first_name`, `user.last_name`, `account.email`.
+Kolom yang digunakan dalam where/orderBy/join: `account.status`, `account.role_id`, `role.slug`, `role.position_id`, `position.is_system`, `user.first_name`, `user.last_name`, `account.email`.
 
-Index yang sudah menutupi: `Account [email, status]`, `[position_id]`, `[deleted_at]`; `User [first_name]`, `[first_name, last_name]`; `Position.slug @unique`.
+Filter: list hanya memuat Account `ACTIVE` dengan profil `User`. List tidak memuat Account yang Role-nya punya Position system (`role.position.is_system`) atau slug `developer` (`role.slug`).
+
+Index yang sudah menutupi: `Account [email, status]`, `[role_id]`; `User [first_name]`, `[first_name, last_name]`; `Role.slug @unique`, `Role [position_id]`.
 
 ```prisma
 model Account {
@@ -108,14 +110,12 @@ model Account {
   email       String   @unique @db.VarChar(100)
   password    String   @db.Text
   status      STATUS   @default(PENDING)
-  position_id String
-  position    Position @relation(fields: [position_id], references: [id])
-  deleted_at  DateTime?
+  role_id     String
+  role        Role     @relation(fields: [role_id], references: [id])
   user        User?
   // ...
-  @@index([position_id])
+  @@index([role_id])
   @@index([email, status])
-  @@index([deleted_at])
 }
 
 model User {
@@ -129,12 +129,19 @@ model User {
   @@index([deleted_at])
 }
 
-model Position {
+model Role {
   id          String    @id @default(uuid())
-  slug        String    @unique @db.VarChar(100)
-  name        String    @db.VarChar(100)
-  permissions String[]
-  is_system   Boolean   @default(false)
+  slug        String    @unique @db.VarChar(200)
+  position_id String
+  position    Position  @relation(fields: [position_id], references: [id])
+  // ...
+  @@index([position_id])
+}
+
+model Position {
+  id        String  @id @default(uuid())
+  slug      String  @unique @db.VarChar(100)
+  is_system Boolean @default(false)
   // ...
 }
 ```
@@ -169,5 +176,5 @@ Command jalankan: `rtk bun test src/test/master/user/`
 - `docs/ERROR_HANDLING.md`
 - `docs/AUTH.md`
 - `docs/application/user/README.md`
-- `docs/application/rbac/position/README.md`
+- `docs/application/rbac/role/README.md`
 - `frontend-integration.md`

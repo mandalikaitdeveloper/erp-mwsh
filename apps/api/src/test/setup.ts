@@ -1,12 +1,11 @@
 import prisma from '../config/prisma.js';
 import { redisClient } from '../config/redis.js';
-import { getAllPermissions } from '../lib/permissions.js';
+import { seedRbac } from '../../prisma/seed-data/rbac.js';
 import { assertCurrentTestEnvironment } from './test-environment.js';
-
-const ALL_PERM_KEYS = getAllPermissions().map((p) => p.key);
 
 export const TEST_SUPERADMIN_ID = "aaaaaaaa-0000-0000-0000-000000000001";
 export const TEST_STAFF_ID      = "aaaaaaaa-0000-0000-0000-000000000002";
+export const TEST_DIVISION_SLUG = "test-unit";
 
 export async function resetDatabase(): Promise<void> {
   await assertCurrentTestEnvironment();
@@ -56,7 +55,7 @@ export async function resetDatabase(): Promise<void> {
   await prisma.refreshToken.deleteMany();
   await prisma.suspiciousActivity.deleteMany();
   await prisma.account.deleteMany();    // cascades → user → addresses
-  await seedPositions();
+  await seedRbacFixtures();
   await ensureLegacyChargeCategory();
 }
 
@@ -71,55 +70,50 @@ export async function ensureLegacyChargeCategory(): Promise<void> {
   });
 }
 
-async function seedPositions(): Promise<void> {
-  const systemDiv = await prisma.division.upsert({
-    where:  { slug: 'system' },
-    update: {},
-    create: { name: 'System', slug: 'system' },
-  });
+async function seedRbacFixtures(): Promise<void> {
+  await seedRbac(prisma);
 
-  const superadminPos = await prisma.position.upsert({
-    where:  { slug: 'superadmin' },
-    update: { permissions: ALL_PERM_KEYS },
-    create: {
-      division_id: systemDiv.id,
-      name:        'Super Admin',
-      slug:        'superadmin',
-      permissions: ALL_PERM_KEYS,
-      is_system:   true,
-    },
-  });
+  // Before #109 this setup stored `staff` as a system Position. Delegation reads
+  // is_system from the DB, so the test staff Role must be a ranked non-system level.
+  const staff = await prisma.position.findUniqueOrThrow({ where: { slug: 'staff' } });
+  if (staff.is_system || staff.rank === null) {
+    const max = await prisma.position.aggregate({ _max: { rank: true }, where: { is_system: false } });
+    await prisma.position.update({
+      where: { id: staff.id },
+      data: { is_system: false, rank: (max._max.rank ?? 0) + 1 },
+    });
+  }
 
-  const staffPos = await prisma.position.upsert({
+  const testUnit = await prisma.division.upsert({
+    where:  { slug: TEST_DIVISION_SLUG },
+    update: { parent_id: null, deleted_at: null },
+    create: { name: 'Test Unit', slug: TEST_DIVISION_SLUG },
+  });
+  const superadminRole = await prisma.role.findUniqueOrThrow({ where: { slug: 'superadmin' } });
+  const staffRole = await prisma.role.upsert({
     where:  { slug: 'staff' },
-    update: {},
-    create: {
-      division_id: systemDiv.id,
-      name:        'Staff',
-      slug:        'staff',
-      permissions: [],
-      is_system:   true,
-    },
+    update: { division_id: testUnit.id, position_id: staff.id, permissions: [] },
+    create: { slug: 'staff', division_id: testUnit.id, position_id: staff.id, permissions: [] },
   });
 
-  // Seed fixed test accounts for route tests — required by requireActive middleware
+  // Fixed test accounts for route tests — required by requireActive middleware.
   await prisma.account.create({
     data: {
-      id:          TEST_SUPERADMIN_ID,
-      email:       'superadmin@test.local',
-      password:    'dummy-not-used-in-token-tests',
-      status:      'ACTIVE',
-      position_id: superadminPos.id,
+      id:       TEST_SUPERADMIN_ID,
+      email:    'superadmin@test.local',
+      password: 'dummy-not-used-in-token-tests',
+      status:   'ACTIVE',
+      role_id:  superadminRole.id,
     },
   });
 
   await prisma.account.create({
     data: {
-      id:          TEST_STAFF_ID,
-      email:       'staff@test.local',
-      password:    'dummy-not-used-in-token-tests',
-      status:      'ACTIVE',
-      position_id: staffPos.id,
+      id:       TEST_STAFF_ID,
+      email:    'staff@test.local',
+      password: 'dummy-not-used-in-token-tests',
+      status:   'ACTIVE',
+      role_id:  staffRole.id,
     },
   });
 }

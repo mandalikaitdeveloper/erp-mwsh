@@ -1,0 +1,38 @@
+import { z } from "zod";
+import { zQueryNumber } from "../../lib/boundary.js";
+
+export const QueryRbacAccountSchema = z.object({
+  search: z.string({ message: "Pencarian harus berupa teks" }).max(100).optional(),
+  role_id: z.string().guid("ID jabatan tidak valid").optional(),
+  page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
+  take: zQueryNumber.pipe(z.number().int().min(1).max(100)).default(20),
+});
+export type QueryRbacAccountDTO = z.infer<typeof QueryRbacAccountSchema>;
+
+export const ParamRbacAccountSchema = z.object({
+  id: z.string({ message: "ID wajib diisi" }).guid("ID akun tidak valid"),
+});
+export type ParamRbacAccountDTO = z.infer<typeof ParamRbacAccountSchema>;
+
+export const RequestRbacAccountRoleSchema = z.object({
+  role_id: z.string({ message: "Jabatan wajib dipilih" }).guid("ID jabatan tidak valid"),
+});
+export type RequestRbacAccountRoleDTO = z.input<typeof RequestRbacAccountRoleSchema>;
+
+export const ResponseRbacAccountSchema = z.object({
+  id: z.string().guid(),
+  email: z.string(),
+  first_name: z.string(),
+  last_name: z.string().nullable(),
+  role: z.object({ id: z.string().guid(), slug: z.string(), name: z.string(), is_system: z.boolean() }),
+});
+export type ResponseRbacAccountDTO = z.infer<typeof ResponseRbacAccountSchema>;
+
+export const ResponseRbacAccountListSchema = z.object({
+  items: z.array(ResponseRbacAccountSchema),
+  total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  take: z.number().int().positive(),
+  query: QueryRbacAccountSchema.partial(),
+});
+export type ResponseRbacAccountListDTO = z.infer<typeof ResponseRbacAccountListSchema>;

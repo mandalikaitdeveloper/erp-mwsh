@@ -1,182 +1,103 @@
 # RBAC / Division — Frontend Integration (Scope Level)
 
-**Kontrak BE→FE** untuk scope ini: schema, endpoint routing, service (fungsi terekspor), queryOptions factory, hook layer, dan flow Mermaid. **Komponen React/JSX** → [frontend-dev-flow](../../../../.claude/skills/frontend-dev-flow/SKILL.md). **Testing FE** → [frontend-testing](../../../../.claude/skills/frontend-testing/SKILL.md).
+**Kontrak BE→FE** untuk scope ini: schema, endpoint routing, service, queryOptions factory, hook layer, dan flow Mermaid. **Komponen React/JSX** → [frontend-dev-flow](../../../../../../.claude/skills/frontend-dev-flow/SKILL.md). **Testing FE** → [frontend-testing](../../../../../../.claude/skills/frontend-testing/SKILL.md).
 
-**Backend scope path**: `api/src/modules/application/rbac/division/`
-**Frontend feature path**: `app/src/features/rbac/division/`
+**Backend scope path**: `apps/api/src/modules/application/rbac/division/`
+**Frontend feature path**: `apps/web/src/features/rbac/division/`
 **Endpoint base**: `/api/app/rbac/divisions`
-**Status FE**: 🚧 TBD
 
 **Dependencies**:
 
-- Konvensi global modul ([`../frontend-integration.md`](../frontend-integration.md)) — auth Bearer, queryKey naming, error pattern, debounce, design tokens, status code.
-- BE scope doc ([`./README.md`](./README.md)) — Zod schema source, endpoint detail, error catalog.
-- Auth global ([`AUTH.md`](../../../AUTH.md)) — PASETO Bearer + 401-refresh (TANPA CSRF).
+- Konvensi global modul ([`../frontend-integration.md`](../frontend-integration.md)).
+- BE scope doc ([`./README.md`](./README.md)) — schema verbatim, gate, error catalog.
+- Auth global ([`AUTH.md`](../../../AUTH.md)).
 
-CRUD divisi organisasi. Division adalah grouping untuk Position (jabatan).
+Pohon Divisi organisasi. Setiap Division punya satu induk (`parent_id`) atau menjadi Divisi puncak.
 
 ---
 
-## 1. Schema BE (verbatim)
+## 1. Shared Schema
 
-**Source**: `api/src/modules/application/rbac/division/division.schema.ts`. FE mirror WAJIB 1:1.
+**Import**: `@erp/shared/rbac/division/division.schema`. Schema verbatim ada di [README §3](./README.md#3-dto--schemas-end-to-end-ssot). FE tidak membuat mirror.
 
-### 1.1 `RequestDivisionSchema`
+| Export                            | Dipakai untuk                                         |
+| :-------------------------------- | :---------------------------------------------------- |
+| `RequestDivisionSchema` / `RequestDivisionDTO` | Body POST, body PATCH (partial). Field `name`, `parent_id`. |
+| `ResponseDivisionSchema` / `ResponseDivisionDTO` | Respons POST, PATCH, GET `/:id`.                     |
+| `ResponseDivisionListSchema` / `ResponseDivisionListDTO` | Respons GET `/` (`{ items, total, page, take, query }`). |
+| `ResponseDivisionTreeNodeSchema` / `ResponseDivisionTreeNodeDTO` | Satu node GET `/tree` (rekursif). Respons = array node. |
+| `QueryDivisionSchema` / `QueryDivisionDTO` | Query GET `/` (`page`, `take`, `search`, `parent_id`). |
+| `ChangeVisibilityQuerySchema` / `ChangeVisibilityQueryDTO` | Query `action=hide\|show`.                        |
+
+| Field (request) | Type             | Catatan                                                                   |
+| :-------------- | :--------------- | :------------------------------------------------------------------------ |
+| `name`          | `string`         | trim, 1..100, minimal satu huruf atau angka.                              |
+| `parent_id`     | `string \| null` | GUID. `null` = Divisi puncak. Tidak dikirim pada PATCH = induk tidak berubah. |
+
+---
+
+## 2. Routing — Endpoint Table
+
+| #   | Method | Path              | Gate                     | Input                              | Response (status)                         | Error utama           |
+| :-- | :----- | :---------------- | :----------------------- | :--------------------------------- | :---------------------------------------- | :-------------------- |
+| 1   | GET    | `/`               | `READ_ANY`               | `QueryDivisionDTO`                 | `ResponseDivisionListDTO` (200)           | 401 / 403 / 422       |
+| 2   | GET    | `/tree`           | `READ_ANY`               | —                                  | `ResponseDivisionTreeNodeDTO[]` (200)     | 401 / 403             |
+| 3   | GET    | `/:id`            | `READ_ANY`               | —                                  | `ResponseDivisionDTO` (200)               | 404                   |
+| 4   | POST   | `/`               | `system:division:manage` | `RequestDivisionDTO`               | `ResponseDivisionDTO` (**201**)           | 403 / 404 / 409 / 422 |
+| 5   | PATCH  | `/:id`            | `system:division:manage` | `Partial<RequestDivisionDTO>`      | `ResponseDivisionDTO` (200)               | 403 / 404 / 409 / 422 |
+| 6   | PATCH  | `/:id/visibility` | `system:division:manage` | `ChangeVisibilityQueryDTO` (query) | `{ message }` (200)                       | 403 / 404 / 409       |
+| 7   | DELETE | `/:id/hard`       | `system:division:manage` | —                                  | `{ message }` (200)                       | 403 / 404 / 409       |
+
+FE tidak membaca body respons #6 dan #7.
+
+### 2.1 `GET /tree`
+
+- Respons adalah array root node. Setiap node memuat `roles` dan `children`.
+- Hanya Division aktif. Division tersembunyi dan sub-divisinya tidak tampil.
+- `roles[]` memuat `id`, `slug`, `name` (`"<Divisi> · <Posisi>"`), `position` (`rank`, `is_system`, `is_cross_division`) dan `account_count`.
+- `roles[]` tidak memuat email atau nama Account. Daftar Account ada di [`../account/frontend-integration.md`](../account/frontend-integration.md).
+
+---
+
+## 3. Service
+
+**File**: `apps/web/src/features/rbac/division/division.service.ts` (snapshot working tree; FE track memiliki file ini).
 
 ```ts
 import { z } from "zod";
-
-export const RequestDivisionSchema = z.object({
-    name: z
-        .string({ message: "Nama wajib diisi" })
-        .min(1, "Nama wajib diisi")
-        .max(100, "Nama maksimal 100 karakter"),
-});
-```
-
-**Field detail**:
-
-| Field  | Type     | Required | Default | Constraint           | Error msg            | Catatan                                                 |
-| :----- | :------- | :------- | :------ | :------------------- | :------------------- | :------------------------------------------------------ |
-| `name` | `string` | ✅       | —       | `min(1)`, `max(100)` | `"Nama wajib diisi"` | Tidak ada `slug` di body — server-generated, immutable. |
-
-> **`slug` tidak pernah ada di request** (create maupun update). FE **tidak boleh** menampilkan field slug sebagai input form — hanya tampil read-only dari response.
-
-### 1.2 `ResponseDivisionSchema`
-
-```ts
-export const ResponseDivisionSchema = RequestDivisionSchema.extend({
-    id: z.string().guid(),
-    slug: z.string(),
-    created_at: z.date(),
-    updated_at: z.date(),
-    deleted_at: z.date().nullable(),
-});
-```
-
-### 1.3 `QueryDivisionSchema`
-
-```ts
-export const QueryDivisionSchema = z.object({
-    page: z.number().int().min(1).default(1).optional(),
-    take: z.number().int().min(1).max(100).default(20).optional(),
-    search: z.string().optional(),
-});
-```
-
-### 1.4 `ChangeVisibilityQuerySchema`
-
-```ts
-export const ChangeVisibilityQuerySchema = z.object({
-    action: z.enum(["hide", "show"]),
-});
-
-export type ChangeVisibilityQueryDTO = z.infer<
-    typeof ChangeVisibilityQuerySchema
->;
-```
-
-**Field detail**:
-
-| Param    | Type               | Required | Catatan                                           |
-| :------- | :----------------- | :------- | :------------------------------------------------ |
-| `action` | `"hide" \| "show"` | ✅       | `hide` = soft-delete; `show` = restore/tampilkan. |
-
----
-
-## 2. FE Schema Mirror
-
-**File**: `app/src/features/rbac/division/division.schema.ts` 🚧 TBD
-
-```ts
-import { z } from "zod";
-
-export const RequestDivisionSchema = z.object({
-    name: z
-        .string({ message: "Nama wajib diisi" })
-        .min(1, "Nama wajib diisi")
-        .max(100, "Nama maksimal 100 karakter"),
-});
-
-export type RequestDivisionDTO = z.input<typeof RequestDivisionSchema>;
-
-export const ResponseDivisionSchema = RequestDivisionSchema.extend({
-    id: z.string().guid(),
-    slug: z.string(),
-    created_at: z.date(),
-    updated_at: z.date(),
-    deleted_at: z.date().nullable(),
-});
-
-export type ResponseDivisionDTO = z.infer<typeof ResponseDivisionSchema>;
-
-export const QueryDivisionSchema = z.object({
-    page: z.number().int().min(1).default(1).optional(),
-    take: z.number().int().min(1).max(100).default(20).optional(),
-    search: z.string().optional(),
-});
-
-export type QueryDivisionDTO = z.infer<typeof QueryDivisionSchema>;
-
-export const ChangeVisibilityQuerySchema = z.object({
-    action: z.enum(["hide", "show"]),
-});
-
-export type ChangeVisibilityQueryDTO = z.infer<
-    typeof ChangeVisibilityQuerySchema
->;
-```
-
-**Diff vs BE**: empty.
-
----
-
-## 3. Routing — Endpoint Table
-
-| #   | Method | Path              | Body / Query                       | Body type | Response (status)                            | Error utama                           |
-| :-- | :----- | :---------------- | :--------------------------------- | :-------- | :------------------------------------------- | :------------------------------------ |
-| 1   | GET    | `/`               | `QueryDivisionDTO`                 | —         | `{ data: ResponseDivisionDTO[]; len }` (200) | 422                                   |
-| 2   | POST   | `/`               | `RequestDivisionDTO`               | JSON      | `ResponseDivisionDTO` (**201**)              | 422 / 401 / 403 / 409 (nama duplikat) |
-| 3   | GET    | `/:id`            | —                                  | —         | `ResponseDivisionDTO` (200)                  | 404                                   |
-| 4   | PATCH  | `/:id`            | `Partial<RequestDivisionDTO>`      | JSON      | `ResponseDivisionDTO` (200)                  | 422 / 404 / 409 (nama duplikat)       |
-| 5   | PATCH  | `/:id/visibility` | `ChangeVisibilityQueryDTO` (query) | —         | `{ message }` (200)                          | 404 / 409                             |
-| 6   | DELETE | `/:id/hard`       | —                                  | —         | `{ message }` (200)                          | 404 / 409                             |
-
-**Header klien**: `Authorization: Bearer <accessToken>`.
-
----
-
-## 4. Service — FULL CODE
-
-**File**: `app/src/features/rbac/division/division.service.ts` 🚧 TBD
-
-```ts
 import { apiFetch } from "@/lib/api";
-import type {
-  RequestDivisionDTO,
-  Partial<RequestDivisionDTO>,
-  ResponseDivisionDTO,
-  QueryDivisionDTO,
-} from "./division.schema";
+import {
+    ResponseDivisionListSchema,
+    ResponseDivisionSchema,
+    ResponseDivisionTreeNodeSchema,
+    type QueryDivisionDTO,
+    type RequestDivisionDTO,
+    type ResponseDivisionDTO,
+    type ResponseDivisionListDTO,
+    type ResponseDivisionTreeNodeDTO,
+} from "@erp/shared/rbac/division/division.schema";
+import { parseRbacResponse } from "../rbac-response";
 
 const BASE = "/rbac/divisions";
+// FE-only list wrapper: the tree endpoint returns the active root nodes.
+const TreeSchema = z.array(ResponseDivisionTreeNodeSchema);
 
-export const list = (params: QueryDivisionDTO): Promise<{ data: ResponseDivisionDTO[]; len: number }> =>
-    apiFetch(BASE, { searchParams: params });
+export const list = async (params: QueryDivisionDTO = {}): Promise<ResponseDivisionListDTO> =>
+    parseRbacResponse(ResponseDivisionListSchema, await apiFetch<unknown>(BASE, {
+        searchParams: { page: params.page, take: params.take, search: params.search, parent_id: params.parent_id },
+    }));
 
-export const detail = (id: string): Promise<ResponseDivisionDTO> =>
-    apiFetch(`${BASE}/${id}`);
+export const tree = async (): Promise<ResponseDivisionTreeNodeDTO[]> =>
+    parseRbacResponse(TreeSchema, await apiFetch<unknown>(`${BASE}/tree`));
 
-export const create = (body: RequestDivisionDTO): Promise<ResponseDivisionDTO> =>
-    apiFetch(BASE, { method: "POST", json: body });
+export const create = async (body: RequestDivisionDTO): Promise<ResponseDivisionDTO> =>
+    parseRbacResponse(ResponseDivisionSchema, await apiFetch<unknown>(BASE, { method: "POST", json: body }));
 
-export const update = (id: string, body: Partial<RequestDivisionDTO>): Promise<ResponseDivisionDTO> =>
-    apiFetch(`${BASE}/${id}`, { method: "PATCH", json: body });
+export const update = async (id: string, body: Partial<RequestDivisionDTO>): Promise<ResponseDivisionDTO> =>
+    parseRbacResponse(ResponseDivisionSchema, await apiFetch<unknown>(`${BASE}/${id}`, { method: "PATCH", json: body }));
 
-export const changeVisibility = (
-    id: string,
-    action: "hide" | "show",
-): Promise<{ message: string }> =>
+// hide = soft-delete, show = restore. BE 409s on a no-op or when the Division still has children or accounts.
+export const changeVisibility = (id: string, action: "hide" | "show"): Promise<{ message: string }> =>
     apiFetch(`${BASE}/${id}/visibility`, { method: "PATCH", searchParams: { action } });
 
 export const hardDelete = (id: string): Promise<{ message: string }> =>
@@ -185,196 +106,95 @@ export const hardDelete = (id: string): Promise<{ message: string }> =>
 
 ---
 
-## 5. queryOptions Factory + Route Loader
+## 4. queryOptions Factory
 
-**File**: `app/src/features/rbac/division/division.queries.ts` 🚧 TBD
+**File**: `apps/web/src/features/rbac/division/division.queries.ts`
 
 ```ts
 import { queryOptions } from "@tanstack/react-query";
+import type { QueryDivisionDTO } from "@erp/shared/rbac/division/division.schema";
+import { RBAC_KEYS } from "../rbac-keys";
 import * as divisionService from "./division.service";
-import type { QueryDivisionDTO } from "./division.schema";
 
 export const divisionQueries = {
-    list: (params: QueryDivisionDTO) =>
+    list: (params: QueryDivisionDTO = {}) =>
         queryOptions({
-            queryKey: ["rbac.division", params],
+            queryKey: [...RBAC_KEYS.division, "list", params] as const,
             queryFn: () => divisionService.list(params),
+            staleTime: 60_000,
         }),
-    detail: (id: string) =>
+    tree: () =>
         queryOptions({
-            queryKey: ["rbac.division", id],
-            queryFn: () => divisionService.detail(id),
+            queryKey: [...RBAC_KEYS.division, "tree"] as const,
+            queryFn: () => divisionService.tree(),
+            staleTime: 30_000,
         }),
 };
 ```
 
-**Route loader** (`app/src/app/(application)/rbac/division/index.tsx`):
+---
 
-```ts
-import { createFileRoute } from "@tanstack/react-router";
-import { divisionQueries } from "@/features/rbac/division/division.queries";
-import { QueryDivisionSchema } from "@/features/rbac/division/division.schema";
+## 5. Hooks
 
-export const Route = createFileRoute("/(application)/rbac/division/")({
-    validateSearch: (search) => QueryDivisionSchema.parse(search),
-    loaderDeps: ({ search }) => ({ search }),
-    loader: ({ context, deps }) =>
-        context.queryClient.ensureQueryData(divisionQueries.list(deps.search)),
-    component: RbacDivisionPage,
-});
-```
+**File**: `apps/web/src/features/rbac/division/use.division.ts`
+
+| Hook                 | Jenis  | Isi                                                     |
+| :------------------- | :----- | :------------------------------------------------------ |
+| `useDivisionTree()`  | READ   | `divisionQueries.tree()`                                |
+| `useDivisions(params)` | READ | `divisionQueries.list(params)` (picker Induk)           |
+| `useFormDivision()`  | WRITE  | `create`, `update`                                      |
+| `useActionDivision()` | ACTION | `hide`, `hardDelete`                                   |
+
+Setiap mutasi sukses meng-invalidate `RBAC_KEYS.division`, `RBAC_KEYS.role`, `RBAC_KEYS.account` dan `["user.role-options"]`. Nama Divisi tampil di nama Role, di baris Account dan di dropdown Role modul User.
 
 ---
 
-## 6. Hooks — 5 Hook Split FULL CODE
+## 6. End-to-End Flow (Mermaid)
 
-**File**: `app/src/features/rbac/division/use.division.ts` 🚧 TBD
-
-```ts
-import { useState, useEffect, useCallback, useMemo } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useSearch, useNavigate } from "@tanstack/react-router";
-import { useSetAtom } from "jotai";
-import { useDebounce } from "@/shared/hooks";
-import { notificationAtom } from "@/shared/store";
-import type { ApiClientError } from "@/lib/api";
-import { divisionQueries } from "./division.queries";
-import * as divisionService from "./division.service";
-import type {
-    RequestDivisionDTO,
-    Partial<RequestDivisionDTO>,
-    ResponseDivisionDTO,
-    QueryDivisionDTO,
-} from "./division.schema";
-
-const ROUTE = "/(application)/rbac/division/";
-
-// 6.1 READ
-export function useDivision(params?: QueryDivisionDTO, id?: string) {
-    const list = useQuery({ ...divisionQueries.list(params as QueryDivisionDTO), enabled: !!params && !id });
-    const detail = useQuery({ ...divisionQueries.detail(id as string), enabled: !!id && !params });
-    return {
-        divisions: list.data, division: detail.data,
-        isLoading: list.isLoading || detail.isLoading,
-        isError: list.isError || detail.isError,
-        isFetching: list.isFetching || detail.isFetching,
-    };
-}
-
-// 6.2 WRITE
-export function useFormDivision() {
-    const setNotif = useSetAtom(notificationAtom);
-    const queryClient = useQueryClient();
-    const invalidate = () => queryClient.invalidateQueries({ queryKey: ["rbac.division"], type: "all" });
-
-    const create = useMutation<ResponseDivisionDTO, ApiClientError, RequestDivisionDTO>({
-        mutationKey: ["rbac.division", "create"],
-        mutationFn: (body) => divisionService.create(body),
-        onSuccess: () => { setNotif({ title: "Tambah Division", message: "Berhasil menambahkan data baru" }); invalidate(); },
-    });
-
-    const update = useMutation<ResponseDivisionDTO, ApiClientError, { id: string; body: Partial<RequestDivisionDTO> }>({
-        mutationKey: ["rbac.division", "update"],
-        mutationFn: ({ id, body }) => divisionService.update(id, body),
-        onSuccess: () => { setNotif({ title: "Ubah Division", message: "Berhasil memperbarui data" }); invalidate(); },
-    });
-
-    return { create, update };
-}
-
-// 6.3 ACTION
-export function useActionDivision() {
-    const setNotif = useSetAtom(notificationAtom);
-    const queryClient = useQueryClient();
-    const invalidate = () => queryClient.invalidateQueries({ queryKey: ["rbac.division"], type: "all" });
-
-    const changeVisibility = useMutation<{ message: string }, ApiClientError, { id: string; action: "hide" | "show" }>({
-        mutationFn: ({ id, action }) => divisionService.changeVisibility(id, action),
-        onSuccess: (_, { action }) => {
-            const msg = action === "hide" ? "Division berhasil disembunyikan" : "Division berhasil ditampilkan kembali";
-            setNotif({ title: "Visibility Division", message: msg });
-            invalidate();
-        },
-    });
-
-    const hardDelete = useMutation<{ message: string }, ApiClientError, string>({
-        mutationFn: (id) => divisionService.hardDelete(id),
-        onSuccess: () => { setNotif({ title: "Hapus Permanen", message: "Division dihapus permanen" }); invalidate(); },
-    });
-    return { changeVisibility, hardDelete };
-}
-
-// 6.4 TableState
-export function useDivisionTableState() {
-    const navigate = useNavigate({ from: ROUTE });
-    const search = useSearch({ from: ROUTE }) as QueryDivisionDTO;
-    const patch = useCallback(
-        (next: Partial<QueryDivisionDTO>) => navigate({ search: (prev) => ({ ...prev, ...next }) }),
-        [navigate],
-    );
-
-    const [searchInput, setSearchInput] = useState(search.search ?? "");
-    const debouncedSearch = useDebounce(searchInput, 500);
-    useEffect(() => { patch({ search: debouncedSearch || undefined, page: 1 }); }, [debouncedSearch]);
-
-    const resetFilters = () => { setSearchInput(""); patch({ search: undefined, page: 1 }); };
-
-    const queryParams = useMemo<QueryDivisionDTO>(() => ({
-        take: search.take ?? 25, page: search.page ?? 1,
-        search: search.search ?? undefined,
-    }), [search]);
-
-    return { search: searchInput, setSearch: setSearchInput, resetFilters, queryParams, setPage: (p: number) => patch({ page: p }), setPageSize: (t: number) => patch({ take: t, page: 1 }) };
-}
-
-// 6.5 Query-wrapper
-export function useDivisionQuery(params: QueryDivisionDTO) {
-    const q = useDivision(params);
-    return { data: q.divisions?.data ?? [], meta: q.divisions, ...q };
-}
-```
-
----
-
-## 7. End-to-End Flow per Operasi (Mermaid)
-
-### 7.1 Create
+### 6.1 Pindah induk
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor U as User
-    participant F as Form (react-hook-form)
     participant H as useFormDivision
-    participant S as rbacDivisionService
-    participant A as apiFetch (@/lib/api)
+    participant S as divisionService
     participant BE as Backend
     participant Q as QueryClient
 
-    U->>F: Submit
-    F->>H: create.mutateAsync(body)
-    H->>S: rbacDivisionService.create(body)
-    S->>A: apiFetch POST endpoint
-    A->>BE: Request + Authorization: Bearer
-    BE-->>A: 201 Created {status,data}
-    A-->>S: ResponseDivisionDTO (unwrapped)
-    S-->>H: resolve
-    H->>Q: invalidateQueries({ queryKey: ["rbac.division"], type: "all" })
-    H-->>F: onSuccess → setNotif
-    F->>U: Dialog close + notif
+    U->>H: update.mutate({ id, body: { parent_id } })
+    H->>S: update(id, body)
+    S->>BE: PATCH /api/app/rbac/divisions/:id
+    alt 200
+        BE-->>S: ResponseDivisionDTO
+        H->>Q: invalidate rbac.division, rbac.role, rbac.account, user.role-options
+    else 409 DIVISION_CYCLE
+        BE-->>S: { code: "DIVISION_CYCLE" }
+        H-->>U: toast error, pohon tidak berubah
+    else 404 induk
+        BE-->>S: "Divisi induk tidak ditemukan"
+        H-->>U: toast error, muat ulang pohon
+    end
 ```
 
 ---
 
-## 8. Edge Cases & Per-Scope Quirks
+## 7. Edge Cases & Per-Scope Quirks
 
-- **Debounce search**: 500ms (`useDebounce` dari `@/shared/hooks`). URL sync via `navigate({ search })` (TanStack Router, type-safe `validateSearch`).
-- **Slug tidak ditampilkan di form**: `slug` bukan input — jangan render field slug di form create/edit. Tampilkan sebagai read-only (misal di kolom tabel/detail) dari `ResponseDivisionDTO.slug`.
-- **Duplicate name → 409**: `name` yang sudah dipakai Division lain (termasuk yang sudah di-hide) mengembalikan HTTP 409, pesan `"Nama Division sudah digunakan"`, ditangani dengan `handleApiFormError` di komponen.
+- **Picker "Induk"**: keluarkan Division itu sendiri, semua keturunannya, dan Division tersembunyi dari pilihan. Jika FE tetap mengirim nilai itu, API mengembalikan 409 `DIVISION_CYCLE` (diri sendiri atau keturunan) atau 404 `Divisi induk tidak ditemukan` (tersembunyi atau tidak ada).
+- **Sumber data picker**: pakai node dari `GET /tree` atau `GET /` (keduanya hanya Division aktif). Hitung keturunan dari `children` di pohon.
+- **Divisi puncak**: kirim `parent_id: null`.
+- **Divisi System** (slug `system`): sembunyikan aksi pindah, hide dan hapus. API mengembalikan 409 untuk ketiga aksi itu.
+- **Hide**: ditolak (409) jika ada sub-divisi aktif atau Account di Role Division itu.
+- **Show**: ditolak (409) jika induk masih tersembunyi. UI tidak punya daftar Division tersembunyi (follow-up #114).
+- **Hard delete**: ditolak (409) jika ada sub-divisi (termasuk tersembunyi) atau Role.
+- **Nama duplikat**: 409 jika nama sama dengan saudara di induk yang sama. Nama sama di induk lain boleh.
+- **Slug**: tampilkan read-only. Jangan render field slug di form.
 
 ---
 
-## 9. Cross-link
+## 8. Cross-link
 
 - BE scope doc: [./README.md](./README.md)
+- Role FE doc: [../role/frontend-integration.md](../role/frontend-integration.md)
 - Module-level konvensi FE: [../frontend-integration.md](../frontend-integration.md)

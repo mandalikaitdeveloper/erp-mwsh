@@ -1,327 +1,132 @@
-import { describe, test, expect, beforeAll, afterAll } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 import prisma from "../../config/prisma.js";
+import { ConflictError, ForbiddenError, NotFoundError } from "../../lib/errors.js";
 import {
     createPosition,
+    deletePosition,
     listPositions,
-    getPosition,
+    reorderPositions,
     updatePosition,
-    updatePositionPermissions,
-    softDeletePosition,
-    hardDeletePosition,
-    assignPositionToAccount,
 } from "../../modules/application/rbac/position/position.service.js";
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors.js";
+import { cleanupRbacFixtures, createRoleFixture } from "../fixtures/rbac.js";
 
-const PREFIX = `test-pos-${Date.now()}`;
-let divisionId: string;
+const PREFIX = `psvc-${Date.now()}`;
+const n = (label: string) => `${PREFIX} ${label}`;
+const MISSING = "11111111-1111-4111-8111-111111111111";
 
-beforeAll(async () => {
-    const div = await prisma.division.create({
-        data: { name: "Test Division Pos", slug: `${PREFIX}-div` },
-    });
-    divisionId = div.id;
-});
+afterAll(() => cleanupRbacFixtures(PREFIX));
 
-afterAll(async () => {
-    await prisma.account.deleteMany({ where: { email: { startsWith: PREFIX } } });
-    await prisma.position.deleteMany({ where: { slug: { startsWith: PREFIX } } });
-    await prisma.division.deleteMany({ where: { slug: { startsWith: PREFIX } } });
-});
+const maxRank = async () =>
+    (await prisma.position.aggregate({ _max: { rank: true }, where: { is_system: false } }))._max.rank ?? 0;
 
 describe("createPosition", () => {
-    test("creates position and auto-generates slug from name", async () => {
-        const name = `${PREFIX} Admin Test`;
-        const pos = await createPosition({
-            division_id: divisionId,
-            name,
-            permissions: ["system:division:manage"],
-        });
-        expect(pos.name).toBe(name);
-        expect(pos.slug).toBe(`${PREFIX}-admin-test`);
-        expect(pos.permissions).toContain("system:division:manage");
-        expect(pos.deleted_at).toBeNull();
+    test("puts a new Position last, with a slug from the name", async () => {
+        const before = await maxRank();
+        const pos = await createPosition({ name: n("Supervisor"), is_cross_division: true });
+        expect(pos).toMatchObject({ slug: `${PREFIX}-supervisor`, rank: before + 1, is_cross_division: true, is_system: false, role_count: 0 });
     });
 
-    test("throws ConflictError on duplicate name (case-insensitive)", async () => {
-        const name = `${PREFIX} Dup`;
-        await createPosition({ division_id: divisionId, name, permissions: [] });
-        await expect(
-            createPosition({ division_id: divisionId, name: name.toUpperCase(), permissions: [] }),
-        ).rejects.toThrow(ConflictError);
+    test("409 for a duplicate name (case-insensitive)", async () => {
+        await createPosition({ name: n("Lead") });
+        await expect(createPosition({ name: `${PREFIX} LEAD` })).rejects.toThrow(ConflictError);
     });
 
-    test("throws ConflictError on duplicate name even across different divisions (slug is globally unique)", async () => {
-        const otherDiv = await prisma.division.create({
-            data: { name: `${PREFIX} Other Div`, slug: `${PREFIX}-other-div` },
-        });
-        const name = `${PREFIX} Shared Name`;
-        await createPosition({ division_id: divisionId, name, permissions: [] });
-        await expect(
-            createPosition({ division_id: otherDiv.id, name, permissions: [] }),
-        ).rejects.toThrow(ConflictError);
+    test("another name with the same slug gets a -2 suffix", async () => {
+        const first = await createPosition({ name: n("Chief") });
+        const second = await createPosition({ name: n("Chief!") });
+        expect(first.slug).toBe(`${PREFIX}-chief`);
+        expect(second.slug).toBe(`${PREFIX}-chief-2`);
     });
 
-    test("throws NotFoundError for a missing Division", async () => {
-        await expect(
-            createPosition({
-                division_id: "11111111-1111-4111-8111-111111111111",
-                name: `${PREFIX} Missing Division`,
-                permissions: [],
-            }),
-        ).rejects.toThrow(NotFoundError);
+    test("a name whose slug ends with a dash gets a -2 suffix, not 409", async () => {
+        const first = await createPosition({ name: n("Admin") });
+        const second = await createPosition({ name: n("Admin +") });
+        expect(first.slug).toBe(`${PREFIX}-admin`);
+        expect(second.slug).toBe(`${PREFIX}-admin-2`);
     });
 
-    test("throws NotFoundError for a hidden Division", async () => {
-        const hidden = await prisma.division.create({
-            data: {
-                name: `${PREFIX} Hidden Division`,
-                slug: `${PREFIX}-hidden-division`,
-                deleted_at: new Date(),
-            },
-        });
-
-        await expect(
-            createPosition({
-                division_id: hidden.id,
-                name: `${PREFIX} Hidden Target`,
-                permissions: [],
-            }),
-        ).rejects.toThrow(NotFoundError);
+    test("two parallel creates on an empty non-system set get ranks 1 and 2", async () => {
+        const levels = await prisma.position.findMany({ where: { is_system: false }, select: { id: true, rank: true } });
+        await prisma.position.updateMany({ where: { id: { in: levels.map((l) => l.id) } }, data: { is_system: true, rank: null } });
+        try {
+            const results = await Promise.all([createPosition({ name: n("Race A") }), createPosition({ name: n("Race B") })]);
+            expect(results.map((p) => p.rank).sort()).toEqual([1, 2]);
+        } finally {
+            await prisma.position.deleteMany({ where: { slug: { in: [`${PREFIX}-race-a`, `${PREFIX}-race-b`] } } });
+            for (const level of levels) {
+                await prisma.position.update({ where: { id: level.id }, data: { is_system: false, rank: level.rank } });
+            }
+        }
     });
 });
 
 describe("listPositions", () => {
-    test("returns paginated list excluding soft-deleted", async () => {
-        const result = await listPositions({ page: 1, take: 50 });
-        expect(result.items.every((p) => p.deleted_at === null)).toBe(true);
+    test("orders by rank and hides system Positions unless asked", async () => {
+        const visible = await listPositions({});
+        expect(visible.every((p) => !p.is_system)).toBe(true);
+        const ranks = visible.map((p) => p.rank ?? 0);
+        expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
+        const all = await listPositions({ include_system: true });
+        expect(all.some((p) => p.slug === "superadmin" && p.rank === null)).toBe(true);
     });
 
-    test("filters by division_id", async () => {
-        const result = await listPositions({ page: 1, take: 50, division_id: divisionId });
-        expect(result.items.every((p) => p.division_id === divisionId)).toBe(true);
-    });
-});
-
-describe("getPosition", () => {
-    test("returns position by id", async () => {
-        const pos = await createPosition({
-            division_id: divisionId,
-            name: `${PREFIX} GetTest`,
-            permissions: [],
-        });
-        const found = await getPosition(pos.id);
-        expect(found.id).toBe(pos.id);
-    });
-
-    test("throws NotFoundError", async () => {
-        await expect(getPosition("00000000-0000-0000-0000-000000000000")).rejects.toThrow(
-            NotFoundError,
-        );
-    });
-
-    test("response shape is limited to declared fields plus a narrowed division relation", async () => {
-        const pos = await createPosition({
-            division_id: divisionId,
-            name: `${PREFIX} ShapeTest`,
-            permissions: [],
-        });
-        const found = await getPosition(pos.id);
-        expect(Object.keys(found).sort()).toEqual(
-            [
-                "created_at", "deleted_at", "division", "division_id", "id",
-                "is_system", "name", "permissions", "slug", "updated_at",
-            ].sort(),
-        );
-        expect(Object.keys(found.division).sort()).toEqual(["id", "name", "slug"].sort());
+    test("counts Roles per Position", async () => {
+        const role = await createRoleFixture(PREFIX, "counted");
+        const list = await listPositions({ search: `${PREFIX} counted` });
+        expect(list.find((p) => p.id === role.positionId)?.role_count).toBe(1);
     });
 });
 
 describe("updatePosition", () => {
-    test("updates name and keeps slug unchanged (immutable)", async () => {
-        const pos = await createPosition({
-            division_id: divisionId,
-            name: `${PREFIX} Old Pos Name`,
-            permissions: [],
-        });
-        const originalSlug = pos.slug;
-        const updated = await updatePosition(pos.id, { name: `${PREFIX} New Pos Name` });
-        expect(updated.name).toBe(`${PREFIX} New Pos Name`);
-        expect(updated.slug).toBe(originalSlug);
+    test("changes name and is_cross_division, keeps the slug", async () => {
+        const pos = await createPosition({ name: n("Rename Me") });
+        const updated = await updatePosition(pos.id, { name: n("Renamed"), is_cross_division: true });
+        expect(updated).toMatchObject({ name: n("Renamed"), slug: pos.slug, is_cross_division: true, rank: pos.rank });
     });
 
-    test("throws ConflictError renaming to a name already used elsewhere", async () => {
-        const a = await createPosition({ division_id: divisionId, name: `${PREFIX} Conf A`, permissions: [] });
-        const b = await createPosition({ division_id: divisionId, name: `${PREFIX} Conf B`, permissions: [] });
-        await expect(updatePosition(b.id, { name: a.name })).rejects.toThrow(ConflictError);
-    });
-
-    test("rejects moving a Position to a hidden Division without changing its Division", async () => {
-        const pos = await createPosition({
-            division_id: divisionId,
-            name: `${PREFIX} Hidden Move Service`,
-            permissions: [],
-        });
-        const hidden = await prisma.division.create({
-            data: {
-                name: `${PREFIX} Hidden Update Division`,
-                slug: `${PREFIX}-hidden-update-division`,
-                deleted_at: new Date(),
-            },
-        });
-
-        await expect(
-            updatePosition(pos.id, { division_id: hidden.id }),
-        ).rejects.toThrow(NotFoundError);
-
-        const persisted = await prisma.position.findUniqueOrThrow({
-            where: { id: pos.id },
-            select: { division_id: true },
-        });
-        expect(persisted.division_id).toBe(divisionId);
+    test("403 for a system Position, 409 for a name clash, 404 for a missing id", async () => {
+        const system = await prisma.position.findUniqueOrThrow({ where: { slug: "superadmin" } });
+        await expect(updatePosition(system.id, { name: n("Hack") })).rejects.toThrow(ForbiddenError);
+        const a = await createPosition({ name: n("Clash A") });
+        await createPosition({ name: n("Clash B") });
+        await expect(updatePosition(a.id, { name: n("Clash B") })).rejects.toThrow(ConflictError);
+        await expect(updatePosition(MISSING, { name: n("Ghost") })).rejects.toThrow(NotFoundError);
     });
 });
 
-describe("updatePositionPermissions", () => {
-    test("replaces full permissions array", async () => {
-        const pos = await createPosition({
-            division_id: divisionId,
-            name: `${PREFIX} PermTest`,
-            permissions: [],
-        });
-        const updated = await updatePositionPermissions(pos.id, [
-            "system:division:manage",
-            "system:position:manage",
-            "purchase:po:local:read",
-        ]);
-        expect(updated.permissions).toEqual([
-            "system:division:manage",
-            "system:position:manage",
-            "purchase:po:local:read",
-        ]);
+describe("reorderPositions", () => {
+    test("writes ranks 1..n in the given order", async () => {
+        const current = await listPositions({});
+        const reversed = [...current].reverse().map((p) => p.id);
+        try {
+            const result = await reorderPositions(reversed);
+            expect(result.map((p) => p.id)).toEqual(reversed);
+            expect(result.map((p) => p.rank)).toEqual(reversed.map((_, i) => i + 1));
+        } finally {
+            await reorderPositions(current.map((p) => p.id));
+        }
     });
 
-    test("throws ValidationError on invalid permission key", async () => {
-        const pos = await createPosition({
-            division_id: divisionId,
-            name: `${PREFIX} BadPerm`,
-            permissions: [],
-        });
-        await expect(updatePositionPermissions(pos.id, ["this:is:invalid"])).rejects.toThrow(
-            ValidationError,
-        );
+    test("409 POSITION_ORDER_STALE when the id set differs", async () => {
+        const current = (await listPositions({})).map((p) => p.id);
+        await expect(reorderPositions(current.slice(1))).rejects.toMatchObject({ statusCode: 409, code: "POSITION_ORDER_STALE" });
+        await expect(reorderPositions([...current.slice(1), MISSING])).rejects.toMatchObject({ code: "POSITION_ORDER_STALE" });
     });
 });
 
-describe("softDeletePosition", () => {
-    test("sets deleted_at", async () => {
-        const pos = await createPosition({
-            division_id: divisionId,
-            name: `${PREFIX} SoftDel`,
-            permissions: [],
-        });
-        await softDeletePosition(pos.id);
-        const raw = await prisma.position.findUnique({ where: { id: pos.id } });
-        expect(raw?.deleted_at).not.toBeNull();
+describe("deletePosition", () => {
+    test("409 when a Role uses it; 403 for a system Position", async () => {
+        const role = await createRoleFixture(PREFIX, "used");
+        await expect(deletePosition(role.positionId)).rejects.toThrow(ConflictError);
+        const system = await prisma.position.findUniqueOrThrow({ where: { slug: "developer" } });
+        await expect(deletePosition(system.id)).rejects.toThrow(ForbiddenError);
     });
 
-    test("throws ForbiddenError on is_system position", async () => {
-        const sysPos = await prisma.position.findFirst({ where: { is_system: true } });
-        if (!sysPos) throw new Error("no system position — run seed");
-        await expect(softDeletePosition(sysPos.id)).rejects.toThrow(ForbiddenError);
-    });
-});
-
-describe("hardDeletePosition", () => {
-    test("deletes position when no active accounts", async () => {
-        const pos = await createPosition({
-            division_id: divisionId,
-            name: `${PREFIX} HardDel`,
-            permissions: [],
-        });
-        await hardDeletePosition(pos.id);
+    test("deletes an unused Position and re-ranks the rest 1..n", async () => {
+        const pos = await createPosition({ name: n("Delete Me") });
+        await deletePosition(pos.id);
         expect(await prisma.position.findUnique({ where: { id: pos.id } })).toBeNull();
-    });
-});
-
-describe("assignPositionToAccount", () => {
-    const nonSystemActor = { id: "aaaaaaaa-0000-0000-0000-000000000002", is_system: false };
-    const systemActor = { id: "aaaaaaaa-0000-0000-0000-000000000001", is_system: true };
-
-    const makePosition = (suffix: string, is_system = false) =>
-        prisma.position.create({
-            data: {
-                division_id: divisionId,
-                name: `${PREFIX} Assign ${suffix}`,
-                slug: `${PREFIX}-assign-${suffix}`,
-                permissions: [],
-                is_system,
-            },
-        });
-    const makeAccount = (suffix: string, positionId: string) =>
-        prisma.account.create({
-            data: {
-                email: `${PREFIX}-${suffix}@test.local`,
-                password: "dummy-not-used",
-                status: "ACTIVE",
-                position_id: positionId,
-            },
-        });
-
-    test("throws ForbiddenError when the actor changes the own account", async () => {
-        const pos = await makePosition("self");
-        const acc = await makeAccount("self", pos.id);
-        await expect(
-            assignPositionToAccount(acc.id, pos.id, { id: acc.id, is_system: false }),
-        ).rejects.toThrow(ForbiddenError);
-    });
-
-    test("throws ForbiddenError when a non-system actor assigns a system Position", async () => {
-        const from = await makePosition("plain-a");
-        const sys = await makePosition("sys-a", true);
-        const acc = await makeAccount("to-sys", from.id);
-        await expect(assignPositionToAccount(acc.id, sys.id, nonSystemActor)).rejects.toThrow(ForbiddenError);
-        expect((await prisma.account.findUniqueOrThrow({ where: { id: acc.id } })).position_id).toBe(from.id);
-    });
-
-    test("throws ForbiddenError when a non-system actor changes an account with a system Position", async () => {
-        const sys = await makePosition("sys-b", true);
-        const to = await makePosition("plain-b");
-        const acc = await makeAccount("from-sys", sys.id);
-        await expect(assignPositionToAccount(acc.id, to.id, nonSystemActor)).rejects.toThrow(ForbiddenError);
-        expect((await prisma.account.findUniqueOrThrow({ where: { id: acc.id } })).position_id).toBe(sys.id);
-    });
-
-    test("throws NotFoundError for a missing account", async () => {
-        const pos = await makePosition("missing");
-        await expect(
-            assignPositionToAccount("11111111-1111-4111-8111-111111111119", pos.id, systemActor),
-        ).rejects.toThrow(NotFoundError);
-    });
-
-    test("updates the Position and revokes refresh tokens in one change", async () => {
-        const from = await makePosition("plain-c");
-        const to = await makePosition("plain-d");
-        const acc = await makeAccount("revoke", from.id);
-        await prisma.refreshToken.create({
-            data: {
-                jti: `${PREFIX}-svc-jti`,
-                family_id: "svc-family",
-                account_id: acc.id,
-                expires_at: new Date(Date.now() + 60 * 60 * 1000),
-            },
-        });
-
-        const result = await assignPositionToAccount(acc.id, to.id, nonSystemActor);
-
-        expect(result).toEqual({ id: acc.id, email: acc.email, position_id: to.id });
-        expect(await prisma.refreshToken.count({ where: { account_id: acc.id, revoked_at: null } })).toBe(0);
-    });
-
-    test("allows a system actor to assign a system Position", async () => {
-        const from = await makePosition("plain-e");
-        const sys = await makePosition("sys-e", true);
-        const acc = await makeAccount("sys-actor", from.id);
-        const result = await assignPositionToAccount(acc.id, sys.id, systemActor);
-        expect(result.position_id).toBe(sys.id);
+        const ranks = (await listPositions({})).map((p) => p.rank);
+        expect(ranks).toEqual(ranks.map((_, i) => i + 1));
     });
 });
