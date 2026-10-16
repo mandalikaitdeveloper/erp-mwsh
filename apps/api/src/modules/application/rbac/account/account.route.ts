@@ -7,7 +7,7 @@ import type { RequestUser } from "../../../../types/index.js";
 
 const accountRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
-// Account data needs account:assign; READ_ANY is not enough (spec §7).
+// Account data needs account:assign; RBAC_READ_KEYS are not enough (spec §7).
 accountRoute.get("/", requirePerm("system:account:assign"), validate("query", QueryRbacAccountSchema), listAccountsHandler);
 accountRoute.patch(
     "/:id/role",

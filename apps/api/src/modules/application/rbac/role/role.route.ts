@@ -1,7 +1,7 @@
 import { Hono } from "hono";
-import { requirePerm } from "../../../../middleware/permission.js";
+import { requireAnyPerm, requirePerm } from "../../../../middleware/permission.js";
 import { validate } from "../../../../lib/validator.js";
-import { RBAC_BODY_LIMIT, READ_ANY } from "../rbac.shared.js";
+import { RBAC_BODY_LIMIT, RBAC_READ_KEYS } from "../rbac.shared.js";
 import { ParamRoleSchema, QueryRoleSchema, RequestRolePermissionSchema, RequestRoleSchema } from "./role.schema.js";
 import {
     createRoleHandler,
@@ -14,8 +14,8 @@ import type { RequestUser } from "../../../../types/index.js";
 
 const roleRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
-roleRoute.get("/", READ_ANY, validate("query", QueryRoleSchema), listRolesHandler);
-roleRoute.get("/:id", READ_ANY, validate("param", ParamRoleSchema), getRoleHandler);
+roleRoute.get("/", requireAnyPerm(...RBAC_READ_KEYS), validate("query", QueryRoleSchema), listRolesHandler);
+roleRoute.get("/:id", requireAnyPerm(...RBAC_READ_KEYS), validate("param", ParamRoleSchema), getRoleHandler);
 roleRoute.post("/", requirePerm("system:role:manage"), validate("json", RequestRoleSchema), createRoleHandler);
 roleRoute.put(
     "/:id/permissions",

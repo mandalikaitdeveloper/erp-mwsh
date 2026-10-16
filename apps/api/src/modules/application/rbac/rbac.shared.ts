@@ -1,17 +1,18 @@
 import { bodyLimit } from "hono/body-limit";
 import { PayloadTooLargeError } from "../../../lib/errors.js";
-import { requireAnyPerm } from "../../../middleware/permission.js";
+import type { PermissionKey } from "../../../lib/permissions.js";
 
 /**
- * READ_ANY (spec §8): any RBAC key opens the RBAC read endpoints. These
- * responses hold no Account data; the Account list has its own gate.
+ * Spec §8: any RBAC key opens the RBAC read endpoints. Each read route calls
+ * requireAnyPerm(...RBAC_READ_KEYS). These responses hold no Account data;
+ * the Account list has its own gate.
  */
-export const READ_ANY = requireAnyPerm(
+export const RBAC_READ_KEYS = [
     "system:division:manage",
     "system:position:manage",
     "system:role:manage",
     "system:account:assign",
-);
+] as const satisfies readonly PermissionKey[];
 
 /** 64 KiB cap for the RBAC array bodies (Role permissions, Position order). */
 export const RBAC_BODY_LIMIT = bodyLimit({

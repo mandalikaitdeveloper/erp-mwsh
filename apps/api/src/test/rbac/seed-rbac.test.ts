@@ -72,14 +72,39 @@ describe("seedRbac", () => {
         ).rejects.toBeInstanceOf(Rollback);
     });
 
-    test("skips a Division whose name exists under another slug", async () => {
+    test("refuses a Division named System under another slug", async () => {
         await expect(
             prisma.$transaction(async (tx) => {
                 await tx.division.update({ where: { slug: "system" }, data: { slug: "system-old" } });
-                expect(await seedRbac(tx)).toEqual({ divisions: 0, positions: 0, roles: 0 });
-                expect(await tx.division.findUnique({ where: { slug: "system" } })).toBeNull();
+                await seedRbac(tx);
                 throw new Rollback();
             }),
-        ).rejects.toBeInstanceOf(Rollback);
+        ).rejects.toThrow('RBAC seed conflict: Division "System" exists with slug "system-old"');
+        expect(await prisma.division.findUnique({ where: { slug: "system" } })).not.toBeNull();
+    });
+
+    test("refuses a non-system Position found by slug for a system Role", async () => {
+        await expect(
+            prisma.$transaction(async (tx) => {
+                await tx.position.update({ where: { slug: "superadmin" }, data: { is_system: false } });
+                await seedRbac(tx);
+                throw new Rollback();
+            }),
+        ).rejects.toThrow('RBAC seed conflict: Position "Super Admin" matches "superadmin", which is not a system Position');
+        const superadmin = await prisma.position.findUniqueOrThrow({ where: { slug: "superadmin" } });
+        expect(superadmin.is_system).toBe(true);
+    });
+
+    test("refuses a non-system Position found by name for a system Role", async () => {
+        await expect(
+            prisma.$transaction(async (tx) => {
+                await tx.position.update({
+                    where: { slug: "developer" },
+                    data: { slug: "developer-old", name: "DEVELOPER", is_system: false },
+                });
+                await seedRbac(tx);
+                throw new Rollback();
+            }),
+        ).rejects.toThrow('RBAC seed conflict: Position "Developer" matches "developer-old", which is not a system Position');
     });
 });

@@ -163,6 +163,7 @@ model Position {
   created_at        DateTime @default(now())
   updated_at        DateTime @updatedAt
 
+  @@index([name])
   @@index([rank])
   @@map("positions")
 }

@@ -17,7 +17,7 @@ import type { QueryRoleDTO, RequestRoleDTO, ResponseRoleDTO } from "./role.schem
 
 const ROLE_SLUG_MAX = 200;
 
-// No Account fields: READ_ANY holders may read Roles (spec §7).
+// No Account fields: RBAC_READ_KEYS holders may read Roles (spec §7).
 const ROLE_SELECT = {
     id: true,
     slug: true,

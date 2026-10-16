@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { requireAnyPerm, requirePerm } from "../../../../middleware/permission.js";
 import { validate } from "../../../../lib/validator.js";
-import { RBAC_BODY_LIMIT, READ_ANY } from "../rbac.shared.js";
+import { RBAC_BODY_LIMIT, RBAC_READ_KEYS } from "../rbac.shared.js";
 import {
     ParamPositionSchema,
     QueryPositionSchema,
@@ -19,7 +19,7 @@ import type { RequestUser } from "../../../../types/index.js";
 
 const positionRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
-positionRoute.get("/", READ_ANY, validate("query", QueryPositionSchema), listPositionsHandler);
+positionRoute.get("/", requireAnyPerm(...RBAC_READ_KEYS), validate("query", QueryPositionSchema), listPositionsHandler);
 // The Role form creates a Position inline, so role:manage may create (spec §8).
 positionRoute.post(
     "/",
