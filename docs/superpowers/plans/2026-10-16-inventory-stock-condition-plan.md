@@ -29,6 +29,27 @@
 - Scope PR: plan ini menjadi PR tersendiri ke main. Plan QC dimulai setelah PR ini merge.
 - Runtime pemeriksaan aplikasi sesi perencanaan: Bun tidak tersedia; tidak ada test aplikasi yang diklaim lulus.
 
+## Test slots
+
+| Owner | PostgreSQL | Redis db | Command scope | Handle / PID | Released |
+|---|---|---|---|---|---|
+| BE executor (claude, Orca) | flamboyan_stock_test (localhost) | 4 | apps/api tests, migration test, Prisma CLI dengan DATABASE_URL eksplisit | dicatat saat launch | |
+| Coordinator (P4) | flamboyan_stock_test, sesudah track BE settled | 4 | root gate dan apps/api suite | | |
+
+- Target disiapkan coordinator pada 16 Oktober 2026: database dibuat, semua migration baseline diterapkan (terakhir 20261015110000), apps/api/.env.test worktree menunjuk target ini.
+- Checkout lain memakai flamboyan_test/Redis 2 dan flamboyan_rbac_test/Redis 3; jangan memakai pasangan tersebut.
+- Script test:setup meng-hardcode flamboyan_test. Jangan memakainya; jalankan Prisma CLI dengan DATABASE_URL eksplisit yang sudah divalidasi.
+- FE executor tidak memakai PostgreSQL/Redis.
+
+## Pipeline ledger
+
+| Stage | Agent | Transport | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| Readiness | claude:claude-opus-5-5 | orca | 28ceb70a → 28ceb70a | worker-start smoke (create/delete file, bun --version, git status) | succeeded | dispatch ctx_e02451f90443 |
+| Readiness | agy:gemini-3.8-flash-high | orca (agent antigravity) | 28ceb70a → 28ceb70a | worker-start smoke (sama) | succeeded; transcript menunjukkan file diedit tanpa penolakan izin | dispatch ctx_527644c9f743 |
+| Spec review | codex:gpt-6.1-sol | cli read-only | f00cf4c2 → fe743a4e | 3 ronde per spec | APPROVED r3 | docs/superpowers/reviews/2026-10-16-stock-condition-spec-review-r1..r3.md |
+| Plan review | codex:gpt-6.1-sol | cli read-only | c8f18110 → efeac73d | 4 ronde | APPROVED r4 | docs/superpowers/reviews/2026-10-16-stock-condition-plan-review-r1..r4.md |
+
 ## Sumber wajib
 
 - [Approval spec](../reviews/2026-10-16-qc-stock-design-approval.md).
