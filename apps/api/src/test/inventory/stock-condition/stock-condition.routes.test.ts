@@ -99,3 +99,33 @@ describe("GET /inventory/stock-condition", () => {
         expect(await missing.json()).toMatchObject({ code: "STOCK_DOCUMENT_NOT_FOUND" });
     });
 });
+
+describe("GET /inventory/stock-condition — RM projection", () => {
+    test("an RM document projects HOLD to GOOD with the barcode as item code", async () => {
+        const wh = await prisma.warehouse.create({ data: { slug: "scr-rm-wh", name: "Condition RM WH", type: ["RAW_MATERIAL"] } });
+        const postingGroupId = crypto.randomUUID();
+        const doc = await prisma.stockConditionDocument.create({ data: {
+            slug: `scd-${crypto.randomUUID()}`, document_number: `SCR-${Date.now()}`, operation: "RECLASSIFY",
+            entity_type: "RM", entity_id: ids.rm, location_type: "WAREHOUSE", location_id: wh.id,
+            from_condition: "HOLD", to_condition: "GOOD", qty: 2.5, occurred_on: new Date(`${today}T00:00:00.000Z`),
+            reason: "Lulus QC", posting_group_id: postingGroupId, idempotency_scope: "TEST", idempotency_key: crypto.randomUUID(),
+            request_hash: "a".repeat(64), created_by: ACTOR.email,
+        } });
+        await prisma.stockMovement.createMany({ data: [
+            { entity_type: "RM", entity_id: ids.rm, location_id: wh.id, period_month: period, type: "OUT", stock_condition: "HOLD", qty: 2.5, qty_before: 4, qty_after: 1.5, reason: "QC", posting_group_id: postingGroupId, condition_document_id: doc.id, created_by: ACTOR.email },
+            { entity_type: "RM", entity_id: ids.rm, location_id: wh.id, period_month: period, type: "IN", stock_condition: "GOOD", qty: 2.5, qty_before: 0, qty_after: 2.5, reason: "QC", posting_group_id: postingGroupId, condition_document_id: doc.id, created_by: ACTOR.email },
+        ] });
+
+        const res = await app.request(`${BASE}/${doc.slug}`, { headers: auth(tokens.reader) });
+        expect(res.status).toBe(200);
+        const detail = ResponseStockConditionSchema.parse(((await res.json()) as { data: unknown }).data);
+        expect(detail).toMatchObject({
+            entity_type: "RM", from_condition: "HOLD", to_condition: "GOOD", qty: 2.5,
+            item: { slug: "scr-rm", code: `${P}RM`, name: "Condition RM" },
+            location: { type: "WAREHOUSE", slug: "scr-rm-wh", name: "Condition RM WH" },
+            balances: { from: { before: 4, after: 1.5 }, to: { before: 0, after: 2.5 } },
+        });
+        const list = await app.request(`${BASE}?entity_type=RM&item_slug=scr-rm`, { headers: auth(tokens.reader) });
+        expect(((await list.json()) as ListBody).data.items.map((d) => d.slug)).toEqual([doc.slug]);
+    });
+});
