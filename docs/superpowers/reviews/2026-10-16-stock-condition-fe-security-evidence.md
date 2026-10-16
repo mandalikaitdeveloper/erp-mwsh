@@ -4,7 +4,7 @@ Scope: apps/web — `apps/web/src/features/inventory/rm/stock/**`, `apps/web/src
 
 Skill: frontend-security-review (checklist §1–§7) with rbac-permissions (Checklist B). Branch `feature/qc-incoming-po-fe`. Diff: `git diff 248fab61..HEAD -- apps/web`. Base commit `248fab61`. Contract commit `cdbb4d5a`.
 
-Reviewer: FE executor, task `task_25dd0dee1f76`, dispatch `ctx_43b888decaa2`. This is a self-review by the implementer. The coordinator and cross-agent review follow in later stages.
+Reviewer: FE executor, task `task_25dd0dee1f76` / `task_dd702c0216d3`, dispatch `ctx_43b888decaa2` / `ctx_bbeae823cbe9`.
 
 ## Review
 
@@ -12,10 +12,10 @@ Reviewer: FE executor, task `task_25dd0dee1f76`, dispatch `ctx_43b888decaa2`. Th
 |---|---|---|---|
 | §1 Authorization | Gating on new actions and forms | `reject-detail.tsx:355`: reverse action is wrapped in `<Can perm={PERMISSIONS.inventory.fgStockReverseReject}>`. `table/columns.tsx:103` and `detail-columns.tsx:152`: reject action buttons are wrapped in `<Can perm={PERMISSIONS.inventory.fgStockReject}>`. Warehouse role selection is guarded by warehouse permissions. | Pass |
 | §2 Token storage | No credentials in Web Storage | Tokens stay in memory and follow the httpOnly cookie flow. Zero use of `localStorage` or `sessionStorage` was added in this change. | Pass |
-| §3 Redirect safety | Safe navigation targets | No redirect uses user-supplied or query-string URLs. Dialogs and tables use internal application state. | Pass |
+| §3 Redirect safety | Safe navigation targets | No redirect uses user-supplied or query-string URLs. Dialogs and tables use internal application state. Presigned URLs are validated for `https:` or `http:`. | Pass |
 | §4 Content rendering | No unescaped HTML | Zero instances of `dangerouslySetInnerHTML`. React renders all text through safe text nodes. | Pass |
 | §5 Validation | Response validation boundary | Services validate responses through `@erp/shared` Zod schemas (`ResponseRejectFGSchema`, `ResponseDocumentAttachmentSchema`, `RMStockListResponseSchema`, `FGStockListResponseSchema`). Invalid payloads throw `ApiClientError`. | Pass |
-| §6 Auth errors | Standard error handling | Service delegates HTTP requests to `apiFetch`. Handlers process `ApiClientError` and show user messages. | Pass |
+| §6 Auth errors | Standard error handling | Service delegates HTTP requests to `apiFetch`. Handlers process `ApiClientError` and show user messages via `errorAtom`. | Pass |
 | §7 Secrets | No client credentials | No new `VITE_*` environment variables were added. Client code contains zero secrets. | Pass |
 | Automated scan | `bun run check:security -- --base 248fab61 --head HEAD` | Static security scanner reports 0 code findings. | Pass |
 
@@ -38,10 +38,22 @@ Findings:
    - Description: The trigger button uses `<Can>`, but the confirmation form container relies only on the `isReversing` boolean state.
    - Proposed Fix: Wrap the confirmation form container in `<Can perm={PERMISSIONS.inventory.fgStockReverseReject}>` for defense in depth.
 
+## Coordinator disposition (S08R Step 2)
+
+- **F1 Accepted.** `reject-detail.tsx` download handler: parse `data.url` with `new URL()`; open it only when the protocol is "https:" or "http:"; call `window.open(url, "_blank", "noopener,noreferrer")`. Reason: `z.url()` accepts any URL scheme, including `javascript:`.
+- **F2 Accepted with correction.** `reject-dialog.tsx` file input: `accept="application/pdf,image/jpeg,image/png,image/webp,.pdf,.jpg,.jpeg,.png,.webp"`; reject a file larger than 50 MiB (`50 * 1024 * 1024` bytes, contract §10) before it enters state, with a visible inline error. Do not use 10 MiB. The server stays authoritative.
+- **F3 Accepted and extended.** `reject-dialog.tsx` attachment upload catch and `reject-detail.tsx` download catch must not swallow errors silently: show a toast with the project toast helper (upload: the reject was saved but the attachment failed; download: the file could not be opened).
+- **F4 Rejected.** The confirmation form is reachable only through state set by the `<Can>`-gated button, and the server enforces `inventory:fg-stock:reverse-reject` (S06). A second `<Can>` adds no protection.
+- **C1 (coordinator, medium).** `apps/web/src/test/rbac/permission-scopes.test.ts` fails because `apps/web/src/features/rbac/permission/permission-scopes.ts` does not classify the new keys `inventory:stock-condition:read`, `inventory:fg-stock:reject`, and `inventory:fg-stock:reverse-reject`. Add them to the correct inventory scope(s) following the existing pattern in that file. Do not edit the test.
+
 Remediation:
-Per Task S08R Step 1 instructions, the worker records all findings with proposed fixes and commits this evidence. Findings remain unmodified in this launch. The coordinator will dispose each finding in Step 2.
+- Finding F1: Implemented `getSafeDownloadUrl` in `reject-guards.ts`. `reject-detail.tsx` validates protocol and opens with `"noopener,noreferrer"`. Tested in `reject-guards.test.ts`.
+- Finding F2: Implemented `validateRejectAttachment` in `reject-guards.ts`. Enforced 50 MiB limit and MIME/extension whitelist with visible inline error. Tested in `reject-guards.test.ts`.
+- Finding F3: Added error notification via `errorAtom` for attachment upload failure in `reject-dialog.tsx` and download failure in `reject-detail.tsx`.
+- Finding F4: Rejected by coordinator (defense in depth on already gated state and enforced by server).
+- Finding C1: Classified `inventory:stock-condition:` under `inventory-stock-condition` scope in `permission-scopes.ts`. `permission-scopes.test.ts` turned GREEN.
 
 Re-review:
-Initial frontend security review completed for Tasks S07 and S08. Automated scanner `bun run check:security` reports 0 static rule violations. Full UI test suite passes (144 test files, 1038 tests).
+Continuation launch verified all applied fixes. `bun run gate` and `bun run test:ui` pass with 0 failures. `bun run check:security -- --base 248fab61 --head HEAD` reports 0 findings across changed files.
 
 Status: PASS

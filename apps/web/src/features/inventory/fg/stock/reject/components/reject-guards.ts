@@ -1,0 +1,76 @@
+/**
+ * 50 MiB maximum file upload size per contract §10.
+ */
+export const MAX_REJECT_ATTACHMENT_SIZE_BYTES = 50 * 1024 * 1024;
+
+export const ACCEPTED_ATTACHMENT_INPUT_ACCEPT =
+    "application/pdf,image/jpeg,image/png,image/webp,.pdf,.jpg,.jpeg,.png,.webp";
+
+export const ACCEPTED_ATTACHMENT_MIME_TYPES = [
+    "application/pdf",
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+] as const;
+
+export const ACCEPTED_ATTACHMENT_EXTENSIONS = [
+    ".pdf",
+    ".jpg",
+    ".jpeg",
+    ".png",
+    ".webp",
+] as const;
+
+export type FileValidationResult =
+    | { valid: true }
+    | { valid: false; error: string };
+
+/**
+ * Validates download URL scheme. Only https: and http: are allowed.
+ * Rejects javascript:, data:, or invalid URLs to prevent XSS.
+ */
+export function getSafeDownloadUrl(rawUrl: string): URL | null {
+    if (!rawUrl || typeof rawUrl !== "string") {
+        return null;
+    }
+    try {
+        const parsed = new URL(rawUrl);
+        if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+            return parsed;
+        }
+        return null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Validates reject attachment size and file format before updating state.
+ */
+export function validateRejectAttachment(file: {
+    name: string;
+    size: number;
+    type: string;
+}): FileValidationResult {
+    if (file.size > MAX_REJECT_ATTACHMENT_SIZE_BYTES) {
+        return {
+            valid: false,
+            error: "Ukuran file melebihi batas maksimum 50 MB",
+        };
+    }
+
+    const hasValidMime = (ACCEPTED_ATTACHMENT_MIME_TYPES as readonly string[]).includes(file.type);
+    const lowerName = file.name.toLowerCase();
+    const hasValidExt = (ACCEPTED_ATTACHMENT_EXTENSIONS as readonly string[]).some((ext) =>
+        lowerName.endsWith(ext),
+    );
+
+    if (!hasValidMime && !hasValidExt) {
+        return {
+            valid: false,
+            error: "Format file tidak didukung. Gunakan PDF, JPG, PNG, atau WEBP",
+        };
+    }
+
+    return { valid: true };
+}

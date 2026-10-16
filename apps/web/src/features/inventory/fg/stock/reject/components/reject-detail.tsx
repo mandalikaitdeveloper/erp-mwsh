@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useSetAtom } from "jotai";
+import { errorAtom } from "@/shared/store";
 import {
     Dialog,
     DialogContent,
@@ -16,6 +18,7 @@ import { ParseDate, cn } from "@/lib/utils";
 import { Download, FileText, Loader2, RotateCcw } from "lucide-react";
 import { useRejectFG, useActionRejectFG } from "../use.reject";
 import * as rejectService from "../reject.service";
+import { getSafeDownloadUrl } from "./reject-guards";
 import type { ResponseRejectFGDTO } from "@erp/shared/inventory/fg/stock/reject/reject.schema";
 
 interface Props {
@@ -28,6 +31,7 @@ interface Props {
 export function FGRejectDetailDialog({ open, onOpenChange, slug, onReversed }: Props) {
     const { reject, isLoading, isError } = useRejectFG(undefined, open && slug ? slug : undefined);
     const { reverse } = useActionRejectFG();
+    const setError = useSetAtom(errorAtom);
 
     const [isReversing, setIsReversing] = useState(false);
     const [reverseReason, setReverseReason] = useState("");
@@ -39,11 +43,14 @@ export function FGRejectDetailDialog({ open, onOpenChange, slug, onReversed }: P
         setDownloadingSlug(attachmentSlug);
         try {
             const data = await rejectService.downloadAttachment(slug, attachmentSlug);
-            if (data.url) {
-                window.open(data.url, "_blank");
+            const safeUrl = getSafeDownloadUrl(data.url);
+            if (safeUrl) {
+                window.open(safeUrl.href, "_blank", "noopener,noreferrer");
+            } else {
+                setError({ message: "File lampiran tidak dapat dibuka: tautan unduhan tidak aman" });
             }
         } catch {
-            // download failure handling
+            setError({ message: "File lampiran tidak dapat dibuka atau diunduh" });
         } finally {
             setDownloadingSlug(null);
         }

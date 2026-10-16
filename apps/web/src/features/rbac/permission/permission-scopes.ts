@@ -16,6 +16,7 @@ type ScopeDefinition = Omit<PermissionScope, "items"> & { prefixes?: readonly st
 const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
     { id: "inventory-fg-stock", module: "inventory", family: "fg", label: "Inventory — FG Stock", breadcrumb: ["Inventory", "FG", "Stock"], prefixes: ["inventory:fg-stock:"] },
     { id: "inventory-rm-stock", module: "inventory", family: "rm", label: "Inventory — RM Stock", breadcrumb: ["Inventory", "RM", "Stock"], prefixes: ["inventory:rm-stock:"] },
+    { id: "inventory-stock-condition", module: "inventory", label: "Inventory — Stock Condition", breadcrumb: ["Inventory", "Stock Condition"], prefixes: ["inventory:stock-condition:"] },
     {
         id: "inventory-fg-forecast", module: "inventory", family: "fg", label: "Master FG — Parameter Forecast", breadcrumb: ["Inventory", "Master FG", "Parameter Forecast"], prefixes: ["inventory:fg-forecast:"],
         description: "Izin baca menampilkan Z-value, lead time, persentase edar dan safety pada data Master FG. Akses halaman hasil Forecast diatur pada bagian Forecast — Operational.",

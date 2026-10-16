@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { useSetAtom } from "jotai";
+import { errorAtom } from "@/shared/store";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -21,6 +23,7 @@ import { Badge } from "@/components/ui/badge";
 import { handleApiFormError } from "@/lib/utils/error";
 import { useFormRejectFG, useActionRejectFG } from "../use.reject";
 import { useFGStockLocationOptions } from "../../use.stock";
+import { validateRejectAttachment } from "./reject-guards";
 import type { ResponseRejectFGDTO } from "@erp/shared/inventory/fg/stock/reject/reject.schema";
 
 export interface RejectTarget {
@@ -57,9 +60,11 @@ export function FGRejectDialog({ open, onOpenChange, target, onSuccess }: Props)
     const { create } = useFormRejectFG();
     const { uploadAttachment } = useActionRejectFG();
     const { options: locationOptions, isLoading: locationsLoading } = useFGStockLocationOptions();
+    const setError = useSetAtom(errorAtom);
 
     const [idempotencyKey, setIdempotencyKey] = useState<string>(() => crypto.randomUUID());
     const [attachment, setAttachment] = useState<File | null>(null);
+    const [attachmentError, setAttachmentError] = useState<string | null>(null);
     const [serverError, setServerError] = useState<string | null>(null);
 
     const todayJakarta = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD format
@@ -82,6 +87,7 @@ export function FGRejectDialog({ open, onOpenChange, target, onSuccess }: Props)
         if (!open) {
             form.reset();
             setAttachment(null);
+            setAttachmentError(null);
             setServerError(null);
             return;
         }
@@ -99,6 +105,7 @@ export function FGRejectDialog({ open, onOpenChange, target, onSuccess }: Props)
             idempotency_key: newKey,
         });
         setAttachment(null);
+        setAttachmentError(null);
         setServerError(null);
     }, [open, target, form, todayJakarta]);
 
@@ -129,7 +136,9 @@ export function FGRejectDialog({ open, onOpenChange, target, onSuccess }: Props)
                         formData: fd,
                     });
                 } catch {
-                    // Attachment upload failure does not rollback reject creation
+                    setError({
+                        message: "Dokumen reject berhasil disimpan, namun file lampiran gagal diunggah",
+                    });
                 }
             }
 
@@ -255,11 +264,27 @@ export function FGRejectDialog({ open, onOpenChange, target, onSuccess }: Props)
                                 type="file"
                                 id="reject-file-input"
                                 className="hidden"
+                                accept="application/pdf,image/jpeg,image/png,image/webp,.pdf,.jpg,.jpeg,.png,.webp"
                                 onChange={(e) => {
                                     const f = e.target.files?.[0];
-                                    if (f) setAttachment(f);
+                                    if (f) {
+                                        const valResult = validateRejectAttachment(f);
+                                        if (!valResult.valid) {
+                                            setAttachmentError(valResult.error);
+                                            setAttachment(null);
+                                            e.target.value = "";
+                                        } else {
+                                            setAttachmentError(null);
+                                            setAttachment(f);
+                                        }
+                                    }
                                 }}
                             />
+                            {attachmentError && (
+                                <p className="text-destructive text-xs font-medium mb-1.5">
+                                    {attachmentError}
+                                </p>
+                            )}
                             {attachment ? (
                                 <div className="flex items-center justify-between p-2 rounded-md border border-border bg-muted/30">
                                     <span className="text-xs font-medium text-foreground truncate max-w-[300px]">
@@ -269,7 +294,10 @@ export function FGRejectDialog({ open, onOpenChange, target, onSuccess }: Props)
                                         type="button"
                                         variant="ghost"
                                         size="xs"
-                                        onClick={() => setAttachment(null)}
+                                        onClick={() => {
+                                            setAttachment(null);
+                                            setAttachmentError(null);
+                                        }}
                                         aria-label="Hapus lampiran"
                                     >
                                         <X className="h-3.5 w-3.5" />
