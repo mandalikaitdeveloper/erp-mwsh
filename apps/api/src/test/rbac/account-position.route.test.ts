@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import app from "../../app.js";
 import prisma from "../../config/prisma.js";
 import { encryptAccess } from "../../lib/paseto.js";
-import { TEST_STAFF_ID } from "../setup.js";
+import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../setup.js";
 
 const BASE = "/api/app/rbac/accounts";
 const PREFIX = `raptst-${Date.now()}`;
@@ -13,6 +13,12 @@ let accountAssignToken: string;
 let noPermToken: string;
 let targetAccountId: string;
 let validPositionId: string;
+let systemToken: string;
+let selfAssignToken: string;
+let systemPositionId: string;
+let protectedAccountId: string;
+let revokeAccountId: string;
+let systemTargetAccountId: string;
 
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 
@@ -61,6 +67,56 @@ beforeAll(async () => {
         },
     });
     targetAccountId = account.id;
+
+    const systemPosition = await prisma.position.create({
+        data: {
+            division_id: division.id,
+            name: `${PREFIX} System Position`,
+            slug: `${PREFIX}-system-position`,
+            permissions: [],
+            is_system: true,
+        },
+    });
+    systemPositionId = systemPosition.id;
+
+    const createAccount = async (suffix: string, positionId: string) =>
+        (
+            await prisma.account.create({
+                data: {
+                    email: `${PREFIX}-${suffix}@test.local`,
+                    password: "dummy-not-used-in-token-tests",
+                    status: "ACTIVE",
+                    position_id: positionId,
+                },
+            })
+        ).id;
+    protectedAccountId = await createAccount("protected", systemPosition.id);
+    revokeAccountId = await createAccount("revoke", initialPosition.id);
+    systemTargetAccountId = await createAccount("system-target", initialPosition.id);
+
+    await prisma.refreshToken.create({
+        data: {
+            jti: `${PREFIX}-jti`,
+            family_id: PREFIX.slice(0, 32),
+            account_id: revokeAccountId,
+            expires_at: new Date(Date.now() + 60 * 60 * 1000),
+        },
+    });
+
+    systemToken = await encryptAccess({
+        sub: TEST_SUPERADMIN_ID,
+        role: "superadmin",
+        perms: [],
+        is_system: true,
+        email: ACTOR_EMAIL,
+    });
+    selfAssignToken = await encryptAccess({
+        sub: targetAccountId,
+        role: "account-manager",
+        perms: ["system:account:assign"],
+        is_system: false,
+        email: ACTOR_EMAIL,
+    });
 });
 
 afterAll(async () => {
@@ -143,5 +199,52 @@ describe("PATCH /api/app/rbac/accounts/:id/position", () => {
         expect(
             (await prisma.account.findUniqueOrThrow({ where: { id: targetAccountId } })).position_id,
         ).toBe(validPositionId);
+    });
+});
+
+describe("PATCH /api/app/rbac/accounts/:id/position — protection (#108)", () => {
+    const assign = (token: string, accountId: string, positionId: string) =>
+        app.request(`${BASE}/${accountId}/position`, {
+            method: "PATCH",
+            headers: { ...auth(token), ...json },
+            body: JSON.stringify({ position_id: positionId }),
+        });
+
+    test("403 when a non-system actor assigns a system Position", async () => {
+        const res = await assign(accountAssignToken, systemTargetAccountId, systemPositionId);
+        expect(res.status).toBe(403);
+        expect(
+            (await prisma.account.findUniqueOrThrow({ where: { id: systemTargetAccountId } })).position_id,
+        ).not.toBe(systemPositionId);
+    });
+
+    test("403 when a non-system actor changes an account that holds a system Position", async () => {
+        const res = await assign(accountAssignToken, protectedAccountId, validPositionId);
+        expect(res.status).toBe(403);
+        expect(
+            (await prisma.account.findUniqueOrThrow({ where: { id: protectedAccountId } })).position_id,
+        ).toBe(systemPositionId);
+    });
+
+    test("403 when the actor changes the own account", async () => {
+        const res = await assign(selfAssignToken, targetAccountId, validPositionId);
+        expect(res.status).toBe(403);
+    });
+
+    test("200 revokes the refresh tokens of the target account", async () => {
+        const res = await assign(accountAssignToken, revokeAccountId, validPositionId);
+        expect(res.status).toBe(200);
+        const active = await prisma.refreshToken.count({
+            where: { account_id: revokeAccountId, revoked_at: null },
+        });
+        expect(active).toBe(0);
+    });
+
+    test("200 when a system actor assigns a system Position", async () => {
+        const res = await assign(systemToken, systemTargetAccountId, systemPositionId);
+        expect(res.status).toBe(200);
+        expect(
+            (await prisma.account.findUniqueOrThrow({ where: { id: systemTargetAccountId } })).position_id,
+        ).toBe(systemPositionId);
     });
 });

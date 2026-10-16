@@ -14,6 +14,7 @@ import { isValidPermissionKey } from "../../../../lib/permissions.js";
 import { normalizeSlug } from "../../../../lib/utils/normalize-slug.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { RequestPositionDTO, QueryPositionDTO } from "./position.schema.js";
+import type { RequestUser } from "../../../../types/index.js";
 
 function assertValidPermissionKeys(permissions: string[]) {
     const invalidKeys = permissions.filter((k) => !isValidPermissionKey(k));
@@ -187,17 +188,41 @@ export async function hardDeletePosition(id: string) {
     }
 }
 
-export async function assignPositionToAccount(accountId: string, positionId: string) {
-    await getPosition(positionId);
+// Same rule as user.service `isProtected`; duplicated because cross-feature service imports are banned (S1).
+function isProtectedPosition(position: { slug: string; is_system: boolean }): boolean {
+    return position.slug === "developer" || position.is_system;
+}
 
-    const account = await prisma.account.findFirst({ where: { id: accountId } });
+export async function assignPositionToAccount(
+    accountId: string,
+    positionId: string,
+    actor: Pick<RequestUser, "id" | "is_system">,
+) {
+    if (accountId === actor.id) throw new ForbiddenError("Tidak dapat mengubah posisi akun sendiri");
+
+    const position = await getPosition(positionId);
+
+    const account = await prisma.account.findFirst({
+        where: { id: accountId },
+        select: { position: { select: { slug: true, is_system: true } } },
+    });
     if (!account) throw new NotFoundError("Account tidak ditemukan");
 
+    if (!actor.is_system && (isProtectedPosition(position) || isProtectedPosition(account.position)))
+        throw new ForbiddenError("Posisi Developer atau System hanya dapat dikelola oleh akun System");
+
     try {
-        return await prisma.account.update({
-            where: { id: accountId },
-            data: { position_id: positionId },
-            select: { id: true, email: true, position_id: true },
+        return await prisma.$transaction(async (tx) => {
+            const updated = await tx.account.update({
+                where: { id: accountId },
+                data: { position_id: positionId },
+                select: { id: true, email: true, position_id: true },
+            });
+            await tx.refreshToken.updateMany({
+                where: { account_id: accountId, revoked_at: null },
+                data: { revoked_at: new Date() },
+            });
+            return updated;
         });
     } catch (err) {
         if (isPrismaNotFoundError(err)) throw new NotFoundError("Account tidak ditemukan");
