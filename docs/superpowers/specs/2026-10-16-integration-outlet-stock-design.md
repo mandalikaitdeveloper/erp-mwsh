@@ -128,7 +128,7 @@ Semua schema respons `.strict()`. Respons tidak berisi `id`, `fg_id`, `location_
 - **Outlet** = `outlets.code = {code}` dan `outlets.deleted_at IS NULL`. Lainnya → 404.
 - **Tanpa `fg_codes`:** `items` = FG dengan qty as-of > 0.
 - **Dengan `fg_codes`:** setiap code dicari di `finish_goods` (`deleted_at IS NULL`). Bila ada code yang tidak ditemukan → 422 (§6.4). Bila semua ditemukan, `items` = semua FG yang diminta. FG tanpa baris as-of → `qty: 0`, `updated_at: null`. FG dengan baris as-of → nilai as-of apa adanya, termasuk qty ≤ 0.
-- **Urutan dan paging:** urut `fg_slug` naik. Keyset `fg_slug > cursor.slug`. Service mengambil `take + 1` baris untuk menentukan `next_cursor`. Tanpa `count`.
+- **Urutan dan paging:** urut `fg_slug` naik, dengan dan tanpa `fg_codes`. Urutan input `fg_codes` tidak memengaruhi urutan `items`. Keyset `fg_slug > cursor.slug`. Service mengambil `take + 1` baris untuk menentukan `next_cursor`. Tanpa `count`. Karena urutan dan keyset memakai kolom yang sama, consumer yang mengikuti `next_cursor` sampai `null` menerima semua FG yang diminta.
 - Baris dengan `location_id` milik warehouse tidak pernah masuk, karena query memfilter `location_id = outlet.id`.
 
 ### 6.4 Error
@@ -139,7 +139,7 @@ Semua schema respons `.strict()`. Respons tidak berisi `id`, `fg_id`, `location_
 | 401 | `INTEGRATION_UNAUTHORIZED` | Key salah, revoked, expired |
 | 403 | `INTEGRATION_CLIENT_SUSPENDED` / `INTEGRATION_FORBIDDEN_SCOPE` | Client ditangguhkan / client tanpa `integration:outlet-stock:read` |
 | 404 | `NOT_FOUND` | Code outlet tidak ada, atau outlet sudah dihapus (soft delete). Pesan: `"Outlet tidak ditemukan"` |
-| 422 | `VALIDATION_ERROR` | Param/query tidak valid. Juga code FG tidak dikenal: `details` = `[{ "code": "custom", "path": ["fg_codes"], "message": "FG code tidak dikenal: FG-999, FG-998" }]`, bentuk sama dengan issue Zod |
+| 422 | `VALIDATION_ERROR` | Param/query tidak valid. Juga code FG tidak dikenal: `details` = `[{ "code": "custom", "path": ["fg_codes"], "message": "FG code tidak dikenal: FG-999, FG-998" }]`, bentuk sama dengan issue Zod. Daftar code di pesan mengikuti urutan input (setelah trim), dipisah `", "`. Daftar berisi semua code yang tidak ditemukan. Duplikat tidak mungkin, karena schema sudah menolaknya |
 | 429 | `RATE_LIMIT_EXCEEDED` / `RATE_LIMIT_BLOCKED` | Rate limit yang sudah ada. Endpoint ini memakai kuota per client yang sama dengan katalog |
 
 Urutan pemeriksaan: auth → rate limit → scope → validasi param/query → outlet (404) → code FG (422). Consumer tanpa scope tidak dapat menebak code outlet yang valid dari beda 404/403.
@@ -189,8 +189,8 @@ Mengikuti `docs/conventions/testing-policy.md`. BE TDD wajib. FE TDD untuk logik
 
 | Layer | Cakupan |
 |---|---|
-| `@erp/shared` | Param: `code` kosong dan > 50 karakter ditolak. Query: aturan `fg_codes` (kosong, duplikat, > 100 item, > 1900 karakter), batas `take`, cursor rusak, cursor mode incremental ditolak, key query asing ditolak. Respons `.strict()` menolak field ekstra (`id`, `period_month`). Registry scope berisi scope baru. Test `codes` katalog tetap lulus |
-| BE integration route | Key tanpa scope stok (hanya katalog) → 403. Tanpa key → 401. Code outlet tidak ada / outlet dihapus → 404. Tanpa filter: hanya qty > 0; FG terhapus tidak ikut; baris warehouse dengan FG sama tidak ikut; baris bulan depan tidak dipakai; baris bulan lalu dipakai bila bulan ini kosong. Dengan `fg_codes`: FG tanpa data → `qty 0`, `updated_at null`; FG qty ≤ 0 tampil dengan nilai asli; code tidak dikenal atau FG terhapus → 422 dan `details` menyebut code itu. Paging: `take=1` berjalan sampai `next_cursor = null` tanpa duplikat dan tanpa item terlewat. `last_updated_at` sama di semua halaman. Respons lolos parse schema `.strict()`. Code outlet dengan karakter yang perlu URL-encode diterima |
+| `@erp/shared` | Param: `code` kosong dan > 50 karakter ditolak. Query: aturan `fg_codes` (kosong, duplikat, > 100 item, batas total 1900 lulus dan 1901 ditolak, item dengan spasi di-trim), batas `take`, cursor rusak, cursor mode incremental ditolak, key query asing ditolak. Respons `.strict()` menolak field ekstra (`id`, `period_month`). Registry scope berisi scope baru. Test `codes` katalog tetap lulus |
+| BE integration route | Key tanpa scope stok (hanya katalog) → 403. Tanpa key → 401. Code outlet tidak ada / outlet dihapus → 404. Tanpa filter: hanya qty > 0; FG terhapus tidak ikut; baris warehouse dengan FG sama tidak ikut; baris bulan depan tidak dipakai; baris bulan lalu dipakai bila bulan ini kosong. Dengan `fg_codes`: FG tanpa data → `qty 0`, `updated_at null`; FG qty ≤ 0 tampil dengan nilai asli; code tidak dikenal atau FG terhapus → 422 dan `details` menyebut code itu dalam urutan input. Paging dengan `fg_codes`: urutan input berbeda dari urutan slug (mis. `fg_codes=Z,A`, `take=1`) tetap mengembalikan kedua FG lewat dua halaman. Paging: `take=1` berjalan sampai `next_cursor = null` tanpa duplikat dan tanpa item terlewat. `last_updated_at` sama di semua halaman. Respons lolos parse schema `.strict()`. Code outlet dengan karakter yang perlu URL-encode diterima |
 | BE OpenAPI | Test drift lulus setelah generate ulang. Test struktural: path baru, path param `required: true`, semua `$ref` ter-resolve |
 | FE | Test parser (TDD): `in` param terbaca; field envelope endpoint stok terbaca; endpoint katalog tanpa field envelope tambahan. `integration-docs.test.ts` lulus (endpoint, param, dan status baru punya teks). Typecheck lulus dengan label scope baru. Verifikasi browser: halaman dokumentasi menampilkan endpoint stok dengan scope yang benar, tanda path param, dan field envelope; form client menampilkan checkbox scope baru |
 
