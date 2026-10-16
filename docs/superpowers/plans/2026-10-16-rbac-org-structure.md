@@ -297,7 +297,7 @@ The BE and FE tracks were drafted separately. These decisions bind both tracks. 
 | D3 | Dev fixture Role slugs | Keep `staff-purchasing` and `kepala-purchasing` (charge-category seed and migrated production Roles use them). New Roles created through the API use `<division>-<position>`. |
 | D4 | App load gap | Accepted inside the branch: Task 5 Step 1 restores app loading; `/rbac/positions`, `/rbac/roles`, `/rbac/accounts` return 404 until Tasks 8–9. Pushes need the full gate (Task 23). |
 | D5 | Read endpoints | Keep `GET /rbac/divisions/:id` (`READ_ANY`). Remove `GET /rbac/positions/:id`. |
-| D6 | Hidden Divisions | Show under a hidden parent → 409. No endpoint and no UI lists hidden Divisions (same as current behavior). Follow-up issue filed by the coordinator. `GET /roles` may include Roles of hidden Divisions; `role-options` and every assign path exclude them. |
+| D6 | Hidden Divisions | Show under a hidden parent → 409. No endpoint and no UI lists hidden Divisions (same as current behavior). Follow-up #114. `GET /roles` may include Roles of hidden Divisions; `role-options` and every assign path exclude them. |
 | D7 | Position rank | Delete re-ranks the rest to 1..n. `PATCH /positions/:id` takes `POSITION_ORDER`. The seeder takes no lock. |
 | D8 | Account status | `account_count` and `GET /rbac/accounts` count every status (matches the current hide check). |
 | D9 | Folder | `rbac/account/` is a new BE sub-feature for the list and assign endpoints. |
@@ -312,7 +312,7 @@ The BE and FE tracks were drafted separately. These decisions bind both tracks. 
 | D18 | Role display | Sidebar and topbar show `roleDisplayName` instead of the slug. |
 | D19 | Account search on chart | Only `system:account:assign` holders search Accounts; others search Division and Role names. The Role sheet lists up to 100 Accounts ("Menampilkan x dari y"). |
 | D20 | Cache refresh | User-module Role changes also invalidate the RBAC chart query roots. |
-| D21 | Pre-existing DS issue | `<details>` in `permission-change-summary.tsx` stays (file only moves). Follow-up issue filed by the coordinator. |
+| D21 | Pre-existing DS issue | `<details>` in `permission-change-summary.tsx` stays (file only moves). Follow-up #115. |
 
 ---
 
