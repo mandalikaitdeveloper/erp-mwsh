@@ -19,7 +19,11 @@ curl -s -H "Authorization: Bearer $ERP_API_KEY" \\
 
 # Incremental sync (URL-encode tanda +, atau pakai Z)
 curl -s -H "Authorization: Bearer $ERP_API_KEY" \\
-  "${baseUrl}/catalog/outlets?updated_since=2026-10-01T00:00:00Z&take=500"`,
+  "${baseUrl}/catalog/outlets?updated_since=2026-10-01T00:00:00Z&take=500"
+
+# Stok outlet saat ini (scope integration:outlet-stock:read)
+curl -s -H "Authorization: Bearer $ERP_API_KEY" \\
+  "${baseUrl}/outlets/<code-outlet>/stock?fg_codes=FG-001,FG-002"`,
     },
     {
         id: "typescript",

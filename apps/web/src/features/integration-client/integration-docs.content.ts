@@ -4,6 +4,7 @@
 export const ENDPOINT_PURPOSE: Record<string, string> = {
     listCatalogFinishedGoods: "Daftar produk jadi (finished goods): kode, nama, kategori, ukuran, status.",
     listCatalogOutlets: "Daftar outlet/toko: kode, nama, tipe, alamat, koordinat.",
+    getOutletStock: "Stok finished goods saat ini di satu outlet. Isi fg_codes untuk cek produk tertentu.",
 };
 
 export const PARAM_HINTS: Record<string, { use: string; example: string }> = {
@@ -12,6 +13,8 @@ export const PARAM_HINTS: Record<string, { use: string; example: string }> = {
     updated_since: { use: "Ambil record yang berubah sejak waktu ini saja (incremental sync).", example: "updated_since=2026-10-01T00:00:00Z" },
     codes: { use: "Ambil kode tertentu saja, dipisah koma.", example: "codes=FG-001,FG-002" },
     search: { use: "Cari berdasarkan kode atau nama.", example: "search=tuberose" },
+    code: { use: "Code outlet di path URL. URL-encode karakter khusus.", example: "/outlets/KMG/stock" },
+    fg_codes: { use: "Cek produk tertentu, dipisah koma. Semua produk yang diminta muncul, termasuk qty 0. Jangan kirim bersama take atau cursor.", example: "fg_codes=FG-001,FG-002" },
 };
 
 export type ErrorGuideRow = { statuses: string[]; meaning: string; action: string };
@@ -19,7 +22,8 @@ export type ErrorGuideRow = { statuses: string[]; meaning: string; action: strin
 export const ERROR_GUIDE: ErrorGuideRow[] = [
     { statuses: ["401"], meaning: "API key salah, sudah dicabut, atau kedaluwarsa.", action: "Cek nilai ERP_API_KEY di server. Bila perlu, buat key baru." },
     { statuses: ["403"], meaning: "Client ditangguhkan, atau tidak punya izin (scope) untuk endpoint ini.", action: "Hubungi admin ERP untuk mengaktifkan client atau menambah scope." },
-    { statuses: ["400", "422"], meaning: "Parameter query tidak valid atau terlalu panjang.", action: "Perbaiki parameter. Pada 422, details menunjukkan field yang salah." },
+    { statuses: ["404"], meaning: "Code outlet tidak ada, atau outlet sudah dihapus.", action: "Cari outlet di katalog dengan slug yang Anda simpan. Pakai code terbaru, lalu ulangi." },
+    { statuses: ["400", "422"], meaning: "Parameter tidak valid, terlalu panjang, atau code FG tidak dikenal.", action: "Perbaiki parameter. Pada 422, details menunjukkan field yang salah." },
     { statuses: ["429"], meaning: "Terlalu banyak request.", action: "Tunggu sesuai header Retry-After (detik), lalu ulangi." },
 ];
 
