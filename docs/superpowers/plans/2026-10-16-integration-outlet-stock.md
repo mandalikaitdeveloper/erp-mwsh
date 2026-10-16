@@ -1676,3 +1676,9 @@ Commit: `fix(api): cover outlet stock in integration seed and smoke scripts` (`C
 | P4 | coordinator | fc5ebdc6 | `cd apps/api && DATABASE_URL=<test> bun run test` (full suite; CI unavailable because of billing) | 1 | 3375 pass, 2 fail: both in `forecast-growth.seed.test.ts` (`Seed refused … SEED_TARGET_DB`) = pre-existing issue #113; branch does not touch seed/forecast |
 | P4 | coordinator | fc5ebdc6 | same file with `SEED_TARGET_DB=flamboyan_test` | 0 | 2 pass (confirms environment cause) |
 | P4 code-branch r1 | codex:gpt-6-luna (`codex exec -s read-only`) | fc5ebdc6 | review `787097ed..fc5ebdc6` | APPROVED | `docs/superpowers/reviews/2026-10-16-integration-outlet-stock-code-branch-review-r1.md` |
+| P5 | coordinator | 1b6bbc8c | `git push` + `gh pr create` | 0 | PR #128; CI jobs fail in 2 s on billing (not code) |
+| Task 13 (#129) | agy:default (orca antigravity) | e1a67fc0 → 9a247d0f | add "Aturan stok outlet" | succeeded | dispatch `ctx_c3c2a55929f1`; web gate 0 (1311); 261 lines; browser gap (no credentials) |
+| Task 14 (#130) | claude:opus (orca) | e1a67fc0 → 9698a5fb | seed all scopes; smoke `{code}`; README | succeeded | dispatch `ctx_1588624a7856`; api gate 0; runtime smoke on test DB: all [OK] |
+| code-fix r1 | codex:gpt-6-luna (read-only) | 9698a5fb | review `e1a67fc0..9698a5fb` | REVISE | F1 accepted (`[SKIP]` only for empty catalog) |
+| F1 fix | claude:opus (orca) | 867db55b → 70656a56 | smoke fails on outlet lookup error | succeeded | dispatch `ctx_cbb061becdd6`; api gate 0; full-scope key all [OK] exit 0; stock-only key `[FAIL] lookup … 403` exit 1; test clients deleted; stray key file outside git removed |
+| code-fix r2 | codex:gpt-6-luna (read-only) | 70656a56 | review `e1a67fc0..70656a56` | APPROVED | `docs/superpowers/reviews/2026-10-16-integration-outlet-stock-code-fix-review-r2.md` |
