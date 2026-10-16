@@ -23,7 +23,7 @@
 - Review cap: 5 (dikonfirmasi user)
 - Readiness: Antigravity via `orca` lulus (dispatch `ctx_96edf4ebcc2b`, 2026-10-16). Codex via `orca` gagal di `agent_readiness` karena prompt update 0.162.1 → 0.163.0 (dispatch `ctx_e3e31b99133e`); user meng-update Codex, lalu smoke test diulang sebelum P1.
 - Base: `main` @ `787097ed`; branch `feature/outlet-stock-integration`; worktree `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/Stock_outlet_api`.
-- Contract commit: `PENDING` (diisi setelah Task 5).
+- Contract commit: `45f58bbe` (Task 5; Task 2 `4c8c4171`, Task 3 `66078fd5`, Task 4 `955b0bd6`).
 
 ## Test slots
 
@@ -1621,3 +1621,5 @@ Frontend: F001 (tipe parser), F006/F002/F004 N/A, F003 advisory (cek ≤ 400 bar
 | Task 0 | coordinator | 7b52940d | `cd apps/api && DATABASE_URL=<test> NODE_ENV=test bun test --serial --timeout 60000 src/test/integration/` | 1 → 0 | first run: Prisma client not generated in worktree; after `bunx prisma generate` (no DB write): 35 pass |
 | Task 0 | coordinator | 7b52940d | `cd apps/web && bunx vitest run src/test/integration-client/` | 0 | 27 pass |
 | Task 1 | coordinator | 7b52940d | inspect `FGStock`, `Outlet`, `FinishGood` in `schema.prisma` | — | no model, index, or migration change (spec §7.3); `FGStock` index `[period_month, location_id, fg_id]`; `Outlet.code` and `FinishGood.code` unique |
+| P1 (Tasks 2–5) | codex:gpt-6-luna (orca) | 3df92a33 → 45f58bbe | `worker-start --agent codex --model gpt-6-luna` | worker_done succeeded | dispatch `ctx_f0b28cad73c7`; worker report: RED→GREEN per task, hooks 0 |
+| P1 verify | coordinator | 45f58bbe | shared `bun test src/integration` + `check:conventions`; api `openapi.test.ts`; web `typecheck` | 0 / 0 / 0 / 0 | 28 pass; 9 pass |
