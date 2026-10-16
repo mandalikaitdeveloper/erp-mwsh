@@ -36,3 +36,52 @@ Remediation: Tidak ada fix kode di launch ini (instruksi checkpoint). S1 diusulk
 Re-review: Gate track BE pada `bfa92825` lulus sebelum review: `cd packages/shared && bun run gate` exit 0 (conventions 0 error, 723 test lulus); `cd apps/api && bun run gate` exit 0 (conventions 0 error, arch 21 test lulus, typecheck exit 0); `cd apps/api && DATABASE_URL=<flamboyan_test> NODE_ENV=test bun test --serial --timeout 60000 src/test/integration/` exit 0 (50 test lulus, 4 file). Re-review sesudah disposisi coordinator: belum dijalankan (Task 8 Step 3).
 
 Status: PASS
+
+## Disposisi coordinator
+
+- S1 (Low): diterima sebagai risiko. Tidak ada perubahan kode.
+- S2 (Info): sesuai desain. Tidak ada perubahan.
+- S3 (Info): diterima sebagai batas verifikasi. Tidak ada perubahan.
+- Catatan EXPLAIN (tidak ada index `fg_stocks` yang diawali `location_id`): item terbuka untuk user. Tidak ada perubahan index.
+
+Coordinator juga menerima fix tipe `StockBody` di test (hanya test). Tidak ada temuan security yang harus diperbaiki.
+
+## Code review (Task 8 Step 3)
+
+Skill: backend-code-review (Mandatory SOP Gate, references `architecture-rule.md`, `repositories-rule.md`, `sqlalchemy-rule.md`), backend-type-safety. Reviewer: BE executor `claude:opus` (Orca task `task_a7c9608028c6`, dispatch `ctx_3fa47dfcc3ce`).
+
+Scope: `git diff 787097ed..af5fa431 -- packages/shared/src/integration apps/api/src docs/integration` (16 file).
+
+Gate track BE sebelum review, pada `af5fa431`:
+
+| Command | Exit | Hasil |
+|---|---|---|
+| `cd packages/shared && bun run gate` | 0 | conventions 0 error, typecheck 0, 723 test lulus |
+| `cd apps/api && bun run gate` | 0 | conventions 0 error, arch 21 test lulus, typecheck 0 |
+| `cd apps/api && DATABASE_URL=<flamboyan_test> NODE_ENV=test bun test --serial --timeout 60000 src/test/integration/` | 0 | 50 test lulus, 0 gagal, 4 file |
+
+SOP gate:
+
+| Rule | Bukti | Result |
+|---|---|---|
+| Schema single-source (R005/CS1) | `outlet-stock.schema.ts` BE hanya `export *` dari `@erp/shared`. Shared mengekspor pasangan `Param`/`Query`/`Response` dengan DTO. | Pass |
+| R009 | Tidak ada `z.coerce.*`. `take` memakai `zQueryNumber`; tanggal memakai `zDate`. | Pass |
+| R001 | Tidak ada `any`, `as any`, `Record<string, any>`, atau bare `Function`. Baris raw SQL bertipe eksplisit (`ItemRow`, `LastUpdatedRow`). `tx` bertipe `Prisma.TransactionClient`. | Pass |
+| R002 / R003 / R007 | Endpoint hanya GET. Transaction hanya membaca. | N/A |
+| R004 | Controller memakai `sendSuccess(c, …, 200)`. | Pass |
+| R006 | `outlet-stock.route.ts` memakai `export default`. | Pass |
+| Validate middleware | `validate("param")` dan `validate("query")` sebelum handler. Controller membaca nilai hanya lewat `getValidated`. | Pass |
+| D1 / L1–L3 / S1 / B1 | Hanya service mengimpor `config/prisma`. Modul tidak mengimpor service stok aplikasi. `integration-openapi.ts` hanya mengimpor `@erp/shared`. Arch 21 test lulus. | Pass |
+| Gate sebelumnya | backend-security-review dan rbac Checklist C ada di section di atas. Test route integrasi mencakup 401, 403, 404, 422, dan aturan data spec §6.3. | Pass |
+| Raw SQL | Tagged template, `Prisma.join` untuk daftar id, tanpa `$queryRawUnsafe`. `DISTINCT ON (fg_id) ORDER BY fg_id, period_month DESC` deterministik karena unique `(fg_id, location_id, period_month)`. | Pass |
+
+Findings:
+
+- Critical: tidak ada.
+- CR1 — Suggestion (performance, sama dengan catatan EXPLAIN). Tanpa `fg_codes`, query `items` dan query `last_updated_at` membaca semua baris `fg_stocks` outlet untuk semua bulan `<= P`. Biaya naik dengan jumlah bulan. Usulan: tidak ada perubahan sekarang (spec §7.3). User memutuskan index lewat item terbuka EXPLAIN.
+- CR2 — Nit (test). Test "an adjust between two pages" dan test koreksi bulan lama mengembalikan data fixture di akhir test, tanpa `try/finally`. Bila assertion gagal, test berikutnya dapat ikut gagal. Kasus lulus tidak terpengaruh. Usulan: tidak ada perubahan; ini bukan defect perilaku.
+- CR3 — Nit (testing SOP). Tidak ada unit test service terpisah. Route test memakai DB nyata dan mencakup semua cabang service. Modul katalog tetangga memakai pola yang sama, dan plan hanya meminta route test. Usulan: tidak ada perubahan.
+
+Fix: tidak ada. Review tidak menemukan defect nyata. Jadi, tidak ada siklus RED → GREEN di launch ini.
+
+Re-review: tidak perlu, karena kode tidak berubah sesudah gate di atas.
