@@ -22,7 +22,7 @@ const ChangeRoleSchema = RequestUserSchema.pick({ role_id: true });
 type Props = { user: ResponseUserDTO; open: boolean; onClose: () => void };
 
 export function ChangeRoleDialog({ user, open, onClose }: Props) {
-    const { options, isLoading } = useRoleOptions();
+    const { options, isLoading } = useRoleOptions({ excludeSystem: true });
     const { changeRole } = useActionUser(user.id);
 
     const form = useForm<z.input<typeof ChangeRoleSchema>>({

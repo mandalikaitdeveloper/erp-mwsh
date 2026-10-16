@@ -9,8 +9,17 @@ export const listRoleOptions = async (): Promise<ResponseRoleOptionDTO[]> => {
     return ResponseRoleOptionSchema.array().parse(response);
 };
 
-export const toRoleSelectOptions = (items: readonly ResponseRoleOptionDTO[]): { value: string; label: string }[] =>
-    items.map((role) => ({ value: role.id, label: role.name }));
+export type ToRoleSelectOptionsOptions = {
+    excludeSystem?: boolean;
+};
+
+export const toRoleSelectOptions = (
+    items: readonly ResponseRoleOptionDTO[],
+    options?: ToRoleSelectOptionsOptions,
+): { value: string; label: string }[] => {
+    const filtered = options?.excludeSystem ? items.filter((role) => !role.is_system) : items;
+    return filtered.map((role) => ({ value: role.id, label: role.name }));
+};
 
 export const roleOptionQueries = {
     options: () =>
@@ -21,8 +30,10 @@ export const roleOptionQueries = {
         }),
 };
 
+export type UseRoleOptionsOptions = ToRoleSelectOptionsOptions;
+
 /** Role dropdown options `{ value, label }` for `SelectForm` / `SelectFilter`. */
-export function useRoleOptions() {
+export function useRoleOptions(options?: UseRoleOptionsOptions) {
     const { data, isLoading } = useQuery(roleOptionQueries.options());
-    return { options: toRoleSelectOptions(data ?? []), isLoading };
+    return { options: toRoleSelectOptions(data ?? [], options), isLoading };
 }

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
@@ -16,7 +16,10 @@ vi.mock("@/features/user/user.service", () => ({
 }));
 
 import * as userService from "@/features/user/user.service";
+import * as userRole from "@/features/user/user.role";
 import { useActionUser, useFormUser } from "@/features/user/use.user";
+import { CreateUserDialog } from "@/features/user/components/dialogs/create";
+import { ChangeRoleDialog } from "@/features/user/components/dialogs/change-role";
 import type { ResponseUserDTO } from "@/features/user/user.schema";
 
 const ROLE_ID = "22222222-2222-4222-8222-222222222222";
@@ -62,4 +65,22 @@ it("create refreshes the user list and the RBAC chart, Role and account views", 
     expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
         ["user.list"], ["rbac.division"], ["rbac.role"], ["rbac.account"],
     ]);
+});
+
+it("CreateUserDialog excludes system Roles by requesting excludeSystem: true", () => {
+    const spy = vi.spyOn(userRole, "useRoleOptions").mockReturnValue({ options: [], isLoading: false });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+
+    render(<CreateUserDialog open={true} onClose={() => {}} />, { wrapper });
+    expect(spy).toHaveBeenCalledWith({ excludeSystem: true });
+});
+
+it("ChangeRoleDialog excludes system Roles by requesting excludeSystem: true", () => {
+    const spy = vi.spyOn(userRole, "useRoleOptions").mockReturnValue({ options: [], isLoading: false });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+
+    render(<ChangeRoleDialog user={user} open={true} onClose={() => {}} />, { wrapper });
+    expect(spy).toHaveBeenCalledWith({ excludeSystem: true });
 });

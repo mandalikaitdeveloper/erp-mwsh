@@ -26,7 +26,7 @@ type Props = { open: boolean; onClose: () => void };
 
 export function CreateUserDialog({ open, onClose }: Props) {
     const [showPassword, setShowPassword] = useState(false);
-    const { options, isLoading } = useRoleOptions();
+    const { options, isLoading } = useRoleOptions({ excludeSystem: true });
     const { create } = useFormUser();
 
     const form = useForm<z.input<typeof CreateUserSchema>>({
