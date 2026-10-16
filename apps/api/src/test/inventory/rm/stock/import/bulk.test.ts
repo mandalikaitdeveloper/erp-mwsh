@@ -398,3 +398,23 @@ describe("applyRMStockImport — CONDITION rows (S05, ST-15)", () => {
     expect(await prisma.rMStock.count({ where: { rm_id: rm.id, stock_condition: "GOOD" } })).toBe(0);
   });
 });
+
+describe("applyRMStockImport — target month only (spec §7.1, review r1 F1)", () => {
+  test("an import for September sets September only; the October snapshot stays", async () => {
+    const rm = await seedRm("C5");
+    const wh = await seedWh("C5");
+    const september = new Date("2026-09-01T00:00:00.000Z");
+    const october = new Date("2026-10-01T00:00:00.000Z");
+    await prisma.rMStock.createMany({ data: [
+      { rm_id: rm.id, location_id: wh.id, stock_condition: "GOOD", period_month: september, qty: 10 },
+      { rm_id: rm.id, location_id: wh.id, stock_condition: "GOOD", period_month: october, qty: 4 },
+    ] });
+    const result = await applyRMStockImport([{ rm_id: rm.id, location_id: wh.id, stock_condition: "GOOD", qty: 12 }], ACTOR, september);
+    expect(result.applied).toBe(1);
+    const qtyOf = async (period: Date) => Number((await prisma.rMStock.findUniqueOrThrow({
+      where: { rm_stock_period_unique: { rm_id: rm.id, location_id: wh.id, stock_condition: "GOOD", period_month: period } },
+    })).qty);
+    expect(await qtyOf(september)).toBe(12);
+    expect(await qtyOf(october)).toBe(4);
+  });
+});

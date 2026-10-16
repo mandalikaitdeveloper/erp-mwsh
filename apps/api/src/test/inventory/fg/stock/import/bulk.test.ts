@@ -390,3 +390,23 @@ describe("applyFGStockImport — CONDITION rows (S05, ST-15)", () => {
     expect(await applyFGStockImport([{ fg_id: fg.id, location_id: wh.id, stock_condition: "REJECT", qty: 0 }], ACTOR, periodMonth)).toMatchObject({ applied: 0, unchanged: 1 });
   });
 });
+
+describe("applyFGStockImport — target month only (spec §7.1, review r1 F1)", () => {
+  test("an import for September sets September only; the October snapshot stays", async () => {
+    const fg = await seedFg("7");
+    const wh = await seedWh("c7");
+    const september = new Date("2026-09-01T00:00:00.000Z");
+    const october = new Date("2026-10-01T00:00:00.000Z");
+    await prisma.fGStock.createMany({ data: [
+      { fg_id: fg.id, location_id: wh.id, stock_condition: "GOOD", period_month: september, qty: 10 },
+      { fg_id: fg.id, location_id: wh.id, stock_condition: "GOOD", period_month: october, qty: 4 },
+    ] });
+    const result = await applyFGStockImport([{ fg_id: fg.id, location_id: wh.id, stock_condition: "GOOD", qty: 12 }], ACTOR, september);
+    expect(result.applied).toBe(1);
+    const qtyOf = async (period: Date) => (await prisma.fGStock.findUniqueOrThrow({
+      where: { fg_stock_period_unique: { fg_id: fg.id, location_id: wh.id, stock_condition: "GOOD", period_month: period } },
+    })).qty;
+    expect(await qtyOf(september)).toBe(12);
+    expect(await qtyOf(october)).toBe(4);
+  });
+});
