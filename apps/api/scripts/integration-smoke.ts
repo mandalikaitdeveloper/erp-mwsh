@@ -22,11 +22,17 @@ const unauth = await fetch(`${base}${Object.keys(doc.paths)[0]}`);
 console.log(`[${unauth.status === 401 ? "OK" : "FAIL"}] tanpa key → ${unauth.status} (harus 401)`);
 failed ||= unauth.status !== 401;
 
+// Code outlet untuk path `{code}`: SKIP hanya bila katalog outlet 200 dan kosong; hasil lain adalah FAIL.
 const outletRes = await fetch(`${base}/catalog/outlets?take=1`, { headers: { Authorization: `Bearer ${apiKey}` } });
-const outletCode = outletRes.status === 200 ? ((await outletRes.json()) as { data: { items: { code: string }[] } }).data.items[0]?.code : undefined;
+const outletBody = outletRes.status === 200 ? ((await outletRes.json().catch(() => undefined)) as { data?: { items?: unknown } } | undefined) : undefined;
+const outletItems = Array.isArray(outletBody?.data?.items) ? (outletBody.data.items as { code: string }[]) : undefined;
+const outletCode = outletItems?.[0]?.code;
+if (!outletItems) console.log(`[FAIL] lookup code outlet → HTTP ${outletRes.status}`);
+failed ||= !outletItems;
 
 for (const [path, ops] of Object.entries(doc.paths)) {
     if (!ops.get) continue;
+    if (path.includes("{code}") && !outletItems) continue;
     if (path.includes("{code}") && !outletCode) { console.log(`[SKIP] ${ops.get.operationId} ${path} → katalog outlet kosong`); continue; }
     const url = `${base}${outletCode ? path.replace("{code}", encodeURIComponent(outletCode)) : path}`;
     const pageSchema = resolve(ops.get.responses["200"]!.content!["application/json"]!.schema).properties!.data!;

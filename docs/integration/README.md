@@ -195,7 +195,7 @@ Perintah ini sudah diuji dengan `oapi-codegen v2.8.0` dan Go 1.26. Hasil `go bui
 
 1. Jalankan Postgres, Redis, dan API server (`cd apps/api && bun src/server.ts`).
 2. Buat client dan key: `SEED_TARGET_DB=<nama-db> bun run integration:seed-client [code] [name]`. Client baru dari script ini punya semua scope integrasi.
-3. Uji semua endpoint dari file OpenAPI: `ERP_API_KEY=<key> bun run integration:smoke`. Smoke test memanggil endpoint stok outlet dengan code outlet pertama dari katalog outlet. Bila katalog outlet kosong, smoke test mencetak `[SKIP]` untuk endpoint itu.
+3. Uji semua endpoint dari file OpenAPI: `ERP_API_KEY=<key> bun run integration:smoke`. Smoke test memanggil endpoint stok outlet dengan code outlet pertama dari katalog outlet. Bila katalog outlet kosong, smoke test mencetak `[SKIP]` untuk endpoint itu. Bila lookup katalog outlet gagal, smoke test mencetak `[FAIL] lookup code outlet → HTTP <status>` dan keluar dengan kode 1.
 
 ## Catatan operasional
 
