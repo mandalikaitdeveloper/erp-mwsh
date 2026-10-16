@@ -1708,3 +1708,12 @@ Commit: `feat(web): document 503 busy response in integration docs page`.
 | code-fix r1 | codex:gpt-6-luna (read-only) | 9698a5fb | review `e1a67fc0..9698a5fb` | REVISE | F1 accepted (`[SKIP]` only for empty catalog) |
 | F1 fix | claude:opus (orca) | 867db55b → 70656a56 | smoke fails on outlet lookup error | succeeded | dispatch `ctx_cbb061becdd6`; api gate 0; full-scope key all [OK] exit 0; stock-only key `[FAIL] lookup … 403` exit 1; test clients deleted; stray key file outside git removed |
 | code-fix r2 | codex:gpt-6-luna (read-only) | 70656a56 | review `e1a67fc0..70656a56` | APPROVED | `docs/superpowers/reviews/2026-10-16-integration-outlet-stock-code-fix-review-r2.md` |
+| Frontend verify | coordinator | 9f42ae50 | `bun run test:logic` / `bun run test:ui` (apps/web) | 0 / 0 | 1311 pass / 1038 pass |
+| Browser B01–B09 | coordinator (Playwright) | 9f42ae50 | read-only on dev DB, client `dev_pos`, seeded dev account | 9/9 PASS | `docs/superpowers/reviews/2026-10-16-integration-outlet-stock-browser-verification.md`, 10 screenshots |
+| k6 #1 | coordinator | a0e273e7 | 1.224 M rows, 20 VU, 4 scenarios | thresholds partly failed | 151 × 500 on pool wait (P2028) → issue #134; index used; ≤10 VU p95 ≤ 149 ms |
+| Task 15 (#134) | claude:opus (orca) | d8ba9467 → c5334f33 | 503 `INTEGRATION_BUSY` + Retry-After | succeeded | dispatch `ctx_04a508a553ce`; 87 tests pass; api gate 0 |
+| Task 16 (#134) | agy:default (orca antigravity) | c5334f33 → 5ae0eb9c | 503 row in docs page | succeeded | dispatch `ctx_c18dc6e721d6`; web gate 0 |
+| k6 #2 | coordinator | c5334f33 | same load | 0 × 500, 55 × 503 with Retry-After: 1 | evidence appended to perf-k6 report (f1c25d40) |
+| code-503 r1 | codex:gpt-6-luna (read-only) | 5ae0eb9c | review `d8ba9467..5ae0eb9c` | REVISE | F1 accepted (P2028 also on commit expiry) |
+| F1 fix | claude:opus (orca) | 5b90b16b → 1b15d9f7 | match only pool start timeout | succeeded | dispatch `ctx_739368deba7f`; 118 tests pass; api gate 0 |
+| code-503 r2 | codex:gpt-6-luna (read-only) | 1b15d9f7 | review `d8ba9467..1b15d9f7` | APPROVED | `docs/superpowers/reviews/2026-10-16-integration-outlet-stock-code-503-review-r2.md` |
