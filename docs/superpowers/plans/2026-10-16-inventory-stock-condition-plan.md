@@ -81,7 +81,8 @@ Kurung kurawal pada peta hanya orientasi. Task di bawah mencantumkan file konkre
 Urutan prerequisite: S00 → S01 → S02.
 Setelah shared commit S02: jalur backend S03 → S04/S05 → S06 dan jalur frontend S07 → S08 dapat dikerjakan terpisah.
 S04 dan S05 mengubah service stok yang sama; serialkan perubahan pada file tersebut.
-S09 mengintegrasikan kedua jalur. S10 menutup gate dan rencana cutover.
+Track BE (S03–S06) ditutup oleh S06R; track FE (S07–S08) ditutup oleh S08R. Keduanya berjalan sebelum S09.
+S09 mengintegrasikan kedua jalur dan menjalankan review seluruh branch. S10 menutup gate dan rencana cutover.
 
 QC Q00 hanya dapat lulus setelah S01–S05 terverifikasi dan commit fondasi tersedia.
 QC tidak perlu menunggu UI reject FG, tetapi consumer stok harus aman.
@@ -143,6 +144,8 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 
 - [ ] **Langkah 3:** Tambahkan condition, unique key baru, StockConditionDocument, StockDocumentAttachment, Warehouse.stock_role STANDARD/QC_INCOMING, serta version dan referensi movement UUID sesuai kontrak. Tambahkan constraint nonnegative dan larangan FG HOLD.
 
+- [ ] **Langkah 3b:** Tambahkan kolom nullable idempotency_scope (VarChar 64), idempotency_key (Uuid), dan request_hash (VarChar 64) pada StockMovement. Tambahkan unique (idempotency_scope, idempotency_key); movement legacy tetap null. Kolom ini menyimpan idempotency adjustment RM/FG yang tidak memiliki dokumen header. RED: dua movement dengan scope/key sama ditolak database.
+
 - [ ] **Langkah 4:** Backfill kondisi sesuai hasil verifikasi saldo; pertahankan qty, qty_before, movement legacy, dan referensinya. Tambahkan index pada filter/FK/urutan list. Perbarui resetDatabase sesuai urutan FK.
 
 - [ ] **Langkah 5:** Jalankan migrate deploy pada DB test terisolasi dan generate Prisma. Bandingkan total per barang/lokasi/periode sebelum/sesudah; uji migration rollback/recovery melalui backup pada target disposable.
@@ -189,6 +192,8 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 - [ ] **Langkah 3:** Tambahkan good_qty/hold_qty/reject_qty/physical_qty/available_qty sesuai entitas pada response. Pertahankan total/qty lama sebagai fisik. Jangan menambah wrapper list baru.
 
 - [ ] **Langkah 4:** Tambahkan stock_role pada request/response/query Warehouse. Pertahankan DTO ketat dan validasi QC_INCOMING memerlukan tipe RAW_MATERIAL. Register tiga permission stok pada kontrak. Uji key tersedia, tidak duplikat, dan tidak memberi reject melalui read outlet saja.
+
+- [ ] **Langkah 4b:** Tambahkan idempotency_key (UUID wajib) pada RequestAdjustRMStockSchema dan RequestAdjustFGStockSchema. Adjustment tetap menargetkan kondisi GOOD yang ditentukan server; request tidak menerima stock_condition. Response adjustment menyertakan replayed boolean. RED: adjustment tanpa idempotency_key ditolak; key bukan UUID ditolak.
 
 - [ ] **Langkah 5:** Tambahkan header CONDITION pada RM_STOCK_IMPORT_HEADERS dan FG_STOCK_IMPORT_HEADERS. Row schema RM menerima GOOD/HOLD/REJECT; row schema FG menerima GOOD/REJECT. CONDITION kosong atau tidak dikenal ditolak dengan pesan per baris. QTY tetap minimal 0; RM maksimal dua desimal, FG integer. Uji RED: CONDITION hilang, FG HOLD, QTY 0 diterima, QTY negatif ditolak.
 
@@ -244,6 +249,14 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 - Modify: apps/api/src/modules/application/outlet/stock/stock.service.ts.
 - Modify: apps/api/src/modules/application/forecast/internal/forecast.stock.shared.ts.
 - Modify: apps/api/src/modules/application/forecast/rm/internal/rm-forecast.read.shared.ts.
+- Modify: apps/api/src/modules/application/forecast/internal/forecast.mutation.shared.ts (pembacaan DISTINCT ON fg_stocks sekitar baris 531).
+- Modify: apps/api/src/modules/application/forecast/rm/internal/rm-forecast.run.shared.ts (groupBy rMStock sekitar baris 612).
+- Modify: apps/api/src/modules/application/forecast/rm/internal/rm-forecast.mutation.shared.ts (aggregate rMStock sekitar baris 206 dan 350).
+- Modify: apps/api/src/modules/application/forecast/recipe/materials/materials.service.ts (aggregate rMStock sekitar baris 77).
+- Modify: apps/api/src/test/forecast/forecast.service.test.ts.
+- Modify: apps/api/src/test/forecast/rm/rm-forecast.run.shared.test.ts.
+- Modify: apps/api/src/test/forecast/rm/rm-forecast.mutation.shared.test.ts.
+- Modify: apps/api/src/test/forecast/recipe/materials.service.test.ts.
 - Modify: apps/api/src/test/inventory/rm/stock/stock.service.test.ts.
 - Modify: apps/api/src/test/inventory/fg/stock/stock.service.test.ts.
 - Modify: apps/api/src/test/outlet/stock/stock.service.test.ts.
@@ -256,12 +269,14 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 
 - [ ] **Langkah 3:** Ubah pembacaan opening FG dan current RM agar HOLD/REJECT serta GOOD di QC tidak masuk stok operasional. Pertahankan scope lokasi dan periode consumer.
 
-- [ ] **Langkah 4:** Perbarui consumer lain yang ditemukan S00 pada report; tambahkan exact path dan test sebelum mengedit consumer tambahan. Jangan mengubah algoritme forecast di luar pemilihan stok.
+- [ ] **Langkah 4:** Alihkan kelima pembacaan forecast/material di atas ke saldo operasional: kondisi GOOD pada gudang STANDARD. Query FG DISTINCT ON memilih snapshot terakhir per lokasi dan kondisi, lalu menjumlah GOOD saja. Aggregate RM memfilter stock_condition GOOD dan stock_role STANDARD. RED per file: fixture GOOD 50, HOLD 10, REJECT 5, dan GOOD 20 di gudang QC menghasilkan stok 50. Jangan mengubah algoritme forecast di luar pemilihan stok.
+
+- [ ] **Langkah 4b:** Jika inventarisasi S00 menemukan pembaca lain di luar daftar ini, hentikan task dan laporkan path tersebut ke coordinator. Coordinator merevisi plan sebelum file tersebut diedit.
 
 - [ ] **Langkah 5:** Uji planning open-PO terpisah dari available stock. Pastikan total fisik tidak hilang saat filter kondisi dipakai.
 
 **Verification:**
-- Cwd apps/api: bun test --serial src/test/inventory/rm/stock/stock.service.test.ts src/test/inventory/fg/stock/stock.service.test.ts src/test/outlet/stock/stock.service.test.ts src/test/forecast/forecast.stock.shared.test.ts src/test/forecast/stock-condition-availability.test.ts → RED lalu GREEN.
+- Cwd apps/api: bun test --serial src/test/inventory/rm/stock/stock.service.test.ts src/test/inventory/fg/stock/stock.service.test.ts src/test/outlet/stock/stock.service.test.ts src/test/forecast/forecast.stock.shared.test.ts src/test/forecast/stock-condition-availability.test.ts src/test/forecast/forecast.service.test.ts src/test/forecast/rm/rm-forecast.run.shared.test.ts src/test/forecast/rm/rm-forecast.mutation.shared.test.ts src/test/forecast/recipe/materials.service.test.ts → RED lalu GREEN.
 - ST-03/ST-08/ST-09/ST-14: hasil kondisi dan pembukaan periode konsisten.
 
 **Checkpoint:** Commit: fix(inventory): separate physical and available stock readers.
@@ -281,6 +296,12 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 - Modify: apps/api/src/modules/application/inventory/fg/stock/import/import.service.ts.
 - Modify: apps/api/src/test/inventory/rm/stock/import/service.test.ts.
 - Modify: apps/api/src/test/inventory/fg/stock/import/service.test.ts.
+- Modify: apps/api/src/modules/application/inventory/rm/stock/import/queue/rm-stock-import.worker.ts.
+- Modify: apps/api/src/modules/application/inventory/fg/stock/import/queue/fg-stock-import.worker.ts.
+- Create: apps/api/src/test/inventory/rm/stock/import/worker.test.ts.
+- Create: apps/api/src/test/inventory/fg/stock/import/worker.test.ts.
+- Modify: apps/api/src/test/inventory/rm/stock/stock.service.test.ts.
+- Modify: apps/api/src/test/inventory/fg/stock/stock.service.test.ts.
 - Modify: apps/api/src/modules/application/purchase/po/receipt/receipt.service.ts.
 - Modify: apps/api/src/modules/application/purchase/po/po.service.ts.
 - Modify: apps/api/src/modules/application/warehouse/warehouse.service.ts.
@@ -294,6 +315,10 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 
 - [ ] **Langkah 2:** Tambahkan kondisi eksplisit pada semua unique/upsert/raw SQL writer. Preview import membaca CONDITION dari file dan menolak format lama dengan pesan yang menyebut format CODE/LOCATION/CONDITION/QTY. Bulk upsert menetapkan saldo absolut hanya untuk kondisi pada baris; qty_before dan movement memakai saldo kondisi yang sama. Zero-row no-op memakai key kondisi.
 
+- [ ] **Langkah 2b:** Teruskan CONDITION dari cache preview melalui processRMStockImportJob dan processFGStockImportJob sampai bulk writer. Tipe baris bulk mewajibkan stock_condition tanpa default. RED pada worker.test.ts: alur preview → worker → saldo untuk baris GOOD, baris REJECT, dan baris QTY 0; baris REJECT tidak boleh menambah GOOD.
+
+- [ ] **Langkah 2c:** Implementasikan idempotency adjustment RM/FG. Scope = RM_STOCK_ADJUST atau FG_STOCK_ADJUST ditambah ID actor server. request_hash = SHA-256 payload kanonis. Cari key sebelum memeriksa saldo. Replay identik mengembalikan hasil awal dengan replayed true, tanpa movement atau activity log kedua. Key sama dengan payload berbeda menghasilkan 409 IDEMPOTENCY_CONFLICT. Race key sama diselesaikan oleh unique constraint lalu dibaca ulang sebagai replay. RED pada stock.service.test.ts: retry IN 5 identik memposting sekali; payload berbeda 409.
+
 - [ ] **Langkah 3:** Adaptasikan receipt/reversal legacy ke ledger kondisi. Histori, jendela enam bulan, serta larangan snapshot negatif tetap dipertahankan.
 
 - [ ] **Langkah 4:** Blok generic adjust/import ke gudang QC_INCOMING. Persist dan filter stock_role pada Warehouse; role tidak dapat berubah setelah ada histori stok atau referensi PO. Tujuan PO harus STANDARD dan RAW_MATERIAL. Jalur QC memakai primitive transaksi dengan dokumen pemilik.
@@ -303,7 +328,8 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 **Verification:**
 - Cwd apps/api: bun test --serial src/test/inventory/rm/stock/import/bulk.test.ts src/test/inventory/fg/stock/import/bulk.test.ts src/test/purchase/receipt/receipt.service.test.ts src/test/warehouse/warehouse.service.test.ts src/test/purchase/po/po.destination-warehouse.test.ts → RED lalu GREEN.
 - Cwd apps/api: bun test --serial src/test/inventory/rm/stock/stock.routes.test.ts src/test/inventory/fg/stock/stock.routes.test.ts → reader/writer route tetap sesuai kontrak.
-- Cwd apps/api: bun test --serial src/test/inventory/rm/stock/import src/test/inventory/fg/stock/import → preview, route, dan bulk import CONDITION lulus.
+- Cwd apps/api: bun test --serial src/test/inventory/rm/stock/import src/test/inventory/fg/stock/import → preview, worker, route, dan bulk import CONDITION lulus.
+- Cwd apps/api: bun test --serial src/test/inventory/rm/stock/stock.service.test.ts src/test/inventory/fg/stock/stock.service.test.ts → idempotency adjustment lulus (ST-05).
 - ST-10/ST-15: saldo kondisi lain tetap utuh; rekam foundation handoff S01–S05 untuk QC Q00.
 
 **Checkpoint:** Commit: fix(inventory): preserve condition balances across stock writers.
@@ -346,6 +372,30 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 
 **Checkpoint:** Commit: feat(inventory): record and reverse FG rejects by location.
 
+### TASK S06R: Penutupan track BE — security checkpoint, continuation, dan review lintas agent
+
+**REQUIRED SKILL:** `backend-security-review`, `backend-testing`, `backend-code-review`, `receiving-code-review`
+
+**Dependensi:** S03–S06 selesai pada track BE.
+
+**Files:**
+- Create: docs/superpowers/reviews/2026-10-16-stock-condition-be-security-evidence.md (satu-satunya path docs/superpowers yang dimiliki worker BE).
+- Create oleh coordinator: docs/superpowers/reviews/2026-10-16-stock-condition-code-be-review-r<n>.md.
+
+- [ ] **Langkah 1:** Worker BE menjalankan backend-security-review pada S03–S06, menulis setiap finding dengan usulan fix ke evidence file, commit, lalu mengakhiri launch dengan Outcome: checkpoint. Worker tidak memperbaiki finding pada launch ini.
+
+- [ ] **Langkah 2:** Coordinator mendisposisi setiap finding melalui receiving-code-review dan mencatat disposition pada evidence file.
+
+- [ ] **Langkah 3:** Continuation launch: worker BE menerapkan fix yang diterima, menjalankan final testing gate BE, lalu backend-code-review. Launch berakhir dengan Outcome: succeeded.
+
+- [ ] **Langkah 4:** Coordinator menjalankan review lintas agent code-be pada git diff <contract SHA>..<HEAD track BE> sampai APPROVED atau cap 5. Fix review dikirim ke worker BE dengan ownership terbatas pada file temuan.
+
+**Verification:**
+- Cwd apps/api: bun run gate; bun test --serial src/test/inventory src/test/forecast src/test/outlet/stock src/test/purchase/receipt src/test/warehouse → lulus pada HEAD track BE.
+- Evidence file berisi finding, disposition, dan status fix; review code-be APPROVED atau hanya low yang dicatat sebagai risiko diterima.
+
+**Checkpoint:** Track BE settled. Catat HEAD track BE dan file review pada plan.
+
 ### TASK S07: Frontend service, query, dan state stok
 
 **REQUIRED SKILL:** `frontend-schema-dto`, `frontend-service`, `frontend-query-hooks`, `frontend-type-safety`, `frontend-testing`
@@ -368,6 +418,7 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 - Create: apps/web/src/test/inventory/fg/stock/reject/reject.service.test.ts.
 - Create: apps/web/src/test/inventory/fg/stock/reject/use.reject.test.tsx.
 - Create: apps/web/src/test/inventory/stock-condition/stock-contract.test.ts.
+- Create: apps/web/src/test/inventory/stock-condition/use.stock-adjust.test.tsx.
 - Modify: apps/web/src/features/warehouse/warehouse.service.ts.
 - Modify: apps/web/src/features/warehouse/warehouse.queries.ts.
 - Modify: apps/web/src/features/warehouse/use.warehouse.ts.
@@ -383,8 +434,10 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 
 - [ ] **Langkah 5:** Uji konversi angka FG integer dan RM dua desimal pada form boundary; jangan memakai z.coerce.
 
+- [ ] **Langkah 6:** Hook adjust RM/FG membuat idempotency_key UUID satu kali per pembukaan dialog dan memakai key yang sama pada retry payload identik. Key baru dibuat sesudah sukses atau sesudah payload berubah. RED pada use.stock-adjust.test.tsx.
+
 **Verification:**
-- Cwd apps/web: bunx vitest run src/test/inventory/fg/stock/reject/reject.service.test.ts src/test/inventory/fg/stock/reject/use.reject.test.tsx src/test/inventory/stock-condition/stock-contract.test.ts src/test/warehouse/warehouse.service.test.ts → RED lalu GREEN.
+- Cwd apps/web: bunx vitest run src/test/inventory/fg/stock/reject/reject.service.test.ts src/test/inventory/fg/stock/reject/use.reject.test.tsx src/test/inventory/stock-condition/stock-contract.test.ts src/test/inventory/stock-condition/use.stock-adjust.test.tsx src/test/warehouse/warehouse.service.test.ts → RED lalu GREEN.
 - Cwd apps/web: bun run typecheck → DTO dan service sesuai shared.
 
 **Checkpoint:** Commit: feat(web): add stock condition and reject data flows.
@@ -420,6 +473,10 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 - Modify: apps/web/src/features/inventory/rm/stock/import/components/steps/preview.tsx.
 - Modify: apps/web/src/features/inventory/fg/stock/import/components/steps/upload.tsx.
 - Modify: apps/web/src/features/inventory/fg/stock/import/components/steps/preview.tsx.
+- Modify: apps/web/src/features/inventory/rm/stock/components/adjust-dialog.tsx.
+- Modify: apps/web/src/features/inventory/fg/stock/components/adjust-dialog.tsx.
+- Modify: apps/web/src/features/inventory/rm/stock/components/__tests__/adjust-dialog.test.tsx.
+- Modify: apps/web/src/features/inventory/fg/stock/components/__tests__/adjust-dialog.test.tsx.
 
 - [ ] **Langkah 1:** Tampilkan GOOD/HOLD/REJECT untuk RM dan GOOD/REJECT untuk FG. Tambahkan pilihan peran STANDARD/QC_INCOMING pada form Warehouse dengan permission write yang sudah ada; tampilkan peran pada detail.
 
@@ -431,6 +488,8 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 
 - [ ] **Langkah 5:** Ubah petunjuk upload import RM/FG ke format CODE/LOCATION/CONDITION/QTY dengan nilai CONDITION per entitas. Preview menampilkan kolom CONDITION dan pesan penolakan format lama dari server.
 
+- [ ] **Langkah 5b:** Adjust dialog RM/FG memakai key dari hook S07 dan menampilkan label bahwa adjustment mengubah saldo GOOD. Perbarui assertion adjust-dialog test hanya untuk payload yang berubah.
+
 - [ ] **Langkah 6:** Verifikasi visual dan kasus risiko pada UIT S09. Pertahankan existing component tests; jangan menambah test warna atau label yang meniru markup.
 
 **Verification:**
@@ -440,11 +499,35 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 
 **Checkpoint:** Commit: feat(web): show condition balances and FG reject actions.
 
+### TASK S08R: Penutupan track FE — security checkpoint, continuation, dan review lintas agent
+
+**REQUIRED SKILL:** `frontend-security-review`, `frontend-testing`, `frontend-code-review`, `receiving-code-review`
+
+**Dependensi:** S07–S08 selesai pada track FE.
+
+**Files:**
+- Create: docs/superpowers/reviews/2026-10-16-stock-condition-fe-security-evidence.md (satu-satunya path docs/superpowers yang dimiliki worker FE).
+- Create oleh coordinator: docs/superpowers/reviews/2026-10-16-stock-condition-code-fe-review-r<n>.md.
+
+- [ ] **Langkah 1:** Worker FE menjalankan frontend-security-review pada S07–S08, menulis setiap finding dengan usulan fix ke evidence file, commit, lalu mengakhiri launch dengan Outcome: checkpoint.
+
+- [ ] **Langkah 2:** Coordinator mendisposisi setiap finding melalui receiving-code-review.
+
+- [ ] **Langkah 3:** Continuation launch: worker FE menerapkan fix yang diterima, menjalankan logic gate FE dan test komponen yang ada, lalu frontend-code-review. Launch berakhir dengan Outcome: succeeded.
+
+- [ ] **Langkah 4:** Coordinator menjalankan review lintas agent code-fe pada diff track FE sampai APPROVED atau cap 5.
+
+**Verification:**
+- Cwd apps/web: bun run gate; bun run test:ui → lulus pada HEAD track FE.
+- Evidence file lengkap; review code-fe APPROVED atau hanya low yang dicatat sebagai risiko diterima.
+
+**Checkpoint:** Track FE settled. Catat HEAD track FE dan file review pada plan.
+
 ### TASK S09: Dokumentasi aktual, integrasi, dan review
 
 **REQUIRED SKILL:** `module-documentation`, `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review`, `requesting-code-review`
 
-**Dependensi:** S06 dan S08 terintegrasi; review mengikuti checkpoint mode.
+**Dependensi:** S06R dan S08R settled; review seluruh branch mengikuti checkpoint mode.
 
 **Files:**
 - Create: apps/api/docs/application/inventory/stock-condition/README.md.
@@ -462,7 +545,7 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 
 - [ ] **Langkah 3:** Siapkan UIT lengkap: multi-lokasi, GOOD/REJECT, FG tanpa HOLD, koreksi, 401/403, conflict, attachment, import CONDITION (format lama ditolak, QTY 0), responsive, serta Network proof.
 
-- [ ] **Langkah 4:** Jalankan security review BE/FE dan code review setelah bukti test tersedia. Simpan finding, disposition receiving-code-review, perbaikan, dan hasil verifikasi ulang yang terarah.
+- [ ] **Langkah 4:** Coordinator menjalankan root gate lalu review lintas agent code-branch pada merge-base..HEAD sampai APPROVED atau cap 5. Security review per track sudah ditutup di S06R/S08R; buka kembali hanya bila fix integrasi menyentuh file track tersebut.
 
 - [ ] **Langkah 5:** Catat evidence marker sesuai check:security. Reviewer tidak menyatakan aman hanya dari status tool atau build.
 
@@ -507,12 +590,13 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 | Acceptance | Task pemilik |
 | --- | --- |
 | ST-01, ST-11 | S01, S02 |
-| ST-02, ST-04, ST-05, ST-06, ST-07 | S03, S06 |
+| ST-02, ST-04, ST-05, ST-06, ST-07 | S03, S05 (adjustment), S06 |
 | ST-03, ST-08, ST-09 | S04 |
 | ST-10 | S05 |
 | ST-12, ST-13 | S06, S08 |
 | ST-14 | S07, S08 |
 | ST-15 | S02, S05, S08 |
+| Security dan code review per track | S06R, S08R |
 | Bukti seluruh scope | S09, S10 |
 
 ## Status evidence saat plan ditulis
