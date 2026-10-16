@@ -264,7 +264,20 @@ Semua route di bawah `authenticate`. Setiap route memakai `requirePerm` atau
 | `PUT /roles/:id/permissions` | `role:manage` | Key harus ada di registry (422). Jabatan system ditolak (422, "akses penuh otomatis"). Aturan delegasi berlaku (di bawah). |
 | `DELETE /roles/:id` | `role:manage` | Ditolak jika masih ada Account (409). Jabatan system ditolak (403). |
 | `GET /permissions` | `MANAGE_ANY` | Katalog registry. |
-| `PATCH /accounts/:id/role` | `account:assign` | Aturan hasil #108. Aturan delegasi berlaku (di bawah). Revoke refresh token target. |
+| `PATCH /accounts/:id/role` | `account:assign` | Aturan proteksi assign dan aturan delegasi (di bawah). Revoke refresh token target dalam transaksi yang sama. |
+
+Aturan proteksi assign (`PATCH /accounts/:id/role`, sama dengan perbaikan #108):
+
+1. Aktor tidak boleh mengubah Account miliknya sendiri → 403.
+2. Aktor non-system tidak boleh menetapkan Account ke Jabatan system (Posisi
+   `is_system`) → 403. Aturan ini dicek **sebelum** aturan delegasi, karena Jabatan
+   system punya `permissions: []` dan akan lolos cek subset.
+3. Aktor non-system tidak boleh mengubah Account yang sedang memegang Jabatan system
+   → 403.
+4. Baris Account dikunci (`SELECT ... FOR UPDATE`) di dalam `$transaction`. Jabatan
+   saat ini dibaca, aturan 2–3 dicek, Account di-update, dan refresh token dicabut di
+   bawah kunci yang sama.
+5. Hanya aktor `is_system` yang boleh menetapkan atau mengubah Jabatan system.
 
 Aturan delegasi (aktor non-system; aktor `is_system` dikecualikan):
 
@@ -354,6 +367,9 @@ Backend (TDD wajib, `bun test`, DB test real):
 - Auth: klaim `is_system` dari Posisi; login/me mengembalikan bentuk `role` baru.
 - Setiap route: 401 tanpa token; 403 dengan token `is_system: false` tanpa key.
 - Seeder: dijalankan dua kali tanpa perubahan data kedua kali.
+- Proteksi assign: aktor non-system → Jabatan system 403; aktor non-system → Account
+  ber-Jabatan system 403; akun sendiri 403; aktor system → Jabatan system 200; lock
+  baris diuji dengan transaksi paralel yang menetapkan Jabatan system lebih dulu → 403.
 - Delegasi: aktor non-system menambah key yang tidak ia pegang → 403; menghapus key → 200;
   assign Account ke Jabatan dengan key yang tidak dipegang aktor → 403; aktor system → 200.
 - Pohon serentak: dua `PATCH /divisions/:id` paralel yang akan membentuk siklus →
