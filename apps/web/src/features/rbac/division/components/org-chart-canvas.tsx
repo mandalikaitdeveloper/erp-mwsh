@@ -74,8 +74,8 @@ export function OrgChartCanvas({ nodes, ...handlers }: OrgChartNodeHandlers & { 
                     <Maximize className="size-4" aria-hidden />
                     Pas layar
                 </Button>
-                <Button type="button" variant="ghost" size="sm" className="h-8 text-xs" disabled={zoom === 1} onClick={() => setZoom(1)}>
-                    100%
+                <Button type="button" variant="ghost" size="sm" className="h-8 text-xs" disabled={zoom === 1} onClick={() => setZoom(1)} aria-label="Atur ulang zoom ke 100%">
+                    Reset
                 </Button>
             </div>
             <div
