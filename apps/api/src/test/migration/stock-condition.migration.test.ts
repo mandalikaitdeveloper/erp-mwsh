@@ -312,3 +312,20 @@ describe("Migration 20261016043000_inventory_stock_condition: legacy data", () =
     }
   });
 });
+
+describe("Migration 20261016050000_stock_condition_indexes: public schema (SEC-BE-08/09)", () => {
+  test("location lookups and occurred_on filters have indexes", async () => {
+    const rows = (await client.query<{ tablename: string; indexname: string; indexdef: string }>(`
+      SELECT tablename, indexname, indexdef FROM pg_indexes
+      WHERE schemaname = 'public'
+        AND tablename IN ('rm_stocks', 'fg_stocks', 'stock_movements', 'stock_condition_documents')
+    `)).rows;
+    const startsWith = (table: string, columns: string) =>
+      rows.some((row) => row.tablename === table && row.indexdef.includes(`USING btree (${columns}`));
+    expect(startsWith("rm_stocks", "location_id")).toBe(true);
+    expect(startsWith("fg_stocks", "location_id")).toBe(true);
+    expect(startsWith("stock_movements", "location_id")).toBe(true);
+    expect(rows.some((row) => row.indexname === "stock_condition_documents_occurred_on_idx")).toBe(true);
+    expect(rows.some((row) => row.indexname === "stock_condition_documents_entity_type_occurred_on_idx")).toBe(true);
+  });
+});

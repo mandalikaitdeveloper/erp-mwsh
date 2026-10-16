@@ -929,6 +929,7 @@ model FGStock {
   @@index([period_month, location_id, stock_condition, fg_id])
   @@index([period_month, fg_id])
   @@index([updated_at])
+  @@index([location_id])
   @@map("fg_stocks")
 }
 
@@ -950,6 +951,7 @@ model RMStock {
   @@index([period_month, location_id, stock_condition, rm_id])
   @@index([period_month, rm_id])
   @@index([updated_at])
+  @@index([location_id])
   @@map("rm_stocks")
 }
 
@@ -1035,6 +1037,8 @@ model StockConditionDocument {
   @@index([status, created_at])
   @@index([created_at])
   @@index([source_type, source_id])
+  @@index([occurred_on])
+  @@index([entity_type, occurred_on])
   @@map("stock_condition_documents")
 }
 
