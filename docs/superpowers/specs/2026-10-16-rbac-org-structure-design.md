@@ -250,7 +250,7 @@ Semua route di bawah `authenticate`. Setiap route memakai `requirePerm` atau
 | `GET /divisions` | `MANAGE_ANY` | Daftar datar (picker). Filter `parent_id`, `search`. |
 | `GET /divisions/tree` | `MANAGE_ANY` | Pohon Divisi aktif dengan Jabatan dan `account_count`. Satu query per tabel, dirakit di memori. |
 | `POST /divisions` | `division:manage` | Induk harus ada dan tidak tersembunyi (404). Nama unik di antara saudara (409). |
-| `PATCH /divisions/:id` | `division:manage` | Pindah induk ditolak jika induk baru = diri sendiri atau keturunannya (409 `DIVISION_CYCLE`). Divisi `system` tidak bisa pindah induk (409). |
+| `PATCH /divisions/:id` | `division:manage` | Induk baru (jika `parent_id` diisi) harus ada dan tidak tersembunyi (404). Pindah induk ditolak jika induk baru = diri sendiri atau keturunannya (409 `DIVISION_CYCLE`). Nama unik di antara saudara di induk baru (409). Divisi `system` tidak bisa pindah induk (409). |
 | `PATCH /divisions/:id/visibility` | `division:manage` | Hide ditolak jika ada sub-divisi aktif atau Account di Jabatan Divisi itu (409). |
 | `DELETE /divisions/:id/hard` | `division:manage` | Ditolak jika ada sub-divisi atau Jabatan (409). Divisi `system` tidak bisa dihapus. |
 | `GET /positions` | `MANAGE_ANY` | Urut menurut rank. Posisi system disembunyikan, kecuali `include_system=true`. |
@@ -293,9 +293,11 @@ Aturan delegasi (aktor non-system; aktor `is_system` dikecualikan):
 
 Konkurensi:
 
-- `POST /positions` dan `PUT /positions/order` mengunci baris Posisi non-system
-  (`SELECT ... FOR UPDATE`) di dalam `$transaction`. Rank terbesar dan set id dibaca
-  di bawah kunci.
+- `POST /positions`, `PUT /positions/order` dan `DELETE /positions/:id` mengambil
+  satu kunci global `pg_advisory_xact_lock(<konstanta POSITION_ORDER>)` di awal
+  `$transaction`. Kunci ini tetap ada walaupun belum ada Posisi non-system, jadi dua
+  create serentak tidak bisa sama-sama mendapat rank 1. Rank terbesar dan set id
+  dibaca setelah kunci didapat.
 - Setiap mutasi struktur Divisi (`POST /divisions`, `PATCH /divisions/:id`,
   `PATCH /divisions/:id/visibility`, `DELETE /divisions/:id/hard`) mengambil satu
   kunci global `pg_advisory_xact_lock(<konstanta DIVISION_TREE>)` di awal
@@ -327,7 +329,7 @@ Tab halaman:
      Jabatan dan Account, tombol "Divisi puncak".
    - Kanvas di dalam area scroll. Drag latar untuk pan. Tanpa library chart.
    - Klik header Divisi → sheet Divisi: nama, induk (select, tanpa diri sendiri dan
-     keturunan), tambah Jabatan (creatable select Posisi), tambah sub-divisi,
+     keturunan; hanya Divisi aktif), tambah Jabatan (creatable select Posisi), tambah sub-divisi,
      sembunyikan, hapus.
    - Klik Jabatan → sheet Jabatan: path Divisi, Posisi dan rank, daftar Account,
      ringkasan hak akses, "Atur hak akses", "Salin dari Jabatan…", hapus.
@@ -360,6 +362,10 @@ Backend (TDD wajib, `bun test`, DB test real):
 
 - Divisi: create dengan induk, nama saudara duplikat 409, siklus 409, hide/hapus
   ditolak jika punya anak/Jabatan/Account, `GET /tree` membentuk pohon benar.
+- Posisi: dua create serentak saat belum ada Posisi non-system → rank 1 dan 2, tidak ada
+  rank ganda.
+- Divisi: `PATCH` ke induk tersembunyi atau tidak ada → 404; UI tidak menampilkan induk
+  tersembunyi.
 - Posisi: create menaruh rank terakhir, order dengan set beda 409, order sukses menulis
   1..n, hapus ditolak jika dipakai, Posisi system 403.
 - Jabatan: pasangan duplikat 409, Posisi system 403, permission key tidak valid 422,
