@@ -2,6 +2,7 @@
 // lewat service admin yang sama dengan UI (validasi scope, batas 2 key aktif, bump registry Redis).
 // Plaintext key hanya dicetak sekali di stdout — simpan sendiri.
 // Usage (apps/api): SEED_TARGET_DB=<nama-db> bun scripts/seed-integration-client.ts [code] [name]
+import { INTEGRATION_SCOPES } from "@erp/shared/integration/scope";
 import prisma from "../src/config/prisma.js";
 import { closeRedisConnection } from "../src/config/redis.js";
 import { NotFoundError } from "../src/lib/errors.js";
@@ -15,7 +16,7 @@ const ACTOR = "seed@flamboyan.local";
 
 const client = await detail(code).catch((error: unknown) => {
     if (!(error instanceof NotFoundError)) throw error;
-    return create({ code, name, scopes: ["integration:catalog:read"] }, ACTOR);
+    return create({ code, name, scopes: [...INTEGRATION_SCOPES] }, ACTOR);
 });
 const key = await createKey(code, { label: `seed ${new Date().toISOString()}` }, ACTOR);
 

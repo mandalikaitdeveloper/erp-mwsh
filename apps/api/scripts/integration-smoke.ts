@@ -22,17 +22,22 @@ const unauth = await fetch(`${base}${Object.keys(doc.paths)[0]}`);
 console.log(`[${unauth.status === 401 ? "OK" : "FAIL"}] tanpa key → ${unauth.status} (harus 401)`);
 failed ||= unauth.status !== 401;
 
+const outletRes = await fetch(`${base}/catalog/outlets?take=1`, { headers: { Authorization: `Bearer ${apiKey}` } });
+const outletCode = outletRes.status === 200 ? ((await outletRes.json()) as { data: { items: { code: string }[] } }).data.items[0]?.code : undefined;
+
 for (const [path, ops] of Object.entries(doc.paths)) {
     if (!ops.get) continue;
+    if (path.includes("{code}") && !outletCode) { console.log(`[SKIP] ${ops.get.operationId} ${path} → katalog outlet kosong`); continue; }
+    const url = `${base}${outletCode ? path.replace("{code}", encodeURIComponent(outletCode)) : path}`;
     const pageSchema = resolve(ops.get.responses["200"]!.content!["application/json"]!.schema).properties!.data!;
     const itemSchema = resolve(pageSchema.properties!.items!.items!);
     let cursor: string | null = null, pages = 0, count = 0;
     const problems: string[] = [];
     do {
-        const res = await fetch(`${base}${path}?take=500${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { headers: { Authorization: `Bearer ${apiKey}` } });
+        const res = await fetch(`${url}?take=500${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { headers: { Authorization: `Bearer ${apiKey}` } });
         if (res.status !== 200) { problems.push(`HTTP ${res.status}: ${await res.text()}`); break; }
         const { data } = (await res.json()) as { data: { items: Record<string, unknown>[]; next_cursor: string | null } };
-        for (const item of data.items) problems.push(...problemsOf(item, itemSchema).map((p) => `${String(item.slug)}: ${p}`));
+        for (const item of data.items) problems.push(...problemsOf(item, itemSchema).map((p) => `${String(item.slug ?? item.fg_slug)}: ${p}`));
         cursor = data.next_cursor; pages++; count += data.items.length;
     } while (cursor);
     console.log(`[${problems.length ? "FAIL" : "OK"}] ${ops.get.operationId} ${path} → ${count} item, ${pages} halaman`);
