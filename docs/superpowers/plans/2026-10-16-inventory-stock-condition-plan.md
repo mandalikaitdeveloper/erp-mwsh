@@ -10,14 +10,21 @@
 
 ## Execution Context
 
-- Execution mode: `PENDING` — dipilih setelah plan disetujui.
-- Executor: `PENDING` — dipilih setelah execution mode.
+- Plan approval: disetujui pengguna pada 16 Oktober 2026 (review plan r4 APPROVED pada efeac73d).
+- Execution mode: `1`
+- Executor: `orchestrated-pipeline`
+- Transport: `orca`
+- BE executor: `claude:claude-opus-5-5`
+- FE executor: `agy:gemini-3.8-flash-high`
+- Reviewer: `codex:gpt-6.1-sol`
+- Review cap: 5
+- AGY permission decision (pengguna, 16 Oktober 2026): `--dangerously-skip-permissions` disetujui per launch untuk feature ini. Flag hanya berlaku pada baris `cli`; worker TUI Orca tidak menerima flag CLI. Jika smoke test Orca AGY gagal menulis, pipeline berhenti sebelum P1.
 - Base dan target PR: main, kecuali pengguna memberi instruksi eksplisit lain.
 - Branch desain saat ini: feature/qc-incoming-po.
 - Baseline implementasi yang diperiksa: dbf0dae1d56324fa22741b115d6a008833844747.
 - Approval spec: pengguna menyatakan approve, 16 Oktober 2026 pukul 11:23 WIB.
 - Approval revisi spec: pengguna menyatakan approve pada snapshot fe743a4e (review spec r3 APPROVED); dicatat pada f115573e.
-- Status plan: direvisi untuk keputusan import CONDITION; untuk review; belum mengizinkan implementasi.
+- Status plan: disetujui; implementasi mengikuti orchestrated-pipeline setelah readiness check.
 - Tracking GitHub: milestone #3 Inventory Stock Condition; issue #118 (gate review), #119 (S00–S02), #120 (S03–S06), #121 (S07–S08), #122 (S09–S10).
 - Scope PR: plan ini menjadi PR tersendiri ke main. Plan QC dimulai setelah PR ini merge.
 - Runtime pemeriksaan aplikasi sesi perencanaan: Bun tidak tersedia; tidak ada test aplikasi yang diklaim lulus.
