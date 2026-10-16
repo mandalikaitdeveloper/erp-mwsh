@@ -19,7 +19,7 @@
 - FE executor: `agy:gemini-3.8-flash-high`
 - Reviewer: `codex:gpt-6-luna` (model_reasoning_effort=high)
 - Review cap: 5
-- Readiness result: `PENDING`
+- Readiness result (2026-10-16 07:53Z): PASS. Coordinator runs in Orca pane `term_6e5e12b5-91ad-4b01-8315-675df9039635` (`ORCA_TERMINAL_HANDLE` set). Run `run_508cb7873b38`. Smoke `worker-start --agent claude --model claude-opus-5-5` in the feature worktree: `worker_done` succeeded (dispatch `ctx_0def8d072809`). Smoke `worker-start --agent antigravity --model gemini-3.8-flash-high`: `worker_done` succeeded with write access (dispatch `ctx_bef9a947440b`). Both released. Task 0 baseline: API `src/test/{rbac,user,auth,me}` 234 pass / 0 fail; web `test:logic` 1310 pass.
 
 ## Spec refinements recorded by the plan
 
@@ -63,7 +63,7 @@ These close gaps the spec leaves open. The plan review checks them.
 
 | Owner | PostgreSQL | Redis db | Command scope | Handle / PID | Released |
 |---|---|---|---|---|---|
-| BE executor | `flamboyan_rbac_test` (localhost:5432) | 3 | `apps/api` tests, migration test | | |
+| BE executor | `flamboyan_rbac_test` (localhost:5432) | 3 | `apps/api` tests, migration test | assigned at P1 dispatch | |
 | Coordinator (Task 6 dump check) | `flamboyan_rbac_dump_test` (local restore) | — | `scripts/rbac-migration-snapshot.ts` | | |
 | Coordinator (P4) | `flamboyan_rbac_test`, after BE settles | 3 | root gate | | |
 
