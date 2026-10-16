@@ -28,7 +28,9 @@ Limitations: Tidak ada plan pada tahap SPEC. Saya tidak memeriksa dump productio
 
 Stopped to the user (agreed rule: REVISE ends the round).
 
-| Finding | Coordinator assessment | Proposed change (pending user decision) |
+| Finding | Coordinator assessment | Change |
 |---|---|---|
 | F1 high — concurrent permission change and assignment | Valid. Locks cover the target Account and the edited Role, but not the actor Role or the destination Role during assignment. | One global `pg_advisory_xact_lock(RBAC_GRANT)` at the start of every grant-relevant transaction: `PUT /roles/:id/permissions`, `DELETE /roles/:id`, the three assignment endpoints. Admin actions are rare, so contention is low. Add a concurrent test (permission add ‖ assignment). |
 | F2 medium — `account:assign`-only users cannot open the UI | Valid. Page guard and tree/role reads need a manage key. | Read gate `READ_ANY` = division/position/role manage **or** `account:assign` for `GET /divisions/tree`, `GET /divisions`, `GET /positions`, `GET /roles`, `GET /roles/:id`, and the `/settings` page guard and sidebar. Mutating controls stay behind `<Can>` with their own key. These reads carry no Account PII (§7). |
+
+User decision (2026-10-16): apply both proposals, no round 8; the user approves the spec after this change. Applied in commit 3710df72. Remaining concurrency and authorization detail is re-checked in the PLAN review, per-track CODE reviews, and the security reviews.
