@@ -1,7 +1,14 @@
+import { useMemo } from "react";
 import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
 import { notificationAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
+import type { Option } from "@/components/ui/form/select";
+import { warehouseQueries } from "@/features/warehouse/warehouse.queries";
+import { outletQueries } from "@/features/outlet/outlet.queries";
+import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
+import type { ResponseOutletDTO } from "@erp/shared/outlet/outlet.schema";
 import { rejectQueries } from "./reject.queries";
 import * as rejectService from "./reject.service";
 import type {
@@ -12,6 +19,18 @@ import type {
 import type {
     ResponseDocumentAttachmentDTO,
 } from "@erp/shared/inventory/document-attachment/document-attachment.schema";
+
+export const invalidateAllFGStockCaches = (qc: QueryClient) =>
+    Promise.all([
+        qc.invalidateQueries({ queryKey: ["inventory.fg.stock.reject"], type: "all" }),
+        qc.invalidateQueries({ queryKey: ["inventory.fg.stock"], type: "all" }),
+        qc.invalidateQueries({ queryKey: ["inventory.fg.stock.summary"], type: "all" }),
+        qc.invalidateQueries({ queryKey: ["inventory", "fg", "stock", "summary"], type: "all" }),
+        qc.invalidateQueries({ queryKey: ["inventory-fg-stock"], type: "all" }),
+        qc.invalidateQueries({ queryKey: ["outlet-stock"], type: "all" }),
+        qc.invalidateQueries({ queryKey: ["forecast"], type: "all" }),
+        qc.invalidateQueries({ queryKey: ["forecast-others"], type: "all" }),
+    ]);
 
 // 1. READ — list and detail via skipToken
 export function useRejectFG(params?: QueryRejectFGDTO, slug?: string) {
@@ -48,20 +67,12 @@ export function useFormRejectFG() {
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
 
-    const invalidate = () =>
-        Promise.all([
-            qc.invalidateQueries({ queryKey: ["inventory.fg.stock.reject"], type: "all" }),
-            qc.invalidateQueries({ queryKey: ["inventory.fg.stock"], type: "all" }),
-            qc.invalidateQueries({ queryKey: ["outlet-stock"], type: "all" }),
-            qc.invalidateQueries({ queryKey: ["forecast"], type: "all" }),
-        ]);
-
     const create = useMutation<ResponseRejectFGDTO, ApiClientError, RequestRejectFGDTO>({
         mutationKey: ["inventory.fg.stock.reject", "create"],
         mutationFn: (body) => rejectService.create(body),
         onSuccess: () => {
             setNotif({ title: "Reject FG", message: "Dokumen reject FG berhasil dibuat" });
-            void invalidate();
+            void invalidateAllFGStockCaches(qc);
         },
     });
 
@@ -72,14 +83,6 @@ export function useFormRejectFG() {
 export function useActionRejectFG() {
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
-
-    const invalidateAll = () =>
-        Promise.all([
-            qc.invalidateQueries({ queryKey: ["inventory.fg.stock.reject"], type: "all" }),
-            qc.invalidateQueries({ queryKey: ["inventory.fg.stock"], type: "all" }),
-            qc.invalidateQueries({ queryKey: ["outlet-stock"], type: "all" }),
-            qc.invalidateQueries({ queryKey: ["forecast"], type: "all" }),
-        ]);
 
     const invalidateRejectsOnly = () =>
         qc.invalidateQueries({ queryKey: ["inventory.fg.stock.reject"], type: "all" });
@@ -93,7 +96,7 @@ export function useActionRejectFG() {
         mutationFn: ({ slug, body }) => rejectService.reverse(slug, body),
         onSuccess: () => {
             setNotif({ title: "Reverse Reject", message: "Dokumen reject FG berhasil dibatalkan (reverse)" });
-            void invalidateAll();
+            void invalidateAllFGStockCaches(qc);
         },
     });
 
@@ -129,6 +132,32 @@ export function useActionRejectFG() {
     });
 
     return { reverse, uploadAttachment, deleteAttachment };
+}
+
+// Location options for reject — returns location_slug for both warehouse and outlet
+export function useRejectFGLocationOptions(locationType?: "WAREHOUSE" | "OUTLET") {
+    const wh = useQuery(warehouseQueries.fgOptions());
+    const out = useQuery(outletQueries.list({ take: 100, sortOrder: "asc" }));
+
+    const options = useMemo<Option[]>(() => {
+        const whOps: Option[] = (wh.data?.items ?? []).map((w: ResponseWarehouseDTO) => ({
+            value: w.slug,
+            label: w.name,
+        }));
+        const outOps: Option[] = (out.data?.items ?? []).map((o: ResponseOutletDTO) => ({
+            value: o.slug,
+            label: o.name,
+        }));
+
+        if (locationType === "WAREHOUSE") return whOps;
+        if (locationType === "OUTLET") return outOps;
+        return [
+            ...whOps.map((op) => ({ ...op, label: `[WH] ${op.label}` })),
+            ...outOps.map((op) => ({ ...op, label: `[Outlet] ${op.label}` })),
+        ];
+    }, [wh.data, out.data, locationType]);
+
+    return { options, isLoading: wh.isLoading || out.isLoading };
 }
 
 // 4. QUERY WRAPPER

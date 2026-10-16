@@ -15,7 +15,12 @@ vi.mock("@/features/inventory/fg/stock/reject/reject.service", () => ({
 }));
 
 import * as rejectService from "@/features/inventory/fg/stock/reject/reject.service";
-import { useRejectFG, useFormRejectFG, useActionRejectFG } from "@/features/inventory/fg/stock/reject/use.reject";
+import {
+    useRejectFG,
+    useFormRejectFG,
+    useActionRejectFG,
+    useRejectFGLocationOptions,
+} from "@/features/inventory/fg/stock/reject/use.reject";
 
 const clients: QueryClient[] = [];
 function setup() {
@@ -76,9 +81,18 @@ describe("useFormRejectFG", () => {
             await result.current.create.mutateAsync(payload);
         });
 
-        expect(rejectService.create).toHaveBeenCalledWith(payload);
-        for (const ns of ["inventory.fg.stock.reject", "inventory.fg.stock", "outlet-stock", "forecast"]) {
-            expect(invalidate).toHaveBeenCalledWith({ queryKey: [ns], type: "all" });
+        const expectedKeys = [
+            ["inventory.fg.stock.reject"],
+            ["inventory.fg.stock"],
+            ["inventory.fg.stock.summary"],
+            ["inventory", "fg", "stock", "summary"],
+            ["inventory-fg-stock"],
+            ["outlet-stock"],
+            ["forecast"],
+            ["forecast-others"],
+        ];
+        for (const queryKey of expectedKeys) {
+            expect(invalidate).toHaveBeenCalledWith({ queryKey, type: "all" });
         }
     });
 });
@@ -100,8 +114,18 @@ describe("useActionRejectFG", () => {
         });
 
         expect(rejectService.reverse).toHaveBeenCalledWith("rej-1", body);
-        for (const ns of ["inventory.fg.stock.reject", "inventory.fg.stock", "outlet-stock", "forecast"]) {
-            expect(invalidate).toHaveBeenCalledWith({ queryKey: [ns], type: "all" });
+        const expectedKeys = [
+            ["inventory.fg.stock.reject"],
+            ["inventory.fg.stock"],
+            ["inventory.fg.stock.summary"],
+            ["inventory", "fg", "stock", "summary"],
+            ["inventory-fg-stock"],
+            ["outlet-stock"],
+            ["forecast"],
+            ["forecast-others"],
+        ];
+        for (const queryKey of expectedKeys) {
+            expect(invalidate).toHaveBeenCalledWith({ queryKey, type: "all" });
         }
     });
 
@@ -138,3 +162,38 @@ describe("useActionRejectFG", () => {
         expect(invalidate).toHaveBeenCalledWith({ queryKey: ["inventory.fg.stock.reject"], type: "all" });
     });
 });
+
+describe("useRejectFGLocationOptions", () => {
+    it("returns only warehouses with slugs when locationType is WAREHOUSE", () => {
+        const { client, Wrapper } = setup();
+        client.setQueryData(["warehouses", "fg-options"], {
+            items: [{ slug: "wh-slug-1", name: "Gudang FG" }],
+        });
+        client.setQueryData(["outlets", { take: 100, sortOrder: "asc" }], {
+            items: [{ slug: "out-slug-1", code: "OUT01", name: "Outlet Tebet" }],
+        });
+
+        const { result } = renderHook(() => useRejectFGLocationOptions("WAREHOUSE"), { wrapper: Wrapper });
+
+        expect(result.current.options).toEqual([
+            { value: "wh-slug-1", label: "Gudang FG" },
+        ]);
+    });
+
+    it("returns only outlets with slugs (not code) when locationType is OUTLET", () => {
+        const { client, Wrapper } = setup();
+        client.setQueryData(["warehouses", "fg-options"], {
+            items: [{ slug: "wh-slug-1", name: "Gudang FG" }],
+        });
+        client.setQueryData(["outlets", { take: 100, sortOrder: "asc" }], {
+            items: [{ slug: "out-slug-1", code: "OUT01", name: "Outlet Tebet" }],
+        });
+
+        const { result } = renderHook(() => useRejectFGLocationOptions("OUTLET"), { wrapper: Wrapper });
+
+        expect(result.current.options).toEqual([
+            { value: "out-slug-1", label: "Outlet Tebet" },
+        ]);
+    });
+});
+

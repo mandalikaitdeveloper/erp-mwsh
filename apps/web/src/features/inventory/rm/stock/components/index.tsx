@@ -17,7 +17,7 @@ import { MonthPicker } from "@/components/ui/form/month-picker";
 export function RMStockList() {
     usePageTitle("Stok RM");
     const table = useRMStockTableState();
-    const { data, meta, isLoading, isFetching } = useRMStockQuery(table.queryParams);
+    const { data, meta, isLoading, isFetching, isError, refetch } = useRMStockQuery(table.queryParams);
     const [adjustRm, setAdjustRm] = useState<{ slug: string; barcode: string | null } | null>(null);
 
     const { options: locationOptions, isLoading: locationsLoading } = useRMStockLocationOptions();
@@ -120,7 +120,21 @@ export function RMStockList() {
                     </div>
                 </CardHeader>
                 <CardContent className="p-6 border-t border-border">
-                    {isTableLoading ? (
+                    {isError ? (
+                        <div className="flex flex-col items-center justify-center p-8 text-center space-y-3">
+                            <p className="text-sm font-medium text-destructive">
+                                Gagal memuat data stok. Silakan coba lagi.
+                            </p>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => void refetch()}
+                                className="font-bold border-border shadow-none"
+                            >
+                                Coba Lagi
+                            </Button>
+                        </div>
+                    ) : isTableLoading ? (
                         <div className="p-6"><TableSkeleton /></div>
                     ) : (
                         <DataTable

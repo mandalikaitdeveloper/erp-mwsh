@@ -1,5 +1,5 @@
 import { useMemo, useState, useCallback } from "react";
-import { Search, FilterX } from "lucide-react";
+import { Search, FilterX, History } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
@@ -7,20 +7,27 @@ import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { Can } from "@/components/auth/can";
+import { PERMISSIONS } from "@/shared/permissions";
 import type { FGStockConditionDTO } from "@erp/shared";
 import { useFGStockQuery, useFGStockTableState, useFGStockLocationOptions } from "../use.stock";
 import { FGStockColumns } from "./table/columns";
 import { FGStockAdjustDialog } from "./adjust-dialog";
 import { FGStockFilterDialog } from "./stock-filter-dialog";
 import { FGRejectDialog, type RejectTarget } from "../reject/components/reject-dialog";
+import { FGRejectDetailDialog } from "../reject/components/reject-detail";
+import { FGRejectHistoryDialog } from "../reject/components/reject-history-dialog";
 import { MonthPicker } from "@/components/ui/form/month-picker";
 
 export function FGStockList() {
     usePageTitle("Stok FG");
     const table = useFGStockTableState();
-    const { data, meta, isLoading, isFetching } = useFGStockQuery(table.queryParams);
+    const { data, meta, isLoading, isFetching, isError, refetch } = useFGStockQuery(table.queryParams);
     const [adjustFg, setAdjustFg] = useState<{ slug: string; name: string } | null>(null);
     const [rejectFg, setRejectFg] = useState<RejectTarget | null>(null);
+    const [historyOpen, setHistoryOpen] = useState(false);
+    const [detailOpen, setDetailOpen] = useState(false);
+    const [selectedRejectSlug, setSelectedRejectSlug] = useState<string | null>(null);
 
     const { options: locationOptions, isLoading: locationsLoading } = useFGStockLocationOptions();
 
@@ -83,6 +90,17 @@ export function FGStockList() {
                     </p>
                 </div>
                 <div className="flex items-center gap-2">
+                    <Can perm={PERMISSIONS.inventory.stockConditionRead}>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setHistoryOpen(true)}
+                            className="font-bold border-border shadow-none"
+                        >
+                            <History className="h-4 w-4 mr-1.5" />
+                            Riwayat Reject
+                        </Button>
+                    </Can>
                     <Button variant="outline" size="sm" asChild className="font-bold border-border shadow-none">
                         <Link to="/inventory/fg/stock/summary" search={{ page: 1, take: 25, sortBy: "code", sortOrder: "asc" }}>
                             Lihat Summary
@@ -131,7 +149,21 @@ export function FGStockList() {
                     </div>
                 </CardHeader>
                 <CardContent className="p-6 border-t border-border">
-                    {isTableLoading ? (
+                    {isError ? (
+                        <div className="flex flex-col items-center justify-center p-8 text-center space-y-3">
+                            <p className="text-sm font-medium text-destructive">
+                                Gagal memuat data stok. Silakan coba lagi.
+                            </p>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => void refetch()}
+                                className="font-bold border-border shadow-none"
+                            >
+                                Coba Lagi
+                            </Button>
+                        </div>
+                    ) : isTableLoading ? (
                         <div className="p-6"><TableSkeleton /></div>
                     ) : (
                         <DataTable
@@ -160,6 +192,32 @@ export function FGStockList() {
                     open={rejectFg !== null}
                     onOpenChange={(open) => { if (!open) setRejectFg(null); }}
                     target={rejectFg}
+                    onSuccess={(doc) => {
+                        setSelectedRejectSlug(doc.slug);
+                        setDetailOpen(true);
+                    }}
+                />
+            )}
+
+            {historyOpen && (
+                <FGRejectHistoryDialog
+                    open={historyOpen}
+                    onOpenChange={setHistoryOpen}
+                    onSelectReject={(slug) => {
+                        setSelectedRejectSlug(slug);
+                        setDetailOpen(true);
+                    }}
+                />
+            )}
+
+            {detailOpen && selectedRejectSlug && (
+                <FGRejectDetailDialog
+                    open={detailOpen}
+                    onOpenChange={(open) => {
+                        setDetailOpen(open);
+                        if (!open) setSelectedRejectSlug(null);
+                    }}
+                    slug={selectedRejectSlug}
                 />
             )}
         </div>

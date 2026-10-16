@@ -14,7 +14,7 @@ Reviewer: FE executor, task `task_25dd0dee1f76` / `task_dd702c0216d3`, dispatch 
 | §2 Token storage | No credentials in Web Storage | Tokens stay in memory and follow the httpOnly cookie flow. Zero use of `localStorage` or `sessionStorage` was added in this change. | Pass |
 | §3 Redirect safety | Safe navigation targets | No redirect uses user-supplied or query-string URLs. Dialogs and tables use internal application state. Presigned URLs are validated for `https:` or `http:`. | Pass |
 | §4 Content rendering | No unescaped HTML | Zero instances of `dangerouslySetInnerHTML`. React renders all text through safe text nodes. | Pass |
-| §5 Validation | Response validation boundary | Services validate responses through `@erp/shared` Zod schemas (`ResponseRejectFGSchema`, `ResponseDocumentAttachmentSchema`, `RMStockListResponseSchema`, `FGStockListResponseSchema`). Invalid payloads throw `ApiClientError`. | Pass |
+| §5 Validation | Response validation boundary | Services validate responses with shared Zod schemas (`ResponseRejectFGSchema`, `ResponseDocumentAttachmentSchema`, `ResponseDocumentAttachmentDownloadSchema`). Malformed payloads throw `ApiClientError` with status 502. | Pass |
 | §6 Auth errors | Standard error handling | Service delegates HTTP requests to `apiFetch`. Handlers process `ApiClientError` and show user messages via `errorAtom`. | Pass |
 | §7 Secrets | No client credentials | No new `VITE_*` environment variables were added. Client code contains zero secrets. | Pass |
 | Automated scan | `bun run check:security -- --base 248fab61 --head HEAD` | Static security scanner reports 0 code findings. | Pass |

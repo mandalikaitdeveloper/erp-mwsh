@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useSetAtom } from "jotai";
 import { errorAtom } from "@/shared/store";
 import { useForm } from "react-hook-form";
@@ -21,10 +21,9 @@ import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { SelectForm } from "@/components/ui/form/select";
 import { Badge } from "@/components/ui/badge";
 import { handleApiFormError } from "@/lib/utils/error";
-import { useFormRejectFG, useActionRejectFG } from "../use.reject";
-import { useFGStockLocationOptions } from "../../use.stock";
+import { useFormRejectFG, useActionRejectFG, useRejectFGLocationOptions } from "../use.reject";
 import { validateRejectAttachment } from "./reject-guards";
-import type { ResponseRejectFGDTO } from "@erp/shared/inventory/fg/stock/reject/reject.schema";
+import { RequestRejectFGSchema, type ResponseRejectFGDTO } from "@erp/shared/inventory/fg/stock/reject/reject.schema";
 
 export interface RejectTarget {
     fgSlug: string;
@@ -43,23 +42,13 @@ interface Props {
     onSuccess?: (doc: ResponseRejectFGDTO) => void;
 }
 
-const RejectFormSchema = z.object({
-    fg_slug: z.string().min(1, "Finish good wajib dipilih"),
-    location_type: z.enum(["WAREHOUSE", "OUTLET"], { error: "Pilih tipe lokasi" }),
-    location_slug: z.string().min(1, "Lokasi wajib dipilih"),
-    occurred_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Format tanggal YYYY-MM-DD"),
-    qty: z.number().int("Jumlah harus bilangan bulat").positive("Jumlah reject harus > 0"),
-    reason: z.string().trim().min(1, "Alasan reject wajib diisi").max(255, "Alasan maksimal 255 karakter"),
-    notes: z.string().max(1000).optional(),
-    idempotency_key: z.string().uuid("Idempotency key harus UUID"),
-});
+const RejectFormSchema = RequestRejectFGSchema;
 
-type RejectFormValues = z.infer<typeof RejectFormSchema>;
+type RejectFormValues = z.input<typeof RejectFormSchema>;
 
 export function FGRejectDialog({ open, onOpenChange, target, onSuccess }: Props) {
     const { create } = useFormRejectFG();
     const { uploadAttachment } = useActionRejectFG();
-    const { options: locationOptions, isLoading: locationsLoading } = useFGStockLocationOptions();
     const setError = useSetAtom(errorAtom);
 
     const [idempotencyKey, setIdempotencyKey] = useState<string>(() => crypto.randomUUID());
@@ -83,6 +72,17 @@ export function FGRejectDialog({ open, onOpenChange, target, onSuccess }: Props)
         },
     });
 
+    const locationType = form.watch("location_type");
+    const { options: locationOptions, isLoading: locationsLoading } = useRejectFGLocationOptions(locationType);
+
+    const prevLocationTypeRef = useRef<string | undefined>(target?.locationType ?? "WAREHOUSE");
+    useEffect(() => {
+        if (prevLocationTypeRef.current !== locationType) {
+            prevLocationTypeRef.current = locationType;
+            form.setValue("location_slug", "");
+        }
+    }, [locationType, form]);
+
     useEffect(() => {
         if (!open) {
             form.reset();
@@ -94,6 +94,7 @@ export function FGRejectDialog({ open, onOpenChange, target, onSuccess }: Props)
 
         const newKey = crypto.randomUUID();
         setIdempotencyKey(newKey);
+        prevLocationTypeRef.current = target?.locationType ?? "WAREHOUSE";
         form.reset({
             fg_slug: target?.fgSlug ?? "",
             location_type: target?.locationType ?? "WAREHOUSE",
@@ -130,6 +131,7 @@ export function FGRejectDialog({ open, onOpenChange, target, onSuccess }: Props)
                     const fd = new FormData();
                     fd.append("file", attachment);
                     fd.append("title", attachment.name);
+                    fd.append("expected_version", String(res.version));
                     fd.append("idempotency_key", crypto.randomUUID());
                     await uploadAttachment.mutateAsync({
                         slug: res.slug,

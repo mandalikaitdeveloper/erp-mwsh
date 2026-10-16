@@ -148,25 +148,50 @@ describe("stock contract schemas and precision rules", () => {
         });
     });
 
-    describe("Form boundary number parsing without z.coerce", () => {
-        it("converts RM input string to 2-decimal number safely", () => {
-            const parseRMQty = (val: string): number => {
-                const num = Number(val);
-                return Math.round(num * 100) / 100;
+    describe("Production quantity number boundaries reaching service schemas", () => {
+        it("accepts valid 2-decimal RM adjustment and rejects 3+ decimals or non-positive", () => {
+            const baseRM = {
+                rm_slug: "rm-alcohol",
+                location_slug: "wh-rm",
+                mode: "IN" as const,
+                reason: "Penerimaan PO",
+                idempotency_key: "22222222-2222-4222-8222-222222222222",
             };
-            expect(parseRMQty("10.55")).toBe(10.55);
-            expect(parseRMQty("10.555")).toBe(10.56);
-            expect(Number.isFinite(parseRMQty("abc"))).toBe(false);
+            expect(RequestAdjustRMStockSchema.safeParse({ ...baseRM, qty: 10.55 }).success).toBe(true);
+            expect(RequestAdjustRMStockSchema.safeParse({ ...baseRM, qty: 10 }).success).toBe(true);
+            expect(RequestAdjustRMStockSchema.safeParse({ ...baseRM, qty: 0.01 }).success).toBe(true);
+
+            expect(RequestAdjustRMStockSchema.safeParse({ ...baseRM, qty: 10.555 }).success).toBe(false);
+            expect(RequestAdjustRMStockSchema.safeParse({ ...baseRM, qty: 0 }).success).toBe(false);
+            expect(RequestAdjustRMStockSchema.safeParse({ ...baseRM, qty: -5 }).success).toBe(false);
         });
 
-        it("converts FG input string to integer safely", () => {
-            const parseFGQty = (val: string): number => {
-                const num = parseInt(val, 10);
-                return num;
+        it("accepts integer FG adjustment and reject, and rejects decimal numbers", () => {
+            const baseFG = {
+                fg_slug: "fg-parfum",
+                location_slug: "wh-fg",
+                mode: "OUT" as const,
+                reason: "Sampel",
+                idempotency_key: "33333333-3333-4333-8333-333333333333",
             };
-            expect(parseFGQty("42")).toBe(42);
-            expect(parseFGQty("42.9")).toBe(42);
-            expect(Number.isNaN(parseFGQty("xyz"))).toBe(true);
+            expect(RequestAdjustFGStockSchema.safeParse({ ...baseFG, qty: 42 }).success).toBe(true);
+            expect(RequestAdjustFGStockSchema.safeParse({ ...baseFG, qty: 1 }).success).toBe(true);
+
+            expect(RequestAdjustFGStockSchema.safeParse({ ...baseFG, qty: 42.5 }).success).toBe(false);
+            expect(RequestAdjustFGStockSchema.safeParse({ ...baseFG, qty: 42.9 }).success).toBe(false);
+            expect(RequestAdjustFGStockSchema.safeParse({ ...baseFG, qty: 0 }).success).toBe(false);
+
+            const baseReject = {
+                fg_slug: "fg-parfum",
+                location_type: "WAREHOUSE" as const,
+                location_slug: "wh-fg",
+                occurred_on: "2026-10-16",
+                reason: "Kemasan rusak",
+                idempotency_key: "44444444-4444-4444-8444-444444444444",
+            };
+            expect(RequestRejectFGSchema.safeParse({ ...baseReject, qty: 5 }).success).toBe(true);
+            expect(RequestRejectFGSchema.safeParse({ ...baseReject, qty: 5.5 }).success).toBe(false);
+            expect(RequestRejectFGSchema.safeParse({ ...baseReject, qty: 0 }).success).toBe(false);
         });
     });
 });

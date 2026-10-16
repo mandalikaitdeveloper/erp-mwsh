@@ -191,12 +191,14 @@ export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }
                                 {WAREHOUSE_STOCK_ROLE_OPTIONS.map((opt) => {
                                     const active = (form.watch("stock_role") ?? "STANDARD") === opt.value;
                                     return (
-                                        <button
+                                        <Button
                                             key={opt.value}
                                             type="button"
+                                            variant={active ? "default" : "outline"}
+                                            size="sm"
                                             aria-pressed={active}
                                             className={cn(
-                                                "py-2 text-[10px] font-black uppercase tracking-widest rounded-md border transition-all",
+                                                "py-2 text-[10px] font-black uppercase tracking-widest",
                                                 active
                                                     ? "bg-primary text-primary-foreground border-primary"
                                                     : "bg-card text-muted-foreground border-border hover:border-primary/40",
@@ -209,7 +211,7 @@ export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }
                                             }
                                         >
                                             {opt.label}
-                                        </button>
+                                        </Button>
                                     );
                                 })}
                             </div>
